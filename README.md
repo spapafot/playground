@@ -4,6 +4,8 @@ A local web console for [AWS Emulator](https://github.com/aws/aws-emulator).
 
 Playground is an independent community project. It is not an AWS product and is not affiliated with or endorsed by AWS.
 
+![Console Home with recently visited services, resource counts and the emulator's health](docs/images/console-home.png)
+
 ## Quick start
 
 Start AWS Emulator as in AWS's own guides (the Linux package or [Getting started with Docker](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-docker.html)), then run the console with Node.js 24+:
@@ -13,6 +15,31 @@ npx --yes https://github.com/spapafot/playground/releases/download/v1.0.0/emulat
 ```
 
 Open `http://127.0.0.1:8787`. `--help` lists the options, such as `--port` and `--endpoint`.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/s3-objects.png" alt="S3 objects list of a bucket folder">
+      <p>S3: browse a bucket's folders and objects</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/dynamodb-items.png" alt="DynamoDB items returned by a table scan">
+      <p>DynamoDB: scan and query a table's items</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/lambda-code.png" alt="Lambda code editor with the results of a test event">
+      <p>Lambda: edit, deploy and test a function's code</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/vpc-resource-map.png" alt="VPC details and resource map">
+      <p>VPC: a VPC's details and resource map</p>
+    </td>
+  </tr>
+</table>
 
 ## Requirements
 
