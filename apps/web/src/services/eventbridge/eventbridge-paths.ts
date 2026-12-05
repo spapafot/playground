@@ -1,0 +1,46 @@
+export const EVENTBRIDGE_BASE_PATH = '/eventbridge';
+export const DEFAULT_EVENT_BUS_NAME = 'default';
+/** Query parameter that carries the chosen event bus between the list and form pages. */
+export const BUS_QUERY_PARAMETER = 'bus';
+/** Query parameter of the edit wizard that opens it at a given step (1-based). */
+export const STEP_QUERY_PARAMETER = 'step';
+/** Query parameter of the bus detail page that selects a tab. */
+export const TAB_QUERY_PARAMETER = 'tab';
+
+const EVENT_BUSES_PATH = `${EVENTBRIDGE_BASE_PATH}/event-buses`;
+const RULES_PATH = `${EVENTBRIDGE_BASE_PATH}/rules`;
+
+function withQuery(path: string, name: string, value: string | undefined): string {
+  return value ? `${path}?${name}=${encodeURIComponent(value)}` : path;
+}
+
+function eventBusPath(eventBusName: string): string {
+  return `${EVENT_BUSES_PATH}/${encodeURIComponent(eventBusName)}`;
+}
+
+function rulePath(eventBusName: string, ruleName: string): string {
+  return `${RULES_PATH}/${encodeURIComponent(eventBusName)}/${encodeURIComponent(ruleName)}`;
+}
+
+export const eventbridgePaths = {
+  eventBuses: EVENT_BUSES_PATH,
+  // "create" and "send-events" are not valid targets for the :bus route; register them first.
+  createEventBus: `${EVENT_BUSES_PATH}/create`,
+  sendEventsPattern: `${EVENT_BUSES_PATH}/send-events`,
+  eventBusPattern: `${EVENT_BUSES_PATH}/:bus`,
+  rules: RULES_PATH,
+  createRulePattern: `${RULES_PATH}/create`,
+  rulePattern: `${RULES_PATH}/:bus/:rule`,
+  editRulePattern: `${RULES_PATH}/:bus/:rule/edit`,
+
+  eventBus: (eventBusName: string, tab?: string) =>
+    withQuery(eventBusPath(eventBusName), TAB_QUERY_PARAMETER, tab),
+  sendEvents: (eventBusName?: string) =>
+    withQuery(`${EVENT_BUSES_PATH}/send-events`, BUS_QUERY_PARAMETER, eventBusName),
+  rulesOf: (eventBusName?: string) => withQuery(RULES_PATH, BUS_QUERY_PARAMETER, eventBusName),
+  createRule: (eventBusName?: string) =>
+    withQuery(`${RULES_PATH}/create`, BUS_QUERY_PARAMETER, eventBusName),
+  rule: rulePath,
+  editRule: (eventBusName: string, ruleName: string, step?: number) =>
+    withQuery(`${rulePath(eventBusName, ruleName)}/edit`, STEP_QUERY_PARAMETER, step?.toString()),
+};

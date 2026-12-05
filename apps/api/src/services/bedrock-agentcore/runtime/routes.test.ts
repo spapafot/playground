@@ -1,0 +1,603 @@
+import {
+  BedrockAgentCoreControlClient,
+  ConflictException,
+  CreateAgentRuntimeCommand,
+  CreateAgentRuntimeEndpointCommand,
+  DeleteAgentRuntimeCommand,
+  DeleteAgentRuntimeEndpointCommand,
+  GetAgentRuntimeCommand,
+  GetAgentRuntimeEndpointCommand,
+  ListAgentRuntimeEndpointsCommand,
+  ListAgentRuntimesCommand,
+  ResourceNotFoundException,
+  UpdateAgentRuntimeCommand,
+  UpdateAgentRuntimeEndpointCommand,
+} from '@aws-sdk/client-bedrock-agentcore-control';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoute, createTestAgentCoreContext, withApiErrors } from '../agentcore-test-context.js';
+import { createRuntimeRoutes } from './routes.js';
+
+const controlMock = mockClient(BedrockAgentCoreControlClient);
+const routes = withApiErrors(createRuntimeRoutes(createTestAgentCoreContext()));
+
+const RUNTIME_NAME = 'lc_agentcore_runtime_agent';
+const RUNTIME_ID = `${RUNTIME_NAME}-gbg23dp0qt`;
+const RUNTIME_ARN = `arn:aws:bedrock-agentcore:us-east-1:000000000000:runtime/${RUNTIME_ID}`;
+const ROLE_ARN = 'arn:aws:iam::000000000000:role/lc-agentcore-runtime-role';
+const IMAGE_URI = '000000000000.dkr.ecr.us-east-1.amazonaws.com/lc-agentcore-runtime-app:v1';
+const WORKLOAD_ARN =
+  'arn:aws:bedrock-agentcore:us-east-1:000000000000:workload-identity-directory/default/workload-identity/x';
+const ENDPOINT_NAME = 'lc_agentcore_runtime_live';
+const ENDPOINT_ARN = `${RUNTIME_ARN}/runtime-endpoint/${ENDPOINT_NAME}`;
+const CREATED_AT = new Date('2026-11-20T20:53:43.809Z');
+const UPDATED_AT = new Date('2026-11-20T20:55:12.757Z');
+
+const RUNTIME_RESPONSE = {
+  agentRuntimeArn: RUNTIME_ARN,
+  agentRuntimeName: RUNTIME_NAME,
+  agentRuntimeId: RUNTIME_ID,
+  agentRuntimeVersion: '1',
+  createdAt: CREATED_AT,
+  lastUpdatedAt: CREATED_AT,
+  roleArn: ROLE_ARN,
+  status: 'READY' as const,
+  lifecycleConfiguration: { idleRuntimeSessionTimeout: 900, maxLifetime: 28800 },
+  networkConfiguration: { networkMode: 'PUBLIC' as const },
+  protocolConfiguration: { serverProtocol: 'MCP' as const },
+  description: 'Answers questions',
+  environmentVariables: { MODEL: 'haiku' },
+  workloadIdentityDetails: { workloadIdentityArn: WORKLOAD_ARN },
+  agentRuntimeArtifact: { containerConfiguration: { containerUri: IMAGE_URI } },
+};
+
+const RUNTIME_DTO = {
+  id: RUNTIME_ID,
+  arn: RUNTIME_ARN,
+  name: RUNTIME_NAME,
+  version: '1',
+  description: 'Answers questions',
+  status: 'READY',
+  updatedAt: CREATED_AT.toISOString(),
+  createdAt: CREATED_AT.toISOString(),
+  failureReason: null,
+  roleArn: ROLE_ARN,
+  containerUri: IMAGE_URI,
+  networkMode: 'PUBLIC',
+  serverProtocol: 'MCP',
+  environmentVariables: { MODEL: 'haiku' },
+  workloadIdentityArn: WORKLOAD_ARN,
+  idleSessionTimeoutSeconds: 900,
+  maxLifetimeSeconds: 28800,
+};
+
+const ENDPOINT_RESPONSE = {
+  id: `${ENDPOINT_NAME}-6aiodoc1pk`,
+  name: ENDPOINT_NAME,
+  agentRuntimeEndpointArn: ENDPOINT_ARN,
+  agentRuntimeArn: RUNTIME_ARN,
+  status: 'READY' as const,
+  liveVersion: '1',
+  targetVersion: '1',
+  description: 'Production',
+  createdAt: CREATED_AT,
+  lastUpdatedAt: UPDATED_AT,
+};
+
+const ENDPOINT_DTO = {
+  id: `${ENDPOINT_NAME}-6aiodoc1pk`,
+  name: ENDPOINT_NAME,
+  arn: ENDPOINT_ARN,
+  status: 'READY',
+  liveVersion: '1',
+  targetVersion: '1',
+  description: 'Production',
+  failureReason: null,
+  createdAt: CREATED_AT.toISOString(),
+  updatedAt: UPDATED_AT.toISOString(),
+};
+
+const CONFIGURATION = {
+  description: 'Answers questions',
+  containerUri: IMAGE_URI,
+  roleArn: ROLE_ARN,
+  networkMode: 'PUBLIC',
+  serverProtocol: 'MCP',
+  environmentVariables: { MODEL: 'haiku' },
+};
+
+function notFound(message: string): ResourceNotFoundException {
+  return new ResourceNotFoundException({ message, $metadata: { httpStatusCode: 404 } });
+}
+
+function conflict(message: string): ConflictException {
+  return new ConflictException({ message, $metadata: { httpStatusCode: 409 } });
+}
+
+beforeEach(() => {
+  controlMock.reset();
+});
+
+describe('AgentCore runtime routes', () => {
+  describe('agent runtimes', () => {
+    it('should list every page of agent runtimes with an empty description as null', async () => {
+      // Arrange
+      controlMock
+        .on(ListAgentRuntimesCommand)
+        .resolvesOnce({
+          agentRuntimes: [
+            {
+              agentRuntimeArn: RUNTIME_ARN,
+              agentRuntimeId: RUNTIME_ID,
+              agentRuntimeName: RUNTIME_NAME,
+              agentRuntimeVersion: '3',
+              description: '',
+              lastUpdatedAt: UPDATED_AT,
+              status: 'UPDATING',
+            },
+          ],
+          nextToken: 'page-2',
+        })
+        .resolvesOnce({ agentRuntimes: [] });
+
+      // Act
+      const response = await callRoute(routes, '/agent-runtimes');
+
+      // Assert
+      expect(response).toEqual({
+        status: 200,
+        body: {
+          agentRuntimes: [
+            {
+              id: RUNTIME_ID,
+              arn: RUNTIME_ARN,
+              name: RUNTIME_NAME,
+              version: '3',
+              description: null,
+              status: 'UPDATING',
+              updatedAt: UPDATED_AT.toISOString(),
+            },
+          ],
+        },
+      });
+      const calls = controlMock.commandCalls(ListAgentRuntimesCommand);
+      expect(calls.map((call) => call.args[0].input.nextToken)).toEqual([undefined, 'page-2']);
+    });
+
+    it('should create a container runtime and answer 201 with its first version', async () => {
+      // Arrange
+      controlMock.on(CreateAgentRuntimeCommand).resolves({
+        agentRuntimeArn: RUNTIME_ARN,
+        agentRuntimeId: RUNTIME_ID,
+        agentRuntimeVersion: '1',
+        createdAt: CREATED_AT,
+        status: 'CREATING',
+      });
+      controlMock.on(GetAgentRuntimeCommand).resolves(RUNTIME_RESPONSE);
+
+      // Act
+      const response = await callRoute(routes, '/agent-runtimes', 'POST', {
+        name: RUNTIME_NAME,
+        ...CONFIGURATION,
+      });
+
+      // Assert
+      expect(response).toEqual({ status: 201, body: { agentRuntime: RUNTIME_DTO } });
+      expect(controlMock.commandCalls(CreateAgentRuntimeCommand)[0]?.args[0].input).toEqual({
+        agentRuntimeName: RUNTIME_NAME,
+        description: 'Answers questions',
+        agentRuntimeArtifact: { containerConfiguration: { containerUri: IMAGE_URI } },
+        roleArn: ROLE_ARN,
+        networkConfiguration: { networkMode: 'PUBLIC' },
+        protocolConfiguration: { serverProtocol: 'MCP' },
+        environmentVariables: { MODEL: 'haiku' },
+      });
+      expect(controlMock.commandCalls(GetAgentRuntimeCommand)[0]?.args[0].input).toEqual({
+        agentRuntimeId: RUNTIME_ID,
+        agentRuntimeVersion: undefined,
+      });
+    });
+
+    it('should default to HTTP and a public network and leave out empty optional members', async () => {
+      // Arrange
+      controlMock.on(CreateAgentRuntimeCommand).resolves({ agentRuntimeId: RUNTIME_ID });
+      controlMock.on(GetAgentRuntimeCommand).resolves(RUNTIME_RESPONSE);
+
+      // Act
+      const response = await callRoute(routes, '/agent-runtimes', 'POST', {
+        name: RUNTIME_NAME,
+        description: '',
+        containerUri: IMAGE_URI,
+        roleArn: ROLE_ARN,
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(controlMock.commandCalls(CreateAgentRuntimeCommand)[0]?.args[0].input).toMatchObject({
+        description: undefined,
+        networkConfiguration: { networkMode: 'PUBLIC' },
+        protocolConfiguration: { serverProtocol: 'HTTP' },
+        environmentVariables: undefined,
+      });
+    });
+
+    it.each([
+      ['a name with a hyphen', { name: 'lc-agentcore-runtime' }],
+      ['a name that starts with a digit', { name: '1agent' }],
+      ['a name of 49 characters', { name: `a${'b'.repeat(48)}` }],
+      ['an image outside ECR', { containerUri: 'docker.io/library/nginx:latest' }],
+      ['a role that is not an IAM role ARN', { roleArn: 'lc-agentcore-runtime-role' }],
+      ['the VPC network mode', { networkMode: 'VPC' }],
+      ['an unknown protocol', { serverProtocol: 'GRPC' }],
+      ['an empty environment variable name', { environmentVariables: { '': 'x' } }],
+    ])('should refuse %s without calling AgentCore', async (_case, override) => {
+      // Act
+      const response = await callRoute(routes, '/agent-runtimes', 'POST', {
+        name: RUNTIME_NAME,
+        ...CONFIGURATION,
+        ...override,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(controlMock.commandCalls(CreateAgentRuntimeCommand)).toHaveLength(0);
+    });
+
+    it('should accept a public ECR image', async () => {
+      // Arrange
+      controlMock.on(CreateAgentRuntimeCommand).resolves({ agentRuntimeId: RUNTIME_ID });
+      controlMock.on(GetAgentRuntimeCommand).resolves(RUNTIME_RESPONSE);
+
+      // Act
+      const response = await callRoute(routes, '/agent-runtimes', 'POST', {
+        name: RUNTIME_NAME,
+        ...CONFIGURATION,
+        containerUri: 'public.ecr.aws/lc/agent:latest',
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+    });
+
+    it('should answer 409 for a name that is taken', async () => {
+      // Arrange
+      controlMock
+        .on(CreateAgentRuntimeCommand)
+        .rejects(conflict(`an agent runtime named ${RUNTIME_NAME} already exists`));
+
+      // Act
+      const response = await callRoute(routes, '/agent-runtimes', 'POST', {
+        name: RUNTIME_NAME,
+        ...CONFIGURATION,
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ConflictException' } });
+    });
+
+    it('should read the version asked for', async () => {
+      // Arrange
+      controlMock.on(GetAgentRuntimeCommand).resolves(RUNTIME_RESPONSE);
+
+      // Act
+      const response = await callRoute(routes, `/agent-runtimes/${RUNTIME_ID}?version=1`);
+
+      // Assert
+      expect(response).toEqual({ status: 200, body: { agentRuntime: RUNTIME_DTO } });
+      expect(controlMock.commandCalls(GetAgentRuntimeCommand)[0]?.args[0].input).toEqual({
+        agentRuntimeId: RUNTIME_ID,
+        agentRuntimeVersion: '1',
+      });
+    });
+
+    it('should refuse a version that is not a number', async () => {
+      // Act
+      const response = await callRoute(routes, `/agent-runtimes/${RUNTIME_ID}?version=latest`);
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(controlMock.commandCalls(GetAgentRuntimeCommand)).toHaveLength(0);
+    });
+
+    it('should map a code artifact and a runtime without lifecycle to null values', async () => {
+      // Arrange
+      controlMock.on(GetAgentRuntimeCommand).resolves({
+        agentRuntimeArn: RUNTIME_ARN,
+        agentRuntimeName: RUNTIME_NAME,
+        agentRuntimeId: RUNTIME_ID,
+        agentRuntimeVersion: '2',
+        createdAt: CREATED_AT,
+        lastUpdatedAt: UPDATED_AT,
+        roleArn: ROLE_ARN,
+        status: 'UPDATE_FAILED',
+        failureReason: 'Image not found',
+        lifecycleConfiguration: undefined,
+        agentRuntimeArtifact: {
+          codeConfiguration: {
+            code: { s3: { bucket: 'lc', prefix: 'agent.zip' } },
+            runtime: 'PYTHON_3_12',
+            entryPoint: ['main.py'],
+          },
+        },
+      });
+
+      // Act
+      const response = await callRoute(routes, `/agent-runtimes/${RUNTIME_ID}`);
+
+      // Assert
+      expect(response.body?.agentRuntime).toMatchObject({
+        status: 'UPDATE_FAILED',
+        failureReason: 'Image not found',
+        containerUri: null,
+        networkMode: null,
+        serverProtocol: null,
+        environmentVariables: {},
+        workloadIdentityArn: null,
+        idleSessionTimeoutSeconds: null,
+        maxLifetimeSeconds: null,
+      });
+    });
+
+    it('should answer 404 for a runtime that does not exist', async () => {
+      // Arrange
+      controlMock.on(GetAgentRuntimeCommand).rejects(notFound('Agent not found!'));
+
+      // Act
+      const response = await callRoute(routes, '/agent-runtimes/missing-abcdefghij');
+
+      // Assert
+      expect(response.status).toBe(404);
+    });
+
+    it('should send the whole configuration again and answer with the new version', async () => {
+      // Arrange
+      controlMock.on(UpdateAgentRuntimeCommand).resolves({
+        agentRuntimeArn: RUNTIME_ARN,
+        agentRuntimeId: RUNTIME_ID,
+        agentRuntimeVersion: '2',
+        status: 'UPDATING',
+      });
+      controlMock
+        .on(GetAgentRuntimeCommand)
+        .resolves({ ...RUNTIME_RESPONSE, agentRuntimeVersion: '2', status: 'UPDATING' });
+
+      // Act
+      const response = await callRoute(routes, `/agent-runtimes/${RUNTIME_ID}`, 'PUT', {
+        ...CONFIGURATION,
+        containerUri: IMAGE_URI.replace(':v1', ':v2'),
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body?.agentRuntime).toMatchObject({ version: '2', status: 'UPDATING' });
+      expect(controlMock.commandCalls(UpdateAgentRuntimeCommand)[0]?.args[0].input).toEqual({
+        agentRuntimeId: RUNTIME_ID,
+        description: 'Answers questions',
+        agentRuntimeArtifact: {
+          containerConfiguration: { containerUri: IMAGE_URI.replace(':v1', ':v2') },
+        },
+        roleArn: ROLE_ARN,
+        networkConfiguration: { networkMode: 'PUBLIC' },
+        protocolConfiguration: { serverProtocol: 'MCP' },
+        environmentVariables: { MODEL: 'haiku' },
+      });
+    });
+
+    it('should delete a runtime and answer 204', async () => {
+      // Arrange
+      controlMock.on(DeleteAgentRuntimeCommand).resolves({ status: 'DELETING' });
+
+      // Act
+      const response = await callRoute(routes, `/agent-runtimes/${RUNTIME_ID}`, 'DELETE');
+
+      // Assert
+      expect(response).toEqual({ status: 204, body: null });
+      expect(controlMock.commandCalls(DeleteAgentRuntimeCommand)[0]?.args[0].input).toEqual({
+        agentRuntimeId: RUNTIME_ID,
+      });
+    });
+
+    it('should answer 409 when the runtime still has endpoints', async () => {
+      // Arrange
+      controlMock
+        .on(DeleteAgentRuntimeCommand)
+        .rejects(
+          conflict(
+            'This agent has endpoints that must be deleted before the agent can be removed.',
+          ),
+        );
+
+      // Act
+      const response = await callRoute(routes, `/agent-runtimes/${RUNTIME_ID}`, 'DELETE');
+
+      // Assert
+      expect(response).toEqual({
+        status: 409,
+        body: {
+          error: {
+            code: 'ConflictException',
+            message:
+              'This agent has endpoints that must be deleted before the agent can be removed.',
+          },
+        },
+      });
+    });
+  });
+
+  describe('endpoints', () => {
+    const endpointsPath = `/agent-runtimes/${RUNTIME_ID}/endpoints`;
+
+    it('should list every page of endpoints, DEFAULT included', async () => {
+      // Arrange
+      controlMock
+        .on(ListAgentRuntimeEndpointsCommand)
+        .resolvesOnce({
+          runtimeEndpoints: [
+            {
+              ...ENDPOINT_RESPONSE,
+              id: 'DEFAULT-wdws4mea02',
+              name: 'DEFAULT',
+              description: undefined,
+              agentRuntimeEndpointArn: `${RUNTIME_ARN}/runtime-endpoint/DEFAULT`,
+            },
+          ],
+          nextToken: 'page-2',
+        })
+        .resolvesOnce({ runtimeEndpoints: [ENDPOINT_RESPONSE] });
+
+      // Act
+      const response = await callRoute(routes, endpointsPath);
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        endpoints: [
+          {
+            ...ENDPOINT_DTO,
+            id: 'DEFAULT-wdws4mea02',
+            name: 'DEFAULT',
+            description: null,
+            arn: `${RUNTIME_ARN}/runtime-endpoint/DEFAULT`,
+          },
+          ENDPOINT_DTO,
+        ],
+      });
+      const calls = controlMock.commandCalls(ListAgentRuntimeEndpointsCommand);
+      expect(calls.map((call) => call.args[0].input)).toEqual([
+        { agentRuntimeId: RUNTIME_ID, nextToken: undefined },
+        { agentRuntimeId: RUNTIME_ID, nextToken: 'page-2' },
+      ]);
+    });
+
+    it('should add an endpoint on a version and answer 201 with it', async () => {
+      // Arrange
+      controlMock.on(CreateAgentRuntimeEndpointCommand).resolves({
+        targetVersion: '1',
+        agentRuntimeEndpointArn: ENDPOINT_ARN,
+        agentRuntimeArn: RUNTIME_ARN,
+        status: 'CREATING',
+        createdAt: CREATED_AT,
+      });
+      controlMock
+        .on(GetAgentRuntimeEndpointCommand)
+        .resolves({ ...ENDPOINT_RESPONSE, status: 'CREATING', liveVersion: undefined });
+
+      // Act
+      const response = await callRoute(routes, endpointsPath, 'POST', {
+        name: ENDPOINT_NAME,
+        version: '1',
+        description: 'Production',
+      });
+
+      // Assert
+      expect(response).toEqual({
+        status: 201,
+        body: { endpoint: { ...ENDPOINT_DTO, status: 'CREATING', liveVersion: null } },
+      });
+      expect(
+        controlMock.commandCalls(CreateAgentRuntimeEndpointCommand)[0]?.args[0].input,
+      ).toMatchObject({
+        agentRuntimeId: RUNTIME_ID,
+        name: ENDPOINT_NAME,
+        agentRuntimeVersion: '1',
+        description: 'Production',
+      });
+      expect(controlMock.commandCalls(GetAgentRuntimeEndpointCommand)[0]?.args[0].input).toEqual({
+        agentRuntimeId: RUNTIME_ID,
+        endpointName: ENDPOINT_NAME,
+      });
+    });
+
+    it('should refuse an endpoint name with a hyphen', async () => {
+      // Act
+      const response = await callRoute(routes, endpointsPath, 'POST', { name: 'lc-live' });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(controlMock.commandCalls(CreateAgentRuntimeEndpointCommand)).toHaveLength(0);
+    });
+
+    it('should read one endpoint', async () => {
+      // Arrange
+      controlMock
+        .on(GetAgentRuntimeEndpointCommand)
+        .resolves({ ...ENDPOINT_RESPONSE, failureReason: 'Version 9 not found' });
+
+      // Act
+      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`);
+
+      // Assert
+      expect(response).toEqual({
+        status: 200,
+        body: { endpoint: { ...ENDPOINT_DTO, failureReason: 'Version 9 not found' } },
+      });
+    });
+
+    it('should move an endpoint to another version and answer with it', async () => {
+      // Arrange
+      controlMock.on(UpdateAgentRuntimeEndpointCommand).resolves({ status: 'UPDATING' });
+      controlMock
+        .on(GetAgentRuntimeEndpointCommand)
+        .resolves({ ...ENDPOINT_RESPONSE, status: 'UPDATING', targetVersion: '2' });
+
+      // Act
+      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PUT', {
+        version: '2',
+        description: '',
+      });
+
+      // Assert
+      expect(response.body).toEqual({
+        endpoint: { ...ENDPOINT_DTO, status: 'UPDATING', targetVersion: '2' },
+      });
+      expect(
+        controlMock.commandCalls(UpdateAgentRuntimeEndpointCommand)[0]?.args[0].input,
+      ).toMatchObject({
+        agentRuntimeId: RUNTIME_ID,
+        endpointName: ENDPOINT_NAME,
+        agentRuntimeVersion: '2',
+        description: undefined,
+      });
+    });
+
+    it('should refuse an update without a version', async () => {
+      // Act
+      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PUT', {
+        description: 'x',
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+    });
+
+    it('should answer 409 while the endpoint is still being created', async () => {
+      // Arrange
+      controlMock
+        .on(UpdateAgentRuntimeEndpointCommand)
+        .rejects(conflict('The endpoint is currently being modified by another operation.'));
+
+      // Act
+      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PUT', {
+        version: '2',
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+    });
+
+    it('should delete an endpoint and answer 204', async () => {
+      // Arrange
+      controlMock.on(DeleteAgentRuntimeEndpointCommand).resolves({ status: 'DELETING' });
+
+      // Act
+      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'DELETE');
+
+      // Assert
+      expect(response).toEqual({ status: 204, body: null });
+      expect(controlMock.commandCalls(DeleteAgentRuntimeEndpointCommand)[0]?.args[0].input).toEqual(
+        { agentRuntimeId: RUNTIME_ID, endpointName: ENDPOINT_NAME },
+      );
+    });
+  });
+});

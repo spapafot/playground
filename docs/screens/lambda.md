@@ -1,0 +1,465 @@
+# Lambda screen specs
+
+Extracted on 2026-11-14 from saved console pages of 2026-11-14 (a first set 01-17 and a later set 01-15, which wins where the two overlap) and two other saved pages, "Event Functions | Lambda" and "<function> | Event Functions | Lambda" (list and Code tab with the Function overview expanded). Labels are verbatim from the real console. This file replaces re-reading the captures. Text marked "(convention)" was not in the captures and comes from console conventions or the Lambda API, so it is not verbatim.
+
+Not captured (build from console conventions): the functions list Actions menu items and empty state; the Runtime option list; the "Use a blueprint" and "Container image" create flows; what each Custom settings toggle reveals when switched on (Function URL, VPC, Tags, KMS, Code signing, Durable execution, EC2 capacity provider, Tenant isolation mode); the role list of the custom execution role panel and its "Create new role" flow; any default code template (the captured functions hold the user's own code); the Code source "Update" and "Open in Visual Studio Code" menus, the "Download" menu, an undeployed-changes state and a failed test; the Test tab Template options and the delete-event dialog; Edit runtime settings and Edit runtime management configuration; the Triggers Edit and Delete dialogs; "View role document"; a resource-based policy with statements and the Add permissions page; the Function URL empty state and its Create/Edit page; Throttle; a version or alias with data, alias detail and the alias weight field; the Monitor "Filter metrics by" options and the "View CloudWatch logs" dropdown items.
+
+Built in Playground without a capture (from console conventions): the several-functions variant of the Delete function dialog (`Delete <n> functions` with the names listed), Edit runtime settings (Runtime, Handler), the Edit trigger modal (Activate trigger, Batch size, Batch window, Maximum concurrency) and the Delete trigger confirmation, the Function URL empty state and "Configure Function URL" page (Auth type, Invoke mode), the resource-based policy statements table with Delete and "View policy document", Delete version and Delete alias confirmations, alias detail and Edit alias pages, the alias "Weight" field, the delete-test-event dialog, the "Executing function: queued" alert for asynchronous tests, and every success flash except `The test event "<name>" was successfully saved.` and `Successfully created the function <name>. ...`.
+
+Playground deviations, on purpose: the Functions list and the other tables use a text filter with the property-filter placeholder; the Custom execution role panel is a container under Custom settings instead of a side split panel (pages cannot open split panels); the Code source is the Cloudscape code editor with a file list, Deploy/Test buttons, a deployed/undeployed status and an "Execution results" output instead of the embedded VS Code; saved test events live in the browser's localStorage per function (there is no EventBridge Schemas client), private only, at most 10; the Function overview diagram shows SQS triggers and "Add trigger" only; the Monitor tab is built from Cloudscape containers instead of the embedded CloudWatch dashboard: "View CloudWatch logs", a "CloudWatch metrics" container with five metric widgets read from CloudWatch, and a "Recent invocations" table read from the REPORT lines of the function's log group (see "Monitor tab"); the version page (`/lambda/functions/<name>/versions/<n>`) reuses the function page with only the Code (read-only) and Test tabs.
+
+Capture limitations, not features: every admin page shows a green flash `The test event "<event name>" was successfully saved.` left over from saving a test event (the flash itself is real and worth building after Save). The view-only captures 03, 04, 08, 09, 10 and 12 show red "Access denied to lambda:<Action>" alerts with a "Copy" button and "Diagnose with AWS assistant"; none of that is built. The Monitor tab embeds a CloudWatch dashboard in an iframe that only renders when extracted on its own.
+
+## Shared chrome
+
+- The console now calls functions "Event Functions" (list title, side nav, breadcrumbs, browser titles, the Create button and the create page h1). Detail pages keep "function" in their own texts ("Delete function", "Function overview", "Function ARN").
+- Breadcrumb root "Lambda", then "Event Functions", then `<function name>`, then the sub-page. Every crumb but the last is a link. Exception: Add trigger shows "Lambda > Add triggers" (plural, no function crumb).
+- Browser titles:
+  - `Event Functions | Lambda`
+  - `Create function | Event Functions | Lambda`
+  - `<function name> | Event Functions | Lambda` (every tab of the detail page)
+  - `Edit basic settings | <function name> | Event Functions | Lambda`
+  - `Edit environment variables | <function name> | Event Functions | Lambda`
+  - `Add destination | <function name> | Event Functions | Lambda`
+  - `Create alias | <function name> | Event Functions | Lambda`
+  - `Lambda | <region>` (Add trigger)
+- Console routes (hash): `#/functions`, `#/create/function?intent=authorFromScratch`, `#/functions/<name>?tab=code|testing|monitoring|configure|aliases|versions`, plus `&subtab=general|triggers|permissions|destinations|url|envVars|tags|vpc|rdsDatabases|monitoringTools|concurrency|asyncInvoke|codeSigning|fileSystems|stateMachines` on Configuration (nav order), `#/functions/<name>/edit/basic-settings`, `#/functions/<name>/edit/environment-variables`, `#/functions/<name>/create/alias`, `#/functions/<name>/create/destination`, `#/add/relation?type=trigger&targetType=aws/lambda&target=<function arn>`.
+- Console side nav, verbatim: title "Lambda", "Dashboard", "Applications", divider, "Event Functions", "Web Functions" + badge "New", expandable section "Event Function resources" (expanded) with "Capacity providers", "Code signing configurations", "Event source mappings", "Layers", "Replicas", divider, expandable "MicroVMs" (expanded) with "MicroVM Images" + badge "New", "MicroVMs", divider, "Network connectors", divider, "Documentation" (external), "Serverless workshops" (external), expandable "Related AWS resources" (expanded) with "Step Functions state machines", divider, a search icon item "Search functions by name".
+- Playground side nav (suggested): title "Lambda", "Event Functions" only. Active on every function page.
+- The side nav is open on the list and closed (toggle only) on the create page, the detail page, edit pages and Add trigger.
+- Relative times ("1 week ago", "3 minutes ago") are popover triggers with a dotted underline; the popover holds the absolute time (convention).
+- Tables with a "Last fetched <date>, <time> GMT+2" text, a refresh icon button (aria-label "Refresh") and, after refresh, a live-region text "Refresh complete".
+- Optional fields render as "Label - _optional_". "Info" is an info-variant link. External links carry the new-tab icon (aria-label "Opens in a new tab").
+- Detail pages have no primary button except "Test" on the Test tab; header and container actions are all normal buttons.
+
+## Functions list
+
+- Breadcrumbs: Lambda > Event Functions.
+- Full-page table. Header h1 "Event Functions" with counter "(15)", no Info. Description under the header: "Functions table allows you to query function details. Use Ctrl + K to start a in-console resource search."
+- Header right, in order: "Last fetched <date>" text, refresh icon button, "Actions" dropdown (disabled without a selection), primary "Create Event Function".
+- Actions items (convention, not captured): "View details", "Test", "Delete".
+- Property filter, placeholder "Search by attributes or search by keyword". Pagination, preferences cog.
+- Multi-selection (checkboxes, "Select all items"; each row's checkbox aria-label is the function name).
+- Columns in order, all sortable, no default sort (rows in API order): Function name | Description | Package type | Runtime | Type | Last modified.
+  - Function name: link to the detail page.
+  - Description: "-" when empty.
+  - Package type: "Zip" or "Image".
+  - Runtime: display name such as "Python 3.13", "-" for images.
+  - Type: "Standard".
+  - Last modified: relative time popover.
+- Empty state (convention): bold "No functions", "You do not have any functions.", normal button "Create function".
+
+## Create function
+
+- Breadcrumbs: Lambda > Event Functions > Create function. Browser title says "Create function"; the h1 says "Create Event Function" + Info.
+- Description under the h1: "Choose one of the following options to create your function."
+- Tiles, 3 columns (radio group, aria-label is that description, name `intent`):
+  - "Author from scratch" (selected) [authorFromScratch] - "Start with a simple Hello World example."
+  - "Use a blueprint" [blueprint] - "Build a Lambda application from sample code and configuration presets for common use cases."
+  - "Container image" [authorFromImage] - "Select a container image to deploy for your function."
+- Playground offers only "Author from scratch" (the emulator rejects images).
+- Footer below the containers: link button "Cancel", primary "Create Event Function". In the admin capture it is disabled while "Custom execution role" is on and no role is chosen; in the view-only capture (toggle off, empty name) it is enabled, so validation runs on click.
+
+### Container "Basic information"
+
+| Field         | Info | Description                                                                                                                     | Control and default                                              | Constraint                                                                                                                                                                |
+| ------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Function name | no   | "Enter a name that describes the purpose of your function."                                                                     | Input, empty, placeholder "myFunctionName" (name `functionName`) | "Function name must be 1 to 64 characters, must be unique to the Region, and can’t include spaces. Valid characters are a-z, A-Z, 0-9, hyphens (-), and underscores (_)." |
+| Runtime       | yes  | "Choose the language to use to write your function. Note that the console code editor supports only Node.js, Python, and Ruby." | Select, default "Node.js 26.x", refresh icon button to its right | -                                                                                                                                                                         |
+
+- Then h4 "Permissions" and the text: "By default, Lambda will create an execution role with permissions to upload logs to Amazon CloudWatch Logs. To use a different role, choose Custom execution role under Additional settings." ("Custom execution" and "Additional settings" are bold.)
+- Runtime options (convention): Node.js and Python versions only in Playground (Wave 3 decision). Default handler (convention): `index.handler` for Node.js, `lambda_function.lambda_handler` for Python.
+- Default code (convention, the console's hello-world templates, not in the captures). Node.js `index.mjs`:
+
+```js
+export const handler = async (event) => {
+  // TODO implement
+  const response = {
+    statusCode: 200,
+    body: JSON.stringify('Hello from Lambda!'),
+  };
+  return response;
+};
+```
+
+- Python `lambda_function.py`:
+
+```python
+import json
+
+def lambda_handler(event, context):
+    # TODO implement
+    return {
+        'statusCode': 200,
+        'body': json.dumps('Hello from Lambda!')
+    }
+```
+
+### Container "Custom settings" (+ Info)
+
+- Each setting is a bordered card in a 2-column grid: bold label, grey description under it, a toggle at the top right (the control is a checkbox styled as a toggle; its aria-label is the label). All off by default. A crossed-wrench icon before the label (aria-label "Cannot add or remove after creation") marks settings fixed at creation.
+- Top cards: "Durable execution" (icon) - "Build resilient, stateful applications with automatic failure recovery." / "EC2 capacity provider" (icon) - "Run Lambda on your preferred EC2 instance types instead of Lambda's serverless compute (default)."
+- Expandable "Additional settings" (collapsed on load), description "Customize your function architecture, execution role, HTTP(S) endpoints, tenant isolation mode, VPC, code signing, KMS key, and tags." Inside, three h3 groups, each + Info:
+  - "General": "ARM64 architecture" - "Use ARM64 instead of x86_64 (default)." / "Custom execution role" - "Use custom execution role instead of new role with basic Lambda permissions (default)."
+  - "Networking": "Function URL" - "Assign HTTP(S) endpoints." / "Tenant isolation mode" (icon) - "Guarantee separate execution environments for each tenant invoking the function." / "VPC" - "Connect to a VPC to securely access private resources."
+  - "Security & governance": "Code signing" - "Ensure only trusted code is deployed." / "Encryption with AWS KMS" - "Use your own KMS key to encrypt deployment package." / "Tags" - "Organize your function using labels."
+- Footer row inside the container, separated by a divider: icon + "Settings marked with this icon cannot be added or removed after the function is created. All other settings can be changed later."
+- Playground keeps "ARM64 architecture" and "Custom execution role" (and "Tags" if built); the rest are left out.
+
+### Split panel "Configure custom execution role"
+
+- Opens on the right side of the page (side split panel, resizable, preferences cog, close X) when "Custom execution role" is switched on.
+- h2 "Configure custom execution role", description "Choose an existing execution role or create a new one."
+- h4 "Execution role", description "To access other AWS services and resources your function needs an IAM role. Choose a role with the right permissions for your function."
+- Select, placeholder "Choose an existing role"; refresh icon button (aria-label "Refresh roles"); normal button "Create new role".
+- Footer, right-aligned: link button "Cancel", primary "Save".
+- Playground: options from `request('/iam/roles')`, free-text ARN fallback (Wave 3 rule). With the toggle off, create a role with the `lambda.amazonaws.com` trust policy and logs permissions (the console's default role is named `<function name>-role-<random>`, for example `my-function-role-abc123`).
+
+## Function detail
+
+- Breadcrumbs: Lambda > Event Functions > `<function name>`.
+- Header h1 = function name, no Info. Actions, in order, all normal: "Throttle", "Copy ARN" (copy icon), "Actions" (dropdown).
+
+### Function overview
+
+- Container-variant expandable section, header h2 "Function overview" + Info. Expanded on a first visit (demo capture); the admin captures show it collapsed, so the console remembers the state (convention).
+- Header actions: "Export to Infrastructure Composer", "Download" (dropdown, items not captured). "Download" is missing for image functions and in the first capture set.
+- Body: two areas side by side, about 2/3 and 1/3.
+  - Left: segmented control "Diagram" (selected) / "Template" at the top left. The diagram: a centred box with the Lambda icon and the function name (h3), and, when the function has layers, a row under a divider with a stack icon, "Layers" and "(1)" right-aligned. Trigger boxes sit in a left column (service icon, service name as h3, count such as "SQS" "(2)"; the box is a link), with a normal button "Add trigger" (plus icon) under them, linking to Add trigger. Destination boxes sit in a right column with "Add destination" (plus icon) under them.
+  - Right: one-column key-value pairs: "Function ARN" (copy icon before the value, aria-label "Copy ARN"), "Description" ("-" when empty), "Last modified" (relative time popover), "Function URL" (external link, only when a URL exists).
+- "Template" shows the function's SAM template (convention, left out).
+
+### Tabs
+
+Tabs in order: Code, Test, Monitor, Configuration, Aliases, Versions. The selected tab is in the URL (`tab=code|testing|monitoring|configure|aliases|versions`).
+
+## Code tab
+
+Containers in order: Code source, Code properties, Runtime settings, Layers.
+
+### Code source (+ Info)
+
+- Header actions: split button "Open in Visual Studio Code" (external icon, then a dropdown arrow), dropdown "Update" (items not captured; convention: upload a .zip file or from Amazon S3).
+- Body: a full-width embedded VS Code (iframe title "AWS Lambda code editor based on Code-OSS (VS Code open source)"), about 690 px tall, flush with the container edges. Its parts:
+  - Title bar: back and forward arrows, a centred command box with a search icon and the function name.
+  - Activity bar (far left, icons): "Application Menu", "Explorer", "Search", "Run and Debug", "Extensions", "Lambda"; "Manage" (gear) at the bottom.
+  - Side bar (about 190 px):
+    - "EXPLORER" header with "..." ("Views and More Actions..."). Folder section titled with the function name in capitals; hover toolbar "New File...", "New Folder...", "Refresh Explorer", "Collapse Folders in Explorer", "Deploy Function Code (Ctrl+Shift+U)". File tree with file-type icons; folders have chevrons.
+    - "DEPLOY" section, description "✓ Current" (deployed state), then two full-width blue buttons "Deploy (Ctrl+Shift+U)" and "Test (Ctrl+Shift+I)".
+    - "TEST EVENTS [SELECTED: <EVENT NAME>]" or "TEST EVENTS [NONE SELECTED]": tree items "+ Create new test event", then "Private saved events" (lock icon, expandable) with the saved event names.
+    - "ENVIRONMENT VARIABLES" (collapsed section).
+  - Editor area: tab strip (file tabs with a language icon and close X; a preview tab is in italics), a breadcrumb row with the file name, the editor with line numbers and a monospace font. With no file open: a large watermark logo and the shortcut list "Show All Commands Ctrl + Shift + P", "Go to File Ctrl + P", "Find in Files Ctrl + Shift + F", "Toggle Full Screen F11", "Show Settings Ctrl + ,".
+  - "Create new test event" opens an editor tab of that name holding a test event form (see "Test event form inside the editor" below).
+  - Bottom panel: tabs "PROBLEMS", "OUTPUT" (active after Test), "CODE REFERENCE LOG", "TERMINAL"; on the right an output channel select showing "Execution Results" (other options: Amazon Q Logs, JSON Language Server, Extension Host (Worker), Notebook, Settings Sync, Tasks, Terminal, Window), "Clear Output", "Turn Auto Scrolling On", "Maximize Panel Size", "Hide Panel".
+  - Status bar: left "✓ Lambda Deployed", "⊗ 0 ⚠ 0", "Amazon Q"; right "Ln 1, Col 1", "Spaces: 4", "UTF-8", "LF", the language ("Python"), "Layout: US", "Lambda", notifications bell.
+  - Toast (bottom right, info icon) after saving an event: "Test event is saved successfully."
+- Playground (suggested): Cloudscape code editor instead of VS Code, keeping the left file list, the "Deploy" and "Test" buttons with their texts, the deployed/undeployed hint, and an "Execution results" output area under the editor.
+
+### Execution results (OUTPUT channel "Execution Results")
+
+Monospace, read-only, in this order (blank lines as shown). Captured from a Python function:
+
+```text
+Status: Succeeded
+Test Event Name: <event name>
+
+Response:
+{
+  "statusCode": 200,
+  "body": "\"Hello from Lambda!\""
+}
+
+The area below shows the last 4 KB of the execution log.
+
+Function Logs:
+START RequestId: <request id> Version: $LATEST
+<log lines>
+END RequestId: <request id>
+REPORT RequestId: <request id>	Duration: 3.09 ms	Billed Duration: 1509 ms	Memory Size: 1024 MB	Max Memory Used: 99 MB	Init Duration: 1505.88 ms
+
+Request ID: <request id>
+```
+
+- The response body here is a placeholder; the captured one was the user's own. The REPORT fields are tab-separated. "Init Duration" appears on cold starts only (convention). A failed run shows `Status: Failed` and the error JSON as the response (convention).
+
+### Test event form inside the editor
+
+- h2 "Test event", buttons "Save", "Test". Text: "To invoke your function without saving an event, configure the JSON event, then choose Test."
+- "Invocation type": radios "Synchronous" (selected, [RequestResponse]) - "Executes the Lambda function and blocks until receiving the function's response, with a maximum timeout of 15 minutes." / "Asynchronous" [Event] - "Enqueues the Lambda function for execution and returns immediately with a request ID."
+- "Event name": input, placeholder "MyEventName", constraint "Maximum of 25 characters consisting of letters, numbers, dots, hyphens and underscores."
+- "Event sharing settings": "Private" (selected) - "This event is only available in the Lambda console and to the event creator." / "Shareable" - "This event is available to IAM users within the same account who have permissions."
+- "Template - optional" select; expandable "Generate with Amazon Q"; h2 "Event JSON" + "Format JSON"; code editor. The Test tab below is the fuller version of the same form.
+
+### Code properties (+ Info)
+
+- No actions. Key-value pairs, 3 columns with vertical dividers: column 1 "Package size" ("38.2 MB") and "Last modified" (relative); column 2 "SHA256 hash" (copy icon, aria-label "Copy SHA-256 hash"); column 3 "Code storage mode" ("Copy (default)") and "S3 location" (external link to the code snapshot).
+
+### Runtime settings (+ Info)
+
+- Actions: "Edit", "Edit runtime management configuration".
+- Key-value pairs, 3 columns: "Runtime" ("Python 3.13"), "Handler" + Info, "Architecture" + Info ("arm64" / "x86_64").
+- Expandable "Runtime management configuration" (expanded in the capture): "Runtime version ARN" + Info (copy icon), "Update runtime version" + Info ("Auto"). Playground leaves this part out.
+- "Edit" opens "Edit runtime settings" (convention): Runtime select, Handler input, Architecture radios.
+
+### Layers (+ Info)
+
+- Table container, header "Layers" with counter "(1)". Right: "Last fetched", refresh icon, "Edit". Property filter "Search by attributes or search by keyword", pagination, preferences. No selection.
+- Columns: Merge order | Name | Layer version | Compatible runtimes | Compatible architectures | Version ARN. Left out of Playground unless the emulator supports layers.
+
+## Test tab
+
+- No outer container header; one Container "Test event" + Info.
+- Header actions, in order. New event: "CloudWatch Logs Live Tail", "Save", primary "Test". Saved event selected: "Delete", "CloudWatch Logs Live Tail", "Save", primary "Test".
+- Description: new event "To invoke your function without saving an event, configure the JSON event, then choose Test."; saved event "To invoke your function without saving an event, modify the event, then choose Test. Lambda uses the modified event to invoke your function, but does not overwrite the original event until you choose Save."
+- Fields in order:
+  - "Test event action": Tiles, 2 columns, no descriptions. "Create new event" [create] / "Edit saved event" [edit]. "Edit saved event" is disabled when no event is saved.
+  - "Invocation type": radio group. "Synchronous" (selected) [RequestResponse] - "Executes the Lambda function and blocks until receiving the function's response, with a maximum timeout of 15 minutes. Returns function output or error details directly to the calling application." / "Asynchronous" [Event] - "Enqueues the Lambda function for execution and returns immediately with a request ID. Function processes independently, with results optionally sent to a configured destination like SQS, SNS, or EventBridge."
+  - "Event name". Create: input, placeholder "MyEventName", constraint "Maximum of 25 characters consisting of letters, numbers, dots, hyphens and underscores." Edit: a Select of the saved events plus a refresh icon button.
+  - "Event sharing settings" (create only): radio group. "Private" (selected) [private] - "This event is only available in the Lambda console and to the event creator. You can configure a total of 10." + "Learn more" / "Shareable" [shareable] - "This event is available to IAM users within the same account who have permissions to access and use shareable events." + "Learn more".
+  - "Template - optional" (create only): Select, default "Hello World", refresh icon button.
+  - Expandable "Generate with AWS assistant" (collapsed): "Prompt" textarea, description "Describe the test event you want to generate and AI will create a JSON payload for you.", placeholder "e.g., An API Gateway POST request with a JSON body containing a user signup", buttons "Restore Original" (disabled), "Generate". Left out.
+  - Inner container h2 "Event JSON" with "Format JSON" on the right, then a code editor (line numbers, folding, status bar "1:1" and "JSON", "Editor has no errors and no warnings.", settings cog). Default "Hello World" event, 2-space indent:
+
+```json
+{
+  "key1": "value1",
+  "key2": "value2",
+  "key3": "value3"
+}
+```
+
+- After Save: page flash (success) `The test event "<event name>" was successfully saved.`
+
+### Execution result alert
+
+- Shown above the "Test event" container after Test. Success alert: `Executing function: succeeded (logs)`, where "logs" is an external link to the function's log stream. Failure (convention): red alert `Executing function: failed (logs)`.
+- Inside the alert, expandable "Details" (collapsed by default) with:
+  - h3 "Response" + "Format JSON", then a read-only code view of the response.
+  - h3 "Summary", key-value pairs in 2 columns: "Code SHA-256", "Execution time" (relative), "Function version" ("$LATEST"), "Request ID", "Duration" ("3.09 ms"), "Billed duration" ("1509 ms"), "Resources configured" ("1024 MB"), "Max memory used" ("99 MB"), "Init duration" ("1505.88 ms").
+  - h3 "Log output", text "The area below shows the last 4 KB of the execution log. Click here to view the corresponding CloudWatch log group." ("Click here" is an external link), then a read-only text area with the log tail (START, log lines, END, REPORT).
+
+## Monitor tab
+
+- Header h2 "Monitor" + Info, no sub-tabs. Right side: label "Filter metrics by" + Select "Function", then split button "View CloudWatch logs" (external icon) with a dropdown arrow (aria-label "View additional options").
+- Body: an embedded CloudWatch dashboard (iframe "CloudWatch Dashboard"). Toolbar: toggle "Alarm recommendations" + info icon, link "Investigate with AI - new", date range segments "1h", "3h" (selected), "12h", "1d", "3d", "1w", "Custom" (calendar icon), Select "UTC timezone", refresh split button, "Explore related", "⋮".
+- Text widget "CloudWatch metrics": "Lambda sends runtime metrics for your functions to Amazon CloudWatch. The metrics shown are an aggregate view of all function runtime activity. To view metrics for the unqualified or $LATEST resource, choose Filter metrics by. To view metrics for a specific function version or alias, choose Aliases or Versions, select the alias or version, and then choose Monitor."
+- Metric widgets, 3 per row, each with title, unit line, info icon and "⋮"; legend under the line chart; empty widgets show a box "No data available." / "Try adjusting the dashboard time range.":
+
+| Widget                       | Unit         | Legend                                                                        |
+| ---------------------------- | ------------ | ----------------------------------------------------------------------------- |
+| Invocations                  | Count        | Invocations [sum: 1]                                                          |
+| Duration                     | Milliseconds | Minimum [3.09], Average [3.09], Maximum [3.09]                                |
+| Error count and success rate | Count        | Errors [max: 0], Success rate [min: 100%]                                     |
+| Throttles                    | Count        | Throttles [max: 0]                                                            |
+| Total concurrent executions  | Count        | Concurrent executions [max: 1]                                                |
+| Recursive invocations        | Count        | Dropped [sum: --]                                                             |
+| Async event age              | Milliseconds | Minimum [--], Average [--], Maximum [--]                                      |
+| Async events                 | Count        | Received [sum: --], Dropped [sum: --]                                         |
+| Async delivery failures      | Count        | Destination delivery failures [sum: --], Dead letter queue failures [sum: --] |
+| Iterator age                 | Milliseconds | Maximum [--]                                                                  |
+
+- Text widget "CloudWatch Logs": "Lambda logs all requests handled by your function and automatically stores logs generated by your code through Amazon CloudWatch Logs. To validate your code, instrument it with custom logging statements. The following tables list the most recent and most expensive function invocations across all function activity. To view logs for a specific function version or alias, visit the Monitor section at that level."
+- Log table widgets, full width, monospace cells, "#" column with a row expander:
+  - "Recent invocations": # | Timestamp | RequestId | LogStream | DurationInMS | BilledDurationInMS | MemorySetInMB | MemoryUsedInMB. Timestamp as `2026-11-14T14:50:46.953Z`; LogStream is a link, `2026/11/14/[$LATEST]<32 hex>`; numbers as `3.09`, `1509.0`, `1024.0`, `99.0`.
+  - "Most expensive invocations in GB-seconds (memory assigned * billed duration)": # | Timestamp | RequestId | LogStream | BilledDurationInMS | MemorySetInMB | BilledDurationInGBSeconds (`1509`, `1024`, `1.509`).
+  - "Failed invocations (execution errors, runtime exceptions, timeouts)": empty, "No data found." / "Try adjusting the dashboard time range or log query."
+- Then text widget "AWS X-Ray" ("CloudWatch integrates with AWS X-Ray to provide an end-to-end view of your application. ...") and an empty trace widget. Left out.
+- Axis details, from the decoded dashboard: each widget's unit is the y axis title ("Count", "Milliseconds"); "Error count and success rate" has a second y axis on the right titled "%" (0 to 100); x ticks every 30 minutes on 3h.
+
+### Playground Monitor tab
+
+- Header h2 "Monitor" + Info, action "View CloudWatch logs" (normal button, opens the Logs page of `/aws/lambda/<function name>`).
+- Container "CloudWatch metrics", description: the first two sentences of the console's text widget ("Lambda sends runtime metrics for your functions to Amazon CloudWatch. The metrics shown are an aggregate view of all function runtime activity."). Header actions: the "1h 3h 12h 1d 3d 1w" range control (3h selected, as in the console) and a refresh icon button ("Refresh metrics").
+- Five widgets, 3 per row, each an h3 title over a `MetricChart` with the unit as y axis title and the console's legend summaries: Invocations, Duration, Error count and success rate, Throttles, Total concurrent executions. Data comes from `GET /api/lambda/functions/<name>/metrics?startTime=&endTime=&period=` (epoch ms, period from `metricTimeWindow()`), which reads AWS/Lambda Invocations (Sum), Duration (Minimum, Average, Maximum), Errors (Sum), Throttles (Sum) and ConcurrentExecutions (Maximum) for the `FunctionName` dimension. Legends: `Invocations [sum: n]`, `Minimum [x]` (lowest minimum), `Average [x]` (mean of the averages), `Maximum [x]` (highest maximum), `Errors [max: n]`, `Success rate [min: n%]`, `Throttles [max: n]`, `Concurrent executions [max: n]`. The console keeps legends on empty widgets ("Invocations [sum: --]", "Success rate [min: --%]"); `MetricChart` shows only the empty state there, so Playground shows no legend without data.
+- Container "CloudWatch Logs" with the console's text (last sentence adapted to one table) and the "Recent invocations" table (refresh icon button "Refresh invocations").
+- Deviations:
+  - Success rate is computed in the web per period as `100 - 100 * errors / max(errors, invocations)`, like the console's metric math. Cloudscape charts have one y axis, so the success rate (%) shares the Count axis with Errors instead of using a right-hand "%" axis.
+  - The emulator records Errors and Throttles only when they happen, while AWS records 0 for every period with invocations. Playground fills in 0 at every period that has invocations, so the graphs and legends match the console ("Errors [max: 0]", "Throttles [max: 0]").
+  - Widget "Metric Information" icons and "⋮" menus, the "Filter metrics by" select, the dashboard toolbar ("Alarm recommendations", "Investigate with AI", "Custom" range, "UTC timezone" select, "Explore related") are left out. Charts use UTC ticks, the console's default.
+  - Left out: Recursive invocations, Async delivery failures and Iterator age (the emulator publishes no data for them); Async event age and Async events (the emulator does publish AsyncEventAge and AsyncEventsReceived after asynchronous invokes, see "Emulator behaviour", so these two could be added); the "Most expensive invocations" and "Failed invocations" tables (derivable from the logs); AWS X-Ray.
+
+## Configuration tab
+
+- Two columns: a left vertical nav (about 230 px) titled h3 "Configuration", and the selected section's container(s) on the right. The active item is blue with a blue bar on its left.
+- Nav items in order: General configuration, Triggers, Permissions, Destinations, Function URL, Environment variables, Tags, VPC, RDS databases, Monitoring and operations tools, Concurrency and recursion detection, Asynchronous invocation, Code signing, File systems, State machines. (The first capture set lost Environment variables, VPC, RDS databases, Concurrency and recursion detection and Asynchronous invocation because GetFunctionConfiguration was denied.)
+- Playground shows General configuration, Triggers, Permissions, Function URL (if the emulator supports it), Environment variables.
+
+### General configuration
+
+- Container h2 "General configuration" + Info, action "Edit" (opens Edit basic settings).
+- Key-value pairs, 3 columns with dividers, row by row: "Description" ("-" when empty), "Memory" ("1024 MB"), "Ephemeral storage" ("512 MB"), "Timeout" ("5 mins", popover trigger), "SnapStart" + Info ("None").
+- Timeout for other values (convention): "<m> min <s> sec" as in the classic console; the capture only shows whole minutes.
+
+### Edit basic settings
+
+- Breadcrumbs: Lambda > Event Functions > `<function name>` > Edit basic settings. h1 "Edit basic settings". Footer under the container: link button "Cancel", primary "Save".
+- One Container "Basic settings" + Info. Fields in order:
+
+| Field                  | Info | Description                                                                                                                                                                                                                                                                        | Control and default                                                       | Constraint                                                                                                                                                                                                                                                                                                       |
+| ---------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Description - optional | no   | -                                                                                                                                                                                                                                                                                  | Input, empty, no placeholder (name `description`)                         | -                                                                                                                                                                                                                                                                                                                |
+| Memory                 | yes  | "Your function is allocated CPU proportional to the memory configured."                                                                                                                                                                                                            | Number input, 1024, static "MB" to the right                              | "Set memory to between 128 MB and 10 GB"                                                                                                                                                                                                                                                                         |
+| Ephemeral storage      | yes  | "You can configure up to 10 GB of ephemeral storage (/tmp) for your function." + "View pricing" (external)                                                                                                                                                                         | Number input, 512, "MB"                                                   | "Set ephemeral storage (/tmp) to between 512 MB and 10 GB."                                                                                                                                                                                                                                                      |
+| SnapStart              | yes  | "Reduce startup time by having Lambda cache a snapshot of your function after the function has initialized. To evaluate whether your function code is resilient to snapshot operations, review the SnapStart compatibility considerations." + "View pricing" (both links external) | Radio: "None" (selected) [None], "Published versions" [PublishedVersions] | "SnapStart is supported for container image functions and .zip file archive functions with runtimes: .NET 10 (C#/F#/PowerShell), .NET 8 (C#/F#/PowerShell), Java 11, Java 11 on Amazon Linux 2023, Java 17, Java 17 on Amazon Linux 2023, Java 21, Java 25, Python 3.12, Python 3.13, Python 3.14, Python 3.15." |
+| Timeout                | no   | -                                                                                                                                                                                                                                                                                  | Two small number inputs side by side: 5 + "mins", 0 + "secs"              | - (convention: API range 1 s to 15 min)                                                                                                                                                                                                                                                                          |
+
+- Then, in the same container, h4 "Execution role" with the description "To access other AWS services and resources your function needs an IAM role. Choose a role with the right permissions for your function."; a Select showing the current role name; refresh icon button (aria-label "Refresh roles"); normal button "Create new role"; under it two links on separate lines: "Edit role" and "View role details in IAM" (external).
+- There is no "Use an existing role / Create a new role" radio any more; the role is a Select.
+- Playground leaves out SnapStart (or shows it read-only) and links "View role details in IAM" to its own IAM role page.
+
+### Environment variables
+
+- Table container, header h2 "Environment variables" with counter "(16)", no Info. Right: "Last fetched", refresh icon, "Edit". Description: "The environment variables below are encrypted at rest with the default Lambda service key."
+- Property filter "Search by attributes or search by keyword", pagination, preferences. No selection.
+- Columns: Key | Value, both sortable, no default sort. Values in plain text (not masked).
+- Empty state (convention): "No environment variables" / "No environment variables associated with this function." / "Edit environment variables".
+
+### Edit environment variables
+
+- Breadcrumbs: Lambda > Event Functions > `<function name>` > Edit environment variables. h1 "Edit environment variables". Footer: link button "Cancel", primary "Save".
+- Container h2 "Environment variables", description "You can define environment variables as key-value pairs that are accessible from your function code. These are useful to store configuration settings without the need to change function code." + "Learn more" (external).
+- AttributeEditor: labels "Key" and "Value" above the first row only; inputs without placeholders (names `environmentVariables.<n>.key` / `.value`); a normal "Remove" button per row. Add button "Add environment variable". No limit text.
+- Expandable "Encryption configuration" (collapsed), separated by a divider:
+  - "Encryption in transit" + Info: checkbox "Enable helpers for encryption in transit", unchecked.
+  - "AWS KMS key to encrypt at rest", description "Choose an AWS KMS key to encrypt the environment variables at rest, or simply let Lambda manage the encryption." Radio: "(default) aws/lambda" (selected) [default], "Use a customer managed key" [customer]. Left out of Playground.
+
+### Permissions
+
+- Container 1, header h2 "Execution role", no Info, actions: refresh icon, "View role document", "Edit" (links to Edit basic settings). Key-value: "Role name" = role name as an external link to the IAM role.
+- Same container, below a divider: h2 "Resource summary", description "To view the resources and actions that your function has permission to access, choose a service." A Select whose selected option shows a service icon, "Amazon CloudWatch Logs" and tags "3 actions", "1 resource". Then tabs "By action", "By resource" (selected). Table: Resource | Actions; row "All resources" (bold) with one line per action: "Allow: logs:CreateLogGroup", "Allow: logs:CreateLogStream", "Allow: logs:PutLogEvents". Info alert: "Lambda obtained this information from the following policy statements:" with bullet "Managed policy AWSLambdaBasicExecutionRole, statement 0".
+- Container 2, header h2 "Resource-based policy statements" + Info. Actions: refresh icon, "Delete" (disabled), "Copy policy" (copy icon, disabled), "Edit". Description: "Resource-based policies grant other AWS accounts and services permissions to access your Lambda resources."
+- Empty policy: bold "This Lambda function's policy is empty." then an info alert "Switch to simple policy editor" (bold title) - "Add permissions to your function individually instead of creating a full JSON policy. Adding permissions individually gives you less flexibility to define the resources that can access your function. Learn more." with a normal button "Add individual permissions" on the alert's right.
+- With statements (convention): a table Statement ID | Principal | Principal account/organization | Conditions | Action, from `GetPolicy`.
+
+### Triggers
+
+- Table container, header h2 "Triggers" with counter "(2)" + Info. Actions in order: refresh icon, "Fix errors", "Edit", "Delete" (all three disabled without a selection), "Add trigger" (normal).
+- Text filter, placeholder "Search for triggers" (aria-label the same). Pagination. No preferences.
+- Multi-selection checkboxes, one column "Trigger". Each row is a card-like cell:
+  - Service icon (pink SQS icon), then bold "SQS:" + queue name as a link.
+  - Next line, small grey: the queue ARN.
+  - "state: **Enabled**".
+  - Expandable "Details" (collapsed by default). When open, one "Label: **value**" line each, in order: "Activate trigger: Yes", "Batch size: 1", "Batch window: _None_", "Event source mapping ARN: `<arn>`", "Maximum concurrency: 2", "On-failure destination: _None_", "Report batch item failures: No", "Tags: View" (link), "UUID: `<uuid>`". "None" is bold italic.
+  - Details group aria-label: "Details for `<queue name>`."
+- Empty state: bold "No triggers", "No triggers are configured.", normal button "Add trigger". The "Select all items" checkbox is disabled.
+
+### Add trigger
+
+- Breadcrumbs: Lambda > Add triggers. h1 "Add trigger". Footer under the container: link button "Cancel", primary "Add" (disabled until a source is chosen).
+- Container h2 "Trigger configuration" + Info. First a full-width Select, placeholder "Select a source", with a filter input "Search trigger sources". Options carry a service icon, the label and grey tag words. Groups and options in order:
+  - "APIs/interactive/web": Alexa (alexa iot voice), API Gateway (aws api application-services backend HTTP REST serverless), Application Load Balancer (aws HTTP load-balancing server web), CodeCommit (aws asynchronous developer-tools git), Cognito Sync Trigger (aws authentication frontend identity mobile sync), VPC Lattice (aws networking private privatelink vpc).
+  - "Batch/bulk data processing": AWS IoT (aws asynchronous devices iot), CloudWatch Logs (aws asynchronous cw logging management-tools), EventBridge (aws asynchronous management-tools), S3 (aws asynchronous storage), Scheduler (aws schedule cron time recurring eventbridge scheduler), SNS (aws asynchronous messaging notifications pub-sub push), SQS (aws event-source-mapping polling queue).
+  - "Real-time/streaming data": Amazon DocumentDB (aws database event-source-mapping MongoDB nosql), Amazon MQ (aws event-source-mapping messaging ActiveMQ RabbitMQ), Apache Kafka (aws analytics Confluent event-source-mapping streaming), DynamoDB (aws database event-source-mapping nosql polling), Kinesis (aws analytics event-source-mapping polling streaming), MSK (aws cluster event-source-mapping Kafka polling streaming).
+  - "Partner event sources (powered by Amazon EventBridge)": about 50 partners (Adobe ... Zendesk), each with a one-sentence description instead of tags. Left out.
+- Playground offers SQS (and others only once probed against the emulator).
+
+#### SQS selected
+
+- The Select shows "SQS" with tags "aws", "event-source-mapping", "polling", "queue".
+- "SQS queue": description "Choose or enter the ARN of an SQS queue." Autosuggest with a search icon, empty, no placeholder; refresh icon button to its right. Suggestions are queue ARNs (convention).
+- Divider, then h2 "Event poller configuration". Fields in order:
+
+| Field                                 | Info | Description                                                                                                                                                        | Control and default                   | Constraint / text after                                                                                                          |
+| ------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Activate trigger                      | no   | Checkbox description: "Select to activate the trigger now. Keep unchecked to create the trigger in a deactivated state for testing (recommended)."                 | Checkbox, **unchecked**               | -                                                                                                                                |
+| Provisioned mode                      | yes  | "Select to configure provisioned mode for your event source mapping, which allows you to optimize the throughput of your event-driven applications. View pricing." | Checkbox "Configure", unchecked       | -                                                                                                                                |
+| Enable EventCount metrics             | no   | Checkbox description: "Track the number of events polled, filtered, invoked, and dropped by your event source mapping. CloudWatch charges apply."                  | Checkbox, unchecked                   | -                                                                                                                                |
+| Batch size - optional                 | no   | "The maximum number of records in each batch to send to the function."                                                                                             | Number input, 10                      | "The maximum is 10,000 for standard queues and 10 for FIFO queues."                                                              |
+| Batch window - optional               | no   | "The maximum amount of time to gather records before invoking the function, in seconds."                                                                           | Number input, 0                       | "When the batch size is greater than 10, set the batch window to at least 1 second."                                             |
+| Maximum concurrency - optional        | no   | "The maximum number of concurrent function instances that the SQS event source can invoke."                                                                        | Number input, empty                   | "Specify a value between 2 and 1000. To deactivate, leave the box empty."                                                        |
+| Report batch item failures - optional | no   | "Allow your function to return a partial successful response for a batch of records."                                                                              | Checkbox without label, unchecked     | -                                                                                                                                |
+| Filter criteria - optional            | no   | "Define the filtering criteria to determine whether or not to process an event. Each filter must be in a valid JSON format in filter rule syntax. Learn more."     | Normal button "Add" (no rows on load) | "During trigger creation, Lambda translates your filter(s) into a single JSON structure containing all your filtering criteria." |
+
+- Then a checkbox "Encrypt filter criteria with customer managed KMS key" + Info, description "Lambda will use this key to encrypt and decrypt your resources." (left out).
+- Expandable "Additional settings" (collapsed): "Tags" + Info, description "Enter the tags that you want to associate with this resource.", AttributeEditor empty text "No tags associated with the resource.", button "Add new tag", info "You can add up to 50 tags."
+- Last line inside the container: "In order to read from the SQS trigger, your execution role must have proper permissions."
+- Maps to `CreateEventSourceMapping` (`Enabled`, `BatchSize`, `MaximumBatchingWindowInSeconds`, `ScalingConfig.MaximumConcurrency`, `FunctionResponseTypes: ["ReportBatchItemFailures"]`, `FilterCriteria`).
+
+#### API Gateway selected (view-only capture, for reference)
+
+- Description "Add an API to your Lambda function to create an HTTP endpoint that invokes your function. API Gateway supports REST, HTTP, and WebSocket APIs." + "Learn more".
+- "Intent", "Use an existing api or have us create one for you.": radios "Create a new API" (selected) [CREATE] / "Use existing API" [EXISTING].
+- "API type": tiles "HTTP API" (selected) - "Build low-latency and cost-effective REST APIs with built-in features such as OIDC and OAuth2, and native CORS support." / "WebSocket API" - "Build a WebSocket API using persistent connections for real-time use cases such as chat applications or dashboards." / "REST API" - "Develop a REST API where you gain complete control over the request and response along with API management capabilities."
+- "Security", "Configure the security mechanism for your API endpoint." (its control was not in the DOM).
+- Expandable "Additional settings": "API name" - "Choose a name for your API. API names don't need to be unique." (default `<function name>-API`); "Deployment stage" - "Select the API stage where Lambda adds the trigger. You can use the deployment history in the API Gateway console to revert or change the active deployment of this stage." (default "default"); checkbox "Cross-origin resource sharing (CORS)" - "CORS is required to call your API from a webpage that isn't hosted on the same domain. This option enables cross-origin resource sharing (CORS) from any domain by adding the `Access-Control-Allow-Origin` header to all responses."; checkbox "Enable detailed metrics" - "Record usage metrics for API routes. Standard CloudWatch pricing applies."
+- Last line: "Lambda will add the necessary permissions for Amazon API Gateway to invoke your Lambda function from this trigger. Learn more about the Lambda permissions model."
+
+### Function URL
+
+- Container h2 "Function URL" + Info, actions "Delete", "Edit".
+- Key-value pairs, 3 columns, row by row: "Function URL" (external link), "Auth type" ("AWS_IAM" or "NONE"), "Invoke mode" + Info ("BUFFERED" or "RESPONSE_STREAM"), "Creation time" (relative), "Last modified" (relative), "CORS" ("Not enabled").
+- Empty state and the Create/Edit page (convention): "No Function URL" with "Create function URL"; the form has "Auth type" radios "AWS_IAM" / "NONE", expandable "Additional settings" with "Invoke mode" and "Configure cross-origin resource sharing (CORS)".
+
+## Actions menu
+
+- Header "Actions" dropdown items, in order: "Publish new version", "Create alias", "Delete function".
+
+## Publish new version dialog
+
+- Modal header "Publish new version from $LATEST", close X.
+- Text: "Publishing a new version saves a snapshot of the code and the configuration of the $LATEST version. You need to deploy code changes in $LATEST before you can create a new version. Any triggers you added to the function are not saved to the new version. You can't change the new version's code. Choose Publish to confirm."
+- "Version description - optional": input, empty, no placeholder (name `description`).
+- Key-value: "SnapStart" = "None".
+- Footer: link button "Cancel", primary "Publish". On success (convention) go to the version's page with a success flash.
+
+## Delete function dialog
+
+- Modal header "Delete function `<function name>`", close X.
+- Warning alert: "Deleting a function permanently removes the function code. The related logs, roles, test event schemas, and triggers are retained in your account."
+- Label (bold): `To confirm deletion, type "confirm" in the field.` Input, placeholder "confirm".
+- Footer: link button "Cancel", primary "Delete", disabled until the input equals "confirm". On success (convention) go to the functions list with a green flash.
+
+## Versions tab
+
+- Table container, header h2 "Versions" with counter "(0)" + Info. Right: "Last fetched", refresh icon, "Delete version" (disabled without a selection), "Publish new version" (normal).
+- Property filter "Search by attributes or search by keyword", pagination, preferences. A selection column (type not visible in the empty table; single selection by convention).
+- Columns: Version (sorted descending by default) | Aliases (not sortable) | Description | Last modified | Architecture.
+- Empty state: bold "No versions", "This function does not have any published versions.", normal button "Publish new version".
+- Version rows (convention): Version is a link to `<function name>:<n>`; "$LATEST" is not listed.
+
+## Aliases tab
+
+- Table container, header h2 "Aliases" with counter "(0)" + Info. Right: "Last fetched", refresh icon, "Edit", "Delete" (both disabled without a selection), "Create alias" (normal).
+- Property filter, pagination, preferences, selection column.
+- Columns: Name (sorted ascending by default) | Versions (not sortable) | Description.
+- Empty state: bold "No aliases", "This function does not have any aliases", normal button "Create alias".
+- Versions cell (convention): the version, or "<v1>: <w1>%, <v2>: <w2>%" for a weighted alias.
+
+## Create alias
+
+- Breadcrumbs: Lambda > Event Functions > `<function name>` > Create alias. h1 "Create alias". Footer: link button "Cancel", primary "Save".
+- Container h2 "Alias configuration", description "An alias is a pointer to one or two versions. Choose each version that you want the alias to point to."
+- "Name": input, empty, no placeholder, no constraint text (name `name`).
+- "Description - optional": input, empty.
+- "Version": Select, placeholder "Search Version", refresh icon button. Options (convention): "$LATEST" and the published versions.
+- Divider, then expandable "Weighted alias" (expanded in the capture): "You can shift traffic between two versions, based on weights (%) that you assign. Learn more." Then "Additional version - optional": Select, placeholder "Search Additional version". A "Weight" number input in % appears after an additional version is chosen (convention).
+
+## Left out of Playground
+
+- Side nav: everything except "Event Functions" (Dashboard, Applications, Web Functions, Event Function resources, MicroVMs, Network connectors, Documentation, Serverless workshops, Related AWS resources, Search functions by name).
+- Create function: "Use a blueprint", "Container image", Durable execution, EC2 capacity provider, Function URL, Tenant isolation mode, VPC, Code signing, Encryption with AWS KMS (and Tags unless built).
+- Detail header: "Throttle". Function overview: "Template", "Export to Infrastructure Composer", "Download".
+- Code tab: the VS Code shell (activity bar, Search, Run and Debug, Extensions, Amazon Q, Terminal, Code reference log), "Open in Visual Studio Code", "Update" upload menu, Code storage mode / S3 location, Runtime management configuration, Layers.
+- Test tab: "Shareable" events (keep Private only, or store events locally), "CloudWatch Logs Live Tail", "Generate with AWS assistant".
+- Monitor: the CloudWatch dashboard toolbar (alarm recommendations, AI investigation, Explore related), "Filter metrics by", the widgets without emulator data, the two extra log tables and X-Ray (list under "Playground Monitor tab").
+- Configuration nav: Destinations (and the Add destination page: "Source" radios "Asynchronous invocation" / "Event source mapping invocation", "Condition" radios "On failure" / "On success", "Destination type" select, "Destination" ARN autosuggest placeholder "Destination ARN", expandable "Permissions" with checkbox "Add required permissions"), Tags, VPC, RDS databases, Monitoring and operations tools (Logging configuration, Additional monitoring tools, AWS CloudTrail data events), Concurrency and recursion detection, Asynchronous invocation, Code signing, File systems, State machines.
+- Edit basic settings: SnapStart. Edit environment variables: Encryption configuration. Add trigger: every source not supported by the emulator, Provisioned mode, EventCount metrics, KMS filter encryption.
+- Service icons are built with the official AWS icons: Lambda icon in the function box, SQS icon in the SQS trigger box, SQS icon in the Triggers table SQS rows and in the Add trigger SQS source option.
+- The access-denied alerts, the AWS assistant and Console-to-Code drawers, the help panel.
+
+## Emulator behaviour (probed 2026-11-14)
+
+Probed against the running emulator (release `v1.0.364`) with the AWS SDK and through the Playground API.
+
+- **Runtimes:** `nodejs18.x` to `nodejs26.x` run on QuickJS (`process.version` reports `v<major>.0.0`), `python3.9` to `python3.15` all run on RustPython 3.14 alpha. `ruby3.3`, `java21`, `provided.al2023` and even `nodejs` are accepted by CreateFunction, but every Invoke answers 400 `InvalidRuntimeException` "The runtime <id> is not supported by this emulator, which runs the Python and node runtimes.". The API only accepts the Node.js and Python identifiers.
+- **States:** a new function is `Pending` for about 0.5 s, and every UpdateFunctionCode / UpdateFunctionConfiguration leaves `LastUpdateStatus` `InProgress` for about 3 s. Meanwhile Invoke answers 409 `ResourceConflictException` "... currently in the following state: Pending" and a second update answers 409 "An update is in progress for resource: <arn>". The API waits for the function to be ready before each update and after create, deploy, configuration saves and publishing, so a save takes about 3 s.
+- **Roles:** CreateFunction does not check that the role exists. The AWS managed policy `AWSLambdaBasicExecutionRole` exists in IAM; `AWSLambdaSQSQueueExecutionRole` does not (AttachRolePolicy with it still succeeds). "Create a new role with basic Lambda permissions" is done as in the console: role `<function>-role-<8 random characters>` under `/service-role/`, trust policy for `lambda.amazonaws.com`, and a customer managed policy `AWSLambdaBasicExecutionRole-<uuid>` (logs:CreateLogGroup on `arn:aws:logs:<region>:<account>:*`, logs:CreateLogStream and logs:PutLogEvents on `/aws/lambda/<function>:*`). Deleting a function leaves the role and policy, as in AWS.
+- **Logs:** output reaches `/aws/lambda/<function>` only when the execution role allows the logs actions (an inline or attached policy both work); without them nothing is written and no error is shown. Each invocation gets its own log stream `YYYY/MM/DD/[$LATEST]<request id without dashes>`. FilterLogEvents with `"REPORT RequestId"` works.
+- **Invoke:** `LogType: Tail` returns the last 4096 bytes. The REPORT line has only `Duration`, `Billed Duration` and `Memory Size` (no `Max Memory Used`, no `Init Duration`), tab separated. Errors come back with status 200, `FunctionError: Unhandled` and `{"errorMessage","errorType","requestId","stackTrace"}`; Python syntax and import errors are `Runtime.ImportModuleError`. A non-JSON payload is refused with 400 `InvalidRequestContentException`. `InvocationType: Event` answers 202, `DryRun` 204.
+- **Code:** GetFunction returns `Code.Location` on the emulator itself (`https://127.0.0.1:9297/awslambda-<region>-tasks/snapshots/...`, presigned, 10 minutes); it serves the zip with the emulator CA, so the API downloads it with the session's HTTPS agent, unzips it with fflate and rezips it on Deploy (other entries, binary files included, are kept). Packages over 10 MB are not opened; text files over 1 MB (or 4 MB in total) are listed but not opened.
+- **Versions and aliases:** PublishVersion always creates a new version, even when nothing changed (AWS returns the existing one). Deleting a version that an alias points at answers 409 "Unable to delete version because the following aliases reference it: [<alias>]". Weighted aliases work; deleting a missing alias reports success. UpdateFunctionConfiguration on a qualified ARN answers 400.
+- **Resource-based policy:** GetPolicy answers 404 `ResourceNotFoundException` for an empty policy; the API turns that into an empty statement list when the function exists. AddPermission and RemovePermission work.
+- **Triggers (event source mappings):** SQS mappings work and the emulator really polls the queue and invokes the function (a message sent to the queue showed up in the function's log within a few seconds). CreateEventSourceMapping answers 400 `InvalidParameterValueException` "The function execution role does not have permissions to call ReceiveMessage on SQS" when the role lacks SQS permissions, so the default new role cannot have an SQS trigger until a policy is added in IAM. A second mapping for the same queue and function answers 409. A mapping to a missing queue is accepted when it starts disabled. States go `Creating` then `Enabled`/`Disabled`, and `Updating` then `Enabled`/`Disabled`.
+- **Function URLs:** CreateFunctionUrlConfig, Get, Update, List and Delete work. The URL is `https://127.0.0.1:9297/_aws/lambda-url/<32 hex>/` and serves requests (payload format 2.0, path and query passed through). With auth type `AWS_IAM` unsigned requests get 403 `{"Message":"Forbidden"}`; requests that carry an `Origin` header get 403 "Requests a browser sends from another site are refused", so only top-level navigation works from a browser, and only once the emulator CA is trusted. Like the console, the API adds the `FunctionURLAllowPublicAccess` statement for auth type `NONE` and removes it for `AWS_IAM`.
+- **Metrics (probed 2026-11-15):** every Invoke publishes AWS/Lambda metrics at once: ListMetrics and GetMetricData return them on the first poll, about 0.1 s after the call returned, at one-minute resolution (timestamps on whole minutes). After a synchronous invoke: `Invocations`, `Duration` and `ConcurrentExecutions` (dimension `FunctionName`; `Invocations` and `Duration` also with `FunctionName,Resource`). `Errors` appears only after a failed invocation (value = failed count); a successful one records no `Errors` datapoint (AWS records 0). `Throttles` was never published. An asynchronous invoke adds `AsyncEventsReceived` and `AsyncEventAge`. Metric math expressions work (`100 - 100 * err / MAX([err, inv])` returned 50 for 2 errors in 4 invocations). Metrics live in memory and go when the emulator restarts.
+- **Other:** ListFunctions pages with `NextMarker`; ListLayers answers `[]`; GetAccountSettings and GetFunctionConcurrency work. Test events: there is no EventBridge Schemas client in Playground, so they are kept in the browser.

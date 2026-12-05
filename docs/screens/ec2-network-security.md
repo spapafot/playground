@@ -1,0 +1,275 @@
+# EC2 Network & Security screen specs
+
+Security Groups, Key Pairs, Elastic IPs, Network Interfaces and Placement Groups. Shared chrome, routes and cross-area emulator facts are in `ec2.md`; `docs/service-coverage/ec2.md` records what is built. Labels are verbatim from the real console unless marked "(convention)".
+
+## Captures used
+
+All git-ignored; account values are replaced by placeholders such as `<sg id>`.
+
+- Saved console pages of 2026-11-14: SecurityGroups (7:28:21), SecurityGroup (7:28:50), ModifyInboundSecurityGroupRules (7:28:39), ModifyOutboundSecurityGroupRules (7:29:01), Allocate Elastic IP address (7:28:00), Create key pair (7:26:40), Create network interface (7:26:54), Create placement group (7:27:06).
+- An older set (`ec2/`): 07-11 (Security groups list, rules tabs, both rule editors), 12 (Create security group), 13 (Key pairs, empty), 14 (Create key pair), 15 (Network interfaces, empty), 16 (Create network interface, expanded), 19 (Elastic IP addresses, empty), 20 (Allocate Elastic IP address).
+- Capture tip: the page content sits in the `srcdoc` of the page's iframe, whose id differs per page (`compute-react-frame`, `elasticips-react-frame`, ...). Take the iframe with the longest `srcdoc`.
+
+## Not captured (built from console conventions)
+
+- Every dropdown's options: rule Type, Source type, Destination type, Interface type, Spread level, Number of partitions, the instance and private IP selects.
+- Every Actions menu as opened (the menus come from the lists' hidden row menus), every confirmation dialog, flash message and not-found state.
+- Populated Key pairs, Elastic IPs and Network interfaces lists; the whole Placement groups list.
+- Detail pages for an Elastic IP and a network interface; the security group Tags tab.
+- The Associate Elastic IP address page, the Import key pair page, the network interface action modals (Attach, Detach, Change security groups, Change source/dest. check, Change description, Change termination behavior) and the private key download.
+- The inbound 0.0.0.0/0 warning (only the outbound one was captured).
+
+## Security Groups
+
+### List (captured, 1 row)
+
+- Full-page table, header h1 "Security Groups" with counter "(n)" and Info. Multi selection.
+- Actions in order: refresh (aria "Refresh security groups"), "Actions", "Export security groups to CSV", primary "Create security group".
+- Actions menu, verbatim, working items only: "View details", "Edit inbound rules", "Edit outbound rules", "Manage tags", "Copy to new security group", "Delete security groups". "View details", the rule editors, "Manage tags" and "Copy" need exactly one group; "Delete security groups" needs at least one.
+- "Export security groups to CSV" (convention: a plain button; the console's split button also offers the rules export) downloads `security-groups.csv` in the browser: the 8 columns of the table for the selected groups, or all groups when none is selected.
+- Left out: "Manage stale rules" and "Share security group" (no peering or RAM sharing in Playground), "Export security groups inbound/outbound rules to CSV".
+- Property filter placeholder: "Find security groups by attribute or tag". Properties (convention): Name, Security group ID, Security group name, VPC ID, Description, Owner.
+- Columns, verbatim: Name | Security group ID | Security group name | VPC ID | Description | Owner | Inbound rules count | Outbound rules count.
+  - Name is the Name tag ("-" when missing), editable inline (pencil, convention).
+  - Security group ID links to the detail page; VPC ID is plain text.
+  - Counts: "1 Permission entry", "<n> Permission entries" (one entry per source of a rule, as DescribeSecurityGroupRules counts them).
+- Empty state (convention): "No security groups" / "You don't have any security groups in this Region." with "Create security group".
+- Split panel: "Select a security group" with no selection (verbatim); one selected: header `<sg id> - <name>`, the Details and the Inbound rules, Outbound rules and Tags tabs of the detail page; several selected (convention): "<n> security groups selected".
+
+### Detail (captured, default group)
+
+- h1 `<sg id> - <group name>` (no Info link), "Actions" with the same items as the list (without "View details").
+- Container "Details", key-value pairs in 4 columns: Security group name, Security group ID, Description, VPC ID, Owner (each with a copy button), Inbound rules count, Outbound rules count (plain text). The console links the VPC ID to the VPC console, which Playground does not have.
+- Tabs: "Inbound rules" | "Outbound rules" | "Tags". Left out: "Sharing", "VPC associations", "Related resources - new".
+- Inbound rules tab: table header h2 "Inbound rules" with "(n)"; refresh (aria "Refresh inbound rules"); "Edit inbound rules". Filter placeholder "Search". Columns, verbatim: Name | Security group rule ID | IP version | Type | Protocol | Port range | Source | Description.
+  - Default row: "-" / `<sgr id>` / "-" / "All traffic" / "All" / "All" / `<sg id> / default` / "-".
+  - IP version: "IPv4" or "IPv6" for CIDR sources, "-" for groups and prefix lists.
+  - The captured "Manage tags" button is left out: CreateTags on a rule ID answers `InvalidID` (see "Emulator behaviour").
+- Outbound rules tab: the same with "Outbound rules", "Edit outbound rules" and the column "Destination". Default row: "-" / `<sgr id>` / "IPv4" / "All traffic" / "All" / "All" / "0.0.0.0/0" / "-".
+- Tags tab (convention): table "Tags (n)" with Key and Value, and "Manage tags".
+- Not found (convention): "Security group not found" / "The security group `<id>` does not exist in this Region." with "Back to Security Groups".
+
+### Edit inbound rules / Edit outbound rules (captured)
+
+- h1 "Edit inbound rules" + Info; description "Inbound rules control the incoming traffic that's allowed to reach the instance." Outbound: "Edit outbound rules", "Outbound rules control the outgoing traffic that's allowed to leave the instance."
+- Container h2 "Inbound rules" + Info. Column labels, verbatim: Security group rule ID | Type | Protocol | Port range | Source type | Source | Description - optional (outbound: Destination type, Destination).
+- Row controls and aria labels (verbatim pattern "Inbound rule 1 Type" ...):
+  - Security group rule ID: text, "-" for new rules (convention).
+  - Type: select (options below).
+  - Protocol, Port range: inputs, disabled with the fixed values of the type ("All"); editable Port range for Custom TCP / Custom UDP ("22" or "8000-8100"), editable protocol number for Custom protocol, an ICMP type select for Custom ICMP - IPv4 (convention).
+  - Source type: select "Custom", "Anywhere-IPv4", "Anywhere-IPv6" (convention). "My IP" is left out: Playground has no real client IP to offer.
+  - Source: "CIDR selector" autosuggest that offers the security groups and prefix lists, and accepts a typed CIDR ("Use: ..."); the chosen source shows as a token below with the raw value (`<sg id>`, a CIDR or a prefix list ID) and "Remove token for <value>". Cloudscape names this autosuggest by its column label ("Source" / "Destination") rather than its aria-label, so tests find it by that name.
+  - Description - optional: input.
+  - "Delete" (aria "Inbound rule 1 Delete").
+- "Add rule" adds "Custom TCP", port empty, Source type "Custom" (convention).
+- Buttons: "Cancel", "Save rules". The captured "Preview changes" is left out (optional in the brief).
+- Warning alert when a rule has 0.0.0.0/0 or ::/0, dismissible:
+  - Outbound (verbatim): "Rules with destination of 0.0.0.0/0 or ::/0 allow your instances to send traffic to any IPv4 or IPv6 address. We recommend setting security group rules to be more restrictive and to only allow traffic to specific known IP addresses."
+  - Inbound (convention, the console's text): "Rules with source of 0.0.0.0/0 or ::/0 allow all IP addresses to access your instance. We recommend setting security group rules to allow access from known IP addresses only."
+- Errors (convention): "Enter a port range.", "Enter a valid port range from 0 to 65535, such as 22 or 8000-8100.", "Enter a protocol number from 0 to 255.", "Enter a source." / "Enter a destination.", "Enter a valid CIDR block, security group ID or prefix list ID.", "Descriptions can have up to 255 characters."
+- Save: changed rules go through ModifySecurityGroupRules and keep their rule IDs; removed rules are revoked by ID; new rules are authorized. A rule whose source kind changed (CIDR to group, IPv4 to IPv6, CIDR to prefix list) is revoked and authorized again and gets a new ID, because the emulator refuses that modification. Flash (convention): "Inbound security group rules successfully modified on security group (`<sg id>` | `<name>`)", then back to the detail page.
+
+Rule types (convention, the console's list and order; protocol and port are fixed for named types):
+
+| Type                                                 | Protocol      | Port range             |
+| ---------------------------------------------------- | ------------- | ---------------------- |
+| Custom TCP / Custom UDP                              | TCP / UDP     | editable               |
+| Custom ICMP - IPv4                                   | ICMP type     | "All" or the ICMP code |
+| Custom protocol                                      | number        | All                    |
+| All TCP / All UDP                                    | TCP / UDP     | 0 - 65535              |
+| All ICMP - IPv4 / All ICMP - IPv6                    | ICMP / ICMPv6 | All                    |
+| All traffic                                          | All           | All                    |
+| SSH 22, SMTP 25, DNS (UDP) 53, DNS (TCP) 53, HTTP 80 | TCP (UDP)     | fixed                  |
+| POP3 110, IMAP 143, LDAP 389, HTTPS 443, SMB 445     | TCP           | fixed                  |
+| SMTPS 465, IMAPS 993, POP3S 995, MS SQL 1433         | TCP           | fixed                  |
+| NFS 2049, MYSQL/Aurora 3306, RDP 3389, Redshift 5439 | TCP           | fixed                  |
+| PostgreSQL 5432, Oracle-RDS 1521, WinRM-HTTP 5985    | TCP           | fixed                  |
+| WinRM-HTTPS 5986, Elastic Graphics 2007              | TCP           | fixed                  |
+
+An existing rule shows the named type whose protocol and port match (tcp 22 is "SSH"), otherwise the custom type.
+
+### Create security group (captured, old 12)
+
+- h1 "Create security group" + Info; description "A security group acts as a virtual firewall for your instance to control inbound and outbound traffic. To create a new security group, complete the fields below."
+- Container "Basic details":
+  - "Security group name" + Info, placeholder "MyWebServerGroup", constraint "Name cannot be edited after creation."
+  - "Description" + Info, placeholder "Allows SSH access to developers".
+  - "VPC" + Info: VPC select, the default VPC preselected.
+  - Errors (convention): "Enter a security group name.", "Names can't start with sg-.", "Enter a description.", up to 255 characters each.
+- Container "Inbound rules" + Info: empty "This security group has no inbound rules." and "Add rule". The rule rows have no "Security group rule ID" column.
+- Container "Outbound rules" + Info: one row "All traffic" / "All" / "All" / "Custom" / 0.0.0.0/0, the outbound warning, "Add rule".
+- Container "Tags - optional", "You can add up to 50 more tags".
+- Buttons "Cancel", "Create security group". Flash (convention): "Security group (`<sg id>` | `<name>`) was created successfully", then the detail page. If a rule is refused, the new group is deleted again and the error is shown, so the create is all or nothing.
+- "Copy to new security group" opens this page with the group's description, VPC and rules prefilled (`?copyFrom=<sg id>`); rules that referenced the copied group itself keep that reference.
+
+### Delete security groups (convention)
+
+- Modal "Delete security groups", "Are you sure that you want to delete the following security groups?" and the IDs with names, typed confirmation `To confirm deletion, type "delete" in the field.` ("delete"), "Cancel", "Delete".
+- A group in use answers `DependencyViolation`; its error flash keeps the emulator's message, "resource `<sg id>` has a dependent object". The `default` group cannot be deleted either (`CannotDelete`).
+- Flash: "Successfully deleted security group `<sg id>`" / "Successfully deleted `<n>` security groups".
+
+## Key pairs
+
+### List (captured, old 13, empty)
+
+- Header h2 "Key pairs" + Info, counter "(n)" when there are key pairs (the captured empty list has none). Multi selection ("Select all key pairs").
+- Actions: refresh (aria "Refresh key pairs"), "Actions" with "Import key pair" and "Delete", primary "Create key pair". "Manage tags" is left out: CreateTags on a key pair answers `InvalidID`.
+- Filter placeholder "Filter Key Pair by attribute or tag" (aria "Search for key pairs").
+- Columns, verbatim: Name | Type | Created | Fingerprint | ID. Type "rsa" / "ed25519" as the API words it; Created in the list date format.
+- Empty state, verbatim: "No key pairs to display" with "Create key pair".
+- Delete (convention): modal "Delete `<name>`?" / "Delete `<n>` key pairs?", "This action can't be undone. Instances that use the key pair keep it; you can't use it to launch new instances.", field `To confirm deletion, type "Delete" in the field.`, "Cancel", "Delete". Flash "Successfully deleted key pair `<name>`." / "Successfully deleted `<n>` key pairs.".
+
+### Create key pair (captured)
+
+- h1 "Create key pair" + Info. Container "Key pair", description "A key pair, consisting of a private key and a public key, is a set of security credentials that you use to prove your identity when connecting to an instance."
+- "Name", placeholder "Enter key pair name", constraint "The name can include up to 255 ASCII characters. It can't include leading or trailing spaces."
+- "Key pair type" + Info, two tiles side by side "RSA" (default), "ED25519".
+- "Private key file format", radios ".pem" "For use with OpenSSH" (default), ".ppk" "For use with PuTTY".
+- "Tags - optional" inside the same container, "You can add up to 50 more tags."
+- Buttons "Cancel", "Create key pair".
+- On success the browser downloads `<name>.pem` or `<name>.ppk` from the returned private key, then the list shows (convention) "Successfully created key pair `<name>`. The private key file was downloaded.". The API passes the private key through once and never stores or logs it.
+- The name, type and format fields are `CreateKeyPairFields` (`apps/web/src/services/ec2/key-pairs/CreateKeyPairFields.tsx`), with `useCreateKeyPair` and `downloadPrivateKey`, for the launch form's "Create new key pair" modal.
+- Errors (convention): "Enter a key pair name.", "The name can't have leading or trailing spaces.", "The name can include only ASCII characters.", up to 255 characters; a duplicate answers `InvalidKeyPair.Duplicate` "The keypair already exists".
+
+### Import key pair (convention)
+
+- h1 "Import key pair". Container "Key pair": "Name" (as on Create), a "Browse" file input that reads a public key file into the text area, "Public key contents" text area (placeholder "ssh-rsa AAAA..."), constraint "Supported formats: OpenSSH public key, base64 encoded DER and SSH public key file format (RFC 4716). ED25519 keys are also supported."
+- Container "Tags - optional". Buttons "Cancel", "Import key pair". Flash "Successfully imported key pair `<name>`.". A bad key answers `InvalidKeyPair.Format`.
+
+## Elastic IP addresses
+
+### List (captured, old 19, empty)
+
+- Header h1 "Elastic IP addresses" + Info, counter "(n)" when there are addresses. Multi selection.
+- Actions: refresh (aria "Refresh Elastic IP addresses"), "Actions", primary "Allocate Elastic IP address".
+- Actions menu, verbatim, working items: "View details", "Release Elastic IP addresses", "Associate Elastic IP address", "Disassociate Elastic IP address". Left out: "Update reverse DNS", "Enable transfers", "Disable transfers", "Accept transfers".
+- Filter placeholder "Find elastic IP addresses by attribute or tag".
+- Columns, verbatim: Name | Allocated IPv4 address | Type | Allocation ID | Reverse DNS record | Associated instance ID | Private IP address | Association ID | Network interface owner account ID | Network border group.
+  - Name: the Name tag, editable inline (pencil).
+  - Allocated IPv4 address links to the detail page. Type "Public IP" (convention). Reverse DNS record "-". Associated instance ID links to the instance.
+- Empty state, verbatim: "No Elastic IP addresses found in this Region" with "Allocate Elastic IP address".
+- Split panel: "Select an elastic IP address" (verbatim) with the captured info alert "View IP address usage and recommendations to release unused IPs with Public IP insights." left out (no Public IP insights). One selected: header the address, the detail page's Summary.
+
+### Allocate Elastic IP address (captured)
+
+- h1 "Allocate Elastic IP address" + Info. Container "Elastic IP address settings" + Info.
+- "Public IPv4 address pool" radios, verbatim: "Amazon's pool of IPv4 addresses" (selected); disabled: "Public IPv4 address that you bring to your AWS account with BYOIP. (option disabled because no pools found)", "Customer-owned pool of IPv4 addresses created from your on-premises network for use with an Outpost. (option disabled because no customer owned pools found)", "Allocate using an IPv4 IPAM pool (option disabled because no public IPv4 IPAM pools with AWS service as EC2 were found)".
+- "Network border group" + Info: autosuggest, placeholder "Choose a network border group", value "us-east-1".
+- "Global static IP addresses": left out (Global Accelerator is not in Playground).
+- Container "Tags - optional", "You can add up to 50 more tags.". Buttons "Cancel", "Allocate".
+- Flash (convention): "Elastic IP address allocated successfully." with the address and a button "Associate this Elastic IP address".
+
+### Detail (convention)
+
+- h1 the address. Actions: "Release Elastic IP address", "Associate Elastic IP address", "Disassociate Elastic IP address", "Manage tags".
+- Container "Summary": Allocated IPv4 address, Type, Allocation ID, Reverse DNS record, Association ID, Scope ("VPC"), Associated instance ID, Private IP address, Network interface ID, Network interface owner account ID, Address pool, Network border group.
+- Container "Tags" with "Manage tags".
+- Not found: "Elastic IP address not found" / "The Elastic IP address `<allocation id>` does not exist in this Region." with "Back to Elastic IP addresses".
+
+### Associate Elastic IP address (convention)
+
+- Route `/ec2/elastic-ips/:allocationId/associate` (`?instanceId=` or `?networkInterfaceId=` prefill the target).
+- h1 "Associate Elastic IP address"; description "Choose the instance or network interface to associate to this Elastic IP address (`<ip>`)".
+- Container "Elastic IP address: `<ip>`":
+  - "Resource type" radios "Instance", "Network interface".
+  - Info alert: "If you associate an Elastic IP address to an instance that already has an Elastic IP address associated, this previously associated Elastic IP address will be disassociated, but the address will still be allocated to your account."
+  - "Instance" select (placeholder "Choose an instance"; instances that are not terminated) or "Network interface" select (placeholder "Choose a network interface").
+  - "Private IP address" select (placeholder "Choose a private IP address"): the private addresses of the instance's primary interface or of the chosen interface. Optional; the primary address is used when left out.
+  - "Reassociation" checkbox "Allow this Elastic IP address to be reassociated".
+- Buttons "Cancel", "Associate". Flash "Elastic IP address associated successfully.".
+
+### Disassociate and Release (convention)
+
+- "Disassociate Elastic IP address": modal "Are you sure that you want to disassociate this Elastic IP address?" with Elastic IP address, Instance ID and Network interface ID; "Cancel", "Disassociate". Enabled only for an associated address.
+- "Release Elastic IP addresses": modal "Are you sure that you want to release the following Elastic IP addresses?" and the list; "Cancel", "Release". An associated address answers `InvalidIPAddress.InUse` "Address `<ip>` is in use.", shown as an error flash.
+
+## Network interfaces
+
+### List (captured, old 15, empty)
+
+- Header h1 "Network interfaces" + Info, counter "(n)" when there are interfaces. Multi selection.
+- Actions: refresh (aria "Refresh network interfaces"), "Actions", primary "Create network interface".
+- Actions menu, verbatim, working items: "Attach", "Detach", "Delete"; group "Security": "Change security groups", "Change source/dest. check"; group "Settings": "Change termination behavior", "Change description", "Manage tags". Left out: the "Networking" group (Manage IP addresses needs AssignPrivateIpAddresses, a stub; addresses are associated from Elastic IPs; prefixes, hostname type and ENA settings are not modelled), "Monitoring" (flow logs), "Modify idle connection tracking timeout".
+  - Attach: one available interface. Detach: one attached interface that is not the primary (device index 0) of its instance. Change termination behavior: one attached interface. Delete: one or more.
+- Filter placeholder "Search" (captured), properties from the columns.
+- Columns, verbatim, visible by default: Name | Network interface ID | Subnet ID | VPC ID | Availability Zone | Security group names | Security group IDs | Interface Type | Description | Instance ID | Status | Public IPv4 address | Primary private IPv4 address. In Preferences, hidden by default: Secondary private IPv4 addresses | IPv6 addresses | Owner ID | Managed. Name is editable inline (pencil), as captured. Left out (always empty in the emulator): Secondary public IPv4 addresses, Primary IPv6 address, IPv4 prefix, IPv6 prefix, Outpost ID, ENA Express, ENA Express UDP, ENA queues, Operator.
+  - Interface Type: the API value as is ("interface", "efa", "efa-only") (convention).
+  - Status: "Available", "In-use" with a status indicator.
+- Empty state, verbatim: "No network interfaces" / "You do not have any network interfaces in this region" with "Create network interface".
+- Split panel: "Select a network interface" (verbatim); one selected: the detail page's Details.
+
+### Create network interface (captured, admin and old 16)
+
+- h1 "Create network interface"; description "An elastic network interface is a logical networking component in a VPC that represents a virtual network card."
+- Container "Details" + Info:
+  - "Description - optional", "A descriptive name for the network interface.", placeholder "Description of your network interface".
+  - "Subnet", "The subnet in which to create the network interface.", subnet select.
+  - "Interface type" + Info: select "ENA" (default), "EFA with ENA", "EFA-only" (convention).
+  - "Private IPv4 address", "The private IPv4 address to assign to the network interface.": radios "Auto-assign" (default), "Custom"; Custom shows "IPv4 address" (convention, placeholder "172.31.0.10").
+- "Advanced settings" (IPv4 prefix delegation, idle connection tracking timeout) is left out: not probed and not shown anywhere else.
+- Once a subnet is chosen (as old capture 16 shows), table "Security groups" + Info with "(selected/total)", filter "Find security groups" (aria "Filter security groups"), columns Group ID | Group name | Description, multi selection ("Select all Security Groups"). It lists the chosen subnet's VPC; without a selection the emulator uses the VPC's default group.
+- Container "Tags - optional", "You can add 50 more tags". Buttons "Cancel", "Create network interface".
+- Flash (convention): "Successfully created network interface `<eni id>`", then the detail page. A taken address answers `InvalidIPAddress.InUse`; an address outside the subnet `InvalidParameterValue` naming the subnet range.
+
+### Detail (convention)
+
+- h1 the interface ID. Actions: the list's menu.
+- Container "Details": Network interface ID, Description, Interface type, Status, Subnet ID, VPC ID, Availability Zone, Security groups, Instance ID, Attachment status, Device index, Delete on termination, Source/dest. check, MAC address, Primary private IPv4 address, Private IPv4 DNS name, Secondary private IPv4 addresses, Public IPv4 address, Public IPv4 DNS name, Elastic IP address allocation ID, IPv6 addresses, Owner ID, Requester-managed.
+- Container "Tags" with "Manage tags".
+- Not found: "Network interface not found" / "The network interface `<id>` does not exist in this Region." with "Back to Network interfaces".
+
+### Actions (convention)
+
+- "Attach network interface": Network interface ID; "Instance" select (instances in the interface's Availability Zone that are not terminated, placeholder "Select an instance"); "Cancel", "Attach". The next free device index is used. A full instance answers `AttachmentLimitExceeded` "Interface count 3 exceeds the limit for t3.micro".
+- "Detach network interface": "Are you sure that you want to detach the following network interface?" and the ID; checkbox "Force detachment" "Enable"; "Cancel", "Detach".
+- "Change security groups": "Network interface ID", security group multiselect "Associated security groups" (the interface's VPC); "Cancel", "Save". At least one group (error "Select at least one security group.").
+- "Change source/dest. check": "Source/destination checking" checkbox "Enable"; "Cancel", "Save".
+- "Change termination behavior": "Delete on termination" checkbox "Enable"; "Cancel", "Save".
+- "Change description": "Description" input; "Cancel", "Save".
+- "Delete network interface": "Are you sure that you want to delete the following network interfaces?" and the IDs; "Cancel", "Delete". An attached interface answers `InvalidParameterValue` "Network interface `<id>` is currently in use.", shown as an error flash.
+- Manage tags: the shared EC2 "Manage tags" modal.
+- Flashes: "Successfully attached network interface `<id>`", "...detached...", "Successfully changed security groups of `<id>`", "Successfully changed source/dest. check of `<id>`", "Successfully changed termination behavior of `<id>`", "Successfully changed description of `<id>`", "Successfully deleted network interface `<id>`".
+
+## Placement groups
+
+### List (convention, no capture)
+
+- Header h1 "Placement groups" + Info, counter "(n)". Single selection.
+- Actions: refresh (aria "Refresh placement groups"), "Actions" with "Delete placement group", primary "Create placement group".
+- Filter placeholder "Filter placement groups". Columns: Group name | Group ID | Strategy | Partitions | Spread level | State | Group ARN | Tags (key = value, comma separated).
+- Empty state: "No placement groups" / "You don't have any placement groups in this Region." with "Create placement group".
+- Delete: modal "Delete placement group", "Are you sure that you want to delete the placement group `<name>`?", "Cancel", "Delete". Flash "Successfully deleted placement group `<name>`".
+
+### Create placement group (captured)
+
+- h1 "Create placement group" + Info. Container "Placement group settings".
+- "Name": input, no constraint text; error (convention) "Enter a name.".
+- "Placement strategy", "Determines how the instances are placed on the underlying hardware.", radios with the captured descriptions, none preselected:
+  - "Cluster": "Packs instances close together inside an Availability Zone for low-latency, high-throughput node-to-node communication."
+  - "Spread": "Strictly places a small group of instances across distinct underlying hardware to reduce correlated failures."
+  - "Partition": "Spreads instances across logical partitions so that groups in one partition do not share hardware with groups in different partitions."
+  - Left out: "Precision Time" and "Specify a custom strategy" (not in the emulator's API).
+  - Error (convention): "Choose a placement strategy."
+- Spread: "Spread level" select with "Rack" (convention; "Host" is for Outposts only). Partition: "Number of partitions" select 1-7 (convention), default 2.
+- "Tags - optional" inside the same container, "You can add up to 50 more tags.". Buttons "Cancel", "Create group". Flash "Successfully created placement group `<name>`", then the list.
+
+## API (`/api/ec2/<area>`)
+
+- `security-groups`: `GET /` `{ securityGroups }`, `GET /prefix-lists` `{ prefixLists }`, `GET /:groupId` `{ securityGroup }` (with `inboundRules` and `outboundRules`), `POST /` (201 `{ securityGroup: { groupId } }`), `PUT /:groupId/inbound-rules` and `/outbound-rules` (`{ rules }`, 204), `DELETE /:groupId` (204).
+- `key-pairs`: `GET /` `{ keyPairs }`, `POST /` (201 `{ keyPair }` with `keyMaterial`), `POST /import` (201 `{ keyPair }`), `DELETE /:keyPairId` (204).
+- `elastic-ips`: `GET /` `{ addresses }`, `GET /:allocationId` `{ address }`, `POST /` (201 `{ address }`), `POST /:allocationId/associate` (`{ associationId }`), `POST /:allocationId/disassociate` (204), `DELETE /:allocationId` (204).
+- `network-interfaces`: `GET /` `{ networkInterfaces }`, `GET /instance-options` `{ instances }` (the instance lookup of the attach and associate forms), `GET /:id` `{ networkInterface }`, `POST /` (201), `POST /:id/attach` (`{ attachmentId }`), `POST /:id/detach` (204), `PATCH /:id` (one of description, sourceDestCheck, groupIds, deleteOnTermination; 204), `DELETE /:id` (204).
+- `placement-groups`: `GET /` `{ placementGroups }`, `POST /` (201), `DELETE /:groupName` (204).
+
+## Emulator behaviour
+
+Probed on 2026-11-15 (several probe scripts and a follow-up).
+
+- **Security groups:** CreateSecurityGroup adds the default egress rule `-1 0.0.0.0/0`. Names starting with `sg-` and non-ASCII descriptions are refused. Duplicate rules give `InvalidPermission.Duplicate`; bad CIDRs `InvalidParameterValue` "CIDR block ... is malformed"; from > to `InvalidPermission.Malformed`.
+- **ModifySecurityGroupRules** keeps the rule ID for port, protocol, description and referenced-group changes, but refuses to change the source kind ("a modification cannot change the rule type"): IPv4 to IPv6, CIDR to prefix list, CIDR to group and back. Playground revokes and re-authorizes those rules, so they get a new ID.
+- **Rule tags:** CreateTags on a `sgr-` ID answers `InvalidID`, so rule tags can only be set when the rule is authorized; the rules tables keep the Name column and leave out "Manage tags".
+- **DeleteSecurityGroup** answers `DependencyViolation` while another group's rule references the group or an instance uses it; it works once the instance is terminated.
+- **Key pairs:** RSA keys come as PKCS#1 PEM (`-----BEGIN RSA PRIVATE KEY-----`), ED25519 as OpenSSH; `.ppk` is PuTTY format 2. Fingerprints are SHA-1 colon hex for created RSA keys, MD5 colon hex for imported RSA keys and `SHA256:` for ED25519. Tags are set only at create or import (CreateTags answers `InvalidID`). DeleteKeyPair of a missing name reports success.
+- **Elastic IPs:** associated addresses stay in DescribeAddresses (the old "vanish" issue did not reproduce). Associating a second address to an instance replaces the first. AllowReassociation is not enforced: an associated address moves to a new target even without it. Disassociating leaves the instance without a public IP (AWS would assign a new one). An address stays associated to a terminated instance until it is disassociated. The 5-address limit is not enforced. Release of an associated address answers `InvalidIPAddress.InUse`.
+- **Network interfaces:** without groups the interface gets the VPC's default group. EFA types are accepted on any subnet without checks. A third interface on a t3.micro answers `AttachmentLimitExceeded`. Detaching the primary interface answers `OperationNotPermitted`, so Playground disables it. Delete while attached answers `InvalidParameterValue` "currently in use". The primary interface is deleted with its instance. AssignPrivateIpAddresses is a stub, so "Manage IP addresses" is left out.
+- **Placement groups:** created `available` at once. Duplicate names answer `InvalidPlacementGroup.Duplicate`; more than 7 partitions is refused. DeletePlacementGroup is accepted while instances are in the group (AWS refuses); the group disappears at once. CreateTags on a `pg-` ID works.

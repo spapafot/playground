@@ -1,0 +1,13 @@
+/* The console's metric search takes about half the width above the namespace cards. */
+.lc-cw-metrics-search {
+  max-width: 660px;
+}
+
+/* Namespace and dimension cards: the name on the left, the metric count on the right. */
+.lc-cw-count-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 400;
+}

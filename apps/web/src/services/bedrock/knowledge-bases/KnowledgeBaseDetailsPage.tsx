@@ -1,0 +1,147 @@
+import Alert from '@cloudscape-design/components/alert';
+import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
+import ContentLayout from '@cloudscape-design/components/content-layout';
+import Header from '@cloudscape-design/components/header';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import StatusIndicator from '@cloudscape-design/components/status-indicator';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+
+import { CopyableValue } from '../../../components/CopyableValue';
+import { LoadingState } from '../../../components/LoadingState';
+import { NotFoundState } from '../../../components/NotFoundState';
+import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { EMPTY_VALUE } from '../../../config';
+import { formatDateTime } from '../../../utils/format';
+import { DataSourcesTable } from './DataSourcesTable';
+import { DeleteKnowledgeBasesModal } from './DeleteKnowledgeBasesModal';
+import { KnowledgeBaseTags } from './KnowledgeBaseTags';
+import { formatKnowledgeBaseType, knowledgeBaseStatus } from './knowledge-bases-format';
+import { knowledgeBasesPaths } from './knowledge-bases-paths';
+import { useKnowledgeBase } from './knowledge-bases-queries';
+import type { KnowledgeBase } from './knowledge-bases-types';
+import { isMissingResource } from '../bedrock-errors';
+
+function copyable(label: string, value: string | null) {
+  return value ? <CopyableValue label={label} value={value} /> : EMPTY_VALUE;
+}
+
+function formatEmbeddingModel(knowledgeBase: KnowledgeBase): string {
+  if (knowledgeBase.embeddingModelArn) return knowledgeBase.embeddingModelArn;
+  return knowledgeBase.embeddingModelType === 'MANAGED' ? 'Managed' : EMPTY_VALUE;
+}
+
+function KnowledgeBaseOverview({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) {
+  const status = knowledgeBaseStatus(knowledgeBase.status);
+  return (
+    <Container header={<Header variant="h2">Knowledge Base overview</Header>}>
+      <KeyValuePairs
+        columns={3}
+        items={[
+          { label: 'Knowledge Base name', value: knowledgeBase.name },
+          { label: 'Knowledge Base ID', value: copyable('Knowledge Base ID', knowledgeBase.id) },
+          {
+            label: 'Status',
+            value: <StatusIndicator type={status.type}>{status.label}</StatusIndicator>,
+          },
+          { label: 'Type', value: formatKnowledgeBaseType(knowledgeBase.type) },
+          {
+            label: 'Knowledge Base ARN',
+            value: copyable('Knowledge Base ARN', knowledgeBase.arn),
+          },
+          { label: 'Service role', value: copyable('Service role', knowledgeBase.roleArn) },
+          { label: 'Embedding model', value: formatEmbeddingModel(knowledgeBase) },
+          { label: 'Description', value: knowledgeBase.description ?? EMPTY_VALUE },
+          { label: 'Creation time', value: formatDateTime(knowledgeBase.createdAt) },
+          { label: 'Last updated time', value: formatDateTime(knowledgeBase.updatedAt) },
+        ]}
+      />
+    </Container>
+  );
+}
+
+/** Knowledge Base details, built without a capture (docs/screens/bedrock-knowledge-bases.md). */
+export function KnowledgeBaseDetailsPage() {
+  const { knowledgeBaseId = '' } = useParams();
+  const navigate = useNavigate();
+  const { data: knowledgeBase, error, isPending, refetch } = useKnowledgeBase(knowledgeBaseId);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  if (isMissingResource(error)) {
+    return (
+      <NotFoundState
+        title="Knowledge Base not found"
+        message={`No Knowledge Base has the ID ${knowledgeBaseId}.`}
+        backHref={knowledgeBasesPaths.list}
+        backText="View Knowledge Bases (KB)"
+      />
+    );
+  }
+
+  function renderContent() {
+    if (error) {
+      return (
+        <ResourceErrorAlert
+          error={error}
+          resourceLabel="Knowledge Base"
+          onRetry={() => void refetch()}
+        />
+      );
+    }
+    if (isPending || !knowledgeBase) return <LoadingState text="Loading Knowledge Base" />;
+    return (
+      <SpaceBetween size="l">
+        {knowledgeBase.failureReasons.length > 0 && (
+          <Alert type="error" header="The Knowledge Base reported failures">
+            {knowledgeBase.failureReasons.join(' ')}
+          </Alert>
+        )}
+        <KnowledgeBaseOverview knowledgeBase={knowledgeBase} />
+        <DataSourcesTable knowledgeBaseId={knowledgeBase.id} />
+        <KnowledgeBaseTags knowledgeBaseId={knowledgeBase.id} />
+      </SpaceBetween>
+    );
+  }
+
+  return (
+    <ContentLayout
+      header={
+        <Header
+          variant="h1"
+          actions={
+            knowledgeBase && (
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button
+                  disabled={knowledgeBase.status === 'DELETING'}
+                  onClick={() => setIsDeleting(true)}
+                >
+                  Delete
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={knowledgeBase.status === 'DELETING'}
+                  onClick={() => navigate(knowledgeBasesPaths.edit(knowledgeBase.id))}
+                >
+                  Edit
+                </Button>
+              </SpaceBetween>
+            )
+          }
+        >
+          {knowledgeBase?.name ?? knowledgeBaseId}
+        </Header>
+      }
+    >
+      {renderContent()}
+      {isDeleting && knowledgeBase && (
+        <DeleteKnowledgeBasesModal
+          knowledgeBases={[knowledgeBase]}
+          onDismiss={() => setIsDeleting(false)}
+          onDeleted={() => navigate(knowledgeBasesPaths.list)}
+        />
+      )}
+    </ContentLayout>
+  );
+}

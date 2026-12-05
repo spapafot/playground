@@ -1,0 +1,124 @@
+import {
+  CreateIntegrationCommand,
+  DeleteIntegrationCommand,
+  DescribeIntegrationsCommand,
+  type Integration,
+  ModifyIntegrationCommand,
+  paginateDescribeIntegrations,
+} from '@aws-sdk/client-rds';
+import type { RdsContext } from '../rds-context.js';
+import { type TagDto, toIsoString, toTagDtos } from '../shared/rds-dtos.js';
+
+const MAX_RECORDS = 100;
+
+export interface IntegrationDto {
+  name: string;
+  arn: string;
+  status: string;
+  description: string | null;
+  sourceArn: string | null;
+  targetArn: string | null;
+  createdAt: string | null;
+  dataFilter: string | null;
+  kmsKeyId: string | null;
+  errors: { code: string | null; message: string | null }[];
+  tags: TagDto[];
+}
+
+export function toIntegrationDto(integration: Integration): IntegrationDto {
+  return {
+    name: integration.IntegrationName ?? '',
+    arn: integration.IntegrationArn ?? '',
+    status: integration.Status ?? 'unknown',
+    description: integration.Description || null,
+    sourceArn: integration.SourceArn ?? null,
+    targetArn: integration.TargetArn ?? null,
+    createdAt: toIsoString(integration.CreateTime),
+    dataFilter: integration.DataFilter || null,
+    kmsKeyId: integration.KMSKeyId ?? null,
+    errors: (integration.Errors ?? []).map((error) => ({
+      code: error.ErrorCode ?? null,
+      message: error.ErrorMessage ?? null,
+    })),
+    tags: toTagDtos(integration.Tags),
+  };
+}
+
+export async function listIntegrations(context: RdsContext): Promise<IntegrationDto[]> {
+  const integrations: IntegrationDto[] = [];
+  const pages = paginateDescribeIntegrations(
+    { client: context.rds() },
+    { MaxRecords: MAX_RECORDS },
+  );
+  for await (const page of pages) {
+    integrations.push(...(page.Integrations ?? []).map(toIntegrationDto));
+  }
+  return integrations;
+}
+
+/** Takes the name or the ARN; throws IntegrationNotFoundFault (404) for a missing one. */
+export async function getIntegration(context: RdsContext, name: string): Promise<IntegrationDto> {
+  const result = await context
+    .rds()
+    .send(new DescribeIntegrationsCommand({ IntegrationIdentifier: name }));
+  const integration = result.Integrations?.[0];
+  if (!integration) {
+    throw Object.assign(new Error(`Integration ${name} could not be found.`), {
+      name: 'IntegrationNotFoundFault',
+      $metadata: { httpStatusCode: 404 },
+    });
+  }
+  return toIntegrationDto(integration);
+}
+
+export interface CreateIntegrationInput {
+  name: string;
+  description?: string;
+  sourceArn: string;
+  targetArn: string;
+  dataFilter?: string;
+  tags: TagDto[];
+}
+
+export async function createIntegration(
+  context: RdsContext,
+  input: CreateIntegrationInput,
+): Promise<IntegrationDto> {
+  const result = await context.rds().send(
+    new CreateIntegrationCommand({
+      IntegrationName: input.name,
+      Description: input.description || undefined,
+      SourceArn: input.sourceArn,
+      TargetArn: input.targetArn,
+      DataFilter: input.dataFilter || undefined,
+      Tags: input.tags.map((tag) => ({ Key: tag.key, Value: tag.value })),
+    }),
+  );
+  return toIntegrationDto(result);
+}
+
+export interface ModifyIntegrationInput {
+  newName?: string;
+  description?: string;
+  dataFilter?: string;
+}
+
+export async function modifyIntegration(
+  context: RdsContext,
+  name: string,
+  input: ModifyIntegrationInput,
+): Promise<IntegrationDto> {
+  const result = await context.rds().send(
+    new ModifyIntegrationCommand({
+      IntegrationIdentifier: name,
+      IntegrationName: input.newName,
+      Description: input.description,
+      DataFilter: input.dataFilter,
+    }),
+  );
+  return toIntegrationDto(result);
+}
+
+export async function deleteIntegration(context: RdsContext, name: string): Promise<void> {
+  await context.rds().send(new DeleteIntegrationCommand({ IntegrationIdentifier: name }));
+}

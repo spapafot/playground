@@ -1,0 +1,131 @@
+import ButtonDropdown, {
+  type ButtonDropdownProps,
+} from '@cloudscape-design/components/button-dropdown';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+import { ManageTagsModal } from '../components/ManageTagsModal';
+import { ec2Paths } from '../ec2-paths';
+import { createSnapshotPath } from '../snapshots/snapshots-routes';
+import { canDetach } from './volume-format';
+import { DeleteVolumesModal, DetachVolumeModal } from './VolumeModals';
+import { attachVolumePath, modifyVolumePath } from './volumes-routes';
+import type { VolumeSummary } from './volumes-types';
+
+const ROOT_DETACH_REASON =
+  'The root volume of an instance that is not stopped cannot be detached: the emulator would leave the instance without block devices.';
+
+type OpenModal = 'delete' | 'detach' | 'force-detach' | 'tags' | null;
+
+interface VolumeActionsProps {
+  /** The selected volumes; most actions need exactly one. */
+  volumes: readonly VolumeSummary[];
+  /** Called after a delete, for example to leave the detail page. */
+  onDeleted?: () => void;
+}
+
+function detachState(volume: VolumeSummary | undefined): { disabled: boolean; reason?: string } {
+  const attachment = volume?.attachments.length === 1 ? volume.attachments[0] : undefined;
+  if (!attachment || attachment.state !== 'attached') return { disabled: true };
+  return canDetach(attachment)
+    ? { disabled: false }
+    : { disabled: true, reason: ROOT_DETACH_REASON };
+}
+
+/** The console's Actions menu of Volumes, keeping only what the emulator supports. */
+export function VolumeActions({ volumes, onDeleted }: VolumeActionsProps) {
+  const navigate = useNavigate();
+  const [openModal, setOpenModal] = useState<OpenModal>(null);
+  const single = volumes.length === 1 ? volumes[0] : undefined;
+  const detach = detachState(single);
+  const isSettled = single?.state === 'available' || single?.state === 'in-use';
+
+  const items: ButtonDropdownProps.ItemOrGroup[] = [
+    { id: 'create', text: 'Create volume' },
+    { id: 'modify', text: 'Modify volume', disabled: !isSettled },
+    { id: 'delete', text: 'Delete volume', disabled: volumes.length === 0 },
+    {
+      id: 'attachment',
+      text: 'Attachment',
+      items: [
+        { id: 'attach', text: 'Attach volume', disabled: single?.state !== 'available' },
+        {
+          id: 'detach',
+          text: 'Detach volume',
+          disabled: detach.disabled,
+          disabledReason: detach.reason,
+        },
+        {
+          id: 'force-detach',
+          text: 'Force detach volume',
+          disabled: detach.disabled,
+          disabledReason: detach.reason,
+        },
+      ],
+    },
+    {
+      id: 'fault-tolerance',
+      text: 'Fault tolerance',
+      items: [{ id: 'create-snapshot', text: 'Create snapshot', disabled: !isSettled }],
+    },
+    {
+      id: 'settings',
+      text: 'Settings',
+      items: [{ id: 'manage-tags', text: 'Manage tags', disabled: !single }],
+    },
+  ];
+
+  function onItemClick(id: string): void {
+    if (id === 'create') navigate(ec2Paths.createVolume);
+    if (!single && id !== 'delete') return;
+    switch (id) {
+      case 'modify':
+        navigate(modifyVolumePath(single?.volumeId ?? ''));
+        break;
+      case 'attach':
+        navigate(attachVolumePath({ volumeId: single?.volumeId }));
+        break;
+      case 'create-snapshot':
+        navigate(createSnapshotPath({ volumeId: single?.volumeId }));
+        break;
+      case 'delete':
+      case 'detach':
+      case 'force-detach':
+        setOpenModal(id);
+        break;
+      case 'manage-tags':
+        setOpenModal('tags');
+        break;
+    }
+  }
+
+  return (
+    <>
+      <ButtonDropdown items={items} onItemClick={({ detail }) => onItemClick(detail.id)}>
+        Actions
+      </ButtonDropdown>
+      {openModal === 'delete' && (
+        <DeleteVolumesModal
+          volumes={volumes}
+          onDeleted={onDeleted}
+          onDismiss={() => setOpenModal(null)}
+        />
+      )}
+      {(openModal === 'detach' || openModal === 'force-detach') && single && (
+        <DetachVolumeModal
+          volume={single}
+          force={openModal === 'force-detach'}
+          onDismiss={() => setOpenModal(null)}
+        />
+      )}
+      {openModal === 'tags' && single && (
+        <ManageTagsModal
+          resourceId={single.volumeId}
+          tags={single.tags}
+          invalidates={['volumes']}
+          onDismiss={() => setOpenModal(null)}
+        />
+      )}
+    </>
+  );
+}

@@ -1,0 +1,309 @@
+import {
+  CreateVpcCommand,
+  DeleteVpcCommand,
+  DescribeVpcAttributeCommand,
+  DescribeVpcsCommand,
+  type EC2Client,
+  ModifyVpcAttributeCommand,
+  type ModifyVpcAttributeRequest,
+  type NetworkAcl,
+  paginateDescribeVpcs,
+  type ResourceType,
+  type RouteTable,
+  type Tag,
+  type TagSpecification,
+  type Vpc,
+  type VpcEncryptionControl,
+} from '@aws-sdk/client-ec2';
+import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
+import { VpcRequestError } from '../vpc-errors.js';
+import { listNetworkAcls, listRouteTables, mainRouteTable } from '../vpc-lookups.js';
+import {
+  createEncryptionControl,
+  deleteEncryptionControls,
+  type EncryptionControlChoice,
+  listEncryptionControls,
+} from './encryption-controls.js';
+
+const NAME_TAG_KEY = 'Name';
+const HTTP_BAD_REQUEST = 400;
+const HTTP_NOT_FOUND = 404;
+const ACTIVE_CIDR_STATES = new Set(['associating', 'associated']);
+// The console names the pool of Amazon-provided IPv6 blocks "Amazon"; the emulator reports
+// only IpSource "amazon"
+const AMAZON_IPV6_POOL = 'Amazon';
+const AMAZON_IP_SOURCE = 'amazon';
+
+export const VALIDATION_ERROR = 'VALIDATION_ERROR';
+export const DNS_HOSTNAMES_NEED_RESOLUTION =
+  'DNS hostnames can only be enabled while DNS resolution is enabled.';
+
+export interface VpcEncryptionControlSummary {
+  id: string;
+  mode: string | null;
+  state: string | null;
+}
+
+export interface VpcIpv6CidrBlock {
+  cidrBlock: string;
+  networkBorderGroup: string | null;
+  pool: string | null;
+}
+
+export interface VpcSummary {
+  vpcId: string;
+  name: string | null;
+  state: string | null;
+  /** The primary IPv4 block. */
+  cidrBlock: string | null;
+  /** Every associated IPv4 block, the primary one first. */
+  ipv4CidrBlocks: string[];
+  ipv6CidrBlocks: VpcIpv6CidrBlock[];
+  dhcpOptionsId: string | null;
+  mainRouteTableId: string | null;
+  mainNetworkAclId: string | null;
+  tenancy: string | null;
+  isDefault: boolean;
+  ownerId: string | null;
+  /** The VPC's InternetGatewayBlockMode, for example "off". */
+  blockPublicAccess: string | null;
+  encryptionControl: VpcEncryptionControlSummary | null;
+  tags: Ec2Tag[];
+}
+
+export interface VpcAttributes {
+  dnsResolution: boolean | null;
+  dnsHostnames: boolean | null;
+  networkAddressUsageMetrics: boolean | null;
+}
+
+export type VpcDetail = VpcSummary & VpcAttributes;
+
+/** What the lists of one or all VPCs need besides DescribeVpcs, read once for all VPCs. */
+interface VpcLookups {
+  routeTables: readonly RouteTable[];
+  networkAcls: readonly NetworkAcl[];
+  encryptionControls: readonly VpcEncryptionControl[];
+}
+
+function toIpv6CidrBlocks(vpc: Vpc): VpcIpv6CidrBlock[] {
+  return (vpc.Ipv6CidrBlockAssociationSet ?? [])
+    .filter((block) => ACTIVE_CIDR_STATES.has(block.Ipv6CidrBlockState?.State ?? ''))
+    .map((block) => ({
+      cidrBlock: block.Ipv6CidrBlock ?? '',
+      networkBorderGroup: block.NetworkBorderGroup ?? null,
+      pool: block.Ipv6Pool ?? (block.IpSource === AMAZON_IP_SOURCE ? AMAZON_IPV6_POOL : null),
+    }));
+}
+
+function toIpv4CidrBlocks(vpc: Vpc): string[] {
+  const associated = (vpc.CidrBlockAssociationSet ?? [])
+    .filter((block) => ACTIVE_CIDR_STATES.has(block.CidrBlockState?.State ?? ''))
+    .flatMap((block) => (block.CidrBlock ? [block.CidrBlock] : []));
+  const primary = vpc.CidrBlock;
+  if (!primary) return associated;
+  return [primary, ...associated.filter((block) => block !== primary)];
+}
+
+function toEncryptionControl(
+  controls: readonly VpcEncryptionControl[],
+  vpcId: string,
+): VpcEncryptionControlSummary | null {
+  const control = controls.find((candidate) => candidate.VpcId === vpcId);
+  if (!control?.VpcEncryptionControlId) return null;
+  return {
+    id: control.VpcEncryptionControlId,
+    mode: control.Mode ?? null,
+    state: control.State ?? null,
+  };
+}
+
+export function toVpcSummary(vpc: Vpc, lookups: VpcLookups): VpcSummary {
+  const vpcId = vpc.VpcId ?? '';
+  const mainNetworkAcl = lookups.networkAcls.find(
+    (acl) => acl.VpcId === vpcId && acl.IsDefault === true,
+  );
+  return {
+    vpcId,
+    name: nameFromTags(vpc.Tags),
+    state: vpc.State ?? null,
+    cidrBlock: vpc.CidrBlock ?? null,
+    ipv4CidrBlocks: toIpv4CidrBlocks(vpc),
+    ipv6CidrBlocks: toIpv6CidrBlocks(vpc),
+    dhcpOptionsId: vpc.DhcpOptionsId ?? null,
+    mainRouteTableId: mainRouteTable(lookups.routeTables, vpcId)?.RouteTableId ?? null,
+    mainNetworkAclId: mainNetworkAcl?.NetworkAclId ?? null,
+    tenancy: vpc.InstanceTenancy ?? null,
+    isDefault: vpc.IsDefault ?? false,
+    ownerId: vpc.OwnerId ?? null,
+    blockPublicAccess: vpc.BlockPublicAccessStates?.InternetGatewayBlockMode ?? null,
+    encryptionControl: toEncryptionControl(lookups.encryptionControls, vpcId),
+    tags: toTags(vpc.Tags),
+  };
+}
+
+async function describeAllVpcs(client: EC2Client): Promise<Vpc[]> {
+  const vpcs: Vpc[] = [];
+  for await (const page of paginateDescribeVpcs({ client }, {})) vpcs.push(...(page.Vpcs ?? []));
+  return vpcs;
+}
+
+/** One VPC, or 404 InvalidVpcID.NotFound (the emulator answers that itself for a missing ID). */
+export async function describeVpc(client: EC2Client, vpcId: string): Promise<Vpc> {
+  const output = await client.send(new DescribeVpcsCommand({ VpcIds: [vpcId] }));
+  const vpc = output.Vpcs?.[0];
+  if (!vpc) {
+    throw new VpcRequestError(
+      'InvalidVpcID.NotFound',
+      `The vpc ID '${vpcId}' does not exist`,
+      HTTP_NOT_FOUND,
+    );
+  }
+  return vpc;
+}
+
+export async function listVpcs(client: EC2Client): Promise<VpcSummary[]> {
+  const [vpcs, routeTables, networkAcls, encryptionControls] = await Promise.all([
+    describeAllVpcs(client),
+    listRouteTables(client),
+    listNetworkAcls(client),
+    listEncryptionControls(client),
+  ]);
+  const lookups = { routeTables, networkAcls, encryptionControls };
+  return vpcs.map((vpc) => toVpcSummary(vpc, lookups));
+}
+
+export async function getVpcAttributes(client: EC2Client, vpcId: string): Promise<VpcAttributes> {
+  const [support, hostnames, usageMetrics] = await Promise.all([
+    client.send(new DescribeVpcAttributeCommand({ VpcId: vpcId, Attribute: 'enableDnsSupport' })),
+    client.send(new DescribeVpcAttributeCommand({ VpcId: vpcId, Attribute: 'enableDnsHostnames' })),
+    client.send(
+      new DescribeVpcAttributeCommand({
+        VpcId: vpcId,
+        Attribute: 'enableNetworkAddressUsageMetrics',
+      }),
+    ),
+  ]);
+  return {
+    dnsResolution: support.EnableDnsSupport?.Value ?? null,
+    dnsHostnames: hostnames.EnableDnsHostnames?.Value ?? null,
+    networkAddressUsageMetrics: usageMetrics.EnableNetworkAddressUsageMetrics?.Value ?? null,
+  };
+}
+
+export async function getVpc(client: EC2Client, vpcId: string): Promise<VpcDetail> {
+  const vpc = await describeVpc(client, vpcId);
+  const [routeTables, networkAcls, encryptionControls, attributes] = await Promise.all([
+    listRouteTables(client, vpcId),
+    listNetworkAcls(client, vpcId),
+    listEncryptionControls(client, [vpcId]),
+    getVpcAttributes(client, vpcId),
+  ]);
+  return { ...toVpcSummary(vpc, { routeTables, networkAcls, encryptionControls }), ...attributes };
+}
+
+/** The Name tag plus the other tags as one TagSpecification; none when there are no tags. */
+export function toTagSpecifications(
+  resourceType: ResourceType,
+  name: string | null | undefined,
+  tags: readonly Ec2Tag[],
+): TagSpecification[] | undefined {
+  const allTags: Tag[] = [
+    ...(name ? [{ Key: NAME_TAG_KEY, Value: name }] : []),
+    ...tags.map((tag) => ({ Key: tag.key, Value: tag.value })),
+  ];
+  return allTags.length > 0 ? [{ ResourceType: resourceType, Tags: allTags }] : undefined;
+}
+
+export interface CreateVpcInput {
+  name?: string;
+  cidrBlock: string;
+  amazonProvidedIpv6CidrBlock: boolean;
+  tenancy: 'default' | 'dedicated';
+  encryptionControl: EncryptionControlChoice;
+  tags: Ec2Tag[];
+}
+
+/**
+ * "VPC only": CreateVpc with the tags, then the encryption control. When the control fails the
+ * VPC is removed again, so a failed create leaves nothing behind and can be retried.
+ */
+export async function createVpc(client: EC2Client, input: CreateVpcInput): Promise<VpcDetail> {
+  const output = await client.send(
+    new CreateVpcCommand({
+      CidrBlock: input.cidrBlock,
+      AmazonProvidedIpv6CidrBlock: input.amazonProvidedIpv6CidrBlock || undefined,
+      InstanceTenancy: input.tenancy,
+      TagSpecifications: toTagSpecifications('vpc', input.name, input.tags),
+    }),
+  );
+  const vpcId = output.Vpc?.VpcId ?? '';
+  if (input.encryptionControl !== 'none') {
+    try {
+      await createEncryptionControl(client, vpcId, input.encryptionControl);
+    } catch (error) {
+      await removeVpcQuietly(client, vpcId);
+      throw error;
+    }
+  }
+  return getVpc(client, vpcId);
+}
+
+async function removeVpcQuietly(client: EC2Client, vpcId: string): Promise<void> {
+  try {
+    await deleteEncryptionControls(client, vpcId);
+    await client.send(new DeleteVpcCommand({ VpcId: vpcId }));
+  } catch {
+    // The original error is the one to report; a leftover VPC shows up in the list
+  }
+}
+
+export type VpcSettingsInput = Partial<Record<keyof VpcAttributes, boolean>>;
+
+/**
+ * The ModifyVpcAttribute calls that turn the current settings into the requested ones: one
+ * attribute per call (the emulator refuses two), only for settings that change, and ordered
+ * so DNS hostnames are never on while DNS resolution is off.
+ */
+export function planVpcSettingsChanges(
+  vpcId: string,
+  current: VpcAttributes,
+  requested: VpcSettingsInput,
+): ModifyVpcAttributeRequest[] {
+  const finalResolution = requested.dnsResolution ?? current.dnsResolution ?? true;
+  const finalHostnames = requested.dnsHostnames ?? current.dnsHostnames ?? false;
+  if (finalHostnames && !finalResolution) {
+    throw new VpcRequestError(VALIDATION_ERROR, DNS_HOSTNAMES_NEED_RESOLUTION, HTTP_BAD_REQUEST);
+  }
+  const changes = (key: keyof VpcAttributes) =>
+    requested[key] !== undefined && requested[key] !== current[key];
+
+  const resolution: ModifyVpcAttributeRequest[] = changes('dnsResolution')
+    ? [{ VpcId: vpcId, EnableDnsSupport: { Value: finalResolution } }]
+    : [];
+  const hostnames: ModifyVpcAttributeRequest[] = changes('dnsHostnames')
+    ? [{ VpcId: vpcId, EnableDnsHostnames: { Value: finalHostnames } }]
+    : [];
+  const usageMetrics: ModifyVpcAttributeRequest[] = changes('networkAddressUsageMetrics')
+    ? [
+        {
+          VpcId: vpcId,
+          EnableNetworkAddressUsageMetrics: { Value: requested.networkAddressUsageMetrics },
+        },
+      ]
+    : [];
+  // Turning resolution off needs hostnames off first; turning it on comes before hostnames
+  const dns = finalResolution ? [...resolution, ...hostnames] : [...hostnames, ...resolution];
+  return [...dns, ...usageMetrics];
+}
+
+export async function updateVpcSettings(
+  client: EC2Client,
+  vpcId: string,
+  requested: VpcSettingsInput,
+): Promise<void> {
+  const current = await getVpcAttributes(client, vpcId);
+  for (const change of planVpcSettingsChanges(vpcId, current, requested)) {
+    await client.send(new ModifyVpcAttributeCommand(change));
+  }
+}

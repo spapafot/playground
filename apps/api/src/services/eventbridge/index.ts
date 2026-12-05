@@ -1,0 +1,29 @@
+import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
+import { SNSClient } from '@aws-sdk/client-sns';
+import { GetCallerIdentityCommand } from '@aws-sdk/client-sts';
+import type { ServiceModule } from '../service-module.js';
+import { createEventBridgeService } from './eventbridge-service.js';
+import { createEventBridgeRoutes } from './routes.js';
+
+export const eventbridgeModule: ServiceModule = {
+  id: 'eventbridge',
+  name: 'Amazon EventBridge',
+  resourceLabel: 'Rules',
+  create: ({ clients, config }) => {
+    const service = createEventBridgeService({
+      eventbridge: clients.provider(
+        'eventbridge',
+        (baseConfig) => new EventBridgeClient(baseConfig),
+      ),
+      sqs: clients.sqs,
+      // The SNS module owns the "sns" key; a key of its own keeps the two clients apart
+      sns: clients.provider('eventbridge-sns', (baseConfig) => new SNSClient(baseConfig)),
+      getAccountId: async () => {
+        const identity = await clients.sts().send(new GetCallerIdentityCommand({}));
+        return identity.Account ?? '';
+      },
+      region: config.region,
+    });
+    return { routes: createEventBridgeRoutes(service), countResources: service.countAllRules };
+  },
+};

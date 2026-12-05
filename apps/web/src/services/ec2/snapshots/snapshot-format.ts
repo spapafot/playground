@@ -1,0 +1,23 @@
+import { bytesToGiB, formatGiB, formatStateLabel, MISSING_VALUE } from '../ec2-format';
+import type { SnapshotSummary } from './snapshots-types';
+
+/** The console's limit for snapshot descriptions. */
+export const MAX_SNAPSHOT_DESCRIPTION_LENGTH = 255;
+
+/** The console's Progress column: "Available (100%)" once completed, else "Pending (40%)". */
+export function snapshotProgress(snapshot: SnapshotSummary): string {
+  const progress = snapshot.progress ?? MISSING_VALUE;
+  if (snapshot.state === 'completed') return `Available (${progress})`;
+  if (!snapshot.state) return progress;
+  return `${formatStateLabel(snapshot.state)} (${progress})`;
+}
+
+export function fullSnapshotSize(snapshot: SnapshotSummary): string {
+  return snapshot.fullSnapshotSizeBytes === null
+    ? MISSING_VALUE
+    : formatGiB(bytesToGiB(snapshot.fullSnapshotSizeBytes));
+}
+
+export function storageTierLabel(storageTier: string | null): string {
+  return storageTier ? formatStateLabel(storageTier) : MISSING_VALUE;
+}

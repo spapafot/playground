@@ -1,0 +1,25 @@
+# Saved console pages, private reference material
+demo/
+phase B/
+console-captures/
+
+# Emulator credentials and certificate, regenerated on every start
+.emulator/
+
+node_modules/
+dist/
+coverage/
+.env
+.env.local
+*.log
+.claude/*.local.json
+
+# Packaged console built by npm run package
+release/
+
+# Local working notes, kept off the public repo
+HANDOFF.md
+CLAUDE.md
+docs/research-log.md
+docs/backlog.md
+docs/roadmap.md

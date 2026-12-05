@@ -1,0 +1,55 @@
+import { z } from 'zod';
+
+// ELB limits: names of 1-32 characters, 50 tags, keys of 128 and values of 256 characters,
+// 16 security groups
+const MAX_TAGS = 50;
+const MAX_TAG_KEY_LENGTH = 128;
+const MAX_TAG_VALUE_LENGTH = 256;
+const MAX_SECURITY_GROUPS = 16;
+const MAX_INSTANCES = 1000;
+const MAX_PORT = 65_535;
+const MAX_ATTRIBUTE_VALUE_LENGTH = 1024;
+
+/** a-z, A-Z, 0-9 and hyphens, 1-32 characters, not beginning or ending with a hyphen. */
+export const ELB_NAME_PATTERN = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,30}[a-zA-Z0-9])?$/;
+
+export const loadBalancerNameSchema = z
+  .string()
+  .regex(ELB_NAME_PATTERN, 'Use 1-32 letters, digits or hyphens, not beginning or ending with -');
+
+export const portSchema = z.number().int().min(1).max(MAX_PORT);
+
+export const subnetIdSchema = z
+  .string()
+  .regex(/^subnet-[0-9a-f]+$/, 'Expected a subnet ID such as subnet-0123abcd');
+
+export const securityGroupIdsSchema = z
+  .array(z.string().regex(/^sg-[0-9a-f]+$/, 'Expected a security group ID'))
+  .max(MAX_SECURITY_GROUPS);
+
+export const instanceIdsSchema = z
+  .array(z.string().regex(/^i-[0-9a-f]+$/, 'Expected an instance ID such as i-0123abcd'))
+  .max(MAX_INSTANCES);
+
+export const tagsSchema = z
+  .array(
+    z.object({
+      key: z.string().min(1).max(MAX_TAG_KEY_LENGTH),
+      value: z.string().max(MAX_TAG_VALUE_LENGTH),
+    }),
+  )
+  .max(MAX_TAGS);
+
+export const tagsBodySchema = z.object({ tags: tagsSchema });
+
+/** Load balancer and target group attributes, as ELB names them ("deletion_protection.enabled"). */
+export const attributesSchema = z.object({
+  attributes: z
+    .array(
+      z.object({
+        key: z.string().regex(/^[a-z0-9_.]+$/, 'Expected an attribute key'),
+        value: z.string().max(MAX_ATTRIBUTE_VALUE_LENGTH),
+      }),
+    )
+    .min(1),
+});

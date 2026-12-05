@@ -1,0 +1,78 @@
+/* Console Home widgets, measured from the Console Home captures. */
+
+/* Two columns of 41px rows with a divider under each entry; the first column fills first. */
+.playground-recently-visited {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 40px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playground-recently-visited li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--playground-color-border);
+}
+
+.playground-resource-service {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.playground-health-section {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--playground-color-border);
+}
+
+.playground-health-section:first-child {
+  padding-top: 0;
+}
+
+.playground-health-section:last-child {
+  border-bottom: 0;
+}
+
+.playground-health-label {
+  color: var(--playground-color-text-secondary);
+}
+
+.playground-health-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.playground-health-value {
+  min-width: 0;
+  font-size: 24px;
+  line-height: 30px;
+  overflow-wrap: anywhere;
+}
+
+.playground-health-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.playground-health-status-connected {
+  color: var(--playground-color-status-success);
+}
+
+.playground-health-status-disconnected {
+  color: var(--playground-color-status-error);
+}
+
+.playground-health-note {
+  flex: none;
+  color: var(--playground-color-text-secondary);
+  text-align: right;
+}

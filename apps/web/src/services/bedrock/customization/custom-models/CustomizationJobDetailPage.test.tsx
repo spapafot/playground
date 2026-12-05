@@ -1,0 +1,70 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { API, createJob, JOB_ARN, MODEL_ARN, MODEL_OPTIONS } from '../customization-test-data';
+
+const PAGE = `/bedrock/custom-models/jobs/${encodeURIComponent(JOB_ARN)}`;
+
+describe('CustomizationJobDetailPage', () => {
+  it('should show a completed job with a link to its model and no Stop job', async () => {
+    // Arrange
+    mockApi({
+      [API.modelOptions]: { body: MODEL_OPTIONS },
+      [API.job(JOB_ARN)]: { body: { job: createJob() } },
+    });
+
+    // Act
+    renderApp(PAGE);
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: 'lc-job' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'lc-model' })).toHaveAttribute(
+      'href',
+      `/bedrock/custom-models/models/${encodeURIComponent(MODEL_ARN)}`,
+    );
+    expect(screen.getByText('Completed')).toBeInTheDocument();
+    expect(screen.getByText('s3://lc-bucket/validation/data.jsonl')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop job' })).toBeNull();
+    expect(document.title).toBe('000005aa1nj0 | Amazon Bedrock | us-east-1');
+  });
+
+  it('should stop a job that is in progress', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const stopPath = `${API.job(JOB_ARN)}/stop`;
+    const fetchMock = mockApi({
+      [API.modelOptions]: { body: MODEL_OPTIONS },
+      [API.job(JOB_ARN)]: { body: { job: createJob({ status: 'InProgress', endTime: null }) } },
+      [`POST ${stopPath}`]: { status: 204 },
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Stop job' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Stop job lc-job?' });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Stop job' }));
+
+    // Assert
+    expect(await screen.findByText('Stopping customization job lc-job.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', stopPath)).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: 'lc-model' })).toBeNull();
+  });
+
+  it('should show the failure message of a failed job', async () => {
+    // Arrange
+    const failureMessage = 'The training data could not be read.';
+    mockApi({
+      [API.modelOptions]: { body: MODEL_OPTIONS },
+      [API.job(JOB_ARN)]: { body: { job: createJob({ status: 'Failed', failureMessage }) } },
+    });
+
+    // Act
+    renderApp(PAGE);
+
+    // Assert
+    expect(await screen.findByText('The job failed')).toBeVisible();
+    expect(screen.getByText(failureMessage)).toBeVisible();
+  });
+});

@@ -1,0 +1,28 @@
+import { Hono } from 'hono';
+import { createDashboardRoutes } from './dashboard/routes.js';
+import { createInternetGatewaysRoutes } from './internet-gateways/routes.js';
+import { createRouteTablesRoutes } from './route-tables/routes.js';
+import { createSubnetsRoutes } from './subnets/routes.js';
+import type { VpcAreaRoutes, VpcContext } from './vpc-context.js';
+import { createVpcWorkflowsRoutes } from './vpc-workflows/routes.js';
+import { createVpcsRoutes } from './vpcs/routes.js';
+
+/** Each area owns one folder and is mounted at /api/vpc/<area>. */
+const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: VpcAreaRoutes]> = [
+  ['dashboard', createDashboardRoutes],
+  ['vpcs', createVpcsRoutes],
+  ['vpc-workflows', createVpcWorkflowsRoutes],
+  ['subnets', createSubnetsRoutes],
+  ['route-tables', createRouteTablesRoutes],
+  ['internet-gateways', createInternetGatewaysRoutes],
+];
+
+export const VPC_AREAS = AREA_ROUTES.map(([area]) => area);
+
+export function createVpcRoutes(context: VpcContext): Hono {
+  const routes = new Hono();
+  for (const [area, createRoutes] of AREA_ROUTES) {
+    routes.route(`/${area}`, createRoutes(context));
+  }
+  return routes;
+}

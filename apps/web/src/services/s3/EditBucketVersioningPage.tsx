@@ -1,0 +1,143 @@
+import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
+import ContentLayout from '@cloudscape-design/components/content-layout';
+import Form from '@cloudscape-design/components/form';
+import FormField from '@cloudscape-design/components/form-field';
+import Header from '@cloudscape-design/components/header';
+import RadioGroup from '@cloudscape-design/components/radio-group';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+import { ResourceErrorAlert } from '../../components/ResourceErrorAlert';
+import { useNotifications } from '../../shell/notifications';
+import { BucketGuard } from './components/BucketGuard';
+import { InfoLink } from '../../components/InfoLink';
+import { LoadingState } from '../../components/LoadingState';
+import { SettingsSection } from './components/SettingsSection';
+import { MFA_DELETE_DESCRIPTION, VERSIONING_DESCRIPTION } from './properties/property-descriptions';
+import { s3Paths } from './s3-paths';
+import { useBucketProperties, usePutBucketVersioning } from './s3-queries';
+import type { BucketVersioning } from './s3-types';
+import { useBucketLocation } from './use-bucket-location';
+
+type VersioningChoice = 'suspend' | 'enable';
+
+const SUSPEND_DESCRIPTION =
+  'This suspends the creation of object versions for all operations but preserves any ' +
+  'existing object versions.';
+
+function toChoice(versioning: BucketVersioning): VersioningChoice {
+  return versioning.status === 'Enabled' ? 'enable' : 'suspend';
+}
+
+function EditBucketVersioningForm({ bucketName }: { bucketName: string }) {
+  const navigate = useNavigate();
+  const { notify } = useNotifications();
+  const { data: properties, error, isPending, refetch } = useBucketProperties(bucketName);
+  const putVersioning = usePutBucketVersioning(bucketName);
+  const [chosen, setChosen] = useState<VersioningChoice | null>(null);
+
+  const propertiesPath = s3Paths.bucketTab(bucketName, 'properties');
+
+  if (isPending) {
+    return <LoadingState text="Loading Bucket Versioning" />;
+  }
+  if (error) {
+    return (
+      <ResourceErrorAlert
+        error={error}
+        resourceLabel="bucket properties"
+        onRetry={() => void refetch()}
+      />
+    );
+  }
+
+  const { versioning } = properties;
+  const isEditable = versioning.status === 'ok';
+
+  function save(): void {
+    if (versioning.status !== 'ok') {
+      return;
+    }
+    const choice = chosen ?? toChoice(versioning.value);
+    putVersioning.mutate(choice === 'enable', {
+      onSuccess: () => {
+        notify({ type: 'success', content: 'Successfully edited Bucket Versioning.' });
+        navigate(propertiesPath);
+      },
+    });
+  }
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        save();
+      }}
+    >
+      <Form
+        errorText={putVersioning.error?.message}
+        actions={
+          <SpaceBetween direction="horizontal" size="xs">
+            <Button variant="link" formAction="none" onClick={() => navigate(propertiesPath)}>
+              Cancel
+            </Button>
+            <Button variant="primary" disabled={!isEditable} loading={putVersioning.isPending}>
+              Save changes
+            </Button>
+          </SpaceBetween>
+        }
+      >
+        <Container
+          header={
+            <Header variant="h2" description={VERSIONING_DESCRIPTION}>
+              Bucket Versioning
+            </Header>
+          }
+        >
+          <SettingsSection section={versioning}>
+            {(value) => (
+              <SpaceBetween size="l">
+                <FormField label="Bucket Versioning">
+                  <RadioGroup
+                    value={chosen ?? toChoice(value)}
+                    onChange={({ detail }) => setChosen(detail.value as VersioningChoice)}
+                    items={[
+                      { value: 'suspend', label: 'Suspend', description: SUSPEND_DESCRIPTION },
+                      { value: 'enable', label: 'Enable' },
+                    ]}
+                  />
+                </FormField>
+                <FormField
+                  label="Multi-factor authentication (MFA) delete"
+                  description={MFA_DELETE_DESCRIPTION}
+                >
+                  {value.mfaDelete}
+                </FormField>
+              </SpaceBetween>
+            )}
+          </SettingsSection>
+        </Container>
+      </Form>
+    </form>
+  );
+}
+
+export function EditBucketVersioningPage() {
+  const { bucketName } = useBucketLocation();
+
+  return (
+    <ContentLayout
+      header={
+        <Header variant="h1" info={<InfoLink topic="Bucket Versioning" />}>
+          Edit Bucket Versioning
+        </Header>
+      }
+    >
+      <BucketGuard bucketName={bucketName}>
+        {(bucket) => <EditBucketVersioningForm bucketName={bucket.name} />}
+      </BucketGuard>
+    </ContentLayout>
+  );
+}

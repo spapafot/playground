@@ -1,0 +1,251 @@
+# Playground design system
+
+The visual language of Playground, taken from saved pages of the real AWS Management Console (kept private, because they hold account data). The goal is a UI as close to the console as possible, with its own name, logo and service icons.
+
+Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token overrides) plus the scoped CSS next to it. When a value here and the code disagree, fix the code.
+
+## 1. Foundation
+
+- **Component library:** [Cloudscape](https://cloudscape.design) (`@cloudscape-design/components`), the same library the console is built with, plus `@cloudscape-design/board-components` for the Console Home board. Use a Cloudscape component whenever one exists; build custom components only for the global top bar, the footer and the content of dashboard widgets.
+- **Theme:** the console's current light theme (body class `awsui-one-theme`). Warm grey neutrals, near-black primary buttons, a cool blue accent. There is no dark mode.
+- **Density:** comfortable.
+
+## 2. Branding rules
+
+- No AWS logo, no "AWS Management Console" name, no Amazon Ember fonts. These are Amazon property.
+- Product name is "Playground", with its own wordmark.
+- The footer states that Playground is an independent community project, not affiliated with or endorsed by AWS.
+- Service names ("Amazon S3", "Amazon SQS") are used descriptively, as the console does.
+- Service icons: no official AWS icons (AWS allows them in diagrams, not inside software). Each service has one [Lucide](https://lucide.dev) glyph, copied from the `lucide-static` package into `apps/web/public/service-icons/<service key>.svg` with its `@license` comment kept and `stroke="currentColor"` (and any `fill="currentColor"`) set to the colour of the service's AWS category below. The Lucide license (ISC) sits next to them in `apps/web/public/service-icons/LICENSE`. One file serves every size. Use `ServiceIcon` / `serviceIconUrl` from `src/components`. Each new service adds a file, its `{ name }` entry in `SERVICE_ICONS` (with the source glyph in a comment) and sets `icon` on its definition. Icons are decorative (`alt=""`) next to a visible name. Show icons only where the console does.
+
+  | AWS category                              | Colour    | Services                           |
+  | ----------------------------------------- | --------- | ---------------------------------- |
+  | Storage                                   | `#7AA116` | S3                                 |
+  | Application Integration, Management Tools | `#E7157B` | SQS, SNS, EventBridge, CloudWatch  |
+  | Databases                                 | `#C925D1` | DynamoDB, RDS                      |
+  | Security, Identity and Compliance         | `#DD344C` | IAM, Cognito, Secrets Manager, KMS |
+  | Compute, Containers                       | `#ED7100` | Lambda, EC2, Lightsail, ECR        |
+  | Networking and Content Delivery           | `#8C4FFF` | API Gateway, VPC                   |
+  | Artificial Intelligence                   | `#01A88D` | Bedrock, Bedrock AgentCore         |
+
+## 3. Color
+
+### Neutral scale
+
+| Step | Hex       | Typical use                                                          |
+| ---- | --------- | -------------------------------------------------------------------- |
+| 50   | `#fcfcfc` | Primary button text on hover                                         |
+| 100  | `#f9f9f9` | Page, top bar and toolbar background; primary button text            |
+| 150  | `#f8f8f7` | Normal button hover                                                  |
+| 200  | `#f3f3f1` | Dropdown item hover, neutral status background, normal button active |
+| 250  | `#eeedeb` | Disabled input, grey badge, secondary divider                        |
+| 300  | `#e3e1de` | Default borders and dividers                                         |
+| 350  | `#cbc9c3` | Tabs divider                                                         |
+| 400  | `#bab7b0` | Disabled text                                                        |
+| 500  | `#949088` | Input and normal button border, link underline                       |
+| 600  | `#6f6b63` | Secondary text, labels, placeholders                                 |
+| 650  | `#4c4942` | Column headers, secondary headings, interactive icons                |
+| 700  | `#3e3b35` | Normal button text, primary button hover                             |
+| 800  | `#262420` | Primary button background                                            |
+| 850  | `#201e1b` | Body text, links                                                     |
+| 900  | `#1b1a17` | -                                                                    |
+| 950  | `#161512` | Headings                                                             |
+
+### Blue (accent, info)
+
+| Step | Hex       | Typical use                                                                         |
+| ---- | --------- | ----------------------------------------------------------------------------------- |
+| 50   | `#f5f7ff` | -                                                                                   |
+| 100  | `#dbe4ff` | Blue badge background                                                               |
+| 500  | `#5c7fff` | Toolbar toggle while its panel is open                                              |
+| 600  | `#295eff` | Accent: focus ring, active tab, active nav item, checked controls, link hover, info |
+| 700  | `#003efa` | -                                                                                   |
+| 800  | `#0033cc` | Info link hover                                                                     |
+| 900  | `#001a99` | -                                                                                   |
+
+### Status
+
+| Meaning            | Text      | Background                                                        |
+| ------------------ | --------- | ----------------------------------------------------------------- |
+| Success            | `#00802f` | `#effff1`                                                         |
+| Error              | `#db0000` | -                                                                 |
+| Warning            | `#855900` | `#fffde5` (alert `#fcfadb`)                                       |
+| Info               | `#295eff` | `#eaeffc` (banner, with `#295eff` left border and `#262420` text) |
+| Inactive / stopped | `#6f6b63` | `#f3f3f1`                                                         |
+
+### Semantic roles
+
+| Role                                        | Value                                                                                          |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Page background                             | `#f9f9f9`                                                                                      |
+| Container, table, popover, input background | `#ffffff`                                                                                      |
+| Container border                            | 1px `#e3e1de`, no shadow                                                                       |
+| Body text                                   | `#201e1b`                                                                                      |
+| Secondary text, labels, counters            | `#6f6b63`                                                                                      |
+| Heading text                                | `#161512`                                                                                      |
+| Column header text                          | `#4c4942`                                                                                      |
+| Link                                        | `#201e1b`, underlined 1px `#949088`, offset 0.25em; hover `#295eff`                            |
+| "Info" link                                 | `#295eff`; hover `#0033cc`                                                                     |
+| Primary button                              | background `#262420`, hover `#3e3b35`; text `#f9f9f9`                                          |
+| Normal button                               | background `#f9f9f9`, border `#949088`, text `#3e3b35`; hover border `#6f6b63`, text `#201e1b` |
+| Input border                                | `#949088`; focused `#295eff`                                                                   |
+| Focus ring                                  | `#295eff`                                                                                      |
+| Active tab underline                        | `#295eff`                                                                                      |
+| Modal overlay                               | `rgba(0,0,0,.7)`                                                                               |
+| Grey badge / blue badge                     | `#eeedeb` + `#201e1b` / `#dbe4ff` + `#295eff`                                                  |
+
+## 4. Typography
+
+- **Font:** Inter Variable (self-hosted), then `Roboto, Arial, sans-serif`. It stands in for the console's proprietary Ember Modern.
+- **Monospace:** `Monaco, Menlo, Consolas, "Courier New", monospace`.
+- **Base:** 14px / 20px.
+
+| Style                       | Size / line height | Weight | Notes                             |
+| --------------------------- | ------------------ | ------ | --------------------------------- |
+| Heading XL (page title)     | 24 / 30            | 500    | letter-spacing -0.02em            |
+| Heading L (container title) | 20 / 24            | 500    | letter-spacing -0.015em           |
+| Heading M                   | 18 / 22            | 500    | also the side nav title           |
+| Heading S                   | 16 / 20            | 500    |                                   |
+| Heading XS                  | 14 / 20            | 500    |                                   |
+| Body M                      | 14 / 20            | 400    |                                   |
+| Body S                      | 12 / 16            | 400    | footer, descriptions, constraints |
+| Tab label                   | 14 / 20            | 600    |                                   |
+| Button                      | 14 / 20            | 500    |                                   |
+| Bold, active nav item       | -                  | 600    |                                   |
+
+## 5. Shape, spacing, motion
+
+- **Radius:** 4px for buttons, inputs, dropdowns, nav items and focus rings; 2px for containers, cards, alerts, banners and status labels; 16px for badges.
+- **Borders:** 1px. Icon strokes 1.5px.
+- **Shadows:** none on containers. Sticky banners only: `0 2px 4px rgba(0,0,0,.15)`.
+- **Spacing scale:** 2, 4, 8, 12, 16, 20, 24, 32, 40 px.
+- **Component spacing:** containers 20px horizontal, header 12px top / 8px bottom; table cells 8px vertical, 20px horizontal; buttons 12px x 4px; inputs 30px tall; nav items 30px tall; page content 24px horizontal; grid gutter 20px.
+- **Motion:** 90ms, 135ms, 180ms with `cubic-bezier(.165,.84,.44,1)`.
+
+## 6. Page layout
+
+```text
++--------------------------------------------------------------+
+| Top bar (48px, #f9f9f9, 1px bottom border)                   |
++--------------------------------------------------------------+
+| Toolbar: nav toggle | breadcrumbs       info icon (41px)     |
++-----------+--------------------------------------------------+
+| Side nav  | Flashbar (notifications)                         |
+| 280px     | Page header: title + Info, actions (primary last)|
+| white     | Content: containers, tables, tabs                |
++-----------+--------------------------------------------------+
+| Footer (about 35px, 12px text, 1px top border)               |
++--------------------------------------------------------------+
+```
+
+- **Top bar, left to right:** Playground wordmark (links home) and a divider, Services grid button (50px), search (max 540px, 30px tall), then on the right, separated by short 1px dividers (`#e3e1de`, 32px tall):
+  - Emulator connection status ("Connected", "Connecting", "Disconnected").
+  - "Help & support" icon button (50px): opens the page's help panel and links to the AWS Emulator and AWS documentation.
+  - Region menu: the region name ("United States (N. Virginia)"), 12px weight 500, `#4c4942`, 12px caret. Its list is read-only: the emulator runs in one Region.
+  - Account menu with the console's two-line label: the account ID in bold on top, the emulator endpoint (`127.0.0.1:9297`) below where the console names the signed-in role. The menu shows the account ID (`0000-0000-0000`), Region and endpoint with copy buttons.
+  - Dropdowns hang from the bar's bottom border, white with a 1px border and 8px bottom corners.
+- **Left out of the top bar:** the console's 4px account-colour strip (it shows the signed-in account's colour; Playground has no accounts to colour), and the assistant, CloudShell, notifications and settings buttons, because Playground has nothing behind them.
+- **Toolbar:** on every page, Console Home included: the side navigation toggle (`#5c7fff` background while open), breadcrumbs on service pages, and the info icon on the right that opens the help panel. The help panel shows the page's default help (Console Home, or the service's description and what Playground supports); an "Info" link can replace it with topic help until the user leaves the page.
+- **Side nav:** service name as title (links to the service's main page), then only the items Playground supports for that service. Active item is `#295eff`, weight 600. Form pages open with it closed, as in the console (`closesNavigation` on the route). Console Home opens with it closed too; there it lists the services by category. Inside one resource the console swaps in that resource's own sections (an API Gateway API, for example): a route sets `sideNavigation`, a component that can load data such as the resource name and renders its items through the shell, so the header, active link and link handling stay the same.
+- **Services menu:** "All services", then the console categories that have at least one Playground service (`category` on the registry entry).
+- **Breadcrumbs:** service name, then resource path. The last crumb is the current page. A crumb that needs loaded data ("`<name>` (`<id>`)") comes from the route's `breadcrumbGroup` component.
+- **Browser title:** `<Page> | <Service> | us-east-1`.
+
+## 7. Page patterns
+
+### Resource list
+
+- Table inside a container, title with a counter in parentheses, e.g. "Queues (3)", and an "Info" link where the console has one.
+- Actions on the right of the title, in the console's order, primary action last. Refresh is an icon-only button and comes first.
+- Text filter under the header on the left; pagination and the preferences cog on the right.
+- EC2 lists use the console's property filter instead: Cloudscape `PropertyFilter` through `useEc2Collection` (`apps/web/src/services/ec2/components/use-ec2-collection.tsx`). The hook bundles filtering, sorting, pagination and selection (kept across refetches), with the console's filter texts, each list's own placeholder (for example "Filter Instance by attribute or tag (case-sensitive)") and a "No matches" state with "Clear filters". Spread its `propertyFilterProps`, `collectionProps` and `paginationProps` on the three components.
+- Row selection matches the console (single or multi per screen). Actions that need a selection stay disabled until there is one.
+- Resource names are links to the detail page.
+- Empty state: bold "No <resources>", a one-line description, and the create button.
+
+### Split panel
+
+- EC2 lists show the selected row's details in a split panel at the bottom of the page, as the console does. The shell owns the panel; a page fills it with `useSplitPanel(panel)` from `apps/web/src/shell/split-panel.tsx`.
+- Call the hook on every render with the current content: `{ header, content }` plus the optional `headerActions`, `headerDescription`, `headerInfo`, `headerBefore` and `ariaLabel`, or `null` for no panel. The panel goes away when the page unmounts. The hook returns `isOpen` and `setOpen`, for pages that open the panel when a row is selected.
+- Nothing selected: header "Select a <resource>" and a one-line hint ("Select an instance above to see its details."). Several selected: "<n> instances selected". One selected: header "<id> (<name>)", then the resource's tabs, the same components as its detail page. Tabs without emulator data stay out, as on the detail page.
+
+### Resource detail
+
+- Page title is the resource name. Action buttons on the right, destructive ones before the primary.
+- "Details" container with key-value pairs in columns; values that users copy (ARN, URL) get a copy button.
+- Tabs below for sub-resources and settings. Only tabs backed by emulator data are shown.
+
+### Create / edit form
+
+- Full-page form, not a modal. Breadcrumb ends in the action name ("Create bucket").
+- One container per topic; rarely used settings sit in collapsed expandable sections.
+- Each field: label, optional description above the control, constraint text below it, inline error text in `#db0000`.
+- Footer: "Cancel" (link button) then the primary action, right-aligned.
+
+### Console Home
+
+- A Cloudscape board (`Board` + `BoardItem`) in a centred column of at most 1280px (`contentType="dashboard"`). Rows are 96px with 20px gaps; a wide window has 4 columns.
+- Page header: "Console Home" with "Info", then "Reset to default layout" (normal) and "Add widgets" (primary, with a plus icon).
+- Each widget has the console's chrome: drag handle, h2 title with "Info" (opens topic help in the help panel), optional header actions, a "More actions for <title>" menu with "Remove", and the resize corner. Handle labels are copied from the capture ("Drag handle for <title>").
+- "Add widgets" opens a dialog that lists the removed widgets with checkboxes (the console drags them from a palette). "Reset to default layout" restores the default widgets and positions.
+- The layout is kept in `localStorage` (`playground.consoleHomeLayout`). Reading it never fails the page: blocked storage or invalid data falls back to the default layout, and unknown widgets are skipped.
+- Widgets show only real emulator data; the console's Cost, Applications and Welcome widgets are left out.
+  - **Recently visited** (2 columns, 4 rows): two columns of 41px rows with a divider under each, filled column by column; the 24px service icon (no tile) and the service's console name ("Simple Queue Service", "S3"). "All services" in the header opens the Services menu.
+  - **Resources** (2 columns, 5 rows): "Region: United States (N. Virginia)" under the title, then a borderless table "Service", "Resource type", "Count" for every registered service from `GET /api/services`; "-" when a count is unknown.
+  - **Emulator health** (2 columns, 4 rows), laid out like the console's AWS Health widget: sections divided by 1px lines, each with a secondary label, a 24px value and a right-aligned secondary note. Status (large status icon and text, "Last checked <time>"; the error in red when disconnected), Endpoint, Region (note: the region name), Account ID. Footer link "Go to AWS Emulator".
+
+### Destructive actions
+
+- Always confirmed. Simple cases use a modal with "Cancel" and a primary button; the console's typed confirmations ("To confirm deletion, type ...") are kept where the console has them.
+- On success: return to the list and show a green flash message.
+
+### Feedback states
+
+| State                       | Presentation                                                              |
+| --------------------------- | ------------------------------------------------------------------------- |
+| Loading                     | Table loading text / spinner inside the container                         |
+| Empty                       | Empty state as above                                                      |
+| Error                       | Red alert with the message and a "Retry" button                           |
+| Unsupported by the emulator | Blue info alert "Not supported by the emulator"; the action stays visible |
+| Emulator disconnected       | Page-level warning alert, top bar status and Emulator health turn red     |
+| Action result               | Flashbar message: green for success, red for failure, dismissible         |
+
+### JSON
+
+- Read-only JSON (policies, message bodies, attributes) in a monospace block with a copy button (`JsonBlock`).
+- Editable JSON uses `JsonEditor`, the Cloudscape code editor with ace loaded on first use. It shows the JSON syntax error under the editor; `language="text"` turns that off for free-form bodies.
+
+### Shared components
+
+Use these from `apps/web/src/components` before writing a new one: `CopyableValue`, `FormActions`, `NotFoundState`, `TagsEditor`, `TagsTable`, `JsonEditor`, `JsonBlock`, `TypedConfirmationModal`, `TablePreferences` (optional wrap lines and page sizes), `EmptyState`, `LoadingState`, `ResourceErrorAlert`, `InfoLink`, `AmountWithUnitField`, `ServiceIcon`, `MetricChart`, `MetricTimeRangeControl`.
+
+### Metric graphs
+
+- `MetricChart` draws CloudWatch-style time series (Cloudscape `LineChart`, UTC ticks, optional threshold lines). Its empty state is the console's "No data available." / "Try adjusting the dashboard time range."
+- Every API route that returns metric data answers with `MetricSeries` (`{ id, label, points: [{ timestamp, value }] }`, ascending), so any page can graph it.
+- `MetricTimeRangeControl` is the console's "1h 3h 12h 1d 3d 1w" control; `metricTimeWindow()` (`metric-time-range.ts`) turns a range into start, end and the period to aggregate by (60 s up to 3h, 300 s up to 1d, 900 s for 3d, 3600 s for 1w).
+- Charts load only on lazy pages, so the main chunk does not grow.
+
+EC2 has its own shared components in `apps/web/src/services/ec2/components`:
+
+- `useEc2Collection`: the property filter list hook (see "Resource list").
+- `Ec2StateIndicator`: the state of an instance, volume, load balancer or Auto Scaling resource, capitalised as captured ("Running", "In-use"), with the matching status icon.
+- `ManageTagsModal`: "Manage tags" for any EC2 resource ID, saved through `PUT /api/ec2/tags/:resourceId`.
+- `VpcSelect`, `SubnetSelect`, `AvailabilityZoneSelect`, `SecurityGroupMultiselect`: the network pickers of the create and launch forms, read from `/api/ec2/network/*`, with the console's "No preference" option and a zone limit (`zoneNames`) where the form needs them.
+- `lookupStatusProps` (`network-select-status.ts`): the loading, error and Retry props the network pickers share.
+- `renderWithProviders` (`ec2-component-test-utils.tsx`): renders a component with the query client, router and notifications in tests.
+
+## 8. Writing
+
+- Sentence case for titles, buttons and labels ("Create bucket", not "Create Bucket").
+- Buttons are verb + noun. Destructive buttons name the action ("Delete", "Purge", "Empty").
+- Counts in parentheses after a table title. A missing value is shown as "-".
+- Dates: the console's format for that screen (for example "November 14, 2026, 10:48:42 (UTC+02:00)").
+- Use "-" where a dash is needed; no em dashes.
+
+## 9. Adding a screen
+
+1. Find the matching saved console page and note its date in the screen's spec under `docs/screens/`.
+2. Compose it from Cloudscape components following the patterns above; copy labels verbatim from the capture.
+3. Show only fields and actions the emulator supports.
+4. Cover loading, empty, error and unsupported states.

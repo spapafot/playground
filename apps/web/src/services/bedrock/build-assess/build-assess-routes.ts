@@ -1,0 +1,203 @@
+import { lazy } from 'react';
+
+import type { Breadcrumb, RouteParams, ServiceRoute } from '../../types';
+import { bedrockPageRoute } from '../bedrock-route-helpers';
+import { arnLastSegment } from './build-assess-format';
+import { buildAssessPaths } from './build-assess-paths';
+import {
+  BlueprintBreadcrumbs,
+  EvaluationBreadcrumbs,
+  ProjectBreadcrumbs,
+} from './components/BuildAssessBreadcrumbs';
+
+const DataAutomationOverviewPage = lazy(async () => ({
+  default: (await import('./data-automation/DataAutomationOverviewPage'))
+    .DataAutomationOverviewPage,
+}));
+const ProjectsPage = lazy(async () => ({
+  default: (await import('./data-automation/ProjectsPage')).ProjectsPage,
+}));
+const CreateProjectPage = lazy(async () => ({
+  default: (await import('./data-automation/CreateProjectPage')).CreateProjectPage,
+}));
+const ProjectDetailsPage = lazy(async () => ({
+  default: (await import('./data-automation/ProjectDetailsPage')).ProjectDetailsPage,
+}));
+const EditProjectPage = lazy(async () => ({
+  default: (await import('./data-automation/EditProjectPage')).EditProjectPage,
+}));
+const BlueprintsPage = lazy(async () => ({
+  default: (await import('./data-automation/BlueprintsPage')).BlueprintsPage,
+}));
+const CreateBlueprintPage = lazy(async () => ({
+  default: (await import('./data-automation/CreateBlueprintPage')).CreateBlueprintPage,
+}));
+const BlueprintDetailsPage = lazy(async () => ({
+  default: (await import('./data-automation/BlueprintDetailsPage')).BlueprintDetailsPage,
+}));
+const EditBlueprintPage = lazy(async () => ({
+  default: (await import('./data-automation/EditBlueprintPage')).EditBlueprintPage,
+}));
+const EvaluationsPage = lazy(async () => ({
+  default: (await import('./evaluations/EvaluationsPage')).EvaluationsPage,
+}));
+const CreateEvaluationPage = lazy(async () => ({
+  default: (await import('./evaluations/CreateEvaluationPage')).CreateEvaluationPage,
+}));
+const EvaluationJobDetailsPage = lazy(async () => ({
+  default: (await import('./evaluations/EvaluationJobDetailsPage')).EvaluationJobDetailsPage,
+}));
+
+const DATA_AUTOMATION_CRUMB: Breadcrumb = {
+  text: 'Data Automation',
+  href: buildAssessPaths.dataAutomation,
+};
+const PROJECTS_CRUMB: Breadcrumb = { text: 'Projects', href: buildAssessPaths.projects };
+const BLUEPRINTS_CRUMB: Breadcrumb = {
+  text: 'Custom output setup',
+  href: buildAssessPaths.blueprints,
+};
+const EVALUATIONS_CRUMB: Breadcrumb = { text: 'Evaluations', href: buildAssessPaths.evaluations };
+
+function projectArnOf(params: RouteParams): string {
+  return params.projectArn ?? '';
+}
+
+function blueprintArnOf(params: RouteParams): string {
+  return params.blueprintArn ?? '';
+}
+
+function jobArnOf(params: RouteParams): string {
+  return params.jobArn ?? '';
+}
+
+/** "Data Automation" > "Projects" > the project (its id until the name loads). */
+function projectCrumbs(params: RouteParams): Breadcrumb[] {
+  const arn = projectArnOf(params);
+  return [
+    DATA_AUTOMATION_CRUMB,
+    PROJECTS_CRUMB,
+    { text: arnLastSegment(arn), href: buildAssessPaths.project(arn) },
+  ];
+}
+
+function blueprintCrumbs(params: RouteParams): Breadcrumb[] {
+  const arn = blueprintArnOf(params);
+  return [
+    DATA_AUTOMATION_CRUMB,
+    BLUEPRINTS_CRUMB,
+    { text: arnLastSegment(arn), href: buildAssessPaths.blueprint(arn) },
+  ];
+}
+
+function evaluationCrumbs(params: RouteParams): Breadcrumb[] {
+  const arn = jobArnOf(params);
+  return [EVALUATIONS_CRUMB, { text: arnLastSegment(arn), href: buildAssessPaths.evaluation(arn) }];
+}
+
+/**
+ * Data Automation (overview, projects, blueprints) and Evaluations. The document title segments
+ * are the console's ("Data Automation overview", "Data Automation Projects", "Evaluation Jobs
+ * List"); static segments come before the parameter routes.
+ */
+export const buildAssessRoutes: ServiceRoute[] = [
+  bedrockPageRoute({
+    path: buildAssessPaths.dataAutomation,
+    component: DataAutomationOverviewPage,
+    title: 'Data Automation overview',
+    crumbText: DATA_AUTOMATION_CRUMB.text,
+  }),
+  {
+    path: buildAssessPaths.projects,
+    component: ProjectsPage,
+    pageTitle: () => 'Data Automation Projects',
+    breadcrumbs: () => [DATA_AUTOMATION_CRUMB, PROJECTS_CRUMB],
+  },
+  {
+    path: buildAssessPaths.createProject,
+    component: CreateProjectPage,
+    pageTitle: () => 'Create project',
+    breadcrumbs: () => [
+      DATA_AUTOMATION_CRUMB,
+      PROJECTS_CRUMB,
+      { text: 'Create project', href: buildAssessPaths.createProject },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: buildAssessPaths.projectPattern,
+    component: ProjectDetailsPage,
+    pageTitle: (params) => arnLastSegment(projectArnOf(params)),
+    breadcrumbs: projectCrumbs,
+    breadcrumbGroup: ProjectBreadcrumbs,
+  },
+  {
+    path: buildAssessPaths.editProjectPattern,
+    component: EditProjectPage,
+    pageTitle: () => 'Edit project',
+    breadcrumbs: (params) => [
+      ...projectCrumbs(params),
+      { text: 'Edit', href: buildAssessPaths.editProject(projectArnOf(params)) },
+    ],
+    breadcrumbGroup: ProjectBreadcrumbs,
+    closesNavigation: true,
+  },
+  {
+    path: buildAssessPaths.blueprints,
+    component: BlueprintsPage,
+    pageTitle: () => 'Data Automation Blueprints',
+    breadcrumbs: () => [DATA_AUTOMATION_CRUMB, BLUEPRINTS_CRUMB],
+  },
+  {
+    path: buildAssessPaths.createBlueprint,
+    component: CreateBlueprintPage,
+    pageTitle: () => 'Create blueprint',
+    breadcrumbs: () => [
+      DATA_AUTOMATION_CRUMB,
+      BLUEPRINTS_CRUMB,
+      { text: 'Create blueprint', href: buildAssessPaths.createBlueprint },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: buildAssessPaths.blueprintPattern,
+    component: BlueprintDetailsPage,
+    pageTitle: (params) => arnLastSegment(blueprintArnOf(params)),
+    breadcrumbs: blueprintCrumbs,
+    breadcrumbGroup: BlueprintBreadcrumbs,
+  },
+  {
+    path: buildAssessPaths.editBlueprintPattern,
+    component: EditBlueprintPage,
+    pageTitle: () => 'Edit blueprint',
+    breadcrumbs: (params) => [
+      ...blueprintCrumbs(params),
+      { text: 'Edit schema', href: buildAssessPaths.editBlueprint(blueprintArnOf(params)) },
+    ],
+    breadcrumbGroup: BlueprintBreadcrumbs,
+    closesNavigation: true,
+  },
+  bedrockPageRoute({
+    path: buildAssessPaths.evaluations,
+    component: EvaluationsPage,
+    title: 'Evaluation Jobs List',
+    crumbText: EVALUATIONS_CRUMB.text,
+  }),
+  {
+    path: buildAssessPaths.createEvaluation,
+    component: CreateEvaluationPage,
+    pageTitle: () => 'Create automatic evaluation',
+    breadcrumbs: () => [
+      EVALUATIONS_CRUMB,
+      { text: 'Create automatic evaluation', href: buildAssessPaths.createEvaluation },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: buildAssessPaths.evaluationPattern,
+    component: EvaluationJobDetailsPage,
+    pageTitle: (params) => arnLastSegment(jobArnOf(params)),
+    breadcrumbs: evaluationCrumbs,
+    breadcrumbGroup: EvaluationBreadcrumbs,
+  },
+];

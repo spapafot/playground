@@ -1,0 +1,8 @@
+demo/
+.emulator/
+dist/
+coverage/
+package-lock.json
+plan.md
+apps/api/src/services/ec2/instance-types/instance-types-catalog.json
+release/

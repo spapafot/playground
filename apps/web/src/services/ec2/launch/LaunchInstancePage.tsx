@@ -1,0 +1,361 @@
+import Alert from '@cloudscape-design/components/alert';
+import Container from '@cloudscape-design/components/container';
+import Form from '@cloudscape-design/components/form';
+import Grid from '@cloudscape-design/components/grid';
+import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+
+import type { ApiError } from '../../../api/client';
+import { InfoLink } from '../../../components/InfoLink';
+import { LoadingState } from '../../../components/LoadingState';
+import { LAUNCH_INSTANCE_SEARCH_PARAMS, ec2Paths } from '../ec2-paths';
+import type { ImageSummary } from '../images/images-types';
+import { useInstance, useInstanceUserData } from '../instances/instances-queries';
+import type { InstanceDetail } from '../instances/instances-types';
+import type {
+  LaunchSettingsInput,
+  LaunchTemplateData,
+  LaunchTemplateVersionSummary,
+} from '../launch-templates/launch-templates-types';
+import { AdvancedDetailsSection } from './AdvancedDetailsSection';
+import { defaultImageOf } from './image-choices';
+import { ImageSection } from './ImageSection';
+import { InstanceTypeSection } from './InstanceTypeSection';
+import { KeyPairSection } from './KeyPairSection';
+import { MissingKeyPairModal } from './KeyPairModals';
+import {
+  MAX_INSTANCE_COUNT,
+  createLaunchDraft,
+  draftFromInstance,
+  draftFromTemplateData,
+  hasDraftErrors,
+  settingsOverrides,
+  toLaunchSettings,
+  toWizardSecurityGroup,
+} from './launch-draft';
+import { useLaunchInstances, usePreviewLaunch } from './launch-queries';
+import { LaunchResultView } from './LaunchResultView';
+import type { LaunchInput, LaunchResult } from './launch-types';
+import { NameAndTagsSection } from './NameAndTagsSection';
+import { NetworkSection } from './NetworkSection';
+import { PreviewCodeModal } from './PreviewCodeModal';
+import { recordRecentImage } from './recent-images';
+import { SourceTemplateFields } from './SourceTemplateFields';
+import { StorageSection } from './StorageSection';
+import { SummaryPanel } from './SummaryPanel';
+import { useLaunchForm } from './use-launch-form';
+import { useSourceTemplate } from './use-source-template';
+
+import './launch.css';
+
+const FORM_LAYOUT = [{ colspan: { default: 12, m: 8 } }, { colspan: { default: 12, m: 4 } }];
+const DEFAULT_COUNT = '1';
+
+function countError(count: string): string | undefined {
+  const value = Number(count);
+  return Number.isInteger(value) && value >= 1 && value <= MAX_INSTANCE_COUNT
+    ? undefined
+    : `Enter a number of instances from 1 to ${MAX_INSTANCE_COUNT}.`;
+}
+
+/** Loads the instance of "Launch more like this" and hands it over once, with its user data. */
+function InstancePrefill({
+  instanceId,
+  onReady,
+  onError,
+}: {
+  instanceId: string;
+  onReady: (instance: InstanceDetail, userData: string) => void;
+  onError: (error: ApiError) => void;
+}) {
+  const instance = useInstance(instanceId);
+  const userData = useInstanceUserData(instanceId);
+  const userDataSettled = userData.isSuccess || userData.isError;
+
+  useEffect(() => {
+    if (instance.error) onError(instance.error);
+    else if (instance.data && userDataSettled) onReady(instance.data, userData.data ?? '');
+  }, [instance.data, instance.error, userDataSettled, userData.data, onReady, onError]);
+
+  return null;
+}
+
+export function LaunchInstancePage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const imageIdParam = searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.imageId);
+  const fromInstanceId = searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.fromInstanceId);
+  // An empty launchTemplateId still means "launch from a template": the user picks one
+  const templateParam = searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.launchTemplateId);
+  const isFromTemplate = templateParam !== null;
+
+  const form = useLaunchForm('launch', () => createLaunchDraft('launch'), {
+    fromTemplate: isFromTemplate,
+  });
+  const { draft, update, setDraft, selectImage, images, products } = form;
+  const launchInstances = useLaunchInstances();
+  const previewLaunch = usePreviewLaunch();
+  const [count, setCount] = useState(DEFAULT_COUNT);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [result, setResult] = useState<LaunchResult | null>(null);
+  const [launchError, setLaunchError] = useState<ApiError | null>(null);
+  const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [prefillError, setPrefillError] = useState<ApiError | null>(null);
+  const [pendingInstance, setPendingInstance] = useState<{
+    instance: InstanceDetail;
+    userData: string;
+  } | null>(null);
+  const [isPrefilled, setIsPrefilled] = useState(!fromInstanceId);
+  const [templateData, setTemplateData] = useState<LaunchTemplateData | null>(null);
+  const [baseSettings, setBaseSettings] = useState<LaunchSettingsInput>({});
+  const appliedDefaultImage = useRef(false);
+
+  const imageOf = useCallback(
+    (imageId: string | null): ImageSummary | undefined =>
+      images.data?.find((image) => image.imageId === imageId),
+    [images.data],
+  );
+
+  // Each chosen version refills the form; its settings are what the overrides compare with
+  const applyVersion = useCallback(
+    (version: LaunchTemplateVersionSummary) => {
+      const base = draftFromTemplateData(version.data, 'launch', imageOf(version.data.imageId));
+      setDraft((current) => ({ ...base, vpcId: current.vpcId }));
+      setBaseSettings(toLaunchSettings(base, 'launch'));
+      setTemplateData(version.data);
+    },
+    [imageOf, setDraft],
+  );
+  const { source, setSource } = useSourceTemplate(
+    {
+      launchTemplateId: templateParam || null,
+      version: searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.version),
+    },
+    applyVersion,
+    images.data !== undefined,
+  );
+
+  const onInstanceReady = useCallback((instance: InstanceDetail, userData: string) => {
+    setPendingInstance((current) => current ?? { instance, userData });
+  }, []);
+  const onInstanceError = useCallback((error: ApiError) => {
+    setPrefillError(error);
+    setIsPrefilled(true);
+  }, []);
+
+  // "Launch more like this" waits for the AMIs, which size the root volume
+  useEffect(() => {
+    if (!pendingInstance || !images.data || isPrefilled) return;
+    const { instance, userData } = pendingInstance;
+    setDraft(draftFromInstance(instance, userData, imageOf(instance.imageId)));
+    setIsPrefilled(true);
+  }, [pendingInstance, images.data, isPrefilled, imageOf, setDraft]);
+
+  // The AMI of ?imageId=, or the console's default, once the AMIs are known
+  useEffect(() => {
+    if (appliedDefaultImage.current || isFromTemplate || fromInstanceId || products.length === 0) {
+      return;
+    }
+    appliedDefaultImage.current = true;
+    const image = imageOf(imageIdParam) ?? defaultImageOf(products);
+    if (image) selectImage(image);
+  }, [isFromTemplate, fromInstanceId, products, imageIdParam, imageOf, selectImage]);
+
+  const templateError =
+    isFromTemplate && (!source.launchTemplateId || !source.version)
+      ? 'Select a launch template.'
+      : undefined;
+  const errors = hasSubmitted ? form.errors : {};
+  const shownCountError = hasSubmitted ? countError(count) : undefined;
+
+  function buildInput(keyName: string | null): LaunchInput {
+    const current = toLaunchSettings({ ...draft, keyName }, 'launch');
+    const vpcId = draft.vpcId ?? form.groupVpcId;
+    const templatePlacesInstance = Boolean(
+      templateData?.subnetId || templateData?.availabilityZone,
+    );
+    const pickSubnet =
+      !draft.subnetId && vpcId && !(isFromTemplate && templatePlacesInstance)
+        ? { vpcId, instanceType: draft.instanceType ?? undefined }
+        : undefined;
+    return {
+      count: Number(count),
+      settings: isFromTemplate ? settingsOverrides(current, baseSettings) : current,
+      launchTemplate:
+        isFromTemplate && source.launchTemplateId && source.version
+          ? { launchTemplateId: source.launchTemplateId, version: source.version }
+          : undefined,
+      pickSubnet,
+      createSecurityGroup:
+        draft.firewall === 'create' && vpcId
+          ? toWizardSecurityGroup(draft, form.wizardGroupName, vpcId, new Date())
+          : undefined,
+    };
+  }
+
+  function launch(keyName: string | null): void {
+    update({ keyName });
+    setLaunchError(null);
+    launchInstances.mutate(buildInput(keyName), {
+      onSuccess: (launched) => {
+        if (draft.imageId) recordRecentImage(draft.imageId);
+        setIsKeyModalOpen(false);
+        setResult(launched);
+      },
+      onError: (error) => {
+        setIsKeyModalOpen(false);
+        setLaunchError(error);
+      },
+    });
+  }
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    setHasSubmitted(true);
+    if (hasDraftErrors(form.errors) || countError(count) || templateError) return;
+    if (draft.keyName) launch(draft.keyName);
+    else setIsKeyModalOpen(true);
+  }
+
+  function preview(): void {
+    setIsPreviewOpen(true);
+    previewLaunch.mutate(buildInput(draft.keyName));
+  }
+
+  function launchAnother(): void {
+    setResult(null);
+    setHasSubmitted(false);
+    setCount(DEFAULT_COUNT);
+    setDraft((current) => ({
+      ...createLaunchDraft('launch', imageOf(current.imageId)),
+      vpcId: current.vpcId,
+    }));
+  }
+
+  if (result) {
+    return (
+      <LaunchResultView
+        result={result}
+        onViewInstances={() => navigate(ec2Paths.instances)}
+        onLaunchAnother={launchAnother}
+      />
+    );
+  }
+
+  if (!isPrefilled) {
+    return (
+      <>
+        {fromInstanceId && (
+          <InstancePrefill
+            instanceId={fromInstanceId}
+            onReady={onInstanceReady}
+            onError={onInstanceError}
+          />
+        )}
+        <LoadingState text="Loading the settings of the instance" />
+      </>
+    );
+  }
+
+  const sectionProps = { mode: 'launch' as const, draft, onChange: update, errors };
+
+  return (
+    <form onSubmit={submit}>
+      <Form
+        header={
+          <Header
+            variant="h1"
+            info={<InfoLink topic="Launch an instance" />}
+            description="Amazon EC2 allows you to create virtual machines, or instances, that run on the AWS Cloud. Quickly get started by following the simple steps below."
+          >
+            Launch an instance
+          </Header>
+        }
+        errorText={launchError?.message}
+      >
+        <Grid gridDefinition={FORM_LAYOUT}>
+          <SpaceBetween size="l">
+            {prefillError && (
+              <Alert type="warning">
+                The settings of {fromInstanceId} could not be copied: {prefillError.message}
+              </Alert>
+            )}
+            {isFromTemplate && (
+              <Container
+                header={
+                  <Header variant="h2" info={<InfoLink topic="Source template" />}>
+                    Source template
+                  </Header>
+                }
+              >
+                <SourceTemplateFields
+                  templateLabel="Launch template"
+                  value={source}
+                  templateError={hasSubmitted ? templateError : undefined}
+                  onChange={setSource}
+                />
+              </Container>
+            )}
+            <NameAndTagsSection {...sectionProps} />
+            <ImageSection
+              {...sectionProps}
+              products={products}
+              loading={images.isPending}
+              error={images.error}
+              onRetry={() => void images.refetch()}
+              onSelectImage={selectImage}
+            />
+            <InstanceTypeSection
+              {...sectionProps}
+              instanceTypes={{
+                data: form.instanceTypes.data?.instanceTypes,
+                isPending: form.instanceTypes.isPending,
+                error: form.instanceTypes.error,
+                refetch: form.instanceTypes.refetch,
+              }}
+              architecture={form.image?.architecture ?? null}
+            />
+            <KeyPairSection {...sectionProps} />
+            <NetworkSection
+              {...sectionProps}
+              wizardGroupName={form.wizardGroupName}
+              vpcId={form.groupVpcId}
+            />
+            <StorageSection {...sectionProps} image={form.image} />
+            <AdvancedDetailsSection {...sectionProps} />
+          </SpaceBetween>
+          <div className="lc-ec2-launch-summary">
+            <SummaryPanel
+              mode="launch"
+              values={form.summary}
+              count={count}
+              countError={shownCountError}
+              onCountChange={setCount}
+              submitLabel="Launch instance"
+              isSubmitting={launchInstances.isPending}
+              onCancel={() => navigate(ec2Paths.instances)}
+              onPreview={preview}
+            />
+          </div>
+        </Grid>
+      </Form>
+      {isKeyModalOpen && (
+        <MissingKeyPairModal
+          isLaunching={launchInstances.isPending}
+          onLaunch={launch}
+          onDismiss={() => setIsKeyModalOpen(false)}
+        />
+      )}
+      {isPreviewOpen && (
+        <PreviewCodeModal
+          preview={previewLaunch.data}
+          error={previewLaunch.error}
+          onDismiss={() => setIsPreviewOpen(false)}
+        />
+      )}
+    </form>
+  );
+}

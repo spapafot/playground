@@ -1,0 +1,119 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
+import type { SchemaAttribute } from '../../cognito-types';
+import { createTestUser, TEST_SUB, usersGroupsApiUrls } from '../users-groups-test-data';
+
+const EDIT_PATH = `/cognito/user-pools/${TEST_POOL_ID}/user-management/users/details/${TEST_SUB}/edit-attributes`;
+const ATTRIBUTES_URL = `${usersGroupsApiUrls.user(TEST_SUB)}/attributes`;
+
+function schemaAttribute(name: string, overrides: Partial<SchemaAttribute> = {}): SchemaAttribute {
+  return {
+    name,
+    dataType: 'String',
+    required: false,
+    mutable: true,
+    developerOnly: false,
+    minimum: null,
+    maximum: null,
+    ...overrides,
+  };
+}
+
+const POOL = createUserPoolDetail({
+  schemaAttributes: [
+    schemaAttribute('sub', { mutable: false, required: true }),
+    schemaAttribute('email', { required: true }),
+    schemaAttribute('email_verified', { dataType: 'Boolean' }),
+    schemaAttribute('given_name'),
+    schemaAttribute('family_name'),
+  ],
+});
+
+const USER = createTestUser({
+  attributes: [
+    { name: 'email', value: 'ana@example.com' },
+    { name: 'email_verified', value: 'true' },
+    { name: 'family_name', value: 'Lima' },
+    { name: 'sub', value: TEST_SUB },
+  ],
+});
+
+function mockEditApi() {
+  return mockApi({
+    [cognitoApiUrls.userPool()]: { body: { userPool: POOL } },
+    [usersGroupsApiUrls.user(TEST_SUB)]: { body: { user: USER } },
+    [usersGroupsApiUrls.userGroups(TEST_SUB)]: { body: { groups: [] } },
+    [usersGroupsApiUrls.groups()]: { body: { groups: [] } },
+    [`PUT ${ATTRIBUTES_URL}`]: { status: 204 },
+  });
+}
+
+describe('EditUserAttributesPage', () => {
+  it('should list the editable attributes without sub', async () => {
+    mockEditApi();
+
+    renderApp(EDIT_PATH);
+
+    expect(await screen.findByDisplayValue('ana@example.com')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Lima')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue(TEST_SUB)).not.toBeInTheDocument();
+  });
+
+  it('should send the changed, added and removed attributes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockEditApi();
+    renderApp(EDIT_PATH);
+    const familyName = await screen.findByDisplayValue('Lima');
+    await user.click(screen.getByRole('button', { name: /Value 2/ }));
+    await user.click(screen.getByRole('option', { name: 'false' }));
+    // Rows: email, email_verified, family_name; family_name is removed
+    await user.click(screen.getAllByRole('button', { name: 'Remove' })[1] as HTMLElement);
+    expect(familyName).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add attribute' }));
+    await user.click(screen.getByRole('button', { name: /Attribute name 3/ }));
+    await user.click(screen.getByRole('option', { name: 'given_name' }));
+    await user.type(screen.getByRole('textbox', { name: 'Value 3' }), 'Ana');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Attributes of user ana@example.com updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', ATTRIBUTES_URL)).toEqual([
+      {
+        attributes: [
+          { name: 'email_verified', value: 'false' },
+          { name: 'given_name', value: 'Ana' },
+        ],
+        removedAttributeNames: ['family_name'],
+      },
+    ]);
+  });
+
+  it('should not let a required attribute be removed', async () => {
+    mockEditApi();
+
+    renderApp(EDIT_PATH);
+
+    await screen.findByDisplayValue('ana@example.com');
+    // email is required, so only email_verified and family_name have a Remove button
+    expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(2);
+  });
+
+  it('should ask for a value before saving', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockEditApi();
+    renderApp(EDIT_PATH);
+    await user.clear(await screen.findByDisplayValue('Lima'));
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(screen.getByText('Enter a value, or remove the attribute.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', ATTRIBUTES_URL)).toHaveLength(0);
+  });
+});

@@ -1,0 +1,156 @@
+# Service coverage
+
+What the real AWS console offers for each service, what Playground has built, and what is missing. Use it to plan improvements. Audited on 2026-11-15 at the end of Wave 3 and updated the same day for the API Gateway, CloudWatch, Lambda Monitor and S3 capture work, from the screen specs (`docs/screens/`) and the code (`apps/web/src/services/`, `apps/api/src/services/`).
+
+**This index and the files in [`service-coverage/`](service-coverage/) are the single source of truth for what Playground has.** An agent working on one service reads that service file, not the other services. Other docs link here instead of repeating the list.
+
+**Rule: every session that adds, changes or removes a feature updates that service file under `docs/service-coverage/` and the matching summary row in this index, in the same commit.** That means:
+
+- the service file's rows (status, emulator cell, notes) and the counts in its summary row here;
+- the "Cross-service gaps", "Quick wins" and "Probe and capture backlog" sections when the change affects them;
+- any `Probe` cell a probe settled, replaced by the result;
+- for a new service, a new file under `docs/service-coverage/` and a summary row here.
+
+If the code and these files disagree, fix the files.
+
+## How to read the tables
+
+Each row is one console area: a side nav item, a tab, a page, an action or a setting, in console order.
+
+| Column       | Values                                                                                                                                    |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Kind         | `Nav` (side nav item), `Tab`, `Page`, `Action`, `Setting`, `Shell` (top bar, menus, Console Home)                                         |
+| Playground   | `Built`, `Partial` (the notes say what is missing), `Missing`, `Out of scope` (the notes say why)                                         |
+| Emulator     | `Works` (exercised or recorded as implemented), `Partial`, `Stub (501)`, `Probe` (unknown, check with a script first), `-` (console-only) |
+| Improvements | Ranked per service, with effort `S` (hours), `M` (a day or two), `L` (several days)                                                       |
+
+A gap marked `Missing` + `Works` can be built now. A gap marked `Missing` + `Probe` needs a probe script against the emulator first, because the emulator differs from AWS in places that shape the UI.
+
+## Summary
+
+| Service                                               | Built | Partial | Missing | Out of scope | Gaps the emulator supports | Gaps to probe | Next steps                                                                       |
+| ----------------------------------------------------- | ----- | ------- | ------- | ------------ | -------------------------- | ------------- | -------------------------------------------------------------------------------- |
+| [Shell and Console Home](service-coverage/shell.md)   | 19    | 3       | 2       | 9            | 1                          | 0             | Recently visited in the Services menu, topic help, resource search               |
+| [S3](service-coverage/s3.md)                          | 16    | 11      | 32      | 1            | 10                         | 25            | Edit bucket policy/CORS/encryption, show versions, event notifications           |
+| [SQS](service-coverage/sqs.md)                        | 22    | 0       | 6       | 0            | 3                          | 3             | Lambda triggers tab, SNS subscriptions tab, Monitoring tab                       |
+| [DynamoDB](service-coverage/dynamodb.md)              | 18    | 6       | 24      | 3            | 9                          | 13            | PartiQL editor, secondary indexes, streams tab                                   |
+| [SNS](service-coverage/sns.md)                        | 28    | 3       | 7       | 0            | 2                          | 7             | Confirm pending subscriptions, Lambda picker, SQS policy opt-in                  |
+| [EventBridge](service-coverage/eventbridge.md)        | 21    | 8       | 10      | 5            | 7                          | 10            | Lambda target picker, Scheduler, archives and replays                            |
+| [IAM](service-coverage/iam.md)                        | 28    | 5       | 22      | 2            | 6                          | 14            | Inline policies, edit role summary, policy list actions                          |
+| [CloudWatch](service-coverage/cloudwatch.md)          | 23    | 3       | 35      | 5            | 7                          | 20            | Logs Insights, alarm edit and tags, dashboard widget editing                     |
+| [Lambda](service-coverage/lambda.md)                  | 17    | 10      | 29      | 2            | 13                         | 18            | More trigger sources, Add permissions, .zip download/upload, Web Functions       |
+| [API Gateway](service-coverage/apigateway.md)         | 20    | 6       | 22      | 0            | 5                          | 19            | REST Enable CORS, editing after create, authorizers                              |
+| [EC2](service-coverage/ec2.md)                        | 88    | 3       | 66      | 14           | 15                         | 25            | Spot and Reserved pages, small actions that work, Allowed AMIs                   |
+| [Cognito](service-coverage/cognito.md)                | 59    | 8       | 16      | 4            | 5                          | 8             | Threat protection and log streaming (Plus), device actions, KMS key picker       |
+| [ECR](service-coverage/ecr.md)                        | 17    | 4       | 0       | 6            | 2                          | 1             | Customer managed KMS key, lifecycle policies, scanning                           |
+| [Bedrock](service-coverage/bedrock.md)                | 41    | 1       | 16      | 19           | 4                          | 2             | Copy model, evaluations RAG tab and report, blueprint stage copy                 |
+| [Bedrock AgentCore](service-coverage/agentcore.md)    | 26    | 1       | 13      | 11           | 3                          | 0             | Workload identities, Edit gateway target, memory events                          |
+| [Aurora and RDS](service-coverage/rds.md)             | 62    | 2       | 5       | 19           | 3                          | 0             | Tags on groups, Recommendations badge, capture pages with databases              |
+| [Secrets Manager](service-coverage/secretsmanager.md) | 21    | 4       | 0       | 7            | 4                          | 0             | Redshift table, policy statement panel, rotation strategy                        |
+| [KMS](service-coverage/kms.md)                        | 22    | 0       | 9       | 8            | 6                          | 2             | Key pickers on other services, asymmetric and HMAC keys, key policy default view |
+| [Lightsail](service-coverage/lightsail.md)            | 53    | 5       | 5       | 10           | 4                          | 4             | Container custom domains, bucket logging and CORS, capture resource pages        |
+| [VPC](service-coverage/vpc.md)                        | 29    | 3       | 33      | 9            | 17                         | 13            | NAT gateways, network ACLs and DHCP option sets, endpoints                       |
+
+"Gaps the emulator supports" counts `Missing` or `Partial` rows whose emulator cell is `Works`. "Gaps to probe" counts those whose emulator cell is `Probe`.
+
+## Cross-service gaps
+
+Playground's services were built one at a time, so several links between them are still missing even though both ends exist:
+
+- **Lambda as a target everywhere:** EventBridge rule targets and SNS Lambda subscriptions take a typed ARN; neither has the function picker that API Gateway already uses. EventBridge still says "Playground has no Lambda pages yet".
+- **Lambda triggers:** Add trigger offers SQS only. SNS, EventBridge and API Gateway can all invoke Lambda in the emulator, and the Lambda "Add permissions" flow that these need is missing.
+- **SQS queue page tabs:** "Lambda triggers" and "SNS subscriptions" are missing although both features exist in Playground.
+- **Delivery policies:** SNS and EventBridge only deliver to a queue whose policy allows them. EventBridge adds that statement automatically; SNS only warns.
+- **S3 event notifications:** not built, so S3 does not connect to SQS, SNS, Lambda or EventBridge yet.
+- **Metrics:** CloudWatch metrics and the shared `MetricChart` are built, and Lambda Monitor uses them. Probed 2026-11-15, the emulator publishes AWS/Lambda, AWS/SQS, AWS/SNS, AWS/DynamoDB, AWS/ApiGateway (HTTP APIs) and AWS/Events metrics almost at once, so the SQS Monitoring and DynamoDB Monitor tabs can be built next. S3 publishes no metrics.
+- **EC2 instance alarms:** the EC2 Dashboard "Instance alarms" widget, the instance "Status and alarms" Alarms section and "Manage CloudWatch alarms" are not built. CloudWatch alarms now exist in Playground, but the emulator publishes no AWS/EC2 metrics, so alarms on instances would never leave insufficient data.
+- **Lambda VPC configuration:** the Lambda Configuration "VPC" section is missing. VPCs, subnets and security groups are now readable through `/api/ec2/network/*`, with `VpcSelect`, `SubnetSelect` and `SecurityGroupMultiselect` in `apps/web/src/services/ec2/components`. The VPC console now exists, so the section can link its VPC and subnets with `VpcLink` and `SubnetLink` (`apps/web/src/services/vpc/components/network-links.tsx`), as the EC2 pages do.
+- **VPC from other services:** EC2's launch form "Create new subnet" and its network pickers could open the VPC pages (Create subnet takes `?vpcId=`); RDS subnet groups, Lambda and AgentCore show VPC and subnet IDs as text.
+- **IAM instance profiles:** EC2's "Modify IAM role" and the launch form's IAM instance profile list instance profiles, but IAM has no instance profile pages, and Create role does not create the instance profile the console makes for EC2 roles. Nothing in Playground creates one yet.
+- **Auto Scaling target tracking alarms:** PutScalingPolicy returns two alarm names, but the emulator creates no such alarms and has no metrics, so target tracking policies never scale and would not show in CloudWatch alarm pages.
+- **S3 for trust store bundles:** Create trust store takes a typed S3 URI of the CA bundle. There is no "Browse S3" picker, although Playground's S3 pages can upload the bundle.
+- **Cognito authorizers in API Gateway:** user pools and app clients now exist in Playground, but the API Gateway pages have no authorizers (REST Cognito authorizers, HTTP API JWT authorizers). The emulator has open bug reports on both, so probe first.
+- **Cognito Lambda triggers:** Extensions attaches Playground Lambda functions to a pool, but the Lambda function page does not show Cognito as a trigger source, and the emulator's bug reports say several triggers are not invoked.
+- **KMS and SES for Cognito:** Playground now has a KMS console, but Cognito does not use it yet: encryption at rest stays read-only and the custom email and SMS sender triggers (which need a key) cannot be added. Playground has no SES client, so "Send email with Amazon SES" takes a typed FROM address instead of a verified identity picker.
+- **KMS key pickers:** the KMS console (customer managed and AWS managed keys) exists since 2026-11-21, but the other services still show or take keys as text: Cognito, ECR, Bedrock guardrails, AgentCore token vault, S3, SNS, SQS, CloudWatch Logs, DynamoDB, EC2 (EBS), Lambda and EventBridge. RDS and Secrets Manager have their own pickers. The list and the details per service are in [kms.md](service-coverage/kms.md) "Follow-on".
+- **Lambda for Secrets Manager rotation:** the rotation function picker lists Playground Lambda functions, but rotation only runs when the function's resource-based policy lets `secretsmanager.amazonaws.com` invoke it and its role can call Secrets Manager. Playground's Lambda pages cannot add that permission yet ("Add permissions" above), so it is added with the CLI for now. The KMS key pickers of Secrets Manager read KMS directly; Cognito, ECR and S3 still show keys as text.
+- **RDS and the other services:** RDS reads Secrets Manager (managed master passwords, the query editor's credentials, proxy secrets), IAM (proxy and export roles), S3 (exports), KMS and SNS (event subscriptions, which the emulator never delivers) through its own clients, and the EC2 network pickers. The RDS pages show secret ARNs as text and do not link to the Secrets Manager pages yet.
+- **IAM for Cognito:** group roles, the SMS role and the user import role use IAM roles (Cognito can create the last two with the right trust policy); IAM has no Identity providers page for OIDC roles that trust a user pool.
+
+## Quick wins
+
+Small (`S`) items whose emulator side already works:
+
+| Service     | Improvement                                                                      |
+| ----------- | -------------------------------------------------------------------------------- |
+| IAM         | Create inline policies on roles, users and groups (the API route already exists) |
+| IAM         | Policies list Actions: Attach, Detach                                            |
+| Lambda      | Resource-based policy "Add permissions" and Edit                                 |
+| Lambda      | Account-wide Event source mappings page                                          |
+| Lambda      | Download .zip (the API already fetches it)                                       |
+| Lambda      | Monitor: Failed invocations and Most expensive invocations from logs             |
+| EventBridge | Lambda function picker for targets; remove the outdated "no Lambda pages" text   |
+| SNS         | Lambda function picker; opt-in "allow this topic" queue policy for SQS endpoints |
+| SQS         | Lambda triggers tab, reusing the Lambda triggers code                            |
+| DynamoDB    | Exports and streams tab; Update table class page                                 |
+| CloudWatch  | Custom time range on Log events and Search log group                             |
+| CloudWatch  | Alarm tags (TagResource works on alarm ARNs)                                     |
+| API Gateway | REST API tags                                                                    |
+| Shell       | "Global" in IAM page titles                                                      |
+| EC2         | Spot Requests list and detail, read-only (the describe calls work)               |
+| EC2         | Allowed AMIs settings tab, with Manage behind a warning                          |
+| EC2         | Associate Elastic IP address in the instance Actions menu                        |
+| EC2         | Volumes: Manage auto-enabled I/O. Load balancers: Edit subnets, Capacity tab     |
+| EC2         | Network interfaces: Associate and Disassociate address (reuse the EIP pages)     |
+| EC2         | Launch templates: Create Auto Scaling group action, linking to the wizard        |
+| Cognito     | User devices: forget device and remember / do not remember on the user page      |
+| RDS         | Tags on subnet, parameter and option groups (shared tags hooks exist)            |
+| RDS         | Recommendations count badge in the side nav                                      |
+| Lightsail   | Container service as a distribution origin (the emulator accepts it)             |
+
+## Probe and capture backlog
+
+- **Probe:** 184 gaps have an unknown emulator side (Cognito adds 8, ECR 1, Bedrock 2, AgentCore 0, Secrets Manager 0, RDS 0, KMS 2, Lightsail 4, VPC 13). One probe script per service, run before planning its next wave, turns those cells into `Works` or `Stub (501)`. The largest backlogs are S3 (25), EC2 (25), CloudWatch (20), API Gateway (19) and Lambda (18).
+- **Capture first** (no capture, so labels and layout are unknown):
+  - Lambda: Web Functions, Dashboard, Applications, Capacity providers, Layers, Event source mappings, MicroVMs, Network connectors.
+  - S3: every page behind the side nav items other than General purpose buckets (the nav itself is written up in `s3.md`, but only the bucket list was captured), the Directory buckets tab, and the Metadata, Management, File systems and Access Points tabs.
+  - SQS: the queue list and the dialogs built without a capture.
+  - API Gateway: HTTP API Routes and Integrations pages, the stage details panel, the CORS, Throttling and Metrics edit forms, the REST resource tree and method pages.
+  - Shell: the console's search results, Help & support menu and footer items.
+  - Cognito: every create, edit and detail page (built from conventions), the Threat protection and Log streaming pages of a Plus pool, the branding editor, the option lists of the wizard's attribute multiselect and the Users "Property" select, and the populated Groups, Resource servers, identity provider, Lambda trigger, import job and custom attribute tables.
+  - ECR: the push commands modal, the Delete repository and Delete images dialogs, the list's Actions menu, the Lifecycle policy, Permissions and Repository tags tabs, the image details page and Edit repository.
+  - EC2: the detail pages of volumes, snapshots, network interfaces, Elastic IPs, launch templates, load balancers, target groups and Auto Scaling groups; every delete and confirm dialog; the Auto Scaling wizard steps 2-7; every Actions modal and every dropdown's option list (none was open in the captures); the populated Key pairs, Volumes, Snapshots, Network interfaces, Elastic IPs, Launch templates and Placement groups lists.
+  - Bedrock: every details page, the configure prompt router and fine-tuning forms, the guardrail wizard steps after step 1, the Evaluations RAG tab, Data Automation libraries, and the populated lists (only empty lists, the catalog, system inference profiles and default routers were captured); the playground's configurations panel, a chat turn, the reading popovers, Expand, the Mode and More options menus, and the "Select model" inference column after a model is chosen (requested 2026-11-21).
+  - AgentCore: every create form (none was opened) and every details page, and the populated lists of agents, browsers, gateways, memories, OAuth clients and batch evaluations.
+  - RDS: a session with databases in it: instance and cluster details with every tab, Modify, Create read replica, Add reader, restores, snapshot details, Copy and Export snapshot, Create proxy and proxy details, Create option group, Create event subscription, Create zero-ETL integration, the Certificate update page and the query editor connected to a database.
+  - Secrets Manager: the secret page and every dialog on it (the account had no secrets), the list with rows, the "Create" dropdown's items, the rotation strategy and the Weeks and Months schedule units.
+  - KMS: the customer managed key page (the account had none), the Key actions menu, the key policy Edit mode and default view, the asymmetric key spec list, the HMAC and multi-Region options, and the custom key store create forms.
+  - Lightsail: an account with resources: every list with rows, every resource page and tab, every dialog, the SSH keys page, the create forms for DNS zones, certificates, static IPs, load balancers and distributions, the High Availability database plans, the Memory-optimized and Compute-optimized instance sizes, and the option lists of the "Sort by", "SSH key" and database version selects.
+  - VPC: the detail pages' Actions menus, every dropdown's option list, the VPC and subnet tabs other than Resource map and Flow logs, the route table tabs other than Routes, every create and edit page other than Create VPC and Create subnet, every dialog, and every page of NAT gateways, network ACLs, DHCP option sets, endpoints and peering.
+
+## Service files
+
+Read only the file for the service you are changing. Each file has the console areas, what Playground has built, emulator support and the ranked improvements.
+
+| Service                | File                                                    |
+| ---------------------- | ------------------------------------------------------- |
+| Shell and Console Home | [shell.md](service-coverage/shell.md)                   |
+| S3                     | [s3.md](service-coverage/s3.md)                         |
+| SQS                    | [sqs.md](service-coverage/sqs.md)                       |
+| DynamoDB               | [dynamodb.md](service-coverage/dynamodb.md)             |
+| SNS                    | [sns.md](service-coverage/sns.md)                       |
+| EventBridge            | [eventbridge.md](service-coverage/eventbridge.md)       |
+| IAM                    | [iam.md](service-coverage/iam.md)                       |
+| CloudWatch             | [cloudwatch.md](service-coverage/cloudwatch.md)         |
+| Lambda                 | [lambda.md](service-coverage/lambda.md)                 |
+| API Gateway            | [apigateway.md](service-coverage/apigateway.md)         |
+| EC2                    | [ec2.md](service-coverage/ec2.md)                       |
+| Cognito                | [cognito.md](service-coverage/cognito.md)               |
+| ECR                    | [ecr.md](service-coverage/ecr.md)                       |
+| Bedrock                | [bedrock.md](service-coverage/bedrock.md)               |
+| Bedrock AgentCore      | [agentcore.md](service-coverage/agentcore.md)           |
+| Aurora and RDS         | [rds.md](service-coverage/rds.md)                       |
+| Secrets Manager        | [secretsmanager.md](service-coverage/secretsmanager.md) |
+| KMS                    | [kms.md](service-coverage/kms.md)                       |
+| Lightsail              | [lightsail.md](service-coverage/lightsail.md)           |
+| VPC                    | [vpc.md](service-coverage/vpc.md)                       |

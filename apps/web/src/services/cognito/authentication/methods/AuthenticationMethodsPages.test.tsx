@@ -1,0 +1,381 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { cognitoApiUrls, TEST_POOL_ID } from '../../cognito-test-data';
+import {
+  authenticationApiUrls,
+  createSmsConfiguration,
+  editPagePath,
+  poolMocks,
+  saveMock,
+  sectionPath,
+  TEST_SMS_ROLE_ARN,
+} from '../authentication-test-data';
+
+const METHODS_PATH = sectionPath('authentication/authentication-methods');
+const SES_EMAIL = {
+  sendingAccount: 'DEVELOPER' as const,
+  sourceArn: 'arn:aws:ses:us-east-1:000000000000:identity/noreply@example.com',
+  from: 'Example App <noreply@example.com>',
+  replyToEmailAddress: 'help@example.com',
+  configurationSet: 'lc-cog-auth-set',
+};
+
+function container(name: string): HTMLElement {
+  const heading = screen.getByRole('heading', { level: 2, name });
+  const element = heading.closest<HTMLElement>('[data-testid="settings-container"]');
+  if (!element) throw new Error(`No container for ${name}`);
+  return element;
+}
+
+describe('AuthenticationMethodsPage', () => {
+  it('should show the default email, SMS, password policy and passkey settings', async () => {
+    mockApi(poolMocks());
+
+    renderApp(METHODS_PATH);
+
+    expect(await screen.findByText('Send email with Cognito')).toBeVisible();
+    expect(document.title).toBe(`Authentication methods | ${TEST_POOL_ID} | Cognito | us-east-1`);
+    expect(within(container('Email')).getByText('no-reply@verificationemail.com')).toBeVisible();
+    expect(within(container('Email')).getByText('US East (N. Virginia)')).toBeVisible();
+    expect(within(container('SMS')).getAllByText('-')).toHaveLength(4);
+    const password = within(container('Password policy'));
+    expect(password.getByText('8 character(s)')).toBeVisible();
+    expect(password.getByText('7 day(s)')).toBeVisible();
+    expect(password.getByText('Yes')).toBeVisible();
+    expect(password.getByText('Contains at least 1 special character')).toBeVisible();
+    expect(await within(container('Passkey')).findByText('Preferred')).toBeVisible();
+    for (const label of ['Edit email', 'Edit SMS configuration', 'Edit password policy']) {
+      expect(screen.getByRole('button', { name: label })).toBeVisible();
+    }
+  });
+
+  it('should show SES email, the SMS role and the prefix domain of passkeys', async () => {
+    mockApi(
+      poolMocks(
+        {
+          emailConfiguration: SES_EMAIL,
+          smsConfiguration: createSmsConfiguration(),
+          domain: 'lc-cog-auth',
+          passwordPolicy: {
+            minimumLength: 12,
+            requireUppercase: false,
+            requireLowercase: false,
+            requireNumbers: true,
+            requireSymbols: false,
+            temporaryPasswordValidityDays: 3,
+            passwordHistorySize: 5,
+          },
+        },
+        { webAuthn: { relyingPartyId: null, userVerification: 'required' } },
+      ),
+    );
+
+    renderApp(METHODS_PATH);
+
+    expect(await screen.findByText('Send email with Amazon SES')).toBeVisible();
+    const email = within(container('Email'));
+    expect(email.getByText('noreply@example.com')).toBeVisible();
+    expect(email.getByText('Example App')).toBeVisible();
+    expect(email.getByText('help@example.com')).toBeVisible();
+    expect(within(container('SMS')).getByText(TEST_SMS_ROLE_ARN)).toBeVisible();
+    expect(within(container('SMS')).getByText('Amazon SNS')).toBeVisible();
+    expect(screen.getByText('Prevent reuse of 5 previous passwords')).toBeVisible();
+    const passkey = within(container('Passkey'));
+    expect(await passkey.findByText('Required')).toBeVisible();
+    expect(passkey.getByText('Cognito prefix domain')).toBeVisible();
+    expect(passkey.getByText('lc-cog-auth.auth.us-east-1.amazoncognito.com')).toBeVisible();
+  });
+
+  it('should show a missing pool', async () => {
+    mockApi({
+      [cognitoApiUrls.userPool()]: {
+        status: 404,
+        body: errorBody('ResourceNotFoundException', 'Gone'),
+      },
+    });
+
+    renderApp(METHODS_PATH);
+
+    expect(await screen.findByText('User pool not found')).toBeVisible();
+  });
+
+  it('should show a failed load with a retry button', async () => {
+    mockApi({
+      [cognitoApiUrls.userPool()]: { status: 500, body: errorBody('InternalError', 'Boom') },
+    });
+
+    renderApp(METHODS_PATH);
+
+    expect(await screen.findByText('Failed to load user pool')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+  });
+});
+
+describe('EditEmailPage', () => {
+  it('should switch to Amazon SES with a sender name and return with a flash', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...poolMocks(), ...saveMock('email-configuration') });
+    renderApp(METHODS_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Edit email' }));
+    await screen.findByRole('heading', { level: 1, name: 'Edit email' });
+    expect(document.title).toBe(`Edit email | ${TEST_POOL_ID} | Cognito | us-east-1`);
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: /Send email with Amazon SES/ }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'FROM email address' }),
+      'noreply@example.com',
+    );
+    await user.type(
+      screen.getByRole('textbox', { name: 'FROM sender name - optional' }),
+      'Example App',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Email configuration for user pool lc-cog-test-pool updated.'),
+    ).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Authentication methods/ }),
+    ).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('email-configuration')),
+    ).toEqual([
+      {
+        sendingAccount: 'DEVELOPER',
+        fromEmailAddress: 'noreply@example.com',
+        fromSenderName: 'Example App',
+        replyToEmailAddress: null,
+        configurationSet: null,
+      },
+    ]);
+  });
+
+  it('should refuse an invalid FROM address without saving', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...poolMocks(), ...saveMock('email-configuration') });
+    renderApp(editPagePath('email'));
+    await user.click(await screen.findByRole('radio', { name: /Send email with Amazon SES/ }));
+    await user.type(screen.getByRole('textbox', { name: 'FROM email address' }), 'not-an-address');
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(screen.getByText('Enter an email address such as name@example.com.')).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('email-configuration')),
+    ).toHaveLength(0);
+  });
+
+  it('should keep only the reply-to address for Cognito email', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks({ emailConfiguration: SES_EMAIL }),
+      ...saveMock('email-configuration'),
+    });
+    renderApp(editPagePath('email'));
+    await user.click(await screen.findByRole('radio', { name: /Send email with Cognito/ }));
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('email-configuration')),
+    ).toEqual([{ sendingAccount: 'COGNITO_DEFAULT', replyToEmailAddress: 'help@example.com' }]);
+  });
+});
+
+describe('EditSmsPage', () => {
+  it('should create a new IAM role named after the pool', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...poolMocks(), ...saveMock('sms-configuration') });
+    renderApp(editPagePath('sms'));
+    const externalId = await screen.findByRole('textbox', { name: 'External ID' });
+    await user.clear(externalId);
+    await user.type(externalId, 'lc-ext');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('SMS configuration for user pool lc-cog-test-pool updated.'),
+    ).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('sms-configuration')),
+    ).toEqual([
+      {
+        role: { type: 'new', name: 'lc-cog-test-pool-SMS-Role' },
+        externalId: 'lc-ext',
+        snsRegion: 'us-east-1',
+      },
+    ]);
+  });
+
+  it('should save an existing role picked from the IAM roles', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks(),
+      ...saveMock('sms-configuration'),
+      [authenticationApiUrls.iamRoles]: {
+        body: { roles: [{ roleName: 'lc-cog-auth-sms', arn: TEST_SMS_ROLE_ARN }] },
+      },
+    });
+    renderApp(editPagePath('sms'));
+    await user.click(await screen.findByRole('radio', { name: 'Use an existing IAM role' }));
+    await user.click(screen.getByRole('button', { name: /Existing IAM role/ }));
+    await user.click(await screen.findByRole('option', { name: /lc-cog-auth-sms/ }));
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
+    const [body] = getRequestBodies(
+      fetchMock,
+      'PUT',
+      authenticationApiUrls.setting('sms-configuration'),
+    );
+    expect(body).toMatchObject({ role: { type: 'existing', arn: TEST_SMS_ROLE_ARN } });
+  });
+
+  it('should show the emulator refusing a role without the Cognito trust', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      ...poolMocks({ smsConfiguration: createSmsConfiguration() }),
+      [authenticationApiUrls.iamRoles]: { body: { roles: [] } },
+      [`PUT ${authenticationApiUrls.setting('sms-configuration')}`]: {
+        status: 400,
+        body: errorBody(
+          'InvalidSmsRoleTrustRelationshipException',
+          'Role does not have a trust relationship allowing Cognito to assume the role',
+        ),
+      },
+    });
+    renderApp(editPagePath('sms'));
+
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    expect(
+      await screen.findByText(
+        'Role does not have a trust relationship allowing Cognito to assume the role',
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'Edit SMS configuration' })).toBeVisible();
+  });
+});
+
+describe('EditPasswordPolicyPage', () => {
+  it('should save a longer minimum and a password history', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...poolMocks(), ...saveMock('password-policy') });
+    renderApp(editPagePath('passwordPolicy'));
+    const minimumLength = await screen.findByRole('spinbutton', {
+      name: 'Password minimum length',
+    });
+
+    // Act
+    await user.clear(minimumLength);
+    await user.type(minimumLength, '12');
+    await user.click(
+      screen.getByRole('checkbox', { name: /Contains at least 1 special character/ }),
+    );
+    await user.click(screen.getByRole('checkbox', { name: /Prevent use of previous passwords/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Password policy for user pool lc-cog-test-pool updated.'),
+    ).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('password-policy')),
+    ).toEqual([
+      {
+        minimumLength: 12,
+        requireNumbers: true,
+        requireSymbols: false,
+        requireUppercase: true,
+        requireLowercase: true,
+        temporaryPasswordValidityDays: 7,
+        passwordHistorySize: 5,
+      },
+    ]);
+  });
+
+  it('should refuse a minimum length outside 6 to 99', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...poolMocks(), ...saveMock('password-policy') });
+    renderApp(editPagePath('passwordPolicy'));
+    const minimumLength = await screen.findByRole('spinbutton', {
+      name: 'Password minimum length',
+    });
+    await user.clear(minimumLength);
+    await user.type(minimumLength, '5');
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(screen.getByText('Enter a whole number from 6 to 99.')).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('password-policy')),
+    ).toHaveLength(0);
+  });
+
+  it('should not offer a password history on the Lite plan', async () => {
+    mockApi(poolMocks({ tier: 'LITE' }));
+
+    renderApp(editPagePath('passwordPolicy'));
+
+    expect(
+      await screen.findByRole('checkbox', { name: /Prevent use of previous passwords/ }),
+    ).toBeDisabled();
+    expect(screen.getByText(/Available on the Essentials and Plus plans/)).toBeVisible();
+  });
+});
+
+describe('EditPasskeyPage', () => {
+  it('should use a third-party domain when the pool has no Cognito domain', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...poolMocks(), ...saveMock('passkey') });
+    renderApp(editPagePath('passkey'));
+    expect(await screen.findByRole('radio', { name: /Cognito prefix domain/ })).toBeDisabled();
+    expect(screen.getByRole('link', { name: 'Domain' })).toHaveAttribute(
+      'href',
+      sectionPath('branding/domain'),
+    );
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: /Required/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Relying party ID' }), 'example.com');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Passkey settings for user pool lc-cog-test-pool updated.'),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('passkey'))).toEqual([
+      { userVerification: 'required', relyingPartyId: 'example.com' },
+    ]);
+  });
+
+  it('should save the prefix domain host as the relying party ID', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...poolMocks({ domain: 'lc-cog-auth' }), ...saveMock('passkey') });
+    renderApp(editPagePath('passkey'));
+    expect(await screen.findByRole('radio', { name: /Cognito prefix domain/ })).toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
+    expect(getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('passkey'))).toEqual([
+      {
+        userVerification: 'preferred',
+        relyingPartyId: 'lc-cog-auth.auth.us-east-1.amazoncognito.com',
+      },
+    ]);
+  });
+});

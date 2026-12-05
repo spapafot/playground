@@ -1,0 +1,199 @@
+# EC2 Instances and Instance types screen specs
+
+Extracted on 2026-11-15 from saved console pages of 2026-11-14: Instances (8:00:49 with the Actions menu open, 8:01:03 with one running instance selected), Instance details (7:57:44, 7:58:19, 7:58:34, 7:58:45, 7:58:55, 7:59:14: one capture per tab) and InstanceTypes (7:17:54), plus an older empty Instances list (`ec2/01`). Labels are verbatim from the console; "(convention)" marks text that is not in a capture. Shared chrome, routes and the instance type catalog are in [ec2.md](ec2.md).
+
+Not captured (built from console conventions):
+
+- The Instance state dropdown (its items are the state items of the captured Actions menu), every confirmation modal behind it, and the flash messages.
+- Every modal behind the Actions menu: Change termination protection, Change shutdown behavior, Change instance type, Edit user data, Modify instance metadata options, Manage tags, Change source/destination check, Change security groups, Modify IAM role, Manage detailed monitoring, Get system log, Get instance screenshot.
+- The Preferences modal of both lists (column list, page size), the Tags tab, the property filter suggestions.
+- The Instance types detail panel for a selected type (the capture shows the empty panel only).
+- The instance not-found state.
+
+Capture limitations, not features: the captures show account values (account ID, instance, VPC, subnet and security group IDs, IPs, the key pair and instance names); none are copied. The console writes a missing value as "–" (en dash); Playground writes "-".
+
+## Instances list (`/ec2/instances`)
+
+- Full-page table, multi selection ("Select all instances").
+- Header h1 `Instances` with the counter `(selected/total)`, for example `(1/1)`, and Info. Without data (loading, error) there is no counter, as in the empty capture.
+- Actions in order:
+  - "Last updated" / `less than a minute ago` (the age of the loaded data), then the refresh icon button "Refresh instances".
+  - `Connect` is left out: nothing in the emulator can be connected to (see [ec2.md](ec2.md)).
+  - `Instance state` dropdown (see below), `Actions` dropdown (see below).
+  - Primary split button `Launch instances` (link to the launch page) with the "More actions" menu: `Launch instance from template` (link to the launch page with an empty `launchTemplateId`, where the launch page asks for the template). `Migrate a server` is left out (AWS Application Migration Service).
+- `Saved filter sets` is left out (convention: nothing to save filter sets in).
+- Property filter, placeholder `Filter Instance by attribute or tag (case-sensitive)`, aria "Filter instances". Properties: Name, Instance ID, Instance state, Instance type, Availability Zone, Public IPv4 DNS, Public IPv4 address, Private IPv4 address, Elastic IP, Monitoring, Security group name, Key name, Platform details, VPC ID, Subnet ID, AMI ID, and every tag key (`tag:<key>`, convention).
+- Preset filter from the URL (convention; the console uses `#Instances:instanceState=running`): each query parameter named like a filtering property becomes a `property = value` token, so `/ec2/instances?state=running` opens with "Instance state = running". Unknown parameters are ignored. Opening the list again without parameters (for example from the side navigation) clears the preset. The Dashboard's `Instances (running)` links here. The helper (`instances/url-filter-query.ts`) is not specific to instances.
+- Pagination and Preferences: page size (10, 25, 50 instances) and the visible columns.
+- Columns (all 17 are visible by default, as captured):
+
+  | Column              | Value                                                                                                                                                                                    |
+  | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Name                | The Name tag; editable in place (aria "Edit Name column"); saving writes the Name tag, an empty value removes it                                                                         |
+  | Instance ID         | Link to the instance details                                                                                                                                                             |
+  | Instance state      | `Running`, `Stopped`, `Pending`, `Stopping`, `Shutting-down`, `Terminated` with the state icon                                                                                           |
+  | Instance type       | `t3.micro`                                                                                                                                                                               |
+  | Status check        | `2/2 checks passed` (success), `Initializing` (pending), `1/2 checks passed` or `0/2 checks passed` (error), "-" when not running. The console counts 3 checks; see "Emulator behaviour" |
+  | Availability Zone   | `us-east-1a`                                                                                                                                                                             |
+  | Public IPv4 DNS     | `ec2-54-0-0-5.compute-1.amazonaws.com` or "-"                                                                                                                                            |
+  | Public IPv4 address | `54.0.0.5` or "-"                                                                                                                                                                        |
+  | Elastic IP          | The associated Elastic IP (DescribeAddresses) or "-"                                                                                                                                     |
+  | IPv6 IPs            | Comma-separated, or "-"                                                                                                                                                                  |
+  | Monitoring          | `disabled`, `enabled`, `pending`                                                                                                                                                         |
+  | Security group name | The group names, comma-separated                                                                                                                                                         |
+  | Key name            | Or "-"                                                                                                                                                                                   |
+  | Launch time         | `2026/11/14 19:57 GMT+2`                                                                                                                                                                 |
+  | Platform details    | `Linux/UNIX`                                                                                                                                                                             |
+  | Managed             | `false`                                                                                                                                                                                  |
+  | Operator            | The managing principal, or "-"                                                                                                                                                           |
+
+- Empty state, verbatim: bold `No instances`, `You do not have any instances in this region`, button `Launch instances`.
+- The list polls every second while an instance is `pending`, `stopping` or `shutting-down`, or a running instance's status checks are initializing (convention).
+
+### Split panel
+
+- Nothing selected (convention; the console's Instance alarm states, Service health and Health events cards are left out because their data does not exist): header `Select an instance`, text "Select an instance above to see its details." For several selected: header `<n> instances selected`, the same text.
+- One selected: header `<instance id> (<name>)` (just the ID without a Name tag). Tabs Details, Status and alarms, Security, Networking, Storage, Tags: the detail page's tab components. The Details tab starts with the "Instance summary" section, as captured. Monitoring is left out: the emulator has no AWS/EC2 metrics.
+
+### Instance state (dropdown)
+
+Items, as in the captured Actions menu: `Stop instance`, `Start instance`, `Reboot instance`, `Hibernate instance`, `Terminate (delete) instance`. Disabled without a selection. Enabled when every selected instance allows the action:
+
+| Item                        | Enabled for                                                                   |
+| --------------------------- | ----------------------------------------------------------------------------- |
+| Stop instance               | pending, running                                                              |
+| Start instance              | stopped                                                                       |
+| Reboot instance             | running                                                                       |
+| Hibernate instance          | running instances launched with hibernation (`HibernationOptions.Configured`) |
+| Terminate (delete) instance | every state but shutting-down and terminated                                  |
+
+Confirmation modals (convention), each listing the selected instance IDs:
+
+- `Stop instance?` / `Stop instances?`: "Are you sure you want to stop these instances?" Buttons "Cancel", "Stop". Flash `Successfully initiated stopping of <ids>`.
+- `Start instance?`: "Are you sure you want to start these instances?" "Start". Flash `Successfully initiated starting of <ids>`.
+- `Reboot instance?`: "Are you sure you want to reboot these instances?" "Reboot". Flash `Successfully initiated rebooting of <ids>`.
+- `Hibernate instance?`: "Are you sure you want to hibernate these instances? The contents of the instance memory (RAM) are saved to the root EBS volume." "Hibernate". Flash `Successfully initiated hibernation of <ids>`.
+- `Terminate (delete) instance?`: warning "On an EBS-backed instance, the default action is for the root EBS volume to be deleted when the instance is terminated. Storage on any local drives will be lost." Typed confirmation, field label `To confirm termination, type "delete" in the field.`, button "Terminate (delete)". Flash `Successfully terminated (deleted) <ids>`. Termination protection gives the emulator's `OperationNotPermitted` message in a red flash.
+
+### Actions (dropdown)
+
+Disabled without a selection; the instance items need exactly one instance. Filter input `Filter actions` at the top, groups expandable, as captured. Cloudscape supports one nesting level, so the console's "Instance settings" sub-groups (Protection and lifecycle management, Instance configuration, Metadata and tagging) are flattened in their order. Built items in the console's order:
+
+- `Launch instances`, `Launch instance from template` (links), divider, the five Instance state items (as above), divider.
+- **Instance settings:** `Change termination protection`, `Change shutdown behavior`, `Change instance type`, `Edit user data`, `Modify instance metadata options`, `Manage tags`. Change instance type and Edit user data are disabled unless the instance is stopped, with the captured reason "This action is available when the instance is stopped."
+- **Networking:** `Attach network interface`, `Detach network interface`, `Disassociate Elastic IP address`, `Change source/destination check`.
+- **Security:** `Change security groups`, `Modify IAM role`.
+- **Image and templates:** `Launch more like this` (link to the launch page with `fromInstanceId`).
+- **Storage:** `Attach volume` (link), `Detach volume`.
+- **Monitor and troubleshoot:** `Manage detailed monitoring`, `Get system log`, `Get instance screenshot`.
+
+On a terminated instance only Manage tags and Launch more like this stay enabled. Left out: Migrate a server, Connect, Instance diagnostics, Attach to Auto Scaling Group, Change stop protection (stored, not enforced), auto-recovery, migration on reboot, Elastic Disaster Recovery, CPU options, instance placement, Capacity Reservation settings, Nitro Enclaves, Connect RDS database, credit specification, resource based naming, SQL High Availability, Allow tags in instance metadata (part of Modify instance metadata options), Manage IP addresses, ENA express, ENA queues, bandwidth, Get Windows password (always empty), Create image, Create template from instance, Replace root volume, CloudWatch alarms and agent, serial port, SSM Fleet Manager. The console has no "Associate Elastic IP address" in the instance menu (it is on the Elastic IP pages), so Playground leaves it out too.
+
+Modals (all convention; "Cancel" and a primary "Save" unless stated; each shows "Instance ID" first and ends with a green flash; errors show the emulator's message in a red flash and keep the modal open):
+
+- `Change termination protection`: checkbox "Termination protection" / "Enable". Flash `Successfully updated termination protection for <id>`.
+- `Change shutdown behavior`: select "Shutdown behavior": `Stop`, `Terminate`. Flash `Successfully updated shutdown behavior for <id>`.
+- `Change instance type`: "Current instance type", then select "New instance type" with filtering, the types offered in the instance's Availability Zone (shared `/api/ec2/instance-types`), each with "<n> vCPU, <m> GiB Memory" as its description. Button "Apply". Flash `Successfully changed the instance type of <id> to <type>`.
+- `Edit user data`: "Current user data" read-only, then "New user data" textarea (up to 16 KB), prefilled with the decoded current user data. The emulator stores it base64-encoded, as AWS does. Flash `Successfully updated user data for <id>`.
+- `Modify instance metadata options`: "Instance metadata service" checkbox Enable; "IMDSv2" radio `Optional` / `Required`; "Metadata response hop limit" (1-64); "Allow tags in instance metadata" checkbox Enable; "IPv6 endpoint" checkbox Enable. The last four are disabled while the service is off. Flash `Successfully modified instance metadata options for <id>`.
+- `Manage tags`: the shared ManageTagsModal.
+- `Change source/destination check`: checkbox "Source / destination checking" / "Stop". Flash `Successfully updated source/destination check for <id>`.
+- `Change security groups`: "Associated security groups", the shared security group multiselect of the instance's VPC; at least one group. Applied with ModifyInstanceAttribute Groups. Flash `Successfully changed security groups for <id>`.
+- `Modify IAM role`: select "IAM role" listing the instance profiles (IAM ListInstanceProfiles) as "<profile name>" with the role names as description, plus "No IAM role". Button "Update IAM role". It associates, replaces or removes the profile. Flash `Successfully updated the IAM role of <id>`.
+- `Manage detailed monitoring`: checkbox "Detailed monitoring" / "Enable", with a note that the emulator publishes no instance metrics. Button "Confirm". Flash `Successfully enabled detailed monitoring for <id>` (or disabled).
+- `Get system log`: modal "Get system log" with the instance ID, the timestamp and the decoded console output in a monospace block; buttons "Download" (a `.log` file) and "Close".
+- `Get instance screenshot`: modal "Get instance screenshot" with the JPEG; buttons "Refresh" and "Close".
+
+#### Cross-area actions (convention, no capture)
+
+These items act on another area's resource through that area's API, and refresh the instance queries and the other area's queries afterwards. Each modal has the same frame as above ("Instance ID" first, "Cancel" and the named primary button) and one select of the other area's resources; it preselects the only candidate when there is exactly one, and its empty text says why there is nothing to choose.
+
+- `Attach network interface`: select "Network interface", the interfaces with status `available` in the instance's Availability Zone and VPC (`GET /api/ec2/network-interfaces`), each with its subnet and private IP as tags. Button "Attach" (`POST /api/ec2/network-interfaces/<eni>/attach`, the emulator picks the next device index). Flash `Successfully attached network interface <eni>`. Empty: "No available network interfaces in this Availability Zone and VPC". The emulator's interface limit per type (`AttachmentLimitExceeded`) shows as a red flash.
+- `Detach network interface`: select "Network interface", the interfaces attached to the instance except the primary one (device index 0, which the emulator refuses), with "Device index <n>". Button "Detach" (no force). Flash `Successfully detached network interface <eni>`. Empty: "No secondary network interfaces are attached to this instance".
+- `Disassociate Elastic IP address`: select "Elastic IP address", the instance's associated addresses (`GET /api/ec2/elastic-ips`), labelled with the public IP and tagged with the allocation ID. Button "Disassociate". Flash `Elastic IP address disassociated successfully.` (the Elastic IP pages' text). The emulator leaves the instance without a public IP afterwards.
+- `Attach volume`: a link to the Volumes area's Attach volume page with the instance chosen (`/ec2/volumes/attach?instanceId=<id>`).
+- `Detach volume`: select "Volume", the volumes attached to the instance with their device and size. The root volume is offered only while the instance is stopped: the emulator would accept detaching the root volume of a running instance and leave it without block devices. Button "Detach" (`POST /api/ec2/volumes/<id>/detach`, no force). Flash `Successfully detached volume <id>.` (the Volumes area's text).
+
+## Instance details (`/ec2/instances/:instanceId`)
+
+- As captured, the page title heads the summary container: h1 `Instance summary for <instance id> (<name>)` with Info. Actions: refresh ("Refresh instance details"), Instance state, Actions (Connect left out). Description `Updated <age> ago`.
+- Summary key-values in 3 columns, read row by row as captured (every key-value block of the tabs uses the same layout), each value with a copy button where it is an ID, an address or a name. Rows in the captured order: Instance ID · Public IPv4 address · Private IPv4 addresses · IPv6 address · Instance state · Public DNS · Hostname type (`IP name: <private dns>`) · Private IP DNS name (IPv4 only) · Answer private resource DNS name (`IPv4 (A)` when enabled, else "-") · Instance type (link to Instance types) · Elastic IP addresses · Auto-assigned IP address (`<ip> [Public IP]`, "-" when the public IP is an Elastic IP) · VPC ID · IAM role · Subnet ID · Auto Scaling group name (the `aws:autoscaling:groupName` tag) · IMDSv2 (`Required` / `Optional`) · Instance ARN · Managed · Operator. VPC and subnet IDs are plain text: Playground has no VPC console. Left out: AWS Compute Optimizer finding (no such service in the emulator).
+- Tabs, verbatim and in order without Monitoring: Details · Status and alarms · Security · Networking · Storage · Tags. The split panel uses the same components.
+- Not found (convention): warning "Instance not found", "The instance <id> does not exist." and "Go to Instances".
+
+### Details tab
+
+Three expandable sections, each with Info:
+
+- `Instance details`: AMI ID · Monitoring · Platform details · AMI name · Termination protection (`Enabled` / `Disabled`) · Launch time (`<detail date> (<age>)`) · AMI location · Lifecycle (`normal`, `spot`) · Stop-hibernate behavior (`Enabled` / `Disabled`) · AMI Launch index · Key pair assigned at launch · State transition reason · State transition message · Usage operation · Kernel ID · RAM disk ID · Owner · Enclaves Support · Boot mode · Current instance boot mode · Allow tags in instance metadata · Use RBN as guest OS hostname · Answer RBN DNS hostname IPv4. Left out because the emulator has no such values: Allowed image, Instance reboot migration, Instance auto-recovery, Credit specification (stub). Stop protection is left out with its action.
+- `Host and placement group`: Host ID · Affinity · Placement group · Host resource group name · Tenancy · Placement group ID · Virtualization type · Reservation · Partition number · Number of vCPUs.
+- `Capacity reservation`: Capacity Reservation ID · Capacity Reservation setting.
+
+### Status and alarms tab
+
+- Container `Status checks` with Info. "Status checks detect problems that may impair <instance id> from running your applications."
+- `System status` and `Instance status` (captured labels), each with its status icon: "System reachability check passed" / "Instance reachability check passed" (success), "Initializing" (pending, captured), "System reachability check failed" (error), "Insufficient data" (info), "-" when the instance is not running (convention except Initializing). From DescribeInstanceStatus only.
+- Left out: the Actions button (status check alarms), Application status (new in the console, no data), the Metrics and Alarms sections (no CloudWatch alarms or AWS/EC2 metrics for instances).
+
+### Security tab
+
+- `Security details`: IAM role · Owner ID · Launch time · Security groups (`<sg id> (<group name>)`, links to the security group).
+- `Inbound rules` and `Outbound rules` tables (DescribeSecurityGroupRules for the instance's groups), filter `Filter rules`. Columns: Name · Security group rule ID · Port range · Protocol · Source (Destination for outbound) · Security groups · Description. Port range `22`, `0 - 65535`, `All`; Protocol `TCP`, `UDP`, `ICMP`, `All`; Source a CIDR, a prefix list ID or a group ID.
+
+### Networking tab
+
+- `Networking details` (convention name; the console's block has none): VPC ID · Subnet ID · Availability zone · Availability zone ID.
+- `IP addresses`: Public IPv4 address · Private IPv4 addresses · IPv6 addresses · Secondary private IPv4 addresses.
+- `Hostname and DNS`: Public DNS · Private IP DNS name (IPv4 only) · Public hostname type · Private hostname type · Answer private resource DNS name.
+- `Network Interfaces (<n>)`, filter `Filter network interfaces`. Columns: Interface ID · Device index · Card index · Description · Public IPv4 address · Private IPv4 address · Private IPv4 DNS · IPv6 addresses · Attachment time · Interface owner · Attachment status · VPC ID · Subnet ID · Delete on terminate · Source / destination check · Security groups · Interface type (`Elastic network interface` for `interface`). Interface ID links to the network interface.
+- `Elastic IP addresses (<n>)`, filter `Filter Elastic IP addresses`. Columns: Name · Allocated IPv4 address · Type (`Public IP`) · Address pool · Allocation ID. Empty, verbatim: "No Elastic IP addresses are associated with this instance".
+- Left out: Outpost ID, Carrier IP addresses, the IP based name rows, RBN rows, Primary IPv6 address, IPv4/IPv6 Prefixes, ENA Express and ENA queues columns (no values in the emulator).
+
+### Storage tab
+
+- `Root device details`: Root device name · Root device type (`EBS`) · EBS optimization (`Enabled` / `Disabled`).
+- `Block devices`, filter `Filter block devices`. Columns: Volume ID (link to the volume) · Device name · Volume size (GiB) · Volume State · Attachment status · Attachment time · Encrypted (`Yes` / `No`) · KMS key ID · Delete on termination (`Yes` / `No`). From the instance's mappings joined with DescribeVolumes.
+- Left out: EBS card index, Volume monitoring (no metrics), Recent root volume replacement tasks (Replace root volume is not built).
+
+### Tags tab
+
+- Table `Tags (<n>)` with Key / Value and the button `Manage tags` (the shared modal). Empty: "No tags" / "There are no tags associated with this resource." (convention).
+
+## Instance types (`/ec2/instance-types`)
+
+- Full-page table, multi selection as captured; the type name is a link that selects that type alone and opens the split panel (convention). Sorted by type (convention: the capture shows no sort). Header h1 `Instance types` with the counter `(<n>)`; "Last updated" text and refresh icon "Refresh instance types". `Instance type finder` and `Actions` are left out.
+- Property filter, placeholder `Filter instance types by attribute`. 50 rows per page (page size 10, 25, 50, 100 in Preferences).
+- Default columns, verbatim: Instance type · Free tier eligible · vCPUs · Architecture · Memory (GiB) · Storage (GB) · Storage type · Network performance · On-Demand Windows pricing · On-Demand Linux pricing. Storage (GB) shows "-" for 0, as the console does. Prices as the console words them: `0.0116 USD per Hour`.
+- More columns in Preferences, named as the CSV export names them: Family, Current generation, On-Demand SUSE pricing, On-Demand RHEL pricing, On-Demand Ubuntu Pro pricing, Availability zones, Bare metal, Hypervisor, Cores, Threads per core, Sustained clock speed (GHz), GPUs, Maximum network interfaces, IPv6 support, Hibernation support, Burstable performance support, EBS optimization support, ENA support.
+- Split panel: nothing selected, verbatim `Select an instance type` (convention text "Select an instance type above to see its details."); several selected, `<n> instance types selected` (convention). One selected (convention): header `<type>`, a note for types that come from the emulator only, then key-value groups in 3 columns: sections `Details` (Instance type, Family, Size, Free tier eligible, Current generation, Hypervisor, Bare metal, Availability zones), `Compute` (vCPUs, Architecture, Cores, Valid cores, Threads per core, Valid threads per core, Sustained clock speed (GHz), Memory (GiB), GPUs, FPGAs), `Networking` (Network performance, Maximum network interfaces, IPv4 addresses per interface, IPv6 addresses per interface, IPv6 support, ENA support, ENA Express support, Placement group strategies), `Storage` (Storage (GB), Storage type, Local instance storage, Storage disk count, Root device types, EBS optimization support, EBS encryption support, EBS baseline and maximum bandwidth, IOPS and throughput, maximum attachments), `Pricing` (the five On-Demand prices) and `Features` (Hibernation support, Burstable performance support, Auto recovery support, Reboot migration support, Dedicated host support).
+- Types the catalog does not have show the emulator's values and "-" for every price and catalog-only field.
+- Prices: eu-central-1 On-Demand list prices from the 2026-11-14 export, although Playground runs in us-east-1 (see [ec2.md](ec2.md) "Instance type catalog").
+
+## Emulator behaviour (probed 2026-11-15)
+
+- **Transitions:** start, stop, hibernate and terminate complete about 550 ms after the call and show on the next read; status checks go `initializing` then `ok` about 500 ms after running. Reboot returns at once with no visible change.
+- **Status checks:** DescribeInstanceStatus reports System and Instance status with `reachability` details only; there is no attached EBS status, so the list counts 2 checks where the console counts 3.
+- **Missing instance:** DescribeInstances with an unknown ID answers `InvalidInstanceID.Malformed` ("Invalid id"), even for well-formed IDs. The detail endpoint looks the instance up with an `instance-id` filter and answers 404 `InvalidInstanceID.NotFound` itself.
+- **Termination:** terminated instances stay listed (with no security groups or network interfaces). The root volume stays `in-use` on the terminated instance although DeleteOnTermination is true, so `POST /api/ec2/instances/terminate` waits up to 10 s for `terminated`, then detaches and deletes every volume that had DeleteOnTermination true. Termination protection is enforced: `OperationNotPermitted`.
+- **Hibernate:** works only for instances launched with `HibernationOptions.Configured` (encrypted root); otherwise `UnsupportedHibernationConfiguration`. The state reason stays `Client.UserInitiatedShutdown`.
+- **ModifyInstanceAttribute:** instance type and user data only while stopped (`IncorrectInstanceState`); termination protection, shutdown behaviour, source/destination check and security groups work in any state and show on the next read. Stop protection is stored but not enforced, so it is not offered.
+- **Metadata options and monitoring** change through `pending` / `disabling` states for about 500 ms.
+- **IAM instance profiles:** associate, replace and disassociate work. The profile name is not validated; a second association answers `IncorrectState`.
+- **Console output** is generated kernel and cloud-init text (3-4 KB, base64), Windows instances included. **Screenshots** are a JPEG of about 65 KB.
+- **No AWS/EC2 metrics:** the Monitoring tab and the alarm cards are left out; "Manage detailed monitoring" still changes the flag.
+- **Stopped instances keep their public IP** (AWS releases it).
+- **RunInstances answers before the root volume exists:** the response's block device mappings are empty; the volume shows on the next DescribeInstances.
+- **User data round trip:** ModifyInstanceAttribute UserData with the SDK's blob (raw bytes, base64-encoded by the SDK) reads back as the same text from DescribeInstanceAttribute userData.
+- **Terminated instances accumulate:** the emulator keeps every terminated instance, so the list grows with test runs (AWS drops them after about an hour). The list sorts by Launch time, newest first, so live instances stay on the first page.
+
+## API (`/api/ec2/instances`)
+
+| Method and path                                                                                                                                                                          | Answer                                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `GET /`                                                                                                                                                                                  | `{ instances }`: DescribeInstances + DescribeInstanceStatus + DescribeAddresses                     |
+| `GET /instance-profiles`                                                                                                                                                                 | `{ instanceProfiles }` (IAM ListInstanceProfiles)                                                   |
+| `POST /start`, `/stop`, `/hibernate`, `/reboot`, `/terminate` with `{ instanceIds }`                                                                                                     | 204; terminate also deletes the leftover DeleteOnTermination volumes                                |
+| `GET /:instanceId`                                                                                                                                                                       | `{ instance }`: the details with attributes, image name, IAM role and Elastic IPs; 404 when missing |
+| `GET` / `PUT /:instanceId/user-data` (`{ userData }`, plain text)                                                                                                                        | `{ userData }` / 204                                                                                |
+| `PUT /:instanceId/instance-type`, `/termination-protection`, `/shutdown-behavior`, `/source-dest-check`, `/security-groups`, `/metadata-options`, `/monitoring`, `/iam-instance-profile` | 204                                                                                                 |
+| `GET /:instanceId/console-output`, `/screenshot`, `/security-group-rules`, `/block-devices`                                                                                              | `{ consoleOutput }`, `{ screenshot }`, `{ securityGroupRules }`, `{ blockDevices }`                 |

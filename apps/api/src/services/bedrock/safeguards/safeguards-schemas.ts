@@ -1,0 +1,251 @@
+import {
+  AutomatedReasoningPolicyBuildDocumentContentType,
+  GuardrailContentFilterType,
+  GuardrailFilterStrength,
+  GuardrailPiiEntityType,
+  GuardrailSensitiveInformationAction,
+} from '@aws-sdk/client-bedrock';
+import { z } from 'zod';
+
+// Bedrock's own limits (CreateGuardrail and CreateAutomatedReasoningPolicy)
+const MAX_GUARDRAIL_NAME_LENGTH = 50;
+const MAX_GUARDRAIL_DESCRIPTION_LENGTH = 200;
+const MAX_MESSAGING_LENGTH = 500;
+const MAX_TOPIC_COUNT = 30;
+const MAX_TOPIC_NAME_LENGTH = 100;
+const MAX_TOPIC_DEFINITION_LENGTH = 200;
+const MAX_TOPIC_EXAMPLES = 5;
+const MAX_TOPIC_EXAMPLE_LENGTH = 100;
+const MAX_WORD_COUNT = 10_000;
+const MAX_WORD_LENGTH = 100;
+const MAX_REGEX_COUNT = 10;
+const MAX_REGEX_NAME_LENGTH = 100;
+const MAX_REGEX_PATTERN_LENGTH = 500;
+const MAX_REGEX_DESCRIPTION_LENGTH = 1000;
+const MAX_GROUNDING_THRESHOLD = 0.99;
+const MAX_REASONING_POLICIES = 2;
+const MAX_TEST_TEXT_LENGTH = 100_000;
+const MAX_POLICY_NAME_LENGTH = 256;
+const MAX_POLICY_DESCRIPTION_LENGTH = 1024;
+const MAX_DOCUMENT_NAME_LENGTH = 255;
+const MAX_DOCUMENT_DESCRIPTION_LENGTH = 4000;
+/** 5 MiB of document bytes, base64-encoded (4 characters per 3 bytes). */
+const MAX_DOCUMENT_BASE64_LENGTH = Math.ceil((5 * 1024 * 1024 * 4) / 3);
+const MAX_TAG_COUNT = 50;
+const MAX_TAG_KEY_LENGTH = 128;
+const MAX_TAG_VALUE_LENGTH = 256;
+
+const GUARDRAIL_NAME_PATTERN = /^[0-9a-zA-Z-_]+$/;
+const TOPIC_NAME_PATTERN = /^[0-9a-zA-Z-_ !?.]+$/;
+const POLICY_NAME_PATTERN = /^[0-9a-zA-Z-_ ]+$/;
+const RULE_ID_PATTERN = /^[A-Z][0-9A-Z]{11}$/;
+const DEFINITION_HASH_PATTERN = /^[0-9a-z]{128}$/;
+const POLICY_ARN_PATTERN =
+  /^arn:aws(-[^:]+)?:bedrock:[a-z0-9-]{1,20}:[0-9]{12}:automated-reasoning-policy\/[a-z0-9]{12}(:([1-9][0-9]{0,11}))?$/;
+/** DRAFT or a version number, as ApplyGuardrail and GetGuardrail take it. */
+export const GUARDRAIL_VERSION_PATTERN = /^(DRAFT|[1-9][0-9]{0,7})$/;
+const NUMBERED_VERSION_PATTERN = /^[1-9][0-9]{0,7}$/;
+
+function values<Enum extends Record<string, string>>(enumObject: Enum) {
+  return Object.values(enumObject) as [Enum[keyof Enum], ...Array<Enum[keyof Enum]>];
+}
+
+function isUnique(items: readonly string[]): boolean {
+  return new Set(items).size === items.length;
+}
+
+export const tagsSchema = z
+  .record(z.string().min(1).max(MAX_TAG_KEY_LENGTH), z.string().max(MAX_TAG_VALUE_LENGTH))
+  .refine((tags) => Object.keys(tags).length <= MAX_TAG_COUNT, {
+    message: `At most ${MAX_TAG_COUNT} tags`,
+  });
+
+export const replaceTagsSchema = z.object({ tags: tagsSchema });
+
+const strengthSchema = z.enum(values(GuardrailFilterStrength));
+const sensitiveActionSchema = z.enum(values(GuardrailSensitiveInformationAction));
+
+const contentFilterSchema = z
+  .object({
+    type: z.enum(values(GuardrailContentFilterType)),
+    inputStrength: strengthSchema,
+    outputStrength: strengthSchema,
+  })
+  .refine((filter) => filter.type !== 'PROMPT_ATTACK' || filter.outputStrength === 'NONE', {
+    message: 'The prompt attack filter applies to prompts only; its output strength must be NONE',
+  });
+
+const deniedTopicSchema = z.object({
+  name: z
+    .string()
+    .min(1)
+    .max(MAX_TOPIC_NAME_LENGTH)
+    .regex(TOPIC_NAME_PATTERN, 'Use letters, numbers, spaces and - _ ! ? .'),
+  definition: z.string().min(1).max(MAX_TOPIC_DEFINITION_LENGTH),
+  examples: z
+    .array(z.string().min(1).max(MAX_TOPIC_EXAMPLE_LENGTH))
+    .max(MAX_TOPIC_EXAMPLES)
+    .optional(),
+});
+
+const thresholdSchema = z.number().min(0).max(MAX_GROUNDING_THRESHOLD);
+
+const guardrailConfigShape = {
+  name: z
+    .string()
+    .max(MAX_GUARDRAIL_NAME_LENGTH)
+    .regex(GUARDRAIL_NAME_PATTERN, 'Use letters, numbers, _ and -'),
+  description: z.string().max(MAX_GUARDRAIL_DESCRIPTION_LENGTH).optional(),
+  blockedInputMessaging: z.string().min(1).max(MAX_MESSAGING_LENGTH),
+  blockedOutputsMessaging: z.string().min(1).max(MAX_MESSAGING_LENGTH),
+  contentFilters: z
+    .array(contentFilterSchema)
+    .refine((filters) => isUnique(filters.map((filter) => filter.type)), {
+      message: 'Each content filter category can appear once',
+    })
+    .optional(),
+  deniedTopics: z
+    .array(deniedTopicSchema)
+    .max(MAX_TOPIC_COUNT)
+    .refine((topics) => isUnique(topics.map((topic) => topic.name)), {
+      message: 'Denied topic names must be unique',
+    })
+    .optional(),
+  words: z.array(z.string().min(1).max(MAX_WORD_LENGTH)).max(MAX_WORD_COUNT).optional(),
+  profanityFilter: z.boolean().optional(),
+  piiEntities: z
+    .array(
+      z.object({ type: z.enum(values(GuardrailPiiEntityType)), action: sensitiveActionSchema }),
+    )
+    .refine((entities) => isUnique(entities.map((entity) => entity.type)), {
+      message: 'Each PII type can appear once',
+    })
+    .optional(),
+  regexes: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(MAX_REGEX_NAME_LENGTH),
+        pattern: z.string().min(1).max(MAX_REGEX_PATTERN_LENGTH),
+        action: sensitiveActionSchema,
+        description: z.string().max(MAX_REGEX_DESCRIPTION_LENGTH).optional(),
+      }),
+    )
+    .max(MAX_REGEX_COUNT)
+    .optional(),
+  contextualGrounding: z
+    .object({
+      groundingThreshold: thresholdSchema.optional(),
+      relevanceThreshold: thresholdSchema.optional(),
+    })
+    .optional(),
+  automatedReasoning: z
+    .object({
+      policyArns: z
+        .array(z.string().regex(POLICY_ARN_PATTERN, 'Expected an Automated Reasoning policy ARN'))
+        .min(1)
+        .max(MAX_REASONING_POLICIES),
+      confidenceThreshold: z.number().min(0).max(1).optional(),
+    })
+    .optional(),
+};
+
+export const updateGuardrailSchema = z.object(guardrailConfigShape);
+
+export const createGuardrailSchema = z.object({
+  ...guardrailConfigShape,
+  tags: tagsSchema.optional(),
+});
+
+export const guardrailVersionQuerySchema = z.object({
+  version: z
+    .string()
+    .regex(GUARDRAIL_VERSION_PATTERN, 'Expected DRAFT or a version number')
+    .optional(),
+});
+
+export const guardrailVersionParamSchema = z.object({
+  id: z.string().min(1),
+  version: z.string().regex(NUMBERED_VERSION_PATTERN, 'Expected a version number such as 1'),
+});
+
+export const createGuardrailVersionSchema = z.object({
+  description: z.string().max(MAX_GUARDRAIL_DESCRIPTION_LENGTH).optional(),
+});
+
+const testTextSchema = z.string().min(1).max(MAX_TEST_TEXT_LENGTH);
+
+export const applyGuardrailSchema = z.object({
+  source: z.enum(['INPUT', 'OUTPUT']),
+  version: z.string().regex(GUARDRAIL_VERSION_PATTERN, 'Expected DRAFT or a version number'),
+  text: testTextSchema,
+  groundingSource: testTextSchema.optional(),
+  query: testTextSchema.optional(),
+});
+
+const policyNameSchema = z
+  .string()
+  .min(1)
+  .max(MAX_POLICY_NAME_LENGTH)
+  .regex(POLICY_NAME_PATTERN, 'Use letters, numbers, spaces, _ and -');
+
+const policyDescriptionSchema = z.string().max(MAX_POLICY_DESCRIPTION_LENGTH).optional();
+
+/** A policy definition as ExportAutomatedReasoningPolicyVersion writes it. */
+const policyDefinitionSchema = z.object({
+  version: z.string().optional(),
+  types: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        description: z.string().optional(),
+        values: z.array(z.object({ value: z.string().min(1), description: z.string().optional() })),
+      }),
+    )
+    .optional(),
+  variables: z
+    .array(z.object({ name: z.string().min(1), type: z.string().min(1), description: z.string() }))
+    .optional(),
+  rules: z
+    .array(
+      z.object({
+        id: z
+          .string()
+          .regex(
+            RULE_ID_PATTERN,
+            'Rule ids are 12 characters, A-Z and 0-9, starting with a letter',
+          ),
+        expression: z.string().min(1),
+        alternateExpression: z.string().optional(),
+      }),
+    )
+    .optional(),
+});
+
+export const createPolicySchema = z.object({
+  name: policyNameSchema,
+  description: policyDescriptionSchema,
+  policyDefinition: policyDefinitionSchema.optional(),
+  tags: tagsSchema.optional(),
+});
+
+export const updatePolicySchema = z.object({
+  name: policyNameSchema,
+  description: policyDescriptionSchema,
+});
+
+export const deletePolicyQuerySchema = z.object({
+  force: z.enum(['true', 'false']).optional(),
+});
+
+export const startBuildWorkflowSchema = z.object({
+  document: z.object({
+    name: z.string().min(1).max(MAX_DOCUMENT_NAME_LENGTH),
+    contentType: z.enum(values(AutomatedReasoningPolicyBuildDocumentContentType)),
+    contentBase64: z.base64().min(1).max(MAX_DOCUMENT_BASE64_LENGTH),
+    description: z.string().max(MAX_DOCUMENT_DESCRIPTION_LENGTH).optional(),
+  }),
+});
+
+export const createPolicyVersionSchema = z.object({
+  definitionHash: z.string().regex(DEFINITION_HASH_PATTERN, 'Expected the policy definition hash'),
+});

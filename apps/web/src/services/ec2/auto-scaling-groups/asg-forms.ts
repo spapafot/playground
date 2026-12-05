@@ -1,0 +1,145 @@
+import type {
+  GroupSizeInput,
+  TargetGroupOption,
+  TargetTrackingMetricType,
+  TargetTrackingPolicyInput,
+} from './auto-scaling-groups-types';
+
+const WHOLE_NUMBER_PATTERN = /^\d+$/;
+const MAX_POLICY_NAME_LENGTH = 255;
+const APPLICATION_LOAD_BALANCER_TYPE = 'application';
+export const ALB_REQUEST_COUNT_METRIC: TargetTrackingMetricType = 'ALBRequestCountPerTarget';
+export const DEFAULT_POLICY_NAME = 'Target Tracking Policy';
+const DEFAULT_TARGET_VALUE = '50';
+const DEFAULT_INSTANCE_WARMUP_SECONDS = '300';
+
+export const WHOLE_NUMBER_ERROR = 'Enter a whole number of 0 or more.';
+const MIN_ABOVE_DESIRED_ERROR = 'Min desired capacity must be equal or less than desired capacity.';
+const MAX_BELOW_DESIRED_ERROR =
+  'Max desired capacity must be equal or greater than desired capacity.';
+
+/** The number fields as typed, so a half-typed value never turns into 0. */
+export interface GroupSizeDraft {
+  desiredCapacity: string;
+  minSize: string;
+  maxSize: string;
+}
+
+export type GroupSizeErrors = Partial<Record<keyof GroupSizeDraft, string>>;
+
+export interface TargetTrackingDraft {
+  policyName: string;
+  metricType: TargetTrackingMetricType;
+  /** For the request count metric: a target group an Application Load Balancer uses. */
+  targetGroupArn: string | null;
+  targetValue: string;
+  instanceWarmup: string;
+  disableScaleIn: boolean;
+}
+
+export type TargetTrackingErrors = Partial<
+  Record<'policyName' | 'targetGroupArn' | 'targetValue' | 'instanceWarmup', string>
+>;
+
+export function parseWholeNumber(text: string): number | null {
+  const trimmed = text.trim();
+  return WHOLE_NUMBER_PATTERN.test(trimmed) ? Number(trimmed) : null;
+}
+
+export function hasErrors(errors: Readonly<Record<string, string | undefined>>): boolean {
+  return Object.values(errors).some(Boolean);
+}
+
+export function toGroupSizeDraft(size: GroupSizeInput): GroupSizeDraft {
+  return {
+    desiredCapacity: String(size.desiredCapacity),
+    minSize: String(size.minSize),
+    maxSize: String(size.maxSize),
+  };
+}
+
+export function validateGroupSize(draft: GroupSizeDraft): GroupSizeErrors {
+  const desired = parseWholeNumber(draft.desiredCapacity);
+  const min = parseWholeNumber(draft.minSize);
+  const max = parseWholeNumber(draft.maxSize);
+  const errors: GroupSizeErrors = {};
+  if (desired === null) errors.desiredCapacity = WHOLE_NUMBER_ERROR;
+  if (min === null) errors.minSize = WHOLE_NUMBER_ERROR;
+  else if (desired !== null && min > desired) errors.minSize = MIN_ABOVE_DESIRED_ERROR;
+  if (max === null) errors.maxSize = WHOLE_NUMBER_ERROR;
+  else if (desired !== null && max < desired) errors.maxSize = MAX_BELOW_DESIRED_ERROR;
+  return errors;
+}
+
+/** Call after validateGroupSize found no errors. */
+export function toGroupSize(draft: GroupSizeDraft): GroupSizeInput {
+  return {
+    desiredCapacity: parseWholeNumber(draft.desiredCapacity) ?? 0,
+    minSize: parseWholeNumber(draft.minSize) ?? 0,
+    maxSize: parseWholeNumber(draft.maxSize) ?? 0,
+  };
+}
+
+export function createTargetTrackingDraft(): TargetTrackingDraft {
+  return {
+    policyName: DEFAULT_POLICY_NAME,
+    metricType: 'ASGAverageCPUUtilization',
+    targetGroupArn: null,
+    targetValue: DEFAULT_TARGET_VALUE,
+    instanceWarmup: DEFAULT_INSTANCE_WARMUP_SECONDS,
+    disableScaleIn: false,
+  };
+}
+
+/** The request count metric needs a target group that an Application Load Balancer uses. */
+export function usedByApplicationLoadBalancer(targetGroup: TargetGroupOption): boolean {
+  return targetGroup.loadBalancers.some(
+    (loadBalancer) => loadBalancer.type === APPLICATION_LOAD_BALANCER_TYPE,
+  );
+}
+
+function parsePositiveNumber(text: string): number | null {
+  const value = Number(text.trim());
+  return text.trim() !== '' && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * existingPolicyNames: the emulator replaces a policy with the same name instead of refusing
+ * it, so the form catches the clash.
+ */
+export function validateTargetTracking(
+  draft: TargetTrackingDraft,
+  existingPolicyNames: readonly string[] = [],
+): TargetTrackingErrors {
+  const errors: TargetTrackingErrors = {};
+  const name = draft.policyName.trim();
+  if (!name) errors.policyName = 'Enter a scaling policy name.';
+  else if (name.length > MAX_POLICY_NAME_LENGTH) {
+    errors.policyName = 'The name must be no more than 255 characters.';
+  } else if (existingPolicyNames.includes(name)) {
+    errors.policyName = 'A scaling policy with this name already exists.';
+  }
+  if (draft.metricType === ALB_REQUEST_COUNT_METRIC && !draft.targetGroupArn) {
+    errors.targetGroupArn = 'Choose a target group.';
+  }
+  if (parsePositiveNumber(draft.targetValue) === null) {
+    errors.targetValue = 'Enter a number greater than 0.';
+  }
+  if (parseWholeNumber(draft.instanceWarmup) === null) errors.instanceWarmup = WHOLE_NUMBER_ERROR;
+  return errors;
+}
+
+/** Call after validateTargetTracking found no errors. */
+export function toTargetTrackingInput(draft: TargetTrackingDraft): TargetTrackingPolicyInput {
+  return {
+    policyName: draft.policyName.trim(),
+    metricType: draft.metricType,
+    targetValue: parsePositiveNumber(draft.targetValue) ?? 0,
+    instanceWarmup: parseWholeNumber(draft.instanceWarmup) ?? undefined,
+    disableScaleIn: draft.disableScaleIn,
+    targetGroupArn:
+      draft.metricType === ALB_REQUEST_COUNT_METRIC
+        ? (draft.targetGroupArn ?? undefined)
+        : undefined,
+  };
+}

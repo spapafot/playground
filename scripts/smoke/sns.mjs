@@ -1,0 +1,377 @@
+// Browser smoke test for the SNS screens. Needs the API (8787), the web dev server (5173) and
+// the emulator running. Usage: node scripts/smoke/sns.mjs [screenshot directory]
+import { mkdirSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+
+const BASE_URL = 'http://localhost:5173';
+const API_URL = 'http://127.0.0.1:8787/api';
+const REGION = 'us-east-1';
+const ACCOUNT_ID = '000000000000';
+const STEP_TIMEOUT_MS = 20_000;
+const POLL_TIMEOUT_MS = 45_000;
+const EDITOR_SETTLE_MS = 600;
+const VIEWPORT = { width: 1440, height: 1000 };
+const COLLAPSED_SECTIONS = [/^Encryption/, /^Access policy/, /^Delivery policy/, /^Tags/];
+// Vite re-bundles its dependencies when a page imports one it has not seen before, and pages
+// that are open at that moment fail to load modules until they reload
+const TRANSIENT_DEV_SERVER_ERROR =
+  /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
+const WARM_UP_SETTLE_MS = 1500;
+
+// Screenshots stay out of the repository unless a directory is given
+const screenshotDirectory = process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'sns');
+mkdirSync(screenshotDirectory, { recursive: true });
+
+const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+const topicName = `lc-sns-smoke-${suffix}`;
+const queueName = `lc-sns-smoke-q-${suffix}`;
+const topicArn = `arn:aws:sns:${REGION}:${ACCOUNT_ID}:${topicName}`;
+const queueArn = `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:${queueName}`;
+const messageBody = `Hello from the SNS smoke test ${suffix}`;
+
+const problems = [];
+/** Dev server reload errors; they only count as problems when the run fails. */
+const transientProblems = [];
+let isWarmingUp = false;
+let transientErrorCount = 0;
+let screenshotIndex = 0;
+
+function recordProblem(problem) {
+  if (TRANSIENT_DEV_SERVER_ERROR.test(problem)) {
+    transientErrorCount += 1;
+    if (!isWarmingUp) transientProblems.push(problem);
+    return;
+  }
+  if (!isWarmingUp) problems.push(problem);
+}
+
+function log(message) {
+  console.log(`[sns smoke] ${message}`);
+}
+
+async function api(method, apiPath, body) {
+  const response = await fetch(`${API_URL}${apiPath}`, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`${method} ${apiPath} answered ${response.status}: ${await response.text()}`);
+  }
+  return response;
+}
+
+async function screenshot(page, label) {
+  screenshotIndex += 1;
+  const fileName = `${String(screenshotIndex).padStart(2, '0')}-${label}.png`;
+  await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
+}
+
+/** SNS only delivers to a queue whose policy lets the topic send to it. */
+function queuePolicy() {
+  return JSON.stringify({
+    Version: '2012-10-17',
+    Statement: [
+      {
+        Effect: 'Allow',
+        Principal: { Service: 'sns.amazonaws.com' },
+        Action: 'sqs:SendMessage',
+        Resource: queueArn,
+        Condition: { ArnEquals: { 'aws:SourceArn': topicArn } },
+      },
+    ],
+  });
+}
+
+function watchForProblems(page) {
+  page.on('console', (message) => {
+    if (message.type() === 'error') recordProblem(`console error: ${message.text()}`);
+  });
+  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  page.on('response', (response) => {
+    if (response.url().includes('/api/') && response.status() >= 400) {
+      const request = response.request();
+      recordProblem(`API ${request.method()} ${response.url()} -> ${response.status()}`);
+    }
+  });
+  page.on('requestfailed', (request) => {
+    const reason = request.failure()?.errorText ?? 'unknown';
+    // Navigation cancels in-flight queries; that is not a failure of the page
+    if (request.url().includes('/api/') && reason !== 'net::ERR_ABORTED') {
+      recordProblem(`API request failed: ${request.method()} ${request.url()} (${reason})`);
+    }
+  });
+}
+
+/** Opens a page and reloads it once when the dev server was re-bundling its dependencies. */
+async function openPage(page, url, readyLocator) {
+  const transientErrorsBefore = transientErrorCount;
+  await page.goto(url);
+  try {
+    await readyLocator.waitFor();
+  } catch (error) {
+    if (transientErrorCount === transientErrorsBefore) throw error;
+    log(`Dev server re-bundled its dependencies; reloading ${url}`);
+    await page.goto(url);
+    await readyLocator.waitFor();
+  }
+}
+
+/**
+ * Loads every SNS route once, plus the lazy code editor, so that any dependency re-bundling
+ * happens before the measured run. Errors here are ignored: the detail pages get a made-up ARN.
+ */
+async function warmUp(page) {
+  const missingTopicArn = `arn:aws:sns:${REGION}:${ACCOUNT_ID}:lc-sns-warm-up-missing`;
+  const missingSubscriptionArn = `${missingTopicArn}:00000000-0000-0000-0000-000000000000`;
+  const warmUpPaths = [
+    '/sns/topics',
+    '/sns/topics/create',
+    `/sns/topics/${encodeURIComponent(missingTopicArn)}`,
+    `/sns/topics/${encodeURIComponent(missingTopicArn)}/edit`,
+    `/sns/topics/${encodeURIComponent(missingTopicArn)}/publish`,
+    '/sns/subscriptions',
+    `/sns/subscriptions/${encodeURIComponent(missingSubscriptionArn)}`,
+    `/sns/subscriptions/${encodeURIComponent(missingSubscriptionArn)}/edit`,
+    `/sqs/queues/${queueName}/send-receive`,
+    '/sns/subscriptions/create',
+  ];
+
+  log('Warming up the dev server');
+  isWarmingUp = true;
+  try {
+    for (const warmUpPath of warmUpPaths) {
+      await page.goto(`${BASE_URL}${warmUpPath}`);
+      await page.waitForLoadState('networkidle').catch(() => {});
+    }
+    // The filter policy editor pulls in the lazily loaded code editor
+    await page.getByRole('button', { name: /^Subscription filter policy/ }).click();
+    await page.getByRole('checkbox', { name: /Subscription filter policy/ }).check();
+    await page.locator('.ace_editor').first().waitFor();
+  } catch (error) {
+    log(`Warm-up step skipped: ${error instanceof Error ? error.message.split('\n')[0] : error}`);
+  } finally {
+    await page.waitForTimeout(WARM_UP_SETTLE_MS);
+    isWarmingUp = false;
+  }
+}
+
+async function chooseSelectOption(page, selectLabel, optionLabel) {
+  await page.getByRole('button', { name: selectLabel }).click();
+  await page.getByRole('option', { name: optionLabel, exact: true }).click();
+}
+
+async function typeIntoCodeEditor(page, editorIndex, text) {
+  const editor = page.locator('.ace_editor').nth(editorIndex);
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  // Typing key by key races ace's live autocompletion, which swallows some keys
+  await page.keyboard.insertText(text);
+  // The code editor reports changes after a short delay
+  await page.waitForTimeout(EDITOR_SETTLE_MS);
+}
+
+async function expectFlash(page, text) {
+  await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
+}
+
+async function createTopic(page) {
+  log('Topics list');
+  await openPage(
+    page,
+    `${BASE_URL}/sns/topics`,
+    page.getByRole('heading', { level: 1, name: /Topics/ }),
+  );
+  await screenshot(page, 'topics-list');
+
+  log(`Create Standard topic ${topicName}`);
+  await page.getByRole('button', { name: 'Create topic' }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Create topic' }).waitFor();
+  await screenshot(page, 'create-topic-fifo-default');
+  await page.getByRole('radio', { name: /^Standard/ }).click();
+  await page.getByPlaceholder('MyTopic', { exact: true }).fill(topicName);
+  await page.getByPlaceholder('My Topic', { exact: true }).fill('Smoke');
+  for (const section of COLLAPSED_SECTIONS) {
+    await page.getByRole('button', { name: section }).first().click();
+  }
+  await page.getByRole('button', { name: 'Add new tag' }).click();
+  await page.getByPlaceholder('Enter key').fill('purpose');
+  await page.getByPlaceholder('Enter value').fill('smoke');
+  await screenshot(page, 'create-topic-standard-filled');
+  await page.getByRole('button', { name: 'Create topic', exact: true }).last().click();
+  await page
+    .getByRole('heading', { level: 1, name: topicName })
+    .waitFor({ timeout: STEP_TIMEOUT_MS });
+  await expectFlash(page, `Topic ${topicName} created successfully.`);
+  await page
+    .getByRole('navigation', { name: 'Breadcrumbs' })
+    .getByText(topicName)
+    .first()
+    .waitFor();
+  if (!(await page.title()).startsWith(`${topicName} | Topics`)) {
+    throw new Error(`Unexpected document title: ${await page.title()}`);
+  }
+  await screenshot(page, 'topic-detail');
+}
+
+async function visitTopicTabs(page) {
+  for (const tab of ['Access policy', 'Delivery policy (HTTP/S)', 'Encryption', 'Tags']) {
+    log(`Topic tab ${tab}`);
+    await page.getByRole('tab', { name: tab }).click();
+    await page.getByRole('tabpanel').getByRole('heading', { level: 2 }).first().waitFor();
+    await screenshot(page, `topic-tab-${tab.replace(/\W+/g, '-').toLowerCase()}`);
+  }
+  await page.getByRole('tab', { name: 'Subscriptions' }).click();
+}
+
+async function createSubscription(page) {
+  log('Create SQS subscription from the topic page');
+  await page.getByRole('button', { name: 'Create subscription' }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Create subscription' }).waitFor();
+  const topicInput = page.getByRole('combobox', { name: /Topic ARN|Enter topic/ });
+  if ((await topicInput.inputValue()) !== topicArn) {
+    throw new Error(`Topic ARN was not prefilled: ${await topicInput.inputValue()}`);
+  }
+  await chooseSelectOption(page, /^Protocol/, 'Amazon SQS');
+  const endpointInput = page.getByRole('combobox', { name: 'Endpoint' });
+  await endpointInput.fill(queueArn);
+  await page.keyboard.press('Escape');
+  await screenshot(page, 'create-subscription-filled');
+  await page.getByRole('button', { name: 'Create subscription', exact: true }).last().click();
+  await expectFlash(page, `Subscription to ${topicName} created successfully.`);
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  await page.getByText(queueArn).first().waitFor({ timeout: STEP_TIMEOUT_MS });
+  await screenshot(page, 'subscription-detail');
+}
+
+async function publishMessage(page) {
+  log('Publish a message');
+  await openPage(
+    page,
+    `${BASE_URL}/sns/topics/${encodeURIComponent(topicArn)}`,
+    page.getByRole('heading', { level: 1, name: topicName }),
+  );
+  await page.getByRole('button', { name: 'Publish message' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Publish message to topic' }).waitFor();
+  await page.getByPlaceholder('Enter message subject').fill('Smoke subject');
+  await page.locator('.ace_editor').first().waitFor({ timeout: STEP_TIMEOUT_MS });
+  await typeIntoCodeEditor(page, 0, messageBody);
+  await chooseSelectOption(page, 'Attribute type 1', 'String');
+  await page.getByPlaceholder('Enter attribute name').fill('source');
+  await page.getByPlaceholder('value or ["value1", "value2"]').fill('smoke');
+  await screenshot(page, 'publish-filled');
+  await page.getByRole('button', { name: 'Publish message', exact: true }).last().click();
+  await expectFlash(page, `Message published to topic ${topicName} successfully.`);
+  await page.getByRole('heading', { level: 1, name: topicName }).waitFor();
+  await screenshot(page, 'published');
+}
+
+async function confirmDelivery(page) {
+  log('Poll the queue in the SQS send and receive page');
+  await openPage(
+    page,
+    `${BASE_URL}/sqs/queues/${queueName}/send-receive`,
+    page.getByRole('heading', { level: 1, name: 'Send and receive messages' }),
+  );
+  await page.getByRole('button', { name: 'Poll for messages' }).first().click();
+  await page
+    .getByRole('heading', { name: /Messages\s*\(1\)/ })
+    .waitFor({ timeout: POLL_TIMEOUT_MS });
+  await screenshot(page, 'queue-received');
+  const stopButton = page.getByRole('button', { name: 'Stop polling' });
+  if (await stopButton.isEnabled()) await stopButton.click();
+
+  // The UI holds the message in flight, so the body is checked through its details view
+  await page
+    .getByRole('checkbox', { name: /Select/ })
+    .last()
+    .check();
+  await page.getByRole('button', { name: 'View details' }).click();
+  await page.getByText(messageBody, { exact: false }).first().waitFor({ timeout: STEP_TIMEOUT_MS });
+  await screenshot(page, 'queue-message-details');
+  await page.keyboard.press('Escape');
+}
+
+async function deleteSubscription(page) {
+  log('Delete the subscription from the Subscriptions list');
+  await openPage(
+    page,
+    `${BASE_URL}/sns/subscriptions`,
+    page.getByRole('heading', { level: 1, name: /Subscriptions/ }),
+  );
+  const row = page.getByRole('row').filter({ hasText: queueArn });
+  await row.waitFor({ timeout: STEP_TIMEOUT_MS });
+  await screenshot(page, 'subscriptions-list');
+  await row.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  const modal = page.getByRole('dialog');
+  await modal.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, 'deleted successfully');
+}
+
+async function deleteTopic(page) {
+  log('Delete the topic from the Topics list');
+  const topicRadio = page.getByRole('radio', { name: `Select ${topicName}` });
+  await openPage(page, `${BASE_URL}/sns/topics`, topicRadio);
+  await topicRadio.check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  const modal = page.getByRole('dialog');
+  await modal.getByPlaceholder('delete me').fill('delete me');
+  await screenshot(page, 'delete-topic-modal');
+  await modal.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Topic ${topicName} deleted successfully.`);
+  await page.getByRole('link', { name: topicName }).waitFor({ state: 'detached' });
+}
+
+async function cleanUp() {
+  await api('DELETE', `/sns/topics/${encodeURIComponent(topicArn)}`).catch(() => {});
+  await api('DELETE', `/sqs/queues/${queueName}`).catch(() => {});
+}
+
+async function run() {
+  log(`Creating queue ${queueName} through the API`);
+  await api('POST', '/sqs/queues', { name: queueName, attributes: { Policy: queuePolicy() } });
+
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  page.setDefaultTimeout(STEP_TIMEOUT_MS);
+  watchForProblems(page);
+
+  try {
+    await warmUp(page);
+    await createTopic(page);
+    await visitTopicTabs(page);
+    await createSubscription(page);
+    await publishMessage(page);
+    await confirmDelivery(page);
+    await deleteSubscription(page);
+    await deleteTopic(page);
+  } catch (error) {
+    await screenshot(page, 'failure').catch(() => {});
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  await run();
+} catch (error) {
+  problems.push(`step failed: ${error instanceof Error ? error.message : String(error)}`);
+  // A failed run may come from a dev server reload, so those errors are shown with it
+  problems.push(...transientProblems);
+} finally {
+  await cleanUp();
+}
+
+if (problems.length > 0) {
+  console.error(`[sns smoke] FAILED with ${problems.length} problem(s):`);
+  for (const problem of problems) console.error(`  - ${problem}`);
+  process.exit(1);
+}
+if (transientProblems.length > 0) {
+  log(`Ignored ${transientProblems.length} dev server reload error(s) the run recovered from.`);
+}
+log(`PASSED. Screenshots in ${screenshotDirectory}`);

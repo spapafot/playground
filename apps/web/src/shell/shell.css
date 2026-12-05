@@ -1,0 +1,417 @@
+/*
+ * Top navigation: a 48px bar with a 1px bottom border, as measured in the Console Home capture.
+ * The console adds a 4px strip above the bar in the signed-in account's colour; Playground has
+ * no account colours, so the strip is left out.
+ */
+.playground-top-nav {
+  --playground-top-nav-height: 48px;
+
+  position: sticky;
+  top: 0;
+  /* Above Cloudscape's sticky toolbar and drawers, below its modals. */
+  z-index: 1002;
+  font-family: var(--playground-font-family);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--playground-color-text);
+  background: var(--playground-color-background-page);
+  border-bottom: 1px solid var(--playground-color-border);
+}
+
+.playground-top-nav-bar {
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  height: var(--playground-top-nav-height);
+}
+
+/* The console separates the logo and the right-hand items with short vertical dividers. */
+.playground-top-nav-divided {
+  position: relative;
+}
+
+.playground-top-nav-divided::after {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  width: 1px;
+  height: 32px;
+  content: '';
+  background: var(--playground-color-border);
+}
+
+.playground-top-nav-home {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 16px;
+  color: var(--playground-color-text-heading);
+  text-decoration: none;
+}
+
+.playground-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.playground-logo-dot {
+  fill: var(--playground-color-accent);
+}
+
+.playground-logo-text {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Icon-only buttons: 50px wide, the full height of the bar. */
+.playground-top-nav-button,
+.playground-top-nav-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 50px;
+  height: 100%;
+  padding: 0;
+  color: var(--playground-color-text-interactive);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.playground-top-nav-menu-trigger,
+.playground-account-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--playground-color-text-interactive);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.playground-top-nav-menu-trigger {
+  gap: 4px;
+}
+
+.playground-top-nav-button:hover,
+.playground-top-nav-icon-button:hover,
+.playground-top-nav-menu-trigger:hover,
+.playground-account-menu-trigger:hover,
+.playground-top-nav-button[aria-expanded='true'],
+.playground-top-nav-icon-button[aria-expanded='true'],
+.playground-top-nav-menu-trigger[aria-expanded='true'],
+.playground-account-menu-trigger[aria-expanded='true'] {
+  color: var(--playground-color-text-heading);
+  background: var(--playground-color-background-hover);
+}
+
+.playground-top-nav-home:focus-visible,
+.playground-top-nav-button:focus-visible,
+.playground-top-nav-icon-button:focus-visible,
+.playground-top-nav-menu-trigger:focus-visible,
+.playground-account-menu-trigger:focus-visible,
+.playground-help-menu-item:focus-visible,
+.playground-services-menu-list a:focus-visible {
+  outline: 2px solid var(--playground-color-accent);
+  outline-offset: -2px;
+}
+
+.playground-top-nav-search {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  max-width: 540px;
+  min-width: 120px;
+}
+
+.playground-top-nav-utilities {
+  display: flex;
+  align-items: stretch;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.playground-top-nav-utilities > div {
+  display: flex;
+}
+
+.playground-top-nav-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 16px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Dropdowns of the top bar hang from the bottom border and align with their trigger. */
+.playground-top-nav-popup {
+  position: relative;
+  display: flex;
+}
+
+.playground-top-nav-panel {
+  position: absolute;
+  top: calc(100% + 1px);
+  right: 0;
+  box-sizing: border-box;
+  white-space: normal;
+  background: var(--playground-color-background-surface);
+  border: 1px solid var(--playground-color-border);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  box-shadow: 0 4px 20px 1px rgba(22, 21, 18, 0.1);
+}
+
+.playground-help-menu-panel {
+  min-width: 240px;
+  padding: 8px 0;
+}
+
+.playground-help-menu-list,
+.playground-region-menu-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playground-help-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 20px;
+  font: inherit;
+  color: var(--playground-color-text);
+  text-align: left;
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.playground-help-menu-item:hover {
+  background: var(--playground-color-background-hover);
+}
+
+.playground-region-menu-panel {
+  width: 300px;
+  padding: 16px 0;
+}
+
+.playground-region-menu-group {
+  padding: 0 20px 4px;
+  font-weight: 600;
+  color: var(--playground-color-text-heading);
+}
+
+.playground-region-menu-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 20px;
+  font-weight: 600;
+  color: var(--playground-color-accent);
+  background: var(--playground-color-background-selected);
+}
+
+.playground-region-menu-code {
+  font-weight: 400;
+  color: var(--playground-color-text-secondary);
+}
+
+.playground-region-menu-note {
+  margin: 12px 20px 0;
+  padding-top: 12px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--playground-color-text-secondary);
+  border-top: 1px solid var(--playground-color-border);
+}
+
+/* Two lines like the console: the account in bold, the endpoint below it. */
+.playground-account-menu-trigger {
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 16px 0 8px;
+  line-height: 18px;
+}
+
+.playground-account-menu-account {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 700;
+  color: var(--playground-color-text-heading);
+}
+
+.playground-account-menu-panel {
+  width: 300px;
+  padding: 20px 0;
+}
+
+.playground-account-menu-field {
+  padding: 0 20px;
+  overflow-wrap: anywhere;
+}
+
+.playground-account-menu-field + .playground-account-menu-field {
+  margin-top: 12px;
+}
+
+.playground-account-menu-label {
+  margin-bottom: 4px;
+  font-weight: 600;
+  color: var(--playground-color-text);
+}
+
+.playground-services-menu {
+  position: relative;
+}
+
+/* Two-panel menu that hangs under the top bar and fills the remaining height. */
+.playground-services-menu-panel {
+  position: fixed;
+  top: calc(var(--playground-top-nav-height) + 1px);
+  bottom: 0;
+  left: 0;
+  display: flex;
+  max-width: 100vw;
+  background: var(--playground-color-background-surface);
+  border: 1px solid var(--playground-color-border);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  box-shadow: 0 4px 20px 1px rgba(22, 21, 18, 0.1);
+}
+
+.playground-services-menu-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playground-services-menu-panel .playground-services-menu-categories {
+  flex: 0 0 175px;
+  box-sizing: border-box;
+  padding: 20px 0;
+  background: var(--playground-color-background-page);
+  border-right: 1px solid var(--playground-color-border);
+}
+
+.playground-services-menu-category {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 20px;
+  font: inherit;
+  color: var(--playground-color-text);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.playground-services-menu-category:hover {
+  background: var(--playground-color-background-hover);
+}
+
+.playground-services-menu-category:focus-visible {
+  outline: 2px solid var(--playground-color-accent);
+  outline-offset: -2px;
+}
+
+.playground-services-menu-category[aria-current='true'] {
+  font-weight: 600;
+  color: var(--playground-color-accent);
+}
+
+.playground-services-menu-divider {
+  margin: 8px 20px;
+  border-top: 1px solid var(--playground-color-border);
+}
+
+.playground-services-menu-content {
+  flex: 0 1 420px;
+  width: 420px;
+  overflow-y: auto;
+}
+
+.playground-services-menu-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 20px 20px 40px;
+  font-size: 18px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--playground-color-text-heading);
+  border-bottom: 1px solid var(--playground-color-border);
+}
+
+.playground-services-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.playground-services-menu-panel .playground-services-menu-list {
+  padding: 20px 32px;
+}
+
+.playground-services-menu-list a {
+  display: block;
+  padding: 4px 8px;
+  color: var(--playground-color-text);
+  text-decoration: none;
+  border-radius: 4px;
+}
+
+.playground-services-menu-list a:hover {
+  background: var(--playground-color-background-hover);
+}
+
+.playground-services-menu-name {
+  display: block;
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--playground-color-text-heading);
+}
+
+.playground-services-menu-description {
+  display: -webkit-box;
+  margin-top: 4px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.playground-footer {
+  box-sizing: border-box;
+  padding: 9px 24px;
+  font-family: var(--playground-font-family);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--playground-color-text-secondary);
+  background: var(--playground-color-background-page);
+  border-top: 1px solid var(--playground-color-border);
+}
+
+@media (max-width: 688px) {
+  .playground-logo-text,
+  .playground-top-nav-status,
+  .playground-top-nav-menu-trigger > span,
+  .playground-account-menu-endpoint {
+    display: none;
+  }
+}

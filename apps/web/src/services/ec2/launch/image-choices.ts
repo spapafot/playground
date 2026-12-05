@@ -1,0 +1,111 @@
+import type { SelectProps } from '@cloudscape-design/components/select';
+
+import type { AmiProduct, AmiVariant } from '../images/ami-catalog';
+import type { ImageSummary } from '../images/images-types';
+
+/** The Quick Start tiles: only the OS families the emulator has AMIs for. */
+export type QuickStartFamily = 'amazon-linux' | 'windows';
+
+export const QUICK_START_FAMILIES: ReadonlyArray<{
+  family: QuickStartFamily;
+  label: string;
+  osLabel: string;
+}> = [
+  { family: 'amazon-linux', label: 'Amazon Linux', osLabel: 'Amazon Linux' },
+  { family: 'windows', label: 'Windows', osLabel: 'Windows' },
+];
+
+// The console starts on Amazon Linux 2023; "al2023-ami-2023." leaves out minimal and ECS builds
+const DEFAULT_IMAGE_NAME = /^al2023-ami-2023\./;
+const DEFAULT_ARCHITECTURE = 'x86_64';
+const WINDOWS_USERNAME = 'Administrator';
+const LINUX_USERNAME = 'ec2-user';
+
+export interface ImageChoice {
+  product: AmiProduct;
+  variant: AmiVariant;
+}
+
+export function findImageChoice(
+  products: readonly AmiProduct[],
+  imageId: string | null,
+): ImageChoice | undefined {
+  if (!imageId) return undefined;
+  for (const product of products) {
+    const variant = product.variants.find(({ image }) => image.imageId === imageId);
+    if (variant) return { product, variant };
+  }
+  return undefined;
+}
+
+export function familyOf(product: AmiProduct | undefined): QuickStartFamily | null {
+  return QUICK_START_FAMILIES.find((item) => item.osLabel === product?.osLabel)?.family ?? null;
+}
+
+function familyProducts(products: readonly AmiProduct[], family: QuickStartFamily): AmiProduct[] {
+  const osLabel = QUICK_START_FAMILIES.find((item) => item.family === family)?.osLabel;
+  return products.filter((product) => product.osLabel === osLabel);
+}
+
+function isDefaultImage(image: ImageSummary): boolean {
+  return DEFAULT_IMAGE_NAME.test(image.name ?? '') && image.architecture === DEFAULT_ARCHITECTURE;
+}
+
+/** The Quick Start list of a family, with the console's default AMI first. */
+export function quickStartProducts(
+  products: readonly AmiProduct[],
+  family: QuickStartFamily,
+): AmiProduct[] {
+  const listed = familyProducts(products, family);
+  const preferred = listed.find((product) =>
+    product.variants.some(({ image }) => isDefaultImage(image)),
+  );
+  return preferred ? [preferred, ...listed.filter((product) => product !== preferred)] : listed;
+}
+
+/** The AMI a tile selects: the first product of the family, x86 first. */
+export function defaultImageOf(
+  products: readonly AmiProduct[],
+  family: QuickStartFamily = 'amazon-linux',
+): ImageSummary | undefined {
+  const product = quickStartProducts(products, family)[0];
+  return (
+    product?.variants.find(({ image }) => image.architecture === DEFAULT_ARCHITECTURE)?.image ??
+    product?.variants[0]?.image
+  );
+}
+
+/** The same product's build for an architecture, else its first build. */
+export function variantFor(product: AmiProduct, architecture: string | null): AmiVariant {
+  return (
+    product.variants.find(({ image }) => image.architecture === architecture) ??
+    (product.variants[0] as AmiVariant)
+  );
+}
+
+export function usernameOf(product: AmiProduct): string {
+  return product.osCategory === 'windows' ? WINDOWS_USERNAME : LINUX_USERNAME;
+}
+
+/** The AMI select's option, in the captured layout. */
+export function toProductOption(product: AmiProduct, variant: AmiVariant): SelectProps.Option {
+  const { image } = variant;
+  return {
+    value: product.key,
+    label: product.title,
+    labelTag: product.freeTierEligible ? 'Free tier eligible' : undefined,
+    description: product.variants
+      .map((item) => `${item.image.imageId} (${item.label})`)
+      .join(' / '),
+    tags: [
+      `Virtualization: ${image.virtualizationType ?? '-'}`,
+      `ENA enabled: ${image.enaSupport}`,
+      `Root device type: ${image.rootDeviceType ?? '-'}`,
+    ],
+  };
+}
+
+/** "2026-11-12", as the AMI details show the creation date. */
+export function creationDateOf(image: ImageSummary): string {
+  return image.creationDate ? image.creationDate.slice(0, 'YYYY-MM-DD'.length) : '-';
+}

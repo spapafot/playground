@@ -1,0 +1,146 @@
+import Alert from '@cloudscape-design/components/alert';
+import Box from '@cloudscape-design/components/box';
+import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
+import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
+
+import { ApiError } from '../../../api/client';
+import { InfoLink } from '../../../components/InfoLink';
+import { JsonBlock } from '../../../components/JsonBlock';
+import { JsonEditor } from '../../../components/JsonEditor';
+import { formatJsonForDisplay } from '../secret-value';
+import { secretsManagerApi } from '../secretsmanager-api';
+
+/** The console's starting policy (capture 07); its empty Statement is refused until edited. */
+export const POLICY_TEMPLATE = JSON.stringify({ Version: '2012-10-17', Statement: [] }, null, 2);
+const DESCRIPTION = 'Add or edit a resource policy to access secrets across AWS accounts.';
+
+interface ResourcePermissionsContainerProps {
+  /** The policy kept so far (wizard) or attached (secret page); null for none. */
+  policy: string | null;
+  /** The stored secret the policy is for; absent in the wizard, before the secret exists. */
+  secretName?: string;
+  /** Called with a policy that passed ValidateResourcePolicy. A rejection shows in the editor. */
+  onSave: (policy: string) => Promise<void> | void;
+  /** Removes the policy; the secret page confirms first. Hidden without a policy. */
+  onRemove: () => void;
+  removeLabel?: string;
+  /** Shown in place of the policy when there is none. */
+  emptyText?: string;
+  disabled?: boolean;
+  /** Replaces the policy view, for example while the policy loads. */
+  children?: React.ReactNode;
+}
+
+/**
+ * "Resource permissions - optional", with the inline editor of capture 07: Cancel and Save in the
+ * header, the policy editor, and the errors ValidateResourcePolicy reports. The console's
+ * "Edit statement" panel and Access Analyzer counters are left out.
+ */
+export function ResourcePermissionsContainer({
+  policy,
+  secretName,
+  onSave,
+  onRemove,
+  removeLabel = 'Remove',
+  emptyText,
+  disabled = false,
+  children,
+}: ResourcePermissionsContainerProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const editing = draft !== null;
+
+  function startEditing(): void {
+    setDraft(policy ? formatJsonForDisplay(policy) : POLICY_TEMPLATE);
+    setErrors([]);
+  }
+
+  async function save(): Promise<void> {
+    if (draft === null) return;
+    setSaving(true);
+    try {
+      const validation = await secretsManagerApi.validatePolicy(draft, secretName);
+      if (!validation.valid) {
+        setErrors(validation.errors.map((error) => error.message));
+        return;
+      }
+      await onSave(draft);
+      setDraft(null);
+      setErrors([]);
+    } catch (error) {
+      setErrors([
+        error instanceof ApiError || error instanceof Error ? error.message : String(error),
+      ]);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const header = (
+    <Header
+      variant="h2"
+      info={<InfoLink topic="Resource permissions" />}
+      description={editing ? undefined : DESCRIPTION}
+      actions={
+        editing ? (
+          <SpaceBetween direction="horizontal" size="xs">
+            <Button onClick={() => setDraft(null)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={() => void save()} loading={saving}>
+              Save
+            </Button>
+          </SpaceBetween>
+        ) : (
+          <SpaceBetween direction="horizontal" size="xs">
+            {policy && (
+              <Button onClick={onRemove} disabled={disabled}>
+                {removeLabel}
+              </Button>
+            )}
+            <Button onClick={startEditing} disabled={disabled}>
+              Edit permissions
+            </Button>
+          </SpaceBetween>
+        )
+      }
+    >
+      Resource permissions - <i>optional</i>
+    </Header>
+  );
+
+  if (editing) {
+    return (
+      <Container header={header}>
+        <SpaceBetween size="s">
+          <Box variant="p">{DESCRIPTION}</Box>
+          <JsonEditor value={draft} onChange={setDraft} ariaLabel="Resource policy" validate />
+          {errors.length > 0 && (
+            <Alert type="error" header="The resource policy is not valid">
+              <ul>
+                {errors.map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+              </ul>
+            </Alert>
+          )}
+        </SpaceBetween>
+      </Container>
+    );
+  }
+
+  return (
+    <Container header={header}>
+      {children ??
+        (policy ? (
+          <JsonBlock text={formatJsonForDisplay(policy)} label="Resource policy" showCopyButton />
+        ) : (
+          emptyText && <Box color="text-body-secondary">{emptyText}</Box>
+        ))}
+    </Container>
+  );
+}

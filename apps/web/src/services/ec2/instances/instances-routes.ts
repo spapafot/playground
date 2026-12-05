@@ -1,0 +1,35 @@
+import { lazy } from 'react';
+
+import type { Breadcrumb, RouteParams, ServiceRoute } from '../../types';
+import { ec2Paths } from '../ec2-paths';
+
+const InstanceListPage = lazy(async () => ({
+  default: (await import('./InstanceListPage')).InstanceListPage,
+}));
+const InstanceDetailPage = lazy(async () => ({
+  default: (await import('./InstanceDetailPage')).InstanceDetailPage,
+}));
+
+const INSTANCES_BREADCRUMB: Breadcrumb = { text: 'Instances', href: ec2Paths.instances };
+
+function instanceIdOf(params: RouteParams): string {
+  return params.instanceId ?? '';
+}
+
+export const instancesRoutes: ServiceRoute[] = [
+  {
+    path: ec2Paths.instances,
+    component: InstanceListPage,
+    pageTitle: () => 'Instances',
+    breadcrumbs: () => [INSTANCES_BREADCRUMB],
+  },
+  {
+    path: ec2Paths.instancePattern,
+    component: InstanceDetailPage,
+    pageTitle: () => 'Instance details',
+    breadcrumbs: (params) => [
+      INSTANCES_BREADCRUMB,
+      { text: instanceIdOf(params), href: ec2Paths.instance(instanceIdOf(params)) },
+    ],
+  },
+];

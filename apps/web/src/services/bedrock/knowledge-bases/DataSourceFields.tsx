@@ -1,0 +1,82 @@
+import Container from '@cloudscape-design/components/container';
+import FormField from '@cloudscape-design/components/form-field';
+import Header from '@cloudscape-design/components/header';
+import Input from '@cloudscape-design/components/input';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import Tiles from '@cloudscape-design/components/tiles';
+
+import { S3LocationField } from '../components/S3LocationField';
+import { DATA_SOURCE_NAME_CONSTRAINT } from './knowledge-bases-format';
+
+const S3_TYPE = 'S3';
+
+interface DataSourceFieldsProps {
+  name: string;
+  onNameChange: (name: string) => void;
+  s3Uri: string;
+  onS3UriChange: (s3Uri: string) => void;
+  nameError: string | null;
+  s3UriError: string | null;
+}
+
+/**
+ * The create form's "Data source" container. Only Amazon S3 is offered: managed KBs in the
+ * emulator refuse the other types (docs/screens/bedrock-knowledge-bases.md).
+ */
+export function DataSourceFields({
+  name,
+  onNameChange,
+  s3Uri,
+  onS3UriChange,
+  nameError,
+  s3UriError,
+}: DataSourceFieldsProps) {
+  return (
+    <Container
+      header={
+        <Header
+          variant="h2"
+          description="Select the type of data source to connect to your KB. You may add additional data sources once your KB is created."
+        >
+          Data source
+        </Header>
+      }
+    >
+      <SpaceBetween size="l">
+        <FormField
+          label="Data source name"
+          constraintText={DATA_SOURCE_NAME_CONSTRAINT}
+          errorText={nameError}
+        >
+          <Input
+            value={name}
+            placeholder="Enter name"
+            invalid={nameError !== null}
+            onChange={({ detail }) => onNameChange(detail.value)}
+          />
+        </FormField>
+        <FormField label="Data source type">
+          <Tiles
+            value={S3_TYPE}
+            ariaLabel="Data source type"
+            columns={4}
+            items={[{ value: S3_TYPE, label: 'Amazon S3' }]}
+          />
+        </FormField>
+        <FormField
+          label="S3 URI"
+          description="Enter the S3 bucket location containing your source files. To enhance search relevance and filtering capabilities, you can include metadata by adding a .metadata.json file for each source file."
+          errorText={s3UriError}
+        >
+          <S3LocationField
+            value={s3Uri}
+            onChange={onS3UriChange}
+            ariaLabel="S3 URI"
+            placeholder="s3://bucket-name/prefix/object"
+            invalid={s3UriError !== null}
+          />
+        </FormField>
+      </SpaceBetween>
+    </Container>
+  );
+}

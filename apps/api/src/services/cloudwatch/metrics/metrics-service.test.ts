@@ -1,0 +1,196 @@
+import {
+  CloudWatchClient,
+  GetMetricDataCommand,
+  ListMetricsCommand,
+} from '@aws-sdk/client-cloudwatch';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { isPercentile, isStatistic } from './metric-statistics.js';
+import { createMetricsService, toMetricSummary } from './metrics-service.js';
+
+const NAMESPACE = 'Playground/orders';
+const FIRST_MINUTE = new Date('2026-11-15T08:00:00.000Z');
+const SECOND_MINUTE = new Date('2026-11-15T08:01:00.000Z');
+const THIRD_MINUTE = new Date('2026-11-15T08:02:00.000Z');
+
+const cloudwatchMock = mockClient(CloudWatchClient);
+const service = createMetricsService(() => new CloudWatchClient({ region: 'us-east-1' }));
+
+const query = {
+  id: 'm0',
+  namespace: NAMESPACE,
+  metricName: 'Latency',
+  dimensions: [{ name: 'Api', value: 'orders' }],
+  stat: 'Average',
+  period: 60,
+};
+
+describe('metrics service', () => {
+  beforeEach(() => {
+    cloudwatchMock.reset();
+  });
+
+  describe('toMetricSummary', () => {
+    it('should map the namespace, name and dimensions', () => {
+      expect(
+        toMetricSummary({
+          Namespace: NAMESPACE,
+          MetricName: 'Latency',
+          Dimensions: [{ Name: 'Api', Value: 'orders' }],
+        }),
+      ).toEqual({
+        namespace: NAMESPACE,
+        metricName: 'Latency',
+        dimensions: [{ name: 'Api', value: 'orders' }],
+      });
+    });
+  });
+
+  describe('listMetrics', () => {
+    it('should follow every page and pass the namespace', async () => {
+      // Arrange
+      cloudwatchMock
+        .on(ListMetricsCommand)
+        .resolvesOnce({ Metrics: [{ Namespace: NAMESPACE, MetricName: 'A' }], NextToken: 't' })
+        .resolvesOnce({ Metrics: [{ Namespace: NAMESPACE, MetricName: 'B' }] });
+
+      // Act
+      const metrics = await service.listMetrics(NAMESPACE);
+
+      // Assert
+      expect(metrics.map((metric) => metric.metricName)).toEqual(['A', 'B']);
+      // The paginator reuses one input object, so only the namespace is checked
+      expect(cloudwatchMock.commandCalls(ListMetricsCommand)[0]?.args[0].input).toMatchObject({
+        Namespace: NAMESPACE,
+      });
+    });
+  });
+
+  describe('getMetricData', () => {
+    it('should send one MetricStat query per series, ascending', async () => {
+      // Arrange
+      cloudwatchMock.on(GetMetricDataCommand).resolves({ MetricDataResults: [] });
+      const startTime = new Date('2026-11-15T07:00:00.000Z');
+      const endTime = new Date('2026-11-15T08:00:00.000Z');
+
+      // Act
+      await service.getMetricData({ startTime, endTime, queries: [query] });
+
+      // Assert
+      expect(cloudwatchMock.commandCalls(GetMetricDataCommand)[0]?.args[0].input).toEqual({
+        StartTime: startTime,
+        EndTime: endTime,
+        ScanBy: 'TimestampAscending',
+        NextToken: undefined,
+        MetricDataQueries: [
+          {
+            Id: 'm0',
+            Label: undefined,
+            ReturnData: true,
+            MetricStat: {
+              Metric: {
+                Namespace: NAMESPACE,
+                MetricName: 'Latency',
+                Dimensions: [{ Name: 'Api', Value: 'orders' }],
+              },
+              Period: 60,
+              Stat: 'Average',
+            },
+          },
+        ],
+      });
+    });
+
+    it('should merge pages into ascending points and label series by the emulator label', async () => {
+      // Arrange
+      cloudwatchMock
+        .on(GetMetricDataCommand)
+        .resolvesOnce({
+          MetricDataResults: [
+            { Id: 'm0', Label: 'Latency', Timestamps: [THIRD_MINUTE], Values: [3] },
+          ],
+          NextToken: 'next',
+        })
+        .resolvesOnce({
+          MetricDataResults: [
+            { Id: 'm0', Timestamps: [SECOND_MINUTE, FIRST_MINUTE], Values: [2, 1] },
+          ],
+        });
+
+      // Act
+      const results = await service.getMetricData({
+        startTime: FIRST_MINUTE,
+        endTime: THIRD_MINUTE,
+        queries: [query],
+      });
+
+      // Assert
+      expect(results).toEqual([
+        {
+          id: 'm0',
+          label: 'Latency',
+          points: [
+            { timestamp: FIRST_MINUTE.toISOString(), value: 1 },
+            { timestamp: SECOND_MINUTE.toISOString(), value: 2 },
+            { timestamp: THIRD_MINUTE.toISOString(), value: 3 },
+          ],
+        },
+      ]);
+    });
+
+    it('should stop paging when the same token comes back', async () => {
+      // Arrange
+      cloudwatchMock
+        .on(GetMetricDataCommand)
+        .resolvesOnce({
+          MetricDataResults: [{ Id: 'm0', Timestamps: [FIRST_MINUTE], Values: [1] }],
+          NextToken: 'same',
+        })
+        .resolves({ MetricDataResults: [], NextToken: 'same' });
+
+      // Act
+      const results = await service.getMetricData({
+        startTime: FIRST_MINUTE,
+        endTime: THIRD_MINUTE,
+        queries: [query],
+      });
+
+      // Assert
+      expect(cloudwatchMock.commandCalls(GetMetricDataCommand)).toHaveLength(2);
+      expect(results[0]?.points).toEqual([{ timestamp: FIRST_MINUTE.toISOString(), value: 1 }]);
+    });
+
+    it('should answer an empty series for a query without data, keeping its own label', async () => {
+      // Arrange
+      cloudwatchMock.on(GetMetricDataCommand).resolves({ MetricDataResults: [] });
+
+      // Act
+      const results = await service.getMetricData({
+        startTime: FIRST_MINUTE,
+        endTime: THIRD_MINUTE,
+        queries: [{ ...query, label: 'Orders latency' }],
+      });
+
+      // Assert
+      expect(results).toEqual([{ id: 'm0', label: 'Orders latency', points: [] }]);
+    });
+  });
+});
+
+describe('metric statistics', () => {
+  it.each(['SampleCount', 'Average', 'Sum', 'Minimum', 'Maximum', 'p90', 'p99.9', 'p100'])(
+    'should accept %s',
+    (statistic) => {
+      expect(isStatistic(statistic)).toBe(true);
+    },
+  );
+
+  it.each(['Avg', 'p', 'p101', 'p9.999', 'tm99'])('should reject %s', (statistic) => {
+    expect(isStatistic(statistic)).toBe(false);
+  });
+
+  it('should treat only percentiles as extended statistics', () => {
+    expect(isPercentile('p50')).toBe(true);
+    expect(isPercentile('Average')).toBe(false);
+  });
+});

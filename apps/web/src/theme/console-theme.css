@@ -1,0 +1,15 @@
+/*
+ * Cloudscape tokens that applyTheme cannot override. They are plain custom properties with a
+ * version-specific suffix; console-theme.test.ts fails when a Cloudscape upgrade renames them.
+ * The reference console draws containers with a 1px border and no drop shadow.
+ */
+body {
+  --shadow-container-kha254: 0 0 0 1px var(--playground-color-border);
+  --shadow-container-active-fuubs9: 0 0 0 1px var(--playground-color-border-control);
+  --shadow-panel-b0xrmq: 0 0 0 1px var(--playground-color-border);
+  --shadow-sticky-olqhrj: 0 1px 0 0 var(--playground-color-border);
+  --shadow-sticky-embedded-4e1jeb: 0 1px 0 0 var(--playground-color-border);
+
+  margin: 0;
+  background: var(--playground-color-background-page);
+}

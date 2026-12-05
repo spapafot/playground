@@ -1,0 +1,536 @@
+// Browser smoke test for the EC2 Volumes, Snapshots, AMIs, AMI Catalog and Settings screens.
+// Needs the API, the web dev server and the emulator running. It launches one instance with the
+// SDK (the launch page belongs to another area) to attach a volume to and snapshot, and
+// terminates it at the end. Usage: node scripts/smoke/ec2-ebs-images.mjs [screenshot directory]
+// Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
+// http://127.0.0.1:8787/api), EMULATOR_DIR (default <repo>/.emulator).
+import { mkdirSync, readFileSync } from 'node:fs';
+import https from 'node:https';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  DeleteSnapshotCommand,
+  DeleteVolumeCommand,
+  DescribeImagesCommand,
+  DescribeInstancesCommand,
+  DescribeSnapshotsCommand,
+  DescribeVolumesCommand,
+  DetachVolumeCommand,
+  EC2Client,
+  RunInstancesCommand,
+  TerminateInstancesCommand,
+} from '@aws-sdk/client-ec2';
+import { NodeHttpHandler } from '@smithy/node-http-handler';
+import { chromium } from 'playwright-core';
+
+const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
+const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
+const EMULATOR_ENDPOINT = 'https://127.0.0.1:9297';
+const EMULATOR_PORT = '9297';
+const REGION = 'us-east-1';
+// t3.micro is offered in us-east-1a and us-east-1b only
+const INSTANCE_TYPE = 't3.micro';
+const AVAILABILITY_ZONE = 'us-east-1a';
+const STEP_TIMEOUT_MS = 20_000;
+const SETTLE_MS = 1500;
+const VIEWPORT = { width: 1440, height: 1000 };
+const TRANSIENT_DEV_SERVER_ERROR =
+  /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
+const VOLUME_ID_PATTERN = /vol-[0-9a-f]+/;
+const SNAPSHOT_ID_PATTERN = /snap-[0-9a-f]+/g;
+
+const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
+const emulatorDirectory = path.join(
+  process.env.EMULATOR_DIR ?? path.resolve(scriptDirectory, '../../.emulator'),
+  EMULATOR_PORT,
+);
+// Screenshots stay out of the repository unless a directory is given
+const screenshotDirectory =
+  process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'ec2-ebs-images');
+mkdirSync(screenshotDirectory, { recursive: true });
+
+const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+const namePrefix = `lc-ec2-ebs-smoke-${suffix}`;
+const instanceName = `${namePrefix}-instance`;
+const volumeName = `${namePrefix}-volume`;
+
+const problems = [];
+const transientProblems = [];
+let isWarmingUp = false;
+let transientErrorCount = 0;
+let screenshotIndex = 0;
+let instanceId = '';
+let volumeId = '';
+let encryptionWasEnabled = false;
+const snapshotIds = [];
+
+function log(message) {
+  console.log(`[ec2-ebs-images smoke] ${message}`);
+}
+
+function recordProblem(problem) {
+  if (TRANSIENT_DEV_SERVER_ERROR.test(problem)) {
+    transientErrorCount += 1;
+    if (!isWarmingUp) transientProblems.push(problem);
+    return;
+  }
+  if (!isWarmingUp) problems.push(problem);
+}
+
+function readCredentials() {
+  const text = readFileSync(path.join(emulatorDirectory, 'emulator_credentials'), 'utf8');
+  const value = (key) =>
+    text
+      .split(/\r?\n/)
+      .find((line) => line.trim().startsWith(key))
+      ?.split('=')[1]
+      ?.trim();
+  return {
+    accessKeyId: value('aws_access_key_id'),
+    secretAccessKey: value('aws_secret_access_key'),
+  };
+}
+
+function createEc2Client() {
+  const httpsAgent = new https.Agent({ ca: readFileSync(path.join(emulatorDirectory, 'ca.pem')) });
+  return new EC2Client({
+    endpoint: EMULATOR_ENDPOINT,
+    region: REGION,
+    credentials: readCredentials(),
+    requestHandler: new NodeHttpHandler({ httpsAgent }),
+    disableHostPrefix: true,
+  });
+}
+
+const ec2 = createEc2Client();
+
+function sleep(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function api(method, apiPath, body) {
+  const response = await fetch(`${API_URL}${apiPath}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`${method} ${apiPath} answered ${response.status}: ${await response.text()}`);
+  }
+  return response.status === 204 ? null : response.json();
+}
+
+async function launchInstance() {
+  const images = await ec2.send(
+    new DescribeImagesCommand({
+      Owners: ['amazon'],
+      Filters: [
+        { Name: 'name', Values: ['al2023-ami-2023*'] },
+        { Name: 'architecture', Values: ['x86_64'] },
+      ],
+    }),
+  );
+  const imageId = images.Images?.[0]?.ImageId;
+  if (!imageId) throw new Error('The emulator has no Amazon Linux 2023 x86_64 AMI.');
+  const run = await ec2.send(
+    new RunInstancesCommand({
+      ImageId: imageId,
+      InstanceType: INSTANCE_TYPE,
+      MinCount: 1,
+      MaxCount: 1,
+      Placement: { AvailabilityZone: AVAILABILITY_ZONE },
+      TagSpecifications: [
+        { ResourceType: 'instance', Tags: [{ Key: 'Name', Value: instanceName }] },
+      ],
+    }),
+  );
+  instanceId = run.Instances?.[0]?.InstanceId ?? '';
+  await sleep(SETTLE_MS);
+  log(`Launched ${instanceId} (${instanceName})`);
+}
+
+async function screenshot(page, label) {
+  screenshotIndex += 1;
+  const fileName = `${String(screenshotIndex).padStart(2, '0')}-${label}.png`;
+  await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
+}
+
+function watchForProblems(page) {
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    // The browser logs every failed response; the response handler judges those
+    if (message.text().startsWith('Failed to load resource')) return;
+    recordProblem(`console error: ${message.text()}`);
+  });
+  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  page.on('response', (response) => {
+    const request = response.request();
+    if (!response.url().includes('/api/') || response.status() < 400) return;
+    recordProblem(`API ${request.method()} ${response.url()} -> ${response.status()}`);
+  });
+  page.on('requestfailed', (request) => {
+    const reason = request.failure()?.errorText ?? 'unknown';
+    if (request.url().includes('/api/') && reason !== 'net::ERR_ABORTED') {
+      recordProblem(`API request failed: ${request.method()} ${request.url()} (${reason})`);
+    }
+  });
+}
+
+async function openPage(page, url, readyLocator) {
+  const transientErrorsBefore = transientErrorCount;
+  await page.goto(url);
+  try {
+    await readyLocator.waitFor();
+  } catch (error) {
+    if (transientErrorCount === transientErrorsBefore) throw error;
+    log(`Dev server re-bundled its dependencies; reloading ${url}`);
+    await page.goto(url);
+    await readyLocator.waitFor();
+  }
+}
+
+async function warmUp(page) {
+  log('Warming up the dev server');
+  isWarmingUp = true;
+  try {
+    for (const warmUpPath of [
+      '/ec2/volumes',
+      '/ec2/volumes/create',
+      '/ec2/volumes/attach',
+      '/ec2/volumes/vol-0000000000000ffff',
+      '/ec2/volumes/vol-0000000000000ffff/modify',
+      '/ec2/snapshots',
+      '/ec2/snapshots/create',
+      '/ec2/snapshots/snap-0000000000000ffff',
+      '/ec2/snapshots/snap-0000000000000ffff/copy',
+      '/ec2/amis',
+      '/ec2/ami-catalog',
+      '/ec2/settings',
+    ]) {
+      await page.goto(`${BASE_URL}${warmUpPath}`);
+      await page.waitForLoadState('networkidle').catch(() => {});
+    }
+  } finally {
+    await page.waitForTimeout(SETTLE_MS);
+    isWarmingUp = false;
+  }
+}
+
+async function flashText(page, pattern) {
+  const flash = page.getByText(pattern).first();
+  await flash.waitFor({ timeout: STEP_TIMEOUT_MS });
+  return (await flash.textContent()) ?? '';
+}
+
+async function expectTitle(page, prefix) {
+  const title = await page.title();
+  if (!title.startsWith(prefix)) throw new Error(`Unexpected document title: ${title}`);
+}
+
+/** The dropdown buttons, not the sortable column headers of the same name. */
+function menuButton(page, name) {
+  return page
+    .locator('button[aria-haspopup]')
+    .filter({ hasText: new RegExp(`^${name}$`) })
+    .first();
+}
+
+async function chooseAction(page, item) {
+  await menuButton(page, 'Actions').click();
+  await page.getByRole('menuitem', { name: item, exact: true }).click();
+}
+
+async function chooseOption(page, fieldName, optionName) {
+  await page.getByRole('button', { name: fieldName }).first().click();
+  await page.getByRole('option', { name: optionName }).first().click();
+}
+
+async function createVolume(page) {
+  log('Volumes list and Create volume');
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/volumes`,
+    page.getByRole('heading', { level: 1, name: /Volumes/ }),
+  );
+  await expectTitle(page, 'Volumes | EC2');
+  await screenshot(page, 'volumes-list');
+  await page.getByRole('button', { name: 'Create volume' }).last().click();
+  await page.getByText('Min: 3000 IOPS, Max: 80000 IOPS.').waitFor();
+  await page.getByRole('spinbutton', { name: 'Size (GiB)' }).fill('10');
+  await page.getByRole('button', { name: 'Add new tag' }).click();
+  await page.getByPlaceholder('Enter key').fill('Name');
+  await page.getByPlaceholder('Enter value').fill(volumeName);
+  await screenshot(page, 'create-volume');
+  await page.getByRole('button', { name: 'Create volume', exact: true }).click();
+  const flash = await flashText(page, /Successfully created volume vol-/);
+  volumeId = flash.match(VOLUME_ID_PATTERN)?.[0] ?? '';
+  log(`Created ${volumeId}`);
+  const row = page.getByRole('row').filter({ hasText: volumeId });
+  await row.getByText('Available').waitFor();
+  await page.getByRole('checkbox', { name: volumeId }).check();
+  await page.getByText('Status checks').first().waitFor();
+  await screenshot(page, 'volumes-split-panel');
+}
+
+async function modifyVolume(page) {
+  log(`Modify ${volumeId}`);
+  await chooseAction(page, 'Modify volume');
+  await page.getByRole('heading', { level: 1, name: 'Modify volume' }).waitFor();
+  await page.getByRole('spinbutton', { name: 'Size (GiB)' }).fill('20');
+  await screenshot(page, 'modify-volume');
+  await page.getByRole('button', { name: 'Modify', exact: true }).click();
+  await flashText(page, `Successfully modified volume ${volumeId}.`);
+  await page.getByText('Volume modification').waitFor();
+  await page.getByText('Completed').first().waitFor();
+  await page.getByText('gp3, 20 GiB, 3000 IOPS, 125 MiB/s').waitFor();
+  await screenshot(page, 'volume-detail-modified');
+}
+
+async function attachVolume(page) {
+  log(`Attach ${volumeId} to ${instanceId}`);
+  await chooseAction(page, 'Attach volume');
+  await page.getByRole('heading', { level: 1, name: 'Attach volume' }).waitFor();
+  await chooseOption(page, /^Instance/, new RegExp(instanceId));
+  if ((await page.getByRole('textbox', { name: 'Device name' }).inputValue()) !== '/dev/sdf') {
+    throw new Error('Attach volume did not suggest /dev/sdf');
+  }
+  await screenshot(page, 'attach-volume');
+  await page.getByRole('button', { name: 'Attach volume', exact: true }).click();
+  await flashText(page, `Successfully attached volume ${volumeId} to instance ${instanceId}.`);
+  await page
+    .getByText(/\/dev\/sdf \(attached\)/)
+    .first()
+    .waitFor();
+  await screenshot(page, 'volume-detail-attached');
+}
+
+async function createSnapshots(page) {
+  log('Create snapshot from the volume');
+  await chooseAction(page, 'Create snapshot');
+  await page.getByRole('heading', { level: 1, name: 'Create snapshot' }).waitFor();
+  await page.getByText(`${volumeId} (${volumeName})`).waitFor();
+  await page.getByRole('textbox', { name: 'Description' }).fill(`${namePrefix} volume`);
+  await screenshot(page, 'create-snapshot');
+  await page.getByRole('button', { name: 'Create snapshot', exact: true }).click();
+  const flash = await flashText(page, /Successfully created snapshot snap-/);
+  snapshotIds.push(...(flash.match(SNAPSHOT_ID_PATTERN) ?? []));
+
+  log('Create snapshots from the instance');
+  await page.getByRole('button', { name: 'Create snapshot', exact: true }).last().click();
+  await page.getByRole('radio', { name: /Instance/ }).check();
+  await chooseOption(page, /^Instance ID/, new RegExp(instanceId));
+  await page.getByRole('checkbox', { name: /Exclude root volume/ }).check();
+  await page.getByRole('textbox', { name: 'Description' }).fill(`${namePrefix} instance`);
+  await screenshot(page, 'create-snapshot-instance');
+  await page.getByRole('button', { name: 'Create snapshot', exact: true }).click();
+  const instanceFlash = await flashText(page, /Successfully created snapshots? snap-/);
+  snapshotIds.push(...(instanceFlash.match(SNAPSHOT_ID_PATTERN) ?? []));
+  log(`Created snapshots ${snapshotIds.join(', ')}`);
+  for (const snapshotId of snapshotIds) {
+    await page
+      .getByRole('row')
+      .filter({ hasText: snapshotId })
+      .getByText('Available (100%)')
+      .waitFor();
+  }
+  await screenshot(page, 'snapshots-list');
+}
+
+async function copySnapshot(page) {
+  const [sourceId] = snapshotIds;
+  log(`Copy ${sourceId}`);
+  await page.getByRole('checkbox', { name: sourceId }).check();
+  await chooseAction(page, 'Copy snapshot');
+  await page.getByRole('heading', { level: 1, name: 'Copy snapshot' }).waitFor();
+  await screenshot(page, 'copy-snapshot');
+  await page.getByRole('button', { name: 'Copy snapshot', exact: true }).click();
+  const flash = await flashText(page, /Successfully copied snapshot/);
+  const copyId = flash.match(SNAPSHOT_ID_PATTERN)?.[1];
+  if (copyId) snapshotIds.push(copyId);
+}
+
+async function deleteSnapshots(page) {
+  log(`Delete ${snapshotIds.join(', ')}`);
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/snapshots`,
+    page.getByRole('heading', { level: 1, name: /Snapshots/ }),
+  );
+  for (const snapshotId of snapshotIds) {
+    await page.getByRole('checkbox', { name: snapshotId }).check();
+  }
+  await chooseAction(page, 'Delete snapshot');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('delete');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await flashText(page, /Successfully deleted/);
+  snapshotIds.length = 0;
+}
+
+async function detachAndDeleteVolume(page) {
+  log(`Detach and delete ${volumeId}`);
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/volumes/${volumeId}`,
+    page.getByRole('heading', { level: 1, name: new RegExp(volumeId) }),
+  );
+  await chooseAction(page, 'Detach volume');
+  await page.getByRole('dialog').getByRole('button', { name: 'Detach', exact: true }).click();
+  await flashText(page, `Successfully detached volume ${volumeId}.`);
+  await page.getByText('Available').first().waitFor();
+  await chooseAction(page, 'Delete volume');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('delete');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await flashText(page, `Successfully deleted volume ${volumeId}.`);
+  await page.getByRole('heading', { level: 1, name: /Volumes/ }).waitFor();
+  volumeId = '';
+}
+
+async function showImages(page) {
+  log('AMIs and AMI Catalog');
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/amis`,
+    page.getByRole('heading', { level: 1, name: /Amazon Machine Images/ }),
+  );
+  await page.getByText("You don't own any AMIs in this Region.").waitFor();
+  await chooseOption(page, /AMI scope/, 'Public images');
+  await page.getByRole('link', { name: /^ami-/ }).first().waitFor();
+  await page.getByRole('radio').first().check();
+  await screenshot(page, 'amis-public');
+
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/ami-catalog`,
+    page.getByRole('heading', { level: 1, name: 'AMI Catalog' }),
+  );
+  await page.getByText(/All products \(\d+ filtered, \d+ unfiltered\)/).waitFor();
+  await screenshot(page, 'ami-catalog');
+  await page.getByRole('checkbox', { name: 'All Windows' }).check();
+  await page
+    .getByRole('button', { name: /^Select / })
+    .first()
+    .click();
+  const launch = page.getByRole('button', { name: 'Launch Instance with AMI' });
+  if (await launch.isDisabled()) throw new Error('Launch Instance with AMI stayed disabled');
+  await screenshot(page, 'ami-catalog-windows-selected');
+}
+
+async function manageSettings(page) {
+  log('Settings');
+  const before = await api('GET', '/ec2/settings/data-protection');
+  encryptionWasEnabled = before.dataProtection.ebsEncryptionByDefault;
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/settings`,
+    page.getByRole('heading', { level: 1, name: 'Settings' }),
+  );
+  await page.getByText('Always encrypt new EBS volumes').waitFor();
+  await screenshot(page, 'settings');
+  await page.getByRole('button', { name: 'Manage EBS encryption' }).click();
+  await page.getByRole('dialog').getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Update EBS encryption' }).click();
+  await flashText(page, 'Successfully updated EBS encryption.');
+  await page.getByText('Enabled', { exact: true }).first().waitFor();
+  await screenshot(page, 'settings-encryption-enabled');
+  await page.getByRole('button', { name: 'Manage EBS encryption' }).click();
+  await page.getByRole('dialog').getByRole('checkbox').uncheck();
+  await page.getByRole('button', { name: 'Update EBS encryption' }).click();
+  await page.getByText('Disabled', { exact: true }).first().waitFor();
+  for (const tab of ['Zones', 'EC2 Serial Console', 'Default credit specification']) {
+    await page.getByRole('tab', { name: tab }).click();
+    await page.waitForTimeout(SETTLE_MS / 2);
+    await screenshot(page, `settings-${tab.toLowerCase().replace(/\W+/g, '-')}`);
+  }
+}
+
+async function cleanUp() {
+  log('Cleaning up');
+  if (!encryptionWasEnabled) {
+    await api('PUT', '/ec2/settings/ebs-encryption', { enabled: false }).catch(() => {});
+  }
+  const ownSnapshots = await ec2.send(
+    new DescribeSnapshotsCommand({
+      OwnerIds: ['self'],
+      Filters: [{ Name: 'description', Values: [`${namePrefix}*`] }],
+    }),
+  );
+  const leftoverSnapshots = new Set([
+    ...snapshotIds,
+    ...(ownSnapshots.Snapshots ?? []).map((snapshot) => snapshot.SnapshotId),
+  ]);
+  for (const snapshotId of leftoverSnapshots) {
+    await ec2.send(new DeleteSnapshotCommand({ SnapshotId: snapshotId })).catch(() => {});
+  }
+  const volumeIds = [];
+  if (instanceId) {
+    await ec2.send(new TerminateInstancesCommand({ InstanceIds: [instanceId] })).catch(() => {});
+    await sleep(SETTLE_MS);
+    const described = await ec2.send(
+      new DescribeInstancesCommand({ Filters: [{ Name: 'instance-id', Values: [instanceId] }] }),
+    );
+    // The emulator leaves the root volume in-use on the terminated instance
+    for (const mapping of described.Reservations?.[0]?.Instances?.[0]?.BlockDeviceMappings ?? []) {
+      if (mapping.Ebs?.VolumeId) volumeIds.push(mapping.Ebs.VolumeId);
+    }
+  }
+  const named = await ec2.send(
+    new DescribeVolumesCommand({ Filters: [{ Name: 'tag:Name', Values: [`${namePrefix}*`] }] }),
+  );
+  volumeIds.push(...(named.Volumes ?? []).map((volume) => volume.VolumeId));
+  for (const id of new Set(volumeIds)) {
+    await ec2.send(new DetachVolumeCommand({ VolumeId: id, Force: true })).catch(() => {});
+  }
+  await sleep(SETTLE_MS);
+  for (const id of new Set(volumeIds)) {
+    await ec2.send(new DeleteVolumeCommand({ VolumeId: id })).catch(() => {});
+  }
+}
+
+async function run() {
+  await launchInstance();
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  page.setDefaultTimeout(STEP_TIMEOUT_MS);
+  watchForProblems(page);
+
+  try {
+    await warmUp(page);
+    await createVolume(page);
+    await modifyVolume(page);
+    await attachVolume(page);
+    await createSnapshots(page);
+    await copySnapshot(page);
+    await deleteSnapshots(page);
+    await detachAndDeleteVolume(page);
+    await showImages(page);
+    await manageSettings(page);
+  } catch (error) {
+    await screenshot(page, 'failure').catch(() => {});
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  await run();
+} catch (error) {
+  problems.push(`step failed: ${error instanceof Error ? error.message : String(error)}`);
+  // A failed run may come from a dev server reload, so those errors are shown with it
+  problems.push(...transientProblems);
+} finally {
+  await cleanUp();
+}
+
+if (problems.length > 0) {
+  console.error(`[ec2-ebs-images smoke] FAILED with ${problems.length} problem(s):`);
+  for (const problem of problems) console.error(`  - ${problem}`);
+  process.exit(1);
+}
+if (transientProblems.length > 0) {
+  log(`Ignored ${transientProblems.length} dev server reload error(s) the run recovered from.`);
+}
+log(`PASSED. Screenshots in ${screenshotDirectory}`);

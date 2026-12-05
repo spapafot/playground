@@ -1,0 +1,65 @@
+import { request } from '../../../api/client';
+import type {
+  CreateNetworkInterfaceInput,
+  InstanceOption,
+  NetworkInterfaceChange,
+  NetworkInterfaceSummary,
+} from './network-interface-types';
+
+const NETWORK_INTERFACES_API_PATH = '/ec2/network-interfaces';
+
+function interfacePath(networkInterfaceId: string): string {
+  return `${NETWORK_INTERFACES_API_PATH}/${encodeURIComponent(networkInterfaceId)}`;
+}
+
+export const networkInterfacesApi = {
+  listNetworkInterfaces: async (): Promise<NetworkInterfaceSummary[]> =>
+    (await request<{ networkInterfaces: NetworkInterfaceSummary[] }>(NETWORK_INTERFACES_API_PATH))
+      .networkInterfaces,
+
+  getNetworkInterface: async (networkInterfaceId: string): Promise<NetworkInterfaceSummary> =>
+    (
+      await request<{ networkInterface: NetworkInterfaceSummary }>(
+        interfacePath(networkInterfaceId),
+      )
+    ).networkInterface,
+
+  /** Instances that are not terminated, for the attach and associate forms. */
+  listInstanceOptions: async (): Promise<InstanceOption[]> =>
+    (
+      await request<{ instances: InstanceOption[] }>(
+        `${NETWORK_INTERFACES_API_PATH}/instance-options`,
+      )
+    ).instances,
+
+  createNetworkInterface: async (
+    input: CreateNetworkInterfaceInput,
+  ): Promise<{ networkInterfaceId: string }> =>
+    (
+      await request<{ networkInterface: { networkInterfaceId: string } }>(
+        NETWORK_INTERFACES_API_PATH,
+        { method: 'POST', body: input },
+      )
+    ).networkInterface,
+
+  attachNetworkInterface: (networkInterfaceId: string, instanceId: string) =>
+    request<{ attachmentId: string }>(`${interfacePath(networkInterfaceId)}/attach`, {
+      method: 'POST',
+      body: { instanceId },
+    }),
+
+  detachNetworkInterface: (networkInterfaceId: string, force: boolean): Promise<void> =>
+    request<void>(`${interfacePath(networkInterfaceId)}/detach`, {
+      method: 'POST',
+      body: { force },
+    }),
+
+  changeNetworkInterface: (
+    networkInterfaceId: string,
+    change: NetworkInterfaceChange,
+  ): Promise<void> =>
+    request<void>(interfacePath(networkInterfaceId), { method: 'PATCH', body: change }),
+
+  deleteNetworkInterface: (networkInterfaceId: string): Promise<void> =>
+    request<void>(interfacePath(networkInterfaceId), { method: 'DELETE' }),
+};

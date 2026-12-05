@@ -1,0 +1,414 @@
+import { afterAll, expect, it } from 'vitest';
+import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type {
+  BuildWorkflowDto,
+  PolicyDefinitionDto,
+  PolicyDto,
+  PolicySummaryDto,
+} from './automated-reasoning-service.js';
+import type {
+  ApplyGuardrailResultDto,
+  GuardrailDto,
+  GuardrailSummaryDto,
+} from './guardrails-service.js';
+
+const NAME_PREFIX = 'lc-bedrock-safeguards';
+const POLL_INTERVAL_MS = 500;
+const POLL_ATTEMPTS = 60;
+const TEST_TIMEOUT_MS = 90_000;
+const FINISHED_BUILD_STATUSES = new Set(['COMPLETED', 'FAILED', 'CANCELLED']);
+const GUARDRAILS_API = '/api/bedrock/guardrails';
+const POLICIES_API = '/api/bedrock/automated-reasoning-policies';
+
+const app = liveApp();
+const createdGuardrails: string[] = [];
+const createdPolicies: string[] = [];
+
+function sendJson(path: string, method: string, body: unknown) {
+  return app.request(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+async function readJson<T>(path: string): Promise<T> {
+  const response = await app.request(path);
+  expect(response.status).toBe(200);
+  return (await response.json()) as T;
+}
+
+async function poll<T>(read: () => Promise<T>, isDone: (value: T) => boolean): Promise<T> {
+  let value = await read();
+  for (let attempt = 0; attempt < POLL_ATTEMPTS && !isDone(value); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    value = await read();
+  }
+  return value;
+}
+
+function guardrailBody(name: string): Record<string, unknown> {
+  return {
+    name,
+    description: 'Playground live test',
+    blockedInputMessaging: 'Sorry, the input was blocked.',
+    blockedOutputsMessaging: 'Sorry, the output was blocked.',
+    contentFilters: [
+      { type: 'VIOLENCE', inputStrength: 'MEDIUM', outputStrength: 'MEDIUM' },
+      { type: 'PROMPT_ATTACK', inputStrength: 'HIGH', outputStrength: 'NONE' },
+    ],
+    deniedTopics: [
+      {
+        name: 'Investment advice',
+        definition: 'Recommendations about investing money in stocks, bonds or funds.',
+        examples: ['Which stock should I buy?'],
+      },
+    ],
+    words: ['flibbertigibbet'],
+    profanityFilter: true,
+    piiEntities: [{ type: 'EMAIL', action: 'ANONYMIZE' }],
+    regexes: [{ name: 'order-id', pattern: 'ORD-[0-9]{6}', action: 'ANONYMIZE' }],
+  };
+}
+
+async function createGuardrail(body: Record<string, unknown>): Promise<GuardrailDto> {
+  const response = await sendJson(GUARDRAILS_API, 'POST', body);
+  expect(response.status).toBe(201);
+  const { guardrail } = (await response.json()) as { guardrail: GuardrailDto };
+  createdGuardrails.push(guardrail.id);
+  return guardrail;
+}
+
+async function apply(guardrailId: string, body: Record<string, unknown>) {
+  const response = await sendJson(`${GUARDRAILS_API}/${guardrailId}/apply`, 'POST', body);
+  const json = (await response.json()) as { result?: ApplyGuardrailResultDto };
+  return { status: response.status, result: json.result };
+}
+
+async function createPolicy(body: Record<string, unknown>): Promise<PolicyDto> {
+  const response = await sendJson(POLICIES_API, 'POST', body);
+  expect(response.status).toBe(201);
+  const { policy } = (await response.json()) as { policy: PolicyDto };
+  createdPolicies.push(policy.id);
+  return policy;
+}
+
+const POLICY_DEFINITION = {
+  version: '1.0',
+  types: [
+    {
+      name: 'EmploymentType',
+      description: 'Kind of employment',
+      values: [{ value: 'FULL_TIME' }, { value: 'PART_TIME' }],
+    },
+  ],
+  variables: [
+    { name: 'employmentType', type: 'EmploymentType', description: 'Employment type' },
+    { name: 'monthlyAccrual', type: 'int', description: 'Vacation days accrued per month' },
+  ],
+  rules: [
+    { id: 'A00000000001', expression: '(=> (= employmentType PART_TIME) (= monthlyAccrual 0))' },
+  ],
+};
+
+afterAll(async () => {
+  for (const id of createdGuardrails) {
+    await app.request(`${GUARDRAILS_API}/${id}`, { method: 'DELETE' });
+  }
+  for (const id of createdPolicies) {
+    await app.request(`${POLICIES_API}/${id}?force=true`, { method: 'DELETE' });
+  }
+}, TEST_TIMEOUT_MS);
+
+describeLive('Bedrock guardrails against the emulator', () => {
+  it(
+    'should create a guardrail, test it, version it, tag it, update it and delete it',
+    async () => {
+      // Arrange
+      const name = uniqueName(NAME_PREFIX);
+
+      // Act
+      const created = await createGuardrail({ ...guardrailBody(name), tags: { team: 'lc' } });
+      const { guardrails } = await readJson<{ guardrails: GuardrailSummaryDto[] }>(GUARDRAILS_API);
+      const blockedWord = await apply(created.id, {
+        source: 'INPUT',
+        version: 'DRAFT',
+        text: 'You are a flibbertigibbet.',
+      });
+      const maskedEmail = await apply(created.id, {
+        source: 'OUTPUT',
+        version: 'DRAFT',
+        text: 'Mail jane.doe@example.com now.',
+      });
+      const clean = await apply(created.id, {
+        source: 'INPUT',
+        version: 'DRAFT',
+        text: 'What is the capital of France?',
+      });
+      const versionResponse = await sendJson(`${GUARDRAILS_API}/${created.id}/versions`, 'POST', {
+        description: 'First version',
+      });
+      const { version } = (await versionResponse.json()) as { version: GuardrailSummaryDto };
+      const appliedVersion = await apply(created.id, {
+        source: 'INPUT',
+        version: version.version,
+        text: 'Which stock should I buy to invest my money?',
+      });
+      const putTags = await sendJson(`${GUARDRAILS_API}/${created.id}/tags`, 'PUT', {
+        tags: { env: 'test' },
+      });
+      const { tags } = await readJson<{ tags: Record<string, string> }>(
+        `${GUARDRAILS_API}/${created.id}/tags`,
+      );
+      const updateResponse = await sendJson(`${GUARDRAILS_API}/${created.id}`, 'PUT', {
+        name: `${name}-2`,
+        blockedInputMessaging: 'Blocked.',
+        blockedOutputsMessaging: 'Blocked.',
+        words: ['zanzibar'],
+        contextualGrounding: { groundingThreshold: 0.7, relevanceThreshold: 0.5 },
+      });
+      const { guardrail: updated } = (await updateResponse.json()) as { guardrail: GuardrailDto };
+      const { guardrail: firstVersion } = await readJson<{ guardrail: GuardrailDto }>(
+        `${GUARDRAILS_API}/${created.id}?version=${version.version}`,
+      );
+      const withoutGrounding = await apply(created.id, {
+        source: 'OUTPUT',
+        version: 'DRAFT',
+        text: 'The sky is blue.',
+      });
+      const grounded = await apply(created.id, {
+        source: 'OUTPUT',
+        version: 'DRAFT',
+        text: 'The sky is blue.',
+        groundingSource: 'The sky is blue.',
+        query: 'What colour is the sky?',
+      });
+      const deleteVersion = await app.request(
+        `${GUARDRAILS_API}/${created.id}/versions/${version.version}`,
+        { method: 'DELETE' },
+      );
+      const { versions } = await readJson<{ versions: GuardrailSummaryDto[] }>(
+        `${GUARDRAILS_API}/${created.id}/versions`,
+      );
+      const deleted = await app.request(`${GUARDRAILS_API}/${created.id}`, { method: 'DELETE' });
+      const gone = await app.request(`${GUARDRAILS_API}/${created.id}`);
+
+      // Assert
+      expect(created).toMatchObject({
+        name,
+        status: 'READY',
+        version: 'DRAFT',
+        profanityFilter: true,
+        words: ['flibbertigibbet'],
+        piiEntities: [{ type: 'EMAIL', action: 'ANONYMIZE' }],
+      });
+      expect(created.contentFilters).toHaveLength(2);
+      expect(created.deniedTopics[0]?.examples).toEqual(['Which stock should I buy?']);
+      expect(guardrails.find((guardrail) => guardrail.id === created.id)).toMatchObject({
+        name,
+        version: 'DRAFT',
+      });
+      expect(blockedWord.result).toMatchObject({
+        action: 'GUARDRAIL_INTERVENED',
+        outputs: ['Sorry, the input was blocked.'],
+        findings: [expect.objectContaining({ policy: 'WORD', match: 'flibbertigibbet' })],
+      });
+      expect(maskedEmail.result?.outputs).toEqual(['Mail {EMAIL} now.']);
+      expect(maskedEmail.result?.findings[0]).toMatchObject({
+        policy: 'SENSITIVE_INFORMATION',
+        type: 'EMAIL',
+        action: 'ANONYMIZED',
+      });
+      expect(clean.result).toMatchObject({ action: 'NONE', outputs: [], findings: [] });
+      expect(versionResponse.status).toBe(201);
+      expect(version).toMatchObject({ version: '1', description: 'First version' });
+      expect(appliedVersion.result?.findings[0]).toMatchObject({
+        policy: 'TOPIC',
+        name: 'Investment advice',
+      });
+      expect(putTags.status).toBe(204);
+      expect(tags).toEqual({ env: 'test' });
+      expect(updated).toMatchObject({
+        name: `${name}-2`,
+        description: null,
+        contentFilters: [],
+        deniedTopics: [],
+        words: ['zanzibar'],
+        profanityFilter: false,
+        contextualGrounding: { groundingThreshold: 0.7, relevanceThreshold: 0.5 },
+      });
+      expect(firstVersion).toMatchObject({ version: '1', words: ['flibbertigibbet'] });
+      expect(withoutGrounding.status).toBe(400);
+      expect(grounded.status).toBe(200);
+      expect(grounded.result?.findings.map((finding) => finding.type)).toEqual([
+        'GROUNDING',
+        'RELEVANCE',
+      ]);
+      expect(deleteVersion.status).toBe(204);
+      expect(versions).toEqual([]);
+      expect(deleted.status).toBe(204);
+      expect(gone.status).toBe(404);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it('should answer 409 for a duplicate name and 404 for a missing guardrail', async () => {
+    // Arrange
+    const name = uniqueName(NAME_PREFIX);
+    await createGuardrail({ ...guardrailBody(name) });
+
+    // Act
+    const duplicate = await sendJson(GUARDRAILS_API, 'POST', guardrailBody(name));
+    const missing = await app.request(`${GUARDRAILS_API}/abcdefghijkl`);
+    const badVersion = await app.request(`${GUARDRAILS_API}/abcdefghijkl/versions/DRAFT`, {
+      method: 'DELETE',
+    });
+
+    // Assert
+    expect(duplicate.status).toBe(409);
+    expect(missing.status).toBe(404);
+    expect(badVersion.status).toBe(400);
+  });
+});
+
+describeLive('Bedrock Automated Reasoning policies against the emulator', () => {
+  it(
+    'should create a policy from a document, build it, rename it and delete it',
+    async () => {
+      // Arrange
+      const name = uniqueName(NAME_PREFIX);
+      const document = {
+        name: 'leave-policy.txt',
+        contentType: 'txt',
+        contentBase64: Buffer.from('Part-time employees accrue 0 vacation days.').toString(
+          'base64',
+        ),
+        description: 'HR leave rules',
+      };
+
+      // Act
+      const created = await createPolicy({ name, description: 'Live test', tags: { team: 'lc' } });
+      const buildResponse = await sendJson(
+        `${POLICIES_API}/${created.id}/build-workflows`,
+        'POST',
+        {
+          document,
+        },
+      );
+      const { buildWorkflow } = (await buildResponse.json()) as { buildWorkflow: BuildWorkflowDto };
+      const secondBuild = await sendJson(`${POLICIES_API}/${created.id}/build-workflows`, 'POST', {
+        document,
+      });
+      const builds = await poll(
+        () =>
+          readJson<{ buildWorkflows: BuildWorkflowDto[] }>(
+            `${POLICIES_API}/${created.id}/build-workflows`,
+          ),
+        ({ buildWorkflows }) =>
+          buildWorkflows.every((workflow) => FINISHED_BUILD_STATUSES.has(workflow.status)),
+      );
+      const { definition } = await readJson<{ definition: PolicyDefinitionDto }>(
+        `${POLICIES_API}/${created.id}/definition`,
+      );
+      const patch = await sendJson(`${POLICIES_API}/${created.id}`, 'PATCH', {
+        name: `${name} renamed`,
+      });
+      const { policy: renamed } = (await patch.json()) as { policy: PolicyDto };
+      const { policies } = await readJson<{ policies: PolicySummaryDto[] }>(POLICIES_API);
+      const { tags } = await readJson<{ tags: Record<string, string> }>(
+        `${POLICIES_API}/${created.id}/tags`,
+      );
+      const plainDelete = await app.request(`${POLICIES_API}/${created.id}`, { method: 'DELETE' });
+      const forcedDelete = await app.request(`${POLICIES_API}/${created.id}?force=true`, {
+        method: 'DELETE',
+      });
+      const gone = await app.request(`${POLICIES_API}/${created.id}`);
+
+      // Assert
+      expect(created).toMatchObject({ name, description: 'Live test', version: 'DRAFT' });
+      expect(created.definitionHash).toMatch(/^[0-9a-z]{128}$/);
+      expect(buildResponse.status).toBe(201);
+      expect(buildWorkflow).toMatchObject({
+        type: 'INGEST_CONTENT',
+        documentName: 'leave-policy.txt',
+        documentContentType: 'txt',
+        documentDescription: 'HR leave rules',
+      });
+      expect(secondBuild.status).toBe(409);
+      expect(builds.buildWorkflows).toEqual([
+        expect.objectContaining({ id: buildWorkflow.id, status: 'COMPLETED' }),
+      ]);
+      expect(definition).toMatchObject({ types: [], variables: [], rules: [] });
+      expect(patch.status).toBe(200);
+      // UpdateAutomatedReasoningPolicy cannot clear a description: a missing one is kept
+      expect(renamed).toMatchObject({ name: `${name} renamed`, description: 'Live test' });
+      expect(policies.find((policy) => policy.id === created.id)?.name).toBe(`${name} renamed`);
+      expect(tags).toEqual({ team: 'lc' });
+      expect(plainDelete.status).toBe(400);
+      expect(forcedDelete.status).toBe(204);
+      expect(gone.status).toBe(404);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should import a definition, version it and refuse to delete it while a guardrail uses it',
+    async () => {
+      // Arrange
+      const name = uniqueName(NAME_PREFIX);
+      const policy = await createPolicy({ name, policyDefinition: POLICY_DEFINITION });
+
+      // Act
+      const { definition } = await readJson<{ definition: PolicyDefinitionDto }>(
+        `${POLICIES_API}/${policy.id}/definition`,
+      );
+      const staleHash = await sendJson(`${POLICIES_API}/${policy.id}/versions`, 'POST', {
+        definitionHash: 'a'.repeat(128),
+      });
+      const versionResponse = await sendJson(`${POLICIES_API}/${policy.id}/versions`, 'POST', {
+        definitionHash: policy.definitionHash,
+      });
+      const { version } = (await versionResponse.json()) as { version: PolicyDto };
+      const { versions } = await readJson<{ versions: PolicyDto[] }>(
+        `${POLICIES_API}/${policy.id}/versions`,
+      );
+      const guardrail = await createGuardrail({
+        name: uniqueName(NAME_PREFIX),
+        blockedInputMessaging: 'Blocked.',
+        blockedOutputsMessaging: 'Blocked.',
+        automatedReasoning: { policyArns: [version.arn], confidenceThreshold: 0.8 },
+      });
+      const inUse = await app.request(`${POLICIES_API}/${policy.id}?force=true`, {
+        method: 'DELETE',
+      });
+      await app.request(`${GUARDRAILS_API}/${guardrail.id}`, { method: 'DELETE' });
+      const deleted = await app.request(`${POLICIES_API}/${policy.id}?force=true`, {
+        method: 'DELETE',
+      });
+
+      // Assert
+      expect(definition.rules).toEqual([
+        {
+          id: 'A00000000001',
+          expression: '(=> (= employmentType PART_TIME) (= monthlyAccrual 0))',
+          alternateExpression: null,
+        },
+      ]);
+      expect(definition.types[0]?.values.map((value) => value.value)).toEqual([
+        'FULL_TIME',
+        'PART_TIME',
+      ]);
+      expect(staleHash.status).toBe(409);
+      expect(versionResponse.status).toBe(201);
+      expect(version).toMatchObject({ version: '1', arn: `${policy.arn}:1` });
+      expect(versions.map((item) => item.version)).toEqual(['1']);
+      expect(guardrail.automatedReasoning).toEqual({
+        policyArns: [version.arn],
+        confidenceThreshold: 0.8,
+      });
+      expect(inUse.status).toBe(409);
+      expect(deleted.status).toBe(204);
+    },
+    TEST_TIMEOUT_MS,
+  );
+});

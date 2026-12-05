@@ -1,0 +1,257 @@
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+
+import type { ApiError } from '../../../api/client';
+import { cognitoKeys, useCognitoMutation } from '../cognito-queries';
+import { applicationsApi } from './applications-api';
+import type {
+  AppClientDetail,
+  AppClientSettings,
+  AppClientSummary,
+  ClientSecretSummary,
+  CreateAppClientInput,
+  CreateTermsInput,
+  IdentityProviderOption,
+  IssuerType,
+  ManagedLoginStyle,
+  ManagedLoginVersion,
+  PoolDomain,
+  ResourceServer,
+  ResourceServerScope,
+  TermsDocument,
+  UiCustomization,
+} from './applications-types';
+
+export const applicationsKeys = {
+  appClients: (poolId: string) => cognitoKeys.poolPart(poolId, 'app-clients'),
+  /** Its secrets sit under it, so invalidating a client refreshes them too. */
+  appClient: (poolId: string, clientId: string) =>
+    cognitoKeys.poolPart(poolId, 'app-clients', clientId),
+  clientSecrets: (poolId: string, clientId: string) =>
+    cognitoKeys.poolPart(poolId, 'app-clients', clientId, 'secrets'),
+  identityProviderOptions: (poolId: string) =>
+    cognitoKeys.poolPart(poolId, 'identity-provider-options'),
+  resourceServers: (poolId: string) => cognitoKeys.poolPart(poolId, 'resource-servers'),
+  resourceServer: (poolId: string, identifier: string) =>
+    cognitoKeys.poolPart(poolId, 'resource-servers', identifier),
+  domain: (poolId: string) => cognitoKeys.poolPart(poolId, 'domain'),
+  styles: (poolId: string) => cognitoKeys.poolPart(poolId, 'managed-login', 'styles'),
+  terms: (poolId: string) => cognitoKeys.poolPart(poolId, 'managed-login', 'terms'),
+  uiCustomization: (poolId: string) =>
+    cognitoKeys.poolPart(poolId, 'managed-login', 'ui-customization'),
+};
+
+export function useAppClients(poolId: string): UseQueryResult<AppClientSummary[], ApiError> {
+  return useQuery<AppClientSummary[], ApiError>({
+    queryKey: applicationsKeys.appClients(poolId),
+    queryFn: () => applicationsApi.listAppClients(poolId),
+  });
+}
+
+export function useAppClient(
+  poolId: string,
+  clientId: string,
+): UseQueryResult<AppClientDetail, ApiError> {
+  return useQuery<AppClientDetail, ApiError>({
+    queryKey: applicationsKeys.appClient(poolId, clientId),
+    queryFn: () => applicationsApi.getAppClient(poolId, clientId),
+  });
+}
+
+export function useClientSecrets(
+  poolId: string,
+  clientId: string,
+): UseQueryResult<ClientSecretSummary[], ApiError> {
+  return useQuery<ClientSecretSummary[], ApiError>({
+    queryKey: applicationsKeys.clientSecrets(poolId, clientId),
+    queryFn: () => applicationsApi.listClientSecrets(poolId, clientId),
+  });
+}
+
+export function useIdentityProviderOptions(
+  poolId: string,
+): UseQueryResult<IdentityProviderOption[], ApiError> {
+  return useQuery<IdentityProviderOption[], ApiError>({
+    queryKey: applicationsKeys.identityProviderOptions(poolId),
+    queryFn: () => applicationsApi.listIdentityProviderOptions(poolId),
+  });
+}
+
+export function useResourceServers(poolId: string): UseQueryResult<ResourceServer[], ApiError> {
+  return useQuery<ResourceServer[], ApiError>({
+    queryKey: applicationsKeys.resourceServers(poolId),
+    queryFn: () => applicationsApi.listResourceServers(poolId),
+  });
+}
+
+export function useResourceServer(
+  poolId: string,
+  identifier: string,
+): UseQueryResult<ResourceServer, ApiError> {
+  return useQuery<ResourceServer, ApiError>({
+    queryKey: applicationsKeys.resourceServer(poolId, identifier),
+    queryFn: () => applicationsApi.getResourceServer(poolId, identifier),
+  });
+}
+
+export function useDomain(poolId: string): UseQueryResult<PoolDomain | null, ApiError> {
+  return useQuery<PoolDomain | null, ApiError>({
+    queryKey: applicationsKeys.domain(poolId),
+    queryFn: () => applicationsApi.getDomain(poolId),
+  });
+}
+
+export function useStyles(poolId: string): UseQueryResult<ManagedLoginStyle[], ApiError> {
+  return useQuery<ManagedLoginStyle[], ApiError>({
+    queryKey: applicationsKeys.styles(poolId),
+    queryFn: () => applicationsApi.listStyles(poolId),
+  });
+}
+
+export function useTerms(poolId: string): UseQueryResult<TermsDocument[], ApiError> {
+  return useQuery<TermsDocument[], ApiError>({
+    queryKey: applicationsKeys.terms(poolId),
+    queryFn: () => applicationsApi.listTerms(poolId),
+  });
+}
+
+export function useUiCustomization(poolId: string): UseQueryResult<UiCustomization, ApiError> {
+  return useQuery<UiCustomization, ApiError>({
+    queryKey: applicationsKeys.uiCustomization(poolId),
+    queryFn: () => applicationsApi.getUiCustomization(poolId),
+  });
+}
+
+export function useCreateAppClient(poolId: string) {
+  return useCognitoMutation(
+    (input: CreateAppClientInput) => applicationsApi.createAppClient(poolId, input),
+    () => [applicationsKeys.appClients(poolId)],
+  );
+}
+
+/** Client names show in the styles and terms tables too. */
+export function useUpdateAppClient(poolId: string, clientId: string) {
+  return useCognitoMutation(
+    (settings: AppClientSettings) => applicationsApi.updateAppClient(poolId, clientId, settings),
+    () => [
+      applicationsKeys.appClients(poolId),
+      applicationsKeys.styles(poolId),
+      applicationsKeys.terms(poolId),
+    ],
+  );
+}
+
+/** Deleting a client also deletes its style; its terms documents stay. */
+export function useDeleteAppClient(poolId: string) {
+  return useCognitoMutation(
+    (clientId: string) => applicationsApi.deleteAppClient(poolId, clientId),
+    () => [
+      applicationsKeys.appClients(poolId),
+      applicationsKeys.styles(poolId),
+      applicationsKeys.terms(poolId),
+    ],
+    (clientId) => [applicationsKeys.appClient(poolId, clientId)],
+  );
+}
+
+export function useAddClientSecret(poolId: string, clientId: string) {
+  return useCognitoMutation(
+    () => applicationsApi.addClientSecret(poolId, clientId),
+    () => [applicationsKeys.appClient(poolId, clientId)],
+  );
+}
+
+export function useDeleteClientSecret(poolId: string, clientId: string) {
+  return useCognitoMutation(
+    (secretId: string) => applicationsApi.deleteClientSecret(poolId, clientId, secretId),
+    () => [applicationsKeys.appClient(poolId, clientId)],
+  );
+}
+
+export function useCreateResourceServer(poolId: string) {
+  return useCognitoMutation(
+    (input: ResourceServer) => applicationsApi.createResourceServer(poolId, input),
+    () => [applicationsKeys.resourceServers(poolId)],
+  );
+}
+
+export function useUpdateResourceServer(poolId: string, identifier: string) {
+  return useCognitoMutation(
+    (input: { name: string; scopes: ResourceServerScope[] }) =>
+      applicationsApi.updateResourceServer(poolId, identifier, input),
+    () => [applicationsKeys.resourceServers(poolId)],
+  );
+}
+
+export function useDeleteResourceServer(poolId: string) {
+  return useCognitoMutation(
+    (identifier: string) => applicationsApi.deleteResourceServer(poolId, identifier),
+    () => [applicationsKeys.resourceServers(poolId)],
+    (identifier) => [applicationsKeys.resourceServer(poolId, identifier)],
+  );
+}
+
+/** The pool detail carries the domain prefix, so domain changes refresh the whole pool. */
+export function useCreateDomain(poolId: string) {
+  return useCognitoMutation(
+    (input: { prefix: string; managedLoginVersion: ManagedLoginVersion }) =>
+      applicationsApi.createDomain(poolId, input),
+    () => [cognitoKeys.userPool(poolId)],
+  );
+}
+
+export function useUpdateDomain(poolId: string) {
+  return useCognitoMutation(
+    (managedLoginVersion: ManagedLoginVersion) =>
+      applicationsApi.updateDomain(poolId, managedLoginVersion),
+    () => [cognitoKeys.userPool(poolId)],
+  );
+}
+
+export function useDeleteDomain(poolId: string) {
+  return useCognitoMutation(
+    () => applicationsApi.deleteDomain(poolId),
+    () => [cognitoKeys.userPool(poolId)],
+  );
+}
+
+export function useUpdateIssuer(poolId: string) {
+  return useCognitoMutation(
+    (issuerType: IssuerType) => applicationsApi.updateIssuer(poolId, issuerType),
+    () => [cognitoKeys.userPool(poolId)],
+  );
+}
+
+export function useCreateStyle(poolId: string) {
+  return useCognitoMutation(
+    (clientId: string) => applicationsApi.createStyle(poolId, clientId),
+    () => [applicationsKeys.styles(poolId)],
+  );
+}
+
+export function useDeleteStyle(poolId: string) {
+  return useCognitoMutation(
+    (styleId: string) => applicationsApi.deleteStyle(poolId, styleId),
+    () => [applicationsKeys.styles(poolId)],
+  );
+}
+
+export function useCreateTerms(poolId: string) {
+  return useCognitoMutation(
+    (input: CreateTermsInput) => applicationsApi.createTerms(poolId, input),
+    () => [applicationsKeys.terms(poolId)],
+  );
+}
+
+export function useDeleteTerms(poolId: string) {
+  return useCognitoMutation(
+    (termsId: string) => applicationsApi.deleteTerms(poolId, termsId),
+    () => [applicationsKeys.terms(poolId)],
+  );
+}
+
+export function useSetUiCustomization(poolId: string) {
+  return useCognitoMutation(
+    (css: string) => applicationsApi.setUiCustomization(poolId, css),
+    () => [applicationsKeys.uiCustomization(poolId)],
+  );
+}

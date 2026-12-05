@@ -1,0 +1,78 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { ec2Paths } from '../ec2-paths';
+import type { KeyPairSummary } from './key-pair-types';
+
+const KEY_PAIRS_API = '/api/ec2/key-pairs';
+
+function keyPair(keyName: string, keyPairId: string): KeyPairSummary {
+  return {
+    keyPairId,
+    keyName,
+    keyType: 'rsa',
+    keyFingerprint: 'ab:cd:ef',
+    createTime: '2026-11-15T10:00:00.000Z',
+    tags: [],
+  };
+}
+
+describe('KeyPairListPage', () => {
+  it('should list the key pairs with their type, fingerprint and ID', async () => {
+    // Arrange
+    mockApi({ [KEY_PAIRS_API]: { body: { keyPairs: [keyPair('deploy', 'key-0a')] } } });
+
+    // Act
+    renderApp(ec2Paths.keyPairs);
+
+    // Assert
+    const row = (await screen.findByText('deploy')).closest('tr') as HTMLElement;
+    expect(within(row).getByText('rsa')).toBeInTheDocument();
+    expect(within(row).getByText('ab:cd:ef')).toBeInTheDocument();
+    expect(within(row).getByText('key-0a')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /Key pairs/ })).toHaveTextContent('(1)');
+  });
+
+  it('should delete two key pairs after typing Delete', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [KEY_PAIRS_API]: {
+        body: { keyPairs: [keyPair('deploy', 'key-0a'), keyPair('laptop', 'key-0b')] },
+      },
+      [`DELETE ${KEY_PAIRS_API}/key-0a`]: { status: 204 },
+      [`DELETE ${KEY_PAIRS_API}/key-0b`]: { status: 204 },
+    });
+    renderApp(ec2Paths.keyPairs);
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all key pairs' }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete 2 key pairs?' });
+
+    // Act
+    await user.type(within(dialog).getByPlaceholderText('Delete'), 'Delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully deleted 2 key pairs.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'DELETE', `${KEY_PAIRS_API}/key-0a`)).toHaveLength(1);
+    expect(getRequestBodies(fetchMock, 'DELETE', `${KEY_PAIRS_API}/key-0b`)).toHaveLength(1);
+  });
+
+  it('should show the captured empty state and leave Manage tags out', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({ [KEY_PAIRS_API]: { body: { keyPairs: [] } } });
+    renderApp(ec2Paths.keyPairs);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Actions' }));
+
+    // Assert
+    expect(screen.getByText('No key pairs to display')).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Import key pair' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Manage tags' })).not.toBeInTheDocument();
+  });
+});

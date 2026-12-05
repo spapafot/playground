@@ -1,0 +1,211 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { createLogGroupSummary, LAMBDA_GROUP_NAME, logsApiUrls } from '../logs-test-data';
+
+const LIST_PATH = '/cloudwatch/log-groups';
+
+const lambdaGroup = createLogGroupSummary(LAMBDA_GROUP_NAME);
+const ordersGroup = createLogGroupSummary('/lc-logs/Orders', {
+  retentionInDays: 7,
+  logGroupClass: 'INFREQUENT_ACCESS',
+  deletionProtection: true,
+  metricFilterCount: 2,
+});
+
+function getRowOf(name: string): HTMLElement {
+  const row = screen.getByRole('link', { name }).closest('tr');
+  if (!row) {
+    throw new Error(`No table row for ${name}`);
+  }
+  return row;
+}
+
+describe('LogGroupListPage', () => {
+  describe('when the emulator has log groups', () => {
+    it('should list each group with its class, protection, retention and metric filters', async () => {
+      // Arrange
+      mockApi({ [logsApiUrls.logGroups]: { body: { logGroups: [lambdaGroup, ordersGroup] } } });
+
+      // Act
+      renderApp(LIST_PATH);
+
+      // Assert
+      expect(await screen.findByRole('link', { name: LAMBDA_GROUP_NAME })).toHaveAttribute(
+        'href',
+        '/cloudwatch/log-groups/%2Faws%2Flambda%2Fmy-fn',
+      );
+      const lambdaRow = within(getRowOf(LAMBDA_GROUP_NAME));
+      expect(lambdaRow.getByText('Standard')).toBeInTheDocument();
+      expect(lambdaRow.getByText('Off')).toBeInTheDocument();
+      expect(lambdaRow.getByRole('link', { name: /retention setting/ })).toHaveTextContent(
+        'Never expire',
+      );
+      const ordersRow = within(getRowOf('/lc-logs/Orders'));
+      expect(ordersRow.getByText('Essentials')).toBeInTheDocument();
+      expect(ordersRow.getByText('On')).toBeInTheDocument();
+      expect(ordersRow.getByText('1 week')).toBeInTheDocument();
+      expect(ordersRow.getByText('2')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: /Log groups/ })).toHaveTextContent(
+        '(2)',
+      );
+      expect(screen.getByText('By default, we only load up to 10,000 log groups.')).toBeVisible();
+    });
+
+    it('should match the filter case-sensitively only while "Exact match" is checked', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({ [logsApiUrls.logGroups]: { body: { logGroups: [lambdaGroup, ordersGroup] } } });
+      renderApp(LIST_PATH);
+      await screen.findByRole('link', { name: LAMBDA_GROUP_NAME });
+
+      // Act
+      await user.type(
+        screen.getByRole('searchbox', { name: 'Filter log groups or try pattern search' }),
+        'orders',
+      );
+
+      // Assert
+      expect(await screen.findByText('No matches')).toBeInTheDocument();
+      await user.click(screen.getByRole('checkbox', { name: 'Exact match' }));
+      expect(await screen.findByRole('link', { name: '/lc-logs/Orders' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: LAMBDA_GROUP_NAME })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('when there are no log groups', () => {
+    it('should show the empty state with a create button', async () => {
+      mockApi({ [logsApiUrls.logGroups]: { body: { logGroups: [] } } });
+
+      renderApp(LIST_PATH);
+
+      expect(await screen.findByText('No log groups')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: 'Create log group' })).toHaveLength(2);
+    });
+  });
+
+  describe('when the log groups cannot be loaded', () => {
+    it('should show the error and load again on Retry', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let calls = 0;
+      mockApi({
+        [logsApiUrls.logGroups]: () => {
+          calls += 1;
+          return calls === 1
+            ? { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'Cannot reach the emulator') }
+            : { body: { logGroups: [lambdaGroup] } };
+        },
+      });
+      renderApp(LIST_PATH);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Retry' }));
+
+      // Assert
+      expect(await screen.findByRole('link', { name: LAMBDA_GROUP_NAME })).toBeInTheDocument();
+    });
+  });
+
+  describe('when a log group is deleted', () => {
+    it('should confirm in the dialog, delete the selected group and report it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [logsApiUrls.logGroups]: { body: { logGroups: [lambdaGroup] } },
+        [`DELETE ${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}`]: { status: 204 },
+      });
+      renderApp(LIST_PATH);
+      await user.click(
+        await screen.findByRole('checkbox', { name: `${LAMBDA_GROUP_NAME} is not selected` }),
+      );
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Delete log group(s)' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(
+        within(dialog).getByText('Are you sure you want to delete the following log group(s)?'),
+      ).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Log group ${LAMBDA_GROUP_NAME} deleted successfully.`),
+      ).toBeInTheDocument();
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) =>
+            String(url) === logsApiUrls.logGroup(LAMBDA_GROUP_NAME) &&
+            (init as RequestInit | undefined)?.method === 'DELETE',
+        ),
+      ).toBe(true);
+    });
+
+    it('should show the emulator message when deletion protection refuses the delete', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const message =
+        'LogGroup has delete protection enabled. Disable delete protection before attempting ' +
+        'to delete the resource.';
+      mockApi({
+        [logsApiUrls.logGroups]: { body: { logGroups: [ordersGroup] } },
+        [`DELETE ${logsApiUrls.logGroup(ordersGroup.name)}`]: {
+          status: 400,
+          body: errorBody('InvalidParameterException', message),
+        },
+      });
+      renderApp(LIST_PATH);
+      await user.click(
+        await screen.findByRole('checkbox', { name: `${ordersGroup.name} is not selected` }),
+      );
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Delete log group(s)' }));
+      await user.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+      );
+
+      // Assert
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(screen.getByText(`Failed to delete log group ${ordersGroup.name}`)).toBeVisible();
+    });
+  });
+
+  describe('when the retention of a group is edited', () => {
+    it('should open the dialog from the Retention cell and save the chosen period', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [logsApiUrls.logGroups]: { body: { logGroups: [lambdaGroup] } },
+        [`PUT ${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}/retention`]: { status: 204 },
+      });
+      renderApp(LIST_PATH);
+
+      // Act
+      await user.click(
+        await screen.findByRole('link', {
+          name: `Edit retention setting of ${LAMBDA_GROUP_NAME}`,
+        }),
+      );
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Expire events after:')).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: /Never expire/ }));
+      await user.click(await screen.findByRole('option', { name: '2 weeks' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText(
+          `Retention setting for log group ${LAMBDA_GROUP_NAME} updated successfully.`,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        getRequestBodies(fetchMock, 'PUT', `${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}/retention`),
+      ).toEqual([{ retentionInDays: 14 }]);
+    });
+  });
+});

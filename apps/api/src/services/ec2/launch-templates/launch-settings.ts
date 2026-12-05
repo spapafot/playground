@@ -1,0 +1,397 @@
+import type {
+  _InstanceType,
+  BlockDeviceMapping,
+  LaunchTemplateBlockDeviceMapping,
+  LaunchTemplateBlockDeviceMappingRequest,
+  LaunchTemplateInstanceNetworkInterfaceSpecification,
+  LaunchTemplateInstanceNetworkInterfaceSpecificationRequest,
+  LaunchTemplateTagSpecification,
+  LaunchTemplateTagSpecificationRequest,
+  RequestLaunchTemplateData,
+  ResponseLaunchTemplateData,
+  RunInstancesRequest,
+  TagSpecification,
+} from '@aws-sdk/client-ec2';
+import { z } from 'zod';
+import { type Ec2Tag, toTags } from '../ec2-mappers.js';
+
+/** Family, a dot, then the size: t3.micro, m7i-flex.large, u-6tb1.112xlarge. */
+const INSTANCE_TYPE_PATTERN = /^[a-z0-9-]+\.[a-z0-9-]+$/;
+const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
+// EC2 limits: 16 KB of user data before encoding, hop limit 1-64, 50 tags, 5 security groups
+const MAX_USER_DATA_BYTES = 16 * 1024;
+const BASE64_GROUP_BYTES = 3;
+const BASE64_GROUP_CHARS = 4;
+const MAX_USER_DATA_BASE64_LENGTH =
+  Math.ceil(MAX_USER_DATA_BYTES / BASE64_GROUP_BYTES) * BASE64_GROUP_CHARS;
+const MIN_HOP_LIMIT = 1;
+const MAX_HOP_LIMIT = 64;
+const MAX_TAGS = 50;
+const MAX_TAG_KEY_LENGTH = 128;
+const MAX_TAG_VALUE_LENGTH = 256;
+const MAX_SECURITY_GROUPS = 5;
+const MAX_NAME_LENGTH = 255;
+const MAX_INSTANCE_TYPE_LENGTH = 64;
+const MAX_VOLUME_SIZE_GIB = 65_536;
+/** The console names the instance's first network interface with this index. */
+const PRIMARY_DEVICE_INDEX = 0;
+
+/** The resource types the launch forms tag: the instance, its volumes and its interfaces. */
+export const LAUNCH_TAG_RESOURCE_TYPES = ['instance', 'volume', 'network-interface'] as const;
+export type LaunchTagResourceType = (typeof LAUNCH_TAG_RESOURCE_TYPES)[number];
+
+/** Root volume types; st1 and sc1 cannot be boot volumes. */
+const ROOT_VOLUME_TYPES = ['gp3', 'gp2', 'io1', 'io2', 'standard'] as const;
+
+const switchSchema = z.enum(['enabled', 'disabled']);
+const tagSchema = z.object({
+  key: z.string().min(1).max(MAX_TAG_KEY_LENGTH),
+  value: z.string().max(MAX_TAG_VALUE_LENGTH),
+});
+
+export const securityGroupIdSchema = z
+  .string()
+  .regex(/^sg-[0-9a-f]+$/, 'Expected a security group ID such as sg-0abc');
+export const subnetIdSchema = z
+  .string()
+  .regex(/^subnet-[0-9a-f]+$/, 'Expected a subnet ID such as subnet-0abc');
+export const vpcIdSchema = z
+  .string()
+  .regex(/^vpc-[0-9a-f]+$/, 'Expected a VPC ID such as vpc-0abc');
+export const instanceTypeSchema = z
+  .string()
+  .max(MAX_INSTANCE_TYPE_LENGTH)
+  .regex(INSTANCE_TYPE_PATTERN, 'Expected an instance type such as t3.micro');
+
+/**
+ * The settings of a launch or a launch template version, flat as the forms hold them. Every
+ * field is optional: a template leaves out what it does not include, and a launch from a
+ * template sends only the fields that override it.
+ */
+export const launchSettingsSchema = z.object({
+  imageId: z
+    .string()
+    .regex(/^ami-[0-9a-f]+$/, 'Expected an AMI ID such as ami-0abc')
+    .optional(),
+  instanceType: instanceTypeSchema.optional(),
+  keyName: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
+  securityGroupIds: z.array(securityGroupIdSchema).max(MAX_SECURITY_GROUPS).optional(),
+  subnetId: subnetIdSchema.optional(),
+  availabilityZone: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
+  /** Set when the form chose; written as network interface 0. */
+  associatePublicIpAddress: z.boolean().optional(),
+  placementGroupName: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
+  tenancy: z.enum(['default', 'dedicated']).optional(),
+  rootVolume: z
+    .object({
+      deviceName: z.string().min(1).max(MAX_NAME_LENGTH),
+      sizeGiB: z.number().int().min(1).max(MAX_VOLUME_SIZE_GIB).optional(),
+      volumeType: z.enum(ROOT_VOLUME_TYPES).optional(),
+      iops: z.number().int().positive().optional(),
+      throughput: z.number().int().positive().optional(),
+      encrypted: z.boolean().optional(),
+      deleteOnTermination: z.boolean().optional(),
+    })
+    .optional(),
+  tagSpecifications: z
+    .array(
+      z.object({
+        resourceType: z.enum(LAUNCH_TAG_RESOURCE_TYPES),
+        tags: z.array(tagSchema).min(1).max(MAX_TAGS),
+      }),
+    )
+    .optional(),
+  iamInstanceProfileArn: z
+    .string()
+    .startsWith('arn:', 'Expected an instance profile ARN')
+    .optional(),
+  shutdownBehavior: z.enum(['stop', 'terminate']).optional(),
+  hibernation: z.boolean().optional(),
+  terminationProtection: z.boolean().optional(),
+  monitoring: z.boolean().optional(),
+  metadataOptions: z
+    .object({
+      httpEndpoint: switchSchema.optional(),
+      httpTokens: z.enum(['optional', 'required']).optional(),
+      httpPutResponseHopLimit: z.number().int().min(MIN_HOP_LIMIT).max(MAX_HOP_LIMIT).optional(),
+      instanceMetadataTags: switchSchema.optional(),
+    })
+    .optional(),
+  /** Base64, as EC2 stores it. */
+  userData: z
+    .string()
+    .max(MAX_USER_DATA_BASE64_LENGTH, 'User data is limited to 16 KB')
+    .regex(BASE64_PATTERN, 'Expected base64-encoded user data')
+    .optional(),
+});
+
+export type LaunchSettingsInput = z.infer<typeof launchSettingsSchema>;
+
+export interface LaunchTemplateNetworkInterface {
+  deviceIndex: number | null;
+  networkInterfaceId: string | null;
+  subnetId: string | null;
+  groupIds: string[];
+  associatePublicIpAddress: boolean | null;
+  deleteOnTermination: boolean | null;
+  description: string | null;
+}
+
+export interface LaunchTemplateBlockDevice {
+  deviceName: string | null;
+  snapshotId: string | null;
+  volumeSizeGiB: number | null;
+  volumeType: string | null;
+  iops: number | null;
+  throughput: number | null;
+  encrypted: boolean | null;
+  deleteOnTermination: boolean | null;
+}
+
+export interface LaunchTemplateTagSpecificationSummary {
+  resourceType: string;
+  tags: Ec2Tag[];
+}
+
+export interface LaunchTemplateMetadataOptions {
+  httpEndpoint: string | null;
+  httpTokens: string | null;
+  httpPutResponseHopLimit: number | null;
+  httpProtocolIpv6: string | null;
+  instanceMetadataTags: string | null;
+}
+
+/** A template version's data; null and empty values are not included in the template. */
+export interface LaunchTemplateData {
+  imageId: string | null;
+  instanceType: string | null;
+  keyName: string | null;
+  /** The top-level groups, or those of network interface 0. */
+  securityGroupIds: string[];
+  /** Groups given by name (default VPC only). */
+  securityGroupNames: string[];
+  /** The subnet of network interface 0. */
+  subnetId: string | null;
+  associatePublicIpAddress: boolean | null;
+  availabilityZone: string | null;
+  placementGroupName: string | null;
+  tenancy: string | null;
+  networkInterfaces: LaunchTemplateNetworkInterface[];
+  blockDevices: LaunchTemplateBlockDevice[];
+  tagSpecifications: LaunchTemplateTagSpecificationSummary[];
+  iamInstanceProfileArn: string | null;
+  iamInstanceProfileName: string | null;
+  shutdownBehavior: string | null;
+  hibernation: boolean | null;
+  terminationProtection: boolean | null;
+  stopProtection: boolean | null;
+  monitoring: boolean | null;
+  ebsOptimized: boolean | null;
+  /** standard or unlimited. */
+  creditSpecification: string | null;
+  /** spot or capacity-block. */
+  instanceMarketType: string | null;
+  metadataOptions: LaunchTemplateMetadataOptions | null;
+  /** Base64, as stored. */
+  userData: string | null;
+}
+
+function primaryInterfaceOf<Interface extends { DeviceIndex?: number }>(
+  interfaces: readonly Interface[] | undefined,
+): Interface | undefined {
+  return interfaces?.find(
+    (item) => (item.DeviceIndex ?? PRIMARY_DEVICE_INDEX) === PRIMARY_DEVICE_INDEX,
+  );
+}
+
+function toNetworkInterface(
+  item: LaunchTemplateInstanceNetworkInterfaceSpecification,
+): LaunchTemplateNetworkInterface {
+  return {
+    deviceIndex: item.DeviceIndex ?? null,
+    networkInterfaceId: item.NetworkInterfaceId ?? null,
+    subnetId: item.SubnetId ?? null,
+    groupIds: item.Groups ?? [],
+    associatePublicIpAddress: item.AssociatePublicIpAddress ?? null,
+    deleteOnTermination: item.DeleteOnTermination ?? null,
+    description: item.Description ?? null,
+  };
+}
+
+function toBlockDevice(mapping: LaunchTemplateBlockDeviceMapping): LaunchTemplateBlockDevice {
+  return {
+    deviceName: mapping.DeviceName ?? null,
+    snapshotId: mapping.Ebs?.SnapshotId ?? null,
+    volumeSizeGiB: mapping.Ebs?.VolumeSize ?? null,
+    volumeType: mapping.Ebs?.VolumeType ?? null,
+    iops: mapping.Ebs?.Iops ?? null,
+    throughput: mapping.Ebs?.Throughput ?? null,
+    encrypted: mapping.Ebs?.Encrypted ?? null,
+    deleteOnTermination: mapping.Ebs?.DeleteOnTermination ?? null,
+  };
+}
+
+function toTagSpecificationSummary(
+  specification: LaunchTemplateTagSpecification,
+): LaunchTemplateTagSpecificationSummary {
+  return { resourceType: specification.ResourceType ?? '', tags: toTags(specification.Tags) };
+}
+
+export function toLaunchTemplateData(data: ResponseLaunchTemplateData = {}): LaunchTemplateData {
+  const primary = primaryInterfaceOf(data.NetworkInterfaces);
+  const metadata = data.MetadataOptions;
+  return {
+    imageId: data.ImageId ?? null,
+    instanceType: data.InstanceType ?? null,
+    keyName: data.KeyName ?? null,
+    securityGroupIds: [...new Set([...(data.SecurityGroupIds ?? []), ...(primary?.Groups ?? [])])],
+    securityGroupNames: data.SecurityGroups ?? [],
+    subnetId: primary?.SubnetId ?? null,
+    associatePublicIpAddress: primary?.AssociatePublicIpAddress ?? null,
+    availabilityZone: data.Placement?.AvailabilityZone ?? null,
+    placementGroupName: data.Placement?.GroupName ?? null,
+    tenancy: data.Placement?.Tenancy ?? null,
+    networkInterfaces: (data.NetworkInterfaces ?? []).map(toNetworkInterface),
+    blockDevices: (data.BlockDeviceMappings ?? []).map(toBlockDevice),
+    tagSpecifications: (data.TagSpecifications ?? []).map(toTagSpecificationSummary),
+    iamInstanceProfileArn: data.IamInstanceProfile?.Arn ?? null,
+    iamInstanceProfileName: data.IamInstanceProfile?.Name ?? null,
+    shutdownBehavior: data.InstanceInitiatedShutdownBehavior ?? null,
+    hibernation: data.HibernationOptions?.Configured ?? null,
+    terminationProtection: data.DisableApiTermination ?? null,
+    stopProtection: data.DisableApiStop ?? null,
+    monitoring: data.Monitoring?.Enabled ?? null,
+    ebsOptimized: data.EbsOptimized ?? null,
+    creditSpecification: data.CreditSpecification?.CpuCredits ?? null,
+    instanceMarketType: data.InstanceMarketOptions?.MarketType ?? null,
+    metadataOptions: metadata
+      ? {
+          httpEndpoint: metadata.HttpEndpoint ?? null,
+          httpTokens: metadata.HttpTokens ?? null,
+          httpPutResponseHopLimit: metadata.HttpPutResponseHopLimit ?? null,
+          httpProtocolIpv6: metadata.HttpProtocolIpv6 ?? null,
+          instanceMetadataTags: metadata.InstanceMetadataTags ?? null,
+        }
+      : null,
+    userData: data.UserData ?? null,
+  };
+}
+
+function toSdkTags(tags: readonly Ec2Tag[]) {
+  return tags.map((tag) => ({ Key: tag.key, Value: tag.value }));
+}
+
+function toRootBlockDevice(
+  rootVolume: NonNullable<LaunchSettingsInput['rootVolume']>,
+): LaunchTemplateBlockDeviceMappingRequest & BlockDeviceMapping {
+  return {
+    DeviceName: rootVolume.deviceName,
+    Ebs: {
+      VolumeSize: rootVolume.sizeGiB,
+      VolumeType: rootVolume.volumeType,
+      Iops: rootVolume.iops,
+      Throughput: rootVolume.throughput,
+      Encrypted: rootVolume.encrypted,
+      DeleteOnTermination: rootVolume.deleteOnTermination,
+    },
+  };
+}
+
+function toPlacement(settings: LaunchSettingsInput) {
+  const { availabilityZone, placementGroupName, tenancy } = settings;
+  if (!availabilityZone && !placementGroupName && !tenancy) return undefined;
+  return { AvailabilityZone: availabilityZone, GroupName: placementGroupName, Tenancy: tenancy };
+}
+
+function toMetadataOptions(metadata: LaunchSettingsInput['metadataOptions']) {
+  if (!metadata) return undefined;
+  return {
+    HttpEndpoint: metadata.httpEndpoint,
+    HttpTokens: metadata.httpTokens,
+    HttpPutResponseHopLimit: metadata.httpPutResponseHopLimit,
+    InstanceMetadataTags: metadata.instanceMetadataTags,
+  };
+}
+
+function toTagSpecificationRequests(
+  specifications: LaunchSettingsInput['tagSpecifications'],
+): Array<LaunchTemplateTagSpecificationRequest & TagSpecification> | undefined {
+  if (!specifications?.length) return undefined;
+  return specifications.map((specification) => ({
+    ResourceType: specification.resourceType,
+    Tags: toSdkTags(specification.tags),
+  }));
+}
+
+/** The fields RunInstances and a launch template version have in common. */
+function toCommonFields(settings: LaunchSettingsInput) {
+  return {
+    ImageId: settings.imageId,
+    // The SDK's union lags behind the emulator's catalog; the schema checks the shape
+    InstanceType: settings.instanceType as _InstanceType | undefined,
+    KeyName: settings.keyName,
+    Placement: toPlacement(settings),
+    BlockDeviceMappings: settings.rootVolume ? [toRootBlockDevice(settings.rootVolume)] : undefined,
+    TagSpecifications: toTagSpecificationRequests(settings.tagSpecifications),
+    IamInstanceProfile: settings.iamInstanceProfileArn
+      ? { Arn: settings.iamInstanceProfileArn }
+      : undefined,
+    InstanceInitiatedShutdownBehavior: settings.shutdownBehavior,
+    HibernationOptions:
+      settings.hibernation === undefined ? undefined : { Configured: settings.hibernation },
+    DisableApiTermination: settings.terminationProtection,
+    Monitoring: settings.monitoring === undefined ? undefined : { Enabled: settings.monitoring },
+    MetadataOptions: toMetadataOptions(settings.metadataOptions),
+    UserData: settings.userData,
+  };
+}
+
+function primaryInterfaceRequest(
+  settings: LaunchSettingsInput,
+): LaunchTemplateInstanceNetworkInterfaceSpecificationRequest {
+  return {
+    DeviceIndex: PRIMARY_DEVICE_INDEX,
+    SubnetId: settings.subnetId,
+    Groups: settings.securityGroupIds,
+    AssociatePublicIpAddress: settings.associatePublicIpAddress,
+    DeleteOnTermination: true,
+  };
+}
+
+/** Drops the undefined fields, so "not included" never reaches the request. */
+function withoutUndefined<Value extends object>(value: Value): Value {
+  return Object.fromEntries(
+    Object.entries(value).filter(([, field]) => field !== undefined),
+  ) as Value;
+}
+
+/**
+ * A template version's data. A subnet or a public IP choice becomes network interface 0 with
+ * the security groups on it, as the console writes it ("When you specify a subnet, a network
+ * interface is automatically added to your template").
+ */
+export function toRequestLaunchTemplateData(
+  settings: LaunchSettingsInput,
+): RequestLaunchTemplateData {
+  const usesInterface =
+    settings.subnetId !== undefined || settings.associatePublicIpAddress !== undefined;
+  return withoutUndefined({
+    ...toCommonFields(settings),
+    SecurityGroupIds: usesInterface ? undefined : settings.securityGroupIds,
+    NetworkInterfaces: usesInterface ? [primaryInterfaceRequest(settings)] : undefined,
+  });
+}
+
+/**
+ * The RunInstances fields of the settings. A public IP choice needs network interface 0, which
+ * then carries the subnet and the security groups.
+ */
+export function toRunInstancesFields(settings: LaunchSettingsInput): Partial<RunInstancesRequest> {
+  const usesInterface = settings.associatePublicIpAddress !== undefined;
+  return withoutUndefined({
+    ...toCommonFields(settings),
+    SubnetId: usesInterface ? undefined : settings.subnetId,
+    SecurityGroupIds: usesInterface ? undefined : settings.securityGroupIds,
+    NetworkInterfaces: usesInterface ? [primaryInterfaceRequest(settings)] : undefined,
+  });
+}

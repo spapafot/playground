@@ -1,0 +1,230 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  createEventSourceMapping,
+  createFunctionDetail,
+  functionApiUrl,
+  functionPageRoutes,
+  queueArn,
+} from '../lambda-test-data';
+
+const FUNCTION_NAME = 'orders-api';
+const BASE_PATH = `/lambda/functions/${FUNCTION_NAME}`;
+const CONFIGURATION_URL = functionApiUrl(FUNCTION_NAME, '/configuration');
+const MAPPINGS_URL = functionApiUrl(FUNCTION_NAME, '/event-source-mappings');
+const detail = createFunctionDetail(FUNCTION_NAME, { environment: { STAGE: 'dev' } });
+
+describe('EditBasicSettingsPage', () => {
+  it('should send only the changed settings', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [`PATCH ${CONFIGURATION_URL}`]: { body: { function: { ...detail, memorySize: 512 } } },
+    });
+    renderApp(`${BASE_PATH}/edit/basic-settings`);
+    const memory = await screen.findByRole('spinbutton', { name: 'Memory' });
+
+    // Act
+    await user.clear(memory);
+    await user.type(memory, '512');
+    await user.clear(screen.getByRole('spinbutton', { name: 'Timeout seconds' }));
+    await user.type(screen.getByRole('spinbutton', { name: 'Timeout seconds' }), '30');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', CONFIGURATION_URL)).toEqual([
+      { memorySize: 512, timeout: 30 },
+    ]);
+  });
+
+  it('should refuse memory below 128 MB', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(functionPageRoutes(detail));
+    renderApp(`${BASE_PATH}/edit/basic-settings`);
+    const memory = await screen.findByRole('spinbutton', { name: 'Memory' });
+
+    // Act
+    await user.clear(memory);
+    await user.type(memory, '64');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(screen.getAllByText('Set memory to between 128 MB and 10 GB').length).toBeGreaterThan(0);
+    expect(getRequestBodies(fetchMock, 'PATCH', CONFIGURATION_URL)).toEqual([]);
+  });
+
+  it('should show the not-found state for a missing function', async () => {
+    // Arrange
+    mockApi({
+      [functionApiUrl('missing')]: {
+        status: 404,
+        body: errorBody('ResourceNotFoundException', 'Function not found'),
+      },
+    });
+
+    // Act
+    renderApp('/lambda/functions/missing/edit/basic-settings');
+
+    // Assert
+    expect(await screen.findByText('Function not found')).toBeInTheDocument();
+  });
+});
+
+describe('EditEnvironmentVariablesPage', () => {
+  it('should send the whole environment with the added variable', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [`PATCH ${CONFIGURATION_URL}`]: { body: { function: detail } },
+    });
+    renderApp(`${BASE_PATH}/edit/environment-variables`);
+    await screen.findByRole('textbox', { name: 'Key 1' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add environment variable' }));
+    await user.type(screen.getByRole('textbox', { name: 'Key 2' }), 'GREETING');
+    await user.type(screen.getByRole('textbox', { name: 'Value 2' }), 'hello');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', CONFIGURATION_URL)).toEqual([
+      { environment: { STAGE: 'dev', GREETING: 'hello' } },
+    ]);
+  });
+
+  it('should refuse a key that starts with a digit', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(functionPageRoutes(detail));
+    renderApp(`${BASE_PATH}/edit/environment-variables`);
+    const key = await screen.findByRole('textbox', { name: 'Key 1' });
+
+    // Act
+    await user.clear(key);
+    await user.type(key, '1STAGE');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(/must start with a letter/)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', CONFIGURATION_URL)).toEqual([]);
+  });
+});
+
+describe('AddTriggerPage', () => {
+  async function fillSqsTrigger(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: /^Trigger source/ }));
+    await user.click(screen.getByRole('option', { name: /SQS/ }));
+    await user.type(screen.getByRole('combobox', { name: 'SQS queue' }), queueArn('orders'));
+  }
+
+  it('should create a deactivated SQS trigger with the poller settings', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [`POST ${MAPPINGS_URL}`]: {
+        status: 201,
+        body: { eventSourceMapping: createEventSourceMapping('orders') },
+      },
+    });
+    renderApp(`${BASE_PATH}/add/trigger`);
+    await fillSqsTrigger(user);
+
+    // Act
+    await user.clear(screen.getByRole('spinbutton', { name: 'Batch size' }));
+    await user.type(screen.getByRole('spinbutton', { name: 'Batch size' }), '5');
+    await user.click(screen.getByRole('checkbox', { name: /Report batch item failures/ }));
+    const addButtons = screen.getAllByRole('button', { name: 'Add' });
+    await user.click(addButtons[addButtons.length - 1] as HTMLElement);
+
+    // Assert
+    expect(
+      await screen.findByText(
+        `The trigger orders was successfully added to function ${FUNCTION_NAME}. The trigger is in a disabled state.`,
+      ),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', MAPPINGS_URL)).toEqual([
+      {
+        eventSourceArn: queueArn('orders'),
+        enabled: false,
+        batchSize: 5,
+        maximumBatchingWindowInSeconds: 0,
+        reportBatchItemFailures: true,
+      },
+    ]);
+  });
+
+  it('should show the emulator message when the role cannot read the queue', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...functionPageRoutes(detail),
+      [`POST ${MAPPINGS_URL}`]: {
+        status: 400,
+        body: errorBody(
+          'InvalidParameterValueException',
+          'The function execution role does not have permissions to call ReceiveMessage on SQS',
+        ),
+      },
+    });
+    renderApp(`${BASE_PATH}/add/trigger`);
+    await fillSqsTrigger(user);
+
+    // Act
+    const addButtons = screen.getAllByRole('button', { name: 'Add' });
+    await user.click(addButtons[addButtons.length - 1] as HTMLElement);
+
+    // Assert
+    expect(
+      await screen.findByText(/does not have permissions to call ReceiveMessage/),
+    ).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'Add trigger' })).toBeInTheDocument();
+  });
+});
+
+describe('EditFunctionUrlPage', () => {
+  it('should create a function URL with auth type NONE', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const urlApi = functionApiUrl(FUNCTION_NAME, '/url');
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [urlApi]: { body: { functionUrl: null } },
+      [`PUT ${urlApi}`]: {
+        body: {
+          functionUrl: {
+            functionUrl: 'https://127.0.0.1:9297/_aws/lambda-url/abc/',
+            authType: 'NONE',
+            invokeMode: 'BUFFERED',
+            creationTime: null,
+            lastModifiedTime: null,
+            cors: null,
+          },
+        },
+      },
+    });
+    renderApp(`${BASE_PATH}/edit/function-url`);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: /^NONE/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Function URL created for function ${FUNCTION_NAME}.`),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', urlApi)).toEqual([
+      { authType: 'NONE', invokeMode: 'BUFFERED' },
+    ]);
+  });
+});

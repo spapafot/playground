@@ -1,0 +1,198 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createSnsRoutes } from './routes.js';
+import type { SnsService } from './sns-service.js';
+
+const TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:orders';
+const FIFO_TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:payments.fifo';
+
+function createServiceStub() {
+  return {
+    createTopic: vi.fn().mockResolvedValue(TOPIC_ARN),
+    updateTopicAttributes: vi.fn().mockResolvedValue(undefined),
+    publish: vi.fn().mockResolvedValue({ messageId: 'message-1', sequenceNumber: null }),
+    createSubscription: vi.fn().mockResolvedValue(`${TOPIC_ARN}:id`),
+    getTopic: vi.fn().mockResolvedValue({ arn: TOPIC_ARN }),
+  };
+}
+
+function createApp(service = createServiceStub()) {
+  return { service, routes: createSnsRoutes(service as unknown as SnsService) };
+}
+
+const HTTP_NO_CONTENT = 204;
+
+async function call(
+  routes: ReturnType<typeof createSnsRoutes>,
+  path: string,
+  method: string,
+  body: unknown,
+) {
+  const response = await routes.request(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const responseBody = response.status === HTTP_NO_CONTENT ? null : await response.json();
+  return { status: response.status, body: responseBody };
+}
+
+function topicPath(topicArn: string): string {
+  return `/topics/${encodeURIComponent(topicArn)}`;
+}
+
+describe('SNS routes', () => {
+  describe('POST /topics', () => {
+    it('should create a topic and answer 201 with its ARN', async () => {
+      const { routes, service } = createApp();
+
+      const response = await call(routes, '/topics', 'POST', {
+        name: 'orders',
+        attributes: { DisplayName: 'Orders' },
+      });
+
+      expect(response).toEqual({ status: 201, body: { arn: TOPIC_ARN } });
+      expect(service.createTopic).toHaveBeenCalledWith({
+        name: 'orders',
+        attributes: { DisplayName: 'Orders' },
+      });
+    });
+
+    it.each([
+      ['a name with spaces', { name: 'my topic' }],
+      ['an empty name', { name: '' }],
+      ['an unknown attribute', { name: 'orders', attributes: { Unknown: 'x' } }],
+      ['an invalid tracing mode', { name: 'orders', attributes: { TracingConfig: 'On' } }],
+    ])('should answer 400 for %s', async (_case, body) => {
+      const { routes, service } = createApp();
+
+      const response = await call(routes, '/topics', 'POST', body);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+      expect(service.createTopic).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('PATCH /topics/:arn', () => {
+    it('should pass the decoded ARN and the editable attributes to the service', async () => {
+      const { routes, service } = createApp();
+
+      const response = await call(routes, topicPath(FIFO_TOPIC_ARN), 'PATCH', {
+        attributes: { ContentBasedDeduplication: 'true', DisplayName: 'Payments' },
+      });
+
+      expect(response.status).toBe(204);
+      expect(service.updateTopicAttributes).toHaveBeenCalledWith(FIFO_TOPIC_ARN, {
+        ContentBasedDeduplication: 'true',
+        DisplayName: 'Payments',
+      });
+    });
+
+    it('should answer 400 for content-based deduplication on a Standard topic', async () => {
+      const { routes, service } = createApp();
+
+      const response = await call(routes, topicPath(TOPIC_ARN), 'PATCH', {
+        attributes: { ContentBasedDeduplication: 'true' },
+      });
+
+      expect(response.status).toBe(400);
+      expect(service.updateTopicAttributes).not.toHaveBeenCalled();
+    });
+
+    it('should answer 400 for an attribute that cannot be edited', async () => {
+      const { routes } = createApp();
+
+      const response = await call(routes, topicPath(TOPIC_ARN), 'PATCH', {
+        attributes: { FifoTopic: 'true' },
+      });
+
+      expect(response.status).toBe(400);
+    });
+  });
+
+  describe('POST /topics/:arn/publish', () => {
+    it('should answer 201 with the message ID', async () => {
+      const { routes, service } = createApp();
+
+      const response = await call(routes, `${topicPath(TOPIC_ARN)}/publish`, 'POST', {
+        message: 'hello',
+        attributes: [{ name: 'count', type: 'Number', value: '3' }],
+      });
+
+      expect(response).toEqual({
+        status: 201,
+        body: { messageId: 'message-1', sequenceNumber: null },
+      });
+      expect(service.publish).toHaveBeenCalledWith(TOPIC_ARN, {
+        message: 'hello',
+        attributes: [{ name: 'count', type: 'Number', value: '3' }],
+      });
+    });
+
+    it.each([
+      ['an empty message', { message: '' }],
+      [
+        'a custom payload without a default entry',
+        { message: '{"sqs":"x"}', messageStructure: 'json' },
+      ],
+      [
+        'a Number attribute that is not a number',
+        { message: 'x', attributes: [{ name: 'n', type: 'Number', value: 'abc' }] },
+      ],
+      [
+        'a String.Array attribute that is not an array',
+        { message: 'x', attributes: [{ name: 'a', type: 'String.Array', value: 'a,b' }] },
+      ],
+      [
+        'a Binary attribute that is not base64',
+        { message: 'x', attributes: [{ name: 'b', type: 'Binary', value: 'not base64!' }] },
+      ],
+      ['a subject over 100 characters', { message: 'x', subject: 'a'.repeat(101) }],
+    ])('should answer 400 for %s', async (_case, body) => {
+      const { routes, service } = createApp();
+
+      const response = await call(routes, `${topicPath(TOPIC_ARN)}/publish`, 'POST', body);
+
+      expect(response.status).toBe(400);
+      expect(service.publish).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('POST /subscriptions', () => {
+    it('should create a subscription and answer 201 with its ARN', async () => {
+      const { routes, service } = createApp();
+
+      const response = await call(routes, '/subscriptions', 'POST', {
+        topicArn: TOPIC_ARN,
+        protocol: 'sqs',
+        endpoint: 'arn:aws:sqs:us-east-1:000000000000:orders-queue',
+        attributes: { RawMessageDelivery: 'true', FilterPolicyScope: 'MessageBody' },
+      });
+
+      expect(response).toEqual({ status: 201, body: { arn: `${TOPIC_ARN}:id` } });
+      expect(service.createSubscription).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ['an unknown protocol', { topicArn: TOPIC_ARN, protocol: 'pigeon', endpoint: 'x' }],
+      ['a missing endpoint', { topicArn: TOPIC_ARN, protocol: 'email', endpoint: '' }],
+      ['a topic that is not an ARN', { topicArn: 'orders', protocol: 'email', endpoint: 'a@b.c' }],
+      [
+        'an invalid filter policy scope',
+        {
+          topicArn: TOPIC_ARN,
+          protocol: 'sqs',
+          endpoint: 'x',
+          attributes: { FilterPolicyScope: 'All' },
+        },
+      ],
+    ])('should answer 400 for %s', async (_case, body) => {
+      const { routes, service } = createApp();
+
+      const response = await call(routes, '/subscriptions', 'POST', body);
+
+      expect(response.status).toBe(400);
+      expect(service.createSubscription).not.toHaveBeenCalled();
+    });
+  });
+});

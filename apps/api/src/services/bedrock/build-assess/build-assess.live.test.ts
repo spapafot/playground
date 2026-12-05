@@ -1,0 +1,366 @@
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type {
+  BlueprintDto,
+  BlueprintSummaryDto,
+  BlueprintVersionDto,
+} from './blueprints-service.js';
+import type {
+  DeleteEvaluationJobsResultDto,
+  EvaluationJobDto,
+  EvaluationJobSummaryDto,
+} from './evaluations-service.js';
+import type { ProjectDto, ProjectSummaryDto } from './projects-service.js';
+import type { StandardOutputSettings } from './standard-output.js';
+
+const HTTP_OK = 200;
+const HTTP_CREATED = 201;
+const HTTP_NO_CONTENT = 204;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
+const NOVA_PRO_ID = 'amazon.nova-pro-v1:0';
+const POLL_INTERVAL_MS = 1000;
+const WAIT_TIMEOUT_MS = 60_000;
+const FINAL_JOB_STATUSES = new Set(['Completed', 'Failed', 'Stopped']);
+const DATASET_KEY = 'datasets/prompts.jsonl';
+const DATASET_RECORDS = [
+  { prompt: 'Is the sky blue?', referenceResponse: 'yes', category: 'colours' },
+  { prompt: 'Is grass red?', referenceResponse: 'no', category: 'colours' },
+]
+  .map((record) => JSON.stringify(record))
+  .join('\n');
+const SCHEMA = JSON.stringify({
+  $schema: 'http://json-schema.org/draft-07/schema#',
+  description: 'An invoice',
+  class: 'Invoice',
+  type: 'object',
+  definitions: {},
+  properties: {
+    total: { type: 'number', inferenceType: 'explicit', instruction: 'The invoice total' },
+  },
+});
+const STANDARD_OUTPUT: StandardOutputSettings = {
+  document: {
+    granularity: ['DOCUMENT', 'PAGE'],
+    boundingBox: true,
+    generativeSummary: true,
+    textFormats: ['PLAIN_TEXT', 'MARKDOWN'],
+    additionalFileFormat: false,
+  },
+  image: {
+    extractionCategories: ['CONTENT_MODERATION', 'TEXT_DETECTION'],
+    boundingBox: false,
+    generativeFields: ['IMAGE_SUMMARY', 'IAB'],
+  },
+  video: { extractionCategories: [], boundingBox: false, generativeFields: ['CHAPTER_SUMMARY'] },
+  audio: {
+    extractionCategories: ['TRANSCRIPT'],
+    speakerLabeling: true,
+    channelLabeling: false,
+    generativeFields: ['AUDIO_SUMMARY'],
+  },
+};
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+describeLive('Bedrock build-assess (live)', () => {
+  const app = liveApp();
+  const bucketName = uniqueName('lc-bedrock-build');
+  const roleName = uniqueName('lc-bedrock-build-role');
+  const createdBlueprintArns: string[] = [];
+  const createdProjectArns: string[] = [];
+  const createdJobArns: string[] = [];
+  let roleArn = '';
+
+  async function send(path: string, method = 'GET', body?: unknown) {
+    const response = await app.request(`/api/bedrock${path}`, {
+      method,
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await response.text();
+    return { status: response.status, body: text ? (JSON.parse(text) as unknown) : null };
+  }
+
+  function projectPath(arn: string): string {
+    return `/data-automation/projects/${encodeURIComponent(arn)}`;
+  }
+
+  function blueprintPath(arn: string): string {
+    return `/data-automation/blueprints/${encodeURIComponent(arn)}`;
+  }
+
+  function jobPath(arn: string): string {
+    return `/evaluation-jobs/${encodeURIComponent(arn)}`;
+  }
+
+  async function createBlueprint(prefix: string, type = 'DOCUMENT'): Promise<BlueprintDto> {
+    const created = await send('/data-automation/blueprints', 'POST', {
+      name: uniqueName(prefix),
+      type,
+      schema: SCHEMA,
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(HTTP_CREATED);
+    const { blueprint } = created.body as { blueprint: BlueprintDto };
+    createdBlueprintArns.push(blueprint.arn);
+    return blueprint;
+  }
+
+  async function waitForProject(arn: string): Promise<ProjectDto> {
+    const deadline = Date.now() + WAIT_TIMEOUT_MS;
+    for (;;) {
+      const response = await send(projectPath(arn));
+      expect(response.status).toBe(HTTP_OK);
+      const { project } = response.body as { project: ProjectDto };
+      if (project.status !== 'IN_PROGRESS' || Date.now() > deadline) return project;
+      await sleep(POLL_INTERVAL_MS);
+    }
+  }
+
+  async function waitForJob(arn: string, done: (status: string) => boolean) {
+    const deadline = Date.now() + WAIT_TIMEOUT_MS;
+    for (;;) {
+      const response = await send(jobPath(arn));
+      expect(response.status).toBe(HTTP_OK);
+      const { evaluationJob } = response.body as { evaluationJob: EvaluationJobDto };
+      if (done(evaluationJob.status ?? '') || Date.now() > deadline) return evaluationJob;
+      await sleep(POLL_INTERVAL_MS);
+    }
+  }
+
+  async function createJob(prefix: string, dataset: Record<string, string>) {
+    const created = await send('/evaluation-jobs', 'POST', {
+      jobName: uniqueName(prefix),
+      description: 'Playground live test',
+      modelIdentifier: NOVA_PRO_ID,
+      taskType: 'QuestionAndAnswer',
+      metricNames: ['Builtin.Accuracy', 'Builtin.Robustness'],
+      outputS3Uri: `s3://${bucketName}/results/`,
+      roleArn,
+      ...dataset,
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(HTTP_CREATED);
+    const { evaluationJob } = created.body as { evaluationJob: EvaluationJobDto };
+    createdJobArns.push(evaluationJob.arn);
+    return evaluationJob;
+  }
+
+  beforeAll(async () => {
+    const bucket = await app.request('/api/s3/buckets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: bucketName }),
+    });
+    expect(bucket.status).toBe(HTTP_CREATED);
+    const upload = await app.request(
+      `/api/s3/buckets/${bucketName}/object?key=${encodeURIComponent(DATASET_KEY)}`,
+      { method: 'PUT', headers: { 'Content-Type': 'application/jsonl' }, body: DATASET_RECORDS },
+    );
+    expect(upload.status).toBe(HTTP_CREATED);
+    const role = await send('/service-roles', 'POST', { roleName });
+    expect(role.status, JSON.stringify(role.body)).toBe(HTTP_CREATED);
+    roleArn = (role.body as { role: { arn: string } }).role.arn;
+  });
+
+  afterAll(async () => {
+    for (const arn of createdProjectArns) await send(projectPath(arn), 'DELETE');
+    for (const arn of createdBlueprintArns) await send(blueprintPath(arn), 'DELETE');
+    for (const arn of createdJobArns) await send(`${jobPath(arn)}/stop`, 'POST');
+    if (createdJobArns.length > 0) {
+      for (const arn of createdJobArns)
+        await waitForJob(arn, (status) => FINAL_JOB_STATUSES.has(status));
+      await send('/evaluation-jobs/batch-delete', 'POST', { jobArns: createdJobArns });
+    }
+    await app.request(`/api/s3/buckets/${bucketName}/empty`, { method: 'POST' });
+    await app.request(`/api/s3/buckets/${bucketName}`, { method: 'DELETE' });
+    await app.request(`/api/iam/roles/${roleName}`, { method: 'DELETE' });
+  });
+
+  it('should create, version, edit and delete a blueprint', async () => {
+    // Arrange
+    const blueprint = await createBlueprint('lc-bedrock-build-bp');
+
+    // Act
+    const listed = await send('/data-automation/blueprints');
+    const firstVersion = await send(`${blueprintPath(blueprint.arn)}/versions`, 'POST');
+    const updated = await send(blueprintPath(blueprint.arn), 'PUT', {
+      schema: SCHEMA.replace('An invoice', 'A receipt'),
+    });
+    const secondVersion = await send(`${blueprintPath(blueprint.arn)}/versions`, 'POST');
+    const deletedVersion = await send(`${blueprintPath(blueprint.arn)}/versions/1`, 'DELETE');
+    const versions = await send(`${blueprintPath(blueprint.arn)}/versions`);
+
+    // Assert
+    expect(blueprint).toMatchObject({
+      type: 'DOCUMENT',
+      className: 'Invoice',
+      latestVersion: null,
+    });
+    const summaries = (listed.body as { blueprints: BlueprintSummaryDto[] }).blueprints;
+    expect(summaries.find((summary) => summary.arn === blueprint.arn)).toMatchObject({
+      name: blueprint.name,
+      description: 'An invoice',
+      className: 'Invoice',
+    });
+    expect(firstVersion.status).toBe(HTTP_CREATED);
+    expect((firstVersion.body as { version: BlueprintVersionDto }).version.version).toBe('1');
+    expect((updated.body as { blueprint: BlueprintDto }).blueprint).toMatchObject({
+      description: 'A receipt',
+      latestVersion: '1',
+    });
+    expect((secondVersion.body as { version: BlueprintVersionDto }).version.version).toBe('2');
+    expect(deletedVersion.status).toBe(HTTP_NO_CONTENT);
+    const remaining = (versions.body as { versions: BlueprintVersionDto[] }).versions;
+    expect(remaining.map((version) => [version.version, version.description])).toEqual([
+      ['2', 'A receipt'],
+    ]);
+    const duplicate = await send('/data-automation/blueprints', 'POST', {
+      name: blueprint.name,
+      type: 'IMAGE',
+      schema: SCHEMA,
+    });
+    expect(duplicate.status).toBe(HTTP_CONFLICT);
+    expect((await send(blueprintPath(blueprint.arn), 'DELETE')).status).toBe(HTTP_NO_CONTENT);
+    createdBlueprintArns.splice(createdBlueprintArns.indexOf(blueprint.arn), 1);
+    expect((await send(blueprintPath(blueprint.arn))).status).toBe(HTTP_NOT_FOUND);
+  });
+
+  it(
+    'should create a project, edit it, add a blueprint and delete it',
+    async () => {
+      // Arrange
+      const invoice = await createBlueprint('lc-bedrock-build-invoice');
+      const photo = await createBlueprint('lc-bedrock-build-photo', 'IMAGE');
+      const name = uniqueName('lc-bedrock-build-project');
+
+      // Act
+      const created = await send('/data-automation/projects', 'POST', {
+        name,
+        description: 'Playground live test',
+        standardOutput: STANDARD_OUTPUT,
+        blueprintArns: [invoice.arn],
+      });
+
+      // Assert
+      expect(created.status, JSON.stringify(created.body)).toBe(HTTP_CREATED);
+      const { project } = created.body as { project: ProjectDto };
+      createdProjectArns.push(project.arn);
+      expect(project).toMatchObject({ name, stage: 'LIVE', type: 'ASYNC' });
+      const settled = await waitForProject(project.arn);
+      expect(settled.status).toBe('COMPLETED');
+      expect(settled.standardOutput).toEqual(STANDARD_OUTPUT);
+      expect(settled.blueprints.map((item) => item.arn)).toEqual([invoice.arn]);
+
+      const listed = await send('/data-automation/projects');
+      const summaries = (listed.body as { projects: ProjectSummaryDto[] }).projects;
+      expect(summaries.find((summary) => summary.arn === project.arn)).toMatchObject({
+        description: 'Playground live test',
+      });
+
+      const edited = await send(projectPath(project.arn), 'PUT', {
+        description: 'Edited',
+        standardOutput: {
+          ...STANDARD_OUTPUT,
+          video: {
+            ...STANDARD_OUTPUT.video,
+            extractionCategories: ['CONTENT_MODERATION', 'LOGOS'],
+          },
+        },
+        blueprintArns: [],
+      });
+      expect(edited.status, JSON.stringify(edited.body)).toBe(HTTP_OK);
+      const afterEdit = await waitForProject(project.arn);
+      expect(afterEdit).toMatchObject({ description: 'Edited', stage: 'LIVE', blueprints: [] });
+      expect(afterEdit.standardOutput.video.extractionCategories).toEqual([
+        'CONTENT_MODERATION',
+        'LOGOS',
+      ]);
+
+      const added = await send(`${projectPath(project.arn)}/blueprints`, 'POST', {
+        blueprintArns: [photo.arn, invoice.arn],
+      });
+      expect(added.status).toBe(HTTP_NO_CONTENT);
+      const afterAdd = await waitForProject(project.arn);
+      expect(afterAdd.description).toBe('Edited');
+      expect(afterAdd.blueprints.map((item) => item.arn)).toEqual([photo.arn, invoice.arn]);
+
+      const duplicate = await send('/data-automation/projects', 'POST', {
+        name,
+        standardOutput: STANDARD_OUTPUT,
+      });
+      expect(duplicate.status).toBe(HTTP_CONFLICT);
+
+      expect((await send(projectPath(project.arn), 'DELETE')).status).toBe(HTTP_NO_CONTENT);
+      createdProjectArns.splice(createdProjectArns.indexOf(project.arn), 1);
+      expect((await send(projectPath(project.arn))).status).toBe(HTTP_NOT_FOUND);
+    },
+    WAIT_TIMEOUT_MS,
+  );
+
+  it(
+    'should run an evaluation on a built-in dataset, write its results and delete it',
+    async () => {
+      // Act
+      const job = await createJob('lc-bedrock-build-eval', { datasetName: 'Builtin.BoolQ' });
+
+      // Assert
+      expect(job).toMatchObject({
+        jobType: 'Automated',
+        models: [{ modelIdentifier: NOVA_PRO_ID }],
+        datasetMetricConfigs: [{ datasetName: 'Builtin.BoolQ', datasetS3Uri: null }],
+        outputS3Uri: `s3://${bucketName}/results/`,
+      });
+      const finished = await waitForJob(job.arn, (status) => FINAL_JOB_STATUSES.has(status));
+      expect(finished.status).toBe('Completed');
+      const listed = await send('/evaluation-jobs');
+      const jobs = (listed.body as { evaluationJobs: EvaluationJobSummaryDto[] }).evaluationJobs;
+      expect(jobs.find((candidate) => candidate.arn === job.arn)).toMatchObject({
+        status: 'Completed',
+        modelIdentifiers: [NOVA_PRO_ID],
+        taskTypes: ['QuestionAndAnswer'],
+      });
+      const objects = await app.request(
+        `/api/s3/buckets/${bucketName}/objects?prefix=${encodeURIComponent(`results/${job.name}/`)}`,
+      );
+      expect(await objects.text()).toContain(`results/${job.name}/${job.id}/`);
+      expect((await send(`${jobPath(job.arn)}/stop`, 'POST')).status).toBe(HTTP_BAD_REQUEST);
+
+      const deleted = await send('/evaluation-jobs/batch-delete', 'POST', { jobArns: [job.arn] });
+      expect(deleted.status).toBe(HTTP_OK);
+      expect(
+        (deleted.body as DeleteEvaluationJobsResultDto).deleted.map((item) => item.arn),
+      ).toEqual([job.arn]);
+      createdJobArns.splice(createdJobArns.indexOf(job.arn), 1);
+      await sleep(POLL_INTERVAL_MS);
+      expect((await send(jobPath(job.arn))).status).toBe(HTTP_NOT_FOUND);
+    },
+    WAIT_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
+  );
+
+  it(
+    'should refuse to delete a running evaluation and stop it',
+    async () => {
+      // Arrange
+      const job = await createJob('lc-bedrock-build-stop', {
+        datasetName: 'lc-prompts',
+        datasetS3Uri: `s3://${bucketName}/${DATASET_KEY}`,
+      });
+
+      // Act
+      const refused = await send('/evaluation-jobs/batch-delete', 'POST', { jobArns: [job.arn] });
+      const stopped = await send(`${jobPath(job.arn)}/stop`, 'POST');
+
+      // Assert
+      expect(refused.status).toBe(HTTP_BAD_REQUEST);
+      expect(refused.body).toMatchObject({ error: { code: 'ValidationException' } });
+      expect(stopped.status).toBe(HTTP_NO_CONTENT);
+      const after = await waitForJob(job.arn, (status) => status === 'Stopped');
+      expect(after.status).toBe('Stopped');
+      expect(after.datasetMetricConfigs[0]?.datasetS3Uri).toBe(`s3://${bucketName}/${DATASET_KEY}`);
+    },
+    WAIT_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
+  );
+});

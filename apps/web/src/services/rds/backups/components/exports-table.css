@@ -1,0 +1,16 @@
+/* The console's filter row: a text filter about twice as wide as the source type select. */
+.rds-exports-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rds-exports-filter__text {
+  flex: 2 1 280px;
+  max-width: 420px;
+}
+
+.rds-exports-filter__select {
+  flex: 1 1 160px;
+  max-width: 204px;
+}

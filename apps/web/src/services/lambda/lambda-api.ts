@@ -1,0 +1,280 @@
+import { request } from '../../api/client';
+import type { MetricSeries } from '../../components/MetricChart';
+import type { MetricTimeWindow } from '../../components/metric-time-range';
+import type {
+  AliasInput,
+  CreateAliasInput,
+  CreateEventSourceMappingInput,
+  CreateFunctionInput,
+  EventSourceMapping,
+  FileChange,
+  FunctionAlias,
+  FunctionCode,
+  FunctionConfiguration,
+  FunctionDetail,
+  FunctionPolicy,
+  FunctionSummary,
+  FunctionUrlConfig,
+  FunctionUrlInput,
+  InvocationResult,
+  InvokeInput,
+  QueueOption,
+  RecentInvocation,
+  RoleOption,
+  UpdateConfigurationInput,
+  UpdateEventSourceMappingInput,
+} from './lambda-types';
+
+const LAMBDA_API_PATH = '/lambda';
+
+export function functionApiPath(functionName: string): string {
+  return `${LAMBDA_API_PATH}/functions/${encodeURIComponent(functionName)}`;
+}
+
+function qualifierQuery(qualifier: string | undefined): string {
+  return qualifier ? `?qualifier=${encodeURIComponent(qualifier)}` : '';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isRoleOption(value: unknown): value is RoleOption {
+  return isRecord(value) && typeof value.roleName === 'string' && typeof value.arn === 'string';
+}
+
+function isQueueOption(value: unknown): value is QueueOption {
+  return isRecord(value) && typeof value.name === 'string' && typeof value.arn === 'string';
+}
+
+export const lambdaApi = {
+  listFunctions: async (): Promise<FunctionSummary[]> => {
+    const body = await request<{ functions: FunctionSummary[] }>(`${LAMBDA_API_PATH}/functions`);
+    return body.functions;
+  },
+
+  getFunction: async (functionName: string, qualifier?: string): Promise<FunctionDetail> => {
+    const body = await request<{ function: FunctionDetail }>(
+      `${functionApiPath(functionName)}${qualifierQuery(qualifier)}`,
+    );
+    return body.function;
+  },
+
+  createFunction: async (input: CreateFunctionInput): Promise<FunctionDetail> => {
+    const body = await request<{ function: FunctionDetail }>(`${LAMBDA_API_PATH}/functions`, {
+      method: 'POST',
+      body: input,
+    });
+    return body.function;
+  },
+
+  deleteFunction: (functionName: string): Promise<void> =>
+    request<void>(functionApiPath(functionName), { method: 'DELETE' }),
+
+  getCode: async (functionName: string, qualifier?: string): Promise<FunctionCode> => {
+    const body = await request<{ code: FunctionCode }>(
+      `${functionApiPath(functionName)}/code${qualifierQuery(qualifier)}`,
+    );
+    return body.code;
+  },
+
+  /** Writes the changed files into the deployed package and waits until Lambda has it. */
+  deployCode: async (functionName: string, files: FileChange[]): Promise<FunctionDetail> => {
+    const body = await request<{ function: FunctionDetail }>(
+      `${functionApiPath(functionName)}/code`,
+      { method: 'PUT', body: { files } },
+    );
+    return body.function;
+  },
+
+  updateConfiguration: async (
+    functionName: string,
+    input: UpdateConfigurationInput,
+  ): Promise<FunctionDetail> => {
+    const body = await request<{ function: FunctionDetail }>(
+      `${functionApiPath(functionName)}/configuration`,
+      { method: 'PATCH', body: input },
+    );
+    return body.function;
+  },
+
+  invoke: async (functionName: string, input: InvokeInput): Promise<InvocationResult> => {
+    const body = await request<{ result: InvocationResult }>(
+      `${functionApiPath(functionName)}/invoke`,
+      { method: 'POST', body: input },
+    );
+    return body.result;
+  },
+
+  getPolicy: async (functionName: string, qualifier?: string): Promise<FunctionPolicy> => {
+    const body = await request<{ policy: FunctionPolicy }>(
+      `${functionApiPath(functionName)}/policy${qualifierQuery(qualifier)}`,
+    );
+    return body.policy;
+  },
+
+  removePolicyStatement: (functionName: string, statementId: string): Promise<void> =>
+    request<void>(
+      `${functionApiPath(functionName)}/policy/statements/${encodeURIComponent(statementId)}`,
+      { method: 'DELETE' },
+    ),
+
+  listEventSourceMappings: async (functionName: string): Promise<EventSourceMapping[]> => {
+    const body = await request<{ eventSourceMappings: EventSourceMapping[] }>(
+      `${functionApiPath(functionName)}/event-source-mappings`,
+    );
+    return body.eventSourceMappings;
+  },
+
+  createEventSourceMapping: async (
+    functionName: string,
+    input: CreateEventSourceMappingInput,
+  ): Promise<EventSourceMapping> => {
+    const body = await request<{ eventSourceMapping: EventSourceMapping }>(
+      `${functionApiPath(functionName)}/event-source-mappings`,
+      { method: 'POST', body: input },
+    );
+    return body.eventSourceMapping;
+  },
+
+  updateEventSourceMapping: async (
+    uuid: string,
+    input: UpdateEventSourceMappingInput,
+  ): Promise<EventSourceMapping> => {
+    const body = await request<{ eventSourceMapping: EventSourceMapping }>(
+      `${LAMBDA_API_PATH}/event-source-mappings/${encodeURIComponent(uuid)}`,
+      { method: 'PATCH', body: input },
+    );
+    return body.eventSourceMapping;
+  },
+
+  deleteEventSourceMapping: (uuid: string): Promise<void> =>
+    request<void>(`${LAMBDA_API_PATH}/event-source-mappings/${encodeURIComponent(uuid)}`, {
+      method: 'DELETE',
+    }),
+
+  listVersions: async (functionName: string): Promise<FunctionConfiguration[]> => {
+    const body = await request<{ versions: FunctionConfiguration[] }>(
+      `${functionApiPath(functionName)}/versions`,
+    );
+    return body.versions;
+  },
+
+  publishVersion: async (
+    functionName: string,
+    description: string,
+  ): Promise<FunctionConfiguration> => {
+    const body = await request<{ version: FunctionConfiguration }>(
+      `${functionApiPath(functionName)}/versions`,
+      { method: 'POST', body: { description: description || undefined } },
+    );
+    return body.version;
+  },
+
+  deleteVersion: (functionName: string, version: string): Promise<void> =>
+    request<void>(`${functionApiPath(functionName)}/versions/${encodeURIComponent(version)}`, {
+      method: 'DELETE',
+    }),
+
+  listAliases: async (functionName: string): Promise<FunctionAlias[]> => {
+    const body = await request<{ aliases: FunctionAlias[] }>(
+      `${functionApiPath(functionName)}/aliases`,
+    );
+    return body.aliases;
+  },
+
+  getAlias: async (functionName: string, aliasName: string): Promise<FunctionAlias> => {
+    const body = await request<{ alias: FunctionAlias }>(
+      `${functionApiPath(functionName)}/aliases/${encodeURIComponent(aliasName)}`,
+    );
+    return body.alias;
+  },
+
+  createAlias: async (functionName: string, input: CreateAliasInput): Promise<FunctionAlias> => {
+    const body = await request<{ alias: FunctionAlias }>(
+      `${functionApiPath(functionName)}/aliases`,
+      { method: 'POST', body: input },
+    );
+    return body.alias;
+  },
+
+  updateAlias: async (
+    functionName: string,
+    aliasName: string,
+    input: AliasInput,
+  ): Promise<FunctionAlias> => {
+    const body = await request<{ alias: FunctionAlias }>(
+      `${functionApiPath(functionName)}/aliases/${encodeURIComponent(aliasName)}`,
+      { method: 'PATCH', body: input },
+    );
+    return body.alias;
+  },
+
+  deleteAlias: (functionName: string, aliasName: string): Promise<void> =>
+    request<void>(`${functionApiPath(functionName)}/aliases/${encodeURIComponent(aliasName)}`, {
+      method: 'DELETE',
+    }),
+
+  getFunctionUrl: async (functionName: string): Promise<FunctionUrlConfig | null> => {
+    const body = await request<{ functionUrl: FunctionUrlConfig | null }>(
+      `${functionApiPath(functionName)}/url`,
+    );
+    return body.functionUrl;
+  },
+
+  putFunctionUrl: async (
+    functionName: string,
+    input: FunctionUrlInput,
+  ): Promise<FunctionUrlConfig> => {
+    const body = await request<{ functionUrl: FunctionUrlConfig }>(
+      `${functionApiPath(functionName)}/url`,
+      { method: 'PUT', body: input },
+    );
+    return body.functionUrl;
+  },
+
+  deleteFunctionUrl: (functionName: string): Promise<void> =>
+    request<void>(`${functionApiPath(functionName)}/url`, { method: 'DELETE' }),
+
+  listRecentInvocations: async (functionName: string): Promise<RecentInvocation[]> => {
+    const body = await request<{ invocations: RecentInvocation[] }>(
+      `${functionApiPath(functionName)}/invocations`,
+    );
+    return body.invocations;
+  },
+
+  getMetrics: async (functionName: string, window: MetricTimeWindow): Promise<MetricSeries[]> => {
+    const query = new URLSearchParams({
+      startTime: String(window.startTime.getTime()),
+      endTime: String(window.endTime.getTime()),
+      period: String(window.period),
+    });
+    const body = await request<{ metrics: MetricSeries[] }>(
+      `${functionApiPath(functionName)}/metrics?${query.toString()}`,
+    );
+    return body.metrics;
+  },
+
+  /**
+   * The IAM module is built separately, so its answer is checked instead of trusted; a shape
+   * the picker cannot read counts as a failure and the form falls back to a role ARN input.
+   */
+  listRoles: async (): Promise<RoleOption[]> => {
+    const body = await request<unknown>('/iam/roles');
+    const roles = isRecord(body) ? body.roles : undefined;
+    if (!Array.isArray(roles) || !roles.every(isRoleOption)) {
+      throw new Error('The IAM role list has an unexpected shape.');
+    }
+    return roles.map((role) => ({ roleName: role.roleName, arn: role.arn }));
+  },
+
+  /** SQS queues for the Add trigger page, checked the same way as the roles. */
+  listQueues: async (): Promise<QueueOption[]> => {
+    const body = await request<unknown>('/sqs/queues');
+    const queues = isRecord(body) ? body.queues : undefined;
+    if (!Array.isArray(queues) || !queues.every(isQueueOption)) {
+      throw new Error('The SQS queue list has an unexpected shape.');
+    }
+    return queues.map((queue) => ({ name: queue.name, arn: queue.arn }));
+  },
+};

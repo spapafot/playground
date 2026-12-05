@@ -1,0 +1,16 @@
+/* A table filter row with the search box and the console's "Filter by Type" select side by side. */
+.iam-table-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.iam-table-filter-search {
+  flex: 1 1 280px;
+  max-width: 480px;
+}
+
+.iam-table-filter-select {
+  flex: 0 0 220px;
+}

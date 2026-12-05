@@ -1,0 +1,241 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
+import { vpcPaths } from '../vpc-paths';
+import {
+  createResourceMap,
+  createVpcDetail,
+  createVpcSummary,
+  DEFAULT_VPC_ID,
+  defaultVpc,
+  VPC_ID,
+  vpcApi,
+  VPCS_API,
+} from './vpc-test-data';
+
+function rowOf(vpcId: string): HTMLElement {
+  const row = screen.getByRole('link', { name: vpcId }).closest('tr');
+  if (!row) throw new Error(`No row for ${vpcId}`);
+  return row;
+}
+
+async function openActions(user: ReturnType<typeof userEvent.setup>, vpcId: string) {
+  await user.click(await screen.findByRole('radio', { name: `Select ${vpcId}` }));
+  await user.click(screen.getByRole('button', { name: 'Actions' }));
+}
+
+describe('VpcListPage', () => {
+  it('should list the VPCs with the captured columns and values', async () => {
+    // Arrange
+    mockApi({
+      [VPCS_API]: {
+        body: {
+          vpcs: [
+            createVpcSummary({
+              encryptionControl: { id: 'vec-0aaa', mode: 'enforce', state: 'available' },
+            }),
+            defaultVpc,
+          ],
+        },
+      },
+    });
+
+    // Act
+    renderApp(vpcPaths.vpcs);
+
+    // Assert
+    expect(await screen.findByRole('link', { name: VPC_ID })).toHaveAttribute(
+      'href',
+      `/vpc/vpcs/${VPC_ID}`,
+    );
+    const row = within(rowOf(VPC_ID));
+    expect(row.getByText('lc-vpc-a-app')).toBeInTheDocument();
+    expect(row.getByText('Available')).toBeInTheDocument();
+    expect(row.getByText('vec-0aaa')).toBeInTheDocument();
+    expect(row.getByText('Enforce')).toBeInTheDocument();
+    expect(row.getByText('Off')).toBeInTheDocument();
+    expect(row.getByRole('link', { name: 'rtb-0main' })).toHaveAttribute(
+      'href',
+      '/vpc/route-tables/rtb-0main',
+    );
+    expect(row.getByText('No')).toBeInTheDocument();
+    expect(within(rowOf(DEFAULT_VPC_ID)).getByText('Yes')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /Your VPCs/ })).toHaveTextContent('(2)');
+    expect(screen.getByPlaceholderText('Filter VPCs by attribute or tag')).toBeVisible();
+  });
+
+  it('should show the empty state with Create VPC when there are no VPCs', async () => {
+    // Arrange
+    mockApi({ [VPCS_API]: { body: { vpcs: [] } } });
+
+    // Act
+    renderApp(vpcPaths.vpcs);
+
+    // Assert
+    expect(await screen.findByText('No VPCs')).toBeInTheDocument();
+    expect(screen.getByText("You don't have any VPCs in this Region.")).toBeInTheDocument();
+  });
+
+  it('should show the load error instead of the empty state when the list fails', async () => {
+    // Arrange
+    mockApi({
+      [VPCS_API]: { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'emulator down') },
+    });
+
+    // Act
+    renderApp(vpcPaths.vpcs);
+
+    // Assert
+    expect(await screen.findByText(/emulator down/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+    expect(screen.queryByText('No VPCs')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /Your VPCs/ })).not.toHaveTextContent(
+      '(0)',
+    );
+  });
+
+  it('should keep the selection-dependent actions disabled until a row is selected', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({ [VPCS_API]: { body: { vpcs: [createVpcSummary()] } } });
+    renderApp(vpcPaths.vpcs);
+    await screen.findByRole('link', { name: VPC_ID });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+    // Assert
+    expect(screen.getByRole('menuitem', { name: 'Create VPC' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByRole('menuitem', { name: 'Edit VPC settings' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByRole('menuitem', { name: 'Delete VPC' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
+  it('should disable Delete VPC for the default VPC with the reason', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [VPCS_API]: { body: { vpcs: [defaultVpc] } },
+      [vpcApi(DEFAULT_VPC_ID)]: { body: { vpc: createVpcDetail(defaultVpc) } },
+      [vpcApi(DEFAULT_VPC_ID, '/resource-map')]: {
+        body: { resourceMap: createResourceMap({ vpcId: DEFAULT_VPC_ID }) },
+      },
+    });
+    renderApp(vpcPaths.vpcs);
+
+    // Act
+    await openActions(user, DEFAULT_VPC_ID);
+
+    // Assert
+    expect(screen.getByRole('menuitem', { name: /Delete VPC/ })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(
+      screen.getByText(
+        'Playground does not delete the default VPC: the EC2 launch form and other pages use it.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('should show the selected VPC in the split panel with its resource map', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
+      [vpcApi(VPC_ID)]: { body: { vpc: createVpcDetail() } },
+      [vpcApi(VPC_ID, '/resource-map')]: { body: { resourceMap: createResourceMap() } },
+    });
+    renderApp(vpcPaths.vpcs);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: `Select ${VPC_ID}` }));
+
+    // Assert
+    expect(await screen.findByText(`${VPC_ID} / lc-vpc-a-app`)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /lc-vpc-a-public/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: `Open ${VPC_ID}` })).toHaveAttribute(
+      'href',
+      `/vpc/vpcs/${VPC_ID}`,
+    );
+  });
+
+  it('should delete a VPC after the typed confirmation and list what goes with it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
+      [vpcApi(VPC_ID)]: { body: { vpc: createVpcDetail() } },
+      [vpcApi(VPC_ID, '/resource-map')]: { body: { resourceMap: createResourceMap() } },
+      [`DELETE ${vpcApi(VPC_ID)}`]: { status: 204 },
+    });
+    renderApp(vpcPaths.vpcs);
+    await openActions(user, VPC_ID);
+    await user.click(screen.getByRole('menuitem', { name: 'Delete VPC' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('1 subnet')).toBeInTheDocument();
+    expect(within(dialog).getByText('2 route tables')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('1 internet gateway (detached and deleted)'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText('2 security groups')).toBeInTheDocument();
+    expect(within(dialog).getByText('1 NAT gateway')).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Elastic IPs page' })).toBeInTheDocument();
+
+    // Act
+    await user.type(within(dialog).getByPlaceholderText('delete'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText(`Successfully deleted VPC ${VPC_ID}`)).toBeInTheDocument();
+    const deletes = fetchMock.mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'DELETE',
+    );
+    expect(deletes.map(([input]) => String(input))).toEqual([vpcApi(VPC_ID)]);
+  });
+
+  it('should warn about instances and keep the API refusal in the dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
+      [vpcApi(VPC_ID)]: { body: { vpc: createVpcDetail() } },
+      [vpcApi(VPC_ID, '/resource-map')]: {
+        body: {
+          resourceMap: createResourceMap({
+            otherResources: { securityGroups: 0, instances: 1, networkInterfaces: 0 },
+          }),
+        },
+      },
+      [`DELETE ${vpcApi(VPC_ID)}`]: {
+        status: 409,
+        body: errorBody('DependencyViolation', 'Terminate the instances in this VPC first.'),
+      },
+    });
+    renderApp(vpcPaths.vpcs);
+    await openActions(user, VPC_ID);
+    await user.click(screen.getByRole('menuitem', { name: 'Delete VPC' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByText('Terminate the instances in this VPC first.'),
+    ).toBeInTheDocument();
+
+    // Act
+    await user.type(within(dialog).getByPlaceholderText('delete'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await within(dialog).findByText(`Failed to delete VPC ${VPC_ID}`)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+});

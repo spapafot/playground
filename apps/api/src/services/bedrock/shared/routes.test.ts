@@ -1,0 +1,220 @@
+import {
+  BedrockClient,
+  ListFoundationModelsCommand,
+  ListInferenceProfilesCommand,
+} from '@aws-sdk/client-bedrock';
+import { CreateRoleCommand, IAMClient, ListRolesCommand } from '@aws-sdk/client-iam';
+import { ListBucketsCommand, S3Client } from '@aws-sdk/client-s3';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoute, createTestBedrockContext } from '../bedrock-test-context.js';
+import { createSharedRoutes } from './routes.js';
+import { readServicePrincipals } from './shared-service.js';
+
+const bedrockMock = mockClient(BedrockClient);
+const iamMock = mockClient(IAMClient);
+const s3Mock = mockClient(S3Client);
+const routes = createSharedRoutes(createTestBedrockContext());
+
+const MODEL_ARN =
+  'arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-haiku-20240307-v1:0';
+const BEDROCK_TRUST = encodeURIComponent(
+  JSON.stringify({
+    Statement: [{ Effect: 'Allow', Principal: { Service: 'bedrock.amazonaws.com' } }],
+  }),
+);
+
+beforeEach(() => {
+  bedrockMock.reset();
+  iamMock.reset();
+  s3Mock.reset();
+});
+
+describe('Bedrock shared routes', () => {
+  describe('GET /model-options', () => {
+    it('should return the models and every page of system inference profiles', async () => {
+      // Arrange
+      bedrockMock.on(ListFoundationModelsCommand).resolves({
+        modelSummaries: [
+          {
+            modelId: 'anthropic.claude-3-haiku-20240307-v1:0',
+            modelArn: MODEL_ARN,
+            modelName: 'Claude 3 Haiku',
+            providerName: 'Anthropic',
+            inputModalities: ['TEXT', 'IMAGE'],
+            outputModalities: ['TEXT'],
+            responseStreamingSupported: true,
+            inferenceTypesSupported: ['ON_DEMAND'],
+            modelLifecycle: { status: 'ACTIVE' },
+          },
+        ],
+      });
+      bedrockMock
+        .on(ListInferenceProfilesCommand)
+        .resolvesOnce({
+          inferenceProfileSummaries: [
+            {
+              inferenceProfileId: 'us.anthropic.claude-3-haiku-20240307-v1:0',
+              inferenceProfileArn: 'arn:profile',
+              inferenceProfileName: 'US Anthropic Claude 3 Haiku',
+              models: [{ modelArn: MODEL_ARN }],
+              status: 'ACTIVE',
+              type: 'SYSTEM_DEFINED',
+            },
+          ],
+          nextToken: 'page-2',
+        })
+        .resolvesOnce({ inferenceProfileSummaries: [] });
+
+      // Act
+      const response = await callRoute(routes, '/model-options');
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        models: [
+          {
+            modelId: 'anthropic.claude-3-haiku-20240307-v1:0',
+            modelArn: MODEL_ARN,
+            modelName: 'Claude 3 Haiku',
+            providerName: 'Anthropic',
+            inputModalities: ['TEXT', 'IMAGE'],
+            outputModalities: ['TEXT'],
+            responseStreamingSupported: true,
+            customizationsSupported: [],
+            inferenceTypesSupported: ['ON_DEMAND'],
+            lifecycleStatus: 'ACTIVE',
+          },
+        ],
+        inferenceProfiles: [
+          {
+            id: 'us.anthropic.claude-3-haiku-20240307-v1:0',
+            arn: 'arn:profile',
+            name: 'US Anthropic Claude 3 Haiku',
+            description: null,
+            status: 'ACTIVE',
+            modelArns: [MODEL_ARN],
+          },
+        ],
+      });
+      expect(bedrockMock.commandCalls(ListInferenceProfilesCommand)[0]?.args[0].input).toEqual({
+        typeEquals: 'SYSTEM_DEFINED',
+        nextToken: undefined,
+      });
+    });
+  });
+
+  describe('GET /service-roles', () => {
+    it('should list every role with the services its trust policy names', async () => {
+      // Arrange
+      iamMock
+        .on(ListRolesCommand)
+        .resolvesOnce({
+          Roles: [
+            {
+              RoleName: 'kb-role',
+              Arn: 'arn:aws:iam::000000000000:role/kb-role',
+              Path: '/',
+              RoleId: 'r1',
+              CreateDate: new Date('2026-11-20T10:00:00Z'),
+              AssumeRolePolicyDocument: BEDROCK_TRUST,
+            },
+          ],
+          IsTruncated: true,
+          Marker: 'next',
+        })
+        .resolvesOnce({ Roles: [], IsTruncated: false });
+
+      // Act
+      const response = await callRoute(routes, '/service-roles');
+
+      // Assert
+      expect(response.body).toEqual({
+        roles: [
+          {
+            name: 'kb-role',
+            arn: 'arn:aws:iam::000000000000:role/kb-role',
+            servicePrincipals: ['bedrock.amazonaws.com'],
+            createdAt: '2026-11-20T10:00:00.000Z',
+          },
+        ],
+      });
+    });
+  });
+
+  describe('POST /service-roles', () => {
+    it('should create a role that Bedrock can assume and answer 201', async () => {
+      // Arrange
+      iamMock.on(CreateRoleCommand).resolves({
+        Role: {
+          RoleName: 'lc-role',
+          Arn: 'arn:aws:iam::000000000000:role/lc-role',
+          Path: '/',
+          RoleId: 'r2',
+          CreateDate: new Date('2026-11-20T10:00:00Z'),
+        },
+      });
+
+      // Act
+      const response = await callRoute(routes, '/service-roles', 'POST', { roleName: 'lc-role' });
+
+      // Assert
+      expect(response.status).toBe(201);
+      const input = iamMock.commandCalls(CreateRoleCommand)[0]?.args[0].input;
+      expect(JSON.parse(input?.AssumeRolePolicyDocument ?? '{}')).toMatchObject({
+        Statement: [{ Principal: { Service: 'bedrock.amazonaws.com' }, Action: 'sts:AssumeRole' }],
+      });
+    });
+
+    it('should refuse a role name IAM would reject', async () => {
+      // Act
+      const response = await callRoute(routes, '/service-roles', 'POST', { roleName: 'has space' });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(iamMock.commandCalls(CreateRoleCommand)).toHaveLength(0);
+    });
+  });
+
+  describe('GET /s3-buckets', () => {
+    it('should list the buckets by name', async () => {
+      // Arrange
+      s3Mock.on(ListBucketsCommand).resolves({
+        Buckets: [{ Name: 'data', CreationDate: new Date('2026-11-20T10:00:00Z') }],
+      });
+
+      // Act
+      const response = await callRoute(routes, '/s3-buckets');
+
+      // Assert
+      expect(response.body).toEqual({
+        buckets: [{ name: 'data', createdAt: '2026-11-20T10:00:00.000Z' }],
+      });
+    });
+  });
+});
+
+describe('readServicePrincipals', () => {
+  it('should read one statement with a list of services', () => {
+    // Arrange
+    const policy = encodeURIComponent(
+      JSON.stringify({
+        Statement: { Principal: { Service: ['a.amazonaws.com', 'b.amazonaws.com'] } },
+      }),
+    );
+
+    // Act
+    const principals = readServicePrincipals(policy);
+
+    // Assert
+    expect(principals).toEqual(['a.amazonaws.com', 'b.amazonaws.com']);
+  });
+
+  it('should return no services for a policy that cannot be parsed', () => {
+    // Act
+    const principals = readServicePrincipals('%7Bnot json');
+
+    // Assert
+    expect(principals).toEqual([]);
+  });
+});

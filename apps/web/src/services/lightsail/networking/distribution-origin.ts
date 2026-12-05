@@ -1,0 +1,71 @@
+import type {
+  DistributionOrigin,
+  OriginInput,
+  OriginProtocolPolicy,
+  OriginResourceType,
+} from './networking-types';
+
+export interface OriginDraft {
+  resourceType: OriginResourceType;
+  name: string | null;
+  protocolPolicy: OriginProtocolPolicy;
+}
+
+export const ORIGIN_TYPE_OPTIONS: readonly { value: OriginResourceType; label: string }[] = [
+  { value: 'Instance', label: 'Instance' },
+  { value: 'Bucket', label: 'Bucket' },
+  { value: 'LoadBalancer', label: 'Load balancer' },
+];
+
+export const PROTOCOL_POLICY_OPTIONS: readonly { value: OriginProtocolPolicy; label: string }[] = [
+  { value: 'http-only', label: 'HTTP only' },
+  { value: 'https-only', label: 'HTTPS only' },
+];
+
+const ORIGIN_TYPES = new Set<string>(ORIGIN_TYPE_OPTIONS.map((option) => option.value));
+
+export function emptyOriginDraft(): OriginDraft {
+  return { resourceType: 'Instance', name: null, protocolPolicy: 'http-only' };
+}
+
+/** A bucket origin is always reached over HTTPS, so only instances and load balancers take one. */
+export function takesProtocolPolicy(resourceType: OriginResourceType): boolean {
+  return resourceType !== 'Bucket';
+}
+
+export function toOriginDraft(origin: DistributionOrigin | null): OriginDraft {
+  if (!origin) return emptyOriginDraft();
+  const resourceType = ORIGIN_TYPES.has(origin.resourceType ?? '')
+    ? (origin.resourceType as OriginResourceType)
+    : 'Instance';
+  return {
+    resourceType,
+    name: origin.name,
+    protocolPolicy: origin.protocolPolicy === 'https-only' ? 'https-only' : 'http-only',
+  };
+}
+
+export function originDraftError(draft: OriginDraft): string | null {
+  if (draft.name) return null;
+  if (draft.resourceType === 'Bucket') return 'Choose a bucket.';
+  if (draft.resourceType === 'LoadBalancer') return 'Choose a load balancer.';
+  return 'Choose an instance.';
+}
+
+export function toOriginInput(draft: OriginDraft, regionName: string): OriginInput {
+  return {
+    name: draft.name ?? '',
+    regionName,
+    protocolPolicy: takesProtocolPolicy(draft.resourceType) ? draft.protocolPolicy : undefined,
+  };
+}
+
+/** True when the draft points at another resource or protocol than the saved origin. */
+export function isOriginChanged(draft: OriginDraft, origin: DistributionOrigin | null): boolean {
+  const saved = toOriginDraft(origin);
+  return (
+    draft.name !== saved.name ||
+    draft.resourceType !== saved.resourceType ||
+    (takesProtocolPolicy(draft.resourceType) && draft.protocolPolicy !== saved.protocolPolicy)
+  );
+}

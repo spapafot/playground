@@ -1,0 +1,128 @@
+/** Shapes of the /api/eventbridge routes; they mirror apps/api/src/services/eventbridge. */
+
+export type RuleState = 'ENABLED' | 'DISABLED';
+export type RuleType = 'Standard' | 'Scheduled';
+export type TargetKind = 'sqs' | 'sns' | 'lambda' | 'events' | 'other';
+
+export interface EventBusSummary {
+  name: string;
+  arn: string;
+  description: string | null;
+  createdAt: string | null;
+  isDefault: boolean;
+}
+
+export interface EventBusDetail extends EventBusSummary {
+  policy: string | null;
+  tags: Record<string, string>;
+}
+
+export interface RuleSummary {
+  name: string;
+  arn: string;
+  eventBusName: string;
+  state: RuleState;
+  type: RuleType;
+  description: string | null;
+  scheduleExpression: string | null;
+  eventPattern: string | null;
+  managedBy: string | null;
+}
+
+export interface RuleTarget {
+  id: string;
+  arn: string;
+  kind: TargetKind;
+  sqsMessageGroupId: string | null;
+  roleArn: string | null;
+}
+
+export interface RuleDetail extends RuleSummary {
+  roleArn: string | null;
+  targets: RuleTarget[];
+  tags: Record<string, string>;
+}
+
+export interface CreateEventBusInput {
+  name: string;
+  description?: string;
+  tags?: Record<string, string>;
+}
+
+export interface RuleTargetInput {
+  /** Kept when editing; the API generates IDs for new targets. */
+  id?: string;
+  arn: string;
+  sqsMessageGroupId?: string;
+  roleArn?: string;
+}
+
+export interface RuleInput {
+  description?: string;
+  state: RuleState;
+  /** JSON text. Exactly one of eventPattern and scheduleExpression is set. */
+  eventPattern?: string;
+  scheduleExpression?: string;
+  targets: RuleTargetInput[];
+  tags?: Record<string, string>;
+}
+
+export interface CreateRuleInput extends RuleInput {
+  name: string;
+}
+
+export interface CreatedRule {
+  arn: string;
+  /** Set when the rule was created but its targets could not be added. */
+  targetError: string | null;
+}
+
+export interface EventEntryInput {
+  eventBusName: string;
+  source: string;
+  detailType: string;
+  /** JSON text of the event detail. */
+  detail: string;
+  resources?: string[];
+}
+
+export interface EventEntryResult {
+  eventId: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+}
+
+export interface PutEventsResult {
+  failedEntryCount: number;
+  entries: EventEntryResult[];
+}
+
+export interface TestEventPatternInput {
+  /** JSON text of the pattern. */
+  eventPattern: string;
+  /** The sample event; the API fills in envelope fields it leaves out. */
+  event: Record<string, unknown>;
+}
+
+/** Identifies a rule across buses, for actions on several selected rules. */
+export interface RuleRef {
+  eventBusName: string;
+  name: string;
+}
+
+export interface RuleActionFailure {
+  rule: RuleRef;
+  message: string;
+}
+
+/** Outcome of an action applied to several rules one by one. */
+export interface RuleBatchResult {
+  succeeded: RuleRef[];
+  failed: RuleActionFailure[];
+}
+
+/** The part of an SNS topic the target picker needs. */
+export interface SnsTopicOption {
+  name: string;
+  arn: string;
+}

@@ -1,0 +1,95 @@
+export const VPC_BASE_PATH = '/vpc';
+
+const VPCS_PATH = `${VPC_BASE_PATH}/vpcs`;
+const SUBNETS_PATH = `${VPC_BASE_PATH}/subnets`;
+const ROUTE_TABLES_PATH = `${VPC_BASE_PATH}/route-tables`;
+const INTERNET_GATEWAYS_PATH = `${VPC_BASE_PATH}/internet-gateways`;
+
+/** Detail page tabs kept in ?tab=, so a tab can be linked. */
+export type VpcDetailTab = 'resource-map' | 'tags';
+export type SubnetDetailTab = 'tags';
+export type RouteTableDetailTab = 'routes' | 'subnet-associations' | 'tags';
+export type InternetGatewayDetailTab = 'tags';
+
+export const VPC_SEARCH_PARAMS = {
+  tab: 'tab',
+  /** Create VPC: "more" opens the "VPC and more" tile. */
+  mode: 'mode',
+  /** Create subnet and Create route table: the VPC to preselect. */
+  vpcId: 'vpcId',
+} as const;
+
+export const CREATE_VPC_MORE_MODE = 'more';
+
+function withQuery(path: string, query: Record<string, string | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value) search.set(name, value);
+  }
+  const text = search.toString();
+  return text ? `${path}?${text}` : path;
+}
+
+/** One encoded path segment, so IDs never split a route. */
+function child(parent: string, segment: string): string {
+  return `${parent}/${encodeURIComponent(segment)}`;
+}
+
+/**
+ * Every VPC route. Static segments ("create") are registered before the ID parameters, so
+ * /vpc/vpcs/create never matches /vpc/vpcs/:vpcId.
+ */
+export const vpcPaths = {
+  dashboard: `${VPC_BASE_PATH}/home`,
+
+  vpcs: VPCS_PATH,
+  createVpcPattern: `${VPCS_PATH}/create`,
+  createVpc: (mode?: typeof CREATE_VPC_MORE_MODE) =>
+    withQuery(`${VPCS_PATH}/create`, { [VPC_SEARCH_PARAMS.mode]: mode }),
+  createVpcWorkflow: `${VPCS_PATH}/create/workflow`,
+  vpcPattern: `${VPCS_PATH}/:vpcId`,
+  vpc: (vpcId: string, tab?: VpcDetailTab) =>
+    withQuery(child(VPCS_PATH, vpcId), { [VPC_SEARCH_PARAMS.tab]: tab }),
+  editVpcSettingsPattern: `${VPCS_PATH}/:vpcId/edit-settings`,
+  editVpcSettings: (vpcId: string) => `${child(VPCS_PATH, vpcId)}/edit-settings`,
+  attachVpcInternetGatewayPattern: `${VPCS_PATH}/:vpcId/attach-internet-gateway`,
+  attachVpcInternetGateway: (vpcId: string) => `${child(VPCS_PATH, vpcId)}/attach-internet-gateway`,
+
+  subnets: SUBNETS_PATH,
+  createSubnetPattern: `${SUBNETS_PATH}/create`,
+  createSubnet: (vpcId?: string) =>
+    withQuery(`${SUBNETS_PATH}/create`, { [VPC_SEARCH_PARAMS.vpcId]: vpcId }),
+  subnetPattern: `${SUBNETS_PATH}/:subnetId`,
+  subnet: (subnetId: string, tab?: SubnetDetailTab) =>
+    withQuery(child(SUBNETS_PATH, subnetId), { [VPC_SEARCH_PARAMS.tab]: tab }),
+  editSubnetSettingsPattern: `${SUBNETS_PATH}/:subnetId/edit-settings`,
+  editSubnetSettings: (subnetId: string) => `${child(SUBNETS_PATH, subnetId)}/edit-settings`,
+  editSubnetRouteTablePattern: `${SUBNETS_PATH}/:subnetId/edit-route-table-association`,
+  editSubnetRouteTable: (subnetId: string) =>
+    `${child(SUBNETS_PATH, subnetId)}/edit-route-table-association`,
+
+  routeTables: ROUTE_TABLES_PATH,
+  createRouteTablePattern: `${ROUTE_TABLES_PATH}/create`,
+  createRouteTable: (vpcId?: string) =>
+    withQuery(`${ROUTE_TABLES_PATH}/create`, { [VPC_SEARCH_PARAMS.vpcId]: vpcId }),
+  routeTablePattern: `${ROUTE_TABLES_PATH}/:routeTableId`,
+  routeTable: (routeTableId: string, tab?: RouteTableDetailTab) =>
+    withQuery(child(ROUTE_TABLES_PATH, routeTableId), { [VPC_SEARCH_PARAMS.tab]: tab }),
+  editRoutesPattern: `${ROUTE_TABLES_PATH}/:routeTableId/edit-routes`,
+  editRoutes: (routeTableId: string) => `${child(ROUTE_TABLES_PATH, routeTableId)}/edit-routes`,
+  editSubnetAssociationsPattern: `${ROUTE_TABLES_PATH}/:routeTableId/edit-subnet-associations`,
+  editSubnetAssociations: (routeTableId: string) =>
+    `${child(ROUTE_TABLES_PATH, routeTableId)}/edit-subnet-associations`,
+
+  internetGateways: INTERNET_GATEWAYS_PATH,
+  createInternetGatewayPattern: `${INTERNET_GATEWAYS_PATH}/create`,
+  createInternetGateway: `${INTERNET_GATEWAYS_PATH}/create`,
+  internetGatewayPattern: `${INTERNET_GATEWAYS_PATH}/:internetGatewayId`,
+  internetGateway: (internetGatewayId: string, tab?: InternetGatewayDetailTab) =>
+    withQuery(child(INTERNET_GATEWAYS_PATH, internetGatewayId), {
+      [VPC_SEARCH_PARAMS.tab]: tab,
+    }),
+  attachInternetGatewayPattern: `${INTERNET_GATEWAYS_PATH}/:internetGatewayId/attach`,
+  attachInternetGateway: (internetGatewayId: string) =>
+    `${child(INTERNET_GATEWAYS_PATH, internetGatewayId)}/attach`,
+};

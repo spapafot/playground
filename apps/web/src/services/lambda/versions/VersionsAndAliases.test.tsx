@@ -1,0 +1,168 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  createFunctionAlias,
+  createFunctionDetail,
+  createFunctionVersion,
+  functionApiUrl,
+  functionPageRoutes,
+} from '../lambda-test-data';
+
+const FUNCTION_NAME = 'orders-api';
+const BASE_PATH = `/lambda/functions/${FUNCTION_NAME}`;
+const detail = createFunctionDetail(FUNCTION_NAME);
+const weightedAlias = createFunctionAlias(FUNCTION_NAME, 'live', {
+  functionVersion: '1',
+  additionalVersionWeights: { '2': 10 },
+  description: 'Production',
+});
+
+function versionRoutes() {
+  return {
+    ...functionPageRoutes(detail),
+    [functionApiUrl(FUNCTION_NAME, '/versions')]: {
+      body: {
+        versions: [
+          createFunctionVersion(FUNCTION_NAME, '1', { description: 'first' }),
+          createFunctionVersion(FUNCTION_NAME, '2'),
+        ],
+      },
+    },
+    [functionApiUrl(FUNCTION_NAME, '/aliases')]: { body: { aliases: [weightedAlias] } },
+  };
+}
+
+describe('VersionsTab', () => {
+  it('should list versions newest first with the aliases that point at them', async () => {
+    // Arrange
+    mockApi(versionRoutes());
+
+    // Act
+    renderApp(`${BASE_PATH}?tab=versions`);
+
+    // Assert
+    const table = await screen.findByRole('table', { name: 'Versions' });
+    await within(table).findByText('first');
+    const versionLinks = within(table)
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+    expect(versionLinks).toEqual(['2', '1']);
+    expect(within(table).getAllByText('live')).toHaveLength(2);
+  });
+
+  it('should show the emulator message when an alias still points at the version', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...versionRoutes(),
+      [`DELETE ${functionApiUrl(FUNCTION_NAME, '/versions/1')}`]: {
+        status: 409,
+        body: errorBody(
+          'ResourceConflictException',
+          'Unable to delete version because the following aliases reference it: [live]',
+        ),
+      },
+    });
+    renderApp(`${BASE_PATH}?tab=versions`);
+    await user.click(await screen.findByRole('radio', { name: 'Select version 1' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Delete version' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText(/following aliases reference it/)).toBeVisible();
+  });
+
+  it('should show the empty state without versions', async () => {
+    // Arrange
+    mockApi({
+      ...functionPageRoutes(detail),
+      [functionApiUrl(FUNCTION_NAME, '/versions')]: { body: { versions: [] } },
+      [functionApiUrl(FUNCTION_NAME, '/aliases')]: { body: { aliases: [] } },
+    });
+
+    // Act
+    renderApp(`${BASE_PATH}?tab=versions`);
+
+    // Assert
+    expect(await screen.findByText('No versions')).toBeInTheDocument();
+    expect(screen.getByText('This function does not have any published versions.')).toBeVisible();
+  });
+});
+
+describe('AliasesTab', () => {
+  it('should show the weighted versions of each alias', async () => {
+    // Arrange
+    mockApi(versionRoutes());
+
+    // Act
+    renderApp(`${BASE_PATH}?tab=aliases`);
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'live' })).toHaveAttribute(
+      'href',
+      `${BASE_PATH}/aliases/live`,
+    );
+    expect(screen.getByText('1: 90%, 2: 10%')).toBeInTheDocument();
+    expect(screen.getByText('Production')).toBeInTheDocument();
+  });
+
+  it('should show the empty state without aliases', async () => {
+    // Arrange
+    mockApi({
+      ...functionPageRoutes(detail),
+      [functionApiUrl(FUNCTION_NAME, '/aliases')]: { body: { aliases: [] } },
+    });
+
+    // Act
+    renderApp(`${BASE_PATH}?tab=aliases`);
+
+    // Assert
+    expect(await screen.findByText('No aliases')).toBeInTheDocument();
+  });
+});
+
+describe('AliasDetailPage', () => {
+  it('should show the alias configuration and delete it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...versionRoutes(),
+      [functionApiUrl(FUNCTION_NAME, '/aliases/live')]: { body: { alias: weightedAlias } },
+      [`DELETE ${functionApiUrl(FUNCTION_NAME, '/aliases/live')}`]: { status: 204 },
+    });
+    renderApp(`${BASE_PATH}/aliases/live`);
+    expect(await screen.findByText(weightedAlias.aliasArn)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '1' })).toHaveAttribute(
+      'href',
+      `${BASE_PATH}/versions/1`,
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Alias live deleted successfully.')).toBeVisible();
+  });
+
+  it('should show the not-found state for a missing alias', async () => {
+    // Arrange
+    mockApi({
+      [functionApiUrl(FUNCTION_NAME, '/aliases/gone')]: {
+        status: 404,
+        body: errorBody('ResourceNotFoundException', 'Cannot find alias'),
+      },
+    });
+
+    // Act
+    renderApp(`${BASE_PATH}/aliases/gone`);
+
+    // Assert
+    expect(await screen.findByText('Alias not found')).toBeInTheDocument();
+  });
+});

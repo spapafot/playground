@@ -1,0 +1,201 @@
+# EC2 Launch screen specs
+
+Launch an instance (also "Launch instance from template" and "Launch more like this"), Create launch template and Modify template (Create new version). The launch template list and detail pages are in `ec2-launch-templates.md`; shared chrome, routes and cross-area emulator facts are in `ec2.md`; `docs/service-coverage/ec2.md` records what is built. Labels are verbatim from the real console unless marked "(convention)".
+
+## Captures used
+
+All git-ignored; account values are replaced by placeholders such as `<ami id>`.
+
+- Saved console pages of 2026-11-14: Launch an instance (7:56:52, Ubuntu selected; 8:00:24, Amazon Linux 2023 selected, Recents tab, the key pair modal open), Create launch template (7:18:11 and 7:18:45, identical; 7:26:09 with Auto Scaling guidance on).
+- An older set, `ec2/02` (Launch instance) and `18` (Create launch template): the same labels.
+- Capture tip: these pages sit in the `srcdoc` of `iframe#instance-lx-react-frame` (not `compute-react-frame`). Take the iframe with the longest `srcdoc`.
+
+## Not captured (built from console conventions)
+
+- Every open dropdown: the AMI and instance type option lists, Architecture, Volume type, the Advanced details selects, the SSH source select and the template and version selects. Option layouts copy the selected option, which is in the DOM.
+- The Network settings edit mode, the storage "Advanced" view, the "Add additional tags" editor, the "Create new key pair" modal, the Preview code modal, the Browse more AMIs view (Playground uses a modal with the AMI Catalog browser), the launch result page, validation messages, the Source template container of "Launch instance from template" and the Modify template (Create new version) page.
+- The Recents tab content.
+
+## Launch an instance (`/ec2/instances/launch`)
+
+Breadcrumbs `EC2 > Instances > Launch an instance`; side navigation closed. Query parameters prefill the form: `?imageId=` selects the AMI, `?fromInstanceId=` is "Launch more like this", `?launchTemplateId=&version=` is "Launch instance from template" (an empty `launchTemplateId` asks for a template).
+
+- Header h1 `Launch an instance` + Info; description "Amazon EC2 allows you to create virtual machines, or instances, that run on the AWS Cloud. Quickly get started by following the simple steps below."
+- Layout: the sections on the left, the Summary panel on the right, sticky while the page scrolls (convention for the console's floating panel).
+
+### Source template (launch from template only, convention)
+
+- Container h2 `Source template`. `Launch template` select ("Select a launch template", options `<name>` with the ID as tag) and `Source template version` select (options `<n> (Default)` and `<n>`, with the version description). Choosing a version fills every section from the template data; the "Launch instance" request then sends `LaunchTemplate { Id, Version }` plus only the fields the user changed afterwards.
+- Error (convention): "Select a launch template."
+
+### Name and tags
+
+- Container h2 `Name and tags` + Info. `Name`, placeholder `e.g. My Web Server`, and the link `Add additional tags`.
+- Add additional tags (convention): an attribute editor with `Key`, `Value - optional` and `Resource types` (multiselect of `Instances`, `Volumes`, `Network interfaces`), "Add new tag", "Remove", "You can add up to <n> more tags." The Name row is the first row and goes to `Instances` by default.
+- Volume and network interface tags are applied after the launch (see "Emulator behaviour").
+
+### Application and OS Images (Amazon Machine Image)
+
+- Container h2 `Application and OS Images (Amazon Machine Image)` + Info; text "An AMI contains the operating system, application server, and applications for your instance. If you don't see a suitable AMI below, use the search field or choose **Browse more AMIs**."
+- Search input, placeholder `Search our full catalog including 1000s of application and OS images`; Enter opens Browse more AMIs with the typed text as its search.
+- Tabs `Recents` (only when the browser has recently launched AMIs, kept in `localStorage` `playground.ec2.recentImages`, newest first, at most 8) and `Quick Start`.
+- Quick Start tiles: only the OS families the emulator has: `Amazon Linux` and `Windows`. Left out: macOS, Ubuntu, Red Hat, SUSE Linux, Debian (no such AMIs). Then the `Browse more AMIs` tile, "Including AMIs from AWS, Marketplace and the Community", which opens a modal (convention) with the AMI Catalog browser: each result's "Select" picks the AMI and closes the modal; the footer has only "Cancel".
+- `Amazon Machine Image (AMI)` select. Options are the AMI Catalog products of the chosen OS family, in the captured layout: label = product title, tag `Free tier eligible`, description `<ami id> (64-bit (x86), uefi-preferred) / <ami id> (64-bit (Arm), uefi)`, tags `Virtualization: hvm` · `ENA enabled: true` · `Root device type: ebs`.
+- Below the select: `Description` (the AMI description, a blank line, the AMI name), then a row `Architecture` (select, only when the product has x86 and Arm variants; plain text otherwise), `Boot mode`, `AMI ID`, `Creation Date` (`YYYY-MM-DD`), `Username` (`ec2-user` for Amazon Linux, `Administrator` for Windows) and the badge `Verified provider` for Amazon AMIs.
+- Default (convention): the newest Amazon Linux 2023 x86_64 AMI.
+
+### Instance type
+
+- Container h2 `Instance type` + Info. "Get advice" is left out.
+- `Instance type` select with filtering and virtual scrolling (about 1,400 options), filtered to the AMI's architecture, previous generations hidden unless `All generations` is on. Default `t3.micro`.
+- Option layout as captured: label `t3.micro`, tag `Free tier eligible`, then tags `Family: t3` · `2 vCPU` · `1 GiB Memory` · `Current generation: true` · `On-Demand SUSE base pricing: 0.012 USD per Hour` · `On-Demand RHEL base pricing: ...` · `On-Demand Linux base pricing: ...` · `On-Demand Ubuntu Pro base pricing: ...` · `On-Demand Windows base pricing: ...`. Types the console export does not have show `-` for each price.
+- Toggle `All generations`; link `Compare instance types` (Instance types page, new tab); "Additional costs apply for AMIs with pre-installed software".
+- Error (convention): "Select an instance type."
+
+### Key pair (login)
+
+- Container h2 `Key pair (login)` + Info; "You can use a key pair to securely connect to your instance. Ensure that you have access to the selected key pair before you launch the instance."
+- `Key pair name - required`: select (placeholder `Select`, options the key pairs with their type as tag), refresh (aria `Refresh Key pair name`), link `Create new key pair`.
+- Create new key pair (convention, the fields as in the modal below): modal `Create key pair`, "Cancel" / "Create key pair"; the private key downloads and the new key is selected.
+- Error (convention), on every form: "The key pair <name> does not exist. Select a key pair or create a new one." when the key copied from an instance, a template or a source version is not in the key pairs list.
+
+**Key pair modal** (captured): launching with no key pair opens `Select an existing key pair or create a key pair`:
+
+- "We noticed that you didn't select a key pair. If you want to be able to connect to your instance it is recommended that you create one or select an existing one."
+- Tiles `Existing key pair` / `Create new key pair` (selected) / `Proceed without key pair`.
+- Existing (convention): `Key pair name` select.
+- Create: `Key pair name` ("Key pairs allow you to connect to your instance securely.", placeholder `Enter key pair name`, constraint "The name can include up to 255 ASCII characters. It can't include leading or trailing spaces."), `Key pair type` tiles `RSA` ("RSA encrypted private and public key pair") / `ED25519` ("ED25519 encrypted private and public key pair"), `Private key file format` radios `.pem` ("For use with OpenSSH") / `.ppk` ("For use with PuTTY"), warning "When prompted, store the private key in a secure and accessible location on your computer. **You will need it later to connect to your instance.**"
+- Buttons `Cancel` / `Launch instance`: creates the key (download) or takes the chosen one, then launches.
+
+### Network settings
+
+Read-only view (captured), container h2 `Network settings` + Info with `Edit`:
+
+- `Network` `<vpc id>`, `Subnet` `No preference (Default subnet in any availability zone)` or the subnet, `Auto-assign public IP` `Enable` / `Disable`. The captured note "Additional charges apply when outside of free tier allowance" is left out (no free tier).
+
+Edit mode (convention), button `Cancel` in the header returns to the read-only view and keeps the choices:
+
+- `VPC - required` (VPC select), `Subnet` (`No preference (Default subnet in any availability zone)` or a subnet of the VPC), `Auto-assign public IP` (`Enable` / `Disable`, default from the subnet).
+- Subnet error (convention): "The instance type <type> is not offered in <zone>, the zone of this subnet. Choose a subnet in <zones>." With No preference, the API picks a default subnet in a zone that offers the type.
+
+Firewall (both views, captured):
+
+- `Firewall (security groups)` + Info: "A security group is a set of firewall rules that control the traffic for your instance. Add rules to allow specific traffic to reach your instance."
+- Tiles `Create security group` (default) / `Select existing security group`.
+- Create: "We'll create a new security group called '**launch-wizard-<n>**' with the following rules:" (the lowest free n in the VPC), checkboxes `Allow SSH traffic from` ("Helps you connect to your instance", on, with a source select `Anywhere` `0.0.0.0/0` or `Custom` (convention) plus a CIDR input), `Allow HTTPS traffic from the internet` and `Allow HTTP traffic from the internet` ("To set up an endpoint, for example when creating a web server").
+- Warning while a rule uses 0.0.0.0/0, dismissible: "Rules with source of 0.0.0.0/0 allow all IP addresses to access your instance. We recommend setting security group rules to allow access from known IP addresses only."
+- Existing (convention): `Common security groups` multiselect (the VPC's groups), error "Select at least one security group."
+- The new group's description (convention): `launch-wizard-<n> created <ISO time>`.
+
+### Configure storage
+
+- Container h2 `Configure storage` + Info, link `Advanced`.
+- Simple view (captured): `1x` `[size]` `GiB` `[volume type]` "Root volume, 3000 IOPS, Not encrypted" (the IOPS part only for gp3, io1 and io2).
+- Advanced view (convention): `Volume 1 (AMI Root)` with `Size (GiB)`, `Volume type` (`gp3`, `gp2`, `io1`, `io2`, `standard`; st1 and sc1 cannot be root volumes), `IOPS`, `Throughput`, `Delete on termination` (Yes / No) and `Encrypted` (Encrypted / Not encrypted). The size must be at least the AMI's root snapshot size.
+- Left out: `Add new volume` (the emulator creates only the root volume), the free tier alert, the backup information and `File systems`.
+
+### Advanced details (expandable, collapsed)
+
+Only the fields the emulator honours; selects show `Select` until chosen, except where the capture shows a default:
+
+| Field                            | Options                                                                                                                                         |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IAM instance profile`           | the instance profiles (IAM); refresh                                                                                                            |
+| `Shutdown behavior`              | `Stop` (default) / `Terminate`                                                                                                                  |
+| `Stop - Hibernate behavior`      | `Enable` / `Disable`; Enable turns root volume encryption on, with the info (convention) "To enable hibernation, the root volume is encrypted." |
+| `Termination protection`         | `Enable` / `Disable` (enforced by the emulator)                                                                                                 |
+| `Detailed CloudWatch monitoring` | `Enable` / `Disable`                                                                                                                            |
+| `Tenancy`                        | `Shared - Run a shared hardware instance` / `Dedicated - Run a dedicated instance` (convention labels)                                          |
+| `Placement group`                | the placement groups; link `Create new placement group` (new tab)                                                                               |
+| `Metadata accessible`            | `Enabled` (default) / `Disabled`                                                                                                                |
+| `Metadata version`               | `V1 and V2 (token optional)` / `V2 only (token required)` (default), with the captured V2 note                                                  |
+| `Metadata response hop limit`    | number 1-64, default 2                                                                                                                          |
+| `Allow tags in metadata`         | `Enable` / `Disable`                                                                                                                            |
+| `User data - optional`           | "Upload a file with your user data or enter it in the field.", `Choose file`, a textarea and `User data has already been base64 encoded`        |
+
+Left out: Domain join directory, Hostname type, DNS Hostname, Instance auto-recovery, Stop protection (stored, not enforced), Credit specification (DescribeInstanceCreditSpecifications is a stub, so it cannot be read back), EBS-optimized instance, Instance bandwidth configuration, Purchasing option (Spot is accepted but ignored), Capacity reservation, RAM disk ID, Kernel ID, Nitro Enclave, License configurations, CPU options, Nested virtualization and Metadata IPv6 endpoint.
+
+### Summary
+
+- `Number of instances` + Info, number input (1 to 20, the emulator's max-instances).
+- `Software Image (AMI)`: the AMI name, truncated, plus the ID; `Virtual server type (instance type)`; `Firewall (security group)`: `New security group` or the group names; `Storage (volumes)`: `1 volume(s) - <n> GiB`.
+- Buttons `Cancel`, `Launch instance` (primary), `Preview code`. The Free tier paragraph is left out (no free tier).
+- Preview code (convention): modal `Preview code` with the equivalent AWS CLI commands against the emulator (`--endpoint-url https://127.0.0.1:9297`): create-security-group and authorize-security-group-ingress when a group is created, then `run-instances --cli-input-json` with the request the API would send. Copy button.
+
+### Launch result (convention)
+
+- Success alert `Success` / "Successfully initiated launch of instance (<instance id>)" (several: "instances (<id>, <id>)"), each ID linking to the instance.
+- Expandable `Launch log` (expanded): `Initializing requests`, `Creating security groups`, `Creating security group rules`, `Launch initiation`, `Tagging volumes and network interfaces`, each `Succeeded` or `Skipped`.
+- Buttons `View all instances` and `Launch another instance`.
+- Failure: the form stays, an error alert at the top shows the emulator's message, and a security group created for this launch is deleted again.
+
+## Create launch template (`/ec2/launch-templates/create`, `?imageId=`)
+
+The same section components in template mode. Breadcrumbs `EC2 > Launch templates > Create launch template`.
+
+- Header h1 `Create launch template`; description "Creating a launch template allows you to create a saved instance configuration that can be reused, shared and launched at a later time. Templates can have multiple versions."
+- Container `Launch template name and description` (full width; the template contents and the Summary sit side by side below it):
+  - `Launch template name - required`, placeholder `MyTemplate`, constraint "Must be unique to this account. Max 128 chars. No spaces or special characters like '&', '*', '@'." Error (convention): "Enter a name of 3 to 128 characters: letters, digits and ( ) . / - _"
+  - `Template version description`, placeholder `A prod webserver for MyApp`, constraint "Max 255 chars".
+  - `Auto Scaling guidance` + Info, "Select this if you intend to use this template with EC2 Auto Scaling", checkbox "Provide guidance to help me set up a template that I can use with EC2 Auto Scaling".
+  - In the container footer, expandable `Template tags`: "No template tags are currently applied to this template. Add a template tag to apply it to the launch template.", "Add new tag", "You can add up to 50 more tags."
+  - In the container footer, expandable `Source template`: "You can optionally specify a source template if you would like to create a template from another existing template", `Launch template name` ("Select a launch template", refresh) and (convention) `Source template version`. Choosing one fills the form.
+- H3 `Launch template contents`: "Specify the details of your launch template below. Leaving a field blank will result in the field not being included in the launch template."
+- Every field offers `Don't include in launch template`, which is the default: the AMI tiles start with a `Don't include in launch template` tile; selects have it as first option; the hop limit input has it as placeholder.
+- Instance type: as in the launch form, default `Don't include in launch template`.
+- Key pair: `Key pair name` with `Don't include in launch template` and `Create new key pair`.
+- Network settings: `Subnet` (`Don't include in launch template` or a subnet; "When you specify a subnet, a network interface is automatically added to your template."), `Availability Zone` (`Don't include in launch template` or a zone; disabled when a subnet is chosen), `Firewall (security groups)` tiles `Select existing security group` (default) / `Create security group`, `Security groups` multiselect ("Select security groups"). Left out: "Create new subnet", "Enable additional zones", "Compare security group rules", "Advanced network configuration".
+- Storage (volumes): "No volume details are currently included in this template. Add a new volume to include it in the launch template" and `Add new volume`, which adds the root volume (device from the AMI, `/dev/xvda` without one) with `Remove`. One volume only: the emulator ignores more.
+- `Resource tags` + Info: "No resource tags are currently included in this template. Add a resource tag to include it in the launch template.", the tag editor with Resource types.
+- Advanced details: the launch form's fields, each with `Don't include in launch template`.
+- Summary: `Software Image (AMI)`, `Virtual server type (instance type)`, `Firewall (security group)`, `Storage (volumes)`, `-` when not included; buttons `Cancel`, `Create launch template`. Success (convention): flash "Successfully created <name> (<lt id>)." and the template's detail page.
+- Validation: at least one field must be included (convention: "Include at least one setting in the launch template."), because the emulator answers `MalformedInput` to empty data.
+
+Auto Scaling guidance on (captured 7:26:09):
+
+- The AMI section becomes `Application and OS Images (Amazon Machine Image) - required` and loses the `Don't include in launch template` tile; an AMI is required (convention error "Select an AMI.").
+- "Not applicable for EC2 Auto Scaling" under Availability Zone and Shutdown behavior; "Not applicable for Amazon EC2 Auto Scaling." under Stop - Hibernate behavior.
+
+## Modify template (Create new version) (`/ec2/launch-templates/:launchTemplateId/create-version`, `?sourceVersion=`) (convention)
+
+- Breadcrumbs `EC2 > Launch templates > <lt id> > Modify template (Create new version)`; h1 `Modify template (Create new version)`.
+- Container `Launch template name and description`: the template name read-only, `Template version description`, `Auto Scaling guidance`, and `Source template version` (the template's versions, default the default version) that refills the form.
+- The template sections as on Create launch template. Button `Create template version`; success flash "Successfully created version <n> of <name>." and the template's detail page.
+- The request carries `SourceVersion` unless a field the source version has was set to `Don't include in launch template`; then the full form data goes without a source version, because a source version would bring the field back.
+
+## API
+
+`/api/ec2/launch-templates`:
+
+| Method and path                                                                                          | Answer                                                                                                |
+| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `GET /`                                                                                                  | `{ launchTemplates }`: ID, name, default and latest version, created, created by, tags                |
+| `GET /:launchTemplateId`                                                                                 | `{ launchTemplate }`: the summary plus `versions` (newest first, each with its `data`); 404 when gone |
+| `POST /` `{ launchTemplateName, versionDescription?, data, tags, createSecurityGroup? }`                 | 201 `{ launchTemplate }`; 409 for a taken name                                                        |
+| `POST /:launchTemplateId/versions` `{ data, versionDescription?, sourceVersion?, createSecurityGroup? }` | 201 `{ launchTemplateVersion }`                                                                       |
+| `PUT /:launchTemplateId/default-version` `{ versionNumber }`                                             | 204                                                                                                   |
+| `DELETE /:launchTemplateId/versions/:versionNumber`                                                      | 204; 400 for the default version                                                                      |
+| `DELETE /:launchTemplateId`                                                                              | 204                                                                                                   |
+
+Template tags use the shared `GET` / `PUT /api/ec2/tags/:launchTemplateId`. `data` is one flat settings object (camelCase, every field optional): image, instance type, key, security groups, subnet, Availability Zone, public IP, placement group, tenancy, root volume, tag specifications, IAM profile, shutdown behaviour, hibernation, termination protection, monitoring, metadata options and base64 user data. A subnet or a public IP choice is written as network interface 0, as the console does.
+
+`/api/ec2/launch`:
+
+| Method and path                                                                    | Answer                                                                                          |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `POST /` `{ count, settings, launchTemplate?, pickSubnet?, createSecurityGroup? }` | 201 `{ launch: { instanceIds, securityGroupId, steps } }`                                       |
+| `POST /preview` (same body)                                                        | `{ preview }`: the CreateSecurityGroup, AuthorizeSecurityGroupIngress and RunInstances requests |
+
+The launch: a DryRun RunInstances ("Initializing requests"), CreateSecurityGroup and AuthorizeSecurityGroupIngress when asked, RunInstances, then CreateTags for the volume and network interface tags (the request's and the template's) once the root volumes exist. Any failure after the group was created deletes the group and answers the emulator's error.
+
+## Emulator behaviour (probed 2026-11-15)
+
+- **DryRun** answers 412 `DryRunOperation` for a valid request and checks the instance type's zones (`Unsupported`), but not the key name, the AMI or the security groups.
+- **Unknown key names are accepted** by a real RunInstances, so the forms check the key name against the key pairs list.
+- **Zones:** t3.micro is offered only in us-east-1a and us-east-1b. Without a subnet the emulator takes the us-east-1a default subnet, so the API picks a default subnet in a zone that offers the type.
+- **Tags:** volume and network interface tags in `TagSpecifications` are dropped, also from a launch template; Playground applies them with CreateTags after the launch. The network interface ID is in the RunInstances answer; the root volume shows on a later DescribeInstances (the API waits for it up to 10 s).
+- **Storage:** only the root volume is created; extra block device mappings are dropped silently (a template keeps them in its data). Root size, type, IOPS, throughput and encryption are honoured.
+- **Public IP:** `NetworkInterfaces[0].AssociatePublicIpAddress=false` launches without a public IP; default subnets map one otherwise.
+- **Tenancy** `dedicated` is honoured (Placement.Tenancy); **Spot** through `InstanceMarketOptions` is accepted but the instance is On-Demand, so Purchasing option is left out. **Credit specification** is accepted but cannot be read back (stub), so it is left out.
+- **Hibernation** needs an encrypted root: otherwise `UnsupportedHibernationConfiguration` "For hibernation, the root device volume must be encrypted."
+- **Launch templates:** names are 3-128 letters, digits and `()./-_` (`InvalidParameterValue` otherwise); a taken name gives `InvalidLaunchTemplateName.AlreadyExistsException` (409); empty data gives `MalformedInput`. A template's network interface 0 (subnet, groups, public IP) and Placement zone are honoured by RunInstances; security group overrides replace the interface's groups. The default version cannot be deleted (`InvalidParameterValue`). GetLaunchTemplateData is a stub, so there is no "Create template from instance".

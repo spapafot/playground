@@ -1,0 +1,9 @@
+/*
+ * The console pulls the side column up into the dark header band. Only on wide windows: when the
+ * columns stack, the side column follows the main one and must not cover it.
+ */
+@media (min-width: 1200px) {
+  .playground-launch-templates-landing-side {
+    margin-top: -86px;
+  }
+}

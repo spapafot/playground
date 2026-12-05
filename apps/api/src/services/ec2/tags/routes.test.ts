@@ -1,0 +1,164 @@
+import {
+  CreateTagsCommand,
+  DeleteTagsCommand,
+  DescribeTagsCommand,
+  EC2Client,
+} from '@aws-sdk/client-ec2';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoutes, createTestContext } from '../ec2-test-context.js';
+import { createTagsRoutes } from './routes.js';
+import { diffTags } from './tags-service.js';
+
+const INSTANCE_ID = 'i-00000000000000001';
+
+const ec2Mock = mockClient(EC2Client);
+const routes = createTagsRoutes(createTestContext());
+
+function describedTag(key: string, value: string) {
+  return { Key: key, Value: value, ResourceId: INSTANCE_ID, ResourceType: 'instance' as const };
+}
+
+beforeEach(() => {
+  ec2Mock.reset();
+});
+
+describe('diffTags', () => {
+  it('should remove missing keys and write only new or changed values', () => {
+    // Arrange
+    const current = [
+      { key: 'Name', value: 'web' },
+      { key: 'team', value: 'blue' },
+      { key: 'stage', value: 'dev' },
+    ];
+    const desired = [
+      { key: 'Name', value: 'web' },
+      { key: 'team', value: 'green' },
+      { key: 'owner', value: '' },
+    ];
+
+    // Act
+    const changes = diffTags(current, desired);
+
+    // Assert
+    expect(changes).toEqual({
+      removedKeys: ['stage'],
+      changedTags: [
+        { key: 'team', value: 'green' },
+        { key: 'owner', value: '' },
+      ],
+    });
+  });
+});
+
+describe('EC2 tags routes', () => {
+  describe('GET /:resourceId', () => {
+    it('should answer the tags of the resource from a resource-id filter', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({ Tags: [describedTag('Name', 'web')] });
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}`);
+
+      // Assert
+      expect(response).toEqual({ status: 200, body: { tags: [{ key: 'Name', value: 'web' }] } });
+      expect(ec2Mock.commandCalls(DescribeTagsCommand)[0]?.args[0].input.Filters).toEqual([
+        { Name: 'resource-id', Values: [INSTANCE_ID] },
+      ]);
+    });
+
+    it('should reject a value that is not an EC2 resource ID', async () => {
+      // Act
+      const response = await callRoutes(routes, '/not_an_id');
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(DescribeTagsCommand)).toHaveLength(0);
+    });
+  });
+
+  describe('PUT /:resourceId', () => {
+    it('should delete removed keys, write changed tags and answer 204', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({
+        Tags: [describedTag('Name', 'web'), describedTag('stage', 'dev')],
+      });
+      ec2Mock.on(DeleteTagsCommand).resolves({});
+      ec2Mock.on(CreateTagsCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}`, 'PUT', {
+        tags: [
+          { key: 'Name', value: 'api' },
+          { key: 'owner', value: 'me' },
+        ],
+      });
+
+      // Assert
+      expect(response).toEqual({ status: 204, body: null });
+      expect(ec2Mock.commandCalls(DeleteTagsCommand)[0]?.args[0].input).toEqual({
+        Resources: [INSTANCE_ID],
+        Tags: [{ Key: 'stage' }],
+      });
+      expect(ec2Mock.commandCalls(CreateTagsCommand)[0]?.args[0].input).toEqual({
+        Resources: [INSTANCE_ID],
+        Tags: [
+          { Key: 'Name', Value: 'api' },
+          { Key: 'owner', Value: 'me' },
+        ],
+      });
+    });
+
+    it('should call neither CreateTags nor DeleteTags when nothing changed', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({ Tags: [describedTag('Name', 'web')] });
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}`, 'PUT', {
+        tags: [{ key: 'Name', value: 'web' }],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(DeleteTagsCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(CreateTagsCommand)).toHaveLength(0);
+    });
+
+    it('should reject repeated keys before calling the emulator', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}`, 'PUT', {
+        tags: [
+          { key: 'Name', value: 'a' },
+          { key: 'Name', value: 'b' },
+        ],
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+      expect(ec2Mock.commandCalls(DescribeTagsCommand)).toHaveLength(0);
+    });
+
+    it('should pass an emulator error through the error mapper', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({ Tags: [] });
+      ec2Mock.on(CreateTagsCommand).rejects(
+        Object.assign(new Error('The ID is malformed.'), {
+          name: 'InvalidID',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}`, 'PUT', {
+        tags: [{ key: 'Name', value: 'web' }],
+      });
+
+      // Assert
+      expect(response).toEqual({
+        status: 400,
+        body: { error: { code: 'InvalidID', message: 'The ID is malformed.' } },
+      });
+    });
+  });
+});

@@ -1,0 +1,6 @@
+/* The console's horizontal dividers inside form containers */
+.lc-ddb-divider {
+  border: none;
+  border-top: 1px solid #e3e1de;
+  margin: 0;
+}

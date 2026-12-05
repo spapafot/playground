@@ -1,0 +1,146 @@
+/* The "Select model" modal: a search and two filters, then three columns of bordered lists */
+.bedrock-model-selector__filters {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.bedrock-model-selector__search {
+  flex: 1;
+  min-width: 0;
+}
+
+.bedrock-model-selector__filter {
+  flex: 0 0 160px;
+}
+
+.bedrock-model-selector__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 3fr);
+  gap: 16px;
+}
+
+/* Each column fills the same height, so the three lists end on one line */
+.bedrock-model-selector__column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 470px;
+}
+
+.bedrock-model-selector__heading {
+  margin: 0 0 8px;
+  font-size: 18px;
+  line-height: 22px;
+  font-weight: 700;
+  color: var(--playground-color-text-heading);
+}
+
+.bedrock-selection-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--playground-color-border);
+  border-radius: 4px;
+  background: var(--playground-color-background-surface);
+}
+
+.bedrock-selection-list__empty {
+  padding: 12px;
+}
+
+.bedrock-selection-list__option {
+  padding: 6px 10px;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--playground-color-text);
+}
+
+.bedrock-selection-list__option:hover {
+  background: var(--playground-color-background-hover);
+}
+
+.bedrock-selection-list__option[aria-selected='true'] {
+  border-color: var(--playground-color-accent);
+  background: var(--playground-color-background-selected);
+}
+
+.bedrock-selection-list__option:focus-visible {
+  outline: 2px solid var(--playground-color-accent);
+  outline-offset: 1px;
+}
+
+.bedrock-provider-option {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Stands in for the provider logo: the console's logos are the providers' trademarks */
+.bedrock-provider-mark {
+  display: inline-flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  border-radius: 4px;
+  background: var(--playground-color-border);
+  color: var(--playground-color-text-heading);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.bedrock-model-option {
+  padding: 4px 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.bedrock-model-option__name {
+  font-weight: 700;
+  color: var(--playground-color-text-heading);
+}
+
+.bedrock-model-option__line {
+  overflow-wrap: anywhere;
+}
+
+.bedrock-inference-details {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 16px;
+  border: 1px solid var(--playground-color-border);
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 688px) {
+  .bedrock-model-selector__filters {
+    flex-wrap: wrap;
+  }
+
+  .bedrock-model-selector__search {
+    flex-basis: 100%;
+  }
+
+  .bedrock-model-selector__filter {
+    flex: 1 1 140px;
+  }
+
+  .bedrock-model-selector__columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bedrock-model-selector__column {
+    height: auto;
+  }
+
+  .bedrock-selection-list,
+  .bedrock-inference-details {
+    max-height: 240px;
+  }
+}

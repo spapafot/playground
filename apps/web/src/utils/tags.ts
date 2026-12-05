@@ -1,0 +1,29 @@
+export const MAX_TAG_COUNT = 50;
+
+/** A tag row while it is being edited; keys may still be empty or repeated. */
+export interface TagDraft {
+  key: string;
+  value: string;
+}
+
+/** One entry per tag row: the message for that row, or null when the row is valid. */
+export function validateTags(tags: TagDraft[]): Array<string | null> {
+  return tags.map((tag, tagIndex) => {
+    const key = tag.key.trim();
+    if (!key) {
+      return 'Enter a tag key.';
+    }
+    const isRepeated = tags.some(
+      (other, otherIndex) => otherIndex < tagIndex && other.key.trim() === key,
+    );
+    return isRepeated ? 'Tag keys must be unique.' : null;
+  });
+}
+
+export function toTagMap(tags: TagDraft[]): Record<string, string> {
+  return Object.fromEntries(tags.map((tag) => [tag.key.trim(), tag.value]));
+}
+
+export function fromTagMap(tags: Readonly<Record<string, string>>): TagDraft[] {
+  return Object.entries(tags).map(([key, value]) => ({ key, value }));
+}

@@ -1,0 +1,184 @@
+# Amazon Bedrock: Guardrails and Automated Reasoning
+
+The safeguards area of the Bedrock console (see `bedrock.md` for the shared chrome, side navigation, scope and the service-wide emulator behaviour). Labels are verbatim from the real console unless marked "(convention)".
+
+## Captures
+
+- `admin/bedrock/03-guardrails.html` (2026-11-20): the Guardrails list, empty (it replaces the first capture `bedrock/33-guardrails.html`).
+- `bedrock/34-create-guardrail.html` (2026-11-20): step 1 of the "Create guardrail" wizard; the later steps were not opened.
+- `bedrock/27-automated-reasoning-policies.html` (2026-11-20): the Automated Reasoning policies list, empty.
+- `bedrock/28-create-automated-reasoning-policy.html` (2026-11-20): the "Create policy" form with "New policy from a text document" and "Document" selected.
+
+## Routes
+
+| Route                                         | Page                                  | Capture |
+| --------------------------------------------- | ------------------------------------- | ------- |
+| `/bedrock/guardrails`                         | Guardrails                            | 03      |
+| `/bedrock/guardrails/create`                  | Create guardrail (wizard)             | 34      |
+| `/bedrock/guardrails/:guardrailId`            | Guardrail details, versions and test  | none    |
+| `/bedrock/guardrails/:guardrailId/edit`       | Edit guardrail (the wizard, on DRAFT) | none    |
+| `/bedrock/automated-reasoning`                | Automated Reasoning                   | 27      |
+| `/bedrock/automated-reasoning/create`         | Create policy                         | 28      |
+| `/bedrock/automated-reasoning/:policyId`      | Policy details                        | none    |
+| `/bedrock/automated-reasoning/:policyId/edit` | Edit policy                           | none    |
+
+The console's hash routes are `#/guardrails`, `#/guardrails/create`, `#/automated-reasoning/policies` and `#/automated-reasoning/policies/create`; Playground keeps the side navigation's `/bedrock/automated-reasoning` for the policies list.
+
+API (`/api/bedrock`):
+
+- Guardrails: `GET`/`POST /guardrails`, `GET` (`?version=`)/`PUT`/`DELETE /guardrails/:id`, `GET`/`POST /guardrails/:id/versions`, `DELETE /guardrails/:id/versions/:version`, `GET`/`PUT /guardrails/:id/tags`, `POST /guardrails/:id/apply` (ApplyGuardrail through the runtime client).
+- Automated Reasoning: `GET`/`POST /automated-reasoning-policies`, `GET`/`PATCH`/`DELETE` (`?force=true`) `/automated-reasoning-policies/:id`, `GET .../:id/definition` (the DRAFT definition), `GET`/`POST .../:id/build-workflows`, `POST .../:id/build-workflows/:workflowId/cancel`, `GET`/`POST .../:id/versions`, `GET`/`PUT .../:id/tags`. `:id` is the 12-character policy id; the API looks up its ARN (every Automated Reasoning operation needs the ARN).
+
+## Guardrails list
+
+- **Document title:** `Guardrails | Amazon Bedrock | <region>`; Playground: `Guardrails | Amazon Bedrock | us-east-1`.
+- **Breadcrumbs:** "Amazon Bedrock" > "Guardrails".
+- **Header:** h1 "Guardrails", description "Amazon Bedrock Guardrails are used to implement application-specific safeguards based on your use cases and responsible AI policies."
+- **Overview** (an expandable container, expanded), three columns, each with an illustration (left out) and a bold title:
+  1. "Create a guardrail": "Create a guardrail by configuring as many filters as you need."
+  2. "Test a guardrail": "Test the guardrail with different inputs to assess the guardrail’s performance. Refine the guardrail until it matches your needs."
+  3. "Deploy a guardrail": "Create a version of the guardrail to produce a snapshot that you can deploy during model inference or by attaching it to an agent."
+- **Table:** h2 "Guardrails" with the counter "(0)".
+  - Actions in order: "Edit", "Delete", "Create guardrail" (primary).
+  - Filter: placeholder and aria label "Find guardrail"; pagination on the right.
+  - Columns: Name, Status, Description, "Creation time (UTC+02:00)", "Last edited (UTC+02:00)" (the offset is the browser's).
+  - Table aria label "Guardrails Table".
+  - Empty state: "No guardrails" / "No guardrails to display", button "Create guardrail".
+- Below the table, left out (see "Left out"): "Account-level enforcement configurations", "Organization-level enforcement configurations" and "System-defined guardrail profiles (1)", and the page's info banner "Standard tier is now available for contextual grounding check".
+
+## Create guardrail (wizard)
+
+- **Document title:** `Create Guardrails | Amazon Bedrock | <region>`; Playground: `Create Guardrails | Amazon Bedrock | us-east-1`.
+- **Breadcrumbs:** "Amazon Bedrock" > "Guardrails" > "Create guardrail". The side navigation is closed.
+- **Steps** (the wizard's navigation, "Step <n>", optional steps marked "- optional"):
+  1. "Provide guardrail details"
+  2. "Configure content filters" (optional)
+  3. "Add denied topics" (optional)
+  4. "Add word filters" (optional)
+  5. "Add sensitive information filters" (optional)
+  6. "Add contextual grounding check" (optional)
+  7. "Add Automated Reasoning check" (optional)
+  8. "Review and create"
+- **Step 1, "Guardrail details"** (container):
+  - "Name", placeholder "Enter name"; constraint "Valid characters are a-z, A-Z, 0-9, _ (underscore) and - (hyphen). The name can have up to 50 characters."
+  - "Description - optional", placeholder "Enter description"; constraint "The description can have up to 200 characters."
+  - "Messaging for blocked prompts", description "Enter a message to display if your guardrail blocks the user prompt.", placeholder "Example - Sorry, please ask questions related to credit card inquiries.", default "Sorry, the model cannot answer this question."; constraint "The message can have up to 500 characters."
+  - Checkbox "Apply the same blocked message for responses", checked.
+  - The container's footer holds two collapsed expandable sections: "Cross-Region inference - optional" (with "Info") and "KMS key selection - optional".
+- **"Tags - optional"**: its own collapsed expandable container below ("You can add up to 50 more tags.").
+- **Footer:** "Cancel", "Next" (no "Skip to" button, although the later steps are optional).
+
+## Automated Reasoning (policies list)
+
+- **Document title:** `Amazon Bedrock | <region>`; Playground: `Automated Reasoning | Amazon Bedrock | us-east-1`.
+- **Breadcrumbs:** "Amazon Bedrock" > "Automated Reasoning".
+- **Header:** h1 "Automated Reasoning", description "Create and manage policies that encapsulate the rules of a knowledge domain into a structured format. These policies can be used with Automated Reasoning checks in Amazon Bedrock Guardrails to ensure foundational models content is factually accurate."
+- **Overview** (an expandable container, expanded), three columns with an illustration (left out), an h4 and a paragraph:
+  1. "Generate a policy from a source document": "The first step is to import a document and let Automated Reasoning checks do the heavy-lifting to generate a policy. Automated Reasoning checks will identify key concepts in the document and extract the rules it defines."
+  2. "Test policy and refine your policy": "Use the console UI to explore and update the key concepts of Automated Reasoning checks identified in the document and the rules it generated. You can use the playground to validate content just like a user of your application would."
+  3. "Use in your application": "Associate your policies with a Bedrock Guardrail to receive Automated Reasoning check's validation output from your guardrails API calls."
+- **Table:** h2 "Policies" with the counter "(0)".
+  - Actions in order: "View", "Edit", "Delete", "Create policy" (a primary split button; its dropdown items were not captured).
+  - Filter: placeholder and aria label "Find policies"; pagination ("Previous page", "Page 1 of all pages", "Next page").
+  - Columns: Name, Description, Last updated.
+  - Empty state: "No policies" / "There are currently no policy resources.", a "Create sample policy" button and a "Create from source content" link button.
+
+## Create policy
+
+- **Document title:** `Amazon Bedrock | <region>`; Playground: `Create policy | Amazon Bedrock | us-east-1`.
+- **Breadcrumbs:** "Amazon Bedrock" > "Automated Reasoning" > "Create policy". The capture shows the side navigation open; Playground closes it, as on every form page.
+- **Header:** h1 "Create policy", description "Create a new policy by providing your own PDF or Text document. Bedrock service will process the document and extract the logic into variables and rules."
+- **Policy details** (container):
+  - "Name", placeholder "My policy"; constraint "Valid characters are a-z, A-Z, 0-9, _ (underscore), - (hyphen) and space. The name can have up to 256 characters."
+  - "Description - optional", placeholder "For HR professionals about US Tax code."; constraint "The description can have up to 1024 characters."
+- **Source** (container), description "Add source content from which Automated Reasoning will generate your policy."
+  - "Source type" (tiles): "New policy from a text document" ("Create a new policy based on extracted rules from a document in natural language. Document can be PDF or Text", selected) and "Import from existing policy" ("Upload a JSON file that contains existing policy definitions").
+  - "Source type" (radio): "Document" ("Upload a PDF or TXT document", selected) and "Text" ("Enter source content directly").
+  - "Source content": file upload button "Choose PDF or TXT file".
+  - "Describe the source content", description "Explain your use-case, the format of the content, and provide an example validation." with an info link "Show an example"; placeholder "The document is in the form of a customer-facing FAQ. The questions define the topic and the answer lists what is and isn't allowed. Ignore the appendix and references sections."; constraint "Description can have up to 4000 characters."
+- **Advanced settings** (container): "Automated Reasoning checks uses cross-region inference profiles. Requests from the US are processed in our US regions and requests from the EU are processed in our EU regions." with a "Learn more" link; tags ("You can add up to 50 tags.").
+- **Footer:** "Cancel" (link), "Create policy".
+
+## Built without a capture
+
+- **Guardrails list:**
+  - Single selection (convention). "Edit" opens the edit wizard on the working draft; "Delete" opens "Delete guardrail?" ("To confirm deletion, type "delete" in the field.", button "Delete"; the text says every version is deleted too).
+  - Status labels are the API values in sentence case: "Ready", "Creating", "Updating", "Versioning", "Deleting", "Failed".
+  - The list shows each guardrail's working draft (ListGuardrails without an identifier lists DRAFT only).
+- **Create guardrail wizard, step 1:** when "Apply the same blocked message for responses" is cleared, "Messaging for blocked responses" appears ("Enter a message to display if your guardrail blocks the model response.", same default and constraint). "Tags - optional" holds the shared tag editor. "Cross-Region inference" and "KMS key selection" are left out (see "Left out"). The optional steps are reached with "Next" only, as in the capture.
+- **Step 2, "Configure content filters"** (from the CreateGuardrail input):
+  - "Harmful categories" container, checkbox "Configure harmful categories filters" ("Enable to detect and block harmful user inputs and model responses."), then for each category ("Hate", "Insults", "Sexual", "Violence", "Misconduct") a "Prompts" and a "Responses" select with "None", "Low", "Medium", "High" (default "High" when enabled).
+  - "Prompt attacks" container, checkbox "Configure prompt attacks filter" ("Enable to detect and block user inputs attempting to override system instructions."), with one "Prompts" strength (responses are always "None", as AWS requires).
+  - The content filter tier ("Classic" / "Standard") and image modalities are left out; Playground always uses the Classic tier and text.
+- **Step 3, "Add denied topics":** "Denied topics (<n>)" table (Name, Definition, Sample phrases) with "Delete", "Edit" and "Add denied topic". The topic modal: "Name" ("Valid characters are a-z, A-Z, 0-9, space, _ (underscore), - (hyphen), !, ? and . (period). The name can have up to 100 characters."), "Definition" ("The definition can have up to 200 characters."), "Sample phrases - optional" (one per line, "Add up to 5 phrases of up to 100 characters each."). Up to 30 topics.
+- **Step 4, "Add word filters":** "Profanity filter" container with checkbox "Filter profanity" ("Enable this feature to block profane words in user inputs and model responses. The list of words is based on the global definition of profanity and is subject to change."); "Custom words and phrases" container with an attribute editor ("Word or phrase", "Add word or phrase", "Remove"; up to 100 characters each).
+- **Step 5, "Add sensitive information filters":** "PII types" (attribute editor: "PII type", "Guardrail behavior" with "Block" and "Mask"; "Add new PII") and "Regex patterns" (attribute editor: "Name", "Regex pattern", "Guardrail behavior", "Description - optional"; "Add regex pattern"). "Mask" is the API's ANONYMIZE.
+- **Step 6, "Add contextual grounding check":** "Grounding" container with checkbox "Enable grounding check" and "Grounding score threshold" (0 to 0.99, default 0.7); "Relevance" container with checkbox "Enable relevance check" and "Relevance score threshold" (0 to 0.99, default 0.7). A guardrail with this check needs a grounding source and a query on every test.
+- **Step 7, "Add Automated Reasoning check":** checkbox "Enable Automated Reasoning policy", then "Policies" (attribute editor, up to 2 rows: "Policy" and "Policy version", the policy's numbered versions; "Add policy") and "Confidence threshold - optional" (0 to 1). A policy without versions shows "This policy has no versions. Create a version on the policy's page."
+- **Step 8, "Review and create":** one container per step with its values and an "Edit" button that returns to the step; button "Create guardrail".
+- **Edit guardrail:** the same wizard with the working draft's values, the last step "Review and save", a "Skip to Review and save" button and the button "Save changes"; it calls UpdateGuardrail, which replaces every policy. The name stays editable. Tags are managed on the details page instead of step 1. A details page section's "Edit" opens the wizard on its step (`?step=<n>`).
+- **Guardrail details** (`/bedrock/guardrails/:guardrailId`):
+  - Header: the name; actions "Delete", "Edit" (primary).
+  - "Guardrail overview": Name, Status, ID, ARN (copy), Description, Messaging for blocked prompts, Messaging for blocked responses, Creation time, Last updated, and the status reasons when there are any.
+  - "Test" container: "Guardrail version" ("Working draft" or "Version <n>"), "Source" ("Prompt" = INPUT, "Model response" = OUTPUT), "Grounding source" and "Query" when the guardrail has a contextual grounding check, "Text to test", button "Run". The result shows "Guardrail action" ("Intervened" or "No action"), the action reason, "Output" (the masked text or the blocked message; "-" without intervention) and "Assessments (<n>)" (Policy, Type, Name, Match, Action, Details).
+  - One container per policy of the working draft ("Content filters", "Denied topics", "Word filters", "Sensitive information filters", "Contextual grounding check", "Automated Reasoning check"), each "Not configured" when empty.
+  - "Versions (<n>)": Version, Status, Description, Creation time; actions "Delete" and "Create version". "Create version" opens a modal with "Description - optional"; "Delete" asks "Delete version <n>?".
+  - "Tags" with "Manage tags".
+- **Automated Reasoning list:** single selection. "View" opens the policy, "Edit" the edit form, "Delete" opens "Delete policy?" (typed "delete"). "Create policy" is a plain primary button. The empty state keeps the "Create from source content" link button (it opens the create form); "Create sample policy" is left out.
+- **Create policy:**
+  - "Text" shows "Source content" as a text area (up to 100,000 characters; convention). The document goes to StartAutomatedReasoningPolicyBuildWorkflow `INGEST_CONTENT` as `source-content.txt` (convention).
+  - "Document" reads the chosen .pdf or .txt file in the browser (up to 5 MB, convention) and sends it as the build's document with its file name.
+  - "Import from existing policy" shows "Policy definition file" with "Choose JSON file"; the file's `policyDefinition` (or the whole file, when it is a definition) is sent to CreateAutomatedReasoningPolicy, and no build starts.
+  - The form creates the policy, then starts the build; when the build fails to start, the policy still opens and the error is shown.
+  - Tags sit in "Advanced settings" under the cross-region note.
+- **Policy details** (`/bedrock/automated-reasoning/:policyId`):
+  - Header: the name; actions "Delete", "Edit" (primary).
+  - "Policy overview": Name, Policy ID, ARN (copy), Description, Definition hash (copy), Creation time, Last updated.
+  - "Build workflows (<n>)": Build workflow ID, Type ("Ingest content", "Import policy", "Refine policy", ...), Document, Status ("Scheduled", "Preprocessing", "Building", "Testing", "Completed", "Failed", "Cancel requested", "Cancelled"), Created, Last updated; actions "Cancel" (a running build) and "Start build" (a modal with the create form's "Source type" radio, "Source content" and "Describe the source content"). The table refreshes every 2 seconds while a build runs.
+  - "Definition": "Types (<n>)" (Name, Description, Values), "Variables (<n>)" (Name, Type, Description), "Rules (<n>)" (Rule ID, Expression, Description), read from ExportAutomatedReasoningPolicyVersion on the DRAFT.
+  - "Versions (<n>)": Version, Creation time, Definition hash; action "Create version" (CreateAutomatedReasoningPolicyVersion with the definition hash the page shows; a stale hash answers 409).
+  - "Tags" with "Manage tags".
+  - Delete: "Delete policy?" with "Deleting <name> also deletes its versions and build workflows. A policy that a guardrail uses cannot be deleted." It deletes with `force`; the emulator's "referenced by guardrail" error is shown in the flash bar.
+- **Edit policy:** "Name" and "Description - optional", button "Save changes"; UpdateAutomatedReasoningPolicy needs the definition, so the API sends the DRAFT definition back unchanged. The description's constraint adds "An empty description keeps the current one." (the emulator cannot clear it).
+
+## Left out
+
+| Console item                                                                   | Why                                                                                                                                                          |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Guardrails "Organization-level enforcement configurations"                     | Feature state: the Organizations Bedrock policy is disabled (`bedrock.md` Scope).                                                                            |
+| Guardrails "Account-level enforcement configurations"                          | Sits with the organization policy section (`bedrock.md` Scope), although Put, List and Delete of enforced guardrail configurations work in the emulator.     |
+| "System-defined guardrail profiles" and the wizard's "Cross-Region inference"  | Guardrail profiles are console data for the capture's Region; the emulator has no guardrail profile list.                                                    |
+| Wizard "KMS key selection"                                                     | Not probed; Playground has no KMS key picker for Bedrock.                                                                                                    |
+| Content filter and denied topic tiers (Standard), image modalities             | The Standard tier needs cross-Region inference; Playground tests text only.                                                                                  |
+| The list's info banner about the Standard tier                                 | Console announcement.                                                                                                                                        |
+| "Create sample policy", the "Create policy" split button's dropdown            | The console's sample policy content and the dropdown items were not captured.                                                                                |
+| "Show an example" (Create policy, "Describe the source content")               | Its content was not captured.                                                                                                                                |
+| Policy build result assets (definition, build log, quality report, test cases) | `GetAutomatedReasoningPolicyBuildWorkflowResultAssets` is a stub (501).                                                                                      |
+| Policy tests and the next scenario                                             | `ListAutomatedReasoningPolicyTestResults` and `GetAutomatedReasoningPolicyNextScenario` are stubs (501); test cases without results would be half a feature. |
+| Annotations and "Refine policy"                                                | `UpdateAutomatedReasoningPolicyAnnotations` is a stub (501).                                                                                                 |
+
+## Fidelity
+
+`scripts/fidelity/compare.mjs` against all four captures (2026-11-20): layout, labels, actions and empty states match. Remaining differences are the left-out items above, the illustrations, and the "Create policy" split button shown as a plain button.
+
+## Emulator behaviour
+
+From the write probe (`bedrock.md`) and the probes run while building (2026-11-20):
+
+- **Guardrails:**
+  - `CreateGuardrail` answers 202 and the guardrail is `READY` at once. Names are `[0-9a-zA-Z-_]+` up to 50 characters; denied topic names `[0-9a-zA-Z-_ !?.]+`; a duplicate name is `ConflictException` (HTTP 400, mapped to 409). `blockedInputMessaging` and `blockedOutputsMessaging` are required.
+  - Thresholds are not validated (a grounding threshold of 1.5 is accepted); Playground checks 0 to 0.99.
+  - `UpdateGuardrail` replaces the whole guardrail: a policy left out of the request is removed, and a missing description is cleared.
+  - `ListGuardrails` without an identifier lists only the DRAFT of each guardrail; with `guardrailIdentifier` it lists DRAFT and every version. `CreateGuardrailVersion` numbers versions 1, 2, ... and keeps the description given. `DeleteGuardrail` with `guardrailVersion` deletes one version; `DRAFT` is refused there (400).
+  - `ApplyGuardrail` evaluates every policy for real and answers `action` `NONE` or `GUARDRAIL_INTERVENED`, `actionReason` "Guardrail blocked.", `outputs` (the blocked message, or the text with `{EMAIL}` or `{<regex name>}` for masked values) and per-policy `assessments` (`contentPolicy.filters` with confidence and strength, `topicPolicy.topics`, `wordPolicy.customWords` and `managedWordLists`, `sensitiveInformationPolicy.piiEntities` and `regexes`, `contextualGroundingPolicy.filters` with score and threshold).
+  - A guardrail with a contextual grounding check refuses every ApplyGuardrail call, INPUT or OUTPUT, without a `grounding_source` and a `query` block (400 "The provided request does not contain the grounding source." / "... the query."). With them, INPUT and OUTPUT both work; the scores are not real (identical text scores 1, relevance 0.6 or 0.5).
+  - A guardrail with an Automated Reasoning check accepts a DRAFT or a version ARN of the policy; ApplyGuardrail then answers `NONE` without an Automated Reasoning assessment.
+  - Tags (`ListTagsForResource`, `TagResource`, `UntagResource` on the guardrail ARN) work.
+- **Automated Reasoning:**
+  - Every operation needs the policy ARN; a bare policy id is a `ValidationException` (400), so the API looks the ARN up in `ListAutomatedReasoningPolicies`.
+  - `CreateAutomatedReasoningPolicy` answers 200 with `definitionHash`; names `[0-9a-zA-Z-_ ]+`; a definition's rule ids need 12 characters; expressions and variable types are not validated.
+  - `ExportAutomatedReasoningPolicyVersion` works on the DRAFT ARN as well as a version ARN; a policy created without a definition exports empty `types`, `variables` and `rules`.
+  - `StartAutomatedReasoningPolicyBuildWorkflow` `INGEST_CONTENT` accepts a txt or a pdf document (the content is not read) and runs `SCHEDULED` > `PREPROCESSING` > `BUILDING` > `TESTING` > `COMPLETED` in about 12 seconds, but leaves the definition unchanged (an empty policy stays empty). A second build while one runs is `ResourceInUseException` (409). `CancelAutomatedReasoningPolicyBuildWorkflow` moves a build to `CANCEL_REQUESTED` > `CANCELLED`. `ListAutomatedReasoningPolicyBuildWorkflows` leaves out the document name; `GetAutomatedReasoningPolicyBuildWorkflow` has it.
+  - `UpdateAutomatedReasoningPolicy` requires `policyDefinition` (400 without it), even to rename. A description cannot be cleared: an empty one is refused (pattern `[\s\S]+`) and a missing one keeps the current text.
+  - `CreateAutomatedReasoningPolicyVersion` needs the current `definitionHash` (an old one is `ConflictException`, mapped to 409); the same hash can make several versions. `ListAutomatedReasoningPolicies` with `policyArn` lists DRAFT and the versions.
+  - `DeleteAutomatedReasoningPolicy` needs `force` when versions or build workflows exist ("There are build workflow that have not been deleted.", 400), and fails with `ResourceInUseException` while a guardrail references the policy or one of its versions, `force` or not.

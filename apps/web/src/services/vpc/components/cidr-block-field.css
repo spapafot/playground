@@ -1,0 +1,16 @@
+/* The CIDR input, its IP count and the four steppers on one line. */
+.playground-cidr-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.playground-cidr-field-input {
+  flex: 1 1 auto;
+  min-width: 120px;
+}
+
+.playground-cidr-field-count {
+  white-space: nowrap;
+  padding-inline: 4px;
+}

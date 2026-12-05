@@ -1,0 +1,122 @@
+import Box from '@cloudscape-design/components/box';
+import Button from '@cloudscape-design/components/button';
+import ColumnLayout from '@cloudscape-design/components/column-layout';
+import Container from '@cloudscape-design/components/container';
+import ContentLayout from '@cloudscape-design/components/content-layout';
+import Grid, { type GridProps } from '@cloudscape-design/components/grid';
+import Header from '@cloudscape-design/components/header';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+
+import { CopyableValue } from '../../../components/CopyableValue';
+import { InfoLink } from '../../../components/InfoLink';
+import { LoadingState } from '../../../components/LoadingState';
+import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../components/RouterLink';
+import { DEFAULT_ACCOUNT_ID } from '../../../config';
+import { iamPaths } from '../iam-paths';
+import { useAccountSummary } from '../iam-queries';
+import type { AccountSummary } from '../iam-types';
+
+const REFRESH_LABEL = 'Refresh IAM resources data';
+
+// About two thirds and one third of the page, stacked on narrow screens
+const COLUMNS: GridProps.ElementDefinition[] = [
+  { colspan: { default: 12, m: 8 } },
+  { colspan: { default: 12, m: 4 } },
+];
+
+interface ResourceCounter {
+  label: string;
+  href: string;
+  count: (summary: AccountSummary) => number;
+}
+
+/** In the console's order. The Policies counter counts customer managed policies only. */
+const RESOURCE_COUNTERS: ResourceCounter[] = [
+  { label: 'User groups', href: iamPaths.groups, count: (summary) => summary.groups },
+  { label: 'Users', href: iamPaths.users, count: (summary) => summary.users },
+  { label: 'Roles', href: iamPaths.roles, count: (summary) => summary.roles },
+  { label: 'Policies', href: iamPaths.policies, count: (summary) => summary.policies },
+];
+
+function ResourceCounters({ summary }: { summary: AccountSummary }) {
+  return (
+    <ColumnLayout columns={RESOURCE_COUNTERS.length} variant="text-grid">
+      {RESOURCE_COUNTERS.map((counter) => (
+        <div key={counter.label}>
+          <Box variant="awsui-key-label">{counter.label}</Box>
+          <RouterLink
+            variant="awsui-value-large"
+            href={counter.href}
+            ariaLabel={`${counter.label} (${counter.count(summary)})`}
+          >
+            {counter.count(summary)}
+          </RouterLink>
+        </div>
+      ))}
+    </ColumnLayout>
+  );
+}
+
+export function IamDashboardPage() {
+  const { data: summary, error, isPending, isFetching, refetch } = useAccountSummary();
+  const isRefreshing = isFetching && !isPending;
+
+  function refreshButton() {
+    return (
+      <Button
+        iconName="refresh"
+        ariaLabel={REFRESH_LABEL}
+        loading={isRefreshing}
+        onClick={() => void refetch()}
+      />
+    );
+  }
+
+  return (
+    <ContentLayout
+      header={
+        <Header variant="h1" info={<InfoLink topic="IAM Dashboard" />} actions={refreshButton()}>
+          IAM Dashboard
+        </Header>
+      }
+    >
+      <Grid gridDefinition={COLUMNS}>
+        <Container
+          header={
+            <Header
+              variant="h2"
+              description="Resources in this AWS Account"
+              actions={refreshButton()}
+            >
+              IAM resources
+            </Header>
+          }
+        >
+          <SpaceBetween size="m">
+            {error && (
+              <ResourceErrorAlert
+                error={error}
+                resourceLabel="IAM resources"
+                onRetry={() => void refetch()}
+              />
+            )}
+            {isPending && <LoadingState text="Loading IAM resources" />}
+            {summary && <ResourceCounters summary={summary} />}
+          </SpaceBetween>
+        </Container>
+        <Container header={<Header variant="h2">AWS Account</Header>}>
+          <KeyValuePairs
+            items={[
+              {
+                label: 'Account ID',
+                value: <CopyableValue label="Account ID" value={DEFAULT_ACCOUNT_ID} />,
+              },
+            ]}
+          />
+        </Container>
+      </Grid>
+    </ContentLayout>
+  );
+}

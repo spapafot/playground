@@ -1,0 +1,136 @@
+/** Shapes of the applications area's API responses; mirrors apps/api/.../cognito/applications. */
+
+export type TokenValidityUnit = 'seconds' | 'minutes' | 'hours' | 'days';
+export type OAuthFlow = 'code' | 'implicit' | 'client_credentials';
+export type ExplicitAuthFlow =
+  | 'ALLOW_USER_AUTH'
+  | 'ALLOW_ADMIN_USER_PASSWORD_AUTH'
+  | 'ALLOW_CUSTOM_AUTH'
+  | 'ALLOW_USER_PASSWORD_AUTH'
+  | 'ALLOW_USER_SRP_AUTH'
+  | 'ALLOW_REFRESH_TOKEN_AUTH';
+
+export interface TokenValidity {
+  value: number;
+  unit: TokenValidityUnit;
+}
+
+export interface TokenValidities {
+  refreshToken: TokenValidity;
+  accessToken: TokenValidity;
+  idToken: TokenValidity;
+}
+
+export interface AppClientSummary {
+  clientId: string;
+  clientName: string;
+}
+
+export interface AppClientDetail {
+  clientId: string;
+  clientName: string;
+  /** Null for a public client (single-page and mobile apps). */
+  clientSecret: string | null;
+  creationDate: string | null;
+  lastModifiedDate: string | null;
+  explicitAuthFlows: string[];
+  /** The console's defaults are filled in by the API. */
+  tokenValidity: TokenValidities;
+  authSessionValidityMinutes: number;
+  enableTokenRevocation: boolean;
+  preventUserExistenceErrors: boolean;
+  callbackUrls: string[];
+  logoutUrls: string[];
+  supportedIdentityProviders: string[];
+  allowedOAuthFlows: OAuthFlow[];
+  allowedOAuthScopes: string[];
+}
+
+/** What the create and edit pages send; a missing member keeps its value. */
+export interface AppClientSettings {
+  clientName?: string;
+  explicitAuthFlows?: ExplicitAuthFlow[];
+  tokenValidity?: TokenValidities;
+  authSessionValidityMinutes?: number;
+  enableTokenRevocation?: boolean;
+  preventUserExistenceErrors?: boolean;
+  callbackUrls?: string[];
+  logoutUrls?: string[];
+  supportedIdentityProviders?: string[];
+  allowedOAuthFlows?: OAuthFlow[];
+  allowedOAuthScopes?: string[];
+}
+
+export interface CreateAppClientInput extends AppClientSettings {
+  clientName: string;
+  generateSecret: boolean;
+}
+
+export interface ClientSecretSummary {
+  clientSecretId: string;
+  createDate: string | null;
+}
+
+export interface CreatedClientSecret extends ClientSecretSummary {
+  clientSecretValue: string;
+}
+
+export interface IdentityProviderOption {
+  providerName: string;
+  providerType: string;
+}
+
+export interface ResourceServerScope {
+  scopeName: string;
+  scopeDescription: string;
+}
+
+export interface ResourceServer {
+  identifier: string;
+  name: string;
+  scopes: ResourceServerScope[];
+}
+
+/** 1 is the classic hosted UI, 2 is managed login. */
+export type ManagedLoginVersion = 1 | 2;
+export type IssuerType = 'ORIGINAL' | 'UPDATED';
+export type TermsName = 'terms-of-use' | 'privacy-policy';
+
+export interface PoolDomain {
+  prefix: string;
+  managedLoginVersion: ManagedLoginVersion;
+  status: string | null;
+}
+
+export interface ManagedLoginStyle {
+  managedLoginBrandingId: string;
+  clientId: string;
+  clientName: string;
+  useCognitoProvidedValues: boolean;
+  creationDate: string | null;
+  lastModifiedDate: string | null;
+}
+
+export interface TermsDocument {
+  termsId: string;
+  clientId: string;
+  /** Null when the app client no longer exists. */
+  clientName: string | null;
+  termsName: string;
+  termsSource: string;
+  enforcement: string;
+  links: Record<string, string>;
+  creationDate: string | null;
+  lastModifiedDate: string | null;
+}
+
+export interface CreateTermsInput {
+  clientId: string;
+  termsName: TermsName;
+  link: string;
+}
+
+export interface UiCustomization {
+  css: string;
+  lastModifiedDate: string | null;
+}

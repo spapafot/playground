@@ -1,0 +1,206 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  API,
+  createLoggingConfig,
+  LOG_GROUP_NAME,
+  LOG_GROUPS,
+  ROLE_ARN,
+} from '../customization-test-data';
+
+const PAGE = '/bedrock/settings';
+const ALL_DATA_TYPES = { text: true, image: true, embedding: true, video: true, audio: false };
+
+function mockSettingsApi(loggingConfig: unknown = null) {
+  return mockApi({
+    [API.logging]: { body: { loggingConfig } },
+    [`PUT ${API.logging}`]: { status: 204 },
+    [`DELETE ${API.logging}`]: { status: 204 },
+    [API.logGroups]: { body: { logGroups: LOG_GROUPS } },
+    [API.serviceRoles]: {
+      body: {
+        roles: [
+          {
+            name: 'lc-customization-role',
+            arn: ROLE_ARN,
+            servicePrincipals: ['bedrock.amazonaws.com'],
+            createdAt: null,
+          },
+        ],
+      },
+    },
+    [`POST ${API.serviceRoles}`]: {
+      status: 201,
+      body: {
+        role: {
+          name: 'lc-logging-role',
+          arn: ROLE_ARN,
+          servicePrincipals: ['bedrock.amazonaws.com'],
+          createdAt: null,
+        },
+      },
+    },
+  });
+}
+
+describe('SettingsPage', () => {
+  it('should show the model permissions and logging turned off with Save settings disabled', async () => {
+    // Arrange
+    mockSettingsApi();
+
+    // Act
+    renderApp(PAGE);
+
+    // Assert
+    const toggle = await screen.findByRole('checkbox', { name: /Model invocation logging/ });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+    expect(screen.getByRole('link', { name: 'Manage IAM policies' })).toHaveAttribute(
+      'href',
+      '/iam/policies',
+    );
+    expect(screen.getByRole('link', { name: 'IAM policies' })).toHaveAttribute(
+      'href',
+      '/iam/policies',
+    );
+    expect(screen.getByRole('link', { name: 'Knowledge Base' })).toHaveAttribute(
+      'href',
+      '/bedrock/knowledge-bases',
+    );
+    expect(screen.queryByText('Select the logging destinations')).toBeNull();
+    expect(document.title).toBe('Settings | Amazon Bedrock | us-east-1');
+  });
+
+  it('should ask for the S3 location before it saves', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi();
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('checkbox', { name: /Model invocation logging/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    // Assert
+    expect(screen.getByText('Enter the S3 location for the logs.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', API.logging)).toHaveLength(0);
+  });
+
+  it('should turn logging on with S3 only and the chosen data types', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi();
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('checkbox', { name: /Model invocation logging/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^Video/ }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'S3 location' }),
+      's3://lc-logs/invocations',
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    // Assert
+    expect(await screen.findByText('Model invocation logging settings saved.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', API.logging)).toEqual([
+      {
+        s3Uri: 's3://lc-logs/invocations',
+        cloudWatch: null,
+        dataTypes: { ...ALL_DATA_TYPES, video: false },
+      },
+    ]);
+    expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toHaveLength(0);
+  });
+
+  it('should create the role and save CloudWatch Logs with the chosen log group', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi();
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('checkbox', { name: /Model invocation logging/ }));
+    await user.click(screen.getByRole('radio', { name: 'CloudWatch Logs only' }));
+    await user.click(screen.getByRole('button', { name: /Log group name/ }));
+    await user.click(await screen.findByRole('option', { name: LOG_GROUP_NAME }));
+    const roleName = screen.getByRole('textbox', { name: /Service role name/ });
+    await user.clear(roleName);
+    await user.type(roleName, 'lc-logging-role');
+    await user.type(
+      screen.getByRole('textbox', { name: 'S3 bucket for large data delivery' }),
+      's3://lc-logs/large',
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    // Assert
+    expect(await screen.findByText('Model invocation logging settings saved.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toEqual([
+      { roleName: 'lc-logging-role' },
+    ]);
+    expect(getRequestBodies(fetchMock, 'PUT', API.logging)).toEqual([
+      {
+        s3Uri: null,
+        cloudWatch: {
+          logGroupName: LOG_GROUP_NAME,
+          roleArn: ROLE_ARN,
+          largeDataS3Uri: 's3://lc-logs/large',
+        },
+        dataTypes: ALL_DATA_TYPES,
+      },
+    ]);
+  });
+
+  it('should show the saved configuration and turn logging off', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const saved = createLoggingConfig({
+      cloudWatch: { logGroupName: LOG_GROUP_NAME, roleArn: ROLE_ARN, largeDataS3Uri: null },
+      dataTypes: { ...ALL_DATA_TYPES, image: false },
+    });
+    const fetchMock = mockSettingsApi(saved);
+    renderApp(PAGE);
+    const toggle = await screen.findByRole('checkbox', { name: /Model invocation logging/ });
+    expect(toggle).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Both S3 and CloudWatch Logs' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /^Image/ })).not.toBeChecked();
+    expect(screen.getByRole('textbox', { name: 'S3 location' })).toHaveValue(
+      's3://lc-logs/invocations',
+    );
+    expect(screen.getByRole('button', { name: /Log group name/ })).toHaveTextContent(
+      LOG_GROUP_NAME,
+    );
+    expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+
+    // Act
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    // Assert
+    expect(await screen.findByText('Model invocation logging turned off.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'DELETE', API.logging)).toHaveLength(1);
+    expect(getRequestBodies(fetchMock, 'PUT', API.logging)).toHaveLength(0);
+  });
+
+  it('should enable Save settings only while the form differs from the saved state', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockSettingsApi(createLoggingConfig());
+    renderApp(PAGE);
+    const text = await screen.findByRole('checkbox', { name: /^Text/ });
+    const save = screen.getByRole('button', { name: 'Save settings' });
+
+    // Act
+    await user.click(text);
+    const enabledAfterChange = !(save as HTMLButtonElement).disabled;
+    await user.click(text);
+
+    // Assert
+    expect(enabledAfterChange).toBe(true);
+    expect(save).toBeDisabled();
+    expect(within(screen.getByRole('main')).queryByText('No log groups')).toBeNull();
+  });
+});

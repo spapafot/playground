@@ -1,0 +1,244 @@
+import type { MetricSeries } from '../../components/MetricChart';
+import type { MetricTimeWindow } from '../../components/metric-time-range';
+
+/** Mirrors the DTOs of apps/api/src/services/lambda/lambda-service.ts. */
+
+export type Architecture = 'x86_64' | 'arm64';
+export type InvocationType = 'RequestResponse' | 'Event';
+export type FunctionUrlAuthType = 'NONE' | 'AWS_IAM';
+export type FunctionUrlInvokeMode = 'BUFFERED' | 'RESPONSE_STREAM';
+
+export interface FunctionSummary {
+  functionName: string;
+  functionArn: string;
+  /** Null for container image functions. */
+  runtime: string | null;
+  description: string;
+  packageType: string;
+  /** ISO 8601. */
+  lastModified: string | null;
+  handler: string | null;
+  architectures: string[];
+  memorySize: number;
+  timeout: number;
+  codeSize: number;
+  /** Execution role ARN. */
+  role: string;
+}
+
+export interface FunctionConfiguration extends FunctionSummary {
+  /** "$LATEST" or a published version number. */
+  version: string;
+  codeSha256: string;
+  ephemeralStorageSize: number;
+  environment: Record<string, string>;
+  state: string | null;
+  stateReason: string | null;
+  lastUpdateStatus: string | null;
+  lastUpdateStatusReason: string | null;
+  revisionId: string | null;
+  logGroup: string;
+  logFormat: string | null;
+  snapStart: string | null;
+}
+
+export interface FunctionDetail extends FunctionConfiguration {
+  /** Null when the function has no URL, and for published versions. */
+  functionUrl: string | null;
+}
+
+export interface CodeFile {
+  path: string;
+  content: string;
+  size: number;
+}
+
+export interface OmittedFile {
+  path: string;
+  size: number;
+  reason: 'binary' | 'too-large';
+}
+
+export interface FunctionCode {
+  files: CodeFile[];
+  omittedFiles: OmittedFile[];
+  editable: boolean;
+  unavailableReason: string | null;
+}
+
+export interface InvocationReport {
+  requestId: string;
+  durationMs: number | null;
+  billedDurationMs: number | null;
+  memorySizeMb: number | null;
+  maxMemoryUsedMb: number | null;
+  initDurationMs: number | null;
+}
+
+export interface InvocationResult {
+  statusCode: number;
+  /** "Unhandled" or "Handled" when the function threw; the payload then holds the error. */
+  functionError: string | null;
+  payload: string;
+  /** The last 4 KB of the execution log; null for asynchronous invocations. */
+  logTail: string | null;
+  executedVersion: string | null;
+  requestId: string | null;
+  report: InvocationReport | null;
+}
+
+export interface PolicyStatement {
+  sid: string;
+  effect: string;
+  principal: string;
+  action: string;
+  resource: string;
+  /** The Condition block as JSON text, or null. */
+  condition: string | null;
+}
+
+export interface FunctionPolicy {
+  /** Null when the resource-based policy is empty. */
+  document: string | null;
+  statements: PolicyStatement[];
+  revisionId: string | null;
+}
+
+export interface EventSourceMapping {
+  uuid: string;
+  eventSourceMappingArn: string | null;
+  eventSourceArn: string | null;
+  functionArn: string | null;
+  /** "Creating", "Enabled", "Disabled", "Updating", "Deleting", ... */
+  state: string | null;
+  stateTransitionReason: string | null;
+  batchSize: number | null;
+  maximumBatchingWindowInSeconds: number | null;
+  maximumConcurrency: number | null;
+  reportBatchItemFailures: boolean;
+  filterPatterns: string[];
+  lastModified: string | null;
+  lastProcessingResult: string | null;
+}
+
+export interface FunctionAlias {
+  name: string;
+  aliasArn: string;
+  functionVersion: string;
+  description: string;
+  /** Extra version and its share of the traffic in percent. */
+  additionalVersionWeights: Record<string, number>;
+  revisionId: string | null;
+}
+
+export interface FunctionUrlCors {
+  allowOrigins: string[];
+  allowMethods: string[];
+  allowHeaders: string[];
+  exposeHeaders: string[];
+  allowCredentials: boolean;
+  maxAge: number | null;
+}
+
+export interface FunctionUrlConfig {
+  functionUrl: string;
+  authType: string;
+  invokeMode: string | null;
+  creationTime: string | null;
+  lastModifiedTime: string | null;
+  cors: FunctionUrlCors | null;
+}
+
+export interface RecentInvocation {
+  timestamp: string | null;
+  logStreamName: string | null;
+  requestId: string;
+  durationMs: number | null;
+  billedDurationMs: number | null;
+  memorySizeMb: number | null;
+  maxMemoryUsedMb: number | null;
+}
+
+/** The Monitor graphs' data with the window it was read for, so the x axis matches it. */
+export interface FunctionMetrics {
+  window: MetricTimeWindow;
+  metrics: MetricSeries[];
+}
+
+export type ExecutionRoleInput = { type: 'create' } | { type: 'existing'; roleArn: string };
+
+export interface CreateFunctionInput {
+  functionName: string;
+  runtime: string;
+  architecture: Architecture;
+  executionRole: ExecutionRoleInput;
+}
+
+export interface UpdateConfigurationInput {
+  description?: string;
+  memorySize?: number;
+  timeout?: number;
+  ephemeralStorageSize?: number;
+  role?: string;
+  environment?: Record<string, string>;
+  runtime?: string;
+  handler?: string;
+}
+
+export interface FileChange {
+  path: string;
+  content: string;
+}
+
+export interface InvokeInput {
+  /** JSON text. */
+  payload: string;
+  invocationType: InvocationType;
+  qualifier?: string;
+}
+
+export interface CreateEventSourceMappingInput {
+  eventSourceArn: string;
+  enabled: boolean;
+  batchSize?: number;
+  maximumBatchingWindowInSeconds?: number;
+  maximumConcurrency?: number;
+  reportBatchItemFailures?: boolean;
+  filterPatterns?: string[];
+}
+
+export interface UpdateEventSourceMappingInput {
+  enabled?: boolean;
+  batchSize?: number;
+  maximumBatchingWindowInSeconds?: number;
+  /** Null turns the limit off. */
+  maximumConcurrency?: number | null;
+}
+
+export interface AliasInput {
+  functionVersion: string;
+  description?: string;
+  /** A second version and the percentage (0-100) of invocations it receives. */
+  additionalVersion?: { version: string; weight: number };
+}
+
+export interface CreateAliasInput extends AliasInput {
+  name: string;
+}
+
+export interface FunctionUrlInput {
+  authType: FunctionUrlAuthType;
+  invokeMode?: FunctionUrlInvokeMode;
+}
+
+/** A role from the IAM module, used by the execution role pickers. */
+export interface RoleOption {
+  roleName: string;
+  arn: string;
+}
+
+/** A queue from the SQS module, used by the Add trigger page. */
+export interface QueueOption {
+  name: string;
+  arn: string;
+}

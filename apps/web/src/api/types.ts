@@ -1,0 +1,98 @@
+export type ConnectionStatus = 'connected' | 'disconnected';
+
+export interface Health {
+  status: ConnectionStatus;
+  endpoint: string;
+  region: string;
+  accountId: string | null;
+  error: string | null;
+}
+
+export interface ServiceSummary {
+  id: string;
+  name: string;
+  resourceLabel: string;
+  resourceCount: number | null;
+}
+
+export interface Bucket {
+  name: string;
+  region: string;
+  creationDate: string | null;
+  arn: string;
+}
+
+export type QueueType = 'Standard' | 'FIFO';
+
+export interface QueueSummary {
+  name: string;
+  url: string;
+  arn: string;
+  type: QueueType;
+  createdTimestamp: string | null;
+  lastModifiedTimestamp: string | null;
+  messagesAvailable: number;
+  messagesInFlight: number;
+  messagesDelayed: number;
+  encryption: string;
+  /** Null for Standard queues, where the setting does not exist. */
+  contentBasedDeduplication: boolean | null;
+}
+
+export interface QueueDetail extends QueueSummary {
+  /** Raw SQS attribute names, for example VisibilityTimeout or RedrivePolicy. */
+  attributes: Record<string, string>;
+  tags: Record<string, string>;
+}
+
+export interface CreateQueueInput {
+  name: string;
+  /** Raw SQS attribute names, for example FifoQueue or VisibilityTimeout. */
+  attributes?: Record<string, string>;
+  tags?: Record<string, string>;
+}
+
+export interface CreatedQueue {
+  name: string;
+  url: string;
+}
+
+export interface MessageAttributeInput {
+  dataType: string;
+  stringValue: string;
+}
+
+export interface SendMessageInput {
+  body: string;
+  delaySeconds?: number;
+  messageGroupId?: string;
+  messageDeduplicationId?: string;
+  attributes?: Record<string, MessageAttributeInput>;
+}
+
+export interface SentMessage {
+  messageId: string;
+}
+
+export interface ReceiveMessagesInput {
+  maxMessages: number;
+  waitTimeSeconds: number;
+  visibilityTimeout?: number;
+}
+
+export interface ReceivedMessageAttribute {
+  dataType: string;
+  stringValue: string | null;
+}
+
+export interface ReceivedMessage {
+  messageId: string;
+  receiptHandle: string;
+  body: string;
+  md5OfBody: string;
+  sentTimestamp: string | null;
+  receiveCount: number;
+  /** System attributes such as SenderId and ApproximateFirstReceiveTimestamp (epoch ms). */
+  attributes: Record<string, string>;
+  messageAttributes: Record<string, ReceivedMessageAttribute>;
+}

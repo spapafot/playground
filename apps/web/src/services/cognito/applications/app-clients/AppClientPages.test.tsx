@@ -1,0 +1,482 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
+import {
+  applicationsApiUrls,
+  createAppClientDetail,
+  createAppClientSummary,
+  createResourceServer,
+  TEST_CLIENT_ID,
+} from '../applications-test-data';
+
+const POOL_PAGE = `/cognito/user-pools/${TEST_POOL_ID}`;
+const LIST_PAGE = `${POOL_PAGE}/applications/app-clients`;
+const CREATE_PAGE = `${LIST_PAGE}/create`;
+const DETAIL_PAGE = `${LIST_PAGE}/${TEST_CLIENT_ID}`;
+const webClient = createAppClientDetail();
+
+type Routes = Parameters<typeof mockApi>[0];
+
+function mockPool(routes: Routes = {}) {
+  return mockApi({
+    [cognitoApiUrls.userPool()]: { body: { userPool: createUserPoolDetail() } },
+    ...routes,
+  });
+}
+
+describe('AppClientListPage', () => {
+  it('should list the app clients with a link to each one', async () => {
+    // Arrange
+    mockPool({
+      [applicationsApiUrls.appClients]: { body: { appClients: [createAppClientSummary()] } },
+    });
+
+    // Act
+    renderApp(LIST_PAGE);
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'lc-cog-apps-web' })).toHaveAttribute(
+      'href',
+      DETAIL_PAGE,
+    );
+    expect(screen.getByText(TEST_CLIENT_ID)).toBeInTheDocument();
+    expect(screen.getByText('(1)')).toBeInTheDocument();
+  });
+
+  it('should show the empty state without app clients', async () => {
+    // Arrange
+    mockPool({ [applicationsApiUrls.appClients]: { body: { appClients: [] } } });
+
+    // Act
+    renderApp(LIST_PAGE);
+
+    // Assert
+    expect(await screen.findByText('No app clients')).toBeInTheDocument();
+  });
+
+  it('should say when the user pool does not exist', async () => {
+    // Arrange
+    mockPool({
+      [applicationsApiUrls.appClients]: {
+        status: 404,
+        body: errorBody('ResourceNotFoundException', 'User pool does not exist.'),
+      },
+    });
+
+    // Act
+    renderApp(LIST_PAGE);
+
+    // Assert
+    expect(await screen.findByText('User pool not found')).toBeInTheDocument();
+  });
+
+  it('should delete the selected client once its name is typed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPool({
+      [applicationsApiUrls.appClients]: { body: { appClients: [createAppClientSummary()] } },
+      [`DELETE ${applicationsApiUrls.appClient()}`]: { status: 204 },
+    });
+    renderApp(LIST_PAGE);
+    await user.click(await screen.findByRole('radio', { name: 'Select lc-cog-apps-web' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Delete app client lc-cog-apps-web?',
+    });
+
+    // Act
+    await user.type(within(dialog).getByPlaceholderText('lc-cog-apps-web'), 'lc-cog-apps-web');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('App client lc-cog-apps-web deleted.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'DELETE', applicationsApiUrls.appClient())).toHaveLength(1);
+  });
+});
+
+describe('CreateAppClientPage', () => {
+  function mockCreate(routes: Routes = {}) {
+    return mockPool({
+      [applicationsApiUrls.resourceServers]: {
+        body: { resourceServers: [createResourceServer()] },
+      },
+      [applicationsApiUrls.appClient()]: { body: { appClient: webClient } },
+      [`POST ${applicationsApiUrls.appClients}`]: { status: 201, body: { appClient: webClient } },
+      ...routes,
+    });
+  }
+
+  it('should create a traditional web client with a secret and the code flow', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCreate();
+    renderApp(CREATE_PAGE);
+    await user.type(await screen.findByLabelText('App client name'), 'lc-cog-apps-web');
+    await user.type(screen.getByLabelText('Return URL'), 'https://example.com/callback');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create app client' }));
+
+    // Assert
+    expect(await screen.findByText('App client lc-cog-apps-web created.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', applicationsApiUrls.appClients)).toEqual([
+      {
+        clientName: 'lc-cog-apps-web',
+        generateSecret: true,
+        explicitAuthFlows: ['ALLOW_USER_AUTH', 'ALLOW_USER_SRP_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
+        tokenValidity: {
+          refreshToken: { value: 30, unit: 'days' },
+          accessToken: { value: 60, unit: 'minutes' },
+          idToken: { value: 60, unit: 'minutes' },
+        },
+        authSessionValidityMinutes: 3,
+        enableTokenRevocation: true,
+        preventUserExistenceErrors: true,
+        callbackUrls: ['https://example.com/callback'],
+        supportedIdentityProviders: ['COGNITO'],
+        allowedOAuthFlows: ['code'],
+        allowedOAuthScopes: ['openid', 'email', 'phone'],
+      },
+    ]);
+  });
+
+  it('should create a single-page app client without a secret or OAuth flows', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCreate();
+    renderApp(CREATE_PAGE);
+    await user.click(await screen.findByRole('radio', { name: /Single-page application/ }));
+    await user.type(screen.getByLabelText('App client name'), 'lc-cog-apps-spa');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create app client' }));
+
+    // Assert
+    await screen.findByText('App client lc-cog-apps-web created.');
+    const [body] = getRequestBodies(fetchMock, 'POST', applicationsApiUrls.appClients);
+    expect(body).toMatchObject({ clientName: 'lc-cog-apps-spa', generateSecret: false });
+    expect(body).not.toHaveProperty('allowedOAuthFlows');
+  });
+
+  it('should create a machine-to-machine client with the chosen custom scope', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCreate();
+    renderApp(CREATE_PAGE);
+    await user.click(await screen.findByRole('radio', { name: /Machine-to-machine/ }));
+    await user.type(screen.getByLabelText('App client name'), 'lc-cog-apps-m2m');
+    await user.click(await screen.findByRole('button', { name: /Select custom scopes/ }));
+    await user.click(await screen.findByText('https://api.example.com/read'));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create app client' }));
+
+    // Assert
+    await screen.findByText('App client lc-cog-apps-web created.');
+    expect(getRequestBodies(fetchMock, 'POST', applicationsApiUrls.appClients)[0]).toMatchObject({
+      clientName: 'lc-cog-apps-m2m',
+      generateSecret: true,
+      explicitAuthFlows: ['ALLOW_REFRESH_TOKEN_AUTH'],
+      allowedOAuthFlows: ['client_credentials'],
+      allowedOAuthScopes: ['https://api.example.com/read'],
+    });
+  });
+
+  it('should point to creating a resource server when the pool has none', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockCreate({ [applicationsApiUrls.resourceServers]: { body: { resourceServers: [] } } });
+    renderApp(CREATE_PAGE);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: /Machine-to-machine/ }));
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'Create resource server' })).toHaveAttribute(
+      'href',
+      `${POOL_PAGE}/applications/resource-servers/create`,
+    );
+  });
+
+  it('should not send a plain HTTP return URL or a token expiration out of range', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCreate();
+    renderApp(CREATE_PAGE);
+    await user.type(await screen.findByLabelText('App client name'), 'web');
+    await user.type(screen.getByLabelText('Return URL'), 'http://example.com/callback');
+    await user.click(screen.getByRole('button', { name: /Advanced app client settings/ }));
+    const accessToken = screen.getByRole('spinbutton', { name: /Access token expiration/ });
+    await user.clear(accessToken);
+    await user.type(accessToken, '2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create app client' }));
+
+    // Assert
+    expect(
+      screen.getByText('Use HTTPS. HTTP is allowed only for localhost, 127.0.0.1 and [::1].'),
+    ).toBeVisible();
+    expect(screen.getAllByText('Between 5 minutes and 1 day.').length).toBeGreaterThan(0);
+    expect(getRequestBodies(fetchMock, 'POST', applicationsApiUrls.appClients)).toHaveLength(0);
+  });
+});
+
+describe('AppClientDetailPage', () => {
+  function mockDetail(routes: Routes = {}) {
+    return mockPool({
+      [applicationsApiUrls.appClient()]: { body: { appClient: webClient } },
+      [applicationsApiUrls.clientSecrets()]: {
+        body: {
+          clientSecrets: [
+            { clientSecretId: `${TEST_CLIENT_ID}--1`, createDate: '2026-11-20T10:00:00.000Z' },
+          ],
+        },
+      },
+      ...routes,
+    });
+  }
+
+  it('should show the client name in the breadcrumbs once loaded', async () => {
+    // Arrange
+    mockDetail();
+
+    // Act
+    renderApp(DETAIL_PAGE);
+
+    // Assert
+    const breadcrumbs = within(screen.getByRole('navigation', { name: 'Breadcrumbs' }));
+    // Cloudscape renders the breadcrumbs twice (one copy measures the width)
+    expect(await breadcrumbs.findAllByText('lc-cog-apps-web')).not.toHaveLength(0);
+    expect(breadcrumbs.queryAllByText(TEST_CLIENT_ID)).toHaveLength(0);
+  });
+
+  it('should show the client information with the console defaults and the login pages', async () => {
+    // Arrange
+    mockDetail();
+
+    // Act
+    renderApp(DETAIL_PAGE);
+
+    // Assert
+    expect(
+      await screen.findByRole('heading', { name: 'App client: lc-cog-apps-web' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('60 minutes')).toHaveLength(2);
+    expect(screen.getByText('30 days')).toBeInTheDocument();
+    expect(screen.getByText('3 minutes')).toBeInTheDocument();
+    expect(screen.getByText('Choice-based sign-in')).toBeInTheDocument();
+    expect(screen.getByText('https://example.com/callback')).toBeInTheDocument();
+    expect(screen.getByText('Cognito user pool directory')).toBeInTheDocument();
+    expect(screen.getByText('Authorization code grant')).toBeInTheDocument();
+  });
+
+  it('should hide the client secret until it is shown', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockDetail();
+    renderApp(DETAIL_PAGE);
+    await screen.findByRole('heading', { name: 'App client: lc-cog-apps-web' });
+    expect(screen.queryByText('websecretvalue')).not.toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Show client secret' }));
+
+    // Assert
+    expect(screen.getByText('websecretvalue')).toBeInTheDocument();
+  });
+
+  it('should add a second client secret and show its value once', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDetail({
+      [`POST ${applicationsApiUrls.clientSecrets()}`]: {
+        status: 201,
+        body: {
+          clientSecret: {
+            clientSecretId: `${TEST_CLIENT_ID}--2`,
+            clientSecretValue: 'newsecretvalue',
+            createDate: '2026-11-20T11:00:00.000Z',
+          },
+        },
+      },
+    });
+    renderApp(DETAIL_PAGE);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Add client secret' }));
+
+    // Assert
+    expect(await screen.findByText('Client secret added')).toBeInTheDocument();
+    expect(screen.getByText('newsecretvalue')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', applicationsApiUrls.clientSecrets())).toHaveLength(
+      1,
+    );
+  });
+
+  it('should not let the last client secret be deleted', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockDetail();
+    renderApp(DETAIL_PAGE);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: `Select ${TEST_CLIENT_ID}--1` }));
+
+    // Assert: the detail page's only Delete button belongs to the secrets table
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  });
+
+  it('should leave out the client secrets of a public client', async () => {
+    // Arrange
+    mockDetail({
+      [applicationsApiUrls.appClient()]: {
+        body: { appClient: createAppClientDetail({ clientSecret: null }) },
+      },
+    });
+
+    // Act
+    renderApp(DETAIL_PAGE);
+
+    // Assert
+    await screen.findByRole('heading', { name: 'App client: lc-cog-apps-web' });
+    expect(screen.queryByText('Client secrets')).not.toBeInTheDocument();
+  });
+
+  it('should say when the app client does not exist', async () => {
+    // Arrange
+    mockPool({
+      [applicationsApiUrls.appClient()]: {
+        status: 404,
+        body: errorBody('ResourceNotFoundException', 'User pool client does not exist.'),
+      },
+    });
+
+    // Act
+    renderApp(DETAIL_PAGE);
+
+    // Assert
+    expect(await screen.findByText('App client not found')).toBeInTheDocument();
+  });
+});
+
+describe('EditAppClientInformationPage', () => {
+  it('should save the name, flows and token expirations together', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPool({
+      [applicationsApiUrls.appClient()]: { body: { appClient: webClient } },
+    });
+    renderApp(`${DETAIL_PAGE}/edit/app-client-information`);
+    const name = await screen.findByLabelText('App client name');
+    await user.clear(name);
+    await user.type(name, 'lc-cog-apps-renamed');
+    await user.click(screen.getByRole('checkbox', { name: /Sign in with username and password/ }));
+    const refreshToken = screen.getByRole('spinbutton', { name: /Refresh token expiration/ });
+    fireEvent.change(refreshToken, { target: { value: '7' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('App client lc-cog-apps-renamed updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toEqual([
+      {
+        clientName: 'lc-cog-apps-renamed',
+        explicitAuthFlows: [
+          'ALLOW_USER_AUTH',
+          'ALLOW_USER_SRP_AUTH',
+          'ALLOW_USER_PASSWORD_AUTH',
+          'ALLOW_REFRESH_TOKEN_AUTH',
+        ],
+        tokenValidity: {
+          refreshToken: { value: 7, unit: 'days' },
+          accessToken: { value: 60, unit: 'minutes' },
+          idToken: { value: 60, unit: 'minutes' },
+        },
+        authSessionValidityMinutes: 3,
+        enableTokenRevocation: true,
+        preventUserExistenceErrors: true,
+      },
+    ]);
+  });
+});
+
+describe('EditLoginPagesPage', () => {
+  function mockLoginPages(routes: Routes = {}) {
+    return mockPool({
+      [applicationsApiUrls.appClient()]: { body: { appClient: webClient } },
+      [applicationsApiUrls.identityProviderOptions]: {
+        body: { identityProviders: [{ providerName: 'Google', providerType: 'Google' }] },
+      },
+      [applicationsApiUrls.resourceServers]: { body: { resourceServers: [] } },
+      ...routes,
+    });
+  }
+
+  it('should save the callback URLs, grant types and scopes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockLoginPages();
+    renderApp(`${DETAIL_PAGE}/edit/login-pages`);
+    const [addCallbackUrl] = await screen.findAllByRole('button', { name: 'Add URL' });
+    if (addCallbackUrl) await user.click(addCallbackUrl);
+    await user.type(screen.getByLabelText('Callback URL 2'), 'http://localhost:3000');
+    await user.click(screen.getByRole('checkbox', { name: /^Implicit grant/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^Profile/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Login pages of lc-cog-apps-web updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toEqual([
+      {
+        callbackUrls: ['https://example.com/callback', 'http://localhost:3000'],
+        logoutUrls: [],
+        supportedIdentityProviders: ['COGNITO'],
+        allowedOAuthFlows: ['code', 'implicit'],
+        allowedOAuthScopes: ['openid', 'email', 'phone', 'profile'],
+      },
+    ]);
+  });
+
+  it('should refuse client credentials together with the code grant', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockLoginPages();
+    renderApp(`${DETAIL_PAGE}/edit/login-pages`);
+    await user.click(await screen.findByRole('checkbox', { name: /^Client credentials/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      screen.getByText(
+        "Client credentials can't be combined with the authorization code or implicit grant.",
+      ),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toHaveLength(0);
+  });
+
+  it('should ask for a callback URL when the code grant has none', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockLoginPages();
+    renderApp(`${DETAIL_PAGE}/edit/login-pages`);
+    await user.click(await screen.findByRole('button', { name: /Remove/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      screen.getByText('Add a callback URL for the authorization code or implicit grant.'),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toHaveLength(0);
+  });
+});

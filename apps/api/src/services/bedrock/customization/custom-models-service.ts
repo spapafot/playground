@@ -1,0 +1,262 @@
+import {
+  type CustomModelSummary,
+  CreateModelCustomizationJobCommand,
+  DeleteCustomModelCommand,
+  GetCustomModelCommand,
+  type GetCustomModelResponse,
+  GetModelCustomizationJobCommand,
+  type GetModelCustomizationJobResponse,
+  ListCustomModelsCommand,
+  ListModelCustomizationJobsCommand,
+  type ModelCustomizationJobSummary,
+  StopModelCustomizationJobCommand,
+  type ValidationDataConfig,
+} from '@aws-sdk/client-bedrock';
+import type { BedrockContext } from '../bedrock-context.js';
+
+const FOUNDATION_MODEL_MARKER = ':foundation-model/';
+
+export interface CustomModelSummaryDto {
+  arn: string;
+  name: string;
+  /** Active, Creating or Failed. */
+  status: string | null;
+  baseModelArn: string | null;
+  /** The model id of the base model ARN, to look its name up in the catalog. */
+  baseModelId: string | null;
+  customizationType: string | null;
+  creationTime: string | null;
+}
+
+export interface CustomModelDto extends CustomModelSummaryDto {
+  jobArn: string | null;
+  jobName: string | null;
+  hyperParameters: Record<string, string>;
+  trainingDataS3Uri: string | null;
+  validationDataS3Uris: string[];
+  outputDataS3Uri: string | null;
+  failureMessage: string | null;
+}
+
+export interface CustomizationJobSummaryDto {
+  arn: string;
+  name: string;
+  status: string | null;
+  customizationType: string | null;
+  baseModelArn: string | null;
+  baseModelId: string | null;
+  customModelArn: string | null;
+  customModelName: string | null;
+  creationTime: string | null;
+  lastModifiedTime: string | null;
+  endTime: string | null;
+}
+
+export interface CustomizationJobDto extends CustomizationJobSummaryDto {
+  roleArn: string | null;
+  failureMessage: string | null;
+  hyperParameters: Record<string, string>;
+  trainingDataS3Uri: string | null;
+  validationDataS3Uris: string[];
+  outputDataS3Uri: string | null;
+}
+
+export interface CreateFineTuningJobInput {
+  jobName: string;
+  customModelName: string;
+  /** A foundation model id or ARN. */
+  baseModelIdentifier: string;
+  roleArn: string;
+  trainingDataS3Uri: string;
+  validationDataS3Uri?: string;
+  outputDataS3Uri: string;
+  hyperParameters: Record<string, string>;
+}
+
+export function toIsoString(date: Date | undefined): string | null {
+  return date ? date.toISOString() : null;
+}
+
+/** "amazon.nova-micro-v1:0" for arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-micro-v1:0. */
+export function baseModelIdOf(baseModelArn: string | undefined): string | null {
+  if (!baseModelArn) return null;
+  const index = baseModelArn.indexOf(FOUNDATION_MODEL_MARKER);
+  return index === -1 ? baseModelArn : baseModelArn.slice(index + FOUNDATION_MODEL_MARKER.length);
+}
+
+function validationUris(config: ValidationDataConfig | undefined): string[] {
+  return (config?.validators ?? []).flatMap((validator) =>
+    validator.s3Uri ? [validator.s3Uri] : [],
+  );
+}
+
+export function toCustomModelSummaryDto(model: CustomModelSummary): CustomModelSummaryDto {
+  return {
+    arn: model.modelArn ?? '',
+    name: model.modelName ?? '',
+    status: model.modelStatus ?? null,
+    baseModelArn: model.baseModelArn ?? null,
+    baseModelId: baseModelIdOf(model.baseModelArn),
+    customizationType: model.customizationType ?? null,
+    creationTime: toIsoString(model.creationTime),
+  };
+}
+
+export function toCustomModelDto(model: GetCustomModelResponse): CustomModelDto {
+  return {
+    arn: model.modelArn ?? '',
+    name: model.modelName ?? '',
+    status: model.modelStatus ?? null,
+    baseModelArn: model.baseModelArn ?? null,
+    baseModelId: baseModelIdOf(model.baseModelArn),
+    customizationType: model.customizationType ?? null,
+    creationTime: toIsoString(model.creationTime),
+    jobArn: model.jobArn ?? null,
+    jobName: model.jobName ?? null,
+    hyperParameters: model.hyperParameters ?? {},
+    trainingDataS3Uri: model.trainingDataConfig?.s3Uri ?? null,
+    validationDataS3Uris: validationUris(model.validationDataConfig),
+    outputDataS3Uri: model.outputDataConfig?.s3Uri ?? null,
+    failureMessage: model.failureMessage ?? null,
+  };
+}
+
+export function toCustomizationJobSummaryDto(
+  job: ModelCustomizationJobSummary,
+): CustomizationJobSummaryDto {
+  return {
+    arn: job.jobArn ?? '',
+    name: job.jobName ?? '',
+    status: job.status ?? null,
+    customizationType: job.customizationType ?? null,
+    baseModelArn: job.baseModelArn ?? null,
+    baseModelId: baseModelIdOf(job.baseModelArn),
+    customModelArn: job.customModelArn ?? null,
+    customModelName: job.customModelName ?? null,
+    creationTime: toIsoString(job.creationTime),
+    lastModifiedTime: toIsoString(job.lastModifiedTime),
+    endTime: toIsoString(job.endTime),
+  };
+}
+
+export function toCustomizationJobDto(job: GetModelCustomizationJobResponse): CustomizationJobDto {
+  return {
+    arn: job.jobArn ?? '',
+    name: job.jobName ?? '',
+    status: job.status ?? null,
+    customizationType: job.customizationType ?? null,
+    baseModelArn: job.baseModelArn ?? null,
+    baseModelId: baseModelIdOf(job.baseModelArn),
+    customModelArn: job.outputModelArn ?? null,
+    customModelName: job.outputModelName ?? null,
+    creationTime: toIsoString(job.creationTime),
+    lastModifiedTime: toIsoString(job.lastModifiedTime),
+    endTime: toIsoString(job.endTime),
+    roleArn: job.roleArn ?? null,
+    failureMessage: job.failureMessage ?? null,
+    hyperParameters: job.hyperParameters ?? {},
+    trainingDataS3Uri: job.trainingDataConfig?.s3Uri ?? null,
+    validationDataS3Uris: validationUris(job.validationDataConfig),
+    outputDataS3Uri: job.outputDataConfig?.s3Uri ?? null,
+  };
+}
+
+/** Newest first, as the console lists them. */
+export async function listCustomModels(context: BedrockContext): Promise<CustomModelSummaryDto[]> {
+  const models: CustomModelSummaryDto[] = [];
+  let nextToken: string | undefined;
+  do {
+    const response = await context.bedrock().send(
+      new ListCustomModelsCommand({
+        sortBy: 'CreationTime',
+        sortOrder: 'Descending',
+        nextToken,
+      }),
+    );
+    models.push(...(response.modelSummaries ?? []).map(toCustomModelSummaryDto));
+    nextToken = response.nextToken;
+  } while (nextToken);
+  return models;
+}
+
+/** By model ARN or name. */
+export async function getCustomModel(
+  context: BedrockContext,
+  identifier: string,
+): Promise<CustomModelDto> {
+  const response = await context
+    .bedrock()
+    .send(new GetCustomModelCommand({ modelIdentifier: identifier }));
+  return toCustomModelDto(response);
+}
+
+export async function deleteCustomModel(
+  context: BedrockContext,
+  identifier: string,
+): Promise<void> {
+  await context.bedrock().send(new DeleteCustomModelCommand({ modelIdentifier: identifier }));
+}
+
+/** Newest first, as the console lists them. */
+export async function listCustomizationJobs(
+  context: BedrockContext,
+): Promise<CustomizationJobSummaryDto[]> {
+  const jobs: CustomizationJobSummaryDto[] = [];
+  let nextToken: string | undefined;
+  do {
+    const response = await context.bedrock().send(
+      new ListModelCustomizationJobsCommand({
+        sortBy: 'CreationTime',
+        sortOrder: 'Descending',
+        nextToken,
+      }),
+    );
+    jobs.push(...(response.modelCustomizationJobSummaries ?? []).map(toCustomizationJobSummaryDto));
+    nextToken = response.nextToken;
+  } while (nextToken);
+  return jobs;
+}
+
+/** By job ARN or name. */
+export async function getCustomizationJob(
+  context: BedrockContext,
+  identifier: string,
+): Promise<CustomizationJobDto> {
+  const response = await context
+    .bedrock()
+    .send(new GetModelCustomizationJobCommand({ jobIdentifier: identifier }));
+  return toCustomizationJobDto(response);
+}
+
+/**
+ * A fine-tuning job. The role must exist in IAM. Tags are not sent: the emulator accepts them
+ * but answers 404 to ListTagsForResource for custom models and jobs, so they can never be read.
+ */
+export async function createFineTuningJob(
+  context: BedrockContext,
+  input: CreateFineTuningJobInput,
+): Promise<CustomizationJobDto> {
+  const response = await context.bedrock().send(
+    new CreateModelCustomizationJobCommand({
+      jobName: input.jobName,
+      customModelName: input.customModelName,
+      roleArn: input.roleArn,
+      baseModelIdentifier: input.baseModelIdentifier,
+      customizationType: 'FINE_TUNING',
+      trainingDataConfig: { s3Uri: input.trainingDataS3Uri },
+      validationDataConfig: input.validationDataS3Uri
+        ? { validators: [{ s3Uri: input.validationDataS3Uri }] }
+        : undefined,
+      outputDataConfig: { s3Uri: input.outputDataS3Uri },
+      hyperParameters: input.hyperParameters,
+    }),
+  );
+  return getCustomizationJob(context, response.jobArn ?? input.jobName);
+}
+
+export async function stopCustomizationJob(
+  context: BedrockContext,
+  identifier: string,
+): Promise<void> {
+  await context.bedrock().send(new StopModelCustomizationJobCommand({ jobIdentifier: identifier }));
+}

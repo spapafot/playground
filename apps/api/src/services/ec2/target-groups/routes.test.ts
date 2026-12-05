@@ -1,0 +1,295 @@
+import {
+  CreateTargetGroupCommand,
+  DeleteTargetGroupCommand,
+  DescribeTargetGroupsCommand,
+  DescribeTargetHealthCommand,
+  DeregisterTargetsCommand,
+  ElasticLoadBalancingV2Client,
+  ElasticLoadBalancingV2ServiceException,
+  ModifyTargetGroupCommand,
+  RegisterTargetsCommand,
+  type TargetGroup,
+} from '@aws-sdk/client-elastic-load-balancing-v2';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoutes, createTestContext } from '../ec2-test-context.js';
+import { createTargetGroupsRoutes } from './routes.js';
+
+const TG_ARN = 'arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/web-tg/c11b0633';
+const ALB_ARN = 'arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer/app/web/91ed53c2';
+const VPC_ID = 'vpc-00000000000000001';
+const INSTANCE_ID = 'i-00000000000000023';
+
+const elbv2Mock = mockClient(ElasticLoadBalancingV2Client);
+const routes = createTargetGroupsRoutes(createTestContext());
+
+function targetGroup(overrides: Partial<TargetGroup> = {}): TargetGroup {
+  return {
+    TargetGroupArn: TG_ARN,
+    TargetGroupName: 'web-tg',
+    Protocol: 'HTTP',
+    Port: 80,
+    VpcId: VPC_ID,
+    HealthCheckProtocol: 'HTTP',
+    HealthCheckPort: 'traffic-port',
+    HealthCheckEnabled: true,
+    HealthCheckIntervalSeconds: 30,
+    HealthCheckTimeoutSeconds: 5,
+    HealthyThresholdCount: 5,
+    UnhealthyThresholdCount: 2,
+    HealthCheckPath: '/',
+    Matcher: { HttpCode: '200' },
+    LoadBalancerArns: [ALB_ARN],
+    TargetType: 'instance',
+    ProtocolVersion: 'HTTP1',
+    IpAddressType: 'ipv4',
+    ...overrides,
+  };
+}
+
+const HEALTH_CHECK = {
+  protocol: 'HTTP',
+  port: 'traffic-port',
+  path: '/health',
+  healthyThreshold: 3,
+  unhealthyThreshold: 2,
+  timeout: 5,
+  interval: 30,
+  successCodes: '200-299',
+};
+
+beforeEach(() => {
+  elbv2Mock.reset();
+});
+
+describe('target group routes', () => {
+  it('should list target groups with the names and types of their load balancers', async () => {
+    // Arrange
+    elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [targetGroup()] });
+
+    // Act
+    const response = await callRoutes(routes, '/');
+
+    // Assert
+    expect(response.body).toEqual({
+      targetGroups: [
+        {
+          name: 'web-tg',
+          arn: TG_ARN,
+          targetType: 'instance',
+          protocol: 'HTTP',
+          port: 80,
+          protocolVersion: 'HTTP1',
+          ipAddressType: 'ipv4',
+          vpcId: VPC_ID,
+          loadBalancers: [{ arn: ALB_ARN, name: 'web', type: 'application' }],
+          healthCheck: {
+            enabled: true,
+            protocol: 'HTTP',
+            port: 'traffic-port',
+            path: '/',
+            healthyThreshold: 5,
+            unhealthyThreshold: 2,
+            timeout: 5,
+            interval: 30,
+            successCodes: '200',
+          },
+        },
+      ],
+    });
+  });
+
+  it('should create an instance target group and register its pending targets', async () => {
+    // Arrange
+    elbv2Mock.on(CreateTargetGroupCommand).resolves({ TargetGroups: [targetGroup()] });
+    elbv2Mock.on(RegisterTargetsCommand).resolves({});
+
+    // Act
+    const response = await callRoutes(routes, '/', 'POST', {
+      name: 'web-tg',
+      targetType: 'instance',
+      protocol: 'HTTP',
+      port: 80,
+      protocolVersion: 'HTTP2',
+      ipAddressType: 'ipv4',
+      vpcId: VPC_ID,
+      healthCheck: HEALTH_CHECK,
+      tags: [{ key: 'env', value: 'dev' }],
+      targets: [{ id: INSTANCE_ID, port: 8080 }],
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(elbv2Mock.commandCalls(CreateTargetGroupCommand)[0]?.args[0].input).toEqual({
+      Name: 'web-tg',
+      TargetType: 'instance',
+      Protocol: 'HTTP',
+      Port: 80,
+      ProtocolVersion: 'HTTP2',
+      IpAddressType: 'ipv4',
+      VpcId: VPC_ID,
+      HealthCheckProtocol: 'HTTP',
+      HealthCheckPort: 'traffic-port',
+      HealthCheckPath: '/health',
+      HealthyThresholdCount: 3,
+      UnhealthyThresholdCount: 2,
+      HealthCheckTimeoutSeconds: 5,
+      HealthCheckIntervalSeconds: 30,
+      Matcher: { HttpCode: '200-299' },
+      Tags: [{ Key: 'env', Value: 'dev' }],
+    });
+    expect(elbv2Mock.commandCalls(RegisterTargetsCommand)[0]?.args[0].input).toEqual({
+      TargetGroupArn: TG_ARN,
+      Targets: [{ Id: INSTANCE_ID, Port: 8080 }],
+    });
+  });
+
+  it('should create a Lambda target group without a protocol, port or VPC', async () => {
+    // Arrange
+    elbv2Mock
+      .on(CreateTargetGroupCommand)
+      .resolves({ TargetGroups: [targetGroup({ TargetType: 'lambda', Protocol: undefined })] });
+
+    // Act
+    const response = await callRoutes(routes, '/', 'POST', { name: 'fn', targetType: 'lambda' });
+
+    // Assert
+    expect(response.status).toBe(201);
+    const input = elbv2Mock.commandCalls(CreateTargetGroupCommand)[0]?.args[0].input;
+    expect(input).toMatchObject({ Name: 'fn', TargetType: 'lambda' });
+    expect(input?.Protocol).toBeUndefined();
+    expect(input?.VpcId).toBeUndefined();
+    expect(elbv2Mock.commandCalls(RegisterTargetsCommand)).toHaveLength(0);
+  });
+
+  it('should refuse an instance target group without a protocol', async () => {
+    // Act
+    const response = await callRoutes(routes, '/', 'POST', {
+      name: 'web-tg',
+      targetType: 'instance',
+      port: 80,
+      vpcId: VPC_ID,
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+  });
+
+  it('should answer 409 when a listener still uses the target group', async () => {
+    // Arrange
+    elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [targetGroup()] });
+    elbv2Mock.on(DeleteTargetGroupCommand).rejects(
+      new ElasticLoadBalancingV2ServiceException({
+        name: 'ResourceInUseException',
+        message: 'Target group is currently in use by a listener or a rule',
+        $fault: 'client',
+        $metadata: { httpStatusCode: 400 },
+      }),
+    );
+
+    // Act
+    const response = await callRoutes(routes, '/web-tg', 'DELETE');
+
+    // Assert
+    expect(response.status).toBe(409);
+  });
+
+  it('should answer 404 for a missing target group', async () => {
+    // Arrange
+    elbv2Mock.on(DescribeTargetGroupsCommand).rejects(
+      new ElasticLoadBalancingV2ServiceException({
+        name: 'TargetGroupNotFoundException',
+        message: 'One or more target groups not found',
+        $fault: 'client',
+        $metadata: { httpStatusCode: 400 },
+      }),
+    );
+
+    // Act
+    const response = await callRoutes(routes, '/web-tg/targets');
+
+    // Assert
+    expect(response.status).toBe(404);
+  });
+
+  it('should list the registered targets with their health', async () => {
+    // Arrange
+    elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [targetGroup()] });
+    elbv2Mock.on(DescribeTargetHealthCommand).resolves({
+      TargetHealthDescriptions: [
+        {
+          Target: { Id: INSTANCE_ID, Port: 80 },
+          TargetHealth: {
+            State: 'initial',
+            Reason: 'Elb.RegistrationInProgress',
+            Description: 'Target registration is in progress',
+          },
+        },
+      ],
+    });
+
+    // Act
+    const response = await callRoutes(routes, '/web-tg/targets');
+
+    // Assert
+    expect(response.body).toEqual({
+      targets: [
+        {
+          id: INSTANCE_ID,
+          port: 80,
+          availabilityZone: null,
+          state: 'initial',
+          reason: 'Elb.RegistrationInProgress',
+          description: 'Target registration is in progress',
+        },
+      ],
+    });
+  });
+
+  it('should deregister the chosen targets', async () => {
+    // Arrange
+    elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [targetGroup()] });
+    elbv2Mock.on(DeregisterTargetsCommand).resolves({});
+
+    // Act
+    const response = await callRoutes(routes, '/web-tg/targets/deregister', 'POST', {
+      targets: [{ id: INSTANCE_ID, port: 80 }],
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(elbv2Mock.commandCalls(DeregisterTargetsCommand)[0]?.args[0].input).toEqual({
+      TargetGroupArn: TG_ARN,
+      Targets: [{ Id: INSTANCE_ID, Port: 80 }],
+    });
+  });
+
+  it('should send gRPC success codes as a gRPC matcher', async () => {
+    // Arrange
+    elbv2Mock
+      .on(DescribeTargetGroupsCommand)
+      .resolves({ TargetGroups: [targetGroup({ ProtocolVersion: 'GRPC' })] });
+    elbv2Mock.on(ModifyTargetGroupCommand).resolves({});
+
+    // Act
+    const response = await callRoutes(routes, '/web-tg/health-check', 'PUT', {
+      healthCheck: { ...HEALTH_CHECK, successCodes: '0-99' },
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(elbv2Mock.commandCalls(ModifyTargetGroupCommand)[0]?.args[0].input.Matcher).toEqual({
+      GrpcCode: '0-99',
+    });
+  });
+
+  it('should refuse a health check timeout that is not less than the interval', async () => {
+    // Act
+    const response = await callRoutes(routes, '/web-tg/health-check', 'PUT', {
+      healthCheck: { ...HEALTH_CHECK, timeout: 30, interval: 30 },
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+  });
+});

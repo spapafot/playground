@@ -1,0 +1,217 @@
+import { lazy } from 'react';
+
+import type { Breadcrumb, RouteParams, ServiceRoute } from '../../types';
+import { poolSectionRoute, poolSubRoute, routePoolId } from '../cognito-route-helpers';
+import { applicationsPaths } from './applications-paths';
+import { AppClientBreadcrumbs } from './app-clients/AppClientBreadcrumbs';
+
+const AppClientListPage = lazy(async () => ({
+  default: (await import('./app-clients/AppClientListPage')).AppClientListPage,
+}));
+const CreateAppClientPage = lazy(async () => ({
+  default: (await import('./app-clients/CreateAppClientPage')).CreateAppClientPage,
+}));
+const AppClientDetailPage = lazy(async () => ({
+  default: (await import('./app-clients/AppClientDetailPage')).AppClientDetailPage,
+}));
+const EditAppClientInformationPage = lazy(async () => ({
+  default: (await import('./app-clients/EditAppClientInformationPage'))
+    .EditAppClientInformationPage,
+}));
+const EditLoginPagesPage = lazy(async () => ({
+  default: (await import('./app-clients/EditLoginPagesPage')).EditLoginPagesPage,
+}));
+const ResourceServerListPage = lazy(async () => ({
+  default: (await import('./resource-servers/ResourceServerListPage')).ResourceServerListPage,
+}));
+const CreateResourceServerPage = lazy(async () => ({
+  default: (await import('./resource-servers/ResourceServerFormPages')).CreateResourceServerPage,
+}));
+const EditResourceServerPage = lazy(async () => ({
+  default: (await import('./resource-servers/ResourceServerFormPages')).EditResourceServerPage,
+}));
+const DomainPage = lazy(async () => ({
+  default: (await import('./domain/DomainPage')).DomainPage,
+}));
+const CreateDomainPage = lazy(async () => ({
+  default: (await import('./domain/DomainFormPages')).CreateDomainPage,
+}));
+const EditDomainPage = lazy(async () => ({
+  default: (await import('./domain/DomainFormPages')).EditDomainPage,
+}));
+const EditIssuerPage = lazy(async () => ({
+  default: (await import('./domain/DomainFormPages')).EditIssuerPage,
+}));
+const ManagedLoginPage = lazy(async () => ({
+  default: (await import('./managed-login/ManagedLoginPage')).ManagedLoginPage,
+}));
+const CreateStylePage = lazy(async () => ({
+  default: (await import('./managed-login/ManagedLoginFormPages')).CreateStylePage,
+}));
+const CreateTermsPage = lazy(async () => ({
+  default: (await import('./managed-login/ManagedLoginFormPages')).CreateTermsPage,
+}));
+const EditHostedUiPage = lazy(async () => ({
+  default: (await import('./managed-login/ManagedLoginFormPages')).EditHostedUiPage,
+}));
+
+const APP_CLIENTS_TEXT = 'App clients';
+const RESOURCE_SERVERS_TEXT = 'Resource servers';
+const DOMAIN_TEXT = 'Domain';
+const MANAGED_LOGIN_TEXT = 'Managed login';
+
+function clientIdOf(params: RouteParams): string {
+  return params.clientId ?? '';
+}
+
+function clientCrumb(params: RouteParams): Breadcrumb {
+  const clientId = clientIdOf(params);
+  return { text: clientId, href: applicationsPaths.appClient(routePoolId(params), clientId) };
+}
+
+/** A form page: one crumb after its section, the side navigation closed. */
+function formRoute(options: {
+  path: string;
+  section: Parameters<typeof poolSubRoute>[0]['section'];
+  sectionText: string;
+  component: ServiceRoute['component'];
+  title: string;
+  href: (poolId: string) => string;
+}): ServiceRoute {
+  return poolSubRoute({
+    path: options.path,
+    section: options.section,
+    sectionText: options.sectionText,
+    component: options.component,
+    pageTitle: () => options.title,
+    crumbs: (params) => [{ text: options.title, href: options.href(routePoolId(params)) }],
+    closesNavigation: true,
+  });
+}
+
+/** App clients, resource servers, the domain and managed login. Static segments come first. */
+export const applicationsRoutes: ServiceRoute[] = [
+  poolSectionRoute('appClients', APP_CLIENTS_TEXT, AppClientListPage),
+  formRoute({
+    path: applicationsPaths.createAppClientPattern,
+    section: 'appClients',
+    sectionText: APP_CLIENTS_TEXT,
+    component: CreateAppClientPage,
+    title: 'Create app client',
+    href: applicationsPaths.createAppClient,
+  }),
+  poolSubRoute({
+    path: applicationsPaths.appClientPattern,
+    section: 'appClients',
+    sectionText: APP_CLIENTS_TEXT,
+    component: AppClientDetailPage,
+    pageTitle: clientIdOf,
+    crumbs: (params) => [clientCrumb(params)],
+    breadcrumbGroup: AppClientBreadcrumbs,
+  }),
+  poolSubRoute({
+    path: applicationsPaths.editAppClientInformationPattern,
+    section: 'appClients',
+    sectionText: APP_CLIENTS_TEXT,
+    component: EditAppClientInformationPage,
+    pageTitle: () => 'Edit app client information',
+    crumbs: (params) => [
+      clientCrumb(params),
+      {
+        text: 'Edit app client information',
+        href: applicationsPaths.editAppClientInformation(routePoolId(params), clientIdOf(params)),
+      },
+    ],
+    closesNavigation: true,
+    breadcrumbGroup: AppClientBreadcrumbs,
+  }),
+  poolSubRoute({
+    path: applicationsPaths.editLoginPagesPattern,
+    section: 'appClients',
+    sectionText: APP_CLIENTS_TEXT,
+    component: EditLoginPagesPage,
+    pageTitle: () => 'Edit login pages',
+    crumbs: (params) => [
+      clientCrumb(params),
+      {
+        text: 'Edit login pages',
+        href: applicationsPaths.editLoginPages(routePoolId(params), clientIdOf(params)),
+      },
+    ],
+    closesNavigation: true,
+    breadcrumbGroup: AppClientBreadcrumbs,
+  }),
+  poolSectionRoute('resourceServers', RESOURCE_SERVERS_TEXT, ResourceServerListPage),
+  formRoute({
+    path: applicationsPaths.createResourceServerPattern,
+    section: 'resourceServers',
+    sectionText: RESOURCE_SERVERS_TEXT,
+    component: CreateResourceServerPage,
+    title: 'Create resource server',
+    href: applicationsPaths.createResourceServer,
+  }),
+  poolSubRoute({
+    path: applicationsPaths.editResourceServerPattern,
+    section: 'resourceServers',
+    sectionText: RESOURCE_SERVERS_TEXT,
+    component: EditResourceServerPage,
+    pageTitle: () => 'Edit resource server',
+    crumbs: (params) => [
+      {
+        text: 'Edit resource server',
+        href: applicationsPaths.editResourceServer(routePoolId(params), params.identifier ?? ''),
+      },
+    ],
+    closesNavigation: true,
+  }),
+  poolSectionRoute('domain', DOMAIN_TEXT, DomainPage),
+  formRoute({
+    path: applicationsPaths.createDomainPattern,
+    section: 'domain',
+    sectionText: DOMAIN_TEXT,
+    component: CreateDomainPage,
+    title: 'Create Cognito domain',
+    href: applicationsPaths.createDomain,
+  }),
+  formRoute({
+    path: applicationsPaths.editDomainPattern,
+    section: 'domain',
+    sectionText: DOMAIN_TEXT,
+    component: EditDomainPage,
+    title: 'Edit Cognito domain',
+    href: applicationsPaths.editDomain,
+  }),
+  formRoute({
+    path: applicationsPaths.editIssuerPattern,
+    section: 'domain',
+    sectionText: DOMAIN_TEXT,
+    component: EditIssuerPage,
+    title: 'Edit issuer',
+    href: applicationsPaths.editIssuer,
+  }),
+  poolSectionRoute('managedLogin', MANAGED_LOGIN_TEXT, ManagedLoginPage),
+  formRoute({
+    path: applicationsPaths.createStylePattern,
+    section: 'managedLogin',
+    sectionText: MANAGED_LOGIN_TEXT,
+    component: CreateStylePage,
+    title: 'Create a style',
+    href: applicationsPaths.createStyle,
+  }),
+  formRoute({
+    path: applicationsPaths.createTermsPattern,
+    section: 'managedLogin',
+    sectionText: MANAGED_LOGIN_TEXT,
+    component: CreateTermsPage,
+    title: 'Create terms document',
+    href: applicationsPaths.createTerms,
+  }),
+  formRoute({
+    path: applicationsPaths.editHostedUiPattern,
+    section: 'managedLogin',
+    sectionText: MANAGED_LOGIN_TEXT,
+    component: EditHostedUiPage,
+    title: 'Edit Hosted UI (classic) customization',
+    href: applicationsPaths.editHostedUi,
+  }),
+];

@@ -1,0 +1,7 @@
+/* The console's resource counter: a bordered box with the label left and the count right. */
+.playground-ec2-dashboard-counter {
+  display: block;
+  padding: 8px;
+  border: 1px solid var(--playground-color-border);
+  border-radius: 2px;
+}

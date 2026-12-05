@@ -1,0 +1,179 @@
+/**
+ * The shapes the connections area's API answers (apps/api/src/services/rds/connections).
+ * Dates are ISO strings; a missing value is null.
+ */
+import type { Endpoint, Tag } from '../rds-types';
+
+export interface Secret {
+  arn: string;
+  name: string;
+  description: string | null;
+  /** "rds" for the master user secrets RDS manages. */
+  owningService: string | null;
+  /** The DB instance or cluster whose managed master user secret this is. */
+  primaryResourceArn: string | null;
+  createdAt: string | null;
+}
+
+export type CellValue = string | number | boolean | null;
+
+export interface StatementResult {
+  columns: { name: string; typeName: string | null }[];
+  /** Null for statements without a result set (DDL, DML). */
+  records: CellValue[][] | null;
+  numberOfRecordsUpdated: number;
+  durationMs: number;
+}
+
+export interface RunStatementInput {
+  clusterArn: string;
+  secretArn: string;
+  database?: string;
+  sql: string;
+}
+
+export type ProxyEngineFamily = 'POSTGRESQL' | 'MYSQL';
+export type ClientPasswordAuthType =
+  | 'POSTGRES_SCRAM_SHA_256'
+  | 'POSTGRES_MD5'
+  | 'MYSQL_NATIVE_PASSWORD'
+  | 'MYSQL_CACHING_SHA2_PASSWORD';
+export type IamAuthMode = 'DISABLED' | 'REQUIRED';
+
+export interface ProxyAuth {
+  secretArn: string | null;
+  authScheme: string | null;
+  iamAuth: string | null;
+  clientPasswordAuthType: string | null;
+  description: string | null;
+}
+
+export interface Proxy {
+  name: string;
+  arn: string;
+  status: string;
+  engineFamily: string;
+  endpoint: Endpoint | null;
+  vpcId: string | null;
+  subnetIds: string[];
+  securityGroupIds: string[];
+  roleArn: string | null;
+  requireTls: boolean;
+  /** Seconds. */
+  idleClientTimeout: number | null;
+  debugLogging: boolean;
+  auth: ProxyAuth[];
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface ProxyTargetGroup {
+  name: string;
+  arn: string | null;
+  status: string | null;
+  isDefault: boolean;
+  maxConnectionsPercent: number | null;
+  maxIdleConnectionsPercent: number | null;
+  connectionBorrowTimeout: number | null;
+  initQuery: string | null;
+  sessionPinningFilters: string[];
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface ProxyTarget {
+  targetArn: string | null;
+  rdsResourceId: string | null;
+  trackedClusterId: string | null;
+  type: string | null;
+  role: string | null;
+  endpoint: Endpoint | null;
+  state: string | null;
+  reason: string | null;
+  description: string | null;
+}
+
+export interface ConnectionPoolInput {
+  maxConnectionsPercent?: number;
+  maxIdleConnectionsPercent?: number;
+  connectionBorrowTimeout?: number;
+  initQuery?: string;
+}
+
+export interface ProxyAuthInput {
+  secretArns: string[];
+  clientPasswordAuthType: ClientPasswordAuthType;
+  iamAuth: IamAuthMode;
+}
+
+export interface CreateProxyInput extends ProxyAuthInput {
+  name: string;
+  engineFamily: ProxyEngineFamily;
+  idleClientTimeout: number;
+  requireTls: boolean;
+  debugLogging: boolean;
+  role: { mode: 'new'; roleName: string } | { mode: 'existing'; roleArn: string };
+  subnetIds: string[];
+  securityGroupIds: string[];
+  target: { kind: 'instance' | 'cluster'; id: string };
+  connectionPool: ConnectionPoolInput;
+  tags: Tag[];
+}
+
+export interface ModifyProxyInput {
+  newName?: string;
+  idleClientTimeout?: number;
+  requireTls?: boolean;
+  debugLogging?: boolean;
+  roleArn?: string;
+  securityGroupIds?: string[];
+  auth?: ProxyAuthInput;
+}
+
+export interface MetricSeries {
+  id: string;
+  label: string;
+  points: { timestamp: string; value: number }[];
+}
+
+export type TopDimensionGroup = 'db.sql_tokenized' | 'db.wait_event';
+
+export interface DimensionKey {
+  dimensions: Record<string, string>;
+  total: number;
+}
+
+export interface InsightsWindow {
+  startTime: Date;
+  endTime: Date;
+  periodSeconds: number;
+}
+
+export interface Integration {
+  name: string;
+  arn: string;
+  status: string;
+  description: string | null;
+  sourceArn: string | null;
+  targetArn: string | null;
+  createdAt: string | null;
+  dataFilter: string | null;
+  kmsKeyId: string | null;
+  errors: { code: string | null; message: string | null }[];
+  tags: Tag[];
+}
+
+export interface CreateIntegrationInput {
+  name: string;
+  description?: string;
+  sourceArn: string;
+  targetArn: string;
+  dataFilter?: string;
+  tags: Tag[];
+}
+
+export interface ModifyIntegrationInput {
+  newName?: string;
+  description?: string;
+  dataFilter?: string;
+}

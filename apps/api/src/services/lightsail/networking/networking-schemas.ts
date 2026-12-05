@@ -1,0 +1,243 @@
+import { z } from 'zod';
+import { resourceNameSchema, tagsInputSchema } from '../lightsail-schemas.js';
+
+const MAX_PORT = 65_535;
+// Playground's limits: AWS documents none for these
+const MAX_HEALTH_CHECK_PATH_LENGTH = 1024;
+const MAX_ATTACHED_INSTANCES = 50;
+const MAX_CACHE_BEHAVIORS = 50;
+const MAX_CACHE_PATH_LENGTH = 1024;
+const MAX_ALLOW_LIST_LENGTH = 50;
+const MAX_ALLOW_LIST_ITEM_LENGTH = 256;
+const MAX_TLS_POLICY_NAME_LENGTH = 64;
+// The emulator's range for SessionStickiness_LB_CookieDurationSeconds (one week)
+export const MIN_COOKIE_DURATION_SECONDS = 1;
+export const MAX_COOKIE_DURATION_SECONDS = 604_800;
+// A certificate covers at most 10 domains: the primary plus 9 alternative names (AWS's rule)
+const MAX_ALTERNATIVE_NAMES = 9;
+const MAX_DOMAIN_NAME_LENGTH = 253;
+// CloudFront's largest TTL is 100 years; the console's default maximum is one year
+const MAX_TTL_SECONDS = 3_153_600_000;
+
+/** A DNS name with at least two labels, optionally a wildcard first label (*.example.com). */
+export const DOMAIN_NAME_PATTERN =
+  /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i;
+export const DOMAIN_NAME_MESSAGE = 'Use a domain name such as example.com or www.example.com';
+
+/** The HTTP method sets UpdateDistribution accepts (the emulator lists them in its error). */
+export const ALLOWED_HTTP_METHODS = [
+  'GET,HEAD',
+  'GET,HEAD,OPTIONS',
+  'GET,HEAD,OPTIONS,PUT,PATCH,POST,DELETE',
+] as const;
+export const CACHED_HTTP_METHODS = ['GET,HEAD', 'GET,HEAD,OPTIONS'] as const;
+export const CACHE_BEHAVIORS = ['cache', 'dont-cache'] as const;
+export const FORWARD_OPTIONS = ['none', 'allow-list', 'all'] as const;
+/** HeaderEnum of the SDK: the only headers a distribution can forward. */
+export const FORWARDABLE_HEADERS = [
+  'Accept',
+  'Accept-Charset',
+  'Accept-Datetime',
+  'Accept-Encoding',
+  'Accept-Language',
+  'Authorization',
+  'CloudFront-Forwarded-Proto',
+  'CloudFront-Is-Desktop-Viewer',
+  'CloudFront-Is-Mobile-Viewer',
+  'CloudFront-Is-SmartTV-Viewer',
+  'CloudFront-Is-Tablet-Viewer',
+  'CloudFront-Viewer-Country',
+  'Host',
+  'Origin',
+  'Referer',
+] as const;
+export const ORIGIN_PROTOCOL_POLICIES = ['http-only', 'https-only'] as const;
+export const DISTRIBUTION_IP_ADDRESS_TYPES = ['dualstack', 'ipv4'] as const;
+
+const instancePortSchema = z.number().int().min(1).max(MAX_PORT);
+
+export const healthCheckPathSchema = z
+  .string()
+  .startsWith('/', 'Start the path with /')
+  .max(MAX_HEALTH_CHECK_PATH_LENGTH)
+  .regex(/^\S+$/, 'Use a path without spaces');
+
+export const domainNameSchema = z
+  .string()
+  .trim()
+  .max(MAX_DOMAIN_NAME_LENGTH)
+  .regex(DOMAIN_NAME_PATTERN, DOMAIN_NAME_MESSAGE);
+
+const alternativeNamesSchema = z
+  .array(domainNameSchema)
+  .max(MAX_ALTERNATIVE_NAMES)
+  .default([])
+  .refine((names) => new Set(names.map((name) => name.toLowerCase())).size === names.length, {
+    message: 'Alternative domain names must be unique',
+  });
+
+export const createTlsCertificateSchema = z.object({
+  certificateName: resourceNameSchema,
+  domainName: domainNameSchema,
+  alternativeNames: alternativeNamesSchema,
+  tags: tagsInputSchema.default([]),
+});
+
+export const createLoadBalancerSchema = z.object({
+  loadBalancerName: resourceNameSchema,
+  instancePort: instancePortSchema,
+  healthCheckPath: healthCheckPathSchema.default('/'),
+  /** A certificate requested with the load balancer; it is ISSUED within a second. */
+  certificate: createTlsCertificateSchema.omit({ tags: true }).optional(),
+  ipAddressType: z.enum(['dualstack', 'ipv4']).optional(),
+  tags: tagsInputSchema.default([]),
+});
+
+export const instanceNamesSchema = z.object({
+  instanceNames: z.array(resourceNameSchema).min(1).max(MAX_ATTACHED_INSTANCES),
+});
+
+export const loadBalancerAttributesSchema = z
+  .object({
+    healthCheckPath: healthCheckPathSchema.optional(),
+    sessionStickinessEnabled: z.boolean().optional(),
+    cookieDurationSeconds: z
+      .number()
+      .int()
+      .min(MIN_COOKIE_DURATION_SECONDS)
+      .max(MAX_COOKIE_DURATION_SECONDS)
+      .optional(),
+    httpsRedirectionEnabled: z.boolean().optional(),
+    tlsPolicyName: z.string().min(1).max(MAX_TLS_POLICY_NAME_LENGTH).optional(),
+  })
+  .refine((attributes) => Object.values(attributes).some((value) => value !== undefined), {
+    message: 'Change at least one attribute',
+  });
+
+export const deleteCertificateQuerySchema = z.object({
+  force: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+});
+
+const allowListSchema = z.array(z.string().trim().min(1).max(MAX_ALLOW_LIST_ITEM_LENGTH));
+
+const forwardedCookiesSchema = z.object({
+  option: z.enum(FORWARD_OPTIONS),
+  cookiesAllowList: allowListSchema.max(MAX_ALLOW_LIST_LENGTH).default([]),
+});
+
+const forwardedHeadersSchema = z.object({
+  option: z.enum(FORWARD_OPTIONS),
+  headersAllowList: z
+    .array(z.enum(FORWARDABLE_HEADERS))
+    .max(FORWARDABLE_HEADERS.length)
+    .default([]),
+});
+
+const forwardedQueryStringsSchema = z.object({
+  option: z.boolean(),
+  queryStringsAllowList: allowListSchema.max(MAX_ALLOW_LIST_LENGTH).default([]),
+});
+
+const ttlSchema = z.number().int().min(0).max(MAX_TTL_SECONDS);
+
+/**
+ * The settings of cached content. UpdateDistribution replaces them as a whole: a field left out
+ * is dropped, so the web always sends every field.
+ */
+export const cacheSettingsSchema = z
+  .object({
+    defaultTTL: ttlSchema.optional(),
+    minimumTTL: ttlSchema.optional(),
+    maximumTTL: ttlSchema.optional(),
+    allowedHTTPMethods: z.enum(ALLOWED_HTTP_METHODS).optional(),
+    cachedHTTPMethods: z.enum(CACHED_HTTP_METHODS).optional(),
+    forwardedCookies: forwardedCookiesSchema.optional(),
+    forwardedHeaders: forwardedHeadersSchema.optional(),
+    forwardedQueryStrings: forwardedQueryStringsSchema.optional(),
+  })
+  .superRefine((settings, issues) => {
+    const { minimumTTL, defaultTTL, maximumTTL } = settings;
+    if (minimumTTL !== undefined && defaultTTL !== undefined && defaultTTL < minimumTTL) {
+      issues.addIssue({
+        code: 'custom',
+        path: ['defaultTTL'],
+        message: 'The default TTL must be at least the minimum TTL',
+      });
+    }
+    if (defaultTTL !== undefined && maximumTTL !== undefined && maximumTTL < defaultTTL) {
+      issues.addIssue({
+        code: 'custom',
+        path: ['maximumTTL'],
+        message: 'The maximum TTL must be at least the default TTL',
+      });
+    }
+  });
+
+const cacheBehaviorSchema = z.object({ behavior: z.enum(CACHE_BEHAVIORS) });
+
+/** A per-path override: a directory (images/*), a file (index.html) or a type (*.css). */
+const cacheBehaviorPerPathSchema = z.object({
+  path: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_CACHE_PATH_LENGTH)
+    .regex(/^\S+$/, 'Use a path without spaces'),
+  behavior: z.enum(CACHE_BEHAVIORS),
+});
+
+const cacheBehaviorsSchema = z
+  .array(cacheBehaviorPerPathSchema)
+  .max(MAX_CACHE_BEHAVIORS)
+  .refine((behaviors) => new Set(behaviors.map(({ path }) => path)).size === behaviors.length, {
+    message: 'Each path can have one behavior',
+  });
+
+export const originSchema = z.object({
+  /** An instance, a bucket or a load balancer of the account. */
+  name: resourceNameSchema,
+  /** The emulator's one Region when left out. */
+  regionName: z.string().min(1).optional(),
+  protocolPolicy: z.enum(ORIGIN_PROTOCOL_POLICIES).optional(),
+});
+
+export const createDistributionSchema = z.object({
+  distributionName: resourceNameSchema,
+  origin: originSchema,
+  defaultCacheBehavior: cacheBehaviorSchema,
+  cacheBehaviorSettings: cacheSettingsSchema.optional(),
+  cacheBehaviors: cacheBehaviorsSchema.default([]),
+  bundleId: z.string().min(1),
+  ipAddressType: z.enum(DISTRIBUTION_IP_ADDRESS_TYPES).optional(),
+  tags: tagsInputSchema.default([]),
+});
+
+export const updateDistributionSchema = z
+  .object({
+    origin: originSchema.optional(),
+    defaultCacheBehavior: cacheBehaviorSchema.optional(),
+    cacheBehaviorSettings: cacheSettingsSchema.optional(),
+    cacheBehaviors: cacheBehaviorsSchema.optional(),
+    isEnabled: z.boolean().optional(),
+  })
+  .refine((update) => Object.values(update).some((value) => value !== undefined), {
+    message: 'Change the origin, the cache behavior, the cache settings or isEnabled',
+  });
+
+export const distributionBundleSchema = z.object({ bundleId: z.string().min(1) });
+
+export const attachDistributionCertificateSchema = z.object({
+  certificateName: resourceNameSchema,
+});
+
+export type CreateTlsCertificateInput = z.infer<typeof createTlsCertificateSchema>;
+export type CreateLoadBalancerInput = z.infer<typeof createLoadBalancerSchema>;
+export type LoadBalancerAttributesInput = z.infer<typeof loadBalancerAttributesSchema>;
+export type CacheSettingsInput = z.infer<typeof cacheSettingsSchema>;
+export type CacheBehaviorPerPathInput = z.infer<typeof cacheBehaviorPerPathSchema>;
+export type OriginInput = z.infer<typeof originSchema>;
+export type CreateDistributionInput = z.infer<typeof createDistributionSchema>;
+export type UpdateDistributionInput = z.infer<typeof updateDistributionSchema>;

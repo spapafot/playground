@@ -1,0 +1,509 @@
+import {
+  DescribeKeyCommand,
+  KMSClient,
+  ListAliasesCommand,
+  ListKeysCommand,
+} from '@aws-sdk/client-kms';
+import {
+  CreateDBClusterCommand,
+  CreateDBInstanceCommand,
+  CreateDBInstanceReadReplicaCommand,
+  DeleteDBClusterCommand,
+  DescribeDBClusterSnapshotsCommand,
+  DescribeDBClustersCommand,
+  DescribeDBParameterGroupsCommand,
+  DescribeDBSnapshotsCommand,
+  DescribeOptionGroupsCommand,
+  DescribeOrderableDBInstanceOptionsCommand,
+  DescribeValidDBInstanceModificationsCommand,
+  ModifyDBClusterCommand,
+  ModifyDBInstanceCommand,
+  RDSClient,
+  RestoreDBClusterFromSnapshotCommand,
+  RestoreDBInstanceToPointInTimeCommand,
+} from '@aws-sdk/client-rds';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoute, createTestRdsContext, rdsFault, withApiErrors } from '../rds-test-context.js';
+import { createCreateRoutes } from './routes.js';
+
+const rdsMock = mockClient(RDSClient);
+const kmsMock = mockClient(KMSClient);
+const CLUSTER_ID = 'lc-rds-create-apg';
+const ZONES = ['us-east-1a', 'us-east-1b', 'us-east-1c'];
+
+function routes() {
+  return withApiErrors(createCreateRoutes(createTestRdsContext()));
+}
+
+function instanceResponse(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    DBInstance: {
+      DBInstanceIdentifier: id,
+      DBInstanceStatus: 'creating',
+      Engine: 'postgres',
+      Endpoint: { Address: '0.0.0.0', Port: 9300 },
+      ...overrides,
+    },
+  };
+}
+
+function clusterResponse(overrides: Record<string, unknown> = {}) {
+  return {
+    DBCluster: {
+      DBClusterIdentifier: CLUSTER_ID,
+      Status: 'creating',
+      Engine: 'aurora-postgresql',
+      Endpoint: '0.0.0.0',
+      Port: 9301,
+      AvailabilityZones: ZONES,
+      ...overrides,
+    },
+  };
+}
+
+describe('RDS create routes', () => {
+  beforeEach(() => {
+    rdsMock.reset();
+    kmsMock.reset();
+  });
+
+  describe('POST /db-instances', () => {
+    it('should create a lowercased instance with a managed password and answer 201', async () => {
+      rdsMock.on(CreateDBInstanceCommand).resolves(instanceResponse('lc-rds-create-pg'));
+
+      const response = await callRoute(routes(), '/db-instances', 'POST', {
+        id: 'LC-RDS-Create-PG',
+        engine: 'postgres',
+        engineVersion: '18.3',
+        instanceClass: 'db.t4g.micro',
+        masterUsername: 'postgres',
+        masterPassword: 'ignored-pass',
+        manageMasterPassword: true,
+        storageType: 'gp3',
+        allocatedStorage: 20,
+        vpcSecurityGroupIds: ['sg-1'],
+        storageEncrypted: false,
+        kmsKeyId: 'ignored-key',
+        monitoring: { databaseInsightsMode: 'standard', performanceInsights: false },
+        tags: [{ key: 'team', value: 'data' }],
+      });
+
+      expect(response.status).toBe(201);
+      expect(response.body?.instance).toMatchObject({
+        id: 'lc-rds-create-pg',
+        endpoint: { address: '127.0.0.1', port: 9300 },
+      });
+      const input = rdsMock.commandCalls(CreateDBInstanceCommand)[0]?.args[0].input;
+      expect(input).toMatchObject({
+        DBInstanceIdentifier: 'lc-rds-create-pg',
+        Engine: 'postgres',
+        EngineVersion: '18.3',
+        ManageMasterUserPassword: true,
+        VpcSecurityGroupIds: ['sg-1'],
+        DatabaseInsightsMode: 'standard',
+        EnablePerformanceInsights: false,
+        Tags: [{ Key: 'team', Value: 'data' }],
+      });
+      expect(input?.MasterUserPassword).toBeUndefined();
+      expect(input?.KmsKeyId).toBeUndefined();
+    });
+
+    it('should add a reader to a cluster without credentials, storage or backups', async () => {
+      rdsMock.on(CreateDBInstanceCommand).resolves(instanceResponse('lc-rds-create-reader'));
+
+      const response = await callRoute(routes(), '/db-instances', 'POST', {
+        id: 'lc-rds-create-reader',
+        engine: 'aurora-postgresql',
+        engineVersion: '17.9',
+        clusterId: CLUSTER_ID,
+        instanceClass: 'db.serverless',
+        promotionTier: 2,
+        masterUsername: 'postgres',
+        backupRetentionPeriod: 7,
+      });
+
+      expect(response.status).toBe(201);
+      const input = rdsMock.commandCalls(CreateDBInstanceCommand)[0]?.args[0].input;
+      expect(input).toMatchObject({ DBClusterIdentifier: CLUSTER_ID, PromotionTier: 2 });
+      expect(input?.MasterUsername).toBeUndefined();
+      expect(input?.BackupRetentionPeriod).toBeUndefined();
+      expect(input?.EngineVersion).toBeUndefined();
+    });
+
+    it('should refuse an identifier with two consecutive hyphens without calling RDS', async () => {
+      const response = await callRoute(routes(), '/db-instances', 'POST', {
+        id: 'lc--bad',
+        engine: 'mysql',
+        instanceClass: 'db.t3.micro',
+      });
+
+      expect(response.status).toBe(400);
+      expect(rdsMock.commandCalls(CreateDBInstanceCommand)).toHaveLength(0);
+    });
+
+    it('should answer 409 when the identifier is taken', async () => {
+      rdsMock
+        .on(CreateDBInstanceCommand)
+        .rejects(rdsFault('DBInstanceAlreadyExistsFault', 400, 'DB instance already exists'));
+
+      const response = await callRoute(routes(), '/db-instances', 'POST', {
+        id: 'lc-rds-create-pg',
+        engine: 'postgres',
+        instanceClass: 'db.t3.micro',
+      });
+
+      expect(response.status).toBe(409);
+    });
+  });
+
+  describe('POST /db-clusters', () => {
+    it('should create the cluster, its writer and a replica in another zone', async () => {
+      rdsMock.on(CreateDBClusterCommand).resolves(clusterResponse());
+      rdsMock
+        .on(CreateDBInstanceCommand)
+        .resolvesOnce(
+          instanceResponse(`${CLUSTER_ID}-instance-1`, { AvailabilityZone: 'us-east-1a' }),
+        )
+        .resolvesOnce(instanceResponse(`${CLUSTER_ID}-instance-1-us-east-1b`));
+      rdsMock.on(DescribeDBClustersCommand).resolves({
+        DBClusters: [{ ...clusterResponse({ Status: 'available' }).DBCluster }],
+      });
+
+      const response = await callRoute(routes(), '/db-clusters', 'POST', {
+        id: CLUSTER_ID,
+        engine: 'aurora-postgresql',
+        masterUsername: 'postgres',
+        manageMasterPassword: true,
+        serverlessV2Scaling: { minCapacity: 0.5, maxCapacity: 4 },
+        writer: { instanceClass: 'db.serverless', publiclyAccessible: false },
+        createReplica: true,
+        enableHttpEndpoint: true,
+        storageEncrypted: true,
+      });
+
+      expect(response.status).toBe(201);
+      expect(response.body?.cluster).toMatchObject({ id: CLUSTER_ID, status: 'available' });
+      expect(response.body?.instances).toHaveLength(2);
+      expect(rdsMock.commandCalls(CreateDBClusterCommand)[0]?.args[0].input).toMatchObject({
+        EnableHttpEndpoint: true,
+        ServerlessV2ScalingConfiguration: { MinCapacity: 0.5, MaxCapacity: 4 },
+        ManageMasterUserPassword: true,
+        StorageEncrypted: true,
+      });
+      const [writer, replica] = rdsMock
+        .commandCalls(CreateDBInstanceCommand)
+        .map((call) => call.args[0].input);
+      expect(writer).toMatchObject({
+        DBInstanceIdentifier: `${CLUSTER_ID}-instance-1`,
+        DBClusterIdentifier: CLUSTER_ID,
+        DBInstanceClass: 'db.serverless',
+      });
+      expect(replica).toMatchObject({
+        DBInstanceIdentifier: `${CLUSTER_ID}-instance-1-us-east-1b`,
+        AvailabilityZone: 'us-east-1b',
+      });
+    });
+
+    it('should delete the cluster again when its writer cannot be created', async () => {
+      rdsMock.on(CreateDBClusterCommand).resolves(clusterResponse());
+      rdsMock
+        .on(CreateDBInstanceCommand)
+        .rejects(rdsFault('InvalidParameterValue', 400, 'Invalid DB Instance class: db.x1'));
+      rdsMock.on(DeleteDBClusterCommand).resolves({});
+
+      const response = await callRoute(routes(), '/db-clusters', 'POST', {
+        id: CLUSTER_ID,
+        engine: 'aurora-postgresql',
+        masterUsername: 'postgres',
+        masterPassword: 'LcCreate-Pass1',
+        writer: { instanceClass: 'db.x1' },
+      });
+
+      expect(response.status).toBe(400);
+      expect(rdsMock.commandCalls(DeleteDBClusterCommand)[0]?.args[0].input).toEqual({
+        DBClusterIdentifier: CLUSTER_ID,
+        SkipFinalSnapshot: true,
+      });
+    });
+
+    it('should refuse a minimum capacity above the maximum', async () => {
+      const response = await callRoute(routes(), '/db-clusters', 'POST', {
+        id: CLUSTER_ID,
+        engine: 'aurora-mysql',
+        serverlessV2Scaling: { minCapacity: 8, maxCapacity: 2 },
+        writer: { instanceClass: 'db.serverless' },
+      });
+
+      expect(response.status).toBe(400);
+    });
+  });
+
+  describe('PATCH /db-instances/:id', () => {
+    it('should send only the changes with the schedule and the log export change', async () => {
+      rdsMock
+        .on(ModifyDBInstanceCommand)
+        .resolves(instanceResponse('lc-rds-create-pg', { DBInstanceStatus: 'modifying' }));
+
+      const response = await callRoute(routes(), '/db-instances/lc-rds-create-pg', 'PATCH', {
+        applyImmediately: false,
+        instanceClass: 'db.t4g.small',
+        port: 5433,
+        logExports: { enable: ['upgrade'], disable: [] },
+      });
+
+      expect(response.status).toBe(200);
+      expect(rdsMock.commandCalls(ModifyDBInstanceCommand)[0]?.args[0].input).toEqual(
+        expect.objectContaining({
+          DBInstanceIdentifier: 'lc-rds-create-pg',
+          ApplyImmediately: false,
+          DBInstanceClass: 'db.t4g.small',
+          DBPortNumber: 5433,
+          CloudwatchLogsExportConfiguration: { EnableLogTypes: ['upgrade'], DisableLogTypes: [] },
+        }),
+      );
+    });
+  });
+
+  describe('PATCH /db-clusters/:id', () => {
+    it('should turn on the Data API and change the capacity', async () => {
+      rdsMock.on(ModifyDBClusterCommand).resolves(clusterResponse({ HttpEndpointEnabled: true }));
+
+      const response = await callRoute(routes(), `/db-clusters/${CLUSTER_ID}`, 'PATCH', {
+        applyImmediately: true,
+        enableHttpEndpoint: true,
+        serverlessV2Scaling: { minCapacity: 1, maxCapacity: 8 },
+      });
+
+      expect(response.body?.cluster).toMatchObject({ httpEndpointEnabled: true });
+      expect(rdsMock.commandCalls(ModifyDBClusterCommand)[0]?.args[0].input).toMatchObject({
+        ApplyImmediately: true,
+        EnableHttpEndpoint: true,
+        ServerlessV2ScalingConfiguration: { MinCapacity: 1, MaxCapacity: 8 },
+      });
+    });
+  });
+
+  describe('GET /db-instances/:id/valid-modifications', () => {
+    it('should answer the storage ranges per type', async () => {
+      rdsMock.on(DescribeValidDBInstanceModificationsCommand).resolves({
+        ValidDBInstanceModificationsMessage: {
+          Storage: [
+            {
+              StorageType: 'io1',
+              StorageSize: [{ From: 100, To: 65536, Step: 1 }],
+              ProvisionedIops: [{ From: 1000, To: 256000, Step: 1 }],
+              IopsToStorageRatio: [{ From: 0.5, To: 50 }],
+              SupportsStorageAutoscaling: true,
+            },
+          ],
+        },
+      });
+
+      const response = await callRoute(
+        routes(),
+        '/db-instances/lc-rds-create-pg/valid-modifications',
+      );
+
+      expect(response.body?.storage).toEqual([
+        {
+          storageType: 'io1',
+          sizeRanges: [{ from: 100, to: 65536, step: 1 }],
+          iopsRanges: [{ from: 1000, to: 256000, step: 1 }],
+          iopsToStorageRatio: { from: 0.5, to: 50 },
+          throughputRanges: [],
+          supportsStorageAutoscaling: true,
+        },
+      ]);
+    });
+  });
+
+  describe('POST /db-instances/:id/read-replicas', () => {
+    it('should create the replica of the source', async () => {
+      rdsMock
+        .on(CreateDBInstanceReadReplicaCommand)
+        .resolves(instanceResponse('lc-rds-create-pg-replica'));
+
+      const response = await callRoute(
+        routes(),
+        '/db-instances/lc-rds-create-pg/read-replicas',
+        'POST',
+        {
+          id: 'lc-rds-create-pg-replica',
+          instanceClass: 'db.t4g.small',
+          multiAZ: false,
+        },
+      );
+
+      expect(response.status).toBe(201);
+      expect(
+        rdsMock.commandCalls(CreateDBInstanceReadReplicaCommand)[0]?.args[0].input,
+      ).toMatchObject({
+        DBInstanceIdentifier: 'lc-rds-create-pg-replica',
+        SourceDBInstanceIdentifier: 'lc-rds-create-pg',
+        DBInstanceClass: 'db.t4g.small',
+      });
+    });
+  });
+
+  describe('POST /db-instances/:id/restore-point-in-time', () => {
+    it('should restore to the latest restorable time when no time is given', async () => {
+      rdsMock
+        .on(RestoreDBInstanceToPointInTimeCommand)
+        .resolves(instanceResponse('lc-rds-create-pitr'));
+
+      await callRoute(routes(), '/db-instances/lc-rds-create-pg/restore-point-in-time', 'POST', {
+        id: 'lc-rds-create-pitr',
+      });
+
+      expect(
+        rdsMock.commandCalls(RestoreDBInstanceToPointInTimeCommand)[0]?.args[0].input,
+      ).toMatchObject({
+        SourceDBInstanceIdentifier: 'lc-rds-create-pg',
+        TargetDBInstanceIdentifier: 'lc-rds-create-pitr',
+        UseLatestRestorableTime: true,
+      });
+    });
+
+    it('should restore to a custom time', async () => {
+      rdsMock
+        .on(RestoreDBInstanceToPointInTimeCommand)
+        .resolves(instanceResponse('lc-rds-create-pitr'));
+
+      await callRoute(routes(), '/db-instances/lc-rds-create-pg/restore-point-in-time', 'POST', {
+        id: 'lc-rds-create-pitr',
+        restoreTime: '2026-11-21T08:00:00Z',
+      });
+
+      const input = rdsMock.commandCalls(RestoreDBInstanceToPointInTimeCommand)[0]?.args[0].input;
+      expect(input?.RestoreTime).toEqual(new Date('2026-11-21T08:00:00Z'));
+      expect(input?.UseLatestRestorableTime).toBeUndefined();
+    });
+  });
+
+  describe('POST /db-cluster-snapshots/:id/restore', () => {
+    it("should restore with the snapshot's engine and add the writer", async () => {
+      rdsMock.on(DescribeDBClusterSnapshotsCommand).resolves({
+        DBClusterSnapshots: [{ Engine: 'aurora-postgresql', EngineVersion: '17.9' }],
+      });
+      rdsMock.on(RestoreDBClusterFromSnapshotCommand).resolves(clusterResponse());
+      rdsMock.on(CreateDBInstanceCommand).resolves(instanceResponse(`${CLUSTER_ID}-instance-1`));
+      rdsMock.on(DescribeDBClustersCommand).resolves({ DBClusters: [clusterResponse().DBCluster] });
+
+      const response = await callRoute(routes(), '/db-cluster-snapshots/lc-snap/restore', 'POST', {
+        id: CLUSTER_ID,
+        writer: { instanceClass: 'db.r6g.large' },
+      });
+
+      expect(response.status).toBe(201);
+      expect(
+        rdsMock.commandCalls(RestoreDBClusterFromSnapshotCommand)[0]?.args[0].input,
+      ).toMatchObject({
+        SnapshotIdentifier: 'lc-snap',
+        DBClusterIdentifier: CLUSTER_ID,
+        Engine: 'aurora-postgresql',
+        EngineVersion: '17.9',
+      });
+      expect(rdsMock.commandCalls(CreateDBInstanceCommand)[0]?.args[0].input).toMatchObject({
+        DBInstanceClass: 'db.r6g.large',
+        DBClusterIdentifier: CLUSTER_ID,
+      });
+    });
+  });
+
+  describe('GET /create-options', () => {
+    it('should list the parameter groups of one family, the default first', async () => {
+      rdsMock.on(DescribeDBParameterGroupsCommand).resolves({
+        DBParameterGroups: [
+          { DBParameterGroupName: 'custom-pg', DBParameterGroupFamily: 'postgres18' },
+          { DBParameterGroupName: 'default.mysql8.4', DBParameterGroupFamily: 'mysql8.4' },
+          { DBParameterGroupName: 'default.postgres18', DBParameterGroupFamily: 'postgres18' },
+        ],
+      });
+
+      const response = await callRoute(
+        routes(),
+        '/create-options/parameter-groups?family=postgres18',
+      );
+
+      expect(
+        (response.body?.parameterGroups as { name: string }[]).map((group) => group.name),
+      ).toEqual(['default.postgres18', 'custom-pg']);
+    });
+
+    it('should answer no option groups for Aurora without calling RDS', async () => {
+      const response = await callRoute(
+        routes(),
+        '/create-options/option-groups?engine=aurora-mysql&majorVersion=8.0',
+      );
+
+      expect(response.body?.optionGroups).toEqual([]);
+      expect(rdsMock.commandCalls(DescribeOptionGroupsCommand)).toHaveLength(0);
+    });
+
+    it('should list the enabled keys with their aliases', async () => {
+      kmsMock.on(ListAliasesCommand).resolves({
+        Aliases: [{ AliasName: 'alias/aws/rds', TargetKeyId: 'key-1' }],
+      });
+      kmsMock.on(ListKeysCommand).resolves({
+        Keys: [
+          { KeyId: 'key-1', KeyArn: 'arn:aws:kms:us-east-1:000000000000:key/key-1' },
+          { KeyId: 'key-2', KeyArn: 'arn:aws:kms:us-east-1:000000000000:key/key-2' },
+        ],
+      });
+      kmsMock
+        .on(DescribeKeyCommand, { KeyId: 'key-1' })
+        .resolves({
+          KeyMetadata: {
+            KeyId: 'key-1',
+            KeyState: 'Enabled',
+            KeyUsage: 'ENCRYPT_DECRYPT',
+            KeyManager: 'AWS',
+          },
+        })
+        .on(DescribeKeyCommand, { KeyId: 'key-2' })
+        .resolves({
+          KeyMetadata: { KeyId: 'key-2', KeyState: 'Disabled', KeyUsage: 'ENCRYPT_DECRYPT' },
+        });
+
+      const response = await callRoute(routes(), '/create-options/kms-keys');
+
+      expect(response.body?.keys).toEqual([
+        {
+          keyId: 'key-1',
+          arn: 'arn:aws:kms:us-east-1:000000000000:key/key-1',
+          aliases: ['aws/rds'],
+          description: null,
+          keyManager: 'AWS',
+        },
+      ]);
+    });
+
+    it('should answer the storage limits of each storage type', async () => {
+      rdsMock.on(DescribeOrderableDBInstanceOptionsCommand).resolves({
+        OrderableDBInstanceOptions: [
+          { StorageType: 'gp3', MinStorageSize: 20, MaxStorageSize: 65536, SupportsIops: true },
+          { StorageType: 'io1', MinStorageSize: 100, MaxStorageSize: 65536, MinIopsPerGib: 0.5 },
+        ],
+      });
+
+      const response = await callRoute(
+        routes(),
+        '/create-options/storage-options?engine=postgres&engineVersion=18.3&instanceClass=db.t3.micro',
+      );
+
+      expect(response.body?.storageOptions).toEqual([
+        expect.objectContaining({ storageType: 'gp3', minStorage: 20, supportsIops: true }),
+        expect.objectContaining({ storageType: 'io1', minStorage: 100, minIopsPerGib: 0.5 }),
+      ]);
+    });
+
+    it('should answer 404 for a snapshot that does not exist', async () => {
+      rdsMock.on(DescribeDBSnapshotsCommand).resolves({ DBSnapshots: [] });
+
+      const response = await callRoute(routes(), '/create-options/db-snapshots/lc-nope');
+
+      expect(response.status).toBe(404);
+    });
+  });
+});

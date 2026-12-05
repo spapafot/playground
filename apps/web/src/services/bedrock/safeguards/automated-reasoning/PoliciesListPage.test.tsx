@@ -1,0 +1,100 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { POLICIES_API, POLICY_API, POLICY_ID, policySummary } from '../safeguards-test-data';
+
+const LIST_PATH = '/bedrock/automated-reasoning';
+const DELETE_API = `${POLICY_API}?force=true`;
+
+describe('PoliciesListPage', () => {
+  it('should list each policy with its description and the console overview', async () => {
+    // Arrange
+    mockApi({
+      [POLICIES_API]: {
+        body: {
+          policies: [
+            policySummary(),
+            policySummary({ id: 'zzz123zzz456', name: 'other', description: null }),
+          ],
+        },
+      },
+    });
+
+    // Act
+    renderApp(LIST_PATH);
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'lc-policy' })).toHaveAttribute(
+      'href',
+      `/bedrock/automated-reasoning/${POLICY_ID}`,
+    );
+    expect(screen.getByText('HR leave rules')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /Policies/ })).toHaveTextContent('(2)');
+    expect(screen.getByText('Generate a policy from a source document')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'View' })).toBeDisabled();
+  });
+
+  it('should show the empty state with the create action', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({ [POLICIES_API]: { body: { policies: [] } } });
+    renderApp(LIST_PATH);
+    expect(await screen.findByText('There are currently no policy resources.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create sample policy' })).not.toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create from source content' }));
+
+    // Assert
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Create policy' }),
+    ).toBeInTheDocument();
+  });
+
+  it('should delete the selected policy with force', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [POLICIES_API]: { body: { policies: [policySummary()] } },
+      [`DELETE ${DELETE_API}`]: { status: 204 },
+    });
+    renderApp(LIST_PATH);
+    await user.click(await screen.findByRole('radio', { name: 'Select lc-policy' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete policy?' });
+    await user.type(within(dialog).getByRole('textbox'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Policy lc-policy deleted.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'DELETE', DELETE_API)).toHaveLength(1);
+  });
+
+  it('should show why a policy that a guardrail uses cannot be deleted', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [POLICIES_API]: { body: { policies: [policySummary()] } },
+      [`DELETE ${DELETE_API}`]: {
+        status: 409,
+        body: errorBody('ResourceInUseException', 'is referenced by guardrail abc123def456'),
+      },
+    });
+    renderApp(LIST_PATH);
+    await user.click(await screen.findByRole('radio', { name: 'Select lc-policy' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete policy?' });
+    await user.type(within(dialog).getByRole('textbox'), 'delete');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Failed to delete policy')).toBeInTheDocument();
+    expect(screen.getByText('is referenced by guardrail abc123def456')).toBeInTheDocument();
+  });
+});

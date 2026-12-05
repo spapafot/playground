@@ -1,0 +1,94 @@
+import FormField from '@cloudscape-design/components/form-field';
+import Select, { type SelectProps } from '@cloudscape-design/components/select';
+import { useState } from 'react';
+
+import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { instancesApi } from '../instances-api';
+import { useInstanceProfiles, useUpdateInstance } from '../instances-queries';
+import type { InstanceDetail, InstanceSummary } from '../instances-types';
+import { InstanceDetailGate, InstanceSettingModal } from './InstanceSettingModal';
+
+const HEADER = 'Modify IAM role';
+/** The select's value for "no instance profile". */
+const NO_ROLE_VALUE = '';
+const NO_ROLE_OPTION: SelectProps.Option = { value: NO_ROLE_VALUE, label: 'No IAM role' };
+
+interface ModifyIamRoleModalProps {
+  instance: InstanceSummary;
+  onDismiss: () => void;
+}
+
+function ModifyIamRoleForm({
+  instance,
+  onDismiss,
+}: {
+  instance: InstanceDetail;
+  onDismiss: () => void;
+}) {
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const profiles = useInstanceProfiles();
+  const [profileArn, setProfileArn] = useState(instance.iamInstanceProfileArn ?? NO_ROLE_VALUE);
+  const update = useUpdateInstance((arn: string | null) =>
+    instancesApi.setIamInstanceProfile(instance.instanceId, arn),
+  );
+  const options: SelectProps.Option[] = [
+    NO_ROLE_OPTION,
+    ...(profiles.data ?? []).map((profile) => ({
+      value: profile.arn,
+      label: profile.instanceProfileName,
+      description: profile.roleNames.length > 0 ? profile.roleNames.join(', ') : 'No role',
+    })),
+  ];
+
+  function submit(): void {
+    update.mutate(profileArn === NO_ROLE_VALUE ? null : profileArn, {
+      onSuccess: () => {
+        notify({
+          type: 'success',
+          content: `Successfully updated the IAM role of ${instance.instanceId}`,
+        });
+        onDismiss();
+      },
+      onError: (error) => reportError(error, 'Failed to modify the IAM role'),
+    });
+  }
+
+  return (
+    <InstanceSettingModal
+      header={HEADER}
+      instanceId={instance.instanceId}
+      submitLabel="Update IAM role"
+      submitDisabled={profileArn === (instance.iamInstanceProfileArn ?? NO_ROLE_VALUE)}
+      loading={update.isPending}
+      onSubmit={submit}
+      onDismiss={onDismiss}
+    >
+      <FormField
+        label="IAM role"
+        description="Select an instance profile to attach to the instance, or No IAM role to remove the current one."
+        controlId="instance-iam-role"
+      >
+        <Select
+          controlId="instance-iam-role"
+          filteringType="auto"
+          statusType={profiles.isPending ? 'loading' : profiles.error ? 'error' : 'finished'}
+          loadingText="Loading instance profiles"
+          errorText={profiles.error?.message}
+          empty="No instance profiles"
+          selectedOption={options.find((option) => option.value === profileArn) ?? null}
+          options={options}
+          onChange={({ detail }) => setProfileArn(detail.selectedOption.value ?? NO_ROLE_VALUE)}
+        />
+      </FormField>
+    </InstanceSettingModal>
+  );
+}
+
+export function ModifyIamRoleModal({ instance, onDismiss }: ModifyIamRoleModalProps) {
+  return (
+    <InstanceDetailGate header={HEADER} instanceId={instance.instanceId} onDismiss={onDismiss}>
+      {(detail) => <ModifyIamRoleForm instance={detail} onDismiss={onDismiss} />}
+    </InstanceDetailGate>
+  );
+}

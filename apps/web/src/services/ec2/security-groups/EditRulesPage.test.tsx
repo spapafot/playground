@@ -1,0 +1,120 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { ec2Paths } from '../ec2-paths';
+import {
+  createGroup,
+  GROUP_ID,
+  networkLookups,
+  SECURITY_GROUPS_API,
+} from './security-group-test-data';
+
+const INBOUND_RULES_API = `${SECURITY_GROUPS_API}/${GROUP_ID}/inbound-rules`;
+
+function mockEditApi() {
+  return mockApi({
+    ...networkLookups,
+    [`${SECURITY_GROUPS_API}/${GROUP_ID}`]: { body: { securityGroup: createGroup() } },
+    [`PUT ${INBOUND_RULES_API}`]: { status: 204 },
+  });
+}
+
+/** The rule editor's autosuggests are named by their column label, "Source". */
+function sourceInputs(): HTMLElement[] {
+  return screen.getAllByRole('combobox', { name: 'Source' });
+}
+
+describe('EditRulesPage', () => {
+  it('should save a changed type, a removed rule and a new rule of the inbound rules', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockEditApi();
+    renderApp(ec2Paths.editInboundRules(GROUP_ID));
+    await user.click(await screen.findByRole('button', { name: /Inbound rule 1 Type/ }));
+    await user.click(await screen.findByRole('option', { name: 'HTTPS' }));
+    await user.click(screen.getByRole('button', { name: 'Inbound rule 2 Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Add rule' }));
+    await user.type(screen.getByRole('textbox', { name: 'Inbound rule 2 Port range' }), '8080');
+    await user.type(sourceInputs()[1] as HTMLElement, '10.1.0.0/16');
+    await user.tab();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save rules' }));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        `Inbound security group rules successfully modified on security group (${GROUP_ID} | web)`,
+      ),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', INBOUND_RULES_API)).toEqual([
+      {
+        rules: [
+          {
+            ruleId: 'sgr-00000000000000001',
+            ipProtocol: 'tcp',
+            fromPort: 443,
+            toPort: 443,
+            cidrIpv4: '10.0.0.0/8',
+          },
+          { ipProtocol: 'tcp', fromPort: 8080, toPort: 8080, cidrIpv4: '10.1.0.0/16' },
+        ],
+      },
+    ]);
+  });
+
+  it('should show the row errors and send nothing for an incomplete new rule', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockEditApi();
+    renderApp(ec2Paths.editInboundRules(GROUP_ID));
+    await user.click(await screen.findByRole('button', { name: 'Add rule' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save rules' }));
+
+    // Assert
+    expect(await screen.findByText('Enter a port range.')).toBeInTheDocument();
+    expect(screen.getByText('Enter a source.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', INBOUND_RULES_API)).toEqual([]);
+  });
+
+  it('should set the source to 0.0.0.0/0 for Anywhere-IPv4 and warn about it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockEditApi();
+    renderApp(ec2Paths.editInboundRules(GROUP_ID));
+    await screen.findByRole('button', { name: /Inbound rule 1 Source type/ });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /Inbound rule 1 Source type/ }));
+    await user.click(await screen.findByRole('option', { name: 'Anywhere-IPv4' }));
+
+    // Assert
+    expect(screen.getByRole('button', { name: 'Remove token for 0.0.0.0/0' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/Rules with source of 0.0.0.0\/0 or ::\/0 allow all IP addresses/),
+    ).toBeInTheDocument();
+  });
+
+  it('should label the outbound editor with Destination and show its warning', async () => {
+    // Arrange
+    mockApi({
+      ...networkLookups,
+      [`${SECURITY_GROUPS_API}/${GROUP_ID}`]: { body: { securityGroup: createGroup() } },
+    });
+
+    // Act
+    renderApp(ec2Paths.editOutboundRules(GROUP_ID));
+
+    // Assert
+    expect(await screen.findByRole('heading', { name: 'Edit outbound rules' })).toBeInTheDocument();
+    expect(await screen.findByText('Destination type')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Rules with destination of 0.0.0.0\/0 or ::\/0 allow your instances/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove token for 0.0.0.0/0' })).toBeInTheDocument();
+  });
+});

@@ -1,0 +1,203 @@
+/** Shapes the safeguards routes return (apps/api/src/services/bedrock/safeguards). */
+
+export const DRAFT_VERSION = 'DRAFT';
+
+export type FilterStrength = 'NONE' | 'LOW' | 'MEDIUM' | 'HIGH';
+export type HarmfulCategory = 'HATE' | 'INSULTS' | 'SEXUAL' | 'VIOLENCE' | 'MISCONDUCT';
+export type ContentFilterType = HarmfulCategory | 'PROMPT_ATTACK';
+/** ANONYMIZE is the console's "Mask". */
+export type SensitiveAction = 'BLOCK' | 'ANONYMIZE' | 'NONE';
+export type GuardrailSource = 'INPUT' | 'OUTPUT';
+
+export interface GuardrailSummary {
+  id: string;
+  arn: string;
+  name: string;
+  description: string | null;
+  status: string;
+  /** DRAFT for the working draft, "1", "2", ... for versions. */
+  version: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface ContentFilter {
+  type: string;
+  inputStrength: string;
+  outputStrength: string;
+}
+
+export interface DeniedTopic {
+  name: string;
+  definition: string;
+  examples: string[];
+}
+
+export interface PiiEntity {
+  type: string;
+  action: string;
+}
+
+export interface RegexFilter {
+  name: string;
+  pattern: string;
+  action: string;
+  description: string | null;
+}
+
+export interface ContextualGrounding {
+  groundingThreshold: number | null;
+  relevanceThreshold: number | null;
+}
+
+export interface AutomatedReasoningCheck {
+  /** Policy or policy version ARNs. */
+  policyArns: string[];
+  confidenceThreshold: number | null;
+}
+
+/** What a guardrail's policies hold; the details page and the wizard's review show it. */
+export interface GuardrailPolicies {
+  contentFilters: ContentFilter[];
+  deniedTopics: DeniedTopic[];
+  words: string[];
+  profanityFilter: boolean;
+  piiEntities: PiiEntity[];
+  regexes: RegexFilter[];
+  contextualGrounding: ContextualGrounding | null;
+  automatedReasoning: AutomatedReasoningCheck | null;
+}
+
+export interface Guardrail extends GuardrailSummary, GuardrailPolicies {
+  blockedInputMessaging: string;
+  blockedOutputsMessaging: string;
+  statusReasons: string[];
+  failureRecommendations: string[];
+}
+
+/** The body of POST /guardrails (with tags) and PUT /guardrails/:id. */
+export interface GuardrailInput {
+  name: string;
+  description?: string;
+  blockedInputMessaging: string;
+  blockedOutputsMessaging: string;
+  contentFilters?: Array<{
+    type: ContentFilterType;
+    inputStrength: FilterStrength;
+    outputStrength: FilterStrength;
+  }>;
+  deniedTopics?: Array<{ name: string; definition: string; examples?: string[] }>;
+  words?: string[];
+  profanityFilter?: boolean;
+  piiEntities?: Array<{ type: string; action: SensitiveAction }>;
+  regexes?: Array<{ name: string; pattern: string; action: SensitiveAction; description?: string }>;
+  contextualGrounding?: { groundingThreshold?: number; relevanceThreshold?: number };
+  automatedReasoning?: { policyArns: string[]; confidenceThreshold?: number };
+  tags?: Record<string, string>;
+}
+
+export interface ApplyGuardrailInput {
+  source: GuardrailSource;
+  version: string;
+  text: string;
+  groundingSource?: string;
+  query?: string;
+}
+
+export type GuardrailFindingPolicy =
+  | 'CONTENT'
+  | 'TOPIC'
+  | 'WORD'
+  | 'SENSITIVE_INFORMATION'
+  | 'CONTEXTUAL_GROUNDING'
+  | 'AUTOMATED_REASONING';
+
+export interface GuardrailFinding {
+  policy: GuardrailFindingPolicy;
+  type: string;
+  name: string | null;
+  match: string | null;
+  action: string;
+  detected: boolean | null;
+  confidence: string | null;
+  filterStrength: string | null;
+  score: number | null;
+  threshold: number | null;
+}
+
+export interface ApplyGuardrailResult {
+  /** NONE or GUARDRAIL_INTERVENED. */
+  action: string;
+  actionReason: string | null;
+  outputs: string[];
+  findings: GuardrailFinding[];
+}
+
+export interface PolicySummary {
+  id: string;
+  arn: string;
+  name: string;
+  description: string | null;
+  version: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface Policy extends PolicySummary {
+  definitionHash: string | null;
+}
+
+export interface PolicyDefinition {
+  version: string | null;
+  types: Array<{
+    name: string;
+    description: string | null;
+    values: Array<{ value: string; description: string | null }>;
+  }>;
+  variables: Array<{ name: string; type: string; description: string | null }>;
+  rules: Array<{ id: string; expression: string; alternateExpression: string | null }>;
+}
+
+/** A definition as an imported JSON file holds it (ExportAutomatedReasoningPolicyVersion). */
+export interface PolicyDefinitionInput {
+  version?: string;
+  types?: Array<{
+    name: string;
+    description?: string;
+    values: Array<{ value: string; description?: string }>;
+  }>;
+  variables?: Array<{ name: string; type: string; description: string }>;
+  rules?: Array<{ id: string; expression: string; alternateExpression?: string }>;
+}
+
+export interface BuildWorkflow {
+  id: string;
+  type: string;
+  status: string;
+  documentName: string | null;
+  documentContentType: string | null;
+  documentDescription: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export type PolicyDocumentType = 'txt' | 'pdf';
+
+export interface PolicyDocument {
+  name: string;
+  contentType: PolicyDocumentType;
+  contentBase64: string;
+  description?: string;
+}
+
+export interface CreatePolicyInput {
+  name: string;
+  description?: string;
+  policyDefinition?: PolicyDefinitionInput;
+  tags?: Record<string, string>;
+}
+
+export interface UpdatePolicyInput {
+  name: string;
+  description?: string;
+}

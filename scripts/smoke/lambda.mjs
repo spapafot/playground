@@ -1,0 +1,591 @@
+// Browser smoke test for the Lambda screens. Needs the API (8787), the web dev server (5173) and
+// the emulator running. Usage: node scripts/smoke/lambda.mjs [screenshot directory]
+import { readFileSync, mkdirSync } from 'node:fs';
+import https from 'node:https';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  CreateRoleCommand,
+  DeletePolicyCommand,
+  DeleteRoleCommand,
+  DeleteRolePolicyCommand,
+  DetachRolePolicyCommand,
+  IAMClient,
+  ListAttachedRolePoliciesCommand,
+  ListRolePoliciesCommand,
+  PutRolePolicyCommand,
+} from '@aws-sdk/client-iam';
+import { NodeHttpHandler } from '@smithy/node-http-handler';
+import { chromium } from 'playwright-core';
+
+const BASE_URL = 'http://localhost:5173';
+const API_URL = 'http://127.0.0.1:8787/api';
+const EMULATOR_ENDPOINT = 'https://127.0.0.1:9297';
+const REGION = 'us-east-1';
+const ACCOUNT_ID = '000000000000';
+const STEP_TIMEOUT_MS = 30_000;
+const POLL_TIMEOUT_MS = 45_000;
+const POLL_INTERVAL_MS = 2000;
+const EDITOR_SETTLE_MS = 800;
+const VIEWPORT = { width: 1440, height: 1000 };
+const TRANSIENT_DEV_SERVER_ERROR =
+  /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
+const WARM_UP_SETTLE_MS = 1500;
+// Answers the run provokes on purpose, or that come from modules other builders are still
+// building: they are not problems of the Lambda screens
+const EXPECTED_API_ERRORS = [
+  {
+    method: 'POST',
+    pattern: /\/api\/lambda\/functions\/[^/]+\/event-source-mappings$/,
+    status: 400,
+  },
+  { method: 'GET', pattern: /\/api\/iam\/roles$/, status: 404 },
+];
+
+const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
+const emulatorDirectory = path.resolve(scriptDirectory, '../../.emulator/9297');
+// Screenshots stay out of the repository unless a directory is given
+const screenshotDirectory = process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'lambda');
+mkdirSync(screenshotDirectory, { recursive: true });
+
+const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+const nodeFunction = `lc-lambda-smoke-node-${suffix}`;
+const pythonFunction = `lc-lambda-smoke-py-${suffix}`;
+const queueName = `lc-lambda-smoke-q-${suffix}`;
+const queueArn = `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:${queueName}`;
+const sqsRoleName = `lc-lambda-smoke-sqs-role-${suffix}`;
+const sqsRoleArn = `arn:aws:iam::${ACCOUNT_ID}:role/${sqsRoleName}`;
+const codeMarker = `smoke-marker-${suffix}`;
+
+const problems = [];
+const transientProblems = [];
+let isWarmingUp = false;
+let transientErrorCount = 0;
+let screenshotIndex = 0;
+
+function log(message) {
+  console.log(`[lambda smoke] ${message}`);
+}
+
+function recordProblem(problem) {
+  if (TRANSIENT_DEV_SERVER_ERROR.test(problem)) {
+    transientErrorCount += 1;
+    if (!isWarmingUp) transientProblems.push(problem);
+    return;
+  }
+  if (!isWarmingUp) problems.push(problem);
+}
+
+function readCredentials() {
+  const text = readFileSync(path.join(emulatorDirectory, 'emulator_credentials'), 'utf8');
+  const value = (key) =>
+    text
+      .split(/\r?\n/)
+      .find((line) => line.trim().startsWith(key))
+      ?.split('=')[1]
+      ?.trim();
+  return {
+    accessKeyId: value('aws_access_key_id'),
+    secretAccessKey: value('aws_secret_access_key'),
+  };
+}
+
+/** The Lambda module only creates roles with logs permissions; this one may also read SQS. */
+function createIamClient() {
+  const httpsAgent = new https.Agent({ ca: readFileSync(path.join(emulatorDirectory, 'ca.pem')) });
+  return new IAMClient({
+    endpoint: EMULATOR_ENDPOINT,
+    region: REGION,
+    credentials: readCredentials(),
+    requestHandler: new NodeHttpHandler({ httpsAgent }),
+    disableHostPrefix: true,
+  });
+}
+
+async function api(method, apiPath, body) {
+  const response = await fetch(`${API_URL}${apiPath}`, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`${method} ${apiPath} answered ${response.status}: ${await response.text()}`);
+  }
+  return response;
+}
+
+async function screenshot(page, label) {
+  screenshotIndex += 1;
+  const fileName = `${String(screenshotIndex).padStart(2, '0')}-${label}.png`;
+  await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
+}
+
+function isExpectedApiError(method, url, status) {
+  return EXPECTED_API_ERRORS.some(
+    (expected) =>
+      expected.method === method && expected.status === status && expected.pattern.test(url),
+  );
+}
+
+function watchForProblems(page) {
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const text = message.text();
+    // The browser logs every failed fetch; the response handler below judges those
+    if (/Failed to load resource/.test(text)) return;
+    recordProblem(`console error: ${text}`);
+  });
+  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  page.on('response', (response) => {
+    const request = response.request();
+    const url = response.url().split('?')[0];
+    if (!url.includes('/api/') || response.status() < 400) return;
+    if (isExpectedApiError(request.method(), url, response.status())) return;
+    recordProblem(`API ${request.method()} ${response.url()} -> ${response.status()}`);
+  });
+  page.on('requestfailed', (request) => {
+    const reason = request.failure()?.errorText ?? 'unknown';
+    if (request.url().includes('/api/') && reason !== 'net::ERR_ABORTED') {
+      recordProblem(`API request failed: ${request.method()} ${request.url()} (${reason})`);
+    }
+  });
+}
+
+async function openPage(page, url, readyLocator) {
+  const transientErrorsBefore = transientErrorCount;
+  await page.goto(url);
+  try {
+    await readyLocator.waitFor();
+  } catch (error) {
+    if (transientErrorCount === transientErrorsBefore) throw error;
+    log(`Dev server re-bundled its dependencies; reloading ${url}`);
+    await page.goto(url);
+    await readyLocator.waitFor();
+  }
+}
+
+/** Loads every Lambda route once so that dependency re-bundling happens before the run. */
+async function warmUp(page) {
+  const missing = 'lc-lambda-smoke-warm-up-missing';
+  const warmUpPaths = [
+    '/lambda/functions',
+    '/lambda/functions/create',
+    `/lambda/functions/${missing}`,
+    `/lambda/functions/${missing}/edit/basic-settings`,
+    `/lambda/functions/${missing}/edit/environment-variables`,
+    `/lambda/functions/${missing}/edit/runtime-settings`,
+    `/lambda/functions/${missing}/edit/function-url`,
+    `/lambda/functions/${missing}/add/trigger`,
+    `/lambda/functions/${missing}/create/alias`,
+    `/lambda/functions/${missing}/aliases/live`,
+    `/lambda/functions/${missing}/versions/1`,
+  ];
+  log('Warming up the dev server');
+  isWarmingUp = true;
+  try {
+    for (const warmUpPath of warmUpPaths) {
+      await page.goto(`${BASE_URL}${warmUpPath}`);
+      await page.waitForLoadState('networkidle').catch(() => {});
+    }
+  } finally {
+    await page.waitForTimeout(WARM_UP_SETTLE_MS);
+    isWarmingUp = false;
+  }
+}
+
+async function expectText(page, text, timeout = STEP_TIMEOUT_MS) {
+  // Flash messages also have a hidden copy in a live region; wait for the visible one
+  await page.getByText(text).locator('visible=true').first().waitFor({ timeout });
+}
+
+function selectTrigger(page, selectLabel) {
+  // A select's accessible name is its label followed by the chosen option
+  return page.getByRole('button', { name: new RegExp(`^${selectLabel}`) }).first();
+}
+
+async function chooseSelectOption(page, selectLabel, optionLabel) {
+  await selectTrigger(page, selectLabel).click();
+  await page.getByRole('option', { name: optionLabel }).first().click();
+}
+
+async function replaceEditorText(page, editorIndex, text) {
+  const editor = page.locator('.ace_editor').nth(editorIndex);
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  // Typing key by key races ace's live autocompletion, which swallows some keys
+  await page.keyboard.insertText(text);
+  // The code editor reports changes after a short delay
+  await page.waitForTimeout(EDITOR_SETTLE_MS);
+}
+
+async function openTab(page, tabName) {
+  await page.getByRole('tab', { name: tabName, exact: true }).click();
+}
+
+async function openConfigurationSection(page, sectionName) {
+  await openTab(page, 'Configuration');
+  await page.getByRole('link', { name: sectionName, exact: true }).click();
+}
+
+async function createFunction(page, functionName, runtimeLabel, roleArn) {
+  log(`Create function ${functionName} (${runtimeLabel})`);
+  await openPage(
+    page,
+    `${BASE_URL}/lambda/functions`,
+    page.getByRole('heading', { level: 1, name: /Event Functions/ }),
+  );
+  await page.getByRole('button', { name: 'Create Event Function' }).click();
+  await page.getByRole('heading', { level: 1, name: /Create Event Function/ }).waitFor();
+  await page.getByPlaceholder('myFunctionName').fill(functionName);
+  await chooseSelectOption(page, 'Runtime', runtimeLabel);
+  if (roleArn) {
+    await page.getByRole('button', { name: /Additional settings/ }).click();
+    await page.getByRole('checkbox', { name: 'Custom execution role' }).check();
+    const arnInput = page.getByRole('textbox', { name: 'Role ARN' });
+    const roleSelect = selectTrigger(page, 'Execution role');
+    await arnInput.or(roleSelect).first().waitFor();
+    if (await arnInput.isVisible()) {
+      await arnInput.fill(roleArn);
+    } else {
+      await roleSelect.click();
+      await page.getByRole('option', { name: sqsRoleName }).click();
+    }
+    await screenshot(page, `create-${runtimeLabel.split(' ')[0].toLowerCase()}-custom-role`);
+  } else {
+    await screenshot(page, `create-${runtimeLabel.split(' ')[0].toLowerCase()}`);
+  }
+  await page
+    .locator('form')
+    .getByRole('button', { name: 'Create Event Function', exact: true })
+    .click();
+  await expectText(page, `Successfully created the function ${functionName}.`);
+  await page.getByRole('heading', { level: 1, name: functionName }).waitFor();
+  await page.getByText('Code source').first().waitFor();
+}
+
+async function editDeployAndTestCode(page, newCode, logLine) {
+  log('Code tab: edit, deploy and test');
+  await page.locator('.ace_editor').first().waitFor();
+  await replaceEditorText(page, 0, newCode);
+  await expectText(page, 'Changes not deployed');
+  await page.getByRole('button', { name: 'Deploy (Ctrl+Shift+U)' }).click();
+  await expectText(page, /Successfully updated the function/);
+  await expectText(page, 'Current');
+  await page.getByRole('button', { name: 'Test (Ctrl+Shift+I)' }).first().click();
+  const output = page.getByRole('region', { name: 'Execution results' });
+  await output.getByText('Status: Succeeded').waitFor();
+  await output.getByText(logLine).first().waitFor();
+  await screenshot(page, 'code-tab-after-test');
+}
+
+async function saveAndRunTestEvent(page) {
+  log('Test tab: save an event and test it');
+  await openTab(page, 'Test');
+  await page.getByPlaceholder('MyEventName').fill('smoke-event');
+  await page.locator('.ace_editor').first().waitFor();
+  await replaceEditorText(page, 0, '{"source": "smoke"}');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectText(page, 'The test event "smoke-event" was successfully saved.');
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await expectText(page, /Executing function: succeeded/);
+  await page.getByRole('button', { name: 'Details' }).first().click();
+  await page.getByLabel('Log output').waitFor();
+  await screenshot(page, 'test-tab-result');
+}
+
+async function editBasicSettings(page, functionName) {
+  log('Configuration: edit basic settings');
+  await openConfigurationSection(page, 'General configuration');
+  await page.getByRole('heading', { name: 'General configuration' }).waitFor();
+  await screenshot(page, 'general-configuration');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit basic settings' }).waitFor();
+  await page.getByRole('textbox', { name: 'Description' }).fill('Smoke test function');
+  await page.getByRole('spinbutton', { name: 'Memory' }).fill('256');
+  await page.getByRole('spinbutton', { name: 'Timeout seconds' }).fill('10');
+  await screenshot(page, 'edit-basic-settings');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectText(page, `Successfully updated the function ${functionName}.`);
+  await expectText(page, '256 MB');
+  await expectText(page, '10 sec');
+}
+
+async function editEnvironmentVariables(page) {
+  log('Configuration: environment variables');
+  await openConfigurationSection(page, 'Environment variables');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit environment variables' }).waitFor();
+  await page.getByRole('button', { name: 'Add environment variable' }).click();
+  await page.getByRole('textbox', { name: 'Key 1' }).fill('GREETING');
+  await page.getByRole('textbox', { name: 'Value 1' }).fill('hello-smoke');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectText(page, 'hello-smoke');
+  await screenshot(page, 'environment-variables');
+}
+
+async function addSqsTrigger(page, functionName, { expectPermissionError }) {
+  log(`Configuration: add an SQS trigger to ${functionName}`);
+  await openConfigurationSection(page, 'Triggers');
+  await page.getByRole('button', { name: 'Add trigger' }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Add trigger' }).waitFor();
+  await selectTrigger(page, 'Trigger source').click();
+  await page.getByRole('option', { name: /SQS/ }).click();
+  await page.getByRole('combobox', { name: 'SQS queue' }).fill(queueArn);
+  await page.keyboard.press('Escape');
+  await page.getByRole('checkbox', { name: 'Activate trigger' }).check();
+  await screenshot(page, 'add-trigger');
+  // The filter criteria "Add" comes first; the form's primary "Add" is last
+  await page.getByRole('button', { name: 'Add', exact: true }).last().click();
+  if (expectPermissionError) {
+    await expectText(page, /does not have permissions to call ReceiveMessage/);
+    await screenshot(page, 'add-trigger-permission-error');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.getByRole('tab', { name: 'Code', exact: true }).waitFor();
+    return;
+  }
+  await expectText(page, `The trigger ${queueName} was successfully added to function`);
+  await expectText(page, `SQS:`);
+  await screenshot(page, 'triggers');
+}
+
+async function waitForTriggerDelivery(page, functionName) {
+  log('The trigger delivers a queue message to the function');
+  const queueUrl = `https://sqs.${REGION}.amazonaws.com/${ACCOUNT_ID}/${queueName}`;
+  const before = await (await api('GET', `/lambda/functions/${functionName}/invocations`)).json();
+  await api('POST', `/sqs/queues/${queueName}/messages`, { body: `{"from":"${queueUrl}"}` });
+  const deadline = Date.now() + POLL_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const after = await (await api('GET', `/lambda/functions/${functionName}/invocations`)).json();
+    if (after.invocations.length > before.invocations.length) return;
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+  throw new Error('The SQS trigger did not invoke the function in time.');
+}
+
+/** The emulator records Lambda metrics as the function runs; the graphs read them on open. */
+async function waitForInvocationMetrics(page) {
+  const widget = page.getByRole('region', { name: 'Invocations', exact: true });
+  // The legend item's text starts with the line marker's whitespace, so the pattern is unanchored
+  const legend = widget.getByText(/Invocations \[sum: [1-9]\d*\]/).first();
+  const deadline = Date.now() + POLL_TIMEOUT_MS;
+  await legend.waitFor({ timeout: POLL_INTERVAL_MS }).catch(() => {});
+  while (Date.now() < deadline && !(await legend.isVisible())) {
+    await page.getByRole('button', { name: 'Refresh metrics' }).click();
+    await page.waitForTimeout(POLL_INTERVAL_MS);
+  }
+  if (!(await legend.isVisible())) {
+    throw new Error('No Invocations metric data reached the Monitor graphs.');
+  }
+}
+
+async function checkMonitor(page) {
+  log('Monitor: CloudWatch metrics and recent invocations from CloudWatch Logs');
+  await openTab(page, 'Monitor');
+  await waitForInvocationMetrics(page);
+  const table = page.getByRole('table', { name: 'Recent invocations' });
+  const deadline = Date.now() + POLL_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if ((await table.getByRole('row').count()) > 1) break;
+    await page.getByRole('button', { name: 'Refresh invocations' }).click();
+    await page.waitForTimeout(POLL_INTERVAL_MS);
+  }
+  if ((await table.getByRole('row').count()) < 2) {
+    throw new Error('No invocations reached CloudWatch Logs.');
+  }
+  await screenshot(page, 'monitor');
+}
+
+async function publishVersionAndAlias(page, functionName) {
+  log('Actions: publish a version and create an alias');
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Publish new version' }).click();
+  await page.getByRole('dialog').getByRole('textbox').fill('smoke version');
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: `${functionName}:1` }).waitFor();
+  await screenshot(page, 'version-1');
+  await page.goto(`${BASE_URL}/lambda/functions/${functionName}/create/alias`);
+  await page.getByRole('heading', { level: 1, name: 'Create alias' }).waitFor();
+  await page.getByRole('textbox', { name: 'Name' }).fill('live');
+  await chooseSelectOption(page, 'Version', '1');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'live' }).waitFor();
+  await screenshot(page, 'alias-live');
+  await page.goto(`${BASE_URL}/lambda/functions/${functionName}?tab=aliases`);
+  await page.getByRole('link', { name: 'live' }).waitFor();
+  await openTab(page, 'Versions');
+  await page.getByRole('link', { name: '1', exact: true }).waitFor();
+  await screenshot(page, 'versions');
+}
+
+async function deleteFunctionThroughDialog(page, functionName) {
+  log(`Delete function ${functionName}`);
+  await page.goto(`${BASE_URL}/lambda/functions/${functionName}`);
+  await page.getByRole('heading', { level: 1, name: functionName }).waitFor();
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete function' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByPlaceholder('confirm').fill('confirm');
+  await screenshot(page, 'delete-dialog');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: /Event Functions/ }).waitFor();
+  await expectText(page, `Function ${functionName} deleted successfully.`);
+}
+
+async function createSqsRole(iam) {
+  await iam.send(
+    new CreateRoleCommand({
+      RoleName: sqsRoleName,
+      AssumeRolePolicyDocument: JSON.stringify({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Allow',
+            Principal: { Service: 'lambda.amazonaws.com' },
+            Action: 'sts:AssumeRole',
+          },
+        ],
+      }),
+    }),
+  );
+  await iam.send(
+    new PutRolePolicyCommand({
+      RoleName: sqsRoleName,
+      PolicyName: 'sqs-and-logs',
+      PolicyDocument: JSON.stringify({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Allow',
+            Action: [
+              'sqs:ReceiveMessage',
+              'sqs:DeleteMessage',
+              'sqs:GetQueueAttributes',
+              'logs:CreateLogGroup',
+              'logs:CreateLogStream',
+              'logs:PutLogEvents',
+            ],
+            Resource: '*',
+          },
+        ],
+      }),
+    }),
+  );
+}
+
+/** Deletes a role with its inline and attached policies (and the attached customer policies). */
+async function deleteRole(iam, roleName) {
+  const inline = await iam.send(new ListRolePoliciesCommand({ RoleName: roleName }));
+  for (const policyName of inline.PolicyNames ?? []) {
+    await iam.send(new DeleteRolePolicyCommand({ RoleName: roleName, PolicyName: policyName }));
+  }
+  const attached = await iam.send(new ListAttachedRolePoliciesCommand({ RoleName: roleName }));
+  for (const policy of attached.AttachedPolicies ?? []) {
+    await iam.send(
+      new DetachRolePolicyCommand({ RoleName: roleName, PolicyArn: policy.PolicyArn }),
+    );
+    if (!policy.PolicyArn.startsWith('arn:aws:iam::aws:')) {
+      await iam.send(new DeletePolicyCommand({ PolicyArn: policy.PolicyArn }));
+    }
+  }
+  await iam.send(new DeleteRoleCommand({ RoleName: roleName }));
+}
+
+const createdRoleNames = new Set([sqsRoleName]);
+
+async function rememberRoleOf(functionName) {
+  const response = await api('GET', `/lambda/functions/${functionName}`);
+  if (!response.ok) return;
+  const { function: detail } = await response.json();
+  createdRoleNames.add(detail.role.split('/').pop());
+}
+
+async function cleanUp(iam) {
+  log('Cleaning up');
+  for (const functionName of [nodeFunction, pythonFunction]) {
+    await rememberRoleOf(functionName).catch(() => {});
+    await api('DELETE', `/lambda/functions/${functionName}`).catch(() => {});
+  }
+  for (const roleName of createdRoleNames) {
+    await deleteRole(iam, roleName).catch(() => {});
+  }
+  await api('DELETE', `/sqs/queues/${queueName}`).catch(() => {});
+}
+
+async function run(iam) {
+  log(`Creating queue ${queueName} and role ${sqsRoleName}`);
+  await api('POST', '/sqs/queues', { name: queueName });
+  await createSqsRole(iam);
+
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  page.setDefaultTimeout(STEP_TIMEOUT_MS);
+  watchForProblems(page);
+
+  try {
+    await warmUp(page);
+
+    await createFunction(page, pythonFunction, 'Python 3.13');
+    await rememberRoleOf(pythonFunction);
+    await editDeployAndTestCode(
+      page,
+      [
+        'import json',
+        '',
+        'def lambda_handler(event, context):',
+        `    print("${codeMarker}", json.dumps(event))`,
+        "    return {'statusCode': 200, 'body': json.dumps('Hello from Python')}",
+        '',
+      ].join('\n'),
+      codeMarker,
+    );
+    await addSqsTrigger(page, pythonFunction, { expectPermissionError: true });
+    await checkMonitor(page);
+
+    await createFunction(page, nodeFunction, 'Node.js 22.x', sqsRoleArn);
+    await editDeployAndTestCode(
+      page,
+      [
+        'export const handler = async (event) => {',
+        `  console.log('${codeMarker}', JSON.stringify(event));`,
+        "  return { statusCode: 200, body: JSON.stringify('Hello from Node.js') };",
+        '};',
+        '',
+      ].join('\n'),
+      codeMarker,
+    );
+    await saveAndRunTestEvent(page);
+    await editBasicSettings(page, nodeFunction);
+    await editEnvironmentVariables(page);
+    await addSqsTrigger(page, nodeFunction, { expectPermissionError: false });
+    await waitForTriggerDelivery(page, nodeFunction);
+    await publishVersionAndAlias(page, nodeFunction);
+    await deleteFunctionThroughDialog(page, nodeFunction);
+    await deleteFunctionThroughDialog(page, pythonFunction);
+  } catch (error) {
+    await screenshot(page, 'failure').catch(() => {});
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+const iamClient = createIamClient();
+try {
+  await run(iamClient);
+} catch (error) {
+  problems.push(`step failed: ${error instanceof Error ? error.message : String(error)}`);
+  problems.push(...transientProblems);
+} finally {
+  await cleanUp(iamClient);
+}
+
+if (problems.length > 0) {
+  console.error(`[lambda smoke] FAILED with ${problems.length} problem(s):`);
+  for (const problem of problems) console.error(`  - ${problem}`);
+  process.exit(1);
+}
+if (transientProblems.length > 0) {
+  log(`Ignored ${transientProblems.length} dev server reload error(s) the run recovered from.`);
+}
+log(`PASSED. Screenshots in ${screenshotDirectory}`);

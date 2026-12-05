@@ -1,0 +1,133 @@
+import StatusIndicator, {
+  type StatusIndicatorProps,
+} from '@cloudscape-design/components/status-indicator';
+
+import { MISSING_VALUE } from '../ec2-format';
+import type {
+  Elbv2LoadBalancerType,
+  KeyValueAttribute,
+  ListenerAction,
+  ListenerSummary,
+  LoadBalancerType,
+  RuleCondition,
+} from './load-balancer-types';
+
+export const LOAD_BALANCER_TYPE_LABELS: Readonly<Record<LoadBalancerType, string>> = {
+  application: 'Application',
+  network: 'Network',
+  gateway: 'Gateway',
+  classic: 'Classic',
+};
+
+const STATES: Readonly<Record<string, { type: StatusIndicatorProps.Type; label: string }>> = {
+  active: { type: 'success', label: 'Active' },
+  provisioning: { type: 'in-progress', label: 'Provisioning' },
+  active_impaired: { type: 'warning', label: 'Active impaired' },
+  failed: { type: 'error', label: 'Failed' },
+};
+
+export function LoadBalancerStateIndicator({ state }: { state: string | null }) {
+  if (!state) return <>{MISSING_VALUE}</>;
+  const known = STATES[state];
+  return <StatusIndicator type={known?.type ?? 'info'}>{known?.label ?? state}</StatusIndicator>;
+}
+
+/** "HTTP:80", or the Gateway Load Balancer's "IP listener" that has no protocol or port. */
+export function listenerLabel(listener: Pick<ListenerSummary, 'protocol' | 'port'>): string {
+  return listener.protocol ? `${listener.protocol}:${listener.port ?? ''}` : 'IP listener';
+}
+
+export function describeAction(action: ListenerAction): string {
+  if (action.type === 'forward') {
+    const names = action.targetGroups.map((group) => group.name).join(', ');
+    return `Forward to target group: ${names || MISSING_VALUE}`;
+  }
+  if (action.type === 'redirect' && action.redirect) {
+    const { protocol, host, port, path, query, statusCode } = action.redirect;
+    const target = `${protocol ?? ''}://${host ?? ''}:${port ?? ''}${path ?? ''}`;
+    return `Redirect to ${target}${query ? `?${query}` : ''} (${statusCode ?? ''})`;
+  }
+  if (action.type === 'fixed-response' && action.fixedResponse) {
+    return `Return fixed response: ${action.fixedResponse.statusCode ?? ''}`;
+  }
+  return action.type;
+}
+
+const CONDITION_LABELS: Readonly<Record<string, string>> = {
+  'path-pattern': 'Path pattern',
+  'host-header': 'Host header',
+  'http-request-method': 'HTTP request method',
+  'query-string': 'Query string',
+  'source-ip': 'Source IP',
+};
+
+export function describeCondition(condition: RuleCondition): string {
+  const label =
+    condition.field === 'http-header'
+      ? `HTTP header ${condition.headerName ?? ''}`
+      : (CONDITION_LABELS[condition.field] ?? condition.field);
+  return `${label} is ${condition.values.join(' or ')}`;
+}
+
+export interface AttributeDefinition {
+  key: string;
+  label: string;
+  kind: 'switch' | 'seconds' | 'choice';
+  min?: number;
+  max?: number;
+  /** The values of a "choice" attribute. */
+  options?: ReadonlyArray<{ value: string; label: string }>;
+}
+
+const DELETION_PROTECTION: AttributeDefinition = {
+  key: 'deletion_protection.enabled',
+  label: 'Deletion protection',
+  kind: 'switch',
+};
+const CROSS_ZONE: AttributeDefinition = {
+  key: 'load_balancing.cross_zone.enabled',
+  label: 'Cross-zone load balancing',
+  kind: 'switch',
+};
+const MAX_IDLE_TIMEOUT_SECONDS = 4000;
+
+/** The attributes Playground shows and edits per type; the emulator stores each of them. */
+export const LOAD_BALANCER_ATTRIBUTES: Readonly<
+  Record<Elbv2LoadBalancerType, readonly AttributeDefinition[]>
+> = {
+  application: [
+    DELETION_PROTECTION,
+    {
+      key: 'idle_timeout.timeout_seconds',
+      label: 'Connection idle timeout',
+      kind: 'seconds',
+      min: 1,
+      max: MAX_IDLE_TIMEOUT_SECONDS,
+    },
+    { key: 'routing.http2.enabled', label: 'HTTP/2', kind: 'switch' },
+    {
+      key: 'routing.http.drop_invalid_header_fields.enabled',
+      label: 'Drop invalid header fields',
+      kind: 'switch',
+    },
+  ],
+  network: [DELETION_PROTECTION, CROSS_ZONE],
+  gateway: [DELETION_PROTECTION, CROSS_ZONE],
+};
+
+export function formatSwitch(enabled: boolean): string {
+  return enabled ? 'On' : 'Off';
+}
+
+export function formatAttribute(
+  definition: AttributeDefinition,
+  attributes: readonly KeyValueAttribute[],
+): string {
+  const value = attributes.find((attribute) => attribute.key === definition.key)?.value;
+  if (value === undefined || value === '') return MISSING_VALUE;
+  if (definition.kind === 'switch') return formatSwitch(value === 'true');
+  if (definition.kind === 'choice') {
+    return definition.options?.find((option) => option.value === value)?.label ?? value;
+  }
+  return `${value} seconds`;
+}

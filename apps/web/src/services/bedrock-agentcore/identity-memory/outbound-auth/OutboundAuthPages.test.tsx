@@ -1,0 +1,309 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  API,
+  CLIENT_NAME,
+  createOAuthClient,
+  createOAuthClientSummary,
+  TOKEN_VAULT,
+} from '../identity-memory-test-data';
+
+const PAGE = '/bedrock-agentcore/outbound-auth';
+const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000';
+
+describe('Outbound Auth', () => {
+  describe('OutboundAuthPage', () => {
+    it('should show the empty state, the token vault key and the document title', async () => {
+      // Arrange
+      mockApi({
+        [API.oauthClients]: { body: { credentialProviders: [] } },
+        [API.tokenVault]: { body: { tokenVault: TOKEN_VAULT } },
+      });
+
+      // Act
+      renderApp(PAGE);
+
+      // Assert
+      expect(await screen.findByText('No Outbound Auth available')).toBeVisible();
+      expect(screen.getAllByRole('button', { name: 'Add Outbound Auth' })).toHaveLength(2);
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+      expect(screen.getByText('Inbound Auth')).toBeVisible();
+      expect(await screen.findByText('AWS managed key')).toBeVisible();
+      expect(document.title).toBe('Outbound Auth | Amazon Bedrock AgentCore | us-east-1');
+    });
+
+    it('should list each OAuth client with its type and provider', async () => {
+      // Arrange
+      mockApi({
+        [API.oauthClients]: {
+          body: {
+            credentialProviders: [
+              createOAuthClientSummary(),
+              createOAuthClientSummary({
+                name: 'lc-okta',
+                arn: 'arn:aws:bedrock-agentcore:us-east-1:000000000000:token-vault/default/oauth2credentialprovider/lc-okta',
+                vendor: 'OktaOauth2',
+              }),
+            ],
+          },
+        },
+        [API.tokenVault]: { body: { tokenVault: TOKEN_VAULT } },
+      });
+
+      // Act
+      renderApp(PAGE);
+
+      // Assert
+      const link = await screen.findByRole('link', { name: CLIENT_NAME });
+      expect(link).toHaveAttribute('href', `${PAGE}/oauth-clients/${CLIENT_NAME}`);
+      const row = within(screen.getByRole('row', { name: /lc-google/ }));
+      expect(row.getByText('OAuth client')).toBeInTheDocument();
+      expect(row.getByText('Google')).toBeInTheDocument();
+      expect(within(screen.getByRole('row', { name: /lc-okta/ })).getByText('Okta')).toBeVisible();
+      expect(screen.queryByRole('columnheader', { name: 'Total fetches' })).toBeNull();
+    });
+
+    it('should open the Add OAuth client form from the Add Outbound Auth menu', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [API.oauthClients]: { body: { credentialProviders: [] } },
+        [API.tokenVault]: { body: { tokenVault: TOKEN_VAULT } },
+      });
+      renderApp(PAGE);
+      const [menuButton] = await screen.findAllByRole('button', { name: 'Add Outbound Auth' });
+
+      // Act
+      await user.click(menuButton as HTMLElement);
+      await user.click(await screen.findByRole('menuitem', { name: 'OAuth client' }));
+
+      // Assert
+      expect(
+        await screen.findByRole('heading', { name: 'Add OAuth client', level: 1 }),
+      ).toBeVisible();
+    });
+
+    it('should delete the selected client after the typed confirmation', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [API.oauthClients]: { body: { credentialProviders: [createOAuthClientSummary()] } },
+        [API.tokenVault]: { body: { tokenVault: TOKEN_VAULT } },
+        [`DELETE ${API.oauthClient(CLIENT_NAME)}`]: { status: 204 },
+      });
+      renderApp(PAGE);
+      await user.click(await screen.findByRole('radio', { name: `Select ${CLIENT_NAME}` }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: `Delete ${CLIENT_NAME}?` });
+      await user.type(within(dialog).getByRole('textbox'), 'delete');
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText(`OAuth client ${CLIENT_NAME} deleted.`)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'DELETE', API.oauthClient(CLIENT_NAME))).toHaveLength(1);
+    });
+
+    it('should set a customer managed key on the token vault', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [API.oauthClients]: { body: { credentialProviders: [] } },
+        [`GET ${API.tokenVault}`]: { body: { tokenVault: TOKEN_VAULT } },
+        [`PUT ${API.tokenVault}`]: {
+          body: {
+            tokenVault: { ...TOKEN_VAULT, keyType: 'CustomerManagedKey', kmsKeyArn: KMS_KEY_ARN },
+          },
+        },
+      });
+      renderApp(PAGE);
+      await screen.findByText('AWS managed key');
+
+      // Act
+      // The second Edit is the token vault's; the first edits the selected OAuth client
+      const [, editKey] = screen.getAllByRole('button', { name: 'Edit' });
+      await user.click(editKey as HTMLElement);
+      const dialog = await screen.findByRole('dialog', { name: 'Edit KMS key (Token vault)' });
+      await user.click(within(dialog).getByRole('radio', { name: /Use a customer managed key/ }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+      expect(within(dialog).getByText(/Enter a KMS key ARN/)).toBeVisible();
+      fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: KMS_KEY_ARN } });
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByText('Token vault KMS key updated.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', API.tokenVault)).toEqual([
+        { keyType: 'CustomerManagedKey', kmsKeyArn: KMS_KEY_ARN },
+      ]);
+    });
+  });
+
+  describe('AddOAuthClientPage', () => {
+    it('should add a Google client with its credentials', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [`POST ${API.oauthClients}`]: {
+          status: 201,
+          body: { credentialProvider: createOAuthClient() },
+        },
+        [API.oauthClient(CLIENT_NAME)]: { body: { credentialProvider: createOAuthClient() } },
+      });
+      renderApp(`${PAGE}/oauth-clients/create`);
+
+      // Act
+      await user.type(await screen.findByPlaceholderText('Enter a name'), CLIENT_NAME);
+      await user.type(screen.getByPlaceholderText('Enter the client ID'), 'lc-client-id');
+      await user.type(screen.getByPlaceholderText('Enter the client secret'), 'lc-secret');
+      await user.click(screen.getByRole('button', { name: 'Add OAuth client' }));
+
+      // Assert
+      expect(await screen.findByText(`OAuth client ${CLIENT_NAME} added.`)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'POST', API.oauthClients)).toEqual([
+        {
+          name: CLIENT_NAME,
+          vendor: 'GoogleOauth2',
+          clientId: 'lc-client-id',
+          clientSecret: 'lc-secret',
+        },
+      ]);
+      await waitFor(() =>
+        expect(document.title).toBe(`${CLIENT_NAME} | Amazon Bedrock AgentCore | us-east-1`),
+      );
+    });
+
+    it('should send a custom provider with its manual configuration', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [`POST ${API.oauthClients}`]: {
+          status: 201,
+          body: { credentialProvider: createOAuthClient() },
+        },
+        [API.oauthClient(CLIENT_NAME)]: { body: { credentialProvider: createOAuthClient() } },
+      });
+      renderApp(`${PAGE}/oauth-clients/create`);
+      await user.type(await screen.findByPlaceholderText('Enter a name'), CLIENT_NAME);
+      await user.click(screen.getByRole('button', { name: /Provider/ }));
+      await user.click(await screen.findByRole('option', { name: 'Custom provider' }));
+      await user.type(screen.getByPlaceholderText('Enter the client ID'), 'id');
+      await user.type(screen.getByPlaceholderText('Enter the client secret'), 'secret');
+      await user.click(screen.getByRole('radio', { name: /Manual configuration/ }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Add OAuth client' }));
+      expect(screen.getByText('Enter the issuer.')).toBeVisible();
+      await user.type(screen.getByPlaceholderText('https://<issuer>'), 'https://idp.example.com');
+      await user.type(
+        screen.getByPlaceholderText('https://<issuer>/authorize'),
+        'https://idp.example.com/authorize',
+      );
+      await user.type(
+        screen.getByPlaceholderText('https://<issuer>/token'),
+        'https://idp.example.com/token',
+      );
+      await user.click(screen.getByRole('button', { name: 'Add OAuth client' }));
+
+      // Assert
+      await screen.findByText(`OAuth client ${CLIENT_NAME} added.`);
+      expect(getRequestBodies(fetchMock, 'POST', API.oauthClients)).toEqual([
+        {
+          name: CLIENT_NAME,
+          vendor: 'CustomOauth2',
+          clientId: 'id',
+          clientSecret: 'secret',
+          authorizationServerMetadata: {
+            issuer: 'https://idp.example.com',
+            authorizationEndpoint: 'https://idp.example.com/authorize',
+            tokenEndpoint: 'https://idp.example.com/token',
+          },
+        },
+      ]);
+    });
+
+    it('should not send a form with an invalid name', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({});
+      renderApp(`${PAGE}/oauth-clients/create`);
+
+      // Act
+      await user.type(await screen.findByPlaceholderText('Enter a name'), 'bad name');
+      await user.click(screen.getByRole('button', { name: 'Add OAuth client' }));
+
+      // Assert
+      expect(screen.getAllByText(/letters, numbers, hyphens/).length).toBeGreaterThan(0);
+      expect(screen.getByText('Enter the client ID.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'POST', API.oauthClients)).toHaveLength(0);
+    });
+  });
+
+  describe('OAuthClientDetailsPage', () => {
+    it('should show the client details without the secret', async () => {
+      // Arrange
+      mockApi({
+        [API.oauthClient(CLIENT_NAME)]: { body: { credentialProvider: createOAuthClient() } },
+      });
+
+      // Act
+      renderApp(`${PAGE}/oauth-clients/${CLIENT_NAME}`);
+
+      // Assert
+      expect(await screen.findByText('lc-client-id')).toBeVisible();
+      expect(screen.getByText('Ready')).toBeVisible();
+      expect(screen.getByText('Google')).toBeVisible();
+      expect(
+        screen.getByText('https://accounts.google.com/.well-known/openid-configuration'),
+      ).toBeVisible();
+      expect(screen.getByText('Client secret ARN')).toBeVisible();
+      expect(screen.queryByText('Callback URL')).toBeNull();
+    });
+
+    it('should show the not found state for a missing client', async () => {
+      // Arrange
+      mockApi({});
+
+      // Act
+      renderApp(`${PAGE}/oauth-clients/missing`);
+
+      // Assert
+      expect(await screen.findByText('OAuth client not found')).toBeVisible();
+    });
+  });
+
+  describe('EditOAuthClientPage', () => {
+    it('should send the whole configuration with the secret entered again', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [`GET ${API.oauthClient(CLIENT_NAME)}`]: {
+          body: { credentialProvider: createOAuthClient() },
+        },
+        [`PUT ${API.oauthClient(CLIENT_NAME)}`]: {
+          body: { credentialProvider: createOAuthClient() },
+        },
+      });
+      renderApp(`${PAGE}/oauth-clients/${CLIENT_NAME}/edit`);
+      const clientId = await screen.findByPlaceholderText('Enter the client ID');
+      expect(clientId).toHaveValue('lc-client-id');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(screen.getByText('Enter the client secret.')).toBeVisible();
+      await user.clear(clientId);
+      await user.type(clientId, 'lc-client-2');
+      await user.type(screen.getByPlaceholderText('Enter the client secret'), 'new-secret');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByText(`OAuth client ${CLIENT_NAME} updated.`)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', API.oauthClient(CLIENT_NAME))).toEqual([
+        { vendor: 'GoogleOauth2', clientId: 'lc-client-2', clientSecret: 'new-secret' },
+      ]);
+    });
+  });
+});

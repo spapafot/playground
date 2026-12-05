@@ -1,0 +1,83 @@
+import { DescribeImagesCommand, DescribeRepositoriesCommand, ECRClient } from '@aws-sdk/client-ecr';
+import { CreateRoleCommand, IAMClient } from '@aws-sdk/client-iam';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoute, createTestAgentCoreContext } from '../agentcore-test-context.js';
+import { createSharedRoutes } from './routes.js';
+
+const ecrMock = mockClient(ECRClient);
+const iamMock = mockClient(IAMClient);
+const routes = createSharedRoutes(createTestAgentCoreContext());
+
+beforeEach(() => {
+  ecrMock.reset();
+  iamMock.reset();
+});
+
+describe('AgentCore shared routes', () => {
+  describe('GET /container-images', () => {
+    it('should list one container URI per image tag', async () => {
+      // Arrange
+      ecrMock.on(DescribeRepositoriesCommand).resolves({
+        repositories: [
+          {
+            repositoryName: 'agent',
+            repositoryUri: '000000000000.dkr.ecr.us-east-1.amazonaws.com/agent',
+          },
+        ],
+      });
+      ecrMock.on(DescribeImagesCommand).resolves({
+        imageDetails: [
+          { imageTags: ['v1', 'latest'], imagePushedAt: new Date('2026-11-20T10:00:00Z') },
+          { imageTags: [] },
+        ],
+      });
+
+      // Act
+      const response = await callRoute(routes, '/container-images');
+
+      // Assert
+      expect(response.body).toEqual({
+        images: [
+          {
+            repositoryName: 'agent',
+            tag: 'v1',
+            uri: '000000000000.dkr.ecr.us-east-1.amazonaws.com/agent:v1',
+            pushedAt: '2026-11-20T10:00:00.000Z',
+          },
+          {
+            repositoryName: 'agent',
+            tag: 'latest',
+            uri: '000000000000.dkr.ecr.us-east-1.amazonaws.com/agent:latest',
+            pushedAt: '2026-11-20T10:00:00.000Z',
+          },
+        ],
+      });
+    });
+  });
+
+  describe('POST /service-roles', () => {
+    it('should create a role that AgentCore can assume and answer 201', async () => {
+      // Arrange
+      iamMock.on(CreateRoleCommand).resolves({
+        Role: {
+          RoleName: 'lc-role',
+          Arn: 'arn:aws:iam::000000000000:role/lc-role',
+          Path: '/',
+          RoleId: 'r1',
+          CreateDate: new Date('2026-11-20T10:00:00Z'),
+        },
+      });
+
+      // Act
+      const response = await callRoute(routes, '/service-roles', 'POST', { roleName: 'lc-role' });
+
+      // Assert
+      expect(response.status).toBe(201);
+      const input = iamMock.commandCalls(CreateRoleCommand)[0]?.args[0].input;
+      expect(JSON.parse(input?.AssumeRolePolicyDocument ?? '{}')).toMatchObject({
+        Statement: [{ Principal: { Service: 'bedrock-agentcore.amazonaws.com' } }],
+      });
+    });
+  });
+});

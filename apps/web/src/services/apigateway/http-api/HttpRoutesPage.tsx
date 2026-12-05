@@ -1,0 +1,245 @@
+import { useCollection } from '@cloudscape-design/collection-hooks';
+import Button from '@cloudscape-design/components/button';
+import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import Table, { type TableProps } from '@cloudscape-design/components/table';
+import TextFilter from '@cloudscape-design/components/text-filter';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+
+import { EmptyState } from '../../../components/EmptyState';
+import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../components/RouterLink';
+import { EMPTY_VALUE } from '../../../config';
+import { useNotifications, useReportError } from '../../../shell/notifications';
+import { formatSelectionCounter } from '../../../utils/table-text';
+import { formatIntegrationTarget } from '../apigateway-format';
+import { apigatewayPaths } from '../apigateway-paths';
+import {
+  useDeleteRoute,
+  useHttpIntegrations,
+  useHttpRoutes,
+  useUpdateRoute,
+} from '../apigateway-queries';
+import type { HttpIntegration, HttpRoute } from '../apigateway-types';
+import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
+import { HttpApiLayout } from './HttpApiLayout';
+
+const NO_AUTHORIZATION = 'NONE';
+
+function IntegrationCell({ integration }: { integration: HttpIntegration | undefined }) {
+  if (!integration) return <>{EMPTY_VALUE}</>;
+  if (integration.kind === 'lambda' && integration.functionName) {
+    return (
+      <RouterLink href={apigatewayPaths.lambdaFunction(integration.functionName)}>
+        {formatIntegrationTarget(integration)}
+      </RouterLink>
+    );
+  }
+  return <>{formatIntegrationTarget(integration)}</>;
+}
+
+function buildColumns(
+  integrationsById: Map<string, HttpIntegration>,
+): TableProps.ColumnDefinition<HttpRoute>[] {
+  return [
+    {
+      id: 'route',
+      header: 'Route',
+      cell: (route) => route.routeKey,
+      sortingField: 'routeKey',
+      isRowHeader: true,
+    },
+    {
+      id: 'integration',
+      header: 'Integration',
+      cell: (route) => (
+        <IntegrationCell
+          integration={route.integrationId ? integrationsById.get(route.integrationId) : undefined}
+        />
+      ),
+    },
+    {
+      id: 'authorization',
+      header: 'Authorization',
+      cell: (route) =>
+        route.authorizationType === NO_AUTHORIZATION ? 'None' : route.authorizationType,
+    },
+    { id: 'id', header: 'Route ID', cell: (route) => route.id, sortingField: 'id' },
+  ];
+}
+
+function matchesRoute(route: HttpRoute, filteringText: string): boolean {
+  return route.routeKey.toLowerCase().includes(filteringText.trim().toLowerCase());
+}
+
+function RoutesTable({ apiId }: { apiId: string }) {
+  const navigate = useNavigate();
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const routes = useHttpRoutes(apiId);
+  const integrations = useHttpIntegrations(apiId);
+  const deleteRoute = useDeleteRoute(apiId);
+  const updateRoute = useUpdateRoute(apiId);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const integrationsById = new Map(
+    (integrations.data ?? []).map((integration) => [integration.id, integration]),
+  );
+  const createButton = (
+    <Button onClick={() => navigate(apigatewayPaths.httpCreateRoute(apiId))}>Create</Button>
+  );
+
+  const { items, actions, collectionProps, filterProps, filteredItemsCount } = useCollection(
+    routes.data ?? [],
+    {
+      filtering: {
+        filteringFunction: matchesRoute,
+        empty: (
+          <EmptyState
+            title="No routes"
+            description="Create a route to expose an integration."
+            action={createButton}
+          />
+        ),
+        noMatch: (
+          <EmptyState
+            title="No matches"
+            description="No routes match the search."
+            action={<Button onClick={() => actions.setFiltering('')}>Clear filter</Button>}
+          />
+        ),
+      },
+      sorting: { defaultState: { sortingColumn: { sortingField: 'routeKey' } } },
+      selection: { trackBy: 'id' },
+    },
+  );
+  const selectedRoute = collectionProps.selectedItems?.[0];
+
+  function detachIntegration(route: HttpRoute): void {
+    updateRoute.mutate(
+      { routeId: route.id, input: { integrationId: null } },
+      {
+        onSuccess: () => {
+          notify({
+            type: 'success',
+            content: `Successfully detached the integration from ${route.routeKey}.`,
+          });
+          actions.setSelectedItems([]);
+        },
+        onError: (error) => reportError(error, `Failed to detach the integration`),
+      },
+    );
+  }
+
+  function confirmDelete(route: HttpRoute): void {
+    deleteRoute.mutate(route.id, {
+      onSuccess: () => {
+        notify({ type: 'success', content: `Successfully deleted route ${route.routeKey}.` });
+        actions.setSelectedItems([]);
+      },
+      onError: (error) => reportError(error, `Failed to delete route ${route.routeKey}`),
+      onSettled: () => setIsDeleteOpen(false),
+    });
+  }
+
+  if (routes.error) {
+    return (
+      <ResourceErrorAlert
+        error={routes.error}
+        resourceLabel="routes"
+        onRetry={() => void routes.refetch()}
+      />
+    );
+  }
+
+  return (
+    <>
+      <Table
+        {...collectionProps}
+        items={items}
+        columnDefinitions={buildColumns(integrationsById)}
+        variant="container"
+        selectionType="single"
+        trackBy="id"
+        loading={routes.isPending}
+        loadingText="Loading routes"
+        ariaLabels={{
+          selectionGroupLabel: 'Route selection',
+          itemSelectionLabel: (_selection, route) => `Select ${route.routeKey}`,
+          tableLabel: 'Routes',
+        }}
+        header={
+          <Header
+            counter={formatSelectionCounter(routes.data?.length ?? 0, selectedRoute !== undefined)}
+            actions={
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button
+                  iconName="refresh"
+                  ariaLabel="Refresh routes"
+                  loading={routes.isFetching && !routes.isPending}
+                  onClick={() => void routes.refetch()}
+                />
+                <Button disabled={!selectedRoute} onClick={() => setIsDeleteOpen(true)}>
+                  Delete
+                </Button>
+                <Button
+                  disabled={!selectedRoute?.integrationId}
+                  loading={updateRoute.isPending}
+                  onClick={() => selectedRoute && detachIntegration(selectedRoute)}
+                >
+                  Detach integration
+                </Button>
+                <Button
+                  disabled={!selectedRoute}
+                  onClick={() =>
+                    selectedRoute &&
+                    navigate(apigatewayPaths.httpEditRoute(apiId, selectedRoute.id))
+                  }
+                >
+                  Edit
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={() => navigate(apigatewayPaths.httpCreateRoute(apiId))}
+                >
+                  Create
+                </Button>
+              </SpaceBetween>
+            }
+          >
+            Routes
+          </Header>
+        }
+        filter={
+          <TextFilter
+            {...filterProps}
+            filteringPlaceholder="Find routes"
+            filteringAriaLabel="Find routes"
+            countText={`${filteredItemsCount ?? 0} matches`}
+          />
+        }
+      />
+      {isDeleteOpen && selectedRoute && (
+        <ConfirmDeleteModal
+          title="Delete route"
+          loading={deleteRoute.isPending}
+          onConfirm={() => confirmDelete(selectedRoute)}
+          onDismiss={() => setIsDeleteOpen(false)}
+        >
+          Are you sure you want to delete the route <b>{selectedRoute.routeKey}</b>? Its integration
+          is kept.
+        </ConfirmDeleteModal>
+      )}
+    </>
+  );
+}
+
+/** Built without a capture: the console shows routes as a tree with a details panel. */
+export function HttpRoutesPage() {
+  const apiId = useParams().apiId ?? '';
+  return (
+    <HttpApiLayout apiId={apiId} title="Routes">
+      {() => <RoutesTable apiId={apiId} />}
+    </HttpApiLayout>
+  );
+}

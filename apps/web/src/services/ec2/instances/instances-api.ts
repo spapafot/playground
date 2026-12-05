@@ -1,0 +1,93 @@
+import { request } from '../../../api/client';
+import type {
+  ConsoleOutput,
+  InstanceBlockDevice,
+  InstanceDetail,
+  InstanceProfileOption,
+  InstanceSecurityGroupRule,
+  InstanceStateAction,
+  InstanceSummary,
+  MetadataOptionsInput,
+} from './instances-types';
+
+const INSTANCES_PATH = '/ec2/instances';
+
+function instancePath(instanceId: string, suffix = ''): string {
+  return `${INSTANCES_PATH}/${encodeURIComponent(instanceId)}${suffix}`;
+}
+
+function put(instanceId: string, suffix: string, body: unknown): Promise<void> {
+  return request<void>(instancePath(instanceId, suffix), { method: 'PUT', body });
+}
+
+export const instancesApi = {
+  listInstances: async (): Promise<InstanceSummary[]> =>
+    (await request<{ instances: InstanceSummary[] }>(INSTANCES_PATH)).instances,
+
+  getInstance: async (instanceId: string): Promise<InstanceDetail> =>
+    (await request<{ instance: InstanceDetail }>(instancePath(instanceId))).instance,
+
+  changeState: (action: InstanceStateAction, instanceIds: readonly string[]): Promise<void> =>
+    request<void>(`${INSTANCES_PATH}/${action}`, { method: 'POST', body: { instanceIds } }),
+
+  getUserData: async (instanceId: string): Promise<string> =>
+    (await request<{ userData: string }>(instancePath(instanceId, '/user-data'))).userData,
+
+  setUserData: (instanceId: string, userData: string): Promise<void> =>
+    put(instanceId, '/user-data', { userData }),
+
+  setInstanceType: (instanceId: string, instanceType: string): Promise<void> =>
+    put(instanceId, '/instance-type', { instanceType }),
+
+  setTerminationProtection: (instanceId: string, enabled: boolean): Promise<void> =>
+    put(instanceId, '/termination-protection', { enabled }),
+
+  setShutdownBehavior: (instanceId: string, behavior: 'stop' | 'terminate'): Promise<void> =>
+    put(instanceId, '/shutdown-behavior', { behavior }),
+
+  setSourceDestCheck: (instanceId: string, enabled: boolean): Promise<void> =>
+    put(instanceId, '/source-dest-check', { enabled }),
+
+  setSecurityGroups: (instanceId: string, groupIds: readonly string[]): Promise<void> =>
+    put(instanceId, '/security-groups', { groupIds }),
+
+  setMetadataOptions: (instanceId: string, options: MetadataOptionsInput): Promise<void> =>
+    put(instanceId, '/metadata-options', options),
+
+  setDetailedMonitoring: (instanceId: string, enabled: boolean): Promise<void> =>
+    put(instanceId, '/monitoring', { enabled }),
+
+  /** null removes the instance profile. */
+  setIamInstanceProfile: (instanceId: string, instanceProfileArn: string | null): Promise<void> =>
+    put(instanceId, '/iam-instance-profile', { instanceProfileArn }),
+
+  listInstanceProfiles: async (): Promise<InstanceProfileOption[]> =>
+    (
+      await request<{ instanceProfiles: InstanceProfileOption[] }>(
+        `${INSTANCES_PATH}/instance-profiles`,
+      )
+    ).instanceProfiles,
+
+  getConsoleOutput: async (instanceId: string): Promise<ConsoleOutput> =>
+    (await request<{ consoleOutput: ConsoleOutput }>(instancePath(instanceId, '/console-output')))
+      .consoleOutput,
+
+  /** Base64 JPEG data. */
+  getScreenshot: async (instanceId: string): Promise<string> =>
+    (await request<{ screenshot: { imageData: string } }>(instancePath(instanceId, '/screenshot')))
+      .screenshot.imageData,
+
+  listSecurityGroupRules: async (instanceId: string): Promise<InstanceSecurityGroupRule[]> =>
+    (
+      await request<{ securityGroupRules: InstanceSecurityGroupRule[] }>(
+        instancePath(instanceId, '/security-group-rules'),
+      )
+    ).securityGroupRules,
+
+  listBlockDevices: async (instanceId: string): Promise<InstanceBlockDevice[]> =>
+    (
+      await request<{ blockDevices: InstanceBlockDevice[] }>(
+        instancePath(instanceId, '/block-devices'),
+      )
+    ).blockDevices,
+};

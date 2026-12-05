@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  formatPortRange,
+  formatProtocol,
+  formatRuleSource,
+  newRuleDraft,
+  permissionEntriesLabel,
+  ruleTypeOf,
+  toRuleDraft,
+  toRuleInput,
+  validateRuleDraft,
+} from './security-group-rules';
+import { allTrafficFromDefault, createRule } from './security-group-test-data';
+
+describe('security group rule model', () => {
+  describe('ruleTypeOf', () => {
+    it.each([
+      [{ ipProtocol: 'tcp', fromPort: 22, toPort: 22 }, 'SSH'],
+      [{ ipProtocol: 'udp', fromPort: 53, toPort: 53 }, 'DNS (UDP)'],
+      [{ ipProtocol: 'tcp', fromPort: 53, toPort: 53 }, 'DNS (TCP)'],
+      [{ ipProtocol: 'tcp', fromPort: 0, toPort: 65535 }, 'All TCP'],
+      [{ ipProtocol: 'tcp', fromPort: 8000, toPort: 8100 }, 'Custom TCP'],
+      [{ ipProtocol: '6', fromPort: 443, toPort: 443 }, 'HTTPS'],
+      [{ ipProtocol: 'icmp', fromPort: -1, toPort: -1 }, 'All ICMP - IPv4'],
+      [{ ipProtocol: 'icmp', fromPort: 8, toPort: -1 }, 'Custom ICMP - IPv4'],
+      [{ ipProtocol: 'icmpv6', fromPort: -1, toPort: -1 }, 'All ICMP - IPv6'],
+      [{ ipProtocol: '-1', fromPort: null, toPort: null }, 'All traffic'],
+      [{ ipProtocol: '50', fromPort: null, toPort: null }, 'Custom protocol'],
+    ])('should name %j as %s', (rule, label) => {
+      // Act
+      const type = ruleTypeOf(rule);
+
+      // Assert
+      expect(type.label).toBe(label);
+    });
+  });
+
+  it('should format the protocol, port range and source columns as the console does', () => {
+    // Arrange
+    const rules = [
+      createRule({ ipProtocol: 'tcp', fromPort: 8000, toPort: 8100 }),
+      createRule({ ipProtocol: 'icmp', fromPort: 8, toPort: -1 }),
+      allTrafficFromDefault,
+    ];
+
+    // Act
+    const columns = rules.map((rule) => [
+      formatProtocol(rule),
+      formatPortRange(rule),
+      formatRuleSource(rule),
+    ]);
+
+    // Assert
+    expect(columns).toEqual([
+      ['TCP', '8000 - 8100', '10.0.0.0/8'],
+      ['Echo Request', 'N/A', '10.0.0.0/8'],
+      ['All', 'All', 'sg-0000000000000000b / default'],
+    ]);
+  });
+
+  it('should count permission entries in the singular and the plural', () => {
+    // Act and assert
+    expect(permissionEntriesLabel(1)).toBe('1 Permission entry');
+    expect(permissionEntriesLabel(3)).toBe('3 Permission entries');
+  });
+
+  describe('toRuleInput', () => {
+    it('should keep the rule ID and turn a group source into a referenced group', () => {
+      // Arrange
+      const draft = toRuleDraft(allTrafficFromDefault);
+
+      // Act
+      const input = toRuleInput(draft);
+
+      // Assert
+      expect(input).toEqual({
+        ruleId: 'sgr-00000000000000002',
+        ipProtocol: '-1',
+        fromPort: null,
+        toPort: null,
+        referencedGroupId: 'sg-0000000000000000b',
+        description: undefined,
+      });
+    });
+
+    it('should send a typed port range and an IPv6 source of a new custom rule', () => {
+      // Arrange
+      const draft = {
+        ...newRuleDraft(),
+        portRange: '8000 - 8100',
+        source: '::/0',
+        description: ' app ',
+      };
+
+      // Act
+      const input = toRuleInput(draft);
+
+      // Assert
+      expect(input).toEqual({
+        ruleId: undefined,
+        ipProtocol: 'tcp',
+        fromPort: 8000,
+        toPort: 8100,
+        cidrIpv6: '::/0',
+        description: 'app',
+      });
+    });
+
+    it('should send the ICMP type with all codes and fixed ports for named types', () => {
+      // Arrange
+      const icmp = { ...newRuleDraft(), typeId: 'custom-icmp', icmpType: 0, source: '10.0.0.0/8' };
+      const ssh = { ...newRuleDraft(), typeId: 'ssh', source: 'pl-63a5400a' };
+
+      // Act
+      const inputs = [toRuleInput(icmp), toRuleInput(ssh)];
+
+      // Assert
+      expect(inputs).toEqual([
+        expect.objectContaining({ ipProtocol: 'icmp', fromPort: 0, toPort: -1 }),
+        expect.objectContaining({
+          ipProtocol: 'tcp',
+          fromPort: 22,
+          toPort: 22,
+          prefixListId: 'pl-63a5400a',
+        }),
+      ]);
+    });
+  });
+
+  describe('validateRuleDraft', () => {
+    it('should ask for a port range and a source of a new custom TCP rule', () => {
+      // Act
+      const errors = validateRuleDraft(newRuleDraft(), 'inbound');
+
+      // Assert
+      expect(errors).toEqual({ portRange: 'Enter a port range.', source: 'Enter a source.' });
+    });
+
+    it.each([
+      ['70000', 'Enter a valid port range from 0 to 65535, such as 22 or 8000-8100.'],
+      ['90-80', 'Enter a valid port range from 0 to 65535, such as 22 or 8000-8100.'],
+    ])('should refuse the port range %s', (portRange, message) => {
+      // Arrange
+      const draft = { ...newRuleDraft(), portRange, source: '10.0.0.0/8' };
+
+      // Act
+      const errors = validateRuleDraft(draft, 'outbound');
+
+      // Assert
+      expect(errors).toEqual({ portRange: message });
+    });
+
+    it.each(['10.0.0.0', '10.0.0.0/33', '300.0.0.0/8', 'my-group'])(
+      'should refuse the source %s',
+      (source) => {
+        // Arrange
+        const draft = { ...newRuleDraft(), typeId: 'https', source };
+
+        // Act
+        const errors = validateRuleDraft(draft, 'inbound');
+
+        // Assert
+        expect(errors.source).toBe(
+          'Enter a valid CIDR block, security group ID or prefix list ID.',
+        );
+      },
+    );
+
+    it('should refuse a custom protocol number above 255', () => {
+      // Arrange
+      const draft = {
+        ...newRuleDraft(),
+        typeId: 'custom-protocol',
+        protocolNumber: '256',
+        source: '10.0.0.0/8',
+      };
+
+      // Act
+      const errors = validateRuleDraft(draft, 'inbound');
+
+      // Assert
+      expect(errors).toEqual({ protocolNumber: 'Enter a protocol number from 0 to 255.' });
+    });
+  });
+});

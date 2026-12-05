@@ -1,0 +1,156 @@
+import Checkbox from '@cloudscape-design/components/checkbox';
+import Container from '@cloudscape-design/components/container';
+import FormField from '@cloudscape-design/components/form-field';
+import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+
+import { isNotFound } from '../../../api/client';
+import { LoadingState } from '../../../components/LoadingState';
+import { NotFoundState } from '../../../components/NotFoundState';
+import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { useNotifications, useReportError } from '../../../shell/notifications';
+import { PolicyDocumentView } from '../components/PolicyDocumentView';
+import { formatPolicyDocument } from '../iam-format';
+import { policyNameFromArn } from '../iam-names';
+import { iamPaths } from '../iam-paths';
+import { useCreatePolicyVersion, usePolicy } from '../iam-queries';
+import { POLICY_WIZARD_I18N, STEP_INDEX, validateDocument } from './policy-form-model';
+import { PolicyEditorContainer } from './PolicyEditorContainer';
+
+const HTTP_BAD_REQUEST = 400;
+
+interface EditPolicyWizardProps {
+  policyArn: string;
+  initialDocument: string;
+}
+
+/** Saving creates a new policy version, as the console's edit does (built without a capture). */
+function EditPolicyWizard({ policyArn, initialDocument }: EditPolicyWizardProps) {
+  const navigate = useNavigate();
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const createVersion = useCreatePolicyVersion(policyArn);
+  const policyName = policyNameFromArn(policyArn);
+  const [document, setDocument] = useState(initialDocument);
+  const [setAsDefault, setSetAsDefault] = useState(true);
+  const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.permissions);
+  const [hasTriedNext, setHasTriedNext] = useState(false);
+  const [rejection, setRejection] = useState<{ document: string; message: string } | null>(null);
+  const policyPath = iamPaths.policy(policyArn);
+  const documentError =
+    rejection?.document === document
+      ? rejection.message
+      : hasTriedNext
+        ? validateDocument(document)
+        : undefined;
+
+  function navigateTo({ requestedStepIndex }: WizardProps.NavigateDetail): void {
+    if (requestedStepIndex > activeStepIndex) {
+      setHasTriedNext(true);
+      if (validateDocument(document)) return;
+    }
+    setActiveStepIndex(requestedStepIndex);
+  }
+
+  function save(): void {
+    createVersion.mutate(
+      { document, setAsDefault },
+      {
+        onSuccess: (version) => {
+          notify({
+            type: 'success',
+            content: `Policy ${policyName} updated with version ${version.versionId}.`,
+          });
+          navigate(policyPath);
+        },
+        onError: (error) => {
+          if (error.status === HTTP_BAD_REQUEST) {
+            setRejection({ document, message: error.message });
+            setActiveStepIndex(STEP_INDEX.permissions);
+            return;
+          }
+          reportError(error, 'Failed to update policy');
+        },
+      },
+    );
+  }
+
+  return (
+    <Wizard
+      activeStepIndex={activeStepIndex}
+      i18nStrings={POLICY_WIZARD_I18N}
+      submitButtonText="Save changes"
+      isLoadingNextStep={createVersion.isPending}
+      onNavigate={({ detail }) => navigateTo(detail)}
+      onCancel={() => navigate(policyPath)}
+      onSubmit={save}
+      steps={[
+        {
+          title: `Modify permissions in ${policyName}`,
+          description:
+            'Add permissions by selecting services, actions, resources, and conditions. Build permission statements using the JSON editor.',
+          content: (
+            <PolicyEditorContainer
+              document={document}
+              errorText={documentError}
+              onChange={setDocument}
+            />
+          ),
+        },
+        {
+          title: 'Review and save',
+          description: 'Review the permissions, then save your changes.',
+          content: (
+            <SpaceBetween size="l">
+              <Container header={<Header variant="h2">Permissions defined in this policy</Header>}>
+                <PolicyDocumentView document={document} label="Policy JSON" />
+              </Container>
+              <Container header={<Header variant="h2">Set as default</Header>}>
+                <FormField description="Saving creates a new version of the policy. A policy can have up to 5 versions.">
+                  <Checkbox
+                    checked={setAsDefault}
+                    onChange={({ detail }) => setSetAsDefault(detail.checked)}
+                  >
+                    Set this new version as the default.
+                  </Checkbox>
+                </FormField>
+              </Container>
+            </SpaceBetween>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+export function EditPolicyPage() {
+  const { arn: policyArn = '' } = useParams();
+  const { data: policy, error, isPending, refetch } = usePolicy(policyArn);
+
+  if (isNotFound(error)) {
+    return (
+      <NotFoundState
+        title="Policy not found"
+        message={`The policy ${policyArn} does not exist.`}
+        backHref={iamPaths.policies}
+        backText="Go to Policies"
+      />
+    );
+  }
+  if (error) {
+    return (
+      <ResourceErrorAlert error={error} resourceLabel="policy" onRetry={() => void refetch()} />
+    );
+  }
+  if (isPending) return <LoadingState text="Loading policy" />;
+
+  return (
+    <EditPolicyWizard
+      policyArn={policyArn}
+      initialDocument={formatPolicyDocument(policy.document)}
+    />
+  );
+}

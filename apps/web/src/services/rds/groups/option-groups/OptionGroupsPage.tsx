@@ -1,0 +1,185 @@
+import { useCollection } from '@cloudscape-design/collection-hooks';
+import Button from '@cloudscape-design/components/button';
+import Header from '@cloudscape-design/components/header';
+import Pagination from '@cloudscape-design/components/pagination';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import Table, { type TableProps } from '@cloudscape-design/components/table';
+import TextFilter from '@cloudscape-design/components/text-filter';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+import { EmptyState } from '../../../../components/EmptyState';
+import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../../components/RouterLink';
+import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
+import { rdsPaths } from '../../rds-paths';
+import { DeleteGroupsModal } from '../components/DeleteGroupsModal';
+import {
+  formatCounter,
+  matchesCountText,
+  NoMatch,
+  PAGINATION_LABELS,
+} from '../components/table-parts';
+import { formatOptionNames, formatValue } from '../groups-format';
+import { useDeleteOptionGroup, useOptionGroups } from '../groups-queries';
+import type { OptionGroup } from '../groups-types';
+import { DeleteOptionModal } from './DeleteOptionModal';
+
+type OpenModal = 'delete-option' | 'delete-group' | null;
+
+const RESOURCE_LABEL = 'option groups';
+
+const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<OptionGroup>[] = [
+  {
+    id: 'name',
+    header: 'Name',
+    cell: (group) => <RouterLink href={rdsPaths.optionGroup(group.name)}>{group.name}</RouterLink>,
+    sortingField: 'name',
+    isRowHeader: true,
+  },
+  { id: 'description', header: 'Description', cell: (group) => formatValue(group.description) },
+  { id: 'engine', header: 'Engine', cell: (group) => group.engine, sortingField: 'engine' },
+  {
+    id: 'engineVersion',
+    header: 'Engine version',
+    cell: (group) => group.majorEngineVersion,
+    sortingField: 'majorEngineVersion',
+  },
+  { id: 'options', header: 'Options', cell: formatOptionNames },
+];
+
+function matchesGroup(group: OptionGroup, filteringText: string): boolean {
+  const searchText = filteringText.trim().toLowerCase();
+  return [group.name, group.description, group.engine, group.majorEngineVersion].some((field) =>
+    field.toLowerCase().includes(searchText),
+  );
+}
+
+export function OptionGroupsPage() {
+  const { data: groups, error, isPending, isFetching, refetch } = useOptionGroups();
+  const deleteOptionGroup = useDeleteOptionGroup();
+  const navigate = useNavigate();
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [openModal, setOpenModal] = useState<OpenModal>(null);
+
+  const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
+    useCollection(groups ?? [], {
+      filtering: {
+        filteringFunction: matchesGroup,
+        empty: (
+          <EmptyState
+            title="No option groups found"
+            description=""
+            action={
+              <Button onClick={() => navigate(rdsPaths.createOptionGroup)}>Create group</Button>
+            }
+          />
+        ),
+        noMatch: (
+          <NoMatch resourceLabel={RESOURCE_LABEL} onClear={() => actions.setFiltering('')} />
+        ),
+      },
+      pagination: { pageSize },
+      sorting: { defaultState: { sortingColumn: { sortingField: 'name' } } },
+      selection: { trackBy: 'name', keepSelection: true },
+    });
+  const selected = collectionProps.selectedItems ?? [];
+  const [single] = selected.length === 1 ? selected : [];
+  // Default groups cannot be deleted, as in AWS
+  const canDeleteGroups = selected.length > 0 && selected.every((group) => !group.isDefault);
+
+  return (
+    <SpaceBetween size="m">
+      {error && (
+        <ResourceErrorAlert
+          error={error}
+          resourceLabel={RESOURCE_LABEL}
+          onRetry={() => void refetch()}
+        />
+      )}
+      <Table
+        {...collectionProps}
+        items={items}
+        columnDefinitions={COLUMN_DEFINITIONS}
+        variant="container"
+        resizableColumns
+        selectionType="multi"
+        trackBy="name"
+        loading={isPending}
+        loadingText="Loading option groups"
+        ariaLabels={{
+          selectionGroupLabel: 'Option group selection',
+          allItemsSelectionLabel: () => 'Select all option groups',
+          itemSelectionLabel: (_selection, group) => `Select ${group.name}`,
+          tableLabel: 'Option groups',
+        }}
+        header={
+          <Header
+            counter={formatCounter(groups?.length ?? 0, selected.length)}
+            actions={
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button
+                  iconName="refresh"
+                  ariaLabel="Refresh"
+                  loading={isFetching && !isPending}
+                  onClick={() => void refetch()}
+                />
+                <Button
+                  disabled={!single || single.options.length === 0}
+                  onClick={() => setOpenModal('delete-option')}
+                >
+                  Delete option
+                </Button>
+                <Button disabled={!canDeleteGroups} onClick={() => setOpenModal('delete-group')}>
+                  Delete option group
+                </Button>
+                <Button variant="primary" onClick={() => navigate(rdsPaths.createOptionGroup)}>
+                  Create group
+                </Button>
+              </SpaceBetween>
+            }
+          >
+            Option groups
+          </Header>
+        }
+        filter={
+          <TextFilter
+            {...filterProps}
+            filteringPlaceholder="Filter by option groups"
+            filteringAriaLabel="Filter by option groups"
+            countText={matchesCountText(filteredItemsCount)}
+          />
+        }
+        pagination={<Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} />}
+        preferences={
+          <TablePreferences
+            pageSize={pageSize}
+            resourceLabel={RESOURCE_LABEL}
+            onPageSizeChange={setPageSize}
+          />
+        }
+      />
+      {openModal === 'delete-option' && single && (
+        <DeleteOptionModal
+          group={single}
+          initialOptionNames={[]}
+          onDismiss={() => setOpenModal(null)}
+        />
+      )}
+      {openModal === 'delete-group' && (
+        <DeleteGroupsModal
+          resourceLabel="option group"
+          groups={selected}
+          nameOf={(group) => group.name}
+          deleteGroup={(group) => deleteOptionGroup.mutateAsync(group.name)}
+          onDismiss={() => setOpenModal(null)}
+          onDeleted={(deleted) =>
+            actions.setSelectedItems(
+              selected.filter((group) => !deleted.some((gone) => gone.name === group.name)),
+            )
+          }
+        />
+      )}
+    </SpaceBetween>
+  );
+}

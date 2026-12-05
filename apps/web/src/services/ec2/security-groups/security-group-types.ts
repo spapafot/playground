@@ -1,0 +1,68 @@
+/** Mirrors of the DTOs of /api/ec2/security-groups. */
+import type { Ec2Tag } from '../shared/ec2-shared-types';
+
+export type RuleDirection = 'inbound' | 'outbound';
+
+export interface SecurityGroupSummary {
+  groupId: string;
+  groupName: string;
+  /** The "Name" tag, or null. */
+  name: string | null;
+  description: string;
+  vpcId: string | null;
+  ownerId: string | null;
+  arn: string | null;
+  /** Permission entries: one per source of a rule. */
+  inboundRuleCount: number;
+  outboundRuleCount: number;
+  tags: Ec2Tag[];
+}
+
+/** Exactly one of the source fields is set. */
+export interface SecurityGroupRule {
+  ruleId: string;
+  name: string | null;
+  /** '-1' (all), 'tcp', 'udp', 'icmp', 'icmpv6' or a protocol number. */
+  ipProtocol: string;
+  fromPort: number | null;
+  toPort: number | null;
+  cidrIpv4: string | null;
+  cidrIpv6: string | null;
+  prefixListId: string | null;
+  referencedGroupId: string | null;
+  referencedGroupName: string | null;
+  description: string | null;
+}
+
+export interface SecurityGroupDetail extends SecurityGroupSummary {
+  inboundRules: SecurityGroupRule[];
+  outboundRules: SecurityGroupRule[];
+}
+
+/** A rule as the editors send it; without ruleId it is a new rule. */
+export interface RuleInput {
+  ruleId?: string;
+  ipProtocol: string;
+  fromPort: number | null;
+  toPort: number | null;
+  cidrIpv4?: string;
+  cidrIpv6?: string;
+  prefixListId?: string;
+  referencedGroupId?: string;
+  description?: string;
+}
+
+export interface CreateSecurityGroupInput {
+  groupName: string;
+  description: string;
+  vpcId?: string;
+  inboundRules: RuleInput[];
+  outboundRules: RuleInput[];
+  tags: Ec2Tag[];
+}
+
+export interface PrefixListSummary {
+  prefixListId: string;
+  prefixListName: string;
+  addressFamily: string | null;
+}

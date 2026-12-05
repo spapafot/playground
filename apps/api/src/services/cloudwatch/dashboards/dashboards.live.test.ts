@@ -1,0 +1,68 @@
+import { expect, it } from 'vitest';
+import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { DashboardDetail, DashboardSummary } from './dashboards-service.js';
+
+const HTTP_NO_CONTENT = 204;
+
+const app = liveApp();
+
+function sendJson(path: string, method: string, body: unknown) {
+  return app.request(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+function dashboardPath(name: string): string {
+  return `/api/cloudwatch/dashboards/${encodeURIComponent(name)}`;
+}
+
+describeLive('CloudWatch dashboards against the emulator', () => {
+  it('should create, list, save, read and delete a dashboard', async () => {
+    // Arrange
+    const name = uniqueName('lc-cw-dash');
+    const body = JSON.stringify({
+      widgets: [
+        {
+          type: 'text',
+          x: 0,
+          y: 0,
+          width: 12,
+          height: 3,
+          properties: { markdown: '# Orders' },
+        },
+      ],
+    });
+
+    // Act
+    const created = await sendJson('/api/cloudwatch/dashboards', 'POST', {
+      name,
+      tags: { team: 'lc-cw' },
+    });
+    const duplicate = await sendJson('/api/cloudwatch/dashboards', 'POST', { name });
+    const listed = await app.request('/api/cloudwatch/dashboards');
+    const saved = await sendJson(dashboardPath(name), 'PUT', { body });
+    const invalid = await sendJson(dashboardPath(name), 'PUT', { body: '{not json' });
+    const read = await app.request(dashboardPath(name));
+    const deleted = await app.request(dashboardPath(name), { method: 'DELETE' });
+    const afterDelete = await app.request(dashboardPath(name));
+
+    // Assert
+    expect(created.status).toBe(201);
+    const dashboard = ((await created.json()) as { dashboard: DashboardDetail }).dashboard;
+    expect(dashboard).toEqual({
+      name,
+      arn: `arn:aws:cloudwatch::000000000000:dashboard/${name}`,
+      body: '{"widgets":[]}',
+    });
+    expect(duplicate.status).toBe(409);
+    const { dashboards } = (await listed.json()) as { dashboards: DashboardSummary[] };
+    expect(dashboards.find((entry) => entry.name === name)).toMatchObject({ size: 14 });
+    expect(await saved.json()).toEqual({ validationMessages: [] });
+    expect(invalid.status).toBe(400);
+    expect(((await read.json()) as { dashboard: DashboardDetail }).dashboard.body).toBe(body);
+    expect(deleted.status).toBe(HTTP_NO_CONTENT);
+    expect(afterDelete.status).toBe(404);
+  });
+});

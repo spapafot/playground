@@ -1,0 +1,5 @@
+/* The console keeps its editor toolbar, with "Change database", on the right. */
+.rds-query-editor-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}

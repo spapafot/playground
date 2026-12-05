@@ -1,0 +1,79 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { MetricChart, type MetricSeries } from './MetricChart';
+
+const START = new Date('2026-11-15T09:00:00.000Z');
+const END = new Date('2026-11-15T10:00:00.000Z');
+
+describe('MetricChart', () => {
+  it('should show the console empty text when no series has points', () => {
+    // Arrange
+    const series: MetricSeries[] = [{ id: 'm1', label: 'Invocations', points: [] }];
+
+    // Act
+    render(
+      <MetricChart
+        series={series}
+        startTime={START}
+        endTime={END}
+        status="finished"
+        ariaLabel="Invocations"
+      />,
+    );
+
+    // Assert
+    expect(screen.getByText('No data available.')).toBeInTheDocument();
+    expect(screen.getByText('Try adjusting the dashboard time range.')).toBeInTheDocument();
+  });
+
+  it('should draw a labelled chart when a series has points', () => {
+    // Arrange
+    const series: MetricSeries[] = [
+      {
+        id: 'm1',
+        label: 'Duration',
+        points: [
+          { timestamp: '2026-11-15T09:10:00.000Z', value: 120 },
+          { timestamp: '2026-11-15T09:20:00.000Z', value: 80 },
+        ],
+      },
+    ];
+
+    // Act
+    render(
+      <MetricChart
+        series={series}
+        startTime={START}
+        endTime={END}
+        status="finished"
+        ariaLabel="Duration graph"
+        thresholds={[{ label: 'Duration > 100', value: 100 }]}
+      />,
+    );
+
+    // Assert
+    expect(screen.queryByText('No data available.')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Duration').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Duration > 100').length).toBeGreaterThan(0);
+  });
+
+  it('should show the error text with a retry button when loading failed', () => {
+    // Act
+    render(
+      <MetricChart
+        series={[]}
+        startTime={START}
+        endTime={END}
+        status="error"
+        ariaLabel="Errors"
+        errorText="Metric data is unavailable."
+        onRecoveryClick={() => undefined}
+      />,
+    );
+
+    // Assert
+    expect(screen.getByText('Metric data is unavailable.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+});

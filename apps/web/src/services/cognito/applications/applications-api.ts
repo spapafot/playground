@@ -1,0 +1,212 @@
+import { request } from '../../../api/client';
+import { userPoolApiPath } from '../cognito-queries';
+import type {
+  AppClientDetail,
+  AppClientSettings,
+  AppClientSummary,
+  ClientSecretSummary,
+  CreateAppClientInput,
+  CreatedClientSecret,
+  CreateTermsInput,
+  IdentityProviderOption,
+  IssuerType,
+  ManagedLoginStyle,
+  ManagedLoginVersion,
+  PoolDomain,
+  ResourceServer,
+  ResourceServerScope,
+  TermsDocument,
+  UiCustomization,
+} from './applications-types';
+
+function appClientsPath(poolId: string): string {
+  return `${userPoolApiPath(poolId)}/app-clients`;
+}
+
+function appClientPath(poolId: string, clientId: string): string {
+  return `${appClientsPath(poolId)}/${encodeURIComponent(clientId)}`;
+}
+
+function resourceServersPath(poolId: string): string {
+  return `${userPoolApiPath(poolId)}/resource-servers`;
+}
+
+/** Identifiers are often URLs, so they are encoded as one path segment. */
+function resourceServerPath(poolId: string, identifier: string): string {
+  return `${resourceServersPath(poolId)}/${encodeURIComponent(identifier)}`;
+}
+
+function managedLoginPath(poolId: string, part: string): string {
+  return `${userPoolApiPath(poolId)}/managed-login/${part}`;
+}
+
+export const applicationsApi = {
+  listAppClients: async (poolId: string): Promise<AppClientSummary[]> =>
+    (await request<{ appClients: AppClientSummary[] }>(appClientsPath(poolId))).appClients,
+
+  getAppClient: async (poolId: string, clientId: string): Promise<AppClientDetail> =>
+    (await request<{ appClient: AppClientDetail }>(appClientPath(poolId, clientId))).appClient,
+
+  createAppClient: async (poolId: string, input: CreateAppClientInput): Promise<AppClientDetail> =>
+    (
+      await request<{ appClient: AppClientDetail }>(appClientsPath(poolId), {
+        method: 'POST',
+        body: input,
+      })
+    ).appClient,
+
+  updateAppClient: async (
+    poolId: string,
+    clientId: string,
+    settings: AppClientSettings,
+  ): Promise<AppClientDetail> =>
+    (
+      await request<{ appClient: AppClientDetail }>(appClientPath(poolId, clientId), {
+        method: 'PATCH',
+        body: settings,
+      })
+    ).appClient,
+
+  deleteAppClient: (poolId: string, clientId: string): Promise<void> =>
+    request<void>(appClientPath(poolId, clientId), { method: 'DELETE' }),
+
+  listClientSecrets: async (poolId: string, clientId: string): Promise<ClientSecretSummary[]> =>
+    (
+      await request<{ clientSecrets: ClientSecretSummary[] }>(
+        `${appClientPath(poolId, clientId)}/secrets`,
+      )
+    ).clientSecrets,
+
+  addClientSecret: async (poolId: string, clientId: string): Promise<CreatedClientSecret> =>
+    (
+      await request<{ clientSecret: CreatedClientSecret }>(
+        `${appClientPath(poolId, clientId)}/secrets`,
+        { method: 'POST' },
+      )
+    ).clientSecret,
+
+  deleteClientSecret: (poolId: string, clientId: string, secretId: string): Promise<void> =>
+    request<void>(`${appClientPath(poolId, clientId)}/secrets/${encodeURIComponent(secretId)}`, {
+      method: 'DELETE',
+    }),
+
+  listIdentityProviderOptions: async (poolId: string): Promise<IdentityProviderOption[]> =>
+    (
+      await request<{ identityProviders: IdentityProviderOption[] }>(
+        `${userPoolApiPath(poolId)}/identity-provider-options`,
+      )
+    ).identityProviders,
+
+  listResourceServers: async (poolId: string): Promise<ResourceServer[]> =>
+    (await request<{ resourceServers: ResourceServer[] }>(resourceServersPath(poolId)))
+      .resourceServers,
+
+  getResourceServer: async (poolId: string, identifier: string): Promise<ResourceServer> =>
+    (await request<{ resourceServer: ResourceServer }>(resourceServerPath(poolId, identifier)))
+      .resourceServer,
+
+  createResourceServer: async (poolId: string, input: ResourceServer): Promise<ResourceServer> =>
+    (
+      await request<{ resourceServer: ResourceServer }>(resourceServersPath(poolId), {
+        method: 'POST',
+        body: input,
+      })
+    ).resourceServer,
+
+  updateResourceServer: async (
+    poolId: string,
+    identifier: string,
+    input: { name: string; scopes: ResourceServerScope[] },
+  ): Promise<ResourceServer> =>
+    (
+      await request<{ resourceServer: ResourceServer }>(resourceServerPath(poolId, identifier), {
+        method: 'PUT',
+        body: input,
+      })
+    ).resourceServer,
+
+  deleteResourceServer: (poolId: string, identifier: string): Promise<void> =>
+    request<void>(resourceServerPath(poolId, identifier), { method: 'DELETE' }),
+
+  getDomain: async (poolId: string): Promise<PoolDomain | null> =>
+    (await request<{ domain: PoolDomain | null }>(`${userPoolApiPath(poolId)}/domain`)).domain,
+
+  createDomain: async (
+    poolId: string,
+    input: { prefix: string; managedLoginVersion: ManagedLoginVersion },
+  ): Promise<PoolDomain> =>
+    (
+      await request<{ domain: PoolDomain }>(`${userPoolApiPath(poolId)}/domain`, {
+        method: 'POST',
+        body: input,
+      })
+    ).domain,
+
+  updateDomain: async (
+    poolId: string,
+    managedLoginVersion: ManagedLoginVersion,
+  ): Promise<PoolDomain> =>
+    (
+      await request<{ domain: PoolDomain }>(`${userPoolApiPath(poolId)}/domain`, {
+        method: 'PATCH',
+        body: { managedLoginVersion },
+      })
+    ).domain,
+
+  deleteDomain: (poolId: string): Promise<void> =>
+    request<void>(`${userPoolApiPath(poolId)}/domain`, { method: 'DELETE' }),
+
+  updateIssuer: (poolId: string, issuerType: IssuerType): Promise<void> =>
+    request<void>(`${userPoolApiPath(poolId)}/issuer`, {
+      method: 'PUT',
+      body: { issuerType },
+    }),
+
+  listStyles: async (poolId: string): Promise<ManagedLoginStyle[]> =>
+    (await request<{ styles: ManagedLoginStyle[] }>(managedLoginPath(poolId, 'styles'))).styles,
+
+  createStyle: async (poolId: string, clientId: string): Promise<ManagedLoginStyle> =>
+    (
+      await request<{ style: ManagedLoginStyle }>(managedLoginPath(poolId, 'styles'), {
+        method: 'POST',
+        body: { clientId },
+      })
+    ).style,
+
+  deleteStyle: (poolId: string, styleId: string): Promise<void> =>
+    request<void>(`${managedLoginPath(poolId, 'styles')}/${encodeURIComponent(styleId)}`, {
+      method: 'DELETE',
+    }),
+
+  listTerms: async (poolId: string): Promise<TermsDocument[]> =>
+    (await request<{ termsDocuments: TermsDocument[] }>(managedLoginPath(poolId, 'terms')))
+      .termsDocuments,
+
+  createTerms: async (poolId: string, input: CreateTermsInput): Promise<TermsDocument> =>
+    (
+      await request<{ termsDocument: TermsDocument }>(managedLoginPath(poolId, 'terms'), {
+        method: 'POST',
+        body: input,
+      })
+    ).termsDocument,
+
+  deleteTerms: (poolId: string, termsId: string): Promise<void> =>
+    request<void>(`${managedLoginPath(poolId, 'terms')}/${encodeURIComponent(termsId)}`, {
+      method: 'DELETE',
+    }),
+
+  getUiCustomization: async (poolId: string): Promise<UiCustomization> =>
+    (
+      await request<{ uiCustomization: UiCustomization }>(
+        managedLoginPath(poolId, 'ui-customization'),
+      )
+    ).uiCustomization,
+
+  setUiCustomization: async (poolId: string, css: string): Promise<UiCustomization> =>
+    (
+      await request<{ uiCustomization: UiCustomization }>(
+        managedLoginPath(poolId, 'ui-customization'),
+        { method: 'PUT', body: { css } },
+      )
+    ).uiCustomization,
+};

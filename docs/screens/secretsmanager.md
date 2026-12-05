@@ -1,0 +1,214 @@
+# AWS Secrets Manager screen specs
+
+AWS Secrets Manager, secrets in one Region (Wave 4). Labels are verbatim from the real console unless marked "(convention)". `docs/service-coverage/secretsmanager.md` records what is built and what is left out.
+
+## Captures
+
+The captures are git-ignored: they hold the account ID, the signed-in user, a Lambda function name and sample code. Never copy a value from them into the repo. The account had no secrets, so nothing in them names a secret; the "example" name and the description placeholder on step 2 are the console's own samples. Extract with a small Node script kept outside the repo, never by reading a file whole. The page is inline in `<main>` (no content iframe).
+
+All thirteen are saved console pages of 2026-11-21:
+
+| File                                   | Screen                                                                 | Console URL                                          |
+| -------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------- |
+| `01-secrets-list.html`                 | Secrets list, empty                                                    | `/secretsmanager/listsecrets`                        |
+| `02-store-step1-rds-credentials.html`  | Step 1, Credentials for Amazon RDS database                            | `/secretsmanager/newsecret` (the step is page state) |
+| `11-store-step1-documentdb.html`       | Step 1, Credentials for Amazon DocumentDB database                     | the same                                             |
+| `13-store-step1-redshift.html`         | Step 1, Credentials for Amazon Redshift data warehouse                 | the same                                             |
+| `12-store-step1-other-database.html`   | Step 1, Credentials for other database                                 | the same                                             |
+| `03-store-step1-other-key-value.html`  | Step 1, Other type of secret, Key/value                                | the same                                             |
+| `04-store-step1-plaintext.html`        | Step 1, Other type of secret, Plaintext                                | the same                                             |
+| `05-store-step1-managed-external.html` | Step 1, Managed external secret, vendor list page 1 of 5, no card open | the same                                             |
+| `06-store-step2-configure.html`        | Step 2, Configure secret                                               | the same                                             |
+| `07-store-step2-permissions.html`      | Step 2 with the resource policy editor open (cancelled)                | the same                                             |
+| `08-store-step2-replicate.html`        | Step 2 with Replicate secret expanded, no Region added                 | the same                                             |
+| `09-store-step3-rotation.html`         | Step 3, rotation off, schedule fields disabled                         | the same                                             |
+| `10-store-step4-review.html`           | Step 4, Review of an Other type of secret (left with Cancel)           | the same                                             |
+
+Built without a capture (from console conventions):
+
+- The whole secret page: the header, the Overview, Rotation, Versions, Replication and Tags tabs, and every modal on it (Edit description, Edit encryption key, Edit secret value, Edit rotation, Rotate secret immediately, Replicate secret to other Regions, Remove replicas, Edit tags, Schedule secret deletion).
+- The "Cancel deletion" alert and the list's "Show secrets scheduled for deletion" preference.
+- The list with rows, its pagination and preferences, and the "Create" dropdown's items (the dropdown was never opened).
+
+## Shared chrome
+
+- **Browser title:** the console reads "Secrets | Secrets Manager | `<region>`" (list) and "Store a new secret | Secrets Manager | `<region>`" (every wizard step). Playground builds `<page> | Secrets Manager | us-east-1`; the secret page is `<secret name>`.
+- **Breadcrumbs** (captured): "AWS Secrets Manager" > "Secrets" > `<page>` ("Store a new secret", or the secret name on the secret page).
+- **Side nav** (captured verbatim): title "AWS Secrets Manager", one item "Secrets". The wizard opens with the nav closed (`closesNavigation`), as form pages do.
+- **Services menu:** category "Security, Identity, & Compliance", next to IAM and Cognito. Icon `Arch_Security-Identity/Arch_AWS-Secrets-Manager`.
+
+## Playground routes
+
+| Path                                | Page                                                                |
+| ----------------------------------- | ------------------------------------------------------------------- |
+| `/secretsmanager`                   | Redirects to the list                                               |
+| `/secretsmanager/listsecrets`       | Secrets list (the console's own path)                               |
+| `/secretsmanager/newsecret`         | Store a new secret (registered before the param route)              |
+| `/secretsmanager/secret/:name?tab=` | Secret page; `:name` is URL-encoded (names hold `/`, `+`, `=`, `@`) |
+
+The API is mounted at `/api/secretsmanager` and addresses a secret as `/secrets/<encoded name or ARN>`.
+
+## Secrets list
+
+- **Header:** "Secrets" (with "(n)" when the list has rows, convention). Under the title: "Last updated `<date>`" (the console's format, "November 21, 2026 at 8:06 AM (UTC+02:00)"), from the time the list was fetched.
+- **Actions, in order:** refresh (icon only, aria "Refresh secrets list"), then the "Create" dropdown (aria "Create a secret or a cross-account replica") with one item, "Store a new secret". The console's cross-account replica item is left out: the emulator has no `AssociateCrossAccountReplica`, and it runs one account. "Recommended actions" is left out (it reads Security Hub findings).
+- **Filter:** placeholder "Filter secrets by name, description, tag key, tag value, owning service or primary Region"; matches those six fields, case-insensitive.
+- **Columns:** "Secret name" (link to the secret page), "Description" ("-" when empty), "Last retrieved (UTC)" (a date only, because Secrets Manager records the day, not the time: "November 21, 2026"), "Created on (UTC)" ("November 21, 2026, 08:47:08", convention). Sorting on every column; default by name.
+- **Selection:** none (the capture's "secrets table selection" is the table label; no row actions exist).
+- **Pagination and preferences:** page size (10, 25, 50) and a custom preference "Show secrets scheduled for deletion" (convention, off by default). When it is on, the list adds `IncludePlannedDeletion` and a "Deleted on (UTC)" column; the name cell of such a secret also reads "Scheduled for deletion" in a warning status.
+- **Empty state:** "No secrets" and the "Store a new secret" button (captured).
+- **Managed secrets:** a secret owned by another service, for example the RDS master user secret `rds!db-<uuid>` or `rds!cluster-<uuid>`, is listed like the others.
+
+## Store a new secret
+
+A Cloudscape `Wizard` with the captured steps: "Choose secret type", "Configure secret", "Configure rotation" ("- optional"), "Review". Footer: "Cancel", "Previous", "Next", and "Store" on the last step.
+
+### Step 1: Choose secret type
+
+Container "Secret type" (Info). Tiles in captured order, the first one selected by default:
+
+| Tile                                           | Description                                            | Playground                                      |
+| ---------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------- |
+| Credentials for Amazon RDS database            | -                                                      | Built                                           |
+| Credentials for Amazon DocumentDB database     | -                                                      | Built                                           |
+| Credentials for Amazon Redshift data warehouse | -                                                      | Built, without the Data warehouse table (below) |
+| Credentials for other database                 | -                                                      | Built                                           |
+| Managed external secret ("New" badge)          | Secrets vended by your third-party software platforms. | Left out (see "Emulator behaviour")             |
+| Other type of secret                           | API key, OAuth token, other.                           | Built                                           |
+
+**Database credential types** (RDS, DocumentDB, Redshift, other database):
+
+- Container "Credentials" (Info): "User name", "Password", and the checkbox "Show password" (the password input switches between `password` and `text`).
+- Container "Encryption key" (see "Encryption key" below).
+- **RDS:** container "Database" (Info) with a single-select table: filter placeholder "Search instances", columns "DB instance", "DB engine", "Status", "Creation date (UTC)", table label "RDS selection", empty "No databases". It lists the emulator's DB instances except DocumentDB and Neptune ones.
+- **DocumentDB:** container "Database" (Info), filter "Search clusters", columns "DB cluster", "Status", "Creation date (UTC)", label "DocumentDB selection", empty "No databases". It lists DB clusters with engine `docdb` (filtered by Playground: the emulator ignores the engine filter).
+- **Redshift:** the console's "Data warehouse" table (filter "Search data warehouse", columns "Data warehouse ID", "Serverless", "Status", "Creation date (UTC)") is left out: it needs two Redshift SDK packages, and Playground has no Redshift console, so it would always be empty (decided 2026-11-21).
+- **Other database:** container "Database" (Info): radio group with "MariaDB", "MySQL", "PostgreSQL", "Oracle Database", "SQL Server", then "Server address", "Database name", "Port".
+- **Deviation:** choosing a database is optional in Playground (the console requires one). The emulator does not check the database (probed), so with nothing chosen the secret stores the user name and password only. A "Clear selection" button under the table (convention) undoes a choice, since a single-select table cannot deselect. The other-database engine radio starts with nothing chosen, so an engine is stored only when picked.
+
+**Other type of secret:**
+
+- Container "Key/value pairs" (Info) with two tabs, "Key/value" and "Plaintext".
+- Key/value: rows with "Secret key", "Secret value" and "Secret value type" (a select whose only option is "String", as captured), a remove button per row (none while only one row is left, as captured), and "+ Add row". One empty row to start. While two rows share a key, switching to Plaintext is refused with a note, because a JSON object keeps one value per key (convention).
+- Plaintext: a toggle "View as JSON" with the description "Formats JSON with indentation for display only. Does not affect the stored secret.", and the JSON editor (`JsonEditor`), starting with the captured `{"": ""}` template built from the rows. With the toggle on and valid JSON, a separate read-only editor shows the JSON indented, and nothing it reports changes the value; the stored text is what was typed. Deviation: the console starts with the toggle on and its editor stays editable; Playground starts with it off, because its JSON view is read-only.
+- Switching tabs converts: rows become a JSON object of strings; JSON that is a flat object of strings becomes rows. Anything else stays in Plaintext, and the Key/value tab then shows an alert that the secret cannot be shown as key/value pairs (convention).
+
+**Encryption key** (every type): container "Encryption key" (Info), description "You can encrypt using the KMS key that Secrets Manager creates or a customer managed KMS key that you create.", a select (placeholder "Enter a KMS Key") with "aws/secretsmanager" first and selected, then every enabled customer managed key (its alias, or its key ID when it has none). A refresh button (aria "Refresh encryption key list") and "Last updated `<date>`" sit next to it. "Add new key" is left out: it opens the KMS console, which Playground does not have. With "aws/secretsmanager", `KmsKeyId` is omitted from CreateSecret.
+
+**Validation:** at least one key/value row with a key, keys unique; plaintext not empty; user name and password required for database types; for other database, port a number from 1 to 65535 when given.
+
+### Secret value JSON
+
+Built from the AWS doc "JSON structure of AWS Secrets Manager secrets" (`reference_secret_json_structure.html`). Keys are case-sensitive; numbers stay numbers.
+
+| Type                  | With a database chosen                                                                                             | With none              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------- |
+| RDS                   | `username`, `password`, `engine`, `host`, `port`, `dbInstanceIdentifier` (plus `dbname` when the instance has one) | `username`, `password` |
+| DocumentDB            | `username`, `password`, `engine: "mongo"`, `host`, `port`, `ssl: true`, `dbClusterIdentifier`                      | `username`, `password` |
+| Redshift              | -                                                                                                                  | `username`, `password` |
+| Other database        | `username`, `password`, `engine`, `host`, `port`, `dbname` (each only when filled)                                 | -                      |
+| Other type, key/value | the rows as a JSON object of strings                                                                               | -                      |
+| Other type, plaintext | the text as typed                                                                                                  | -                      |
+
+- RDS `engine` maps the instance engine to the doc's values: `aurora-postgresql` and `postgres` to `postgres`, `aurora-mysql` and `mysql` to `mysql`, `mariadb`, `oracle-*` to `oracle`, `sqlserver-*` to `sqlserver`; other engines are stored as they are.
+- RDS `host`: the emulator publishes `0.0.0.0` for its listeners; Playground stores the emulator's host (`127.0.0.1`) instead, as the RDS pages show it, so a client on this machine can dial it.
+- Other database `engine`: `mariadb`, `mysql`, `postgres`, `oracle`, `sqlserver`.
+
+### Step 2: Configure secret
+
+- Container "Secret name and description" (Info):
+  - "Secret name", description "A descriptive name that helps you find your secret later.", constraint "Secret name must contain only alphanumeric characters and the characters /_+=.@-". Required, at most 512 characters. A name that already exists sends the user back here with the emulator's message.
+  - "Description - optional", placeholder "Access to MYSQL prod database for my AppBeta" (the console's own sample), constraint "Maximum 250 characters."
+- "Tags - optional": `TagsEditor`, empty text "No tags associated with the secret.", button "Add". Keys starting with `aws:` are refused (reserved).
+- "Resource permissions - optional" (Info): description "Add or edit a resource policy to access secrets across AWS accounts.", button "Edit permissions". It opens the editor of capture 07 inline: buttons "Cancel" and "Save", the JSON editor starting with `{"Version": "2012-10-17", "Statement": []}`. Save checks the policy with ValidateResourcePolicy and lists each error under the editor; only a valid policy is kept. The console's "Edit statement" side panel ("Select a statement", "Add new statement") and its Security / Errors / Warnings / Suggestions counters come from IAM Access Analyzer, which needs another SDK package, so they are left out (decided 2026-11-21). When a policy is kept, the container shows it read-only with "Edit permissions" and "Remove".
+- "Replicate secret - optional": expandable section, description "Create read-only replicas of your secret in other Regions. Replica secrets incur a charge." and "Learn more in the User Guide." (an external link to the AWS doc). Inside, "Choose a Region to create a read-only replica of your secret." (Info), "Replica secrets contain the same secret value and metadata.", then rows of "AWS Region" (a select of the commercial Regions except us-east-1) and "Encryption key" (the same select as step 1, with its refresh button), the error "Region needs to be selected", and "Add Region". Playground adds an info alert (convention): "Playground runs one Region, us-east-1. The emulator records each replica and reports it as in sync, but no second Region is running, so a replica cannot be opened."
+
+### Step 3: Configure rotation - optional
+
+- Container "Configure automatic rotation" (Info): "Configure AWS Secrets Manager to rotate this secret automatically.", toggle "Automatic rotation" (off by default). While it is off, every field below is disabled, as captured.
+- "Rotation schedule" (Info), two radio options:
+  - "Schedule expression builder" (default): "Time unit" (select: "Hours", "Days") and the number of units (labelled with the unit, "Hours" or "Days"; it starts at 23 hours, as captured). Builds `rate(<n> hours)` (at least 4) or `rate(<n> days)` (1 to 1000). The console's Weeks and Months units need its day pickers, which were not captured; use "Schedule expression" for those.
+  - "Schedule expression": a text field for `rate(...)` or `cron(...)`.
+  - "Window duration - optional", "Enter the time in hours." (stored as `Duration: "<n>h"`, 1 to 24).
+  - Checkbox "Rotate immediately when the secret is stored. The next rotation will begin on your schedule." (checked by default).
+- "Rotation function" (Info): "Lambda rotation function" (Info), "Choose a Lambda function that can rotate this secret.", a select of the functions from `GET /api/lambda/functions`, a refresh button (aria "Refresh Lambda functions") and "Create function", which opens the Playground Lambda create page in a new tab. Required when rotation is on. Playground adds a constraint text (convention): "The function needs a resource-based policy that lets secretsmanager.amazonaws.com invoke it, and an execution role that can call Secrets Manager."
+- The rotation strategy (single user or alternating users) for database secrets was not captured and is left out.
+
+### Step 4: Review
+
+Containers as captured (h2), each value "-" when unset:
+
+- "Secret type": "Secret type" (the tile label), "Encryption key" ("aws/secretsmanager" or the key).
+- "Secret configuration": "Secret name", "Description", "Tags" (key = value lines), "Resource permissions" (the policy in a JSON block, or "-"), "Secret replication" ("Disabled", or the Regions).
+- "Rotation schedule": "Automatic rotation" ("Disabled" or "Enabled"), "Rotation schedule" (the expression and window).
+- "Rotation function": "Lambda rotation function" (the function name), "Secret that performs rotation" (always "-": alternating users is left out).
+- The console's "Sample code" container (code samples for agents and SDKs) is left out.
+
+### Store sequence
+
+1. `POST /api/secretsmanager/secrets` (CreateSecret with name, description, KMS key, the value, tags and replica Regions). A 409 returns to step 2 with the name error; any other error stays on Review with an error flash.
+2. If a policy was kept: `PUT /secrets/<name>/policy` (PutResourcePolicy with `BlockPublicPolicy: true`).
+3. If rotation is on: `PUT /secrets/<name>/rotation` (RotateSecret with the function, rules and `RotateImmediately`).
+4. Then the secret page opens with a green flash "Secret `<name>` stored." If step 2 or 3 failed, the secret page also shows an error flash that names the part that was not applied and the emulator's message.
+
+## Secret page (built without a capture)
+
+- **Header:** h1 the secret name. Breadcrumbs "AWS Secrets Manager" > "Secrets" > `<name>`.
+- **Alerts above the tabs:**
+  - Scheduled for deletion (warning): "This secret is scheduled for deletion. It was marked for deletion on `<date>`." with the button "Cancel deletion" (RestoreSecret, then a green flash). While a secret is marked, everything the emulator refuses on it is disabled: retrieve, edit, tags, rotation, replication.
+  - Managed by another service (info): "This secret is managed by `<service>`. You can view it, retrieve its value, rotate it immediately, replicate it, and change its tags and resource permissions here. Change everything else in `<service>`." (`rds` reads "Amazon RDS".) The actions the emulator refuses on such a secret are disabled with that reason.
+- **Tabs:** "Overview" (default), "Rotation", "Versions", "Replication", "Tags"; the tab is kept in `?tab=`.
+
+### Overview tab
+
+- **"Secret details"** container, with an "Actions" dropdown: "Edit description", "Edit encryption key", "Delete secret". Values: "Encryption key", "Secret name", "Secret ARN" (copy button), "Secret description" ("-"), plus "Owning service" when there is one, and "Primary Region".
+- **"Secret value"** (Info) container: "Retrieve and view the secret value." and the button "Retrieve secret value". Nothing is fetched before it is clicked. Then the value shows in the tabs "Key/value" (a table "Secret key", "Secret value"; shown only when the value is a flat JSON object) and "Plaintext" (a read-only JSON block), with "Edit" in the header and "Hide secret value" (convention) to hide it again. The value is not cached beyond the page. A binary secret reads "This secret holds binary data, which the console does not show." (convention).
+- **Edit secret value** modal: the Key/value and Plaintext editor of step 1, "Cancel" and "Save" (PutSecretValue; the old version becomes AWSPREVIOUS).
+- **"Resource permissions - optional"** (Info) container: the policy in a JSON block with a copy button, or "No resource policy is attached to this secret." Buttons "Edit permissions" (the step 2 editor) and "Delete" (DeleteResourcePolicy, after a confirmation modal).
+- **Edit description** modal: "Description" with "Maximum 250 characters.", "Cancel", "Save" (UpdateSecret).
+- **Edit encryption key** modal: the encryption key select, "Cancel", "Save" (UpdateSecret with `KmsKeyId`; versions keep the key they were made with).
+- **Schedule secret deletion** modal: "Waiting period (in days)" with "Enter a number from 7 to 30.", default 30, and a note that the secret cannot be retrieved while it waits. Buttons "Cancel" and "Schedule deletion". Success returns to the list with the flash "Secret `<name>` is scheduled for deletion on `<date>`." (the `DeletionDate` DeleteSecret answers). A secret with replicas is refused by the emulator; the modal shows its message.
+
+### Rotation tab
+
+- Container "Rotation configuration" with buttons "Rotate secret immediately" and "Edit rotation". Values: "Rotation status" ("Enabled" success, or "Disabled"), "Rotation schedule" (the expression, or "Every `<n>` days"), "Window duration" (or "-"), "Last rotated date (UTC)", "Next rotation date (UTC)", "Lambda rotation function" (a link to the Playground function page).
+- **Edit rotation** modal: the step 3 fields. Saving with the toggle on calls RotateSecret with the function, rules and "Rotate immediately"; turning it off calls CancelRotateSecret.
+- **Rotate secret immediately** modal: "Secrets Manager invokes the rotation function now." with "Cancel" and "Rotate". Disabled when no rotation function is set, and while automatic rotation is off: RotateSecret turns rotation back on, so rotating would undo the user's choice. On a managed secret it is enabled and reads "`<service>` rotates the secret now." A rotation that is still running is refused by the emulator ("A previous rotation isn't complete. That rotation will be reattempted."), shown as the error.
+
+### Versions tab
+
+Table "Secret versions (n)", read-only: "Version ID", "Staging labels" (badges, "-" for a deprecated version), "Last accessed date" (date only), "Created on (UTC)". Lists deprecated versions too (`IncludeDeprecated`).
+
+### Replication tab
+
+- The single-Region info alert from step 2.
+- Table "Replicate secret (n)" (convention) with multi-select: "Region", "Replication status" (InSync "In sync", InProgress "In progress", Failed "Failed"), "Status message", "Encryption key". Buttons "Remove replicas" (RemoveRegionsFromReplication after a confirmation) and "Add Region" (a modal with the step 2 Region rows; ReplicateSecretToRegions).
+- "Promote to standalone secret" is left out: it runs in the replica's Region (StopReplicationToReplica refuses a primary secret).
+
+### Tags tab
+
+`TagsTable` of every tag, with "Edit tags": a modal with `TagsEditor` for the tags whose key does not start with `aws:` (those are reserved, shown in the table but kept as they are). Save diffs the tags: UntagResource for removed keys, TagResource for added or changed ones.
+
+## Emulator behaviour (probed 2026-11-21, release 1.0.553)
+
+Probe scripts kept outside the repo; every resource was named `lc-sm-probe-*` and deleted.
+
+- **Operations:** all 23 work. The SDK also has AssociateCrossAccountReplica, DisassociateCrossAccountReplica and ListResourcePolicies, which the emulator does not model.
+- **Errors come back as HTTP 400**, including `ResourceNotFoundException`; Playground maps it by name to 404 and `ResourceExistsException` to 409.
+- **Names:** the emulator allows alphanumerics and `-/_+=.@!` (the `!` is for `rds!` names); Playground keeps the console's rule without `!`. Descriptions are not limited to 250 characters by the emulator; Playground keeps the console's limit.
+- **UpdateSecret** accepts `KmsKeyId: "alias/aws/secretsmanager"` (how Playground returns a secret to the default key) and an empty description. CancelRotateSecret succeeds on a secret that never had rotation.
+- **CreateSecret** accepts any JSON or text without checking a database, a secret with no value, and binary values. A missing KMS key fails with `InvalidParameterException` "The operation failed because of an invalid KMS key". `KmsKeyId` is stored as given (alias name or ARN), and it is absent for the default key.
+- **Managed external secrets:** CreateSecret accepts any `Type` string (even "bogus-type") and stores it. There is no partner list or validation, and the capture shows only page 1 of 26 partners without their type ids, so the vendor tiles are left out.
+- **GetSecretValue** sets `LastAccessedDate` to the day at 00:00 UTC, as AWS does.
+- **PutSecretValue** moves AWSCURRENT to the new version and AWSPREVIOUS to the old one; older versions keep no label and show only with `IncludeDeprecated`. `KmsKeyIds` per version reads `DefaultEncryptionKey`.
+- **Resource policy:** GetResourcePolicy without a policy answers without `ResourcePolicy`; DeleteResourcePolicy succeeds even without one. PutResourcePolicy with `BlockPublicPolicy: true` refuses a public policy (`PublicPolicyException`). A syntax error, an empty `Statement` included, answers `MalformedPolicyDocumentException` "This resource policy contains a syntax error." The stored policy comes back re-formatted (`"Version" : ...`).
+- **Rotation:**
+  - RotateSecret answers within milliseconds and invokes the function asynchronously, all four steps (`createSecret`, `setSecret`, `testSecret`, `finishSecret`).
+  - Without a resource-based permission for `secretsmanager.amazonaws.com` it fails with `AccessDeniedException` "Secrets Manager cannot invoke the specified Lambda function. Ensure that the function policy grants access to the principal secretsmanager.amazonaws.com."
+  - The function runs with its execution role, and IAM is enforced: a role without Secrets Manager permissions fails inside the function. The Node.js runtime ships the AWS SDK and reaches the emulator. A standard rotation function moves AWSCURRENT and sets `LastRotatedDate`; afterwards AWSPENDING stays on the current version.
+  - A function that does not finish leaves AWSPENDING on a version with no value, and every later RotateSecret answers "A previous rotation isn't complete. That rotation will be reattempted." CancelRotateSecret turns rotation off (the function ARN and rules stay) and leaves the pending version; RotateSecret with new settings and `RotateImmediately: false` turns it back on.
+  - `rate()` faster than 4 hours is refused: "ScheduleExpression must schedule a rotation no more often than every 4 hours." RotateSecret with no function set: "No Lambda rotation function ARN is associated with this secret."
+- **Replication:** CreateSecret with `AddReplicaRegions` and ReplicateSecretToRegions store the replica, InProgress then InSync "Replication succeeded" after about a second. Any Region string is accepted (`xx-nowhere-9` stayed InProgress), so Playground offers only real Region codes. The primary Region is refused. RemoveRegionsFromReplication works. DeleteSecret refuses a secret with replicas ("You can't delete secret ... that still has replica regions [...]"). StopReplicationToReplica refuses a primary secret. `PrimaryRegion` is null until the secret has a replica, then reads `us-east-1`.
+- **Deletion:** DeleteSecret takes a window of 7 to 30 days and answers `DeletionDate`. DescribeSecret and ListSecretVersionIds still answer, so the secret page reads a marked secret but not its policy. A marked secret leaves the default list and shows with `IncludePlannedDeletion`; GetSecretValue, PutSecretValue, UpdateSecret, TagResource, Get, Put and DeleteResourcePolicy, ReplicateSecretToRegions, RemoveRegionsFromReplication, RotateSecret, CancelRotateSecret and CreateSecret with the same name are refused ("You can't perform this operation on the secret because it was marked for deletion."). DeleteSecret on a marked secret moves the date. RestoreSecret works (and succeeds on a secret that is not marked). `ForceDeleteWithoutRecovery` removes the secret within seconds, and the name can be reused. Deleting a missing secret reports success.
+- **Secrets managed by RDS:** CreateDBInstance with `ManageMasterUserPassword` creates `rds!db-<uuid>` with `OwningService: "rds"`, the tags `aws:rds:primaryDBInstanceArn` and `aws:secretsmanager:owningService`, rotation every 7 days, and a `username` / `password` value. UpdateSecret, PutSecretValue, RotateSecret with new rules and CancelRotateSecret answer "This secret is managed by Amazon RDS (service ID: rds), and you must use that service to update it."; DeleteSecret answers "Operation is not allowed on secret owned by rds". TagResource, PutResourcePolicy, DeleteResourcePolicy, ReplicateSecretToRegions and RemoveRegionsFromReplication work (probed with an `lc-sm-` instance); UntagResource of an `aws:` tag answers "You can't modify system tags." RotateSecret without arguments asks RDS to rotate the master password (it failed with an internal error while the instance was still creating). Deleting the DB instance deletes the secret.
+- **DocumentDB:** CreateDBCluster with `Engine: docdb` works (port 27017), so the DocumentDB table can have rows. DescribeDBClusters returns every engine.

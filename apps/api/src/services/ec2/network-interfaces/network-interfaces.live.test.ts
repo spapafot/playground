@@ -1,0 +1,234 @@
+import {
+  DeleteNetworkInterfaceCommand,
+  DeleteVolumeCommand,
+  DescribeImagesCommand,
+  DescribeInstancesCommand,
+  DescribeSubnetsCommand,
+  DetachVolumeCommand,
+  EC2Client,
+  type Instance,
+  RunInstancesCommand,
+  TerminateInstancesCommand,
+} from '@aws-sdk/client-ec2';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { loadConfig } from '../../../config.js';
+import { ClientFactory } from '../../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../../emulator/connection.js';
+import {
+  describeLive,
+  emulatorAvailable,
+  liveApp,
+  uniqueName,
+} from '../../../test/live-emulator.js';
+import type { InstanceOption, NetworkInterfaceSummary } from './network-interfaces-service.js';
+
+const NAME_PREFIX = 'lc-ec2-net-eni';
+const HTTP_CREATED = 201;
+const HTTP_NO_CONTENT = 204;
+// t3.micro is offered in us-east-1a and us-east-1b only
+const INSTANCE_TYPE = 't3.micro';
+const INSTANCE_ZONE = 'us-east-1a';
+const POLL_INTERVAL_MS = 250;
+const POLL_TIMEOUT_MS = 15_000;
+const TEST_TIMEOUT_MS = 60_000;
+
+const app = liveApp();
+const config = loadConfig();
+const getSeedClient = new ClientFactory(config, new EmulatorConnection(config)).provider(
+  'ec2-network-interfaces-live',
+  (baseConfig) => new EC2Client(baseConfig),
+);
+const createdInterfaceIds = new Set<string>();
+let subnetId = '';
+let instanceId = '';
+
+function send(path: string, method: string, body?: unknown) {
+  return app.request(`/api/ec2/network-interfaces${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function getInterface(networkInterfaceId: string): Promise<NetworkInterfaceSummary> {
+  const response = await send(`/${networkInterfaceId}`, 'GET');
+  expect(response.status).toBe(200);
+  return ((await response.json()) as { networkInterface: NetworkInterfaceSummary })
+    .networkInterface;
+}
+
+async function waitFor<Value>(read: () => Promise<Value>, done: (value: Value) => boolean) {
+  const deadline = Date.now() + POLL_TIMEOUT_MS;
+  for (;;) {
+    const value = await read();
+    if (done(value)) return value;
+    if (Date.now() > deadline) throw new Error('Timed out waiting for the emulator');
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+}
+
+async function describeInstance(id: string): Promise<Instance | undefined> {
+  const response = await getSeedClient().send(new DescribeInstancesCommand({ InstanceIds: [id] }));
+  return response.Reservations?.[0]?.Instances?.[0];
+}
+
+async function createInterface(body: Record<string, unknown> = {}): Promise<string> {
+  const response = await send('', 'POST', { subnetId, ...body });
+  expect(response.status).toBe(HTTP_CREATED);
+  const { networkInterface } = (await response.json()) as {
+    networkInterface: { networkInterfaceId: string };
+  };
+  createdInterfaceIds.add(networkInterface.networkInterfaceId);
+  return networkInterface.networkInterfaceId;
+}
+
+/** Terminates the instance and deletes the root volume the emulator leaves behind. */
+async function terminateInstance(id: string): Promise<void> {
+  await getSeedClient().send(new TerminateInstancesCommand({ InstanceIds: [id] }));
+  const terminated = await waitFor(
+    () => describeInstance(id),
+    (instance) => instance?.State?.Name === 'terminated',
+  );
+  const volumeIds = (terminated?.BlockDeviceMappings ?? []).flatMap(
+    (mapping) => mapping.Ebs?.VolumeId ?? [],
+  );
+  for (const volumeId of volumeIds) {
+    await getSeedClient()
+      .send(new DetachVolumeCommand({ VolumeId: volumeId, Force: true }))
+      .catch(() => undefined);
+  }
+  for (const volumeId of volumeIds) {
+    await waitFor(
+      () =>
+        getSeedClient()
+          .send(new DeleteVolumeCommand({ VolumeId: volumeId }))
+          .then(() => true)
+          .catch(() => false),
+      Boolean,
+    );
+  }
+}
+
+beforeAll(async () => {
+  if (!emulatorAvailable) return;
+  const subnets = await getSeedClient().send(
+    new DescribeSubnetsCommand({
+      Filters: [
+        { Name: 'default-for-az', Values: ['true'] },
+        { Name: 'availability-zone', Values: [INSTANCE_ZONE] },
+      ],
+    }),
+  );
+  subnetId = subnets.Subnets?.[0]?.SubnetId ?? '';
+  const images = await getSeedClient().send(
+    new DescribeImagesCommand({
+      Owners: ['amazon'],
+      Filters: [
+        { Name: 'architecture', Values: ['x86_64'] },
+        { Name: 'name', Values: ['al2023-ami-2023*'] },
+      ],
+    }),
+  );
+  const launched = await getSeedClient().send(
+    new RunInstancesCommand({
+      ImageId: images.Images?.[0]?.ImageId,
+      InstanceType: INSTANCE_TYPE,
+      MinCount: 1,
+      MaxCount: 1,
+      SubnetId: subnetId,
+      TagSpecifications: [
+        { ResourceType: 'instance', Tags: [{ Key: 'Name', Value: uniqueName(NAME_PREFIX) }] },
+      ],
+    }),
+  );
+  instanceId = launched.Instances?.[0]?.InstanceId ?? '';
+  await waitFor(
+    () => describeInstance(instanceId),
+    (instance) => instance?.State?.Name === 'running',
+  );
+}, TEST_TIMEOUT_MS);
+
+afterAll(async () => {
+  if (instanceId) await terminateInstance(instanceId);
+  for (const networkInterfaceId of createdInterfaceIds) {
+    await getSeedClient()
+      .send(new DeleteNetworkInterfaceCommand({ NetworkInterfaceId: networkInterfaceId }))
+      .catch(() => undefined);
+  }
+}, TEST_TIMEOUT_MS);
+
+describeLive('EC2 network interfaces against the emulator', () => {
+  it('should create an interface with a description and tags and change its attributes', async () => {
+    // Arrange
+    const name = uniqueName(NAME_PREFIX);
+    const networkInterfaceId = await createInterface({
+      description: 'live test',
+      tags: [{ key: 'Name', value: name }],
+    });
+
+    // Act
+    const changes = await Promise.all([
+      send(`/${networkInterfaceId}`, 'PATCH', { description: 'changed' }),
+      send(`/${networkInterfaceId}`, 'PATCH', { sourceDestCheck: false }),
+    ]);
+
+    // Assert
+    expect(changes.map((response) => response.status)).toEqual([HTTP_NO_CONTENT, HTTP_NO_CONTENT]);
+    expect(await getInterface(networkInterfaceId)).toMatchObject({
+      name,
+      description: 'changed',
+      sourceDestCheck: false,
+      status: 'available',
+      attachment: null,
+      subnetId,
+    });
+  });
+
+  it('should offer the running instance with its private address', async () => {
+    // Act
+    const response = await send('/instance-options', 'GET');
+
+    // Assert
+    const { instances } = (await response.json()) as { instances: InstanceOption[] };
+    const option = instances.find((instance) => instance.instanceId === instanceId);
+    expect(option).toMatchObject({ availabilityZone: INSTANCE_ZONE, state: 'running' });
+    expect(option?.privateIpAddresses.length).toBeGreaterThan(0);
+  });
+
+  it(
+    'should attach to the instance at the next device index, refuse delete, then detach',
+    async () => {
+      // Arrange
+      const networkInterfaceId = await createInterface();
+
+      // Act
+      const attached = await send(`/${networkInterfaceId}/attach`, 'POST', { instanceId });
+      const inUse = await waitFor(
+        () => getInterface(networkInterfaceId),
+        (networkInterface) => networkInterface.attachment?.status === 'attached',
+      );
+      const deleteWhileAttached = await send(`/${networkInterfaceId}`, 'DELETE');
+      const terminationBehavior = await send(`/${networkInterfaceId}`, 'PATCH', {
+        deleteOnTermination: true,
+      });
+      const detached = await send(`/${networkInterfaceId}/detach`, 'POST', { force: false });
+      const available = await waitFor(
+        () => getInterface(networkInterfaceId),
+        (networkInterface) => networkInterface.status === 'available',
+      );
+      const deleted = await send(`/${networkInterfaceId}`, 'DELETE');
+
+      // Assert
+      expect(attached.status).toBe(200);
+      expect(inUse.attachment).toMatchObject({ instanceId, deviceIndex: 1 });
+      expect(deleteWhileAttached.status).toBe(400);
+      expect(terminationBehavior.status).toBe(HTTP_NO_CONTENT);
+      expect(detached.status).toBe(HTTP_NO_CONTENT);
+      expect(available.attachment).toBeNull();
+      expect(deleted.status).toBe(HTTP_NO_CONTENT);
+      createdInterfaceIds.delete(networkInterfaceId);
+      expect((await send(`/${networkInterfaceId}`, 'GET')).status).toBe(404);
+    },
+    TEST_TIMEOUT_MS,
+  );
+});

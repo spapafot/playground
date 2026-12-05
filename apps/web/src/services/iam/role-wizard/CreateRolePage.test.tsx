@@ -1,0 +1,180 @@
+import { fireEvent, screen } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  createAwsPolicy,
+  createCustomerPolicy,
+  createRoleDetail,
+  iamApiUrls,
+} from '../iam-test-data';
+
+const CREATE_ROLE_PATH = '/iam/roles/create';
+const ROLE_NAME = 'orders-role';
+
+const administratorAccess = createAwsPolicy('AdministratorAccess');
+const ordersPolicy = createCustomerPolicy('orders-policy');
+const serviceLinkedPolicy = createAwsPolicy('AWSSupportServiceRolePolicy', {
+  path: '/aws-service-role/',
+});
+
+function mockWizardApi(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
+  return mockApi({
+    [iamApiUrls.policies]: {
+      body: { policies: [administratorAccess, ordersPolicy, serviceLinkedPolicy] },
+    },
+    [iamApiUrls.role(ROLE_NAME)]: { body: { role: createRoleDetail(ROLE_NAME) } },
+    [`${iamApiUrls.role(ROLE_NAME)}/policies`]: { body: { policies: [] } },
+    ...extraRoutes,
+  });
+}
+
+async function clickNext(user: UserEvent): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+}
+
+async function chooseLambda(user: UserEvent): Promise<void> {
+  await user.click(await screen.findByRole('button', { name: /Service or use case/ }));
+  await user.click(await screen.findByRole('option', { name: 'Lambda' }));
+}
+
+describe('CreateRolePage', () => {
+  describe('when the user creates a Lambda role with a policy', () => {
+    it('should send the generated trust policy, the policy and the name', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockWizardApi({
+        [`POST ${iamApiUrls.roles}`]: { status: 201, body: { role: createRoleDetail(ROLE_NAME) } },
+      });
+      renderApp(CREATE_ROLE_PATH);
+      await chooseLambda(user);
+      await clickNext(user);
+      await user.click(await screen.findByRole('checkbox', { name: 'Select AdministratorAccess' }));
+      await clickNext(user);
+      await user.type(await screen.findByLabelText('Role name'), ROLE_NAME);
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create role' }));
+
+      // Assert
+      expect(await screen.findByText(`Role ${ROLE_NAME} created.`)).toBeInTheDocument();
+      const [body] = getRequestBodies(fetchMock, 'POST', iamApiUrls.roles) as {
+        trustPolicy: string;
+      }[];
+      expect(body).toMatchObject({
+        roleName: ROLE_NAME,
+        description: 'Allows Lambda functions to call AWS services on your behalf.',
+        policyArns: [administratorAccess.arn],
+      });
+      expect(JSON.parse(body?.trustPolicy ?? '')).toMatchObject({
+        Statement: [{ Principal: { Service: ['lambda.amazonaws.com'] } }],
+      });
+      expect(await screen.findByRole('heading', { level: 1, name: /orders-role/ })).toBeVisible();
+    });
+  });
+
+  describe('when the user moves through the steps', () => {
+    it('should require a service before leaving step 1', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockWizardApi();
+      renderApp(CREATE_ROLE_PATH);
+      await screen.findByRole('button', { name: /Service or use case/ });
+
+      // Act
+      await clickNext(user);
+
+      // Assert
+      expect(screen.getByText('Choose a service or use case.')).toBeInTheDocument();
+    });
+
+    it('should not offer service-linked role policies in Add permissions', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockWizardApi();
+      renderApp(CREATE_ROLE_PATH);
+      await chooseLambda(user);
+
+      // Act
+      await clickNext(user);
+
+      // Assert
+      expect(await screen.findByRole('link', { name: 'orders-policy' })).toBeInTheDocument();
+      expect(screen.queryByText('AWSSupportServiceRolePolicy')).not.toBeInTheDocument();
+    });
+
+    it('should show the selected policies and the trust policy on the review step', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockWizardApi();
+      renderApp(CREATE_ROLE_PATH);
+      await chooseLambda(user);
+      await clickNext(user);
+      await user.click(await screen.findByRole('checkbox', { name: 'Select orders-policy' }));
+
+      // Act
+      await clickNext(user);
+
+      // Assert
+      expect(await screen.findByText('Permissions policy summary')).toBeInTheDocument();
+      expect(screen.getByText('Customer managed')).toBeInTheDocument();
+      expect(screen.getByLabelText('Trust policy')).toHaveTextContent('lambda.amazonaws.com');
+    });
+
+    it('should send a custom trust policy as written', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const customPolicy = '{"Version":"2012-10-17","Statement":[]}';
+      const fetchMock = mockWizardApi({
+        [`POST ${iamApiUrls.roles}`]: { status: 201, body: { role: createRoleDetail(ROLE_NAME) } },
+      });
+      renderApp(CREATE_ROLE_PATH);
+      await user.click(await screen.findByRole('radio', { name: /Custom trust policy/ }));
+      fireEvent.change(await screen.findByLabelText('Custom trust policy document'), {
+        target: { value: customPolicy },
+      });
+      await clickNext(user);
+      await clickNext(user);
+      await user.type(await screen.findByLabelText('Role name'), ROLE_NAME);
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create role' }));
+
+      // Assert
+      await screen.findByText(`Role ${ROLE_NAME} created.`);
+      expect(getRequestBodies(fetchMock, 'POST', iamApiUrls.roles)).toEqual([
+        { roleName: ROLE_NAME, trustPolicy: customPolicy },
+      ]);
+    });
+  });
+
+  describe('when the role name is taken', () => {
+    it('should show the API message under Role name', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockWizardApi({
+        [`POST ${iamApiUrls.roles}`]: {
+          status: 409,
+          body: errorBody(
+            'EntityAlreadyExistsException',
+            'Role with name orders-role already exists.',
+          ),
+        },
+      });
+      renderApp(CREATE_ROLE_PATH);
+      await chooseLambda(user);
+      await clickNext(user);
+      await clickNext(user);
+      await user.type(await screen.findByLabelText('Role name'), ROLE_NAME);
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create role' }));
+
+      // Assert
+      expect(
+        await screen.findByText('Role with name orders-role already exists.'),
+      ).toBeInTheDocument();
+    });
+  });
+});

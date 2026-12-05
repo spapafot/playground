@@ -1,0 +1,96 @@
+import {
+  AddTagsCommand,
+  DescribeTagsCommand,
+  type ElasticLoadBalancingV2Client,
+  RemoveTagsCommand,
+  type Tag,
+} from '@aws-sdk/client-elastic-load-balancing-v2';
+import { type Ec2Tag, toTags } from '../ec2-mappers.js';
+
+const HTTP_BAD_REQUEST = 400;
+
+/**
+ * An error shaped like an SDK service error, so toApiError maps it by name: a name ending in
+ * NotFound becomes a 404. Used when a listener, rule or target is missing from a list.
+ */
+export class LoadBalancingRequestError extends Error {
+  readonly $metadata = { httpStatusCode: HTTP_BAD_REQUEST };
+
+  constructor(name: string, message: string) {
+    super(message);
+    this.name = name;
+  }
+}
+
+/** The last "/" segment of an ARN: the ID of a listener or rule. */
+export function arnId(arn: string): string {
+  return arn.slice(arn.lastIndexOf('/') + 1);
+}
+
+/** loadbalancer/app/<name>/<id> and targetgroup/<name>/<id> carry the name before the ID. */
+export function nameFromArn(arn: string): string {
+  const parts = arn.split(':').at(-1)?.split('/') ?? [];
+  return parts.at(-2) ?? arn;
+}
+
+const LOAD_BALANCER_ARN_TYPES: Readonly<Record<string, string>> = {
+  app: 'application',
+  net: 'network',
+  gwy: 'gateway',
+};
+
+/** "application", "network" or "gateway", read from loadbalancer/<app|net|gwy>/... */
+export function loadBalancerTypeFromArn(arn: string): string | null {
+  const resource = arn.split(':').at(-1) ?? '';
+  const [, kind] = resource.split('/');
+  return (kind && LOAD_BALANCER_ARN_TYPES[kind]) ?? null;
+}
+
+/** The tags of one ELBv2 resource: a load balancer, target group, listener or trust store. */
+export async function getElbv2Tags(
+  client: ElasticLoadBalancingV2Client,
+  resourceArn: string,
+): Promise<Ec2Tag[]> {
+  const response = await client.send(new DescribeTagsCommand({ ResourceArns: [resourceArn] }));
+  return toTags(response.TagDescriptions?.[0]?.Tags);
+}
+
+export function toElbv2Tags(tags: readonly Ec2Tag[]): Tag[] {
+  return tags.map((tag) => ({ Key: tag.key, Value: tag.value }));
+}
+
+/** Replaces the tag set, sending only what changed: RemoveTags, then AddTags. */
+export async function setElbv2Tags(
+  client: ElasticLoadBalancingV2Client,
+  resourceArn: string,
+  desired: readonly Ec2Tag[],
+): Promise<void> {
+  const current = await getElbv2Tags(client, resourceArn);
+  const desiredKeys = new Set(desired.map((tag) => tag.key));
+  const removedKeys = current.map((tag) => tag.key).filter((key) => !desiredKeys.has(key));
+  const changed = desired.filter(
+    (tag) => !current.some((existing) => existing.key === tag.key && existing.value === tag.value),
+  );
+  if (removedKeys.length > 0) {
+    await client.send(new RemoveTagsCommand({ ResourceArns: [resourceArn], TagKeys: removedKeys }));
+  }
+  if (changed.length > 0) {
+    await client.send(
+      new AddTagsCommand({ ResourceArns: [resourceArn], Tags: toElbv2Tags(changed) }),
+    );
+  }
+}
+
+export interface KeyValueAttribute {
+  key: string;
+  value: string;
+}
+
+export function toKeyValueAttributes(
+  attributes: ReadonlyArray<{ Key?: string; Value?: string }> | undefined,
+): KeyValueAttribute[] {
+  return (attributes ?? []).map((attribute) => ({
+    key: attribute.Key ?? '',
+    value: attribute.Value ?? '',
+  }));
+}

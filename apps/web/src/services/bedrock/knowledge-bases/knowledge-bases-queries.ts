@@ -1,0 +1,226 @@
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+
+import type { ApiError } from '../../../api/client';
+import { bedrockKeys, useBedrockMutation } from '../bedrock-queries';
+import {
+  createDataSource,
+  createKnowledgeBase,
+  deleteDataSource,
+  deleteKnowledgeBase,
+  getDataSource,
+  getKnowledgeBase,
+  getKnowledgeBaseTags,
+  listDataSources,
+  listIngestionJobs,
+  listKnowledgeBases,
+  setKnowledgeBaseTags,
+  startIngestionJob,
+  stopIngestionJob,
+  updateKnowledgeBase,
+} from './knowledge-bases-api';
+import {
+  isDataSourceTransitional,
+  isKnowledgeBaseTransitional,
+  isSyncRunning,
+  TRANSITIONAL_REFRESH_MS,
+} from './knowledge-bases-format';
+import type {
+  CreateDataSourceInput,
+  CreateKnowledgeBaseInput,
+  DataSource,
+  DataSourceWithSync,
+  IngestionJob,
+  KnowledgeBase,
+  KnowledgeBaseSummary,
+  UpdateKnowledgeBaseInput,
+} from './knowledge-bases-types';
+
+const AREA = 'knowledge-bases';
+
+/** Every key sits under ['bedrock', 'knowledge-bases']; one knowledge base's under its id. */
+export const knowledgeBasesKeys = {
+  all: bedrockKeys.area(AREA),
+  list: [...bedrockKeys.area(AREA), 'list'] as const,
+  knowledgeBase: (knowledgeBaseId: string) => bedrockKeys.resource(AREA, knowledgeBaseId),
+  tags: (knowledgeBaseId: string) =>
+    [...bedrockKeys.resource(AREA, knowledgeBaseId), 'tags'] as const,
+  dataSources: (knowledgeBaseId: string) =>
+    [...bedrockKeys.resource(AREA, knowledgeBaseId), 'data-sources'] as const,
+  dataSource: (knowledgeBaseId: string, dataSourceId: string) =>
+    [...bedrockKeys.resource(AREA, knowledgeBaseId), 'data-sources', dataSourceId] as const,
+  ingestionJobs: (knowledgeBaseId: string, dataSourceId: string) =>
+    [
+      ...bedrockKeys.resource(AREA, knowledgeBaseId),
+      'data-sources',
+      dataSourceId,
+      'ingestion-jobs',
+    ] as const,
+};
+
+function refreshWhile(isChanging: boolean): number | false {
+  return isChanging ? TRANSITIONAL_REFRESH_MS : false;
+}
+
+export function useKnowledgeBases(): UseQueryResult<KnowledgeBaseSummary[], ApiError> {
+  return useQuery<KnowledgeBaseSummary[], ApiError>({
+    queryKey: knowledgeBasesKeys.list,
+    queryFn: listKnowledgeBases,
+    refetchInterval: ({ state }) =>
+      refreshWhile(
+        (state.data ?? []).some((knowledgeBase) =>
+          isKnowledgeBaseTransitional(knowledgeBase.status),
+        ),
+      ),
+  });
+}
+
+export function useKnowledgeBase(knowledgeBaseId: string): UseQueryResult<KnowledgeBase, ApiError> {
+  return useQuery<KnowledgeBase, ApiError>({
+    queryKey: knowledgeBasesKeys.knowledgeBase(knowledgeBaseId),
+    queryFn: () => getKnowledgeBase(knowledgeBaseId),
+    refetchInterval: ({ state }) =>
+      refreshWhile(state.data !== undefined && isKnowledgeBaseTransitional(state.data.status)),
+  });
+}
+
+export function useKnowledgeBaseTags(
+  knowledgeBaseId: string,
+): UseQueryResult<Record<string, string>, ApiError> {
+  return useQuery<Record<string, string>, ApiError>({
+    queryKey: knowledgeBasesKeys.tags(knowledgeBaseId),
+    queryFn: () => getKnowledgeBaseTags(knowledgeBaseId),
+  });
+}
+
+export function useDataSources(
+  knowledgeBaseId: string,
+): UseQueryResult<DataSourceWithSync[], ApiError> {
+  return useQuery<DataSourceWithSync[], ApiError>({
+    queryKey: knowledgeBasesKeys.dataSources(knowledgeBaseId),
+    queryFn: () => listDataSources(knowledgeBaseId),
+    refetchInterval: ({ state }) =>
+      refreshWhile(
+        (state.data ?? []).some(
+          (dataSource) =>
+            isDataSourceTransitional(dataSource.status) ||
+            isSyncRunning(dataSource.latestIngestionJob),
+        ),
+      ),
+  });
+}
+
+export function useDataSource(
+  knowledgeBaseId: string,
+  dataSourceId: string,
+): UseQueryResult<DataSource, ApiError> {
+  return useQuery<DataSource, ApiError>({
+    queryKey: knowledgeBasesKeys.dataSource(knowledgeBaseId, dataSourceId),
+    queryFn: () => getDataSource(knowledgeBaseId, dataSourceId),
+    refetchInterval: ({ state }) =>
+      refreshWhile(state.data !== undefined && isDataSourceTransitional(state.data.status)),
+  });
+}
+
+export function useIngestionJobs(
+  knowledgeBaseId: string,
+  dataSourceId: string,
+): UseQueryResult<IngestionJob[], ApiError> {
+  return useQuery<IngestionJob[], ApiError>({
+    queryKey: knowledgeBasesKeys.ingestionJobs(knowledgeBaseId, dataSourceId),
+    queryFn: () => listIngestionJobs(knowledgeBaseId, dataSourceId),
+    refetchInterval: ({ state }) => refreshWhile((state.data ?? []).some(isSyncRunning)),
+  });
+}
+
+export function useCreateKnowledgeBase() {
+  return useBedrockMutation(
+    (input: CreateKnowledgeBaseInput) => createKnowledgeBase(input),
+    () => [knowledgeBasesKeys.all],
+  );
+}
+
+export function useUpdateKnowledgeBase() {
+  return useBedrockMutation(
+    ({ knowledgeBaseId, input }: { knowledgeBaseId: string; input: UpdateKnowledgeBaseInput }) =>
+      updateKnowledgeBase(knowledgeBaseId, input),
+    () => [knowledgeBasesKeys.all],
+  );
+}
+
+/** Deletes several at once from the list; the details page passes one. */
+export function useDeleteKnowledgeBases() {
+  return useBedrockMutation(
+    async (knowledgeBaseIds: string[]) => {
+      await Promise.all(
+        knowledgeBaseIds.map((knowledgeBaseId) => deleteKnowledgeBase(knowledgeBaseId)),
+      );
+    },
+    () => [knowledgeBasesKeys.all],
+    (knowledgeBaseIds) => knowledgeBaseIds.map(knowledgeBasesKeys.knowledgeBase),
+  );
+}
+
+export function useSetKnowledgeBaseTags(knowledgeBaseId: string) {
+  return useBedrockMutation(
+    (tags: Record<string, string>) => setKnowledgeBaseTags(knowledgeBaseId, tags),
+    () => [knowledgeBasesKeys.tags(knowledgeBaseId)],
+  );
+}
+
+export function useCreateDataSource() {
+  return useBedrockMutation(
+    ({ knowledgeBaseId, input }: { knowledgeBaseId: string; input: CreateDataSourceInput }) =>
+      createDataSource(knowledgeBaseId, input),
+    ({ knowledgeBaseId }) => [
+      knowledgeBasesKeys.dataSources(knowledgeBaseId),
+      knowledgeBasesKeys.list,
+    ],
+  );
+}
+
+interface DataSourceVariables {
+  knowledgeBaseId: string;
+  dataSourceId: string;
+}
+
+export function useDeleteDataSource() {
+  return useBedrockMutation(
+    ({ knowledgeBaseId, dataSourceId }: DataSourceVariables) =>
+      deleteDataSource(knowledgeBaseId, dataSourceId),
+    ({ knowledgeBaseId }) => [
+      knowledgeBasesKeys.dataSources(knowledgeBaseId),
+      knowledgeBasesKeys.list,
+    ],
+    ({ knowledgeBaseId, dataSourceId }) => [
+      knowledgeBasesKeys.dataSource(knowledgeBaseId, dataSourceId),
+    ],
+  );
+}
+
+function syncKeys({ knowledgeBaseId, dataSourceId }: DataSourceVariables) {
+  return [
+    knowledgeBasesKeys.dataSources(knowledgeBaseId),
+    knowledgeBasesKeys.ingestionJobs(knowledgeBaseId, dataSourceId),
+    knowledgeBasesKeys.list,
+  ];
+}
+
+export function useStartIngestionJob() {
+  return useBedrockMutation(
+    ({ knowledgeBaseId, dataSourceId }: DataSourceVariables) =>
+      startIngestionJob(knowledgeBaseId, dataSourceId),
+    syncKeys,
+  );
+}
+
+export function useStopIngestionJob() {
+  return useBedrockMutation(
+    ({
+      knowledgeBaseId,
+      dataSourceId,
+      ingestionJobId,
+    }: DataSourceVariables & { ingestionJobId: string }) =>
+      stopIngestionJob(knowledgeBaseId, dataSourceId, ingestionJobId),
+    syncKeys,
+  );
+}

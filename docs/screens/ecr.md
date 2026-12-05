@@ -1,0 +1,174 @@
+# Amazon ECR screen specs
+
+Amazon Elastic Container Registry, private repositories (Wave 4). Labels are verbatim from the real console unless marked "(convention)". Public registry, scanning, lifecycle policies, replication, pull through cache and the other "Features & Settings" pages are out of scope. `docs/service-coverage/ecr.md` records what is built.
+
+## Captures
+
+The captures are git-ignored: they hold the account ID, repository names, image tags and digests, ARNs and the signed-in user. Never copy a value from them into the repo; write `<account>`, `<repository>`, `<tag>` and `<digest>` instead. Extract with a small Node script kept outside the repo, never read a capture whole. ECR pages have no content iframe: the page content is inline in `<main>`, and the side nav and breadcrumbs sit in the outer document.
+
+All four are saved console pages of 2026-11-14:
+
+| File                         | Screen                                    | Console URL                                                  |
+| ---------------------------- | ----------------------------------------- | ------------------------------------------------------------ |
+| `01-repositories-list.html`  | Private repositories list, 6 repositories | `/ecr/private-registry/repositories`                         |
+| `02-repository-images.html`  | Repository page, Images tab, 1 image      | `/ecr/repositories/private/<account>/<repository>/_/details` |
+| `03-repository-summary.html` | The same repository page, Summary tab     | the same URL: the tab is page state                          |
+| `04-create-repository.html`  | Create private repository                 | `/ecr/private-registry/repositories/create`                  |
+
+Built without a capture (from console conventions):
+
+- The push commands modal (the console's "Push commands for `<repository>`"); Playground's version also differs on purpose, see "View push commands" below.
+- The Delete repository and Delete images dialogs.
+- The items of the list's "Actions" dropdown.
+- The Permissions and Repository tags tabs, the Edit repository page and the image details page.
+- Every empty state, and the list and Images tab with no rows.
+
+## Shared chrome
+
+- **Browser title:** the console reads "Elastic Container Registry - Private repositories" (list), "Elastic Container Registry - Private repository" (repository page) and "Elastic Container Registry - Create Private Repository". Playground builds `<page> | Elastic Container Registry | us-east-1`.
+- **Breadcrumbs:** "Amazon ECR" > "Private registry" > "Repositories", then `<repository>` on the repository page or "Create private repository" on the form. The console links "Amazon ECR" to its getting-started page and "Private registry" to the "Features & Settings" page; Playground has neither, so both go to the repositories list.
+- **Side nav** (captured verbatim):
+  - Title "Amazon Elastic Container Registry".
+  - Section "Private registry" (expanded): "Repositories"; on a repository page the repository name is listed under "Repositories" as the active link. Then "Features & Settings".
+  - Section "Public registry": "Repositories", "Settings".
+  - Divider, then "ECR public gallery", "Amazon ECS", "Amazon EKS" (external, "(Opens in a new tab)").
+  - Divider, then "Getting started", "Documentation" (external).
+  - Playground shows the "Private registry" section with "Repositories" and the nested repository only. Features & Settings, the public registry and the external links are left out.
+
+## Playground routes
+
+Repository names can hold `/` (namespaces), so each name is one URL-encoded path segment, as CloudWatch log group names are.
+
+| Route                                                     | Page                                                                       |
+| --------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `/ecr/private-registry/repositories`                      | Private repositories list                                                  |
+| `/ecr/private-registry/repositories/create`               | Create private repository (registered before `:name`)                      |
+| `/ecr/private-registry/repositories/:name`                | Repository page; `?tab=images` (default), `summary`, `permissions`, `tags` |
+| `/ecr/private-registry/repositories/:name/edit`           | Edit repository (built without a capture)                                  |
+| `/ecr/private-registry/repositories/:name/images/:digest` | Image details (built without a capture)                                    |
+
+The console opens a repository on its Images tab: the Images capture was taken first, right after the list, and both tabs share one URL. Playground keeps the tab in `?tab=` so a tab can be linked.
+
+## Private repositories list
+
+- **Header:** "Private repositories" with the counter "(6)". No "Info" link.
+- **Actions, in order:** refresh icon button (aria label "refresh repositories"), "View push commands", "Delete", "Actions" (dropdown), "Create repository" (primary).
+  - Selection is single (radio buttons). "View push commands", "Delete" and "Actions" need a selected repository.
+  - "Actions" items were not in the DOM. Playground lists what it builds (convention): "Edit", "Permissions", "Repository tags".
+- **Filter:** text filter, placeholder "Find repositories".
+- **No pagination and no preferences** in the capture; Playground leaves them out too.
+- **Layout:** the URI wraps onto a second line; the date stays on one line (Playground gives the column a fixed width).
+- **Columns:** "Repository name" (link to the repository), "URI" (with an inline copy button, aria label "Copy `<uri>`"), "Created at", "Tag immutability", "Encryption type".
+- **Values seen:**
+  - URI: `<account>.dkr.ecr.<region>.amazonaws.com/<repository>`. Playground shows the URI the emulator's registry answers on (see "Emulator behaviour").
+  - Created at: "August 08, 2026, 16:53:24 (UTC+03)": the month name, a two-digit day, 24-hour time and an hours-only UTC offset.
+  - Tag immutability: "Mutable", "Immutable + Exclusions". Playground maps `MUTABLE` "Mutable", `IMMUTABLE` "Immutable", `MUTABLE_WITH_EXCLUSION` "Mutable + Exclusions", `IMMUTABLE_WITH_EXCLUSION` "Immutable + Exclusions".
+  - Encryption type: "AES-256". Playground shows "AWS KMS" for `KMS` (the create form's label).
+- **Empty state (convention):** "No repositories", "No repositories to display.", "Create repository".
+- **Delete (convention):** a modal "Delete `<repository>`?" with the typed confirmation "delete": "Deleting a repository also deletes all of its images. You can't undo this action." Playground deletes with `force`, so a repository with images goes too.
+
+## Repository page
+
+- **Title:** `<repository>`, no header actions.
+- **Tabs (captured):** "Summary", "Images", "Lifecycle policy", "Permissions", "Repository tags". Playground shows Summary, Images, Permissions and Repository tags; Lifecycle policy is out of scope.
+- **Not found (convention):** "Repository not found", "The repository `<repository>` does not exist in this Region.", "Go to Repositories".
+
+### Images tab
+
+- **Header:** "Images" with the counter "(1)" and an "Info" link ("More information about images").
+- **Actions, in order:** refresh icon button ("refresh images"), "Delete", "Copy URI" (with a copy icon), "Details", "Scan", "View push commands" (primary). Playground leaves out "Scan" (scanning is out of scope).
+  - Selection is multiple (checkboxes, "select all active images", rows "Select `<tag>`"). "Delete" takes one or more images; "Copy URI" and "Details" take one.
+  - "Copy URI" copies `<repository uri>:<first tag>`, or `<repository uri>@<digest>` for an untagged image (convention).
+- **Filter:** placeholder "Filter active images".
+- **Columns:** "Image tags" (comma separated: "`<tag>`, latest", a link to the image), "Type" ("Image"), "Created at" (push time), "Image size (MB)" ("420.85": two decimals, bytes / 1,048,576), "Image digest" (`sha256:<digest>` with a copy button, "Copy Digest for `<tag>`"), "Last pulled at".
+  - Type (convention for values other than "Image"): a Docker or OCI image manifest is "Image", a manifest list or OCI index is "Image Index", anything else "Artifact".
+  - An untagged image shows "-" in Image tags.
+  - The columns keep their width and the table scrolls sideways: at 1440 px the capture shows only Image tags to Image size. Dates stay on one line; Playground truncates the digest with an ellipsis.
+- **Empty state (convention):** "No images", "No images to display.", "View push commands".
+- **Delete (convention):** a modal "Delete images" with the typed confirmation "delete" and the list of selected images; partial failures are reported per image.
+
+### Summary tab
+
+- **"Repository details"** container with a refresh icon button ("refresh repository") and "Edit".
+  - "Repository name", "Created at", "Repository ARN" (`arn:aws:ecr:<region>:<account>:repository/<repository>`), "Repository URI", "Tag mutability" ("Mutable"), "Tag mutability exclusions" ("-"), "Encryption type" ("AES-256"), "Scan frequency" ("Scan on push").
+  - Three columns: name, created at, ARN; URI, tag mutability, exclusions; encryption type, scan frequency. Playground leaves out "Scan frequency" (scanning is out of scope). Exclusions are listed comma separated.
+- **"Configuration"** container: "Lifecycle policy" ("2 rules"), "Permissions" ("1 statement"), "AWS tags" ("2 repository tags"). Playground shows Permissions and AWS tags as links to their tabs; "No statements" and "No repository tags" when empty (convention). No Lifecycle policy row.
+- **"Pull counts"** container with "Info", the console's time range control "1h 3h 12h 1d 3d 1w Custom" and "UTC timezone", and one widget "`<repository>` pull counts" with the series "Repository pull count". The empty widget reads "No data available." / "Try adjusting the dashboard time range." Playground uses `MetricChart` and `MetricTimeRangeControl` (no "Custom", no "Investigate with AI", no "Explore related"), reading `AWS/ECR` `RepositoryPullCount` (Sum).
+
+### Permissions tab (built without a capture)
+
+- Container "Permissions" with "Edit policy JSON" and "Delete policy"; the repository policy in a read-only JSON block.
+- Empty state: "No policy", "This repository has no repository policy.", "Edit policy JSON".
+- Edit opens the JSON editor in a modal "Edit policy JSON", "Cancel" / "Save". Delete asks for confirmation.
+
+### Repository tags tab (built without a capture)
+
+- `TagsTable` titled "Repository tags" with "Manage tags"; the modal uses `TagsEditor` and saves the full tag set.
+
+### Image details page (built without a capture)
+
+- Title: the first tag, or the short digest for an untagged image.
+- "Details" container: "Image tags", "Image digest" (copy), "Image URI" (copy), "Type", "Pushed at", "Image size (MB)", "Last pulled at", "Manifest media type", "Artifact media type".
+- "Image manifest" container: the manifest JSON in a read-only block.
+
+## Create private repository
+
+- **Title:** "Create private repository".
+- **"General settings"**:
+  - "Repository name", description "Enter a concise name. Repositories support namespaces, which you can use to group similar repositories."
+  - The input has the registry prefix in front of it: `<account>.dkr.ecr.<region>.amazonaws.com/` in the console, the emulator registry host in Playground. Placeholder "namespace/repo-name".
+  - Constraint: "`<n>` out of 256 characters maximum (2 minimum). The name must start with a letter and can only contain lowercase letters, numbers, and special characters ._-/."
+- **"Image tag settings"** with "Info":
+  - "Image tag mutability", "Choose the tag mutability setting."
+    - "Mutable", "Image tags can be overwritten." (default)
+    - "Immutable", "Image tags can't be overwritten."
+  - "Mutable tag exclusions", "Tags that match these filters will be immutable (can't be overwritten). Using wildcards (`*`) will match zero or more image tag characters." One filter input with "Add filter" next to it. Constraint: "Filters must only contain letters, numbers, and special characters (`._*-`). Each filter is limited to 128 characters, 2 wildcards (`*`), and you can add up to 5 filters in the exclusion list."
+  - The capture has no filter added. Playground lists added filters as dismissible tokens under the field (convention); Enter in the field adds the filter too, and a filter typed but not added is sent with the form.
+  - With "Immutable" selected the field becomes "Immutable tag exclusions" (convention: the mirror text "Tags that match these filters will be mutable (can be overwritten)...").
+- **"Encryption settings"** with "Info":
+  - Warning: "The encryption settings for a repository can't be changed once the repository is created."
+  - "Encryption configuration", "By default, repositories use the industry standard Advanced Encryption Standard (AES) encryption. You can optionally choose to use a key stored in the AWS Key Management Service (KMS) to encrypt the images in your repository."
+    - "AES-256", "Industry standard Advanced Encryption Standard (AES) encryption" (default)
+    - "AWS KMS", "AWS Key Management Service (KMS)"
+  - Playground's AWS KMS option uses the AWS managed key; the console's key choice under it was not captured.
+- **"Image scanning settings - deprecated"** (deprecation warning, "Scan on push"): left out, scanning is out of scope.
+- **Footer:** "Cancel", "Create".
+- On success (convention): green flash "Successfully created private repository, `<repository>`." and the repository page.
+
+## View push commands
+
+The console's modal (not captured) is "Push commands for `<repository>`" with "macOS / Linux" and "Windows" tabs and four steps: authenticate with `aws ecr get-login-password | docker login`, `docker build`, `docker tag`, `docker push`. **The emulator's registry does not accept `docker push`** (see "Emulator behaviour"), so Playground's modal keeps the console's shape but changes steps 3 and 4:
+
+1. "Retrieve an authentication token and authenticate your Docker client to your registry." The AWS CLI command signs with the emulator's own files: `AWS_CONFIG_FILE=<session dir>/config AWS_SHARED_CREDENTIALS_FILE=<session dir>/emulator_credentials aws ecr get-login-password --region us-east-1 --endpoint-url https://127.0.0.1:9297 --ca-bundle <session dir>/ca.pem | docker login --username AWS --password-stdin 127.0.0.1:9297`. The Windows tab sets the two variables with `$env:` for the call and removes them after it.
+2. "Build your Docker image using the following command." `docker build -t <repository> .`
+3. "Save the image and import it into the repository through Playground." `docker save <repository>:latest -o <file>.tar`, then `curl --data-binary @<file>.tar -H "Content-Type: application/x-tar" "<Playground>/api/ecr/repositories/<encoded name>/images/import?tag=latest"` (`curl.exe` on Windows).
+4. "Pull the image to check it." `docker pull 127.0.0.1:9297/<repository>:latest`
+
+The import route is a Playground addition with no console counterpart: it reads a `docker save` archive (the OCI layout of Docker 25+, or the older `manifest.json` layout) and pushes its config and layers with `InitiateLayerUpload`, `UploadLayerPart`, `CompleteLayerUpload` and `PutImage`, then answers with the image. It keeps the image's digest when the archive has an OCI index.
+
+## Emulator behaviour (probed 2026-11-20, release 1.0.533)
+
+Probe resources were named `lc-ecr-probe-*` and deleted; the probe logged docker out again.
+
+- **Registry:**
+  - `GetAuthorizationToken` answers `proxyEndpoint` `https://127.0.0.1:9297` and a 12-hour token.
+  - `docker login 127.0.0.1:9297` with that password works (Docker Desktop 29 treats `127.0.0.0/8` as an insecure registry, so the emulator's CA is not needed on the docker side).
+  - The registry serves pulls only. `GET /v2/`, manifests and blobs work, so `docker pull` works. Every blob upload (`POST /v2/<name>/blobs/uploads/`), `tags/list` and the catalog answer 405 `UNSUPPORTED` "the operation is unsupported", so **`docker push` fails** with that message. The emulator source says so on purpose (`services/.../src/service/registry_v2.rs` treats `uploads`, `tags` and `referrers` as unserved).
+  - Pushing through the ECR API works: `InitiateLayerUpload` (part size 10 MiB), `UploadLayerPart`, `CompleteLayerUpload` (checks the digest: a wrong one is `InvalidLayerException`), `BatchCheckLayerAvailability`, then `PutImage` with a Docker v2 or OCI manifest. `docker pull` then gets the image with the same digest.
+- **Repositories:**
+  - `repositoryUri` is `000000000000.dkr.ecr.us-east-1.amazonaws.com/<name>`, a host that does not resolve. Playground shows `127.0.0.1:9297/<name>` instead: the host from `proxyEndpoint`, where login and pull work.
+  - Names follow AWS's pattern and 2-256 characters (`InvalidParameterException` otherwise); namespaced names such as `team/app` work.
+  - All four tag mutabilities work, and so do `imageTagMutabilityExclusionFilters` (`WILDCARD` filters), in CreateRepository and PutImageTagMutability.
+  - `encryptionType` `KMS` without a key works and reports no key; a missing key ARN fails with `KmsException` (400).
+  - A duplicate name is `RepositoryAlreadyExistsException` (400; Playground answers 409). Deleting a repository with images without `force` is `RepositoryNotEmptyException` (400; Playground answers 409). A missing repository is `RepositoryNotFoundException` (404 in Playground). `DescribeRepositories` pages with `nextToken`.
+- **Images:**
+  - DescribeImages returns tags, `imageSizeInBytes` (config plus layers), `imagePushedAt`, `imageManifestMediaType`, `artifactMediaType` and `imageStatus` `ACTIVE`.
+  - A `docker pull` (manifest GET) sets `lastRecordedPullTime` at once and publishes an `AWS/ECR` `RepositoryPullCount` datapoint (dimension `RepositoryName`).
+  - Putting a new manifest under an existing tag moves the tag; the old image stays, untagged. Putting the same manifest and tag again is `ImageAlreadyExistsException` (400; Playground answers 409). On an immutable repository another manifest under a used tag is `ImageTagAlreadyExistsException` (400; 409 in Playground); a second tag on the same digest works.
+  - `PutImage` with a missing layer is `LayersNotFoundException`. `BatchDeleteImage` deletes by tag or digest and reports missing ones as `failures` (`ImageNotFound`). A missing image in DescribeImages is `ImageNotFoundException`.
+- **Policies and tags:** `SetRepositoryPolicy` stores the policy re-formatted (pretty-printed with spaces around colons, and a one-item list such as `"Action": ["ecr:BatchGetImage"]` written as a plain string), refuses invalid JSON (`InvalidParameterException`), and `GetRepositoryPolicy` on none is `RepositoryPolicyNotFoundException`. Tags round-trip through `ListTagsForResource`, `TagResource` and `UntagResource`.
+- **Recorded only (out of scope):**
+  - Lifecycle policies store and preview (`StartLifecyclePolicyPreview` then `GetLifecyclePolicyPreview` COMPLETE); no image expired within the probe.
+  - `StartImageScan` runs: a `FROM scratch` image ends `FAILED` "UnsupportedImageError"; images with an OS were not tried.
+  - `PutReplicationConfiguration`, `DescribeRegistry`, `GetRegistryScanningConfiguration` (BASIC), `DescribePullThroughCacheRules` and `ecr-public describe-repositories` answer.
+- **AWS CLI:** the emulator refuses any other credentials ("Sign the request with the emulator credentials") and the CLI needs its CA (`--ca-bundle`): without it, "certificate verify failed: self-signed certificate". The emulator's `config` file names the CA by its path inside the container, so the command passes `--ca-bundle` with the host path.

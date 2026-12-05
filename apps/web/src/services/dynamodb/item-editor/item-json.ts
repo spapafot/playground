@@ -1,0 +1,137 @@
+import type { AttributeValue, Item, KeyType } from '../dynamodb-types';
+import { validateAttributeValue } from './attribute-values';
+
+export type PlainJsonValue =
+  null | boolean | number | string | PlainJsonValue[] | { [name: string]: PlainJsonValue };
+
+export type PlainJsonObject = Record<string, PlainJsonValue>;
+
+/** The key attribute types of the table, so plain JSON keys keep their declared type. */
+export type KeyTypeHints = Readonly<Record<string, KeyType>>;
+
+export type ConversionResult<Value> = { ok: true; value: Value } | { ok: false; error: string };
+
+const JSON_INDENT = 2;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** A DynamoDB number becomes a JSON number only when that loses nothing, else it stays text. */
+function numberToPlain(text: string): number | string {
+  const parsed = Number(text);
+  return Number.isFinite(parsed) && String(parsed) === text ? parsed : text;
+}
+
+export function attributeToPlain(value: AttributeValue): PlainJsonValue {
+  if ('S' in value) return value.S;
+  if ('N' in value) return numberToPlain(value.N);
+  if ('B' in value) return value.B;
+  if ('BOOL' in value) return value.BOOL;
+  if ('NULL' in value) return null;
+  if ('SS' in value) return [...value.SS];
+  if ('NS' in value) return value.NS.map(numberToPlain);
+  if ('BS' in value) return [...value.BS];
+  if ('L' in value) return value.L.map(attributeToPlain);
+  return Object.fromEntries(
+    Object.entries(value.M).map(([name, element]) => [name, attributeToPlain(element)]),
+  );
+}
+
+export function itemToPlain(item: Item): PlainJsonObject {
+  return Object.fromEntries(
+    Object.entries(item).map(([name, value]) => [name, attributeToPlain(value)]),
+  );
+}
+
+function plainToAttribute(value: unknown): AttributeValue {
+  if (value === null || value === undefined) return { NULL: true };
+  if (typeof value === 'boolean') return { BOOL: value };
+  if (typeof value === 'number') return { N: String(value) };
+  if (typeof value === 'string') return { S: value };
+  if (Array.isArray(value)) return { L: value.map(plainToAttribute) };
+  const entries = Object.entries(value as Record<string, unknown>);
+  return {
+    M: Object.fromEntries(entries.map(([name, element]) => [name, plainToAttribute(element)])),
+  };
+}
+
+/** Key attributes are always scalars of the key type, whatever JSON type they were typed as. */
+function plainToKeyAttribute(value: unknown, keyType: KeyType): AttributeValue {
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    return plainToAttribute(value);
+  }
+  const text = String(value);
+  if (keyType === 'N') return { N: text };
+  if (keyType === 'B') return { B: text };
+  return { S: text };
+}
+
+/**
+ * Plain JSON to DynamoDB JSON: numbers become N, strings S, arrays L, objects M, booleans BOOL
+ * and null NULL. Sets cannot be told from lists in plain JSON, so they come back as lists.
+ */
+export function plainToItem(plain: Record<string, unknown>, keyTypes: KeyTypeHints): Item {
+  return Object.fromEntries(
+    Object.entries(plain).map(([name, value]) => {
+      const keyType = keyTypes[name];
+      return [name, keyType ? plainToKeyAttribute(value, keyType) : plainToAttribute(value)];
+    }),
+  );
+}
+
+export function formatJson(value: unknown): string {
+  return JSON.stringify(value, null, JSON_INDENT);
+}
+
+function parseJsonObject(text: string): ConversionResult<Record<string, unknown>> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { ok: false, error: `Invalid JSON: ${reason}` };
+  }
+  if (!isPlainObject(parsed)) {
+    return { ok: false, error: 'The item must be a JSON object with one entry per attribute.' };
+  }
+  return { ok: true, value: parsed };
+}
+
+/** Parses the editor text in DynamoDB JSON and checks every attribute value. */
+export function parseDynamoDbJson(text: string): ConversionResult<Item> {
+  const parsed = parseJsonObject(text);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  for (const [name, value] of Object.entries(parsed.value)) {
+    const problem = validateAttributeValue(value, name);
+    if (problem) {
+      return { ok: false, error: problem };
+    }
+  }
+  return { ok: true, value: parsed.value as Item };
+}
+
+/** Parses the editor text in plain JSON and types it as DynamoDB JSON. */
+export function parsePlainJson(text: string, keyTypes: KeyTypeHints): ConversionResult<Item> {
+  const parsed = parseJsonObject(text);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  return { ok: true, value: plainToItem(parsed.value, keyTypes) };
+}
+
+/** Parses the editor text in whichever form the "View DynamoDB JSON" toggle shows. */
+export function parseItemJson(
+  text: string,
+  isDynamoDbJson: boolean,
+  keyTypes: KeyTypeHints,
+): ConversionResult<Item> {
+  return isDynamoDbJson ? parseDynamoDbJson(text) : parsePlainJson(text, keyTypes);
+}
+
+/** The editor text for an item in either form. */
+export function formatItemJson(item: Item, isDynamoDbJson: boolean): string {
+  return formatJson(isDynamoDbJson ? item : itemToPlain(item));
+}

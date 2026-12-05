@@ -1,0 +1,17 @@
+/* The console sizes the EBS form controls to their content instead of the full form width. */
+.playground-ebs-field-wide {
+  max-width: 550px;
+}
+
+/* A wide control beside a button, where it would otherwise shrink to its content. */
+.playground-ebs-field-fill {
+  width: min(550px, 70vw);
+}
+
+.playground-ebs-field-number {
+  max-width: 185px;
+}
+
+.playground-ebs-field-size {
+  max-width: 100px;
+}

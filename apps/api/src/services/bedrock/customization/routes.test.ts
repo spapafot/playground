@@ -1,0 +1,619 @@
+import {
+  BedrockClient,
+  ConflictException,
+  CreateModelCustomizationJobCommand,
+  DeleteCustomModelCommand,
+  DeleteModelInvocationLoggingConfigurationCommand,
+  GetCustomModelCommand,
+  GetModelCustomizationJobCommand,
+  GetModelInvocationLoggingConfigurationCommand,
+  ListCustomModelsCommand,
+  ListModelCustomizationJobsCommand,
+  PutModelInvocationLoggingConfigurationCommand,
+  ResourceNotFoundException,
+  StopModelCustomizationJobCommand,
+  ValidationException,
+} from '@aws-sdk/client-bedrock';
+import { CloudWatchLogsClient, DescribeLogGroupsCommand } from '@aws-sdk/client-cloudwatch-logs';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoute, createTestBedrockContext, withApiErrors } from '../bedrock-test-context.js';
+import { createCustomizationRoutes } from './routes.js';
+
+const bedrockMock = mockClient(BedrockClient);
+const logsMock = mockClient(CloudWatchLogsClient);
+const routes = withApiErrors(createCustomizationRoutes(createTestBedrockContext()));
+
+const BASE_MODEL_ID = 'amazon.nova-micro-v1:0';
+const BASE_MODEL_ARN = `arn:aws:bedrock:us-east-1::foundation-model/${BASE_MODEL_ID}`;
+const MODEL_ARN = `arn:aws:bedrock:us-east-1:000000000000:custom-model/${BASE_MODEL_ID}/000007aa1nj0`;
+const JOB_ARN = `arn:aws:bedrock:us-east-1:000000000000:model-customization-job/${BASE_MODEL_ID}/000005aa1nj0`;
+const ROLE_ARN = 'arn:aws:iam::000000000000:role/lc-bedrock-customization-role';
+const CREATED_AT = new Date('2026-11-20T19:48:13.621Z');
+const ENDED_AT = new Date('2026-11-20T19:48:14.121Z');
+
+function notFound(message: string): ResourceNotFoundException {
+  return new ResourceNotFoundException({ message, $metadata: { httpStatusCode: 404 } });
+}
+
+const COMPLETED_JOB = {
+  jobArn: JOB_ARN,
+  jobName: 'lc-job',
+  outputModelName: 'lc-model',
+  outputModelArn: MODEL_ARN,
+  roleArn: ROLE_ARN,
+  status: 'Completed' as const,
+  creationTime: CREATED_AT,
+  lastModifiedTime: ENDED_AT,
+  endTime: ENDED_AT,
+  baseModelArn: BASE_MODEL_ARN,
+  hyperParameters: { epochCount: '2', learningRate: '0.00001' },
+  trainingDataConfig: { s3Uri: 's3://lc-bucket/train/data.jsonl' },
+  validationDataConfig: { validators: [{ s3Uri: 's3://lc-bucket/validation/data.jsonl' }] },
+  outputDataConfig: { s3Uri: 's3://lc-bucket/output/' },
+  customizationType: 'FINE_TUNING' as const,
+};
+
+beforeEach(() => {
+  bedrockMock.reset();
+  logsMock.reset();
+});
+
+describe('Bedrock customization routes', () => {
+  describe('custom models', () => {
+    it('should list every page of custom models newest first with their base model id', async () => {
+      // Arrange
+      bedrockMock
+        .on(ListCustomModelsCommand)
+        .resolvesOnce({
+          modelSummaries: [
+            {
+              modelArn: MODEL_ARN,
+              modelName: 'lc-model',
+              creationTime: ENDED_AT,
+              baseModelArn: BASE_MODEL_ARN,
+              baseModelName: BASE_MODEL_ID,
+              customizationType: 'FINE_TUNING',
+              ownerAccountId: '000000000000',
+              modelStatus: 'Active',
+            },
+          ],
+          nextToken: 'page-2',
+        })
+        .resolvesOnce({ modelSummaries: [] });
+
+      // Act
+      const response = await callRoute(routes, '/custom-models');
+
+      // Assert
+      expect(response).toEqual({
+        status: 200,
+        body: {
+          customModels: [
+            {
+              arn: MODEL_ARN,
+              name: 'lc-model',
+              status: 'Active',
+              baseModelArn: BASE_MODEL_ARN,
+              baseModelId: BASE_MODEL_ID,
+              customizationType: 'FINE_TUNING',
+              creationTime: ENDED_AT.toISOString(),
+            },
+          ],
+        },
+      });
+      expect(
+        bedrockMock.commandCalls(ListCustomModelsCommand).map((call) => call.args[0].input),
+      ).toEqual([
+        { sortBy: 'CreationTime', sortOrder: 'Descending', nextToken: undefined },
+        { sortBy: 'CreationTime', sortOrder: 'Descending', nextToken: 'page-2' },
+      ]);
+    });
+
+    it('should get a custom model by its URL-encoded ARN with its data and hyperparameters', async () => {
+      // Arrange
+      bedrockMock.on(GetCustomModelCommand).resolves({
+        modelArn: MODEL_ARN,
+        modelName: 'lc-model',
+        jobName: 'lc-job',
+        jobArn: JOB_ARN,
+        baseModelArn: BASE_MODEL_ARN,
+        customizationType: 'FINE_TUNING',
+        hyperParameters: { epochCount: '2' },
+        trainingDataConfig: { s3Uri: 's3://lc-bucket/train/data.jsonl' },
+        validationDataConfig: { validators: [{ s3Uri: 's3://lc-bucket/validation/data.jsonl' }] },
+        outputDataConfig: { s3Uri: 's3://lc-bucket/output/' },
+        creationTime: ENDED_AT,
+        modelStatus: 'Active',
+      });
+
+      // Act
+      const response = await callRoute(routes, `/custom-models/${encodeURIComponent(MODEL_ARN)}`);
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        customModel: {
+          arn: MODEL_ARN,
+          name: 'lc-model',
+          status: 'Active',
+          baseModelArn: BASE_MODEL_ARN,
+          baseModelId: BASE_MODEL_ID,
+          customizationType: 'FINE_TUNING',
+          creationTime: ENDED_AT.toISOString(),
+          jobArn: JOB_ARN,
+          jobName: 'lc-job',
+          hyperParameters: { epochCount: '2' },
+          trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
+          validationDataS3Uris: ['s3://lc-bucket/validation/data.jsonl'],
+          outputDataS3Uri: 's3://lc-bucket/output/',
+          failureMessage: null,
+        },
+      });
+      expect(bedrockMock.commandCalls(GetCustomModelCommand)[0]?.args[0].input).toEqual({
+        modelIdentifier: MODEL_ARN,
+      });
+    });
+
+    it('should answer 404 for a custom model the emulator does not know', async () => {
+      // Arrange
+      bedrockMock.on(GetCustomModelCommand).rejects(notFound('Custom model not found.'));
+
+      // Act
+      const response = await callRoute(routes, `/custom-models/${encodeURIComponent(MODEL_ARN)}`);
+
+      // Assert
+      expect(response).toEqual({
+        status: 404,
+        body: { error: { code: 'ResourceNotFoundException', message: 'Custom model not found.' } },
+      });
+    });
+
+    it('should delete a custom model by its ARN and answer 204', async () => {
+      // Arrange
+      bedrockMock.on(DeleteCustomModelCommand).resolves({});
+
+      // Act
+      const response = await callRoute(
+        routes,
+        `/custom-models/${encodeURIComponent(MODEL_ARN)}`,
+        'DELETE',
+      );
+
+      // Assert
+      expect(response).toEqual({ status: 204, body: null });
+      expect(bedrockMock.commandCalls(DeleteCustomModelCommand)[0]?.args[0].input).toEqual({
+        modelIdentifier: MODEL_ARN,
+      });
+    });
+  });
+
+  describe('customization jobs', () => {
+    const validJob = {
+      jobName: 'lc-bedrock-customization-job',
+      customModelName: 'lc-bedrock-customization-model',
+      baseModelIdentifier: BASE_MODEL_ID,
+      roleArn: ROLE_ARN,
+      trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
+      outputDataS3Uri: 's3://lc-bucket/output/',
+    };
+
+    it('should list every page of jobs newest first with their custom model', async () => {
+      // Arrange
+      bedrockMock
+        .on(ListModelCustomizationJobsCommand)
+        .resolvesOnce({
+          modelCustomizationJobSummaries: [
+            {
+              jobArn: JOB_ARN,
+              baseModelArn: BASE_MODEL_ARN,
+              jobName: 'lc-job',
+              status: 'Completed',
+              creationTime: CREATED_AT,
+              lastModifiedTime: ENDED_AT,
+              endTime: ENDED_AT,
+              customModelArn: MODEL_ARN,
+              customModelName: 'lc-model',
+              customizationType: 'FINE_TUNING',
+            },
+          ],
+          nextToken: 'next',
+        })
+        .resolvesOnce({ modelCustomizationJobSummaries: [] });
+
+      // Act
+      const response = await callRoute(routes, '/customization-jobs');
+
+      // Assert
+      expect(response.body).toEqual({
+        jobs: [
+          {
+            arn: JOB_ARN,
+            name: 'lc-job',
+            status: 'Completed',
+            customizationType: 'FINE_TUNING',
+            baseModelArn: BASE_MODEL_ARN,
+            baseModelId: BASE_MODEL_ID,
+            customModelArn: MODEL_ARN,
+            customModelName: 'lc-model',
+            creationTime: CREATED_AT.toISOString(),
+            lastModifiedTime: ENDED_AT.toISOString(),
+            endTime: ENDED_AT.toISOString(),
+          },
+        ],
+      });
+      expect(bedrockMock.commandCalls(ListModelCustomizationJobsCommand)[1]?.args[0].input).toEqual(
+        { sortBy: 'CreationTime', sortOrder: 'Descending', nextToken: 'next' },
+      );
+    });
+
+    it('should get a job with its output model, role, data and hyperparameters', async () => {
+      // Arrange
+      bedrockMock.on(GetModelCustomizationJobCommand).resolves(COMPLETED_JOB);
+
+      // Act
+      const response = await callRoute(
+        routes,
+        `/customization-jobs/${encodeURIComponent(JOB_ARN)}`,
+      );
+
+      // Assert
+      expect(response.body).toEqual({
+        job: {
+          arn: JOB_ARN,
+          name: 'lc-job',
+          status: 'Completed',
+          customizationType: 'FINE_TUNING',
+          baseModelArn: BASE_MODEL_ARN,
+          baseModelId: BASE_MODEL_ID,
+          customModelArn: MODEL_ARN,
+          customModelName: 'lc-model',
+          creationTime: CREATED_AT.toISOString(),
+          lastModifiedTime: ENDED_AT.toISOString(),
+          endTime: ENDED_AT.toISOString(),
+          roleArn: ROLE_ARN,
+          failureMessage: null,
+          hyperParameters: { epochCount: '2', learningRate: '0.00001' },
+          trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
+          validationDataS3Uris: ['s3://lc-bucket/validation/data.jsonl'],
+          outputDataS3Uri: 's3://lc-bucket/output/',
+        },
+      });
+      expect(bedrockMock.commandCalls(GetModelCustomizationJobCommand)[0]?.args[0].input).toEqual({
+        jobIdentifier: JOB_ARN,
+      });
+    });
+
+    it('should create a fine-tuning job, answer 201 with it and send no validation data when none is given', async () => {
+      // Arrange
+      bedrockMock.on(CreateModelCustomizationJobCommand).resolves({ jobArn: JOB_ARN });
+      bedrockMock
+        .on(GetModelCustomizationJobCommand)
+        .resolves({ ...COMPLETED_JOB, status: 'InProgress', endTime: undefined });
+
+      // Act
+      const response = await callRoute(routes, '/customization-jobs', 'POST', {
+        ...validJob,
+        hyperParameters: { epochCount: '2', batchSize: '1' },
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(response.body).toMatchObject({ job: { arn: JOB_ARN, status: 'InProgress' } });
+      expect(
+        bedrockMock.commandCalls(CreateModelCustomizationJobCommand)[0]?.args[0].input,
+      ).toEqual({
+        jobName: validJob.jobName,
+        customModelName: validJob.customModelName,
+        roleArn: ROLE_ARN,
+        baseModelIdentifier: BASE_MODEL_ID,
+        customizationType: 'FINE_TUNING',
+        trainingDataConfig: { s3Uri: validJob.trainingDataS3Uri },
+        validationDataConfig: undefined,
+        outputDataConfig: { s3Uri: validJob.outputDataS3Uri },
+        hyperParameters: { epochCount: '2', batchSize: '1' },
+      });
+      expect(bedrockMock.commandCalls(GetModelCustomizationJobCommand)[0]?.args[0].input).toEqual({
+        jobIdentifier: JOB_ARN,
+      });
+    });
+
+    it('should send the validation data as one validator', async () => {
+      // Arrange
+      bedrockMock.on(CreateModelCustomizationJobCommand).resolves({ jobArn: JOB_ARN });
+      bedrockMock.on(GetModelCustomizationJobCommand).resolves(COMPLETED_JOB);
+
+      // Act
+      await callRoute(routes, '/customization-jobs', 'POST', {
+        ...validJob,
+        validationDataS3Uri: 's3://lc-bucket/validation/data.jsonl',
+      });
+
+      // Assert
+      const input = bedrockMock.commandCalls(CreateModelCustomizationJobCommand)[0]?.args[0].input;
+      expect(input?.validationDataConfig).toEqual({
+        validators: [{ s3Uri: 's3://lc-bucket/validation/data.jsonl' }],
+      });
+      expect(input?.hyperParameters).toEqual({});
+    });
+
+    it.each<[Record<string, unknown>, string]>([
+      [{ jobName: 'lc_job' }, 'an underscore in the job name'],
+      [{ jobName: '-job' }, 'a job name that starts with a hyphen'],
+      [{ jobName: 'j'.repeat(64) }, 'a 64-character job name'],
+      [{ customModelName: 'lc--model' }, 'two separators in a row in the model name'],
+      [{ customModelName: 'lc.model' }, 'a period in the model name'],
+      [{ baseModelIdentifier: '' }, 'no base model'],
+      [{ roleArn: 'lc-role' }, 'a role name instead of an ARN'],
+      [{ trainingDataS3Uri: 'https://bucket/train.jsonl' }, 'training data that is not an S3 URI'],
+      [{ validationDataS3Uri: 'bucket/validation.jsonl' }, 'validation data without s3://'],
+      [{ hyperParameters: { epochCount: '' } }, 'an empty hyperparameter value'],
+      [{ hyperParameters: { 'epoch count': '2' } }, 'a hyperparameter name with a space'],
+    ])('should refuse %j (%s)', async (changes) => {
+      // Act
+      const response = await callRoute(routes, '/customization-jobs', 'POST', {
+        ...validJob,
+        ...changes,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(bedrockMock.commandCalls(CreateModelCustomizationJobCommand)).toHaveLength(0);
+    });
+
+    it('should answer 409 for a job name that is already used', async () => {
+      // Arrange
+      bedrockMock.on(CreateModelCustomizationJobCommand).rejects(
+        new ConflictException({
+          message: 'a model customization job named lc-job already exists',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoute(routes, '/customization-jobs', 'POST', validJob);
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ConflictException' } });
+    });
+
+    it('should stop a job by its ARN and answer 204', async () => {
+      // Arrange
+      bedrockMock.on(StopModelCustomizationJobCommand).resolves({});
+
+      // Act
+      const response = await callRoute(
+        routes,
+        `/customization-jobs/${encodeURIComponent(JOB_ARN)}/stop`,
+        'POST',
+      );
+
+      // Assert
+      expect(response).toEqual({ status: 204, body: null });
+      expect(bedrockMock.commandCalls(StopModelCustomizationJobCommand)[0]?.args[0].input).toEqual({
+        jobIdentifier: JOB_ARN,
+      });
+    });
+
+    it('should pass on the 400 the emulator answers for stopping a finished job', async () => {
+      // Arrange
+      bedrockMock.on(StopModelCustomizationJobCommand).rejects(
+        new ValidationException({
+          message: `model customization job ${JOB_ARN} is Completed and is no longer active`,
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoute(
+        routes,
+        `/customization-jobs/${encodeURIComponent(JOB_ARN)}/stop`,
+        'POST',
+      );
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ error: { code: 'ValidationException' } });
+    });
+  });
+
+  describe('model invocation logging', () => {
+    const LOG_GROUP = '/lc-bedrock-customization/invocations';
+
+    it('should answer a null configuration while logging is off', async () => {
+      // Arrange
+      bedrockMock.on(GetModelInvocationLoggingConfigurationCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes, '/invocation-logging');
+
+      // Assert
+      expect(response).toEqual({ status: 200, body: { loggingConfig: null } });
+    });
+
+    it('should answer the saved destinations as S3 URIs and the missing flags as off', async () => {
+      // Arrange
+      bedrockMock.on(GetModelInvocationLoggingConfigurationCommand).resolves({
+        loggingConfig: {
+          s3Config: { bucketName: 'lc-logs', keyPrefix: 'invocations' },
+          cloudWatchConfig: {
+            logGroupName: LOG_GROUP,
+            roleArn: ROLE_ARN,
+            largeDataDeliveryS3Config: { bucketName: 'lc-large' },
+          },
+          textDataDeliveryEnabled: true,
+          embeddingDataDeliveryEnabled: true,
+        },
+      });
+
+      // Act
+      const response = await callRoute(routes, '/invocation-logging');
+
+      // Assert
+      expect(response.body).toEqual({
+        loggingConfig: {
+          s3Uri: 's3://lc-logs/invocations',
+          cloudWatch: {
+            logGroupName: LOG_GROUP,
+            roleArn: ROLE_ARN,
+            largeDataS3Uri: 's3://lc-large/',
+          },
+          dataTypes: { text: true, image: false, embedding: true, video: false, audio: false },
+        },
+      });
+    });
+
+    it('should save both destinations with the bucket and prefix of each S3 URI', async () => {
+      // Arrange
+      bedrockMock.on(PutModelInvocationLoggingConfigurationCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes, '/invocation-logging', 'PUT', {
+        s3Uri: 's3://lc-logs/invocations/',
+        cloudWatch: {
+          logGroupName: LOG_GROUP,
+          roleArn: ROLE_ARN,
+          largeDataS3Uri: 's3://lc-large',
+        },
+        dataTypes: { text: true, image: false, embedding: true, video: true },
+      });
+
+      // Assert
+      expect(response).toEqual({ status: 204, body: null });
+      expect(
+        bedrockMock.commandCalls(PutModelInvocationLoggingConfigurationCommand)[0]?.args[0].input,
+      ).toEqual({
+        loggingConfig: {
+          s3Config: { bucketName: 'lc-logs', keyPrefix: 'invocations' },
+          cloudWatchConfig: {
+            logGroupName: LOG_GROUP,
+            roleArn: ROLE_ARN,
+            largeDataDeliveryS3Config: { bucketName: 'lc-large' },
+          },
+          textDataDeliveryEnabled: true,
+          imageDataDeliveryEnabled: false,
+          embeddingDataDeliveryEnabled: true,
+          videoDataDeliveryEnabled: true,
+          audioDataDeliveryEnabled: false,
+        },
+      });
+    });
+
+    it('should save S3 only without a CloudWatch configuration', async () => {
+      // Arrange
+      bedrockMock.on(PutModelInvocationLoggingConfigurationCommand).resolves({});
+
+      // Act
+      await callRoute(routes, '/invocation-logging', 'PUT', {
+        s3Uri: 's3://lc-logs',
+        cloudWatch: null,
+        dataTypes: { text: true, image: true, embedding: true, video: true, audio: true },
+      });
+
+      // Assert
+      const input = bedrockMock.commandCalls(PutModelInvocationLoggingConfigurationCommand)[0]
+        ?.args[0].input;
+      expect(input?.loggingConfig?.s3Config).toEqual({ bucketName: 'lc-logs' });
+      expect(input?.loggingConfig?.cloudWatchConfig).toBeUndefined();
+      expect(input?.loggingConfig?.audioDataDeliveryEnabled).toBe(true);
+    });
+
+    it.each<[Record<string, unknown>, string]>([
+      [{ s3Uri: null, cloudWatch: null }, 'no destination'],
+      [{ s3Uri: 'lc-logs/prefix' }, 'an S3 location without s3://'],
+      [
+        { cloudWatch: { logGroupName: LOG_GROUP, roleArn: 'lc-role', largeDataS3Uri: null } },
+        'a role name instead of an ARN',
+      ],
+      [
+        { cloudWatch: { logGroupName: 'bad group!', roleArn: ROLE_ARN, largeDataS3Uri: null } },
+        'a log group name with a space',
+      ],
+    ])('should refuse %j (%s)', async (changes) => {
+      // Act
+      const response = await callRoute(routes, '/invocation-logging', 'PUT', {
+        s3Uri: 's3://lc-logs/',
+        cloudWatch: null,
+        dataTypes: { text: true, image: true, embedding: true, video: true },
+        ...changes,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(bedrockMock.commandCalls(PutModelInvocationLoggingConfigurationCommand)).toHaveLength(
+        0,
+      );
+    });
+
+    it('should pass on the 400 for a log group or role that does not exist', async () => {
+      // Arrange
+      bedrockMock.on(PutModelInvocationLoggingConfigurationCommand).rejects(
+        new ValidationException({
+          message: `Failed to validate permissions for log group: ${LOG_GROUP}, with role: ${ROLE_ARN}.`,
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoute(routes, '/invocation-logging', 'PUT', {
+        s3Uri: null,
+        cloudWatch: { logGroupName: LOG_GROUP, roleArn: ROLE_ARN, largeDataS3Uri: null },
+        dataTypes: { text: true, image: true, embedding: true, video: true },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ error: { code: 'ValidationException' } });
+    });
+
+    it('should turn logging off and answer 204', async () => {
+      // Arrange
+      bedrockMock.on(DeleteModelInvocationLoggingConfigurationCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes, '/invocation-logging', 'DELETE');
+
+      // Assert
+      expect(response).toEqual({ status: 204, body: null });
+      expect(
+        bedrockMock.commandCalls(DeleteModelInvocationLoggingConfigurationCommand),
+      ).toHaveLength(1);
+    });
+
+    it('should list every page of log groups for the picker', async () => {
+      // Arrange
+      logsMock
+        .on(DescribeLogGroupsCommand)
+        .resolvesOnce({
+          logGroups: [
+            {
+              logGroupName: LOG_GROUP,
+              logGroupArn: `arn:aws:logs:us-east-1:000000000000:log-group:${LOG_GROUP}`,
+              creationTime: CREATED_AT.getTime(),
+            },
+          ],
+          nextToken: 'more',
+        })
+        .resolvesOnce({ logGroups: [{ logGroupName: '/lc/other' }] });
+
+      // Act
+      const response = await callRoute(routes, '/invocation-logging/log-groups');
+
+      // Assert
+      expect(response.body).toEqual({
+        logGroups: [
+          {
+            name: LOG_GROUP,
+            arn: `arn:aws:logs:us-east-1:000000000000:log-group:${LOG_GROUP}`,
+            creationTime: CREATED_AT.toISOString(),
+          },
+          { name: '/lc/other', arn: null, creationTime: null },
+        ],
+      });
+      expect(logsMock.commandCalls(DescribeLogGroupsCommand)[1]?.args[0].input).toEqual({
+        nextToken: 'more',
+      });
+    });
+  });
+});

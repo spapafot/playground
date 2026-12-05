@@ -1,0 +1,481 @@
+import {
+  AuthorizeSecurityGroupIngressCommand,
+  CreateLaunchTemplateCommand,
+  CreateLaunchTemplateVersionCommand,
+  CreateSecurityGroupCommand,
+  DeleteLaunchTemplateCommand,
+  DeleteLaunchTemplateVersionsCommand,
+  DeleteSecurityGroupCommand,
+  DescribeLaunchTemplateVersionsCommand,
+  DescribeLaunchTemplatesCommand,
+  EC2Client,
+  EC2ServiceException,
+  ModifyLaunchTemplateCommand,
+} from '@aws-sdk/client-ec2';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoutes, createTestContext } from '../ec2-test-context.js';
+import { createLaunchTemplatesRoutes } from './routes.js';
+
+const TEMPLATE_ID = 'lt-00000000000000118';
+const TEMPLATE_NAME = 'lc-ec2-launch-web';
+const IMAGE_ID = 'ami-0000000000000004c';
+const SUBNET_ID = 'subnet-00000000000000007';
+const GROUP_ID = 'sg-00000000000000116';
+const NEW_GROUP_ID = 'sg-00000000000000120';
+const VPC_ID = 'vpc-00000000000000001';
+const CREATED_BY = 'arn:aws:iam::000000000000:root';
+const CREATE_TIME = new Date('2026-11-15T09:22:42.992Z');
+
+const ec2Mock = mockClient(EC2Client);
+const routes = createLaunchTemplatesRoutes(createTestContext());
+
+function serviceError(name: string, message: string) {
+  return new EC2ServiceException({
+    name,
+    message,
+    $fault: 'client',
+    $metadata: { httpStatusCode: 400 },
+  });
+}
+
+const TEMPLATE = {
+  LaunchTemplateId: TEMPLATE_ID,
+  LaunchTemplateName: TEMPLATE_NAME,
+  CreateTime: CREATE_TIME,
+  CreatedBy: CREATED_BY,
+  DefaultVersionNumber: 1,
+  LatestVersionNumber: 2,
+  Tags: [{ Key: 'team', Value: 'web' }],
+};
+
+const WIZARD_GROUP = {
+  groupName: 'launch-wizard-1',
+  description: 'launch-wizard-1 created 2026-11-15T10:00:00.000Z',
+  vpcId: VPC_ID,
+  ingress: [{ port: 22, cidr: '0.0.0.0/0' }],
+};
+
+beforeEach(() => {
+  ec2Mock.reset();
+});
+
+describe('EC2 launch templates routes', () => {
+  describe('GET /', () => {
+    it('should list the templates with their versions, creator and tags', async () => {
+      // Arrange
+      ec2Mock.on(DescribeLaunchTemplatesCommand).resolves({ LaunchTemplates: [TEMPLATE] });
+
+      // Act
+      const response = await callRoutes(routes, '/');
+
+      // Assert
+      expect(response).toEqual({
+        status: 200,
+        body: {
+          launchTemplates: [
+            {
+              launchTemplateId: TEMPLATE_ID,
+              launchTemplateName: TEMPLATE_NAME,
+              defaultVersionNumber: 1,
+              latestVersionNumber: 2,
+              createTime: '2026-11-15T09:22:42.992Z',
+              createdBy: CREATED_BY,
+              tags: [{ key: 'team', value: 'web' }],
+            },
+          ],
+        },
+      });
+    });
+  });
+
+  describe('GET /:launchTemplateId', () => {
+    it('should return the template with its versions newest first and flat data', async () => {
+      // Arrange
+      ec2Mock.on(DescribeLaunchTemplatesCommand).resolves({ LaunchTemplates: [TEMPLATE] });
+      ec2Mock.on(DescribeLaunchTemplateVersionsCommand).resolves({
+        LaunchTemplateVersions: [
+          {
+            LaunchTemplateId: TEMPLATE_ID,
+            LaunchTemplateName: TEMPLATE_NAME,
+            VersionNumber: 1,
+            VersionDescription: 'web servers',
+            DefaultVersion: true,
+            CreateTime: CREATE_TIME,
+            CreatedBy: CREATED_BY,
+            LaunchTemplateData: {
+              ImageId: IMAGE_ID,
+              InstanceType: 't3.micro',
+              NetworkInterfaces: [
+                {
+                  DeviceIndex: 0,
+                  SubnetId: SUBNET_ID,
+                  Groups: [GROUP_ID],
+                  AssociatePublicIpAddress: false,
+                },
+              ],
+              BlockDeviceMappings: [
+                { DeviceName: '/dev/xvda', Ebs: { VolumeSize: 12, VolumeType: 'gp3' } },
+              ],
+              TagSpecifications: [
+                { ResourceType: 'volume', Tags: [{ Key: 'Name', Value: 'web-root' }] },
+              ],
+              MetadataOptions: { HttpTokens: 'required', HttpPutResponseHopLimit: 2 },
+              Placement: { Tenancy: 'dedicated' },
+              UserData: 'IyEvYmluL2Jhc2g=',
+            },
+          },
+          {
+            LaunchTemplateId: TEMPLATE_ID,
+            LaunchTemplateName: TEMPLATE_NAME,
+            VersionNumber: 2,
+            DefaultVersion: false,
+            LaunchTemplateData: { InstanceType: 't3.small' },
+          },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${TEMPLATE_ID}`);
+
+      // Assert
+      expect(response.status).toBe(200);
+      const { launchTemplate } = response.body as {
+        launchTemplate: { versions: Array<{ versionNumber: number; data: object }> };
+      };
+      expect(launchTemplate.versions.map((version) => version.versionNumber)).toEqual([2, 1]);
+      expect(launchTemplate.versions[1]?.data).toMatchObject({
+        imageId: IMAGE_ID,
+        instanceType: 't3.micro',
+        subnetId: SUBNET_ID,
+        securityGroupIds: [GROUP_ID],
+        associatePublicIpAddress: false,
+        tenancy: 'dedicated',
+        blockDevices: [
+          expect.objectContaining({
+            deviceName: '/dev/xvda',
+            volumeSizeGiB: 12,
+            volumeType: 'gp3',
+          }),
+        ],
+        tagSpecifications: [{ resourceType: 'volume', tags: [{ key: 'Name', value: 'web-root' }] }],
+        metadataOptions: expect.objectContaining({ httpTokens: 'required' }),
+        userData: 'IyEvYmluL2Jhc2g=',
+        keyName: null,
+      });
+    });
+
+    it('should answer 404 for a template that does not exist', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeLaunchTemplatesCommand)
+        .rejects(serviceError('InvalidLaunchTemplateId.NotFound', 'does not exist'));
+      ec2Mock.on(DescribeLaunchTemplateVersionsCommand).resolves({ LaunchTemplateVersions: [] });
+
+      // Act
+      const response = await callRoutes(routes, `/${TEMPLATE_ID}`);
+
+      // Assert
+      expect(response.status).toBe(404);
+    });
+  });
+
+  describe('POST /', () => {
+    it('should write a subnet as network interface 0 and tag the template', async () => {
+      // Arrange
+      ec2Mock.on(CreateLaunchTemplateCommand).resolves({ LaunchTemplate: TEMPLATE });
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        launchTemplateName: TEMPLATE_NAME,
+        versionDescription: 'web servers',
+        data: {
+          imageId: IMAGE_ID,
+          subnetId: SUBNET_ID,
+          securityGroupIds: [GROUP_ID],
+          rootVolume: { deviceName: '/dev/xvda', sizeGiB: 12, volumeType: 'gp3', encrypted: true },
+          metadataOptions: { httpTokens: 'required' },
+          monitoring: true,
+        },
+        tags: [{ key: 'team', value: 'web' }],
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(ec2Mock.commandCalls(CreateLaunchTemplateCommand)[0]?.args[0].input).toEqual({
+        LaunchTemplateName: TEMPLATE_NAME,
+        VersionDescription: 'web servers',
+        LaunchTemplateData: {
+          ImageId: IMAGE_ID,
+          BlockDeviceMappings: [
+            {
+              DeviceName: '/dev/xvda',
+              Ebs: {
+                VolumeSize: 12,
+                VolumeType: 'gp3',
+                Iops: undefined,
+                Throughput: undefined,
+                Encrypted: true,
+                DeleteOnTermination: undefined,
+              },
+            },
+          ],
+          MetadataOptions: {
+            HttpEndpoint: undefined,
+            HttpTokens: 'required',
+            HttpPutResponseHopLimit: undefined,
+            InstanceMetadataTags: undefined,
+          },
+          Monitoring: { Enabled: true },
+          NetworkInterfaces: [
+            {
+              DeviceIndex: 0,
+              SubnetId: SUBNET_ID,
+              Groups: [GROUP_ID],
+              AssociatePublicIpAddress: undefined,
+              DeleteOnTermination: true,
+            },
+          ],
+        },
+        TagSpecifications: [
+          { ResourceType: 'launch-template', Tags: [{ Key: 'team', Value: 'web' }] },
+        ],
+      });
+    });
+
+    it('should create the launch-wizard group, add it to the template and keep it', async () => {
+      // Arrange
+      ec2Mock.on(CreateSecurityGroupCommand).resolves({ GroupId: NEW_GROUP_ID });
+      ec2Mock.on(AuthorizeSecurityGroupIngressCommand).resolves({ Return: true });
+      ec2Mock.on(CreateLaunchTemplateCommand).resolves({ LaunchTemplate: TEMPLATE });
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        launchTemplateName: TEMPLATE_NAME,
+        data: { instanceType: 't3.micro' },
+        createSecurityGroup: WIZARD_GROUP,
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(ec2Mock.commandCalls(CreateSecurityGroupCommand)[0]?.args[0].input).toEqual({
+        GroupName: 'launch-wizard-1',
+        Description: WIZARD_GROUP.description,
+        VpcId: VPC_ID,
+      });
+      expect(
+        ec2Mock.commandCalls(AuthorizeSecurityGroupIngressCommand)[0]?.args[0].input.IpPermissions,
+      ).toEqual([
+        { IpProtocol: 'tcp', FromPort: 22, ToPort: 22, IpRanges: [{ CidrIp: '0.0.0.0/0' }] },
+      ]);
+      expect(
+        ec2Mock.commandCalls(CreateLaunchTemplateCommand)[0]?.args[0].input.LaunchTemplateData,
+      ).toEqual({ InstanceType: 't3.micro', SecurityGroupIds: [NEW_GROUP_ID] });
+      expect(ec2Mock.commandCalls(DeleteSecurityGroupCommand)).toHaveLength(0);
+    });
+
+    it('should delete the group it created when the template name is taken', async () => {
+      // Arrange
+      ec2Mock.on(CreateSecurityGroupCommand).resolves({ GroupId: NEW_GROUP_ID });
+      ec2Mock.on(AuthorizeSecurityGroupIngressCommand).resolves({ Return: true });
+      ec2Mock
+        .on(CreateLaunchTemplateCommand)
+        .rejects(
+          serviceError(
+            'InvalidLaunchTemplateName.AlreadyExistsException',
+            'Launch template name already in use.',
+          ),
+        );
+      ec2Mock.on(DeleteSecurityGroupCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        launchTemplateName: TEMPLATE_NAME,
+        data: { instanceType: 't3.micro' },
+        createSecurityGroup: WIZARD_GROUP,
+      });
+
+      // Assert
+      expect(response).toEqual({
+        status: 409,
+        body: {
+          error: {
+            code: 'InvalidLaunchTemplateName.AlreadyExistsException',
+            message: 'Launch template name already in use.',
+          },
+        },
+      });
+      expect(ec2Mock.commandCalls(DeleteSecurityGroupCommand)[0]?.args[0].input).toEqual({
+        GroupId: NEW_GROUP_ID,
+      });
+    });
+
+    it('should refuse empty data before calling the emulator', async () => {
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        launchTemplateName: TEMPLATE_NAME,
+        data: {},
+      });
+
+      // Assert
+      expect(response).toEqual({
+        status: 400,
+        body: {
+          error: {
+            code: 'MalformedInput',
+            message: 'Include at least one setting in the launch template.',
+          },
+        },
+      });
+      expect(ec2Mock.commandCalls(CreateLaunchTemplateCommand)).toHaveLength(0);
+    });
+
+    it('should refuse a name with spaces', async () => {
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        launchTemplateName: 'web servers',
+        data: { instanceType: 't3.micro' },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect((response.body as { error: { code: string } }).error.code).toBe('VALIDATION_ERROR');
+    });
+  });
+
+  describe('POST /:launchTemplateId/versions', () => {
+    it('should create a version from a source version with the given overrides', async () => {
+      // Arrange
+      ec2Mock.on(CreateLaunchTemplateVersionCommand).resolves({
+        LaunchTemplateVersion: {
+          LaunchTemplateId: TEMPLATE_ID,
+          LaunchTemplateName: TEMPLATE_NAME,
+          VersionNumber: 3,
+          VersionDescription: 'bigger',
+          DefaultVersion: false,
+          LaunchTemplateData: { InstanceType: 't3.small', ImageId: IMAGE_ID },
+        },
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${TEMPLATE_ID}/versions`, 'POST', {
+        versionDescription: 'bigger',
+        sourceVersion: '1',
+        data: { instanceType: 't3.small' },
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(response.body).toMatchObject({
+        launchTemplateVersion: {
+          versionNumber: 3,
+          versionDescription: 'bigger',
+          data: { instanceType: 't3.small', imageId: IMAGE_ID },
+        },
+      });
+      expect(ec2Mock.commandCalls(CreateLaunchTemplateVersionCommand)[0]?.args[0].input).toEqual({
+        LaunchTemplateId: TEMPLATE_ID,
+        VersionDescription: 'bigger',
+        SourceVersion: '1',
+        LaunchTemplateData: { InstanceType: 't3.small' },
+      });
+    });
+  });
+
+  describe('PUT /:launchTemplateId/default-version', () => {
+    it('should set the default version', async () => {
+      // Arrange
+      ec2Mock.on(ModifyLaunchTemplateCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${TEMPLATE_ID}/default-version`, 'PUT', {
+        versionNumber: 2,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(ModifyLaunchTemplateCommand)[0]?.args[0].input).toEqual({
+        LaunchTemplateId: TEMPLATE_ID,
+        DefaultVersion: '2',
+      });
+    });
+  });
+
+  describe('DELETE /:launchTemplateId/versions/:versionNumber', () => {
+    it('should delete one version', async () => {
+      // Arrange
+      ec2Mock.on(DeleteLaunchTemplateVersionsCommand).resolves({
+        SuccessfullyDeletedLaunchTemplateVersions: [
+          { LaunchTemplateId: TEMPLATE_ID, VersionNumber: 2 },
+        ],
+        UnsuccessfullyDeletedLaunchTemplateVersions: [],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${TEMPLATE_ID}/versions/2`, 'DELETE');
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(DeleteLaunchTemplateVersionsCommand)[0]?.args[0].input).toEqual({
+        LaunchTemplateId: TEMPLATE_ID,
+        Versions: ['2'],
+      });
+    });
+
+    it('should answer 400 with the reason when EC2 refuses the version', async () => {
+      // Arrange
+      ec2Mock.on(DeleteLaunchTemplateVersionsCommand).resolves({
+        SuccessfullyDeletedLaunchTemplateVersions: [],
+        UnsuccessfullyDeletedLaunchTemplateVersions: [
+          {
+            LaunchTemplateId: TEMPLATE_ID,
+            VersionNumber: 1,
+            ResponseError: {
+              Code: 'launchTemplateVersionDoesNotExist',
+              Message: 'The version does not exist.',
+            },
+          },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${TEMPLATE_ID}/versions/1`, 'DELETE');
+
+      // Assert
+      expect(response).toEqual({
+        status: 400,
+        body: {
+          error: {
+            code: 'launchTemplateVersionDoesNotExist',
+            message: 'The version does not exist.',
+          },
+        },
+      });
+    });
+  });
+
+  describe('DELETE /:launchTemplateId', () => {
+    it('should delete the template', async () => {
+      // Arrange
+      ec2Mock.on(DeleteLaunchTemplateCommand).resolves({ LaunchTemplate: TEMPLATE });
+
+      // Act
+      const response = await callRoutes(routes, `/${TEMPLATE_ID}`, 'DELETE');
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(DeleteLaunchTemplateCommand)[0]?.args[0].input).toEqual({
+        LaunchTemplateId: TEMPLATE_ID,
+      });
+    });
+
+    it('should refuse an ID that is not a launch template ID', async () => {
+      // Act
+      const response = await callRoutes(routes, '/web-servers', 'DELETE');
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(DeleteLaunchTemplateCommand)).toHaveLength(0);
+    });
+  });
+});

@@ -1,0 +1,44 @@
+import '@testing-library/jest-dom/vitest';
+
+import { cleanup, configure } from '@testing-library/react';
+import { afterEach, vi } from 'vitest';
+
+// Ace needs a real browser and loads lazily; a textarea keeps form tests fast and typeable.
+vi.mock('../components/JsonEditor', () => import('./JsonEditorStub'));
+
+// Whole-app renders with lazy routes can take far longer than the 1 second default when the
+// test files run in parallel.
+const ASYNC_QUERY_TIMEOUT_MS = 15000;
+configure({ asyncUtilTimeout: ASYNC_QUERY_TIMEOUT_MS });
+
+// Cloudscape measures layout through these browser APIs, which jsdom does not implement.
+class ResizeObserverShim implements ResizeObserver {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+}
+
+function matchMediaShim(query: string): MediaQueryList {
+  return {
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  };
+}
+
+vi.stubGlobal('ResizeObserver', ResizeObserverShim);
+vi.stubGlobal('matchMedia', matchMediaShim);
+Element.prototype.scrollIntoView = () => {};
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.stubGlobal('ResizeObserver', ResizeObserverShim);
+  vi.stubGlobal('matchMedia', matchMediaShim);
+  window.localStorage.clear();
+});

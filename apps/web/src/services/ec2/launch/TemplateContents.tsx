@@ -1,0 +1,70 @@
+import Box from '@cloudscape-design/components/box';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+
+import { AdvancedDetailsSection } from './AdvancedDetailsSection';
+import { ImageSection } from './ImageSection';
+import { InstanceTypeSection } from './InstanceTypeSection';
+import { KeyPairSection } from './KeyPairSection';
+import type { LaunchDraftErrors } from './launch-draft';
+import { ResourceTagsSection } from './NameAndTagsSection';
+import { NetworkSection } from './NetworkSection';
+import { StorageSection } from './StorageSection';
+import type { LaunchForm } from './use-launch-form';
+
+interface TemplateContentsProps {
+  form: LaunchForm;
+  /** Empty until the first submit. */
+  errors: LaunchDraftErrors;
+  autoScalingGuidance: boolean;
+}
+
+/** "Launch template contents": the launch sections in template mode. */
+export function TemplateContents({ form, errors, autoScalingGuidance }: TemplateContentsProps) {
+  const sectionProps = {
+    mode: 'template' as const,
+    draft: form.draft,
+    onChange: form.update,
+    errors,
+  };
+  return (
+    <SpaceBetween size="l">
+      <div>
+        <Box variant="h3">Launch template contents</Box>
+        <Box color="text-body-secondary">
+          Specify the details of your launch template below. Leaving a field blank will result in
+          the field not being included in the launch template.
+        </Box>
+      </div>
+      <ImageSection
+        {...sectionProps}
+        products={form.products}
+        loading={form.images.isPending}
+        error={form.images.error}
+        onRetry={() => void form.images.refetch()}
+        onSelectImage={form.selectImage}
+        autoScalingGuidance={autoScalingGuidance}
+      />
+      <InstanceTypeSection
+        {...sectionProps}
+        instanceTypes={{
+          data: form.instanceTypes.data?.instanceTypes,
+          isPending: form.instanceTypes.isPending,
+          error: form.instanceTypes.error,
+          refetch: form.instanceTypes.refetch,
+        }}
+        architecture={form.image?.architecture ?? null}
+      />
+      <KeyPairSection {...sectionProps} />
+      <NetworkSection
+        {...sectionProps}
+        wizardGroupName={form.wizardGroupName}
+        vpcId={form.groupVpcId}
+        autoScalingGuidance={autoScalingGuidance}
+      />
+      <StorageSection {...sectionProps} image={form.image} />
+      <ResourceTagsSection {...sectionProps} />
+      <AdvancedDetailsSection {...sectionProps} autoScalingGuidance={autoScalingGuidance} />
+      {errors.settings && <Box color="text-status-error">{errors.settings}</Box>}
+    </SpaceBetween>
+  );
+}

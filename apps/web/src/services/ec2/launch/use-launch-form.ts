@@ -1,0 +1,125 @@
+import { useCallback, useState } from 'react';
+
+import { useAmiProducts } from '../images/images-queries';
+import type { ImageSummary } from '../images/images-types';
+import { useKeyPairs } from '../key-pairs/key-pairs-queries';
+import { useInstanceTypes } from '../shared/instance-types-queries';
+import { useSecurityGroupOptions, useSubnets, useVpcs } from '../shared/network-queries';
+import { instanceTypeForArchitecture } from './instance-type-options';
+import {
+  defaultRootVolume,
+  fitRootVolume,
+  hasEbsRoot,
+  minRootSizeOf,
+  nextLaunchWizardName,
+  storageSummary,
+  validateLaunchDraft,
+  type LaunchDraft,
+  type LaunchFormMode,
+} from './launch-draft';
+import type { SummaryValues } from './SummaryPanel';
+
+interface LaunchFormOptions {
+  fromTemplate?: boolean;
+  autoScalingGuidance?: boolean;
+}
+
+/**
+ * The state and lookups every launch form shares: the draft, the AMIs and instance types it
+ * draws from, the derived launch-wizard group name, the validation and the Summary values.
+ */
+export function useLaunchForm(
+  mode: LaunchFormMode,
+  initialDraft: () => LaunchDraft,
+  options: LaunchFormOptions = {},
+) {
+  const [draft, setDraft] = useState<LaunchDraft>(initialDraft);
+  const { images, products } = useAmiProducts('public');
+  const instanceTypes = useInstanceTypes();
+  const subnets = useSubnets();
+  const vpcs = useVpcs();
+  const keyPairs = useKeyPairs();
+  const image = images.data?.find((item) => item.imageId === draft.imageId);
+  const subnet = subnets.data?.find((item) => item.subnetId === draft.subnetId);
+  const defaultVpcId = vpcs.data?.find((vpc) => vpc.isDefault)?.vpcId;
+  // The template forms have no VPC field: groups go to the subnet's VPC or the default one
+  const groupVpcId =
+    (mode === 'launch' ? draft.vpcId : (subnet?.vpcId ?? defaultVpcId)) ?? undefined;
+  const groupOptions = useSecurityGroupOptions(groupVpcId);
+  const wizardGroupName = nextLaunchWizardName(
+    (groupOptions.data ?? []).map((group) => group.groupName),
+  );
+  const instanceTypeList = instanceTypes.data?.instanceTypes;
+  const selectedType = instanceTypeList?.find((type) => type.instanceType === draft.instanceType);
+
+  const update = useCallback((changes: Partial<LaunchDraft>) => {
+    setDraft((current) => ({ ...current, ...changes }));
+  }, []);
+
+  const selectImage = useCallback(
+    (next: ImageSummary | null) => {
+      setDraft((current) => {
+        const rootVolume = !hasEbsRoot(next ?? undefined)
+          ? null
+          : mode === 'launch'
+            ? (fitRootVolume(current.rootVolume, next ?? undefined) ??
+              defaultRootVolume(next ?? undefined))
+            : fitRootVolume(current.rootVolume, next ?? undefined);
+        return {
+          ...current,
+          imageId: next?.imageId ?? null,
+          rootVolume,
+          instanceType: instanceTypeForArchitecture(
+            instanceTypeList ?? [],
+            current.instanceType,
+            next?.architecture ?? null,
+          ),
+        };
+      });
+    },
+    [mode, instanceTypeList],
+  );
+
+  const errors = validateLaunchDraft(draft, {
+    mode,
+    fromTemplate: options.fromTemplate,
+    autoScalingGuidance: options.autoScalingGuidance,
+    instanceTypeZones: selectedType?.availabilityZones ?? null,
+    subnetZone: subnet?.availabilityZone ?? null,
+    minRootSizeGiB: minRootSizeOf(image),
+    keyNames: keyPairs.data?.map((keyPair) => keyPair.keyName) ?? null,
+  });
+
+  const groupNames = (groupOptions.data ?? [])
+    .filter((group) => draft.securityGroupIds.includes(group.groupId))
+    .map((group) => group.groupName);
+  const summary: SummaryValues = {
+    imageName: image?.name ?? null,
+    imageId: draft.imageId,
+    instanceType: draft.instanceType,
+    firewall:
+      draft.firewall === 'create'
+        ? 'New security group'
+        : groupNames.length > 0
+          ? groupNames.join(', ')
+          : draft.securityGroupIds.join(', ') || '-',
+    storage: storageSummary(draft.rootVolume),
+  };
+
+  return {
+    draft,
+    setDraft,
+    update,
+    selectImage,
+    image,
+    images,
+    products,
+    instanceTypes,
+    errors,
+    summary,
+    wizardGroupName,
+    groupVpcId,
+  };
+}
+
+export type LaunchForm = ReturnType<typeof useLaunchForm>;

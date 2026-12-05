@@ -1,0 +1,5 @@
+/* The console keeps the Summary panel in view while the launch form scrolls */
+.lc-ec2-launch-summary {
+  position: sticky;
+  top: 100px;
+}

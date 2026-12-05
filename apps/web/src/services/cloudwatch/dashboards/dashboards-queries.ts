@@ -1,0 +1,114 @@
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseMutationResult,
+  type UseQueryResult,
+} from '@tanstack/react-query';
+
+import { ApiError } from '../../../api/client';
+import { queryKeys } from '../../../api/queries';
+import {
+  dashboardsApi,
+  type CreateDashboardInput,
+  type DashboardDetail,
+  type DashboardSummary,
+  type DashboardValidationMessage,
+} from './dashboards-api';
+
+export const dashboardsQueryKeys = {
+  dashboards: ['cloudwatch', 'dashboards'] as const,
+  dashboard: (name: string) => ['cloudwatch', 'dashboards', name] as const,
+};
+
+export interface DashboardDeleteResult {
+  succeededNames: string[];
+  failures: { name: string; error: ApiError }[];
+}
+
+export function useDashboards(): UseQueryResult<DashboardSummary[], ApiError> {
+  return useQuery<DashboardSummary[], ApiError>({
+    queryKey: dashboardsQueryKeys.dashboards,
+    queryFn: dashboardsApi.listDashboards,
+  });
+}
+
+export function useDashboard(name: string): UseQueryResult<DashboardDetail, ApiError> {
+  return useQuery<DashboardDetail, ApiError>({
+    queryKey: dashboardsQueryKeys.dashboard(name),
+    queryFn: () => dashboardsApi.getDashboard(name),
+  });
+}
+
+export function useCreateDashboard(): UseMutationResult<
+  DashboardDetail,
+  ApiError,
+  CreateDashboardInput
+> {
+  const queryClient = useQueryClient();
+  return useMutation<DashboardDetail, ApiError, CreateDashboardInput>({
+    mutationFn: dashboardsApi.createDashboard,
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: dashboardsQueryKeys.dashboards, exact: true }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.services }),
+      ]);
+    },
+  });
+}
+
+export function useSaveDashboard(
+  name: string,
+): UseMutationResult<DashboardValidationMessage[], ApiError, string> {
+  const queryClient = useQueryClient();
+  return useMutation<DashboardValidationMessage[], ApiError, string>({
+    mutationFn: (body) => dashboardsApi.saveDashboard(name, body),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: dashboardsQueryKeys.dashboard(name) }),
+        queryClient.invalidateQueries({ queryKey: dashboardsQueryKeys.dashboards, exact: true }),
+      ]);
+    },
+  });
+}
+
+export function useDeleteDashboards(): UseMutationResult<
+  DashboardDeleteResult,
+  ApiError,
+  string[]
+> {
+  const queryClient = useQueryClient();
+  return useMutation<DashboardDeleteResult, ApiError, string[]>({
+    mutationFn: async (names) => {
+      const result: DashboardDeleteResult = { succeededNames: [], failures: [] };
+      for (const name of names) {
+        try {
+          await dashboardsApi.deleteDashboard(name);
+          result.succeededNames.push(name);
+        } catch (error) {
+          result.failures.push({
+            name,
+            error:
+              error instanceof ApiError
+                ? error
+                : new ApiError(
+                    0,
+                    'UNKNOWN_ERROR',
+                    error instanceof Error ? error.message : String(error),
+                  ),
+          });
+        }
+      }
+      return result;
+    },
+    onSettled: async (result) => {
+      for (const name of result?.succeededNames ?? []) {
+        queryClient.removeQueries({ queryKey: dashboardsQueryKeys.dashboard(name) });
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: dashboardsQueryKeys.dashboards, exact: true }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.services }),
+      ]);
+    },
+  });
+}

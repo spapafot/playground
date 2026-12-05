@@ -1,0 +1,443 @@
+import {
+  AuthorizeSecurityGroupEgressCommand,
+  AuthorizeSecurityGroupIngressCommand,
+  CreateSecurityGroupCommand,
+  DeleteSecurityGroupCommand,
+  DescribeSecurityGroupRulesCommand,
+  DescribeSecurityGroupsCommand,
+  EC2Client,
+  ModifySecurityGroupRulesCommand,
+  RevokeSecurityGroupEgressCommand,
+  RevokeSecurityGroupIngressCommand,
+  type SecurityGroupRule,
+} from '@aws-sdk/client-ec2';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoutes, createTestContext } from '../ec2-test-context.js';
+import { createSecurityGroupsRoutes } from './routes.js';
+import { planRuleChanges, type SecurityGroupRuleSummary } from './security-groups-service.js';
+
+const GROUP_ID = 'sg-0000000000000000a';
+const OTHER_GROUP_ID = 'sg-0000000000000000b';
+const VPC_ID = 'vpc-00000000000000001';
+
+const ec2Mock = mockClient(EC2Client);
+const routes = createSecurityGroupsRoutes(createTestContext());
+
+function ruleSummary(overrides: Partial<SecurityGroupRuleSummary>): SecurityGroupRuleSummary {
+  return {
+    ruleId: 'sgr-1',
+    name: null,
+    ipProtocol: 'tcp',
+    fromPort: 22,
+    toPort: 22,
+    cidrIpv4: '10.0.0.0/8',
+    cidrIpv6: null,
+    prefixListId: null,
+    referencedGroupId: null,
+    referencedGroupName: null,
+    description: null,
+    ...overrides,
+  };
+}
+
+const defaultEgressRule: SecurityGroupRule = {
+  SecurityGroupRuleId: 'sgr-0000000000000000e',
+  GroupId: GROUP_ID,
+  IsEgress: true,
+  IpProtocol: '-1',
+  FromPort: -1,
+  ToPort: -1,
+  CidrIpv4: '0.0.0.0/0',
+};
+
+beforeEach(() => {
+  ec2Mock.reset();
+});
+
+describe('EC2 security groups routes', () => {
+  describe('GET /', () => {
+    it('should count one permission entry per source of each rule', async () => {
+      // Arrange
+      ec2Mock.on(DescribeSecurityGroupsCommand).resolves({
+        SecurityGroups: [
+          {
+            GroupId: GROUP_ID,
+            GroupName: 'web',
+            Description: 'Web servers',
+            VpcId: VPC_ID,
+            OwnerId: '000000000000',
+            Tags: [{ Key: 'Name', Value: 'web tier' }],
+            IpPermissions: [
+              {
+                IpProtocol: 'tcp',
+                FromPort: 22,
+                ToPort: 22,
+                IpRanges: [{ CidrIp: '10.0.0.0/8' }, { CidrIp: '10.1.0.0/16' }],
+                UserIdGroupPairs: [{ GroupId: OTHER_GROUP_ID }],
+              },
+            ],
+            IpPermissionsEgress: [{ IpProtocol: '-1', IpRanges: [{ CidrIp: '0.0.0.0/0' }] }],
+          },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, '/');
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        securityGroups: [
+          {
+            groupId: GROUP_ID,
+            groupName: 'web',
+            name: 'web tier',
+            description: 'Web servers',
+            vpcId: VPC_ID,
+            ownerId: '000000000000',
+            arn: null,
+            inboundRuleCount: 3,
+            outboundRuleCount: 1,
+            tags: [{ key: 'Name', value: 'web tier' }],
+          },
+        ],
+      });
+    });
+  });
+
+  describe('GET /:groupId', () => {
+    it('should split the rules by direction and name the referenced groups', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeSecurityGroupsCommand, { GroupIds: [GROUP_ID] })
+        .resolves({ SecurityGroups: [{ GroupId: GROUP_ID, GroupName: 'web' }] })
+        .on(DescribeSecurityGroupsCommand, {
+          Filters: [{ Name: 'group-id', Values: [OTHER_GROUP_ID] }],
+        })
+        .resolves({ SecurityGroups: [{ GroupId: OTHER_GROUP_ID, GroupName: 'default' }] });
+      ec2Mock.on(DescribeSecurityGroupRulesCommand).resolves({
+        SecurityGroupRules: [
+          {
+            SecurityGroupRuleId: 'sgr-0000000000000000c',
+            IsEgress: false,
+            IpProtocol: '-1',
+            FromPort: -1,
+            ToPort: -1,
+            ReferencedGroupInfo: { GroupId: OTHER_GROUP_ID },
+          },
+          defaultEgressRule,
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_ID}`);
+
+      // Assert
+      const body = response.body as {
+        securityGroup: { inboundRules: unknown[]; outboundRules: unknown[] };
+      };
+      expect(body.securityGroup.inboundRules).toEqual([
+        expect.objectContaining({
+          ruleId: 'sgr-0000000000000000c',
+          fromPort: null,
+          referencedGroupId: OTHER_GROUP_ID,
+          referencedGroupName: 'default',
+        }),
+      ]);
+      expect(body.securityGroup.outboundRules).toEqual([
+        expect.objectContaining({ ruleId: 'sgr-0000000000000000e', cidrIpv4: '0.0.0.0/0' }),
+      ]);
+    });
+
+    it('should answer 404 when the emulator has no such group', async () => {
+      // Arrange
+      ec2Mock.on(DescribeSecurityGroupsCommand).rejects(
+        Object.assign(new Error("The security group 'sg-0' does not exist"), {
+          name: 'InvalidGroup.NotFound',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_ID}`);
+
+      // Assert
+      expect(response.status).toBe(404);
+    });
+  });
+
+  describe('POST /', () => {
+    it('should create the group, keep the default egress rule and authorize the inbound rules', async () => {
+      // Arrange
+      ec2Mock.on(CreateSecurityGroupCommand).resolves({ GroupId: GROUP_ID });
+      ec2Mock
+        .on(DescribeSecurityGroupRulesCommand)
+        .resolves({ SecurityGroupRules: [defaultEgressRule] });
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        groupName: 'web',
+        description: 'Web servers',
+        vpcId: VPC_ID,
+        inboundRules: [{ ipProtocol: 'tcp', fromPort: 443, toPort: 443, cidrIpv6: '::/0' }],
+        outboundRules: [{ ipProtocol: '-1', fromPort: null, toPort: null, cidrIpv4: '0.0.0.0/0' }],
+        tags: [{ key: 'Name', value: 'web tier' }],
+      });
+
+      // Assert
+      expect(response).toEqual({ status: 201, body: { securityGroup: { groupId: GROUP_ID } } });
+      expect(ec2Mock.commandCalls(CreateSecurityGroupCommand)[0]?.args[0].input).toEqual({
+        GroupName: 'web',
+        Description: 'Web servers',
+        VpcId: VPC_ID,
+        TagSpecifications: [
+          { ResourceType: 'security-group', Tags: [{ Key: 'Name', Value: 'web tier' }] },
+        ],
+      });
+      expect(ec2Mock.commandCalls(AuthorizeSecurityGroupIngressCommand)[0]?.args[0].input).toEqual({
+        GroupId: GROUP_ID,
+        IpPermissions: [
+          { IpProtocol: 'tcp', FromPort: 443, ToPort: 443, Ipv6Ranges: [{ CidrIpv6: '::/0' }] },
+        ],
+      });
+      expect(ec2Mock.commandCalls(RevokeSecurityGroupEgressCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(AuthorizeSecurityGroupEgressCommand)).toHaveLength(0);
+    });
+
+    it('should delete the new group when a rule is refused and pass the error on', async () => {
+      // Arrange
+      ec2Mock.on(CreateSecurityGroupCommand).resolves({ GroupId: GROUP_ID });
+      ec2Mock.on(DescribeSecurityGroupRulesCommand).resolves({ SecurityGroupRules: [] });
+      ec2Mock.on(AuthorizeSecurityGroupIngressCommand).rejects(
+        Object.assign(new Error('CIDR block 10.0.0.0 is malformed'), {
+          name: 'InvalidParameterValue',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        groupName: 'web',
+        description: 'Web servers',
+        inboundRules: [{ ipProtocol: 'tcp', fromPort: 22, toPort: 22, cidrIpv4: '10.0.0.0' }],
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(DeleteSecurityGroupCommand)[0]?.args[0].input).toEqual({
+        GroupId: GROUP_ID,
+      });
+    });
+
+    it('should refuse a name that starts with sg- before calling the emulator', async () => {
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        groupName: 'sg-web',
+        description: 'Web servers',
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.calls()).toHaveLength(0);
+    });
+
+    it('should refuse a rule with two sources', async () => {
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        groupName: 'web',
+        description: 'Web servers',
+        inboundRules: [
+          {
+            ipProtocol: 'tcp',
+            fromPort: 22,
+            toPort: 22,
+            cidrIpv4: '10.0.0.0/8',
+            referencedGroupId: OTHER_GROUP_ID,
+          },
+        ],
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+    });
+  });
+
+  describe('PUT /:groupId/inbound-rules', () => {
+    it('should revoke removed rules, modify changed ones and authorize new ones', async () => {
+      // Arrange
+      ec2Mock.on(DescribeSecurityGroupRulesCommand).resolves({
+        SecurityGroupRules: [
+          {
+            SecurityGroupRuleId: 'sgr-00000000000000022',
+            IsEgress: false,
+            IpProtocol: 'tcp',
+            FromPort: 22,
+            ToPort: 22,
+            CidrIpv4: '10.0.0.0/8',
+          },
+          {
+            SecurityGroupRuleId: 'sgr-00000000000000080',
+            IsEgress: false,
+            IpProtocol: 'tcp',
+            FromPort: 80,
+            ToPort: 80,
+            CidrIpv4: '10.0.0.0/8',
+          },
+          defaultEgressRule,
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_ID}/inbound-rules`, 'PUT', {
+        rules: [
+          {
+            ruleId: 'sgr-00000000000000022',
+            ipProtocol: 'tcp',
+            fromPort: 2222,
+            toPort: 2222,
+            cidrIpv4: '10.0.0.0/8',
+            description: 'moved',
+          },
+          { ipProtocol: 'icmp', fromPort: -1, toPort: -1, prefixListId: 'pl-0abc' },
+        ],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(RevokeSecurityGroupIngressCommand)[0]?.args[0].input).toEqual({
+        GroupId: GROUP_ID,
+        SecurityGroupRuleIds: ['sgr-00000000000000080'],
+      });
+      expect(ec2Mock.commandCalls(ModifySecurityGroupRulesCommand)[0]?.args[0].input).toEqual({
+        GroupId: GROUP_ID,
+        SecurityGroupRules: [
+          {
+            SecurityGroupRuleId: 'sgr-00000000000000022',
+            SecurityGroupRule: {
+              IpProtocol: 'tcp',
+              FromPort: 2222,
+              ToPort: 2222,
+              CidrIpv4: '10.0.0.0/8',
+              Description: 'moved',
+            },
+          },
+        ],
+      });
+      expect(ec2Mock.commandCalls(AuthorizeSecurityGroupIngressCommand)[0]?.args[0].input).toEqual({
+        GroupId: GROUP_ID,
+        IpPermissions: [
+          {
+            IpProtocol: 'icmp',
+            FromPort: -1,
+            ToPort: -1,
+            PrefixListIds: [{ PrefixListId: 'pl-0abc' }],
+          },
+        ],
+      });
+    });
+
+    it('should change nothing when the rules are unchanged', async () => {
+      // Arrange
+      ec2Mock.on(DescribeSecurityGroupRulesCommand).resolves({
+        SecurityGroupRules: [defaultEgressRule],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_ID}/outbound-rules`, 'PUT', {
+        rules: [
+          {
+            ruleId: 'sgr-0000000000000000e',
+            ipProtocol: '-1',
+            fromPort: null,
+            toPort: null,
+            cidrIpv4: '0.0.0.0/0',
+          },
+        ],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(RevokeSecurityGroupEgressCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(ModifySecurityGroupRulesCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(AuthorizeSecurityGroupEgressCommand)).toHaveLength(0);
+    });
+  });
+
+  describe('DELETE /:groupId', () => {
+    it('should answer 409 with the message while the group is in use', async () => {
+      // Arrange
+      ec2Mock.on(DeleteSecurityGroupCommand).rejects(
+        Object.assign(new Error(`resource ${GROUP_ID} has a dependent object`), {
+          name: 'DependencyViolation',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_ID}`, 'DELETE');
+
+      // Assert
+      expect(response).toEqual({
+        status: 409,
+        body: {
+          error: {
+            code: 'DependencyViolation',
+            message: `resource ${GROUP_ID} has a dependent object`,
+          },
+        },
+      });
+    });
+  });
+});
+
+describe('planRuleChanges', () => {
+  it('should revoke and re-authorize a rule whose source kind changed', () => {
+    // Arrange
+    const current = [ruleSummary({ ruleId: 'sgr-1' })];
+
+    // Act
+    const changes = planRuleChanges(current, [
+      { ruleId: 'sgr-1', ipProtocol: 'tcp', fromPort: 22, toPort: 22, cidrIpv6: '::/0' },
+    ]);
+
+    // Assert
+    expect(changes).toEqual({
+      revokeRuleIds: ['sgr-1'],
+      modify: [],
+      authorize: [
+        { ruleId: 'sgr-1', ipProtocol: 'tcp', fromPort: 22, toPort: 22, cidrIpv6: '::/0' },
+      ],
+    });
+  });
+
+  it('should reuse a removed rule that a new rule matches instead of revoking it', () => {
+    // Arrange
+    const current = [ruleSummary({ ruleId: 'sgr-1', description: 'old' })];
+
+    // Act
+    const changes = planRuleChanges(current, [
+      { ipProtocol: 'TCP', fromPort: 22, toPort: 22, cidrIpv4: '10.0.0.0/8', description: 'new' },
+    ]);
+
+    // Assert
+    expect(changes.revokeRuleIds).toEqual([]);
+    expect(changes.authorize).toEqual([]);
+    expect(changes.modify.map((change) => change.ruleId)).toEqual(['sgr-1']);
+  });
+
+  it('should treat the ports of an all-traffic rule as irrelevant', () => {
+    // Arrange
+    const current = [
+      ruleSummary({ ruleId: 'sgr-1', ipProtocol: '-1', fromPort: null, toPort: null }),
+    ];
+
+    // Act
+    const changes = planRuleChanges(current, [
+      { ruleId: 'sgr-1', ipProtocol: '-1', fromPort: -1, toPort: -1, cidrIpv4: '10.0.0.0/8' },
+    ]);
+
+    // Assert
+    expect(changes).toEqual({ revokeRuleIds: [], modify: [], authorize: [] });
+  });
+});

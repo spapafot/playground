@@ -1,0 +1,268 @@
+import Alert from '@cloudscape-design/components/alert';
+import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
+import ContentLayout from '@cloudscape-design/components/content-layout';
+import Header from '@cloudscape-design/components/header';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import Table from '@cloudscape-design/components/table';
+import { useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+
+import { isNotFound } from '../../../../api/client';
+import { CopyableValue } from '../../../../components/CopyableValue';
+import { EmptyState } from '../../../../components/EmptyState';
+import { LoadingState } from '../../../../components/LoadingState';
+import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { EMPTY_VALUE } from '../../../../config';
+import { formatDurationWithUnit } from '../../../../utils/duration';
+import { formatDateTime } from '../../../../utils/format';
+import { AgentNotFound } from '../components/AgentNotFound';
+import { RuntimeStatus } from '../components/RuntimeStatus';
+import { VersionSelect } from '../components/VersionSelect';
+import { formatNetworkMode, formatServerProtocol } from '../runtime-format';
+import { runtimePaths, VERSION_SEARCH_PARAM } from '../runtime-paths';
+import { useAgentRuntime } from '../runtime-queries';
+import type { AgentRuntime } from '../runtime-types';
+import { DeleteAgentModal } from './DeleteAgentModal';
+import { EndpointsTable } from './EndpointsTable';
+
+function copyable(label: string, value: string | null) {
+  return value ? <CopyableValue label={label} value={value} /> : EMPTY_VALUE;
+}
+
+function formatSeconds(seconds: number | null): string {
+  return seconds === null ? EMPTY_VALUE : formatDurationWithUnit(seconds).toLowerCase();
+}
+
+function AgentDetails({
+  runtime,
+  latestVersion,
+  onVersionChange,
+}: {
+  runtime: AgentRuntime;
+  latestVersion: string;
+  onVersionChange: (version: string) => void;
+}) {
+  return (
+    <Container
+      header={
+        <Header
+          variant="h2"
+          actions={
+            <VersionSelect
+              ariaLabel="Version"
+              value={runtime.version}
+              latestVersion={latestVersion}
+              onChange={onVersionChange}
+            />
+          }
+        >
+          Agent details
+        </Header>
+      }
+    >
+      <KeyValuePairs
+        columns={3}
+        items={[
+          { label: 'Name', value: runtime.name },
+          { label: 'Agent runtime ID', value: runtime.id },
+          { label: 'Agent runtime ARN', value: copyable('Agent runtime ARN', runtime.arn) },
+          { label: 'Status', value: <RuntimeStatus status={runtime.status} /> },
+          { label: 'Version', value: runtime.version },
+          { label: 'Description', value: runtime.description ?? EMPTY_VALUE },
+          { label: 'Service role', value: copyable('Service role', runtime.roleArn) },
+          {
+            label: 'Workload identity ARN',
+            value: copyable('Workload identity ARN', runtime.workloadIdentityArn),
+          },
+          { label: 'Created', value: formatDateTime(runtime.createdAt) },
+          { label: 'Last updated', value: formatDateTime(runtime.updatedAt) },
+          ...(runtime.failureReason
+            ? [{ label: 'Failure reason', value: runtime.failureReason }]
+            : []),
+        ]}
+      />
+    </Container>
+  );
+}
+
+function RuntimeConfiguration({ runtime }: { runtime: AgentRuntime }) {
+  return (
+    <Container header={<Header variant="h2">Runtime configuration</Header>}>
+      <KeyValuePairs
+        columns={3}
+        items={[
+          {
+            label: 'Container image URI',
+            value: copyable('Container image URI', runtime.containerUri),
+          },
+          { label: 'Network mode', value: formatNetworkMode(runtime.networkMode) },
+          { label: 'Server protocol', value: formatServerProtocol(runtime.serverProtocol) },
+          {
+            label: 'Idle session timeout',
+            value: formatSeconds(runtime.idleSessionTimeoutSeconds),
+          },
+          { label: 'Maximum lifetime', value: formatSeconds(runtime.maxLifetimeSeconds) },
+        ]}
+      />
+    </Container>
+  );
+}
+
+function EnvironmentVariables({ runtime }: { runtime: AgentRuntime }) {
+  const variables = Object.entries(runtime.environmentVariables).map(([key, value]) => ({
+    key,
+    value,
+  }));
+  return (
+    <Table
+      items={variables}
+      trackBy="key"
+      variant="container"
+      wrapLines
+      ariaLabels={{ tableLabel: 'Environment variables' }}
+      header={<Header counter={`(${variables.length})`}>Environment variables</Header>}
+      empty={
+        <EmptyState
+          title="No environment variables"
+          description="This version has no environment variables."
+        />
+      }
+      columnDefinitions={[
+        { id: 'key', header: 'Key', cell: (variable) => variable.key, isRowHeader: true },
+        { id: 'value', header: 'Value', cell: (variable) => variable.value || EMPTY_VALUE },
+      ]}
+    />
+  );
+}
+
+/**
+ * Built without a capture. ListAgentRuntimeVersions is a stub, so the version select offers 1
+ * to the latest version and reads the chosen one with GetAgentRuntime.
+ */
+export function AgentDetailsPage() {
+  const { agentRuntimeId = '' } = useParams();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const latest = useAgentRuntime(agentRuntimeId);
+  const latestVersion = latest.data?.version ?? '';
+  const requestedVersion = searchParams.get(VERSION_SEARCH_PARAM) ?? undefined;
+  const olderVersion =
+    requestedVersion && latestVersion && requestedVersion !== latestVersion
+      ? requestedVersion
+      : undefined;
+  const older = useAgentRuntime(agentRuntimeId, olderVersion, Boolean(olderVersion));
+  const [isDeleting, setIsDeleting] = useState(false);
+  const runtime = latest.data;
+
+  if (isNotFound(latest.error)) return <AgentNotFound id={agentRuntimeId} />;
+
+  function showVersion(version: string): void {
+    const shownVersion = version === latestVersion ? undefined : version;
+    navigate(runtimePaths.agent(agentRuntimeId, shownVersion), { replace: true });
+  }
+
+  function versionContent(shown: AgentRuntime) {
+    return (
+      <SpaceBetween size="l">
+        <AgentDetails runtime={shown} latestVersion={latestVersion} onVersionChange={showVersion} />
+        <RuntimeConfiguration runtime={shown} />
+        <EnvironmentVariables runtime={shown} />
+      </SpaceBetween>
+    );
+  }
+
+  function renderVersion() {
+    if (!runtime) return null;
+    if (!olderVersion) return versionContent(runtime);
+    if (isNotFound(older.error)) {
+      return (
+        <Alert
+          type="warning"
+          header={`Version ${olderVersion} not found`}
+          action={<Button onClick={() => showVersion(latestVersion)}>View latest version</Button>}
+        >
+          Agent {runtime.name} has no version {olderVersion}. Version {latestVersion} is the latest
+          version.
+        </Alert>
+      );
+    }
+    if (older.error) {
+      return (
+        <ResourceErrorAlert
+          error={older.error}
+          resourceLabel={`version ${olderVersion}`}
+          onRetry={() => void older.refetch()}
+        />
+      );
+    }
+    if (!older.data) return <LoadingState text={`Loading version ${olderVersion}`} />;
+    return versionContent(older.data);
+  }
+
+  function renderContent() {
+    if (latest.error) {
+      return (
+        <ResourceErrorAlert
+          error={latest.error}
+          resourceLabel="agent"
+          onRetry={() => void latest.refetch()}
+        />
+      );
+    }
+    if (latest.isPending || !runtime) return <LoadingState text="Loading agent" />;
+    return (
+      <SpaceBetween size="l">
+        {olderVersion && !isNotFound(older.error) && (
+          <Alert
+            type="info"
+            action={<Button onClick={() => showVersion(latestVersion)}>View latest version</Button>}
+          >
+            You are viewing version {olderVersion}. Version {latestVersion} is the latest version.
+          </Alert>
+        )}
+        {renderVersion()}
+        <EndpointsTable agentRuntimeId={runtime.id} latestVersion={latestVersion} />
+      </SpaceBetween>
+    );
+  }
+
+  const isGoing = runtime?.status === 'DELETING';
+  return (
+    <ContentLayout
+      header={
+        <Header
+          variant="h1"
+          actions={
+            runtime && (
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button disabled={isGoing} onClick={() => setIsDeleting(true)}>
+                  Delete
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={isGoing}
+                  onClick={() => navigate(runtimePaths.updateAgent(runtime.id))}
+                >
+                  Update agent
+                </Button>
+              </SpaceBetween>
+            )
+          }
+        >
+          {runtime?.name ?? agentRuntimeId}
+        </Header>
+      }
+    >
+      {renderContent()}
+      {isDeleting && runtime && (
+        <DeleteAgentModal
+          agent={runtime}
+          onDismiss={() => setIsDeleting(false)}
+          onDeleted={() => navigate(runtimePaths.agents)}
+        />
+      )}
+    </ContentLayout>
+  );
+}

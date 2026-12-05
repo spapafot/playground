@@ -1,0 +1,44 @@
+import type { SideNavigationProps } from '@cloudscape-design/components/side-navigation';
+
+import { agentCorePaths, externalPaths } from './agentcore-paths';
+
+function link(text: string, href: string): SideNavigationProps.Link {
+  return { type: 'link', text, href };
+}
+
+/**
+ * The console's side navigation with only the items Playground builds, in console order. Left
+ * out (see docs/screens/agentcore.md "Scope"): Playground, Observability, Payments, Policy,
+ * Capacity providers, Optimizations, Registry and the external links.
+ */
+export function buildAgentCoreNavItems(): SideNavigationProps.Item[] {
+  return [
+    link('Overview', agentCorePaths.overview),
+    link('Agents', agentCorePaths.agents),
+    {
+      // The console's sections expand and collapse, with their items indented
+      type: 'section',
+      text: 'Connections',
+      defaultExpanded: true,
+      items: [
+        link('Browser', agentCorePaths.browser),
+        link('Code Interpreter', agentCorePaths.codeInterpreter),
+        link('Knowledge Bases (KB)', agentCorePaths.knowledgeBases),
+        link('Outbound Auth', agentCorePaths.outboundAuth),
+      ],
+    },
+    {
+      type: 'section',
+      text: 'Resources',
+      defaultExpanded: true,
+      items: [
+        link('Memory', agentCorePaths.memory),
+        link('Evaluations', agentCorePaths.evaluations),
+        link('Gateways', agentCorePaths.gateways),
+      ],
+    },
+    { type: 'divider' },
+    // Another service: a plain link by path, so the shell navigates inside Playground
+    link('Amazon Bedrock', externalPaths.bedrockOverview),
+  ];
+}

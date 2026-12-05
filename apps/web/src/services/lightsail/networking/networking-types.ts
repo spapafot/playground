@@ -1,0 +1,198 @@
+// DTOs of apps/api/src/services/lightsail/networking (load balancers and distributions). Static
+// IPs are the instances area's (instances/instances-types.ts).
+import type { LightsailLocation, LightsailTag, LightsailTagInput } from '../lightsail-types';
+
+export interface LoadBalancerInstanceHealth {
+  instanceName: string;
+  /** initial, healthy, unhealthy, unused, draining or unavailable. */
+  health: string;
+  reason: string | null;
+}
+
+export interface LoadBalancerCertificateReference {
+  name: string;
+  isAttached: boolean;
+}
+
+export interface LoadBalancerConfigurationOptions {
+  sessionStickinessEnabled: boolean;
+  cookieDurationSeconds: number | null;
+}
+
+export interface LoadBalancerSummary {
+  name: string;
+  arn: string | null;
+  createdAt: string | null;
+  location: LightsailLocation;
+  dnsName: string | null;
+  /** provisioning, active, active_impaired, failed or unknown. */
+  state: string;
+  /** HTTP, or HTTP_HTTPS once a certificate is attached. */
+  protocol: string | null;
+  publicPorts: number[];
+  instancePort: number | null;
+  healthCheckPath: string | null;
+  instanceHealthSummary: LoadBalancerInstanceHealth[];
+  tlsCertificateSummaries: LoadBalancerCertificateReference[];
+  configurationOptions: LoadBalancerConfigurationOptions;
+  httpsRedirectionEnabled: boolean;
+  /** Null until a policy is chosen: the load balancer uses the default one. */
+  tlsPolicyName: string | null;
+  ipAddressType: string | null;
+  tags: LightsailTag[];
+}
+
+export interface TlsValidationRecord {
+  domainName: string | null;
+  recordName: string | null;
+  recordType: string | null;
+  recordValue: string | null;
+  validationStatus: string | null;
+}
+
+export interface LoadBalancerTlsCertificate {
+  name: string;
+  arn: string | null;
+  createdAt: string | null;
+  loadBalancerName: string | null;
+  isAttached: boolean;
+  status: string;
+  domainName: string | null;
+  subjectAlternativeNames: string[];
+  domainValidationRecords: TlsValidationRecord[];
+  issuedAt: string | null;
+  notBefore: string | null;
+  notAfter: string | null;
+  issuer: string | null;
+  keyAlgorithm: string | null;
+  serial: string | null;
+  tags: LightsailTag[];
+}
+
+export interface LoadBalancerTlsPolicy {
+  name: string;
+  isDefault: boolean;
+  description: string | null;
+  protocols: string[];
+  ciphers: string[];
+}
+
+export interface CreateLoadBalancerInput {
+  loadBalancerName: string;
+  instancePort: number;
+  healthCheckPath: string;
+  tags: LightsailTagInput[];
+}
+
+export interface CreateTlsCertificateInput {
+  certificateName: string;
+  domainName: string;
+  alternativeNames: string[];
+}
+
+/** Every field is optional: only the given ones change. */
+export interface LoadBalancerAttributesInput {
+  healthCheckPath?: string;
+  sessionStickinessEnabled?: boolean;
+  cookieDurationSeconds?: number;
+  httpsRedirectionEnabled?: boolean;
+  tlsPolicyName?: string;
+}
+
+export type CacheBehavior = 'cache' | 'dont-cache';
+export type ForwardOption = 'none' | 'allow-list' | 'all';
+export type OriginProtocolPolicy = 'http-only' | 'https-only';
+/** The origin types Playground offers (the emulator also takes container services). */
+export type OriginResourceType = 'Instance' | 'Bucket' | 'LoadBalancer';
+
+export interface DistributionOrigin {
+  name: string;
+  resourceType: string | null;
+  regionName: string | null;
+  protocolPolicy: string | null;
+  responseTimeout: number | null;
+}
+
+export interface CacheBehaviorPerPath {
+  path: string;
+  behavior: CacheBehavior;
+}
+
+export interface DistributionCacheSettings {
+  defaultTTL: number | null;
+  minimumTTL: number | null;
+  maximumTTL: number | null;
+  allowedHTTPMethods: string | null;
+  cachedHTTPMethods: string | null;
+  forwardedCookies: { option: ForwardOption; cookiesAllowList: string[] } | null;
+  forwardedHeaders: { option: ForwardOption; headersAllowList: string[] } | null;
+  forwardedQueryStrings: { option: boolean; queryStringsAllowList: string[] } | null;
+}
+
+export interface DistributionSummary {
+  name: string;
+  arn: string | null;
+  createdAt: string | null;
+  location: LightsailLocation;
+  /** InProgress while a change deploys, then Deployed. */
+  status: string;
+  isEnabled: boolean;
+  domainName: string | null;
+  bundleId: string | null;
+  ableToUpdateBundle: boolean;
+  origin: DistributionOrigin | null;
+  originPublicDns: string | null;
+  defaultCacheBehavior: { behavior: CacheBehavior } | null;
+  cacheBehaviorSettings: DistributionCacheSettings | null;
+  cacheBehaviors: CacheBehaviorPerPath[];
+  certificateName: string | null;
+  alternativeDomainNames: string[];
+  ipAddressType: string | null;
+  tags: LightsailTag[];
+}
+
+export interface DistributionCacheReset {
+  /** InProgress, then Completed. */
+  status: string;
+  createdAt: string | null;
+}
+
+export interface OriginInput {
+  name: string;
+  regionName?: string;
+  protocolPolicy?: OriginProtocolPolicy;
+}
+
+/** The settings as the API takes them; every field is sent, because an update replaces them. */
+export interface CacheSettingsInput {
+  defaultTTL: number;
+  minimumTTL: number;
+  maximumTTL: number;
+  allowedHTTPMethods: string;
+  cachedHTTPMethods: string;
+  forwardedCookies: { option: ForwardOption; cookiesAllowList: string[] };
+  forwardedHeaders: { option: ForwardOption; headersAllowList: string[] };
+  forwardedQueryStrings: { option: boolean; queryStringsAllowList: string[] };
+}
+
+export interface CachingInput {
+  defaultCacheBehavior: { behavior: CacheBehavior };
+  cacheBehaviorSettings?: CacheSettingsInput;
+  cacheBehaviors: CacheBehaviorPerPath[];
+}
+
+export interface CreateDistributionInput extends CachingInput {
+  distributionName: string;
+  origin: OriginInput;
+  bundleId: string;
+  ipAddressType: 'dualstack' | 'ipv4';
+  tags: LightsailTagInput[];
+}
+
+export interface UpdateDistributionInput {
+  origin?: OriginInput;
+  defaultCacheBehavior?: { behavior: CacheBehavior };
+  cacheBehaviorSettings?: CacheSettingsInput;
+  cacheBehaviors?: CacheBehaviorPerPath[];
+  isEnabled?: boolean;
+}

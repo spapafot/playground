@@ -1,0 +1,312 @@
+import {
+  CreateTargetGroupCommand,
+  DeleteTargetGroupCommand,
+  DeregisterTargetsCommand,
+  DescribeTargetGroupAttributesCommand,
+  DescribeTargetGroupsCommand,
+  DescribeTargetHealthCommand,
+  type ElasticLoadBalancingV2Client,
+  ModifyTargetGroupAttributesCommand,
+  ModifyTargetGroupCommand,
+  type ProtocolEnum,
+  RegisterTargetsCommand,
+  type TargetGroup,
+  type TargetHealthDescription,
+  paginateDescribeTargetGroups,
+} from '@aws-sdk/client-elastic-load-balancing-v2';
+import type { Ec2Context } from '../ec2-context.js';
+import type { Ec2Tag } from '../ec2-mappers.js';
+import {
+  getElbv2Tags,
+  type KeyValueAttribute,
+  LoadBalancingRequestError,
+  loadBalancerTypeFromArn,
+  nameFromArn,
+  setElbv2Tags,
+  toElbv2Tags,
+  toKeyValueAttributes,
+} from '../load-balancers/load-balancing-helpers.js';
+
+export type TargetType = 'instance' | 'ip' | 'lambda' | 'alb';
+
+export interface TargetGroupLoadBalancer {
+  arn: string;
+  name: string;
+  /** application, network or gateway */
+  type: string | null;
+}
+
+export interface TargetGroupHealthCheck {
+  enabled: boolean;
+  protocol: string | null;
+  /** "traffic-port" or a port number as text. */
+  port: string | null;
+  path: string | null;
+  healthyThreshold: number | null;
+  unhealthyThreshold: number | null;
+  timeout: number | null;
+  interval: number | null;
+  /** HTTP codes such as "200" or "200-299"; gRPC codes for gRPC groups. */
+  successCodes: string | null;
+}
+
+export interface TargetGroupSummary {
+  name: string;
+  arn: string;
+  targetType: string | null;
+  /** null for Lambda target groups. */
+  protocol: string | null;
+  port: number | null;
+  protocolVersion: string | null;
+  ipAddressType: string | null;
+  vpcId: string | null;
+  loadBalancers: TargetGroupLoadBalancer[];
+  healthCheck: TargetGroupHealthCheck;
+}
+
+export interface RegisteredTarget {
+  /** An instance ID, IP address, Lambda function ARN or load balancer ARN. */
+  id: string;
+  port: number | null;
+  availabilityZone: string | null;
+  /** initial, healthy, unhealthy, unused, draining, unavailable */
+  state: string | null;
+  reason: string | null;
+  description: string | null;
+}
+
+export interface TargetInput {
+  id: string;
+  port?: number;
+}
+
+export interface HealthCheckInput {
+  protocol: string;
+  /** "traffic-port" or a port number as text. */
+  port: string;
+  path?: string;
+  healthyThreshold: number;
+  unhealthyThreshold: number;
+  timeout: number;
+  interval: number;
+  successCodes?: string;
+}
+
+export interface CreateTargetGroupInput {
+  name: string;
+  targetType: TargetType;
+  protocol?: string;
+  port?: number;
+  protocolVersion?: string;
+  ipAddressType?: 'ipv4' | 'ipv6';
+  vpcId?: string;
+  healthCheck?: HealthCheckInput;
+  tags: Ec2Tag[];
+  targets: TargetInput[];
+}
+
+export function toTargetGroupSummary(group: TargetGroup): TargetGroupSummary {
+  return {
+    name: group.TargetGroupName ?? '',
+    arn: group.TargetGroupArn ?? '',
+    targetType: group.TargetType ?? null,
+    protocol: group.Protocol ?? null,
+    port: group.Port ?? null,
+    protocolVersion: group.ProtocolVersion ?? null,
+    ipAddressType: group.IpAddressType ?? null,
+    vpcId: group.VpcId ?? null,
+    loadBalancers: (group.LoadBalancerArns ?? []).map((arn) => ({
+      arn,
+      name: nameFromArn(arn),
+      type: loadBalancerTypeFromArn(arn),
+    })),
+    healthCheck: {
+      enabled: group.HealthCheckEnabled ?? false,
+      protocol: group.HealthCheckProtocol ?? null,
+      port: group.HealthCheckPort ?? null,
+      path: group.HealthCheckPath ?? null,
+      healthyThreshold: group.HealthyThresholdCount ?? null,
+      unhealthyThreshold: group.UnhealthyThresholdCount ?? null,
+      timeout: group.HealthCheckTimeoutSeconds ?? null,
+      interval: group.HealthCheckIntervalSeconds ?? null,
+      successCodes: group.Matcher?.HttpCode ?? group.Matcher?.GrpcCode ?? null,
+    },
+  };
+}
+
+export function toRegisteredTarget(description: TargetHealthDescription): RegisteredTarget {
+  return {
+    id: description.Target?.Id ?? '',
+    port: description.Target?.Port ?? null,
+    availabilityZone: description.Target?.AvailabilityZone ?? null,
+    state: description.TargetHealth?.State ?? null,
+    reason: description.TargetHealth?.Reason ?? null,
+    description: description.TargetHealth?.Description ?? null,
+  };
+}
+
+/** The ModifyTargetGroup / CreateTargetGroup health check fields of a form's settings. */
+function healthCheckFields(healthCheck: HealthCheckInput, protocolVersion?: string) {
+  const isHttp = healthCheck.protocol === 'HTTP' || healthCheck.protocol === 'HTTPS';
+  const matcher = healthCheck.successCodes
+    ? protocolVersion === 'GRPC'
+      ? { GrpcCode: healthCheck.successCodes }
+      : { HttpCode: healthCheck.successCodes }
+    : undefined;
+  return {
+    HealthCheckProtocol: healthCheck.protocol as ProtocolEnum,
+    HealthCheckPort: healthCheck.port,
+    HealthCheckPath: isHttp ? healthCheck.path : undefined,
+    HealthyThresholdCount: healthCheck.healthyThreshold,
+    UnhealthyThresholdCount: healthCheck.unhealthyThreshold,
+    HealthCheckTimeoutSeconds: healthCheck.timeout,
+    HealthCheckIntervalSeconds: healthCheck.interval,
+    Matcher: isHttp ? matcher : undefined,
+  };
+}
+
+function toSdkTargets(targets: readonly TargetInput[]) {
+  return targets.map((target) => ({ Id: target.id, Port: target.port }));
+}
+
+export function createTargetGroupsService(clients: Pick<Ec2Context, 'elbv2'>) {
+  const getClient: () => ElasticLoadBalancingV2Client = clients.elbv2;
+
+  async function findTargetGroup(name: string): Promise<TargetGroup> {
+    const response = await getClient().send(new DescribeTargetGroupsCommand({ Names: [name] }));
+    const group = response.TargetGroups?.[0];
+    if (!group?.TargetGroupArn) {
+      throw new LoadBalancingRequestError(
+        'TargetGroupNotFound',
+        `Target group '${name}' not found`,
+      );
+    }
+    return group;
+  }
+
+  async function targetGroupArn(name: string): Promise<string> {
+    return (await findTargetGroup(name)).TargetGroupArn ?? '';
+  }
+
+  async function listTargetGroups(): Promise<TargetGroupSummary[]> {
+    const groups: TargetGroupSummary[] = [];
+    for await (const page of paginateDescribeTargetGroups({ client: getClient() }, {})) {
+      groups.push(...(page.TargetGroups ?? []).map(toTargetGroupSummary));
+    }
+    return groups.sort((left, right) => left.name.localeCompare(right.name));
+  }
+
+  async function getTargetGroup(name: string): Promise<TargetGroupSummary> {
+    return toTargetGroupSummary(await findTargetGroup(name));
+  }
+
+  /** CreateTargetGroup, then RegisterTargets for the targets of the wizard's step 2. */
+  async function createTargetGroup(input: CreateTargetGroupInput): Promise<TargetGroupSummary> {
+    const isLambda = input.targetType === 'lambda';
+    const response = await getClient().send(
+      new CreateTargetGroupCommand({
+        Name: input.name,
+        TargetType: input.targetType,
+        Protocol: isLambda ? undefined : (input.protocol as ProtocolEnum),
+        Port: isLambda ? undefined : input.port,
+        ProtocolVersion: input.protocolVersion,
+        IpAddressType: input.ipAddressType,
+        VpcId: isLambda ? undefined : input.vpcId,
+        ...(input.healthCheck ? healthCheckFields(input.healthCheck, input.protocolVersion) : {}),
+        Tags: input.tags.length > 0 ? toElbv2Tags(input.tags) : undefined,
+      }),
+    );
+    const group = response.TargetGroups?.[0] ?? {};
+    if (input.targets.length > 0) {
+      await getClient().send(
+        new RegisterTargetsCommand({
+          TargetGroupArn: group.TargetGroupArn,
+          Targets: toSdkTargets(input.targets),
+        }),
+      );
+    }
+    return toTargetGroupSummary(group);
+  }
+
+  async function deleteTargetGroup(name: string): Promise<void> {
+    await getClient().send(
+      new DeleteTargetGroupCommand({ TargetGroupArn: await targetGroupArn(name) }),
+    );
+  }
+
+  async function listTargets(name: string): Promise<RegisteredTarget[]> {
+    const response = await getClient().send(
+      new DescribeTargetHealthCommand({ TargetGroupArn: await targetGroupArn(name) }),
+    );
+    return (response.TargetHealthDescriptions ?? []).map(toRegisteredTarget);
+  }
+
+  async function registerTargets(name: string, targets: TargetInput[]): Promise<void> {
+    await getClient().send(
+      new RegisterTargetsCommand({
+        TargetGroupArn: await targetGroupArn(name),
+        Targets: toSdkTargets(targets),
+      }),
+    );
+  }
+
+  async function deregisterTargets(name: string, targets: TargetInput[]): Promise<void> {
+    await getClient().send(
+      new DeregisterTargetsCommand({
+        TargetGroupArn: await targetGroupArn(name),
+        Targets: toSdkTargets(targets),
+      }),
+    );
+  }
+
+  async function setHealthCheck(name: string, healthCheck: HealthCheckInput): Promise<void> {
+    const group = await findTargetGroup(name);
+    await getClient().send(
+      new ModifyTargetGroupCommand({
+        TargetGroupArn: group.TargetGroupArn,
+        ...healthCheckFields(healthCheck, group.ProtocolVersion),
+      }),
+    );
+  }
+
+  async function getAttributes(name: string): Promise<KeyValueAttribute[]> {
+    const response = await getClient().send(
+      new DescribeTargetGroupAttributesCommand({ TargetGroupArn: await targetGroupArn(name) }),
+    );
+    return toKeyValueAttributes(response.Attributes);
+  }
+
+  async function setAttributes(name: string, attributes: KeyValueAttribute[]): Promise<void> {
+    await getClient().send(
+      new ModifyTargetGroupAttributesCommand({
+        TargetGroupArn: await targetGroupArn(name),
+        Attributes: attributes.map((attribute) => ({ Key: attribute.key, Value: attribute.value })),
+      }),
+    );
+  }
+
+  async function getTags(name: string): Promise<Ec2Tag[]> {
+    return getElbv2Tags(getClient(), await targetGroupArn(name));
+  }
+
+  async function setTags(name: string, tags: Ec2Tag[]): Promise<void> {
+    await setElbv2Tags(getClient(), await targetGroupArn(name), tags);
+  }
+
+  return {
+    listTargetGroups,
+    getTargetGroup,
+    createTargetGroup,
+    deleteTargetGroup,
+    listTargets,
+    registerTargets,
+    deregisterTargets,
+    setHealthCheck,
+    getAttributes,
+    setAttributes,
+    getTags,
+    setTags,
+  };
+}
+
+export type TargetGroupsService = ReturnType<typeof createTargetGroupsService>;

@@ -1,0 +1,32 @@
+{
+  "name": "playground",
+  "private": true,
+  "version": "1.0.0",
+  "license": "MIT",
+  "description": "A local web console for AWS Emulator.",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "emulator": "docker compose up -d --build emulator",
+    "emulator:stop": "docker compose down",
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @playground/api\" \"npm run dev -w @playground/web\"",
+    "build": "npm run build --workspaces",
+    "start": "node apps/api/dist/cli.js --web-dir apps/web/dist",
+    "package": "node scripts/package/build-package.mjs",
+    "test": "npm run test --workspaces",
+    "test:live": "npm run test:live -w @playground/api",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "eslint .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^10.0.7",
+    "eslint": "^10.15.0",
+    "playwright-core": "^1.65.1",
+    "prettier": "^3.10.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.72.2"
+  }
+}

@@ -1,0 +1,91 @@
+.lambda-code-workspace {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.lambda-code-sidebar {
+  border-right: 1px solid #e3e1de;
+  padding-right: 12px;
+  min-width: 0;
+}
+
+.lambda-code-main {
+  min-width: 0;
+}
+
+.lambda-code-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #4c4942;
+  margin-bottom: 6px;
+}
+
+.lambda-code-folder {
+  font-size: 12px;
+  font-weight: 600;
+  color: #201e1b;
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+
+.lambda-code-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lambda-code-file {
+  display: block;
+  width: 100%;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #201e1b;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.lambda-code-file:hover {
+  background: #f3f3f1;
+}
+
+.lambda-code-file-open {
+  background: #dbe4ff;
+}
+
+.lambda-code-file-omitted {
+  color: #6f6b63;
+  cursor: default;
+}
+
+.lambda-code-editor-tab {
+  display: inline-block;
+  padding: 4px 12px;
+  border: 1px solid #e3e1de;
+  border-bottom: 2px solid #295eff;
+  border-radius: 4px 4px 0 0;
+  font-family: Monaco, Menlo, Consolas, 'Courier New', monospace;
+  font-size: 12px;
+}
+
+.lambda-output {
+  margin: 0;
+  padding: 12px;
+  font-family: Monaco, Menlo, Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #f9f9f9;
+  border: 1px solid #e3e1de;
+  border-radius: 2px;
+  max-height: 360px;
+  overflow: auto;
+}

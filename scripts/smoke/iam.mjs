@@ -1,0 +1,436 @@
+// Browser smoke test for the IAM screens. Needs the API (8787), the web dev server (5173) and
+// the emulator running. Usage: node scripts/smoke/iam.mjs [screenshot directory]
+import { mkdirSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+
+const BASE_URL = 'http://localhost:5173';
+const API_URL = 'http://127.0.0.1:8787/api';
+const ACCOUNT_ID = '000000000000';
+const STEP_TIMEOUT_MS = 20_000;
+const EDITOR_SETTLE_MS = 600;
+const VIEWPORT = { width: 1440, height: 1000 };
+// Vite re-bundles its dependencies when a page imports one it has not seen before, and pages
+// that are open at that moment fail to load modules until they reload
+const TRANSIENT_DEV_SERVER_ERROR =
+  /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
+const WARM_UP_SETTLE_MS = 1500;
+
+// Screenshots stay out of the repository unless a directory is given
+const screenshotDirectory = process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'iam');
+mkdirSync(screenshotDirectory, { recursive: true });
+
+const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+const policyName = `lc-iam-smoke-policy-${suffix}`;
+const roleName = `lc-iam-smoke-role-${suffix}`;
+const groupName = `lc-iam-smoke-group-${suffix}`;
+const userName = `lc-iam-smoke-user-${suffix}`;
+const policyArn = `arn:aws:iam::${ACCOUNT_ID}:policy/${policyName}`;
+const policyDocument = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [{ Effect: 'Allow', Action: 'logs:*', Resource: '*' }],
+});
+const eventsTrustPolicy = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [
+    { Effect: 'Allow', Principal: { Service: 'events.amazonaws.com' }, Action: 'sts:AssumeRole' },
+  ],
+});
+
+const problems = [];
+/** Dev server reload errors; they only count as problems when the run fails. */
+const transientProblems = [];
+let isWarmingUp = false;
+let transientErrorCount = 0;
+let screenshotIndex = 0;
+
+function recordProblem(problem) {
+  if (TRANSIENT_DEV_SERVER_ERROR.test(problem)) {
+    transientErrorCount += 1;
+    if (!isWarmingUp) transientProblems.push(problem);
+    return;
+  }
+  if (!isWarmingUp) problems.push(problem);
+}
+
+function log(message) {
+  console.log(`[iam smoke] ${message}`);
+}
+
+async function api(method, apiPath) {
+  const response = await fetch(`${API_URL}${apiPath}`, { method });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`${method} ${apiPath} answered ${response.status}: ${await response.text()}`);
+  }
+  return response;
+}
+
+async function screenshot(page, label) {
+  screenshotIndex += 1;
+  const fileName = `${String(screenshotIndex).padStart(2, '0')}-${label}.png`;
+  await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
+}
+
+function watchForProblems(page) {
+  page.on('console', (message) => {
+    if (message.type() === 'error') recordProblem(`console error: ${message.text()}`);
+  });
+  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  page.on('response', (response) => {
+    if (response.url().includes('/api/') && response.status() >= 400) {
+      const request = response.request();
+      recordProblem(`API ${request.method()} ${response.url()} -> ${response.status()}`);
+    }
+  });
+  page.on('requestfailed', (request) => {
+    const reason = request.failure()?.errorText ?? 'unknown';
+    // Navigation cancels in-flight queries; that is not a failure of the page
+    if (request.url().includes('/api/') && reason !== 'net::ERR_ABORTED') {
+      recordProblem(`API request failed: ${request.method()} ${request.url()} (${reason})`);
+    }
+  });
+}
+
+/** Opens a page and reloads it once when the dev server was re-bundling its dependencies. */
+async function openPage(page, url, readyLocator) {
+  const transientErrorsBefore = transientErrorCount;
+  await page.goto(url);
+  try {
+    await readyLocator.waitFor();
+  } catch (error) {
+    if (transientErrorCount === transientErrorsBefore) throw error;
+    log(`Dev server re-bundled its dependencies; reloading ${url}`);
+    await page.goto(url);
+    await readyLocator.waitFor();
+  }
+}
+
+/**
+ * Loads every IAM route once, plus the lazy code editor, so that any dependency re-bundling
+ * happens before the measured run. Errors here are ignored: detail pages get made-up names.
+ */
+async function warmUp(page) {
+  const missing = 'lc-iam-warm-up-missing';
+  const missingPolicy = encodeURIComponent(`arn:aws:iam::${ACCOUNT_ID}:policy/${missing}`);
+  const warmUpPaths = [
+    '/iam/dashboard',
+    '/iam/roles',
+    `/iam/roles/${missing}`,
+    `/iam/roles/${missing}/trust-policy`,
+    `/iam/roles/${missing}/attach`,
+    '/iam/policies',
+    `/iam/policies/${missingPolicy}`,
+    `/iam/policies/${missingPolicy}/edit`,
+    '/iam/users',
+    '/iam/users/create',
+    `/iam/users/${missing}`,
+    `/iam/users/${missing}/access-key`,
+    `/iam/users/${missing}/groups`,
+    '/iam/groups',
+    '/iam/groups/create',
+    `/iam/groups/${missing}`,
+    `/iam/groups/${missing}/users`,
+    '/iam/roles/create',
+    '/iam/policies/create',
+  ];
+
+  log('Warming up the dev server');
+  isWarmingUp = true;
+  try {
+    for (const warmUpPath of warmUpPaths) {
+      await page.goto(`${BASE_URL}${warmUpPath}`);
+      await page.waitForLoadState('networkidle').catch(() => {});
+    }
+    await page.locator('.ace_editor').first().waitFor();
+  } catch (error) {
+    log(`Warm-up step skipped: ${error instanceof Error ? error.message.split('\n')[0] : error}`);
+  } finally {
+    await page.waitForTimeout(WARM_UP_SETTLE_MS);
+    isWarmingUp = false;
+  }
+}
+
+async function typeIntoCodeEditor(page, text) {
+  const editor = page.locator('.ace_editor').first();
+  await editor.waitFor();
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  // Typing key by key races ace's live autocompletion, which swallows some keys
+  await page.keyboard.insertText(text);
+  // The code editor reports changes after a short delay
+  await page.waitForTimeout(EDITOR_SETTLE_MS);
+}
+
+async function expectFlash(page, text) {
+  await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
+}
+
+async function expectTitle(page, prefix) {
+  const title = await page.title();
+  if (!title.startsWith(prefix)) throw new Error(`Unexpected document title: ${title}`);
+}
+
+async function clickNext(page) {
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+}
+
+async function showDashboard(page) {
+  log('Dashboard');
+  await openPage(
+    page,
+    `${BASE_URL}/iam`,
+    page.getByRole('heading', { level: 1, name: /IAM Dashboard/ }),
+  );
+  await page.getByRole('link', { name: /^Roles \(\d+\)$/ }).waitFor();
+  await expectTitle(page, 'Dashboard | IAM');
+  await screenshot(page, 'dashboard');
+}
+
+async function createPolicy(page) {
+  log(`Create policy ${policyName}`);
+  await openPage(
+    page,
+    `${BASE_URL}/iam/policies`,
+    page.getByRole('heading', { level: 1, name: /Policies/ }),
+  );
+  await screenshot(page, 'policies-list');
+  await page.getByRole('button', { name: 'Create policy' }).first().click();
+  await page.getByText('of 6144 characters remaining').waitFor();
+  await screenshot(page, 'create-policy-editor');
+  await typeIntoCodeEditor(page, policyDocument);
+  await clickNext(page);
+  await page.getByRole('textbox', { name: 'Policy name' }).fill(policyName);
+  await page.getByLabel('Description').fill('Smoke test policy');
+  await screenshot(page, 'create-policy-review');
+  await page.getByRole('button', { name: 'Create policy', exact: true }).click();
+  await expectFlash(page, `Policy ${policyName} created.`);
+  await page.getByRole('heading', { level: 1, name: policyName }).waitFor();
+  await page.getByText('Customer managed').first().waitFor();
+  await expectTitle(page, `${policyName} | IAM`);
+  await screenshot(page, 'policy-detail');
+}
+
+async function createRole(page) {
+  log(`Create role ${roleName} for Lambda with the policy`);
+  await openPage(
+    page,
+    `${BASE_URL}/iam/roles`,
+    page.getByRole('heading', { level: 1, name: /Roles/ }),
+  );
+  await screenshot(page, 'roles-list');
+  await page.getByRole('button', { name: 'Create role' }).first().click();
+  await page.getByRole('button', { name: /Service or use case/ }).click();
+  await page.getByRole('option', { name: 'Lambda', exact: true }).click();
+  await screenshot(page, 'create-role-step-1');
+  await clickNext(page);
+  await page.getByRole('searchbox', { name: 'Search policies' }).fill(policyName);
+  await page.getByRole('checkbox', { name: `Select ${policyName}` }).check();
+  await screenshot(page, 'create-role-step-2');
+  await clickNext(page);
+  await page.getByRole('textbox', { name: 'Role name' }).fill(roleName);
+  await page.getByText('Permissions policy summary').waitFor();
+  await screenshot(page, 'create-role-step-3');
+  await page.getByRole('button', { name: 'Create role', exact: true }).click();
+  await expectFlash(page, `Role ${roleName} created.`);
+  await page.getByRole('heading', { level: 1, name: roleName }).waitFor();
+  await page.getByRole('link', { name: policyName }).waitFor();
+  await screenshot(page, 'role-permissions');
+}
+
+async function editTrustPolicy(page) {
+  log('Edit the trust policy');
+  await page.getByRole('tab', { name: 'Trust relationships' }).click();
+  await page.getByText('lambda.amazonaws.com').first().waitFor();
+  await screenshot(page, 'role-trust-relationships');
+  await page.getByRole('button', { name: 'Edit trust policy' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit trust policy' }).waitFor();
+  await typeIntoCodeEditor(page, eventsTrustPolicy);
+  await screenshot(page, 'edit-trust-policy');
+  await page.getByRole('button', { name: 'Update policy' }).click();
+  await expectFlash(page, `Trust policy updated for ${roleName}.`);
+  await page.getByText('events.amazonaws.com').first().waitFor();
+  await page.getByRole('tab', { name: 'Tags (0)' }).click();
+  await screenshot(page, 'role-tags');
+}
+
+async function createGroup(page) {
+  log(`Create user group ${groupName} with the policy`);
+  await openPage(
+    page,
+    `${BASE_URL}/iam/groups/create`,
+    page.getByRole('heading', { level: 1, name: 'Create user group' }),
+  );
+  await page.getByLabel('User group name').fill(groupName);
+  await page.getByRole('searchbox', { name: 'Search policies' }).fill(policyName);
+  await page.getByRole('checkbox', { name: `Select ${policyName}` }).check();
+  await screenshot(page, 'create-group');
+  await page.getByRole('button', { name: 'Create user group', exact: true }).click();
+  await expectFlash(page, `User group ${groupName} created.`);
+  await page.getByRole('heading', { level: 1, name: groupName }).waitFor();
+  await page.getByRole('tab', { name: 'Permissions' }).click();
+  await page.getByRole('link', { name: policyName }).waitFor();
+  await screenshot(page, 'group-permissions');
+}
+
+async function createUser(page) {
+  log(`Create user ${userName} in the group`);
+  await openPage(
+    page,
+    `${BASE_URL}/iam/users`,
+    page.getByRole('heading', { level: 1, name: /IAM users/ }),
+  );
+  await screenshot(page, 'users-list');
+  await page.getByRole('button', { name: 'Create user' }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Specify user details' }).waitFor();
+  await page.getByRole('textbox', { name: 'User name' }).fill(userName);
+  await clickNext(page);
+  await page.getByRole('checkbox', { name: `Select ${groupName}` }).check();
+  await screenshot(page, 'create-user-step-2');
+  await clickNext(page);
+  await page.getByText('Permissions group').waitFor();
+  await screenshot(page, 'create-user-step-3');
+  await page.getByRole('button', { name: 'Create user', exact: true }).click();
+  await expectFlash(page, `User ${userName} created.`);
+  await page.getByRole('heading', { level: 1, name: userName }).waitFor();
+  // The group's policy reaches the user through the group
+  await page.getByRole('link', { name: policyName }).waitFor();
+  await screenshot(page, 'user-permissions');
+}
+
+async function createAccessKey(page) {
+  log('Create an access key and retrieve its secret once');
+  await page.getByRole('tab', { name: 'Security credentials' }).click();
+  await page.getByText(/No access keys\./).waitFor();
+  await screenshot(page, 'user-security-credentials-empty');
+  await page.getByRole('button', { name: 'Create access key' }).first().click();
+  await page.getByRole('radio', { name: /Command Line Interface/ }).check();
+  await page.getByRole('checkbox').check();
+  await screenshot(page, 'create-access-key-step-1');
+  await clickNext(page);
+  await page.getByLabel('Description tag value').fill('smoke test');
+  await page.getByRole('button', { name: 'Create access key', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Retrieve access keys' }).waitFor();
+  await page.getByText('****************').waitFor();
+  await screenshot(page, 'retrieve-access-keys');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByText('smoke test').first().waitFor();
+  await screenshot(page, 'user-access-key');
+
+  log('Deactivate the access key');
+  await page.getByRole('button', { name: /^Actions for / }).click();
+  await page.getByRole('menuitem', { name: 'Deactivate' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Deactivate' }).click();
+  await expectFlash(page, 'deactivated.');
+  await page.getByText('Inactive').first().waitFor();
+}
+
+async function deleteUser(page) {
+  log('Delete the user from its page');
+  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByPlaceholder('confirm').fill('confirm');
+  await screenshot(page, 'delete-user-dialog');
+  await dialog.getByRole('button', { name: 'Delete user' }).click();
+  await expectFlash(page, `User ${userName} deleted.`);
+  await page.getByRole('heading', { level: 1, name: /IAM users/ }).waitFor();
+}
+
+async function deleteGroup(page) {
+  log('Delete the user group from the list');
+  const checkbox = page.getByRole('checkbox', { name: `Select ${groupName}` });
+  await openPage(page, `${BASE_URL}/iam/groups`, checkbox);
+  await screenshot(page, 'groups-list');
+  await checkbox.check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByPlaceholder(groupName).fill(groupName);
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `User group ${groupName} deleted.`);
+}
+
+async function deleteRole(page) {
+  log('Delete the role from its page');
+  await openPage(
+    page,
+    `${BASE_URL}/iam/roles/${roleName}`,
+    page.getByRole('heading', { level: 1, name: roleName }),
+  );
+  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByPlaceholder(roleName).fill(roleName);
+  await screenshot(page, 'delete-role-dialog');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Role ${roleName} deleted.`);
+  await page.getByRole('heading', { level: 1, name: /Roles/ }).waitFor();
+}
+
+async function deletePolicy(page) {
+  log('Delete the policy from its page');
+  await openPage(
+    page,
+    `${BASE_URL}/iam/policies/${encodeURIComponent(policyArn)}`,
+    page.getByRole('heading', { level: 1, name: policyName }),
+  );
+  await page.getByRole('tab', { name: 'Entities attached' }).click();
+  await page.getByText('No entities attached.').waitFor();
+  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByPlaceholder(policyName).fill(policyName);
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Policy ${policyName} deleted.`);
+}
+
+async function cleanUp() {
+  await api('DELETE', `/iam/users/${userName}`).catch(() => {});
+  await api('DELETE', `/iam/groups/${groupName}`).catch(() => {});
+  await api('DELETE', `/iam/roles/${roleName}`).catch(() => {});
+  await api('DELETE', `/iam/policies/${encodeURIComponent(policyArn)}`).catch(() => {});
+}
+
+async function run() {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  page.setDefaultTimeout(STEP_TIMEOUT_MS);
+  watchForProblems(page);
+
+  try {
+    await warmUp(page);
+    await showDashboard(page);
+    await createPolicy(page);
+    await createRole(page);
+    await editTrustPolicy(page);
+    await createGroup(page);
+    await createUser(page);
+    await createAccessKey(page);
+    await deleteUser(page);
+    await deleteGroup(page);
+    await deleteRole(page);
+    await deletePolicy(page);
+  } catch (error) {
+    await screenshot(page, 'failure').catch(() => {});
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  await run();
+} catch (error) {
+  problems.push(`step failed: ${error instanceof Error ? error.message : String(error)}`);
+  // A failed run may come from a dev server reload, so those errors are shown with it
+  problems.push(...transientProblems);
+} finally {
+  await cleanUp();
+}
+
+if (problems.length > 0) {
+  console.error(`[iam smoke] FAILED with ${problems.length} problem(s):`);
+  for (const problem of problems) console.error(`  - ${problem}`);
+  process.exit(1);
+}
+if (transientProblems.length > 0) {
+  log(`Ignored ${transientProblems.length} dev server reload error(s) the run recovered from.`);
+}
+log(`PASSED. Screenshots in ${screenshotDirectory}`);

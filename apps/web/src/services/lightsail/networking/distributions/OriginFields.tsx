@@ -1,0 +1,138 @@
+import FormField from '@cloudscape-design/components/form-field';
+import RadioGroup from '@cloudscape-design/components/radio-group';
+import Select, { type SelectProps } from '@cloudscape-design/components/select';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+
+import { useInstances } from '../../lightsail-queries';
+import { useBuckets } from '../../storage/storage-queries';
+import {
+  type OriginDraft,
+  ORIGIN_TYPE_OPTIONS,
+  PROTOCOL_POLICY_OPTIONS,
+  takesProtocolPolicy,
+} from '../distribution-origin';
+import { useLoadBalancers } from '../networking-queries';
+import type { OriginProtocolPolicy, OriginResourceType } from '../networking-types';
+
+type LoadStatus = 'loading' | 'error' | 'finished';
+
+interface OriginFieldsProps {
+  value: OriginDraft;
+  onChange: (value: OriginDraft) => void;
+  errorText?: string | null;
+}
+
+interface OriginChoices {
+  options: SelectProps.Option[];
+  statusType: LoadStatus;
+  onRetry: () => void;
+  noun: string;
+}
+
+function statusOf(query: { isPending: boolean; isError: boolean }): LoadStatus {
+  if (query.isPending) return 'loading';
+  return query.isError ? 'error' : 'finished';
+}
+
+function useOriginChoices(resourceType: OriginResourceType): OriginChoices {
+  const instances = useInstances();
+  const buckets = useBuckets();
+  const loadBalancers = useLoadBalancers();
+  if (resourceType === 'Bucket') {
+    return {
+      options: (buckets.data ?? []).map((bucket) => ({ value: bucket.name, label: bucket.name })),
+      statusType: statusOf(buckets),
+      onRetry: () => void buckets.refetch(),
+      noun: 'bucket',
+    };
+  }
+  if (resourceType === 'LoadBalancer') {
+    return {
+      options: (loadBalancers.data ?? []).map((loadBalancer) => ({
+        value: loadBalancer.name,
+        label: loadBalancer.name,
+        description: loadBalancer.dnsName ?? undefined,
+      })),
+      statusType: statusOf(loadBalancers),
+      onRetry: () => void loadBalancers.refetch(),
+      noun: 'load balancer',
+    };
+  }
+  return {
+    options: (instances.data ?? []).map((instance) => ({
+      value: instance.name,
+      label: instance.name,
+      description: instance.publicIpAddress ?? undefined,
+    })),
+    statusType: statusOf(instances),
+    onRetry: () => void instances.refetch(),
+    noun: 'instance',
+  };
+}
+
+/**
+ * The origin of a distribution (built without a capture): an instance, a bucket or a load
+ * balancer of the account, and for instances and load balancers the protocol the distribution
+ * uses to reach it.
+ */
+export function OriginFields({ value, onChange, errorText }: OriginFieldsProps) {
+  const choices = useOriginChoices(value.resourceType);
+
+  return (
+    <SpaceBetween size="l">
+      <FormField label="Origin type">
+        <RadioGroup
+          value={value.resourceType}
+          onChange={({ detail }) =>
+            onChange({ ...value, resourceType: detail.value as OriginResourceType, name: null })
+          }
+          ariaLabel="Origin type"
+          items={ORIGIN_TYPE_OPTIONS.map((option) => ({
+            value: option.value,
+            label: option.label,
+          }))}
+        />
+      </FormField>
+      <FormField label="Origin" errorText={errorText}>
+        <Select
+          selectedOption={choices.options.find((option) => option.value === value.name) ?? null}
+          onChange={({ detail }) =>
+            onChange({ ...value, name: detail.selectedOption.value ?? null })
+          }
+          options={choices.options}
+          ariaLabel="Origin"
+          placeholder={`Choose ${choices.noun === 'instance' ? 'an' : 'a'} ${choices.noun}`}
+          invalid={Boolean(errorText)}
+          statusType={choices.statusType}
+          loadingText={`Loading ${choices.noun}s`}
+          errorText={`The ${choices.noun}s could not be loaded.`}
+          recoveryText="Retry"
+          onLoadItems={choices.onRetry}
+          empty={`No ${choices.noun}s`}
+        />
+      </FormField>
+      {takesProtocolPolicy(value.resourceType) && (
+        <FormField
+          label="Origin protocol policy"
+          description="The protocol the distribution uses to fetch content from your origin."
+        >
+          <Select
+            selectedOption={
+              PROTOCOL_POLICY_OPTIONS.find((option) => option.value === value.protocolPolicy) ??
+              null
+            }
+            onChange={({ detail }) =>
+              onChange({
+                ...value,
+                protocolPolicy: (detail.selectedOption.value ??
+                  'http-only') as OriginProtocolPolicy,
+              })
+            }
+            options={PROTOCOL_POLICY_OPTIONS.map((option) => ({ ...option }))}
+            ariaLabel="Origin protocol policy"
+          />
+        </FormField>
+      )}
+    </SpaceBetween>
+  );
+}

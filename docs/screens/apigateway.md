@@ -1,0 +1,312 @@
+# API Gateway screen specs
+
+Extracted on 2026-11-14 from saved console pages (APIs list empty, choose API type, create HTTP API steps 1 to 4, create REST API), and on 2026-11-15 from more saved pages of 2026-11-14 (HTTP API CORS, Reimport, Export, Stages, Throttling, Metrics, each with the per-API side navigation and the page header). Labels are verbatim from the real console. Text marked "(convention)" was not in the captures and comes from console conventions or the API Gateway APIs, so it is not verbatim.
+
+Not captured (built from console conventions):
+
+- Create HTTP API step 1 with an integration added (the captured step 1 has "Integrations (0)"): the integration row's fields.
+- HTTP API pages: API details, Routes, Create and Edit route, Integrations, Create integration, Create stage, Edit stage, the stage details panel on Stages, the Deploy dialog, the Configure CORS form and the Clear dialog, CORS values once configured, the Edit dialogs of Throttling and Metrics, and the selected-route panels with a route chosen (the captured stage had no route settings).
+- Every REST API page after creation: Resources tree, Create resource, Create method, method detail with its tabs and the Test tab, Deploy API dialog, Stages, and the REST per-API side navigation.
+- Delete dialogs (APIs, routes, integrations, stages, resources, methods, route settings), flash texts other than "Successfully created API", empty states other than the APIs list, not-found states.
+- The options of the Security policy select and the column formats of Created, Security policy and API status (the captured list is empty).
+
+Capture limitations, not features: the captures show account values (account ID, role session, a function name in the routes and review steps); none are copied. The view-only captures show the side navigation open on the list and closed on the create pages.
+
+## Shared chrome
+
+- Breadcrumb root "API Gateway", then "APIs". Create pages: API Gateway > APIs > Create API (> Create HTTP API / Create REST API).
+- Browser title in the console: "API Gateway - APIs". Playground follows its own scheme: `APIs | API Gateway | <region>`, `Create HTTP API | APIs | API Gateway | <region>`, ...
+- Console side nav, verbatim: title "API Gateway", "APIs", "Custom domain names", "Domain name access associations", "VPC links", "AgentCore targets", divider, "Usage plans", "API keys", "Client certificates", "Settings", divider, section "Developer portals" with "Portals", "Portal products".
+- Playground side nav outside an API: title "API Gateway", "APIs". Nothing else is backed by the emulator in Playground.
+- The side nav is open on the APIs list and API pages, closed on Choose an API type, the wizard and every create or edit page.
+- Routes: `/apigateway/apis`, `/apigateway/apis/create`, `/apigateway/apis/create/http`, `/apigateway/apis/create/rest`, `/apigateway/apis/http/<id>[/routes|/integrations|/stages][/create]`, `/apigateway/apis/http/<id>/routes/<route id>/edit`, `/apigateway/apis/http/<id>/cors[/configure]`, `/apigateway/apis/http/<id>/reimport`, `/apigateway/apis/http/<id>/throttling`, `/apigateway/apis/http/<id>/metrics`, `/apigateway/apis/rest/<id>` (redirects to Resources), `/apigateway/apis/rest/<id>/resources[/<resource id>[/create-resource|/create-method|/methods/<METHOD>]]`, `/apigateway/apis/rest/<id>/stages`. Stages, Throttling and Metrics keep the chosen stage in `?stage=<name>`, Throttling and Metrics the chosen route in `&route=<route key>`. The console uses `#/apis/<id>/...` for both kinds and tells them apart by loading the API; Playground links to the right kind from the list.
+
+### Per-API side navigation (captured, HTTP API)
+
+- Inside an HTTP API the console swaps in the API's own side navigation, verbatim: "APIs", "Custom domain names", "Domain name access associations", "VPC links", divider, link "API: `<api name cut to 15 characters>`...(`<api id>`)" (no space before the parenthesis) to API details, divider, expandable sections, all open: "Develop" (Routes, Authorization, Integrations, CORS, Reimport, Export), "Deploy" (Stages), "Monitor" (Metrics, Logging), "Protect" (Throttling).
+- Playground shows only the built items: "APIs", divider, "API: ...", divider, Develop (Routes, Integrations, CORS, Reimport), Deploy (Stages), Monitor (Metrics), Protect (Throttling). Names of up to 15 characters are shown whole (convention); while the API loads the link reads "API: `<api id>`". The active link is the longest matching path, so create and edit pages keep their section active.
+- REST APIs (built without a capture): "APIs", divider, "API: ...(`<api id>`)", divider, "Resources", "Stages". The API link points at `/apigateway/apis/rest/<id>`, which redirects to Resources, so no two links share an address.
+- Breadcrumbs inside an API, verbatim: API Gateway > APIs > `<api name>` (`<api id>`) > `<page>` ("CORS", "Stages", "Throttling", "Metrics", "Export"); the API crumb links to Routes. The crumb shows the ID until the API loads. Playground uses "API details" as the last crumb of the API details page (convention). Reimport is the exception, verbatim: API Gateway > APIs > Create API > Reimport API.
+- Page header on every captured HTTP API page: h1 page title, then the stage control, a normal ButtonDropdown, and primary "Deploy". The stage control reads "Stage: -" (disabled) where the page does not depend on a stage (CORS, Reimport; Playground also uses it on API details, Routes and Integrations by convention), "Select a stage" on Stages until one is chosen, and "Stage: `<name>`" on Throttling and Metrics. Its menu lists the API's stages. Export has no header actions. API details keeps h1 = API name with its description, and "Delete" before the stage control.
+- Flash after the wizard, verbatim: "Successfully created API `<name>` (`<id>`)."
+
+## APIs (captured, empty)
+
+- Container table (not full page), header h2 "APIs" with counter "(selected/total)", for example "(0/0)". Multi selection ("Items selection" header, select all).
+- Actions in order: refresh icon button (aria-label "Refresh APIs"), "Delete" (disabled without a selection), primary "Create API".
+- Text filter, placeholder "Find APIs". Pagination and the preferences cog on the right.
+- Columns in order: Name (default sort, ascending) | Description | ID | Protocol | Endpoint type | Created | Security policy | API status.
+  - Name: link to the API's page; WebSocket APIs are listed without a link (their pages are not built).
+  - Protocol (convention): "HTTP", "REST", "WebSocket".
+  - Endpoint type (convention): "Regional", "Edge-optimized", "Private"; HTTP APIs are "Regional".
+  - Created (convention): the console date format used elsewhere, "November 14, 2026, 18:58:21 (UTC+02:00)".
+  - Security policy: REST APIs show the policy name (for example TLS_1_0); HTTP APIs "-".
+  - API status (convention): REST APIs "Available" with a success status icon; HTTP APIs "-".
+- Empty state, verbatim: bold "No API", "You don’t have any APIs.", normal button "Create API".
+- Delete (convention): modal "Delete API" (or "Delete APIs" for several), "This will permanently delete the API **`<name>`** with its routes, integrations and stages. You can't undo this action.", field label `To confirm deletion, enter "confirm" in the text input field.`, "Cancel", "Delete". Flash "Successfully deleted API `<name>`." or "Successfully deleted `<n>` APIs.". A failed delete gets its own red flash and the others still go ahead.
+
+## Choose an API type (captured)
+
+- h1 "Choose an API type" + Info. One container per type with an h3 title, the description, a secondary label "Works with the following:" and the value, and right-aligned buttons.
+- Captured cards, verbatim:
+  - "HTTP API" - "Build low-latency and cost-effective REST APIs with built-in features such as OIDC and OAuth2, and native CORS support." Works with "Lambda, HTTP backends". Buttons "Import", primary "Build".
+  - "WebSocket API" - "Build a WebSocket API using persistent connections for real-time use cases such as chat applications or dashboards." Works with "Lambda, HTTP, AWS Services". Button "Build".
+  - "REST API" - "Develop a REST API where you gain complete control over the request and response along with API management capabilities." Works with "Lambda, HTTP, AWS Services". Buttons "Import", "Build".
+  - "REST API Private" - "Create a REST API that is only accessible from within a VPC." Works with "Lambda, HTTP, AWS Services". Buttons "Import", "Build".
+- Playground shows "HTTP API" and "REST API" with "Build" only (aria-labels "Build HTTP API", "Build REST API"). WebSocket is left out because the emulator gives WebSocket APIs an endpoint on a random port the container does not publish (see "Emulator behaviour"); "REST API Private" is the REST form with Private chosen; "Import" is not built.
+
+## Create HTTP API (wizard, steps 1-4 captured)
+
+- Cloudscape Wizard. Steps in the navigation, verbatim: "Step 1" "Configure API"; "Step 2 - optional" "Configure routes"; "Step 3 - optional" "Define stages"; "Step 4" "Review and create".
+- Buttons per step, verbatim: step 1 "Cancel", "Review and create", primary "Next"; step 2 "Cancel", "Review and create", "Previous", primary "Next"; step 3 "Cancel", "Previous", primary "Next"; step 4 "Cancel", "Previous", primary "Create". "Review and create" is the wizard's skip-to button to the next required step, so it is not on step 3.
+- A step shows its errors once the user tries to leave it.
+
+### Step 1: Configure API
+
+- h1 "Configure API". Container h2 "API details".
+- "API name": input, no placeholder. Description: "An HTTP API must have a name. The name is a non-unique value you use to identify and organize your APIs. To programmatically refer to this API, use the API ID that API Gateway generates for you." Error (convention): "Enter an API name."
+- "IP address type" + Info. Description: "Select the type of IP addresses that can invoke the default endpoint for your API. You don’t need to redeploy your API for the update to take effect." Radio: "IPv4" (default) - "Includes only IPv4 addresses."; "Dualstack" - "Includes IPv4 and IPv6 addresses."
+- h3 "Integrations (n)" + Info. Description: "Specify the backend services that your API will communicate with. These are called integrations. For a Lambda integration, API Gateway invokes the Lambda function and responds with the response from the function. For an HTTP integration, API Gateway sends the request to the URL that you specify and returns the response from the URL." Normal button "Add integration".
+- Integration row (built without a capture): "Integration type" select ("Lambda", "HTTP"); Lambda: "Lambda function" picker (functions from `GET /api/lambda/functions`, placeholder "Enter function name or ARN", description "Choose a function or enter its name or ARN."; free text always works, a bare name becomes `arn:aws:lambda:us-east-1:000000000000:function:<name>`; when the list fails the constraint says "The Lambda function list is not available. Enter a function name or ARN."); HTTP: "Method" select (ANY, GET, POST, PUT, PATCH, HEAD, OPTIONS, DELETE; default ANY) and "URL endpoint" input (placeholder "https://example.com"); button "Remove". The console's Region and payload Version selects are left out (one region; Playground always uses payload format 2.0 for Lambda and 1.0 for HTTP).
+- Errors (convention): "Choose a Lambda function or enter its ARN.", "Enter a function name or a Lambda function ARN (arn:aws:lambda:...:function:...).", "Enter a URL that starts with http:// or https://."
+
+### Step 2: Configure routes - optional
+
+- h1 "Configure routes - _optional_". Container h2 "Configure routes" + Info. Description: "API Gateway uses routes to expose integrations to consumers of your API. Routes for HTTP APIs consist of two parts: an HTTP method and a resource path (e.g., GET /pets). You can define specific HTTP methods for your integration (GET, POST, PUT, PATCH, HEAD, OPTIONS, and DELETE) or use the ANY method to match all methods that you haven't defined on a given resource."
+- Attribute editor, one row per route: "Method" select (captured value "GET"), "Resource path" input (placeholder "/some/path/parts", captured value "/example"), "Integration target" select (the integrations' function names or URLs), button "Remove" (aria-label "Remove route"). Below: "Add route".
+- Leaving step 1 for the first time proposes one route per integration: "ANY /`<function name>`" for Lambda, "ANY /" for HTTP (convention; the capture shows a route the user edited).
+- Errors (convention): `The path must start with "/", have no blanks or empty segments, or be $default.`, "The route `<key>` is already defined."
+
+### Step 3: Define stages - optional
+
+- h1 "Define stages - _optional_". Container h2 "Configure stages" + Info. Description: "Stages are independently configurable environments that your API can be deployed to. You must deploy to a stage for API configuration changes to take effect, unless that stage is configured to autodeploy. By default, all HTTP APIs created through the console have a default stage named $default. All changes that you make to your API are autodeployed to that stage. You can add stages that represent environments such as development or production."
+- Rows: "Stage name" input (aria-label "`<name>` `<index>` Name", default "$default"), "Auto-deploy" toggle (aria-label "`<name>` `<index>` Auto-deploy", on for $default), "Remove" (aria-label "Remove stage `<name>`"). Below: "Add stage" (new rows: empty name, auto-deploy off).
+- Errors (convention): "Stage names can contain only alphanumeric characters, hyphens and underscores, or be $default.", "The stage `<name>` is already defined."
+
+### Step 4: Review and create
+
+- h1 "Review and create". Three containers, each with an "Edit" button that returns to its step:
+  - "API name and integrations": "API name", "IP address type" ("IPv4"), "Integrations" as a bullet list "`<function>` (Lambda)" / "`<url>` (HTTP)".
+  - "Routes": h3 "Routes", bullets "`<METHOD>` `<path>` → `<target>` (Lambda)".
+  - "Stages": h3 "Stages", bullets "`<name>` (Auto-deploy: enabled|disabled)".
+- "Create" creates the API, its integrations (with the Lambda invoke permission), routes and stages. Success, verbatim: flash "Successfully created API `<name>` (`<id>`).", then the API details page. If a step fails, Playground deletes the half-built API and shows a red flash "Failed to create API `<name>`" with the error.
+
+## HTTP API pages
+
+API details, Routes, Integrations and their forms are built without a capture; CORS, Reimport, Export, Stages, Throttling and Metrics are captured (sections below).
+
+- Page header: see "Per-API side navigation". Page titles (convention for the uncaptured pages): API details = the API name with its description and "Delete" (aria-label "Delete API"; same dialog as the list); "Routes"; "Integrations".
+- Not found: warning alert "API not found", "The HTTP API `<id>` does not exist or was deleted." with "Back to APIs".
+
+### Deploy dialog (built without a capture)
+
+- The header's "Deploy" opens modal "Deploy API": "Choose the stage to deploy the latest changes of this API to. Stages with automatic deployment get every change on their own." "Stage" select (placeholder "Choose a stage"; auto-deploy stages are listed disabled, described "Auto-deploy is on"; the stage of the page's stage control is chosen first when it can be deployed), "Deployment description - _optional_" textarea, "Cancel", primary "Deploy".
+- When every stage deploys automatically: info alert "Every stage of this API deploys changes automatically. Create a stage without auto-deploy to deploy by hand." and "Deploy" stays disabled.
+- Success: flash "Successfully deployed to stage `<name>` (deployment `<id>`)."
+
+### API details
+
+- Container h2 "API details", 3 columns: "API ID", "Protocol", "Created", "Default endpoint" (copyable; the emulator's endpoint), "IP address type", "Description".
+- Table "Stages for `<api name>` (n)": "Stage name", "Invoke URL" (copyable), "Auto-deploy" (Enabled/Disabled), "Attached deployment", "Last updated".
+
+### Routes
+
+- The console shows a route tree with a details panel; Playground shows a container table "Routes (n)" with single selection and the filter "Find routes".
+- Columns: "Route" (the route key, for example "GET /orders" or "$default"), "Integration" ("`<function>` (Lambda)" linking to the Lambda function page `/lambda/functions/<name>`, "`<url>` (HTTP)", or "-"), "Authorization" ("None"), "Route ID".
+- Actions: refresh, "Delete", "Detach integration" (enabled when the route has one), "Edit", primary "Create".
+- Empty: "No routes", "Create a route to expose an integration.", button "Create".
+- Detach: flash "Successfully detached the integration from `<route>`." The emulator refuses an empty target, so the route is created again without one and gets a new ID (see "Emulator behaviour").
+- Delete: modal "Delete route", "Are you sure you want to delete the route **`<route>`**? Its integration is kept." Flash "Successfully deleted route `<route>`."
+
+### Create a route / Edit route
+
+- h1 "Create a route" (or "Edit route `<route>`"). Container h2 "Route and method" + Info, description "Routes consist of an HTTP method and a resource path. Use the ANY method to match every method, and $default as the path to catch requests that match no other route." "Method" select (disabled for $default) and "Path" input (placeholder "/some/path/parts", constraint "Path variables use braces, for example /pets/{id}. A greedy variable such as /{proxy+} matches every sub-path.").
+- Container h2 "Integration": "Integration - _optional_" select, "No integration" first, then the API's integrations. Picking an integration attaches it; picking "No integration" on a route that has one detaches it.
+- Footer "Cancel", primary "Create" or "Save". Flashes "Successfully created route `<route>`." / "Successfully updated route `<route>`."
+
+### Integrations
+
+- Container table "Integrations (n)", single selection. Columns: "Target" (function name linking to its Lambda page, or the URL), "Integration type" ("Lambda function" / "HTTP URI"), "Integration ID", "Attached routes", "Method" (HTTP only), "Payload format version".
+- Actions: refresh, "Delete", primary "Create". Empty: "No integrations", "Create an integration to connect a route to a backend."
+- Delete: modal "Delete integration"; when routes use it the text says "Detach it from these routes first: API Gateway refuses to delete an integration that routes still use." and the emulator's 409 shows as a red flash.
+
+### Create an integration
+
+- h1 "Create an integration". Container h2 "Attach this integration to a route": "Route - _optional_" select, "Do not attach to a route" first, then the routes (routes with an integration say "Replaces the current integration").
+- Container h2 "Integration details" + Info: "Integration type" select ("Lambda function", "HTTP URI"). Lambda: the "Lambda function" picker and the checkbox "Grant API Gateway permission to invoke your Lambda function" (on), described "API Gateway needs a resource-based permission on the function to invoke it. Without it, requests to the route fail with 500." HTTP: "HTTP method" select and "URL endpoint" input.
+- Footer "Cancel", primary "Create". Flash "Successfully created integration `<id>`."
+
+### Stages (captured list; stage panel built without a capture)
+
+- h1 "Stages" (no Info). Header: stage control "Select a stage" (or "Stage: `<name>`" once chosen), primary "Deploy".
+- Grid 4/8. Left container, h2 "Stages for `<api name>`" (no counter), normal button "Create" (opens Create stage), below the header a search input (placeholder and aria-label "Search"), then a radio list of the stage names (radio group labelled "Stages for `<api name>`"). The search filters by name; no match shows "No matches" (convention); no stage at all "No stages", "Create a stage to deploy the API." (convention).
+- Right, verbatim: "Select a stage" (centred text, no container) until a stage is chosen in the list or the stage control.
+- Stage panel (built without a capture): container h2 "Stage details", actions "Delete", "Edit"; key-value pairs in 2 columns: "Stage name", "Invoke URL" (copyable), "Auto-deploy" (Enabled/Disabled), "Attached deployment", "Created", "Last updated", "Description", "Deployment status" (the emulator's last deployment message).
+- Edit: modal "Edit stage `<name>`" with "Auto-deploy" toggle "Enable automatic deployment", described "Automatically deploy changes to the API to this stage.", "Cancel", "Save". Flash "Successfully updated stage `<name>`."
+- Delete: modal "Delete stage", "Are you sure you want to delete the stage **`<name>`**? Its invoke URL stops answering." Flash "Successfully deleted stage `<name>`.", then "Select a stage" again.
+- Deploy: the header's "Deploy" (see "Deploy dialog").
+
+### Create stage
+
+- h1 "Create stage". Container h2 "Stage details" + Info: "Name" (placeholder "dev", constraint "Use alphanumeric characters, hyphens and underscores, or $default."), "Description - _optional_", "Auto-deploy" toggle "Enable automatic deployment" (off), described "Automatically deploy changes to the API to this stage. Without it, use Deploy on the Stages page." Footer "Cancel", primary "Create".
+
+### CORS (captured, without a configuration)
+
+- h1 "Cross-Origin Resource Sharing" (no Info). Header: "Stage: -" (disabled), primary "Deploy".
+- Container h2 "Configure CORS" + Info, normal buttons "Configure", "Clear". Description, verbatim: "CORS allows resources from different domains to be loaded by browsers. If you configure CORS for an API, API Gateway ignores CORS headers returned from your backend integration. See our [CORS documentation] for more details." (link to the API Gateway developer guide, new tab, no icon).
+- Two columns, row by row, each a key label with its value under it: "Access-Control-Allow-Origin" ("No Origins are allowed"), "Access-Control-Allow-Headers" ("No headers are allowed"), "Access-Control-Allow-Methods" ("No Methods are allowed"), "Access-Control-Expose-Headers" ("No Expose Headers are allowed"), "Access-Control-Max-Age" ("0 Seconds"), "Access-Control-Allow-Credentials" (a disabled toggle "NO").
+- Configured values (convention): one value per line, "`<n>` Seconds", toggle "YES".
+- "Clear" (built without a capture; disabled without a configuration): modal "Clear CORS configuration", "Are you sure you want to clear the CORS configuration of **`<name>`**? API Gateway then adds no CORS headers to the answers of this API.", "Cancel", primary "Clear". Flash "Successfully cleared the CORS configuration of `<name>`."
+
+### Configure CORS (built without a capture)
+
+- Full-page form, side nav closed, crumbs ... > CORS > Configure. h1 "Configure CORS". Container h2 "Configure CORS" + Info, description "API Gateway answers preflight requests and adds these headers to the answers of every route. Enter one value per line."
+- Two columns: "Access-Control-Allow-Origin" textarea (placeholder "https://example.com", constraint "For example https://example.com, or * for every origin."), "Access-Control-Allow-Headers" textarea (placeholder "content-type", constraint "For example content-type, or * for every header."), "Access-Control-Allow-Methods" multiselect (GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, "\*" described "Every method"; placeholder "Choose methods"), "Access-Control-Expose-Headers" textarea (placeholder "x-request-id", constraint "Headers that browser scripts may read from an answer."), "Access-Control-Max-Age" number input (description "Seconds", constraint "How long a browser may cache a preflight answer, from 0 to 86400."), "Access-Control-Allow-Credentials" toggle "YES"/"NO".
+- Errors: "Enter each origin as a URL such as https://example.com, or \* for all.", "Enter a whole number of seconds from 0 to 86400.", "Credentials cannot be allowed while every origin (\*) is allowed. Name the origins instead." (API Gateway refuses that combination).
+- Footer "Cancel", primary "Save". The form sends every field, because UpdateApi replaces the whole configuration. Flash "Successfully configured CORS for `<name>`.", then the CORS page.
+
+### Reimport (captured)
+
+- h1 "Reimport API". Header: "Stage: -" (disabled), primary "Deploy". Breadcrumbs, verbatim: API Gateway > APIs > Create API > Reimport API.
+- Container h2 "Reimport an OpenAPI 3 definition" + Info. Description, verbatim: "Paste an OpenAPI 3 definition in the field below to replace this API and populate it with the resources and methods from your OpenAPI 3 definition. You can also reimport your OpenAPI 3 definition through the AWS CLI and SDKs".
+- Centred: button "Select an OpenAPI 3 definition file" (hidden file input; Playground reads the file into the editor), then the text "Write or paste your code in the editor".
+- Captured: segmented control "JSON" (selected) / "YAML", then the code editor. Playground leaves the segmented control out, because the emulator reads JSON only, and shows the editor with JSON validation.
+- Right-aligned toggle "Fail on warnings" (off). Below it Playground adds a small note (convention): "JSON only: the emulator cannot reimport YAML. Reimport replaces the routes and integrations of the API, takes its name from the definition and clears its description and CORS configuration. Stages stay; stages with automatic deployment are deployed again."
+- Form footer: primary "Replace API" only, no Cancel.
+- Errors (convention): "Enter an OpenAPI 3 definition.", "Enter the definition as JSON. The emulator cannot reimport YAML.", "The file `<name>` could not be read."
+- Success (convention): flash "Successfully reimported API `<name>` (`<id>`).", plus a warning flash "The definition was imported with warnings" listing what the emulator skipped; then Routes.
+
+### Export (captured, left out)
+
+- h1 "Export", no header actions. Container "Export an OpenAPI 3 definition" + Info, "Download an OpenAPI 3 definition of your latest changes or a stage's configuration." "Source" select (placeholder "Export..."), "Extensions" + "Learn more" with toggle "Include API Gateway extensions" (on), "Output format" radio "JSON" / "YAML", primary "Download".
+- Not built and not in the Playground side nav: `ExportApi` is a stub (501) in the emulator.
+
+### Throttling (captured, no route settings)
+
+- h1 "Throttling for `<stage>` stage" + Info. Header: "Stage: `<stage>`" (the stage menu), primary "Deploy". Playground opens on `$default`, or the first stage when there is no `$default`.
+- Grid 4/8. Left container h2 "Route settings on stage", description in two lines, verbatim: "Routes that have custom settings appear here." / "Use the CLI or an SDK to create custom route settings. [Learn more]" (external link to the RouteSettings model of the API Gateway v2 API reference). Then a search input ("Search") and a tree labelled "Routes for `<api name>`" (empty in the capture). Playground groups the routes with settings by path with one leaf per method ($default on its own), all expanded; choosing a leaf opens it on the right. Search filters by route key.
+- Right, three stacked containers joined into one block:
+  - h2 "Selected route throttling", "This throttling limit applies to the selected route. This overrides the default route throttling." Body, centred, verbatim: "Please select a route to edit" / "or" / "use the CLI or SDK to create a new route setting. [Learn more]". With a route chosen (built without a capture): "Route" and the burst and rate limits, actions "Delete" (aria-label "Delete route settings") and "Edit" (aria-label "Edit selected route throttling").
+  - h2 "Default route throttling", action "Edit" (aria-label "Edit default route throttling"), "This throttling limit applies to each route in the stage except those defined for specific routes." Two columns: "Burst limit", "Rate limit", each "Not configured" when unset.
+  - h2 "Account throttling", "This throttling limit applies to the account and is shared by all APIs in this region." "Burst limit" 5000, "Rate limit" 10000 (from the REST GetAccount).
+- Edit dialog (built without a capture): "Edit default route throttling" / "Edit selected route throttling": "Throttling" toggle "Enable throttling"; with it on, "Burst limit" ("The most requests API Gateway accepts at the same moment.") and "Rate limit" ("The steady number of requests per second API Gateway accepts."). Errors "Enter a whole number of requests, 0 or more.", "Enter a number of requests per second, 0 or more." Turning throttling off removes both limits. Flash "Successfully updated the default route throttling of stage `<stage>`." / "Successfully updated the throttling of route `<route key>`."
+- Delete route settings (built without a capture): modal "Delete route settings", "Are you sure you want to delete the settings of the route **`<route key>`** on stage **`<stage>`**? Its throttling and metrics settings both go, and the route uses the default route settings again." Flash "Successfully deleted the settings of `<route key>`."
+- No stage: "No stages", "Create a stage to configure its throttling." An unknown `?stage=`: "Stage not found", "The stage `<name>` does not exist in this API." (convention).
+
+### Metrics (captured, no route settings)
+
+- h1 "Metrics for `<stage>` stage" + Info, same header and grid as Throttling, with the same left container. Captured settings only; the console's charts are not on this page.
+- Right, two stacked containers: h2 "Selected route metrics", "Enable (or disable) metrics for specific route in this stage. This overrides default route metrics." / "May incur CloudWatch fees." with the same "Please select a route to edit" body; h2 "Default route metrics" with "Edit", "Enable route metrics by default for this stage. May incur CloudWatch fees.", form field "Detailed route metrics" with a disabled toggle.
+- Edit dialog (built without a capture): "Edit default route metrics" / "Edit selected route metrics", field "Detailed route metrics" ("Sends metrics for each route to CloudWatch. May incur CloudWatch fees."), toggle "Enable detailed route metrics". Flash "Successfully updated the default route metrics of stage `<stage>`." / "Successfully updated the metrics of route `<route key>`."
+- Saving metrics keeps the throttling limits and the other way round: Playground reads the stage and sends the merged settings, because UpdateStage replaces them as a whole.
+
+## REST APIs
+
+Only "Create REST API" is captured (a saved console page of 2026-11-14). Every other REST screen below is built without a capture, from console conventions; text marked "(convention)" is not verbatim.
+
+### Shared REST API chrome (built without a capture)
+
+- The console lists the open API's pages in the side navigation. Playground does the same with the pages it has (see "Per-API side navigation"): "API: ...", "Resources" (`/apigateway/apis/rest/<id>/resources`), "Stages" (`/apigateway/apis/rest/<id>/stages`).
+- Page header h1: the API name (the API ID while it loads), the API description under it. Actions: "Delete API", primary "Deploy API".
+- Breadcrumbs: API Gateway > APIs > `<api name>` (`<api id>`) > Resources (or Stages); the ID shows until the API loads.
+- Not found (convention): warning alert "API not found", "The REST API `<id>` does not exist or was deleted." with the link "Back to APIs".
+- "Delete API" (convention): modal "Delete API", "This will permanently delete the API **`<name>`** with its resources, methods and stages. You can't undo this action.", field label `To confirm deletion, enter "confirm" in the text input field.` (placeholder "confirm"), buttons "Cancel", "Delete". Success flash: "Successfully deleted API `<name>`.", then the APIs list.
+
+### Create REST API (captured)
+
+- Breadcrumbs: API Gateway > APIs > Create API > Create REST API. Side navigation closed.
+- h1 "Create REST API" + Info. Footer: "Cancel" (link), primary "Create API".
+- Container h2 "API details":
+  - Tiles (radio group "Choose an API type"), 2 columns. Captured: "New API" (selected) - "Create a new REST API."; "Clone existing API" - "Create a copy of an API in this AWS account."; "Import API" - "Import an API from an OpenAPI definition."; "Example API" - "Learn about API Gateway with an example API." Playground shows only "New API" (clone, import and example are not built).
+  - "API name": input, placeholder "My REST API". Required (convention: "Enter an API name.", up to 128 characters).
+  - "Description - _optional_": textarea.
+  - "Endpoint type": select, default "Regional". Description: "Regional APIs are deployed in the current AWS Region. Edge-optimized APIs route requests to the nearest CloudFront Point of Presence. Private APIs are only accessible from VPCs." Options (convention): Regional, Edge-optimized, Private.
+  - "Security policy - _new_" + Info: select, placeholder "Choose a security policy". Description: "Transport Layer Security (TLS) protects data in transit between a client and server. The security policy also determines the cipher suite options that clients can use with your API." Options (convention, from the SDK's SecurityPolicy enum): Edge-optimized gets the `*_EDGE` policies plus TLS_1_2 and TLS_1_0; Regional and Private get the other `SecurityPolicy_TLS13_*` policies plus TLS_1_2 and TLS_1_0. Changing the endpoint type clears a policy the new type does not offer. Left empty, the emulator sets TLS_1_0.
+  - "IP address type" + Info: description "Select the type of IP addresses that can invoke the default endpoint for your API." Radio: "IPv4" (default) - "Supports only edge-optimized and Regional API endpoint types."; "Dualstack" - "Supports all API endpoint types." Choosing Private switches to Dualstack (convention: error "Private APIs support only the Dualstack IP address type.").
+- Success (convention): flash "Successfully created REST API `<name>` (`<id>`).", then the API's Resources page.
+
+### Resources (built without a capture)
+
+- Two columns (4/8).
+- Left container h2 "Resources", action "Create resource" (creates under the selected resource). An indented tree: "/" for the root, "/`<path part>`" for each child, children sorted by name under their parent, and each resource's methods (GET, POST, ...) listed under it as links to the method page.
+- Right: container h2 "Resource details", action "Delete" (disabled for "/"), key-value pairs "Path", "Resource ID" (copyable).
+- Below it a table "Methods (n)": columns "Method type" (link to the method page), "Integration type" (Lambda, HTTP, Mock, AWS service, or "-"), "Authorization" ("None" for NONE), "API key" ("Not required" / "Required"). Single selection. Actions "Delete", primary "Create method". Empty state: "No methods", "Create a method to handle requests to this resource.", button "Create method".
+- With no resource in the URL the root is selected. An unknown resource ID shows "Resource not found", "The resource `<id>` does not exist in this API." with "Back to resources".
+- Delete resource (convention): modal "Delete resource?", "Are you sure you want to delete the resource **`<path>`**? Its methods and child resources are deleted with it. You can't undo this action.", "Cancel", "Delete". Flash "Resource `<path>` deleted successfully.", then the parent resource.
+- Delete method (convention): modal "Delete method?", "Are you sure you want to delete the **`<METHOD>`** method of **`<path>`**? You can't undo this action." Flash "Method `<METHOD>` on `<path>` deleted successfully."
+
+### Create resource (built without a capture)
+
+- Breadcrumbs: ... > Resources > Create resource. Side navigation closed. h1 "Create resource". Footer "Cancel" (back to the parent resource), primary "Create resource".
+- Container h2 "Resource details":
+  - "Proxy resource" + Info, toggle (off). Description: "Proxy resources handle requests to all sub-resources. To create a proxy resource use a path parameter that ends with a plus sign, for example {proxy+}." Turning it on fills an empty name with "{proxy+}".
+  - Side by side: "Resource path" select of every existing path (the resource the page was opened from is selected) and "Resource name" input, placeholder "my-resource", constraint "Use letters, numbers and -._~, or a path parameter in braces such as {id}."
+  - Errors (convention): "Enter a resource name.", "Use letters, numbers and the characters -._~ or a path parameter such as {id} or {proxy+}.", and with the toggle on "A proxy resource name is a greedy path parameter that ends with a plus sign, for example {proxy+}."
+- Success: flash "Resource `<full path>` created successfully.", then the new resource.
+
+### Create method (built without a capture)
+
+- Breadcrumbs: ... > Resources > Create method. Side navigation closed. h1 "Create method", description "Resource: `<path>`". Footer "Cancel", primary "Create method".
+- Container h2 "Method details":
+  - "Method type": select, placeholder "Select method type", options ANY, DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT. Methods the resource already has are disabled ("Already exists on this resource").
+  - "Integration type": tiles, 3 columns: "Lambda function" - "Integrate your API with a Lambda function."; "HTTP" - "Integrate with an existing HTTP endpoint."; "Mock" - "Generate a response based on API Gateway mappings and transformations." The console's "AWS service" and "VPC link" tiles are left out.
+  - Lambda function: "Lambda proxy integration" + Info toggle (on), "Send the request to your Lambda function as a structured event."; "Lambda function" picker (functions from `GET /api/lambda/functions`, free text always accepted; a bare name becomes `arn:aws:lambda:us-east-1:000000000000:function:<name>`), description "Provide the Lambda function name or ARN. API Gateway gets permission to invoke it."
+  - HTTP: "HTTP proxy integration" + Info toggle (off), "Send the request to the HTTP endpoint and return its response to the client unchanged." (convention); "HTTP method" select (default GET); "Endpoint URL" input, placeholder "Enter an endpoint URL".
+  - Mock: no further fields.
+  - Errors (convention): "Choose a method type.", "Choose a Lambda function or enter its ARN.", "Enter a URL that starts with http:// or https://."
+- Behaviour: Lambda integrations always add the invoke permission for the API (`AddPermission`, principal apigateway.amazonaws.com, source `arn:aws:execute-api:<region>:<account>:<api id>/*`), as the console does. Non-proxy integrations (Lambda non-proxy, HTTP non-proxy, Mock) get a 200 method response and a 200 integration response; Mock also gets the request template `{"statusCode": 200}`.
+- Success: flash "Method `<METHOD>` created on `<path>`.", then the method page.
+
+### Method detail (built without a capture)
+
+- Breadcrumbs: ... > Resources > `<METHOD>`. Inside the REST API header, with Resources active in the side nav.
+- Container h2 "`<path>` - `<METHOD>` - Method execution", action "Delete". Four key-value pairs for the console's execution diagram: "Method request" ("Authorization: None. API key: Not required."), "Integration request" ("Lambda proxy", "HTTP", "Mock", ... plus the function ARN as a link to the Lambda function page, or the HTTP URL), "Integration response" and "Method response" (status codes, or "Proxy integrations cannot be configured to transform responses.").
+- Tabs:
+  - "Method request": container "Method request settings": "Authorization", "Request validator" ("None"), "API key required" (True/False), "SDK operation name" ("Generated based on method and path" when unset).
+  - "Integration request": container "Integration request settings": "Integration type"; for Lambda "Lambda proxy integration" (True/False) and "Lambda function" (link); for HTTP "HTTP proxy integration", "HTTP method", "Endpoint URL"; "Timeout" ("Default (29 seconds)" at 29000 ms); one "Mapping template: `<content type>`" block per request template. Without an integration: info alert "No integration".
+  - "Test": container "Test method", description "Make a test call to your method. When you make a test call, API Gateway skips authorization and directly invokes your method." Fields: one input per path parameter, labelled "{name}"; "Query strings" (placeholder "param1=value1&param2=value2"); "Headers" textarea (placeholder "header1:value1" / "header2:value2", one per line); "Request body" textarea; primary "Test". Results container "Test results": "Request", "Status", "Latency (ms)", then "Response body" (pretty-printed JSON), "Response headers", "Log" in monospace blocks.
+- Not found: "Method not found", "The resource `<path>` has no `<METHOD>` method." with "Back to the resource".
+
+### Deploy API dialog (built without a capture)
+
+- Modal "Deploy API". Text: "Create or select a stage where your API will be deployed. You can use the deployment history to revert or change the active deployment for a stage."
+- "Stage": select, "_New stage_" first (default) then the existing stages. For a new stage: "Stage name" input (placeholder "Enter a new stage name"; error "Stage names can contain only alphanumeric characters, hyphens and underscores."). "Deployment description - _optional_" textarea. Buttons "Cancel", primary "Deploy".
+- Success: flash "Successfully deployed to stage `<name>`." with "Invoke URL: `<url>`" (copyable).
+
+### Stages (built without a capture)
+
+- Inside the REST API header, with Stages active in the side nav. The console shows a stage tree with a detail panel; Playground shows a table.
+- Table "Stages (n)", single selection, columns "Stage name", "Invoke URL" (copyable), "Deployment ID", "Created", "Last updated". Actions: refresh, "Delete". The page header's "Deploy API" stays the primary action.
+- Empty state: "No stages", "Deploy the API to create a stage.", button "Deploy API".
+- Delete stage (convention): modal "Delete stage?", "Are you sure you want to delete the stage **`<name>`**? Its invoke URL stops working. You can't undo this action." Flash "Stage `<name>` deleted successfully."
+
+## Left out of Playground
+
+- HTTP API: authorizers (Authorization), export (ExportApi is a stub), logging, the Metrics charts, tags (GetTags is a stub), stage variables, editing the API name or description, payload format and timeout settings, creating route settings for a route that has none (the console sends users to the CLI too), and the side nav entries "Custom domain names", "Domain name access associations", "VPC links", "Authorization", "Export" and "Logging".
+- REST API: clone, import and example APIs, "AWS service" and "VPC link" integrations, editing a method or integration after it is created, the integration and method response tabs (shown as summaries), Enable CORS, deployment history, usage plans, API keys, models, authorizers.
+- WebSocket APIs: listed but not built (see below). Custom domain names, VPC links and the other side nav entries.
+
+## Emulator behaviour (probed 2026-11-14)
+
+Checked against the running emulator with the SDK; Playground is built around these.
+
+- **Where deployed APIs answer:** `https://127.0.0.1:9297/_aws/execute-api/<api id>[/<stage>]/<path>`, on the emulator's own port and TLS certificate (the emulator CA), so it works from the host machine. Release 1.0.364 gave an HTTP API the `ApiEndpoint` `https://127.0.0.1:9297/_aws/execute-api/<id>`; release 1.0.385 reports `https://<id>.execute-api.us-east-1.amazonaws.com`, which does not resolve locally, while the `/_aws/execute-api/` path still answers. Playground therefore builds the endpoint and invoke URLs from the emulator endpoint and ignores `ApiEndpoint` (WebSocket APIs keep theirs). The `$default` stage answers at the endpoint and a named stage under `/<stage>`. REST APIs have no endpoint field; their stages answer at the same base plus `/<id>/<stage>`. Host-header routing (`<id>.execute-api.us-east-1.amazonaws.com`) does not work: the certificate only covers localhost and 127.0.0.1. Requests with an `Origin` header are served (unlike the AWS APIs). Verified with real calls in `apigateway.live.test.ts` and the smoke script.
+- **Lambda permission:** a Lambda integration answers 500 ("Internal Server Error" for HTTP APIs, "Internal server error" for REST) until the function has a resource-based permission for `apigateway.amazonaws.com`. The `AWS:SourceArn` condition is evaluated: a permission for another API does not help. Playground adds one statement per API and function (`StatementId` `playground-apigateway-<api id>`, source `arn:aws:execute-api:<region>:<account>:<api id>/*`) with its own Lambda client; an existing statement (409 ResourceConflictException) is treated as granted. REST TestInvokeMethod logs "Execution failed due to configuration error: Invalid permissions on Lambda function" without it.
+- **HTTP APIs:** `CreateApi` returns the endpoint and `IpAddressType`. Lambda integrations need `PayloadFormatVersion` (400 "PayloadFormatVersion is a required parameter for integration") and an ARN (400 "Invalid ARN specified in the request"); their `IntegrationMethod` becomes POST. HTTP integration URLs are not validated. `CreateRoute` accepts invalid keys such as "GET hello" (Playground validates them); duplicates answer 409 "Route with key GET /hello already exists for this API". `UpdateRoute` refuses an empty `Target` (400 "Unexpected or malformed target"), so detaching means deleting and creating the route again. `DeleteIntegration` of an integration in use answers 409 "Cannot delete Integration because it is referenced by the following Routes with Ids: [...]". Stage names are checked (400 "stage names can only contain alphanumeric characters, hyphens and underscores, or be the reserved name $default"); a duplicate stage answers 409.
+- **Auto-deploy:** every change to an auto-deploy stage's API creates a new deployment at once (`AutoDeployed: true`), and new routes answer immediately. A stage without auto-deploy answers 403 "Forbidden" until its first deployment and serves its deployed snapshot afterwards; `CreateDeployment` with `StageName` deploys it. Event `rawPath` for a named stage includes the stage ("/dev/hello"), as in AWS.
+- **Catch-all route:** a `$default` route without an integration catches every unmatched request and answers 500, not 404.
+- **Not implemented (501):** `GetTags`, `ExportApi` (HTTP APIs). Not used: the other stubs in the support table (8 of 103 HTTP API operations).
+- **WebSocket APIs:** `CreateApi` with `WEBSOCKET` succeeds, but the endpoint is `wss://127.0.0.1:<random port>`, a port the Docker container does not publish, so they cannot be reached from the host. Playground lists them without a page and does not offer to create them.
+- **REST APIs:** `CreateRestApi` defaults to `securityPolicy` TLS_1_0, `apiStatus` AVAILABLE and `apiKeySource` HEADER; a Private API without an IP address type gets dualstack. `GetResources` with `embed: ["methods"]` returns methods and their integrations in one call. TestInvokeMethod works for Lambda proxy and Mock methods and returns status, body, headers, a full execution log and latency; an ANY method must be tested with httpMethod "ANY"; a method without an integration answers 400 "No integration defined for method". `CreateDeployment` with an existing stage name moves that stage to the new deployment and does not refuse methods without an integration (AWS does). `DeleteResource` also deletes the child resources. Duplicate resource names and methods answer 409 ConflictException. REST `GetTags` works.
+- **Missing resources:** unknown API, route and stage IDs answer 404 NotFoundException ("Invalid API identifier specified 000000000000:<id>"), including on delete.
+
+Probed on 2026-11-15 against release 1.0.385 (commit `813af480`):
+
+- **CORS:** `UpdateApi` replaces the whole `CorsConfiguration` (sending only `MaxAge` drops the origins). `AllowCredentials` with origin `*` answers 400 "allow-credentials is not supported if 'allow-origin' is \*"; an unknown method answers 400 "Method FOO is not supported"; `MaxAge` is not range-checked (-5 and 99999 are stored). `DeleteCorsConfiguration` works and succeeds again when there is none. A deployed API adds `access-control-allow-origin`, `-expose-headers` and `-allow-credentials` to answers for an allowed `Origin` and nothing for another origin. Unlike the 1.0.364 source, 1.0.385 answers a preflight `OPTIONS` itself, without an OPTIONS route: 204 with the allow-origin, -methods, -headers, -max-age and -credentials headers.
+- **Reimport:** JSON only; YAML and invalid JSON answer 400 "Unable to build importer with provided input. Unable to determine OAS version". Swagger 2.0 JSON is accepted. Routes and integrations are replaced with new IDs, the name comes from `info.title`, `Version` from `info.version`, and the description and CORS configuration are cleared; the API ID, stages and tags stay, and auto-deploy stages get a new deployment. The answer lists `Warnings` ("No integration defined for route 'POST /plain'", "Unsupported method 'trace' for path '/w'", skipped integrations); `FailOnWarnings` turns them into 400 "Warnings found during import: ...". The Lambda permission Playground added keeps working, because the API ID does not change.
+- **Stage settings:** `GetStage` and `GetStages` return `DefaultRouteSettings` (a new stage has `{ DetailedMetricsEnabled: false }`) and `RouteSettings`. `UpdateStage` keeps the fields it is not sent (an auto-deploy-only update keeps every setting), but replaces `DefaultRouteSettings` as a whole and the `RouteSettings` map as a whole (sending one route drops the others). Playground reads the stage and sends the merged settings. Route keys are not checked against the routes. Negative and fractional limits are stored (Playground refuses them). `DeleteRouteSettings` on a key without settings answers 404 "The settings for the Route with key 'GET /zzz' does not exist"; on an unknown stage 404 "Invalid stage identifier specified".
+- **Throttling:** enforced with 429 answers; an open emulator bug answers 429 at very low limits, so tests use high limits and never assert a 429.
+- **Account:** REST `GetAccount` answers burst limit 5000 and rate limit 10000.
+- **Export:** `ExportApi` answers 501 "operation ExportApi is scaffolded but not implemented in this emulator".
+- **HTTP integrations (`HTTP_PROXY`):** a route answers 307 with `Location` set to the integration URL instead of proxying the request. This happens for a reachable URL (the emulator's own `/_aws/health`) and for an unreachable one, where AWS would answer 5xx. Lambda integrations proxy normally.
+- **CloudWatch metrics (lead's probe):** HTTP APIs publish `AWS/ApiGateway` Count, 4xx, 5xx (as 0), Latency and DataProcessed by `ApiId` and by `ApiId,Stage` almost at once; IntegrationLatency is not published. Whether "Detailed route metrics" adds per-route metrics is not probed. The Metrics page shows the settings only.

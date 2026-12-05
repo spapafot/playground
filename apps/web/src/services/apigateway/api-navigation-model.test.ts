@@ -1,0 +1,104 @@
+import type { SideNavigationProps } from '@cloudscape-design/components/side-navigation';
+import { describe, expect, it } from 'vitest';
+
+import {
+  buildHttpApiNavItems,
+  buildRestApiNavItems,
+  formatApiNavText,
+  withApiNameCrumb,
+} from './api-navigation-model';
+
+const API_ID = 'a1b2c3d4e5';
+const HTTP_API_PATH = `/apigateway/apis/http/${API_ID}`;
+const REST_API_PATH = `/apigateway/apis/rest/${API_ID}`;
+
+function collectLinks(
+  items: readonly SideNavigationProps.Item[],
+): { text: string; href: string }[] {
+  return items.flatMap((item) => [
+    ...(item.type === 'link' ? [{ text: item.text, href: item.href }] : []),
+    ...('items' in item ? collectLinks(item.items) : []),
+  ]);
+}
+
+describe('formatApiNavText', () => {
+  it('should cut a long API name to 15 characters, as the console does', () => {
+    expect(formatApiNavText(API_ID, 'orders-service-production')).toBe(
+      `API: orders-service-...(${API_ID})`,
+    );
+  });
+
+  it('should keep a name of up to 15 characters whole', () => {
+    expect(formatApiNavText(API_ID, 'orders-api')).toBe(`API: orders-api(${API_ID})`);
+  });
+
+  it('should show only the ID while the name loads', () => {
+    expect(formatApiNavText(API_ID, undefined)).toBe(`API: ${API_ID}`);
+  });
+});
+
+describe('buildHttpApiNavItems', () => {
+  it('should list the built sections of the API under the console section names', () => {
+    // Act
+    const items = buildHttpApiNavItems(API_ID, 'orders-api');
+
+    // Assert
+    expect(items.map((item) => ('text' in item ? item.text : '---'))).toEqual([
+      'APIs',
+      '---',
+      `API: orders-api(${API_ID})`,
+      '---',
+      'Develop',
+      'Deploy',
+      'Monitor',
+      'Protect',
+    ]);
+    expect(collectLinks(items)).toEqual([
+      { text: 'APIs', href: '/apigateway/apis' },
+      { text: `API: orders-api(${API_ID})`, href: HTTP_API_PATH },
+      { text: 'Routes', href: `${HTTP_API_PATH}/routes` },
+      { text: 'Integrations', href: `${HTTP_API_PATH}/integrations` },
+      { text: 'CORS', href: `${HTTP_API_PATH}/cors` },
+      { text: 'Reimport', href: `${HTTP_API_PATH}/reimport` },
+      { text: 'Stages', href: `${HTTP_API_PATH}/stages` },
+      { text: 'Metrics', href: `${HTTP_API_PATH}/metrics` },
+      { text: 'Throttling', href: `${HTTP_API_PATH}/throttling` },
+    ]);
+  });
+});
+
+describe('buildRestApiNavItems', () => {
+  it('should link the API to its bare path so no two links share an href', () => {
+    // Act
+    const links = collectLinks(buildRestApiNavItems(API_ID, 'pets-api'));
+
+    // Assert
+    expect(links).toEqual([
+      { text: 'APIs', href: '/apigateway/apis' },
+      { text: `API: pets-api(${API_ID})`, href: REST_API_PATH },
+      { text: 'Resources', href: `${REST_API_PATH}/resources` },
+      { text: 'Stages', href: `${REST_API_PATH}/stages` },
+    ]);
+    expect(new Set(links.map((link) => link.href)).size).toBe(links.length);
+  });
+});
+
+describe('withApiNameCrumb', () => {
+  const crumbs = [
+    { text: 'APIs', href: '/apigateway/apis' },
+    { text: API_ID, href: `${HTTP_API_PATH}/routes` },
+    { text: 'CORS', href: `${HTTP_API_PATH}/cors` },
+  ];
+
+  it('should name the API crumb "<name> (<id>)" once the API loads', () => {
+    expect(withApiNameCrumb(crumbs, API_ID, 'orders-api').map((crumb) => crumb.text)).toEqual([
+      'APIs',
+      `orders-api (${API_ID})`,
+      'CORS',
+    ]);
+  });
+
+  it('should keep the ID while the API loads', () => {
+    expect(withApiNameCrumb(crumbs, API_ID, undefined)).toEqual(crumbs);
+  });
+});

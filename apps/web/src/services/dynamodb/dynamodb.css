@@ -1,0 +1,19 @@
+/* The console's table picker lists names only, without a column header row */
+.lc-ddb-table-picker thead {
+  display: none;
+}
+
+.lc-ddb-picker-main {
+  min-width: 0;
+  padding-left: 20px;
+}
+
+.lc-ddb-picker-collapsed {
+  display: flex;
+  align-items: flex-start;
+}
+
+.lc-ddb-picker-collapsed .lc-ddb-picker-main {
+  flex: 1;
+  padding-left: 0;
+}

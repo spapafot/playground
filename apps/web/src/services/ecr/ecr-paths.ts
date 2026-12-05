@@ -1,0 +1,26 @@
+export const ECR_BASE_PATH = '/ecr';
+
+const REPOSITORIES_PATH = `${ECR_BASE_PATH}/private-registry/repositories`;
+export const REPOSITORY_TAB_SEARCH_PARAM = 'tab';
+
+export type RepositoryTabId = 'summary' | 'images' | 'permissions' | 'tags';
+export const DEFAULT_REPOSITORY_TAB: RepositoryTabId = 'images';
+
+// Repository names can hold "/" (namespaces), so each name is one URL-encoded path segment
+function repositoryPath(name: string, tab?: RepositoryTabId): string {
+  const path = `${REPOSITORIES_PATH}/${encodeURIComponent(name)}`;
+  return tab ? `${path}?${REPOSITORY_TAB_SEARCH_PARAM}=${tab}` : path;
+}
+
+export const ecrPaths = {
+  repositories: REPOSITORIES_PATH,
+  // "create" is not a valid target for the :name routes; register it before them
+  createRepository: `${REPOSITORIES_PATH}/create`,
+  repositoryPattern: `${REPOSITORIES_PATH}/:name`,
+  editRepositoryPattern: `${REPOSITORIES_PATH}/:name/edit`,
+  imagePattern: `${REPOSITORIES_PATH}/:name/images/:digest`,
+  repository: repositoryPath,
+  editRepository: (name: string) => `${repositoryPath(name)}/edit`,
+  image: (name: string, digest: string) =>
+    `${repositoryPath(name)}/images/${encodeURIComponent(digest)}`,
+};

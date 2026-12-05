@@ -1,0 +1,61 @@
+import type { QueryClient } from '@tanstack/react-query';
+
+import { queryKeys } from '../../api/queries';
+
+/** The second segment of every VPC query key; one per area folder with data of its own. */
+export type VpcQueryArea =
+  'dashboard' | 'vpcs' | 'subnets' | 'route-tables' | 'internet-gateways' | 'availability-zones';
+
+/** EC2's VPC, subnet and security group pickers, which VPC changes make stale. */
+const EC2_NETWORK_KEY = ['ec2', 'network'] as const;
+
+/**
+ * Every VPC query key is ['vpc', <area>, ...]. Keep finer keys in the area's own queries file
+ * under its prefix, so another area can refresh it without knowing its shape: attaching an
+ * internet gateway invalidates ['vpc', 'vpcs'], and every VPC query below it.
+ */
+export const vpcQueryKeys = {
+  all: ['vpc'] as const,
+  area: (area: VpcQueryArea) => ['vpc', area] as const,
+  /** One resource of an area by its ID, for example ['vpc', 'subnets', 'subnet-0abc']. */
+  resource: (area: VpcQueryArea, id: string) => ['vpc', area, id] as const,
+};
+
+/**
+ * Refreshes whole areas after a change that shows up in several of them, plus the dashboard
+ * counts, the Console Home counts and EC2's network pickers.
+ */
+export async function invalidateVpcAreas(
+  queryClient: QueryClient,
+  areas: readonly VpcQueryArea[],
+): Promise<void> {
+  const keys: ReadonlyArray<readonly unknown[]> = [
+    ...areas.map((area) => vpcQueryKeys.area(area)),
+    vpcQueryKeys.area('dashboard'),
+    EC2_NETWORK_KEY,
+    queryKeys.services,
+  ];
+  await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+}
+
+/**
+ * Refreshes an area after a delete, except the deleted resources' own queries: a detail page or
+ * split panel that is still mounted would refetch them and flash "not found" before it closes.
+ * otherAreas are refreshed whole, with the dashboard counts and EC2's network pickers. Used by
+ * the subnet, route table and internet gateway deletes.
+ */
+export async function invalidateAfterDelete(
+  queryClient: QueryClient,
+  area: VpcQueryArea,
+  deletedIds: readonly string[],
+  otherAreas: readonly VpcQueryArea[],
+): Promise<void> {
+  const deleted = new Set(deletedIds);
+  await Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: vpcQueryKeys.area(area),
+      predicate: ({ queryKey }) => !deleted.has(String(queryKey[2])),
+    }),
+    invalidateVpcAreas(queryClient, otherAreas),
+  ]);
+}

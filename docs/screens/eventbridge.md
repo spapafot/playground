@@ -1,0 +1,267 @@
+# EventBridge screen specs
+
+Extracted on 2026-11-14 from two saved console pages: the EventBridge "Scheduled rules (legacy)" list and the EventBridge Scheduler "Schedules" list. Only the side nav and the rules list come from them, and those labels are verbatim. Every other screen is built from AWS console conventions and the Cloudscape patterns in `s3.md` and `sqs.md`, and is marked "Built without a capture". This file replaces re-reading the captures.
+
+Not captured (build from console conventions): Event buses list, Create event bus, Event bus detail, Send events, the "Rules" page itself (the captured page is "Scheduled rules (legacy)", which uses the same table), the rules empty state, the "Any status" options, the event bus selector, every Create rule step, Rule detail, Edit rule, the delete modals.
+
+## Shared chrome
+
+- Browser titles captured: "Scheduled rules | Amazon EventBridge | <region>" and "Amazon EventBridge Scheduler | <region>". Playground uses `<page> | Amazon EventBridge | <region>` on every screen.
+- Breadcrumb root "Amazon EventBridge" (link), then the page name. Captured: Amazon EventBridge > Scheduled rules; Amazon EventBridge > Schedules.
+- Console side nav, verbatim, for reference (EventBridge app; all sections expandable and expanded; badges are small bold info-coloured popover triggers after the link): title link "Amazon EventBridge", divider, "Dashboard" | **Custom event buses**: "Custom event buses" (badge "New") | **Default event bus**: "Default event bus", "Rules", "Archives" | **Pipes**: "Pipes" | **Scheduler**: "Schedules", "Schedule groups", "Scheduled rules (legacy)" (badge "Updated", active in the capture) | **Integration**: "Partner event sources", "API destinations", "Connections" | **Schema registry**: "Schemas" | **Classic event routing**: "Global endpoints" | **Developer resources**: "Learn", "Sandbox", "Quick starts" | divider | "Documentation" (external), "Free virtual workshops" (external, badge "New").
+- The Scheduler app's nav is the same except that the two bus sections are one top-level link "Event buses" (badge "New"). Its page has an info banner "You are using the new EventBridge Scheduler console. You can find your scheduled rules under Buses." Playground uses neither.
+- Playground side nav: title "Amazon EventBridge", divider, one expandable section "Buses" (expanded) with "Event buses" and "Rules". No badges. Bus pages make "Event buses" active, rule pages make "Rules" active.
+- Rule status is a StatusIndicator: success "Enabled", stopped "Disabled" (both captured).
+- ARNs have an inline copy icon before the text (captured in the rules table).
+- Missing values show "-". Delete confirmations follow the typed-confirmation pattern under "Delete confirmations".
+- Every action that the emulator answers with 501 shows the "Not supported by the emulator" info alert from DESIGN.md section 7.
+
+## Event buses
+
+Built without a capture.
+
+- Title "Event buses | Amazon EventBridge | <region>". Breadcrumbs: Amazon EventBridge > Event buses.
+- Full-page table, single selection, header "Event buses (<n>)". Actions in order: refresh icon button, "Delete", "Send events", primary "Create event bus".
+  - "Delete" is disabled without a selection, and disabled for the "default" bus with the reason "The default event bus can't be deleted."
+  - Built: also disabled while the selected bus has rules, with the reason "Delete the rules on this event bus before you delete it." The emulator refuses to delete such a bus ("EventBus can't be deleted since it has rules.").
+  - "Send events" is always enabled; it opens Send events with the selected bus (or "default") filled in.
+- Text filter placeholder "Find event buses" (matches on name). Pagination and preferences on the right (page size 50, wrap lines on), as on the captured rules table.
+- Columns, sortable, default sort Name ascending: Name (link to the bus detail) | ARN (copy) | Description. The "default" bus is always listed.
+- Loading text "Loading event buses". The empty state cannot occur (the default bus always exists).
+- API: `ListEventBuses`.
+
+## Create event bus
+
+Built without a capture.
+
+- Title "Create event bus | Amazon EventBridge | <region>". Breadcrumbs: Amazon EventBridge > Event buses > Create event bus.
+- Full-page form, h1 "Create event bus". Footer: link "Cancel", primary "Create event bus".
+
+### Container "Event bus detail"
+
+| Field                  | Control                                   | Default | Constraint text                                                                                                                   | Validation                                                                                                   |
+| ---------------------- | ----------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Name                   | Input, placeholder "Enter event bus name" | empty   | "Event bus names can have 1 to 256 characters. Valid characters are a-z, A-Z, 0-9, periods (.), hyphens (-) and underscores (_)." | Required; `^[A-Za-z0-9._-]{1,256}$`; not "default"; an existing name shows the API error inline on the field |
+| Description - optional | Textarea, 3 rows                          | empty   | "Maximum 512 characters."                                                                                                         | Up to 512 characters                                                                                         |
+
+### Container "Tags - optional"
+
+- Same AttributeEditor as SQS Create queue: "Key" (placeholder "Enter key"), "Value - optional" (placeholder "Enter value"), "Remove", add button "Add new tag", info "You can add up to 50 tags."
+- Validation: key 1 to 128 characters, value up to 256, keys unique, keys can't start with "aws:".
+
+On success: go to the bus detail with a green flash "Event bus <name> was created successfully." API: `CreateEventBus` (Name, Description, Tags).
+
+## Event bus detail
+
+Built without a capture.
+
+- Title "Event bus details | Amazon EventBridge | <region>". Breadcrumbs: Amazon EventBridge > Event buses > <bus name>.
+- Header h1 = bus name. Actions in order, all normal: "Delete" (disabled for "default" and for a bus with rules, with the same reasons as the list), "Send events".
+- Container "Details": KeyValuePairs, 3 columns: "Name" (copy), "ARN" (copy), "Description".
+- Tabs in order:
+  - **Rules**: table "Rules (<n>)" with the rules list's columns minus Event bus, no selection. Action: primary "Create rule" (opens the wizard with this bus selected). Empty state: bold "No rules", "There are no rules on this event bus.", button "Create rule". API: `ListRules` (EventBusName).
+  - **Resource-based policy**: read-only JSON block with a copy button, pretty-printed at 2 spaces. Empty: "No policy to display." Editing is left out. API: `DescribeEventBus` (Policy).
+  - **Tags**: table "Tags (<n>)", columns Key | Value, no selection. Action "Manage tags" opens a modal with the tag AttributeEditor from Create event bus; footer "Cancel" / primary "Save changes". Empty: "No tags associated with this resource." API: `ListTagsForResource`, `TagResource`, `UntagResource`.
+- A bus that no longer exists shows an error alert "Event bus <name> doesn't exist." with a link back to Event buses.
+
+## Send events
+
+Built without a capture.
+
+- Title "Send events | Amazon EventBridge | <region>". Breadcrumbs: Amazon EventBridge > Event buses > Send events.
+- Full-page form, h1 "Send events". Footer: link "Cancel", primary "Send".
+- One Container per entry, header "Event entry <n>", header action "Remove" (hidden while there is one entry). Below the last entry: normal button "Add event entry", disabled at 10, with the info text "You can add up to 10 entries."
+
+| Field                | Control                                                               | Default                                          | Constraint text                                         | Validation                                       |
+| -------------------- | --------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------- | ------------------------------------------------ |
+| Event bus            | Select of all buses                                                   | the bus the page was opened from, else "default" | -                                                       | Required                                         |
+| Event source         | Input, placeholder "my.application"                                   | empty                                            | "The source of the event. It can't start with "aws."."  | Required; up to 256 characters; no "aws." prefix |
+| Detail type          | Input, placeholder "MyDetailType"                                     | empty                                            | "A free-form string that identifies the kind of event." | Required; up to 128 characters                   |
+| Event detail         | Code editor, JSON, 10 lines                                           | `{}`                                             | "A JSON object with the event data."                    | Required; must parse as a JSON object            |
+| Resources - optional | AttributeEditor, one column "Resource ARN", add button "Add resource" | none                                             | "ARNs of the resources the event concerns."             | Each value non-empty                             |
+
+### Result
+
+- Shown below the entries after "Send"; the form keeps its values so it can be sent again.
+- Flash: green "<n> events sent." when `FailedEntryCount` is 0, red "<failed> of <n> events failed." otherwise.
+- Container table "Results": Entry (1 to n) | Event bus | Event ID (copy) | Status (success "Sent" / error "Failed") | Error (`<ErrorCode>: <ErrorMessage>`, "-" when empty).
+- API: `PutEvents` (one call, all entries).
+
+## Rules
+
+The table is captured (from "Scheduled rules (legacy)"); the bus selector, empty state and filter options are built without a capture.
+
+- Title "Rules | Amazon EventBridge | <region>" (captured pattern: "Scheduled rules | Amazon EventBridge | <region>"). Breadcrumbs: Amazon EventBridge > Rules.
+- Full-page table (variant full-page), multi selection (checkbox column, "Select all items"). Header h2 "Scheduled rules" + counter "(5)" in the capture; Playground "Rules (<n>)". No description and no Info link.
+- Header actions, captured order: refresh icon button (label "Refresh"); "Delete" (disabled without selection); "Enable" (one button that enables or disables, disabled without selection); "Edit" (disabled without selection); dropdown "CloudFormation Template" (disabled without selection); primary "Create scheduled rule".
+  - Playground: same order without "CloudFormation Template"; the primary is "Create rule".
+  - Built: "Edit" needs exactly one selected rule. The toggle reads "Disable" when every selected rule is enabled, otherwise "Enable", and applies to all selected rules (`EnableRule` / `DisableRule` per rule).
+- Filter row (captured): text filter placeholder "Find scheduled rules" (Playground "Find rules"), then a Select showing "Any status".
+  - Built: Select options "Any status", "Enabled", "Disabled".
+  - Built: a Select "Event bus" sits first in the filter row, listing all buses, default "default". The chosen bus is kept in the URL query.
+- Pagination (one page in the capture) and preferences cog on the right: page size 50, wrap lines on, 6 visible columns.
+- Columns, captured, all sortable and resizable, default sort Name ascending: Name (link to the rule detail) | Status | Type | Event bus | ARN (copy) | Description ("-" when empty).
+  - Type is "Scheduled Standard" for schedule rules (captured) and "Standard" for event pattern rules (built).
+- Empty state (built): bold "No rules", "There are no rules on this event bus.", button "Create rule".
+- API: `ListRules` (EventBusName, paginated with NextToken).
+
+## Create rule
+
+Built without a capture.
+
+- Title "Create rule | Amazon EventBridge | <region>". Breadcrumbs: Amazon EventBridge > Rules > Create rule.
+- Cloudscape Wizard with 5 steps. Navigation: link "Cancel", "Previous", "Next", and on the last step primary "Create rule". "Next" validates the current step.
+
+### Step 1 - Define rule detail
+
+Container "Rule detail".
+
+| Field                                     | Control                              | Default                                     | Constraint text                                                                                                             | Validation                                                                     |
+| ----------------------------------------- | ------------------------------------ | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Name                                      | Input, placeholder "Enter rule name" | empty                                       | "Rule names can have 1 to 64 characters. Valid characters are a-z, A-Z, 0-9, periods (.), hyphens (-) and underscores (_)." | Required; `^[A-Za-z0-9._-]{1,64}$`; unique on the bus (API error shown inline) |
+| Description - optional                    | Textarea, 3 rows                     | empty                                       | "Maximum 512 characters."                                                                                                   | Up to 512 characters                                                           |
+| Event bus                                 | Select of all buses                  | the bus from the Rules page, else "default" | -                                                                                                                           | Required                                                                       |
+| Enable the rule on the selected event bus | Toggle                               | on                                          | -                                                                                                                           | -                                                                              |
+| Rule type                                 | Tiles, 2 columns                     | "Rule with an event pattern"                | -                                                                                                                           | Required                                                                       |
+
+- Tile "Rule with an event pattern": "A rule that runs when an event matches the defined event pattern."
+- Tile "Schedule": "A rule that runs on a schedule." Disabled unless the bus is "default", with the extra line "Only available on the default event bus." Choosing another bus resets the tile to "Rule with an event pattern".
+
+### Step 2 - Build event pattern (rule with an event pattern)
+
+- Container "Sample event - optional": code editor, JSON, 14 lines, prefilled with an envelope. `id` and `time` are generated when the wizard opens; account and region come from the connection settings. The sample may be partial: the API fills in the envelope fields it leaves out before `TestEventPattern`, which rejects events without `id`, `account`, `source`, `time`, `region`, `resources`, `detail-type` and `detail`.
+
+```json
+{
+  "version": "0",
+  "id": "<generated uuid>",
+  "detail-type": "MyDetailType",
+  "source": "my.application",
+  "account": "<account id>",
+  "time": "<now, ISO 8601 UTC>",
+  "region": "<region>",
+  "resources": [],
+  "detail": {}
+}
+```
+
+- Container "Event pattern": code editor, JSON, 10 lines, default `{ "source": ["my.application"] }` (pretty-printed). Constraint text: "The pattern must be a JSON object." Validation: required, parses as a non-empty JSON object, up to 4096 characters; the API validates the pattern syntax.
+- Normal button "Test pattern" below the pattern editor, disabled while either editor holds invalid JSON. It calls `TestEventPattern` and shows an alert under the button:
+  - success: "Sample event matched the event pattern."
+  - error: "Sample event didn't match the event pattern."
+  - error, header "Invalid event pattern" or "Invalid sample event": the API message.
+
+### Step 2 - Define schedule (schedule rule)
+
+- Container "Schedule pattern". FormField "Schedule pattern", radio:
+  - "A schedule that runs at a regular rate, such as every 10 minutes." (selected)
+  - "A fine-grained schedule that runs at a specific time, such as 8:00 a.m. PST on the first Monday of every month."
+- Rate: FormField "Rate expression": number input (default 5, whole number from 1) + Select "minutes" / "hours" / "days". Builds `rate(<value> <unit>)`, with the singular unit when the value is 1 (`rate(1 minute)`).
+- Cron: FormField "Cron expression": six inputs labelled "Minutes", "Hours", "Day of month", "Month", "Day of the week", "Year", defaults `0`, `12`, `*`, `*`, `?`, `*`. Builds `cron(<minutes> <hours> <day of month> <month> <day of week> <year>)`. Constraint text: "Exactly one of Day of month and Day of the week must be ?." Validation: all six non-empty, the "?" rule; the API validates the rest.
+- Read-only line "Schedule expression" shows the built string. Next trigger dates are left out.
+
+### Step 3 - Select target(s)
+
+- One Container per target, header "Target <n>", header action "Remove" (hidden while there is one target). Below: normal button "Add another target", disabled at 5, info text "You can add up to 5 targets." At least one target is required.
+- FormField "Target type", Select: "SQS queue", "SNS topic", "Lambda function", "EventBridge event bus". Required.
+- Then the target itself (value is the ARN), required:
+
+| Target type           | Field                                                                                          | Source                                       | Empty text             |
+| --------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------- | ---------------------- |
+| SQS queue             | Queue (Select)                                                                                 | `ListQueues`                                 | "No queues"            |
+| SNS topic             | Topic (Select); "Topic ARN" input when the topic list fails or is empty                        | `ListTopics`                                 | "No topics"            |
+| Lambda function       | Function ARN (input, placeholder `arn:aws:lambda:us-east-1:000000000000:function:my-function`) | none: Playground has no Lambda module        | -                      |
+| EventBridge event bus | Event bus (Select)                                                                             | `ListEventBuses`, without the rule's own bus | "No other event buses" |
+
+- FIFO queue (name ends in `.fifo`): FormField "Message group ID", input, required, 1 to 128 characters, same constraint text as SQS Send message.
+- When the queue list call returns 501, "SQS queue" is disabled with the reason "Not supported by the emulator" (other failures: "Queues couldn't be loaded: <message>").
+- The Queue and Topic fields have the description "Playground adds a statement to the queue's (topic's) access policy so that this rule can send messages to (publish to) it." The emulator, like AWS, drops events for targets whose resource policy does not allow `events.amazonaws.com`; the console adds that statement, so the API does too (Sid `AWSEvents_<rule>_<target id>`, with the bus name before the rule for custom buses, condition `aws:SourceArn` = rule ARN).
+- EventBridge event bus targets add FormField "Execution role ARN" (input, required), prefilled with `arn:aws:iam::<account>:role/Amazon_EventBridge_Invoke_Event_Bus`, description "EventBridge uses this role to send events to the other event bus. The emulator doesn't check that the role exists." The emulator requires `RoleArn` for bus targets but never checks the role.
+- Target IDs are generated by the API (`Target1`, `Target2`, ...) and kept when editing.
+
+### Step 4 - Configure tags - optional
+
+- Container "Tags - optional" with the tag AttributeEditor from Create event bus.
+
+### Step 5 - Review and create
+
+- One Container per step, header "Step <n>: <step title>" with a normal "Edit" button that jumps to that step.
+  - Step 1: KeyValuePairs "Name", "Description", "Event bus", "Rule type", "Status" ("Enabled" / "Disabled" indicator).
+  - Step 2: read-only JSON "Event pattern", or "Schedule expression".
+  - Step 3: table Target type | Target | ARN | Message group ID ("-" when empty).
+  - Step 4: table Key | Value, empty "No tags associated with this resource."
+- "Create rule" calls `DescribeRule` first (an existing name shows "Rule <name> already exists on event bus <bus>." under Name and returns to step 1, because `PutRule` would overwrite it), then `PutRule` (Name, Description, EventBusName, State, EventPattern or ScheduleExpression, Tags), then the access policy statements, then `PutTargets`.
+- Success: go to the rule detail with a green flash "Rule <name> was created successfully."
+- If `PutTargets` fails after `PutRule` succeeded: go to the rule detail with a red flash "Rule <name> was created, but its targets couldn't be added: <message>".
+
+## Rule detail
+
+Built without a capture.
+
+- Title "Rule details | Amazon EventBridge | <region>". Breadcrumbs: Amazon EventBridge > Rules > <rule name>.
+- Header h1 = rule name. Actions in the captured list order, all normal: "Delete", "Enable" / "Disable" (label follows the status), "Edit".
+- Container "Details": KeyValuePairs, 3 columns: "Rule name", "Status" (indicator), "Type", "Description", "Event bus" (link to the bus detail), "Rule ARN" (copy).
+- Tabs in order:
+  - **Event pattern** (pattern rules): read-only JSON block, pretty-printed, copy button.
+  - **Schedule** (schedule rules): KeyValuePairs "Schedule expression" (for example `rate(5 minutes)`).
+  - **Targets**: table "Targets (<n>)", columns Target type | Target (resource name) | ARN (copy) | Message group ID, no selection. Action "Edit" opens Edit rule at step 3. Empty: bold "No targets", "This rule has no targets.", button "Edit". API: `ListTargetsByRule`.
+  - **Tags**: same as the bus detail Tags tab.
+- A rule that no longer exists shows an error alert "Rule <name> doesn't exist on event bus <bus>." with a link back to Rules.
+- API: `DescribeRule`.
+
+## Edit rule
+
+Built without a capture.
+
+- Title "Edit rule | Amazon EventBridge | <region>". Breadcrumbs: Amazon EventBridge > Rules > <rule name> > Edit rule.
+- The Create rule wizard, prefilled. Name and Event bus are disabled. Rule type can change (`PutRule` replaces the whole rule). Opens at step 1, or step 3 from the Targets tab (query `?step=3`). Step 5 is titled "Review and update". Last button: primary "Update rule".
+- Save: `DescribeRule` (so a deleted rule is not recreated), `PutRule` with every field (it replaces the whole rule: a left-out description is cleared and a left-out state becomes ENABLED), then `RemoveTargets` for removed IDs and `PutTargets` for new or changed targets, then `TagResource` / `UntagResource` for the tag changes.
+- Success: back to the rule detail with a green flash "Rule <name> was updated successfully."
+
+## Delete confirmations
+
+Built without a capture. Modals, not pages.
+
+- **Delete event bus**: header "Delete event bus". Text "Delete event bus <name>? This action can't be undone." FormField `To confirm deletion, type "delete".`, input placeholder "delete". Footer: link "Cancel", primary "Delete", disabled until the input equals "delete".
+  - When the bus still has rules: warning alert "This event bus has <n> rules. Delete its rules before you delete the event bus." with a link to the Rules tab, and "Delete" stays disabled.
+  - API: `ListRules` (count), `DeleteEventBus`. Never offered for "default".
+- **Delete rules** (one or more, from the list or the detail): header "Delete rule" or "Delete <n> rules". Text lists the selected rule names, then "This action can't be undone." Same typed field and footer.
+  - API: per rule, `ListTargetsByRule` and `RemoveTargets` (all target IDs), then `DeleteRule`.
+  - Failures per rule are listed in a red flash; the others still go through.
+- Success: back to the list (or stay on the list) with a green flash "Event bus <name> was deleted." / "<n> rules were deleted."
+
+## Emulator behaviour
+
+Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playground uses returned 501.
+
+- `ListEventBuses` always lists "default"; it has no `CreationTime`, `Description` or `Policy`. Custom buses carry `CreationTime` and `LastModifiedTime`.
+- `CreateEventBus` on an existing name (also "default"): `ResourceAlreadyExistsException`. Names starting with "aws." are rejected.
+- `DeleteEventBus`: "default" gives `ValidationException` "Cannot delete event bus default."; a bus with rules gives `ValidationException` "EventBus can't be deleted since it has rules."; a missing bus is deleted silently.
+- `PutRule` is an upsert that replaces the whole rule; tags given on an update are ignored. `ScheduleExpression` on a custom bus: `ValidationException` "ScheduleExpression is supported only on the default event bus." `rate(1 minutes)` is invalid (singular unit needed); the cron "?" rule is enforced; `{}` as pattern is invalid ("must name at least one field").
+- `DescribeRule` returns Name, Arn, EventPattern or ScheduleExpression, State, Description (only when set), EventBusName and CreatedBy; no RoleArn or ManagedBy.
+- `DeleteRule` with targets: `ValidationException` "Rule can't be deleted since it has targets." A missing rule is deleted silently.
+- `PutTargets`: a FIFO queue without `SqsParameters.MessageGroupId` and a bus target without `RoleArn` are rejected; Lambda ARNs are accepted without the function existing. `ListTargetsByRule` pages with `NextToken`.
+- Delivery: events reach SQS and SNS targets only when the queue or topic policy allows `events.amazonaws.com` (an `aws:SourceArn` condition is honoured). Disabled rules and non-matching events deliver nothing. Bus-to-bus forwarding works with a role that does not exist.
+- `PutEvents`: a malformed or non-object detail gives `MalformedDetail`, an "aws." source gives `NotAuthorizedForSourceException`, more than 10 entries is a `ValidationException`. An entry for a bus that does not exist still gets an event ID.
+- `TestEventPattern` needs the full envelope (`version` is optional); an invalid `time` gives "Parameter Event is not valid. Reason: Invalid time."; the account is not compared.
+
+## Left out of Playground
+
+- Dashboard, Archives, Replays, Pipes, Scheduler (schedules, schedule groups), Partner event sources, API destinations, Connections, Schemas and schema registry, Global endpoints, Learn, Sandbox, Quick starts.
+- The form-based event pattern builder ("Event source", "Creation method", sample events from AWS services); only the JSON editor is kept.
+- Input transformers and other target input options, target retry policy and dead-letter queue, execution roles, cross-account targets.
+- Event bus encryption (KMS), dead-letter queue and logging settings; editing the resource-based policy.
+- "CloudFormation Template" export, the "New" / "Updated" badges, and next-trigger-date previews for schedules.
+
+## Captures still needed
+
+For a later fidelity pass, saved console pages with the side nav expanded:
+
+1. Event buses list (`#/eventbuses`) and the Default event bus page (`#/eventbus/default`).
+2. Create event bus.
+3. Event bus detail, every tab.
+4. Rules list (`#/rules`) with the event bus selector, the "Any status" options open, and an empty bus.
+5. Create rule wizard: every step for both rule types, the "Test pattern" result, and Review and create.
+6. Rule detail for an event pattern rule and a schedule rule, and Edit rule.
+7. Send events, before and after sending.
+8. Delete event bus and Delete rule dialogs.

@@ -1,0 +1,86 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+
+import { getRequestBodies, mockApi } from '../../../test/test-utils';
+import { renderWithProviders } from './ec2-component-test-utils';
+import { ManageTagsModal } from './ManageTagsModal';
+
+const VOLUME_ID = 'vol-0abc';
+const TAGS_PATH = `/api/ec2/tags/${VOLUME_ID}`;
+
+function renderModal(onDismiss = vi.fn()) {
+  renderWithProviders(
+    <ManageTagsModal
+      resourceId={VOLUME_ID}
+      tags={[{ key: 'Name', value: 'data' }]}
+      invalidates={['volumes']}
+      onDismiss={onDismiss}
+    />,
+  );
+  return onDismiss;
+}
+
+describe('ManageTagsModal', () => {
+  it('should save the edited tag set and close', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ [`PUT ${TAGS_PATH}`]: { status: 204 } });
+    const onDismiss = renderModal();
+    await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+    const keyInputs = screen.getAllByPlaceholderText('Enter key');
+    fireEvent.change(keyInputs[1] as HTMLElement, { target: { value: ' stage ' } });
+    const valueInputs = screen.getAllByPlaceholderText('Enter value');
+    fireEvent.change(valueInputs[1] as HTMLElement, { target: { value: 'dev' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await waitFor(() => expect(onDismiss).toHaveBeenCalled());
+    expect(getRequestBodies(fetchMock, 'PUT', TAGS_PATH)).toEqual([
+      {
+        tags: [
+          { key: 'Name', value: 'data' },
+          { key: 'stage', value: 'dev' },
+        ],
+      },
+    ]);
+  });
+
+  it('should show key errors after the first save and send nothing', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({});
+    renderModal();
+    await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Enter a tag key.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', TAGS_PATH)).toHaveLength(0);
+  });
+
+  it('should keep the modal open when the save fails', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [`PUT ${TAGS_PATH}`]: {
+        status: 400,
+        body: { error: { code: 'InvalidParameterValue', message: 'Bad tag' } },
+      },
+    });
+    const onDismiss = renderModal();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-disabled'),
+    );
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+});

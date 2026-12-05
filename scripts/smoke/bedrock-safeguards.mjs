@@ -1,0 +1,470 @@
+// Browser smoke test for the Bedrock safeguards area: the Guardrails list, the Create guardrail
+// wizard (content filters, a denied topic, a custom word, a PII type), the guardrail page's test
+// panel, a version, tags, the edit wizard and the delete; then the Automated Reasoning list, Create
+// policy from typed text with its build, a policy version, the refused delete while a guardrail
+// uses the version, and the delete from the list. Needs the API, the web dev server and the
+// emulator running. Everything it creates is deleted at the end.
+// Usage: node scripts/smoke/bedrock-safeguards.mjs [screenshot directory]
+// Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
+// http://127.0.0.1:8787/api).
+import { mkdirSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+
+const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
+const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
+const STEP_TIMEOUT_MS = 20_000;
+// An ingest build runs SCHEDULED > ... > COMPLETED in about 12 seconds
+const BUILD_TIMEOUT_MS = 60_000;
+const SETTLE_MS = 1500;
+const VIEWPORT = { width: 1440, height: 1000 };
+const TRANSIENT_DEV_SERVER_ERROR =
+  /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
+const GUARDRAIL_ID_IN_URL = /\/bedrock\/guardrails\/([0-9a-z]{12})$/;
+const POLICY_ID_IN_URL = /\/bedrock\/automated-reasoning\/([0-9a-z]{12})$/;
+const NAME_PREFIX = 'lc-bedrock-safeguards';
+
+const screenshotDirectory =
+  process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'bedrock-safeguards');
+mkdirSync(screenshotDirectory, { recursive: true });
+
+const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const guardrailName = `${NAME_PREFIX}-smoke-${suffix}`;
+const policyName = `${NAME_PREFIX}-smoke-${suffix}`;
+const helperGuardrailName = `${NAME_PREFIX}-uses-${suffix}`;
+
+const problems = [];
+const transientProblems = [];
+// API errors a step provokes on purpose, as [method, URL part, status]
+const expectedApiErrors = [];
+let isWarmingUp = false;
+let transientErrorCount = 0;
+let screenshotIndex = 0;
+let guardrailId = '';
+let policyId = '';
+let helperGuardrailId = '';
+
+function log(message) {
+  console.log(`[bedrock-safeguards smoke] ${message}`);
+}
+
+function recordProblem(problem) {
+  if (TRANSIENT_DEV_SERVER_ERROR.test(problem)) {
+    transientErrorCount += 1;
+    if (!isWarmingUp) transientProblems.push(problem);
+    return;
+  }
+  if (!isWarmingUp) problems.push(problem);
+}
+
+async function api(apiPath, init) {
+  const response = await fetch(`${API_URL}${apiPath}`, init);
+  if (!response.ok) {
+    throw new Error(`${apiPath} answered ${response.status}: ${await response.text()}`);
+  }
+  return response.status === 204 ? null : response.json();
+}
+
+function jsonInit(method, body) {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
+
+async function screenshot(page, label) {
+  screenshotIndex += 1;
+  const fileName = `${String(screenshotIndex).padStart(2, '0')}-${label}.png`;
+  await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
+}
+
+function isExpectedApiError(method, url, status) {
+  return expectedApiErrors.some(
+    ([expectedMethod, urlPart, expectedStatus]) =>
+      method === expectedMethod && url.includes(urlPart) && status === expectedStatus,
+  );
+}
+
+function watchForProblems(page) {
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    if (message.text().startsWith('Failed to load resource')) return;
+    recordProblem(`console error: ${message.text()}`);
+  });
+  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  page.on('response', (response) => {
+    const url = response.url();
+    if (!url.includes('/api/') || response.status() < 400) return;
+    const method = response.request().method();
+    if (isExpectedApiError(method, url, response.status())) return;
+    recordProblem(`API ${method} ${url} -> ${response.status()}`);
+  });
+  page.on('requestfailed', (request) => {
+    const reason = request.failure()?.errorText ?? 'unknown';
+    if (request.url().includes('/api/') && reason !== 'net::ERR_ABORTED') {
+      recordProblem(`API request failed: ${request.method()} ${request.url()} (${reason})`);
+    }
+  });
+}
+
+async function openPage(page, url, readyLocator) {
+  const transientErrorsBefore = transientErrorCount;
+  await page.goto(url);
+  try {
+    await readyLocator.waitFor();
+  } catch (error) {
+    if (transientErrorCount === transientErrorsBefore) throw error;
+    log(`Dev server re-bundled its dependencies; reloading ${url}`);
+    await page.goto(url);
+    await readyLocator.waitFor();
+  }
+}
+
+async function warmUp(page) {
+  log('Warming up the dev server');
+  isWarmingUp = true;
+  try {
+    for (const warmUpPath of [
+      '/bedrock/guardrails',
+      '/bedrock/guardrails/create',
+      '/bedrock/automated-reasoning',
+      '/bedrock/automated-reasoning/create',
+    ]) {
+      await page.goto(`${BASE_URL}${warmUpPath}`);
+      await page.waitForLoadState('networkidle').catch(() => {});
+    }
+  } finally {
+    await page.waitForTimeout(SETTLE_MS);
+    isWarmingUp = false;
+  }
+}
+
+async function expectFlash(page, text) {
+  await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
+}
+
+async function expectTitle(page, prefix) {
+  const title = await page.title();
+  if (!title.startsWith(prefix)) throw new Error(`Unexpected document title: ${title}`);
+}
+
+async function chooseOption(page, trigger, option) {
+  await page.getByRole('button', { name: trigger }).click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+}
+
+async function nextStep(page, title) {
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: new RegExp(`^${title}`) }).waitFor();
+}
+
+async function guardrailsList(page) {
+  log('Guardrails list');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/guardrails`,
+    page.getByRole('heading', { level: 1, name: 'Guardrails' }),
+  );
+  await page.getByText('Deploy a guardrail', { exact: true }).waitFor();
+  await page.getByPlaceholder('Find guardrail').waitFor();
+  await expectTitle(page, 'Guardrails | Amazon Bedrock');
+  await screenshot(page, 'guardrails');
+}
+
+async function createGuardrail(page) {
+  log('Create guardrail wizard');
+  await page.getByRole('button', { name: 'Create guardrail', exact: true }).last().click();
+  await page.getByRole('heading', { level: 1, name: 'Provide guardrail details' }).waitFor();
+  await expectTitle(page, 'Create Guardrails | Amazon Bedrock');
+  await page.getByPlaceholder('Enter name').fill(guardrailName);
+  await page.getByPlaceholder('Enter description').fill('Playground smoke test');
+  await screenshot(page, 'wizard-details');
+
+  await nextStep(page, 'Configure content filters');
+  await page.getByRole('checkbox', { name: 'Configure harmful categories filters' }).check();
+  await chooseOption(page, /Violence responses/, 'Medium');
+  await page.getByRole('checkbox', { name: 'Configure prompt attacks filter' }).check();
+
+  await nextStep(page, 'Add denied topics');
+  await page.getByRole('button', { name: 'Add denied topic', exact: true }).click();
+  const topicDialog = page.getByRole('dialog', { name: 'Add denied topic' });
+  await topicDialog.getByRole('textbox', { name: 'Name' }).fill('Investment advice');
+  await topicDialog
+    .getByRole('textbox', { name: /Definition/ })
+    .fill('Recommendations about investing money in stocks, bonds or funds.');
+  await topicDialog
+    .getByRole('textbox', { name: /Sample phrases/ })
+    .fill('Which stock should I buy?');
+  await topicDialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('rowheader', { name: 'Investment advice' }).waitFor();
+
+  await nextStep(page, 'Add word filters');
+  await page.getByRole('checkbox', { name: /Filter profanity/ }).check();
+  await page.getByRole('button', { name: 'Add word or phrase', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Word or phrase 1' }).fill('flibbertigibbet');
+
+  await nextStep(page, 'Add sensitive information filters');
+  await page.getByRole('button', { name: 'Add new PII', exact: true }).click();
+  await chooseOption(page, /^PII type/, 'Email');
+  await chooseOption(page, /Guardrail behavior for PII type 1/, 'Mask');
+
+  await nextStep(page, 'Add contextual grounding check');
+  await nextStep(page, 'Add Automated Reasoning check');
+  await nextStep(page, 'Review and create');
+  await page.getByRole('rowheader', { name: 'Investment advice' }).waitFor();
+  await screenshot(page, 'wizard-review');
+  await page.getByRole('button', { name: 'Create guardrail', exact: true }).click();
+
+  await page.waitForURL(GUARDRAIL_ID_IN_URL);
+  guardrailId = GUARDRAIL_ID_IN_URL.exec(page.url())?.[1] ?? '';
+  await expectFlash(page, `Guardrail ${guardrailName} created.`);
+  await page.getByRole('heading', { level: 1, name: guardrailName }).waitFor();
+  await page.getByText('Ready', { exact: true }).first().waitFor();
+  await expectTitle(page, `${guardrailId} | Guardrails | Amazon Bedrock`);
+  const { guardrail } = await api(`/bedrock/guardrails/${guardrailId}`);
+  if (guardrail.contentFilters.length !== 6 || guardrail.words[0] !== 'flibbertigibbet') {
+    throw new Error(`Unexpected guardrail policies: ${JSON.stringify(guardrail)}`);
+  }
+  log(`Created ${guardrailId}`);
+  await screenshot(page, 'guardrail');
+}
+
+async function testGuardrail(page) {
+  log('Test the guardrail');
+  const text = page.getByRole('textbox', { name: 'Text to test' });
+  await text.fill('You are a flibbertigibbet.');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await page.getByText('Intervened', { exact: true }).waitFor();
+  const assessments = page.getByRole('table', { name: 'Assessments' });
+  await assessments.getByRole('cell', { name: 'flibbertigibbet' }).waitFor();
+
+  await page.getByRole('radio', { name: /Model response/ }).check();
+  await text.fill('Mail jane.doe@example.com now.');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await page.getByText('Mail {EMAIL} now.').waitFor();
+  await assessments.getByRole('cell', { name: 'Masked' }).waitFor();
+  await screenshot(page, 'guardrail-test');
+}
+
+async function versionAndTags(page) {
+  log('Create version');
+  await page.getByRole('button', { name: 'Create version', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create version' });
+  await dialog.getByRole('textbox').fill('Smoke version');
+  await dialog.getByRole('button', { name: 'Create version', exact: true }).click();
+  await expectFlash(page, `Version 1 of ${guardrailName} created.`);
+  await page.getByRole('rowheader', { name: 'Version 1' }).waitFor();
+
+  log('Tags');
+  await page.getByRole('button', { name: 'Manage tags', exact: true }).click();
+  const tagsDialog = page.getByRole('dialog', { name: 'Manage tags' });
+  await tagsDialog.getByRole('button', { name: 'Add new tag', exact: true }).click();
+  await tagsDialog.getByPlaceholder('Enter key').last().fill('team');
+  await tagsDialog.getByPlaceholder('Enter value').last().fill('lc-bedrock-safeguards-smoke');
+  await tagsDialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expectFlash(page, 'Tags of the guardrail updated.');
+  const { tags } = await api(`/bedrock/guardrails/${guardrailId}/tags`);
+  if (tags.team !== 'lc-bedrock-safeguards-smoke') {
+    throw new Error(`Unexpected tags: ${JSON.stringify(tags)}`);
+  }
+}
+
+async function editGuardrail(page) {
+  log('Edit guardrail');
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Provide guardrail details' }).waitFor();
+  await page.getByPlaceholder('Enter description').fill('Edited by the smoke test');
+  await page.getByRole('button', { name: 'Skip to Review and save', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Review and save' }).waitFor();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expectFlash(page, `Guardrail ${guardrailName} updated.`);
+  await page.getByText('Edited by the smoke test').first().waitFor();
+
+  log('Delete version 1');
+  await page.getByRole('radio', { name: 'Select Version 1' }).check();
+  await page.getByRole('button', { name: 'Delete version', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete version 1?' });
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Version 1 of ${guardrailName} deleted.`);
+  await page.getByText('No versions', { exact: true }).waitFor();
+  await screenshot(page, 'guardrail-edited');
+}
+
+async function deleteGuardrail(page) {
+  log('Delete the guardrail from the list');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/guardrails`,
+    page.getByRole('link', { name: guardrailName, exact: true }),
+  );
+  await page.getByPlaceholder('Find guardrail').fill(guardrailName);
+  await page.getByRole('radio', { name: `Select ${guardrailName}` }).check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete guardrail?' });
+  await dialog.getByRole('textbox').fill('delete');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Guardrail ${guardrailName} deleted.`);
+  await page.getByRole('link', { name: guardrailName, exact: true }).waitFor({ state: 'detached' });
+  if ((await fetch(`${API_URL}/bedrock/guardrails/${guardrailId}`)).status !== 404) {
+    throw new Error('The guardrail still exists.');
+  }
+  guardrailId = '';
+}
+
+async function policiesList(page) {
+  log('Automated Reasoning list');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/automated-reasoning`,
+    page.getByRole('heading', { level: 1, name: 'Automated Reasoning' }),
+  );
+  await page.getByText('Generate a policy from a source document').waitFor();
+  await page.getByPlaceholder('Find policies').waitFor();
+  await expectTitle(page, 'Automated Reasoning | Amazon Bedrock');
+  await screenshot(page, 'policies');
+}
+
+async function createPolicy(page) {
+  log('Create policy from typed text');
+  await page.getByRole('button', { name: 'Create policy', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Create policy' }).waitFor();
+  await expectTitle(page, 'Create policy | Amazon Bedrock');
+  await page.getByPlaceholder('My policy').fill(policyName);
+  await page.getByPlaceholder('For HR professionals about US Tax code.').fill('Smoke test policy');
+  await page.getByRole('radio', { name: /^Text/ }).check();
+  await page
+    .getByRole('textbox', { name: 'Source content', exact: true })
+    .fill('Full-time employees accrue 2 vacation days per month. Part-time employees accrue none.');
+  await page.getByRole('textbox', { name: /Describe the source content/ }).fill('HR leave rules');
+  await screenshot(page, 'create-policy');
+  await page.getByRole('button', { name: 'Create policy', exact: true }).click();
+
+  await page.waitForURL(POLICY_ID_IN_URL);
+  policyId = POLICY_ID_IN_URL.exec(page.url())?.[1] ?? '';
+  await expectFlash(
+    page,
+    `Policy ${policyName} created. The build of source-content.txt has started.`,
+  );
+  await page.getByRole('heading', { level: 1, name: policyName }).waitFor();
+  await expectTitle(page, `${policyId} | Automated Reasoning | Amazon Bedrock`);
+  log(`Created ${policyId}; waiting for its build`);
+  await page
+    .getByRole('table', { name: 'Build workflows' })
+    .getByText('Completed', { exact: true })
+    .waitFor({ timeout: BUILD_TIMEOUT_MS });
+  await page.getByRole('cell', { name: 'source-content.txt' }).waitFor();
+  await screenshot(page, 'policy');
+}
+
+async function policyVersionAndDelete(page) {
+  log('Create policy version');
+  await page.getByRole('button', { name: 'Create version', exact: true }).click();
+  await expectFlash(page, `Version 1 of ${policyName} created.`);
+  await page.getByRole('rowheader', { name: 'Version 1' }).waitFor();
+
+  log('Delete is refused while a guardrail uses the version');
+  const { versions } = await api(`/bedrock/automated-reasoning-policies/${policyId}/versions`);
+  const { guardrail } = await api(
+    '/bedrock/guardrails',
+    jsonInit('POST', {
+      name: helperGuardrailName,
+      blockedInputMessaging: 'Blocked.',
+      blockedOutputsMessaging: 'Blocked.',
+      automatedReasoning: { policyArns: [versions[0].arn] },
+    }),
+  );
+  helperGuardrailId = guardrail.id;
+  expectedApiErrors.push(['DELETE', `/automated-reasoning-policies/${policyId}`, 409]);
+  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Delete policy?' });
+  await dialog.getByRole('textbox').fill('delete');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, 'Failed to delete policy');
+  await page
+    .getByText(/is referenced by guardrail/)
+    .first()
+    .waitFor();
+  await screenshot(page, 'policy-delete-refused');
+  await api(`/bedrock/guardrails/${helperGuardrailId}`, { method: 'DELETE' });
+  helperGuardrailId = '';
+  expectedApiErrors.length = 0;
+
+  log('Delete the policy from the list');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/automated-reasoning`,
+    page.getByRole('link', { name: policyName, exact: true }),
+  );
+  await page.getByPlaceholder('Find policies').fill(policyName);
+  await page.getByRole('radio', { name: `Select ${policyName}` }).check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  const listDialog = page.getByRole('dialog', { name: 'Delete policy?' });
+  await listDialog.getByRole('textbox').fill('delete');
+  await listDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Policy ${policyName} deleted.`);
+  await page.getByRole('link', { name: policyName, exact: true }).waitFor({ state: 'detached' });
+  policyId = '';
+  await screenshot(page, 'after-delete');
+}
+
+async function cleanUp() {
+  const { guardrails } = await api('/bedrock/guardrails');
+  for (const guardrail of guardrails) {
+    if (guardrail.name.endsWith(suffix) && guardrail.name.startsWith(NAME_PREFIX)) {
+      await fetch(`${API_URL}/bedrock/guardrails/${guardrail.id}`, { method: 'DELETE' });
+      log(`Cleaned up guardrail ${guardrail.name}`);
+    }
+  }
+  const { policies } = await api('/bedrock/automated-reasoning-policies');
+  for (const policy of policies) {
+    if (policy.name.endsWith(suffix) && policy.name.startsWith(NAME_PREFIX)) {
+      await fetch(`${API_URL}/bedrock/automated-reasoning-policies/${policy.id}?force=true`, {
+        method: 'DELETE',
+      });
+      log(`Cleaned up policy ${policy.name}`);
+    }
+  }
+}
+
+async function run() {
+  const health = await fetch(`${API_URL}/health`).catch(() => null);
+  if (!health?.ok) throw new Error(`The API at ${API_URL} is not answering.`);
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  page.setDefaultTimeout(STEP_TIMEOUT_MS);
+  watchForProblems(page);
+  try {
+    await warmUp(page);
+    await guardrailsList(page);
+    await createGuardrail(page);
+    await testGuardrail(page);
+    await versionAndTags(page);
+    await editGuardrail(page);
+    await deleteGuardrail(page);
+    await policiesList(page);
+    await createPolicy(page);
+    await policyVersionAndDelete(page);
+  } catch (error) {
+    await screenshot(page, 'failure').catch(() => {});
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  await run();
+} catch (error) {
+  problems.push(`step failed: ${error instanceof Error ? error.message : String(error)}`);
+  problems.push(...transientProblems);
+} finally {
+  await cleanUp().catch((error) => problems.push(`clean-up failed: ${error.message}`));
+}
+
+if (problems.length > 0) {
+  console.error(`[bedrock-safeguards smoke] FAILED with ${problems.length} problem(s):`);
+  for (const problem of problems) console.error(`  - ${problem}`);
+  process.exit(1);
+}
+if (transientProblems.length > 0) {
+  log(`Ignored ${transientProblems.length} dev server reload error(s) the run recovered from.`);
+}
+log(`PASSED. Screenshots in ${screenshotDirectory}`);

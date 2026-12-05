@@ -1,0 +1,145 @@
+import { request } from '../../../api/client';
+import type { Ec2Tag } from '../shared/ec2-shared-types';
+import type {
+  ClassicAttributes,
+  ClassicHealthCheck,
+  ClassicInstanceHealth,
+  ClassicListener,
+  ClassicLoadBalancerDetail,
+  CreateClassicLoadBalancerInput,
+  CreateLoadBalancerInput,
+  CreateRuleInput,
+  InstanceOption,
+  KeyValueAttribute,
+  ListenerInput,
+  ListenerSummary,
+  LoadBalancerSummary,
+  RuleSummary,
+} from './load-balancer-types';
+
+const LOAD_BALANCERS_PATH = '/ec2/load-balancers';
+
+function elbv2Path(name: string, suffix = ''): string {
+  return `${LOAD_BALANCERS_PATH}/elbv2/${encodeURIComponent(name)}${suffix}`;
+}
+
+function classicPath(name: string, suffix = ''): string {
+  return `${LOAD_BALANCERS_PATH}/classic/${encodeURIComponent(name)}${suffix}`;
+}
+
+function listenerPath(name: string, listenerId: string, suffix = ''): string {
+  return elbv2Path(name, `/listeners/${encodeURIComponent(listenerId)}${suffix}`);
+}
+
+export const loadBalancersApi = {
+  listLoadBalancers: async (): Promise<LoadBalancerSummary[]> =>
+    (await request<{ loadBalancers: LoadBalancerSummary[] }>(LOAD_BALANCERS_PATH)).loadBalancers,
+
+  createLoadBalancer: async (input: CreateLoadBalancerInput): Promise<LoadBalancerSummary> =>
+    (
+      await request<{ loadBalancer: LoadBalancerSummary }>(LOAD_BALANCERS_PATH, {
+        method: 'POST',
+        body: input,
+      })
+    ).loadBalancer,
+
+  createClassicLoadBalancer: async (
+    input: CreateClassicLoadBalancerInput,
+  ): Promise<ClassicLoadBalancerDetail> =>
+    (
+      await request<{ loadBalancer: ClassicLoadBalancerDetail }>(`${LOAD_BALANCERS_PATH}/classic`, {
+        method: 'POST',
+        body: input,
+      })
+    ).loadBalancer,
+
+  listInstances: async (): Promise<InstanceOption[]> =>
+    (await request<{ instances: InstanceOption[] }>(`${LOAD_BALANCERS_PATH}/instances`)).instances,
+
+  getLoadBalancer: async (name: string): Promise<LoadBalancerSummary> =>
+    (await request<{ loadBalancer: LoadBalancerSummary }>(elbv2Path(name))).loadBalancer,
+
+  deleteLoadBalancer: (name: string): Promise<void> =>
+    request<void>(elbv2Path(name), { method: 'DELETE' }),
+
+  listListeners: async (name: string): Promise<ListenerSummary[]> =>
+    (await request<{ listeners: ListenerSummary[] }>(elbv2Path(name, '/listeners'))).listeners,
+
+  addListener: (name: string, listener: ListenerInput): Promise<unknown> =>
+    request<unknown>(elbv2Path(name, '/listeners'), { method: 'POST', body: listener }),
+
+  deleteListener: (name: string, listenerId: string): Promise<void> =>
+    request<void>(listenerPath(name, listenerId), { method: 'DELETE' }),
+
+  listRules: async (name: string, listenerId: string): Promise<RuleSummary[]> =>
+    (await request<{ rules: RuleSummary[] }>(listenerPath(name, listenerId, '/rules'))).rules,
+
+  createRule: (name: string, listenerId: string, input: CreateRuleInput): Promise<unknown> =>
+    request<unknown>(listenerPath(name, listenerId, '/rules'), { method: 'POST', body: input }),
+
+  deleteRule: (name: string, listenerId: string, ruleId: string): Promise<void> =>
+    request<void>(listenerPath(name, listenerId, `/rules/${encodeURIComponent(ruleId)}`), {
+      method: 'DELETE',
+    }),
+
+  getAttributes: async (name: string): Promise<KeyValueAttribute[]> =>
+    (await request<{ attributes: KeyValueAttribute[] }>(elbv2Path(name, '/attributes'))).attributes,
+
+  setAttributes: (name: string, attributes: KeyValueAttribute[]): Promise<void> =>
+    request<void>(elbv2Path(name, '/attributes'), { method: 'PUT', body: { attributes } }),
+
+  setSecurityGroups: (name: string, securityGroupIds: string[]): Promise<void> =>
+    request<void>(elbv2Path(name, '/security-groups'), {
+      method: 'PUT',
+      body: { securityGroupIds },
+    }),
+
+  getTags: async (name: string): Promise<Ec2Tag[]> =>
+    (await request<{ tags: Ec2Tag[] }>(elbv2Path(name, '/tags'))).tags,
+
+  setTags: (name: string, tags: Ec2Tag[]): Promise<void> =>
+    request<void>(elbv2Path(name, '/tags'), { method: 'PUT', body: { tags } }),
+
+  getClassicLoadBalancer: async (name: string): Promise<ClassicLoadBalancerDetail> =>
+    (await request<{ loadBalancer: ClassicLoadBalancerDetail }>(classicPath(name))).loadBalancer,
+
+  deleteClassicLoadBalancer: (name: string): Promise<void> =>
+    request<void>(classicPath(name), { method: 'DELETE' }),
+
+  addClassicListener: (name: string, listener: ClassicListener): Promise<unknown> =>
+    request<unknown>(classicPath(name, '/listeners'), { method: 'POST', body: listener }),
+
+  deleteClassicListener: (name: string, port: number): Promise<void> =>
+    request<void>(classicPath(name, `/listeners/${port}`), { method: 'DELETE' }),
+
+  setClassicHealthCheck: (name: string, healthCheck: ClassicHealthCheck): Promise<void> =>
+    request<void>(classicPath(name, '/health-check'), { method: 'PUT', body: { healthCheck } }),
+
+  listClassicInstanceHealth: async (name: string): Promise<ClassicInstanceHealth[]> =>
+    (await request<{ instances: ClassicInstanceHealth[] }>(classicPath(name, '/instance-health')))
+      .instances,
+
+  registerClassicInstances: (name: string, instanceIds: string[]): Promise<void> =>
+    request<void>(classicPath(name, '/instances'), { method: 'POST', body: { instanceIds } }),
+
+  deregisterClassicInstances: (name: string, instanceIds: string[]): Promise<void> =>
+    request<void>(classicPath(name, '/instances/deregister'), {
+      method: 'POST',
+      body: { instanceIds },
+    }),
+
+  getClassicAttributes: async (name: string): Promise<ClassicAttributes> =>
+    (await request<{ attributes: ClassicAttributes }>(classicPath(name, '/attributes'))).attributes,
+
+  setClassicAttributes: (name: string, attributes: ClassicAttributes): Promise<void> =>
+    request<void>(classicPath(name, '/attributes'), { method: 'PUT', body: attributes }),
+
+  setClassicSecurityGroups: (name: string, securityGroupIds: string[]): Promise<void> =>
+    request<void>(classicPath(name, '/security-groups'), {
+      method: 'PUT',
+      body: { securityGroupIds },
+    }),
+
+  getClassicTags: async (name: string): Promise<Ec2Tag[]> =>
+    (await request<{ tags: Ec2Tag[] }>(classicPath(name, '/tags'))).tags,
+};

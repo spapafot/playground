@@ -1,0 +1,17 @@
+import { request } from '../../../api/client';
+
+/** The "Resources by Region" counters of GET /api/vpc/dashboard. */
+export interface VpcDashboardResources {
+  vpcs: number;
+  subnets: number;
+  routeTables: number;
+  internetGateways: number;
+  elasticIps: number;
+  securityGroups: number;
+  runningInstances: number;
+}
+
+export const dashboardApi = {
+  getResources: async (): Promise<VpcDashboardResources> =>
+    (await request<{ resources: VpcDashboardResources }>('/vpc/dashboard')).resources,
+};

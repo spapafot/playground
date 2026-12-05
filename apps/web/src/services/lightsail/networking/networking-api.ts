@@ -1,0 +1,208 @@
+import { request } from '../../../api/client';
+import type { StaticIpSummary } from '../instances/instances-types';
+import { resourceApiPath } from '../lightsail-api';
+import type {
+  CreateDistributionInput,
+  CreateLoadBalancerInput,
+  CreateTlsCertificateInput,
+  DistributionCacheReset,
+  DistributionSummary,
+  LoadBalancerAttributesInput,
+  LoadBalancerSummary,
+  LoadBalancerTlsCertificate,
+  LoadBalancerTlsPolicy,
+  UpdateDistributionInput,
+} from './networking-types';
+
+const BASE = '/lightsail';
+
+function loadBalancerPath(name: string, suffix = ''): string {
+  return `${resourceApiPath('load-balancers', name)}${suffix}`;
+}
+
+function distributionPath(name: string, suffix = ''): string {
+  return `${resourceApiPath('distributions', name)}${suffix}`;
+}
+
+/**
+ * Load balancers and distributions, plus the two static IP calls the instances area's web API
+ * does not have (one static IP, release). The other static IP calls are instancesApi's.
+ */
+export const networkingApi = {
+  getStaticIp: async (name: string): Promise<StaticIpSummary> =>
+    (await request<{ staticIp: StaticIpSummary }>(resourceApiPath('static-ips', name))).staticIp,
+  releaseStaticIp: async (name: string): Promise<void> => {
+    await request<void>(resourceApiPath('static-ips', name), { method: 'DELETE' });
+  },
+
+  listLoadBalancers: async (): Promise<LoadBalancerSummary[]> =>
+    (await request<{ loadBalancers: LoadBalancerSummary[] }>(`${BASE}/load-balancers`))
+      .loadBalancers,
+  getLoadBalancer: async (name: string): Promise<LoadBalancerSummary> =>
+    (await request<{ loadBalancer: LoadBalancerSummary }>(loadBalancerPath(name))).loadBalancer,
+  createLoadBalancer: async (input: CreateLoadBalancerInput): Promise<LoadBalancerSummary> =>
+    (
+      await request<{ loadBalancer: LoadBalancerSummary }>(`${BASE}/load-balancers`, {
+        method: 'POST',
+        body: input,
+      })
+    ).loadBalancer,
+  deleteLoadBalancer: async (name: string): Promise<void> => {
+    await request<void>(loadBalancerPath(name), { method: 'DELETE' });
+  },
+  attachInstances: async ({
+    loadBalancerName,
+    instanceNames,
+  }: {
+    loadBalancerName: string;
+    instanceNames: string[];
+  }): Promise<void> => {
+    await request<void>(loadBalancerPath(loadBalancerName, '/instances'), {
+      method: 'POST',
+      body: { instanceNames },
+    });
+  },
+  detachInstance: async ({
+    loadBalancerName,
+    instanceName,
+  }: {
+    loadBalancerName: string;
+    instanceName: string;
+  }): Promise<void> => {
+    await request<void>(
+      loadBalancerPath(loadBalancerName, `/instances/${encodeURIComponent(instanceName)}`),
+      { method: 'DELETE' },
+    );
+  },
+  updateAttributes: async ({
+    loadBalancerName,
+    attributes,
+  }: {
+    loadBalancerName: string;
+    attributes: LoadBalancerAttributesInput;
+  }): Promise<void> => {
+    await request<void>(loadBalancerPath(loadBalancerName, '/attributes'), {
+      method: 'PATCH',
+      body: attributes,
+    });
+  },
+  listTlsCertificates: async (loadBalancerName: string): Promise<LoadBalancerTlsCertificate[]> =>
+    (
+      await request<{ certificates: LoadBalancerTlsCertificate[] }>(
+        loadBalancerPath(loadBalancerName, '/certificates'),
+      )
+    ).certificates,
+  createTlsCertificate: async ({
+    loadBalancerName,
+    certificate,
+  }: {
+    loadBalancerName: string;
+    certificate: CreateTlsCertificateInput;
+  }): Promise<LoadBalancerTlsCertificate> =>
+    (
+      await request<{ certificate: LoadBalancerTlsCertificate }>(
+        loadBalancerPath(loadBalancerName, '/certificates'),
+        { method: 'POST', body: certificate },
+      )
+    ).certificate,
+  attachTlsCertificate: async ({
+    loadBalancerName,
+    certificateName,
+  }: {
+    loadBalancerName: string;
+    certificateName: string;
+  }): Promise<void> => {
+    await request<void>(
+      loadBalancerPath(
+        loadBalancerName,
+        `/certificates/${encodeURIComponent(certificateName)}/attach`,
+      ),
+      { method: 'POST' },
+    );
+  },
+  deleteTlsCertificate: async ({
+    loadBalancerName,
+    certificateName,
+    force,
+  }: {
+    loadBalancerName: string;
+    certificateName: string;
+    force: boolean;
+  }): Promise<void> => {
+    const query = force ? '?force=true' : '';
+    await request<void>(
+      loadBalancerPath(
+        loadBalancerName,
+        `/certificates/${encodeURIComponent(certificateName)}${query}`,
+      ),
+      { method: 'DELETE' },
+    );
+  },
+  listTlsPolicies: async (): Promise<LoadBalancerTlsPolicy[]> =>
+    (await request<{ tlsPolicies: LoadBalancerTlsPolicy[] }>(`${BASE}/load-balancer-tls-policies`))
+      .tlsPolicies,
+
+  listDistributions: async (): Promise<DistributionSummary[]> =>
+    (await request<{ distributions: DistributionSummary[] }>(`${BASE}/distributions`))
+      .distributions,
+  getDistribution: async (name: string): Promise<DistributionSummary> =>
+    (await request<{ distribution: DistributionSummary }>(distributionPath(name))).distribution,
+  createDistribution: async (input: CreateDistributionInput): Promise<DistributionSummary> =>
+    (
+      await request<{ distribution: DistributionSummary }>(`${BASE}/distributions`, {
+        method: 'POST',
+        body: input,
+      })
+    ).distribution,
+  updateDistribution: async ({
+    name,
+    update,
+  }: {
+    name: string;
+    update: UpdateDistributionInput;
+  }): Promise<void> => {
+    await request<void>(distributionPath(name), { method: 'PATCH', body: update });
+  },
+  updateDistributionBundle: async ({
+    name,
+    bundleId,
+  }: {
+    name: string;
+    bundleId: string;
+  }): Promise<void> => {
+    await request<void>(distributionPath(name, '/bundle'), { method: 'PUT', body: { bundleId } });
+  },
+  deleteDistribution: async (name: string): Promise<void> => {
+    await request<void>(distributionPath(name), { method: 'DELETE' });
+  },
+  resetCache: async (name: string): Promise<DistributionCacheReset> =>
+    (
+      await request<{ cacheReset: DistributionCacheReset }>(
+        distributionPath(name, '/cache-reset'),
+        {
+          method: 'POST',
+        },
+      )
+    ).cacheReset,
+  getLatestCacheReset: async (name: string): Promise<DistributionCacheReset | null> =>
+    (
+      await request<{ cacheReset: DistributionCacheReset | null }>(
+        distributionPath(name, '/cache-reset'),
+      )
+    ).cacheReset,
+  attachCertificate: async ({
+    name,
+    certificateName,
+  }: {
+    name: string;
+    certificateName: string;
+  }): Promise<void> => {
+    await request<void>(distributionPath(name, '/certificate'), {
+      method: 'POST',
+      body: { certificateName },
+    });
+  },
+  detachCertificate: async (name: string): Promise<void> => {
+    await request<void>(distributionPath(name, '/certificate'), { method: 'DELETE' });
+  },
+};

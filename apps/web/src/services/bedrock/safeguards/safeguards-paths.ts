@@ -1,0 +1,20 @@
+import { bedrockPaths, pathSegment } from '../bedrock-paths';
+
+const GUARDRAILS_PATH = bedrockPaths.guardrails;
+const POLICIES_PATH = bedrockPaths.automatedReasoning;
+
+/** The safeguards area's pages; the create paths copy the console's hash routes. */
+export const safeguardsPaths = {
+  guardrails: GUARDRAILS_PATH,
+  createGuardrail: `${GUARDRAILS_PATH}/create`,
+  guardrailPattern: `${GUARDRAILS_PATH}/:guardrailId`,
+  editGuardrailPattern: `${GUARDRAILS_PATH}/:guardrailId/edit`,
+  guardrail: (guardrailId: string) => `${GUARDRAILS_PATH}/${pathSegment(guardrailId)}`,
+  editGuardrail: (guardrailId: string) => `${GUARDRAILS_PATH}/${pathSegment(guardrailId)}/edit`,
+  policies: POLICIES_PATH,
+  createPolicy: `${POLICIES_PATH}/create`,
+  policyPattern: `${POLICIES_PATH}/:policyId`,
+  editPolicyPattern: `${POLICIES_PATH}/:policyId/edit`,
+  policy: (policyId: string) => `${POLICIES_PATH}/${pathSegment(policyId)}`,
+  editPolicy: (policyId: string) => `${POLICIES_PATH}/${pathSegment(policyId)}/edit`,
+} as const;

@@ -1,0 +1,27 @@
+import { z } from 'zod';
+
+function idSchema(prefix: string, example: string) {
+  return z.string().regex(new RegExp(`^${prefix}-[0-9a-f]+$`), `Expected an ID such as ${example}`);
+}
+
+/** The resource IDs the VPC routes take in paths, query strings and bodies. */
+export const vpcIdSchema = idSchema('vpc', 'vpc-0123abcd');
+export const subnetIdSchema = idSchema('subnet', 'subnet-0123abcd');
+export const routeTableIdSchema = idSchema('rtb', 'rtb-0123abcd');
+export const internetGatewayIdSchema = idSchema('igw', 'igw-0123abcd');
+export const natGatewayIdSchema = idSchema('nat', 'nat-0123abcd');
+export const networkInterfaceIdSchema = idSchema('eni', 'eni-0123abcd');
+export const instanceIdSchema = idSchema('i', 'i-0123abcd');
+
+/** Tags as the forms send them; the Name tag travels separately as `name`. */
+export const tagsSchema = z
+  .array(z.object({ key: z.string().min(1).max(128), value: z.string().max(256) }))
+  .max(50);
+
+/** An IPv4 CIDR block such as 10.0.0.0/16; the emulator checks the size and range. */
+export const ipv4CidrSchema = z
+  .string()
+  .regex(
+    /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}\/(\d|[12]\d|3[0-2])$/,
+    'Expected an IPv4 CIDR block such as 10.0.0.0/16',
+  );

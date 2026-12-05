@@ -1,0 +1,142 @@
+/* Prompts and replies keep their line breaks, and long words wrap inside the chat */
+.bedrock-chat-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The console names the page "Playground" for screen readers only */
+.bedrock-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.bedrock-playground-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+}
+
+.bedrock-playground-empty__tiles {
+  display: flex;
+  gap: 20px;
+  margin-bottom: 16px;
+}
+
+.bedrock-playground-empty__tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 70px;
+  height: 66px;
+  border: 1px solid var(--playground-color-border);
+  border-radius: 4px;
+  background: var(--playground-color-background-surface);
+  color: var(--playground-color-accent);
+}
+
+/* The mode bar spans the container, with the console's divider under it */
+.bedrock-playground__mode-bar {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin: 0 -20px 16px;
+  padding: 0 20px 16px;
+  border-bottom: 1px solid var(--playground-color-border);
+}
+
+.bedrock-playground__mode-label {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 20px;
+  color: var(--playground-color-text-heading);
+}
+
+.bedrock-playground__mode-select {
+  width: 250px;
+}
+
+.bedrock-playground__control-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+
+.bedrock-playground__model-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 20px;
+  color: var(--playground-color-text-heading);
+}
+
+.bedrock-playground__spacer {
+  flex: 1;
+}
+
+.bedrock-playground__metrics {
+  display: flex;
+  align-items: center;
+  border-radius: 16px;
+  background: var(--playground-color-background-hover);
+}
+
+.bedrock-playground__metric {
+  padding: 2px 12px;
+  white-space: nowrap;
+}
+
+.bedrock-playground__metric + .bedrock-playground__metric {
+  border-left: 1px solid var(--playground-color-border);
+}
+
+.bedrock-playground__tools {
+  display: flex;
+  align-items: center;
+}
+
+.bedrock-playground__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding-top: 16px;
+}
+
+.bedrock-playground__body--with-configurations {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+}
+
+.bedrock-playground__conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* The chat fills the container like the console's, with the hint at the bottom while empty */
+.bedrock-playground__chat {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 45vh;
+}
+
+.bedrock-playground__hint {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--playground-color-text-secondary);
+}
+
+@media (max-width: 688px) {
+  .bedrock-playground__body--with-configurations {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

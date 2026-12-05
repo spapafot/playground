@@ -1,0 +1,42 @@
+import { apigatewayModule } from './apigateway/index.js';
+import { bedrockModule } from './bedrock/index.js';
+import { agentCoreModule } from './bedrock-agentcore/index.js';
+import { cloudwatchModule } from './cloudwatch/index.js';
+import { cognitoModule } from './cognito/index.js';
+import { dynamodbModule } from './dynamodb/index.js';
+import { ec2Module } from './ec2/index.js';
+import { ecrModule } from './ecr/index.js';
+import { eventbridgeModule } from './eventbridge/index.js';
+import { iamModule } from './iam/index.js';
+import { kmsModule } from './kms/index.js';
+import { lambdaModule } from './lambda/index.js';
+import { lightsailModule } from './lightsail/index.js';
+import { rdsModule } from './rds/index.js';
+import { s3Module } from './s3/index.js';
+import { secretsManagerModule } from './secretsmanager/index.js';
+import type { ServiceModule } from './service-module.js';
+import { snsModule } from './sns/index.js';
+import { sqsModule } from './sqs/index.js';
+import { vpcModule } from './vpc/index.js';
+
+export const serviceModules: ServiceModule[] = [
+  s3Module,
+  sqsModule,
+  dynamodbModule,
+  snsModule,
+  eventbridgeModule,
+  iamModule,
+  cloudwatchModule,
+  lambdaModule,
+  apigatewayModule,
+  ec2Module,
+  cognitoModule,
+  ecrModule,
+  bedrockModule,
+  agentCoreModule,
+  rdsModule,
+  secretsManagerModule,
+  kmsModule,
+  lightsailModule,
+  vpcModule,
+];

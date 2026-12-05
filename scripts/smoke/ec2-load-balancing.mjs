@@ -1,0 +1,577 @@
+// Browser smoke test for the EC2 load balancing screens: target groups, Application and Classic
+// Load Balancers and trust stores. Needs the API, the web dev server and the emulator running.
+// It launches one instance with the SDK as a target, uploads a generated CA bundle to a new
+// bucket through the API, creates everything through the forms, deletes it through the UI and
+// cleans up what is left. Usage: node scripts/smoke/ec2-load-balancing.mjs [screenshot directory]
+// Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
+// http://127.0.0.1:8787/api), EMULATOR_DIR (default <repo>/.emulator).
+import { Buffer } from 'node:buffer';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { mkdirSync, readFileSync } from 'node:fs';
+import https from 'node:https';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  DeleteVolumeCommand,
+  DescribeImagesCommand,
+  DescribeInstancesCommand,
+  DescribeVolumesCommand,
+  DetachVolumeCommand,
+  EC2Client,
+  RunInstancesCommand,
+  TerminateInstancesCommand,
+} from '@aws-sdk/client-ec2';
+import { NodeHttpHandler } from '@smithy/node-http-handler';
+import { chromium } from 'playwright-core';
+
+const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
+const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
+const EMULATOR_ENDPOINT = 'https://127.0.0.1:9297';
+const EMULATOR_PORT = '9297';
+const REGION = 'us-east-1';
+// t3.micro is offered in us-east-1a and us-east-1b only
+const INSTANCE_TYPE = 't3.micro';
+const AVAILABILITY_ZONE = 'us-east-1a';
+const STEP_TIMEOUT_MS = 20_000;
+const SETTLE_MS = 1500;
+const VIEWPORT = { width: 1440, height: 1000 };
+const TRANSIENT_DEV_SERVER_ERROR =
+  /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
+const CA_KEY = 'ca/bundle.pem';
+
+const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
+const emulatorDirectory = path.join(
+  process.env.EMULATOR_DIR ?? path.resolve(scriptDirectory, '../../.emulator'),
+  EMULATOR_PORT,
+);
+// Screenshots stay out of the repository unless a directory is given
+const screenshotDirectory =
+  process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'ec2-load-balancing');
+mkdirSync(screenshotDirectory, { recursive: true });
+
+// Load balancer, target group and trust store names have at most 32 characters
+const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+const albName = `lc-ec2-lb-alb-${suffix}`;
+const classicName = `lc-ec2-lb-clb-${suffix}`;
+const targetGroupName = `lc-ec2-lb-tg-${suffix}`;
+const trustStoreName = `lc-ec2-lb-ts-${suffix}`;
+const bucketName = `lc-ec2-lb-ca-${suffix}`;
+
+const problems = [];
+const transientProblems = [];
+let isWarmingUp = false;
+let transientErrorCount = 0;
+let screenshotIndex = 0;
+let instanceId = '';
+let rootVolumeId = '';
+let bucketCreated = false;
+
+function log(message) {
+  console.log(`[ec2-load-balancing smoke] ${message}`);
+}
+
+function recordProblem(problem) {
+  if (TRANSIENT_DEV_SERVER_ERROR.test(problem)) {
+    transientErrorCount += 1;
+    if (!isWarmingUp) transientProblems.push(problem);
+    return;
+  }
+  if (!isWarmingUp) problems.push(problem);
+}
+
+function readCredentials() {
+  const text = readFileSync(path.join(emulatorDirectory, 'emulator_credentials'), 'utf8');
+  const value = (key) =>
+    text
+      .split(/\r?\n/)
+      .find((line) => line.trim().startsWith(key))
+      ?.split('=')[1]
+      ?.trim();
+  return {
+    accessKeyId: value('aws_access_key_id'),
+    secretAccessKey: value('aws_secret_access_key'),
+  };
+}
+
+const ec2 = new EC2Client({
+  endpoint: EMULATOR_ENDPOINT,
+  region: REGION,
+  credentials: readCredentials(),
+  requestHandler: new NodeHttpHandler({
+    httpsAgent: new https.Agent({ ca: readFileSync(path.join(emulatorDirectory, 'ca.pem')) }),
+  }),
+  disableHostPrefix: true,
+});
+
+function sleep(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+// A minimal DER encoder for one self-signed CA certificate (the CA bundle of the trust store);
+// apps/api/src/services/ec2/trust-stores/test-ca-certificate.ts is the typed twin
+function tlv(tag, ...contents) {
+  const content = Buffer.concat(contents);
+  const length =
+    content.length < 0x80
+      ? Buffer.from([content.length])
+      : Buffer.from([0x82, content.length >> 8, content.length & 0xff]);
+  return Buffer.concat([Buffer.from([tag]), length, content]);
+}
+
+function oid(dotted) {
+  const [first, second, ...rest] = dotted.split('.').map(Number);
+  const bytes = [first * 40 + second];
+  for (const arc of rest) {
+    const groups = [];
+    for (let value = arc; ; value = Math.floor(value / 0x80)) {
+      groups.unshift(value % 0x80);
+      if (value < 0x80) break;
+    }
+    bytes.push(...groups.map((group, index) => (index < groups.length - 1 ? group | 0x80 : group)));
+  }
+  return tlv(0x06, Buffer.from(bytes));
+}
+
+function createCaCertificate(commonName) {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const algorithm = tlv(0x30, oid('1.2.840.113549.1.1.11'), tlv(0x05));
+  const name = tlv(0x30, tlv(0x31, tlv(0x30, oid('2.5.4.3'), tlv(0x0c, Buffer.from(commonName)))));
+  const utcTime = (date) =>
+    tlv(0x17, Buffer.from(`${date.toISOString().replace(/[-:T]/g, '').slice(2, 14)}Z`));
+  const now = new Date();
+  const info = tlv(
+    0x30,
+    tlv(0xa0, tlv(0x02, Buffer.from([2]))),
+    tlv(0x02, Buffer.from([1])),
+    algorithm,
+    name,
+    tlv(0x30, utcTime(now), utcTime(new Date(now.getTime() + 86_400_000))),
+    name,
+    publicKey.export({ type: 'spki', format: 'der' }),
+    tlv(
+      0xa3,
+      tlv(
+        0x30,
+        tlv(
+          0x30,
+          oid('2.5.29.19'),
+          tlv(0x01, Buffer.from([0xff])),
+          tlv(0x04, tlv(0x30, tlv(0x01, Buffer.from([0xff])))),
+        ),
+      ),
+    ),
+  );
+  const certificate = tlv(
+    0x30,
+    info,
+    algorithm,
+    tlv(0x03, Buffer.from([0]), sign('sha256', info, privateKey)),
+  );
+  const lines = certificate.toString('base64').match(/.{1,64}/g) ?? [];
+  return `-----BEGIN CERTIFICATE-----\n${lines.join('\n')}\n-----END CERTIFICATE-----\n`;
+}
+
+async function api(method, apiPath, body, contentType = 'application/json') {
+  const response = await fetch(`${API_URL}${apiPath}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': contentType },
+    body:
+      body === undefined
+        ? undefined
+        : contentType === 'application/json'
+          ? JSON.stringify(body)
+          : body,
+  });
+  return response;
+}
+
+async function prepare() {
+  const images = await ec2.send(
+    new DescribeImagesCommand({
+      Owners: ['amazon'],
+      Filters: [
+        { Name: 'name', Values: ['al2023-ami-2023*'] },
+        { Name: 'architecture', Values: ['x86_64'] },
+      ],
+    }),
+  );
+  const imageId = images.Images?.[0]?.ImageId;
+  if (!imageId) throw new Error('The emulator has no Amazon Linux 2023 x86_64 AMI.');
+  const run = await ec2.send(
+    new RunInstancesCommand({
+      ImageId: imageId,
+      InstanceType: INSTANCE_TYPE,
+      MinCount: 1,
+      MaxCount: 1,
+      Placement: { AvailabilityZone: AVAILABILITY_ZONE },
+      TagSpecifications: [
+        { ResourceType: 'instance', Tags: [{ Key: 'Name', Value: `lc-ec2-lb-target-${suffix}` }] },
+      ],
+    }),
+  );
+  instanceId = run.Instances?.[0]?.InstanceId ?? '';
+  await sleep(SETTLE_MS);
+  const described = await ec2.send(
+    new DescribeInstancesCommand({ Filters: [{ Name: 'instance-id', Values: [instanceId] }] }),
+  );
+  rootVolumeId =
+    described.Reservations?.[0]?.Instances?.[0]?.BlockDeviceMappings?.[0]?.Ebs?.VolumeId ?? '';
+  log(`Launched ${instanceId} with root volume ${rootVolumeId}`);
+
+  const bucket = await api('POST', '/s3/buckets', { name: bucketName });
+  if (bucket.status !== 201) throw new Error(`Creating the bucket answered ${bucket.status}`);
+  bucketCreated = true;
+  const upload = await api(
+    'PUT',
+    `/s3/buckets/${bucketName}/object?key=${encodeURIComponent(CA_KEY)}`,
+    createCaCertificate('lc-ec2-lb-smoke-ca'),
+    'application/x-pem-file',
+  );
+  if (upload.status !== 201) throw new Error(`Uploading the CA bundle answered ${upload.status}`);
+  log(`Uploaded a CA bundle to s3://${bucketName}/${CA_KEY}`);
+}
+
+async function screenshot(page, label) {
+  screenshotIndex += 1;
+  const fileName = `${String(screenshotIndex).padStart(2, '0')}-${label}.png`;
+  await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
+}
+
+function watchForProblems(page) {
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    if (message.text().startsWith('Failed to load resource')) return;
+    recordProblem(`console error: ${message.text()}`);
+  });
+  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  page.on('response', (response) => {
+    const request = response.request();
+    if (!response.url().includes('/api/') || response.status() < 400) return;
+    recordProblem(`API ${request.method()} ${response.url()} -> ${response.status()}`);
+  });
+  page.on('requestfailed', (request) => {
+    const reason = request.failure()?.errorText ?? 'unknown';
+    if (request.url().includes('/api/') && reason !== 'net::ERR_ABORTED') {
+      recordProblem(`API request failed: ${request.method()} ${request.url()} (${reason})`);
+    }
+  });
+}
+
+async function openPage(page, url, readyLocator) {
+  const transientErrorsBefore = transientErrorCount;
+  await page.goto(url);
+  try {
+    await readyLocator.waitFor();
+  } catch (error) {
+    if (transientErrorCount === transientErrorsBefore) throw error;
+    log(`Dev server re-bundled its dependencies; reloading ${url}`);
+    await page.goto(url);
+    await readyLocator.waitFor();
+  }
+}
+
+async function warmUp(page) {
+  log('Warming up the dev server');
+  isWarmingUp = true;
+  try {
+    for (const warmUpPath of [
+      '/ec2/load-balancers',
+      '/ec2/load-balancers/create',
+      '/ec2/load-balancers/create/application',
+      '/ec2/load-balancers/create/classic',
+      '/ec2/target-groups',
+      '/ec2/target-groups/create',
+      '/ec2/trust-stores',
+      '/ec2/trust-stores/create',
+    ]) {
+      await page.goto(`${BASE_URL}${warmUpPath}`);
+      await page.waitForLoadState('networkidle').catch(() => {});
+    }
+  } finally {
+    await page.waitForTimeout(SETTLE_MS);
+    isWarmingUp = false;
+  }
+}
+
+async function expectFlash(page, text) {
+  await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
+}
+
+async function expectTitle(page, prefix) {
+  const title = await page.title();
+  if (!title.startsWith(prefix)) throw new Error(`Unexpected document title: ${title}`);
+}
+
+async function chooseTargetGroup(page) {
+  await page
+    .getByRole('button', { name: /Select a target group/ })
+    .first()
+    .click();
+  await page.getByRole('option', { name: new RegExp(targetGroupName) }).click();
+}
+
+async function createTargetGroup(page) {
+  log('Create target group');
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/target-groups/create`,
+    page.getByRole('heading', { level: 1, name: 'Create target group' }),
+  );
+  await page.getByText('(default)').first().waitFor();
+  await page.getByLabel('Target group name').fill(targetGroupName);
+  await screenshot(page, 'target-group-step-1');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('checkbox', { name: `Select ${instanceId}` }).check();
+  await page.getByRole('button', { name: 'Include as pending below' }).click();
+  await page.getByRole('cell', { name: instanceId }).last().waitFor();
+  await screenshot(page, 'target-group-step-2');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await screenshot(page, 'target-group-step-3');
+  await page.getByRole('button', { name: 'Create target group', exact: true }).click();
+  await expectFlash(page, `Successfully created target group: ${targetGroupName}`);
+  await page.getByRole('heading', { level: 1, name: targetGroupName }).waitFor();
+  await page.getByText('Unused').last().waitFor();
+  await screenshot(page, 'target-group-details');
+}
+
+async function createApplicationLoadBalancer(page) {
+  log('Compare and select load balancer type');
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/load-balancers`,
+    page.getByRole('heading', { level: 1, name: /Load balancers/ }),
+  );
+  await expectTitle(page, 'Load balancers | EC2');
+  // The empty state of the table has a second create button
+  await page.getByRole('button', { name: 'Create load balancer', exact: true }).first().click();
+  await page.getByRole('heading', { name: 'Compare and select load balancer type' }).waitFor();
+  await screenshot(page, 'load-balancer-types');
+
+  log('Create Application Load Balancer');
+  await page.getByRole('button', { name: 'Create Application Load Balancer' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Create Application Load Balancer' }).waitFor();
+  await page.getByLabel('Load balancer name').fill(albName);
+  await page.getByRole('checkbox', { name: /us-east-1a/ }).check();
+  await page.getByRole('checkbox', { name: /us-east-1b/ }).check();
+  await page.getByRole('button', { name: /^Remove default/ }).waitFor();
+  await chooseTargetGroup(page);
+  await screenshot(page, 'create-application-load-balancer');
+  await page.getByRole('button', { name: 'Create load balancer', exact: true }).click();
+  await expectFlash(page, `Successfully created load balancer: ${albName}`);
+  await page.getByRole('heading', { level: 1, name: albName }).waitFor();
+  await page.getByText('Active', { exact: true }).first().waitFor();
+  await page.getByText('HTTP:80', { exact: true }).waitFor();
+  await screenshot(page, 'application-load-balancer');
+
+  log('Listener rules and the other tabs');
+  await page.getByRole('radio', { name: 'Select HTTP:80' }).check();
+  await page.getByText('If no other rule applies').waitFor();
+  await page.getByRole('button', { name: 'Add rule' }).click();
+  const dialog = page.getByRole('dialog', { name: /Add rule/ });
+  await dialog.getByLabel('Priority').fill('10');
+  await dialog.getByLabel('Path pattern').fill('/api/*');
+  await dialog.getByRole('button', { name: /Select a target group/ }).click();
+  await page.getByRole('option', { name: new RegExp(targetGroupName) }).click();
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByText('Path pattern is /api/*').waitFor();
+  await screenshot(page, 'listener-rules');
+  for (const [tab, readyText] of [
+    ['Network mapping', 'Mappings'],
+    ['Security', 'Security group ID'],
+    ['Attributes', 'Deletion protection'],
+    ['Tags', 'Manage tags'],
+  ]) {
+    await page.getByRole('tab', { name: tab }).click();
+    await page.getByText(readyText).first().waitFor();
+    await screenshot(page, `load-balancer-tab-${tab.toLowerCase().replaceAll(' ', '-')}`);
+  }
+}
+
+async function checkTargetHealth(page) {
+  log('Target health');
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/target-groups/${targetGroupName}`,
+    page.getByRole('heading', { level: 1, name: targetGroupName }),
+  );
+  await page.getByRole('row').filter({ hasText: instanceId }).getByText('Healthy').waitFor();
+  await screenshot(page, 'target-group-healthy');
+}
+
+async function createClassicLoadBalancer(page) {
+  log('Create Classic Load Balancer');
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/load-balancers/create`,
+    page.getByRole('heading', { name: 'Compare and select load balancer type' }),
+  );
+  await page.getByText('Classic Load Balancer - previous generation').click();
+  await page.getByRole('button', { name: 'Create Classic Load Balancer' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Create Classic Load Balancer' }).waitFor();
+  await page.getByLabel('Load balancer name').fill(classicName);
+  await page.getByRole('checkbox', { name: /us-east-1a/ }).check();
+  await page.getByRole('button', { name: /^Remove default/ }).waitFor();
+  await page.getByRole('button', { name: 'Add instances' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add instances' });
+  await dialog.getByRole('checkbox', { name: `Select ${instanceId}` }).check();
+  await dialog.getByRole('button', { name: 'Confirm' }).click();
+  await screenshot(page, 'create-classic-load-balancer');
+  await page.getByRole('button', { name: 'Create load balancer', exact: true }).click();
+  await expectFlash(page, `Successfully created load balancer: ${classicName}`);
+  await page.getByRole('heading', { level: 1, name: classicName }).waitFor();
+  await screenshot(page, 'classic-load-balancer');
+  await page.getByRole('tab', { name: 'Health checks' }).click();
+  await page.getByText('HTTP:80/index.html').waitFor();
+  await page.getByRole('tab', { name: 'Target instances' }).click();
+  await page.getByText('OutOfService').waitFor();
+  await screenshot(page, 'classic-target-instances');
+}
+
+async function showList(page) {
+  log('Load balancers list and split panel');
+  await openPage(page, `${BASE_URL}/ec2/load-balancers`, page.getByRole('link', { name: albName }));
+  await page.getByRole('link', { name: classicName }).waitFor();
+  await screenshot(page, 'load-balancers-list');
+  await page.getByRole('checkbox', { name: `Select ${albName}` }).check();
+  await page.getByRole('tab', { name: 'Listeners and rules' }).first().waitFor();
+  await screenshot(page, 'load-balancers-split-panel');
+  await page.getByRole('checkbox', { name: `Select ${albName}` }).uncheck();
+}
+
+async function createTrustStore(page) {
+  log('Create trust store');
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/trust-stores/create`,
+    page.getByRole('heading', { level: 1, name: 'Create trust store' }),
+  );
+  await page.getByPlaceholder('Enter trust store name').fill(trustStoreName);
+  await page.getByPlaceholder('s3://bucket/prefix/object').fill(`s3://${bucketName}/${CA_KEY}`);
+  await screenshot(page, 'create-trust-store');
+  await page.getByRole('button', { name: 'Create trust store', exact: true }).click();
+  await expectFlash(page, `Successfully created trust store: ${trustStoreName}`);
+  await page.getByRole('heading', { level: 1, name: trustStoreName }).waitFor();
+  await page.getByText('Active', { exact: true }).waitFor();
+  await screenshot(page, 'trust-store-details');
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/trust-stores`,
+    page.getByRole('link', { name: trustStoreName }),
+  );
+  await screenshot(page, 'trust-stores-list');
+}
+
+async function deleteEverything(page) {
+  log('Delete the trust store');
+  await page.getByRole('radio', { name: `Select ${trustStoreName}` }).check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete trust store' })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+  await expectFlash(page, `Successfully deleted trust store ${trustStoreName}`);
+
+  for (const name of [albName, classicName]) {
+    log(`Delete ${name}`);
+    await openPage(page, `${BASE_URL}/ec2/load-balancers`, page.getByRole('link', { name }));
+    await page.getByRole('checkbox', { name: `Select ${name}` }).check();
+    await page.getByRole('button', { name: 'Actions for load balancers' }).click();
+    await page.getByRole('menuitem', { name: 'Delete load balancer' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delete load balancer' });
+    await dialog.getByRole('textbox').fill('confirm');
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expectFlash(page, `Successfully deleted load balancer ${name}`);
+  }
+
+  log('Delete the target group');
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/target-groups`,
+    page.getByRole('link', { name: targetGroupName }),
+  );
+  await page.getByRole('checkbox', { name: `Select ${targetGroupName}` }).check();
+  await page.getByRole('button', { name: 'Actions for target groups' }).click();
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete target group' })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+  await expectFlash(page, `Successfully deleted target group ${targetGroupName}`);
+}
+
+async function cleanUp() {
+  await api('DELETE', `/ec2/trust-stores/${trustStoreName}`).catch(() => {});
+  await api('DELETE', `/ec2/load-balancers/elbv2/${albName}`).catch(() => {});
+  await api('DELETE', `/ec2/load-balancers/classic/${classicName}`).catch(() => {});
+  await sleep(SETTLE_MS);
+  await api('DELETE', `/ec2/target-groups/${targetGroupName}`).catch(() => {});
+  if (bucketCreated) {
+    await api('POST', `/s3/buckets/${bucketName}/empty`).catch(() => {});
+    await api('DELETE', `/s3/buckets/${bucketName}`).catch(() => {});
+  }
+  if (!instanceId) return;
+  await ec2.send(new TerminateInstancesCommand({ InstanceIds: [instanceId] })).catch(() => {});
+  if (!rootVolumeId) return;
+  const volumeState = async () =>
+    (
+      await ec2.send(
+        new DescribeVolumesCommand({ Filters: [{ Name: 'volume-id', Values: [rootVolumeId] }] }),
+      )
+    ).Volumes?.[0]?.State;
+  await sleep(SETTLE_MS);
+  if ((await volumeState()) === 'in-use') {
+    await ec2
+      .send(new DetachVolumeCommand({ VolumeId: rootVolumeId, Force: true }))
+      .catch(() => {});
+    await sleep(SETTLE_MS);
+  }
+  if ((await volumeState()) === 'available') {
+    await ec2.send(new DeleteVolumeCommand({ VolumeId: rootVolumeId }));
+    log(`Deleted the root volume ${rootVolumeId}`);
+  }
+}
+
+async function run() {
+  const health = await fetch(`${API_URL}/health`).catch(() => null);
+  if (!health?.ok) throw new Error(`The API at ${API_URL} is not answering.`);
+  await prepare();
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  page.setDefaultTimeout(STEP_TIMEOUT_MS);
+  watchForProblems(page);
+  try {
+    await warmUp(page);
+    await createTargetGroup(page);
+    await createApplicationLoadBalancer(page);
+    await checkTargetHealth(page);
+    await createClassicLoadBalancer(page);
+    await showList(page);
+    await createTrustStore(page);
+    await deleteEverything(page);
+  } catch (error) {
+    await screenshot(page, 'failure').catch(() => {});
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  await run();
+} catch (error) {
+  problems.push(`step failed: ${error instanceof Error ? error.message : String(error)}`);
+  problems.push(...transientProblems);
+} finally {
+  await cleanUp();
+}
+
+if (problems.length > 0) {
+  console.error(`[ec2-load-balancing smoke] FAILED with ${problems.length} problem(s):`);
+  for (const problem of problems) console.error(`  - ${problem}`);
+  process.exit(1);
+}
+if (transientProblems.length > 0) {
+  log(`Ignored ${transientProblems.length} dev server reload error(s) the run recovered from.`);
+}
+log(`PASSED. Screenshots in ${screenshotDirectory}`);

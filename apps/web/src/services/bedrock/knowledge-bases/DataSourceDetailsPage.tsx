@@ -1,0 +1,342 @@
+import { useCollection } from '@cloudscape-design/collection-hooks';
+import Alert from '@cloudscape-design/components/alert';
+import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
+import ContentLayout from '@cloudscape-design/components/content-layout';
+import Header from '@cloudscape-design/components/header';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import Pagination from '@cloudscape-design/components/pagination';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import StatusIndicator from '@cloudscape-design/components/status-indicator';
+import Table, { type TableProps } from '@cloudscape-design/components/table';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+
+import { CopyableValue } from '../../../components/CopyableValue';
+import { EmptyState } from '../../../components/EmptyState';
+import { LoadingState } from '../../../components/LoadingState';
+import { NotFoundState } from '../../../components/NotFoundState';
+import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../components/RouterLink';
+import { DEFAULT_PAGE_SIZE } from '../../../components/TablePreferences';
+import { EMPTY_VALUE } from '../../../config';
+import { useNotifications, useReportError } from '../../../shell/notifications';
+import { formatDateTime } from '../../../utils/format';
+import { formatSelectionCounter } from '../../../utils/table-text';
+import { DeleteDataSourceModal } from './DeleteDataSourceModal';
+import {
+  canStopSync,
+  canSync,
+  dataSourceStatus,
+  formatDataDeletionPolicy,
+  formatDataSourceType,
+  syncStatus,
+} from './knowledge-bases-format';
+import { knowledgeBasesPaths } from './knowledge-bases-paths';
+import {
+  useDataSource,
+  useIngestionJobs,
+  useKnowledgeBase,
+  useStartIngestionJob,
+  useStopIngestionJob,
+} from './knowledge-bases-queries';
+import type { DataSource, IngestionJob, IngestionJobStatistics } from './knowledge-bases-types';
+import { isMissingResource } from '../bedrock-errors';
+
+function statisticColumn(
+  id: string,
+  header: string,
+  read: (statistics: IngestionJobStatistics) => number,
+): TableProps.ColumnDefinition<IngestionJob> {
+  return {
+    id,
+    header,
+    cell: (job) => (job.statistics ? read(job.statistics) : EMPTY_VALUE),
+  };
+}
+
+const SYNC_COLUMNS: TableProps.ColumnDefinition<IngestionJob>[] = [
+  { id: 'id', header: 'Sync ID', cell: (job) => job.id, isRowHeader: true },
+  {
+    id: 'status',
+    header: 'Status',
+    cell: (job) => {
+      const status = syncStatus(job.status);
+      return <StatusIndicator type={status.type}>{status.label}</StatusIndicator>;
+    },
+  },
+  { id: 'startedAt', header: 'Start time', cell: (job) => formatDateTime(job.startedAt) },
+  { id: 'updatedAt', header: 'Last updated time', cell: (job) => formatDateTime(job.updatedAt) },
+  statisticColumn('scanned', 'Source files', (statistics) => statistics.documentsScanned),
+  statisticColumn(
+    'metadataScanned',
+    'Metadata files',
+    (statistics) => statistics.metadataDocumentsScanned,
+  ),
+  statisticColumn('added', 'Added', (statistics) => statistics.newDocumentsIndexed),
+  statisticColumn('modified', 'Modified', (statistics) => statistics.modifiedDocumentsIndexed),
+  statisticColumn('deleted', 'Deleted', (statistics) => statistics.documentsDeleted),
+  statisticColumn('failed', 'Failed', (statistics) => statistics.documentsFailed),
+  { id: 'warnings', header: 'Warnings', cell: (job) => job.failureReasons.length },
+];
+
+interface SyncHistoryProps {
+  knowledgeBaseId: string;
+  dataSourceId: string;
+}
+
+function SyncHistory({ knowledgeBaseId, dataSourceId }: SyncHistoryProps) {
+  const reportError = useReportError();
+  const { notify } = useNotifications();
+  const {
+    data: jobs,
+    error,
+    isPending,
+    isFetching,
+    refetch,
+  } = useIngestionJobs(knowledgeBaseId, dataSourceId);
+  const stopSync = useStopIngestionJob();
+  const { items, collectionProps, paginationProps } = useCollection(jobs ?? [], {
+    filtering: {
+      empty: (
+        <EmptyState
+          title="No sync history"
+          description="Sync the data source to ingest its content."
+        />
+      ),
+    },
+    pagination: { pageSize: DEFAULT_PAGE_SIZE },
+    selection: { trackBy: 'id' },
+  });
+  const selectedId = collectionProps.selectedItems?.[0]?.id;
+  const selected = jobs?.find((job) => job.id === selectedId);
+
+  function stop(job: IngestionJob): void {
+    stopSync.mutate(
+      { knowledgeBaseId, dataSourceId, ingestionJobId: job.id },
+      {
+        onSuccess: () => notify({ type: 'success', content: `Stopping sync ${job.id}.` }),
+        onError: (stopError) => reportError(stopError, 'Failed to stop the sync'),
+      },
+    );
+  }
+
+  if (error) {
+    return (
+      <ResourceErrorAlert
+        error={error}
+        resourceLabel="sync history"
+        onRetry={() => void refetch()}
+      />
+    );
+  }
+
+  return (
+    <Table
+      {...collectionProps}
+      items={items}
+      columnDefinitions={SYNC_COLUMNS}
+      selectionType="single"
+      trackBy="id"
+      loading={isPending}
+      loadingText="Loading sync history"
+      resizableColumns
+      ariaLabels={{
+        selectionGroupLabel: 'Sync selection',
+        itemSelectionLabel: (_selection, job) => `Select sync ${job.id}`,
+        tableLabel: 'Sync history',
+      }}
+      header={
+        <Header
+          counter={formatSelectionCounter(jobs?.length ?? 0, selected !== undefined)}
+          actions={
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button
+                iconName="refresh"
+                ariaLabel="Refresh sync history"
+                loading={isFetching && !isPending}
+                onClick={() => void refetch()}
+              />
+              <Button
+                disabled={!selected || !canStopSync(selected)}
+                loading={stopSync.isPending}
+                onClick={() => selected && stop(selected)}
+              >
+                Stop
+              </Button>
+            </SpaceBetween>
+          }
+        >
+          Sync history
+        </Header>
+      }
+      pagination={<Pagination {...paginationProps} />}
+    />
+  );
+}
+
+function DataSourceOverview({
+  dataSource,
+  knowledgeBaseName,
+}: {
+  dataSource: DataSource;
+  knowledgeBaseName: string;
+}) {
+  const status = dataSourceStatus(dataSource.status);
+  return (
+    <Container header={<Header variant="h2">Data source overview</Header>}>
+      <KeyValuePairs
+        columns={3}
+        items={[
+          { label: 'Data source name', value: dataSource.name },
+          {
+            label: 'Data source ID',
+            value: <CopyableValue label="Data source ID" value={dataSource.id} />,
+          },
+          {
+            label: 'Status',
+            value: <StatusIndicator type={status.type}>{status.label}</StatusIndicator>,
+          },
+          {
+            label: 'Knowledge Base',
+            value: (
+              <RouterLink href={knowledgeBasesPaths.knowledgeBase(dataSource.knowledgeBaseId)}>
+                {knowledgeBaseName}
+              </RouterLink>
+            ),
+          },
+          { label: 'Data source type', value: formatDataSourceType(dataSource) },
+          {
+            label: 'Source link',
+            value: dataSource.s3Uri ? (
+              <CopyableValue label="Source link" value={dataSource.s3Uri} />
+            ) : (
+              EMPTY_VALUE
+            ),
+          },
+          {
+            label: 'Data deletion policy',
+            value: formatDataDeletionPolicy(dataSource.dataDeletionPolicy),
+          },
+          { label: 'Description', value: dataSource.description ?? EMPTY_VALUE },
+          { label: 'Creation time', value: formatDateTime(dataSource.createdAt) },
+          { label: 'Last updated time', value: formatDateTime(dataSource.updatedAt) },
+        ]}
+      />
+    </Container>
+  );
+}
+
+/** Data source details and sync history, built without a capture. */
+export function DataSourceDetailsPage() {
+  const { knowledgeBaseId = '', dataSourceId = '' } = useParams();
+  const navigate = useNavigate();
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const knowledgeBase = useKnowledgeBase(knowledgeBaseId);
+  const {
+    data: dataSource,
+    error,
+    isPending,
+    refetch,
+  } = useDataSource(knowledgeBaseId, dataSourceId);
+  const jobs = useIngestionJobs(knowledgeBaseId, dataSourceId);
+  const startSync = useStartIngestionJob();
+  const [isDeleting, setIsDeleting] = useState(false);
+  const detailsPath = knowledgeBasesPaths.knowledgeBase(knowledgeBaseId);
+
+  if (isMissingResource(error)) {
+    return (
+      <NotFoundState
+        title="Data source not found"
+        message={`The Knowledge Base has no data source with the ID ${dataSourceId}.`}
+        backHref={detailsPath}
+        backText="View the Knowledge Base"
+      />
+    );
+  }
+
+  const latestJob = jobs.data?.[0] ?? null;
+  const isSyncable = dataSource !== undefined && canSync(dataSource.status, latestJob);
+
+  function sync(): void {
+    if (!dataSource) return;
+    startSync.mutate(
+      { knowledgeBaseId, dataSourceId },
+      {
+        onSuccess: () =>
+          notify({ type: 'success', content: `Sync started for ${dataSource.name}.` }),
+        onError: (syncError) => reportError(syncError, 'Failed to start the sync'),
+      },
+    );
+  }
+
+  function renderContent() {
+    if (error) {
+      return (
+        <ResourceErrorAlert
+          error={error}
+          resourceLabel="data source"
+          onRetry={() => void refetch()}
+        />
+      );
+    }
+    if (isPending || !dataSource) return <LoadingState text="Loading data source" />;
+    return (
+      <SpaceBetween size="l">
+        {dataSource.failureReasons.length > 0 && (
+          <Alert type="error" header="The data source reported failures">
+            {dataSource.failureReasons.join(' ')}
+          </Alert>
+        )}
+        <DataSourceOverview
+          dataSource={dataSource}
+          knowledgeBaseName={knowledgeBase.data?.name ?? knowledgeBaseId}
+        />
+        <SyncHistory knowledgeBaseId={knowledgeBaseId} dataSourceId={dataSourceId} />
+      </SpaceBetween>
+    );
+  }
+
+  return (
+    <ContentLayout
+      header={
+        <Header
+          variant="h1"
+          actions={
+            dataSource && (
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button
+                  disabled={dataSource.status === 'DELETING'}
+                  onClick={() => setIsDeleting(true)}
+                >
+                  Delete
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={!isSyncable}
+                  loading={startSync.isPending}
+                  onClick={sync}
+                >
+                  Sync
+                </Button>
+              </SpaceBetween>
+            )
+          }
+        >
+          {dataSource?.name ?? dataSourceId}
+        </Header>
+      }
+    >
+      {renderContent()}
+      {isDeleting && dataSource && (
+        <DeleteDataSourceModal
+          knowledgeBaseId={knowledgeBaseId}
+          dataSource={dataSource}
+          onDismiss={() => setIsDeleting(false)}
+          onDeleted={() => navigate(detailsPath)}
+        />
+      )}
+    </ContentLayout>
+  );
+}

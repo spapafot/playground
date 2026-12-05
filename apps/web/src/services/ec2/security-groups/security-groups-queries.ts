@@ -1,0 +1,93 @@
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseMutationResult,
+  type UseQueryResult,
+} from '@tanstack/react-query';
+
+import type { ApiError } from '../../../api/client';
+import { ec2QueryKeys, invalidateEc2Areas } from '../ec2-query-keys';
+import { invalidateAfterDelete } from './invalidate-after-delete';
+import { runEach, type BatchResult } from './run-each';
+import { securityGroupsApi } from './security-groups-api';
+import type {
+  CreateSecurityGroupInput,
+  PrefixListSummary,
+  RuleDirection,
+  RuleInput,
+  SecurityGroupDetail,
+  SecurityGroupSummary,
+} from './security-group-types';
+
+const AREA_KEY = ec2QueryKeys.area('security-groups');
+
+export const securityGroupQueryKeys = {
+  list: [...AREA_KEY, 'list'] as const,
+  detail: (groupId: string) => ec2QueryKeys.resource('security-groups', groupId),
+  prefixLists: [...AREA_KEY, 'prefix-lists'] as const,
+};
+
+export function useSecurityGroups(): UseQueryResult<SecurityGroupSummary[], ApiError> {
+  return useQuery<SecurityGroupSummary[], ApiError>({
+    queryKey: securityGroupQueryKeys.list,
+    queryFn: securityGroupsApi.listSecurityGroups,
+  });
+}
+
+export function useSecurityGroup(
+  groupId: string | undefined,
+): UseQueryResult<SecurityGroupDetail, ApiError> {
+  return useQuery<SecurityGroupDetail, ApiError>({
+    queryKey: securityGroupQueryKeys.detail(groupId ?? ''),
+    queryFn: () => securityGroupsApi.getSecurityGroup(groupId ?? ''),
+    enabled: Boolean(groupId),
+  });
+}
+
+/** The managed prefix lists a rule can use as its source; they never change. */
+export function usePrefixLists(): UseQueryResult<PrefixListSummary[], ApiError> {
+  return useQuery<PrefixListSummary[], ApiError>({
+    queryKey: securityGroupQueryKeys.prefixLists,
+    queryFn: securityGroupsApi.listPrefixLists,
+    staleTime: Infinity,
+  });
+}
+
+export function useCreateSecurityGroup(): UseMutationResult<
+  { groupId: string },
+  ApiError,
+  CreateSecurityGroupInput
+> {
+  const queryClient = useQueryClient();
+  return useMutation<{ groupId: string }, ApiError, CreateSecurityGroupInput>({
+    mutationFn: securityGroupsApi.createSecurityGroup,
+    onSuccess: () => invalidateEc2Areas(queryClient, ['security-groups']),
+  });
+}
+
+export function useSaveRules(
+  groupId: string,
+  direction: RuleDirection,
+): UseMutationResult<void, ApiError, RuleInput[]> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, RuleInput[]>({
+    mutationFn: (rules) => securityGroupsApi.saveRules(groupId, direction, rules),
+    // A failed save may have applied part of the changes, so refresh either way
+    onSettled: () => invalidateEc2Areas(queryClient, ['security-groups']),
+  });
+}
+
+export function useDeleteSecurityGroups(): UseMutationResult<
+  BatchResult<string>,
+  ApiError,
+  string[]
+> {
+  const queryClient = useQueryClient();
+  return useMutation<BatchResult<string>, ApiError, string[]>({
+    mutationFn: (groupIds) => runEach(groupIds, securityGroupsApi.deleteSecurityGroup),
+    // 'network' holds the security group pickers
+    onSuccess: ({ succeeded }) =>
+      invalidateAfterDelete(queryClient, 'security-groups', succeeded, ['network']),
+  });
+}

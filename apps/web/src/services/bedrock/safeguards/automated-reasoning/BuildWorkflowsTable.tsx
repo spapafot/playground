@@ -1,0 +1,122 @@
+import Box from '@cloudscape-design/components/box';
+import Button from '@cloudscape-design/components/button';
+import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import StatusIndicator from '@cloudscape-design/components/status-indicator';
+import Table, { type TableProps } from '@cloudscape-design/components/table';
+import type { UseQueryResult } from '@tanstack/react-query';
+import { useState } from 'react';
+
+import type { ApiError } from '../../../../api/client';
+import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { EMPTY_VALUE } from '../../../../config';
+import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { formatDateTime } from '../../../../utils/format';
+import { buildStatus, buildTypeLabel, canCancelBuild } from '../safeguards-format';
+import { useCancelBuildWorkflow } from '../safeguards-queries';
+import type { BuildWorkflow } from '../safeguards-types';
+import { StartBuildModal } from './StartBuildModal';
+
+const COLUMNS: TableProps.ColumnDefinition<BuildWorkflow>[] = [
+  { id: 'id', header: 'Build workflow ID', cell: (workflow) => workflow.id, isRowHeader: true },
+  { id: 'type', header: 'Type', cell: (workflow) => buildTypeLabel(workflow.type) },
+  { id: 'document', header: 'Document', cell: (workflow) => workflow.documentName ?? EMPTY_VALUE },
+  {
+    id: 'status',
+    header: 'Status',
+    cell: (workflow) => {
+      const status = buildStatus(workflow.status);
+      return <StatusIndicator type={status.type}>{status.label}</StatusIndicator>;
+    },
+  },
+  { id: 'createdAt', header: 'Created', cell: (workflow) => formatDateTime(workflow.createdAt) },
+  {
+    id: 'updatedAt',
+    header: 'Last updated',
+    cell: (workflow) => formatDateTime(workflow.updatedAt),
+  },
+];
+
+interface BuildWorkflowsTableProps {
+  policyId: string;
+  builds: UseQueryResult<BuildWorkflow[], ApiError>;
+}
+
+/** The policy's builds, refreshed while one runs; built without a capture. */
+export function BuildWorkflowsTable({ policyId, builds }: BuildWorkflowsTableProps) {
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const cancelBuild = useCancelBuildWorkflow(policyId);
+  const [selected, setSelected] = useState<BuildWorkflow[]>([]);
+  const [isStarting, setIsStarting] = useState(false);
+  const selectedId = selected[0]?.id;
+  // The selection follows the refreshed rows, so its status is the current one
+  const current = (builds.data ?? []).find((workflow) => workflow.id === selectedId);
+
+  if (builds.error) {
+    return (
+      <ResourceErrorAlert
+        error={builds.error}
+        resourceLabel="build workflows"
+        onRetry={() => void builds.refetch()}
+      />
+    );
+  }
+
+  function cancel(): void {
+    if (!current) return;
+    cancelBuild.mutate(current.id, {
+      onSuccess: () => notify({ type: 'success', content: `Cancelling build ${current.id}.` }),
+      onError: (error) => reportError(error, 'Failed to cancel the build'),
+    });
+  }
+
+  return (
+    <>
+      <Table
+        items={builds.data ?? []}
+        columnDefinitions={COLUMNS}
+        loading={builds.isPending}
+        loadingText="Loading build workflows"
+        selectionType="single"
+        selectedItems={current ? [current] : []}
+        onSelectionChange={({ detail }) => setSelected(detail.selectedItems)}
+        trackBy="id"
+        ariaLabels={{
+          selectionGroupLabel: 'Build workflow selection',
+          itemSelectionLabel: (_selection, workflow) => `Select build ${workflow.id}`,
+          tableLabel: 'Build workflows',
+        }}
+        header={
+          <Header
+            counter={`(${builds.data?.length ?? 0})`}
+            description="Each build reads a source document and generates the policy's definition."
+            actions={
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button
+                  disabled={!current || !canCancelBuild(current.status)}
+                  loading={cancelBuild.isPending}
+                  onClick={cancel}
+                >
+                  Cancel
+                </Button>
+                <Button onClick={() => setIsStarting(true)}>Start build</Button>
+              </SpaceBetween>
+            }
+          >
+            Build workflows
+          </Header>
+        }
+        empty={
+          <Box textAlign="center" color="inherit">
+            <b>No build workflows</b>
+            <Box variant="p" color="inherit">
+              Start a build to generate the policy from a document.
+            </Box>
+          </Box>
+        }
+      />
+      {isStarting && <StartBuildModal policyId={policyId} onDismiss={() => setIsStarting(false)} />}
+    </>
+  );
+}

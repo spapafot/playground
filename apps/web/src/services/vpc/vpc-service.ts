@@ -1,0 +1,60 @@
+import { SERVICE_ICONS } from '../../components/service-icons';
+import { ec2Paths } from '../ec2/ec2-paths';
+import type { ServiceDefinition } from '../types';
+import { createVpcRoutes } from './create-vpc/create-vpc-routes';
+import { dashboardRoutes } from './dashboard/dashboard-routes';
+import { internetGatewaysRoutes } from './internet-gateways/internet-gateways-routes';
+import { routeTablesRoutes } from './route-tables/route-tables-routes';
+import { subnetsRoutes } from './subnets/subnets-routes';
+import { VPC_BASE_PATH, vpcPaths } from './vpc-paths';
+import { vpcsRoutes } from './vpcs/vpcs-routes';
+
+/**
+ * The console's side navigation, keeping only what Playground builds. Elastic IPs and Security
+ * groups open the EC2 pages, which the console lists in both navigations. Filter by VPC, AWS
+ * Global View and every other section are left out (docs/screens/vpc.md).
+ */
+const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
+  {
+    type: 'section',
+    text: 'Virtual private cloud',
+    defaultExpanded: true,
+    items: [
+      { type: 'link', text: 'Your VPCs', href: vpcPaths.vpcs },
+      { type: 'link', text: 'Subnets', href: vpcPaths.subnets },
+      { type: 'link', text: 'Route tables', href: vpcPaths.routeTables },
+      { type: 'link', text: 'Internet gateways', href: vpcPaths.internetGateways },
+      { type: 'link', text: 'Elastic IPs', href: ec2Paths.elasticIps },
+    ],
+  },
+  {
+    type: 'section',
+    text: 'Security',
+    defaultExpanded: true,
+    items: [{ type: 'link', text: 'Security groups', href: ec2Paths.securityGroups }],
+  },
+];
+
+export const vpcService: ServiceDefinition = {
+  id: 'vpc',
+  name: 'VPC',
+  fullName: 'VPC',
+  navigationTitle: 'VPC dashboard',
+  documentTitleName: 'VPC',
+  description: 'Isolated Cloud Resources',
+  category: 'Networking & Content Delivery',
+  icon: SERVICE_ICONS.vpc,
+  basePath: VPC_BASE_PATH,
+  homePath: vpcPaths.dashboard,
+  navItems: VPC_NAV_ITEMS,
+  // Each area owns its route file. Create VPC comes before the VPC routes, because
+  // /vpc/vpcs/create would otherwise match /vpc/vpcs/:vpcId.
+  routes: [
+    ...dashboardRoutes,
+    ...createVpcRoutes,
+    ...vpcsRoutes,
+    ...subnetsRoutes,
+    ...routeTablesRoutes,
+    ...internetGatewaysRoutes,
+  ],
+};

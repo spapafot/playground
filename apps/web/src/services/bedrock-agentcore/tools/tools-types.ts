@@ -1,0 +1,217 @@
+/** What the API's tools routes answer (apps/api/src/services/bedrock-agentcore/tools). */
+
+export interface BrowserSummary {
+  id: string;
+  arn: string;
+  name: string;
+  description: string | null;
+  status: string | null;
+  builtIn: boolean;
+  createdAt: string | null;
+  lastUpdatedAt: string | null;
+}
+
+export interface BrowserRecording {
+  enabled: boolean;
+  bucket: string | null;
+  prefix: string | null;
+}
+
+export interface Browser extends BrowserSummary {
+  networkMode: string | null;
+  executionRoleArn: string | null;
+  recording: BrowserRecording | null;
+}
+
+export interface BrowserProfile {
+  id: string;
+  arn: string;
+  name: string;
+  description: string | null;
+  status: string | null;
+  createdAt: string | null;
+  lastUpdatedAt: string | null;
+}
+
+export interface CodeInterpreter {
+  id: string;
+  arn: string;
+  name: string;
+  description: string | null;
+  status: string | null;
+  builtIn: boolean;
+  networkMode: string | null;
+  executionRoleArn: string | null;
+  createdAt: string | null;
+  lastUpdatedAt: string | null;
+}
+
+export interface CreateBrowserInput {
+  name: string;
+  description?: string;
+  executionRoleArn?: string;
+  recordingS3Uri?: string;
+}
+
+export interface CreateBrowserProfileInput {
+  name: string;
+  description?: string;
+}
+
+export type AuthorizerType = 'AWS_IAM' | 'CUSTOM_JWT';
+
+export type GatewayAuthorizerInput =
+  | { type: 'AWS_IAM' }
+  | {
+      type: 'CUSTOM_JWT';
+      discoveryUrl: string;
+      allowedAudiences: string[];
+      allowedClients: string[];
+    };
+
+export interface GatewayJwt {
+  discoveryUrl: string;
+  allowedAudiences: string[];
+  allowedClients: string[];
+}
+
+export interface GatewaySummary {
+  id: string;
+  name: string;
+  description: string | null;
+  status: string | null;
+  authorizerType: string | null;
+  protocolType: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface Gateway extends GatewaySummary {
+  arn: string;
+  url: string | null;
+  statusReasons: string[];
+  roleArn: string | null;
+  jwt: GatewayJwt | null;
+}
+
+export interface CreateGatewayInput {
+  name: string;
+  description?: string;
+  roleArn: string;
+  authorizer: GatewayAuthorizerInput;
+}
+
+export interface UpdateGatewayInput {
+  description?: string;
+  roleArn: string;
+  authorizer: GatewayAuthorizerInput;
+}
+
+export type TargetType = 'LAMBDA' | 'OPEN_API_SCHEMA' | 'MCP_SERVER';
+
+export interface TargetSummary {
+  id: string;
+  name: string;
+  description: string | null;
+  status: string | null;
+  targetType: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  lastSynchronizedAt: string | null;
+}
+
+export interface TargetConfiguration {
+  type: string;
+  lambdaArn: string | null;
+  toolSchema: unknown[] | null;
+  openApiSchema: string | null;
+  endpoint: string | null;
+}
+
+export interface OutboundAuth {
+  type: string;
+  providerArn: string | null;
+  scopes: string[];
+  grantType: string | null;
+  location: string | null;
+  parameterName: string | null;
+  prefix: string | null;
+}
+
+export interface Target extends TargetSummary {
+  gatewayArn: string;
+  statusReasons: string[];
+  configuration: TargetConfiguration;
+  outboundAuth: OutboundAuth[];
+}
+
+export type TargetConfigurationInput =
+  | { type: 'LAMBDA'; lambdaArn: string; toolSchema: unknown[] }
+  | { type: 'OPEN_API_SCHEMA'; schema: string }
+  | { type: 'MCP_SERVER'; endpoint: string };
+
+export type OutboundAuthType = 'GATEWAY_IAM_ROLE' | 'NONE' | 'OAUTH' | 'API_KEY';
+
+export type OutboundAuthInput =
+  | { type: 'GATEWAY_IAM_ROLE' }
+  | { type: 'NONE' }
+  | { type: 'OAUTH'; providerArn: string; scopes: string[] }
+  | {
+      type: 'API_KEY';
+      providerArn: string;
+      location: ApiKeyLocation;
+      parameterName?: string;
+      prefix?: string;
+    };
+
+export type ApiKeyLocation = 'HEADER' | 'QUERY_PARAMETER';
+
+export interface CreateTargetInput {
+  name: string;
+  description?: string;
+  configuration: TargetConfigurationInput;
+  outboundAuth: OutboundAuthInput;
+}
+
+export interface BundleComponent {
+  id: string;
+  configuration: unknown;
+}
+
+export interface BundleLineage {
+  branchName: string | null;
+  commitMessage: string | null;
+  parentVersionIds: string[];
+  createdByName: string | null;
+  createdByArn: string | null;
+}
+
+export interface ConfigurationBundleSummary {
+  id: string;
+  arn: string;
+  name: string;
+  description: string | null;
+  createdAt: string | null;
+}
+
+export interface ConfigurationBundle extends ConfigurationBundleSummary {
+  versionId: string | null;
+  components: BundleComponent[];
+  updatedAt: string | null;
+  lineage: BundleLineage;
+}
+
+export interface ConfigurationBundleVersion {
+  bundleId: string;
+  versionId: string;
+  components: BundleComponent[];
+  versionCreatedAt: string | null;
+  lineage: BundleLineage;
+}
+
+export interface CreateConfigurationBundleInput {
+  name: string;
+  description?: string;
+  commitMessage?: string;
+  components: { id: string; configuration: Record<string, unknown> }[];
+}

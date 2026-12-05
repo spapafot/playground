@@ -1,0 +1,94 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
+import { vpcPaths } from '../vpc-paths';
+import type { VpcDashboardResources } from './dashboard-api';
+
+const DASHBOARD_URL = '/api/vpc/dashboard';
+
+const RESOURCES: VpcDashboardResources = {
+  vpcs: 2,
+  subnets: 5,
+  routeTables: 3,
+  internetGateways: 1,
+  elasticIps: 4,
+  securityGroups: 6,
+  runningInstances: 7,
+};
+
+describe('VpcDashboardPage', () => {
+  it('should show each resource card with a count link to its list', async () => {
+    // Arrange
+    mockApi({ [DASHBOARD_URL]: { body: { resources: RESOURCES } } });
+
+    // Act
+    renderApp(vpcPaths.dashboard);
+
+    // Assert
+    expect(await screen.findByRole('link', { name: '5 Subnets' })).toHaveAttribute(
+      'href',
+      '/vpc/subnets',
+    );
+    expect(screen.getByRole('link', { name: '2 VPCs' })).toHaveAttribute('href', '/vpc/vpcs');
+    expect(screen.getByRole('link', { name: '3 Route Tables' })).toHaveAttribute(
+      'href',
+      '/vpc/route-tables',
+    );
+    expect(screen.getByRole('link', { name: '1 Internet Gateways' })).toHaveAttribute(
+      'href',
+      '/vpc/internet-gateways',
+    );
+    expect(screen.getByRole('link', { name: '4 Elastic IPs' })).toHaveAttribute(
+      'href',
+      '/ec2/elastic-ips',
+    );
+    expect(screen.getByRole('link', { name: '6 Security Groups' })).toHaveAttribute(
+      'href',
+      '/ec2/security-groups',
+    );
+    expect(screen.getByRole('link', { name: '7 Running Instances' })).toHaveAttribute(
+      'href',
+      '/ec2/instances?state=running',
+    );
+  });
+
+  it('should leave out the cards Playground has no page for', async () => {
+    // Arrange
+    mockApi({ [DASHBOARD_URL]: { body: { resources: RESOURCES } } });
+
+    // Act
+    renderApp(vpcPaths.dashboard);
+
+    // Assert
+    expect(await screen.findByRole('heading', { name: 'Resources by Region' })).toBeVisible();
+    expect(screen.queryByText('NAT Gateways')).not.toBeInTheDocument();
+    expect(screen.queryByText('Network ACLs')).not.toBeInTheDocument();
+  });
+
+  it('should open Create VPC from the dashboard button', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({ [DASHBOARD_URL]: { body: { resources: RESOURCES } } });
+    renderApp(vpcPaths.dashboard);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create VPC' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { name: 'Create VPC', level: 1 })).toBeVisible();
+  });
+
+  it('should show the error with Retry when the counts fail', async () => {
+    // Arrange
+    mockApi({ [DASHBOARD_URL]: { status: 500, body: errorBody('InternalError', 'boom') } });
+
+    // Act
+    renderApp(vpcPaths.dashboard);
+
+    // Assert
+    expect(await screen.findByText(/boom/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+  });
+});

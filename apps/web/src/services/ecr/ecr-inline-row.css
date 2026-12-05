@@ -1,0 +1,12 @@
+/* A control that takes the rest of a row next to a fixed part: the registry prefix in front of
+   the repository name, or the "Add filter" button after the filter field */
+.playground-ecr-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.playground-ecr-inline-grow {
+  flex-grow: 1;
+  min-width: 0;
+}

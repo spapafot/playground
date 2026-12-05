@@ -1,0 +1,156 @@
+/**
+ * Mirrors of the DTOs of /api/ec2/launch-templates
+ * (apps/api/src/services/ec2/launch-templates/launch-settings.ts and launch-templates-service.ts).
+ */
+import type { Ec2Tag } from '../shared/ec2-shared-types';
+
+export type LaunchTagResourceType = 'instance' | 'volume' | 'network-interface';
+export type RootVolumeType = 'gp3' | 'gp2' | 'io1' | 'io2' | 'standard';
+export type Switch = 'enabled' | 'disabled';
+
+/**
+ * The settings of a launch or a template version, flat as the forms hold them. Left-out fields
+ * are not included (template) or not overridden (launch from a template).
+ */
+export interface LaunchSettingsInput {
+  imageId?: string;
+  instanceType?: string;
+  keyName?: string;
+  securityGroupIds?: string[];
+  subnetId?: string;
+  availabilityZone?: string;
+  associatePublicIpAddress?: boolean;
+  placementGroupName?: string;
+  tenancy?: 'default' | 'dedicated';
+  rootVolume?: {
+    deviceName: string;
+    sizeGiB?: number;
+    volumeType?: RootVolumeType;
+    iops?: number;
+    throughput?: number;
+    encrypted?: boolean;
+    deleteOnTermination?: boolean;
+  };
+  tagSpecifications?: Array<{ resourceType: LaunchTagResourceType; tags: Ec2Tag[] }>;
+  iamInstanceProfileArn?: string;
+  shutdownBehavior?: 'stop' | 'terminate';
+  hibernation?: boolean;
+  terminationProtection?: boolean;
+  monitoring?: boolean;
+  metadataOptions?: {
+    httpEndpoint?: Switch;
+    httpTokens?: 'optional' | 'required';
+    httpPutResponseHopLimit?: number;
+    instanceMetadataTags?: Switch;
+  };
+  /** Base64, as EC2 stores it. */
+  userData?: string;
+}
+
+/** The "Create security group" choice: a launch-wizard-<n> group with the checked rules. */
+export interface WizardSecurityGroupInput {
+  groupName: string;
+  description: string;
+  vpcId: string;
+  ingress: Array<{ port: number; cidr: string }>;
+}
+
+export interface LaunchTemplateNetworkInterface {
+  deviceIndex: number | null;
+  networkInterfaceId: string | null;
+  subnetId: string | null;
+  groupIds: string[];
+  associatePublicIpAddress: boolean | null;
+  deleteOnTermination: boolean | null;
+  description: string | null;
+}
+
+export interface LaunchTemplateBlockDevice {
+  deviceName: string | null;
+  snapshotId: string | null;
+  volumeSizeGiB: number | null;
+  volumeType: string | null;
+  iops: number | null;
+  throughput: number | null;
+  encrypted: boolean | null;
+  deleteOnTermination: boolean | null;
+}
+
+export interface LaunchTemplateMetadataOptions {
+  httpEndpoint: string | null;
+  httpTokens: string | null;
+  httpPutResponseHopLimit: number | null;
+  httpProtocolIpv6: string | null;
+  instanceMetadataTags: string | null;
+}
+
+/** A template version's data; null and empty values are not included. */
+export interface LaunchTemplateData {
+  imageId: string | null;
+  instanceType: string | null;
+  keyName: string | null;
+  securityGroupIds: string[];
+  securityGroupNames: string[];
+  subnetId: string | null;
+  associatePublicIpAddress: boolean | null;
+  availabilityZone: string | null;
+  placementGroupName: string | null;
+  tenancy: string | null;
+  networkInterfaces: LaunchTemplateNetworkInterface[];
+  blockDevices: LaunchTemplateBlockDevice[];
+  tagSpecifications: Array<{ resourceType: string; tags: Ec2Tag[] }>;
+  iamInstanceProfileArn: string | null;
+  iamInstanceProfileName: string | null;
+  shutdownBehavior: string | null;
+  hibernation: boolean | null;
+  terminationProtection: boolean | null;
+  stopProtection: boolean | null;
+  monitoring: boolean | null;
+  ebsOptimized: boolean | null;
+  creditSpecification: string | null;
+  instanceMarketType: string | null;
+  metadataOptions: LaunchTemplateMetadataOptions | null;
+  userData: string | null;
+}
+
+export interface LaunchTemplateSummary {
+  launchTemplateId: string;
+  launchTemplateName: string;
+  defaultVersionNumber: number | null;
+  latestVersionNumber: number | null;
+  createTime: string | null;
+  createdBy: string | null;
+  tags: Ec2Tag[];
+}
+
+export interface LaunchTemplateVersionSummary {
+  launchTemplateId: string;
+  launchTemplateName: string;
+  versionNumber: number;
+  versionDescription: string | null;
+  defaultVersion: boolean;
+  createTime: string | null;
+  createdBy: string | null;
+  data: LaunchTemplateData;
+}
+
+export interface LaunchTemplateDetail extends LaunchTemplateSummary {
+  /** Newest first. */
+  versions: LaunchTemplateVersionSummary[];
+}
+
+export interface CreateLaunchTemplateInput {
+  launchTemplateName: string;
+  versionDescription?: string;
+  data: LaunchSettingsInput;
+  tags: Ec2Tag[];
+  createSecurityGroup?: WizardSecurityGroupInput;
+}
+
+export interface CreateLaunchTemplateVersionInput {
+  versionDescription?: string;
+  /** The version the new one starts from; data overrides its fields. */
+  sourceVersion?: string;
+  data: LaunchSettingsInput;
+  createSecurityGroup?: WizardSecurityGroupInput;
+}

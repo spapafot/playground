@@ -1,0 +1,577 @@
+// Browser smoke test for the CloudWatch screens: Logs, metrics, alarms, dashboards and Overview. Needs the API (8787), the web dev server
+// (5173) and the emulator running. Usage: node scripts/smoke/cloudwatch.mjs [screenshot directory]
+// PLAYGROUND_WEB_URL points it at another web server.
+import { readFileSync, mkdirSync } from 'node:fs';
+import https from 'node:https';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CloudWatchClient, PutMetricDataCommand } from '@aws-sdk/client-cloudwatch';
+import { CloudWatchLogsClient, PutLogEventsCommand } from '@aws-sdk/client-cloudwatch-logs';
+import { NodeHttpHandler } from '@smithy/node-http-handler';
+import { chromium } from 'playwright-core';
+
+const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
+const API_URL = 'http://127.0.0.1:8787/api';
+const EMULATOR_ENDPOINT = 'https://127.0.0.1:9297';
+const EMULATOR_PORT = '9297';
+const REGION = 'us-east-1';
+const STEP_TIMEOUT_MS = 20_000;
+const VIEWPORT = { width: 1440, height: 1000 };
+const EVENT_SPACING_MS = 250;
+const TRANSIENT_DEV_SERVER_ERROR =
+  /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
+const WARM_UP_SETTLE_MS = 1500;
+const ALARM_STATE_TIMEOUT_MS = 60_000;
+const ALARM_REFRESH_INTERVAL_MS = 2000;
+const BREACHING_VALUE = 50;
+const MS_PER_MINUTE = 60_000;
+
+const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));
+// Screenshots stay out of the repository unless a directory is given
+const screenshotDirectory =
+  process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'cloudwatch');
+mkdirSync(screenshotDirectory, { recursive: true });
+
+const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+const logGroupName = `/lc-logs/smoke-${suffix}`;
+const logStreamName = `2026/11/14/[$LATEST]smoke${suffix.replace(/\W/g, '')}`;
+const errorMessage = JSON.stringify({ level: 'ERROR', message: 'Smoke failure', code: 42 });
+const metricNamespace = `Playground/lc-cw-smoke-${suffix}`;
+const metricName = 'SmokeLoad';
+const dimensionName = 'Host';
+const alarmName = `lc-cw-smoke-alarm-${suffix}`;
+const dashboardName = `lc-cw-smoke-${suffix}`;
+const topicName = `lc-cw-smoke-${suffix}`;
+let topicArn = null;
+
+const problems = [];
+const transientProblems = [];
+let isWarmingUp = false;
+let transientErrorCount = 0;
+let screenshotIndex = 0;
+
+function recordProblem(problem) {
+  if (TRANSIENT_DEV_SERVER_ERROR.test(problem)) {
+    transientErrorCount += 1;
+    if (!isWarmingUp) transientProblems.push(problem);
+    return;
+  }
+  if (!isWarmingUp) problems.push(problem);
+}
+
+function log(message) {
+  console.log(`[cloudwatch smoke] ${message}`);
+}
+
+function groupPath(name) {
+  return `/cloudwatch/log-groups/${encodeURIComponent(name)}`;
+}
+
+async function api(method, apiPath, body) {
+  const response = await fetch(`${API_URL}${apiPath}`, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`${method} ${apiPath} answered ${response.status}: ${await response.text()}`);
+  }
+  return response;
+}
+
+/** SDK settings for the emulator, from the session files it writes on every start. */
+function emulatorClientConfig() {
+  const sessionDirectory = path.join(repositoryRoot, '.emulator', EMULATOR_PORT);
+  const credentialsText = readFileSync(path.join(sessionDirectory, 'emulator_credentials'), 'utf8');
+  const readValue = (key) => credentialsText.match(new RegExp(`${key}\\s*=\\s*(.+)`))?.[1].trim();
+  return {
+    endpoint: EMULATOR_ENDPOINT,
+    region: REGION,
+    credentials: {
+      accessKeyId: readValue('aws_access_key_id'),
+      secretAccessKey: readValue('aws_secret_access_key'),
+    },
+    requestHandler: new NodeHttpHandler({
+      httpsAgent: new https.Agent({ ca: readFileSync(path.join(sessionDirectory, 'ca.pem')) }),
+    }),
+    disableHostPrefix: true,
+  };
+}
+
+/** The API has no PutLogEvents route, so the events come straight from the emulator SDK. */
+function createLogsClient() {
+  return new CloudWatchLogsClient(emulatorClientConfig());
+}
+
+/** Datapoints come from the SDK too, as an application would publish them. */
+async function putSmokeMetricData() {
+  const now = Date.now();
+  await new CloudWatchClient(emulatorClientConfig()).send(
+    new PutMetricDataCommand({
+      Namespace: metricNamespace,
+      MetricData: [3, 2, 1, 0].map((minutesAgo) => ({
+        MetricName: metricName,
+        Value: BREACHING_VALUE + minutesAgo,
+        Timestamp: new Date(now - minutesAgo * MS_PER_MINUTE - 1000),
+        Dimensions: [{ Name: dimensionName, Value: 'smoke' }],
+      })),
+    }),
+  );
+}
+
+async function putSmokeEvents() {
+  const messages = [
+    'START RequestId: smoke-1 Version: $LATEST',
+    JSON.stringify({ level: 'INFO', message: 'Smoke started' }),
+    errorMessage,
+    'END RequestId: smoke-1',
+  ];
+  const start = Date.now() - messages.length * EVENT_SPACING_MS;
+  const logEvents = messages.map((message, index) => ({
+    timestamp: start + index * EVENT_SPACING_MS,
+    message,
+  }));
+  await createLogsClient().send(
+    new PutLogEventsCommand({ logGroupName, logStreamName, logEvents }),
+  );
+}
+
+async function screenshot(page, label) {
+  screenshotIndex += 1;
+  const fileName = `${String(screenshotIndex).padStart(2, '0')}-${label}.png`;
+  await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
+}
+
+function watchForProblems(page) {
+  page.on('console', (message) => {
+    if (message.type() === 'error') recordProblem(`console error: ${message.text()}`);
+  });
+  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  page.on('response', (response) => {
+    if (response.url().includes('/api/') && response.status() >= 400) {
+      const request = response.request();
+      recordProblem(`API ${request.method()} ${response.url()} -> ${response.status()}`);
+    }
+  });
+  page.on('requestfailed', (request) => {
+    const reason = request.failure()?.errorText ?? 'unknown';
+    // Navigation cancels in-flight queries; that is not a failure of the page
+    if (request.url().includes('/api/') && reason !== 'net::ERR_ABORTED') {
+      recordProblem(`API request failed: ${request.method()} ${request.url()} (${reason})`);
+    }
+  });
+}
+
+/** Opens a page and reloads it once when the dev server was re-bundling its dependencies. */
+async function openPage(page, url, readyLocator) {
+  const transientErrorsBefore = transientErrorCount;
+  await page.goto(url);
+  try {
+    await readyLocator.waitFor();
+  } catch (error) {
+    if (transientErrorCount === transientErrorsBefore) throw error;
+    log(`Dev server re-bundled its dependencies; reloading ${url}`);
+    await page.goto(url);
+    await readyLocator.waitFor();
+  }
+}
+
+/** Loads every Logs route once so dependency re-bundling happens before the measured run. */
+async function warmUp(page) {
+  const missingGroup = groupPath('/lc-logs/warm-up-missing');
+  const warmUpPaths = [
+    '/cloudwatch/overview',
+    '/cloudwatch/metrics',
+    '/cloudwatch/alarms',
+    '/cloudwatch/alarms/create',
+    '/cloudwatch/alarms/lc-cw-warm-up-missing',
+    '/cloudwatch/dashboards',
+    '/cloudwatch/dashboards/lc-cw-warm-up-missing',
+    '/cloudwatch/log-groups',
+    '/cloudwatch/log-groups/create',
+    missingGroup,
+    `${missingGroup}/events`,
+    `${missingGroup}/streams/missing`,
+  ];
+  log('Warming up the dev server');
+  isWarmingUp = true;
+  try {
+    for (const warmUpPath of warmUpPaths) {
+      await page.goto(`${BASE_URL}${warmUpPath}`);
+      await page.waitForLoadState('networkidle').catch(() => {});
+    }
+  } finally {
+    await page.waitForTimeout(WARM_UP_SETTLE_MS);
+    isWarmingUp = false;
+  }
+}
+
+async function chooseSelectOption(page, selectLabel, optionLabel) {
+  await page.getByRole('button', { name: selectLabel }).click();
+  await page.getByRole('option', { name: optionLabel, exact: true }).click();
+}
+
+async function expectFlash(page, text) {
+  await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
+}
+
+async function expectTitle(page, expectedStart) {
+  const title = await page.title();
+  if (!title.startsWith(expectedStart)) {
+    throw new Error(`Unexpected document title: ${title}`);
+  }
+}
+
+async function createLogGroup(page) {
+  log('Log groups list');
+  await openPage(
+    page,
+    `${BASE_URL}/cloudwatch/log-groups`,
+    page.getByRole('heading', { level: 1, name: /Log groups/ }),
+  );
+  await screenshot(page, 'log-groups-list');
+
+  log(`Create log group ${logGroupName}`);
+  await page.getByRole('button', { name: 'Create log group' }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Create log group' }).waitFor();
+  await page.getByPlaceholder('Enter log group name').fill(logGroupName);
+  await chooseSelectOption(page, /^Retention setting/, '1 week');
+  await page.getByRole('button', { name: 'Add new tag' }).click();
+  await page.getByPlaceholder('Enter key').fill('purpose');
+  await page.getByPlaceholder('Enter value').fill('smoke');
+  await screenshot(page, 'create-log-group-filled');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: logGroupName }).waitFor();
+  await expectFlash(page, `Log group ${logGroupName} created successfully.`);
+  await page.getByText('1 week').first().waitFor();
+  await page
+    .getByRole('navigation', { name: 'Breadcrumbs' })
+    .getByText(logGroupName)
+    .first()
+    .waitFor();
+  await expectTitle(page, `${logGroupName} | Log Groups`);
+  await screenshot(page, 'log-group-detail');
+}
+
+async function createLogStream(page) {
+  log(`Create log stream ${logStreamName}`);
+  await page.getByRole('button', { name: 'Create log stream' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Log stream name' }).fill(logStreamName);
+  await screenshot(page, 'create-log-stream-dialog');
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await expectFlash(page, `Log stream ${logStreamName} created successfully.`);
+  await page.getByRole('link', { name: logStreamName }).waitFor();
+}
+
+async function viewStreamEvents(page) {
+  log('Put events and open the stream');
+  await putSmokeEvents();
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await page.getByRole('link', { name: logStreamName }).click();
+  await page.getByText('4 events loaded').waitFor();
+  await page.getByText('No older events at this moment.').waitFor();
+  await expectTitle(page, `${logStreamName} | ${logGroupName} | Log Groups`);
+
+  log('Expand the JSON event');
+  const errorRow = page.getByRole('row').filter({ hasText: errorMessage });
+  await errorRow.getByRole('button', { name: 'Expand this log event' }).click();
+  await page.getByText('"code": 42').waitFor();
+  await screenshot(page, 'log-events-expanded');
+
+  log('Filter the stream');
+  const filter = page.getByRole('searchbox', { name: 'Filter events' });
+  await filter.fill('ERROR');
+  await filter.press('Enter');
+  await page.getByText('1 event loaded').waitFor();
+  await screenshot(page, 'log-events-filtered');
+}
+
+async function searchLogGroup(page) {
+  log('Search log group with a JSON pattern');
+  await openPage(
+    page,
+    `${BASE_URL}${groupPath(logGroupName)}`,
+    page.getByRole('heading', { level: 1, name: logGroupName }),
+  );
+  await page.getByRole('link', { name: 'Search log group' }).click();
+  await page.getByText('4 events loaded').waitFor();
+  const filter = page.getByRole('searchbox', { name: 'Filter events' });
+  await filter.fill('{ $.level = "ERROR" }');
+  await filter.press('Enter');
+  await page.getByText('1 event loaded').waitFor();
+  await page.getByRole('link', { name: logStreamName }).waitFor();
+  await page
+    .getByRole('navigation', { name: 'Breadcrumbs' })
+    .getByText('All events')
+    .first()
+    .waitFor();
+  await screenshot(page, 'search-log-group');
+}
+
+async function editRetentionAndTags(page) {
+  log('Edit retention from the log group page');
+  await openPage(
+    page,
+    `${BASE_URL}${groupPath(logGroupName)}`,
+    page.getByRole('heading', { level: 1, name: logGroupName }),
+  );
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit retention setting' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText('Expire events after:').waitFor();
+  await dialog.getByRole('button', { name: /1 week/ }).click();
+  await page.getByRole('option', { name: '2 weeks', exact: true }).click();
+  await screenshot(page, 'edit-retention-dialog');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expectFlash(page, `Retention setting for log group ${logGroupName} updated successfully.`);
+  await page.getByText('2 weeks').first().waitFor();
+
+  log('Tags tab');
+  await page.getByRole('tab', { name: 'Tags' }).click();
+  await page.getByRole('tabpanel').getByText('purpose').waitFor();
+  await screenshot(page, 'log-group-tags');
+  await page.getByRole('tab', { name: 'Log streams' }).click();
+}
+
+async function deleteLogStream(page) {
+  log('Delete the log stream');
+  const row = page.getByRole('row').filter({ hasText: logStreamName });
+  await row.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText('Are you sure you want to delete the following log stream(s)?').waitFor();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Log stream ${logStreamName} deleted successfully.`);
+  await page.getByRole('link', { name: logStreamName }).waitFor({ state: 'detached' });
+}
+
+async function deleteLogGroup(page) {
+  log('Delete the log group from the list');
+  const checkbox = page.getByRole('checkbox', { name: `${logGroupName} is not selected` });
+  await openPage(page, `${BASE_URL}/cloudwatch/log-groups`, checkbox);
+  await checkbox.check();
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete log group(s)' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText('Are you sure you want to delete the following log group(s)?').waitFor();
+  await screenshot(page, 'delete-log-group-dialog');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Log group ${logGroupName} deleted successfully.`);
+  await page.getByRole('link', { name: logGroupName }).waitFor({ state: 'detached' });
+}
+
+/** Drills into the smoke namespace of a metrics browser (page or dialog) and selects the metric. */
+async function selectSmokeMetric(scope, selectionRole) {
+  await scope
+    .getByRole('searchbox', { name: 'Filter by any metric, dimension, resource id or account id' })
+    .fill(suffix);
+  await scope.getByRole('link', { name: metricNamespace, exact: true }).click();
+  await scope.getByRole('link', { name: dimensionName, exact: true }).click();
+  const row = scope.getByRole('row').filter({ hasText: metricName });
+  await row.getByRole(selectionRole).check();
+}
+
+async function expectGraphWithData(page) {
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.getByText('Loading chart').first().waitFor({ state: 'detached' });
+  if ((await page.getByText('No data available.').count()) > 0) {
+    throw new Error('The metric graph shows "No data available."');
+  }
+}
+
+async function graphMetric(page) {
+  log('Browse and graph a custom metric');
+  await putSmokeMetricData();
+  await openPage(
+    page,
+    `${BASE_URL}/cloudwatch/metrics`,
+    page.getByRole('heading', { level: 1, name: 'Metrics' }),
+  );
+  await expectTitle(page, 'Metrics | CloudWatch');
+  await selectSmokeMetric(page, 'checkbox');
+  await page.getByRole('heading', { name: metricName }).waitFor();
+  await page.getByRole('tab', { name: 'Graphed metrics (1)' }).waitFor();
+  await expectGraphWithData(page);
+  await screenshot(page, 'metrics-graph');
+}
+
+async function createAlarmWithWizard(page) {
+  log(`Create alarm ${alarmName} through the wizard`);
+  const createdTopic = await api('POST', '/sns/topics', { name: topicName });
+  topicArn = (await createdTopic.json()).arn;
+  await openPage(
+    page,
+    `${BASE_URL}/cloudwatch/alarms/create`,
+    page.getByRole('button', { name: 'Select metric', exact: true }),
+  );
+  await expectTitle(page, 'Create alarm | Alarms | CloudWatch');
+  await page.getByRole('button', { name: 'Select metric', exact: true }).click();
+  const metricDialog = page.getByRole('dialog', { name: 'Select metric' });
+  await selectSmokeMetric(metricDialog, 'radio');
+  await screenshot(page, 'select-metric-dialog');
+  await metricDialog.getByRole('button', { name: 'Select metric', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit metric' }).waitFor();
+  await page.getByRole('textbox', { name: 'Threshold value' }).fill('10');
+  await expectGraphWithData(page);
+  await screenshot(page, 'create-alarm-step-1');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+
+  log('Notify the SNS topic in ALARM');
+  await page.getByRole('button', { name: 'Add notification' }).click();
+  await page.getByRole('button', { name: /SNS topic 1/ }).click();
+  await page.getByRole('option', { name: new RegExp(topicName) }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Alarm name' }).fill(alarmName);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByText(`Send a notification to ${topicName}`).waitFor();
+  await screenshot(page, 'create-alarm-preview');
+  await page.getByRole('button', { name: 'Create alarm', exact: true }).click();
+  await expectFlash(page, `Successfully created alarm ${alarmName}.`);
+  await page.getByRole('heading', { level: 1, name: /Alarms/ }).waitFor();
+}
+
+async function waitForAlarmState(page) {
+  log('Wait for the alarm to reach ALARM');
+  const row = page.getByRole('row').filter({ hasText: alarmName });
+  const deadline = Date.now() + ALARM_STATE_TIMEOUT_MS;
+  while (!(await row.getByText('In alarm').isVisible())) {
+    if (Date.now() > deadline) throw new Error(`Alarm ${alarmName} did not reach ALARM`);
+    await page.waitForTimeout(ALARM_REFRESH_INTERVAL_MS);
+    await page.getByRole('button', { name: 'Refresh' }).click();
+  }
+  await row.getByText(`${metricName} > 10 for 1 datapoints within 5 minutes`).waitFor();
+  await row.getByText('Actions enabled').waitFor();
+  await screenshot(page, 'alarms-list');
+
+  log('Alarm page with its history');
+  await row.getByRole('link', { name: alarmName }).click();
+  await page.getByRole('heading', { level: 1, name: alarmName }).waitFor();
+  await expectTitle(page, `${alarmName} | Alarms`);
+  await page.getByRole('tab', { name: 'History' }).click();
+  await page.getByText('Alarm updated from INSUFFICIENT_DATA to ALARM').waitFor();
+  await page.getByText(`Successfully executed action ${topicArn}`).waitFor();
+  await screenshot(page, 'alarm-detail-history');
+}
+
+async function overviewWithAlarm(page) {
+  log('Overview with an alarm');
+  await openPage(
+    page,
+    `${BASE_URL}/cloudwatch`,
+    page.getByRole('heading', { level: 1, name: 'Overview' }),
+  );
+  await page.getByRole('heading', { name: /Alarm summary/ }).waitFor();
+  await page.getByRole('link', { name: alarmName }).waitFor();
+  await screenshot(page, 'overview');
+}
+
+async function createDashboardWithWidget(page) {
+  log(`Create dashboard ${dashboardName}`);
+  await openPage(
+    page,
+    `${BASE_URL}/cloudwatch/dashboards`,
+    page.getByRole('heading', { level: 1, name: /Custom Dashboards/ }),
+  );
+  await page.getByRole('button', { name: 'Create dashboard' }).first().click();
+  const createDialog = page.getByRole('dialog', { name: 'Create new dashboard' });
+  await createDialog.getByRole('textbox', { name: 'Dashboard name' }).fill(dashboardName);
+  await screenshot(page, 'create-dashboard-dialog');
+  await createDialog.getByRole('button', { name: 'Create dashboard' }).click();
+  await page.getByRole('heading', { level: 1, name: dashboardName }).waitFor();
+  await expectFlash(page, `Successfully created dashboard ${dashboardName}.`);
+
+  log('Add a line widget and save');
+  await page.getByRole('button', { name: 'Add widget' }).first().click();
+  const widgetDialog = page.getByRole('dialog', { name: 'Add widget' });
+  await selectSmokeMetric(widgetDialog, 'checkbox');
+  await widgetDialog.getByRole('button', { name: 'Create widget' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectFlash(page, `Dashboard ${dashboardName} saved.`);
+  await page.getByRole('heading', { name: metricName }).waitFor();
+  await expectGraphWithData(page);
+  await screenshot(page, 'dashboard-with-widget');
+}
+
+async function deleteDashboardAndAlarm(page) {
+  log('Delete the dashboard from the list');
+  const checkbox = page.getByRole('checkbox', { name: `Select dashboard ${dashboardName}` });
+  await openPage(page, `${BASE_URL}/cloudwatch/dashboards`, checkbox);
+  await checkbox.check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Successfully deleted dashboard ${dashboardName}.`);
+  await page.getByRole('link', { name: dashboardName }).waitFor({ state: 'detached' });
+
+  log('Delete the alarm from its page');
+  await openPage(
+    page,
+    `${BASE_URL}/cloudwatch/alarms/${encodeURIComponent(alarmName)}`,
+    page.getByRole('heading', { level: 1, name: alarmName }),
+  );
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Successfully deleted alarm ${alarmName}.`);
+  await page.getByRole('heading', { level: 1, name: /Alarms/ }).waitFor();
+}
+
+async function cleanUp() {
+  await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`).catch(() => {});
+  await api('DELETE', `/cloudwatch/alarms/${encodeURIComponent(alarmName)}`).catch(() => {});
+  await api('DELETE', `/cloudwatch/dashboards/${encodeURIComponent(dashboardName)}`).catch(
+    () => {},
+  );
+  if (topicArn) {
+    await api('DELETE', `/sns/topics/${encodeURIComponent(topicArn)}`).catch(() => {});
+  }
+}
+
+async function run() {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  page.setDefaultTimeout(STEP_TIMEOUT_MS);
+  watchForProblems(page);
+
+  try {
+    await warmUp(page);
+    await createLogGroup(page);
+    await createLogStream(page);
+    await viewStreamEvents(page);
+    await searchLogGroup(page);
+    await editRetentionAndTags(page);
+    await deleteLogStream(page);
+    await deleteLogGroup(page);
+    await graphMetric(page);
+    await createAlarmWithWizard(page);
+    await waitForAlarmState(page);
+    await overviewWithAlarm(page);
+    await createDashboardWithWidget(page);
+    await deleteDashboardAndAlarm(page);
+  } catch (error) {
+    await screenshot(page, 'failure').catch(() => {});
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  await run();
+} catch (error) {
+  problems.push(`step failed: ${error instanceof Error ? error.message : String(error)}`);
+  // A failed run may come from a dev server reload, so those errors are shown with it
+  problems.push(...transientProblems);
+} finally {
+  await cleanUp();
+}
+
+if (problems.length > 0) {
+  console.error(`[cloudwatch smoke] FAILED with ${problems.length} problem(s):`);
+  for (const problem of problems) console.error(`  - ${problem}`);
+  process.exit(1);
+}
+if (transientProblems.length > 0) {
+  log(`Ignored ${transientProblems.length} dev server reload error(s) the run recovered from.`);
+}
+log(`PASSED. Screenshots in ${screenshotDirectory}`);

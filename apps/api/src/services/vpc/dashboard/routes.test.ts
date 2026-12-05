@@ -1,0 +1,75 @@
+import {
+  DescribeAddressesCommand,
+  DescribeInstancesCommand,
+  DescribeInternetGatewaysCommand,
+  DescribeRouteTablesCommand,
+  DescribeSecurityGroupsCommand,
+  DescribeSubnetsCommand,
+  DescribeVpcsCommand,
+  EC2Client,
+} from '@aws-sdk/client-ec2';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoutes, createTestContext } from '../vpc-test-context.js';
+import { createDashboardRoutes } from './routes.js';
+
+const ec2Mock = mockClient(EC2Client);
+
+beforeEach(() => {
+  ec2Mock.reset();
+});
+
+describe('GET /api/vpc/dashboard', () => {
+  it('should count each resource type the dashboard links to', async () => {
+    // Arrange
+    ec2Mock.on(DescribeVpcsCommand).resolves({ Vpcs: [{ VpcId: 'vpc-1' }, { VpcId: 'vpc-2' }] });
+    ec2Mock.on(DescribeSubnetsCommand).resolves({
+      Subnets: [{ SubnetId: 'subnet-1' }, { SubnetId: 'subnet-2' }, { SubnetId: 'subnet-3' }],
+    });
+    ec2Mock.on(DescribeRouteTablesCommand).resolves({ RouteTables: [{ RouteTableId: 'rtb-1' }] });
+    ec2Mock
+      .on(DescribeInternetGatewaysCommand)
+      .resolves({ InternetGateways: [{ InternetGatewayId: 'igw-1' }] });
+    ec2Mock.on(DescribeAddressesCommand).resolves({ Addresses: [] });
+    ec2Mock
+      .on(DescribeSecurityGroupsCommand)
+      .resolves({ SecurityGroups: [{ GroupId: 'sg-1' }, { GroupId: 'sg-2' }] });
+    ec2Mock.on(DescribeInstancesCommand).resolves({
+      Reservations: [{ Instances: [{ InstanceId: 'i-1' }, { InstanceId: 'i-2' }] }],
+    });
+
+    // Act
+    const response = await callRoutes(createDashboardRoutes(createTestContext()), '/');
+
+    // Assert
+    expect(response).toEqual({
+      status: 200,
+      body: {
+        resources: {
+          vpcs: 2,
+          subnets: 3,
+          routeTables: 1,
+          internetGateways: 1,
+          elasticIps: 0,
+          securityGroups: 2,
+          runningInstances: 2,
+        },
+      },
+    });
+  });
+
+  it('should count only running instances', async () => {
+    // Arrange
+    ec2Mock.onAnyCommand().resolves({});
+    ec2Mock.on(DescribeInstancesCommand).resolves({ Reservations: [] });
+
+    // Act
+    await callRoutes(createDashboardRoutes(createTestContext()), '/');
+
+    // Assert
+    const [call] = ec2Mock.commandCalls(DescribeInstancesCommand);
+    expect(call?.args[0].input.Filters).toEqual([
+      { Name: 'instance-state-name', Values: ['running'] },
+    ]);
+  });
+});

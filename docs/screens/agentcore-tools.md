@@ -1,0 +1,241 @@
+# Amazon Bedrock AgentCore tools screen specs
+
+Browser and browser profiles, Code Interpreter, Gateways (with targets) and configuration bundles (Wave 4, area `tools`). Labels are verbatim from the real console unless marked "(convention)". The shared chrome, side navigation, scope and emulator source scan are in `agentcore.md`; `docs/service-coverage/agentcore.md` records what is built.
+
+## Captures
+
+All are saved console pages of 2026-11-20; see `agentcore.md` "Captures" for how to read them. Values seen in them are written here as `<account>`, `<name>` and `<id>`.
+
+| File                            | Screen                                                  |
+| ------------------------------- | ------------------------------------------------------- |
+| `06-browser.html`               | Browser, Browsers tab, the built-in browser only        |
+| `07-browser-profiles.html`      | Browser, Profiles tab, empty                            |
+| `08-code-interpreter.html`      | Code interpreter, the built-in code interpreter only    |
+| `12-gateways.html`              | Gateways page (`toolsAndGateways`), Gateways tab, empty |
+| `13-configuration-bundles.html` | Gateways page, Configuration bundles tab, empty         |
+
+No create form, detail page or target page was opened in the console: those are built without a capture.
+
+## Playground routes
+
+Static segments (`create`, `profiles`, `configuration-bundles`) are registered before the parameters. Every page sits under its side navigation path, so the nav item stays active.
+
+| Route                                                         | Page                                                           | Document title segment      |
+| ------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------- |
+| `/bedrock-agentcore/browser`                                  | Browser; `?tab=browsers` (default) or `profiles`               | Browser                     |
+| `/bedrock-agentcore/browser/create`                           | Create browser (built without a capture)                       | Create browser              |
+| `/bedrock-agentcore/browser/profiles/create`                  | Create profile (built without a capture)                       | Create profile              |
+| `/bedrock-agentcore/browser/:browserId`                       | Browser details, built-in or custom (built without a capture)  | `<browser id>`              |
+| `/bedrock-agentcore/code-interpreter`                         | Code interpreter                                               | Code Interpreter            |
+| `/bedrock-agentcore/code-interpreter/:codeInterpreterId`      | Code interpreter details (built without a capture)             | `<code interpreter id>`     |
+| `/bedrock-agentcore/gateways`                                 | Gateways; `?tab=gateways` (default) or `configuration-bundles` | Gateways                    |
+| `/bedrock-agentcore/gateways/create`                          | Create gateway (built without a capture)                       | Create gateway              |
+| `/bedrock-agentcore/gateways/configuration-bundles/create`    | Create configuration bundle (built without a capture)          | Create configuration bundle |
+| `/bedrock-agentcore/gateways/configuration-bundles/:bundleId` | Configuration bundle details (built without a capture)         | `<bundle id>`               |
+| `/bedrock-agentcore/gateways/:gatewayId`                      | Gateway details with its targets (built without a capture)     | `<gateway id>`              |
+| `/bedrock-agentcore/gateways/:gatewayId/edit`                 | Edit gateway (built without a capture)                         | Edit gateway                |
+| `/bedrock-agentcore/gateways/:gatewayId/targets/create`       | Add target (built without a capture)                           | Add target                  |
+| `/bedrock-agentcore/gateways/:gatewayId/targets/:targetId`    | Target details (built without a capture)                       | `<target id>`               |
+
+API routes (under `/api/bedrock-agentcore`):
+
+| Method and path                                      | Operation                                                       |
+| ---------------------------------------------------- | --------------------------------------------------------------- |
+| `GET /browsers`                                      | ListBrowsers, `SYSTEM` then `CUSTOM` (every page)               |
+| `POST /browsers`                                     | CreateBrowser (network mode PUBLIC), then GetBrowser; 201       |
+| `GET /browsers/:id`                                  | GetBrowser                                                      |
+| `DELETE /browsers/:id`                               | DeleteBrowser; 204                                              |
+| `GET /browser-profiles`                              | ListBrowserProfiles (every page)                                |
+| `POST /browser-profiles`                             | CreateBrowserProfile, then GetBrowserProfile; 201               |
+| `DELETE /browser-profiles/:id`                       | DeleteBrowserProfile; 204                                       |
+| `GET /code-interpreters/:id`                         | GetCodeInterpreter (the page asks for `aws.codeinterpreter.v1`) |
+| `GET /gateways`                                      | ListGateways (every page)                                       |
+| `POST /gateways`                                     | CreateGateway (protocol MCP); 201                               |
+| `GET /gateways/:id`                                  | GetGateway                                                      |
+| `PUT /gateways/:id`                                  | GetGateway for the name, then UpdateGateway with the full set   |
+| `DELETE /gateways/:id`                               | DeleteGateway; 204 (400 while the gateway has targets)          |
+| `GET /gateways/:id/targets`                          | ListGatewayTargets (every page)                                 |
+| `POST /gateways/:id/targets`                         | CreateGatewayTarget; 201                                        |
+| `GET /gateways/:id/targets/:targetId`                | GetGatewayTarget                                                |
+| `DELETE /gateways/:id/targets/:targetId`             | DeleteGatewayTarget; 204                                        |
+| `POST /gateways/:id/synchronize`                     | SynchronizeGatewayTargets with one target id                    |
+| `GET /configuration-bundles`                         | ListConfigurationBundles (every page)                           |
+| `POST /configuration-bundles`                        | CreateConfigurationBundle, then GetConfigurationBundle; 201     |
+| `GET /configuration-bundles/:id`                     | GetConfigurationBundle                                          |
+| `GET /configuration-bundles/:id/versions/:versionId` | GetConfigurationBundleVersion                                   |
+| `DELETE /configuration-bundles/:id`                  | DeleteConfigurationBundle; 204                                  |
+
+## Browser (`06-browser.html`, `07-browser-profiles.html`)
+
+Console URL `/bedrock-agentcore/browser`; breadcrumbs "Amazon Bedrock AgentCore" > "Browser".
+
+- **Header:** "Browser" (h1), no description and no Info link.
+- **How it works** (expanded container, one column per step):
+  - "Use built-in or custom": "Augment your agent to securely interact with web applications, fill forms, navigate websites, and extract information in a fully managed environment." Button "Create browser".
+  - "Integrate and invoke": "Use any foundation model or popular browser automation frameworks including Playwright, and Browser Use to orchestrate actions in the browser. Create profiles to store data across browser sessions." Button "Create profile".
+  - "View results": "View live browser session or session replay. Monitor key metrics and traces for your browser session in AgentCore Observability." then "Learn more about enabling observability for a specific resource or at the account level." and the link "View observability" (left out, see below).
+- **Tabs:** "Browsers" (`browsers`), "Profiles" (`profiles`, with a "New" badge in the console).
+
+### Browsers tab
+
+- **Table:** "Browser (1)" with "Info"; actions "Delete" (disabled until a custom browser is selected), "Create" (primary). Description: "Create a browser and use any foundation model or popular browser automation frameworks including Playwright, Browser Use to orchestrate actions."
+- Filter placeholder "Find resources"; pagination on the right; single selection (radio).
+- **Columns:** "Tool name" (link), "Description", "Created (UTC+02:00)" (the local offset; sorted descending).
+- **Built-in row:** "AgentCore Browser Tool", "AWS built-in browser sandbox for secure web browsing", "-". The emulator names it `aws_browser_v1` (id `aws.browser.v1`); Playground shows the console's name and description.
+- Custom browsers are listed in the same table (convention: the capture has none).
+
+### Profiles tab
+
+- **Table:** "Profiles (0)" with "Info"; actions "Delete", "Create" (primary). Description: "Reusable profiles save local storage and cookies across browser sessions."
+- Filter placeholder "Find resources"; pagination; single selection.
+- **Columns:** "Profile name", "Status", "Description", "Profile ARN", "Date created (UTC+02:00)".
+- **Empty state:** "No profiles" (bold only, no description or button).
+
+### Create browser (built without a capture)
+
+- Header "Create browser"; breadcrumbs "Browser" > "Create browser".
+- **Browser details** container: "Name" (constraint "Start with a letter. Use up to 48 letters, numbers and underscores (_)."), "Description - optional" (constraint "The description can have up to 4,096 characters.").
+- **Network settings** container: "Network mode", one choice "Public" ("The browser can reach the public internet."). VPC is left out.
+- **Session recording** container: checkbox "Enable session recording" ("Record browser sessions to Amazon S3 for replay."). When on: "S3 location" (`S3LocationField`, "Browse S3") and "Execution role" (`ServiceRoleField`, new role `AmazonBedrockAgentCoreBrowserRole_<suffix>`, trusted by `bedrock-agentcore.amazonaws.com`).
+- Footer "Cancel", "Create browser". Success: "Browser <name> created." and the browser's details page.
+
+### Create profile (built without a capture)
+
+- Header "Create profile"; breadcrumbs "Browser" > "Create profile".
+- **Profile details** container: "Name" (same rule as browsers), "Description - optional".
+- Footer "Cancel", "Create profile". Success: "Profile <name> created." and the Profiles tab.
+
+### Browser details (built without a capture)
+
+- Header: the name ("AgentCore Browser Tool" for the built-in browser); "Delete" for custom browsers only.
+- **Browser details:** "Name", "Browser ID", "Browser ARN" (copy), "Status", "Type" ("Built-in" or "Custom"), "Description", "Network mode", "Execution role", "Created", "Last updated".
+- **Session recording:** "Recording" ("Enabled" or "Disabled"), "S3 location".
+
+### Delete (browsers and profiles)
+
+Built without a capture: the typed confirmation "delete" ("Delete <name>?", 'To confirm deletion, type "delete" in the field.'). Success: "Browser <name> deleted." / "Profile <name> deleted."
+
+## Code interpreter (`08-code-interpreter.html`)
+
+Console URL `/bedrock-agentcore/code`; breadcrumbs "Amazon Bedrock AgentCore" > "Code Interpreter".
+
+- **Header:** "Code interpreter" (h1).
+- **How it works:**
+  - "Use built-in or custom": "Enable your AI agent to write and execute code securely in a sandbox environment to solve complex end-to-end tasks." Button "Create code interpreter" (left out).
+  - "Write, execute and debug code": "Execute arbitrary Python, JavaScript, and TypeScript to run data analysis, calculations and code validations securely."
+  - "View results": "Monitor key metrics and traces for code interpreter sessions in AgentCore Observability." and the observability links (left out).
+- **Table:** "Code interpreter (1)" with "Info"; console actions "Delete", "Create" (both left out). Description: "Create a code interpreter and execute arbitrary Python, JavaScript, and TypeScript to run data analysis, calculations and code validations securely."
+- Filter "Find resources"; pagination. **Columns:** "Tool name" (link), "Description", "Date created (UTC+02:00)".
+- **Built-in row:** "AgentCore Code Interpreter", "AWS built-in code interpreter sandbox for secure code execution", "-".
+
+### Code interpreter details (built without a capture)
+
+"Code interpreter details": "Name", "Code interpreter ID", "Code interpreter ARN" (copy), "Status", "Type" ("Built-in"), "Description", "Network mode" ("Sandbox"), "Created", "Last updated". No actions.
+
+## Gateways (`12-gateways.html`, `13-configuration-bundles.html`)
+
+Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock AgentCore" > "Gateways". The page has no h1.
+
+- **How it works:**
+  - "Create a gateway": "To use tools within your agents, create a gateway to manage MCP, Inference, Agent or Custom targets that point to your tools. You can configure inbound Auth for the gateway and outbound Auth for each target to securely manage access to downstream resources." ("inbound Auth" and "outbound Auth" are help links.) Button "Create Gateway".
+  - "Create configuration bundles for your agentic application": "Use configuration bundles to customize configurations definitions. Associate configuration bundles to gateway to dynamically route to them as part of your agentic application." Button "Create configuration bundle".
+  - "Assess performance using observability": "Monitor key metrics, sessions, traces and spans to get real-time insights on performance, accuracy, and throttles of your gateway resource." and the observability links (left out).
+- **Tabs:** "Gateways" (`gateways`), "Configuration bundles" (`configurationBundles`, label followed by an italic " - new"). Playground uses `?tab=configuration-bundles` and leaves out " - new".
+- **Alert** on the Gateways tab: "Observability has not been enabled" / "To view activity metrics for your agents, enable observability." / "Configure" (left out).
+
+### Gateways tab
+
+- **Table:** "Gateways (0)" with "Info"; actions "Edit", "Delete", "Create Gateway" (primary). Description: "Gateways associate targets to tools to connect to your agent runtime."
+- Filter placeholder "Find gateways"; date range "Last 24 hours" (left out); pagination; single selection.
+- **Columns:** "Gateway name" (link), "Status", "Invocations", "Error rate", "Throttle rate" (the three metric columns are left out), "Creation time".
+- **Empty state:** "No gateways found" (bold only).
+
+### Configuration bundles tab
+
+- **Table:** "Configuration bundles (0)" with "Info"; actions "Delete", "Create configuration bundle" (primary). No description.
+- Filter placeholder "Find configuration bundle"; pagination; single selection; sorted by name ascending.
+- **Columns:** "Name" (link), "Description", "Bundle ID", "Creation time (UTC+02:00)".
+- **Empty state:** "No configuration bundles found".
+
+### Create gateway and Edit gateway (built without a capture)
+
+- Header "Create gateway" / "Edit gateway"; breadcrumbs "Gateways" > "Create gateway", or "Gateways" > `<name>` > "Edit".
+- **Gateway details:** "Gateway name" (constraint "Use up to 48 letters, numbers and hyphens (-). Start with a letter or number and don't use two hyphens in a row."; read-only on Edit, "The name can't be changed."), "Description - optional" (up to 200 characters), "Protocol type" (one choice "MCP").
+- **Inbound Auth configurations:** "Use IAM permissions" (`AWS_IAM`) or "Use JSON Web Tokens (JWT)" (`CUSTOM_JWT`). JWT: "Discovery URL" (placeholder `https://<issuer>/.well-known/openid-configuration`), "Allowed audiences" and "Allowed clients" (comma-separated; at least one of the two, as AWS asks).
+- **Permissions:** "Service role" (`ServiceRoleField`, new role `AmazonBedrockAgentCoreGatewayRole_<suffix>`).
+- Footer "Cancel", "Create gateway" / "Save changes". Success: "Gateway <name> created." / "Gateway <name> updated." and the gateway's details page.
+
+### Gateway details (built without a capture)
+
+- Header: the gateway name; actions "Delete", "Edit" (primary). Both are disabled while the gateway is `CREATING`, `UPDATING` or `DELETING`; the page refreshes every 2 seconds until it settles.
+- **Gateway details:** "Name", "Gateway ID", "Gateway ARN" (copy), "Status", "Gateway URL" (copy), "Description", "Protocol type", "Inbound Auth" ("IAM permissions" or "JSON Web Tokens (JWT)"), "Service role", "Created", "Last updated"; for JWT also "Discovery URL", "Allowed audiences", "Allowed clients"; "Status reasons" when the emulator gives any.
+- **Targets (n)** table: actions "Synchronize" (enabled for an MCP server target only), "Delete", "Add target" (primary); single selection. Columns "Target name" (link), "Status", "Target type", "Description", "Last synchronized", "Creation time". Empty: "No targets" / "Add a target to give the gateway tools.".
+- **Delete gateway:** the modal loads the targets first; while any exist it says "Delete the targets of this gateway first. A gateway with targets can't be deleted." and offers only "Cancel" (convention).
+
+### Add target (built without a capture)
+
+- Header "Add target"; breadcrumbs "Gateways" > `<gateway>` > "Add target".
+- **Target details:** "Target name" (constraint "Use up to 100 letters, numbers and hyphens (-). Don't use two hyphens in a row."), "Description - optional" (up to 200 characters).
+- **Target configuration:** "Target type": "Lambda ARN" / "OpenAPI schema" / "MCP server".
+  - Lambda ARN: "Lambda ARN" (placeholder `arn:aws:lambda:us-east-1:<account>:function:<name>`) and "Tool schema" (JSON editor, an array of tool definitions with `name`, `description` and `inputSchema`).
+  - OpenAPI schema: "OpenAPI schema" (JSON editor, defined inline).
+  - MCP server: "MCP endpoint" (placeholder `https://<server>/mcp`).
+- **Outbound Auth configurations:**
+  - Lambda ARN: "IAM role" only ("The gateway uses its service role to invoke the function.", `GATEWAY_IAM_ROLE`).
+  - OpenAPI schema: "OAuth client" or "API key". OAuth: "OAuth credential provider ARN" and "Scopes" (comma-separated). API key: "API key credential provider ARN", "Location" ("Header" or "Query parameter"), "Parameter name - optional", "Prefix - optional".
+  - MCP server: "No authorization" or "OAuth client".
+- Footer "Cancel", "Add target". Success: "Target <name> added." and the gateway's details page.
+
+### Target details (built without a capture)
+
+- Header: the target name; actions "Delete", "Synchronize" (primary, MCP server targets only).
+- **Target details:** "Name", "Target ID", "Status", "Target type", "Description", "Created", "Last updated", "Last synchronized", "Status reasons".
+- **Target configuration:** "Lambda ARN" and "Tool schema" (JSON), "OpenAPI schema" (JSON), or "MCP endpoint".
+- **Outbound Auth:** "Type" ("IAM role", "OAuth client", "API key"), "Credential provider ARN", "Scopes", "Location", "Parameter name", "Prefix".
+- Synchronize: "Synchronizing target <name>." (info flash). Delete: typed "delete", "Target <name> deleted.", back to the gateway.
+
+### Create configuration bundle (built without a capture)
+
+- Header "Create configuration bundle"; breadcrumbs "Configuration bundles" > "Create configuration bundle".
+- **Configuration bundle details:** "Name" (constraint "Start with a letter. Use up to 100 letters, numbers and underscores (_)."), "Description - optional", "Commit message - optional".
+- **Components** ("Each component maps a component identifier ARN to its configuration. The component type is inferred from the ARN."): one or more rows of "Component identifier" (placeholder `arn:aws:bedrock-agentcore:us-east-1:<account>:gateway/<id>`) and "Configuration" (JSON editor, an object); "Add component", "Remove".
+- Footer "Cancel", "Create configuration bundle". Success: "Configuration bundle <name> created." and its details page.
+
+### Configuration bundle details (built without a capture)
+
+- Header: the bundle name; action "Delete".
+- **Configuration bundle details:** "Name", "Bundle ID", "Bundle ARN" (copy), "Description", "Current version", "Branch", "Created", "Last updated".
+- **Components (n):** one expandable section per component identifier with its configuration (JSON).
+- **Versions (1):** "Version ID", "Branch", "Commit message", "Created by", "Version created" for the current version (GetConfigurationBundleVersion). Older versions are not listed: ListConfigurationBundleVersions is a stub.
+
+## Built without a capture
+
+No create form, detail page or target page was opened in the console. These follow console conventions (DESIGN.md "Page patterns") and the SDK's inputs: Create browser, Create profile, Browser details, Code interpreter details, Create gateway, Edit gateway, Gateway details with its Targets table, Add target, Target details, Create configuration bundle and Configuration bundle details. Delete everywhere uses the console's typed confirmation "delete". Status values read as the console writes them elsewhere ("Ready", "Creating", "Failed"). The gateway pages refresh every 2 seconds while a gateway or target is `CREATING`, `UPDATING`, `SYNCHRONIZING` or `DELETING`.
+
+## Left out
+
+| Item                                                                                                           | Reason                                                                                                              |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| "View results" / "Assess performance using observability" steps, "View observability", the observability alert | Observability is out of scope for AgentCore (`agentcore.md` "Scope").                                               |
+| Gateway columns "Invocations", "Error rate", "Throttle rate" and the "Last 24 hours" date range                | CloudWatch metrics of gateways; the emulator publishes none.                                                        |
+| Browser and code interpreter sessions                                                                          | `ListBrowserSessions` and `ListCodeInterpreterSessions` are stubs; a started session could never be listed.         |
+| Custom code interpreters, "Create code interpreter", Delete on Code interpreter                                | Create, get and delete work, but `ListCodeInterpreters` is a stub (501): a created one could never be listed again. |
+| Browser network mode VPC, browser signing, enterprise policies, certificates, file systems                     | Not probed; Playground has no VPC picker here. Public is the mode the emulator's built-in browser uses.             |
+| Browser and profile edit                                                                                       | There is no UpdateBrowser or UpdateBrowserProfile.                                                                  |
+| Gateway target types Smithy model, API Gateway, connector, HTTP and inference; tool schema from S3             | Not probed; the three built (Lambda, OpenAPI inline, MCP server) cover the console's main choices.                  |
+| Edit target                                                                                                    | UpdateGatewayTarget works but needs the whole configuration again; left for a later wave.                           |
+| Gateway interceptors, policy engine, KMS key, semantic search, exception level                                 | Not probed.                                                                                                         |
+| Configuration bundle edit and version history                                                                  | `UpdateConfigurationBundle` and `ListConfigurationBundleVersions` are stubs.                                        |
+| Tags                                                                                                           | `TagResource`, `UntagResource` and `ListTagsForResource` are stubs.                                                 |
+| The " - new" and "New" tab badges                                                                              | Console decoration.                                                                                                 |
+
+## Emulator behaviour
+
+Release 1.0.533, probed through the JS SDK on 2026-11-20 (resources `lc_agentcore_tools_*` / `lc-agentcore-tools-*`, all deleted).
+
+- **Built-ins:** `ListBrowsers` lists `aws.browser.v1` (name `aws_browser_v1`, PUBLIC, `READY`) under `type: SYSTEM`; custom browsers under `CUSTOM`. `GetCodeInterpreter aws.codeinterpreter.v1` answers `aws_codeinterpreter_v1` (SANDBOX). Neither has a description. Deleting the built-in browser answers 404.
+- **Names:** browsers and profiles `[a-zA-Z][a-zA-Z0-9_]{0,47}`; gateways `([0-9a-zA-Z][-]?){1,48}`; targets `([0-9a-zA-Z][-]?){1,100}`; bundles `[a-zA-Z][a-zA-Z0-9_]{0,99}`. Ids are `<name>-<10 characters>`. Browser descriptions up to 4,096 characters, gateway and target descriptions up to 200. Duplicate browser, profile, gateway and bundle names answer 409; duplicate target names are accepted.
+- **Browser:** create answers `READY` at once. A recording needs a valid bucket name and a non-empty prefix (400 otherwise); the bucket and the role are not checked for existence. Delete answers `DELETED` and the browser is gone. Profiles answer `READY`; delete answers `DELETING` and the profile is gone from the next list.
+- **Gateways:** `CREATING` > `READY` in under a second; protocol defaults to MCP. `CUSTOM_JWT` without `authorizerConfiguration` answers 400; the discovery URL must match `.+/\.well-known/openid-configuration` (http is accepted); allowed audiences and clients are optional in the emulator. `NONE` is accepted too. The gateway URL is `https://127.0.0.1:9297/_aws/bedrock-agentcore-gateway/<id>/mcp`. Update needs name, role, protocol and authorizer again and refuses a new name (400 "must be the name the gateway was created with"); an empty description answers 400 and leaving it out clears it; `UPDATING` > `READY`. Delete of a gateway with targets answers 400 "... has targets associated with it. Delete all targets before deleting the gateway."
+- **Targets:** a Lambda target needs an existing function (400 "Lambda function not found") and ends `READY` with or without `GATEWAY_IAM_ROLE`. OpenAPI inline payloads are not parsed (`not json` becomes `READY`); OpenAPI targets end `READY`. MCP server endpoints must be https; the emulator calls the endpoint and the target ends `FAILED` with a status reason when it does not answer MCP. Without credential configurations the emulator stores `GATEWAY_IAM_ROLE`. OAuth and API key provider ARNs are not checked; OAuth gets `grantType: CLIENT_CREDENTIALS`. `ListGatewayTargets` reports `targetType` (`LAMBDA`, `OPEN_API_SCHEMA`, `MCP_SERVER`). `SynchronizeGatewayTargets` takes exactly one target id (400 for more) and only MCP server targets (400 "Target type LAMBDA is not supported for synchronization", the same for `OPEN_API_SCHEMA`); it answers `SYNCHRONIZING` and the target returns to its status with `lastSynchronizedAt` set. Playground offers Synchronize on MCP server targets only. Delete answers `DELETING`; the target is gone about a second later.
+- **Configuration bundles:** create needs a name and components (an empty map is accepted); the component keys are not checked. `createdAt`, `updatedAt` and `versionCreatedAt` are epoch seconds with nine decimals, as the SDK model says. Create, list and delete parse; Get and Get version fail in the SDK ("Epoch timestamps must be expressed as floating point numbers or their string representation"): their responses hold a document (the components), so the SDK parses the JSON with a reviver that keeps a nine-decimal number as a `NumericValue`, which its epoch parser refuses. Playground adds a command-level middleware to those two calls that quotes the three values; the parser accepts the quoted number. Delete answers `DELETING` and the bundle is gone at once.

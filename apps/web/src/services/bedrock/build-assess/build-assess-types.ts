@@ -1,0 +1,177 @@
+/** Shapes the build-assess routes return (apps/api/src/services/bedrock/build-assess). */
+
+export type DocumentGranularity = 'DOCUMENT' | 'PAGE' | 'ELEMENT' | 'WORD' | 'LINE';
+export type DocumentTextFormat = 'PLAIN_TEXT' | 'MARKDOWN' | 'HTML' | 'CSV';
+export type ImageExtractionCategory = 'CONTENT_MODERATION' | 'TEXT_DETECTION' | 'LOGOS';
+export type ImageGenerativeField = 'IMAGE_SUMMARY' | 'IAB';
+export type VideoExtractionCategory =
+  'CONTENT_MODERATION' | 'TEXT_DETECTION' | 'TRANSCRIPT' | 'LOGOS';
+export type VideoGenerativeField = 'VIDEO_SUMMARY' | 'CHAPTER_SUMMARY' | 'IAB';
+export type AudioExtractionCategory =
+  'AUDIO_CONTENT_MODERATION' | 'TRANSCRIPT' | 'TOPIC_CONTENT_MODERATION';
+export type AudioGenerativeField = 'AUDIO_SUMMARY' | 'TOPIC_SUMMARY' | 'IAB';
+
+export interface DocumentOutputSettings {
+  granularity: DocumentGranularity[];
+  boundingBox: boolean;
+  generativeSummary: boolean;
+  textFormats: DocumentTextFormat[];
+  additionalFileFormat: boolean;
+}
+
+export interface ImageOutputSettings {
+  extractionCategories: ImageExtractionCategory[];
+  boundingBox: boolean;
+  generativeFields: ImageGenerativeField[];
+}
+
+export interface VideoOutputSettings {
+  extractionCategories: VideoExtractionCategory[];
+  boundingBox: boolean;
+  generativeFields: VideoGenerativeField[];
+}
+
+export interface AudioOutputSettings {
+  extractionCategories: AudioExtractionCategory[];
+  speakerLabeling: boolean;
+  channelLabeling: boolean;
+  generativeFields: AudioGenerativeField[];
+}
+
+export interface StandardOutputSettings {
+  document: DocumentOutputSettings;
+  image: ImageOutputSettings;
+  video: VideoOutputSettings;
+  audio: AudioOutputSettings;
+}
+
+export interface ProjectBlueprint {
+  arn: string;
+  id: string;
+  stage: string | null;
+  version: string | null;
+}
+
+export interface ProjectSummary {
+  arn: string;
+  id: string;
+  name: string;
+  description: string | null;
+  stage: string | null;
+  type: string | null;
+  status: string | null;
+  createdAt: string | null;
+  lastModifiedAt: string | null;
+}
+
+export interface Project extends ProjectSummary {
+  standardOutput: StandardOutputSettings;
+  blueprints: ProjectBlueprint[];
+}
+
+export interface ProjectInput {
+  description?: string;
+  standardOutput: StandardOutputSettings;
+  blueprintArns: string[];
+}
+
+export interface CreateProjectInput extends ProjectInput {
+  name: string;
+}
+
+export type BlueprintType = 'DOCUMENT' | 'IMAGE' | 'VIDEO' | 'AUDIO';
+
+export interface BlueprintSummary {
+  arn: string;
+  id: string;
+  name: string;
+  type: string | null;
+  stage: string | null;
+  latestVersion: string | null;
+  description: string | null;
+  className: string | null;
+  createdAt: string | null;
+  lastModifiedAt: string | null;
+}
+
+export interface Blueprint extends BlueprintSummary {
+  schema: string;
+}
+
+export interface BlueprintVersion {
+  version: string;
+  stage: string | null;
+  description: string | null;
+  className: string | null;
+  schema: string;
+  lastModifiedAt: string | null;
+}
+
+export interface CreateBlueprintInput {
+  name: string;
+  type: BlueprintType;
+  schema: string;
+}
+
+export type EvaluationTaskType =
+  'Generation' | 'Summarization' | 'QuestionAndAnswer' | 'Classification';
+
+export interface EvaluationJobSummary {
+  arn: string;
+  id: string;
+  name: string;
+  status: string | null;
+  jobType: string | null;
+  applicationType: string | null;
+  taskTypes: string[];
+  modelIdentifiers: string[];
+  evaluatorModelIdentifiers: string[];
+  createdAt: string | null;
+}
+
+export interface EvaluationModel {
+  modelIdentifier: string;
+  inferenceParams: string | null;
+}
+
+export interface EvaluationDatasetMetrics {
+  taskType: string | null;
+  datasetName: string;
+  datasetS3Uri: string | null;
+  metricNames: string[];
+}
+
+export interface EvaluationJob {
+  arn: string;
+  id: string;
+  name: string;
+  description: string | null;
+  status: string | null;
+  jobType: string | null;
+  applicationType: string | null;
+  roleArn: string | null;
+  createdAt: string | null;
+  lastModifiedAt: string | null;
+  failureMessages: string[];
+  models: EvaluationModel[];
+  datasetMetricConfigs: EvaluationDatasetMetrics[];
+  evaluatorModelIdentifiers: string[];
+  outputS3Uri: string | null;
+}
+
+export interface CreateEvaluationJobInput {
+  jobName: string;
+  description?: string;
+  modelIdentifier: string;
+  taskType: EvaluationTaskType;
+  datasetName: string;
+  datasetS3Uri?: string;
+  metricNames: string[];
+  outputS3Uri: string;
+  roleArn: string;
+}
+
+export interface DeleteEvaluationJobsResult {
+  deleted: { arn: string; status: string | null }[];
+  errors: { arn: string; code: string | null; message: string | null }[];
+}

@@ -1,0 +1,415 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { catalogRoutes, testDisk } from '../../lightsail-test-data';
+import {
+  defaultFirewall,
+  INSTANCE_NAME,
+  instanceApi,
+  testInstanceDetail,
+  testInstanceSnapshot,
+  testStaticIp,
+} from '../instances-test-data';
+import type { InstanceDetail } from '../instances-types';
+
+const PAGE_PATH = `/lightsail/instances/${INSTANCE_NAME}`;
+const STATIC_IPS_API = '/api/lightsail/static-ips';
+const DISKS_API = '/api/lightsail/disks';
+
+function pageRoutes(
+  instance: InstanceDetail = testInstanceDetail(),
+  extra: Parameters<typeof mockApi>[0] = {},
+) {
+  return {
+    ...catalogRoutes,
+    [instanceApi()]: { body: { instance } },
+    [instanceApi(INSTANCE_NAME, '/access-details')]: {
+      body: {
+        accessDetails: {
+          instanceName: INSTANCE_NAME,
+          protocol: 'ssh',
+          ipAddress: '198.18.0.3',
+          ipv6Addresses: ['2001:DB8:0:0:0:0:0:3'],
+          username: 'ubuntu',
+          hostKeys: [
+            {
+              algorithm: 'ssh-ed25519',
+              fingerprintSha1: 'SHA1:abc',
+              fingerprintSha256: 'SHA256:def',
+            },
+          ],
+        },
+      },
+    },
+    [instanceApi(INSTANCE_NAME, '/ports')]: {
+      body: { ports: defaultFirewall.map((rule) => ({ ...rule, state: 'open' })) },
+    },
+    [instanceApi(INSTANCE_NAME, '/operations')]: {
+      body: {
+        operations: [
+          {
+            id: '1',
+            operationType: 'PutInstancePublicPorts',
+            status: 'Succeeded',
+            createdAt: '2026-11-21T13:12:46.970Z',
+            statusChangedAt: null,
+            isTerminal: true,
+            errorCode: null,
+            errorDetails: null,
+          },
+        ],
+      },
+    },
+    [instanceApi(INSTANCE_NAME, '/auto-snapshots')]: { body: { autoSnapshots: [] } },
+    [STATIC_IPS_API]: { body: { staticIps: [testStaticIp()] } },
+    [DISKS_API]: { body: { disks: [] } },
+    '/api/lightsail/instance-snapshots': { body: { instanceSnapshots: [] } },
+    ...extra,
+  };
+}
+
+describe('InstancePage', () => {
+  it('should show the header, the summary and the Connect tab', async () => {
+    // Arrange
+    mockApi(pageRoutes());
+
+    // Act
+    renderApp(PAGE_PATH);
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: INSTANCE_NAME })).toBeVisible();
+    expect(await screen.findByText('Ubuntu 24 04 · 1 GB RAM, 2 vCPUs, 40 GB SSD')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Reboot' })).toBeEnabled();
+    expect(await screen.findByText('$7 USD per month')).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Connect' })).toHaveAttribute('aria-selected', 'true');
+    expect(
+      screen.getByRole('heading', { name: 'Connect using your own SSH client' }),
+    ).toBeVisible();
+    expect(
+      await screen.findByText('ssh -i LightsailDefaultKey-us-east-1.pem ubuntu@198.18.0.3'),
+    ).toBeVisible();
+    expect(screen.getByText('SHA256:def')).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Metrics' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('should show the not-found state for a missing instance', async () => {
+    // Arrange
+    mockApi({
+      ...catalogRoutes,
+      [instanceApi()]: {
+        status: 404,
+        body: errorBody('NotFoundException', 'The specified resource does not exist'),
+      },
+    });
+
+    // Act
+    renderApp(PAGE_PATH);
+
+    // Assert
+    expect(await screen.findByText('Instance not found')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'View instances' })).toBeVisible();
+  });
+
+  it('should start a stopped instance from the header', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      pageRoutes(testInstanceDetail({ state: 'stopped' }), {
+        [`POST ${instanceApi(INSTANCE_NAME, '/start')}`]: { status: 204 },
+      }),
+    );
+    renderApp(PAGE_PATH);
+    expect(await screen.findByRole('button', { name: 'Reboot' })).toBeDisabled();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+
+    // Assert
+    expect(await screen.findByText(`Starting ${INSTANCE_NAME}.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', instanceApi(INSTANCE_NAME, '/start'))).toHaveLength(
+      1,
+    );
+  });
+
+  describe('Networking tab', () => {
+    it('should attach an existing static IP', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const attachPath = `${STATIC_IPS_API}/lc-ls-ip/attach`;
+      const fetchMock = mockApi(pageRoutes(undefined, { [`POST ${attachPath}`]: { status: 204 } }));
+      renderApp(`${PAGE_PATH}?tab=networking`);
+      await user.click(await screen.findByRole('button', { name: 'Attach static IP' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Attach static IP' });
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Attach' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Attached the static IP lc-ls-ip to ${INSTANCE_NAME}.`),
+      ).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'POST', attachPath)).toEqual([
+        { instanceName: INSTANCE_NAME },
+      ]);
+    });
+
+    it('should show the attached static IP with Detach', async () => {
+      // Arrange
+      mockApi(
+        pageRoutes(testInstanceDetail({ isStaticIp: true }), {
+          [STATIC_IPS_API]: {
+            body: { staticIps: [testStaticIp({ isAttached: true, attachedTo: INSTANCE_NAME })] },
+          },
+        }),
+      );
+
+      // Act
+      renderApp(`${PAGE_PATH}?tab=networking`);
+
+      // Assert
+      expect(await screen.findByRole('link', { name: 'lc-ls-ip' })).toHaveAttribute(
+        'href',
+        '/lightsail/networking/static-ips/lc-ls-ip',
+      );
+      expect(screen.getByRole('button', { name: 'Detach static IP' })).toBeVisible();
+    });
+
+    it('should add an IPv4 rule and keep the IPv6 sources of the other rules', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const portsPath = instanceApi(INSTANCE_NAME, '/ports');
+      const fetchMock = mockApi(pageRoutes(undefined, { [`PUT ${portsPath}`]: { status: 204 } }));
+      renderApp(`${PAGE_PATH}?tab=networking`);
+      expect(await screen.findAllByText('Any IPv4 address')).toHaveLength(2);
+      // The IPv4 firewall comes first, then the IPv6 one
+      const [addIpv4Rule] = screen.getAllByRole('button', { name: 'Add rule' });
+      if (!addIpv4Rule) throw new Error('No Add rule button');
+      await user.click(addIpv4Rule);
+      const dialog = await screen.findByRole('dialog', { name: 'Add rule' });
+      await user.type(within(dialog).getByRole('textbox', { name: 'Port or range' }), '8000-8100');
+      await user.click(within(dialog).getByRole('checkbox', { name: /Restrict to IP address/ }));
+      await user.type(
+        within(dialog).getByRole('textbox', { name: 'Source IP addresses' }),
+        '10.0.0.0/8',
+      );
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(await screen.findByText(`Saved the IPv4 firewall of ${INSTANCE_NAME}.`)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', portsPath)).toEqual([
+        {
+          ports: [
+            ...defaultFirewall,
+            {
+              protocol: 'tcp',
+              fromPort: 8000,
+              toPort: 8100,
+              cidrs: ['10.0.0.0/8'],
+              ipv6Cidrs: [],
+              cidrListAliases: [],
+            },
+          ],
+        },
+      ]);
+    });
+  });
+
+  describe('Storage tab', () => {
+    it('should show the emulator message when a disk cannot be detached from a running instance', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const message =
+        "You can't detach this disk right now. The instance it is attached to must be stopped first";
+      mockApi(
+        pageRoutes(undefined, {
+          [DISKS_API]: {
+            body: {
+              disks: [
+                testDisk({
+                  isAttached: true,
+                  attachedTo: INSTANCE_NAME,
+                  path: '/dev/xvdf',
+                  state: 'in-use',
+                }),
+              ],
+            },
+          },
+          [`POST ${DISKS_API}/lc-ls-disk-1/detach`]: {
+            status: 409,
+            body: errorBody('OperationFailureException', message),
+          },
+        }),
+      );
+      renderApp(`${PAGE_PATH}?tab=storage`);
+      await user.click(await screen.findByRole('radio', { name: 'Select lc-ls-disk-1' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Detach' }));
+
+      // Assert
+      expect(await screen.findByText(message)).toBeVisible();
+      expect(screen.getByText('Failed to detach lc-ls-disk-1')).toBeVisible();
+    });
+
+    it('should attach an unattached disk of the same zone at the next free path', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const attachPath = `${DISKS_API}/lc-ls-disk-1/attach`;
+      const fetchMock = mockApi(
+        pageRoutes(undefined, {
+          [DISKS_API]: {
+            body: {
+              disks: [
+                testDisk(),
+                testDisk({
+                  name: 'lc-ls-disk-b',
+                  location: { regionName: 'us-east-1', availabilityZone: 'us-east-1b' },
+                }),
+              ],
+            },
+          },
+          [`POST ${attachPath}`]: { status: 204 },
+        }),
+      );
+      renderApp(`${PAGE_PATH}?tab=storage`);
+      await user.click(await screen.findByRole('button', { name: 'Attach disk' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Attach disk' });
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Attach' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Attached lc-ls-disk-1 to ${INSTANCE_NAME} at /dev/xvdf.`),
+      ).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'POST', attachPath)).toEqual([
+        { instanceName: INSTANCE_NAME, diskPath: '/dev/xvdf' },
+      ]);
+    });
+  });
+
+  describe('Snapshots tab', () => {
+    it('should turn on automatic snapshots at 06:00 UTC', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const settingPath = instanceApi(INSTANCE_NAME, '/auto-snapshot');
+      const fetchMock = mockApi(pageRoutes(undefined, { [`PUT ${settingPath}`]: { status: 204 } }));
+      renderApp(`${PAGE_PATH}?tab=snapshots`);
+
+      // Act
+      await user.click(
+        await screen.findByRole('checkbox', { name: 'Automatic snapshots are off' }),
+      );
+
+      // Assert
+      expect(
+        await screen.findByText(`Automatic snapshots of ${INSTANCE_NAME} run daily at 06:00 UTC.`),
+      ).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', settingPath)).toEqual([
+        { enabled: true, snapshotTimeOfDay: '06:00' },
+      ]);
+    });
+
+    it('should list the manual snapshots and create an instance from one', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const snapshot = testInstanceSnapshot();
+      mockApi(
+        pageRoutes(undefined, {
+          '/api/lightsail/instance-snapshots': {
+            body: {
+              instanceSnapshots: [
+                snapshot,
+                testInstanceSnapshot({ name: 'other', fromInstanceName: 'x' }),
+              ],
+            },
+          },
+          [`/api/lightsail/instance-snapshots/${snapshot.name}`]: {
+            body: { instanceSnapshot: snapshot },
+          },
+          '/api/lightsail/key-pairs': { body: { keyPairs: [] } },
+          '/api/lightsail/instances': { body: { instances: [] } },
+        }),
+      );
+      renderApp(`${PAGE_PATH}?tab=snapshots`);
+      await user.click(await screen.findByRole('radio', { name: `Select ${snapshot.name}` }));
+      expect(screen.queryByRole('radio', { name: 'Select other' })).not.toBeInTheDocument();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create new instance' }));
+
+      // Assert
+      expect(await screen.findByRole('heading', { name: 'Instance snapshot' })).toBeVisible();
+    });
+
+    it('should create a snapshot with the given name', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const snapshotsPath = instanceApi(INSTANCE_NAME, '/snapshots');
+      const fetchMock = mockApi(
+        pageRoutes(undefined, {
+          [`POST ${snapshotsPath}`]: {
+            status: 201,
+            body: {
+              instanceSnapshot: testInstanceSnapshot({ name: 'lc-ls-backup', state: 'pending' }),
+            },
+          },
+        }),
+      );
+      renderApp(`${PAGE_PATH}?tab=snapshots`);
+      await user.click(await screen.findByRole('button', { name: 'Create snapshot' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Create snapshot' });
+      const nameInput = within(dialog).getByRole('textbox', { name: 'Snapshot name' });
+      await user.clear(nameInput);
+      await user.type(nameInput, 'lc-ls-backup');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+
+      // Assert
+      expect(await screen.findByText('Creating the snapshot lc-ls-backup.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'POST', snapshotsPath)).toEqual([
+        { snapshotName: 'lc-ls-backup', tags: [] },
+      ]);
+    });
+  });
+
+  it('should list the operations on the History tab', async () => {
+    // Arrange
+    mockApi(pageRoutes());
+
+    // Act
+    renderApp(`${PAGE_PATH}?tab=history`);
+
+    // Assert
+    expect(await screen.findByText('Put instance public ports')).toBeVisible();
+    expect(screen.getByText('Succeeded')).toBeVisible();
+  });
+
+  it('should delete the instance from the Delete tab and return to the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      pageRoutes(undefined, {
+        [`DELETE ${instanceApi()}`]: { status: 204 },
+        '/api/lightsail/instances': { body: { instances: [] } },
+      }),
+    );
+    renderApp(`${PAGE_PATH}?tab=delete`);
+    await user.click(await screen.findByRole('button', { name: 'Delete instance' }));
+    const dialog = await screen.findByRole('dialog', { name: `Delete instance ${INSTANCE_NAME}?` });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText(`Deleted the instance ${INSTANCE_NAME}.`)).toBeVisible();
+    expect(await screen.findByText('You have no instances')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'DELETE', instanceApi())).toHaveLength(1);
+  });
+});

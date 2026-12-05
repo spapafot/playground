@@ -1,0 +1,196 @@
+import {
+  DeleteSecurityGroupCommand,
+  DescribeSecurityGroupsCommand,
+  EC2Client,
+} from '@aws-sdk/client-ec2';
+import { afterAll, expect, it } from 'vitest';
+import { loadConfig } from '../../../config.js';
+import { ClientFactory } from '../../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../../emulator/connection.js';
+import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type {
+  PrefixListSummary,
+  RuleInput,
+  SecurityGroupDetail,
+  SecurityGroupSummary,
+} from './security-groups-service.js';
+
+const NAME_PREFIX = 'lc-ec2-net-sg';
+const HTTP_CREATED = 201;
+const HTTP_NO_CONTENT = 204;
+
+const app = liveApp();
+const config = loadConfig();
+const getSeedClient = new ClientFactory(config, new EmulatorConnection(config)).provider(
+  'ec2-security-groups-live',
+  (baseConfig) => new EC2Client(baseConfig),
+);
+const createdGroupIds = new Set<string>();
+
+function send(path: string, method: string, body?: unknown) {
+  return app.request(`/api/ec2/security-groups${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function getGroup(groupId: string): Promise<SecurityGroupDetail> {
+  const response = await send(`/${groupId}`, 'GET');
+  expect(response.status).toBe(200);
+  return ((await response.json()) as { securityGroup: SecurityGroupDetail }).securityGroup;
+}
+
+async function createGroup(body: Record<string, unknown>): Promise<string> {
+  const response = await send('', 'POST', body);
+  expect(response.status).toBe(HTTP_CREATED);
+  const { securityGroup } = (await response.json()) as { securityGroup: { groupId: string } };
+  createdGroupIds.add(securityGroup.groupId);
+  return securityGroup.groupId;
+}
+
+afterAll(async () => {
+  for (const groupId of createdGroupIds) {
+    await getSeedClient()
+      .send(new DeleteSecurityGroupCommand({ GroupId: groupId }))
+      .catch(() => undefined);
+  }
+});
+
+describeLive('EC2 security groups against the emulator', () => {
+  it('should create a group with its rules, keep the default egress rule and list it', async () => {
+    // Arrange
+    const groupName = uniqueName(NAME_PREFIX);
+    const sshRule: RuleInput = {
+      ipProtocol: 'tcp',
+      fromPort: 22,
+      toPort: 22,
+      cidrIpv4: '10.0.0.0/8',
+      description: 'ssh',
+    };
+
+    // Act
+    const groupId = await createGroup({
+      groupName,
+      description: 'Playground live test',
+      inboundRules: [sshRule],
+      outboundRules: [{ ipProtocol: '-1', fromPort: null, toPort: null, cidrIpv4: '0.0.0.0/0' }],
+      tags: [{ key: 'Name', value: 'live' }],
+    });
+
+    // Assert
+    const group = await getGroup(groupId);
+    expect(group).toMatchObject({ groupName, name: 'live', inboundRuleCount: 1 });
+    expect(group.inboundRules).toEqual([
+      expect.objectContaining({ ipProtocol: 'tcp', fromPort: 22, cidrIpv4: '10.0.0.0/8' }),
+    ]);
+    expect(group.outboundRules).toEqual([
+      expect.objectContaining({ ipProtocol: '-1', cidrIpv4: '0.0.0.0/0', fromPort: null }),
+    ]);
+    const list = (await (await send('', 'GET')).json()) as {
+      securityGroups: SecurityGroupSummary[];
+    };
+    expect(list.securityGroups.map((item) => item.groupId)).toContain(groupId);
+  });
+
+  it('should keep the IDs of modified rules and re-create rules whose source kind changed', async () => {
+    // Arrange
+    const groupId = await createGroup({
+      groupName: uniqueName(NAME_PREFIX),
+      description: 'Playground live test',
+      inboundRules: [
+        { ipProtocol: 'tcp', fromPort: 22, toPort: 22, cidrIpv4: '10.0.0.0/8' },
+        { ipProtocol: 'tcp', fromPort: 443, toPort: 443, cidrIpv4: '10.1.0.0/16' },
+        { ipProtocol: 'tcp', fromPort: 80, toPort: 80, cidrIpv4: '10.2.0.0/16' },
+      ],
+    });
+    const before = await getGroup(groupId);
+    const ruleForPort = (port: number) => {
+      const rule = before.inboundRules.find((candidate) => candidate.fromPort === port);
+      if (!rule) throw new Error(`No rule for port ${port}`);
+      return rule;
+    };
+    const ssh = ruleForPort(22);
+    const https = ruleForPort(443);
+    const http = ruleForPort(80);
+
+    // Act
+    const rules: RuleInput[] = [
+      {
+        ruleId: ssh.ruleId,
+        ipProtocol: 'tcp',
+        fromPort: 2222,
+        toPort: 2222,
+        cidrIpv4: '10.0.0.0/8',
+        description: 'moved',
+      },
+      { ruleId: https.ruleId, ipProtocol: 'tcp', fromPort: 443, toPort: 443, cidrIpv6: '::/0' },
+      { ipProtocol: '-1', fromPort: null, toPort: null, referencedGroupId: groupId },
+    ];
+    const response = await send(`/${groupId}/inbound-rules`, 'PUT', { rules });
+
+    // Assert
+    expect(response.status).toBe(HTTP_NO_CONTENT);
+    const after = await getGroup(groupId);
+    const afterById = new Map(after.inboundRules.map((rule) => [rule.ruleId, rule]));
+    expect(afterById.get(ssh.ruleId)).toMatchObject({ fromPort: 2222, description: 'moved' });
+    expect(afterById.has(https.ruleId)).toBe(false);
+    expect(afterById.has(http.ruleId)).toBe(false);
+    expect(after.inboundRules).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ cidrIpv6: '::/0', fromPort: 443 }),
+        expect.objectContaining({
+          referencedGroupId: groupId,
+          referencedGroupName: after.groupName,
+        }),
+      ]),
+    );
+    expect(after.inboundRules).toHaveLength(3);
+  });
+
+  it('should delete the new group again when a rule is refused', async () => {
+    // Arrange
+    const groupName = uniqueName(NAME_PREFIX);
+
+    // Act
+    const response = await send('', 'POST', {
+      groupName,
+      description: 'Playground live test',
+      inboundRules: [{ ipProtocol: 'tcp', fromPort: 22, toPort: 22, cidrIpv4: '10.0.0.0' }],
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    const left = await getSeedClient().send(
+      new DescribeSecurityGroupsCommand({ Filters: [{ Name: 'group-name', Values: [groupName] }] }),
+    );
+    expect(left.SecurityGroups ?? []).toEqual([]);
+  });
+
+  it('should delete a group and then answer 404 for it', async () => {
+    // Arrange
+    const groupId = await createGroup({
+      groupName: uniqueName(NAME_PREFIX),
+      description: 'Playground live test',
+    });
+
+    // Act
+    const response = await send(`/${groupId}`, 'DELETE');
+
+    // Assert
+    expect(response.status).toBe(HTTP_NO_CONTENT);
+    createdGroupIds.delete(groupId);
+    expect((await send(`/${groupId}`, 'GET')).status).toBe(404);
+  });
+
+  it('should list the managed prefix lists', async () => {
+    // Act
+    const response = await send('/prefix-lists', 'GET');
+
+    // Assert
+    expect(response.status).toBe(200);
+    const { prefixLists } = (await response.json()) as { prefixLists: PrefixListSummary[] };
+    expect(prefixLists.length).toBeGreaterThan(0);
+    expect(prefixLists[0]?.prefixListId).toMatch(/^pl-/);
+  });
+});

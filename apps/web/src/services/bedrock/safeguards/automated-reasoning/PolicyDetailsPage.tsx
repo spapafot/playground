@@ -1,0 +1,153 @@
+import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
+import ContentLayout from '@cloudscape-design/components/content-layout';
+import Header from '@cloudscape-design/components/header';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+
+import { CopyableValue } from '../../../../components/CopyableValue';
+import { LoadingState } from '../../../../components/LoadingState';
+import { NotFoundState } from '../../../../components/NotFoundState';
+import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { EMPTY_VALUE } from '../../../../config';
+import { formatDateTime } from '../../../../utils/format';
+import { ResourceTags } from '../components/ResourceTags';
+import { isBuildRunning } from '../safeguards-format';
+import { safeguardsPaths } from '../safeguards-paths';
+import {
+  policyKeys,
+  useBuildWorkflows,
+  usePolicy,
+  usePolicyTags,
+  useSetPolicyTags,
+} from '../safeguards-queries';
+import type { Policy } from '../safeguards-types';
+import { BuildWorkflowsTable } from './BuildWorkflowsTable';
+import { DeletePolicyModal } from './DeletePolicyModal';
+import { PolicyDefinitionSection } from './PolicyDefinitionSection';
+import { PolicyVersionsTable } from './PolicyVersionsTable';
+import { isMissingResource } from '../../bedrock-errors';
+
+function PolicyOverview({ policy }: { policy: Policy }) {
+  return (
+    <Container header={<Header variant="h2">Policy overview</Header>}>
+      <KeyValuePairs
+        columns={3}
+        items={[
+          { label: 'Name', value: policy.name },
+          { label: 'Policy ID', value: <CopyableValue label="Policy ID" value={policy.id} /> },
+          { label: 'ARN', value: <CopyableValue label="ARN" value={policy.arn} /> },
+          { label: 'Description', value: policy.description ?? EMPTY_VALUE },
+          {
+            label: 'Definition hash',
+            value: policy.definitionHash ? (
+              <CopyableValue label="Definition hash" value={policy.definitionHash}>
+                {`${policy.definitionHash.slice(0, 16)}...`}
+              </CopyableValue>
+            ) : (
+              EMPTY_VALUE
+            ),
+          },
+          { label: 'Creation time', value: formatDateTime(policy.createdAt) },
+          { label: 'Last updated', value: formatDateTime(policy.updatedAt) },
+        ]}
+      />
+    </Container>
+  );
+}
+
+function PolicyTags({ policyId }: { policyId: string }) {
+  return (
+    <ResourceTags
+      query={usePolicyTags(policyId)}
+      mutation={useSetPolicyTags(policyId)}
+      resourceLabel="policy"
+    />
+  );
+}
+
+/** Policy details, built without a capture (docs/screens/bedrock-safeguards.md). */
+export function PolicyDetailsPage() {
+  const { policyId = '' } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { data: policy, error, isPending, refetch } = usePolicy(policyId);
+  const builds = useBuildWorkflows(policyId);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const isBuilding = (builds.data ?? []).some((workflow) => isBuildRunning(workflow.status));
+  const wasBuilding = useRef(false);
+
+  // A finished build can change the definition and its hash
+  useEffect(() => {
+    if (wasBuilding.current && !isBuilding) {
+      void queryClient.invalidateQueries({ queryKey: policyKeys.policy(policyId) });
+    }
+    wasBuilding.current = isBuilding;
+  }, [isBuilding, policyId, queryClient]);
+
+  if (isMissingResource(error)) {
+    return (
+      <NotFoundState
+        title="Policy not found"
+        message={`No Automated Reasoning policy has the ID ${policyId}.`}
+        backHref={safeguardsPaths.policies}
+        backText="View policies"
+      />
+    );
+  }
+
+  function renderContent() {
+    if (error) {
+      return (
+        <ResourceErrorAlert error={error} resourceLabel="policy" onRetry={() => void refetch()} />
+      );
+    }
+    if (isPending || !policy) return <LoadingState text="Loading policy" />;
+    return (
+      <SpaceBetween size="l">
+        <PolicyOverview policy={policy} />
+        <BuildWorkflowsTable policyId={policy.id} builds={builds} />
+        <PolicyDefinitionSection policyId={policy.id} />
+        <PolicyVersionsTable policy={policy} />
+        <PolicyTags policyId={policy.id} />
+      </SpaceBetween>
+    );
+  }
+
+  return (
+    <ContentLayout
+      header={
+        <Header
+          variant="h1"
+          actions={
+            policy && (
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button onClick={() => setIsDeleting(true)}>Delete</Button>
+                <Button
+                  variant="primary"
+                  onClick={() => navigate(safeguardsPaths.editPolicy(policy.id))}
+                >
+                  Edit
+                </Button>
+              </SpaceBetween>
+            )
+          }
+        >
+          {policy?.name ?? policyId}
+        </Header>
+      }
+    >
+      {renderContent()}
+      {isDeleting && policy && (
+        <DeletePolicyModal
+          policy={policy}
+          onDismiss={() => setIsDeleting(false)}
+          onDeleted={() => navigate(safeguardsPaths.policies)}
+        />
+      )}
+    </ContentLayout>
+  );
+}

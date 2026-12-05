@@ -1,0 +1,27 @@
+services:
+  emulator:
+    build:
+      context: ./docker/emulator
+      args:
+        EMULATOR_ARCH: ${EMULATOR_ARCH:-x86_64}
+    image: playground/aws-emulator
+    # The port must match in all three places: the emulator writes it into the files it creates
+    command: ['-p', '${EMULATOR_PORT:-9297}']
+    environment:
+      # The emulator sends usage telemetry to AWS unless told otherwise
+      EMULATOR_TELEMETRY: ${EMULATOR_TELEMETRY:-off}
+      # Resource listeners (RDS database engines) otherwise bind random ports inside the container,
+      # which the host cannot reach. A fixed range lets the ports entry below publish them.
+      EMULATOR_LISTENER_PORT_RANGE: 9300-9349
+    ports:
+      # Bound to loopback on purpose: the short form would open the emulator to the whole network
+      - '127.0.0.1:${EMULATOR_PORT:-9297}:${EMULATOR_PORT:-9297}'
+      # Must match EMULATOR_LISTENER_PORT_RANGE above
+      - '127.0.0.1:9300-9349:9300-9349'
+    volumes:
+      # Credentials and CA certificate the backend needs, regenerated on every start. The same
+      # directory as AWS's own Docker guide, so SDKs, the AWS CLI and Playground all find them.
+      # On Linux, create it first (mkdir -p ~/.aws/emulator), or Docker makes it owned by root.
+      - ~/.aws/emulator:/home/emulator/.aws/emulator
+    mem_limit: 2g
+    memswap_limit: 2g

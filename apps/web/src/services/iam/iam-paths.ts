@@ -1,0 +1,77 @@
+import type { PrincipalKind } from './iam-types';
+
+export const IAM_BASE_PATH = '/iam';
+
+const ROLES_PATH = `${IAM_BASE_PATH}/roles`;
+const POLICIES_PATH = `${IAM_BASE_PATH}/policies`;
+const USERS_PATH = `${IAM_BASE_PATH}/users`;
+const GROUPS_PATH = `${IAM_BASE_PATH}/groups`;
+/** Opens a detail page on one of its tabs, for example "?tab=security-credentials". */
+export const TAB_SEARCH_PARAM = 'tab';
+
+// Names and ARNs may hold characters such as "+", "@", ":" and "/", so every segment is encoded
+function rolePath(roleName: string): string {
+  return `${ROLES_PATH}/${encodeURIComponent(roleName)}`;
+}
+
+function policyPath(policyArn: string): string {
+  return `${POLICIES_PATH}/${encodeURIComponent(policyArn)}`;
+}
+
+function userPath(userName: string): string {
+  return `${USERS_PATH}/${encodeURIComponent(userName)}`;
+}
+
+function groupPath(groupName: string): string {
+  return `${GROUPS_PATH}/${encodeURIComponent(groupName)}`;
+}
+
+function withTab(path: string, tabId: string | undefined): string {
+  return tabId ? `${path}?${TAB_SEARCH_PARAM}=${tabId}` : path;
+}
+
+export const iamPaths = {
+  dashboard: `${IAM_BASE_PATH}/dashboard`,
+  roles: ROLES_PATH,
+  // "create" is not a valid name for the :name routes; register these patterns before them.
+  createRole: `${ROLES_PATH}/create`,
+  rolePattern: `${ROLES_PATH}/:name`,
+  editTrustPolicyPattern: `${ROLES_PATH}/:name/trust-policy`,
+  attachRolePoliciesPattern: `${ROLES_PATH}/:name/attach`,
+  policies: POLICIES_PATH,
+  createPolicy: `${POLICIES_PATH}/create`,
+  policyPattern: `${POLICIES_PATH}/:arn`,
+  editPolicyPattern: `${POLICIES_PATH}/:arn/edit`,
+  users: USERS_PATH,
+  createUser: `${USERS_PATH}/create`,
+  userPattern: `${USERS_PATH}/:name`,
+  createAccessKeyPattern: `${USERS_PATH}/:name/access-key`,
+  addUserToGroupsPattern: `${USERS_PATH}/:name/groups`,
+  attachUserPoliciesPattern: `${USERS_PATH}/:name/attach`,
+  groups: GROUPS_PATH,
+  createGroup: `${GROUPS_PATH}/create`,
+  groupPattern: `${GROUPS_PATH}/:name`,
+  addGroupUsersPattern: `${GROUPS_PATH}/:name/users`,
+  attachGroupPoliciesPattern: `${GROUPS_PATH}/:name/attach`,
+  role: (roleName: string, tabId?: string) => withTab(rolePath(roleName), tabId),
+  editTrustPolicy: (roleName: string) => `${rolePath(roleName)}/trust-policy`,
+  policy: (policyArn: string, tabId?: string) => withTab(policyPath(policyArn), tabId),
+  editPolicy: (policyArn: string) => `${policyPath(policyArn)}/edit`,
+  user: (userName: string, tabId?: string) => withTab(userPath(userName), tabId),
+  createAccessKey: (userName: string) => `${userPath(userName)}/access-key`,
+  addUserToGroups: (userName: string) => `${userPath(userName)}/groups`,
+  group: (groupName: string, tabId?: string) => withTab(groupPath(groupName), tabId),
+  addGroupUsers: (groupName: string) => `${groupPath(groupName)}/users`,
+  /** The detail page of a role, user or group. */
+  principal: (kind: PrincipalKind, name: string, tabId?: string) => {
+    if (kind === 'role') return withTab(rolePath(name), tabId);
+    if (kind === 'user') return withTab(userPath(name), tabId);
+    return withTab(groupPath(name), tabId);
+  },
+  /** "Add permissions" > "Attach policies" for a role, user or group. */
+  attachPolicies: (kind: PrincipalKind, name: string) => {
+    if (kind === 'role') return `${rolePath(name)}/attach`;
+    if (kind === 'user') return `${userPath(name)}/attach`;
+    return `${groupPath(name)}/attach`;
+  },
+};

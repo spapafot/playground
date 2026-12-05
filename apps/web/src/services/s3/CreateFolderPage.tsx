@@ -1,0 +1,144 @@
+import './s3-pages.css';
+
+import Alert from '@cloudscape-design/components/alert';
+import Box from '@cloudscape-design/components/box';
+import Container from '@cloudscape-design/components/container';
+import ContentLayout from '@cloudscape-design/components/content-layout';
+import Form from '@cloudscape-design/components/form';
+import FormField from '@cloudscape-design/components/form-field';
+import Grid from '@cloudscape-design/components/grid';
+import Header from '@cloudscape-design/components/header';
+import Input from '@cloudscape-design/components/input';
+import Link from '@cloudscape-design/components/link';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+import { FormActions } from '../../components/FormActions';
+import { InfoLink } from '../../components/InfoLink';
+import { useNotifications } from '../../shell/notifications';
+import { BucketGuard } from './components/BucketGuard';
+import { s3Paths } from './s3-paths';
+import { useCreateFolder } from './s3-queries';
+import { useBucketLocation } from './use-bucket-location';
+
+const FOLDER_DELIMITER = '/';
+const NAMING_RULES_URL = 'https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html';
+/** The console gives the folder name 8 of the 12 grid columns. */
+const FOLDER_NAME_COLUMNS = 8;
+
+function validateFolderName(folderName: string): string | null {
+  if (folderName.length === 0) {
+    return 'Folder name must not be empty.';
+  }
+  if (folderName.includes(FOLDER_DELIMITER)) {
+    return `Folder names can't contain "${FOLDER_DELIMITER}".`;
+  }
+  return null;
+}
+
+function CreateFolderForm({ bucketName, prefix }: { bucketName: string; prefix: string }) {
+  const navigate = useNavigate();
+  const { notify } = useNotifications();
+  const createFolder = useCreateFolder(bucketName);
+  const [folderName, setFolderName] = useState('');
+  const [isValidated, setIsValidated] = useState(false);
+  const folderHref = s3Paths.folder(bucketName, prefix);
+  const nameError = isValidated ? validateFolderName(folderName) : null;
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    setIsValidated(true);
+    if (validateFolderName(folderName) !== null) {
+      return;
+    }
+    createFolder.mutate(`${prefix}${folderName}${FOLDER_DELIMITER}`, {
+      onSuccess: () => {
+        notify({ type: 'success', content: `Successfully created folder "${folderName}".` });
+        navigate(folderHref);
+      },
+    });
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <Form
+        errorText={createFolder.error?.message}
+        actions={
+          <FormActions
+            submitLabel="Create folder"
+            isSubmitting={createFolder.isPending}
+            onCancel={() => navigate(folderHref)}
+          />
+        }
+      >
+        <SpaceBetween size="l">
+          <Alert type="info" header="Your bucket policy might block folder creation">
+            If your bucket policy prevents uploading objects without specific tags, metadata, or
+            access control list (ACL) grantees, you will not be able to create a folder using this
+            configuration. Instead, you can use the upload configuration to upload an empty folder
+            and specify the appropriate settings.
+          </Alert>
+          <Container header={<Header variant="h2">Folder</Header>}>
+            <FormField
+              label="Folder name"
+              stretch
+              errorText={nameError}
+              constraintText={
+                <>
+                  Folder names can&apos;t contain &quot;/&quot;.{' '}
+                  <Link href={NAMING_RULES_URL} external variant="primary" fontSize="inherit">
+                    See rules for naming
+                  </Link>
+                </>
+              }
+            >
+              <Grid gridDefinition={[{ colspan: FOLDER_NAME_COLUMNS }]}>
+                <div className="s3-folder-name">
+                  <div className="s3-folder-name__input">
+                    <Input
+                      value={folderName}
+                      placeholder="Enter folder name"
+                      ariaLabel="Folder name"
+                      ariaRequired
+                      autoComplete={false}
+                      spellcheck={false}
+                      onChange={({ detail }) => setFolderName(detail.value)}
+                    />
+                  </div>
+                  <Box color="text-body-secondary">{FOLDER_DELIMITER}</Box>
+                </div>
+              </Grid>
+            </FormField>
+          </Container>
+        </SpaceBetween>
+      </Form>
+    </form>
+  );
+}
+
+export function CreateFolderPage() {
+  const { bucketName, prefix } = useBucketLocation();
+
+  return (
+    <ContentLayout
+      header={
+        <Header
+          variant="h1"
+          info={<InfoLink topic="Create folder" />}
+          description={
+            'Use folders to group objects in buckets. When you create a folder, S3 creates an ' +
+            'object using the name that you specify followed by a slash (/). This object then ' +
+            'appears as folder on the console.'
+          }
+        >
+          Create folder
+        </Header>
+      }
+    >
+      <BucketGuard bucketName={bucketName}>
+        {(bucket) => <CreateFolderForm bucketName={bucket.name} prefix={prefix} />}
+      </BucketGuard>
+    </ContentLayout>
+  );
+}

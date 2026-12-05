@@ -1,0 +1,70 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../cognito-test-data';
+import { poolsApiUrls } from './pools-test-data';
+
+const SECURITY_PATH = `/cognito/user-pools/${TEST_POOL_ID}/settings/user-pool-security`;
+const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/test-key';
+
+describe('UserPoolSecurityPage', () => {
+  it('should show deletion protection and the encryption key', async () => {
+    mockApi({ [cognitoApiUrls.userPool()]: { body: { userPool: createUserPoolDetail() } } });
+
+    renderApp(SECURITY_PATH);
+
+    expect(await screen.findByText('Inactive')).toBeInTheDocument();
+    expect(screen.getByText('AWS owned key')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit deletion protection' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Edit encryption/ })).not.toBeInTheDocument();
+  });
+
+  it('should show a customer managed key with its ARN', async () => {
+    mockApi({
+      [cognitoApiUrls.userPool()]: {
+        body: {
+          userPool: createUserPoolDetail({
+            deletionProtection: 'ACTIVE',
+            keyConfiguration: { keyType: 'CUSTOMER_MANAGED_KEY', kmsKeyArn: KMS_KEY_ARN },
+          }),
+        },
+      },
+    });
+
+    renderApp(SECURITY_PATH);
+
+    expect(await screen.findByText('Active')).toBeInTheDocument();
+    expect(screen.getByText('Customer managed key')).toBeInTheDocument();
+    expect(screen.getByText(KMS_KEY_ARN)).toBeInTheDocument();
+  });
+
+  it('should activate deletion protection on its edit page', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [cognitoApiUrls.userPool()]: { body: { userPool: createUserPoolDetail() } },
+      [`PUT ${poolsApiUrls.deletionProtection()}`]: { status: 204 },
+    });
+    renderApp(SECURITY_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Edit deletion protection' }));
+    await screen.findByRole('heading', { level: 1, name: 'Edit deletion protection' });
+    expect(document.title).toBe(`Edit deletion protection | ${TEST_POOL_ID} | Cognito | us-east-1`);
+
+    // Act
+    await user.click(screen.getByRole('checkbox', { name: /Activate deletion protection/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Deletion protection for user pool lc-cog-test-pool updated.'),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /User pool security/ }),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', poolsApiUrls.deletionProtection())).toEqual([
+      { deletionProtection: 'ACTIVE' },
+    ]);
+  });
+});

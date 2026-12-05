@@ -1,0 +1,156 @@
+import { ListAgentRuntimesCommand } from '@aws-sdk/client-bedrock-agentcore-control';
+import { DescribeImagesCommand, DescribeRepositoriesCommand } from '@aws-sdk/client-ecr';
+import { CreateRoleCommand, ListRolesCommand, type Role } from '@aws-sdk/client-iam';
+import { ListBucketsCommand } from '@aws-sdk/client-s3';
+import type { AgentCoreContext } from '../agentcore-context.js';
+
+export const AGENTCORE_SERVICE_PRINCIPAL = 'bedrock-agentcore.amazonaws.com';
+
+export interface ServiceRoleDto {
+  name: string;
+  arn: string;
+  servicePrincipals: string[];
+  createdAt: string | null;
+}
+
+export interface S3BucketDto {
+  name: string;
+  createdAt: string | null;
+}
+
+/** One tagged image of an ECR repository, as an agent runtime's container URI. */
+export interface ContainerImageDto {
+  repositoryName: string;
+  tag: string;
+  /** "<repositoryUri>:<tag>", the value CreateAgentRuntime takes. */
+  uri: string;
+  pushedAt: string | null;
+}
+
+interface TrustStatement {
+  Principal?: { Service?: string | string[] } | string;
+}
+
+/** IAM returns trust policies URL-encoded; a policy that cannot be read trusts no service. */
+export function readServicePrincipals(encodedPolicy: string | undefined): string[] {
+  if (!encodedPolicy) return [];
+  try {
+    const policy = JSON.parse(decodeURIComponent(encodedPolicy)) as {
+      Statement?: TrustStatement | TrustStatement[];
+    };
+    const statements = Array.isArray(policy.Statement) ? policy.Statement : [policy.Statement];
+    return statements.flatMap((statement) => {
+      const principal = statement?.Principal;
+      if (typeof principal !== 'object' || principal === null) return [];
+      const service = principal.Service;
+      if (service === undefined) return [];
+      return Array.isArray(service) ? service : [service];
+    });
+  } catch {
+    return [];
+  }
+}
+
+function toServiceRoleDto(role: Role): ServiceRoleDto {
+  return {
+    name: role.RoleName ?? '',
+    arn: role.Arn ?? '',
+    servicePrincipals: readServicePrincipals(role.AssumeRolePolicyDocument),
+    createdAt: role.CreateDate?.toISOString() ?? null,
+  };
+}
+
+export async function listServiceRoles(context: AgentCoreContext): Promise<ServiceRoleDto[]> {
+  const roles: ServiceRoleDto[] = [];
+  let marker: string | undefined;
+  do {
+    const response = await context.iam().send(new ListRolesCommand({ Marker: marker }));
+    roles.push(...(response.Roles ?? []).map(toServiceRoleDto));
+    marker = response.IsTruncated ? response.Marker : undefined;
+  } while (marker);
+  return roles;
+}
+
+/**
+ * The console's "Create and use a new service role": a role AgentCore can assume. The emulator
+ * does not evaluate policies like AWS, so the role carries no permission policy.
+ */
+export async function createServiceRole(
+  context: AgentCoreContext,
+  roleName: string,
+): Promise<ServiceRoleDto> {
+  const trustPolicy = {
+    Version: '2012-10-17',
+    Statement: [
+      {
+        Effect: 'Allow',
+        Principal: { Service: AGENTCORE_SERVICE_PRINCIPAL },
+        Action: 'sts:AssumeRole',
+      },
+    ],
+  };
+  const response = await context.iam().send(
+    new CreateRoleCommand({
+      RoleName: roleName,
+      AssumeRolePolicyDocument: JSON.stringify(trustPolicy),
+      Description: 'Created by Playground for Amazon Bedrock AgentCore',
+    }),
+  );
+  return {
+    name: response.Role?.RoleName ?? roleName,
+    arn: response.Role?.Arn ?? '',
+    servicePrincipals: [AGENTCORE_SERVICE_PRINCIPAL],
+    createdAt: response.Role?.CreateDate?.toISOString() ?? null,
+  };
+}
+
+export async function listS3Buckets(context: AgentCoreContext): Promise<S3BucketDto[]> {
+  const response = await context.s3().send(new ListBucketsCommand({}));
+  return (response.Buckets ?? []).map((bucket) => ({
+    name: bucket.Name ?? '',
+    createdAt: bucket.CreationDate?.toISOString() ?? null,
+  }));
+}
+
+/** Every tagged image of every ECR repository; untagged images cannot be named in a URI. */
+export async function listContainerImages(context: AgentCoreContext): Promise<ContainerImageDto[]> {
+  const images: ContainerImageDto[] = [];
+  let nextToken: string | undefined;
+  do {
+    const response = await context.ecr().send(new DescribeRepositoriesCommand({ nextToken }));
+    for (const repository of response.repositories ?? []) {
+      const repositoryName = repository.repositoryName ?? '';
+      let imagesToken: string | undefined;
+      do {
+        const described = await context
+          .ecr()
+          .send(new DescribeImagesCommand({ repositoryName, nextToken: imagesToken }));
+        for (const image of described.imageDetails ?? []) {
+          for (const tag of image.imageTags ?? []) {
+            images.push({
+              repositoryName,
+              tag,
+              uri: `${repository.repositoryUri ?? repositoryName}:${tag}`,
+              pushedAt: image.imagePushedAt?.toISOString() ?? null,
+            });
+          }
+        }
+        imagesToken = described.nextToken;
+      } while (imagesToken);
+    }
+    nextToken = response.nextToken;
+  } while (nextToken);
+  return images;
+}
+
+/** The dashboard count. */
+export async function countAgentRuntimes(context: AgentCoreContext): Promise<number> {
+  let count = 0;
+  let nextToken: string | undefined;
+  do {
+    const response = await context.control().send(new ListAgentRuntimesCommand({ nextToken }));
+    count += response.agentRuntimes?.length ?? 0;
+    nextToken = response.nextToken;
+  } while (nextToken);
+  return count;
+}

@@ -1,0 +1,13 @@
+/* The console's upload drop target is a plain dashed box, not the Cloudscape file upload. */
+.s3-upload-drop-zone {
+  padding: 20px;
+  border: 1px dashed var(--playground-color-border-control, #949088);
+  border-radius: 2px;
+  background: #ffffff;
+  text-align: center;
+}
+
+.s3-upload-drop-zone-active {
+  border-color: #295eff;
+  background: #f5f7ff;
+}

@@ -1,0 +1,207 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { createHttpApiDetail, createHttpStage } from '../apigateway-test-data';
+
+const api = createHttpApiDetail();
+const API_PATH = `/api/apigateway/http-apis/${api.id}`;
+const STAGES_API_PATH = `${API_PATH}/stages`;
+const THROTTLING_PATH = `/apigateway/apis/http/${api.id}/throttling`;
+const METRICS_PATH = `/apigateway/apis/http/${api.id}/metrics`;
+const DEFAULT_STAGE_API_PATH = `${STAGES_API_PATH}/${encodeURIComponent('$default')}`;
+const ORDERS_ROUTE = 'GET /orders';
+const defaultStage = createHttpStage({
+  routeSettings: [
+    {
+      routeKey: ORDERS_ROUTE,
+      throttlingBurstLimit: 3000,
+      throttlingRateLimit: 1500,
+      detailedMetricsEnabled: true,
+    },
+  ],
+});
+const devStage = createHttpStage({
+  name: 'dev',
+  defaultRouteSettings: {
+    throttlingBurstLimit: 200,
+    throttlingRateLimit: 100,
+    detailedMetricsEnabled: false,
+  },
+});
+
+function mockSettingsApi() {
+  return mockApi({
+    [API_PATH]: { body: { api } },
+    [STAGES_API_PATH]: { body: { stages: [defaultStage, devStage] } },
+    '/api/apigateway/account': {
+      body: { account: { throttling: { burstLimit: 5000, rateLimit: 10000 } } },
+    },
+    [`PUT ${DEFAULT_STAGE_API_PATH}/default-route-settings`]: { body: { stage: defaultStage } },
+    [`PUT ${DEFAULT_STAGE_API_PATH}/route-settings`]: { body: { stage: defaultStage } },
+    [`DELETE ${DEFAULT_STAGE_API_PATH}/route-settings/${encodeURIComponent(ORDERS_ROUTE)}`]: {
+      status: 204,
+    },
+  });
+}
+
+describe('HttpThrottlingPage', () => {
+  it('should show the $default stage with its default and account throttling', async () => {
+    // Arrange
+    mockSettingsApi();
+
+    // Act
+    renderApp(THROTTLING_PATH);
+
+    // Assert
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Throttling for \$default stage/ }),
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Stage: $default' })).toBeInTheDocument();
+    expect(screen.getAllByText('Not configured')).toHaveLength(2);
+    expect(await screen.findByText('5000')).toBeInTheDocument();
+    expect(screen.getByText('10000')).toBeInTheDocument();
+    expect(screen.getByText('Please select a route to edit')).toBeInTheDocument();
+  });
+
+  it('should save the default route throttling of the stage', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi();
+    renderApp(THROTTLING_PATH);
+    await screen.findByRole('heading', { level: 2, name: 'Default route throttling' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Edit default route throttling' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('checkbox', { name: /Enable throttling/ }));
+    await user.type(dialog.getByRole('spinbutton', { name: 'Burst limit' }), '2000');
+    await user.type(dialog.getByRole('spinbutton', { name: 'Rate limit' }), '1000.5');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        'Successfully updated the default route throttling of stage $default.',
+      ),
+    ).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/default-route-settings`),
+    ).toEqual([{ throttling: { burstLimit: 2000, rateLimit: 1000.5 } }]);
+  });
+
+  it('should refuse a burst limit that is not a whole number', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi();
+    renderApp(THROTTLING_PATH);
+    await screen.findByRole('heading', { level: 2, name: 'Default route throttling' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Edit default route throttling' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('checkbox', { name: /Enable throttling/ }));
+    await user.type(dialog.getByRole('spinbutton', { name: 'Burst limit' }), '1.5');
+    await user.type(dialog.getByRole('spinbutton', { name: 'Rate limit' }), '10');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await dialog.findByText(/Enter a whole number of requests/)).toBeInTheDocument();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/default-route-settings`),
+    ).toHaveLength(0);
+  });
+
+  it('should show the settings of a route chosen in the tree and delete them', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi();
+    renderApp(THROTTLING_PATH);
+
+    // Act
+    const tree = within(await screen.findByRole('tree', { name: 'Routes for orders-api' }));
+    await user.click(tree.getByRole('button', { name: ORDERS_ROUTE }));
+    expect(await screen.findByText('3000')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Delete route settings' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully deleted the settings of ${ORDERS_ROUTE}.`),
+    ).toBeVisible();
+    expect(
+      getRequestBodies(
+        fetchMock,
+        'DELETE',
+        `${DEFAULT_STAGE_API_PATH}/route-settings/${encodeURIComponent(ORDERS_ROUTE)}`,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('should show another stage chosen with the stage control', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockSettingsApi();
+    renderApp(THROTTLING_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Stage: $default' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'dev' }));
+
+    // Assert
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Throttling for dev stage/ }),
+    ).toBeVisible();
+    expect(screen.getByText('200')).toBeInTheDocument();
+  });
+});
+
+describe('HttpMetricsPage', () => {
+  it('should turn on detailed metrics by default for the stage', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi();
+    renderApp(METRICS_PATH);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Metrics for \$default stage/ }),
+    ).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Edit default route metrics' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('checkbox', { name: /Enable detailed route metrics/ }));
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated the default route metrics of stage $default.'),
+    ).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/default-route-settings`),
+    ).toEqual([{ detailedMetricsEnabled: true }]);
+    expect(screen.queryByRole('heading', { name: 'Account throttling' })).not.toBeInTheDocument();
+  });
+
+  it('should change the metrics of a route that has its own settings', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi();
+    renderApp(`${METRICS_PATH}?route=${encodeURIComponent(ORDERS_ROUTE)}`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Edit selected route metrics' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('checkbox', { name: /Enable detailed route metrics/ }));
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully updated the metrics of route ${ORDERS_ROUTE}.`),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/route-settings`)).toEqual([
+      { routeKey: ORDERS_ROUTE, detailedMetricsEnabled: false },
+    ]);
+  });
+});

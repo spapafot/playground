@@ -1,0 +1,142 @@
+import {
+  type AvailabilityZone,
+  DescribeAvailabilityZonesCommand,
+  type EC2Client,
+  type Filter,
+  type SecurityGroup,
+  type Subnet,
+  type Vpc,
+  paginateDescribeSecurityGroups,
+  paginateDescribeSubnets,
+  paginateDescribeVpcs,
+} from '@aws-sdk/client-ec2';
+import { nameFromTags } from '../ec2-mappers.js';
+
+export interface VpcSummary {
+  vpcId: string;
+  /** The "Name" tag, or null. */
+  name: string | null;
+  cidrBlock: string | null;
+  isDefault: boolean;
+  state: string | null;
+}
+
+export interface SubnetSummary {
+  subnetId: string;
+  name: string | null;
+  vpcId: string | null;
+  availabilityZone: string | null;
+  availabilityZoneId: string | null;
+  cidrBlock: string | null;
+  availableIpAddressCount: number | null;
+  defaultForAz: boolean;
+  mapPublicIpOnLaunch: boolean;
+  state: string | null;
+}
+
+export interface AvailabilityZoneSummary {
+  zoneName: string;
+  zoneId: string | null;
+  zoneType: string | null;
+  state: string | null;
+  regionName: string | null;
+}
+
+/** The few fields the security group pickers need; the Security Groups area has the rest. */
+export interface SecurityGroupOption {
+  groupId: string;
+  groupName: string;
+  description: string;
+  vpcId: string | null;
+}
+
+export function toVpcSummary(vpc: Vpc): VpcSummary {
+  return {
+    vpcId: vpc.VpcId ?? '',
+    name: nameFromTags(vpc.Tags),
+    cidrBlock: vpc.CidrBlock ?? null,
+    isDefault: vpc.IsDefault ?? false,
+    state: vpc.State ?? null,
+  };
+}
+
+export function toSubnetSummary(subnet: Subnet): SubnetSummary {
+  return {
+    subnetId: subnet.SubnetId ?? '',
+    name: nameFromTags(subnet.Tags),
+    vpcId: subnet.VpcId ?? null,
+    availabilityZone: subnet.AvailabilityZone ?? null,
+    availabilityZoneId: subnet.AvailabilityZoneId ?? null,
+    cidrBlock: subnet.CidrBlock ?? null,
+    availableIpAddressCount: subnet.AvailableIpAddressCount ?? null,
+    defaultForAz: subnet.DefaultForAz ?? false,
+    mapPublicIpOnLaunch: subnet.MapPublicIpOnLaunch ?? false,
+    state: subnet.State ?? null,
+  };
+}
+
+export function toAvailabilityZoneSummary(zone: AvailabilityZone): AvailabilityZoneSummary {
+  return {
+    zoneName: zone.ZoneName ?? '',
+    zoneId: zone.ZoneId ?? null,
+    zoneType: zone.ZoneType ?? null,
+    state: zone.State ?? null,
+    regionName: zone.RegionName ?? null,
+  };
+}
+
+export function toSecurityGroupOption(group: SecurityGroup): SecurityGroupOption {
+  return {
+    groupId: group.GroupId ?? '',
+    groupName: group.GroupName ?? '',
+    description: group.Description ?? '',
+    vpcId: group.VpcId ?? null,
+  };
+}
+
+function vpcFilters(vpcId: string | undefined): Filter[] | undefined {
+  return vpcId ? [{ Name: 'vpc-id', Values: [vpcId] }] : undefined;
+}
+
+export function createNetworkService(getClient: () => EC2Client) {
+  async function listVpcs(): Promise<VpcSummary[]> {
+    const vpcs: VpcSummary[] = [];
+    for await (const page of paginateDescribeVpcs({ client: getClient() }, {})) {
+      vpcs.push(...(page.Vpcs ?? []).map(toVpcSummary));
+    }
+    return vpcs;
+  }
+
+  async function listSubnets(vpcId?: string): Promise<SubnetSummary[]> {
+    const subnets: SubnetSummary[] = [];
+    const pages = paginateDescribeSubnets({ client: getClient() }, { Filters: vpcFilters(vpcId) });
+    for await (const page of pages) {
+      subnets.push(...(page.Subnets ?? []).map(toSubnetSummary));
+    }
+    // The console lists subnets by Availability Zone
+    return subnets.sort((first, second) =>
+      (first.availabilityZone ?? '').localeCompare(second.availabilityZone ?? ''),
+    );
+  }
+
+  async function listAvailabilityZones(): Promise<AvailabilityZoneSummary[]> {
+    const response = await getClient().send(new DescribeAvailabilityZonesCommand({}));
+    return (response.AvailabilityZones ?? []).map(toAvailabilityZoneSummary);
+  }
+
+  async function listSecurityGroups(vpcId?: string): Promise<SecurityGroupOption[]> {
+    const groups: SecurityGroupOption[] = [];
+    const pages = paginateDescribeSecurityGroups(
+      { client: getClient() },
+      { Filters: vpcFilters(vpcId) },
+    );
+    for await (const page of pages) {
+      groups.push(...(page.SecurityGroups ?? []).map(toSecurityGroupOption));
+    }
+    return groups;
+  }
+
+  return { listVpcs, listSubnets, listAvailabilityZones, listSecurityGroups };
+}
+
+export type NetworkService = ReturnType<typeof createNetworkService>;

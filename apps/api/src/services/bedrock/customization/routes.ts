@@ -1,0 +1,140 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { validate } from '../../../validation.js';
+import type { BedrockAreaRoutes } from '../bedrock-context.js';
+import {
+  createFineTuningJob,
+  deleteCustomModel,
+  getCustomizationJob,
+  getCustomModel,
+  listCustomizationJobs,
+  listCustomModels,
+  stopCustomizationJob,
+} from './custom-models-service.js';
+import {
+  deleteInvocationLogging,
+  getInvocationLogging,
+  listLogGroups,
+  putInvocationLogging,
+} from './invocation-logging-service.js';
+
+const HTTP_CREATED = 201;
+const HTTP_NO_CONTENT = 204;
+const MAX_NAME_LENGTH = 63;
+const MAX_IDENTIFIER_LENGTH = 2048;
+const MAX_HYPERPARAMETER_LENGTH = 64;
+const MAX_LOG_GROUP_NAME_LENGTH = 512;
+
+// Bedrock's patterns for customization job names, custom model names, S3 URIs and role ARNs
+const JOB_NAME_PATTERN = /^[a-zA-Z0-9](-*[a-zA-Z0-9+\-.])*$/;
+const MODEL_NAME_PATTERN = /^([0-9a-zA-Z][_-]?)+$/;
+const S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](\/.*)?$/;
+const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
+const HYPERPARAMETER_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9]*$/;
+// CloudWatch Logs' pattern for log group names
+const LOG_GROUP_NAME_PATTERN = /^[.\-_/#A-Za-z0-9]+$/;
+
+const s3UriSchema = z.string().regex(S3_URI_PATTERN, 'Enter an S3 URI such as s3://bucket/prefix/');
+const roleArnSchema = z.string().regex(ROLE_ARN_PATTERN, 'Expected an IAM role ARN');
+
+const createFineTuningJobSchema = z.object({
+  jobName: z
+    .string()
+    .max(MAX_NAME_LENGTH)
+    .regex(JOB_NAME_PATTERN, 'Start with a letter or number; use letters, numbers, +, - and .'),
+  customModelName: z
+    .string()
+    .max(MAX_NAME_LENGTH)
+    .regex(
+      MODEL_NAME_PATTERN,
+      'Use letters, numbers, hyphens and underscores, one separator at a time',
+    ),
+  baseModelIdentifier: z.string().min(1).max(MAX_IDENTIFIER_LENGTH),
+  roleArn: roleArnSchema,
+  trainingDataS3Uri: s3UriSchema,
+  validationDataS3Uri: s3UriSchema.optional(),
+  outputDataS3Uri: s3UriSchema,
+  hyperParameters: z
+    .record(
+      z.string().regex(HYPERPARAMETER_NAME_PATTERN).max(MAX_HYPERPARAMETER_LENGTH),
+      z.string().min(1).max(MAX_HYPERPARAMETER_LENGTH),
+    )
+    .default({}),
+});
+
+const invocationLoggingSchema = z
+  .object({
+    s3Uri: s3UriSchema.nullable(),
+    cloudWatch: z
+      .object({
+        logGroupName: z
+          .string()
+          .max(MAX_LOG_GROUP_NAME_LENGTH)
+          .regex(LOG_GROUP_NAME_PATTERN, 'Expected a log group name'),
+        roleArn: roleArnSchema,
+        largeDataS3Uri: s3UriSchema.nullable(),
+      })
+      .nullable(),
+    dataTypes: z.object({
+      text: z.boolean(),
+      image: z.boolean(),
+      embedding: z.boolean(),
+      video: z.boolean(),
+      audio: z.boolean().default(false),
+    }),
+  })
+  .refine((input) => input.s3Uri !== null || input.cloudWatch !== null, {
+    message: 'Choose at least one logging destination',
+    path: ['s3Uri'],
+  });
+
+/**
+ * Custom models, model customization jobs and the model invocation logging settings. Model and
+ * job ARNs hold ":" and "/", so each travels as one URL-encoded path segment; Hono decodes it.
+ */
+export const createCustomizationRoutes: BedrockAreaRoutes = (context) => {
+  const routes = new Hono();
+
+  routes.get('/custom-models', async (c) =>
+    c.json({ customModels: await listCustomModels(context) }),
+  );
+  routes.get('/custom-models/:modelArn', async (c) =>
+    c.json({ customModel: await getCustomModel(context, c.req.param('modelArn')) }),
+  );
+  routes.delete('/custom-models/:modelArn', async (c) => {
+    await deleteCustomModel(context, c.req.param('modelArn'));
+    return c.body(null, HTTP_NO_CONTENT);
+  });
+
+  routes.get('/customization-jobs', async (c) =>
+    c.json({ jobs: await listCustomizationJobs(context) }),
+  );
+  routes.post('/customization-jobs', validate('json', createFineTuningJobSchema), async (c) => {
+    const job = await createFineTuningJob(context, c.req.valid('json'));
+    return c.json({ job }, HTTP_CREATED);
+  });
+  routes.get('/customization-jobs/:jobArn', async (c) =>
+    c.json({ job: await getCustomizationJob(context, c.req.param('jobArn')) }),
+  );
+  routes.post('/customization-jobs/:jobArn/stop', async (c) => {
+    await stopCustomizationJob(context, c.req.param('jobArn'));
+    return c.body(null, HTTP_NO_CONTENT);
+  });
+
+  routes.get('/invocation-logging', async (c) =>
+    c.json({ loggingConfig: await getInvocationLogging(context) }),
+  );
+  routes.put('/invocation-logging', validate('json', invocationLoggingSchema), async (c) => {
+    await putInvocationLogging(context, c.req.valid('json'));
+    return c.body(null, HTTP_NO_CONTENT);
+  });
+  routes.delete('/invocation-logging', async (c) => {
+    await deleteInvocationLogging(context);
+    return c.body(null, HTTP_NO_CONTENT);
+  });
+  routes.get('/invocation-logging/log-groups', async (c) =>
+    c.json({ logGroups: await listLogGroups(context) }),
+  );
+
+  return routes;
+};

@@ -1,0 +1,28 @@
+/* Event bus selector, text filter and status selector side by side, wrapping on narrow screens. */
+.playground-eventbridge-rule-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: flex-start;
+}
+
+.playground-eventbridge-rule-filters-bus {
+  flex: 0 1 280px;
+  min-width: 200px;
+}
+
+.playground-eventbridge-rule-filters-text {
+  flex: 1 1 280px;
+  min-width: 200px;
+  max-width: 480px;
+}
+
+.playground-eventbridge-rule-filters-status {
+  flex: 0 0 160px;
+}
+
+/* Rule name lists in dialogs and flash messages, without the browser's default indent. */
+.playground-eventbridge-name-list {
+  margin: 0;
+  padding-left: 20px;
+}

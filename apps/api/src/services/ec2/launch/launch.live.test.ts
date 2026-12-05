@@ -1,0 +1,286 @@
+import {
+  DeleteLaunchTemplateCommand,
+  DeleteSecurityGroupCommand,
+  DescribeImagesCommand,
+  DescribeNetworkInterfacesCommand,
+  DescribeSecurityGroupRulesCommand,
+  DescribeSecurityGroupsCommand,
+  DescribeVolumesCommand,
+  EC2Client,
+} from '@aws-sdk/client-ec2';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { loadConfig } from '../../../config.js';
+import { ClientFactory } from '../../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../../emulator/connection.js';
+import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { InstanceDetail } from '../instances/instances-service.js';
+import type { LaunchTemplateSummary } from '../launch-templates/launch-templates-service.js';
+import type { SubnetSummary, VpcSummary } from '../network/network-service.js';
+import type { LaunchPreview, LaunchResult } from './launch-service.js';
+
+const NAME_PREFIX = 'lc-ec2-launch';
+const HTTP_OK = 200;
+const HTTP_CREATED = 201;
+const HTTP_NO_CONTENT = 204;
+const HTTP_BAD_REQUEST = 400;
+// t3.micro is offered in us-east-1a and us-east-1b only
+const INSTANCE_TYPE = 't3.micro';
+const OFFERING_ZONES = ['us-east-1a', 'us-east-1b'];
+const NOT_OFFERING_ZONE = 'us-east-1c';
+const STATE_TIMEOUT_MS = 10_000;
+const POLL_INTERVAL_MS = 250;
+
+const app = liveApp();
+const config = loadConfig();
+const getSeedClient = new ClientFactory(config, new EmulatorConnection(config)).provider(
+  'ec2-launch-live',
+  (base) => new EC2Client(base),
+);
+const launchedInstanceIds = new Set<string>();
+const createdGroupIds = new Set<string>();
+const createdTemplateIds = new Set<string>();
+let imageId = '';
+let vpcId = '';
+let subnets: SubnetSummary[] = [];
+
+function sleep(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function send(path: string, method: string, body?: unknown) {
+  return app.request(`/api/ec2${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function launch(body: object): Promise<LaunchResult> {
+  const response = await send('/launch', 'POST', body);
+  const json = (await response.json()) as { launch: LaunchResult };
+  expect(response.status).toBe(HTTP_CREATED);
+  for (const instanceId of json.launch.instanceIds) launchedInstanceIds.add(instanceId);
+  if (json.launch.securityGroupId) createdGroupIds.add(json.launch.securityGroupId);
+  return json.launch;
+}
+
+async function waitForRunning(instanceId: string): Promise<InstanceDetail> {
+  const deadline = Date.now() + STATE_TIMEOUT_MS;
+  for (;;) {
+    const response = await send(`/instances/${instanceId}`, 'GET');
+    const { instance } = (await response.json()) as { instance: InstanceDetail };
+    if (instance.state === 'running' || Date.now() > deadline) return instance;
+    await sleep(POLL_INTERVAL_MS);
+  }
+}
+
+/** The instances endpoint terminates, waits and deletes the root volumes the emulator keeps. */
+async function terminate(instanceIds: readonly string[]): Promise<void> {
+  if (instanceIds.length === 0) return;
+  const response = await send('/instances/terminate', 'POST', { instanceIds });
+  expect(response.status).toBe(HTTP_NO_CONTENT);
+  for (const instanceId of instanceIds) launchedInstanceIds.delete(instanceId);
+}
+
+async function deleteGroup(groupId: string): Promise<void> {
+  await getSeedClient().send(new DeleteSecurityGroupCommand({ GroupId: groupId }));
+  createdGroupIds.delete(groupId);
+}
+
+async function findGroupId(groupName: string): Promise<string | undefined> {
+  const response = await getSeedClient().send(
+    new DescribeSecurityGroupsCommand({ Filters: [{ Name: 'group-name', Values: [groupName] }] }),
+  );
+  return response.SecurityGroups?.[0]?.GroupId;
+}
+
+beforeAll(async () => {
+  const images = await getSeedClient().send(
+    new DescribeImagesCommand({
+      Owners: ['amazon'],
+      Filters: [
+        { Name: 'name', Values: ['al2023-ami-2023*'] },
+        { Name: 'architecture', Values: ['x86_64'] },
+      ],
+    }),
+  );
+  imageId = images.Images?.[0]?.ImageId ?? '';
+  const vpcs = (await (await send('/network/vpcs', 'GET')).json()) as { vpcs: VpcSummary[] };
+  vpcId = vpcs.vpcs.find((vpc) => vpc.isDefault)?.vpcId ?? '';
+  subnets = (
+    (await (await send(`/network/subnets?vpcId=${vpcId}`, 'GET')).json()) as {
+      subnets: SubnetSummary[];
+    }
+  ).subnets;
+});
+
+afterAll(async () => {
+  await terminate([...launchedInstanceIds]).catch(() => undefined);
+  for (const groupId of createdGroupIds) {
+    await getSeedClient()
+      .send(new DeleteSecurityGroupCommand({ GroupId: groupId }))
+      .catch(() => undefined);
+  }
+  for (const launchTemplateId of createdTemplateIds) {
+    await getSeedClient()
+      .send(new DeleteLaunchTemplateCommand({ LaunchTemplateId: launchTemplateId }))
+      .catch(() => undefined);
+  }
+});
+
+describeLive('EC2 launch against the emulator', () => {
+  it('should launch with a new group, no preference subnet and tags on every resource', async () => {
+    // Arrange
+    const name = uniqueName(NAME_PREFIX);
+    const groupName = uniqueName(`${NAME_PREFIX}-wizard`);
+
+    // Act
+    const result = await launch({
+      count: 1,
+      settings: {
+        imageId,
+        instanceType: INSTANCE_TYPE,
+        associatePublicIpAddress: false,
+        rootVolume: { deviceName: '/dev/xvda', sizeGiB: 10, volumeType: 'gp3', encrypted: true },
+        tagSpecifications: [
+          { resourceType: 'instance', tags: [{ key: 'Name', value: name }] },
+          { resourceType: 'volume', tags: [{ key: 'Name', value: `${name}-root` }] },
+          { resourceType: 'network-interface', tags: [{ key: 'team', value: 'live' }] },
+        ],
+        metadataOptions: { httpTokens: 'required', httpPutResponseHopLimit: 2 },
+        terminationProtection: false,
+      },
+      pickSubnet: { vpcId },
+      createSecurityGroup: {
+        groupName,
+        description: `${groupName} created by a live test`,
+        vpcId,
+        ingress: [
+          { port: 22, cidr: '0.0.0.0/0' },
+          { port: 80, cidr: '0.0.0.0/0' },
+        ],
+      },
+    });
+
+    // Assert
+    expect(result.steps.map((step) => [step.name, step.status])).toEqual([
+      ['Initializing requests', 'succeeded'],
+      ['Creating security groups', 'succeeded'],
+      ['Creating security group rules', 'succeeded'],
+      ['Launch initiation', 'succeeded'],
+      ['Tagging volumes and network interfaces', 'succeeded'],
+    ]);
+    const instanceId = result.instanceIds[0] ?? '';
+    const instance = await waitForRunning(instanceId);
+    expect(instance).toMatchObject({
+      state: 'running',
+      name,
+      instanceType: INSTANCE_TYPE,
+      publicIpAddress: null,
+      securityGroups: [{ groupId: result.securityGroupId, groupName }],
+    });
+    expect(OFFERING_ZONES).toContain(instance.availabilityZone);
+    const rules = await getSeedClient().send(
+      new DescribeSecurityGroupRulesCommand({
+        Filters: [{ Name: 'group-id', Values: [result.securityGroupId ?? ''] }],
+      }),
+    );
+    const ingressPorts = (rules.SecurityGroupRules ?? [])
+      .filter((rule) => !rule.IsEgress)
+      .map((rule) => rule.FromPort)
+      .sort((a, b) => (a ?? 0) - (b ?? 0));
+    expect(ingressPorts).toEqual([22, 80]);
+    const volumes = await getSeedClient().send(
+      new DescribeVolumesCommand({
+        Filters: [{ Name: 'attachment.instance-id', Values: [instanceId] }],
+      }),
+    );
+    expect(volumes.Volumes?.[0]).toMatchObject({ Size: 10, VolumeType: 'gp3', Encrypted: true });
+    expect(volumes.Volumes?.[0]?.Tags).toEqual([{ Key: 'Name', Value: `${name}-root` }]);
+    const interfaces = await getSeedClient().send(
+      new DescribeNetworkInterfacesCommand({
+        Filters: [{ Name: 'attachment.instance-id', Values: [instanceId] }],
+      }),
+    );
+    expect(interfaces.NetworkInterfaces?.[0]?.TagSet).toEqual([{ Key: 'team', Value: 'live' }]);
+
+    await terminate(result.instanceIds);
+    await deleteGroup(result.securityGroupId ?? '');
+  });
+
+  it('should launch from a template with an override and the template volume tags', async () => {
+    // Arrange
+    const templateResponse = await send('/launch-templates', 'POST', {
+      launchTemplateName: uniqueName(NAME_PREFIX),
+      data: {
+        imageId,
+        instanceType: INSTANCE_TYPE,
+        availabilityZone: 'us-east-1b',
+        tagSpecifications: [
+          { resourceType: 'instance', tags: [{ key: 'Name', value: uniqueName(NAME_PREFIX) }] },
+          { resourceType: 'volume', tags: [{ key: 'backup', value: 'daily' }] },
+        ],
+      },
+    });
+    const { launchTemplate } = (await templateResponse.json()) as {
+      launchTemplate: LaunchTemplateSummary;
+    };
+    createdTemplateIds.add(launchTemplate.launchTemplateId);
+
+    // Act
+    const result = await launch({
+      count: 1,
+      launchTemplate: { launchTemplateId: launchTemplate.launchTemplateId, version: '$Default' },
+      settings: { instanceType: 't3.small' },
+    });
+
+    // Assert
+    const instanceId = result.instanceIds[0] ?? '';
+    const instance = await waitForRunning(instanceId);
+    expect(instance).toMatchObject({ instanceType: 't3.small', availabilityZone: 'us-east-1b' });
+    const volumes = await getSeedClient().send(
+      new DescribeVolumesCommand({
+        Filters: [{ Name: 'attachment.instance-id', Values: [instanceId] }],
+      }),
+    );
+    expect(volumes.Volumes?.[0]?.Tags).toEqual([{ Key: 'backup', Value: 'daily' }]);
+
+    await terminate(result.instanceIds);
+  });
+
+  it('should refuse a subnet whose zone does not offer the type and create no group', async () => {
+    // Arrange
+    const subnet = subnets.find((item) => item.availabilityZone === NOT_OFFERING_ZONE);
+    const groupName = uniqueName(`${NAME_PREFIX}-wizard`);
+
+    // Act
+    const response = await send('/launch', 'POST', {
+      count: 1,
+      settings: { imageId, instanceType: INSTANCE_TYPE, subnetId: subnet?.subnetId },
+      createSecurityGroup: { groupName, description: 'never created', vpcId, ingress: [] },
+    });
+
+    // Assert
+    expect(response.status).toBe(HTTP_BAD_REQUEST);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe('Unsupported');
+    expect(await findGroupId(groupName)).toBeUndefined();
+  });
+
+  it('should preview the requests without creating anything', async () => {
+    // Act
+    const response = await send('/launch/preview', 'POST', {
+      count: 1,
+      settings: { imageId, instanceType: INSTANCE_TYPE },
+      pickSubnet: { vpcId },
+    });
+
+    // Assert
+    expect(response.status).toBe(HTTP_OK);
+    const { preview } = (await response.json()) as { preview: LaunchPreview };
+    const pickedZone = subnets.find(
+      (subnet) => subnet.subnetId === preview.runInstances.SubnetId,
+    )?.availabilityZone;
+    expect(OFFERING_ZONES).toContain(pickedZone);
+    expect(preview.createSecurityGroup).toBeNull();
+  });
+});

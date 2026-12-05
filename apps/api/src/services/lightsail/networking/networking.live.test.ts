@@ -1,0 +1,421 @@
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { DistributionCacheReset, DistributionSummary } from './distributions-service.js';
+import type {
+  LoadBalancerSummary,
+  LoadBalancerTlsCertificate,
+  LoadBalancerTlsPolicy,
+} from './load-balancers-service.js';
+
+const NAME_PREFIX = 'lc-ls-net';
+const BASE = '/api/lightsail';
+const POLL_INTERVAL_MS = 200;
+const STATE_TIMEOUT_MS = 10_000;
+
+const app = liveApp();
+const created = {
+  instances: [] as string[],
+  loadBalancers: [] as string[],
+  distributions: [] as string[],
+};
+
+function send(path: string, method = 'GET', body?: unknown) {
+  return app.request(`${BASE}${path}`, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function readJson<Body>(response: Response, status: number): Promise<Body> {
+  const body = (await response.json()) as Body;
+  expect(response.status, JSON.stringify(body)).toBe(status);
+  return body;
+}
+
+async function waitFor<Item>(
+  load: () => Promise<Item>,
+  isDone: (item: Item) => boolean,
+): Promise<Item> {
+  const deadline = Date.now() + STATE_TIMEOUT_MS;
+  for (;;) {
+    const item = await load();
+    if (isDone(item) || Date.now() > deadline) return item;
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+}
+
+async function getLoadBalancer(name: string): Promise<LoadBalancerSummary> {
+  const response = await send(`/load-balancers/${name}`);
+  return (await readJson<{ loadBalancer: LoadBalancerSummary }>(response, 200)).loadBalancer;
+}
+
+async function listCertificates(name: string): Promise<LoadBalancerTlsCertificate[]> {
+  const response = await send(`/load-balancers/${name}/certificates`);
+  return (await readJson<{ certificates: LoadBalancerTlsCertificate[] }>(response, 200))
+    .certificates;
+}
+
+async function getDistribution(name: string): Promise<DistributionSummary> {
+  const response = await send(`/distributions/${name}`);
+  return (await readJson<{ distribution: DistributionSummary }>(response, 200)).distribution;
+}
+
+let instanceName = '';
+
+describeLive('Lightsail networking against the emulator', () => {
+  beforeAll(async () => {
+    instanceName = uniqueName(NAME_PREFIX);
+    const response = await send('/instances', 'POST', {
+      instanceNames: [instanceName],
+      availabilityZone: 'us-east-1a',
+      blueprintId: 'ubuntu_24_04',
+      bundleId: 'nano_3_0',
+    });
+    await readJson(response, 201);
+    created.instances.push(instanceName);
+  });
+
+  afterAll(async () => {
+    for (const name of created.distributions) await send(`/distributions/${name}`, 'DELETE');
+    for (const name of created.loadBalancers) await send(`/load-balancers/${name}`, 'DELETE');
+    for (const name of created.instances) await send(`/instances/${name}`, 'DELETE');
+  });
+
+  it('should create a load balancer, attach a target, add HTTPS and change its attributes', async () => {
+    // Arrange
+    const loadBalancerName = uniqueName(NAME_PREFIX);
+    const certificateName = `${loadBalancerName}-cert`;
+
+    // Act
+    const createResponse = await send('/load-balancers', 'POST', {
+      loadBalancerName,
+      instancePort: 8080,
+      healthCheckPath: '/health',
+      tags: [{ key: 'team', value: 'live' }, { key: 'solo' }],
+    });
+    const { loadBalancer: provisioning } = await readJson<{ loadBalancer: LoadBalancerSummary }>(
+      createResponse,
+      201,
+    );
+    created.loadBalancers.push(loadBalancerName);
+    const active = await waitFor(
+      () => getLoadBalancer(loadBalancerName),
+      (loadBalancer) => loadBalancer.state === 'active',
+    );
+
+    // Assert
+    expect(provisioning.state).toBe('provisioning');
+    expect(active).toMatchObject({
+      state: 'active',
+      protocol: 'HTTP',
+      publicPorts: [80],
+      instancePort: 8080,
+      healthCheckPath: '/health',
+      location: { regionName: 'us-east-1', availabilityZone: 'all' },
+      configurationOptions: { sessionStickinessEnabled: false, cookieDurationSeconds: 86_400 },
+      httpsRedirectionEnabled: false,
+      tlsPolicyName: null,
+      tags: [
+        { key: 'team', value: 'live' },
+        { key: 'solo', value: null },
+      ],
+    });
+    expect(active.dnsName).toMatch(
+      new RegExp(`^${loadBalancerName}-[0-9a-f]+\\.us-east-1\\.lb\\.lightsail\\.local$`),
+    );
+
+    // Act
+    const attached = await send(`/load-balancers/${loadBalancerName}/instances`, 'POST', {
+      instanceNames: [instanceName],
+    });
+    const withTarget = await waitFor(
+      () => getLoadBalancer(loadBalancerName),
+      (loadBalancer) => loadBalancer.instanceHealthSummary.length > 0,
+    );
+
+    // Assert
+    expect(attached.status).toBe(204);
+    expect(withTarget.instanceHealthSummary).toEqual([
+      { instanceName, health: 'initial', reason: 'Lb.RegistrationInProgress' },
+    ]);
+
+    // Act
+    const certificateResponse = await send(
+      `/load-balancers/${loadBalancerName}/certificates`,
+      'POST',
+      {
+        certificateName,
+        domainName: 'www.example.com',
+        alternativeNames: ['example.com'],
+      },
+    );
+    const { certificate: requested } = await readJson<{ certificate: LoadBalancerTlsCertificate }>(
+      certificateResponse,
+      201,
+    );
+    const tooEarly = await send(
+      `/load-balancers/${loadBalancerName}/certificates/${certificateName}/attach`,
+      'POST',
+    );
+    const issued = await waitFor(
+      () => listCertificates(loadBalancerName),
+      (certificates) => certificates.every((certificate) => certificate.status === 'ISSUED'),
+    );
+    const attachCertificate = await send(
+      `/load-balancers/${loadBalancerName}/certificates/${certificateName}/attach`,
+      'POST',
+    );
+    const withHttps = await waitFor(
+      () => getLoadBalancer(loadBalancerName),
+      (loadBalancer) => loadBalancer.protocol === 'HTTP_HTTPS',
+    );
+
+    // Assert
+    expect(requested).toMatchObject({ name: certificateName, status: 'PENDING_VALIDATION' });
+    expect(tooEarly.status).toBe(409);
+    expect(issued[0]).toMatchObject({
+      name: certificateName,
+      domainName: 'www.example.com',
+      subjectAlternativeNames: ['www.example.com', 'example.com'],
+    });
+    expect(issued[0]?.domainValidationRecords.map((record) => record.validationStatus)).toEqual([
+      'SUCCESS',
+      'SUCCESS',
+    ]);
+    expect(attachCertificate.status).toBe(204);
+    expect(withHttps.publicPorts).toEqual([80, 443]);
+    expect(withHttps.tlsCertificateSummaries).toEqual([
+      { name: certificateName, isAttached: true },
+    ]);
+
+    // Act
+    const attributes = await send(`/load-balancers/${loadBalancerName}/attributes`, 'PATCH', {
+      healthCheckPath: '/ping',
+      sessionStickinessEnabled: true,
+      cookieDurationSeconds: 3600,
+      httpsRedirectionEnabled: true,
+      tlsPolicyName: 'TLS-FS-1-2-Res-2019-08',
+    });
+    const changed = await getLoadBalancer(loadBalancerName);
+
+    // Assert
+    expect(attributes.status).toBe(204);
+    expect(changed).toMatchObject({
+      healthCheckPath: '/ping',
+      configurationOptions: { sessionStickinessEnabled: true, cookieDurationSeconds: 3600 },
+      httpsRedirectionEnabled: true,
+      tlsPolicyName: 'TLS-FS-1-2-Res-2019-08',
+    });
+
+    // Act
+    const deleteWithoutForce = await send(
+      `/load-balancers/${loadBalancerName}/certificates/${certificateName}`,
+      'DELETE',
+    );
+    const deleteWithForce = await send(
+      `/load-balancers/${loadBalancerName}/certificates/${certificateName}?force=true`,
+      'DELETE',
+    );
+    const detached = await send(
+      `/load-balancers/${loadBalancerName}/instances/${instanceName}`,
+      'DELETE',
+    );
+    const afterDetach = await waitFor(
+      () => getLoadBalancer(loadBalancerName),
+      (loadBalancer) => loadBalancer.instanceHealthSummary.length === 0,
+    );
+
+    // Assert
+    expect(deleteWithoutForce.status).toBe(409);
+    expect(deleteWithForce.status).toBe(204);
+    expect(await listCertificates(loadBalancerName)).toEqual([]);
+    expect(detached.status).toBe(204);
+    expect(afterDetach.instanceHealthSummary).toEqual([]);
+
+    // Act
+    const deleted = await send(`/load-balancers/${loadBalancerName}`, 'DELETE');
+    const afterDelete = await send(`/load-balancers/${loadBalancerName}`);
+
+    // Assert
+    expect(deleted.status).toBe(204);
+    expect(afterDelete.status).toBe(404);
+  });
+
+  it('should list the TLS policies with TLS-2016-08 as the default', async () => {
+    // Act
+    const response = await send('/load-balancer-tls-policies');
+    const { tlsPolicies } = await readJson<{ tlsPolicies: LoadBalancerTlsPolicy[] }>(response, 200);
+
+    // Assert
+    expect(tlsPolicies.map(({ name, isDefault }) => ({ name, isDefault }))).toEqual([
+      { name: 'TLS-2016-08', isDefault: true },
+      { name: 'TLS-FS-1-2-Res-2019-08', isDefault: false },
+    ]);
+  });
+
+  it('should refuse a taken load balancer name with 409', async () => {
+    // Arrange
+    const loadBalancerName = uniqueName(NAME_PREFIX);
+    await readJson(
+      await send('/load-balancers', 'POST', { loadBalancerName, instancePort: 80 }),
+      201,
+    );
+    created.loadBalancers.push(loadBalancerName);
+
+    // Act
+    const taken = await send('/load-balancers', 'POST', { loadBalancerName, instancePort: 80 });
+
+    // Assert
+    expect(taken.status).toBe(409);
+  });
+
+  it('should create a distribution, change its caching, reset its cache, disable it and delete it', async () => {
+    // Arrange
+    const distributionName = uniqueName(NAME_PREFIX);
+
+    // Act
+    const createResponse = await send('/distributions', 'POST', {
+      distributionName,
+      origin: { name: instanceName, regionName: 'us-east-1', protocolPolicy: 'http-only' },
+      defaultCacheBehavior: { behavior: 'cache' },
+      cacheBehaviorSettings: {
+        defaultTTL: 86_400,
+        minimumTTL: 0,
+        maximumTTL: 31_536_000,
+        allowedHTTPMethods: 'GET,HEAD',
+        cachedHTTPMethods: 'GET,HEAD',
+        forwardedCookies: { option: 'none' },
+        forwardedHeaders: { option: 'none' },
+        forwardedQueryStrings: { option: false },
+      },
+      cacheBehaviors: [{ path: 'api/*', behavior: 'dont-cache' }],
+      bundleId: 'small_1_0',
+      ipAddressType: 'ipv4',
+      tags: [{ key: 'team', value: 'live' }],
+    });
+    const { distribution: inProgress } = await readJson<{ distribution: DistributionSummary }>(
+      createResponse,
+      201,
+    );
+    created.distributions.push(distributionName);
+    const deployed = await waitFor(
+      () => getDistribution(distributionName),
+      (distribution) => distribution.status === 'Deployed',
+    );
+
+    // Assert
+    expect(inProgress.status).toBe('InProgress');
+    expect(deployed).toMatchObject({
+      status: 'Deployed',
+      isEnabled: true,
+      bundleId: 'small_1_0',
+      ableToUpdateBundle: true,
+      origin: {
+        name: instanceName,
+        resourceType: 'Instance',
+        regionName: 'us-east-1',
+        protocolPolicy: 'http-only',
+      },
+      defaultCacheBehavior: { behavior: 'cache' },
+      cacheBehaviors: [{ path: 'api/*', behavior: 'dont-cache' }],
+      ipAddressType: 'ipv4',
+      certificateName: null,
+      alternativeDomainNames: [],
+      tags: [{ key: 'team', value: 'live' }],
+    });
+    expect(deployed.domainName).toMatch(/^[0-9a-z]+\.cdn\.lightsail\.local$/);
+
+    // Act
+    const updated = await send(`/distributions/${distributionName}`, 'PATCH', {
+      defaultCacheBehavior: { behavior: 'dont-cache' },
+      cacheBehaviors: [{ path: 'images/*', behavior: 'cache' }],
+    });
+    const afterUpdate = await waitFor(
+      () => getDistribution(distributionName),
+      (distribution) => distribution.status === 'Deployed',
+    );
+
+    // Assert
+    expect(updated.status).toBe(204);
+    expect(afterUpdate).toMatchObject({
+      defaultCacheBehavior: { behavior: 'dont-cache' },
+      cacheBehaviors: [{ path: 'images/*', behavior: 'cache' }],
+    });
+
+    // Act
+    const noReset = await send(`/distributions/${distributionName}/cache-reset`);
+    const reset = await send(`/distributions/${distributionName}/cache-reset`, 'POST');
+    const completed = await waitFor(
+      async () =>
+        (
+          await readJson<{ cacheReset: DistributionCacheReset | null }>(
+            await send(`/distributions/${distributionName}/cache-reset`),
+            200,
+          )
+        ).cacheReset,
+      (cacheReset) => cacheReset?.status === 'Completed',
+    );
+
+    // Assert
+    expect(await noReset.json()).toEqual({ cacheReset: null });
+    expect(reset.status).toBe(201);
+    expect(completed?.status).toBe('Completed');
+
+    // Act
+    const planChange = await send(`/distributions/${distributionName}/bundle`, 'PUT', {
+      bundleId: 'medium_1_0',
+    });
+    const secondPlanChange = await send(`/distributions/${distributionName}/bundle`, 'PUT', {
+      bundleId: 'large_1_0',
+    });
+    const afterPlan = await getDistribution(distributionName);
+
+    // Assert
+    expect(planChange.status).toBe(204);
+    expect(secondPlanChange.status).toBe(409);
+    expect(afterPlan).toMatchObject({ bundleId: 'medium_1_0', ableToUpdateBundle: false });
+
+    // Act
+    const missingCertificate = await send(
+      `/distributions/${distributionName}/certificate`,
+      'POST',
+      {
+        certificateName: uniqueName(NAME_PREFIX),
+      },
+    );
+    const disabled = await send(`/distributions/${distributionName}`, 'PATCH', {
+      isEnabled: false,
+    });
+    const afterDisable = await waitFor(
+      () => getDistribution(distributionName),
+      (distribution) => distribution.status === 'Deployed',
+    );
+
+    // Assert
+    expect(missingCertificate.status).toBe(404);
+    expect(disabled.status).toBe(204);
+    expect(afterDisable.isEnabled).toBe(false);
+
+    // Act
+    const deleted = await send(`/distributions/${distributionName}`, 'DELETE');
+    const afterDelete = await send(`/distributions/${distributionName}`);
+
+    // Assert
+    expect(deleted.status).toBe(204);
+    expect(afterDelete.status).toBe(404);
+  });
+
+  it('should answer 404 when the origin does not exist', async () => {
+    // Act
+    const response = await send('/distributions', 'POST', {
+      distributionName: uniqueName(NAME_PREFIX),
+      origin: { name: uniqueName(NAME_PREFIX) },
+      defaultCacheBehavior: { behavior: 'cache' },
+      bundleId: 'small_1_0',
+    });
+
+    // Assert
+    expect(response.status).toBe(404);
+  });
+});

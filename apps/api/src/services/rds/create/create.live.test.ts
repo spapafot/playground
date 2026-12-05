@@ -1,0 +1,296 @@
+import net from 'node:net';
+import {
+  CreateDBSnapshotCommand,
+  DeleteDBClusterCommand,
+  DeleteDBInstanceCommand,
+  DeleteDBSnapshotCommand,
+  DescribeDBClustersCommand,
+  DescribeDBInstancesCommand,
+  RDSClient,
+  waitUntilDBInstanceAvailable,
+  waitUntilDBSnapshotAvailable,
+} from '@aws-sdk/client-rds';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { loadConfig } from '../../../config.js';
+import { ClientFactory } from '../../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../../emulator/connection.js';
+import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { DbClusterDto, DbInstanceDto } from '../shared/rds-dtos.js';
+
+const NAME_PREFIX = 'lc-rds-create';
+const PASSWORD = 'LcCreate-Pass1';
+const LISTENER_PORT_MIN = 9300;
+const LISTENER_PORT_MAX = 9349;
+const WAIT_SECONDS = 20;
+const SETTLE_MS = 1500;
+const SOCKET_TIMEOUT_MS = 5000;
+// PostgreSQL's SSLRequest: length 8, then the request code 80877103
+const POSTGRES_SSL_REQUEST = Buffer.from([0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f]);
+
+const config = loadConfig();
+const clients = new ClientFactory(config, new EmulatorConnection(config));
+const rds = clients.provider('rds-create-live-test', (baseConfig) => new RDSClient(baseConfig));
+const app = liveApp();
+const snapshots: string[] = [];
+
+interface JsonResponse<Body> {
+  status: number;
+  body: Body;
+}
+
+async function send<Body>(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<JsonResponse<Body>> {
+  const response = await app.request(`/api/rds${path}`, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: response.status, body: (await response.json()) as Body };
+}
+
+function waitForInstance(id: string): Promise<unknown> {
+  return waitUntilDBInstanceAvailable(
+    { client: rds(), maxWaitTime: WAIT_SECONDS, minDelay: 1 },
+    { DBInstanceIdentifier: id },
+  );
+}
+
+// The emulator moves LatestRestorableTime in 5-second steps and refuses a point-in-time restore
+// until it has passed the instance's creation time
+const RESTORABLE_POLL_MS = 500;
+
+async function waitForRestorableTime(id: string): Promise<void> {
+  const deadline = Date.now() + WAIT_SECONDS * 1000;
+  while (Date.now() < deadline) {
+    const result = await rds().send(new DescribeDBInstancesCommand({ DBInstanceIdentifier: id }));
+    const instance = result.DBInstances?.[0];
+    const latest = instance?.LatestRestorableTime?.getTime() ?? 0;
+    if (latest >= (instance?.InstanceCreateTime?.getTime() ?? Number.POSITIVE_INFINITY)) return;
+    await new Promise((resolve) => setTimeout(resolve, RESTORABLE_POLL_MS));
+  }
+  throw new Error(`${id} has no restorable time after ${WAIT_SECONDS} s`);
+}
+
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+}
+
+/** Resolves with the first byte the server answers to the request. */
+function firstByte(host: string, port: number, request: Buffer): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect({ host, port });
+    socket.setTimeout(SOCKET_TIMEOUT_MS, () => socket.destroy(new Error('socket timeout')));
+    socket.once('connect', () => socket.write(request));
+    socket.once('data', (data: Buffer) => {
+      socket.destroy();
+      resolve(data.toString('latin1', 0, 1));
+    });
+    socket.once('error', reject);
+  });
+}
+
+async function deleteEverything(): Promise<void> {
+  const instances = (await rds().send(new DescribeDBInstancesCommand({}))).DBInstances ?? [];
+  for (const instance of instances) {
+    if (!instance.DBInstanceIdentifier?.startsWith(NAME_PREFIX)) continue;
+    await rds()
+      .send(
+        new DeleteDBInstanceCommand({
+          DBInstanceIdentifier: instance.DBInstanceIdentifier,
+          SkipFinalSnapshot: true,
+          DeleteAutomatedBackups: true,
+        }),
+      )
+      .catch(() => undefined);
+  }
+  await settle();
+  const clusters = (await rds().send(new DescribeDBClustersCommand({}))).DBClusters ?? [];
+  for (const cluster of clusters) {
+    if (!cluster.DBClusterIdentifier?.startsWith(NAME_PREFIX)) continue;
+    await rds()
+      .send(
+        new DeleteDBClusterCommand({
+          DBClusterIdentifier: cluster.DBClusterIdentifier,
+          SkipFinalSnapshot: true,
+        }),
+      )
+      .catch(() => undefined);
+  }
+  for (const id of snapshots) {
+    await rds()
+      .send(new DeleteDBSnapshotCommand({ DBSnapshotIdentifier: id }))
+      .catch(() => undefined);
+  }
+}
+
+describeLive('RDS create routes (live)', () => {
+  let postgresId: string;
+
+  beforeAll(async () => {
+    postgresId = uniqueName(`${NAME_PREFIX}-pg`);
+    const response = await send<{ instance: DbInstanceDto }>('POST', '/db-instances', {
+      id: postgresId,
+      engine: 'postgres',
+      instanceClass: 'db.t4g.micro',
+      storageType: 'gp3',
+      allocatedStorage: 20,
+      masterUsername: 'postgres',
+      masterPassword: PASSWORD,
+      publiclyAccessible: false,
+      backupRetentionPeriod: 1,
+      monitoring: { databaseInsightsMode: 'standard', performanceInsights: true },
+    });
+    expect(response.status).toBe(201);
+    await waitForInstance(postgresId);
+  });
+
+  afterAll(async () => {
+    await deleteEverything();
+  });
+
+  it('should publish a dialable PostgreSQL endpoint that answers the SSLRequest', async () => {
+    const { body } = await send<{ instance: DbInstanceDto }>('GET', `/db-instances/${postgresId}`);
+
+    const port = body.instance.endpoint?.port ?? 0;
+    expect(body.instance.endpoint?.address).toBe('127.0.0.1');
+    expect(port).toBeGreaterThanOrEqual(LISTENER_PORT_MIN);
+    expect(port).toBeLessThanOrEqual(LISTENER_PORT_MAX);
+    expect(await firstByte('127.0.0.1', port, POSTGRES_SSL_REQUEST)).toBe('S');
+  });
+
+  it('should create an Aurora cluster with the Data API, its writer and a replica', async () => {
+    const clusterId = uniqueName(`${NAME_PREFIX}-apg`);
+
+    const response = await send<{ cluster: DbClusterDto; instances: DbInstanceDto[] }>(
+      'POST',
+      '/db-clusters',
+      {
+        id: clusterId,
+        engine: 'aurora-postgresql',
+        masterUsername: 'postgres',
+        manageMasterPassword: true,
+        serverlessV2Scaling: { minCapacity: 0.5, maxCapacity: 2 },
+        storageType: 'aurora-iopt1',
+        enableHttpEndpoint: true,
+        writer: { instanceClass: 'db.serverless', publiclyAccessible: false },
+        createReplica: true,
+      },
+    );
+
+    expect(response.status).toBe(201);
+    expect(response.body.cluster.httpEndpointEnabled).toBe(true);
+    expect(response.body.cluster.masterUserSecret?.arn).toMatch(/^arn:aws:secretsmanager:/);
+    expect(response.body.cluster.endpoint?.address).toBe('127.0.0.1');
+    expect(response.body.instances.map((instance) => instance.id)).toEqual([
+      `${clusterId}-instance-1`,
+      expect.stringMatching(new RegExp(`^${clusterId}-instance-1-us-east-1[b-c]$`)),
+    ]);
+  });
+
+  it('should keep a change pending until it is applied immediately', async () => {
+    const pending = await send<{ instance: DbInstanceDto }>(
+      'PATCH',
+      `/db-instances/${postgresId}`,
+      { applyImmediately: false, instanceClass: 'db.t4g.small' },
+    );
+    expect(pending.body.instance.pendingModifiedValues).toMatchObject({
+      DBInstanceClass: 'db.t4g.small',
+    });
+    await waitForInstance(postgresId);
+
+    await send('PATCH', `/db-instances/${postgresId}`, {
+      applyImmediately: true,
+      instanceClass: 'db.t4g.small',
+    });
+    await settle();
+    await waitForInstance(postgresId);
+
+    const { body } = await send<{ instance: DbInstanceDto }>('GET', `/db-instances/${postgresId}`);
+    expect(body.instance.instanceClass).toBe('db.t4g.small');
+    expect(body.instance.pendingModifiedValues).toEqual({});
+  });
+
+  it('should answer the valid storage modifications', async () => {
+    const { body } = await send<{ storage: { storageType: string }[] }>(
+      'GET',
+      `/db-instances/${postgresId}/valid-modifications`,
+    );
+
+    expect(body.storage.map((storage) => storage.storageType)).toEqual(
+      expect.arrayContaining(['gp3', 'io1']),
+    );
+  });
+
+  it('should create a read replica and restore to the latest time and from a snapshot', async () => {
+    await waitForRestorableTime(postgresId);
+    const replica = await send<{ instance: DbInstanceDto }>(
+      'POST',
+      `/db-instances/${postgresId}/read-replicas`,
+      { id: uniqueName(`${NAME_PREFIX}-rr`), instanceClass: 'db.t4g.micro' },
+    );
+    const restored = await send<{ instance: DbInstanceDto }>(
+      'POST',
+      `/db-instances/${postgresId}/restore-point-in-time`,
+      { id: uniqueName(`${NAME_PREFIX}-pitr`) },
+    );
+    const snapshotId = uniqueName(`${NAME_PREFIX}-snap`);
+    await rds().send(
+      new CreateDBSnapshotCommand({
+        DBSnapshotIdentifier: snapshotId,
+        DBInstanceIdentifier: postgresId,
+      }),
+    );
+    snapshots.push(snapshotId);
+    await waitUntilDBSnapshotAvailable(
+      { client: rds(), maxWaitTime: WAIT_SECONDS, minDelay: 1 },
+      { DBSnapshotIdentifier: snapshotId },
+    );
+    const source = await send<{ snapshot: { engine: string } }>(
+      'GET',
+      `/create-options/db-snapshots/${snapshotId}`,
+    );
+    const fromSnapshot = await send<{ instance: DbInstanceDto }>(
+      'POST',
+      `/db-snapshots/${snapshotId}/restore`,
+      { id: uniqueName(`${NAME_PREFIX}-rest`), instanceClass: 'db.t4g.micro' },
+    );
+
+    expect(replica.status).toBe(201);
+    expect(replica.body.instance.readReplicaSourceId).toBe(postgresId);
+    expect(restored.status).toBe(201);
+    expect(source.body.snapshot.engine).toBe('postgres');
+    expect(fromSnapshot.status).toBe(201);
+    expect(fromSnapshot.body.instance.endpoint?.address).toBe('127.0.0.1');
+  });
+
+  it('should list the pickers of the create form', async () => {
+    const subnetGroups = await send<{ subnetGroups: { name: string }[] }>(
+      'GET',
+      '/create-options/subnet-groups',
+    );
+    const parameterGroups = await send<{ parameterGroups: { name: string }[] }>(
+      'GET',
+      '/create-options/parameter-groups?family=postgres18',
+    );
+    const optionGroups = await send<{ optionGroups: { name: string }[] }>(
+      'GET',
+      '/create-options/option-groups?engine=mysql&majorVersion=8.4',
+    );
+    const certificates = await send<{ certificates: { id: string; isDefault: boolean }[] }>(
+      'GET',
+      '/create-options/certificates',
+    );
+
+    expect(subnetGroups.body.subnetGroups.map((group) => group.name)).toContain('default');
+    expect(parameterGroups.body.parameterGroups[0]?.name).toBe('default.postgres18');
+    expect(optionGroups.body.optionGroups.map((group) => group.name)).toContain(
+      'default:mysql-8-4',
+    );
+    expect(certificates.body.certificates.find((certificate) => certificate.isDefault)?.id).toBe(
+      'rds-ca-rsa2048-g1',
+    );
+  });
+});

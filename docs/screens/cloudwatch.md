@@ -1,0 +1,273 @@
+# CloudWatch screen specs
+
+Extracted on 2026-11-14 from two sets of saved console pages of 2026-11-14 (01-14 and a later set 01-05). Labels are verbatim from the real console. This file replaces re-reading the captures. Text marked "(convention)" was not in the captures and comes from console conventions or the CloudWatch APIs, so it is not verbatim. Account values (account IDs, ARNs, function and stream names) are replaced by placeholders.
+
+Wave 3 built CloudWatch Logs; Wave 4 added metrics, alarms, dashboards and the Overview to the same service (`cloudwatch`). Each area has its own folder: `apps/web/src/services/cloudwatch/{logs,metrics,alarms,dashboards,overview}/` and `apps/api/src/services/cloudwatch/{logs,metrics,alarms,dashboards}/`.
+
+Not captured / built without a capture:
+
+- Logs: the contents of every Actions menu (log groups list, log group page), the Retention setting options, the Log class options, Delete log stream dialog, Edit deletion protection dialog, Manage tags dialog and Tags tab contents, empty states, the "older events" text when older events exist, the text shown while events load, search results with no match, the success and failure flash texts, the "Custom" time range, the "Display" menu, table preferences contents.
+- Metrics, alarms, dashboards: the Overview with data (alarm summary, default dashboard), the alarms list with alarms, its Actions menu and Quick filters options, Create alarm steps 2-4, the alarm detail page, the Graphed metrics tab, the dashboard page, Add widget, the delete dialogs, every success and failure flash text.
+
+Capture limitations, not features: 07 is "access denied" for `logs:GetLogEvents`; the later captures 01-05 replace it. 01 and 02 show "Failed to retrieve alarms" (`cloudwatch:DescribeAlarms` was denied); that alert is not part of the screen. The create log group page shows a warning about the Infrequent Access class being renamed Essentials (an AWS announcement, left out).
+
+## Shared chrome
+
+- Breadcrumb root "CloudWatch", then "Log management" (lower-case m), then the log group name, then the stream name or "All events". Every crumb but the last is a link.
+- Browser titles in the console: "Log Groups | CloudWatch | <region>" on the list and the log group page, "CloudWatch | <region>" elsewhere. Playground keeps the shell pattern: `Log Groups | CloudWatch | us-east-1`, `Create log group | Log Groups | ...`, `<group> | Log Groups | ...`, `<stream> | <group> | Log Groups | ...`, `All events | <group> | Log Groups | ...`.
+- Console side nav, verbatim: title "CloudWatch" with a "New" badge and a collapse arrow; "Favorites and recents"; "Ingestion", "Dashboards", "Alarms" (with alarm state counts); expandable sections "AI Operations", "GenAI Observability", "Application Signals (APM)", "Infrastructure Monitoring", "Logs" (expanded on Logs pages: "Log Management", "Log Analytics" with a "New" badge, "Log Anomalies"), "Metrics" ("Query Studio", "Classic metrics", "Explorer", "Streams"), "Network Monitoring"; divider; "Setup"; footer "Omni" (New), "Observability Workshops" (external).
+- The "Alarms" item carries three counters (captures 01, 09-13), each a link to the alarm list filtered by state: a warning icon with aria-label "Number of alarms in alarm status" (`alarmState = ALARM`), a success icon "Number of alarms in OK status" (`OK`) and an in-progress icon "Number of alarms with insufficient alarm data" (`INSUFFICIENT_DATA`), each followed by the count in bold small text ("0").
+- Playground side nav: title "CloudWatch" (links to the Overview), "Dashboards", "Alarms" with the three counters (refreshed every 10 seconds; Playground links them to `/cloudwatch/alarms?state=<STATE>`), expandable section "Logs" (expanded) with "Log Management", expandable section "Metrics" (expanded) with "Classic metrics". "Log Management" is active on every Logs page, "Alarms" on every alarm page, "Dashboards" on every dashboard page.
+- The side nav is open on list, detail and events pages and closed on Create log group and Create alarm.
+- Playground URLs: Overview `/cloudwatch/overview` (also where `/cloudwatch` leads), Metrics `/cloudwatch/metrics`, alarms `/cloudwatch/alarms`, Create alarm `/cloudwatch/alarms/create` (so an alarm literally named "create" cannot be opened), alarm `/cloudwatch/alarms/<encodeURIComponent(name)>`, dashboards `/cloudwatch/dashboards`, dashboard `/cloudwatch/dashboards/<name>`.
+- Browser titles: `Overview | CloudWatch | us-east-1`, `Metrics | ...`, `Alarms | ...`, `Create alarm | Alarms | ...`, `<alarm> | Alarms | ...`, `Dashboards | ...`, `<dashboard> | Dashboards | ...`. The console's capture 04 title is "Select metric | Alarms | CloudWatch | <region>" while the dialog is open; Playground keeps the page's title.
+- Playground URLs (cross-service contract, Lambda links here): log group page `/cloudwatch/log-groups/<encodeURIComponent(group)>`, stream events `/cloudwatch/log-groups/<encoded group>/streams/<encodeURIComponent(stream)>`, search `/cloudwatch/log-groups/<encoded group>/events?filterPattern=<pattern>`, create `/cloudwatch/log-groups/create` (so a group literally named "create" cannot be opened).
+
+## Log groups list ("Log management", capture 05)
+
+- The console page has tabs "Log groups", "Data sources - new", "Summary" and a collapsed expandable container "Get-set-go with unified data store" above the table. Playground shows only the log groups table (no tabs: the other two are not backed by the emulator).
+- Table header "Log groups" with counter "(15)", "(1/15)" with a selection. Description under the title: "By default, we only load up to 10,000 log groups."
+- Actions in order: refresh icon button, "Filters" (left out), "Actions" dropdown, "View in Logs Insights" (left out), "Start tailing" (left out), primary "Create log group".
+- Actions menu (convention, not captured): "Edit retention setting(s)", "Delete log group(s)". Both need a selection.
+- Text filter placeholder "Filter log groups or try pattern search" (also its aria-label), with a checkbox "Exact match" to its right, checked by default. Playground filters the loaded groups as you type: a case-insensitive substring match, or case-sensitive with "Exact match" (DescribeLogGroups' `logGroupNamePattern` is a case-sensitive substring search). Pagination and the preferences cog on the right.
+- Multi selection (checkboxes); row label "<group> is not selected", header "No log groups selected".
+- Console columns in order: Log group | Log class | Anomaly detection | Deletion protection | Bearer token authentication | Data protection | Sensitive data count | Retention | Account retention policy | Metric filters | Contributor Insights | Subscription filters. Every header sortable except Deletion protection and Bearer token authentication.
+- Playground columns: Log group (link to the log group page) | Log class | Deletion protection | Retention | Metric filters. The others are left out (no data from DescribeLogGroups).
+  - Log class: "Standard", "Essentials" (API `INFREQUENT_ACCESS`; the console renamed it), "Delivery".
+  - Deletion protection: status "Off" (stopped icon) or "On" (success icon, convention).
+  - Retention: a link-style button showing "Never expire" or the period ("1 week"); it opens the Retention setting dialog for that group.
+  - Metric filters: the number.
+- Playground shows 50 groups per page (the console shows its 15 on one page).
+- Footer text in the help panel area: "Displaying items 1 to 15 of 15" (left out).
+- Empty state (convention): "No log groups", "To get started, create a log group.", button "Create log group".
+
+## Retention setting dialog (admin capture 03)
+
+- Modal header "Retention setting", close button. Body: text "Expire events after:" then a Select showing "Never expire". Footer: "Cancel", primary "Save".
+- Options (convention, the CloudWatch Logs values): Never expire, 1 day, 3 days, 5 days, 1 week, 2 weeks, 1 month, 2 months, 3 months, 4 months, 5 months, 6 months, 12 months, 13 months, 18 months, 2 years, 3 years, 5 years, 6 years, 7 years, 8 years, 9 years, 10 years (1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653 days).
+- Opened from the list Actions menu (for every selected group), the Retention cell, and the log group page Actions menu.
+
+## Delete log group dialog (admin capture 05)
+
+- Modal header "Delete log group". Body: "Are you sure you want to delete the following log group(s)?" then a bullet list of the names. Footer: "Cancel", primary "Delete". No typed confirmation.
+- A group with deletion protection fails with the emulator message "LogGroup has delete protection enabled. Disable delete protection before attempting to delete the resource." (shown in a red flash).
+
+## Create log group (capture 08)
+
+- Breadcrumbs: CloudWatch > Log management > Create log group. Header h1 "Create log group", no description.
+- Warning alert about the Infrequent Access class renamed to Essentials (left out).
+- Container "Log group details" + Info. Inside, an info alert: "CloudWatch Logs offers three log classes: Standard, Essentials (formerly known as Infrequent Access), and Delivery." + external link "Learn more about the features offered by each log class."
+- Fields in order:
+
+| Field                  | Info | Control and default                                                                            | Notes                                                                                                                                                                                              |
+| ---------------------- | ---- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Log group name         | no   | Input, placeholder "Enter log group name"                                                      | Constraint (convention): letters, numbers, period, hyphen, underscore, slash and number sign, up to 512 characters                                                                                 |
+| Retention setting      | no   | Select, "Never expire"                                                                         | Options as in the Retention setting dialog                                                                                                                                                         |
+| Log class              | yes  | Select, "Standard"                                                                             | Options (convention): "Standard", "Essentials"                                                                                                                                                     |
+| KMS key ARN - optional | no   | Autosuggest "Choose an AWS KMS key or enter an ARN", button "Create an AWS KMS key" (external) | Playground: a plain input with that placeholder; no KMS picker or create button                                                                                                                    |
+| Deletion protection    | no   | Checkbox "Deletion protection", unchecked                                                      | Description: "Deletion protection is turned off by default. Deletion protection helps prevent accidental or unintended deletion of log groups that store critical operational or compliance data." |
+
+- Container "Tags", description "A tag is a label that you assign to an Amazon Web Services resource. Each tag consists of a key and an optional value. You can use tags to search and filter your resources or track your Amazon Web Services costs." Empty text "No tags are associated with this log group.", button "Add new tag", hint "You can add up to 50 more tag(s)." (Playground's shared TagsEditor says "You can add 50 more tags.").
+- Footer: "Cancel", primary "Create". On success Playground opens the new log group's page with a green flash (convention).
+
+## Log group page (capture 06, admin 03-05)
+
+- Breadcrumbs: CloudWatch > Log management > `<group>`. Header h1 = the group name.
+- Actions in order: "Actions" dropdown, "View in Logs Insights" (left out), "Start tailing" (left out), primary "Search log group".
+- Actions menu (convention): "Edit retention setting", "Edit deletion protection", "Delete log group".
+- Container-variant expandable section "Log group details", expanded, three text-grid columns. Console order: (1) Log class + Info, ARN (copy button), Creation time ("3 months ago"), Retention ("Never expire"), Account retention policy, Stored bytes ("130.74 KB", underlined); (2) Metric filters, Subscription filters, Contributor Insights rules, KMS key ID, Deletion protection ("Off" status), Data protection; (3) Sensitive data count, Custom field indexes ("Configure"), Transformer ("Configure"), Anomaly detection, Bearer token authentication ("Off"), Syslog ingestion + Info ("Configure").
+- Playground shows the values DescribeLogGroups returns: (1) Log class, ARN, Creation time; (2) Retention, Stored bytes, Metric filters; (3) KMS key ID, Deletion protection. The ARN ends in ":*" as in the console. Creation time is relative ("a few seconds ago", "3 months ago"); the full date is in its tooltip (convention).
+- Console tabs: Log streams, Tags, Data protection, Anomaly detection, Metric filters, Subscription filters, Contributor Insights, Field indexes, Transformer. Playground: Log streams, Tags.
+
+### Log streams tab
+
+- Table header "Log streams" with counter "(40)", or "(100+)" when more streams can be loaded. Description: "By default, we only load the most recent log streams." followed by a link "Load more." when there are more.
+- Actions in order: refresh icon, "Delete" (disabled without a selection), "Create log stream", "Search all log streams" (a link button to the search page).
+- Filter placeholder "Filter log streams or try prefix search", or "Filter loaded log streams or try prefix search" when more streams exist. Checkboxes "Exact match" (unchecked) and "Show expired" + Info (left out: the emulator does not expire events). Typing filters the loaded streams; Enter runs a prefix search on the server (DescribeLogStreams `logStreamNamePrefix`, case-sensitive).
+- Columns: Log stream (link to the events page) | Last event time (default sort, descending). Format "2026-08-10 08:55:55 (UTC)". A stream without events shows "-".
+- Multi selection (checkboxes). Playground shows 50 streams per page (one DescribeLogStreams batch); the console shows its 40 on one page.
+
+### Create log stream dialog (admin capture 04)
+
+- Modal header "Create log stream". FormField "Log stream name" with an empty input. Footer "Cancel", primary "Create".
+
+### Delete log stream dialog (convention)
+
+- Modal header "Delete log stream", "Are you sure you want to delete the following log stream(s)?", bullet list, "Cancel", primary "Delete".
+
+### Tags tab (convention)
+
+- Table "Tags (n)" with Key | Value and a "Manage tags" button; the Manage tags modal reuses the tags editor.
+
+## Log events (admin capture 01)
+
+- Breadcrumbs: CloudWatch > Log management > `<group>` > `<stream>`.
+- Header "Log events" (h2 size in the console). Actions in order: refresh icon, "Actions" dropdown, "Start tailing", "Create metric filter" (disabled). Playground shows only refresh.
+- Description: "You can use the filter bar below to search for and match terms, phrases, or values in your log events." + external link "Learn more about filter patterns".
+- Filter input placeholder "Filter events - press enter to search" with a clear button. Pressing Enter runs FilterLogEvents on this stream; an empty filter goes back to GetLogEvents.
+- Time range group (aria-label "Date time range"): "Clear", "1m", "30m", "1h", "12h", "Custom" (calendar icon). Playground offers Clear and the four relative ranges; "Custom" is left out.
+- "UTC timezone" select ("Time zone"); Playground options "UTC timezone" and "Local timezone".
+- "Display" menu and preferences cog (left out).
+- Table: an expand toggle column (header checkbox "Expand all rows", row label "Expand this log event"), "Timestamp", "Message". Monospace cells, one line each, cut with an ellipsis.
+  - Timestamps: "2026-11-14T14:50:45.440Z" in UTC; Playground's local format is "2026-11-14T16:50:45.440+02:00".
+  - First row: "No older events at this moment." + link "Retry". When older events can be loaded (convention): "There are older events to load." + link "Load more.".
+  - Last row: "No newer events at this moment." + italic "Auto retry paused." + link "Resume". Playground's Resume checks once for newer events.
+  - An expanded row shows the whole message in a monospace block with a copy button. Playground pretty-prints messages that are a JSON object or array.
+- Under the table: "15 events loaded".
+
+## Search log group (admin capture 02)
+
+- Breadcrumbs: CloudWatch > Log management > `<group>` > "All events". Same header, description, filter, time range and time zone as Log events; the filter keeps the pattern ("REPORT") with a clear button.
+- Columns: toggle | Timestamp | Message | "Log stream name" (a link to the stream's events page).
+- Events come oldest first (FilterLogEvents). The last row is a link "Load more." while there are more pages. Under the table: "201 events loaded".
+- No match (convention): "No events found", "No events match the filter pattern in the selected time range."
+
+## Overview (capture 01)
+
+- Breadcrumbs: "CloudWatch" only in the console; Playground: CloudWatch > Overview. Header h1 "Overview" + Info.
+- Header controls: time range "1h", "3h", "12h", "1d", "1w", "Custom" (calendar icon), select "UTC timezone", refresh with an interval menu, a full screen button. Under them: select "Overview" (dashboard picker), "Filter by resource group", "info" link, "Actions". Playground shows the time range (no Custom) and the text "UTC timezone"; the range applies to the default dashboard's widgets.
+- Without alarms, metrics or default dashboard: heading "Get started with CloudWatch" with link "View getting started page" (external), text "You don't have any alarms, metrics or default dashboard. Once you set them up they will be displayed here.", then four centred cards with an icon, a text and a link:
+  - "Set alarms on any of your metrics to receive notification when your metric crosses your specified threshold." - "Create alarms" (Playground: opens Create alarm)
+  - "Create and name any CloudWatch dashboard **CloudWatch-Default** to display it here." - "Create a default dashboard" (Playground: opens Create new dashboard with the name filled in)
+  - "Monitor using your existing system, application and custom log files." - "View logs" (Playground: Log Management)
+  - "Write rules to indicate which events are of interest to your application and what automated action to take." - "View events" (Playground: EventBridge Rules)
+- Playground shows "Get started" when there is no alarm and no `CloudWatch-Default` dashboard (the emulator always has metrics, see "Emulator behaviour").
+- With data (built without a capture): container "Alarm summary (n)" with "View all alarms", three columns "In alarm", "OK", "Insufficient data" each with a large count linking to the filtered list, then "Alarms in alarm" listing the alarms in ALARM. Then the `CloudWatch-Default` dashboard's widgets with "Open dashboard", or a "Default dashboard" container with the create text and button.
+- Left out: the "CloudWatch Omni - Observability for the AI Era" banner, "Configure the CloudWatch Agent", "Get started with Application Insights", the dashboard picker, resource group filter, Actions, refresh interval, full screen.
+
+## Alarms list (capture 02)
+
+- Breadcrumbs: CloudWatch > Alarms. Console tabs "Alarms" (selected) and "Mute rules"; Playground shows the table alone (DeleteAlarmMuteRule is a stub, and the other mute rule operations were not probed).
+- Header h1 "Alarms" with counter "(0)". Actions in order: refresh icon, "Clear selection" (disabled, reason "This action requires an alarm selection."), "Create composite alarm" (left out), "Actions" (disabled until a selection, same reason), primary "Create alarm".
+- Filter placeholder and aria-label "Filter alarms" (Playground: name substring, case-insensitive). Select "Quick filters" (aria-label "Quick filters for alarms"); Playground options (convention): "All alarms", "In alarm", "OK", "Insufficient data", kept in the `state` URL parameter. Pagination, "Preferences".
+- Table aria-label "Alarms list view table", checkbox selection. Console columns: Name | State | Actions | Actions muted | Last state update (UTC) | Conditions. Playground leaves out "Actions muted".
+  - Name links to the alarm page. State (convention): "In alarm" (warning icon), "OK" (success), "Insufficient data" (in-progress), the icons of the side nav counters.
+  - Actions (convention): "No actions", "Actions enabled" or "Actions disabled".
+  - Last state update (UTC): "2026-11-15 08:29:02".
+  - Conditions (convention): "Latency > 10 for 1 datapoints within 5 minutes" (metric name, operator symbol, threshold, datapoints to alarm, period times evaluation periods).
+- Actions menu (convention): "Delete", "Enable actions", "Disable actions". Delete opens "Delete alarm"/"Delete alarms" with "Are you sure you want to delete the following alarm(s)?", a bullet list, "Cancel" and "Delete". Success: "Successfully deleted alarm <name>." / "Actions disabled for <names>."
+- Empty (convention): "No alarms", "You have not created any alarms." (or "No alarms are in the <state> state."), button "Create alarm".
+
+## Create alarm (captures 03, 04, 11)
+
+- Breadcrumbs: CloudWatch > Alarms > Create alarm. Wizard steps "Step 1 Specify metric and conditions", "Step 2 Configure actions", "Step 3 Add alarm details", "Step 4 Preview and create". Footer "Cancel", "Previous", primary "Next"; the last step's primary is "Create alarm" (convention).
+- Step 1, h1 "Specify metric and conditions":
+  - Container "Data source", description "Select the type of data to monitor", tiles "Metrics" / "Monitor CloudWatch metrics", "Logs" / "Monitor CloudWatch log queries", "Alarms" / "Combine multiple alarms". Playground shows "Metrics" only (in a three-column row, as wide as in the console).
+  - Container "Type", description "Choose the metric type for this alarm.", tiles "Classic" / "Use the standard CloudWatch metric selection experience." and "PromQL" / "Use PromQL queries to define the metric for this alarm." Playground shows "Classic" only (PromQL alarms are not evaluated by the emulator).
+  - Container "Metric" with a primary "Select metric" button. Nothing else shows until a metric is picked.
+  - After picking (capture 11): header action "Edit" (aria-label "Edit metric"); a "Preview" graph with the time range, "UTC timezone", the text "This alarm will trigger when the blue line goes above the red line for 1 datapoints within 5 minutes." (the verb follows the condition, convention for the others: "goes above or is equal to", "goes below or is equal to", "goes below") and a chart aria-label "Alarm metric preview chart" with the red threshold line; beside it read-only "Namespace", "Metric name", one field per dimension (label = dimension name, value = its value), "Statistic" (autosuggest: Average, Sum, Minimum, Maximum, SampleCount, p99, p95, p90, p50, p10, or a typed percentile) and "Period" (select, "5 minutes"; Playground options 10 seconds, 20 seconds, 30 seconds, 1 minute, 5 minutes, 15 minutes, 1 hour, 6 hours, 1 day).
+  - Container "Conditions": "Threshold type" tiles "Static" / "Use a value as a threshold" (Playground) and "Anomaly detection" / "Use a band as a threshold" (left out). "Whenever <metric name> is..." with description "Define the alarm condition.": tiles "Greater" / "> threshold", "Greater/Equal" / ">= threshold", "Lower/Equal" / "<= threshold", "Lower" / "< threshold". "than..." with description "Define the threshold value.", input placeholder "10000", constraint "Must be a number.".
+  - Expandable "Additional configuration" (expanded): "Datapoints to alarm", description "Define the number of datapoints within the evaluation period that must be breaching to cause the alarm to go to ALARM state.", inputs [1] "out of" [1]; "Missing data treatment", description "How to treat missing data when evaluating the alarm.", select "Treat missing data as missing". Other options (convention): "Treat missing data as good (not breaching threshold)", "Treat missing data as bad (breaching threshold)", "Treat missing data as ignore (maintain the alarm state)". "Evaluation window" and "Enable warm-up treatment" are left out.
+  - Errors (convention): "Select a metric.", "Enter a statistic such as Average, Sum or p90.", "Must be a number.", "Enter whole numbers of 1 or more.", "Datapoints to alarm must be less than or equal to the evaluation period."
+- Step 2 "Configure actions" (built without a capture): container "Notification", description "Send a notification to an SNS topic when the alarm changes state.", rows of "Alarm state trigger" ("In alarm", "OK", "Insufficient data") and "Send a notification to the following SNS topic" (existing topics from Playground's SNS, placeholder "Select an existing SNS topic"), buttons "Add notification" and "Remove". Empty: "No notifications. The alarm changes state without notifying anyone." Up to 5 topics per state.
+- Step 3 "Add alarm details" (built without a capture): container "Name and description", "Alarm name" (constraint "Up to 255 characters. The name cannot be changed later."), "Alarm description - optional" (textarea, "Up to 1024 characters.").
+- Step 4 "Preview and create" (built without a capture): one container per step titled "Step 1: Specify metric and conditions" and so on, each with "Edit", listing the settings; notifications read "When In alarm" / "Send a notification to <topic>".
+- On success Playground returns to the alarm list with "Successfully created alarm <name>." A name that exists fails with Playground's own 409 "An alarm named <name> already exists." (the emulator would overwrite it).
+
+### Select metric dialog (capture 04)
+
+- Modal header "Select metric", close button. Graph block: title "Untitled graph" (rename pencil left out), time range "1h", "3h", "12h", "1d", "3d", "1w" (aria-labels "1h (1 Hour)" ... "1w (1 Week)") and "Custom", "UTC timezone", chart type "Line", refresh. Empty graph: "Your CloudWatch graph is empty." / "Select some metrics to appear here."
+- Tabs "Browse (1,036)", "Multi source query", "Graphed metrics", "Options", "Source"; buttons "Add math", "Add query", toggle "Alarm recommendations", "Graph with SQL", "Graph search". Playground: "Browse (n)" and "Graphed metrics (n)" only.
+- Browse: search placeholder and aria-label "Filter by any metric, dimension, resource id or account id"; namespace cards with the name link and the metric count on one line (aria-label "Lambda, 233 metrics"). Selection is single (radio) in the dialog.
+- Footer: "Cancel" and the primary "Select a single metric to continue" (disabled); Playground renames it "Select metric" once a metric is chosen (convention).
+
+## Metrics (captures 09, 10)
+
+- Breadcrumbs: CloudWatch > Metrics. Header "Metrics" + Info (h2 in the console; h1 in Playground, the page title). The console puts the time range, "UTC timezone", "Actions" and "Investigate" in the page header; Playground keeps them in the graph's header.
+- Graph: title "Untitled graph", or the metric name when one metric is graphed (capture 10). The y axis unit ("Milliseconds") is left out: neither ListMetrics nor GetMetricData returns units.
+- Tabs as in the dialog. "Browse (1,044)" counts the metrics at the current level: all of them, one namespace, or one dimension set ("Browse (107)").
+- Namespace cards show the name without "AWS/" ("Lambda", "DynamoDB"; custom namespaces in full) and the count; "View automatic dashboard" and "Explore related" are left out. Clicking opens the namespace's dimension sets (Playground names them by their dimension names, "Metrics with no dimensions" without any, and for AWS/Lambda "By Function Name", "By Resource", "Across All Functions").
+- Drill-down breadcrumb "All > Lambda > By Function Name"; region selector ("<region name>") left out. The search becomes placeholder "Search for any metric, dimension, resource id or account id", aria-label "Filter metrics".
+- Table: selection column (select all aria-label "1 of 107 visible. Show all."; Playground "<shown> of <total> visible"), one column per dimension ("FunctionName 100/107" in the console; Playground shows only the name) and "Metric name". 100 rows per page, pagination and "Preferences". Selecting a row graphs it.
+- Graphed metrics tab (built without a capture): Label | Details ("Lambda • Duration • FunctionName: orders") | Statistic (select) | Period (select, 1 minute to 1 day) | Actions (remove icon). New metrics start at "Average" and "5 minutes".
+- Left out: "Alarm recommendations", "Download alarm code", "Create alarm" (on this tab), "Graph with SQL" (Metrics Insights is not implemented), "Graph search", "Multi source query", "Options", "Source", "Add math", "Add query", "Investigate", "Explore related", "Actions", chart types, refresh interval.
+
+## Alarm detail (built without a capture)
+
+- Breadcrumbs: CloudWatch > Alarms > `<name>`. Header h1 = the name; actions "Delete" and "Actions" ("Enable actions" / "Disable actions", the current one disabled).
+- Graph container: the metric name, the conditions text as description, time range, "UTC timezone", refresh, the chart with a "Threshold <value>" line. Alarms on metric math (not created by Playground) show "This alarm watches a metric math expression, which Playground does not graph."
+- Container "Details", three columns: Name, Type ("Metric alarm"), Description, State, Threshold, Last state update (UTC), State reason, Actions, Namespace, Metric name, Dimensions ("Api = orders"), Statistic, Period, Datapoints to alarm ("1 out of 1"), Missing data treatment, ARN (copy).
+- Tabs "Actions" (Alarm state trigger | Type ("Notification" for SNS) | Target) and "History (n)" (Date (UTC) | Type ("Configuration update", "State update", "Action") | Description, newest first, with a refresh button).
+- Not built: editing an alarm, alarm tags, the console's "Parent alarms" and "Muting" sections.
+
+## Custom Dashboards (capture 12)
+
+- Breadcrumbs: CloudWatch > Dashboards. Console tabs "Custom Dashboards" (selected) and "Automatic dashboards"; Playground shows the table alone.
+- Header "Custom Dashboards" "(0)" + Info (h2 under the tabs in the console, h1 in Playground). Actions: "Share dashboard" (left out), "Delete" (disabled without a selection), primary "Create dashboard".
+- Filter "Filter dashboards", pagination, "Preferences".
+- Columns: selection (group label "Select dashboard"), Name | Sharing | Favorite | Last update (UTC). Playground: Name (link) | Last update (UTC) ("2026-11-15 08:29:46"); Sharing and Favorite are left out.
+- Empty state: "No dashboards", "You have not created any dashboards.", link "Read more about Dashboards", button "Create dashboard".
+- Delete (convention): "Delete dashboard" / "Delete dashboards", "Are you sure you want to delete the following dashboard(s)?", "Cancel", "Delete"; flash "Successfully deleted dashboard <name>."
+
+### Create new dashboard dialog (capture 13)
+
+- Modal "Create new dashboard". "Dashboard name" with placeholder "Dashboard name" and constraint `Valid characters in dashboard names include "0-9A-Za-z-_".` (also the error text).
+- "Tags" with "A tag is a label that you assign to an AWS resource. Each tag consists of a key and an optional value. You can use tags to search and filter your resources or track your AWS costs.", "No tags associated with the resource.", "Add new tag", "You can add up to 50 tags." (Playground counts down as tags are added).
+- Footer "Cancel", primary "Create dashboard". Playground then opens the new dashboard with "Successfully created dashboard <name>."; a name that exists fails with Playground's own 409 (PutDashboard would overwrite it).
+
+## Dashboard page (built without a capture)
+
+- Breadcrumbs: CloudWatch > Dashboards > `<name>`. Header h1 = the name; actions: time range (1h to 1w), refresh, "Add widget", primary "Save" (enabled with unsaved changes, with the info alert "The dashboard has unsaved changes. Choose Save to keep the new widgets.").
+- The widgets sit read-only on CloudWatch's 24-column grid at their x, y, width and height (36 px rows). Widgets without a position flow left to right below the placed ones.
+  - `metric`: a line graph of its `metrics` rows (the "." shorthand repeats the value above; options `stat`, `period`, `label` per row; widget `stat`, `period`, `title`; `annotations.horizontal` as threshold lines). Expression rows are skipped. Every `view` is drawn as a line.
+  - `text`: the Markdown's headings and paragraphs.
+  - Any other type: "Playground does not show <type> widgets. Saving the dashboard keeps it."
+- "Add widget" opens a dialog "Add widget" with "Widget title - optional" and the metrics browser (multi selection); "Create widget" appends a 12-wide, 6-high line widget below the others. "Save" writes the stored widgets unchanged plus the new ones ("Dashboard <name> saved."); validation messages come back as warnings.
+- Empty: "This dashboard is empty", "Add a widget to graph your metrics.", "Add widget".
+- Not built: moving, resizing, editing or removing widgets, other widget types, dashboard actions (rename, delete from this page, share), variables, auto refresh.
+
+## Log Analytics editor (capture 14, logged, not built)
+
+- Tab bar "Query 1" with "Tab actions", new tab menu ("Query", "Top N"), "Help", "Feedback", "Preferences".
+- Info banner: "Welcome to the new Log Analytics experience. Log Analytics combines Logs Insights, Live Tail, and Contributor Insights in a unified experience. Clicking OK sets Log Analytics as your default going forward. Opting out returns you to the prior experience. Manage this preference anytime from the top-right preferences menu." Buttons "OK", "Opt out (Logs Insights)".
+- "Saved queries", "Query History", "Query scope"; quick ranges "5m", "30m", "1h", "3h", "12h", "1d", "1w", "Last 1 hour", "UTC timezone"; filters "Log group = All log groups", "Log class = Standard", "Add filter", "Collapse filters".
+- Default query: `SOURCE logGroups(namePrefix: [], class: "STANDARD") START=-1h END=0s | fields @timestamp, @message | sort @timestamp desc | limit 10000` (four lines). "Undo", "Redo", "Add stats to visualize", "Analyze patterns", "Estimated bytes scanned: click to estimate", "Live tail", "Run" (Ctrl+Enter), "Discovered fields (13)", "Lookup tables".
+- Welcome panel "Welcome to Log Analytics", "Bringing your CloudWatch log experiences together by combining Logs Insights , Live Tail , and Contributor Insights into a unified console.", "Try a query" with samples "25 most recently added log events", "List of log events that are not exceptions", "Format structured log lines with line_format", "Find the least-frequent values of a field with rare", then "What's included".
+
+## Left out of Playground
+
+- Side nav: "Favorites and recents", "Ingestion", "AI Operations", "GenAI Observability", "Application Signals (APM)", "Infrastructure Monitoring", Logs > "Log Analytics" and "Log Anomalies", Metrics > "Query Studio", "Explorer" and "Streams", "Network Monitoring", "Setup", "Omni", "Observability Workshops".
+- Overview, alarms, metrics and dashboards: everything the sections above list as left out, plus "Custom" time ranges everywhere, composite alarms, mute rules, anomaly detection, Logs and Alarms data sources, PromQL, alarm editing and tags, automatic dashboards, dashboard sharing and favorites.
+- List: tabs "Data sources" and "Summary", "Get-set-go with unified data store", "Filters", "View in Logs Insights", "Start tailing", the columns without data.
+- Log group page: "View in Logs Insights", "Start tailing", the tabs other than Log streams and Tags, the detail fields without data.
+- Events: "Actions", "Start tailing" (StartLiveTail is an event stream), "Create metric filter", "Display", "Custom" time range, preferences.
+
+## Emulator behaviour (probed 2026-11-14)
+
+Checked with the SDK against the running emulator; Playground is built around these.
+
+- DescribeLogGroups returns name, creationTime, metricFilterCount, arn (with ":*"), logGroupArn, storedBytes, logGroupClass, deletionProtectionEnabled and bearerTokenAuthenticationEnabled; retentionInDays only once set. With `logGroupNamePattern` it leaves out storedBytes, deletionProtectionEnabled and bearerTokenAuthenticationEnabled. The pattern search is case-sensitive. `limit` above 50 is rejected.
+- storedBytes grows with PutLogEvents on the group (325 for five short events) while every stream reports storedBytes 0.
+- Log classes: STANDARD, INFREQUENT_ACCESS and DELIVERY are accepted; ESSENTIALS is rejected (the console's rename has not reached the emulator).
+- CreateLogGroup with an existing name: ResourceAlreadyExistsException (409). An invalid name: InvalidParameterException quoting the pattern `[\.\-_/#A-Za-z0-9]+`. A KMS key that does not exist: "The specified KMS Key Id could not be found."
+- PutRetentionPolicy accepts only 1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653. DeleteRetentionPolicy sets "Never expire".
+- Deletion protection works: DeleteLogGroup on a protected group fails with InvalidParameterException "LogGroup has delete protection enabled. Disable delete protection before attempting to delete the resource."; PutLogGroupDeletionProtection turns it off.
+- Deleting a missing group or stream, and reading a missing stream, answer ResourceNotFoundException (404), unlike several other emulator services.
+- DescribeLogStreams pages hold 50 streams with a nextToken. `orderBy: LastEventTime` cannot be combined with `logStreamNamePrefix` ("Cannot order by LastEventTime with a logStreamNamePrefix."); the prefix is case-sensitive. A stream without events has no first, last or ingestion time.
+- GetLogEvents without a token returns the newest events (tail); `startFromHead` returns the oldest. Going forward past the end returns the same token that was sent; going backward past the start returns no events. The emulator marks end tokens with a "/s" suffix; Playground does not rely on it.
+- PutLogEvents rejects empty messages and out-of-order batches, and silently rejects events older than 14 days (`rejectedLogEventsInfo.tooOldLogEventEndIndex`).
+- FilterLogEvents returns oldest first across streams, each event with its logStreamName and eventId. It returns a nextToken even when the page held every event; the following call returns no events and no token. Filter patterns work: terms (case-sensitive), quoted phrases, `?A ?B`, `-term`, `%regex%`, JSON `{ $.level = "ERROR" }` and numeric comparisons. A malformed pattern answers InvalidParameterException ("If a filter pattern starts with '{' it must end with '}'"). `logStreamNames` with a missing stream answers 404; combining it with `logStreamNamePrefix` is rejected.
+- Logs Insights works (StartQuery, GetQueryResults going from Scheduled to Complete, DescribeQueries, MalformedQueryException for bad queries) but is not built in this wave.
+- Lambda functions write to `/aws/lambda/<function>`; those groups belong to the Lambda builder's tests.
+
+### Metrics, alarms and dashboards (probed 2026-11-15)
+
+- **Metrics:**
+  - ListMetrics shows a metric right after PutMetricData (no delay). It answered 318 metrics in one page, without a NextToken. Metrics cannot be deleted; they stay until the emulator restarts.
+  - The emulator publishes metrics of its own: `AWS/Usage` from the start, and `AWS/Lambda` (dimension sets FunctionName, FunctionName + Resource, none), `AWS/SQS`, `AWS/SNS`, `AWS/Events`, `AWS/Logs`, `AWS/DynamoDB` and `AWS/ApiGateway` once those services are used. So "no metrics" never happens.
+  - GetMetricData: SampleCount, Average, Sum, Minimum, Maximum and percentiles work; datapoints come newest first unless `ScanBy: TimestampAscending`. Buckets start from StartTime, not from round period boundaries. A metric without data answers an empty result (StatusCode Complete), labelled with the metric name. A 1-second period on high-resolution data still returns one point per minute.
+  - Period 7 fails: InvalidParameterValueException "The parameter Period must be a value in the set [1, 5, 10, 20, 30]." (plus multiples of 60). Statistic "Foo" fails: ValidationException "The value for parameter MetricDataQueries.member.1.MetricStat.Stat is not a valid statistic." Playground checks both before calling.
+- **Alarms:**
+  - A new alarm is INSUFFICIENT_DATA ("Unchecked: Initial alarm creation"); the first evaluation follows about 0.5 s later. Breaching data gives ALARM with a reason like "Threshold Crossed: 1 out of the last 1 datapoints [50.0 (15/11/26 08:28:00)] was greater than the threshold (10.0) (minimum 1 datapoint for OK -> ALARM transition)."
+  - Without data: `breaching` goes to ALARM, `notBreaching` to OK, `missing` stays INSUFFICIENT_DATA. M of N (2 of 3) with one datapoint stays INSUFFICIENT_DATA.
+  - PutMetricAlarm on an existing name overwrites it and re-evaluates (history "Alarm "<name>" updated"); Playground's create answers 409 instead.
+  - DescribeAlarms with a missing name, DescribeAlarmHistory of a missing alarm, DeleteAlarms and Enable/DisableAlarmActions on a missing name all succeed; Playground answers 404 for the alarm routes by checking first.
+  - Validation: DatapointsToAlarm above EvaluationPeriods "DatapointsToAlarm must be less than or equal to EvaluationPeriods"; period 7 "Period must be 10, 20, 30 or a multiple of 60". Percentiles go in ExtendedStatistic.
+  - DescribeAlarmHistory items: ConfigurationUpdate ("Alarm "<name>" created"/"updated"), StateUpdate ("Alarm updated from INSUFFICIENT_DATA to ALARM", HistoryData with old and new state) and Action ("Successfully executed action <topic ARN>"), newest first.
+  - Alarm actions reach SNS: an ALARM notification ("Subject: ALARM: "<name>" in us-east-1", the JSON alarm message) reached an SQS queue subscribed to the topic, with the topic's default policy and with a policy allowing `cloudwatch.amazonaws.com`. The queue still needs a policy allowing the topic.
+  - Alarm ARNs: `arn:aws:cloudwatch:us-east-1:000000000000:alarm:<name>`; TagResource and ListTagsForResource work on them.
+- **Dashboards:**
+  - PutDashboard on an existing name overwrites it (Playground's create answers 409). Invalid JSON: DashboardInvalidInputError (400) "The field DashboardBody must be a valid JSON object". A metric widget without `metrics` fails with "The dashboard body is invalid, there are 3 validation errors:" and a JSON list of `dataPath` / `message`. Unknown widget types and `{}` are accepted.
+  - An invalid name: InvalidParameterValueException "The value for field DashboardName contains invalid characters. It can only contain alphanumerics, dash (-) and underscore (_)."
+  - ListDashboards returns name, ARN (`arn:aws:cloudwatch::000000000000:dashboard/<name>`, no region), LastModified and Size (14 for `{"widgets":[]}`). GetDashboard of a missing name: `ResourceNotFound` (404) "Dashboard <name> does not exist". DeleteDashboards of a missing name succeeds.
+  - TagResource and ListTagsForResource work on dashboard ARNs.

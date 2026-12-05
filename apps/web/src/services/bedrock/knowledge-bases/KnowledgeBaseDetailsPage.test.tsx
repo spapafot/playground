@@ -1,0 +1,186 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  DATA_SOURCE_API,
+  DATA_SOURCES_API,
+  DS_ID,
+  INGESTION_JOBS_API,
+  KB_API,
+  KB_DETAIL_API,
+  KB_ID,
+  ROLE_ARN,
+  dataSourceWithSync,
+  ingestionJob,
+  knowledgeBase,
+} from './knowledge-bases-test-data';
+
+const DETAIL_PATH = `/bedrock/knowledge-bases/${KB_ID}`;
+
+function detailRoutes(extra: Parameters<typeof mockApi>[0] = {}) {
+  return {
+    [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: knowledgeBase() } },
+    [`GET ${DATA_SOURCES_API}`]: { body: { dataSources: [dataSourceWithSync()] } },
+    [`GET ${KB_DETAIL_API}/tags`]: { body: { tags: { team: 'hr' } } },
+    ...extra,
+  };
+}
+
+describe('KnowledgeBaseDetailsPage', () => {
+  it('should show the overview, the data sources with their last sync and the tags', async () => {
+    // Arrange
+    mockApi(detailRoutes());
+
+    // Act
+    renderApp(DETAIL_PATH);
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: 'lc-kb' })).toBeInTheDocument();
+    expect(screen.getByText('HR documents')).toBeInTheDocument();
+    expect(screen.getByText(ROLE_ARN)).toBeInTheDocument();
+    // The type and the embedding model
+    expect(screen.getAllByText('Managed')).toHaveLength(2);
+    const link = await screen.findByRole('link', { name: 'lc-kb-data-source' });
+    expect(link).toHaveAttribute('href', `/bedrock/knowledge-bases/${KB_ID}/data-sources/${DS_ID}`);
+    const row = within(link.closest('tr') as HTMLElement);
+    expect(row.getByText('s3://lc-docs/docs/')).toBeInTheDocument();
+    expect(row.getByText('Available')).toBeInTheDocument();
+    expect(row.getByText('Complete')).toBeInTheDocument();
+    expect(await screen.findByRole('rowheader', { name: 'team' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'lc-kb' })).toBeInTheDocument();
+  });
+
+  it('should start a sync of the selected data source', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      detailRoutes({
+        [`POST ${INGESTION_JOBS_API}`]: {
+          status: 201,
+          body: { ingestionJob: ingestionJob({ status: 'STARTING' }) },
+        },
+      }),
+    );
+    renderApp(DETAIL_PATH);
+    expect(screen.queryByRole('button', { name: 'Sync' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('radio', { name: 'Select lc-kb-data-source' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Sync' }));
+
+    // Assert
+    expect(await screen.findByText('Sync started for lc-kb-data-source.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', INGESTION_JOBS_API)).toEqual([{}]);
+  });
+
+  it('should not offer a sync while one is running', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(
+      detailRoutes({
+        [`GET ${DATA_SOURCES_API}`]: {
+          body: {
+            dataSources: [
+              dataSourceWithSync({ latestIngestionJob: ingestionJob({ status: 'IN_PROGRESS' }) }),
+            ],
+          },
+        },
+      }),
+    );
+    renderApp(DETAIL_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: 'Select lc-kb-data-source' }));
+
+    // Assert
+    expect(screen.getByRole('button', { name: 'Sync' })).toBeDisabled();
+  });
+
+  it('should delete the selected data source after the typed confirmation', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(detailRoutes({ [`DELETE ${DATA_SOURCE_API}`]: { status: 204 } }));
+    renderApp(DETAIL_PATH);
+    await user.click(await screen.findByRole('radio', { name: 'Select lc-kb-data-source' }));
+    // The page header's Delete comes first, the data source table's second
+    const deleteButtons = screen.getAllByRole('button', { name: 'Delete' });
+
+    // Act
+    await user.click(deleteButtons[1] as HTMLElement);
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Delete data source lc-kb-data-source?',
+    });
+    await user.type(within(dialog).getByRole('textbox'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Data source lc-kb-data-source is being deleted.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'DELETE', DATA_SOURCE_API)).toHaveLength(1);
+  });
+
+  it('should save the tags from the Manage tags dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(detailRoutes({ [`PUT ${KB_DETAIL_API}/tags`]: { status: 204 } }));
+    renderApp(DETAIL_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Manage tags' });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Add new tag' }));
+    const keys = within(dialog).getAllByPlaceholderText('Enter key');
+    await user.type(keys[keys.length - 1] as HTMLElement, 'env');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Tags of the Knowledge Base updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${KB_DETAIL_API}/tags`)).toEqual([
+      { tags: { team: 'hr', env: '' } },
+    ]);
+  });
+
+  it('should delete the Knowledge Base and return to the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      detailRoutes({
+        [`DELETE ${KB_DETAIL_API}`]: { status: 204 },
+        [`GET ${KB_API}`]: { body: { knowledgeBases: [] } },
+      }),
+    );
+    renderApp(DETAIL_PATH);
+    await screen.findByRole('heading', { level: 1, name: 'lc-kb' });
+
+    // Act
+    await user.click(screen.getAllByRole('button', { name: 'Delete' })[0] as HTMLElement);
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Knowledge Base?' });
+    await user.type(within(dialog).getByRole('textbox'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Knowledge Base lc-kb is being deleted.')).toBeInTheDocument();
+    expect(await screen.findByText('No Knowledge Base to display')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'DELETE', KB_DETAIL_API)).toHaveLength(1);
+  });
+
+  it('should show the not found state for a missing Knowledge Base', async () => {
+    // Arrange
+    mockApi({
+      [`GET ${KB_DETAIL_API}`]: {
+        status: 404,
+        body: errorBody('ResourceNotFoundException', 'KnowledgeBase is not found.'),
+      },
+    });
+
+    // Act
+    renderApp(DETAIL_PATH);
+
+    // Assert
+    expect(await screen.findByText('Knowledge Base not found')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View Knowledge Bases (KB)' })).toBeInTheDocument();
+  });
+});

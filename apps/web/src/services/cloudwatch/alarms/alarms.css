@@ -1,0 +1,9 @@
+/* The side nav alarm counters sit in one row after "Alarms", spaced like the console's. */
+.lc-cw-alarm-counters {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.lc-cw-alarm-counter {
+  text-decoration: none;
+}

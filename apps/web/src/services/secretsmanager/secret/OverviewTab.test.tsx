@@ -1,0 +1,382 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { secretsManagerPaths } from '../secretsmanager-paths';
+import {
+  createSecretDetail,
+  CUSTOMER_KEY_ARN,
+  POLICY_VALIDATE_URL,
+  secretApiUrl,
+} from '../secretsmanager-test-data';
+import {
+  createSecretValue,
+  SECRET_NAME,
+  SECRET_STRING,
+  secretPageRoutes,
+} from './secret-page-test-data';
+
+const PAGE_PATH = secretsManagerPaths.secret(SECRET_NAME);
+const VALUE_URL = secretApiUrl(SECRET_NAME, '/value');
+const POLICY_URL = secretApiUrl(SECRET_NAME, '/policy');
+const POLICY = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [
+    {
+      Effect: 'Allow',
+      Principal: { AWS: 'arn:aws:iam::000000000000:root' },
+      Action: 'secretsmanager:GetSecretValue',
+      Resource: '*',
+    },
+  ],
+});
+
+type User = ReturnType<typeof userEvent.setup>;
+
+async function chooseAction(user: User, action: string): Promise<HTMLElement> {
+  await user.click(await screen.findByRole('button', { name: 'Actions' }));
+  await user.click(screen.getByRole('menuitem', { name: action }));
+  return screen.findByRole('dialog');
+}
+
+describe('Secret page Overview tab', () => {
+  describe('Secret value', () => {
+    it('should not read the value until it is retrieved, and hide it again', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [VALUE_URL]: { body: { value: createSecretValue() } },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      const retrieve = await screen.findByRole('button', { name: 'Retrieve secret value' });
+      expect(getRequestBodies(fetchMock, 'GET', VALUE_URL)).toHaveLength(0);
+
+      // Act
+      await user.click(retrieve);
+
+      // Assert
+      const table = await screen.findByRole('table', { name: 'Secret key/value pairs' });
+      expect(within(table).getByText('username')).toBeInTheDocument();
+      expect(within(table).getByText('old-password')).toBeInTheDocument();
+      await user.click(screen.getByRole('tab', { name: 'Plaintext' }));
+      expect(screen.getByLabelText('Secret value')).toHaveTextContent('"password": "old-password"');
+      await user.click(screen.getByRole('button', { name: 'Hide secret value' }));
+      expect(screen.queryByText(/old-password/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retrieve secret value' })).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'GET', VALUE_URL)).toHaveLength(1);
+    });
+
+    it('should show plain text only on the Plaintext tab', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [VALUE_URL]: { body: { value: createSecretValue({ secretString: 'just-a-token' }) } },
+        }),
+      );
+      renderApp(PAGE_PATH);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Retrieve secret value' }));
+
+      // Assert
+      expect(await screen.findByLabelText('Secret value')).toHaveTextContent('just-a-token');
+      expect(screen.queryByRole('tab', { name: 'Key/value' })).not.toBeInTheDocument();
+    });
+
+    it('should say that a binary value is not shown', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [VALUE_URL]: {
+            body: { value: createSecretValue({ secretString: null, isBinary: true }) },
+          },
+        }),
+      );
+      renderApp(PAGE_PATH);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Retrieve secret value' }));
+
+      // Assert
+      expect(
+        await screen.findByText('This secret holds binary data, which the console does not show.'),
+      ).toBeInTheDocument();
+    });
+
+    it('should store the edited value and retrieve it again', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let stored = SECRET_STRING;
+      const fetchMock = mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [`GET ${VALUE_URL}`]: () => ({
+            body: { value: createSecretValue({ secretString: stored }) },
+          }),
+          [`PUT ${VALUE_URL}`]: ({ body }) => {
+            stored = (body as { secretString: string }).secretString;
+            return { status: 204 };
+          },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Retrieve secret value' }));
+      await user.click(await screen.findByRole('button', { name: 'Edit' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit secret value' });
+      const password = within(dialog).getByRole('textbox', { name: 'Secret value 2' });
+
+      // Act
+      await user.clear(password);
+      await user.type(password, 'new-password');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Secret value of ${SECRET_NAME} updated.`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PUT', VALUE_URL)).toEqual([
+        { secretString: JSON.stringify({ username: 'admin', password: 'new-password' }) },
+      ]);
+      expect(await screen.findByText('new-password')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'GET', VALUE_URL)).toHaveLength(2);
+    });
+  });
+
+  describe('Secret details actions', () => {
+    it('should save the edited description', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME, { description: 'Old' }), {
+          [`PATCH ${secretApiUrl(SECRET_NAME)}`]: { status: 204 },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      const dialog = await chooseAction(user, 'Edit description');
+      const description = within(dialog).getByRole('textbox', { name: 'Description' });
+
+      // Act
+      await user.clear(description);
+      await user.type(description, 'Primary database');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Description of secret ${SECRET_NAME} updated.`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', secretApiUrl(SECRET_NAME))).toEqual([
+        { description: 'Primary database' },
+      ]);
+    });
+
+    it('should refuse a description longer than 250 characters', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(secretPageRoutes(createSecretDetail(SECRET_NAME)));
+      renderApp(PAGE_PATH);
+      const dialog = await chooseAction(user, 'Edit description');
+
+      // Act
+      fireEvent.change(within(dialog).getByRole('textbox', { name: 'Description' }), {
+        target: { value: 'x'.repeat(251) },
+      });
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        within(dialog).getByText('The description can have at most 250 characters.'),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', secretApiUrl(SECRET_NAME))).toEqual([]);
+    });
+
+    it('should send the chosen customer managed key', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [`PATCH ${secretApiUrl(SECRET_NAME)}`]: { status: 204 },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      const dialog = await chooseAction(user, 'Edit encryption key');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: /aws\/secretsmanager/ }));
+      await user.click(within(dialog).getByRole('option', { name: /lc-app/ }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Encryption key of secret ${SECRET_NAME} updated.`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', secretApiUrl(SECRET_NAME))).toEqual([
+        { kmsKeyId: CUSTOMER_KEY_ARN },
+      ]);
+    });
+
+    it('should send the default key by its alias, since no key means no change', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME, { kmsKeyId: CUSTOMER_KEY_ARN }), {
+          [`PATCH ${secretApiUrl(SECRET_NAME)}`]: { status: 204 },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      const dialog = await chooseAction(user, 'Edit encryption key');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: /lc-app/ }));
+      await user.click(within(dialog).getByRole('option', { name: /aws\/secretsmanager/ }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(getRequestBodies(fetchMock, 'PATCH', secretApiUrl(SECRET_NAME))).toEqual([
+          { kmsKeyId: 'alias/aws/secretsmanager' },
+        ]),
+      );
+    });
+
+    it('should schedule the deletion with a 30 day window and return to the list', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const deleteUrl = secretApiUrl(SECRET_NAME, '?recoveryWindowInDays=30');
+      const fetchMock = mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [`DELETE ${deleteUrl}`]: {
+            body: { deletion: { deletionDate: '2026-12-21T09:10:37.861Z' } },
+          },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      const dialog = await chooseAction(user, 'Delete secret');
+      expect(
+        within(dialog).getByRole('spinbutton', { name: 'Waiting period (in days)' }),
+      ).toHaveValue(30);
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Schedule deletion' }));
+
+      // Assert
+      expect(
+        await screen.findByText(
+          `Secret ${SECRET_NAME} is scheduled for deletion on December 21, 2026, 09:10:37.`,
+        ),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(document.title).toBe('Secrets | Secrets Manager | us-east-1'));
+      expect(getRequestBodies(fetchMock, 'DELETE', deleteUrl)).toHaveLength(1);
+    });
+
+    it('should show the emulator refusal inside the deletion modal', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const message = `You can't delete secret ${SECRET_NAME} that still has replica regions [eu-west-1]`;
+      mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [`DELETE ${secretApiUrl(SECRET_NAME, '?recoveryWindowInDays=7')}`]: {
+            status: 400,
+            body: errorBody('InvalidRequestException', message),
+          },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      const dialog = await chooseAction(user, 'Delete secret');
+      const waitingPeriod = within(dialog).getByRole('spinbutton', {
+        name: 'Waiting period (in days)',
+      });
+
+      // Act
+      await user.clear(waitingPeriod);
+      await user.type(waitingPeriod, '7');
+      await user.click(within(dialog).getByRole('button', { name: 'Schedule deletion' }));
+
+      // Assert
+      expect(await within(dialog).findByText(message)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: SECRET_NAME })).toBeInTheDocument();
+    });
+
+    it('should refuse a waiting period outside 7 to 30 days', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(secretPageRoutes(createSecretDetail(SECRET_NAME)));
+      renderApp(PAGE_PATH);
+      const dialog = await chooseAction(user, 'Delete secret');
+      const waitingPeriod = within(dialog).getByRole('spinbutton', {
+        name: 'Waiting period (in days)',
+      });
+
+      // Act
+      await user.clear(waitingPeriod);
+      await user.type(waitingPeriod, '31');
+      await user.click(within(dialog).getByRole('button', { name: 'Schedule deletion' }));
+
+      // Assert
+      expect(within(dialog).getAllByText('Enter a number from 7 to 30.')).toHaveLength(2);
+    });
+  });
+
+  describe('Resource permissions', () => {
+    it('should validate and save a new resource policy', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let storedPolicy: string | null = null;
+      const fetchMock = mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [`GET ${POLICY_URL}`]: () => ({ body: { policy: storedPolicy } }),
+          [`PUT ${POLICY_URL}`]: ({ body }) => {
+            storedPolicy = (body as { policy: string }).policy;
+            return { status: 204 };
+          },
+          [`POST ${POLICY_VALIDATE_URL}`]: { body: { validation: { valid: true, errors: [] } } },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Edit permissions' }));
+
+      // Act
+      fireEvent.change(screen.getByLabelText('Resource policy'), { target: { value: POLICY } });
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Resource policy of secret ${SECRET_NAME} saved.`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', POLICY_VALIDATE_URL)).toEqual([
+        { policy: POLICY, secretId: SECRET_NAME },
+      ]);
+      expect(getRequestBodies(fetchMock, 'PUT', POLICY_URL)).toEqual([{ policy: POLICY }]);
+      expect(await screen.findByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    });
+
+    it('should delete the resource policy after a confirmation', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [`GET ${POLICY_URL}`]: { body: { policy: POLICY } },
+          [`DELETE ${POLICY_URL}`]: { status: 204 },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      expect(await screen.findByLabelText('Resource policy')).toHaveTextContent(
+        'secretsmanager:GetSecretValue',
+      );
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Delete resource policy' });
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Resource policy of secret ${SECRET_NAME} deleted.`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'DELETE', POLICY_URL)).toHaveLength(1);
+    });
+  });
+});

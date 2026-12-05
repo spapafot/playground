@@ -1,0 +1,133 @@
+/* The console's map: white column cards on a grey canvas that scrolls sideways when the four
+   columns of single-line nodes do not fit. */
+.playground-resource-map-scroll {
+  overflow-x: auto;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--playground-color-background-hover);
+}
+
+.playground-resource-map {
+  position: relative;
+  min-width: max-content;
+}
+
+.playground-resource-map-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.playground-resource-map-line {
+  fill: none;
+  stroke: var(--playground-color-border-control);
+  stroke-width: 1;
+  opacity: 0.6;
+  transition: stroke 135ms cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+/* As captured, the VPC's lines to its subnets show only while a chain is highlighted. */
+.playground-resource-map-line[data-from-vpc='true']:not([data-highlighted='true']) {
+  opacity: 0;
+}
+
+.playground-resource-map-line[data-highlighted='true'] {
+  stroke: var(--playground-color-accent);
+  stroke-width: 2;
+  opacity: 1;
+}
+
+/* Four columns, each at least as wide as the console's nodes, with room for the curves. */
+.playground-resource-map-columns {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(240px, max-content));
+  column-gap: 56px;
+  align-items: start;
+}
+
+/* The Preview shares the page with the form, so its columns sit closer together. */
+.playground-resource-map[data-variant='preview'] .playground-resource-map-columns {
+  column-gap: 36px;
+}
+
+.playground-resource-map-column {
+  padding: 12px;
+  border: 1px solid var(--playground-color-border);
+  border-radius: 8px;
+  background: var(--playground-color-background-surface);
+}
+
+.playground-resource-map-column-header {
+  min-height: 48px;
+  margin-bottom: 12px;
+}
+
+.playground-resource-map-zone + .playground-resource-map-zone {
+  margin-top: 12px;
+}
+
+.playground-resource-map-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.playground-resource-map-node-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 4px;
+  background: var(--playground-color-background-surface);
+}
+
+.playground-resource-map-node-control > :first-child {
+  flex: 1;
+}
+
+/* Names stay on one line, as the console's nodes do ("project-subnet-private1-us-east-1a"). */
+.playground-resource-map-node-control button {
+  width: 100%;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.playground-resource-map-node[data-highlighted='true'] .playground-resource-map-node-control {
+  outline: 2px solid var(--playground-color-accent);
+  outline-offset: 1px;
+  background: var(--playground-color-background-selected);
+}
+
+.playground-resource-map[data-active='true']
+  .playground-resource-map-node:not([data-highlighted='true']) {
+  opacity: 0.55;
+}
+
+/* The zone letter: a green circle, or a blue square for a private subnet in the Preview. */
+.playground-resource-map-zone-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--playground-color-status-success);
+  color: var(--playground-color-background-surface);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.playground-resource-map-zone-badge[data-kind='private'] {
+  border-radius: 3px;
+  background: var(--playground-color-accent);
+}
+
+.playground-resource-map-node-detail {
+  padding: 2px 0 0 12px;
+}

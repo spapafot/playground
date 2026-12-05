@@ -1,0 +1,69 @@
+import Alert from '@cloudscape-design/components/alert';
+import Box from '@cloudscape-design/components/box';
+import Button from '@cloudscape-design/components/button';
+import Modal, { type ModalProps } from '@cloudscape-design/components/modal';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import type { ReactNode } from 'react';
+
+import { type ApiError, isUnsupported } from '../../../api/client';
+
+interface SecretModalProps {
+  header: string;
+  primaryLabel: string;
+  loading: boolean;
+  /** The failed request's error. It shows inside the modal, so what was entered is kept. */
+  error: ApiError | null;
+  onPrimary: () => void;
+  onDismiss: () => void;
+  size?: ModalProps.Size;
+  children: ReactNode;
+}
+
+/**
+ * The secret page's modals, built without a capture: the content, the emulator's error when the
+ * request fails, and "Cancel" with the primary action. Mount it only while it is open.
+ */
+export function SecretModal({
+  header,
+  primaryLabel,
+  loading,
+  error,
+  onPrimary,
+  onDismiss,
+  size = 'medium',
+  children,
+}: SecretModalProps) {
+  return (
+    <Modal
+      visible
+      size={size}
+      header={header}
+      closeAriaLabel="Close dialog"
+      onDismiss={onDismiss}
+      footer={
+        <Box float="right">
+          <SpaceBetween direction="horizontal" size="xs">
+            <Button variant="link" onClick={onDismiss}>
+              Cancel
+            </Button>
+            <Button variant="primary" loading={loading} onClick={onPrimary}>
+              {primaryLabel}
+            </Button>
+          </SpaceBetween>
+        </Box>
+      }
+    >
+      <SpaceBetween size="m">
+        {children}
+        {error &&
+          (isUnsupported(error) ? (
+            <Alert type="info" header="Not supported by the emulator">
+              {error.message}
+            </Alert>
+          ) : (
+            <Alert type="error">{error.message}</Alert>
+          ))}
+      </SpaceBetween>
+    </Modal>
+  );
+}

@@ -1,0 +1,312 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { ec2Paths } from '../ec2-paths';
+import type { InstanceOption, NetworkInterfaceSummary } from './network-interface-types';
+
+const API = '/api/ec2/network-interfaces';
+const ENI_ID = 'eni-0000000000000000a';
+const PRIMARY_ENI_ID = 'eni-0000000000000000b';
+const SUBNET_ID = 'subnet-0000000000000000a';
+const VPC_ID = 'vpc-00000000000000001';
+const GROUP_ID = 'sg-0000000000000000a';
+
+function networkInterface(
+  overrides: Partial<NetworkInterfaceSummary> = {},
+): NetworkInterfaceSummary {
+  return {
+    networkInterfaceId: ENI_ID,
+    name: null,
+    description: 'web',
+    interfaceType: 'interface',
+    status: 'available',
+    subnetId: SUBNET_ID,
+    vpcId: VPC_ID,
+    availabilityZone: 'us-east-1a',
+    groups: [{ groupId: GROUP_ID, groupName: 'default' }],
+    attachment: null,
+    macAddress: '02:00:00:00:00:01',
+    privateIpAddress: '172.31.0.5',
+    privateDnsName: 'ip-172-31-0-5.ec2.internal',
+    secondaryPrivateIpAddresses: [],
+    publicIp: null,
+    publicDnsName: null,
+    allocationId: null,
+    ipv6Addresses: [],
+    ownerId: '000000000000',
+    requesterManaged: false,
+    sourceDestCheck: true,
+    tags: [],
+    ...overrides,
+  };
+}
+
+const primaryInterface = networkInterface({
+  networkInterfaceId: PRIMARY_ENI_ID,
+  description: 'Primary network interface',
+  status: 'in-use',
+  attachment: {
+    attachmentId: 'eni-attach-0b',
+    instanceId: 'i-0000000000000000a',
+    deviceIndex: 0,
+    status: 'attached',
+    deleteOnTermination: true,
+    attachTime: '2026-11-15T10:00:00.000Z',
+  },
+});
+
+function option(instanceId: string, availabilityZone: string): InstanceOption {
+  return {
+    instanceId,
+    name: null,
+    state: 'running',
+    instanceType: 't3.micro',
+    availabilityZone,
+    vpcId: VPC_ID,
+    privateIpAddresses: ['172.31.0.9'],
+  };
+}
+
+async function openAction(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole('button', { name: 'Actions' }));
+  await user.click(screen.getByRole('menuitem', { name }));
+}
+
+describe('Network interfaces', () => {
+  describe('list', () => {
+    it('should list the interfaces with the console’s first columns', async () => {
+      // Arrange
+      mockApi({ [API]: { body: { networkInterfaces: [networkInterface(), primaryInterface] } } });
+
+      // Act
+      renderApp(ec2Paths.networkInterfaces);
+
+      // Assert
+      const link = await screen.findByRole('link', { name: PRIMARY_ENI_ID });
+      const row = within(link.closest('tr') as HTMLElement);
+      expect(row.getByRole('link', { name: 'i-0000000000000000a' })).toBeInTheDocument();
+      expect(row.getByText('In-use')).toBeInTheDocument();
+      expect(row.getByText('default')).toBeInTheDocument();
+      expect(screen.queryByRole('columnheader', { name: 'Owner ID' })).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('columnheader', { name: /Primary private IPv4 address/ }),
+      ).toBeVisible();
+    });
+
+    it('should link the subnet and VPC IDs to the VPC pages', async () => {
+      // Arrange
+      mockApi({ [API]: { body: { networkInterfaces: [networkInterface()] } } });
+
+      // Act
+      renderApp(ec2Paths.networkInterfaces);
+
+      // Assert
+      const link = await screen.findByRole('link', { name: ENI_ID });
+      const row = within(link.closest('tr') as HTMLElement);
+      expect(row.getByRole('link', { name: SUBNET_ID })).toHaveAttribute(
+        'href',
+        `/vpc/subnets/${SUBNET_ID}`,
+      );
+      expect(row.getByRole('link', { name: VPC_ID })).toHaveAttribute(
+        'href',
+        `/vpc/vpcs/${VPC_ID}`,
+      );
+    });
+
+    it('should keep Detach disabled for the primary interface of an instance', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({ [API]: { body: { networkInterfaces: [primaryInterface] } } });
+      renderApp(ec2Paths.networkInterfaces);
+      await user.click(await screen.findByRole('checkbox', { name: `Select ${PRIMARY_ENI_ID}` }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+      // Assert
+      expect(screen.getByRole('menuitem', { name: /Detach/ })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      expect(screen.getByRole('menuitem', { name: 'Attach' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    });
+
+    it('should show the emulator message when an attached interface is deleted', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [API]: { body: { networkInterfaces: [primaryInterface] } },
+        [`DELETE ${API}/${PRIMARY_ENI_ID}`]: {
+          status: 400,
+          body: errorBody(
+            'InvalidParameterValue',
+            `Network interface ${PRIMARY_ENI_ID} is currently in use.`,
+          ),
+        },
+      });
+      renderApp(ec2Paths.networkInterfaces);
+      await user.click(await screen.findByRole('checkbox', { name: `Select ${PRIMARY_ENI_ID}` }));
+      await openAction(user, 'Delete');
+
+      // Act
+      await user.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+      );
+
+      // Assert
+      expect(
+        await screen.findByText(`Network interface ${PRIMARY_ENI_ID} is currently in use.`),
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('create', () => {
+    it('should create an interface in the subnet with a custom address and a chosen group', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        '/api/ec2/network/subnets': {
+          body: {
+            subnets: [
+              {
+                subnetId: SUBNET_ID,
+                name: null,
+                vpcId: VPC_ID,
+                availabilityZone: 'us-east-1a',
+                availabilityZoneId: 'use1-az1',
+                cidrBlock: '172.31.0.0/20',
+                availableIpAddressCount: 4091,
+                defaultForAz: true,
+                mapPublicIpOnLaunch: true,
+                state: 'available',
+              },
+            ],
+          },
+        },
+        [`/api/ec2/network/security-groups?vpcId=${VPC_ID}`]: {
+          body: {
+            securityGroups: [
+              { groupId: GROUP_ID, groupName: 'default', description: 'default', vpcId: VPC_ID },
+            ],
+          },
+        },
+        [`POST ${API}`]: {
+          status: 201,
+          body: { networkInterface: { networkInterfaceId: ENI_ID } },
+        },
+        [`${API}/${ENI_ID}`]: { body: { networkInterface: networkInterface() } },
+      });
+      renderApp(ec2Paths.createNetworkInterface);
+      await user.type(
+        await screen.findByPlaceholderText('Description of your network interface'),
+        'web',
+      );
+      await user.click(screen.getByRole('button', { name: /Subnet/ }));
+      await user.click(await screen.findByRole('option', { name: new RegExp(SUBNET_ID) }));
+      await user.click(screen.getByRole('radio', { name: 'Custom' }));
+      await user.type(screen.getByPlaceholderText('172.31.0.10'), '172.31.0.20');
+      await user.click(await screen.findByRole('checkbox', { name: 'default' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create network interface' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Successfully created network interface ${ENI_ID}`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', API)).toEqual([
+        {
+          subnetId: SUBNET_ID,
+          description: 'web',
+          interfaceType: 'interface',
+          privateIpAddress: '172.31.0.20',
+          groupIds: [GROUP_ID],
+          tags: [],
+        },
+      ]);
+    });
+
+    it('should ask for a subnet before calling the API', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({ '/api/ec2/network/subnets': { body: { subnets: [] } } });
+      renderApp(ec2Paths.createNetworkInterface);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Create network interface' }));
+
+      // Assert
+      expect(await screen.findByText('Select a subnet.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', API)).toEqual([]);
+    });
+  });
+
+  describe('detail actions', () => {
+    it('should offer only instances in the interface’s zone and attach to the chosen one', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [`${API}/${ENI_ID}`]: { body: { networkInterface: networkInterface() } },
+        [`${API}/instance-options`]: {
+          body: {
+            instances: [
+              option('i-0000000000000000a', 'us-east-1a'),
+              option('i-0000000000000000c', 'us-east-1c'),
+            ],
+          },
+        },
+        [`POST ${API}/${ENI_ID}/attach`]: { body: { attachmentId: 'eni-attach-0a' } },
+      });
+      renderApp(ec2Paths.networkInterface(ENI_ID));
+      await screen.findByText('02:00:00:00:00:01');
+      await openAction(user, 'Attach');
+      const dialog = within(await screen.findByRole('dialog'));
+      await user.click(dialog.getByRole('button', { name: /Instance/ }));
+
+      // Act
+      expect(screen.queryByRole('option', { name: /i-0000000000000000c/ })).not.toBeInTheDocument();
+      await user.click(await screen.findByRole('option', { name: /i-0000000000000000a/ }));
+      await user.click(dialog.getByRole('button', { name: 'Attach' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Successfully attached network interface ${ENI_ID}`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', `${API}/${ENI_ID}/attach`)).toEqual([
+        { instanceId: 'i-0000000000000000a' },
+      ]);
+    });
+
+    it('should change the description with one PATCH', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [`${API}/${ENI_ID}`]: { body: { networkInterface: networkInterface() } },
+        [`PATCH ${API}/${ENI_ID}`]: { status: 204 },
+      });
+      renderApp(ec2Paths.networkInterface(ENI_ID));
+      await screen.findByText('02:00:00:00:00:01');
+      await openAction(user, 'Change description');
+      const dialog = within(await screen.findByRole('dialog'));
+      const input = dialog.getByRole('textbox', { name: 'Description' });
+
+      // Act
+      await user.clear(input);
+      await user.type(input, 'api tier');
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Successfully changed description of ${ENI_ID}`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', `${API}/${ENI_ID}`)).toEqual([
+        { description: 'api tier' },
+      ]);
+    });
+  });
+});

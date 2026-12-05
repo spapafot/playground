@@ -1,0 +1,30 @@
+import { Hono } from 'hono';
+import type { AgentCoreAreaRoutes, AgentCoreContext } from './agentcore-context.js';
+import { createIdentityMemoryRoutes } from './identity-memory/routes.js';
+import { createRuntimeRoutes } from './runtime/routes.js';
+import { createSharedRoutes } from './shared/routes.js';
+import { createToolsRoutes } from './tools/routes.js';
+
+/**
+ * Each area owns one folder and defines its full paths under its own prefixes, all mounted at
+ * the module root. The prefixes do not overlap:
+ * - shared: /service-roles, /s3-buckets, /container-images
+ * - runtime: /agent-runtimes
+ * - tools: /browsers, /browser-profiles, /code-interpreters, /gateways, /configuration-bundles
+ * - identity-memory: /oauth2-credential-providers, /workload-identities, /token-vault,
+ *   /memories, /batch-evaluations
+ */
+const AREA_ROUTES: readonly AgentCoreAreaRoutes[] = [
+  createSharedRoutes,
+  createRuntimeRoutes,
+  createToolsRoutes,
+  createIdentityMemoryRoutes,
+];
+
+export function createAgentCoreRoutes(context: AgentCoreContext): Hono {
+  const routes = new Hono();
+  for (const createRoutes of AREA_ROUTES) {
+    routes.route('/', createRoutes(context));
+  }
+  return routes;
+}

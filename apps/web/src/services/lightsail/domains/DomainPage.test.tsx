@@ -1,0 +1,215 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { catalogRoutes } from '../lightsail-test-data';
+import {
+  ALIAS_TARGETS_API,
+  domainApi,
+  testAliasTargets,
+  testDomain,
+  testEntry,
+  ZONE,
+} from './domains-test-data';
+
+const PAGE = `/lightsail/domains/${ZONE}`;
+const ENTRIES_API = domainApi(ZONE, '/entries');
+const A_ENTRY_API = domainApi(ZONE, `/entries/${testEntry().id}`);
+
+function pageRoutes(extra: Parameters<typeof mockApi>[0] = {}) {
+  return {
+    ...catalogRoutes,
+    [domainApi()]: { body: { domain: testDomain() } },
+    [ALIAS_TARGETS_API]: { body: { aliasTargets: [] } },
+    ...extra,
+  };
+}
+
+describe('DomainPage', () => {
+  it('should list the records of the zone', async () => {
+    // Arrange
+    mockApi(pageRoutes());
+
+    // Act
+    renderApp(PAGE);
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: ZONE })).toBeInTheDocument();
+    expect(await screen.findByText('DNS zone · 2 records')).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: 'DNS records' });
+    expect(within(table).getByText('A record')).toBeInTheDocument();
+    expect(within(table).getByText(`www.${ZONE}`)).toBeInTheDocument();
+    expect(within(table).getByText('192.0.2.10')).toBeInTheDocument();
+    expect(within(table).getByText('TXT record')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Tags' })).toBeInTheDocument();
+  });
+
+  it('should add an A record under the zone and refuse a value that is not an IPv4 address', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      pageRoutes({
+        [`POST ${ENTRIES_API}`]: {
+          status: 201,
+          body: { entry: testEntry({ name: `api.${ZONE}` }) },
+        },
+      }),
+    );
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Add record' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Record name' }), 'api');
+    const value = within(dialog).getByRole('textbox', { name: 'Resolves to' });
+
+    // Act
+    await user.type(value, 'not-an-ip');
+    await user.click(within(dialog).getByRole('button', { name: 'Add record' }));
+
+    // Assert
+    expect(within(dialog).getByText('Enter an IPv4 address such as 192.0.2.10.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', ENTRIES_API)).toHaveLength(0);
+
+    // Act
+    await user.clear(value);
+    await user.type(value, '192.0.2.20');
+    await user.click(within(dialog).getByRole('button', { name: 'Add record' }));
+
+    // Assert
+    expect(await screen.findByText(`Added the A record api.${ZONE}.`)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', ENTRIES_API)).toEqual([
+      { name: `api.${ZONE}`, type: 'A', target: '192.0.2.20', isAlias: false },
+    ]);
+  });
+
+  it('should add an alias A record that resolves to a load balancer', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      pageRoutes({
+        [ALIAS_TARGETS_API]: { body: { aliasTargets: testAliasTargets } },
+        [`POST ${ENTRIES_API}`]: { status: 201, body: { entry: testEntry() } },
+      }),
+    );
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Add record' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Act
+    await user.type(within(dialog).getByRole('textbox', { name: 'Record name' }), 'lb');
+    await user.click(within(dialog).getByRole('radio', { name: /A Lightsail resource/ }));
+    await user.click(within(dialog).getByRole('button', { name: /Resource/ }));
+    await user.click(await screen.findByRole('option', { name: /lc-ls-dns-lb/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add record' }));
+
+    // Assert
+    await screen.findByText(`Added the A record lb.${ZONE}.`);
+    expect(getRequestBodies(fetchMock, 'POST', ENTRIES_API)).toEqual([
+      {
+        name: `lb.${ZONE}`,
+        type: 'A',
+        target: 'lc-ls-dns-lb-1a2b.us-east-1.lb.lightsail.local',
+        isAlias: true,
+      },
+    ]);
+  });
+
+  it('should build an MX value from its priority and mail server', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      pageRoutes({ [`POST ${ENTRIES_API}`]: { status: 201, body: { entry: testEntry() } } }),
+    );
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Add record' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: /Record type/ }));
+    await user.click(await screen.findByRole('option', { name: /MX record/ }));
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Mail server' }),
+      'mail.example.com',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Add record' }));
+
+    // Assert
+    await screen.findByText(`Added the MX record ${ZONE}.`);
+    expect(getRequestBodies(fetchMock, 'POST', ENTRIES_API)).toEqual([
+      { name: ZONE, type: 'MX', target: '10 mail.example.com', isAlias: false },
+    ]);
+  });
+
+  it('should edit a record by id and keep its type', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(pageRoutes({ [`PUT ${A_ENTRY_API}`]: { status: 204 } }));
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: `Edit A record www.${ZONE}` }));
+    const dialog = await screen.findByRole('dialog');
+    const value = within(dialog).getByRole('textbox', { name: 'Resolves to' });
+
+    // Act
+    await user.clear(value);
+    await user.type(value, '192.0.2.30');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(`Saved the A record www.${ZONE}.`)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', A_ENTRY_API)).toEqual([
+      { name: `www.${ZONE}`, type: 'A', target: '192.0.2.30', isAlias: false },
+    ]);
+  });
+
+  it('should delete a record after confirmation', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(pageRoutes({ [`DELETE ${A_ENTRY_API}`]: { status: 204 } }));
+    renderApp(PAGE);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: `Delete A record www.${ZONE}` }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText(`Deleted the A record www.${ZONE}.`)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'DELETE', A_ENTRY_API)).toHaveLength(1);
+  });
+
+  it('should delete the zone from the Delete tab and return to Domains & DNS', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      pageRoutes({
+        [`DELETE ${domainApi()}`]: { status: 204 },
+        '/api/lightsail/domains': { body: { domains: [] } },
+      }),
+    );
+    renderApp(`${PAGE}?tab=delete`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Delete DNS zone' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
+
+    // Assert
+    expect(await screen.findByText(`Deleted the DNS zone ${ZONE}.`)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'DELETE', domainApi())).toHaveLength(1);
+    expect(await screen.findByRole('heading', { name: 'Create a DNS Zone' })).toBeInTheDocument();
+  });
+
+  it('should show the not-found state for a missing zone', async () => {
+    mockApi(
+      pageRoutes({
+        [domainApi()]: { status: 404, body: errorBody('NotFoundException', 'Missing') },
+      }),
+    );
+
+    renderApp(PAGE);
+
+    expect(await screen.findByText('DNS zone not found')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to Domains & DNS' })).toBeInTheDocument();
+  });
+});

@@ -1,0 +1,36 @@
+/* A text filter that takes the free width, with checkboxes beside it, as in the console. */
+.lc-logs-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 20px;
+  row-gap: 8px;
+}
+
+.lc-logs-filter-row > .lc-logs-filter-input {
+  flex: 1 1 320px;
+  max-width: 660px;
+}
+
+.lc-logs-events-filter-row > .lc-logs-filter-input {
+  max-width: none;
+}
+
+/* Log events are shown in monospace, one line each until a row is expanded. */
+.lc-logs-event-text {
+  font-family: Monaco, Menlo, Consolas, 'Courier New', monospace;
+  font-size: 12px;
+}
+
+.lc-logs-event-message {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* JsonBlock wraps its own text; the cell around it must not keep it on one line. */
+.lc-logs-event-detail {
+  margin-top: 8px;
+  white-space: normal;
+}

@@ -1,0 +1,231 @@
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { ec2Paths } from '../ec2-paths';
+import {
+  AL2023_TITLE,
+  DEFAULT_GROUP_ID,
+  TEMPLATE_ID,
+  emptyTemplateData,
+  launchApiUrls,
+  launchFormRoutes,
+  launchTemplate,
+} from '../launch/launch-test-data';
+import { launchTemplatePaths } from './launch-template-paths';
+
+type User = ReturnType<typeof userEvent.setup>;
+
+const CREATED_TEMPLATE = {
+  launchTemplateId: TEMPLATE_ID,
+  launchTemplateName: 'web-servers',
+  defaultVersionNumber: 1,
+  latestVersionNumber: 1,
+  createTime: null,
+  createdBy: null,
+  tags: [],
+};
+
+async function chooseInstanceType(user: User, instanceType: string): Promise<void> {
+  await user.click(screen.getByRole('button', { name: /^Instance type/ }));
+  await user.click(
+    await screen.findByRole('option', { name: new RegExp(`^${instanceType.replace('.', '\\.')}`) }),
+  );
+}
+
+describe('CreateLaunchTemplatePage', () => {
+  it('should create a template with only the included fields and open it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      launchFormRoutes({
+        [`POST ${launchApiUrls.templates}`]: {
+          status: 201,
+          body: { launchTemplate: CREATED_TEMPLATE },
+        },
+        [launchApiUrls.template(TEMPLATE_ID)]: {
+          body: { launchTemplate: launchTemplate(emptyTemplateData()) },
+        },
+      }),
+    );
+    renderApp(ec2Paths.createLaunchTemplate());
+    await user.type(await screen.findByPlaceholderText('MyTemplate'), 'web-servers');
+    await user.type(screen.getByPlaceholderText('A prod webserver for MyApp'), 'web');
+    await user.click(screen.getByRole('radio', { name: 'Amazon Linux' }));
+    await screen.findByText(AL2023_TITLE);
+    await chooseInstanceType(user, 't3.small');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create launch template' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully created web-servers (${TEMPLATE_ID}).`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.templates)).toEqual([
+      {
+        launchTemplateName: 'web-servers',
+        versionDescription: 'web',
+        data: { imageId: 'ami-0000000000000004c', instanceType: 't3.small' },
+        tags: [],
+      },
+    ]);
+  });
+
+  it('should refuse a name with spaces and a template that includes nothing', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(launchFormRoutes());
+    renderApp(ec2Paths.createLaunchTemplate());
+    await user.type(await screen.findByPlaceholderText('MyTemplate'), 'web servers');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create launch template' }));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        'Enter a name of 3 to 128 characters: letters, digits and ( ) . / - _',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Include at least one setting in the launch template.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.templates)).toEqual([]);
+  });
+
+  it('should require an AMI and mark Auto Scaling notes with Auto Scaling guidance', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(launchFormRoutes());
+    renderApp(ec2Paths.createLaunchTemplate());
+    await user.type(await screen.findByPlaceholderText('MyTemplate'), 'asg-template');
+
+    // Act
+    await user.click(screen.getByRole('checkbox', { name: /Provide guidance/ }));
+    await chooseInstanceType(user, 't3.micro');
+    await user.click(screen.getByRole('button', { name: 'Create launch template' }));
+
+    // Assert
+    expect(
+      screen.getByText('Application and OS Images (Amazon Machine Image) - required'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: "Don't include in launch template" })).toBeNull();
+    expect(await screen.findByText('Select an AMI.')).toBeInTheDocument();
+    expect(screen.getAllByText('Not applicable for EC2 Auto Scaling').length).toBeGreaterThan(0);
+  });
+
+  it('should show the emulator message when the name is taken', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(
+      launchFormRoutes({
+        [`POST ${launchApiUrls.templates}`]: {
+          status: 409,
+          body: errorBody(
+            'InvalidLaunchTemplateName.AlreadyExistsException',
+            'Launch template name already in use.',
+          ),
+        },
+      }),
+    );
+    renderApp(ec2Paths.createLaunchTemplate());
+    await user.type(await screen.findByPlaceholderText('MyTemplate'), 'web-servers');
+    await chooseInstanceType(user, 't3.micro');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create launch template' }));
+
+    // Assert
+    expect(await screen.findByText('Launch template name already in use.')).toBeInTheDocument();
+  });
+});
+
+describe('CreateLaunchTemplateVersionPage', () => {
+  const sourceData = emptyTemplateData({
+    imageId: 'ami-0000000000000004c',
+    instanceType: 't3.micro',
+    securityGroupIds: [DEFAULT_GROUP_ID],
+    monitoring: true,
+  });
+
+  function mockVersionApi() {
+    return mockApi(
+      launchFormRoutes({
+        [launchApiUrls.template(TEMPLATE_ID)]: {
+          body: { launchTemplate: launchTemplate(sourceData) },
+        },
+        [`POST ${launchApiUrls.versions(TEMPLATE_ID)}`]: {
+          status: 201,
+          body: {
+            launchTemplateVersion: {
+              ...launchTemplate(sourceData).versions[0],
+              versionNumber: 2,
+              defaultVersion: false,
+            },
+          },
+        },
+      }),
+    );
+  }
+
+  it('should start from the source version and send it as the source', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockVersionApi();
+    renderApp(launchTemplatePaths.createVersion(TEMPLATE_ID, { sourceVersion: 1 }));
+    await screen.findByText(AL2023_TITLE);
+    await chooseInstanceType(user, 't3.small');
+    await user.type(screen.getByPlaceholderText('A prod webserver for MyApp'), 'bigger');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create template version' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully created version 2 of web-servers.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.versions(TEMPLATE_ID))).toEqual([
+      {
+        versionDescription: 'bigger',
+        sourceVersion: '1',
+        data: {
+          imageId: 'ami-0000000000000004c',
+          instanceType: 't3.small',
+          securityGroupIds: [DEFAULT_GROUP_ID],
+          monitoring: true,
+        },
+      },
+    ]);
+  });
+
+  it('should drop the source version when a field of it is no longer included', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockVersionApi();
+    renderApp(launchTemplatePaths.createVersion(TEMPLATE_ID));
+    await screen.findByText(AL2023_TITLE);
+    await user.click(screen.getByText('Advanced details'));
+    await user.click(screen.getByRole('button', { name: /^Detailed CloudWatch monitoring/ }));
+    await user.click(
+      await screen.findByRole('option', { name: "Don't include in launch template" }),
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create template version' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.versions(TEMPLATE_ID))).toEqual([
+        {
+          data: {
+            imageId: 'ami-0000000000000004c',
+            instanceType: 't3.micro',
+            securityGroupIds: [DEFAULT_GROUP_ID],
+          },
+        },
+      ]),
+    );
+  });
+});

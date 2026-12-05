@@ -1,0 +1,48 @@
+import type { RuleType, TargetKind } from './eventbridge-types';
+
+const JSON_INDENT = 2;
+
+/** "Scheduled Standard" is the console's own label for schedule rules. */
+export function formatRuleType(type: RuleType): string {
+  return type === 'Scheduled' ? 'Scheduled Standard' : 'Standard';
+}
+
+export const TARGET_KIND_LABELS: Record<TargetKind, string> = {
+  sqs: 'SQS queue',
+  sns: 'SNS topic',
+  lambda: 'Lambda function',
+  events: 'EventBridge event bus',
+  other: 'Other',
+};
+
+/**
+ * The resource name a target ARN points at: the queue, topic, function or bus name.
+ * Lambda ARNs can end in a version or alias, so the name is the segment after "function".
+ */
+export function resourceNameFromArn(arn: string): string {
+  const segments = arn.split(':');
+  if (segments[2] === 'lambda') {
+    const functionIndex = segments.indexOf('function');
+    return functionIndex >= 0 ? (segments[functionIndex + 1] ?? arn) : arn;
+  }
+  const resource = segments.slice(5).join(':');
+  if (!resource) return arn;
+  return resource.slice(resource.lastIndexOf('/') + 1);
+}
+
+/** The account segment of an ARN, for example the one of a bus. */
+export function accountIdFromArn(arn: string): string | undefined {
+  return arn.split(':')[4] || undefined;
+}
+
+export function prettyPrintJson(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, JSON_INDENT);
+  } catch {
+    return text;
+  }
+}
+
+export function isFifoQueueName(queueName: string): boolean {
+  return queueName.endsWith('.fifo');
+}
