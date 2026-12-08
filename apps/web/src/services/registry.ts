@@ -6,6 +6,7 @@ import { cognitoService } from './cognito/cognito-service';
 import { dynamodbService } from './dynamodb/dynamodb-service';
 import { ec2Service } from './ec2/ec2-service';
 import { ecrService } from './ecr/ecr-service';
+import { ecsService } from './ecs/ecs-service';
 import { eventbridgeService } from './eventbridge/eventbridge-service';
 import { iamService } from './iam/iam-service';
 import { kmsService } from './kms/kms-service';
@@ -37,6 +38,7 @@ export const serviceRegistry: ServiceDefinition[] = [
   ec2Service,
   cognitoService,
   ecrService,
+  ecsService,
   bedrockService,
   agentCoreService,
   rdsService,

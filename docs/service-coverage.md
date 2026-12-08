@@ -45,6 +45,7 @@ A gap marked `Missing` + `Works` can be built now. A gap marked `Missing` + `Pro
 | [EC2](service-coverage/ec2.md)                        | 91    | 3       | 66      | 15           | 30                         | 21            | Spot and Reserved pages, instance alarms, Allowed AMIs                           |
 | [Cognito](service-coverage/cognito.md)                | 59    | 8       | 16      | 4            | 5                          | 8             | Threat protection and log streaming (Plus), device actions, KMS key picker       |
 | [ECR](service-coverage/ecr.md)                        | 17    | 4       | 0       | 6            | 2                          | 1             | Customer managed KMS key, lifecycle policies, scanning                           |
+| [ECS](service-coverage/ecs.md)                        | 0     | 0       | 27      | 9            | 26                         | 6             | Building in Phase 4 (2026-12-08): clusters, services, tasks, task definitions    |
 | [Bedrock](service-coverage/bedrock.md)                | 41    | 1       | 16      | 19           | 4                          | 2             | Copy model, evaluations RAG tab and report, blueprint stage copy                 |
 | [Bedrock AgentCore](service-coverage/agentcore.md)    | 26    | 1       | 13      | 11           | 10                         | 1             | Workload identities, Edit gateway target, memory events                          |
 | [Aurora and RDS](service-coverage/rds.md)             | 62    | 2       | 5       | 19           | 4                          | 0             | Tags on groups, Recommendations badge, capture pages with databases              |
@@ -143,6 +144,7 @@ Read only the file for the service you are changing. Each file has the console a
 | EC2                    | [ec2.md](service-coverage/ec2.md)                       |
 | Cognito                | [cognito.md](service-coverage/cognito.md)               |
 | ECR                    | [ecr.md](service-coverage/ecr.md)                       |
+| ECS                    | [ecs.md](service-coverage/ecs.md)                       |
 | Bedrock                | [bedrock.md](service-coverage/bedrock.md)               |
 | Bedrock AgentCore      | [agentcore.md](service-coverage/agentcore.md)           |
 | Aurora and RDS         | [rds.md](service-coverage/rds.md)                       |

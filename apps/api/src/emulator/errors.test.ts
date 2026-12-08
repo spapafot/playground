@@ -290,4 +290,38 @@ describe('toApiError', () => {
 
     expect(apiError).toMatchObject({ status: 409, code: 'OperationFailureException' });
   });
+
+  it.each([
+    'ClusterContainsServicesException',
+    'ClusterContainsTasksException',
+    'ClusterContainsContainerInstancesException',
+    'ServiceNotActiveException',
+    'UpdateInProgressException',
+  ])('should report 409 for the ECS error %s', (errorName) => {
+    const apiError = toApiError(awsError(errorName, 400, 'The cluster is in use.'));
+
+    expect(apiError).toMatchObject({ status: 409, code: errorName });
+  });
+
+  it.each([
+    ['ClientException', 'Unable to describe task definition.'],
+    ['ClientException', 'TaskDefinition not found.'],
+    ['InvalidParameterException', 'The referenced task was not found'],
+  ])('should report 404 for the ECS %s "%s"', (errorName, message) => {
+    const apiError = toApiError(awsError(errorName, 400, message));
+
+    expect(apiError).toMatchObject({ status: 404, code: errorName });
+  });
+
+  it('should keep 400 for any other ECS ClientException', () => {
+    const error = awsError(
+      'ClientException',
+      400,
+      'Fargate requires task definition to have execution role ARN to support ECR images.',
+    );
+
+    const apiError = toApiError(error);
+
+    expect(apiError).toMatchObject({ status: 400, code: 'ClientException' });
+  });
 });
