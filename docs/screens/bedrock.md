@@ -158,6 +158,10 @@ Listed in each area spec. Across the service: every resource detail page, every 
 
 Release 1.0.533 (commit `ec5f6fb`, 2026-11-19). An operation is a stub when its `src/ops/<op>.rs` holds `//! SCAFFOLDED, NOT IMPLEMENTED:`; it answers 501 `NotImplemented`, which Playground maps to `UNSUPPORTED`.
 
+### Release 1.0.1111 (probed 2026-12-08)
+
+- The catalog has 123 foundation models and 94 system inference profiles (15 on 1.0.553). The Claude 3 foundation models are gone (Anthropic starts at Claude Haiku 4.5), while their `us.` inference profiles remain; a batch job or customization naming a removed model answers "The provided model identifier is invalid."
+
 ### Source scan (2026-11-20)
 
 | Crate                             | Operations | Stubs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |

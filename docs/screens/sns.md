@@ -326,6 +326,7 @@ Capture limitations, not features: the create topic captures show a red flash "C
 
 Checked against the running emulator with the SDK; Playground is built around these.
 
+- **Lambda subscriptions (probed 2026-12-08 on 1.0.1111):** Publish reaches a Lambda endpoint only when the function's resource-based policy allows `sns.amazonaws.com` with `AWS:SourceArn` set to the topic ARN. Without that statement nothing is delivered and nothing reports an error.
 - Topic attributes are strings. `GetTopicAttributes` on a new topic returns only Policy, Owner, TopicArn, DisplayName, EffectiveDeliveryPolicy and the SubscriptionsConfirmed / Pending / Deleted counts; KmsMasterKeyId, TracingConfig, DeliveryPolicy and MaximumMessageSize appear only once set. FIFO topics add FifoTopic, ContentBasedDeduplication and FifoThroughputScope.
 - "Maximum message size" is the `MaximumMessageSize` attribute in bytes (absent means 256 KiB). Publishing above it fails "Message too long".
 - The default topic policy differs from the console preview: condition key `AWS:SourceOwner` (not `AWS:SourceAccount`) and another action order.
