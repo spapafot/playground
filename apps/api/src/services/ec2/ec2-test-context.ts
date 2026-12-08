@@ -1,4 +1,5 @@
 import { AutoScalingClient } from '@aws-sdk/client-auto-scaling';
+import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { EC2Client } from '@aws-sdk/client-ec2';
 import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
@@ -19,12 +20,14 @@ export function createTestContext(): Ec2Context {
   const elb = new ElasticLoadBalancingClient({ region: TEST_REGION });
   const autoScaling = new AutoScalingClient({ region: TEST_REGION });
   const iam = new IAMClient({ region: TEST_REGION });
+  const cloudWatch = new CloudWatchClient({ region: TEST_REGION });
   return {
     ec2: () => ec2,
     elbv2: () => elbv2,
     elb: () => elb,
     autoScaling: () => autoScaling,
     iam: () => iam,
+    cloudWatch: () => cloudWatch,
   };
 }
 

@@ -1,7 +1,7 @@
 /** Mirrors of the DTOs of /api/ec2/images (apps/api/src/services/ec2/images/images-service.ts). */
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 
-/** "Owned by me" (always empty in the emulator) or "Public images". */
+/** "Owned by me" (the images created or copied in the emulator) or "Public images". */
 export type ImageScope = 'self' | 'public';
 
 export interface ImageBlockDevice {
@@ -46,4 +46,38 @@ export interface ImageSummary {
   publicSsmParameterName: string | null;
   blockDevices: ImageBlockDevice[];
   tags: Ec2Tag[];
+}
+
+/** POST /api/ec2/images (CreateImage). */
+export interface CreateImageInput {
+  instanceId: string;
+  name: string;
+  description?: string;
+  /** False lets EC2 reboot the instance first, the form's "Reboot instance". */
+  noReboot: boolean;
+  /** Applied to the image and its snapshots together. */
+  tags: Ec2Tag[];
+}
+
+/** POST /api/ec2/images/:imageId/copy (CopyImage in the emulator's one Region). */
+export interface CopyImageInput {
+  name: string;
+  description?: string;
+  copyTags: boolean;
+  encrypted?: boolean;
+  tags: Ec2Tag[];
+}
+
+/** Who may launch an AMI besides its owner. */
+export interface LaunchPermissions {
+  /** Every AWS account. */
+  public: boolean;
+  accountIds: string[];
+}
+
+/** DeregisterImage's outcome for one snapshot it was asked to delete. */
+export interface DeletedSnapshotResult {
+  snapshotId: string;
+  /** "success", or the reason the snapshot stayed. */
+  returnCode: string;
 }

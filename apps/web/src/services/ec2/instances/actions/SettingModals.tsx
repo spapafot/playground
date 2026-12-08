@@ -208,7 +208,7 @@ export function DetailedMonitoringModal({ instance, onDismiss }: ActionModalProp
     >
       <FormField
         label="Detailed monitoring"
-        description="Sends the instance metrics to CloudWatch every minute instead of every 5 minutes. The emulator records the setting but publishes no instance metrics."
+        description="Sends the instance metrics to CloudWatch every minute instead of every 5 minutes."
       >
         <Checkbox checked={enabled} onChange={({ detail }) => setEnabled(detail.checked)}>
           Enable

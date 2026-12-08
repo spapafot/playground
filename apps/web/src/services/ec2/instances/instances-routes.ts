@@ -9,6 +9,9 @@ const InstanceListPage = lazy(async () => ({
 const InstanceDetailPage = lazy(async () => ({
   default: (await import('./InstanceDetailPage')).InstanceDetailPage,
 }));
+const CreateImagePage = lazy(async () => ({
+  default: (await import('../images/CreateImagePage')).CreateImagePage,
+}));
 
 const INSTANCES_BREADCRUMB: Breadcrumb = { text: 'Instances', href: ec2Paths.instances };
 
@@ -31,5 +34,16 @@ export const instancesRoutes: ServiceRoute[] = [
       INSTANCES_BREADCRUMB,
       { text: instanceIdOf(params), href: ec2Paths.instance(instanceIdOf(params)) },
     ],
+  },
+  {
+    path: ec2Paths.createImagePattern,
+    component: CreateImagePage,
+    pageTitle: () => 'Create image',
+    breadcrumbs: (params) => [
+      INSTANCES_BREADCRUMB,
+      { text: instanceIdOf(params), href: ec2Paths.instance(instanceIdOf(params)) },
+      { text: 'Create image', href: ec2Paths.createImage(instanceIdOf(params)) },
+    ],
+    closesNavigation: true,
   },
 ];

@@ -23,6 +23,7 @@ import {
   TerminateInstancesCommand,
   UnmonitorInstancesCommand,
 } from '@aws-sdk/client-ec2';
+import { CloudWatchClient, GetMetricDataCommand } from '@aws-sdk/client-cloudwatch';
 import { IAMClient, ListInstanceProfilesCommand } from '@aws-sdk/client-iam';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -39,6 +40,7 @@ const LAUNCH_TIME = new Date('2026-11-15T10:02:43.000Z');
 
 const ec2Mock = mockClient(EC2Client);
 const iamMock = mockClient(IAMClient);
+const cloudWatchMock = mockClient(CloudWatchClient);
 // No waiting in tests: terminate polls until the mocked state answers
 const routes = createInstancesRoutes(createTestContext(), {
   pollIntervalMs: 0,
@@ -122,6 +124,7 @@ function serviceError(name: string, message: string) {
 beforeEach(() => {
   ec2Mock.reset();
   iamMock.reset();
+  cloudWatchMock.reset();
 });
 
 describe('EC2 instances routes', () => {
@@ -662,6 +665,73 @@ describe('EC2 instances routes', () => {
           },
         ],
       });
+    });
+  });
+
+  describe('GET /:instanceId/metrics', () => {
+    const START_MS = Date.parse('2026-12-08T10:00:00.000Z');
+    const END_MS = Date.parse('2026-12-08T11:00:00.000Z');
+
+    it('should read the AWS/EC2 metrics of the instance for the window', async () => {
+      // Arrange
+      cloudWatchMock.on(GetMetricDataCommand).resolves({
+        MetricDataResults: [
+          {
+            Id: 'cpuUtilization',
+            Timestamps: [new Date('2026-12-08T10:05:00.000Z')],
+            Values: [0],
+          },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(
+        routes,
+        `/${INSTANCE_ID}/metrics?startTime=${START_MS}&endTime=${END_MS}&period=300`,
+      );
+
+      // Assert
+      const { metrics } = response.body as { metrics: Array<{ id: string; points: unknown[] }> };
+      expect(metrics.map((metric) => metric.id)).toEqual([
+        'cpuUtilization',
+        'statusCheckFailed',
+        'statusCheckFailedInstance',
+        'statusCheckFailedSystem',
+        'networkIn',
+        'networkOut',
+        'networkPacketsIn',
+        'networkPacketsOut',
+        'diskReadBytes',
+        'diskReadOps',
+        'diskWriteBytes',
+        'diskWriteOps',
+        'metadataNoToken',
+      ]);
+      expect(metrics[0]?.points).toEqual([{ timestamp: '2026-12-08T10:05:00.000Z', value: 0 }]);
+      const input = cloudWatchMock.commandCalls(GetMetricDataCommand)[0]?.args[0].input;
+      expect(input?.StartTime).toEqual(new Date(START_MS));
+      expect(input?.EndTime).toEqual(new Date(END_MS));
+      expect(input?.MetricDataQueries?.[0]?.MetricStat).toEqual({
+        Metric: {
+          Namespace: 'AWS/EC2',
+          MetricName: 'CPUUtilization',
+          Dimensions: [{ Name: 'InstanceId', Value: INSTANCE_ID }],
+        },
+        Period: 300,
+        Stat: 'Average',
+      });
+    });
+
+    it('should reject a window without a period', async () => {
+      // Act
+      const response = await callRoutes(
+        routes,
+        `/${INSTANCE_ID}/metrics?startTime=${START_MS}&endTime=${END_MS}`,
+      );
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(cloudWatchMock.commandCalls(GetMetricDataCommand)).toHaveLength(0);
     });
   });
 });

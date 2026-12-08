@@ -1,7 +1,8 @@
 // Browser smoke test for the EC2 Instances and Instance types screens. Needs the API, the web
 // dev server and the emulator running. It launches one instance with the SDK (the launch page
-// belongs to another area), drives it through the list, the details and the actions, and
-// terminates it. Usage: node scripts/smoke/ec2-instances.mjs [screenshot directory]
+// belongs to another area), drives it through the list, the details (Monitoring included) and
+// the actions (Create image included), and terminates it. The image it creates is deregistered
+// with its snapshot at the end. Usage: node scripts/smoke/ec2-instances.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
 import { Buffer } from 'node:buffer';
@@ -11,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   DeleteVolumeCommand,
+  DeregisterImageCommand,
   DescribeImagesCommand,
   DescribeInstancesCommand,
   DescribeVolumesCommand,
@@ -35,6 +37,10 @@ const AVAILABILITY_ZONE = 'us-east-1a';
 const STEP_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1500;
 const VIEWPORT = { width: 1440, height: 1000 };
+const IMAGE_ID_PATTERN = /ami-[0-9a-f]+/;
+// The emulator publishes the AWS/EC2 metrics about 2 s after launch; the tab reads them once
+const METRICS_ATTEMPTS = 5;
+const METRICS_WAIT_MS = 3000;
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 // The run provokes these on purpose: terminating a protected instance
@@ -54,6 +60,7 @@ mkdirSync(screenshotDirectory, { recursive: true });
 const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 const instanceName = `lc-ec2-inst-smoke-${suffix}`;
 const renamedName = `lc-ec2-inst-smoke-renamed-${suffix}`;
+const imageName = `lc-ec2-inst-smoke-image-${suffix}`;
 
 const problems = [];
 const transientProblems = [];
@@ -62,6 +69,7 @@ let transientErrorCount = 0;
 let screenshotIndex = 0;
 let instanceId = '';
 let rootVolumeId = '';
+let imageId = '';
 
 function log(message) {
   console.log(`[ec2-instances smoke] ${message}`);
@@ -198,6 +206,7 @@ async function warmUp(page) {
     for (const warmUpPath of [
       '/ec2/instances',
       `/ec2/instances/${instanceId}`,
+      `/ec2/instances/${instanceId}/create-image`,
       '/ec2/instance-types',
     ]) {
       await page.goto(`${BASE_URL}${warmUpPath}`);
@@ -296,6 +305,51 @@ async function showDetails(page) {
     await page.getByText(readyText).first().waitFor();
     await screenshot(page, `instance-tab-${tab.toLowerCase().replaceAll(' ', '-')}`);
   }
+  await showMonitoring(page);
+}
+
+async function showMonitoring(page) {
+  log('Monitoring tab');
+  await page.getByRole('tab', { name: 'Monitoring' }).click();
+  const cpu = page.getByRole('region', { name: 'CPU utilization (%)' });
+  await cpu.waitFor();
+  // The legend names the series once a datapoint is there; refresh until the emulator has one
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await cpu.getByText('CPUUtilization').first().waitFor({ timeout: METRICS_WAIT_MS });
+      break;
+    } catch {
+      if (attempt >= METRICS_ATTEMPTS) throw new Error('The CPU utilization graph has no data');
+      await page.getByRole('button', { name: 'Refresh metrics' }).click();
+    }
+  }
+  await page.getByRole('region', { name: 'Status check failed (any) (count)' }).waitFor();
+  await screenshot(page, 'instance-tab-monitoring');
+}
+
+async function createImage(page) {
+  log('Create image');
+  await chooseAction(page, 'Create image');
+  await page.getByRole('heading', { level: 1, name: 'Create image' }).waitFor();
+  await expectTitle(page, 'Create image | EC2');
+  if (rootVolumeId) await page.getByText(rootVolumeId).waitFor();
+  await page.getByRole('textbox', { name: 'Image name' }).fill(imageName);
+  await page.getByRole('checkbox', { name: /Reboot instance/ }).uncheck();
+  await page.getByRole('button', { name: 'Add new tag' }).click();
+  await page.getByPlaceholder('Enter key').fill('Name');
+  await page.getByPlaceholder('Enter value').fill(imageName);
+  await screenshot(page, 'create-image');
+  await page.getByRole('button', { name: 'Create image', exact: true }).click();
+  const flash = page.getByText(/Currently creating AMI ami-/).first();
+  await flash.waitFor();
+  imageId = ((await flash.textContent()) ?? '').match(IMAGE_ID_PATTERN)?.[0] ?? '';
+  if (!imageId) throw new Error('Create image did not name the new AMI');
+  log(`Created ${imageId}`);
+  await page
+    .getByRole('heading', { level: 1, name: new RegExp(`Instance summary for ${instanceId}`) })
+    .waitFor();
+  const image = await (await fetch(`${API_URL}/ec2/images/${imageId}`)).json();
+  if (image.image?.name !== imageName) throw new Error(`Unexpected AMI ${JSON.stringify(image)}`);
 }
 
 async function troubleshoot(page) {
@@ -399,6 +453,12 @@ async function showInstanceTypes(page) {
 }
 
 async function cleanUp() {
+  if (imageId) {
+    await ec2
+      .send(new DeregisterImageCommand({ ImageId: imageId, DeleteAssociatedSnapshots: true }))
+      .then(() => log(`Deregistered ${imageId} and deleted its snapshot`))
+      .catch((error) => log(`Could not deregister ${imageId}: ${error.message}`));
+  }
   if (!instanceId) return;
   await ec2
     .send(
@@ -441,6 +501,7 @@ async function run() {
     await showList(page);
     await showDetails(page);
     await troubleshoot(page);
+    await createImage(page);
     await stopResizeStart(page);
     await protectAndTerminate(page);
     await showInstanceTypes(page);

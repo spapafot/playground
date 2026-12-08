@@ -9,6 +9,7 @@ Not captured (built from console conventions):
 - The Preferences modal of both lists (column list, page size), the Tags tab, the property filter suggestions.
 - The Instance types detail panel for a selected type (the capture shows the empty panel only).
 - The instance not-found state.
+- The Create image page and the Monitoring tab (2026-12-08; labels from console conventions and the CloudWatch metric names).
 
 Capture limitations, not features: the captures show account values (account ID, instance, VPC, subnet and security group IDs, IPs, the key pair and instance names); none are copied. The console writes a missing value as "–" (en dash); Playground writes "-".
 
@@ -53,7 +54,7 @@ Capture limitations, not features: the captures show account values (account ID,
 ### Split panel
 
 - Nothing selected (convention; the console's Instance alarm states, Service health and Health events cards are left out because their data does not exist): header `Select an instance`, text "Select an instance above to see its details." For several selected: header `<n> instances selected`, the same text.
-- One selected: header `<instance id> (<name>)` (just the ID without a Name tag). Tabs Details, Status and alarms, Security, Networking, Storage, Tags: the detail page's tab components. The Details tab starts with the "Instance summary" section, as captured. Monitoring is left out: the emulator has no AWS/EC2 metrics.
+- One selected: header `<instance id> (<name>)` (just the ID without a Name tag). Tabs Details, Status and alarms, Monitoring, Security, Networking, Storage, Tags: the detail page's tab components. The Details tab starts with the "Instance summary" section, as captured.
 
 ### Instance state (dropdown)
 
@@ -83,11 +84,11 @@ Disabled without a selection; the instance items need exactly one instance. Filt
 - **Instance settings:** `Change termination protection`, `Change shutdown behavior`, `Change instance type`, `Edit user data`, `Modify instance metadata options`, `Manage tags`. Change instance type and Edit user data are disabled unless the instance is stopped, with the captured reason "This action is available when the instance is stopped."
 - **Networking:** `Attach network interface`, `Detach network interface`, `Disassociate Elastic IP address`, `Change source/destination check`.
 - **Security:** `Change security groups`, `Modify IAM role`.
-- **Image and templates:** `Launch more like this` (link to the launch page with `fromInstanceId`).
+- **Image and templates:** `Create image` (link to the Create image page; enabled for a running or stopped instance, otherwise "This action is available when the instance is running or stopped."), `Launch more like this` (link to the launch page with `fromInstanceId`).
 - **Storage:** `Attach volume` (link), `Detach volume`.
 - **Monitor and troubleshoot:** `Manage detailed monitoring`, `Get system log`, `Get instance screenshot`.
 
-On a terminated instance only Manage tags and Launch more like this stay enabled. Left out: Migrate a server, Connect, Instance diagnostics, Attach to Auto Scaling Group, Change stop protection (stored, not enforced), auto-recovery, migration on reboot, Elastic Disaster Recovery, CPU options, instance placement, Capacity Reservation settings, Nitro Enclaves, Connect RDS database, credit specification, resource based naming, SQL High Availability, Allow tags in instance metadata (part of Modify instance metadata options), Manage IP addresses, ENA express, ENA queues, bandwidth, Get Windows password (always empty), Create image, Create template from instance, Replace root volume, CloudWatch alarms and agent, serial port, SSM Fleet Manager. The console has no "Associate Elastic IP address" in the instance menu (it is on the Elastic IP pages), so Playground leaves it out too.
+On a terminated instance only Manage tags and Launch more like this stay enabled. Left out: Migrate a server, Connect, Instance diagnostics, Attach to Auto Scaling Group, Change stop protection (stored, not enforced), auto-recovery, migration on reboot, Elastic Disaster Recovery, CPU options, instance placement, Capacity Reservation settings, Nitro Enclaves, Connect RDS database, credit specification, resource based naming, SQL High Availability, Allow tags in instance metadata (part of Modify instance metadata options), Manage IP addresses, ENA express, ENA queues, bandwidth, Get Windows password (always empty), Create template from instance, Replace root volume, CloudWatch alarms and agent, serial port, SSM Fleet Manager. The console has no "Associate Elastic IP address" in the instance menu (it is on the Elastic IP pages), so Playground leaves it out too.
 
 Modals (all convention; "Cancel" and a primary "Save" unless stated; each shows "Instance ID" first and ends with a green flash; errors show the emulator's message in a red flash and keep the modal open):
 
@@ -100,7 +101,7 @@ Modals (all convention; "Cancel" and a primary "Save" unless stated; each shows 
 - `Change source/destination check`: checkbox "Source / destination checking" / "Stop". Flash `Successfully updated source/destination check for <id>`.
 - `Change security groups`: "Associated security groups", the shared security group multiselect of the instance's VPC; at least one group. Applied with ModifyInstanceAttribute Groups. Flash `Successfully changed security groups for <id>`.
 - `Modify IAM role`: select "IAM role" listing the instance profiles (IAM ListInstanceProfiles) as "<profile name>" with the role names as description, plus "No IAM role". Button "Update IAM role". It associates, replaces or removes the profile. Flash `Successfully updated the IAM role of <id>`.
-- `Manage detailed monitoring`: checkbox "Detailed monitoring" / "Enable", with a note that the emulator publishes no instance metrics. Button "Confirm". Flash `Successfully enabled detailed monitoring for <id>` (or disabled).
+- `Manage detailed monitoring`: checkbox "Detailed monitoring" / "Enable", description "Sends the instance metrics to CloudWatch every minute instead of every 5 minutes." Button "Confirm". Also opened from the Monitoring tab. Flash `Successfully enabled detailed monitoring for <id>` (or disabled).
 - `Get system log`: modal "Get system log" with the instance ID, the timestamp and the decoded console output in a monospace block; buttons "Download" (a `.log` file) and "Close".
 - `Get instance screenshot`: modal "Get instance screenshot" with the JPEG; buttons "Refresh" and "Close".
 
@@ -118,7 +119,7 @@ These items act on another area's resource through that area's API, and refresh 
 
 - As captured, the page title heads the summary container: h1 `Instance summary for <instance id> (<name>)` with Info. Actions: refresh ("Refresh instance details"), Instance state, Actions (Connect left out). Description `Updated <age> ago`.
 - Summary key-values in 3 columns, read row by row as captured (every key-value block of the tabs uses the same layout), each value with a copy button where it is an ID, an address or a name. Rows in the captured order: Instance ID · Public IPv4 address · Private IPv4 addresses · IPv6 address · Instance state · Public DNS · Hostname type (`IP name: <private dns>`) · Private IP DNS name (IPv4 only) · Answer private resource DNS name (`IPv4 (A)` when enabled, else "-") · Instance type (link to Instance types) · Elastic IP addresses · Auto-assigned IP address (`<ip> [Public IP]`, "-" when the public IP is an Elastic IP) · VPC ID · IAM role · Subnet ID · Auto Scaling group name (the `aws:autoscaling:groupName` tag) · IMDSv2 (`Required` / `Optional`) · Instance ARN · Managed · Operator. VPC and subnet IDs are plain text: Playground has no VPC console. Left out: AWS Compute Optimizer finding (no such service in the emulator).
-- Tabs, verbatim and in order without Monitoring: Details · Status and alarms · Security · Networking · Storage · Tags. The split panel uses the same components.
+- Tabs, verbatim and in order: Details · Status and alarms · Monitoring · Security · Networking · Storage · Tags. The split panel uses the same components.
 - Not found (convention): warning "Instance not found", "The instance <id> does not exist." and "Go to Instances".
 
 ### Details tab
@@ -133,7 +134,13 @@ Three expandable sections, each with Info:
 
 - Container `Status checks` with Info. "Status checks detect problems that may impair <instance id> from running your applications."
 - `System status` and `Instance status` (captured labels), each with its status icon: "System reachability check passed" / "Instance reachability check passed" (success), "Initializing" (pending, captured), "System reachability check failed" (error), "Insufficient data" (info), "-" when the instance is not running (convention except Initializing). From DescribeInstanceStatus only.
-- Left out: the Actions button (status check alarms), Application status (new in the console, no data), the Metrics and Alarms sections (no CloudWatch alarms or AWS/EC2 metrics for instances).
+- Left out: the Actions button (status check alarms), Application status (new in the console, no data), the Metrics and Alarms sections (the status check graphs are on the Monitoring tab; instance alarms and "Manage CloudWatch alarms" are not built).
+
+### Monitoring tab (convention)
+
+- Container `Monitoring`, description by the monitoring state: "Basic monitoring: Amazon EC2 sends the instance metrics to Amazon CloudWatch every 5 minutes." or "Detailed monitoring: Amazon EC2 sends the instance metrics to Amazon CloudWatch every minute." Actions: the shared time range control (1h default, 3h, 12h, 1d, 3d, 1w), refresh ("Refresh metrics") and `Manage detailed monitoring` (the Actions modal; disabled on a terminated instance).
+- Graphs in 3 columns from the AWS/EC2 namespace by `InstanceId` (`GET /:instanceId/metrics`), each title with its unit as the console's widgets do: `CPU utilization (%)` (CPUUtilization, Average), `Status check failed (any) (count)`, `Status check failed (instance) (count)`, `Status check failed (system) (count)` (StatusCheckFailed, StatusCheckFailed_Instance and StatusCheckFailed_System, Maximum), `Network in (bytes)`, `Network out (bytes)`, `Network packets in (count)`, `Network packets out (count)`, `Disk reads (bytes)`, `Disk read operations (operations)`, `Disk writes (bytes)`, `Disk write operations (operations)`, `Metadata no token (count)` (Sum). The period follows the shared `metricTimeWindow` for the range.
+- Left out: CPU credit graphs (the emulator publishes none), EBS volume graphs, `Add to dashboard`, `View in CloudWatch` and alarms.
 
 ### Security tab
 
@@ -159,6 +166,17 @@ Three expandable sections, each with Info:
 
 - Table `Tags (<n>)` with Key / Value and the button `Manage tags` (the shared modal). Empty: "No tags" / "There are no tags associated with this resource." (convention).
 
+## Create image (`/ec2/instances/:instanceId/create-image`, convention)
+
+Laid out like Create snapshot. The page file is `images/CreateImagePage.tsx`; it posts to `POST /api/ec2/images`.
+
+- h1 `Create image` + Info, description "An image (also referred to as AMI) defines the programs and settings that are applied when you launch an EC2 instance. You can create an image from the configuration of an existing instance."
+- Container `Image details`: `Instance ID` (read-only `<id> (<name>)`); `Image name` (constraint "Must be 3-128 characters. Valid characters are letters, numbers, spaces and ( ) [ ] . / - ' @ \_"); `Image description - optional` (textarea, "Maximum 255 characters"); checkbox `Reboot instance` (checked) "When selected, Amazon EC2 reboots the instance so that data is at rest when snapshots of the attached volumes are taken. This ensures data consistency." Unchecked sends `noReboot: true`.
+- Table `Instance volumes` + Info, "During the image creation process, Amazon EC2 creates a snapshot of each of the above volumes.": Storage type (`EBS`), Device, Volume, Size, Volume type, Delete on termination, Encrypted; read-only. Empty `No volumes` / "This instance has no EBS volumes attached."
+- `Tags - optional`: "A tag is a label that you assign to an AWS resource. The tags are applied to the image and to the snapshots that are created with it."
+- `Cancel` / `Create image`. Flash "Currently creating AMI <ami id> from instance <instance id>. Check that the AMI status is 'Available' before deleting the instance or carrying out other actions related to this AMI.", then the instance detail.
+- Left out: editing or adding volumes, instance store volumes, and the "Tag image and snapshots separately" choice.
+
 ## Instance types (`/ec2/instance-types`)
 
 - Full-page table, multi selection as captured; the type name is a link that selects that type alone and opens the split panel (convention). Sorted by type (convention: the capture shows no sort). Header h1 `Instance types` with the counter `(<n>)`; "Last updated" text and refresh icon "Refresh instance types". `Instance type finder` and `Actions` are left out.
@@ -174,13 +192,14 @@ Three expandable sections, each with Info:
 - **Transitions:** start, stop, hibernate and terminate complete about 550 ms after the call and show on the next read; status checks go `initializing` then `ok` about 500 ms after running. Reboot returns at once with no visible change.
 - **Status checks:** DescribeInstanceStatus reports System and Instance status with `reachability` details only; there is no attached EBS status, so the list counts 2 checks where the console counts 3.
 - **Missing instance:** DescribeInstances with an unknown ID answers `InvalidInstanceID.Malformed` ("Invalid id"), even for well-formed IDs. The detail endpoint looks the instance up with an `instance-id` filter and answers 404 `InvalidInstanceID.NotFound` itself.
-- **Termination:** terminated instances stay listed (with no security groups or network interfaces). The root volume stays `in-use` on the terminated instance although DeleteOnTermination is true, so `POST /api/ec2/instances/terminate` waits up to 10 s for `terminated`, then detaches and deletes every volume that had DeleteOnTermination true. Termination protection is enforced: `OperationNotPermitted`.
+- **Termination:** terminated instances stay listed (with no security groups or network interfaces). Up to release 1.0.385 the root volume stayed `in-use` on the terminated instance although DeleteOnTermination is true, so `POST /api/ec2/instances/terminate` waits up to 10 s for `terminated`, then detaches and deletes every volume that had DeleteOnTermination true. On release 1.0.1111 (probed 2026-12-08) the instance is `terminated` within 500 ms and its DeleteOnTermination root volume is already gone, so that cleanup finds nothing left. Termination protection is enforced: `OperationNotPermitted`.
 - **Hibernate:** works only for instances launched with `HibernationOptions.Configured` (encrypted root); otherwise `UnsupportedHibernationConfiguration`. The state reason stays `Client.UserInitiatedShutdown`.
 - **ModifyInstanceAttribute:** instance type and user data only while stopped (`IncorrectInstanceState`); termination protection, shutdown behaviour, source/destination check and security groups work in any state and show on the next read. Stop protection is stored but not enforced, so it is not offered.
 - **Metadata options and monitoring** change through `pending` / `disabling` states for about 500 ms.
 - **IAM instance profiles:** associate, replace and disassociate work. The profile name is not validated; a second association answers `IncorrectState`.
 - **Console output** is generated kernel and cloud-init text (3-4 KB, base64), Windows instances included. **Screenshots** are a JPEG of about 65 KB.
-- **No AWS/EC2 metrics:** the Monitoring tab and the alarm cards are left out; "Manage detailed monitoring" still changes the flag.
+- **AWS/EC2 metrics (release 1.0.1111, probed 2026-12-08):** 13 metrics by `InstanceId` (also by `ImageId` and `InstanceType`), every value 0, units Percent, Bytes or Count. With basic monitoring there is one datapoint at launch, stamped at the start of its 5-minute period; with detailed monitoring (MonitorInstances) one per minute; the status check metrics come every minute while the instance runs. Nothing is published after stop. No CPU credit metrics. AWS/EBS has VolumeReadBytes, VolumeReadOps, VolumeWriteBytes and VolumeWriteOps.
+- **CreateImage** works from running and stopped instances; `NoReboot: false` causes no visible reboot. Details in [ec2-ebs-images.md](ec2-ebs-images.md).
 - **Stopped instances keep their public IP** (AWS releases it).
 - **RunInstances answers before the root volume exists:** the response's block device mappings are empty; the volume shows on the next DescribeInstances.
 - **User data round trip:** ModifyInstanceAttribute UserData with the SDK's blob (raw bytes, base64-encoded by the SDK) reads back as the same text from DescribeInstanceAttribute userData.
@@ -197,3 +216,4 @@ Three expandable sections, each with Info:
 | `GET` / `PUT /:instanceId/user-data` (`{ userData }`, plain text)                                                                                                                        | `{ userData }` / 204                                                                                |
 | `PUT /:instanceId/instance-type`, `/termination-protection`, `/shutdown-behavior`, `/source-dest-check`, `/security-groups`, `/metadata-options`, `/monitoring`, `/iam-instance-profile` | 204                                                                                                 |
 | `GET /:instanceId/console-output`, `/screenshot`, `/security-group-rules`, `/block-devices`                                                                                              | `{ consoleOutput }`, `{ screenshot }`, `{ securityGroupRules }`, `{ blockDevices }`                 |
+| `GET /:instanceId/metrics?startTime&endTime&period`                                                                                                                                      | `{ metrics }`: the 13 AWS/EC2 series (CloudWatch GetMetricData)                                     |

@@ -1,4 +1,6 @@
 import { request } from '../../../api/client';
+import type { MetricSeries } from '../../../components/MetricChart';
+import type { MetricTimeWindow } from '../../../components/metric-time-range';
 import type {
   ConsoleOutput,
   InstanceBlockDevice,
@@ -90,4 +92,21 @@ export const instancesApi = {
         instancePath(instanceId, '/block-devices'),
       )
     ).blockDevices,
+
+  /** The instance's AWS/EC2 metrics for the Monitoring tab, one series per graph. */
+  getInstanceMetrics: async (
+    instanceId: string,
+    window: MetricTimeWindow,
+  ): Promise<MetricSeries[]> => {
+    const query = new URLSearchParams({
+      startTime: String(window.startTime.getTime()),
+      endTime: String(window.endTime.getTime()),
+      period: String(window.period),
+    });
+    return (
+      await request<{ metrics: MetricSeries[] }>(
+        instancePath(instanceId, `/metrics?${query.toString()}`),
+      )
+    ).metrics;
+  },
 };

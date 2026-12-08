@@ -196,7 +196,7 @@ describe('InstanceListPage', () => {
       expect(await screen.findByText(`${INSTANCE_ID} (web)`)).toBeInTheDocument();
       expect(await screen.findByText('Instance summary')).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: 'Status and alarms' })).toBeInTheDocument();
-      expect(screen.queryByRole('tab', { name: 'Monitoring' })).not.toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Monitoring' })).toBeInTheDocument();
       expect(screen.getByRole('heading', { level: 1, name: /Instances/ })).toHaveTextContent(
         '(1/1)',
       );

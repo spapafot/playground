@@ -68,6 +68,8 @@ export const ec2Paths = {
     }),
   instancePattern: `${INSTANCES_PATH}/:instanceId`,
   instance: (instanceId: string) => child(INSTANCES_PATH, instanceId),
+  createImagePattern: `${INSTANCES_PATH}/:instanceId/create-image`,
+  createImage: (instanceId: string) => `${child(INSTANCES_PATH, instanceId)}/create-image`,
 
   instanceTypes: `${EC2_BASE_PATH}/instance-types`,
 
@@ -83,6 +85,10 @@ export const ec2Paths = {
   amis: AMIS_PATH,
   amiPattern: `${AMIS_PATH}/:imageId`,
   ami: (imageId: string) => child(AMIS_PATH, imageId),
+  copyAmiPattern: `${AMIS_PATH}/:imageId/copy`,
+  copyAmi: (imageId: string) => `${child(AMIS_PATH, imageId)}/copy`,
+  amiPermissionsPattern: `${AMIS_PATH}/:imageId/permissions`,
+  amiPermissions: (imageId: string) => `${child(AMIS_PATH, imageId)}/permissions`,
   amiCatalog: `${EC2_BASE_PATH}/ami-catalog`,
 
   volumes: VOLUMES_PATH,

@@ -54,7 +54,14 @@ describe('ec2Module', () => {
     expect(createAll).not.toThrow();
     const { context, providerKeys } = createStubContext();
     ec2Module.create(context);
-    expect(providerKeys).toEqual(['ec2', 'ec2-elbv2', 'ec2-elb', 'ec2-autoscaling', 'ec2-iam']);
+    expect(providerKeys).toEqual([
+      'ec2',
+      'ec2-elbv2',
+      'ec2-elb',
+      'ec2-autoscaling',
+      'ec2-iam',
+      'ec2-cloudwatch',
+    ]);
   });
 
   it('should count the instances that are not terminated across every page', async () => {

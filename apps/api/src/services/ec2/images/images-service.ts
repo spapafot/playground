@@ -1,8 +1,15 @@
 import {
+  CopyImageCommand,
+  CreateImageCommand,
+  DeregisterImageCommand,
+  DescribeImageAttributeCommand,
   DescribeImagesCommand,
   type DescribeImagesCommandInput,
   type EC2Client,
   type Image,
+  type LaunchPermission,
+  ModifyImageAttributeCommand,
+  type TagSpecification,
   paginateDescribeImages,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../ec2-mappers.js';
@@ -62,6 +69,43 @@ export interface ImageSummary {
   tags: Ec2Tag[];
 }
 
+/** The launch permission group that makes an AMI public. */
+const PUBLIC_GROUP = 'all';
+
+export interface CreateImageInput {
+  instanceId: string;
+  name: string;
+  description?: string;
+  /** False lets EC2 reboot the instance first, the console's "Reboot instance". */
+  noReboot: boolean;
+  /** Applied to the image and its snapshots together. */
+  tags: Ec2Tag[];
+}
+
+export interface CopyImageInput {
+  name: string;
+  description?: string;
+  /** Copies the source AMI's tags to the copy. */
+  copyTags: boolean;
+  encrypted?: boolean;
+  /** Applied to the copy and its snapshots together. */
+  tags: Ec2Tag[];
+}
+
+/** Who may launch an AMI besides its owner. */
+export interface LaunchPermissions {
+  /** Every AWS account (the "all" group). */
+  public: boolean;
+  accountIds: string[];
+}
+
+/** The outcome for one snapshot that DeregisterImage was asked to delete. */
+export interface DeletedSnapshotResult {
+  snapshotId: string;
+  /** "success", or the reason the snapshot stayed. */
+  returnCode: string;
+}
+
 function emptyToNull(value: string | undefined): string | null {
   return value ? value : null;
 }
@@ -107,6 +151,40 @@ export function toImageSummary(image: Image): ImageSummary {
   };
 }
 
+function toTagSpecifications(tags: readonly Ec2Tag[]): TagSpecification[] | undefined {
+  if (tags.length === 0) return undefined;
+  const sdkTags = tags.map((tag) => ({ Key: tag.key, Value: tag.value }));
+  return [
+    { ResourceType: 'image', Tags: sdkTags },
+    { ResourceType: 'snapshot', Tags: sdkTags },
+  ];
+}
+
+export function toLaunchPermissions(permissions: readonly LaunchPermission[]): LaunchPermissions {
+  return {
+    public: permissions.some((permission) => permission.Group === PUBLIC_GROUP),
+    accountIds: permissions.flatMap((permission) => (permission.UserId ? [permission.UserId] : [])),
+  };
+}
+
+/** The Add and Remove lists that turn the current launch permissions into the desired ones. */
+export function diffLaunchPermissions(
+  current: LaunchPermissions,
+  desired: LaunchPermissions,
+): { add: LaunchPermission[]; remove: LaunchPermission[] } {
+  const currentAccounts = new Set(current.accountIds);
+  const desiredAccounts = new Set(desired.accountIds);
+  const add: LaunchPermission[] = [...desiredAccounts]
+    .filter((accountId) => !currentAccounts.has(accountId))
+    .map((accountId) => ({ UserId: accountId }));
+  const remove: LaunchPermission[] = [...currentAccounts]
+    .filter((accountId) => !desiredAccounts.has(accountId))
+    .map((accountId) => ({ UserId: accountId }));
+  if (desired.public && !current.public) add.push({ Group: PUBLIC_GROUP });
+  if (!desired.public && current.public) remove.push({ Group: PUBLIC_GROUP });
+  return { add, remove };
+}
+
 export function createImagesService(getClient: () => EC2Client) {
   async function listImages(scope: ImageScope): Promise<ImageSummary[]> {
     const images: ImageSummary[] = [];
@@ -131,7 +209,89 @@ export function createImagesService(getClient: () => EC2Client) {
     return toImageSummary(image);
   }
 
-  return { listImages, getImage };
+  /** Answers the new AMI's ID; the AMI stays pending for about a second in the emulator. */
+  async function createImage(input: CreateImageInput): Promise<string> {
+    const response = await getClient().send(
+      new CreateImageCommand({
+        InstanceId: input.instanceId,
+        Name: input.name,
+        Description: input.description,
+        NoReboot: input.noReboot,
+        TagSpecifications: toTagSpecifications(input.tags),
+      }),
+    );
+    return response.ImageId ?? '';
+  }
+
+  /** Copies within the emulator's Region, the only one it has. Answers the copy's AMI ID. */
+  async function copyImage(imageId: string, input: CopyImageInput): Promise<string> {
+    const client = getClient();
+    const response = await client.send(
+      new CopyImageCommand({
+        SourceImageId: imageId,
+        SourceRegion: await client.config.region(),
+        Name: input.name,
+        Description: input.description,
+        CopyImageTags: input.copyTags,
+        // Like CopySnapshot, only true is sent; leaving it out keeps the source's encryption
+        Encrypted: input.encrypted || undefined,
+        TagSpecifications: toTagSpecifications(input.tags),
+      }),
+    );
+    return response.ImageId ?? '';
+  }
+
+  /**
+   * Deregisters the AMI and, when asked, deletes its snapshots in the same call. Answers the
+   * result for each snapshot, so a snapshot that stayed can be reported.
+   */
+  async function deregisterImage(
+    imageId: string,
+    deleteSnapshots: boolean,
+  ): Promise<DeletedSnapshotResult[]> {
+    const response = await getClient().send(
+      new DeregisterImageCommand({
+        ImageId: imageId,
+        DeleteAssociatedSnapshots: deleteSnapshots || undefined,
+      }),
+    );
+    return (response.DeleteSnapshotResults ?? []).map((result) => ({
+      snapshotId: result.SnapshotId ?? '',
+      returnCode: result.ReturnCode ?? '',
+    }));
+  }
+
+  async function getLaunchPermissions(imageId: string): Promise<LaunchPermissions> {
+    const response = await getClient().send(
+      new DescribeImageAttributeCommand({ ImageId: imageId, Attribute: 'launchPermission' }),
+    );
+    return toLaunchPermissions(response.LaunchPermissions ?? []);
+  }
+
+  /** Replaces the launch permissions with the given ones, sending only what changed. */
+  async function setLaunchPermissions(imageId: string, desired: LaunchPermissions): Promise<void> {
+    const { add, remove } = diffLaunchPermissions(await getLaunchPermissions(imageId), desired);
+    if (add.length === 0 && remove.length === 0) return;
+    await getClient().send(
+      new ModifyImageAttributeCommand({
+        ImageId: imageId,
+        LaunchPermission: {
+          Add: add.length > 0 ? add : undefined,
+          Remove: remove.length > 0 ? remove : undefined,
+        },
+      }),
+    );
+  }
+
+  return {
+    listImages,
+    getImage,
+    createImage,
+    copyImage,
+    deregisterImage,
+    getLaunchPermissions,
+    setLaunchPermissions,
+  };
 }
 
 export type ImagesService = ReturnType<typeof createImagesService>;

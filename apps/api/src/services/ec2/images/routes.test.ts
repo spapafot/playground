@@ -1,10 +1,23 @@
-import { DescribeImagesCommand, EC2Client } from '@aws-sdk/client-ec2';
+import {
+  CopyImageCommand,
+  CreateImageCommand,
+  DeregisterImageCommand,
+  DescribeImageAttributeCommand,
+  DescribeImagesCommand,
+  EC2Client,
+  ModifyImageAttributeCommand,
+} from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoutes, createTestContext } from '../ec2-test-context.js';
 import { createImagesRoutes } from './routes.js';
 
 const IMAGE_ID = 'ami-0000000000000004c';
+const COPY_ID = 'ami-0000000000000004e';
+const INSTANCE_ID = 'i-00000000000000015';
+const SNAPSHOT_ID = 'snap-0000000000000004d';
+const SHARED_ACCOUNT = '111122223333';
+const OTHER_ACCOUNT = '444455556666';
 
 const ec2Mock = mockClient(EC2Client);
 const routes = createImagesRoutes(createTestContext());
@@ -116,5 +129,264 @@ describe('EC2 images routes', () => {
 
     // Assert
     expect(response.status).toBe(400);
+  });
+
+  describe('creating an image', () => {
+    it('should create the image with the tags on the image and its snapshots', async () => {
+      // Arrange
+      ec2Mock.on(CreateImageCommand).resolves({ ImageId: IMAGE_ID });
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        instanceId: INSTANCE_ID,
+        name: 'lc-ec2-ebs-image (v1)',
+        description: 'Web server',
+        noReboot: true,
+        tags: [{ key: 'team', value: 'web' }],
+      });
+
+      // Assert
+      expect(response).toEqual({ status: 201, body: { imageId: IMAGE_ID } });
+      expect(ec2Mock.commandCalls(CreateImageCommand)[0]?.args[0].input).toEqual({
+        InstanceId: INSTANCE_ID,
+        Name: 'lc-ec2-ebs-image (v1)',
+        Description: 'Web server',
+        NoReboot: true,
+        TagSpecifications: [
+          { ResourceType: 'image', Tags: [{ Key: 'team', Value: 'web' }] },
+          { ResourceType: 'snapshot', Tags: [{ Key: 'team', Value: 'web' }] },
+        ],
+      });
+    });
+
+    it('should reboot by default and send no tag specifications without tags', async () => {
+      // Arrange
+      ec2Mock.on(CreateImageCommand).resolves({ ImageId: IMAGE_ID });
+
+      // Act
+      await callRoutes(routes, '/', 'POST', { instanceId: INSTANCE_ID, name: 'web-image' });
+
+      // Assert
+      const input = ec2Mock.commandCalls(CreateImageCommand)[0]?.args[0].input;
+      expect(input?.NoReboot).toBe(false);
+      expect(input?.TagSpecifications).toBeUndefined();
+    });
+
+    it.each([
+      ['too short', 'ab'],
+      ['with characters EC2 refuses', 'web#image'],
+      ['too long', 'x'.repeat(129)],
+    ])('should reject a name that is %s', async (_case, name) => {
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', { instanceId: INSTANCE_ID, name });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(CreateImageCommand)).toHaveLength(0);
+    });
+
+    it('should answer 409 when the name is taken', async () => {
+      // Arrange
+      ec2Mock.on(CreateImageCommand).rejects(
+        Object.assign(new Error('AMI name web-image is already in use'), {
+          name: 'InvalidAMIName.Duplicate',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        instanceId: INSTANCE_ID,
+        name: 'web-image',
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+    });
+  });
+
+  describe('copying an image', () => {
+    it('should copy in the client Region with the chosen tags and options', async () => {
+      // Arrange
+      ec2Mock.on(CopyImageCommand).resolves({ ImageId: COPY_ID });
+
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/copy`, 'POST', {
+        name: 'web-image-copy',
+        description: 'Copy',
+        copyTags: true,
+        encrypted: false,
+        tags: [{ key: 'Name', value: 'copy' }],
+      });
+
+      // Assert
+      expect(response).toEqual({ status: 201, body: { imageId: COPY_ID } });
+      expect(ec2Mock.commandCalls(CopyImageCommand)[0]?.args[0].input).toEqual({
+        SourceImageId: IMAGE_ID,
+        SourceRegion: 'us-east-1',
+        Name: 'web-image-copy',
+        Description: 'Copy',
+        CopyImageTags: true,
+        Encrypted: undefined,
+        TagSpecifications: [
+          { ResourceType: 'image', Tags: [{ Key: 'Name', Value: 'copy' }] },
+          { ResourceType: 'snapshot', Tags: [{ Key: 'Name', Value: 'copy' }] },
+        ],
+      });
+    });
+
+    it('should ask for an encrypted copy when chosen', async () => {
+      // Arrange
+      ec2Mock.on(CopyImageCommand).resolves({ ImageId: COPY_ID });
+
+      // Act
+      await callRoutes(routes, `/${IMAGE_ID}/copy`, 'POST', {
+        name: 'web-image-copy',
+        encrypted: true,
+      });
+
+      // Assert
+      expect(ec2Mock.commandCalls(CopyImageCommand)[0]?.args[0].input.Encrypted).toBe(true);
+    });
+  });
+
+  describe('deregistering an image', () => {
+    it('should keep the snapshots unless asked', async () => {
+      // Arrange
+      ec2Mock.on(DeregisterImageCommand).resolves({ Return: true });
+
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}`, 'DELETE');
+
+      // Assert
+      expect(response).toEqual({ status: 200, body: { deletedSnapshots: [] } });
+      expect(ec2Mock.commandCalls(DeregisterImageCommand)[0]?.args[0].input).toEqual({
+        ImageId: IMAGE_ID,
+        DeleteAssociatedSnapshots: undefined,
+      });
+    });
+
+    it('should delete the snapshots in the same call and answer their results', async () => {
+      // Arrange
+      ec2Mock.on(DeregisterImageCommand).resolves({
+        Return: true,
+        DeleteSnapshotResults: [{ SnapshotId: SNAPSHOT_ID, ReturnCode: 'success' }],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}?deleteSnapshots=true`, 'DELETE');
+
+      // Assert
+      expect(response.body).toEqual({
+        deletedSnapshots: [{ snapshotId: SNAPSHOT_ID, returnCode: 'success' }],
+      });
+      expect(
+        ec2Mock.commandCalls(DeregisterImageCommand)[0]?.args[0].input.DeleteAssociatedSnapshots,
+      ).toBe(true);
+    });
+
+    it('should reject a snapshots flag that is not true or false', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}?deleteSnapshots=yes`, 'DELETE');
+
+      // Assert
+      expect(response.status).toBe(400);
+    });
+  });
+
+  describe('launch permissions', () => {
+    it('should read the public group and the shared accounts', async () => {
+      // Arrange
+      ec2Mock.on(DescribeImageAttributeCommand).resolves({
+        ImageId: IMAGE_ID,
+        LaunchPermissions: [{ Group: 'all' }, { UserId: SHARED_ACCOUNT }],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`);
+
+      // Assert
+      expect(response.body).toEqual({
+        launchPermissions: { public: true, accountIds: [SHARED_ACCOUNT] },
+      });
+      expect(ec2Mock.commandCalls(DescribeImageAttributeCommand)[0]?.args[0].input).toEqual({
+        ImageId: IMAGE_ID,
+        Attribute: 'launchPermission',
+      });
+    });
+
+    it('should add and remove only what changed in one call', async () => {
+      // Arrange
+      ec2Mock.on(DescribeImageAttributeCommand).resolves({
+        LaunchPermissions: [{ Group: 'all' }, { UserId: SHARED_ACCOUNT }],
+      });
+      ec2Mock.on(ModifyImageAttributeCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        public: false,
+        accountIds: [OTHER_ACCOUNT],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(ModifyImageAttributeCommand)[0]?.args[0].input).toEqual({
+        ImageId: IMAGE_ID,
+        LaunchPermission: {
+          Add: [{ UserId: OTHER_ACCOUNT }],
+          Remove: [{ UserId: SHARED_ACCOUNT }, { Group: 'all' }],
+        },
+      });
+    });
+
+    it('should make a private AMI public without touching its accounts', async () => {
+      // Arrange
+      ec2Mock.on(DescribeImageAttributeCommand).resolves({
+        LaunchPermissions: [{ UserId: SHARED_ACCOUNT }],
+      });
+      ec2Mock.on(ModifyImageAttributeCommand).resolves({});
+
+      // Act
+      await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        public: true,
+        accountIds: [SHARED_ACCOUNT],
+      });
+
+      // Assert
+      expect(
+        ec2Mock.commandCalls(ModifyImageAttributeCommand)[0]?.args[0].input.LaunchPermission,
+      ).toEqual({ Add: [{ Group: 'all' }], Remove: undefined });
+    });
+
+    it('should send nothing when the permissions are unchanged', async () => {
+      // Arrange
+      ec2Mock.on(DescribeImageAttributeCommand).resolves({
+        LaunchPermissions: [{ UserId: SHARED_ACCOUNT }],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        public: false,
+        accountIds: [SHARED_ACCOUNT],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(ModifyImageAttributeCommand)).toHaveLength(0);
+    });
+
+    it.each([
+      ['an account ID that is not 12 digits', ['12345']],
+      ['the same account twice', [SHARED_ACCOUNT, SHARED_ACCOUNT]],
+    ])('should reject %s', async (_case, accountIds) => {
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        public: false,
+        accountIds,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+    });
   });
 });

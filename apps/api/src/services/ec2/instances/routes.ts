@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { metricsQuerySchema, toMetricWindow } from '../../shared/metrics-query.js';
 import type { Ec2Context } from '../ec2-context.js';
+import { getInstanceMetrics } from './instance-metrics.js';
 import { createInstancesService, type InstancesServiceOptions } from './instances-service.js';
 
 const INSTANCE_ID_PATTERN = /^i-[0-9a-f]+$/;
@@ -49,8 +51,8 @@ const iamInstanceProfileSchema = z.object({
 });
 
 /**
- * Instances: the list and details, state changes, the attribute modals and the troubleshooting
- * views. Static paths come before /:instanceId.
+ * Instances: the list and details, state changes, the attribute modals, the troubleshooting
+ * views and the Monitoring tab's metrics. Static paths come before /:instanceId.
  */
 export function createInstancesRoutes(clients: Ec2Context, options?: InstancesServiceOptions) {
   const service = createInstancesService(clients, options);
@@ -216,5 +218,18 @@ export function createInstancesRoutes(clients: Ec2Context, options?: InstancesSe
       context.json({
         blockDevices: await service.listBlockDevices(context.req.valid('param').instanceId),
       }),
+    )
+    .get(
+      '/:instanceId/metrics',
+      validate('param', instanceParam),
+      validate('query', metricsQuerySchema),
+      async (context) =>
+        context.json({
+          metrics: await getInstanceMetrics(
+            clients.cloudWatch(),
+            context.req.valid('param').instanceId,
+            toMetricWindow(context.req.valid('query')),
+          ),
+        }),
     );
 }

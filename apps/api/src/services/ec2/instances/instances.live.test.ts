@@ -18,6 +18,7 @@ import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { MetricSeries } from '../../shared/metric-data.js';
 import type {
   ConsoleOutput,
   InstanceBlockDevice,
@@ -36,6 +37,10 @@ const AVAILABILITY_ZONE = 'us-east-1a';
 const STATE_TIMEOUT_MS = 10_000;
 const POLL_INTERVAL_MS = 250;
 const JPEG_MAGIC = 'ffd8';
+// The emulator publishes the AWS/EC2 metrics about 2 s after launch; this leaves a margin
+const METRICS_TIMEOUT_MS = 15_000;
+const HOUR_MS = 3_600_000;
+const BASIC_MONITORING_PERIOD_SECONDS = 300;
 
 const app = liveApp();
 const config = loadConfig();
@@ -327,6 +332,29 @@ describeLive('EC2 instances against the emulator', () => {
         deleteOnTermination: true,
       }),
     ]);
+  });
+
+  it('should read the AWS/EC2 metrics the emulator publishes for the instance', async () => {
+    const readMetrics = async (): Promise<MetricSeries[]> => {
+      const endTime = Date.now();
+      const query = `startTime=${endTime - HOUR_MS}&endTime=${endTime}&period=${BASIC_MONITORING_PERIOD_SECONDS}`;
+      return (await getJson<{ metrics: MetricSeries[] }>(`/${instanceId}/metrics?${query}`))
+        .metrics;
+    };
+    const hasCpuData = (series: MetricSeries[]) =>
+      (series.find((metric) => metric.id === 'cpuUtilization')?.points.length ?? 0) > 0;
+    const deadline = Date.now() + METRICS_TIMEOUT_MS;
+    let metrics = await readMetrics();
+    while (!hasCpuData(metrics) && Date.now() < deadline) {
+      await sleep(POLL_INTERVAL_MS * 4);
+      metrics = await readMetrics();
+    }
+
+    // Recorded in docs/screens/ec2-instances.md "Emulator behaviour"
+    expect(metrics).toHaveLength(13);
+    for (const id of ['cpuUtilization', 'networkIn', 'statusCheckFailed', 'diskReadOps']) {
+      expect(metrics.find((metric) => metric.id === id)?.points.length).toBeGreaterThan(0);
+    }
   });
 
   it('should terminate the instance and delete its root volume', async () => {

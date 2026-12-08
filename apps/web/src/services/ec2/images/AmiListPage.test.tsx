@@ -17,7 +17,7 @@ function mockImagesApi() {
 }
 
 describe('AmiListPage', () => {
-  it('should open on the own AMIs, which the emulator never has', async () => {
+  it('should open on the own AMIs and show the empty state without any', async () => {
     // Arrange
     mockImagesApi();
 
