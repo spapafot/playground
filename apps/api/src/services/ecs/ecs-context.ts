@@ -1,5 +1,6 @@
-import type { EC2Client } from '@aws-sdk/client-ec2';
+import type { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import type { ECSClient } from '@aws-sdk/client-ecs';
+import type { STSClient } from '@aws-sdk/client-sts';
 import type { Hono } from 'hono';
 
 /**
@@ -8,8 +9,10 @@ import type { Hono } from 'hono';
  */
 export interface EcsContext {
   ecs: () => ECSClient;
-  /** Subnets and security groups for the awsvpc network settings of tasks and services. */
-  ec2: () => EC2Client;
+  /** The awslogs log groups the create pages make, as the console's log auto-configuration does. */
+  logs: () => CloudWatchLogsClient;
+  /** The caller's identity, shown on Account settings. */
+  sts: () => STSClient;
   /** The one Region the emulator serves, for example us-east-1. */
   region: string;
 }

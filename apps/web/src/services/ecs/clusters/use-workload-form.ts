@@ -1,0 +1,122 @@
+import { useCallback, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+
+import { TASK_DEFINITION_SEARCH_PARAM } from '../ecs-paths';
+import { useCluster, useTaskDefinition } from './clusters-queries';
+import type { ComputeInput, NetworkSettings, TaskDefinitionDetail } from './clusters-types';
+import {
+  DEFAULT_NETWORK,
+  defaultCompute,
+  hasComputeErrors,
+  needsNetwork,
+  parseTaskDefinitionParam,
+  taskDefinitionValue,
+  toComputeInput,
+  toNetworkInput,
+  validateCompute,
+  validateNetwork,
+  type ComputeValues,
+  type NetworkValues,
+  type StrategyErrors,
+  type TaskDefinitionChoice,
+} from './workload-form-model';
+
+const NO_ERRORS: StrategyErrors = { rows: [], strategy: null };
+const FARGATE_PROVIDERS = ['FARGATE', 'FARGATE_SPOT'];
+
+export interface WorkloadErrors {
+  family: string | null;
+  compute: StrategyErrors;
+  subnets: string | null;
+}
+
+export interface WorkloadForm {
+  cluster: string;
+  setCluster: (cluster: string) => void;
+  capacityProviders: string[];
+  compute: ComputeValues;
+  changeCompute: (changes: Partial<ComputeValues>) => void;
+  choice: TaskDefinitionChoice;
+  setChoice: (choice: TaskDefinitionChoice) => void;
+  taskDefinition: TaskDefinitionDetail | undefined;
+  /** False only once the chosen task definition is known not to use awsvpc. */
+  showsNetwork: boolean;
+  network: NetworkValues;
+  changeNetwork: (changes: Partial<NetworkValues>) => void;
+  /** The errors to show: none until the first submit. */
+  errors: (hasSubmitted: boolean) => WorkloadErrors;
+  isValid: () => boolean;
+  toInput: () => ComputeInput & { taskDefinition: string; network?: NetworkSettings };
+}
+
+/**
+ * The state Create service and Run task share: the cluster (the route's by default), its
+ * capacity provider strategy, the task definition from ?taskDefinition= and the networking.
+ */
+export function useWorkloadForm(routeCluster: string): WorkloadForm {
+  const [searchParams] = useSearchParams();
+  const [cluster, setClusterState] = useState(routeCluster);
+  // null follows the chosen cluster's default strategy until the user edits it
+  const [editedCompute, setEditedCompute] = useState<ComputeValues | null>(null);
+  const [choice, setChoice] = useState<TaskDefinitionChoice>(() =>
+    parseTaskDefinitionParam(searchParams.get(TASK_DEFINITION_SEARCH_PARAM)),
+  );
+  const [network, setNetwork] = useState<NetworkValues>(DEFAULT_NETWORK);
+  const clusterDetail = useCluster(cluster);
+  const taskDefinition = useTaskDefinition(choice.family, choice.revision);
+
+  const compute =
+    editedCompute ?? defaultCompute(clusterDetail.data?.defaultCapacityProviderStrategy ?? []);
+  const capacityProviders = clusterDetail.data?.capacityProviders.length
+    ? clusterDetail.data.capacityProviders
+    : FARGATE_PROVIDERS;
+  const showsNetwork = taskDefinition.data ? needsNetwork(taskDefinition.data.networkMode) : true;
+
+  const setCluster = useCallback((newCluster: string) => {
+    setClusterState(newCluster);
+    setEditedCompute(null);
+  }, []);
+
+  const changeCompute = useCallback(
+    (changes: Partial<ComputeValues>) => setEditedCompute({ ...compute, ...changes }),
+    [compute],
+  );
+
+  const changeNetwork = useCallback(
+    (changes: Partial<NetworkValues>) => setNetwork((current) => ({ ...current, ...changes })),
+    [],
+  );
+
+  function currentErrors(): WorkloadErrors {
+    return {
+      family: taskDefinitionValue(choice) ? null : 'Choose a task definition family and revision.',
+      compute: validateCompute(compute),
+      subnets: showsNetwork ? validateNetwork(network) : null,
+    };
+  }
+
+  return {
+    cluster,
+    setCluster,
+    capacityProviders,
+    compute,
+    changeCompute,
+    choice,
+    setChoice,
+    taskDefinition: taskDefinition.data,
+    showsNetwork,
+    network,
+    changeNetwork,
+    errors: (hasSubmitted) =>
+      hasSubmitted ? currentErrors() : { family: null, compute: NO_ERRORS, subnets: null },
+    isValid: () => {
+      const errors = currentErrors();
+      return errors.family === null && errors.subnets === null && !hasComputeErrors(errors.compute);
+    },
+    toInput: () => ({
+      ...toComputeInput(compute),
+      taskDefinition: taskDefinitionValue(choice) ?? '',
+      network: showsNetwork ? toNetworkInput(network) : undefined,
+    }),
+  };
+}

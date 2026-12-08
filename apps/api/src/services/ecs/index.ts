@@ -1,4 +1,4 @@
-import { EC2Client } from '@aws-sdk/client-ec2';
+import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import { ECSClient } from '@aws-sdk/client-ecs';
 import type { ServiceModule } from '../service-module.js';
 import { countClusters } from './clusters/clusters-service.js';
@@ -12,8 +12,8 @@ export const ecsModule: ServiceModule = {
   create: ({ clients, config }) => {
     const context: EcsContext = {
       ecs: clients.provider('ecs', (baseConfig) => new ECSClient(baseConfig)),
-      // Own key: the network settings read subnets and security groups without the EC2 module
-      ec2: clients.provider('ecs-ec2', (baseConfig) => new EC2Client(baseConfig)),
+      logs: clients.provider('ecs-logs', (baseConfig) => new CloudWatchLogsClient(baseConfig)),
+      sts: clients.sts,
       region: config.region,
     };
     return { routes: createEcsRoutes(context), countResources: () => countClusters(context) };

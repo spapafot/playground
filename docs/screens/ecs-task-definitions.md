@@ -14,13 +14,16 @@ The task definitions area of the ECS console: the Task definitions list, Create 
 - **Selection:** single (radio buttons; the selection column is labelled "Task definition selection").
 - **Columns:** "Task definition" (sortable; the family name, link to the family page), "Status of last revision" ("ACTIVE" or "INACTIVE" as the API writes it, convention).
 - **Empty state (captured):** bold "No task definitions", "No task definitions to display.", a normal button "Create new task definition".
-- The list shows families (`ListTaskDefinitionFamilies` with the status filter), one row each; the status column reads the newest revision (convention).
+- The list shows families (`ListTaskDefinitionFamilies` with the status filter), one row each; the status column reads the newest revision in any status (convention). A family whose revisions were all deleted stays listed under "Inactive" and "All" with `DELETE_IN_PROGRESS` (`ecs.md` "Emulator behaviour"); Playground shows that as the API reports it.
+- "Deploy" and "Create new revision" use the selected family's newest ACTIVE revision; "Deploy" is disabled without one.
+- **"Choose a cluster" (built without a capture):** a modal with "Choose the cluster to run a task from <family>:<revision>." (or "Choose the cluster to create a service from <family>:<revision>."), a select "Existing cluster" (placeholder "Choose a cluster") with the ACTIVE clusters, "No clusters. Create cluster" when there are none, and "Cancel", "Continue" (primary). "Continue" opens Run task or Create service of that cluster with `?taskDefinition=<family>:<revision>`.
 
 ## Create new task definition (captured)
 
 - **Title** "Create task definition", **h1** "Create new task definition" with "Info". No description.
 - **Footer:** "Cancel" (link button), "Create" (primary).
-- The form below shows the captured defaults, with "AWS Fargate" as the only launch type. Fields the emulator ignores or refuses are dropped after the probe (the lead decides); the order and labels stay.
+- **Breadcrumbs:** "Amazon Elastic Container Service" > "Create task definition" (captured, no "Task definitions" crumb). The side navigation stays open.
+- The form below shows the captured defaults, with "AWS Fargate" as the only launch type (lead decision); its checkbox is checked and read-only. The probe found no Fargate field that the emulator refuses or drops: everything captured for Fargate is kept, in the captured order. Left out: what applies only to Managed Instances or EC2 (the other launch types, "Isolation mode", "GPU sharing", the Neuron and GPU fields, "Container network settings") and the sidecar-based "Monitoring".
 
 ### "Task definition configuration" (container)
 
@@ -55,7 +58,9 @@ The task definitions area of the ECS console: the Task definitions list, Create 
 - **Expandable section "Task roles - conditional"** (expanded):
   - "Task role" with "Info": "A task IAM role allows containers in the task to make API requests to AWS services." Select, value "-" (none); refresh icon button ("Refresh"); normal button "Create new role".
   - "Task execution role" with "Info": "A task execution IAM role is used by the container agent to make AWS API requests on your behalf. If you don't already have a task execution IAM role created, we can create one for you." Select, value "Create default role"; refresh icon button; "Create new role".
-  - Playground lists the emulator's IAM roles in both selects (convention). "Create default role" creates `ecsTaskExecutionRole` with the `AmazonECSTaskExecutionRolePolicy` trust and policy if the emulator's IAM allows it, otherwise the option is left out; "Create new role" links to Playground's IAM create role page.
+  - Playground lists the emulator's IAM roles in both selects (convention); the refresh buttons reload them and "Create new role" opens Playground's IAM create role page in a new tab.
+  - "Create default role" is offered while `ecsTaskExecutionRole` does not exist. On "Create", Playground creates it first (trusting `ecs-tasks.amazonaws.com`, with the AWS managed policy `AmazonECSTaskExecutionRolePolicy`, which the emulator's IAM has) and registers with its ARN. Once the role exists, the select shows it instead of the option.
+  - **Fargate rule:** a task execution role is needed for `awslogs`, secrets (a "ValueFrom" environment variable), private registry authentication and private Amazon ECR images (`ecs.md` "Emulator behaviour"). Playground checks this before the call: "Choose a task execution role. AWS Fargate needs one for log collection, secrets, private registry authentication and Amazon ECR images." (convention).
 - **Expandable section "Task placement - optional"** (collapsed): info alert "Task placement constraints are not supported for AWS Fargate launch type." (the constraint fields for EC2 were not captured; left out).
 - **Expandable section "GPU sharing - optional"** (collapsed): "GPU sharing" with "Info", "Share a single GPU across multiple containers using NVIDIA Multi-Process Service. When GPU sharing is off, containers use whole-GPU (exclusive) access."; checkbox "Turn on GPU sharing", disabled, constraint "GPU sharing is not supported when the Fargate launch type is selected." Left out.
 - **Expandable section "Fault injection - optional"** (collapsed): "Fault injection", checkbox "Enable fault injection" (API `enableFaultInjection`).
@@ -66,8 +71,8 @@ The task definitions area of the ECS console: the Task definitions list, Create 
 - **"Container details"**: "Specify a name, container image, and whether the container should be marked as essential. Each task definition must have at least one essential container."
   - "Name": input, placeholder "wordpress", default "Main". Constraint "Up to 255 letters (uppercase and lowercase), numbers, hyphens, and underscores are allowed."
   - "Essential container": select, "Yes" (options "Yes", "No", convention).
-  - "Image URI": input, placeholder "repository-uri/image:tag", with a normal button "Browse ECR images" next to it. Constraint "Up to 255 letters (uppercase and lowercase), numbers, hyphens, underscores, colons, periods, forward slashes, and number signs are allowed." Playground's "Browse ECR images" can open a modal that lists its ECR repositories and image tags and fills the URI (convention, built without a capture).
-- **"Private registry"** with "Info": "Store credentials in Secrets Manager, and then use the credentials to reference images in private registries." Toggle "Private registry authentication" (off). The secret field shown when on was not captured (convention: a Secrets Manager secret select or ARN, `repositoryCredentials.credentialsParameter`).
+  - "Image URI": input, placeholder "repository-uri/image:tag", with a normal button "Browse ECR images" next to it. Constraint "Up to 255 letters (uppercase and lowercase), numbers, hyphens, underscores, colons, periods, forward slashes, and number signs are allowed." Playground's "Browse ECR images" opens a modal "Browse ECR images" (built without a capture) with the selects "Repository" and "Image tag" over Playground's ECR repositories and their tagged images; "Select image" fills the URI with the registry URI the emulator's ECS knows plus the tag. A private ECR image needs the task execution role (above).
+- **"Private registry"** with "Info": "Store credentials in Secrets Manager, and then use the credentials to reference images in private registries." Toggle "Private registry authentication" (off). The secret field shown when on was not captured (convention: an input "Secrets Manager ARN or name", `repositoryCredentials.credentialsParameter`).
 - **"Port mappings"** with "Info": "Add port mappings to allow the container to access ports on the host to send or receive traffic. For port name, a default will be assigned if left blank." One row by default:
   - "Container port" (number, placeholder and value "80"), "Protocol" (select "TCP"; options "TCP", "UDP"), "Port name" (placeholder "container-port-protocol"), "App protocol" (select "HTTP"; options "HTTP", "HTTP2", "GRPC", convention), "Remove" (aria label "Remove port mapping with port name ").
   - "Add port mapping" under the rows.
@@ -80,7 +85,7 @@ The task definitions area of the ECS console: the Task definitions list, Create 
   - "Environment variables" with "Info" and a normal button "Bulk edit".
   - "Add individually", "Add environment variables using plain text values or secrets from AWS Secrets Manager or Parameter Store."; button "Add environment variable". The row fields were not captured (convention: "Key", "Value type" select "Value" / "ValueFrom", "Value", "Remove").
   - "Add from file" with "Info", "Add environment variables in bulk by providing an environment file hosted on Amazon S3."; button "Add environment file"; "You can add 10 more environment files."
-  - "Bulk edit" opens a text area of `KEY=value` lines (convention).
+  - "Bulk edit" opens the modal "Bulk edit environment variables" with a text area of `KEY=value` lines for the plain values; "ValueFrom" rows are kept as they are (convention).
 - **Expandable section "Logging - optional"** (expanded):
   - Info alert "CPU and memory allocation for a sidecar": "There are logging options that will automatically add a sidecar to your task definition if it does not already exist. AWS provides CPU and memory adjustment recommendations based on the selected options."
   - Info alert: "We recommend that you use log collection for tasks running on AWS Fargate and Managed Instances. Learn more about [log collection]."
@@ -92,11 +97,13 @@ The task definitions area of the ECS console: the Task definitions list, Create 
     - `awslogs-stream-prefix`, "Value", `ecs`
     - `awslogs-create-group`, "Value", `true`, with "Remove" (aria label "Remove log configuration option: awslogs-create-group")
   - "Add log configuration option". "Value type" options "Value" / "ValueFrom" (convention).
-  - API: `logConfiguration` `{ logDriver: "awslogs", options }`.
+  - API: `logConfiguration` `{ logDriver: "awslogs", options }`; "ValueFrom" rows go to `secretOptions`.
+  - Playground leaves out the sidecar alert and the "Learn more" link. The emulator stores `awslogs-create-group` as given and creates no log group (`ecs.md` "Emulator behaviour").
 - **Expandable section "Restart policy - optional"** (collapsed), description "Configure a container restart policy to restart individual containers locally without restarting the whole task.":
   - "Restart policy" with "Info", "Configure container restart policy to restart a container locally"; toggle "Enable Restart policy".
   - "Ignored exit codes", "Exit codes that the container will not restart on."; constraint "Ignored exit codes must be integers separated by commas (,). The maximum number of exit codes is 50."
   - "Attempt reset period", "Period (in seconds) after which the container is running and the number of restart attempts is reset to zero."; placeholder "300"; constraint "Attempt reset period must be an integer between 60 and 1800."
+  - Playground shows the two fields while the toggle is on (convention).
 - **Expandable section "HealthCheck - optional"** (collapsed): "HealthCheck" with "Info".
   - "Command": "Enter a comma separated list of commands that the container runs to determine if it is healthy. The list will automatically be converted into a string array in the task definition’s JSON file." (the capture has a typographic apostrophe here); placeholder "CMD-SHELL, curl -f http://localhost/ || exit 1".
   - "Interval": "The time period in seconds between each health check validation. The valid values are between 5 and 300. The default value is 30."; constraint "seconds".
@@ -139,12 +146,14 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 ### After Create (convention)
 
 - `RegisterTaskDefinition` with the form's values; on success the new revision's page with the green flash "Task definition <family>:<revision> has been successfully created."
-- Validation before the call (convention): family and container names as the constraints say, an image URI, at least one essential container, unique container names, container CPU and memory within the task size, port numbers 1 to 65535, the health check and timeout ranges above.
+- Validation before the call (convention): family and container names as the constraints say, an image URI, at least one essential container, unique container names, container CPU and memory within the task size, port numbers 1 to 65535, the health check and timeout ranges above, and the Fargate execution role rule. A section with an error opens so the message shows.
+- A refusal from the emulator shows the red flash "Failed to create task definition" with its message; a failure to create the default role shows "Failed to create the task execution role".
 
 ## Create new task definition with JSON (built without a capture)
 
 - Route `/ecs/task-definitions/create?mode=json`, h1 "Create new task definition with JSON" with "Info".
 - One container "Task definition JSON" with `JsonEditor`, prefilled with a minimal Fargate template (family, `requiresCompatibilities`, `networkMode`, `cpu`, `memory`, one `containerDefinitions` entry with `name`, `image`, `essential`, `portMappings` and the `awslogs` options of the form). The JSON is sent to `RegisterTaskDefinition`; read-only response fields (`taskDefinitionArn`, `revision`, `status`, `registeredAt` and the like) are dropped first, and a note under the editor says so (convention).
+- Playground's template is the form's defaults as `RegisterTaskDefinition` JSON with the image `nginx:latest`. The `awslogs` options and `executionRoleArn` are included only when `ecsTaskExecutionRole` exists, since Fargate refuses `awslogs` without an execution role. The note reads "The JSON is sent to RegisterTaskDefinition. Read-only fields of a described task definition (taskDefinitionArn, revision, status, registeredAt and the like) are removed first." The browser title stays "Create task definition".
 - Footer "Cancel", "Create". API errors show under the editor.
 
 ## Task definition family page (built without a capture)
@@ -154,22 +163,25 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 - Filter "Filter status" ("Active" default, "Inactive", "All") as on the list.
 - Table "Revisions (<n>)" (convention), multiple selection, columns "Task definition: revision" (`<family>:<revision>`, link to the revision page), "Status" ("ACTIVE", "INACTIVE", "DELETE_IN_PROGRESS"), "Created at" (`registeredAt`). Newest revision first.
 - Empty: "No revisions", "No revisions to display." with "Create new revision" disabled.
+- Disabled reasons (convention): "Deploy" "Only an active revision can be deployed." (one ACTIVE revision selected), "Deregister" "Choose active revisions only.", "Delete" "Deregister the revision before you delete it.".
+- A family whose revisions were all deleted still opens; "All" lists them as `DELETE_IN_PROGRESS`. A family with no revision at all shows "Task definition not found" with "View task definitions".
 
 ## Revision page (built without a capture)
 
-- Route `/ecs/task-definitions/:family/:revision`, h1 `<family>:<revision>` with "Info". Actions "Deploy", "Actions" ("Deregister" for an active revision, "Delete" for an inactive one), "Create new revision" (primary dropdown).
+- Route `/ecs/task-definitions/:family/:revision`, h1 `<family>:<revision>` with "Info"; the last breadcrumb reads "Revision <revision>" (convention). Actions "Deploy", "Actions" ("Deregister" for an active revision, "Delete" for an inactive one), "Create new revision" (primary dropdown).
 - **"Overview"** container: "ARN" (copyable), "Status", "Time created", "App environment" ("Fargate", "EC2", "Managed Instances"), "Operating system/Architecture", "Network mode", "Task size" ("CPU: 1 vCPU", "Memory: 3 GB"), "Task role", "Task execution role" (role names, links to Playground's IAM role page), "Fault injection" ("Turned on" / "Turned off").
 - **Tabs:** "Containers", "JSON", "Storage", "Tags".
   - **Containers:** table "Containers (<n>)": "Container name", "Image", "Essential" ("Yes", "No"), "CPU", "Memory hard/soft limit" ("3 GB / 1 GB", "-" when unset), "Port mappings" ("80/tcp"); below it an expandable section per container with its environment variables, log configuration, health check and Docker settings as key-value pairs.
   - **JSON:** the task definition as `DescribeTaskDefinition` returns it, in a read-only `JsonBlock` with copy, plus a normal button "Download JSON" (`<family>-revision<revision>.json`, convention).
   - **Storage:** "Ephemeral storage" (amount or "Default (20 GiB)") and "Volumes (<n>)" with "Volume name", "Type", "Mount points".
-  - **Tags:** `TagsTable` "Tags (<n>)" with "Manage tags".
+  - **Tags:** `TagsTable` "Tags (<n>)" with "Manage tags": a modal "Manage tags" with `TagsEditor`, "Cancel" and "Save" (`TagResource` and `UntagResource` for the difference), then the flash "Updated the tags of <family>:<revision>." (convention).
 - **Not found:** "Task definition not found", "The task definition <family>:<revision> does not exist.", "View task definitions".
 
 ## Create new revision (built without a capture)
 
 - Route `/ecs/task-definitions/:family/:revision/create-revision`, title and h1 "Create new revision" with "Info"; breadcrumbs end in "Create new revision".
 - The Create new task definition form, prefilled from that revision; the family field is read-only. "Create" registers the next revision and opens it with the flash "Task definition <family>:<revision> has been successfully created."
+- The new revision keeps the revision's tags and the registrable members the form does not show (for example `pidMode`, or a volume's host path). The side navigation stays open, as on Create new task definition.
 - `?mode=json`: h1 "Create new revision with JSON", the JSON editor prefilled with the revision's registrable fields.
 - The family page and the list (selected family's newest active revision) link here.
 
@@ -183,4 +195,4 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 
 - Only INACTIVE revisions can be deleted; "Delete" is disabled for active ones with the reason "Deregister the revision before you delete it." (convention).
 - Modal "Delete <family>:<revision>?" with "Deleting a task definition revision is permanent. Its status changes to DELETE_IN_PROGRESS until no task or service uses it, then it is removed." and the typed confirmation "To confirm deletion, type delete in the field." (`TypedConfirmationModal`).
-- Buttons "Cancel", "Delete". `DeleteTaskDefinitions` takes up to 10 revisions and reports `failures` per revision; Playground shows each failure in a red flash. On success back to the family page (or the list when no revision is left) with "Deleted <family>:<revision>."
+- Buttons "Cancel", "Delete". `DeleteTaskDefinitions` takes up to 10 revisions and reports `failures` per revision; Playground shows each failure in a red flash. The flash reads "Deleted <family>:<revision>."; the revision page then goes to the family page, which stays (the family keeps its deleted revisions under "All", see "Task definition family page"), and the family page stays where it is.

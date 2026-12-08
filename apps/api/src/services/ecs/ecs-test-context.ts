@@ -1,5 +1,6 @@
-import { EC2Client } from '@aws-sdk/client-ec2';
+import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import { ECSClient } from '@aws-sdk/client-ecs';
+import { STSClient } from '@aws-sdk/client-sts';
 import type { Hono } from 'hono';
 import { toApiError } from '../../emulator/errors.js';
 import type { EcsContext } from './ecs-context.js';
@@ -16,8 +17,9 @@ const TEST_CLIENT_CONFIG = {
  */
 export function createTestEcsContext(): EcsContext {
   const ecs = new ECSClient(TEST_CLIENT_CONFIG);
-  const ec2 = new EC2Client(TEST_CLIENT_CONFIG);
-  return { ecs: () => ecs, ec2: () => ec2, region: 'us-east-1' };
+  const logs = new CloudWatchLogsClient(TEST_CLIENT_CONFIG);
+  const sts = new STSClient(TEST_CLIENT_CONFIG);
+  return { ecs: () => ecs, logs: () => logs, sts: () => sts, region: 'us-east-1' };
 }
 
 /** Adds the app's error mapping, so a test sees the status the web would (404, 409). */
