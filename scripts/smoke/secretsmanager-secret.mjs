@@ -2,7 +2,7 @@
 // server (5173) and the emulator running. Usage:
 //   node scripts/smoke/secretsmanager-secret.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
-// http://127.0.0.1:8787/api), EMULATOR_DIR (default <repo>/.emulator).
+// http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
 //
 // It stores a secret through the API and a rotation function (role, function, permission) with
 // the SDK, then drives the page: retrieve, hide and edit the value, edit the description, tags
@@ -29,7 +29,6 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
@@ -50,9 +49,8 @@ const REPLICA_REGION_NAME = 'Europe (Ireland)';
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 
-const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const sessionDirectory = path.join(
-  process.env.EMULATOR_DIR ?? path.join(repositoryRoot, '.emulator'),
+  process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
   EMULATOR_PORT,
 );
 

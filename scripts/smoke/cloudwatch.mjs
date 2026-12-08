@@ -5,7 +5,6 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { CloudWatchClient, PutMetricDataCommand } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient, PutLogEventsCommand } from '@aws-sdk/client-cloudwatch-logs';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
@@ -22,12 +21,12 @@ const EVENT_SPACING_MS = 250;
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const WARM_UP_SETTLE_MS = 1500;
-const ALARM_STATE_TIMEOUT_MS = 60_000;
+// The emulator evaluates alarms on each whole minute (since 1.0.1111)
+const ALARM_STATE_TIMEOUT_MS = 90_000;
 const ALARM_REFRESH_INTERVAL_MS = 2000;
 const BREACHING_VALUE = 50;
 const MS_PER_MINUTE = 60_000;
 
-const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));
 // Screenshots stay out of the repository unless a directory is given
 const screenshotDirectory =
   process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'cloudwatch');
@@ -82,7 +81,10 @@ async function api(method, apiPath, body) {
 
 /** SDK settings for the emulator, from the session files it writes on every start. */
 function emulatorClientConfig() {
-  const sessionDirectory = path.join(repositoryRoot, '.emulator', EMULATOR_PORT);
+  const sessionDirectory = path.join(
+    process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
+    EMULATOR_PORT,
+  );
   const credentialsText = readFileSync(path.join(sessionDirectory, 'emulator_credentials'), 'utf8');
   const readValue = (key) => credentialsText.match(new RegExp(`${key}\\s*=\\s*(.+)`))?.[1].trim();
   return {

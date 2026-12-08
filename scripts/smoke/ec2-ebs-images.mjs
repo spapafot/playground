@@ -3,12 +3,11 @@
 // SDK (the launch page belongs to another area) to attach a volume to and snapshot, and
 // terminates it at the end. Usage: node scripts/smoke/ec2-ebs-images.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
-// http://127.0.0.1:8787/api), EMULATOR_DIR (default <repo>/.emulator).
+// http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
 import { mkdirSync, readFileSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   DeleteSnapshotCommand,
   DeleteVolumeCommand,
@@ -40,9 +39,8 @@ const TRANSIENT_DEV_SERVER_ERROR =
 const VOLUME_ID_PATTERN = /vol-[0-9a-f]+/;
 const SNAPSHOT_ID_PATTERN = /snap-[0-9a-f]+/g;
 
-const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const emulatorDirectory = path.join(
-  process.env.EMULATOR_DIR ?? path.resolve(scriptDirectory, '../../.emulator'),
+  process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
   EMULATOR_PORT,
 );
 // Screenshots stay out of the repository unless a directory is given

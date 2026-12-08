@@ -7,12 +7,11 @@
 // SDK and deletes it, and the IAM role the SMS page creates, at the end.
 // Usage: node scripts/smoke/cognito-authentication.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
-// http://127.0.0.1:8787/api), EMULATOR_DIR (default <repo>/.emulator).
+// http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
 import { mkdirSync, readFileSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   CognitoIdentityProviderClient,
   CreateUserPoolCommand,
@@ -38,9 +37,8 @@ const VIEWPORT = { width: 1440, height: 1000 };
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 
-const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const emulatorDirectory = path.join(
-  process.env.EMULATOR_DIR ?? path.resolve(scriptDirectory, '../../.emulator'),
+  process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
   EMULATOR_PORT,
 );
 const screenshotDirectory =
@@ -205,11 +203,15 @@ async function authenticationMethods(page) {
 
   log('Edit email');
   await openEditPage(page, section, heading, 'Edit email', 'Edit email');
-  await page.getByRole('radio', { name: /Send email with Amazon SES/ }).check();
-  await page.getByRole('textbox', { name: 'FROM email address' }).fill('noreply@example.com');
-  await page.getByRole('textbox', { name: 'FROM sender name - optional' }).fill('Smoke App');
+  // Since emulator release 1.0.1111 Amazon SES email needs a verified SES identity that allows
+  // Cognito to send, which Playground cannot create, so the smoke saves Cognito email instead
+  await page.getByRole('radio', { name: /Send email with Cognito/ }).check();
+  await page
+    .getByRole('textbox', { name: 'REPLY-TO email address - optional' })
+    .fill('help@example.com');
   await saveAndExpect(page, 'edit-email', `Email configuration for user pool ${poolName} updated.`);
-  await expectText(page, 'Send email with Amazon SES');
+  await expectText(page, 'Send email with Cognito');
+  await expectText(page, 'help@example.com');
 
   log('Edit SMS configuration with a new IAM role');
   await openEditPage(page, section, heading, 'Edit SMS configuration', 'Edit SMS configuration');
@@ -413,7 +415,11 @@ async function checkSavedSettings() {
   log('Checking that no save undid another');
   const { userPool } = await apiJson(`/cognito/user-pools/${poolId}`);
   const { mfaConfig } = await apiJson(`/cognito/user-pools/${poolId}/mfa-config`);
-  expectEqual('email', userPool.emailConfiguration.from, 'Smoke App <noreply@example.com>');
+  expectEqual(
+    'email reply-to',
+    userPool.emailConfiguration.replyToEmailAddress,
+    'help@example.com',
+  );
   expectEqual('SMS external ID', userPool.smsConfiguration?.externalId, EXTERNAL_ID);
   expectEqual('password length', userPool.passwordPolicy.minimumLength, 10);
   expectEqual('password history', userPool.passwordPolicy.passwordHistorySize, 3);

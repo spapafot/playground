@@ -16,6 +16,7 @@
     "package": "node scripts/package/build-package.mjs",
     "test": "npm run test --workspaces",
     "test:live": "npm run test:live -w @playground/api",
+    "smoke": "node scripts/smoke/run-all.mjs",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint .",
     "format": "prettier --write ."

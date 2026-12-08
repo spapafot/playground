@@ -4,7 +4,6 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   CreateRoleCommand,
   DeletePolicyCommand,
@@ -19,8 +18,8 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
-const BASE_URL = 'http://localhost:5173';
-const API_URL = 'http://127.0.0.1:8787/api';
+const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
+const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const EMULATOR_ENDPOINT = 'https://127.0.0.1:9297';
 const REGION = 'us-east-1';
 const ACCOUNT_ID = '000000000000';
@@ -43,8 +42,10 @@ const EXPECTED_API_ERRORS = [
   { method: 'GET', pattern: /\/api\/iam\/roles$/, status: 404 },
 ];
 
-const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
-const emulatorDirectory = path.resolve(scriptDirectory, '../../.emulator/9297');
+const emulatorDirectory = path.join(
+  process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
+  '9297',
+);
 // Screenshots stay out of the repository unless a directory is given
 const screenshotDirectory = process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'lambda');
 mkdirSync(screenshotDirectory, { recursive: true });

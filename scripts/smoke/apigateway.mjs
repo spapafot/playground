@@ -11,17 +11,17 @@ import {
   GetFunctionConfigurationCommand,
   LambdaClient,
 } from '@aws-sdk/client-lambda';
+import { CreateRoleCommand, DeleteRoleCommand, IAMClient } from '@aws-sdk/client-iam';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { strToU8, zipSync } from 'fflate';
 import { mkdirSync, readFileSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
-const BASE_URL = 'http://localhost:5173';
-const API_URL = 'http://127.0.0.1:8787/api';
+const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
+const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const EMULATOR_ENDPOINT = 'https://127.0.0.1:9297';
 const REGION = 'us-east-1';
 const ACCOUNT_ID = '000000000000';
@@ -39,8 +39,10 @@ const CORS_ORIGIN = 'https://app.example.com';
 const THROTTLING_BURST_LIMIT = '5000';
 const THROTTLING_RATE_LIMIT = '10000';
 
-const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const sessionDirectory = path.join(repositoryRoot, '.emulator', '9297');
+const sessionDirectory = path.join(
+  process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
+  '9297',
+);
 
 // Screenshots stay out of the repository unless a directory is given
 const screenshotDirectory =
@@ -88,11 +90,20 @@ function readEmulatorSession() {
 
 const session = readEmulatorSession();
 const httpsAgent = new https.Agent({ ca: session.ca });
-const lambda = new LambdaClient({
+const clientConfig = {
   endpoint: EMULATOR_ENDPOINT,
   region: REGION,
   credentials: { accessKeyId: session.accessKeyId, secretAccessKey: session.secretAccessKey },
   requestHandler: new NodeHttpHandler({ httpsAgent }),
+};
+const lambda = new LambdaClient(clientConfig);
+const iam = new IAMClient(clientConfig);
+// Since emulator release 1.0.1111 CreateFunction needs a role that exists and trusts Lambda
+const LAMBDA_TRUST_POLICY = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [
+    { Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' }, Action: 'sts:AssumeRole' },
+  ],
 });
 
 async function api(method, apiPath) {
@@ -136,11 +147,17 @@ async function expectLambdaAnswer(url) {
 
 async function createFunction() {
   log(`Creating Lambda function ${functionName} with the SDK`);
+  const { Role } = await iam.send(
+    new CreateRoleCommand({
+      RoleName: functionName,
+      AssumeRolePolicyDocument: LAMBDA_TRUST_POLICY,
+    }),
+  );
   await lambda.send(
     new CreateFunctionCommand({
       FunctionName: functionName,
       Runtime: 'nodejs22.x',
-      Role: `arn:aws:iam::${ACCOUNT_ID}:role/lc-apigw-smoke-role`,
+      Role: Role?.Arn,
       Handler: 'index.handler',
       Code: { ZipFile: zipSync({ 'index.mjs': strToU8(HANDLER_SOURCE) }) },
     }),
@@ -554,6 +571,7 @@ async function cleanUp() {
     await api('DELETE', `/apigateway/${kind}/${leftover.id}`).catch(() => {});
   }
   await lambda.send(new DeleteFunctionCommand({ FunctionName: functionName })).catch(() => {});
+  await iam.send(new DeleteRoleCommand({ RoleName: functionName })).catch(() => {});
 }
 
 async function run() {
