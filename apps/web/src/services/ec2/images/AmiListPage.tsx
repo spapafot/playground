@@ -25,8 +25,9 @@ import {
   useListPreferences,
   type ColumnOption,
 } from '../volumes/list-preferences';
+import { AmiActions } from './AmiActions';
 import { AmiDetails, blockDevicesText, visibilityLabel } from './AmiDetails';
-import { useImages } from './images-queries';
+import { isImagePending, useImages } from './images-queries';
 import type { ImageScope, ImageSummary } from './images-types';
 
 const SCOPE_OPTIONS: Array<{ value: ImageScope; label: string }> = [
@@ -210,9 +211,13 @@ export function AmiListPage() {
                 ariaLabel="Refresh AMIs"
                 onClick={() => void images.refetch()}
               />
+              <AmiActions
+                image={selected}
+                onDeregistered={() => collection.actions.setSelectedItems([])}
+              />
               <Button
                 variant="primary"
-                disabled={!selected}
+                disabled={!selected || isImagePending(selected)}
                 onClick={() =>
                   selected && navigate(ec2Paths.launchInstance({ imageId: selected.imageId }))
                 }

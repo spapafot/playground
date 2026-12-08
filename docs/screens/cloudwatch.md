@@ -17,17 +17,17 @@ Capture limitations, not features: 07 is "access denied" for `logs:GetLogEvents`
 - Browser titles in the console: "Log Groups | CloudWatch | <region>" on the list and the log group page, "CloudWatch | <region>" elsewhere. Playground keeps the shell pattern: `Log Groups | CloudWatch | us-east-1`, `Create log group | Log Groups | ...`, `<group> | Log Groups | ...`, `<stream> | <group> | Log Groups | ...`, `All events | <group> | Log Groups | ...`.
 - Console side nav, verbatim: title "CloudWatch" with a "New" badge and a collapse arrow; "Favorites and recents"; "Ingestion", "Dashboards", "Alarms" (with alarm state counts); expandable sections "AI Operations", "GenAI Observability", "Application Signals (APM)", "Infrastructure Monitoring", "Logs" (expanded on Logs pages: "Log Management", "Log Analytics" with a "New" badge, "Log Anomalies"), "Metrics" ("Query Studio", "Classic metrics", "Explorer", "Streams"), "Network Monitoring"; divider; "Setup"; footer "Omni" (New), "Observability Workshops" (external).
 - The "Alarms" item carries three counters (captures 01, 09-13), each a link to the alarm list filtered by state: a warning icon with aria-label "Number of alarms in alarm status" (`alarmState = ALARM`), a success icon "Number of alarms in OK status" (`OK`) and an in-progress icon "Number of alarms with insufficient alarm data" (`INSUFFICIENT_DATA`), each followed by the count in bold small text ("0").
-- Playground side nav: title "CloudWatch" (links to the Overview), "Dashboards", "Alarms" with the three counters (refreshed every 10 seconds; Playground links them to `/cloudwatch/alarms?state=<STATE>`), expandable section "Logs" (expanded) with "Log Management", expandable section "Metrics" (expanded) with "Classic metrics". "Log Management" is active on every Logs page, "Alarms" on every alarm page, "Dashboards" on every dashboard page.
+- Playground side nav: title "CloudWatch" (links to the Overview), "Dashboards", "Alarms" with the three counters (refreshed every 10 seconds; Playground links them to `/cloudwatch/alarms?state=<STATE>`), expandable section "Logs" (expanded) with "Log Management" and "Log Analytics" (without the "New" badge), expandable section "Metrics" (expanded) with "Classic metrics". "Log Management" is active on every log group page, "Log Analytics" on Log Analytics, "Alarms" on every alarm page, "Dashboards" on every dashboard page.
 - The side nav is open on list, detail and events pages and closed on Create log group and Create alarm.
-- Playground URLs: Overview `/cloudwatch/overview` (also where `/cloudwatch` leads), Metrics `/cloudwatch/metrics`, alarms `/cloudwatch/alarms`, Create alarm `/cloudwatch/alarms/create` (so an alarm literally named "create" cannot be opened), alarm `/cloudwatch/alarms/<encodeURIComponent(name)>`, dashboards `/cloudwatch/dashboards`, dashboard `/cloudwatch/dashboards/<name>`.
-- Browser titles: `Overview | CloudWatch | us-east-1`, `Metrics | ...`, `Alarms | ...`, `Create alarm | Alarms | ...`, `<alarm> | Alarms | ...`, `Dashboards | ...`, `<dashboard> | Dashboards | ...`. The console's capture 04 title is "Select metric | Alarms | CloudWatch | <region>" while the dialog is open; Playground keeps the page's title.
+- Playground URLs: Overview `/cloudwatch/overview` (also where `/cloudwatch` leads), Log Analytics `/cloudwatch/logs-insights` (`?logGroup=<group>`, repeatable, fills the log group filter), Metrics `/cloudwatch/metrics`, alarms `/cloudwatch/alarms`, Create alarm `/cloudwatch/alarms/create` (so an alarm literally named "create" cannot be opened), alarm `/cloudwatch/alarms/<encodeURIComponent(name)>`, dashboards `/cloudwatch/dashboards`, dashboard `/cloudwatch/dashboards/<name>`.
+- Browser titles: `Overview | CloudWatch | us-east-1`, `Log Analytics | ...`, `Metrics | ...`, `Alarms | ...`, `Create alarm | Alarms | ...`, `<alarm> | Alarms | ...`, `Dashboards | ...`, `<dashboard> | Dashboards | ...`. The console's capture 04 title is "Select metric | Alarms | CloudWatch | <region>" while the dialog is open; Playground keeps the page's title.
 - Playground URLs (cross-service contract, Lambda links here): log group page `/cloudwatch/log-groups/<encodeURIComponent(group)>`, stream events `/cloudwatch/log-groups/<encoded group>/streams/<encodeURIComponent(stream)>`, search `/cloudwatch/log-groups/<encoded group>/events?filterPattern=<pattern>`, create `/cloudwatch/log-groups/create` (so a group literally named "create" cannot be opened).
 
 ## Log groups list ("Log management", capture 05)
 
 - The console page has tabs "Log groups", "Data sources - new", "Summary" and a collapsed expandable container "Get-set-go with unified data store" above the table. Playground shows only the log groups table (no tabs: the other two are not backed by the emulator).
 - Table header "Log groups" with counter "(15)", "(1/15)" with a selection. Description under the title: "By default, we only load up to 10,000 log groups."
-- Actions in order: refresh icon button, "Filters" (left out), "Actions" dropdown, "View in Logs Insights" (left out), "Start tailing" (left out), primary "Create log group".
+- Actions in order: refresh icon button, "Filters" (left out), "Actions" dropdown, "View in Logs Insights", "Start tailing" (left out), primary "Create log group". "View in Logs Insights" is disabled without a selection and opens Log Analytics with the selected groups in its log group filter (`/cloudwatch/logs-insights?logGroup=<group>&logGroup=<group>`).
 - Actions menu (convention, not captured): "Edit retention setting(s)", "Delete log group(s)". Both need a selection.
 - Text filter placeholder "Filter log groups or try pattern search" (also its aria-label), with a checkbox "Exact match" to its right, checked by default. Playground filters the loaded groups as you type: a case-insensitive substring match, or case-sensitive with "Exact match" (DescribeLogGroups' `logGroupNamePattern` is a case-sensitive substring search). Pagination and the preferences cog on the right.
 - Multi selection (checkboxes); row label "<group> is not selected", header "No log groups selected".
@@ -73,7 +73,7 @@ Capture limitations, not features: 07 is "access denied" for `logs:GetLogEvents`
 ## Log group page (capture 06, admin 03-05)
 
 - Breadcrumbs: CloudWatch > Log management > `<group>`. Header h1 = the group name.
-- Actions in order: "Actions" dropdown, "View in Logs Insights" (left out), "Start tailing" (left out), primary "Search log group".
+- Actions in order: "Actions" dropdown, "View in Logs Insights", "Start tailing" (left out), primary "Search log group". "View in Logs Insights" opens Log Analytics with this group in the log group filter.
 - Actions menu (convention): "Edit retention setting", "Edit deletion protection", "Delete log group".
 - Container-variant expandable section "Log group details", expanded, three text-grid columns. Console order: (1) Log class + Info, ARN (copy button), Creation time ("3 months ago"), Retention ("Never expire"), Account retention policy, Stored bytes ("130.74 KB", underlined); (2) Metric filters, Subscription filters, Contributor Insights rules, KMS key ID, Deletion protection ("Off" status), Data protection; (3) Sensitive data count, Custom field indexes ("Configure"), Transformer ("Configure"), Anomaly detection, Bearer token authentication ("Off"), Syslog ingestion + Info ("Configure").
 - Playground shows the values DescribeLogGroups returns: (1) Log class, ARN, Creation time; (2) Retention, Stored bytes, Metric filters; (3) KMS key ID, Deletion protection. The ARN ends in ":*" as in the console. Creation time is relative ("a few seconds ago", "3 months ago"); the full date is in its tooltip (convention).
@@ -216,7 +216,9 @@ Capture limitations, not features: 07 is "access denied" for `logs:GetLogEvents`
 - Empty: "This dashboard is empty", "Add a widget to graph your metrics.", "Add widget".
 - Not built: moving, resizing, editing or removing widgets, other widget types, dashboard actions (rename, delete from this page, share), variables, auto refresh.
 
-## Log Analytics editor (capture 14, logged, not built)
+## Log Analytics (capture 14)
+
+Console (capture 14):
 
 - Tab bar "Query 1" with "Tab actions", new tab menu ("Query", "Top N"), "Help", "Feedback", "Preferences".
 - Info banner: "Welcome to the new Log Analytics experience. Log Analytics combines Logs Insights, Live Tail, and Contributor Insights in a unified experience. Clicking OK sets Log Analytics as your default going forward. Opting out returns you to the prior experience. Manage this preference anytime from the top-right preferences menu." Buttons "OK", "Opt out (Logs Insights)".
@@ -224,12 +226,36 @@ Capture limitations, not features: 07 is "access denied" for `logs:GetLogEvents`
 - Default query: `SOURCE logGroups(namePrefix: [], class: "STANDARD") START=-1h END=0s | fields @timestamp, @message | sort @timestamp desc | limit 10000` (four lines). "Undo", "Redo", "Add stats to visualize", "Analyze patterns", "Estimated bytes scanned: click to estimate", "Live tail", "Run" (Ctrl+Enter), "Discovered fields (13)", "Lookup tables".
 - Welcome panel "Welcome to Log Analytics", "Bringing your CloudWatch log experiences together by combining Logs Insights , Live Tail , and Contributor Insights into a unified console.", "Try a query" with samples "25 most recently added log events", "List of log events that are not exceptions", "Format structured log lines with line_format", "Find the least-frequent values of a field with rare", then "What's included".
 
+Playground:
+
+- Header h1 "Log Analytics" with the action "Query history" (h1 in Playground; the console page has no h1). Browser title `Log Analytics | CloudWatch | us-east-1`, breadcrumbs CloudWatch > Log Analytics.
+- Query tabs "Query 1", "Query 2", ... Each tab has "Tab actions" ("Duplicate", "Close"; Close is disabled on the last tab); an icon button "New query tab" after the tabs adds a tab with the default query. "Top N" is left out. Tabs live only on the page: they are not kept across visits.
+- Scope, in the console's order: the quick ranges "30m", "1h" (default), "3h", "12h", "1d", "1w" (aria-label "Date time range"; the console's "5m" is left out because Cloudscape's segmented control lays out at most six segments in a row) and a select "UTC timezone" / "Local timezone" shared by all tabs; below them a multiselect "Log group" with placeholder "All log groups" (filterable; the console's "Log group = All log groups" filter), its choices shown as tokens. "Log class", "Add filter", "Collapse filters", "Last 1 hour" and custom ranges are left out.
+- Query editor (aria-label "Query"): a plain text code editor holding the default query without its SOURCE line: `fields @timestamp, @message`, `| sort @timestamp desc`, `| limit 10000`. Playground sends the log group filter and the quick range as StartQuery parameters instead, because the emulator scans no log group for `namePrefix: []` (see "Emulator behaviour"). A query typed with its own `SOURCE` command is sent without log groups.
+- Primary "Run" with the hint "Ctrl+Enter"; Ctrl+Enter (Cmd+Enter) in the editor runs the query. "All log groups" sends every log group, up to 50; more than 50 asks to choose groups in the filter. With no log groups: "There are no log groups to query. Create a log group first." An empty editor: "Enter a query.". Run shows a spinner while the query is Scheduled or Running; Playground polls GetQueryResults every second until Complete, Failed, Cancelled or Timeout.
+- Before the first run: the welcome panel "Welcome to Log Analytics" with "Try a query" and the two samples the emulator runs ("25 most recently added log events", "List of log events that are not exceptions"); each puts its query into the editor. The line_format and rare samples and "What's included" are left out.
+- A malformed query shows the emulator's message in an error alert, without the request details the emulator appends ("(Service: AWSLogs; ...)"). Failed, Cancelled and Timeout show "The query failed.", "The query was cancelled.", "The query timed out.".
+- "Discovered fields (n)" (collapsed, below Run): each field of the results with the share of records that hold it, computed from the results (convention; the console takes them from GetLogGroupFields).
+
+### Results table (built without a capture)
+
+- Table "Logs" with the record count, and the statistics as its description: "Showing 2 of 2 records matched" and "3 records (91 B) scanned" (the console's line also shows the duration, which GetQueryResults does not give).
+- Columns: an expand toggle when the results hold `@message` (header "Expand all rows" / "Collapse all rows", rows "Expand this record" / "Collapse this record"), "#", then one column per field in the query's order. `@timestamp` is shown in the chosen time zone; `@ptr` is not shown.
+- An expanded record lists its other fields (aria-label "Fields of this record") and the message in a "Log event" block, JSON pretty-printed, with a copy button.
+- Empty: "No results", "No records match the query in the selected time range."
+
+### Query history dialog (built without a capture)
+
+- Modal "Query history" with the newest 50 queries from DescribeQueries: Query | Log group | Status | Created, single selection, "Cancel" and primary "Open in editor". Opening a query puts it into the open tab with its log group in the filter; the emulator's `SOURCE "<group>" START=<ms> END=<ms> |` prefix is removed.
+- Empty: "No queries", "Queries you run show up here."
+
 ## Left out of Playground
 
-- Side nav: "Favorites and recents", "Ingestion", "AI Operations", "GenAI Observability", "Application Signals (APM)", "Infrastructure Monitoring", Logs > "Log Analytics" and "Log Anomalies", Metrics > "Query Studio", "Explorer" and "Streams", "Network Monitoring", "Setup", "Omni", "Observability Workshops".
+- Side nav: "Favorites and recents", "Ingestion", "AI Operations", "GenAI Observability", "Application Signals (APM)", "Infrastructure Monitoring", Logs > "Log Anomalies", Metrics > "Query Studio", "Explorer" and "Streams", "Network Monitoring", "Setup", "Omni", "Observability Workshops".
 - Overview, alarms, metrics and dashboards: everything the sections above list as left out, plus "Custom" time ranges everywhere, composite alarms, mute rules, anomaly detection, Logs and Alarms data sources, PromQL, alarm editing and tags, automatic dashboards, dashboard sharing and favorites.
-- List: tabs "Data sources" and "Summary", "Get-set-go with unified data store", "Filters", "View in Logs Insights", "Start tailing", the columns without data.
-- Log group page: "View in Logs Insights", "Start tailing", the tabs other than Log streams and Tags, the detail fields without data.
+- List: tabs "Data sources" and "Summary", "Get-set-go with unified data store", "Filters", "Start tailing", the columns without data.
+- Log group page: "Start tailing", the tabs other than Log streams and Tags, the detail fields without data.
+- Log Analytics: the opt-in banner, "Saved queries" (the emulator supports query definitions; left for a later wave), "Top N" tabs, "Help", "Feedback", "Preferences", "Undo", "Redo", "Add stats to visualize" (charts), "Analyze patterns", "Estimated bytes scanned", "Live tail", "Lookup tables", "Log class" and custom filters, custom time ranges, stopping a running query.
 - Events: "Actions", "Start tailing" (StartLiveTail is an event stream), "Create metric filter", "Display", "Custom" time range, preferences.
 
 ## Emulator behaviour (probed 2026-11-14)
@@ -248,7 +274,13 @@ Checked with the SDK against the running emulator; Playground is built around th
 - GetLogEvents without a token returns the newest events (tail); `startFromHead` returns the oldest. Going forward past the end returns the same token that was sent; going backward past the start returns no events. The emulator marks end tokens with a "/s" suffix; Playground does not rely on it.
 - PutLogEvents rejects empty messages and out-of-order batches, and silently rejects events older than 14 days (`rejectedLogEventsInfo.tooOldLogEventEndIndex`).
 - FilterLogEvents returns oldest first across streams, each event with its logStreamName and eventId. It returns a nextToken even when the page held every event; the following call returns no events and no token. Filter patterns work: terms (case-sensitive), quoted phrases, `?A ?B`, `-term`, `%regex%`, JSON `{ $.level = "ERROR" }` and numeric comparisons. A malformed pattern answers InvalidParameterException ("If a filter pattern starts with '{' it must end with '}'"). `logStreamNames` with a missing stream answers 404; combining it with `logStreamNamePrefix` is rejected.
-- Logs Insights works (StartQuery, GetQueryResults going from Scheduled to Complete, DescribeQueries, MalformedQueryException for bad queries) but is not built in this wave.
+- Logs Insights (probed 2026-12-08, release 1.0.1111):
+  - Queries go from Scheduled to Complete in about half a second. Every record carries `@ptr`; `@timestamp` comes as `YYYY-MM-DD HH:mm:ss.SSS` in UTC. Statistics hold recordsMatched, recordsScanned, bytesScanned, logGroupsScanned and resultCount. `limit` works.
+  - SOURCE: `logGroups()`, a class-only filter, `namePrefix: []` and `namePrefix: [""]` scan no log group. `SOURCE "a"` scans none and `SOURCE "a", "b"` scans only a. A SOURCE command wins over the `logGroupNames` parameter, and its START and END are ignored: StartQuery's startTime and endTime decide. So Playground drops the SOURCE line of the console's default query and sends the log groups and the range as parameters.
+  - Without log groups (no parameter, no usable SOURCE), a classic query fails with MalformedQueryException "Invalid syntax while using query definition snippets...". A missing group answers ResourceNotFoundException "Log group '<name>' does not exist for account ID '000000000000'" (404 in Playground). A window that ends before the group was created fails with MalformedQueryException "Query's end date and time is either before the log groups creation time...". SQL together with `logGroupNames` fails ("Only one of the parameters...").
+  - Error messages end with the Java SDK's request details "(Service: AWSLogs; Status Code: 400; ...; Proxy: null)", and the positions in syntax errors are offset by the SOURCE clause the emulator prepends. Playground passes MalformedQueryException through as a 400 with the message and removes the request details on the page.
+  - `#` comments, `line_format` and `rare` are not supported; `not like` with a regex, `stats ... by` a field and PPL work.
+  - GetQueryResults with an unknown id answers InvalidParameterException (400). DescribeQueries returns each query as `SOURCE "<group>" START=<ms> END=<ms> | ...` with logGroupName, queryDuration and userIdentity. GetLogGroupFields, StopQuery and the query definition operations work.
 - Lambda functions write to `/aws/lambda/<function>`; those groups belong to the Lambda builder's tests.
 
 ### Metrics, alarms and dashboards (probed 2026-11-15)

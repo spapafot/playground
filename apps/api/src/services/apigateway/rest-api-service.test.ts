@@ -5,10 +5,13 @@ import {
   GetAccountCommand,
   GetMethodCommand,
   GetStagesCommand,
+  GetTagsCommand,
   PutIntegrationCommand,
   PutIntegrationResponseCommand,
   PutMethodCommand,
   PutMethodResponseCommand,
+  TagResourceCommand,
+  UntagResourceCommand,
 } from '@aws-sdk/client-api-gateway';
 import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -16,6 +19,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   createRestApiService,
   functionArnFromIntegrationUri,
+  restApiArn,
   toLambdaIntegrationUri,
   toRestApiSummary,
   toRestIntegrationSummary,
@@ -28,6 +32,7 @@ const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:pets-handle
 const LAMBDA_URI =
   'arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/' + `${FUNCTION_ARN}/invocations`;
 const EXECUTE_API_BASE_URL = 'https://127.0.0.1:9297/_aws/execute-api';
+const REST_API_ARN = `arn:aws:apigateway:us-east-1::/restapis/${REST_API_ID}`;
 
 const apiGatewayMock = mockClient(APIGatewayClient);
 const lambdaMock = mockClient(LambdaClient);
@@ -35,6 +40,7 @@ const service = createRestApiService(
   () => new APIGatewayClient({ region: 'us-east-1' }),
   () => new LambdaClient({ region: 'us-east-1' }),
   EXECUTE_API_BASE_URL,
+  'us-east-1',
 );
 
 beforeEach(() => {
@@ -318,5 +324,68 @@ describe('getAccount', () => {
 
     // Assert
     expect(account).toEqual({ throttling: { burstLimit: 5000, rateLimit: 10000 } });
+  });
+});
+
+describe('REST API tags', () => {
+  it('should build the REST API ARN without an account ID', () => {
+    expect(restApiArn('us-east-1', REST_API_ID)).toBe(REST_API_ARN);
+  });
+
+  it('should read the tags of the API by its ARN', async () => {
+    // Arrange
+    apiGatewayMock.on(GetTagsCommand).resolves({ tags: { env: 'dev' } });
+
+    // Act
+    const tags = await service.getTags(REST_API_ID);
+
+    // Assert
+    expect(tags).toEqual({ env: 'dev' });
+    expect(apiGatewayMock.commandCalls(GetTagsCommand)[0]?.args[0].input).toEqual({
+      resourceArn: REST_API_ARN,
+    });
+  });
+
+  it('should answer no tags when the API has none', async () => {
+    // Arrange
+    apiGatewayMock.on(GetTagsCommand).resolves({});
+
+    // Act
+    const tags = await service.getTags(REST_API_ID);
+
+    // Assert
+    expect(tags).toEqual({});
+  });
+
+  it('should untag removed keys and tag new or changed ones', async () => {
+    // Arrange
+    apiGatewayMock.on(GetTagsCommand).resolves({ tags: { env: 'dev', team: 'core', keep: 'x' } });
+    apiGatewayMock.on(UntagResourceCommand).resolves({});
+    apiGatewayMock.on(TagResourceCommand).resolves({});
+
+    // Act
+    await service.setTags(REST_API_ID, { env: 'prod', keep: 'x', owner: 'me' });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UntagResourceCommand)[0]?.args[0].input).toEqual({
+      resourceArn: REST_API_ARN,
+      tagKeys: ['team'],
+    });
+    expect(apiGatewayMock.commandCalls(TagResourceCommand)[0]?.args[0].input).toEqual({
+      resourceArn: REST_API_ARN,
+      tags: { env: 'prod', owner: 'me' },
+    });
+  });
+
+  it('should send nothing when the tags did not change', async () => {
+    // Arrange
+    apiGatewayMock.on(GetTagsCommand).resolves({ tags: { env: 'dev' } });
+
+    // Act
+    await service.setTags(REST_API_ID, { env: 'dev' });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UntagResourceCommand)).toHaveLength(0);
+    expect(apiGatewayMock.commandCalls(TagResourceCommand)).toHaveLength(0);
   });
 });

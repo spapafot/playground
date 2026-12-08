@@ -3,7 +3,10 @@ export const CLOUDWATCH_BASE_PATH = '/cloudwatch';
 const LOG_GROUPS_PATH = `${CLOUDWATCH_BASE_PATH}/log-groups`;
 const ALARMS_PATH = `${CLOUDWATCH_BASE_PATH}/alarms`;
 const DASHBOARDS_PATH = `${CLOUDWATCH_BASE_PATH}/dashboards`;
+const LOGS_INSIGHTS_PATH = `${CLOUDWATCH_BASE_PATH}/logs-insights`;
 export const FILTER_PATTERN_SEARCH_PARAM = 'filterPattern';
+/** Log Analytics' log group filter, repeated once per group ("View in Logs Insights"). */
+export const LOG_GROUP_SEARCH_PARAM = 'logGroup';
 /** The alarm list's state filter, which the side nav counters link to. */
 export const ALARM_STATE_SEARCH_PARAM = 'state';
 
@@ -24,6 +27,13 @@ function searchLogGroupPath(logGroupName: string, filterPattern?: string): strin
     : path;
 }
 
+function logsInsightsPath(logGroupNames: readonly string[] = []): string {
+  const query = logGroupNames
+    .map((name) => `${LOG_GROUP_SEARCH_PARAM}=${encodeURIComponent(name)}`)
+    .join('&');
+  return query ? `${LOGS_INSIGHTS_PATH}?${query}` : LOGS_INSIGHTS_PATH;
+}
+
 export const cloudwatchPaths = {
   overview: `${CLOUDWATCH_BASE_PATH}/overview`,
   metrics: `${CLOUDWATCH_BASE_PATH}/metrics`,
@@ -37,6 +47,9 @@ export const cloudwatchPaths = {
   dashboards: DASHBOARDS_PATH,
   dashboardPattern: `${DASHBOARDS_PATH}/:dashboard`,
   dashboard: (dashboardName: string) => `${DASHBOARDS_PATH}/${encodeURIComponent(dashboardName)}`,
+  logsInsights: LOGS_INSIGHTS_PATH,
+  /** Log Analytics with its log group filter set to these groups. */
+  logsInsightsFor: logsInsightsPath,
   logGroups: LOG_GROUPS_PATH,
   // "create" is not a valid target for the :group routes; register it before them.
   createLogGroup: `${LOG_GROUPS_PATH}/create`,

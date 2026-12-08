@@ -15,6 +15,7 @@ import { formatIpAddressType, formatProtocol } from '../apigateway-format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useHttpApi, useHttpStages } from '../apigateway-queries';
 import type { HttpApiDetail, HttpStage } from '../apigateway-types';
+import { ApiTags } from '../ApiTags';
 import { DeleteApisModal } from '../apis/DeleteApisModal';
 import { HttpApiLayout } from './HttpApiLayout';
 import { StageInvokeUrl } from './StageInvokeUrl';
@@ -122,6 +123,7 @@ export function HttpApiDetailPage() {
           <>
             <ApiDetailsContainer api={loadedApi} />
             <StagesSummary apiId={apiId} apiName={apiName} />
+            <ApiTags kind="http" apiId={apiId} apiName={apiName} />
           </>
         )}
       </HttpApiLayout>

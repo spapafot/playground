@@ -34,3 +34,47 @@
   margin-top: 8px;
   white-space: normal;
 }
+
+/* Log Analytics: the log group filter does not need the full width of the query container. */
+.lc-insights-log-group-filter {
+  max-width: 660px;
+}
+
+.lc-insights-run-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* An expanded query result lists the record's other fields above its message. */
+.lc-insights-record-fields {
+  margin: 0 0 8px;
+  font-family: Monaco, Menlo, Consolas, 'Courier New', monospace;
+  font-size: 12px;
+}
+
+.lc-insights-record-field {
+  display: grid;
+  grid-template-columns: minmax(120px, max-content) 1fr;
+  column-gap: 16px;
+}
+
+.lc-insights-record-field > dt {
+  color: #6f6b63;
+}
+
+.lc-insights-record-field > dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.lc-insights-discovered-fields {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lc-insights-discovered-fields > li {
+  display: flex;
+  gap: 12px;
+}

@@ -8,6 +8,7 @@ import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../validation.js';
+import { metricsQuerySchema, toMetricWindow } from '../shared/metrics-query.js';
 import type { EcrService } from './ecr-service.js';
 
 const MIN_REPOSITORY_NAME_LENGTH = 2;
@@ -23,10 +24,6 @@ const IMAGE_TAG_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
 const DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/;
 const MAX_IMAGES_PER_DELETE = 100;
 const MAX_POLICY_LENGTH = 10240;
-const SECONDS_PER_MINUTE = 60;
-const MS_PER_SECOND = 1000;
-const MAX_POINTS_PER_METRIC = 1440;
-const WHOLE_NUMBER_PATTERN = /^\d+$/;
 const HTTP_UNSUPPORTED_MEDIA_TYPE = 415;
 // Not a CORS-safelisted type, so a web page on another origin cannot send it without a preflight,
 // which the API never answers: only curl and Playground's own pages can import
@@ -78,27 +75,6 @@ const policySchema = z.object({
 });
 
 const tagsSchema = z.object({ tags: z.record(z.string().min(1), z.string()) });
-
-const wholeNumberText = z
-  .string()
-  .regex(WHOLE_NUMBER_PATTERN, 'Expected a whole number')
-  .transform(Number);
-
-const metricsQuerySchema = z
-  .object({
-    startTime: wholeNumberText,
-    endTime: wholeNumberText,
-    period: wholeNumberText.pipe(z.number().min(SECONDS_PER_MINUTE).multipleOf(SECONDS_PER_MINUTE)),
-  })
-  .refine((query) => query.endTime > query.startTime, {
-    message: 'endTime must be after startTime',
-    path: ['endTime'],
-  })
-  .refine(
-    (query) =>
-      (query.endTime - query.startTime) / (query.period * MS_PER_SECOND) <= MAX_POINTS_PER_METRIC,
-    { message: 'Choose a longer period for this time range', path: ['period'] },
-  );
 
 function isJsonObject(text: string): boolean {
   try {
@@ -230,13 +206,11 @@ export function createEcrRoutes(service: EcrService) {
       '/repositories/:name/pull-counts',
       validate('query', metricsQuerySchema),
       async (context) => {
-        const { startTime, endTime, period } = context.req.valid('query');
         return context.json({
-          metrics: await service.getPullCounts(context.req.param('name'), {
-            startTime: new Date(startTime),
-            endTime: new Date(endTime),
-            period,
-          }),
+          metrics: await service.getPullCounts(
+            context.req.param('name'),
+            toMetricWindow(context.req.valid('query')),
+          ),
         });
       },
     );

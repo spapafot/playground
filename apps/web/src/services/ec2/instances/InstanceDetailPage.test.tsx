@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
@@ -53,7 +53,7 @@ describe('InstanceDetailPage', () => {
       screen.getByText(`arn:aws:ec2:us-east-1:000000000000:instance/${INSTANCE_ID}`),
     ).toBeInTheDocument();
     expect(screen.getByText('al2023-ami-2023.6.20241121.0-kernel-6.1-x86_64')).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Monitoring' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Monitoring' })).toBeInTheDocument();
   });
 
   it('should link the VPC and subnet IDs of the summary to the VPC pages', async () => {
@@ -300,5 +300,122 @@ describe('InstanceDetailPage', () => {
         instancesApiUrls.setting(INSTANCE_ID, 'iam-instance-profile'),
       ),
     ).toEqual([{ instanceProfileArn: null }]);
+  });
+
+  describe('Monitoring tab', () => {
+    const NOW = new Date('2026-12-08T10:00:00.000Z');
+    const HOUR_MS = 3_600_000;
+
+    function metricsUrl(hours: number, period: number): string {
+      const startTime = NOW.getTime() - hours * HOUR_MS;
+      return `${instancesApiUrls.detail(INSTANCE_ID)}/metrics?startTime=${startTime}&endTime=${NOW.getTime()}&period=${period}`;
+    }
+
+    beforeEach(() => {
+      // Only Date is faked: the graphs ask for a window that ends now, and timers must keep running
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(NOW);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('should graph the last hour of the instance metrics with the console titles', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [instancesApiUrls.detail(INSTANCE_ID)]: { body: { instance: createInstanceDetail() } },
+        [metricsUrl(1, 60)]: {
+          body: {
+            metrics: [
+              {
+                id: 'cpuUtilization',
+                label: 'CPUUtilization',
+                points: [{ timestamp: '2026-12-08T09:35:00.000Z', value: 0 }],
+              },
+              { id: 'networkIn', label: 'NetworkIn', points: [] },
+            ],
+          },
+        },
+      });
+      renderApp(ec2Paths.instance(INSTANCE_ID));
+
+      // Act
+      await user.click(await screen.findByRole('tab', { name: 'Monitoring' }));
+
+      // Assert
+      const cpu = await screen.findByRole('region', { name: 'CPU utilization (%)' });
+      expect(within(cpu).getByText('CPUUtilization')).toBeInTheDocument();
+      const network = screen.getByRole('region', { name: 'Network in (bytes)' });
+      expect(within(network).getByText('No data available.')).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Metadata no token (count)' })).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Basic monitoring: Amazon EC2 sends the instance metrics to Amazon CloudWatch every 5 minutes.',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('should read the metrics again for the time range the user picks', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [instancesApiUrls.detail(INSTANCE_ID)]: { body: { instance: createInstanceDetail() } },
+        [metricsUrl(1, 60)]: { body: { metrics: [] } },
+        [metricsUrl(24, 300)]: { body: { metrics: [] } },
+      });
+      renderApp(ec2Paths.instance(INSTANCE_ID));
+      await user.click(await screen.findByRole('tab', { name: 'Monitoring' }));
+      await screen.findByRole('region', { name: 'CPU utilization (%)' });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: '1d' }));
+
+      // Assert
+      await vi.waitFor(() =>
+        expect(getRequestBodies(fetchMock, 'GET', metricsUrl(24, 300))).toHaveLength(1),
+      );
+    });
+
+    it('should show an error with a retry when the metrics cannot be read', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [instancesApiUrls.detail(INSTANCE_ID)]: { body: { instance: createInstanceDetail() } },
+        [metricsUrl(1, 60)]: {
+          status: 503,
+          body: errorBody('EMULATOR_UNREACHABLE', 'The emulator is not reachable.'),
+        },
+      });
+      renderApp(ec2Paths.instance(INSTANCE_ID));
+
+      // Act
+      await user.click(await screen.findByRole('tab', { name: 'Monitoring' }));
+
+      // Assert
+      expect(await screen.findByText(/The emulator is not reachable/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+  });
+
+  it('should open Create image from the Actions menu of a running instance', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [instancesApiUrls.detail(INSTANCE_ID)]: { body: { instance: createInstanceDetail() } },
+      [`${instancesApiUrls.detail(INSTANCE_ID)}/block-devices`]: { body: { blockDevices: [] } },
+    });
+    renderApp(ec2Paths.instance(INSTANCE_ID));
+    await screen.findByRole('heading', { level: 1, name: /Instance summary/ });
+
+    // Act
+    await chooseAction(user, 'Create image');
+
+    // Assert
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Create image' }),
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue(`${INSTANCE_ID} (web)`)).toBeInTheDocument();
   });
 });

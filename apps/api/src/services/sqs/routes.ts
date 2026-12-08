@@ -1,17 +1,13 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../validation.js';
+import { metricsQuerySchema, toMetricWindow } from '../shared/metrics-query.js';
 import type { SqsService } from './sqs-service.js';
 
 const MAX_RECEIVE_BATCH = 10;
 const MAX_WAIT_TIME_SECONDS = 20;
 const MAX_DELAY_SECONDS = 900;
 const MAX_VISIBILITY_TIMEOUT_SECONDS = 43200;
-const WHOLE_NUMBER_PATTERN = /^\d+$/;
-const SECONDS_PER_MINUTE = 60;
-const MS_PER_SECOND = 1000;
-/** One day at one-minute periods; the Monitoring ranges stay far below it. */
-const MAX_POINTS_PER_METRIC = 1440;
 
 const listQueuesSchema = z.object({ prefix: z.string().optional() });
 
@@ -45,29 +41,6 @@ const receiveMessagesSchema = z.object({
 });
 
 const deleteMessageSchema = z.object({ receiptHandle: z.string().min(1) });
-
-/** Epoch milliseconds as query text. */
-const wholeNumberText = z
-  .string()
-  .regex(WHOLE_NUMBER_PATTERN, 'Expected a whole number')
-  .transform(Number);
-
-const metricsQuerySchema = z
-  .object({
-    startTime: wholeNumberText,
-    endTime: wholeNumberText,
-    // CloudWatch keeps SQS metrics at one-minute resolution
-    period: wholeNumberText.pipe(z.number().min(SECONDS_PER_MINUTE).multipleOf(SECONDS_PER_MINUTE)),
-  })
-  .refine((query) => query.endTime > query.startTime, {
-    message: 'endTime must be after startTime',
-    path: ['endTime'],
-  })
-  .refine(
-    (query) =>
-      (query.endTime - query.startTime) / (query.period * MS_PER_SECOND) <= MAX_POINTS_PER_METRIC,
-    { message: 'Choose a longer period for this time range', path: ['period'] },
-  );
 
 export function createSqsRoutes(service: SqsService) {
   return new Hono()
@@ -124,13 +97,11 @@ export function createSqsRoutes(service: SqsService) {
       return context.body(null, 204);
     })
     .get('/queues/:name/metrics', validate('query', metricsQuerySchema), async (context) => {
-      const { startTime, endTime, period } = context.req.valid('query');
       return context.json({
-        metrics: await service.getMetrics(context.req.param('name'), {
-          startTime: new Date(startTime),
-          endTime: new Date(endTime),
-          period,
-        }),
+        metrics: await service.getMetrics(
+          context.req.param('name'),
+          toMetricWindow(context.req.valid('query')),
+        ),
       });
     });
 }

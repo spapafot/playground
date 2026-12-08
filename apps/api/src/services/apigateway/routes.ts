@@ -18,6 +18,7 @@ import {
   restMethodName,
   routeKeySettingsSchema,
   routeSettingsSchema,
+  tagsSchema,
   testInvokeSchema,
   updateHttpStageSchema,
   updateRouteSchema,
@@ -44,6 +45,13 @@ function createHttpApiRoutes(service: HttpApiService) {
     )
     .delete('/:apiId', async (context) => {
       await service.deleteHttpApi(context.req.param('apiId'));
+      return context.body(null, 204);
+    })
+    .get('/:apiId/tags', async (context) =>
+      context.json({ tags: await service.getTags(context.req.param('apiId')) }),
+    )
+    .put('/:apiId/tags', validate('json', tagsSchema), async (context) => {
+      await service.setTags(context.req.param('apiId'), context.req.valid('json').tags);
       return context.body(null, 204);
     })
     .put('/:apiId/cors', validate('json', corsSchema), async (context) => {
@@ -196,6 +204,13 @@ function createRestApiRoutes(service: RestApiService) {
     )
     .delete('/:apiId', async (context) => {
       await service.deleteRestApi(context.req.param('apiId'));
+      return context.body(null, 204);
+    })
+    .get('/:apiId/tags', async (context) =>
+      context.json({ tags: await service.getTags(context.req.param('apiId')) }),
+    )
+    .put('/:apiId/tags', validate('json', tagsSchema), async (context) => {
+      await service.setTags(context.req.param('apiId'), context.req.valid('json').tags);
       return context.body(null, 204);
     })
     .get('/:apiId/resources', async (context) =>

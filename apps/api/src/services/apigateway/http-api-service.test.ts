@@ -12,7 +12,10 @@ import {
   GetRouteCommand,
   GetStageCommand,
   GetStagesCommand,
+  GetTagsCommand,
   ReimportApiCommand,
+  TagResourceCommand,
+  UntagResourceCommand,
   UpdateApiCommand,
   UpdateRouteCommand,
   UpdateStageCommand,
@@ -22,6 +25,7 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   createHttpApiService,
+  httpApiArn,
   integrationIdFromTarget,
   mergeRouteSettings,
   splitRouteKey,
@@ -41,6 +45,7 @@ const API_ENDPOINT = `${EXECUTE_API_BASE}/${API_ID}`;
 const AWS_HOST_ENDPOINT = `https://${API_ID}.execute-api.us-east-1.amazonaws.com`;
 const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:orders-handler';
 const CREATED_DATE = new Date('2026-11-14T10:00:00.000Z');
+const API_ARN = `arn:aws:apigateway:us-east-1::/apis/${API_ID}`;
 
 const apiGatewayMock = mockClient(ApiGatewayV2Client);
 const lambdaMock = mockClient(LambdaClient);
@@ -48,6 +53,7 @@ const service = createHttpApiService(
   () => new ApiGatewayV2Client({ region: 'us-east-1' }),
   () => new LambdaClient({ region: 'us-east-1' }),
   EXECUTE_API_BASE,
+  'us-east-1',
 );
 
 beforeEach(() => {
@@ -744,5 +750,58 @@ describe('stage settings', () => {
       StageName: 'dev',
       RouteKey: 'GET /orders',
     });
+  });
+});
+
+describe('HTTP API tags', () => {
+  it('should build the HTTP API ARN without an account ID', () => {
+    expect(httpApiArn('us-east-1', API_ID)).toBe(API_ARN);
+  });
+
+  it('should read the tags of the API by its ARN', async () => {
+    // Arrange
+    apiGatewayMock.on(GetTagsCommand).resolves({ Tags: { env: 'dev', empty: '' } });
+
+    // Act
+    const tags = await service.getTags(API_ID);
+
+    // Assert
+    expect(tags).toEqual({ env: 'dev', empty: '' });
+    expect(apiGatewayMock.commandCalls(GetTagsCommand)[0]?.args[0].input).toEqual({
+      ResourceArn: API_ARN,
+    });
+  });
+
+  it('should untag removed keys and tag new or changed ones', async () => {
+    // Arrange
+    apiGatewayMock.on(GetTagsCommand).resolves({ Tags: { env: 'dev', team: 'core' } });
+    apiGatewayMock.on(UntagResourceCommand).resolves({});
+    apiGatewayMock.on(TagResourceCommand).resolves({});
+
+    // Act
+    await service.setTags(API_ID, { env: 'prod', owner: 'me' });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UntagResourceCommand)[0]?.args[0].input).toEqual({
+      ResourceArn: API_ARN,
+      TagKeys: ['team'],
+    });
+    expect(apiGatewayMock.commandCalls(TagResourceCommand)[0]?.args[0].input).toEqual({
+      ResourceArn: API_ARN,
+      Tags: { env: 'prod', owner: 'me' },
+    });
+  });
+
+  it('should only untag when every tag is removed', async () => {
+    // Arrange
+    apiGatewayMock.on(GetTagsCommand).resolves({ Tags: { env: 'dev' } });
+    apiGatewayMock.on(UntagResourceCommand).resolves({});
+
+    // Act
+    await service.setTags(API_ID, {});
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UntagResourceCommand)).toHaveLength(1);
+    expect(apiGatewayMock.commandCalls(TagResourceCommand)).toHaveLength(0);
   });
 });

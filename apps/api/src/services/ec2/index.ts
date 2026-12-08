@@ -1,4 +1,5 @@
 import { AutoScalingClient } from '@aws-sdk/client-auto-scaling';
+import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { EC2Client } from '@aws-sdk/client-ec2';
 import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
@@ -9,8 +10,8 @@ import { countActiveInstances } from './instance-count.js';
 import { createEc2Routes } from './routes.js';
 
 // One module for the whole EC2 console, load balancing and Auto Scaling included, because the
-// console shows them in one side navigation. The keys differ from the IAM module's "iam",
-// since the client factory refuses a second provider for a key.
+// console shows them in one side navigation. The keys differ from the IAM and CloudWatch
+// modules' keys, since the client factory refuses a second provider for a key.
 export const ec2Module: ServiceModule = {
   id: 'ec2',
   name: 'EC2',
@@ -28,6 +29,10 @@ export const ec2Module: ServiceModule = {
         (baseConfig) => new AutoScalingClient(baseConfig),
       ),
       iam: clients.provider('ec2-iam', (baseConfig) => new IAMClient(baseConfig)),
+      cloudWatch: clients.provider(
+        'ec2-cloudwatch',
+        (baseConfig) => new CloudWatchClient(baseConfig),
+      ),
     };
     return {
       routes: createEc2Routes(context),

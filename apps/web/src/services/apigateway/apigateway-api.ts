@@ -22,6 +22,7 @@ import type {
   RestResource,
   RestStage,
   RouteSettingsInput,
+  TaggableApiKind,
   TestInvokeInput,
   TestInvokeResult,
   UpdateRouteInput,
@@ -39,6 +40,10 @@ function httpStageApiPath(apiId: string, stageName: string): string {
 
 export function restApiApiPath(apiId: string): string {
   return `${API_PATH}/rest-apis/${encodeURIComponent(apiId)}`;
+}
+
+function apiTagsApiPath(kind: TaggableApiKind, apiId: string): string {
+  return `${kind === 'http' ? httpApiApiPath(apiId) : restApiApiPath(apiId)}/tags`;
 }
 
 function restMethodApiPath(apiId: string, resourceId: string, httpMethod: string): string {
@@ -66,6 +71,15 @@ export const apigatewayApi = {
 
   deleteHttpApi: (apiId: string): Promise<void> =>
     request<void>(httpApiApiPath(apiId), { method: 'DELETE' }),
+
+  getApiTags: async (kind: TaggableApiKind, apiId: string): Promise<Record<string, string>> => {
+    const body = await request<{ tags: Record<string, string> }>(apiTagsApiPath(kind, apiId));
+    return body.tags;
+  },
+
+  /** Replaces the whole tag set of the API; an empty object removes every tag. */
+  setApiTags: (kind: TaggableApiKind, apiId: string, tags: Record<string, string>): Promise<void> =>
+    request<void>(apiTagsApiPath(kind, apiId), { method: 'PUT', body: { tags } }),
 
   updateCors: async (apiId: string, input: CorsInput): Promise<HttpApiDetail> => {
     const body = await request<{ api: HttpApiDetail }>(`${httpApiApiPath(apiId)}/cors`, {

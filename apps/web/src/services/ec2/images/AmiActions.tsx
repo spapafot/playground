@@ -1,0 +1,175 @@
+import Box from '@cloudscape-design/components/box';
+import ButtonDropdown, {
+  type ButtonDropdownProps,
+} from '@cloudscape-design/components/button-dropdown';
+import Checkbox from '@cloudscape-design/components/checkbox';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
+
+import { useFollowLink } from '../../../components/RouterLink';
+import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
+import { useNotifications, useReportError } from '../../../shell/notifications';
+import { ManageTagsModal } from '../components/ManageTagsModal';
+import { ec2Paths } from '../ec2-paths';
+import { resourceTitle } from '../volumes/volume-format';
+import { isOwnImage } from './ami-rules';
+import { isImagePending, useDeregisterImage } from './images-queries';
+import type { DeletedSnapshotResult, ImageSummary } from './images-types';
+
+const NOT_OWNED_REASON = 'Only AMIs that you own can be changed.';
+const PENDING_REASON = 'This action is available when the AMI is available.';
+const SUCCESS_CODE = 'success';
+
+function snapshotIdsOf(image: ImageSummary): string[] {
+  return image.blockDevices.flatMap((device) => (device.snapshotId ? [device.snapshotId] : []));
+}
+
+function deregisteredMessage(imageId: string, results: readonly DeletedSnapshotResult[]): string {
+  const deleted = results
+    .filter((result) => result.returnCode === SUCCESS_CODE)
+    .map((result) => result.snapshotId);
+  if (deleted.length === 0) return `Successfully deregistered AMI ${imageId}.`;
+  return `Successfully deregistered AMI ${imageId} and deleted ${deleted.length === 1 ? 'snapshot' : 'snapshots'} ${deleted.join(', ')}.`;
+}
+
+interface DeregisterAmiModalProps {
+  image: ImageSummary;
+  onDismiss: () => void;
+  onDeregistered?: () => void;
+}
+
+/** Deregisters one AMI and, when chosen, deletes its snapshots in the same call. */
+export function DeregisterAmiModal({ image, onDismiss, onDeregistered }: DeregisterAmiModalProps) {
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const deregister = useDeregisterImage();
+  const [deleteSnapshots, setDeleteSnapshots] = useState(false);
+  const snapshotIds = snapshotIdsOf(image);
+
+  function confirm(): void {
+    deregister.mutate(
+      { imageId: image.imageId, deleteSnapshots },
+      {
+        onSuccess: (results) => {
+          notify({ type: 'success', content: deregisteredMessage(image.imageId, results) });
+          for (const result of results.filter((item) => item.returnCode !== SUCCESS_CODE)) {
+            notify({
+              type: 'warning',
+              content: `Snapshot ${result.snapshotId} was not deleted (${result.returnCode}).`,
+            });
+          }
+          onDismiss();
+          onDeregistered?.();
+        },
+        onError: (error) => reportError(error, `Failed to deregister AMI ${image.imageId}`),
+      },
+    );
+  }
+
+  return (
+    <TypedConfirmationModal
+      visible
+      title="Deregister AMI"
+      confirmationText="deregister"
+      fieldLabel="To confirm deregistration, type deregister in the field."
+      confirmLabel="Deregister AMI"
+      loading={deregister.isPending}
+      onConfirm={confirm}
+      onDismiss={onDismiss}
+    >
+      <SpaceBetween size="s">
+        <Box variant="p">
+          Are you sure that you want to deregister the following AMI? You can&apos;t launch new
+          instances from a deregistered AMI.
+        </Box>
+        <ul>
+          <li>{resourceTitle(image.imageId, image.name)}</li>
+        </ul>
+        {snapshotIds.length > 0 && (
+          <Checkbox
+            checked={deleteSnapshots}
+            description={`Also deletes ${snapshotIds.join(', ')}. Otherwise the snapshots stay and keep their storage.`}
+            onChange={({ detail }) => setDeleteSnapshots(detail.checked)}
+          >
+            Delete associated snapshots
+          </Checkbox>
+        )}
+      </SpaceBetween>
+    </TypedConfirmationModal>
+  );
+}
+
+type AmiModal = 'deregister' | 'manage-tags';
+
+interface AmiActionsProps {
+  /** The selected AMI, or undefined when nothing is selected. */
+  image: ImageSummary | undefined;
+  onDeregistered?: () => void;
+}
+
+/** The console's AMIs Actions menu, with the items the emulator supports. */
+export function AmiActions({ image, onDeregistered }: AmiActionsProps) {
+  const followLink = useFollowLink();
+  const [openModal, setOpenModal] = useState<AmiModal | null>(null);
+  const isOwned = image !== undefined && isOwnImage(image);
+  const isPending = image !== undefined && isImagePending(image);
+  const ownedReason = image && !isOwned ? NOT_OWNED_REASON : undefined;
+
+  const items: ButtonDropdownProps.Item[] = [
+    {
+      id: 'edit-permissions',
+      text: 'Edit AMI permissions',
+      disabled: !isOwned,
+      disabledReason: ownedReason,
+      href: image && isOwned ? ec2Paths.amiPermissions(image.imageId) : undefined,
+    },
+    {
+      id: 'copy',
+      text: 'Copy AMI',
+      disabled: !image || isPending,
+      disabledReason: isPending ? PENDING_REASON : undefined,
+      href: image && !isPending ? ec2Paths.copyAmi(image.imageId) : undefined,
+    },
+    {
+      id: 'deregister',
+      text: 'Deregister AMI',
+      disabled: !isOwned,
+      disabledReason: ownedReason,
+    },
+    {
+      id: 'manage-tags',
+      text: 'Manage tags',
+      disabled: !isOwned,
+      disabledReason: ownedReason,
+    },
+  ];
+
+  return (
+    <>
+      <ButtonDropdown
+        items={items}
+        onItemClick={({ detail }) => {
+          if (!detail.href) setOpenModal(detail.id as AmiModal);
+        }}
+        onItemFollow={followLink}
+      >
+        Actions
+      </ButtonDropdown>
+      {openModal === 'deregister' && image && (
+        <DeregisterAmiModal
+          image={image}
+          onDeregistered={onDeregistered}
+          onDismiss={() => setOpenModal(null)}
+        />
+      )}
+      {openModal === 'manage-tags' && image && (
+        <ManageTagsModal
+          resourceId={image.imageId}
+          tags={image.tags}
+          invalidates={['images']}
+          onDismiss={() => setOpenModal(null)}
+        />
+      )}
+    </>
+  );
+}

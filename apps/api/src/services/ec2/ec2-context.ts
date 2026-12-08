@@ -1,4 +1,5 @@
 import type { AutoScalingClient } from '@aws-sdk/client-auto-scaling';
+import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
@@ -18,6 +19,8 @@ export interface Ec2Context {
   autoScaling: () => AutoScalingClient;
   /** For instance profiles and roles; the IAM module keeps its own client. */
   iam: () => IAMClient;
+  /** For the instance Monitoring tab; the CloudWatch module keeps its own client. */
+  cloudWatch: () => CloudWatchClient;
 }
 
 /** The signature of every routes.ts under ec2/<area>/; mounted at /api/ec2/<area>. */

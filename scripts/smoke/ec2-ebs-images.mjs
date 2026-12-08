@@ -1,7 +1,7 @@
 // Browser smoke test for the EC2 Volumes, Snapshots, AMIs, AMI Catalog and Settings screens.
 // Needs the API, the web dev server and the emulator running. It launches one instance with the
-// SDK (the launch page belongs to another area) to attach a volume to and snapshot, and
-// terminates it at the end. Usage: node scripts/smoke/ec2-ebs-images.mjs [screenshot directory]
+// SDK (the launch page belongs to another area) to attach a volume to, snapshot and image, and
+// terminates it at the end. Its AMIs are copied, shared, tagged and deregistered in the browser. Usage: node scripts/smoke/ec2-ebs-images.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -11,6 +11,7 @@ import path from 'node:path';
 import {
   DeleteSnapshotCommand,
   DeleteVolumeCommand,
+  DeregisterImageCommand,
   DescribeImagesCommand,
   DescribeInstancesCommand,
   DescribeSnapshotsCommand,
@@ -38,6 +39,8 @@ const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const VOLUME_ID_PATTERN = /vol-[0-9a-f]+/;
 const SNAPSHOT_ID_PATTERN = /snap-[0-9a-f]+/g;
+const IMAGE_ID_PATTERN = /ami-[0-9a-f]+/g;
+const SHARED_ACCOUNT_ID = '111122223333';
 
 const emulatorDirectory = path.join(
   process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
@@ -52,6 +55,7 @@ const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,
 const namePrefix = `lc-ec2-ebs-smoke-${suffix}`;
 const instanceName = `${namePrefix}-instance`;
 const volumeName = `${namePrefix}-volume`;
+const imageName = `${namePrefix}-ami`;
 
 const problems = [];
 const transientProblems = [];
@@ -62,6 +66,7 @@ let instanceId = '';
 let volumeId = '';
 let encryptionWasEnabled = false;
 const snapshotIds = [];
+const imageIds = [];
 
 function log(message) {
   console.log(`[ec2-ebs-images smoke] ${message}`);
@@ -203,6 +208,9 @@ async function warmUp(page) {
       '/ec2/snapshots/snap-0000000000000ffff',
       '/ec2/snapshots/snap-0000000000000ffff/copy',
       '/ec2/amis',
+      '/ec2/amis/ami-0000000000000ffff',
+      '/ec2/amis/ami-0000000000000ffff/copy',
+      '/ec2/amis/ami-0000000000000ffff/permissions',
       '/ec2/ami-catalog',
       '/ec2/settings',
     ]) {
@@ -386,14 +394,113 @@ async function detachAndDeleteVolume(page) {
   volumeId = '';
 }
 
-async function showImages(page) {
-  log('AMIs and AMI Catalog');
+async function waitForAvailableImage(imageId) {
+  for (let attempt = 0; attempt < STEP_TIMEOUT_MS / SETTLE_MS; attempt += 1) {
+    const { image } = await api('GET', `/ec2/images/${imageId}`);
+    if (image.state === 'available') return;
+    await sleep(SETTLE_MS);
+  }
+  throw new Error(`${imageId} did not become available`);
+}
+
+async function deregisterImage(page, imageId) {
+  await chooseAction(page, 'Deregister AMI');
+  const dialog = page.getByRole('dialog', { name: 'Deregister AMI' });
+  await dialog.getByRole('checkbox', { name: /Delete associated snapshots/ }).check();
+  await dialog.getByPlaceholder('deregister').fill('deregister');
+  await screenshot(page, `deregister-${imageId}`);
+  await dialog.getByRole('button', { name: 'Deregister AMI', exact: true }).click();
+  await flashText(page, new RegExp(`Successfully deregistered AMI ${imageId} and deleted`));
+}
+
+async function manageImages(page) {
+  log('Own AMIs: copy, permissions, tags, deregister');
+  const { imageId } = await api('POST', '/ec2/images', {
+    instanceId,
+    name: imageName,
+    noReboot: true,
+    tags: [{ key: 'Name', value: imageName }],
+  });
+  imageIds.push(imageId);
+  await waitForAvailableImage(imageId);
   await openPage(
     page,
     `${BASE_URL}/ec2/amis`,
     page.getByRole('heading', { level: 1, name: /Amazon Machine Images/ }),
   );
-  await page.getByText("You don't own any AMIs in this Region.").waitFor();
+  const row = page.getByRole('row').filter({ hasText: imageId });
+  await row.getByText('Available').waitFor();
+  await row.getByRole('radio').check();
+  await screenshot(page, 'amis-own');
+
+  log(`Copy ${imageId}`);
+  await chooseAction(page, 'Copy AMI');
+  await page.getByRole('heading', { level: 1, name: 'Copy AMI' }).waitFor();
+  await expectTitle(page, 'Copy AMI | EC2');
+  await page.getByRole('checkbox', { name: /Copy tags from source AMI/ }).check();
+  await screenshot(page, 'copy-ami');
+  await page.getByRole('button', { name: 'Copy AMI', exact: true }).click();
+  const copyFlash = await flashText(page, /Successfully started copying AMI/);
+  const copyId = copyFlash.match(IMAGE_ID_PATTERN)?.[1] ?? '';
+  if (!copyId) throw new Error(`Copy AMI did not name the copy: ${copyFlash}`);
+  imageIds.push(copyId);
+  await waitForAvailableImage(copyId);
+
+  log(`Edit AMI permissions of ${imageId}`);
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/amis/${imageId}`,
+    page.getByRole('heading', { level: 1, name: imageId }),
+  );
+  await chooseAction(page, 'Edit AMI permissions');
+  await page.getByRole('heading', { level: 1, name: 'Edit AMI permissions' }).waitFor();
+  await page.getByRole('radio', { name: /Public/ }).check();
+  await page.getByRole('button', { name: 'Add account ID' }).click();
+  await page.getByPlaceholder('123456789012').fill(SHARED_ACCOUNT_ID);
+  await screenshot(page, 'edit-ami-permissions');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await flashText(page, `Successfully updated the permissions of AMI ${imageId}.`);
+  await page.getByRole('heading', { level: 1, name: imageId }).waitFor();
+  await page.getByText('Public', { exact: true }).first().waitFor();
+  const { launchPermissions } = await api('GET', `/ec2/images/${imageId}/launch-permissions`);
+  if (!launchPermissions.public || launchPermissions.accountIds[0] !== SHARED_ACCOUNT_ID) {
+    throw new Error(`Unexpected launch permissions ${JSON.stringify(launchPermissions)}`);
+  }
+
+  log(`Manage tags of ${imageId}`);
+  await page.getByRole('button', { name: 'Manage tags' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manage tags' });
+  await dialog.getByRole('button', { name: 'Add new tag' }).click();
+  await dialog.getByPlaceholder('Enter key').last().fill('smoke');
+  await dialog.getByPlaceholder('Enter value').last().fill('yes');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await flashText(page, 'Tags saved successfully.');
+  await page.getByText('smoke', { exact: true }).first().waitFor();
+  await screenshot(page, 'ami-detail-tagged');
+
+  log(`Deregister ${copyId} from its detail page`);
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/amis/${copyId}`,
+    page.getByRole('heading', { level: 1, name: copyId }),
+  );
+  await deregisterImage(page, copyId);
+  await page.getByRole('heading', { level: 1, name: /Amazon Machine Images/ }).waitFor();
+
+  log(`Deregister ${imageId} from the list`);
+  const ownRow = page.getByRole('row').filter({ hasText: imageId });
+  await ownRow.getByRole('radio').check();
+  await deregisterImage(page, imageId);
+  await ownRow.waitFor({ state: 'detached' });
+}
+
+async function showImages(page) {
+  log('Public AMIs and AMI Catalog');
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/amis`,
+    page.getByRole('heading', { level: 1, name: /Amazon Machine Images/ }),
+  );
   await chooseOption(page, /AMI scope/, 'Public images');
   await page.getByRole('link', { name: /^ami-/ }).first().waitFor();
   await page.getByRole('radio').first().check();
@@ -446,6 +553,18 @@ async function manageSettings(page) {
 
 async function cleanUp() {
   log('Cleaning up');
+  const ownImages = await ec2.send(new DescribeImagesCommand({ Owners: ['self'] }));
+  const leftoverImages = new Set([
+    ...imageIds,
+    ...(ownImages.Images ?? [])
+      .filter((image) => image.Name?.startsWith(namePrefix))
+      .map((image) => image.ImageId),
+  ]);
+  for (const imageId of leftoverImages) {
+    await ec2
+      .send(new DeregisterImageCommand({ ImageId: imageId, DeleteAssociatedSnapshots: true }))
+      .catch(() => {});
+  }
   if (!encryptionWasEnabled) {
     await api('PUT', '/ec2/settings/ebs-encryption', { enabled: false }).catch(() => {});
   }
@@ -503,6 +622,7 @@ async function run() {
     await copySnapshot(page);
     await deleteSnapshots(page);
     await detachAndDeleteVolume(page);
+    await manageImages(page);
     await showImages(page);
     await manageSettings(page);
   } catch (error) {

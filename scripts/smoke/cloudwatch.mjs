@@ -1,4 +1,4 @@
-// Browser smoke test for the CloudWatch screens: Logs, metrics, alarms, dashboards and Overview. Needs the API (8787), the web dev server
+// Browser smoke test for the CloudWatch screens: Logs, Logs Insights, metrics, alarms, dashboards and Overview. Needs the API (8787), the web dev server
 // (5173) and the emulator running. Usage: node scripts/smoke/cloudwatch.mjs [screenshot directory]
 // PLAYGROUND_WEB_URL points it at another web server.
 import { readFileSync, mkdirSync } from 'node:fs';
@@ -26,6 +26,8 @@ const ALARM_STATE_TIMEOUT_MS = 90_000;
 const ALARM_REFRESH_INTERVAL_MS = 2000;
 const BREACHING_VALUE = 50;
 const MS_PER_MINUTE = 60_000;
+// The code editor reports changes after a short delay
+const EDITOR_SETTLE_MS = 500;
 
 // Screenshots stay out of the repository unless a directory is given
 const screenshotDirectory =
@@ -192,6 +194,7 @@ async function warmUp(page) {
     '/cloudwatch/dashboards/lc-cw-warm-up-missing',
     '/cloudwatch/log-groups',
     '/cloudwatch/log-groups/create',
+    '/cloudwatch/logs-insights',
     missingGroup,
     `${missingGroup}/events`,
     `${missingGroup}/streams/missing`,
@@ -310,6 +313,60 @@ async function searchLogGroup(page) {
     .first()
     .waitFor();
   await screenshot(page, 'search-log-group');
+}
+
+async function typeIntoCodeEditor(page, text) {
+  const editor = page.locator('.ace_editor').first();
+  await editor.waitFor();
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  // Typing key by key races ace's live autocompletion, which swallows some keys
+  await page.keyboard.insertText(text);
+  await page.waitForTimeout(EDITOR_SETTLE_MS);
+}
+
+async function runLogsInsightsQueries(page) {
+  log('View in Logs Insights from the log group page');
+  await openPage(
+    page,
+    `${BASE_URL}${groupPath(logGroupName)}`,
+    page.getByRole('heading', { level: 1, name: logGroupName }),
+  );
+  await page.getByRole('link', { name: 'View in Logs Insights' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Log Analytics' }).waitFor();
+  await expectTitle(page, 'Log Analytics');
+  // The log group filter shows the group as a token
+  await page.getByRole('main').getByText(logGroupName, { exact: true }).first().waitFor();
+  await page.getByText('Welcome to Log Analytics').waitFor();
+  await screenshot(page, 'logs-insights');
+
+  log('Run the default query');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await page.getByText('Showing 4 of 4 records matched').waitFor({ timeout: STEP_TIMEOUT_MS });
+  const results = page.getByRole('table', { name: 'Query results' });
+  await results.getByText('END RequestId: smoke-1').waitFor();
+  await screenshot(page, 'logs-insights-results');
+
+  log('Filter with a second query, run it with Ctrl+Enter and expand the record');
+  await typeIntoCodeEditor(
+    page,
+    'fields @timestamp, @message\n| filter @message like /Smoke failure/\n| sort @timestamp desc',
+  );
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await page.getByText('Showing 1 of 1 record matched').waitFor({ timeout: STEP_TIMEOUT_MS });
+  await results.getByRole('button', { name: 'Expand this record' }).first().click();
+  await page.getByLabel('Log event').getByText('"Smoke failure"').waitFor();
+  await screenshot(page, 'logs-insights-expanded');
+
+  log('Query history lists the query');
+  await page.getByRole('button', { name: 'Query history' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Query history' });
+  await dialog
+    .getByText(/filter @message like \/Smoke failure\//)
+    .first()
+    .waitFor();
+  await screenshot(page, 'logs-insights-history');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
 }
 
 async function editRetentionAndTags(page) {
@@ -541,6 +598,7 @@ async function run() {
     await createLogStream(page);
     await viewStreamEvents(page);
     await searchLogGroup(page);
+    await runLogsInsightsQueries(page);
     await editRetentionAndTags(page);
     await deleteLogStream(page);
     await deleteLogGroup(page);

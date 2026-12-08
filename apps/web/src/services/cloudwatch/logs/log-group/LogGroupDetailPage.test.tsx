@@ -60,6 +60,20 @@ describe('LogGroupDetailPage', () => {
       expect(screen.getByRole('tab', { name: 'Tags' })).toBeInTheDocument();
     });
 
+    it('should link "View in Logs Insights" to Log Analytics with this log group', async () => {
+      // Arrange
+      mockGroupApi();
+
+      // Act
+      renderApp(DETAIL_PATH);
+
+      // Assert
+      expect(await screen.findByRole('link', { name: 'View in Logs Insights' })).toHaveAttribute(
+        'href',
+        `/cloudwatch/logs-insights?logGroup=${encodeURIComponent(LAMBDA_GROUP_NAME)}`,
+      );
+    });
+
     it('should link each stream to its events page with the names encoded', async () => {
       // Arrange
       mockGroupApi();

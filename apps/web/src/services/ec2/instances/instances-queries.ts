@@ -7,6 +7,12 @@ import {
 } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import type { MetricSeries } from '../../../components/MetricChart';
+import {
+  metricTimeWindow,
+  type MetricTimeRangeId,
+  type MetricTimeWindow,
+} from '../../../components/metric-time-range';
 import { ec2QueryKeys, invalidateEc2Areas, type Ec2QueryArea } from '../ec2-query-keys';
 import { tagsApi } from '../shared/tags-api';
 import { isSettling, TRANSITION_POLL_INTERVAL_MS } from './instance-rules';
@@ -36,6 +42,8 @@ export const instanceQueryKeys = {
     [...instanceQueryKeys.detail(instanceId), 'security-group-rules'] as const,
   blockDevices: (instanceId: string) =>
     [...instanceQueryKeys.detail(instanceId), 'block-devices'] as const,
+  metrics: (instanceId: string, range: MetricTimeRangeId) =>
+    [...instanceQueryKeys.detail(instanceId), 'metrics', range] as const,
   instanceProfiles: [...ec2QueryKeys.area('instances'), 'instance-profiles'] as const,
 };
 
@@ -116,6 +124,26 @@ export function useInstanceBlockDevices(
   return useQuery<InstanceBlockDevice[], ApiError>({
     queryKey: instanceQueryKeys.blockDevices(instanceId),
     queryFn: () => instancesApi.listBlockDevices(instanceId),
+  });
+}
+
+export interface InstanceMetrics {
+  /** The window the metrics were read for, so the graphs' time axis matches the data. */
+  window: MetricTimeWindow;
+  metrics: MetricSeries[];
+}
+
+/** The Monitoring tab's metrics; the window ends at the moment of each fetch. */
+export function useInstanceMetrics(
+  instanceId: string,
+  range: MetricTimeRangeId,
+): UseQueryResult<InstanceMetrics, ApiError> {
+  return useQuery<InstanceMetrics, ApiError>({
+    queryKey: instanceQueryKeys.metrics(instanceId, range),
+    queryFn: async () => {
+      const window = metricTimeWindow(range);
+      return { window, metrics: await instancesApi.getInstanceMetrics(instanceId, window) };
+    },
   });
 }
 

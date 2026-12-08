@@ -62,7 +62,11 @@ const STATE_ITEMS: ReadonlyArray<{ id: InstanceStateAction; text: string }> = [
 const STATE_ACTION_IDS = new Set<string>(STATE_ITEMS.map((item) => item.id));
 const STOPPED_ONLY_REASON = 'This action is available when the instance is stopped.';
 const LAUNCH_MORE_LIKE_THIS_ID = 'launch-more-like-this';
+const CREATE_IMAGE_ID = 'create-image';
 const ATTACH_VOLUME_ID = 'attach-volume';
+// CreateImage takes snapshots of a settled instance, as CreateSnapshots does
+const IMAGE_SOURCE_STATES = new Set(['running', 'stopped']);
+const IMAGE_SOURCE_REASON = 'This action is available when the instance is running or stopped.';
 
 /**
  * "Launch instance from template" without a template yet: the launch page asks for one when
@@ -80,6 +84,7 @@ function stateItems(instances: readonly InstanceSummary[]): ButtonDropdownProps.
 function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownProps.Items {
   const isUsable = instance !== undefined && instance.state !== 'terminated';
   const isStopped = instance?.state === 'stopped';
+  const canCreateImage = instance !== undefined && IMAGE_SOURCE_STATES.has(instance.state ?? '');
   const item = (id: SettingAction, text: string, enabled = isUsable) => ({
     id,
     text,
@@ -125,6 +130,13 @@ function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownPro
       id: 'image-and-templates',
       text: 'Image and templates',
       items: [
+        {
+          id: CREATE_IMAGE_ID,
+          text: 'Create image',
+          disabled: !canCreateImage,
+          disabledReason: instance && !canCreateImage ? IMAGE_SOURCE_REASON : undefined,
+          href: canCreateImage ? ec2Paths.createImage(instance.instanceId) : undefined,
+        },
         {
           id: LAUNCH_MORE_LIKE_THIS_ID,
           text: 'Launch more like this',

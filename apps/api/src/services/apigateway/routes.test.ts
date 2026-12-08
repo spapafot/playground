@@ -20,12 +20,16 @@ function createStubs() {
     updateDefaultRouteSettings: vi.fn().mockResolvedValue({ name: 'dev' }),
     updateRouteSettings: vi.fn().mockResolvedValue({ name: 'dev' }),
     deleteRouteSettings: vi.fn().mockResolvedValue(undefined),
+    getTags: vi.fn().mockResolvedValue({ env: 'dev' }),
+    setTags: vi.fn().mockResolvedValue(undefined),
   };
   const restApis = {
     createResource: vi.fn().mockResolvedValue({ id: 'res1' }),
     getMethod: vi.fn().mockResolvedValue({ httpMethod: 'GET' }),
     deploy: vi.fn().mockResolvedValue({ deploymentId: 'dep1' }),
     getAccount: vi.fn().mockResolvedValue({ throttling: { burstLimit: 5000, rateLimit: 10000 } }),
+    getTags: vi.fn().mockResolvedValue({ team: 'core' }),
+    setTags: vi.fn().mockResolvedValue(undefined),
   };
   return { apis, httpApis, restApis };
 }
@@ -495,6 +499,54 @@ describe('API Gateway routes', () => {
       // Assert
       expect(response.status).toBe(400);
       expect(stubs.restApis.deploy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('API tags', () => {
+    it('should answer the tags of an HTTP API under the tags key', async () => {
+      // Arrange
+      const { stubs, routes } = createApp();
+
+      // Act
+      const response = await call(routes, `/http-apis/${API_ID}/tags`);
+
+      // Assert
+      expect(response).toEqual({ status: 200, body: { tags: { env: 'dev' } } });
+      expect(stubs.httpApis.getTags).toHaveBeenCalledWith(API_ID);
+    });
+
+    it('should replace the tags of a REST API and answer 204', async () => {
+      // Arrange
+      const { stubs, routes } = createApp();
+
+      // Act
+      const response = await call(routes, `/rest-apis/${API_ID}/tags`, 'PUT', {
+        tags: { team: 'core', empty: '' },
+      });
+
+      // Assert
+      expect(response.status).toBe(HTTP_NO_CONTENT);
+      expect(stubs.restApis.setTags).toHaveBeenCalledWith(API_ID, { team: 'core', empty: '' });
+    });
+
+    it('should answer 400 for an empty tag key or more than 50 tags', async () => {
+      // Arrange
+      const { stubs, routes } = createApp();
+      const tooManyTags = Object.fromEntries(
+        Array.from({ length: 51 }, (_unused, index) => [`key-${index}`, 'value']),
+      );
+
+      // Act
+      const emptyKey = await call(routes, `/http-apis/${API_ID}/tags`, 'PUT', {
+        tags: { '': 'x' },
+      });
+      const tooMany = await call(routes, `/rest-apis/${API_ID}/tags`, 'PUT', { tags: tooManyTags });
+
+      // Assert
+      expect(emptyKey.status).toBe(400);
+      expect(tooMany.status).toBe(400);
+      expect(stubs.httpApis.setTags).not.toHaveBeenCalled();
+      expect(stubs.restApis.setTags).not.toHaveBeenCalled();
     });
   });
 });

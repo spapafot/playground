@@ -73,6 +73,9 @@ export function LogGroupDetailPage() {
               >
                 Actions
               </ButtonDropdown>
+              <Button href={cloudwatchPaths.logsInsightsFor([logGroupName])} onFollow={followLink}>
+                View in Logs Insights
+              </Button>
               <Button
                 variant="primary"
                 href={cloudwatchPaths.searchLogGroup(logGroupName)}

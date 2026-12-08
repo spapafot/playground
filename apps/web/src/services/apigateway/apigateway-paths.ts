@@ -46,6 +46,7 @@ export const apigatewayPaths = {
   restCreateMethodPattern: `${REST_APIS_PATH}/:apiId/resources/:resourceId/create-method`,
   restMethodPattern: `${REST_APIS_PATH}/:apiId/resources/:resourceId/methods/:httpMethod`,
   restStagesPattern: `${REST_APIS_PATH}/:apiId/stages`,
+  restSettingsPattern: `${REST_APIS_PATH}/:apiId/settings`,
   httpApi: httpApiPath,
   httpRoutes: (apiId: string) => `${httpApiPath(apiId)}/routes`,
   httpCreateRoute: (apiId: string) => `${httpApiPath(apiId)}/routes/create`,
@@ -71,6 +72,7 @@ export const apigatewayPaths = {
   restMethod: (apiId: string, resourceId: string, httpMethod: string) =>
     `${restResourcePath(apiId, resourceId)}/methods/${encodeURIComponent(httpMethod)}`,
   restStages: (apiId: string) => `${restApiPath(apiId)}/stages`,
+  restSettings: (apiId: string) => `${restApiPath(apiId)}/settings`,
   /** The Lambda console page of a function, owned by the Lambda service. */
   lambdaFunction: (functionName: string) =>
     `${LAMBDA_FUNCTIONS_PATH}/${encodeURIComponent(functionName)}`,

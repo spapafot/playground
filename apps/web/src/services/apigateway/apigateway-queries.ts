@@ -34,6 +34,7 @@ import type {
   RestResource,
   RestStage,
   RouteSettingsInput,
+  TaggableApiKind,
   TestInvokeInput,
   TestInvokeResult,
   UpdateRouteInput,
@@ -52,6 +53,8 @@ export const apigatewayKeys = {
     ['apigateway', 'rest-apis', apiId, 'methods', resourceId, httpMethod] as const,
   restStages: (apiId: string) => ['apigateway', 'rest-apis', apiId, 'stages'] as const,
   account: ['apigateway', 'account'] as const,
+  apiTags: (kind: TaggableApiKind, apiId: string) =>
+    ['apigateway', kind === 'http' ? 'http-apis' : 'rest-apis', apiId, 'tags'] as const,
 };
 
 function toApiError(error: unknown): ApiError {
@@ -315,6 +318,29 @@ export function useApigatewayAccount(): UseQueryResult<AccountSettings, ApiError
   return useQuery<AccountSettings, ApiError>({
     queryKey: apigatewayKeys.account,
     queryFn: apigatewayApi.getAccount,
+  });
+}
+
+export function useApiTags(
+  kind: TaggableApiKind,
+  apiId: string,
+): UseQueryResult<Record<string, string>, ApiError> {
+  return useQuery<Record<string, string>, ApiError>({
+    queryKey: apigatewayKeys.apiTags(kind, apiId),
+    queryFn: () => apigatewayApi.getApiTags(kind, apiId),
+  });
+}
+
+export function useSetApiTags(
+  kind: TaggableApiKind,
+  apiId: string,
+): UseMutationResult<void, ApiError, Record<string, string>> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, Record<string, string>>({
+    mutationFn: (tags) => apigatewayApi.setApiTags(kind, apiId, tags),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: apigatewayKeys.apiTags(kind, apiId) });
+    },
   });
 }
 

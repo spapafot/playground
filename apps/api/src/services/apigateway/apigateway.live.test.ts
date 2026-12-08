@@ -93,6 +93,14 @@ async function readJson<T>(response: Response, expectedStatus: number): Promise<
   return JSON.parse(text) as T;
 }
 
+/** Saves the full tag set through the route and checks that GET answers exactly that set. */
+async function expectTagsSaved(tagsPath: string, tags: Record<string, string>): Promise<void> {
+  const saved = await sendJson(tagsPath, 'PUT', { tags });
+  expect(saved.status, await saved.text()).toBe(204);
+  const read = await readJson<{ tags: Record<string, string> }>(await app.request(tagsPath), 200);
+  expect(read.tags).toEqual(tags);
+}
+
 /** A real call to a deployed API, from this machine, trusting the emulator's CA. */
 function invokeDeployedApi(
   url: string,
@@ -268,6 +276,18 @@ describeLive('API Gateway against the emulator', () => {
       // Assert
       const { route } = await readJson<{ route: HttpRoute }>(response, 200);
       expect(route).toMatchObject({ routeKey: 'GET /hello', integrationId: null });
+    });
+
+    it('should add, change and remove tags of the API', async () => {
+      // Arrange
+      await expectTagsSaved(`${apiPath()}/tags`, { env: 'dev', team: 'core' });
+
+      // Act
+      await expectTagsSaved(`${apiPath()}/tags`, { env: 'prod', owner: '' });
+
+      // Assert
+      const missing = await app.request('/api/apigateway/http-apis/lcmissing1/tags');
+      expect(missing.status).toBe(404);
     });
   });
 
@@ -629,6 +649,18 @@ describeLive('API Gateway against the emulator', () => {
       expect(deleted.status).toBe(204);
       const after = await app.request(`${methodsPath}/GET`);
       expect(after.status).toBe(404);
+    });
+
+    it('should add, change and remove tags of the API', async () => {
+      // Arrange
+      await expectTagsSaved(`${apiPath()}/tags`, { env: 'dev', team: 'core' });
+
+      // Act
+      await expectTagsSaved(`${apiPath()}/tags`, { team: 'platform' });
+
+      // Assert
+      const missing = await app.request('/api/apigateway/rest-apis/lcmissing1/tags');
+      expect(missing.status).toBe(404);
     });
   });
 });

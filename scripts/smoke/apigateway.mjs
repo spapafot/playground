@@ -4,7 +4,8 @@
 // It creates its own Node.js Lambda function with the SDK, builds an HTTP API through the
 // wizard and a REST API through its pages, moves between their pages with the per-API side
 // navigation, configures CORS, reimports a definition and edits stage throttling and metrics,
-// calls both deployed APIs for real through the emulator, then deletes everything it created.
+// tags both APIs, calls both deployed APIs for real through the emulator, then deletes
+// everything it created.
 import {
   CreateFunctionCommand,
   DeleteFunctionCommand,
@@ -38,6 +39,8 @@ const CORS_ORIGIN = 'https://app.example.com';
 // High limits on purpose: the emulator has an open bug that answers 429 at very low limits
 const THROTTLING_BURST_LIMIT = '5000';
 const THROTTLING_RATE_LIMIT = '10000';
+const SMOKE_TAG_KEY = 'lc-smoke';
+const SMOKE_TAG_VALUE = 'apigateway';
 
 const sessionDirectory = path.join(
   process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
@@ -444,9 +447,36 @@ async function reimportDefinition(page, invokeUrl) {
   await expectLambdaAnswer(`${invokeUrl}/hello`);
 }
 
-async function httpApiId() {
+async function apiIdByName(name) {
   const { apis } = await (await api('GET', '/apigateway/apis')).json();
-  return apis.find((item) => item.name === httpApiName)?.id ?? '';
+  return apis.find((item) => item.name === name)?.id ?? '';
+}
+
+async function httpApiId() {
+  return apiIdByName(httpApiName);
+}
+
+/** Adds the smoke tag in the Tags container on the page, then reads it back through the API. */
+async function addSmokeTag(page, apiName, tagsPath) {
+  await page.getByRole('button', { name: 'Manage tags' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manage tags' });
+  await dialog.getByRole('button', { name: 'Add new tag' }).click();
+  await dialog.getByPlaceholder('Enter key').last().fill(SMOKE_TAG_KEY);
+  await dialog.getByPlaceholder('Enter value').last().fill(SMOKE_TAG_VALUE);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectFlash(page, `Successfully updated the tags of ${apiName}.`);
+  await page.getByRole('rowheader', { name: SMOKE_TAG_KEY }).waitFor();
+  const { tags } = await (await api('GET', tagsPath)).json();
+  if (tags[SMOKE_TAG_KEY] !== SMOKE_TAG_VALUE) {
+    throw new Error(`Unexpected tags on ${apiName}: ${JSON.stringify(tags)}`);
+  }
+}
+
+async function tagHttpApi(page) {
+  log('Tag the HTTP API from its details page');
+  await page.getByText('This API has no tags.').waitFor();
+  await addSmokeTag(page, httpApiName, `/apigateway/http-apis/${await httpApiId()}/tags`);
+  await screenshot(page, 'http-api-tags');
 }
 
 async function editStageSettings(page, invokeUrl) {
@@ -543,6 +573,14 @@ async function createRestApi(page) {
     .innerText();
   await screenshot(page, 'rest-stages');
   await expectLambdaAnswer(`${invokeUrl.trim()}/pets`);
+
+  log('Tag the REST API on its API settings page');
+  await clickSideNavigationLink(page, 'API settings');
+  await page.getByRole('heading', { name: 'API details' }).waitFor();
+  await page.getByText('This API has no tags.').waitFor();
+  const restApiId = await apiIdByName(restApiName);
+  await addSmokeTag(page, restApiName, `/apigateway/rest-apis/${restApiId}/tags`);
+  await screenshot(page, 'rest-api-settings');
 }
 
 async function deleteApis(page) {
@@ -583,6 +621,7 @@ async function run() {
   try {
     await warmUp(page);
     await createHttpApi(page);
+    await tagHttpApi(page);
     const invokeUrl = await checkHttpApi(page);
     await configureCors(page, invokeUrl);
     await reimportDefinition(page, invokeUrl);

@@ -1,9 +1,5 @@
 import path from 'node:path';
-import {
-  type CloudWatchClient,
-  GetMetricDataCommand,
-  type MetricDataResult,
-} from '@aws-sdk/client-cloudwatch';
+import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import {
   BatchDeleteImageCommand,
   BatchGetImageCommand,
@@ -25,7 +21,10 @@ import {
   paginateDescribeImages,
   paginateDescribeRepositories,
 } from '@aws-sdk/client-ecr';
-import type { MetricPoint, MetricSeries } from '../cloudwatch/metrics/metrics-service.js';
+import { getResourceMetrics, type MetricSeries, type MetricWindow } from '../shared/metric-data.js';
+import { diffTags } from '../shared/tags.js';
+
+export type { MetricWindow } from '../shared/metric-data.js';
 import { importImageArchive, type ImportedImage } from './image-import.js';
 
 const ECR_NAMESPACE = 'AWS/ECR';
@@ -112,12 +111,6 @@ export interface RegistryInfo {
   caFile: string;
 }
 
-export interface MetricWindow {
-  startTime: Date;
-  endTime: Date;
-  period: number;
-}
-
 export interface EcrServiceOptions {
   getClient: () => ECRClient;
   getCloudWatchClient: () => CloudWatchClient;
@@ -190,27 +183,6 @@ export function toSdkTagMutability(input: TagMutabilityInput) {
       filter,
     })),
   };
-}
-
-export function diffTags(
-  current: Record<string, string>,
-  desired: Record<string, string>,
-): { removedKeys: string[]; changedTags: Record<string, string> } {
-  return {
-    removedKeys: Object.keys(current).filter((key) => !(key in desired)),
-    changedTags: Object.fromEntries(
-      Object.entries(desired).filter(([key, value]) => current[key] !== value),
-    ),
-  };
-}
-
-function toMetricPoints(result: MetricDataResult | undefined): MetricPoint[] {
-  const timestamps = result?.Timestamps ?? [];
-  const values = result?.Values ?? [];
-  return timestamps
-    .map((timestamp, index) => ({ timestamp: timestamp.toISOString(), value: values[index] }))
-    .filter((point): point is MetricPoint => point.value !== undefined)
-    .sort((left, right) => left.timestamp.localeCompare(right.timestamp));
 }
 
 function toForwardSlashes(filePath: string): string {
@@ -398,46 +370,19 @@ export function createEcrService(options: EcrServiceOptions) {
     repositoryName: string,
     window: MetricWindow,
   ): Promise<MetricSeries[]> {
-    const points: MetricPoint[] = [];
-    const seenTokens = new Set<string>();
-    let nextToken: string | undefined;
-    do {
-      const response = await getCloudWatchClient().send(
-        new GetMetricDataCommand({
-          StartTime: window.startTime,
-          EndTime: window.endTime,
-          ScanBy: 'TimestampAscending',
-          NextToken: nextToken,
-          MetricDataQueries: [
-            {
-              Id: PULL_COUNT_SERIES_ID,
-              MetricStat: {
-                Metric: {
-                  Namespace: ECR_NAMESPACE,
-                  MetricName: PULL_COUNT_METRIC,
-                  Dimensions: [{ Name: 'RepositoryName', Value: repositoryName }],
-                },
-                Period: window.period,
-                Stat: 'Sum',
-              },
-            },
-          ],
-        }),
-      );
-      points.push(...toMetricPoints(response.MetricDataResults?.[0]));
-      nextToken = response.NextToken;
-      // A token that comes back again would page forever
-      if (nextToken && seenTokens.has(nextToken)) break;
-      if (nextToken) seenTokens.add(nextToken);
-    } while (nextToken);
-
-    return [
-      {
-        id: PULL_COUNT_SERIES_ID,
-        label: PULL_COUNT_SERIES_LABEL,
-        points: points.sort((left, right) => left.timestamp.localeCompare(right.timestamp)),
-      },
-    ];
+    return getResourceMetrics(getCloudWatchClient(), {
+      namespace: ECR_NAMESPACE,
+      dimensions: [{ Name: 'RepositoryName', Value: repositoryName }],
+      metrics: [
+        {
+          id: PULL_COUNT_SERIES_ID,
+          label: PULL_COUNT_SERIES_LABEL,
+          metricName: PULL_COUNT_METRIC,
+          stat: 'Sum',
+        },
+      ],
+      window,
+    });
   }
 
   function getRegistry(): RegistryInfo {

@@ -23,7 +23,7 @@ const retentionInDays = z
     message: `Retention must be one of ${RETENTION_DAYS.join(', ')} days`,
   });
 
-const logGroupName = z
+export const logGroupName = z
   .string()
   .min(1)
   .max(MAX_NAME_LENGTH)
