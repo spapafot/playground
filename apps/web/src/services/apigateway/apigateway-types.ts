@@ -251,10 +251,3 @@ export interface DeployRestApiInput {
 export interface Deployment {
   deploymentId: string;
 }
-
-/** A Lambda function offered by the integration pickers. */
-export interface LambdaFunctionOption {
-  functionName: string;
-  functionArn: string;
-  runtime: string | null;
-}

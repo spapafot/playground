@@ -24,7 +24,6 @@ import {
   buildSampleEvent,
   createEventBridgeService,
   diffTargets,
-  mergePolicyStatement,
   permissionStatementId,
   toRuleSummary,
   toRuleTarget,
@@ -179,42 +178,7 @@ describe('buildSampleEvent', () => {
   });
 });
 
-describe('mergePolicyStatement', () => {
-  const statement = { Sid: 'AWSEvents_rule_Target1', Effect: 'Allow' };
-
-  it('should create a policy when the resource has none', () => {
-    // Act
-    const policy = mergePolicyStatement(undefined, statement);
-
-    // Assert
-    expect(JSON.parse(policy ?? '')).toEqual({ Version: '2012-10-17', Statement: [statement] });
-  });
-
-  it('should replace a statement with the same Sid and keep the others', () => {
-    // Arrange
-    const existing = JSON.stringify({
-      Version: '2012-10-17',
-      Statement: [{ Sid: 'Owner' }, { Sid: 'AWSEvents_rule_Target1', Effect: 'Deny' }],
-    });
-
-    // Act
-    const policy = mergePolicyStatement(existing, statement);
-
-    // Assert
-    expect(JSON.parse(policy ?? '').Statement).toEqual([{ Sid: 'Owner' }, statement]);
-  });
-
-  it('should report no change when the statement is already there', () => {
-    // Arrange
-    const existing = JSON.stringify({ Version: '2012-10-17', Statement: [statement] });
-
-    // Act
-    const policy = mergePolicyStatement(existing, statement);
-
-    // Assert
-    expect(policy).toBeNull();
-  });
-
+describe('permissionStatementId', () => {
   it('should name custom buses in the statement ID so rules on two buses differ', () => {
     // Act
     const ids = [

@@ -30,7 +30,8 @@ import {
   UpdateStageCommand,
 } from '@aws-sdk/client-apigatewayv2';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
-import { functionNameFromArn, grantInvokePermission } from './lambda-permission.js';
+import { functionNameFromArn } from '../shared/lambda-permission.js';
+import { grantApiInvokePermission } from './lambda-permission.js';
 
 export const DEFAULT_STAGE_NAME = '$default';
 export const DEFAULT_ROUTE_KEY = '$default';
@@ -420,7 +421,7 @@ export function createHttpApiService(
         }),
       );
       if (input.grantPermission) {
-        await grantInvokePermission(getLambdaClient(), input.functionArn, apiId);
+        await grantApiInvokePermission(getLambdaClient(), input.functionArn, apiId);
       }
       return toHttpIntegration(created);
     }

@@ -27,7 +27,7 @@ import {
   TestInvokeMethodCommand,
 } from '@aws-sdk/client-api-gateway';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
-import { grantInvokePermission } from './lambda-permission.js';
+import { grantApiInvokePermission } from './lambda-permission.js';
 
 const LAMBDA_URI_PREFIX_PATTERN =
   /^arn:aws[a-z-]*:apigateway:[a-z0-9-]+:lambda:path\/[^/]+\/functions\//;
@@ -418,7 +418,7 @@ export function createRestApiService(
         await putSuccessResponses(restApiId, resourceId, httpMethod);
       }
       if (integration.type === 'lambda' && integration.grantPermission) {
-        await grantInvokePermission(getLambdaClient(), integration.functionArn, restApiId);
+        await grantApiInvokePermission(getLambdaClient(), integration.functionArn, restApiId);
       }
     } catch (error) {
       await getClient().send(new DeleteMethodCommand({ restApiId, resourceId, httpMethod }));

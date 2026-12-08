@@ -30,19 +30,18 @@ import {
   SetTopicAttributesCommand,
   type SNSClient,
 } from '@aws-sdk/client-sns';
+import type { SQSClient } from '@aws-sdk/client-sqs';
 import {
-  GetQueueAttributesCommand,
-  GetQueueUrlCommand,
-  SetQueueAttributesCommand,
-  type SQSClient,
-} from '@aws-sdk/client-sqs';
+  addQueuePolicyStatement,
+  mergePolicyStatement,
+  type PolicyStatement,
+} from '../shared/resource-policy.js';
 
 export const DEFAULT_EVENT_BUS_NAME = 'default';
 export const TARGET_ID_PATTERN = /^[\w.-]{1,64}$/;
 const TARGET_ID_PREFIX = 'Target';
 const PAGE_SIZE = 100;
 const FIFO_SUFFIX = '.fifo';
-const POLICY_VERSION = '2012-10-17';
 const EVENTS_SERVICE_PRINCIPAL = 'events.amazonaws.com';
 const SAMPLE_EVENT_VERSION = '0';
 const SAMPLE_EVENT_SOURCE = 'my.application';
@@ -163,17 +162,6 @@ export class EventBridgeRequestError extends Error {
     super(message);
     this.name = name;
   }
-}
-
-interface PolicyStatement {
-  Sid?: string;
-  [field: string]: unknown;
-}
-
-interface PolicyDocument {
-  Version?: string;
-  Statement?: PolicyStatement[] | PolicyStatement;
-  [field: string]: unknown;
 }
 
 function emptyToNull(value: string | undefined): string | null {
@@ -335,34 +323,6 @@ function toEventEntryResult(entry: PutEventsResultEntry): EventEntryResult {
     errorCode: entry.ErrorCode ?? null,
     errorMessage: entry.ErrorMessage ?? null,
   };
-}
-
-function parsePolicy(policyText: string | undefined): PolicyDocument {
-  if (!policyText) return { Version: POLICY_VERSION, Statement: [] };
-  return JSON.parse(policyText) as PolicyDocument;
-}
-
-function statementsOf(policy: PolicyDocument): PolicyStatement[] {
-  if (!policy.Statement) return [];
-  return Array.isArray(policy.Statement) ? policy.Statement : [policy.Statement];
-}
-
-/** Adds the statement, replacing an earlier one with the same Sid. Returns null if unchanged. */
-export function mergePolicyStatement(
-  policyText: string | undefined,
-  statement: PolicyStatement,
-): string | null {
-  const policy = parsePolicy(policyText);
-  const statements = statementsOf(policy);
-  const existing = statements.find((candidate) => candidate.Sid === statement.Sid);
-  if (existing && JSON.stringify(existing) === JSON.stringify(statement)) return null;
-
-  const otherStatements = statements.filter((candidate) => candidate.Sid !== statement.Sid);
-  return JSON.stringify({
-    ...policy,
-    Version: policy.Version ?? POLICY_VERSION,
-    Statement: [...otherStatements, statement],
-  });
 }
 
 /** Matches the console's statement IDs; custom buses are named too so rules on two buses differ. */
@@ -552,21 +512,11 @@ export function createEventBridgeService(clients: EventBridgeClients) {
   }
 
   async function grantQueueAccess(queueArn: string, sid: string, ruleArn: string): Promise<void> {
-    const [, , , , accountId, queueName] = queueArn.split(':');
-    const { QueueUrl: queueUrl } = await clients
-      .sqs()
-      .send(new GetQueueUrlCommand({ QueueName: queueName, QueueOwnerAWSAccountId: accountId }));
-    const attributes = await clients
-      .sqs()
-      .send(new GetQueueAttributesCommand({ QueueUrl: queueUrl, AttributeNames: ['Policy'] }));
-    const policy = mergePolicyStatement(
-      attributes.Attributes?.Policy,
+    await addQueuePolicyStatement(
+      clients.sqs(),
+      queueArn,
       eventsSendStatement(sid, 'sqs:SendMessage', queueArn, ruleArn),
     );
-    if (policy === null) return;
-    await clients
-      .sqs()
-      .send(new SetQueueAttributesCommand({ QueueUrl: queueUrl, Attributes: { Policy: policy } }));
   }
 
   async function grantTopicAccess(topicArn: string, sid: string, ruleArn: string): Promise<void> {
