@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../validation.js';
+import { metricsQuerySchema, toMetricWindow } from '../shared/metrics-query.js';
 import { SUPPORTED_RUNTIMES } from './default-code.js';
 import type { LambdaService } from './lambda-service.js';
 
@@ -30,11 +31,6 @@ const MAX_BATCHING_WINDOW_SECONDS = 300;
 const MIN_MAXIMUM_CONCURRENCY = 2;
 const MAX_MAXIMUM_CONCURRENCY = 1000;
 const MAX_FILTERS = 5;
-const WHOLE_NUMBER_PATTERN = /^\d+$/;
-const SECONDS_PER_MINUTE = 60;
-const MS_PER_SECOND = 1000;
-/** One day at one-minute periods; the Monitor ranges stay far below it. */
-const MAX_POINTS_PER_METRIC = 1440;
 const MAX_STATEMENT_ID_LENGTH = 100;
 // AddPermission's rule for statement IDs, in AWS and the emulator alike
 const STATEMENT_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -195,29 +191,6 @@ const createAliasSchema = aliasFieldsSchema.extend({
     .max(MAX_ALIAS_NAME_LENGTH)
     .regex(ALIAS_NAME_PATTERN, 'Alias names use letters, numbers, - and _ and are not only digits'),
 });
-
-/** Epoch milliseconds as query text, the way the logs routes take times. */
-const wholeNumberText = z
-  .string()
-  .regex(WHOLE_NUMBER_PATTERN, 'Expected a whole number')
-  .transform(Number);
-
-const metricsQuerySchema = z
-  .object({
-    startTime: wholeNumberText,
-    endTime: wholeNumberText,
-    // CloudWatch keeps Lambda metrics at one-minute resolution
-    period: wholeNumberText.pipe(z.number().min(SECONDS_PER_MINUTE).multipleOf(SECONDS_PER_MINUTE)),
-  })
-  .refine((query) => query.endTime > query.startTime, {
-    message: 'endTime must be after startTime',
-    path: ['endTime'],
-  })
-  .refine(
-    (query) =>
-      (query.endTime - query.startTime) / (query.period * MS_PER_SECOND) <= MAX_POINTS_PER_METRIC,
-    { message: 'Choose a longer period for this time range', path: ['period'] },
-  );
 
 const permissionFieldsSchema = z.object({
   principal: z.string().min(1).regex(PRINCIPAL_PATTERN, 'A principal has no spaces'),
@@ -430,13 +403,11 @@ export function createLambdaRoutes(service: LambdaService) {
       context.json({ invocations: await service.listRecentInvocations(context.req.param('name')) }),
     )
     .get('/functions/:name/metrics', validate('query', metricsQuerySchema), async (context) => {
-      const { startTime, endTime, period } = context.req.valid('query');
       return context.json({
-        metrics: await service.getFunctionMetrics(context.req.param('name'), {
-          startTime: new Date(startTime),
-          endTime: new Date(endTime),
-          period,
-        }),
+        metrics: await service.getFunctionMetrics(
+          context.req.param('name'),
+          toMetricWindow(context.req.valid('query')),
+        ),
       });
     });
 }

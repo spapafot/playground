@@ -7,6 +7,9 @@ import {
   type MetricDataResult,
   paginateListMetrics,
 } from '@aws-sdk/client-cloudwatch';
+import type { MetricPoint, MetricSeries } from '../../shared/metric-data.js';
+
+export type { MetricPoint, MetricSeries } from '../../shared/metric-data.js';
 
 /** The browser lists every metric at once; this keeps one request bounded. */
 export const MAX_LISTED_METRICS = 10_000;
@@ -37,19 +40,6 @@ export interface MetricDataInput {
   startTime: Date;
   endTime: Date;
   queries: MetricDataQuery[];
-}
-
-export interface MetricPoint {
-  timestamp: string;
-  value: number;
-}
-
-/** The shape every Playground route that returns metric data answers with. */
-export interface MetricSeries {
-  id: string;
-  label: string;
-  /** Ascending by time. */
-  points: MetricPoint[];
 }
 
 export function toMetricDimension(dimension: Dimension): MetricDimension {

@@ -17,8 +17,8 @@ import {
   UntagQueueCommand,
   paginateListQueues,
 } from '@aws-sdk/client-sqs';
-import type { MetricSeries } from '../cloudwatch/metrics/metrics-service.js';
-import { getQueueMetrics, type QueueMetricWindow } from './queue-metrics.js';
+import type { MetricSeries, MetricWindow } from '../shared/metric-data.js';
+import { getQueueMetrics } from './queue-metrics.js';
 
 const FIFO_SUFFIX = '.fifo';
 const MILLISECONDS_PER_SECOND = 1000;
@@ -274,7 +274,7 @@ export function createSqsService(
   }
 
   /** Looks the queue up first, so a missing queue answers 404 instead of empty graphs. */
-  async function getMetrics(name: string, window: QueueMetricWindow): Promise<MetricSeries[]> {
+  async function getMetrics(name: string, window: MetricWindow): Promise<MetricSeries[]> {
     await getQueueUrl(name);
     return getQueueMetrics(getCloudWatchClient(), name, window);
   }
