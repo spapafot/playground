@@ -1,3 +1,4 @@
+import type { LambdaClient } from '@aws-sdk/client-lambda';
 import {
   CreateTopicCommand,
   DeleteTopicCommand,
@@ -18,6 +19,9 @@ import {
   paginateListSubscriptionsByTopic,
   paginateListTopics,
 } from '@aws-sdk/client-sns';
+import type { SQSClient } from '@aws-sdk/client-sqs';
+import { grantInvokePermission, lambdaStatementId } from '../shared/lambda-permission.js';
+import { addQueuePolicyStatement, queueSendStatement } from '../shared/resource-policy.js';
 
 const FIFO_SUFFIX = '.fifo';
 const ARN_SEPARATOR = ':';
@@ -28,6 +32,7 @@ const SUBSCRIPTION_ID_ARN_INDEX = 6;
 const PENDING_CONFIRMATION_ARN = 'PendingConfirmation';
 const DELETED_ARN = 'Deleted';
 export const DEFAULT_MAXIMUM_MESSAGE_SIZE_BYTES = 262144;
+const FUNCTION_STATEMENT_ID_PREFIX = 'playground-sns-';
 
 export type TopicType = 'Standard' | 'FIFO';
 export type SubscriptionStatus = 'Confirmed' | 'Pending confirmation' | 'Deleted';
@@ -107,6 +112,10 @@ export interface CreateSubscriptionInput {
   protocol: string;
   endpoint: string;
   attributes?: Record<string, string>;
+  /** For an SQS endpoint: add the statement that lets this topic send to the queue. */
+  allowQueueAccess?: boolean;
+  /** For a Lambda endpoint: add the statement that lets this topic invoke the function. */
+  allowFunctionInvoke?: boolean;
 }
 
 export interface TagChanges {
@@ -257,7 +266,23 @@ function toTagList(tags: Record<string, string>) {
   return Object.entries(tags).map(([Key, Value]) => ({ Key, Value }));
 }
 
-export function createSnsService(getClient: () => SNSClient) {
+const SNS_SERVICE_PRINCIPAL = 'sns.amazonaws.com';
+
+/** The Sid the console gives the statement it adds when a queue subscribes to a topic. */
+export function topicSubscriptionStatementId(topicArn: string): string {
+  return `topic-subscription-${topicArn}`;
+}
+
+/** The Sid of the statement that lets a topic invoke a function, one per topic. */
+export function functionInvokeStatementId(topicArn: string): string {
+  return lambdaStatementId(`${FUNCTION_STATEMENT_ID_PREFIX}${topicNameFromArn(topicArn)}`);
+}
+
+export function createSnsService(
+  getClient: () => SNSClient,
+  getSqsClient: () => SQSClient,
+  getLambdaClient: () => LambdaClient,
+) {
   async function listTopicArns(): Promise<string[]> {
     const topicArns: string[] = [];
     for await (const page of paginateListTopics({ client: getClient() }, {})) {
@@ -383,6 +408,28 @@ export function createSnsService(getClient: () => SNSClient) {
   }
 
   async function createSubscription(input: CreateSubscriptionInput): Promise<string> {
+    // The emulator, like AWS, drops messages for a queue or function whose policy does not let
+    // the topic deliver, so the statement goes in before the subscription starts delivering
+    if (input.protocol === 'lambda' && input.allowFunctionInvoke) {
+      await grantInvokePermission(getLambdaClient(), {
+        functionArn: input.endpoint,
+        principal: SNS_SERVICE_PRINCIPAL,
+        sourceArn: input.topicArn,
+        statementId: functionInvokeStatementId(input.topicArn),
+      });
+    }
+    if (input.protocol === 'sqs' && input.allowQueueAccess) {
+      await addQueuePolicyStatement(
+        getSqsClient(),
+        input.endpoint,
+        queueSendStatement(
+          topicSubscriptionStatementId(input.topicArn),
+          SNS_SERVICE_PRINCIPAL,
+          input.endpoint,
+          input.topicArn,
+        ),
+      );
+    }
     const response = await getClient().send(
       new SubscribeCommand({
         TopicArn: input.topicArn,

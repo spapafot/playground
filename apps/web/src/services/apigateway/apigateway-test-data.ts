@@ -5,13 +5,13 @@ import type {
   HttpIntegration,
   HttpRoute,
   HttpStage,
-  LambdaFunctionOption,
   RestApiDetail,
   RestMethodDetail,
   RestMethodSummary,
   RestResource,
   RestStage,
 } from './apigateway-types';
+import type { LambdaFunctionOption } from '../../components/lambda-function-options';
 
 export const CREATED_DATE = '2026-11-14T10:00:00.000Z';
 export const EXECUTE_API_BASE = 'https://127.0.0.1:9297/_aws/execute-api';

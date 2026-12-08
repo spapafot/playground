@@ -2,6 +2,7 @@ import { request } from '../../api/client';
 import type { MetricSeries } from '../../components/MetricChart';
 import type { MetricTimeWindow } from '../../components/metric-time-range';
 import type {
+  AddPermissionInput,
   AliasInput,
   CreateAliasInput,
   CreateEventSourceMappingInput,
@@ -18,6 +19,8 @@ import type {
   FunctionUrlInput,
   InvocationResult,
   InvokeInput,
+  PermissionFields,
+  PolicyStatement,
   QueueOption,
   RecentInvocation,
   RoleOption,
@@ -111,6 +114,30 @@ export const lambdaApi = {
       `${functionApiPath(functionName)}/policy${qualifierQuery(qualifier)}`,
     );
     return body.policy;
+  },
+
+  addPolicyStatement: async (
+    functionName: string,
+    input: AddPermissionInput,
+  ): Promise<PolicyStatement> => {
+    const body = await request<{ statement: PolicyStatement }>(
+      `${functionApiPath(functionName)}/policy/statements`,
+      { method: 'POST', body: input },
+    );
+    return body.statement;
+  },
+
+  /** Lambda cannot change a statement; the API removes it and adds it again under its ID. */
+  replacePolicyStatement: async (
+    functionName: string,
+    statementId: string,
+    fields: PermissionFields,
+  ): Promise<PolicyStatement> => {
+    const body = await request<{ statement: PolicyStatement }>(
+      `${functionApiPath(functionName)}/policy/statements/${encodeURIComponent(statementId)}`,
+      { method: 'PUT', body: fields },
+    );
+    return body.statement;
   },
 
   removePolicyStatement: (functionName: string, statementId: string): Promise<void> =>

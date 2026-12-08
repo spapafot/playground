@@ -20,7 +20,7 @@ import { REST_METHODS } from '../apigateway-format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateMethod, useRestResources } from '../apigateway-queries';
 import type { RestResource } from '../apigateway-types';
-import { LambdaFunctionField } from '../components/LambdaFunctionField';
+import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import {
   buildMethodIntegration,
   createDefaultMethodValues,

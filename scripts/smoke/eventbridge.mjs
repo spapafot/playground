@@ -1,14 +1,39 @@
 // Browser smoke test for the EventBridge screens. Needs the API (8787), the web dev server (5173)
 // and the emulator running. Usage: node scripts/smoke/eventbridge.mjs [screenshot directory]
-import { mkdirSync } from 'node:fs';
+//
+// It creates its own Node.js Lambda function with the SDK, so that the rule can send the event to
+// a queue and to the function, and checks both deliveries.
+import {
+  CreateRoleCommand,
+  DeleteRoleCommand,
+  DeleteRolePolicyCommand,
+  IAMClient,
+  PutRolePolicyCommand,
+} from '@aws-sdk/client-iam';
+import {
+  CreateFunctionCommand,
+  DeleteFunctionCommand,
+  GetFunctionConfigurationCommand,
+  LambdaClient,
+} from '@aws-sdk/client-lambda';
+import { NodeHttpHandler } from '@smithy/node-http-handler';
+import { strToU8, zipSync } from 'fflate';
+import { mkdirSync, readFileSync } from 'node:fs';
+import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
+const EMULATOR_ENDPOINT = 'https://127.0.0.1:9297';
+const REGION = 'us-east-1';
 const STEP_TIMEOUT_MS = 20_000;
 const RECEIVE_WAIT_SECONDS = 5;
+const FUNCTION_ACTIVE_ATTEMPTS = 40;
+const LOG_POLL_ATTEMPTS = 40;
+const POLL_INTERVAL_MS = 500;
+const LOGS_POLICY_NAME = 'logs';
 const EDITOR_SETTLE_MS = 600;
 const WARM_UP_SETTLE_MS = 1500;
 const VIEWPORT = { width: 1440, height: 1000 };
@@ -26,7 +51,55 @@ const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,
 const busName = `lc-eb-smoke-${suffix}`;
 const queueName = `lc-eb-smoke-q-${suffix}`;
 const ruleName = `lc-eb-smoke-rule-${suffix}`;
+const functionName = `lc-eb-smoke-fn-${suffix}`;
 const eventSource = `lc-eb.smoke.${suffix}`;
+const HANDLER_SOURCE =
+  'export const handler = async (event) => { console.log(JSON.stringify(event)); return {}; };\n';
+
+const sessionDirectory = path.join(
+  process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
+  '9297',
+);
+
+function readEmulatorSession() {
+  const credentials = readFileSync(path.join(sessionDirectory, 'emulator_credentials'), 'utf8');
+  const value = (key) => credentials.match(new RegExp(`${key}\\s*=\\s*(.+)`))?.[1]?.trim() ?? '';
+  return {
+    accessKeyId: value('aws_access_key_id'),
+    secretAccessKey: value('aws_secret_access_key'),
+    ca: readFileSync(path.join(sessionDirectory, 'ca.pem')),
+  };
+}
+
+const session = readEmulatorSession();
+const clientConfig = {
+  endpoint: EMULATOR_ENDPOINT,
+  region: REGION,
+  credentials: { accessKeyId: session.accessKeyId, secretAccessKey: session.secretAccessKey },
+  requestHandler: new NodeHttpHandler({ httpsAgent: new https.Agent({ ca: session.ca }) }),
+};
+const lambda = new LambdaClient(clientConfig);
+const iam = new IAMClient(clientConfig);
+// Since emulator release 1.0.1111 CreateFunction needs a role that exists and trusts Lambda
+const LAMBDA_TRUST_POLICY = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [
+    { Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' }, Action: 'sts:AssumeRole' },
+  ],
+});
+// The emulator writes a function's output to CloudWatch Logs only when its role allows it
+const LOGS_POLICY = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [
+    {
+      Effect: 'Allow',
+      Action: ['logs:CreateLogGroup', 'logs:CreateLogStream', 'logs:PutLogEvents'],
+      Resource: '*',
+    },
+  ],
+});
+const logGroupName = `/aws/lambda/${functionName}`;
+const logGroupApiPath = `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`;
 
 const problems = [];
 /** Dev server reload errors; they only count as problems when the run fails. */
@@ -182,6 +255,41 @@ async function createQueue() {
   await api('POST', '/sqs/queues', { name: queueName });
 }
 
+/** A function that logs every event it gets, with a role of the same name. */
+async function createFunction() {
+  log(`Creating Lambda function ${functionName} with the SDK`);
+  const { Role: role } = await iam.send(
+    new CreateRoleCommand({
+      RoleName: functionName,
+      AssumeRolePolicyDocument: LAMBDA_TRUST_POLICY,
+    }),
+  );
+  await iam.send(
+    new PutRolePolicyCommand({
+      RoleName: functionName,
+      PolicyName: LOGS_POLICY_NAME,
+      PolicyDocument: LOGS_POLICY,
+    }),
+  );
+  await lambda.send(
+    new CreateFunctionCommand({
+      FunctionName: functionName,
+      Runtime: 'nodejs22.x',
+      Role: role?.Arn,
+      Handler: 'index.handler',
+      Code: { ZipFile: zipSync({ 'index.mjs': strToU8(HANDLER_SOURCE) }) },
+    }),
+  );
+  for (let attempt = 0; attempt < FUNCTION_ACTIVE_ATTEMPTS; attempt += 1) {
+    const configuration = await lambda.send(
+      new GetFunctionConfigurationCommand({ FunctionName: functionName }),
+    );
+    if (configuration.State === 'Active') return;
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+  throw new Error(`Function ${functionName} did not become Active`);
+}
+
 async function createRule(page) {
   log(`Creating rule ${ruleName}`);
   await openPage(page, `/eventbridge/rules?bus=${busName}`);
@@ -210,10 +318,16 @@ async function createRule(page) {
 
   await chooseSelectOption(page, /Target type 1/, 'SQS queue');
   await chooseSelectOption(page, /Queue 1/, queueName);
+  await page.getByRole('button', { name: 'Add another target' }).click();
+  await chooseSelectOption(page, /Target type 2/, 'Lambda function');
+  // The picker lists the functions from the Lambda pages and fills in the chosen one's ARN
+  await page.getByRole('combobox', { name: 'Function' }).fill(functionName);
+  await page.getByRole('option', { name: new RegExp(`^${functionName}`) }).click();
   await screenshot(page, 'wizard-step-3');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('heading', { name: 'Step 3: Select target(s)' }).waitFor();
+  await page.getByText(functionName, { exact: true }).first().waitFor();
   await screenshot(page, 'wizard-step-5-review');
   await page.getByRole('button', { name: 'Create rule', exact: true }).click();
 
@@ -223,6 +337,7 @@ async function createRule(page) {
   await expectText(page, `Rule ${ruleName} was created successfully.`);
   await page.getByRole('tab', { name: 'Targets' }).click();
   await page.getByText(queueName, { exact: true }).first().waitFor();
+  await page.getByText(functionName, { exact: true }).first().waitFor();
   await screenshot(page, 'rule-detail-targets');
 }
 
@@ -250,6 +365,20 @@ async function expectEventInQueue(runId) {
   if (!delivered) {
     throw new Error(`The event ${runId} did not reach ${queueName}.`);
   }
+}
+
+/** The function logs each event it gets; its output reaches CloudWatch Logs shortly after. */
+async function expectEventInFunctionLogs(runId) {
+  log('Checking that the event reached the Lambda function');
+  for (let attempt = 0; attempt < LOG_POLL_ATTEMPTS; attempt += 1) {
+    const response = await fetch(`${API_URL}${logGroupApiPath}/events`);
+    if (response.ok) {
+      const { events } = await response.json();
+      if (events.some((event) => event.message.includes(runId))) return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+  throw new Error(`The event ${runId} did not reach ${functionName}.`);
 }
 
 async function toggleRule(page) {
@@ -293,6 +422,12 @@ async function cleanUp() {
   await api('DELETE', `/eventbridge/buses/${busName}/rules/${ruleName}`).catch(() => {});
   await api('DELETE', `/eventbridge/buses/${busName}`).catch(() => {});
   await api('DELETE', `/sqs/queues/${queueName}`).catch(() => {});
+  await lambda.send(new DeleteFunctionCommand({ FunctionName: functionName })).catch(() => {});
+  await iam
+    .send(new DeleteRolePolicyCommand({ RoleName: functionName, PolicyName: LOGS_POLICY_NAME }))
+    .catch(() => {});
+  await iam.send(new DeleteRoleCommand({ RoleName: functionName })).catch(() => {});
+  await api('DELETE', logGroupApiPath).catch(() => {});
 }
 
 async function main() {
@@ -302,12 +437,14 @@ async function main() {
   let failure;
   try {
     await warmUp(page);
+    await createFunction();
     await createEventBus(page);
     await createQueue();
     await createRule(page);
     const runId = `run-${suffix}`;
     await sendEvent(page, runId);
     await expectEventInQueue(runId);
+    await expectEventInFunctionLogs(runId);
     await toggleRule(page);
     await deleteRuleAndBus(page);
     await api('DELETE', `/sqs/queues/${queueName}`);

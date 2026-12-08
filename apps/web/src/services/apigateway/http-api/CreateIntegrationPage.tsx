@@ -21,7 +21,7 @@ import {
 import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateIntegration, useHttpRoutes } from '../apigateway-queries';
 import type { IntegrationInput } from '../apigateway-types';
-import { LambdaFunctionField } from '../components/LambdaFunctionField';
+import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 
 type IntegrationType = 'lambda' | 'http';
 

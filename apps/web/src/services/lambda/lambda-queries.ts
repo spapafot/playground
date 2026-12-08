@@ -12,6 +12,7 @@ import { queryKeys } from '../../api/queries';
 import { metricTimeWindow, type MetricTimeRangeId } from '../../components/metric-time-range';
 import { lambdaApi } from './lambda-api';
 import type {
+  AddPermissionInput,
   AliasInput,
   CreateAliasInput,
   CreateEventSourceMappingInput,
@@ -29,6 +30,8 @@ import type {
   FunctionUrlInput,
   InvocationResult,
   InvokeInput,
+  PermissionFields,
+  PolicyStatement,
   QueueOption,
   RecentInvocation,
   RoleOption,
@@ -283,6 +286,37 @@ export function useRemovePolicyStatement(
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, string>({
     mutationFn: (statementId) => lambdaApi.removePolicyStatement(functionName, statementId),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policy(functionName) });
+    },
+  });
+}
+
+export function useAddPolicyStatement(
+  functionName: string,
+): UseMutationResult<PolicyStatement, ApiError, AddPermissionInput> {
+  const queryClient = useQueryClient();
+  return useMutation<PolicyStatement, ApiError, AddPermissionInput>({
+    mutationFn: (input) => lambdaApi.addPolicyStatement(functionName, input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policy(functionName) });
+    },
+  });
+}
+
+export interface PolicyStatementUpdate {
+  statementId: string;
+  fields: PermissionFields;
+}
+
+export function useReplacePolicyStatement(
+  functionName: string,
+): UseMutationResult<PolicyStatement, ApiError, PolicyStatementUpdate> {
+  const queryClient = useQueryClient();
+  return useMutation<PolicyStatement, ApiError, PolicyStatementUpdate>({
+    mutationFn: ({ statementId, fields }) =>
+      lambdaApi.replacePolicyStatement(functionName, statementId, fields),
+    // A refused edit may still have changed the policy if the old statement could not go back
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policy(functionName) });
     },

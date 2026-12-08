@@ -27,7 +27,6 @@ import type {
   HttpRoute,
   HttpStage,
   IntegrationInput,
-  LambdaFunctionOption,
   ReimportInput,
   ReimportResult,
   RestApiDetail,
@@ -52,7 +51,6 @@ export const apigatewayKeys = {
   restMethod: (apiId: string, resourceId: string, httpMethod: string) =>
     ['apigateway', 'rest-apis', apiId, 'methods', resourceId, httpMethod] as const,
   restStages: (apiId: string) => ['apigateway', 'rest-apis', apiId, 'stages'] as const,
-  lambdaFunctions: ['apigateway', 'lambda-functions'] as const,
   account: ['apigateway', 'account'] as const,
 };
 
@@ -72,15 +70,6 @@ export function useApis(): UseQueryResult<ApiSummary[], ApiError> {
   return useQuery<ApiSummary[], ApiError>({
     queryKey: apigatewayKeys.apis,
     queryFn: apigatewayApi.listApis,
-  });
-}
-
-/** Fails with a plain Error too, when the Lambda route answers with an unknown shape. */
-export function useLambdaFunctionOptions(): UseQueryResult<LambdaFunctionOption[], Error> {
-  return useQuery<LambdaFunctionOption[], Error>({
-    queryKey: apigatewayKeys.lambdaFunctions,
-    queryFn: apigatewayApi.listLambdaFunctions,
-    retry: false,
   });
 }
 

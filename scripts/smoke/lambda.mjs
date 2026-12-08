@@ -40,6 +40,12 @@ const EXPECTED_API_ERRORS = [
     status: 400,
   },
   { method: 'GET', pattern: /\/api\/iam\/roles$/, status: 404 },
+  // Add permissions is checked with a statement ID that is already taken
+  {
+    method: 'POST',
+    pattern: /\/api\/lambda\/functions\/[^/]+\/policy\/statements$/,
+    status: 409,
+  },
 ];
 
 const emulatorDirectory = path.join(
@@ -58,6 +64,8 @@ const queueArn = `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:${queueName}`;
 const sqsRoleName = `lc-lambda-smoke-sqs-role-${suffix}`;
 const sqsRoleArn = `arn:aws:iam::${ACCOUNT_ID}:role/${sqsRoleName}`;
 const codeMarker = `smoke-marker-${suffix}`;
+const statementId = `lc-lw-a-smoke-sns-${suffix}`;
+const topicArn = `arn:aws:sns:${REGION}:${ACCOUNT_ID}:lc-lw-a-smoke-topic-${suffix}`;
 
 const problems = [];
 const transientProblems = [];
@@ -178,6 +186,8 @@ async function warmUp(page) {
     `/lambda/functions/${missing}/edit/runtime-settings`,
     `/lambda/functions/${missing}/edit/function-url`,
     `/lambda/functions/${missing}/add/trigger`,
+    `/lambda/functions/${missing}/add/permissions`,
+    `/lambda/functions/${missing}/edit/permissions/${missing}`,
     `/lambda/functions/${missing}/create/alias`,
     `/lambda/functions/${missing}/aliases/live`,
     `/lambda/functions/${missing}/versions/1`,
@@ -323,6 +333,54 @@ async function editEnvironmentVariables(page) {
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expectText(page, 'hello-smoke');
   await screenshot(page, 'environment-variables');
+}
+
+async function fillPermission(page, { principal, sourceArn }) {
+  await page.getByRole('textbox', { name: 'Statement ID' }).fill(statementId);
+  await page.getByRole('combobox', { name: 'Principal' }).fill(principal);
+  await page.keyboard.press('Escape');
+  await page.getByRole('textbox', { name: 'Source ARN' }).fill(sourceArn);
+}
+
+async function managePermissions(page) {
+  log('Configuration: add, edit, copy and delete a resource-based policy statement');
+  await openConfigurationSection(page, 'Permissions');
+  await expectText(page, "This Lambda function's policy is empty.");
+  await page.getByRole('button', { name: 'Add individual permissions' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Add permissions' }).waitFor();
+  await fillPermission(page, { principal: 'sns.amazonaws.com', sourceArn: topicArn });
+  await screenshot(page, 'add-permissions');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectText(page, `The statement ${statementId} was added to the policy of function`);
+  const table = page.getByRole('table', { name: 'Resource-based policy statements' });
+  await table.getByText(statementId).waitFor();
+
+  log('Add permissions refuses a statement ID that is taken');
+  await page.getByRole('button', { name: 'Add permissions', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Add permissions' }).waitFor();
+  await fillPermission(page, { principal: 'events.amazonaws.com', sourceArn: topicArn });
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectText(page, 'A statement with this ID already exists. Enter another statement ID.');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  log('Edit the statement and copy the policy');
+  await table.getByRole('radio', { name: `Select ${statementId}` }).click();
+  await page.getByRole('button', { name: 'Edit statement' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit permissions' }).waitFor();
+  await page.getByRole('textbox', { name: 'Source account' }).fill(ACCOUNT_ID);
+  await screenshot(page, 'edit-permissions');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectText(page, `The statement ${statementId} was updated.`);
+  await table.getByText(/AWS:SourceAccount/).waitFor();
+  await page.getByRole('button', { name: 'Copy policy' }).click();
+  await expectText(page, 'Policy copied');
+  await screenshot(page, 'permissions');
+
+  await table.getByRole('radio', { name: `Select ${statementId}` }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectText(page, `Statement ${statementId} deleted successfully.`);
+  await expectText(page, "This Lambda function's policy is empty.");
 }
 
 async function addSqsTrigger(page, functionName, { expectPermissionError }) {
@@ -501,11 +559,38 @@ async function rememberRoleOf(functionName) {
   createdRoleNames.add(detail.role.split('/').pop());
 }
 
+/**
+ * Deleting a function keeps its event source mappings, and a mapping that is still Creating or
+ * Updating may refuse the delete, so this tries again until none is left.
+ */
+async function deleteMappingsOf(eventSourceArn) {
+  const query = `eventSourceArn=${encodeURIComponent(eventSourceArn)}`;
+  const deadline = Date.now() + POLL_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const { eventSourceMappings } = await (
+      await api('GET', `/lambda/event-source-mappings?${query}`)
+    ).json();
+    const remaining = eventSourceMappings.filter((mapping) => mapping.state !== 'Deleting');
+    if (remaining.length === 0) return;
+    for (const mapping of remaining) {
+      await fetch(`${API_URL}/lambda/event-source-mappings/${mapping.uuid}`, { method: 'DELETE' });
+    }
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+  throw new Error(`The event source mappings of ${eventSourceArn} could not be deleted.`);
+}
+
 async function cleanUp(iam) {
   log('Cleaning up');
+  await deleteMappingsOf(queueArn).catch((error) => problems.push(`clean-up: ${error.message}`));
   for (const functionName of [nodeFunction, pythonFunction]) {
     await rememberRoleOf(functionName).catch(() => {});
     await api('DELETE', `/lambda/functions/${functionName}`).catch(() => {});
+    // Invocations create the function's log group, which DeleteFunction leaves behind
+    await api(
+      'DELETE',
+      `/cloudwatch/log-groups/${encodeURIComponent(`/aws/lambda/${functionName}`)}`,
+    ).catch(() => {});
   }
   for (const roleName of createdRoleNames) {
     await deleteRole(iam, roleName).catch(() => {});
@@ -519,7 +604,11 @@ async function run(iam) {
   await createSqsRole(iam);
 
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
-  const page = await browser.newPage({ viewport: VIEWPORT });
+  // Copy policy writes to the clipboard, which a headless browser allows only when granted
+  const page = await browser.newPage({
+    viewport: VIEWPORT,
+    permissions: ['clipboard-read', 'clipboard-write'],
+  });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   watchForProblems(page);
 
@@ -558,6 +647,7 @@ async function run(iam) {
     await saveAndRunTestEvent(page);
     await editBasicSettings(page, nodeFunction);
     await editEnvironmentVariables(page);
+    await managePermissions(page);
     await addSqsTrigger(page, nodeFunction, { expectPermissionError: false });
     await waitForTriggerDelivery(page, nodeFunction);
     await publishVersionAndAlias(page, nodeFunction);

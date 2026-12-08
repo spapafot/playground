@@ -9,6 +9,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { isUnsupported } from '../../../api/client';
 import { useQueues } from '../../../api/queries';
+import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import { isFifoQueueName, resourceNameFromArn, TARGET_KIND_LABELS } from '../eventbridge-format';
 import { useSnsTopicOptions } from '../eventbridge-queries';
 import type { EventBusSummary } from '../eventbridge-types';
@@ -194,18 +195,16 @@ function TargetContainer({
         )}
 
         {target.type === 'lambda' && (
-          <FormField
-            label="Function ARN"
-            description="Playground has no Lambda pages yet, so enter the function's ARN."
+          <LambdaFunctionField
+            label="Function"
+            description="Choose a function or enter its ARN. Playground adds a statement to the function's resource-based policy so that this rule can invoke it."
+            ariaLabel={`Function ${number}`}
+            placeholder={LAMBDA_ARN_PLACEHOLDER}
+            valueAs="arn"
+            value={target.arn}
             errorText={errors.arn}
-          >
-            <Input
-              ariaLabel={`Function ARN ${number}`}
-              value={target.arn}
-              placeholder={LAMBDA_ARN_PLACEHOLDER}
-              onChange={({ detail }) => onChange({ arn: detail.value })}
-            />
-          </FormField>
+            onChange={(arn) => onChange({ arn })}
+          />
         )}
 
         {target.type === 'events' && (

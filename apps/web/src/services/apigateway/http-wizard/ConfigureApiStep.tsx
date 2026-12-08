@@ -12,7 +12,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { InfoLink } from '../../../components/InfoLink';
 import { ROUTE_METHODS } from '../apigateway-format';
 import type { IpAddressType } from '../apigateway-types';
-import { LambdaFunctionField } from '../components/LambdaFunctionField';
+import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import {
   type ConfigureErrors,
   createEmptyIntegration,

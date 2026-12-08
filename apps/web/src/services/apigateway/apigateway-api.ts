@@ -15,7 +15,6 @@ import type {
   HttpRoute,
   HttpStage,
   IntegrationInput,
-  LambdaFunctionOption,
   ReimportInput,
   ReimportResult,
   RestApiDetail,
@@ -44,12 +43,6 @@ export function restApiApiPath(apiId: string): string {
 
 function restMethodApiPath(apiId: string, resourceId: string, httpMethod: string): string {
   return `${restApiApiPath(apiId)}/resources/${encodeURIComponent(resourceId)}/methods/${encodeURIComponent(httpMethod)}`;
-}
-
-function isLambdaFunctionOption(value: unknown): value is LambdaFunctionOption {
-  if (typeof value !== 'object' || value === null) return false;
-  const candidate = value as Record<string, unknown>;
-  return typeof candidate.functionName === 'string' && typeof candidate.functionArn === 'string';
 }
 
 export const apigatewayApi = {
@@ -303,22 +296,4 @@ export const apigatewayApi = {
     request<void>(`${restApiApiPath(apiId)}/stages/${encodeURIComponent(stageName)}`, {
       method: 'DELETE',
     }),
-
-  /**
-   * The Lambda module is built separately, so its answer is checked rather than trusted. A
-   * missing route or an unknown shape fails, and the pickers fall back to a typed ARN.
-   */
-  listLambdaFunctions: async (): Promise<LambdaFunctionOption[]> => {
-    const body = await request<unknown>('/lambda/functions');
-    const functions =
-      typeof body === 'object' && body !== null && 'functions' in body ? body.functions : undefined;
-    if (!Array.isArray(functions) || !functions.every(isLambdaFunctionOption)) {
-      throw new Error('The Lambda function list has an unexpected shape.');
-    }
-    return functions.map((option) => ({
-      functionName: option.functionName,
-      functionArn: option.functionArn,
-      runtime: typeof option.runtime === 'string' ? option.runtime : null,
-    }));
-  },
 };

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../validation.js';
+import { isLambdaFunctionArn } from '../shared/lambda-permission.js';
 import { topicTypeFromName, topicNameFromArn, type SnsService } from './sns-service.js';
 
 const MAX_TOPIC_NAME_LENGTH = 256;
@@ -133,12 +134,25 @@ const subscriptionAttributesSchema = z.strictObject({
   SubscriptionRoleArn: z.string().optional(),
 });
 
-const createSubscriptionSchema = z.object({
-  topicArn: z.string().startsWith('arn:', 'Enter a topic ARN'),
-  protocol: z.enum(SUBSCRIPTION_PROTOCOLS),
-  endpoint: z.string().min(1),
-  attributes: subscriptionAttributesSchema.optional(),
-});
+const createSubscriptionSchema = z
+  .object({
+    topicArn: z.string().startsWith('arn:', 'Enter a topic ARN'),
+    protocol: z.enum(SUBSCRIPTION_PROTOCOLS),
+    endpoint: z.string().min(1),
+    attributes: subscriptionAttributesSchema.optional(),
+    allowQueueAccess: z.boolean().optional(),
+    allowFunctionInvoke: z.boolean().optional(),
+  })
+  .superRefine((input, context) => {
+    // The invoke permission is added before Subscribe, so a bad endpoint must stop both
+    if (input.protocol === 'lambda' && !isLambdaFunctionArn(input.endpoint)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['endpoint'],
+        message: 'Enter a Lambda function ARN',
+      });
+    }
+  });
 
 const updateSubscriptionSchema = z.object({ attributes: subscriptionAttributesSchema });
 

@@ -1,4 +1,5 @@
 import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
+import { LambdaClient } from '@aws-sdk/client-lambda';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { GetCallerIdentityCommand } from '@aws-sdk/client-sts';
 import type { ServiceModule } from '../service-module.js';
@@ -18,6 +19,7 @@ export const eventbridgeModule: ServiceModule = {
       sqs: clients.sqs,
       // The SNS module owns the "sns" key; a key of its own keeps the two clients apart
       sns: clients.provider('eventbridge-sns', (baseConfig) => new SNSClient(baseConfig)),
+      lambda: clients.provider('eventbridge-lambda', (baseConfig) => new LambdaClient(baseConfig)),
       getAccountId: async () => {
         const identity = await clients.sts().send(new GetCallerIdentityCommand({}));
         return identity.Account ?? '';

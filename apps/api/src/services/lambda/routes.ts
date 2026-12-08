@@ -35,6 +35,12 @@ const SECONDS_PER_MINUTE = 60;
 const MS_PER_SECOND = 1000;
 /** One day at one-minute periods; the Monitor ranges stay far below it. */
 const MAX_POINTS_PER_METRIC = 1440;
+const MAX_STATEMENT_ID_LENGTH = 100;
+// AddPermission's rule for statement IDs, in AWS and the emulator alike
+const STATEMENT_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
+const PRINCIPAL_PATTERN = /^\S+$/;
+const ACCOUNT_ID_PATTERN = /^\d{12}$/;
+const INVOKE_ACTION = 'lambda:InvokeFunction';
 
 const functionNameSchema = z
   .string()
@@ -120,6 +126,10 @@ const deployCodeSchema = z.object({
 
 const qualifierQuerySchema = z.object({
   qualifier: z.string().regex(QUALIFIER_PATTERN).optional(),
+});
+
+const eventSourceQuerySchema = z.object({
+  eventSourceArn: z.string().startsWith('arn:', 'Enter an ARN'),
 });
 
 const createEventSourceMappingSchema = z.object({
@@ -209,6 +219,21 @@ const metricsQuerySchema = z
     { message: 'Choose a longer period for this time range', path: ['period'] },
   );
 
+const permissionFieldsSchema = z.object({
+  principal: z.string().min(1).regex(PRINCIPAL_PATTERN, 'A principal has no spaces'),
+  action: z.literal(INVOKE_ACTION),
+  sourceArn: z.string().startsWith('arn:', 'Enter an ARN').optional(),
+  sourceAccount: z.string().regex(ACCOUNT_ID_PATTERN, 'Enter a 12-digit account ID').optional(),
+});
+
+const addPermissionSchema = permissionFieldsSchema.extend({
+  statementId: z
+    .string()
+    .min(1)
+    .max(MAX_STATEMENT_ID_LENGTH)
+    .regex(STATEMENT_ID_PATTERN, 'Statement IDs use letters, numbers, hyphens and underscores'),
+});
+
 const functionUrlSchema = z.object({
   authType: z.enum(['NONE', 'AWS_IAM']),
   invokeMode: z.enum(['BUFFERED', 'RESPONSE_STREAM']).optional(),
@@ -267,6 +292,29 @@ export function createLambdaRoutes(service: LambdaService) {
         policy: await service.getPolicy(context.req.param('name'), qualifier),
       });
     })
+    .post(
+      '/functions/:name/policy/statements',
+      validate('json', addPermissionSchema),
+      async (context) => {
+        const statement = await service.addPermission(
+          context.req.param('name'),
+          context.req.valid('json'),
+        );
+        return context.json({ statement }, 201);
+      },
+    )
+    .put(
+      '/functions/:name/policy/statements/:sid',
+      validate('json', permissionFieldsSchema),
+      async (context) =>
+        context.json({
+          statement: await service.replacePermission(
+            context.req.param('name'),
+            context.req.param('sid'),
+            context.req.valid('json'),
+          ),
+        }),
+    )
     .delete('/functions/:name/policy/statements/:sid', async (context) => {
       await service.removePermission(context.req.param('name'), context.req.param('sid'));
       return context.body(null, 204);
@@ -286,6 +334,13 @@ export function createLambdaRoutes(service: LambdaService) {
         );
         return context.json({ eventSourceMapping: created }, 201);
       },
+    )
+    .get('/event-source-mappings', validate('query', eventSourceQuerySchema), async (context) =>
+      context.json({
+        eventSourceMappings: await service.listEventSourceMappingsForSource(
+          context.req.valid('query').eventSourceArn,
+        ),
+      }),
     )
     .patch(
       '/event-source-mappings/:uuid',

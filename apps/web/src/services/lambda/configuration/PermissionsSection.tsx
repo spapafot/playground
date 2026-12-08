@@ -1,6 +1,8 @@
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
+import CopyToClipboard from '@cloudscape-design/components/copy-to-clipboard';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
@@ -27,7 +29,31 @@ const STATEMENT_COLUMNS: TableProps.ColumnDefinition<PolicyStatement>[] = [
   { id: 'action', header: 'Action', cell: (item) => item.action },
 ];
 
+const NOT_EDITABLE_REASON = 'Add permissions cannot set every setting of this statement.';
+
+function EmptyPolicy({ onAddPermissions }: { onAddPermissions: () => void }) {
+  return (
+    <SpaceBetween size="m">
+      <Box textAlign="center" color="inherit">
+        <Box variant="strong" color="inherit">
+          This Lambda function&apos;s policy is empty.
+        </Box>
+      </Box>
+      <Alert
+        type="info"
+        header="Switch to simple policy editor"
+        action={<Button onClick={onAddPermissions}>Add individual permissions</Button>}
+      >
+        Add permissions to your function individually instead of creating a full JSON policy. Adding
+        permissions individually gives you less flexibility to define the resources that can access
+        your function.
+      </Alert>
+    </SpaceBetween>
+  );
+}
+
 function ResourcePolicyContainer({ functionName }: { functionName: string }) {
+  const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const { data: policy, error, isPending, isFetching, refetch } = useFunctionPolicy(functionName);
@@ -66,8 +92,29 @@ function ResourcePolicyContainer({ functionName }: { functionName: string }) {
           <Button disabled={!statement} onClick={() => setIsDeleteOpen(true)}>
             Delete
           </Button>
+          <CopyToClipboard
+            variant="button"
+            copyButtonText="Copy policy"
+            textToCopy={policy?.document ? formatJsonText(policy.document) : ''}
+            copySuccessText="Policy copied"
+            copyErrorText="Policy failed to copy"
+            disabled={!policy?.document}
+          />
           <Button disabled={!policy?.document} onClick={() => setIsDocumentOpen(true)}>
             View policy document
+          </Button>
+          <Button
+            ariaLabel="Edit statement"
+            disabled={!statement?.editable}
+            disabledReason={statement && !statement.editable ? NOT_EDITABLE_REASON : undefined}
+            onClick={() =>
+              statement && navigate(lambdaPaths.editPermissions(functionName, statement.sid))
+            }
+          >
+            Edit
+          </Button>
+          <Button onClick={() => navigate(lambdaPaths.addPermissions(functionName))}>
+            Add permissions
           </Button>
         </SpaceBetween>
       }
@@ -98,11 +145,9 @@ function ResourcePolicyContainer({ functionName }: { functionName: string }) {
           selectionGroupLabel: 'Statement selection',
         }}
         empty={
-          <Box textAlign="center" color="inherit">
-            <Box variant="strong" color="inherit">
-              This Lambda function&apos;s policy is empty.
-            </Box>
-          </Box>
+          <EmptyPolicy
+            onAddPermissions={() => navigate(lambdaPaths.addPermissions(functionName))}
+          />
         }
       />
       {isDeleteOpen && statement && (

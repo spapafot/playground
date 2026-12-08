@@ -173,10 +173,32 @@ describe('SNS routes', () => {
       expect(service.createSubscription).toHaveBeenCalledOnce();
     });
 
+    it('should pass the invoke permission flag on for a Lambda function endpoint', async () => {
+      // Arrange
+      const { routes, service } = createApp();
+      const body = {
+        topicArn: TOPIC_ARN,
+        protocol: 'lambda',
+        endpoint: 'arn:aws:lambda:us-east-1:000000000000:function:orders-handler',
+        allowFunctionInvoke: true,
+      };
+
+      // Act
+      const response = await call(routes, '/subscriptions', 'POST', body);
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(service.createSubscription).toHaveBeenCalledWith(body);
+    });
+
     it.each([
       ['an unknown protocol', { topicArn: TOPIC_ARN, protocol: 'pigeon', endpoint: 'x' }],
       ['a missing endpoint', { topicArn: TOPIC_ARN, protocol: 'email', endpoint: '' }],
       ['a topic that is not an ARN', { topicArn: 'orders', protocol: 'email', endpoint: 'a@b.c' }],
+      [
+        'a Lambda endpoint that is not a function ARN',
+        { topicArn: TOPIC_ARN, protocol: 'lambda', endpoint: 'orders-handler' },
+      ],
       [
         'an invalid filter policy scope',
         {

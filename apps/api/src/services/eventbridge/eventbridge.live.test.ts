@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
+import { createLiveLambdaHelpers, LAMBDA_LIVE_TEST_TIMEOUT_MS } from '../../test/live-lambda.js';
 
 const RECEIVE_WAIT_SECONDS = 5;
 const QUIET_WAIT_SECONDS = 2;
@@ -23,11 +24,16 @@ interface ReceivedBody {
 
 describeLive('EventBridge against the live emulator', () => {
   const app = liveApp();
+  const { createLoggingFunction, deleteLoggingFunction, waitForLogMessage, functionStatementIds } =
+    createLiveLambdaHelpers(app);
   const busName = uniqueName('lc-eb-bus');
   const queueName = uniqueName('lc-eb-queue');
   const ruleName = uniqueName('lc-eb-rule');
   const source = `${uniqueName('lc-eb')}.orders`;
   const rulePath = `/api/eventbridge/buses/${busName}/rules/${ruleName}`;
+  const functionName = uniqueName('lc-eb-fn');
+  const lambdaRuleName = uniqueName('lc-eb-rule');
+  const lambdaRulePath = `/api/eventbridge/buses/${busName}/rules/${lambdaRuleName}`;
   let queueArn = '';
 
   function send(method: string, path: string, body?: unknown) {
@@ -96,8 +102,10 @@ describeLive('EventBridge against the live emulator', () => {
   afterAll(async () => {
     // Each call may fail when a test already removed the resource
     await send('DELETE', rulePath);
+    await send('DELETE', lambdaRulePath);
     await send('DELETE', `/api/eventbridge/buses/${busName}`);
     await send('DELETE', `/api/sqs/queues/${queueName}`);
+    await deleteLoggingFunction(functionName);
   });
 
   it('should list the default bus and refuse to delete it', async () => {
@@ -171,6 +179,36 @@ describeLive('EventBridge against the live emulator', () => {
     });
   });
 
+  it(
+    'should let the rule invoke a Lambda function target and deliver matching events to it',
+    async () => {
+      // Arrange
+      const functionArn = await createLoggingFunction(functionName);
+      const lambdaSource = `${uniqueName('lc-eb')}.lambda`;
+      const marker = uniqueName('lc-eb-marker');
+      const createResponse = await send('POST', `/api/eventbridge/buses/${busName}/rules`, {
+        name: lambdaRuleName,
+        state: 'ENABLED',
+        eventPattern: JSON.stringify({ source: [lambdaSource] }),
+        targets: [{ arn: functionArn }],
+      });
+      expect(createResponse.status).toBe(201);
+      expect(await createResponse.json()).toMatchObject({ targetError: null });
+
+      // Act
+      const putResponse = await putEvent(lambdaSource, { marker });
+      const delivered = await waitForLogMessage(functionName, marker);
+
+      // Assert
+      expect(await putResponse.json()).toMatchObject({ failedEntryCount: 0 });
+      expect(delivered).toBe(true);
+      expect(await functionStatementIds(functionName)).toEqual([
+        `AWSEvents_${busName}_${lambdaRuleName}_Target1`,
+      ]);
+    },
+    LAMBDA_LIVE_TEST_TIMEOUT_MS,
+  );
+
   it('should test an event pattern against a partial sample event', async () => {
     // Act
     const matching = await send('POST', '/api/eventbridge/test-event-pattern', {
@@ -234,9 +272,11 @@ describeLive('EventBridge against the live emulator', () => {
       name: otherRule,
       state: 'ENABLED',
       eventPattern: JSON.stringify({ source: ['lc-eb.delete'] }),
-      targets: [{ arn: 'arn:aws:lambda:us-east-1:000000000000:function:lc-eb-handler' }],
+      // A Lambda target needs a real function, because its invoke permission is added first
+      targets: [{ arn: queueArn }],
     });
     expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({ targetError: null });
 
     // Act
     const deleteRule = await send(

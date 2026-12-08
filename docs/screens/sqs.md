@@ -2,7 +2,7 @@
 
 Extracted on 2026-11-14 from saved console pages. Labels are verbatim from the real console. This file replaces re-reading the captures.
 
-Not captured (build from console conventions): Delete queue modal, Purge queue modal, message detail modal, poll settings modal, Edit queue page, unit select options.
+Not captured (build from console conventions): Delete queue modal, Purge queue modal, message detail modal, poll settings modal, Edit queue page, unit select options, the content of the Monitoring, SNS subscriptions and Lambda triggers tabs, the "Subscribe to Amazon SNS topic" page and the "Configure Lambda function trigger" page.
 
 ## Shared chrome
 
@@ -119,7 +119,38 @@ Unit select options were not captured. Use Seconds / Minutes / Hours for visibil
 - Header h1 = queue name. Actions, all normal variant, in order: "Edit", "Delete", "Purge", "Send and receive messages", "Start DLQ redrive".
 - Container "Details" + Info: KeyValuePairs, 3 columns: Name (copy), Type, ARN (copy), Encryption, URL (copy), Dead-letter queue. Copy is an inline icon before the text.
 - ExpandableSection "More" (collapsed) in the same container, KeyValuePairs 3 columns, in this order: Created, Maximum message size ("1024 KiB"), Last updated, Message retention period ("14 Days"), Default visibility timeout ("30 Seconds"), Messages available, Delivery delay ("0 Seconds"), "Messages in flight (not available to other consumers)", Receive message wait time ("0 Seconds"), Messages delayed, Content-based deduplication, High throughput FIFO, Deduplication scope, FIFO throughput limit, Redrive allow policy. Missing values show "-". Units are capitalised. Dates look like "2026-07-03T16:46+03:00".
-- Tabs in order: Queue policies, Monitoring, SNS subscriptions, Lambda triggers, EventBridge Pipes, Dead-letter queue, Tagging, Encryption, Dead-letter queue redrive tasks. Playground shows only the ones it can back with data.
+- Tabs in order: Queue policies, Monitoring, SNS subscriptions, Lambda triggers, EventBridge Pipes, Dead-letter queue, Tagging, Encryption, Dead-letter queue redrive tasks. Playground shows only the ones it can back with data: Queue policies, Monitoring, SNS subscriptions, Lambda triggers, Dead-letter queue, Tagging, Encryption. The open tab is kept in the URL (`?tab=monitoring`, `sns-subscriptions`, `lambda-triggers`, ...), so the subscribe and trigger pages return to their tab.
+
+### Monitoring tab (built without a capture)
+
+- Container h2 "Monitoring", description "Amazon SQS sends metrics for this queue to Amazon CloudWatch." Actions: the "1h 3h 12h 1d 3d 1w" segmented control (default 1h) and a refresh icon ("Refresh metrics").
+- Nine graphs, three per row, each an h3 with the metric name spaced out, the unit as the y axis title and the metric name as the legend, in order: Approximate Number Of Messages Visible (Count, Average), Approximate Age Of Oldest Message (Seconds, Maximum), Approximate Number Of Messages Not Visible (Count, Average), Approximate Number Of Messages Delayed (Count, Average), Number Of Messages Sent (Count, Sum), Number Of Messages Received (Count, Sum), Number Of Messages Deleted (Count, Sum), Number Of Empty Receives (Count, Sum), Sent Message Size (Bytes, Average). Read from CloudWatch `AWS/SQS` by `QueueName` through `GET /api/sqs/queues/<name>/metrics`. A graph without data shows "No data available.".
+
+### SNS subscriptions tab (built without a capture)
+
+- Table "SNS subscriptions" with counter + Info. Actions: refresh icon, "Subscribe to Amazon SNS topic". Columns: "Subscription ARN" (link to the SNS subscription, "-" while pending), "Topic ARN" (link to the SNS topic), "Status".
+- Lists `GET /api/sns/subscriptions` filtered to protocol `sqs` with this queue's ARN as the endpoint (SNS has no list by endpoint).
+- Empty state: bold "No SNS subscriptions", "This queue is not subscribed to any Amazon SNS topic.", button "Subscribe to Amazon SNS topic".
+
+#### Subscribe to Amazon SNS topic (built without a capture)
+
+- Route `/sqs/queues/<name>/subscribe-to-sns-topic`. Breadcrumbs: Amazon SQS > Queues > <queue> > Subscribe to Amazon SNS topic. h1 "Subscribe to Amazon SNS topic". Footer: "Cancel", primary "Save".
+- Container h2 "Specify an Amazon SNS topic available for this queue" + Info. Select "Amazon SNS topic" (placeholder "Choose a topic", filterable, name with the ARN as description) and a refresh icon. A FIFO queue is offered only FIFO topics, a standard queue only standard topics. Error "Choose a topic.".
+- Info alert: "Amazon SQS adds a statement to the access policy of queue <name> that lets the topic send messages to it. Without it, the topic drops the messages."
+- Save posts `{ topicArn, protocol: 'sqs', endpoint: <queue ARN>, allowQueueAccess: true }` to `/api/sns/subscriptions`; flash "Queue <name> was subscribed to the topic <topic>."
+
+### Lambda triggers tab (built without a capture)
+
+- Table "Lambda triggers" with counter + Info. Actions: refresh icon, "Configure Lambda function trigger". Columns: "UUID", "Lambda function ARN" (links to the function's Configuration > Triggers), "Status" (status indicator: Enabled success, Disabled stopped, transitional states pending), "Batch size", "Last modified".
+- Lists `GET /api/lambda/event-source-mappings?eventSourceArn=<queue ARN>`.
+- Empty state: bold "No Lambda triggers", "No Lambda function is configured to process messages from this queue.", button "Configure Lambda function trigger".
+
+#### Configure Lambda function trigger (built without a capture)
+
+- Route `/sqs/queues/<name>/configure-lambda-trigger`. h1 "Configure Lambda function trigger", description "Choose a Lambda function to process the messages in queue <name>.". Footer: "Cancel", primary "Save".
+- Container h2 "Lambda function" + Info: the shared Lambda function picker (offers the functions, takes a typed name or ARN), description "The function's execution role must allow sqs:ReceiveMessage, sqs:DeleteMessage and sqs:GetQueueAttributes on this queue.". Error "Choose a function.".
+- Container h2 "Event poller configuration": checkbox "Activate trigger" (checked), "Batch size - optional" (10), "Batch window - optional" (0), "Maximum concurrency - optional", with the Lambda Add trigger page's descriptions, limits and errors. A FIFO queue also refuses a batch size over 10: "Enter a batch size between 1 and 10 for a FIFO queue.".
+- When the role lacks the SQS permissions, an error alert "The function's execution role can't read this queue" shows the emulator's message and "Allow sqs:ReceiveMessage, sqs:DeleteMessage and sqs:GetQueueAttributes on this queue in the execution role, then try again. The role is on the function's Permissions page." (link to Configuration > Permissions). Success flash: "Lambda function <function> was configured to process messages from queue <queue>."
 
 ## Global menus (captured on these pages)
 
@@ -140,4 +171,6 @@ Unit select options were not captured. Use Seconds / Minutes / Hours for visibil
 ## Emulator behaviour
 
 - **Queue URLs (probed 2026-12-08 on release 1.0.1111):** CreateQueue, GetQueueUrl and ListQueues answer `https://127.0.0.1:9297/000000000000/<name>`, on the emulator's own endpoint. Up to release 1.0.553 they named the real `sqs.us-east-1.amazonaws.com` host. The API keeps `useQueueUrlAsEndpoint: false`, so either form works.
+- **Subscriptions (probed 2026-12-08):** an SNS topic delivers to the queue only when the queue policy allows it; the subscribe page asks the API to add that statement (`allowQueueAccess`), and a published message reaches the queue within a few seconds.
+- **Lambda triggers (probed 2026-12-08):** CreateEventSourceMapping answers 400 `InvalidParameterValueException` "The function execution role does not have permissions to call ReceiveMessage on SQS" until the execution role allows sqs:ReceiveMessage, sqs:DeleteMessage and sqs:GetQueueAttributes. A function writes to `/aws/lambda/<name>` only when its role also allows logs:CreateLogGroup, logs:CreateLogStream and logs:PutLogEvents.
 - **Metrics (probed 2026-12-08):** AWS/SQS publishes by `QueueName` at once: ApproximateAgeOfOldestMessage, ApproximateNumberOfMessagesDelayed, ApproximateNumberOfMessagesNotVisible, ApproximateNumberOfMessagesVisible, NumberOfEmptyReceives, NumberOfMessagesDeleted, NumberOfMessagesReceived, NumberOfMessagesSent and SentMessageSize.

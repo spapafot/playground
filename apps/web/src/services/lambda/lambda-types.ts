@@ -87,6 +87,18 @@ export interface InvocationResult {
   report: InvocationReport | null;
 }
 
+export type PermissionPrincipalType = 'service' | 'account';
+
+/** A statement in the terms of the Add permissions form, which can add it again unchanged. */
+export interface EditablePermission {
+  principalType: PermissionPrincipalType;
+  /** A service principal, or an account root or IAM ARN as Lambda stores account IDs. */
+  principal: string;
+  action: string;
+  sourceArn: string | null;
+  sourceAccount: string | null;
+}
+
 export interface PolicyStatement {
   sid: string;
   effect: string;
@@ -95,6 +107,20 @@ export interface PolicyStatement {
   resource: string;
   /** The Condition block as JSON text, or null. */
   condition: string | null;
+  /** Null when the statement holds more than the Add permissions form can add again. */
+  editable: EditablePermission | null;
+}
+
+/** The fields of one statement; the statement ID is in the path when a statement is edited. */
+export interface PermissionFields {
+  principal: string;
+  action: string;
+  sourceArn?: string;
+  sourceAccount?: string;
+}
+
+export interface AddPermissionInput extends PermissionFields {
+  statementId: string;
 }
 
 export interface FunctionPolicy {

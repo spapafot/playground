@@ -90,4 +90,8 @@ export interface CreateSubscriptionInput {
   endpoint: string;
   /** Raw SNS attribute names, for example FilterPolicy or RawMessageDelivery. */
   attributes?: Record<string, string>;
+  /** Amazon SQS endpoints: add a queue policy statement that lets the topic send to it. */
+  allowQueueAccess?: boolean;
+  /** AWS Lambda endpoints: add a function policy statement that lets the topic invoke it. */
+  allowFunctionInvoke?: boolean;
 }

@@ -2,13 +2,20 @@ import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Tabs from '@cloudscape-design/components/tabs';
+import { useSearchParams } from 'react-router-dom';
 
 import type { QueueDetail } from '../../api/types';
 import { EmptyState } from '../../components/EmptyState';
 import { JsonBlock } from '../../components/JsonBlock';
 import { TagsTable } from '../../components/TagsTable';
 import { EMPTY_VALUE } from '../../config';
+import { QueueLambdaTriggersTab } from './lambda-triggers/QueueLambdaTriggersTab';
+import { QueueMonitoringTab } from './monitoring/QueueMonitoringTab';
 import { parseRedrivePolicy, prettyPrintJson } from './queue-attributes';
+import { QueueSnsSubscriptionsTab } from './sns-subscriptions/QueueSnsSubscriptionsTab';
+import { QUEUE_TAB_SEARCH_PARAM } from './sqs-paths';
+
+const DEFAULT_TAB = 'queue-policies';
 
 function QueuePoliciesTab({ queue }: { queue: QueueDetail }) {
   const policy = queue.attributes.Policy;
@@ -76,23 +83,48 @@ function EncryptionTab({ queue }: { queue: QueueDetail }) {
 }
 
 export function QueueTabs({ queue }: { queue: QueueDetail }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabs = [
+    {
+      id: DEFAULT_TAB,
+      label: 'Queue policies',
+      content: <QueuePoliciesTab queue={queue} />,
+    },
+    {
+      id: 'monitoring',
+      label: 'Monitoring',
+      content: <QueueMonitoringTab queueName={queue.name} />,
+    },
+    {
+      id: 'sns-subscriptions',
+      label: 'SNS subscriptions',
+      content: <QueueSnsSubscriptionsTab queue={queue} />,
+    },
+    {
+      id: 'lambda-triggers',
+      label: 'Lambda triggers',
+      content: <QueueLambdaTriggersTab queue={queue} />,
+    },
+    {
+      id: 'dead-letter-queue',
+      label: 'Dead-letter queue',
+      content: <DeadLetterQueueTab queue={queue} />,
+    },
+    { id: 'tagging', label: 'Tagging', content: <TaggingTab queue={queue} /> },
+    { id: 'encryption', label: 'Encryption', content: <EncryptionTab queue={queue} /> },
+  ];
+  const requestedTab = searchParams.get(QUEUE_TAB_SEARCH_PARAM) ?? DEFAULT_TAB;
+  const activeTabId = tabs.some((tab) => tab.id === requestedTab) ? requestedTab : DEFAULT_TAB;
+
   return (
     <Tabs
       ariaLabel="Queue settings"
-      tabs={[
-        {
-          id: 'queue-policies',
-          label: 'Queue policies',
-          content: <QueuePoliciesTab queue={queue} />,
-        },
-        {
-          id: 'dead-letter-queue',
-          label: 'Dead-letter queue',
-          content: <DeadLetterQueueTab queue={queue} />,
-        },
-        { id: 'tagging', label: 'Tagging', content: <TaggingTab queue={queue} /> },
-        { id: 'encryption', label: 'Encryption', content: <EncryptionTab queue={queue} /> },
-      ]}
+      tabs={tabs}
+      activeTabId={activeTabId}
+      // Kept in the URL so the subscribe and trigger pages can return to their tab
+      onChange={({ detail }) =>
+        setSearchParams({ [QUEUE_TAB_SEARCH_PARAM]: detail.activeTabId }, { replace: true })
+      }
     />
   );
 }

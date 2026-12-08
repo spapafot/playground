@@ -17,6 +17,10 @@ const FIFO_TOPIC_ARN = topicArnFor('orders.fifo');
 const QUEUE = createQueueDetail({ name: 'orders-queue' });
 const CREATED_SUBSCRIPTION = createSubscriptionDetail();
 const CREATED_ARN = CREATED_SUBSCRIPTION.arn ?? '';
+const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:orders-handler';
+const LAMBDA_FUNCTIONS = [
+  { functionName: 'orders-handler', functionArn: FUNCTION_ARN, runtime: 'nodejs22.x' },
+];
 
 function createPathFor(topicArn?: string): string {
   return topicArn
@@ -30,6 +34,7 @@ function mockCreateApi() {
       body: { topics: [createTopicSummary('orders'), createTopicSummary('orders.fifo')] },
     },
     '/api/sqs/queues': { body: { queues: [QUEUE] } },
+    '/api/lambda/functions': { body: { functions: LAMBDA_FUNCTIONS } },
     [`POST ${SUBSCRIPTIONS_API_PATH}`]: { status: 201, body: { arn: CREATED_ARN } },
     [subscriptionApiUrl(CREATED_ARN)]: { body: { subscription: CREATED_SUBSCRIPTION } },
   });
@@ -91,6 +96,7 @@ describe('CreateSubscriptionPage', () => {
           FilterPolicyScope: 'MessageBody',
           FilterPolicy: '{"kind":["match"]}',
         },
+        allowQueueAccess: true,
       },
     ]);
   });
@@ -150,10 +156,9 @@ describe('CreateSubscriptionPage', () => {
     const fetchMock = mockCreateApi();
     renderApp(createPathFor(TOPIC_ARN));
     await chooseProtocol(user, 'AWS Lambda');
-    await user.type(
-      screen.getByRole('textbox', { name: 'Endpoint' }),
-      'arn:aws:lambda:us-east-1:000000000000:function:handler',
-    );
+    await user.click(screen.getByRole('combobox', { name: 'Endpoint' }));
+    await user.paste(FUNCTION_ARN);
+    await user.keyboard('{Escape}');
 
     // Act
     await user.click(screen.getByRole('checkbox', { name: 'Redrive policy (dead-letter queue)' }));
@@ -170,5 +175,84 @@ describe('CreateSubscriptionPage', () => {
     expect(JSON.parse(body.attributes.RedrivePolicy ?? '')).toEqual({
       deadLetterTargetArn: QUEUE.arn,
     });
+  });
+
+  describe('when the topic delivers to a Lambda function', () => {
+    it('should send the chosen function ARN and ask to allow the topic to invoke it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockCreateApi();
+      renderApp(createPathFor(TOPIC_ARN));
+      await chooseProtocol(user, 'AWS Lambda');
+
+      // Act
+      await user.type(screen.getByRole('combobox', { name: 'Endpoint' }), 'orders');
+      await user.click(await screen.findByRole('option', { name: /^orders-handler/ }));
+      await clickCreate(user);
+
+      // Assert
+      await screen.findByText(/Subscription to orders created successfully\./);
+      expect(getRequestBodies(fetchMock, 'POST', SUBSCRIPTIONS_API_PATH)).toEqual([
+        {
+          topicArn: TOPIC_ARN,
+          protocol: 'lambda',
+          endpoint: FUNCTION_ARN,
+          allowFunctionInvoke: true,
+        },
+      ]);
+    });
+
+    it('should warn and not ask for the permission when the box is cleared', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockCreateApi();
+      renderApp(createPathFor(TOPIC_ARN));
+      await chooseProtocol(user, 'AWS Lambda');
+      await user.click(screen.getByRole('combobox', { name: 'Endpoint' }));
+      await user.paste(FUNCTION_ARN);
+      await user.keyboard('{Escape}');
+      const checkbox = screen.getByRole('checkbox', {
+        name: /Allow this topic to invoke the function/,
+      });
+      expect(checkbox).toBeChecked();
+
+      // Act
+      await user.click(checkbox);
+      await clickCreate(user);
+
+      // Assert
+      expect(
+        screen.getByText(/Amazon SNS delivers to this function only if/, { exact: false }),
+      ).toBeInTheDocument();
+      await screen.findByText(/Subscription to orders created successfully\./);
+      const [body] = getRequestBodies(fetchMock, 'POST', SUBSCRIPTIONS_API_PATH);
+      expect(body).toMatchObject({ allowFunctionInvoke: false });
+    });
+  });
+
+  it('should not ask for queue access when the SQS box is cleared', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCreateApi();
+    renderApp(createPathFor(TOPIC_ARN));
+    await chooseProtocol(user, 'Amazon SQS');
+    await user.click(screen.getByRole('combobox', { name: 'Endpoint' }));
+    await user.paste(QUEUE.arn);
+    await user.keyboard('{Escape}');
+
+    // Act
+    await user.click(
+      screen.getByRole('checkbox', { name: /Allow this topic to send messages to the queue/ }),
+    );
+    await clickCreate(user);
+
+    // Assert
+    expect(
+      screen.getByText(/Amazon SNS delivers to this queue only if/, { exact: false }),
+    ).toBeInTheDocument();
+    await screen.findByText(/Subscription to orders created successfully\./);
+    expect(getRequestBodies(fetchMock, 'POST', SUBSCRIPTIONS_API_PATH)).toEqual([
+      { topicArn: TOPIC_ARN, protocol: 'sqs', endpoint: QUEUE.arn, allowQueueAccess: false },
+    ]);
   });
 });

@@ -1,6 +1,6 @@
 import { SecurityPolicy } from '@aws-sdk/client-api-gateway';
 import { z } from 'zod';
-import { isLambdaFunctionArn } from './lambda-permission.js';
+import { isLambdaFunctionArn } from '../shared/lambda-permission.js';
 
 const MAX_API_NAME_LENGTH = 128;
 const MAX_DESCRIPTION_LENGTH = 1024;

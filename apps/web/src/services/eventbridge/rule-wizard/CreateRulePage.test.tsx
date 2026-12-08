@@ -18,9 +18,13 @@ const DEFAULT_RULES_API_PATH = `${eventBusApiPath('default')}/rules`;
 const TEST_PATTERN_API_PATH = `${EVENTBRIDGE_API_PATH}/test-event-pattern`;
 const QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:orders';
 const FIFO_QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:payments.fifo';
+const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:orders-handler';
 
 const eventBuses = [createEventBusSummary(), createEventBusSummary({ name: 'orders-bus' })];
 const queues = [createQueueOption('orders'), createQueueOption('payments.fifo')];
+const lambdaFunctions = [
+  { functionName: 'orders-handler', functionArn: FUNCTION_ARN, runtime: 'nodejs22.x' },
+];
 
 type Routes = Parameters<typeof mockApi>[0];
 
@@ -29,6 +33,7 @@ function mockWizardApi(extraRoutes: Routes = {}) {
     [BUSES_API_PATH]: { body: { eventBuses } },
     '/api/sqs/queues': { body: { queues } },
     '/api/sns/topics': { body: { topics: [] } },
+    '/api/lambda/functions': { body: { functions: lambdaFunctions } },
     [ruleApiPath('default', 'orders-created')]: {
       body: { rule: createRuleDetail({ name: 'orders-created' }) },
     },
@@ -124,6 +129,38 @@ describe('CreateRulePage', () => {
           "Rule orders-created was created, but its targets couldn't be added: Queue is gone",
         ),
       ).toBeInTheDocument();
+    });
+
+    it('should send the ARN of the Lambda function chosen in the picker', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockWizardApi({
+        [`POST ${DEFAULT_RULES_API_PATH}`]: {
+          status: 201,
+          body: {
+            arn: 'arn:aws:events:us-east-1:000000000000:rule/orders-created',
+            targetError: null,
+          },
+        },
+      });
+      renderApp(CREATE_RULE_PATH);
+      await goToTargetsStep(user);
+      await chooseOption(user, /Target type 1/, 'Lambda function');
+      expect(
+        screen.queryByText(/Playground has no Lambda pages yet/, { exact: false }),
+      ).not.toBeInTheDocument();
+      await user.type(screen.getByRole('combobox', { name: 'Function' }), 'orders');
+      await user.click(await screen.findByRole('option', { name: /^orders-handler/ }));
+      await clickNext(user);
+      await clickNext(user);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Create rule' }));
+
+      // Assert
+      await screen.findByText('Rule orders-created was created successfully.');
+      const [body] = getRequestBodies(fetchMock, 'POST', DEFAULT_RULES_API_PATH);
+      expect(body).toMatchObject({ targets: [{ arn: FUNCTION_ARN }] });
     });
 
     it('should send the message group ID of a FIFO queue target', async () => {

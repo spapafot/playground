@@ -142,6 +142,13 @@ describe('ConfigurationTab', () => {
                 action: 'lambda:InvokeFunction',
                 resource: detail.functionArn,
                 condition: null,
+                editable: {
+                  principalType: 'service',
+                  principal: 'apigateway.amazonaws.com',
+                  action: 'lambda:InvokeFunction',
+                  sourceArn: null,
+                  sourceAccount: null,
+                },
               },
             ],
           }),

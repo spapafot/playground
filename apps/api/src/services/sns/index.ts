@@ -1,3 +1,4 @@
+import { LambdaClient } from '@aws-sdk/client-lambda';
 import { SNSClient } from '@aws-sdk/client-sns';
 import type { ServiceModule } from '../service-module.js';
 import { createSnsRoutes } from './routes.js';
@@ -9,7 +10,12 @@ export const snsModule: ServiceModule = {
   resourceLabel: 'Topics',
   create: ({ clients }) => {
     const getClient = clients.provider('sns', (baseConfig) => new SNSClient(baseConfig));
-    const service = createSnsService(getClient);
+    // The Lambda module owns the "lambda" key; a key of its own keeps the two clients apart
+    const getLambdaClient = clients.provider(
+      'sns-lambda',
+      (baseConfig) => new LambdaClient(baseConfig),
+    );
+    const service = createSnsService(getClient, clients.sqs, getLambdaClient);
     return { routes: createSnsRoutes(service), countResources: service.countTopics };
   },
 };

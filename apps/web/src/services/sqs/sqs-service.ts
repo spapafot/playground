@@ -19,6 +19,13 @@ const EditQueuePage = lazy(async () => ({
 const SendReceivePage = lazy(async () => ({
   default: (await import('./send-receive/SendReceivePage')).SendReceivePage,
 }));
+const SubscribeToTopicPage = lazy(async () => ({
+  default: (await import('./sns-subscriptions/SubscribeToTopicPage')).SubscribeToTopicPage,
+}));
+const ConfigureLambdaTriggerPage = lazy(async () => ({
+  default: (await import('./lambda-triggers/ConfigureLambdaTriggerPage'))
+    .ConfigureLambdaTriggerPage,
+}));
 
 const QUEUES_BREADCRUMB: Breadcrumb = { text: 'Queues', href: sqsPaths.queues };
 
@@ -74,6 +81,32 @@ export const sqsService: ServiceDefinition = {
         ...queueBreadcrumbs(params),
         { text: 'Send and receive messages', href: sqsPaths.sendReceive(params.name ?? '') },
       ],
+    },
+    {
+      path: sqsPaths.subscribeToTopicPattern,
+      component: SubscribeToTopicPage,
+      pageTitle: () => 'Subscribe to Amazon SNS topic',
+      breadcrumbs: (params) => [
+        ...queueBreadcrumbs(params),
+        {
+          text: 'Subscribe to Amazon SNS topic',
+          href: sqsPaths.subscribeToTopic(params.name ?? ''),
+        },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: sqsPaths.configureLambdaTriggerPattern,
+      component: ConfigureLambdaTriggerPage,
+      pageTitle: () => 'Configure Lambda function trigger',
+      breadcrumbs: (params) => [
+        ...queueBreadcrumbs(params),
+        {
+          text: 'Configure Lambda function trigger',
+          href: sqsPaths.configureLambdaTrigger(params.name ?? ''),
+        },
+      ],
+      closesNavigation: true,
     },
   ],
 };
