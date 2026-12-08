@@ -24,7 +24,7 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
   | Application Integration, Management Tools | `#E7157B` | SQS, SNS, EventBridge, CloudWatch  |
   | Databases                                 | `#C925D1` | DynamoDB, RDS                      |
   | Security, Identity and Compliance         | `#DD344C` | IAM, Cognito, Secrets Manager, KMS |
-  | Compute, Containers                       | `#ED7100` | Lambda, EC2, Lightsail, ECR        |
+  | Compute, Containers                       | `#ED7100` | Lambda, EC2, Lightsail, ECR, ECS   |
   | Networking and Content Delivery           | `#8C4FFF` | API Gateway, VPC                   |
   | Artificial Intelligence                   | `#01A88D` | Bedrock, Bedrock AgentCore         |
 

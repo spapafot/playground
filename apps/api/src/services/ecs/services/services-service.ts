@@ -1,0 +1,335 @@
+import {
+  CreateServiceCommand,
+  DeleteServiceCommand,
+  DescribeServicesCommand,
+  ListServicesCommand,
+  UpdateServiceCommand,
+  type DeploymentConfiguration,
+  type Deployment as SdkDeployment,
+  type Service,
+  type ServiceEvent as SdkServiceEvent,
+} from '@aws-sdk/client-ecs';
+import {
+  arnName,
+  chunk,
+  fromSdkNetwork,
+  fromSdkStrategy,
+  fromSdkTags,
+  notFound,
+  replaceTags,
+  taskDefinitionName,
+  toIso,
+  toOptionalSdkTags,
+  toSdkCompute,
+  toSdkNetwork,
+  type CapacityProviderStrategyItem,
+  type ComputeInput,
+  type NetworkInput,
+  type NetworkSettings,
+  type TagMap,
+} from '../ecs-common.js';
+import type { EcsContext } from '../ecs-context.js';
+
+const DESCRIBE_SERVICES_LIMIT = 10;
+const INACTIVE_STATUS = 'INACTIVE';
+const PRIMARY_DEPLOYMENT = 'PRIMARY';
+
+export interface ServiceSummary {
+  serviceName: string;
+  serviceArn: string;
+  clusterName: string;
+  status: string;
+  schedulingStrategy: string | null;
+  desiredCount: number;
+  runningCount: number;
+  pendingCount: number;
+  launchType: string | null;
+  capacityProviderStrategy: CapacityProviderStrategyItem[];
+  /** "family:revision" */
+  taskDefinition: string | null;
+  /** The rollout state of the PRIMARY deployment: IN_PROGRESS, COMPLETED or FAILED. */
+  rolloutState: string | null;
+  createdAt: string | null;
+}
+
+export interface ServiceDeployment {
+  id: string;
+  status: string;
+  rolloutState: string | null;
+  rolloutStateReason: string | null;
+  taskDefinition: string | null;
+  desiredCount: number;
+  pendingCount: number;
+  runningCount: number;
+  failedTasks: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface ServiceEvent {
+  id: string;
+  createdAt: string | null;
+  message: string;
+}
+
+export interface DeploymentSettings {
+  minimumHealthyPercent: number | null;
+  maximumPercent: number | null;
+  circuitBreaker: { enable: boolean; rollback: boolean };
+  strategy: string | null;
+}
+
+export interface ServiceDetail extends ServiceSummary {
+  platformVersion: string | null;
+  platformFamily: string | null;
+  deploymentConfiguration: DeploymentSettings;
+  networkConfiguration: NetworkSettings | null;
+  deployments: ServiceDeployment[];
+  /** Newest first, as DescribeServices answers them. */
+  events: ServiceEvent[];
+  createdBy: string | null;
+  enableExecuteCommand: boolean;
+  tags: TagMap;
+}
+
+export interface DeploymentInput {
+  minimumHealthyPercent: number;
+  maximumPercent: number;
+  circuitBreaker: { enable: boolean; rollback: boolean };
+}
+
+export interface CreateServiceInput extends ComputeInput {
+  serviceName: string;
+  /** "family:revision" or a family, whose latest ACTIVE revision ECS uses. */
+  taskDefinition: string;
+  desiredCount: number;
+  deployment: DeploymentInput;
+  network?: NetworkInput;
+  tags: TagMap;
+}
+
+export interface UpdateServiceInput {
+  desiredCount?: number;
+  taskDefinition?: string;
+  forceNewDeployment?: boolean;
+  deployment?: DeploymentInput;
+  network?: NetworkInput;
+}
+
+function primaryDeployment(service: Service): SdkDeployment | undefined {
+  return service.deployments?.find((deployment) => deployment.status === PRIMARY_DEPLOYMENT);
+}
+
+export function toServiceSummary(service: Service): ServiceSummary {
+  return {
+    serviceName: service.serviceName ?? arnName(service.serviceArn),
+    serviceArn: service.serviceArn ?? '',
+    clusterName: arnName(service.clusterArn),
+    status: service.status ?? '',
+    schedulingStrategy: service.schedulingStrategy ?? null,
+    desiredCount: service.desiredCount ?? 0,
+    runningCount: service.runningCount ?? 0,
+    pendingCount: service.pendingCount ?? 0,
+    launchType: service.launchType ?? null,
+    capacityProviderStrategy: fromSdkStrategy(service.capacityProviderStrategy),
+    taskDefinition: taskDefinitionName(service.taskDefinition),
+    rolloutState: primaryDeployment(service)?.rolloutState ?? null,
+    createdAt: toIso(service.createdAt),
+  };
+}
+
+function toDeployment(deployment: SdkDeployment): ServiceDeployment {
+  return {
+    id: deployment.id ?? '',
+    status: deployment.status ?? '',
+    rolloutState: deployment.rolloutState ?? null,
+    rolloutStateReason: deployment.rolloutStateReason ?? null,
+    taskDefinition: taskDefinitionName(deployment.taskDefinition),
+    desiredCount: deployment.desiredCount ?? 0,
+    pendingCount: deployment.pendingCount ?? 0,
+    runningCount: deployment.runningCount ?? 0,
+    failedTasks: deployment.failedTasks ?? 0,
+    createdAt: toIso(deployment.createdAt),
+    updatedAt: toIso(deployment.updatedAt),
+  };
+}
+
+function toEvent(event: SdkServiceEvent): ServiceEvent {
+  return { id: event.id ?? '', createdAt: toIso(event.createdAt), message: event.message ?? '' };
+}
+
+function toDeploymentSettings(
+  configuration: DeploymentConfiguration | undefined,
+): DeploymentSettings {
+  const circuitBreaker = configuration?.deploymentCircuitBreaker;
+  return {
+    minimumHealthyPercent: configuration?.minimumHealthyPercent ?? null,
+    maximumPercent: configuration?.maximumPercent ?? null,
+    circuitBreaker: {
+      enable: circuitBreaker?.enable ?? false,
+      rollback: circuitBreaker?.rollback ?? false,
+    },
+    strategy: configuration?.strategy ?? null,
+  };
+}
+
+function byNewest(first: { createdAt: string | null }, second: { createdAt: string | null }) {
+  return (second.createdAt ?? '').localeCompare(first.createdAt ?? '');
+}
+
+export function toServiceDetail(service: Service): ServiceDetail {
+  return {
+    ...toServiceSummary(service),
+    platformVersion: service.platformVersion ?? null,
+    platformFamily: service.platformFamily ?? null,
+    deploymentConfiguration: toDeploymentSettings(service.deploymentConfiguration),
+    networkConfiguration: fromSdkNetwork(service.networkConfiguration),
+    deployments: (service.deployments ?? []).map(toDeployment).sort(byNewest),
+    events: (service.events ?? []).map(toEvent).sort(byNewest),
+    createdBy: service.createdBy ?? null,
+    enableExecuteCommand: service.enableExecuteCommand ?? false,
+    tags: fromSdkTags(service.tags),
+  };
+}
+
+async function listServiceArns(context: EcsContext, clusterName: string): Promise<string[]> {
+  const arns: string[] = [];
+  let nextToken: string | undefined;
+  do {
+    const response = await context
+      .ecs()
+      .send(new ListServicesCommand({ cluster: clusterName, nextToken }));
+    arns.push(...(response.serviceArns ?? []));
+    nextToken = response.nextToken;
+  } while (nextToken);
+  return arns;
+}
+
+/** The cluster's active and draining services; deleted (INACTIVE) ones are not listed. */
+export async function listServices(
+  context: EcsContext,
+  clusterName: string,
+): Promise<ServiceSummary[]> {
+  const arns = await listServiceArns(context, clusterName);
+  const batches = await Promise.all(
+    chunk(arns, DESCRIBE_SERVICES_LIMIT).map((services) =>
+      context.ecs().send(new DescribeServicesCommand({ cluster: clusterName, services })),
+    ),
+  );
+  return batches
+    .flatMap((batch) => batch.services ?? [])
+    .filter((service) => service.status !== INACTIVE_STATUS)
+    .map(toServiceSummary);
+}
+
+/**
+ * DescribeServices answers a MISSING failure for an unknown name, and a deleted service stays
+ * described as INACTIVE for a while; both read as not found.
+ */
+export async function getService(
+  context: EcsContext,
+  clusterName: string,
+  serviceName: string,
+): Promise<ServiceDetail> {
+  const response = await context.ecs().send(
+    new DescribeServicesCommand({
+      cluster: clusterName,
+      services: [serviceName],
+      include: ['TAGS'],
+    }),
+  );
+  const service = response.services?.find((candidate) => candidate.status !== INACTIVE_STATUS);
+  if (!service) {
+    throw notFound(
+      'ServiceNotFoundException',
+      `The service ${serviceName} does not exist in the cluster ${clusterName}.`,
+    );
+  }
+  return toServiceDetail(service);
+}
+
+function toSdkDeploymentConfiguration(deployment: DeploymentInput): DeploymentConfiguration {
+  return {
+    minimumHealthyPercent: deployment.minimumHealthyPercent,
+    maximumPercent: deployment.maximumPercent,
+    deploymentCircuitBreaker: {
+      enable: deployment.circuitBreaker.enable,
+      rollback: deployment.circuitBreaker.enable && deployment.circuitBreaker.rollback,
+    },
+  };
+}
+
+export async function createService(
+  context: EcsContext,
+  clusterName: string,
+  input: CreateServiceInput,
+): Promise<ServiceDetail> {
+  await context.ecs().send(
+    new CreateServiceCommand({
+      cluster: clusterName,
+      serviceName: input.serviceName,
+      taskDefinition: input.taskDefinition,
+      desiredCount: input.desiredCount,
+      ...toSdkCompute(input),
+      deploymentConfiguration: toSdkDeploymentConfiguration(input.deployment),
+      networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
+      tags: toOptionalSdkTags(input.tags),
+    }),
+  );
+  return getService(context, clusterName, input.serviceName);
+}
+
+export async function updateService(
+  context: EcsContext,
+  clusterName: string,
+  serviceName: string,
+  input: UpdateServiceInput,
+): Promise<ServiceDetail> {
+  await context.ecs().send(
+    new UpdateServiceCommand({
+      cluster: clusterName,
+      service: serviceName,
+      desiredCount: input.desiredCount,
+      taskDefinition: input.taskDefinition,
+      forceNewDeployment: input.forceNewDeployment,
+      deploymentConfiguration: input.deployment
+        ? toSdkDeploymentConfiguration(input.deployment)
+        : undefined,
+      networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
+    }),
+  );
+  return getService(context, clusterName, serviceName);
+}
+
+/**
+ * Without force the service is scaled to 0 first, as the console does: DeleteService refuses a
+ * service whose desired count is above 0. With force ECS deletes it at once. Either way the
+ * service drains its tasks and turns INACTIVE a few seconds later.
+ */
+export async function deleteService(
+  context: EcsContext,
+  clusterName: string,
+  serviceName: string,
+  force: boolean,
+): Promise<void> {
+  if (!force) {
+    await context
+      .ecs()
+      .send(
+        new UpdateServiceCommand({ cluster: clusterName, service: serviceName, desiredCount: 0 }),
+      );
+  }
+  await context
+    .ecs()
+    .send(new DeleteServiceCommand({ cluster: clusterName, service: serviceName, force }));
+}
+
+export async function setServiceTags(
+  context: EcsContext,
+  clusterName: string,
+  serviceName: string,
+  tags: TagMap,
+): Promise<void> {
+  const service = await getService(context, clusterName, serviceName);
+  await replaceTags(context, service.serviceArn, tags);
+}

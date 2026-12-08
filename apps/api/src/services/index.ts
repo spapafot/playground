@@ -6,6 +6,7 @@ import { cognitoModule } from './cognito/index.js';
 import { dynamodbModule } from './dynamodb/index.js';
 import { ec2Module } from './ec2/index.js';
 import { ecrModule } from './ecr/index.js';
+import { ecsModule } from './ecs/index.js';
 import { eventbridgeModule } from './eventbridge/index.js';
 import { iamModule } from './iam/index.js';
 import { kmsModule } from './kms/index.js';
@@ -32,6 +33,7 @@ export const serviceModules: ServiceModule[] = [
   ec2Module,
   cognitoModule,
   ecrModule,
+  ecsModule,
   bedrockModule,
   agentCoreModule,
   rdsModule,

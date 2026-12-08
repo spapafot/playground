@@ -21,6 +21,7 @@ export const SERVICE_ICONS = {
   ec2: { name: 'ec2' }, // server
   lightsail: { name: 'lightsail' }, // sailboat
   ecr: { name: 'ecr' }, // container
+  ecs: { name: 'ecs' }, // boxes
   apigateway: { name: 'apigateway' }, // waypoints
   vpc: { name: 'vpc' }, // network
   cognito: { name: 'cognito' }, // users

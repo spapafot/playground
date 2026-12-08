@@ -45,6 +45,7 @@ A gap marked `Missing` + `Works` can be built now. A gap marked `Missing` + `Pro
 | [EC2](service-coverage/ec2.md)                        | 91    | 3       | 66      | 15           | 30                         | 21            | Spot and Reserved pages, instance alarms, Allowed AMIs                           |
 | [Cognito](service-coverage/cognito.md)                | 59    | 8       | 16      | 4            | 5                          | 8             | Threat protection and log streaming (Plus), device actions, KMS key picker       |
 | [ECR](service-coverage/ecr.md)                        | 17    | 4       | 0       | 6            | 2                          | 1             | Customer managed KMS key, lifecycle policies, scanning                           |
+| [ECS](service-coverage/ecs.md)                        | 31    | 0       | 0       | 10           | 0                          | 5             | Capture the resource pages, Logs tabs, load balancing in Create service          |
 | [Bedrock](service-coverage/bedrock.md)                | 41    | 1       | 16      | 19           | 4                          | 2             | Copy model, evaluations RAG tab and report, blueprint stage copy                 |
 | [Bedrock AgentCore](service-coverage/agentcore.md)    | 26    | 1       | 13      | 11           | 10                         | 1             | Workload identities, Edit gateway target, memory events                          |
 | [Aurora and RDS](service-coverage/rds.md)             | 62    | 2       | 5       | 19           | 4                          | 0             | Tags on groups, Recommendations badge, capture pages with databases              |
@@ -76,6 +77,7 @@ Playground's services were built one at a time, so several links between them ar
 - **Lambda for Secrets Manager rotation:** the rotation function picker lists Playground Lambda functions, but rotation only runs when the function's resource-based policy lets `secretsmanager.amazonaws.com` invoke it and its role can call Secrets Manager. Since 2026-12-08 the function's Configuration > Permissions page can add that statement ("Add permissions" with the service principal `secretsmanager.amazonaws.com`), but the rotation pages do not add it themselves as API Gateway, EventBridge and SNS do. The KMS key pickers of Secrets Manager read KMS directly; Cognito, ECR and S3 still show keys as text.
 - **RDS and the other services:** RDS reads Secrets Manager (managed master passwords, the query editor's credentials, proxy secrets), IAM (proxy and export roles), S3 (exports), KMS and SNS (event subscriptions, which the emulator never delivers) through its own clients, and the EC2 network pickers. The RDS pages show secret ARNs as text and do not link to the Secrets Manager pages yet.
 - **IAM for Cognito:** group roles, the SMS role and the user import role use IAM roles (Cognito can create the last two with the right trust policy); IAM has no Identity providers page for OIDC roles that trust a user pool.
+- **ECS and the other services:** ECS reads EC2 subnets and security groups for awsvpc networking, IAM roles (Create default role makes `ecsTaskExecutionRole`) and Playground's ECR images. Still missing: the Logs tabs that would open the `awslogs` log group in CloudWatch Logs, load balancers and target groups (built in EC2) in Create service, and Cloud Map namespaces for Service Connect.
 
 ## Quick wins
 
@@ -105,7 +107,7 @@ Small (`S`) items whose emulator side already works:
 
 ## Probe and capture backlog
 
-- **Probe:** 176 gaps have an unknown emulator side (Cognito adds 8, ECR 1, Bedrock 2, AgentCore 1, Secrets Manager 0, RDS 0, KMS 2, Lightsail 4, VPC 12). One probe script per service, run before planning its next wave, turns those cells into `Works` or `Stub (501)`. The largest backlogs are S3 (25), EC2 (21), CloudWatch (19), API Gateway (19) and Lambda (16).
+- **Probe:** 181 gaps have an unknown emulator side (Cognito adds 8, ECR 1, ECS 5, Bedrock 2, AgentCore 1, Secrets Manager 0, RDS 0, KMS 2, Lightsail 4, VPC 12). One probe script per service, run before planning its next wave, turns those cells into `Works` or `Stub (501)`. The largest backlogs are S3 (25), EC2 (21), CloudWatch (19), API Gateway (19) and Lambda (16).
 - **Capture first** (no capture, so labels and layout are unknown):
   - Lambda: Web Functions, Dashboard, Applications, Capacity providers, Layers, Event source mappings, MicroVMs, Network connectors, and the Add permissions and Edit permissions pages (built without a capture).
   - S3: every page behind the side nav items other than General purpose buckets (the nav itself is written up in `s3.md`, but only the bucket list was captured), the Directory buckets tab, and the Metadata, Management, File systems and Access Points tabs.
@@ -123,6 +125,7 @@ Small (`S`) items whose emulator side already works:
   - KMS: the customer managed key page (the account had none), the Key actions menu, the key policy Edit mode and default view, the asymmetric key spec list, the HMAC and multi-Region options, and the custom key store create forms.
   - Lightsail: an account with resources: every list with rows, every resource page and tab, every dialog, the SSH keys page, the create forms for DNS zones, certificates, static IPs, load balancers and distributions, the High Availability database plans, the Memory-optimized and Compute-optimized instance sizes, and the option lists of the "Sort by", "SSH key" and database version selects.
   - VPC: the detail pages' Actions menus, every dropdown's option list, the VPC and subnet tabs other than Resource map and Flow logs, the route table tabs other than Routes, every create and edit page other than Create VPC and Create subnet, every dialog, and every page of NAT gateways, network ACLs, DHCP option sets, endpoints and peering.
+  - ECS: the cluster, service, task, task definition family and revision pages with every tab, Create service, Run task, Update cluster, Update service, Update account settings, the JSON mode of Create new task definition, and every dialog (only the clusters, task definitions and account settings lists and the two create forms were captured).
 
 ## Service files
 
@@ -143,6 +146,7 @@ Read only the file for the service you are changing. Each file has the console a
 | EC2                    | [ec2.md](service-coverage/ec2.md)                       |
 | Cognito                | [cognito.md](service-coverage/cognito.md)               |
 | ECR                    | [ecr.md](service-coverage/ecr.md)                       |
+| ECS                    | [ecs.md](service-coverage/ecs.md)                       |
 | Bedrock                | [bedrock.md](service-coverage/bedrock.md)               |
 | Bedrock AgentCore      | [agentcore.md](service-coverage/agentcore.md)           |
 | Aurora and RDS         | [rds.md](service-coverage/rds.md)                       |

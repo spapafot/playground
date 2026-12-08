@@ -1,0 +1,265 @@
+/** The API's shapes for clusters, services and tasks (apps/api/src/services/ecs). */
+
+export type TagMap = Record<string, string>;
+export type ContainerInsights = 'enhanced' | 'enabled' | 'disabled';
+export type ExecuteCommandLogging = 'DEFAULT' | 'OVERRIDE' | 'NONE';
+
+export interface CapacityProviderStrategyItem {
+  capacityProvider: string;
+  weight: number;
+  base: number;
+}
+
+export interface ExecuteCommandSettings {
+  kmsKeyId: string | null;
+  logging: ExecuteCommandLogging;
+  cloudWatchLogGroupName: string | null;
+  s3BucketName: string | null;
+  s3KeyPrefix: string | null;
+}
+
+export interface ManagedStorageSettings {
+  kmsKeyId: string | null;
+  fargateEphemeralStorageKmsKeyId: string | null;
+}
+
+export interface ClusterSummary {
+  clusterName: string;
+  clusterArn: string;
+  status: string;
+  activeServicesCount: number;
+  runningTasksCount: number;
+  pendingTasksCount: number;
+  registeredContainerInstancesCount: number;
+  containerInsights: string | null;
+  capacityProviders: string[];
+  defaultCapacityProviderStrategy: CapacityProviderStrategyItem[];
+}
+
+export interface CapacityProviderSummary {
+  name: string;
+  type: string | null;
+  status: string | null;
+}
+
+export interface ClusterDetail extends ClusterSummary {
+  drainingServicesCount: number | null;
+  executeCommand: ExecuteCommandSettings | null;
+  managedStorage: ManagedStorageSettings | null;
+  capacityProviderDetails: CapacityProviderSummary[];
+  tags: TagMap;
+}
+
+export interface ClusterSettingsInput {
+  containerInsights: ContainerInsights;
+  executeCommand: ExecuteCommandSettings | null;
+  managedStorage: ManagedStorageSettings | null;
+}
+
+export interface CreateClusterInput extends ClusterSettingsInput {
+  clusterName: string;
+  tags: TagMap;
+}
+
+export interface NetworkSettings {
+  subnets: string[];
+  securityGroups: string[];
+  assignPublicIp: boolean;
+}
+
+/** Either a launch type or a capacity provider strategy. */
+export interface ComputeInput {
+  launchType?: 'FARGATE';
+  capacityProviderStrategy?: CapacityProviderStrategyItem[];
+  platformVersion?: string;
+}
+
+export interface ServiceSummary {
+  serviceName: string;
+  serviceArn: string;
+  clusterName: string;
+  status: string;
+  schedulingStrategy: string | null;
+  desiredCount: number;
+  runningCount: number;
+  pendingCount: number;
+  launchType: string | null;
+  capacityProviderStrategy: CapacityProviderStrategyItem[];
+  /** "family:revision" */
+  taskDefinition: string | null;
+  rolloutState: string | null;
+  createdAt: string | null;
+}
+
+export interface ServiceDeployment {
+  id: string;
+  status: string;
+  rolloutState: string | null;
+  rolloutStateReason: string | null;
+  taskDefinition: string | null;
+  desiredCount: number;
+  pendingCount: number;
+  runningCount: number;
+  failedTasks: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface ServiceEvent {
+  id: string;
+  createdAt: string | null;
+  message: string;
+}
+
+export interface DeploymentSettings {
+  minimumHealthyPercent: number | null;
+  maximumPercent: number | null;
+  circuitBreaker: { enable: boolean; rollback: boolean };
+  strategy: string | null;
+}
+
+export interface ServiceDetail extends ServiceSummary {
+  platformVersion: string | null;
+  platformFamily: string | null;
+  deploymentConfiguration: DeploymentSettings;
+  networkConfiguration: NetworkSettings | null;
+  deployments: ServiceDeployment[];
+  events: ServiceEvent[];
+  createdBy: string | null;
+  enableExecuteCommand: boolean;
+  tags: TagMap;
+}
+
+export interface DeploymentInput {
+  minimumHealthyPercent: number;
+  maximumPercent: number;
+  circuitBreaker: { enable: boolean; rollback: boolean };
+}
+
+export interface CreateServiceInput extends ComputeInput {
+  serviceName: string;
+  taskDefinition: string;
+  desiredCount: number;
+  deployment: DeploymentInput;
+  network?: NetworkSettings;
+  tags: TagMap;
+}
+
+export interface UpdateServiceInput {
+  desiredCount?: number;
+  taskDefinition?: string;
+  forceNewDeployment?: boolean;
+  deployment?: DeploymentInput;
+  network?: NetworkSettings;
+}
+
+export type DesiredStatusFilter = 'RUNNING' | 'STOPPED' | 'ANY';
+
+export interface TaskSummary {
+  taskArn: string;
+  taskId: string;
+  clusterName: string;
+  lastStatus: string;
+  desiredStatus: string;
+  taskDefinition: string | null;
+  healthStatus: string | null;
+  createdAt: string | null;
+  startedAt: string | null;
+  stoppedAt: string | null;
+  startedBy: string | null;
+  group: string | null;
+  launchType: string | null;
+  capacityProviderName: string | null;
+  cpu: string | null;
+  memory: string | null;
+}
+
+export interface TaskContainer {
+  name: string;
+  image: string | null;
+  imageDigest: string | null;
+  lastStatus: string | null;
+  healthStatus: string | null;
+  exitCode: number | null;
+  reason: string | null;
+  essential: boolean | null;
+}
+
+export interface TaskNetwork {
+  subnetId: string | null;
+  networkInterfaceId: string | null;
+  privateIpv4Address: string | null;
+  macAddress: string | null;
+  attachmentStatus: string | null;
+}
+
+export interface TaskDetail extends TaskSummary {
+  platformVersion: string | null;
+  platformFamily: string | null;
+  cpuArchitecture: string | null;
+  availabilityZone: string | null;
+  stoppingAt: string | null;
+  stopCode: string | null;
+  stoppedReason: string | null;
+  network: TaskNetwork | null;
+  containers: TaskContainer[];
+  tags: TagMap;
+}
+
+export interface ContainerOverrideInput {
+  name: string;
+  command?: string[];
+  environment?: { name: string; value: string }[];
+}
+
+export interface RunTaskInput extends ComputeInput {
+  taskDefinition: string;
+  count: number;
+  group?: string;
+  network?: NetworkSettings;
+  containerOverrides?: ContainerOverrideInput[];
+  tags: TagMap;
+}
+
+export interface RunTaskResult {
+  tasks: TaskSummary[];
+  failures: { arn: string | null; reason: string; detail: string | null }[];
+}
+
+export interface StopTasksResult {
+  stoppedTaskIds: string[];
+  failures: { taskId: string; message: string }[];
+}
+
+/** The task definition routes of the task definitions area, as the pickers read them. */
+export interface TaskDefinitionFamily {
+  family: string;
+  latestRevision: number;
+  status: string;
+}
+
+export interface TaskDefinitionRevision {
+  revision: number;
+  status: string;
+  taskDefinitionArn: string;
+  registeredAt: string | null;
+}
+
+/** The parts of the ECS TaskDefinition object the forms use. */
+export interface TaskDefinitionDetail {
+  family: string;
+  revision: number;
+  networkMode?: string;
+  requiresCompatibilities?: string[];
+  cpu?: string;
+  memory?: string;
+  containerDefinitions?: { name?: string; image?: string; command?: string[] }[];
+}
+
+/** A customer managed KMS key, as the KMS area lists it. */
+export interface KmsKeyOption {
+  keyId: string;
+  arn: string;
+  aliases: string[];
+  keyState: string;
+}

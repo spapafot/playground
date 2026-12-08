@@ -1,0 +1,104 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { revisionApiUrl, revisionDetail, taskDefinitionArn } from '../task-definitions-test-data';
+
+const REVISION_PATH = '/ecs/task-definitions/web/2';
+const REVISION_API = revisionApiUrl('web', 2);
+
+describe('RevisionPage', () => {
+  it('should show the overview and the containers of the revision', async () => {
+    // Arrange
+    mockApi({ [REVISION_API]: { body: revisionDetail('web', 2, { enableFaultInjection: true }) } });
+
+    // Act
+    renderApp(REVISION_PATH);
+
+    // Assert
+    expect(await screen.findByText(taskDefinitionArn('web', 2))).toBeInTheDocument();
+    expect(screen.getByText('Linux/X86_64')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'ecsTaskExecutionRole' })).toBeInTheDocument();
+    expect(screen.getByText('Turned on')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Containers/ })).toHaveTextContent('(1)');
+    expect(screen.getByRole('cell', { name: 'nginx:latest' })).toBeInTheDocument();
+    expect(screen.getByText('80/tcp')).toBeInTheDocument();
+  });
+
+  it('should open the JSON tab from the URL and offer the download', async () => {
+    // Arrange
+    mockApi({ [REVISION_API]: { body: revisionDetail('web', 2) } });
+
+    // Act
+    renderApp(`${REVISION_PATH}?tab=json`);
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Download JSON' })).toBeInTheDocument();
+    expect(screen.getByText(/"taskDefinitionArn"/)).toBeInTheDocument();
+  });
+
+  it('should save the tags from Manage tags', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [REVISION_API]: { body: revisionDetail('web', 2, {}, { team: 'blue' }) },
+      [`PUT ${revisionApiUrl('web', 2, '/tags')}`]: { status: 204 },
+    });
+    renderApp(`${REVISION_PATH}?tab=tags`);
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Manage tags' });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Add tag' }));
+    const keys = within(dialog).getAllByRole('textbox', { name: /Key/ });
+    await user.type(keys[keys.length - 1] as HTMLElement, 'stage');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Updated the tags of web:2.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', revisionApiUrl('web', 2, '/tags'))).toEqual([
+      { tags: { team: 'blue', stage: '' } },
+    ]);
+  });
+
+  it('should only offer Delete once the revision is inactive', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({ [REVISION_API]: { body: revisionDetail('web', 2, { status: 'INACTIVE' }) } });
+    renderApp(REVISION_PATH);
+    await screen.findByText('INACTIVE');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+    // Assert
+    expect(await screen.findByRole('menuitem', { name: 'Delete' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByRole('menuitem', { name: /Deregister/ })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    // A disabled reason keeps the button focusable, so it is aria-disabled rather than disabled
+    expect(screen.getByRole('button', { name: 'Deploy' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('should show the not found state for a missing revision', async () => {
+    // Arrange
+    mockApi({
+      [REVISION_API]: {
+        status: 404,
+        body: errorBody('ClientException', 'Unable to describe task definition.'),
+      },
+    });
+
+    // Act
+    renderApp(REVISION_PATH);
+
+    // Assert
+    expect(await screen.findByText('Task definition not found')).toBeInTheDocument();
+    expect(screen.getByText('The task definition web:2 does not exist.')).toBeInTheDocument();
+  });
+});

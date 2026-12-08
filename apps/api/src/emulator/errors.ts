@@ -71,6 +71,9 @@ const STATUS_BY_ERROR_NAME = new Map<string, ApiError['status']>([
   // Lightsail answers 400 for an action the resource's state does not allow (reboot a stopped
   // instance, detach a disk from a running one, attach an attached static IP)
   ['OperationFailureException', 409],
+  // ECS answers 400 for a change to a service that is being deleted or already updating
+  ['ServiceNotActiveException', 409],
+  ['UpdateInProgressException', 409],
 ]);
 
 // RDS faults that collide with the resource's current state (InvalidDBInstanceStateFault,
@@ -113,6 +116,21 @@ const LIGHTSAIL_NAME_TAKEN_MESSAGE = /already (exists|in use|names|an entry)/i;
 const LIGHTSAIL_STATE_CONFLICT_MESSAGE =
   /is not empty|already holds \d+ access keys|has already been updated|is pending:|is in use|already has the \d+ certificates/i;
 
+// ECS answers 400 for a cluster that still holds services, tasks or instances
+// (ClusterContainsServicesException), and a ClientException or InvalidParameterException, not a
+// NotFound name, for a task definition or task that does not exist
+const ECS_CLUSTER_NOT_EMPTY = /^ClusterContains\w+Exception$/;
+const ECS_NOT_FOUND_MESSAGE =
+  /^(Unable to describe task definition|TaskDefinition not found|The referenced task was not found)/i;
+
+function ecsStatus(errorName: string, message: string): ApiError['status'] | undefined {
+  if (ECS_CLUSTER_NOT_EMPTY.test(errorName)) return 409;
+  const isEcsClientError =
+    errorName === 'ClientException' || errorName === 'InvalidParameterException';
+  if (isEcsClientError && ECS_NOT_FOUND_MESSAGE.test(message)) return 404;
+  return undefined;
+}
+
 function isLightsailConflict(errorName: string, message: string): boolean {
   return (
     errorName === 'InvalidInputException' &&
@@ -123,6 +141,8 @@ function isLightsailConflict(errorName: string, message: string): boolean {
 function statusFor(errorName: string, httpStatusCode: number, message: string): ApiError['status'] {
   if (errorName === 'ValidationException' && ALREADY_EXISTS_MESSAGE.test(message)) return 409;
   if (isLightsailConflict(errorName, message)) return 409;
+  const ecsNamedStatus = ecsStatus(errorName, message);
+  if (ecsNamedStatus !== undefined) return ecsNamedStatus;
   const namedStatus = STATUS_BY_ERROR_NAME.get(errorName) ?? statusForNamePattern(errorName);
   if (namedStatus !== undefined) return namedStatus;
   if (PASS_THROUGH_STATUSES.has(httpStatusCode)) return httpStatusCode as ApiError['status'];
