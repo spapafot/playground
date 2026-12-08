@@ -108,7 +108,7 @@ describeLive('Cognito authentication settings (live)', () => {
     for (const roleName of roleNames) await deleteRole(roleName);
   });
 
-  it('should save Cognito email and then SES email with a sender name', async () => {
+  it('should save Cognito email and pass on the refusal of an SES identity Cognito may not use', async () => {
     await save('PUT', '/email-configuration', {
       sendingAccount: 'COGNITO_DEFAULT',
       replyToEmailAddress: 'help@example.com',
@@ -118,7 +118,10 @@ describeLive('Cognito authentication settings (live)', () => {
       replyToEmailAddress: 'help@example.com',
     });
 
-    await save('PUT', '/email-configuration', {
+    // Since release 1.0.1111 the identity must exist in Amazon SES, be verified and allow
+    // email.cognito-idp.amazonaws.com in its sending authorization policy. Playground has no SES
+    // pages, so the save shows the emulator's refusal and keeps the pool's email settings.
+    const refused = await send('PUT', '/email-configuration', {
       sendingAccount: 'DEVELOPER',
       fromEmailAddress: 'noreply@example.com',
       fromSenderName: 'Example App',
@@ -126,12 +129,13 @@ describeLive('Cognito authentication settings (live)', () => {
       configurationSet: 'lc-cog-auth-set',
     });
 
-    expect((await readPool()).emailConfiguration).toEqual({
-      sendingAccount: 'DEVELOPER',
-      sourceArn: 'arn:aws:ses:us-east-1:000000000000:identity/noreply@example.com',
-      from: 'Example App <noreply@example.com>',
-      replyToEmailAddress: null,
-      configurationSet: 'lc-cog-auth-set',
+    expect(refused.status).toBe(400);
+    expect(JSON.stringify(refused.body)).toContain(
+      'Cognito is not allowed to use your email identity',
+    );
+    expect((await readPool()).emailConfiguration).toMatchObject({
+      sendingAccount: 'COGNITO_DEFAULT',
+      replyToEmailAddress: 'help@example.com',
     });
   });
 
@@ -263,6 +267,7 @@ describeLive('Cognito authentication settings (live)', () => {
       '3': 'urn:example:loa:3',
     });
 
+    // Clearing puts every level back to its default name, which the detail leaves out
     await save('PUT', '/acr-configuration', { levels: {} });
 
     expect((await readPool()).acrConfiguration).toEqual({});

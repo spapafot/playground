@@ -172,8 +172,8 @@ describe('setAccountRecovery', () => {
 describe('toAcrConfiguration', () => {
   it('should keep only the levels with a value', () => {
     expect(toAcrConfiguration({ '1': 'urn:example:1', '3': 'urn:example:3' })).toEqual({
-      '1': { AcrValue: 'urn:example:1' },
-      '3': { AcrValue: 'urn:example:3' },
+      Level1: { AcrValue: 'urn:example:1' },
+      Level3: { AcrValue: 'urn:example:3' },
     });
   });
 
@@ -189,7 +189,7 @@ describe('setAcrConfiguration', () => {
     await setAcrConfiguration(client, POOL_ID, { '2': 'urn:example:2' });
 
     expect(sentUpdate()).toMatchObject({
-      AcrConfiguration: { '2': { AcrValue: 'urn:example:2' } },
+      AcrConfiguration: { Level2: { AcrValue: 'urn:example:2' } },
       AccountRecoverySetting: { RecoveryMechanisms: [{ Name: 'verified_email', Priority: 1 }] },
     });
   });

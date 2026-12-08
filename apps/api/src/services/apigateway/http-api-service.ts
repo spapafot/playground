@@ -200,8 +200,10 @@ function toTarget(integrationId: string): string {
 }
 
 /**
- * Where the emulator serves an HTTP API. Newer emulator builds report an amazonaws.com host as
- * ApiEndpoint, which does not resolve locally, so the URL is built from the emulator's own one.
+ * Where the emulator serves an HTTP API. The emulator's own ApiEndpoint has changed form between
+ * releases (an unresolvable amazonaws.com host, then a port from its listener range, which only a
+ * container that publishes that range can reach), so the URL is built from the emulator endpoint,
+ * which serves /_aws/execute-api on every release.
  */
 export function httpApiEndpoint(executeApiBaseUrl: string, apiId: string): string {
   return `${executeApiBaseUrl}/${apiId}`;

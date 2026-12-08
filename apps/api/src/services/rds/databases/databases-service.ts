@@ -27,7 +27,7 @@ import {
   paginateDescribeEvents,
 } from '@aws-sdk/client-rds';
 import type { RdsContext } from '../rds-context.js';
-import { dialableHost } from '../shared/endpoint.js';
+import { toEndpointDto } from '../shared/endpoint.js';
 import { toIsoString } from '../shared/rds-dtos.js';
 
 // The emulator's maximum page size
@@ -160,13 +160,15 @@ export function toClusterEndpointDto(
   clusterPort: number | null,
   emulatorHost: string,
 ): ClusterEndpointDto {
+  // A reader endpoint carries its own port in the address (since release 1.0.1111)
+  const dialable = toEndpointDto(endpoint.Endpoint, clusterPort ?? undefined, emulatorHost);
   return {
     id: endpoint.DBClusterEndpointIdentifier ?? null,
     type: endpoint.EndpointType ?? '',
     customType: endpoint.CustomEndpointType ?? null,
     status: endpoint.Status ?? null,
-    address: dialableHost(endpoint.Endpoint ?? '', emulatorHost),
-    port: clusterPort,
+    address: dialable?.address ?? '',
+    port: dialable?.port ?? clusterPort,
   };
 }
 

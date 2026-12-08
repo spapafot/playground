@@ -9,11 +9,12 @@ const HTTP_NO_CONTENT = 204;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_CONFLICT = 409;
 const HTTP_NOT_FOUND = 404;
-const SYSTEM_PROFILE_COUNT = 15;
 const DEFAULT_ROUTER_COUNT = 3;
-const HAIKU_ID = 'anthropic.claude-3-haiku-20240307-v1:0';
+// Release 1.0.1111 dropped the Claude 3 foundation models from the catalog
+const HAIKU_ID = 'anthropic.claude-haiku-4-5-20251001-v1:0';
 const HAIKU_PROFILE_ID = `us.${HAIKU_ID}`;
-const SONNET_PROFILE_ID = 'us.anthropic.claude-3-5-sonnet-20240620-v1:0';
+const HAIKU_PROFILE_REGIONS = ['us-east-1', 'us-east-2', 'us-west-2'];
+const SONNET_PROFILE_ID = 'us.anthropic.claude-sonnet-4-5-20250929-v1:0';
 const POLL_INTERVAL_MS = 1000;
 const JOB_TIMEOUT_MS = 60_000;
 const FINAL_JOB_STATUSES = new Set(['Completed', 'PartiallyCompleted', 'Failed', 'Stopped']);
@@ -95,17 +96,18 @@ describeLive('Bedrock inference (live)', () => {
     await send(`/iam/roles/${roleName}`, 'DELETE');
   });
 
-  it('should list the system profiles with their two Regions', async () => {
+  it('should list the system profiles with their Regions', async () => {
     // Act
     const response = await send('/bedrock/inference-profiles');
 
     // Assert
     expect(response.status).toBe(200);
     const { inferenceProfiles } = response.body as { inferenceProfiles: InferenceProfileDto[] };
-    expect(inferenceProfiles).toHaveLength(SYSTEM_PROFILE_COUNT);
+    // The emulator's catalog grows with each release (15 profiles on 1.0.553, 94 on 1.0.1111)
+    expect(inferenceProfiles.length).toBeGreaterThan(0);
     const haiku = inferenceProfiles.find((profile) => profile.id === HAIKU_PROFILE_ID);
     expect(haiku?.type).toBe('SYSTEM_DEFINED');
-    expect(haiku?.models.map((model) => model.region)).toEqual(['us-east-1', 'us-west-2']);
+    expect(haiku?.models.map((model) => model.region)).toEqual(HAIKU_PROFILE_REGIONS);
   });
 
   it('should create, tag and delete an application profile', async () => {

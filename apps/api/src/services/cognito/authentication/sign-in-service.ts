@@ -122,7 +122,8 @@ export function toAcrConfiguration(
   const configuration: Record<string, AcrLevelConfigType> = {};
   for (const level of ACR_LEVELS) {
     const value = values[level];
-    if (value) configuration[level] = { AcrValue: value };
+    // AWS keys the map Level1 to Level4; emulator releases up to 1.0.553 accepted any key
+    if (value) configuration[`Level${level}`] = { AcrValue: value };
   }
   // Leaving AcrConfiguration out puts every level back to its default
   return Object.keys(configuration).length > 0 ? configuration : undefined;

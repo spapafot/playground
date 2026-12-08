@@ -129,7 +129,7 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
               </FormField>
               <FormField
                 label="FROM email address"
-                description="The email address of a verified Amazon SES identity."
+                description="The email address of a verified Amazon SES identity whose sending authorization policy allows Amazon Cognito to send."
                 errorText={shownErrors.fromAddress}
               >
                 <Input

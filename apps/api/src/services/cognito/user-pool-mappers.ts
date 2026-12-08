@@ -191,10 +191,21 @@ export function toLambdaTriggers(config: LambdaConfigType | undefined): LambdaTr
     : triggers;
 }
 
+/** "Level1" to "Level4", as AWS keys them, or "1" to "4", as Playground saved them before. */
+const ACR_LEVEL_KEY_PATTERN = /^(?:Level)?([1-4])$/;
+const DEFAULT_ACR_VALUE_PREFIX = 'urn:cognito:loa:';
+
+/**
+ * The custom ACR names only, keyed by level number. Since release 1.0.1111 the emulator reports
+ * every level, the default names included, so those are left out: the pages show the defaults.
+ */
 function toAcrConfiguration(pool: UserPoolType): Record<string, string> {
   const result: Record<string, string> = {};
-  for (const [level, config] of Object.entries(pool.AcrConfiguration ?? {})) {
-    if (config?.AcrValue) result[level] = config.AcrValue;
+  for (const [key, config] of Object.entries(pool.AcrConfiguration ?? {})) {
+    const level = ACR_LEVEL_KEY_PATTERN.exec(key)?.[1];
+    const value = config?.AcrValue;
+    if (!level || !value || value === `${DEFAULT_ACR_VALUE_PREFIX}${level}`) continue;
+    result[level] = value;
   }
   return result;
 }

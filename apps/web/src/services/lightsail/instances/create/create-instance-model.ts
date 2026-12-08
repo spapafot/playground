@@ -87,8 +87,20 @@ export function formatBlueprintCount(count: number): string {
   return `${count} ${count === 1 ? 'blueprint' : 'blueprints'}`;
 }
 
+/** Memory- and compute-optimized bundle IDs start with m_ or c_, for example m_large_1_0. */
+const OPTIMIZED_BUNDLE_ID_PATTERN = /^[mc]_/;
+
 /**
- * The sizes for an image: only bundles of its platform, and those below its minimum power (or
+ * The page offers the console's default plan, general purpose and dual-stack, without the plan
+ * type and network type choices. Since emulator release 1.0.1111 GetBundles also lists IPv6-only
+ * bundles (no public IPv4 address) and memory-optimized ones, which those choices would offer.
+ */
+function isGeneralPurposeDualStack(bundle: InstanceBundle): boolean {
+  return bundle.publicIpv4AddressCount !== 0 && !OPTIMIZED_BUNDLE_ID_PATTERN.test(bundle.bundleId);
+}
+
+/**
+ * The sizes for an image: only general purpose dual-stack bundles of its platform, and those below its minimum power (or
  * with a disk smaller than the snapshot) disabled with the console's reason. Sorted by the key,
  * then by price.
  */
@@ -100,6 +112,7 @@ export function sizeOptions(
   const platform = image.platform ?? LINUX_PLATFORM;
   const sortKey = SORT_KEYS[sortBy];
   return bundles
+    .filter((bundle) => isGeneralPurposeDualStack(bundle))
     .filter((bundle) => bundle.supportedPlatforms.includes(platform))
     .map((bundle) => {
       let unavailableReason: string | null = null;
