@@ -234,6 +234,7 @@ Built without a capture. Modals, not pages.
 
 Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playground uses returned 501.
 
+- **Lambda targets (probed 2026-12-08 on 1.0.1111):** PutEvents reaches a Lambda target only when the function's resource-based policy allows `events.amazonaws.com` with `AWS:SourceArn` set to the rule ARN. Without that statement nothing is delivered and nothing reports an error.
 - `ListEventBuses` always lists "default"; it has no `CreationTime`, `Description` or `Policy`. Custom buses carry `CreationTime` and `LastModifiedTime`.
 - `CreateEventBus` on an existing name (also "default"): `ResourceAlreadyExistsException`. Names starting with "aws." are rejected.
 - `DeleteEventBus`: "default" gives `ValidationException` "Cannot delete event bus default."; a bus with rules gives `ValidationException` "EventBus can't be deleted since it has rules."; a missing bus is deleted silently.

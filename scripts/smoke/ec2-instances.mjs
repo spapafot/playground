@@ -3,13 +3,12 @@
 // belongs to another area), drives it through the list, the details and the actions, and
 // terminates it. Usage: node scripts/smoke/ec2-instances.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
-// http://127.0.0.1:8787/api), EMULATOR_DIR (default <repo>/.emulator).
+// http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
 import { Buffer } from 'node:buffer';
 import { mkdirSync, readFileSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   DeleteVolumeCommand,
   DescribeImagesCommand,
@@ -43,9 +42,8 @@ const EXPECTED_API_ERRORS = [
   { method: 'POST', pattern: /\/api\/ec2\/instances\/terminate$/, status: 400 },
 ];
 
-const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const emulatorDirectory = path.join(
-  process.env.EMULATOR_DIR ?? path.resolve(scriptDirectory, '../../.emulator'),
+  process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
   EMULATOR_PORT,
 );
 // Screenshots stay out of the repository unless a directory is given

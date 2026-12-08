@@ -2,6 +2,8 @@
 
 What the real AWS console offers for each service, what Playground has built, and what is missing. Use it to plan improvements. Audited on 2026-11-15 at the end of Wave 3 and updated the same day for the API Gateway, CloudWatch, Lambda Monitor and S3 capture work, from the screen specs (`docs/screens/`) and the code (`apps/web/src/services/`, `apps/api/src/services/`).
 
+The emulator cells were re-checked against emulator release 1.0.1111 on 2026-12-08, with a probe and a scan of the emulator source. Notes say "probed 2026-12-08" or "implemented in 1.0.1111 (source)" where a cell changed.
+
 **This index and the files in [`service-coverage/`](service-coverage/) are the single source of truth for what Playground has.** An agent working on one service reads that service file, not the other services. Other docs link here instead of repeating the list.
 
 **Rule: every session that adds, changes or removes a feature updates that service file under `docs/service-coverage/` and the matching summary row in this index, in the same commit.** That means:
@@ -33,23 +35,23 @@ A gap marked `Missing` + `Works` can be built now. A gap marked `Missing` + `Pro
 | [Shell and Console Home](service-coverage/shell.md)   | 19    | 3       | 2       | 9            | 1                          | 0             | Recently visited in the Services menu, topic help, resource search               |
 | [S3](service-coverage/s3.md)                          | 16    | 11      | 32      | 1            | 10                         | 25            | Edit bucket policy/CORS/encryption, show versions, event notifications           |
 | [SQS](service-coverage/sqs.md)                        | 22    | 0       | 6       | 0            | 3                          | 3             | Lambda triggers tab, SNS subscriptions tab, Monitoring tab                       |
-| [DynamoDB](service-coverage/dynamodb.md)              | 18    | 6       | 24      | 3            | 9                          | 13            | PartiQL editor, secondary indexes, streams tab                                   |
+| [DynamoDB](service-coverage/dynamodb.md)              | 18    | 6       | 24      | 3            | 10                         | 12            | PartiQL editor, secondary indexes, streams tab                                   |
 | [SNS](service-coverage/sns.md)                        | 28    | 3       | 7       | 0            | 2                          | 7             | Confirm pending subscriptions, Lambda picker, SQS policy opt-in                  |
 | [EventBridge](service-coverage/eventbridge.md)        | 21    | 8       | 10      | 5            | 7                          | 10            | Lambda target picker, Scheduler, archives and replays                            |
-| [IAM](service-coverage/iam.md)                        | 28    | 5       | 22      | 2            | 6                          | 14            | Inline policies, edit role summary, policy list actions                          |
-| [CloudWatch](service-coverage/cloudwatch.md)          | 23    | 3       | 35      | 5            | 7                          | 20            | Logs Insights, alarm edit and tags, dashboard widget editing                     |
-| [Lambda](service-coverage/lambda.md)                  | 17    | 10      | 29      | 2            | 13                         | 18            | More trigger sources, Add permissions, .zip download/upload, Web Functions       |
-| [API Gateway](service-coverage/apigateway.md)         | 20    | 6       | 22      | 0            | 5                          | 19            | REST Enable CORS, editing after create, authorizers                              |
-| [EC2](service-coverage/ec2.md)                        | 88    | 3       | 66      | 14           | 15                         | 25            | Spot and Reserved pages, small actions that work, Allowed AMIs                   |
+| [IAM](service-coverage/iam.md)                        | 28    | 5       | 22      | 2            | 8                          | 14            | Inline policies, edit role summary, policy list actions                          |
+| [CloudWatch](service-coverage/cloudwatch.md)          | 23    | 3       | 35      | 5            | 9                          | 19            | Logs Insights, alarm edit and tags, dashboard widget editing                     |
+| [Lambda](service-coverage/lambda.md)                  | 17    | 10      | 29      | 2            | 16                         | 16            | More trigger sources, Add permissions, .zip download/upload, Web Functions       |
+| [API Gateway](service-coverage/apigateway.md)         | 20    | 6       | 22      | 0            | 7                          | 19            | REST Enable CORS, editing after create, authorizers                              |
+| [EC2](service-coverage/ec2.md)                        | 88    | 3       | 66      | 14           | 31                         | 21            | Spot and Reserved pages, small actions that work, Allowed AMIs                   |
 | [Cognito](service-coverage/cognito.md)                | 59    | 8       | 16      | 4            | 5                          | 8             | Threat protection and log streaming (Plus), device actions, KMS key picker       |
 | [ECR](service-coverage/ecr.md)                        | 17    | 4       | 0       | 6            | 2                          | 1             | Customer managed KMS key, lifecycle policies, scanning                           |
 | [Bedrock](service-coverage/bedrock.md)                | 41    | 1       | 16      | 19           | 4                          | 2             | Copy model, evaluations RAG tab and report, blueprint stage copy                 |
-| [Bedrock AgentCore](service-coverage/agentcore.md)    | 26    | 1       | 13      | 11           | 3                          | 0             | Workload identities, Edit gateway target, memory events                          |
-| [Aurora and RDS](service-coverage/rds.md)             | 62    | 2       | 5       | 19           | 3                          | 0             | Tags on groups, Recommendations badge, capture pages with databases              |
+| [Bedrock AgentCore](service-coverage/agentcore.md)    | 26    | 1       | 13      | 11           | 10                         | 1             | Workload identities, Edit gateway target, memory events                          |
+| [Aurora and RDS](service-coverage/rds.md)             | 62    | 2       | 5       | 19           | 4                          | 0             | Tags on groups, Recommendations badge, capture pages with databases              |
 | [Secrets Manager](service-coverage/secretsmanager.md) | 21    | 4       | 0       | 7            | 4                          | 0             | Redshift table, policy statement panel, rotation strategy                        |
-| [KMS](service-coverage/kms.md)                        | 22    | 0       | 9       | 8            | 6                          | 2             | Key pickers on other services, asymmetric and HMAC keys, key policy default view |
-| [Lightsail](service-coverage/lightsail.md)            | 53    | 5       | 5       | 10           | 4                          | 4             | Container custom domains, bucket logging and CORS, capture resource pages        |
-| [VPC](service-coverage/vpc.md)                        | 29    | 3       | 33      | 9            | 17                         | 13            | NAT gateways, network ACLs and DHCP option sets, endpoints                       |
+| [KMS](service-coverage/kms.md)                        | 22    | 0       | 9       | 8            | 7                          | 2             | Key pickers on other services, asymmetric and HMAC keys, key policy default view |
+| [Lightsail](service-coverage/lightsail.md)            | 52    | 6       | 5       | 10           | 5                          | 4             | Container custom domains, bucket logging and CORS, capture resource pages        |
+| [VPC](service-coverage/vpc.md)                        | 29    | 3       | 33      | 9            | 21                         | 12            | NAT gateways, network ACLs and DHCP option sets, endpoints                       |
 
 "Gaps the emulator supports" counts `Missing` or `Partial` rows whose emulator cell is `Works`. "Gaps to probe" counts those whose emulator cell is `Probe`.
 
@@ -57,17 +59,17 @@ A gap marked `Missing` + `Works` can be built now. A gap marked `Missing` + `Pro
 
 Playground's services were built one at a time, so several links between them are still missing even though both ends exist:
 
-- **Lambda as a target everywhere:** EventBridge rule targets and SNS Lambda subscriptions take a typed ARN; neither has the function picker that API Gateway already uses. EventBridge still says "Playground has no Lambda pages yet".
-- **Lambda triggers:** Add trigger offers SQS only. SNS, EventBridge and API Gateway can all invoke Lambda in the emulator, and the Lambda "Add permissions" flow that these need is missing.
+- **Lambda as a target everywhere:** EventBridge rule targets and SNS Lambda subscriptions take a typed ARN; neither has the function picker that API Gateway already uses. EventBridge still says "Playground has no Lambda pages yet". Probed 2026-12-08, delivery to a function happens only when its resource-based policy allows `events.amazonaws.com` or `sns.amazonaws.com` with `AWS:SourceArn` set to the rule or topic ARN; without that statement nothing is delivered.
+- **Lambda triggers:** Add trigger offers SQS only. SNS, EventBridge and API Gateway can all invoke Lambda in the emulator, but SNS and EventBridge deliver only with a resource-based policy statement for their service principal and the topic or rule ARN (probed 2026-12-08), and the Lambda "Add permissions" flow that adds it is missing.
 - **SQS queue page tabs:** "Lambda triggers" and "SNS subscriptions" are missing although both features exist in Playground.
 - **Delivery policies:** SNS and EventBridge only deliver to a queue whose policy allows them. EventBridge adds that statement automatically; SNS only warns.
 - **S3 event notifications:** not built, so S3 does not connect to SQS, SNS, Lambda or EventBridge yet.
-- **Metrics:** CloudWatch metrics and the shared `MetricChart` are built, and Lambda Monitor uses them. Probed 2026-11-15, the emulator publishes AWS/Lambda, AWS/SQS, AWS/SNS, AWS/DynamoDB, AWS/ApiGateway (HTTP APIs) and AWS/Events metrics almost at once, so the SQS Monitoring and DynamoDB Monitor tabs can be built next. S3 publishes no metrics.
-- **EC2 instance alarms:** the EC2 Dashboard "Instance alarms" widget, the instance "Status and alarms" Alarms section and "Manage CloudWatch alarms" are not built. CloudWatch alarms now exist in Playground, but the emulator publishes no AWS/EC2 metrics, so alarms on instances would never leave insufficient data.
+- **Metrics:** CloudWatch metrics and the shared `MetricChart` are built, and Lambda Monitor uses them. Probed 2026-11-15, the emulator publishes AWS/Lambda, AWS/SQS, AWS/SNS, AWS/DynamoDB, AWS/ApiGateway (HTTP APIs) and AWS/Events metrics almost at once, so the SQS Monitoring and DynamoDB Monitor tabs can be built next. Since release 1.0.1111 (probed 2026-12-08) it also publishes AWS/EC2 metrics by InstanceId about 2 s after launch (values 0) and SQS NumberOfEmptyReceives. S3 publishes no metrics.
+- **EC2 instance alarms:** the EC2 Dashboard "Instance alarms" widget, the instance "Status and alarms" Alarms section and "Manage CloudWatch alarms" are not built. CloudWatch alarms exist in Playground, and since release 1.0.1111 the emulator publishes AWS/EC2 metrics (probed 2026-12-08), so all three can be built, with the instance Monitoring tab. Alarms are now evaluated on each whole minute, so the first state change takes up to about 60 s.
 - **Lambda VPC configuration:** the Lambda Configuration "VPC" section is missing. VPCs, subnets and security groups are now readable through `/api/ec2/network/*`, with `VpcSelect`, `SubnetSelect` and `SecurityGroupMultiselect` in `apps/web/src/services/ec2/components`. The VPC console now exists, so the section can link its VPC and subnets with `VpcLink` and `SubnetLink` (`apps/web/src/services/vpc/components/network-links.tsx`), as the EC2 pages do.
 - **VPC from other services:** EC2's launch form "Create new subnet" and its network pickers could open the VPC pages (Create subnet takes `?vpcId=`); RDS subnet groups, Lambda and AgentCore show VPC and subnet IDs as text.
 - **IAM instance profiles:** EC2's "Modify IAM role" and the launch form's IAM instance profile list instance profiles, but IAM has no instance profile pages, and Create role does not create the instance profile the console makes for EC2 roles. Nothing in Playground creates one yet.
-- **Auto Scaling target tracking alarms:** PutScalingPolicy returns two alarm names, but the emulator creates no such alarms and has no metrics, so target tracking policies never scale and would not show in CloudWatch alarm pages.
+- **Auto Scaling target tracking alarms:** PutScalingPolicy returns two alarm names, but the emulator creates no such alarms (not re-probed on 1.0.1111, which publishes AWS/EC2 metrics by InstanceId), so target tracking policies never scale and would not show in CloudWatch alarm pages.
 - **S3 for trust store bundles:** Create trust store takes a typed S3 URI of the CA bundle. There is no "Browse S3" picker, although Playground's S3 pages can upload the bundle.
 - **Cognito authorizers in API Gateway:** user pools and app clients now exist in Playground, but the API Gateway pages have no authorizers (REST Cognito authorizers, HTTP API JWT authorizers). The emulator has open bug reports on both, so probe first.
 - **Cognito Lambda triggers:** Extensions attaches Playground Lambda functions to a pool, but the Lambda function page does not show Cognito as a trigger source, and the emulator's bug reports say several triggers are not invoked.
@@ -95,7 +97,7 @@ Small (`S`) items whose emulator side already works:
 | DynamoDB    | Exports and streams tab; Update table class page                                 |
 | CloudWatch  | Custom time range on Log events and Search log group                             |
 | CloudWatch  | Alarm tags (TagResource works on alarm ARNs)                                     |
-| API Gateway | REST API tags                                                                    |
+| API Gateway | REST and HTTP API tags (HTTP API tags work since 1.0.1111)                       |
 | Shell       | "Global" in IAM page titles                                                      |
 | EC2         | Spot Requests list and detail, read-only (the describe calls work)               |
 | EC2         | Allowed AMIs settings tab, with Manage behind a warning                          |
@@ -110,7 +112,7 @@ Small (`S`) items whose emulator side already works:
 
 ## Probe and capture backlog
 
-- **Probe:** 184 gaps have an unknown emulator side (Cognito adds 8, ECR 1, Bedrock 2, AgentCore 0, Secrets Manager 0, RDS 0, KMS 2, Lightsail 4, VPC 13). One probe script per service, run before planning its next wave, turns those cells into `Works` or `Stub (501)`. The largest backlogs are S3 (25), EC2 (25), CloudWatch (20), API Gateway (19) and Lambda (18).
+- **Probe:** 176 gaps have an unknown emulator side (Cognito adds 8, ECR 1, Bedrock 2, AgentCore 1, Secrets Manager 0, RDS 0, KMS 2, Lightsail 4, VPC 12). One probe script per service, run before planning its next wave, turns those cells into `Works` or `Stub (501)`. The largest backlogs are S3 (25), EC2 (21), CloudWatch (19), API Gateway (19) and Lambda (16).
 - **Capture first** (no capture, so labels and layout are unknown):
   - Lambda: Web Functions, Dashboard, Applications, Capacity providers, Layers, Event source mappings, MicroVMs, Network connectors.
   - S3: every page behind the side nav items other than General purpose buckets (the nav itself is written up in `s3.md`, but only the bucket list was captured), the Directory buckets tab, and the Metadata, Management, File systems and Access Points tabs.

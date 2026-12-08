@@ -16,6 +16,8 @@ npx --yes https://github.com/spapafot/playground/releases/download/v1.0.0/emulat
 
 Open `http://127.0.0.1:8787`. `--help` lists the options, such as `--port` and `--endpoint`.
 
+Tested with AWS Emulator 1.0.1111. Playground follows the emulator's latest release; an older one can miss operations that pages rely on.
+
 ## Screenshots
 
 <table>
@@ -115,6 +117,7 @@ npm run build
 npm start            # the built console on http://127.0.0.1:8787 (after npm run build)
 npm run package      # the built console as release/emulator-playground-<version>.tgz, for npx
 node scripts/smoke/<service>.mjs   # browser smoke test (needs API, web and emulator running)
+npm run smoke [-- <prefix> ...]    # every smoke script in turn, or those starting with a prefix
 node scripts/fidelity/compare.mjs <capture.html> <Playground path> --out <dir>   # side by side with a console capture
 node scripts/data/build-instance-types.mjs <csv>   # EC2 instance type catalog from the console's CSV export
 ```

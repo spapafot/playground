@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
-const BASE_URL = 'http://localhost:5173';
-const API_URL = 'http://127.0.0.1:8787/api';
+const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
+const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const STEP_TIMEOUT_MS = 20_000;
 const RECEIVE_WAIT_SECONDS = 5;
 const EDITOR_SETTLE_MS = 600;

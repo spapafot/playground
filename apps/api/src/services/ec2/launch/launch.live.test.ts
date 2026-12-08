@@ -26,7 +26,8 @@ const HTTP_BAD_REQUEST = 400;
 // t3.micro is offered in us-east-1a and us-east-1b only
 const INSTANCE_TYPE = 't3.micro';
 const OFFERING_ZONES = ['us-east-1a', 'us-east-1b'];
-const NOT_OFFERING_ZONE = 'us-east-1c';
+// The zone of the default VPC that does not offer t3.micro (us-east-1c up to release 1.0.553)
+const NOT_OFFERING_ZONE = 'us-east-1f';
 const STATE_TIMEOUT_MS = 10_000;
 const POLL_INTERVAL_MS = 250;
 

@@ -179,6 +179,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 
 Probed on 2026-11-15 (findings shared with `ec2.md`).
 
+- **AMIs on release 1.0.1111 (probed 2026-12-08):** CreateImage from a running instance works: the image is `pending`, then `available` about 1 s later, owned by the account, with a new snapshot and the given tags. `DescribeImages` with `Owners: self` lists it. ModifyImageAttribute adds launch permissions for an account or for `all` and changes the description; DescribeImageAttribute reads them back. CopyImage works. DeregisterImage with `DeleteAssociatedSnapshots` removes the image and its snapshot.
 - **Volumes:** every type creates (`creating` to `available` in about 550 ms). Encrypted volumes return no KmsKeyId. `SnapshotId` is an empty string for blank volumes (Playground shows `-`). Validation is partial: st1 below 125 GiB and a missing size are refused, gp3 IOPS above the limit are accepted, so Playground checks the ranges itself.
 - **CreateVolume from a snapshot is broken:** every SnapshotId, own or AMI, answers `InvalidSnapshot.NotFound`. "Snapshot ID - optional" and "Create volume from snapshot" are left out.
 - **Attach:** works for running and stopped instances (attaching to attached in about 550 ms); another zone gives `InvalidVolume.ZoneMismatch`; any device text is accepted (Playground suggests `/dev/sd[f-p]`).

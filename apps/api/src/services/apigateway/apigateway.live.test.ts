@@ -6,6 +6,7 @@ import {
   GetFunctionConfigurationCommand,
   LambdaClient,
 } from '@aws-sdk/client-lambda';
+import { CreateRoleCommand, DeleteRoleCommand, IAMClient } from '@aws-sdk/client-iam';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { strToU8, zipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -23,7 +24,13 @@ import type {
 } from './rest-api-service.js';
 
 const NAME_PREFIX = 'lc-apigw';
-const ROLE_ARN = 'arn:aws:iam::000000000000:role/lc-apigw-live-role';
+// Since release 1.0.1111 CreateFunction needs a role that exists and trusts Lambda
+const LAMBDA_TRUST_POLICY = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [
+    { Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' }, Action: 'sts:AssumeRole' },
+  ],
+});
 const RUNTIME = 'nodejs22.x';
 const ACTIVE_POLL_ATTEMPTS = 20;
 const ACTIVE_POLL_INTERVAL_MS = 250;
@@ -56,7 +63,18 @@ function getLambdaClient(): LambdaClient {
   });
   return lambdaClient;
 }
+
+function getIamClient(): IAMClient {
+  const session = connection.getSession();
+  return new IAMClient({
+    endpoint: config.emulatorEndpoint,
+    region: config.region,
+    credentials: session.credentials,
+    requestHandler: new NodeHttpHandler({ httpsAgent: session.httpsAgent }),
+  });
+}
 const functionName = uniqueName(NAME_PREFIX);
+const roleName = uniqueName(`${NAME_PREFIX}-role`);
 let functionArn = '';
 const createdHttpApiIds: string[] = [];
 const createdRestApiIds: string[] = [];
@@ -111,11 +129,14 @@ async function waitUntilActive(name: string): Promise<void> {
 
 describeLive('API Gateway against the emulator', () => {
   beforeAll(async () => {
+    const { Role } = await getIamClient().send(
+      new CreateRoleCommand({ RoleName: roleName, AssumeRolePolicyDocument: LAMBDA_TRUST_POLICY }),
+    );
     const created = await getLambdaClient().send(
       new CreateFunctionCommand({
         FunctionName: functionName,
         Runtime: RUNTIME,
-        Role: ROLE_ARN,
+        Role: Role?.Arn,
         Handler: 'index.handler',
         Code: { ZipFile: zipSync({ 'index.mjs': strToU8(HANDLER_SOURCE) }) },
       }),
@@ -131,7 +152,10 @@ describeLive('API Gateway against the emulator', () => {
     for (const apiId of createdRestApiIds) {
       await app.request(`/api/apigateway/rest-apis/${apiId}`, { method: 'DELETE' });
     }
-    await getLambdaClient().send(new DeleteFunctionCommand({ FunctionName: functionName }));
+    await getLambdaClient()
+      .send(new DeleteFunctionCommand({ FunctionName: functionName }))
+      .catch(() => undefined);
+    await getIamClient().send(new DeleteRoleCommand({ RoleName: roleName }));
   });
 
   describe('HTTP APIs', () => {

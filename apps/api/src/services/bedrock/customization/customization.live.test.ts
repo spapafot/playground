@@ -197,7 +197,8 @@ describeLive('Bedrock customization (live)', () => {
   it('should refuse a base model that cannot be fine-tuned', async () => {
     // Act
     const response = await createJob({
-      baseModelIdentifier: 'anthropic.claude-3-haiku-20240307-v1:0',
+      // An active model that lists no customization (release 1.0.1111 dropped Claude 3 Haiku)
+      baseModelIdentifier: 'anthropic.claude-haiku-4-5-20251001-v1:0',
     });
 
     // Assert

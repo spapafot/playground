@@ -1,5 +1,9 @@
 import { ListAgentRuntimesCommand } from '@aws-sdk/client-bedrock-agentcore-control';
-import { DescribeImagesCommand, DescribeRepositoriesCommand } from '@aws-sdk/client-ecr';
+import {
+  DescribeImagesCommand,
+  DescribeRepositoriesCommand,
+  type Repository,
+} from '@aws-sdk/client-ecr';
 import { CreateRoleCommand, ListRolesCommand, type Role } from '@aws-sdk/client-iam';
 import { ListBucketsCommand } from '@aws-sdk/client-s3';
 import type { AgentCoreContext } from '../agentcore-context.js';
@@ -22,7 +26,10 @@ export interface S3BucketDto {
 export interface ContainerImageDto {
   repositoryName: string;
   tag: string;
-  /** "<repositoryUri>:<tag>", the value CreateAgentRuntime takes. */
+  /**
+   * "<account>.dkr.ecr.<region>.amazonaws.com/<repository>:<tag>", the value CreateAgentRuntime
+   * takes.
+   */
   uri: string;
   pushedAt: string | null;
 }
@@ -112,6 +119,21 @@ export async function listS3Buckets(context: AgentCoreContext): Promise<S3Bucket
   }));
 }
 
+/** arn:aws:ecr:<region>:<account>:repository/<name> */
+const REPOSITORY_ARN_PATTERN = /^arn:aws[a-z-]*:ecr:([a-z0-9-]+):(\d{12}):repository\/(.+)$/;
+
+/**
+ * The Amazon ECR form of a repository URI, which CreateAgentRuntime takes. The emulator's own
+ * repositoryUri had that form up to release 1.0.553; since 1.0.1111 it is its registry listener
+ * ("127.0.0.1:9301/<name>"), so the URI is built from the repository ARN.
+ */
+export function ecrRepositoryUri(repository: Repository): string {
+  const match = REPOSITORY_ARN_PATTERN.exec(repository.repositoryArn ?? '');
+  if (!match) return repository.repositoryUri ?? repository.repositoryName ?? '';
+  const [, region, account, name] = match;
+  return `${account}.dkr.ecr.${region}.amazonaws.com/${name}`;
+}
+
 /** Every tagged image of every ECR repository; untagged images cannot be named in a URI. */
 export async function listContainerImages(context: AgentCoreContext): Promise<ContainerImageDto[]> {
   const images: ContainerImageDto[] = [];
@@ -130,7 +152,7 @@ export async function listContainerImages(context: AgentCoreContext): Promise<Co
             images.push({
               repositoryName,
               tag,
-              uri: `${repository.repositoryUri ?? repositoryName}:${tag}`,
+              uri: `${ecrRepositoryUri(repository)}:${tag}`,
               pushedAt: image.imagePushedAt?.toISOString() ?? null,
             });
           }

@@ -136,3 +136,8 @@ Unit select options were not captured. Use Seconds / Minutes / Hours for visibil
 - Fields with copy buttons: "Account ID", "Account name", then "Account color", "Federated user".
 - Divider, menu items, divider, then right-aligned buttons ("Switch role" normal, "Sign out" primary).
 - Playground keeps: Account ID (copy), Region, Endpoint (copy). It has no sign-in, so no sign-out or role items.
+
+## Emulator behaviour
+
+- **Queue URLs (probed 2026-12-08 on release 1.0.1111):** CreateQueue, GetQueueUrl and ListQueues answer `https://127.0.0.1:9297/000000000000/<name>`, on the emulator's own endpoint. Up to release 1.0.553 they named the real `sqs.us-east-1.amazonaws.com` host. The API keeps `useQueueUrlAsEndpoint: false`, so either form works.
+- **Metrics (probed 2026-12-08):** AWS/SQS publishes by `QueueName` at once: ApproximateAgeOfOldestMessage, ApproximateNumberOfMessagesDelayed, ApproximateNumberOfMessagesNotVisible, ApproximateNumberOfMessagesVisible, NumberOfEmptyReceives, NumberOfMessagesDeleted, NumberOfMessagesReceived, NumberOfMessagesSent and SentMessageSize.

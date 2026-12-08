@@ -54,6 +54,35 @@ describe('AgentCore shared routes', () => {
         ],
       });
     });
+
+    it('should build the Amazon ECR URI from the ARN when the emulator reports its registry listener', async () => {
+      // Arrange: release 1.0.1111 reports repositoryUri on the registry's own port
+      ecrMock.on(DescribeRepositoriesCommand).resolves({
+        repositories: [
+          {
+            repositoryName: 'team/agent',
+            repositoryArn: 'arn:aws:ecr:us-east-1:000000000000:repository/team/agent',
+            repositoryUri: '127.0.0.1:9301/team/agent',
+          },
+        ],
+      });
+      ecrMock.on(DescribeImagesCommand).resolves({ imageDetails: [{ imageTags: ['v1'] }] });
+
+      // Act
+      const response = await callRoute(routes, '/container-images');
+
+      // Assert
+      expect(response.body).toEqual({
+        images: [
+          {
+            repositoryName: 'team/agent',
+            tag: 'v1',
+            uri: '000000000000.dkr.ecr.us-east-1.amazonaws.com/team/agent:v1',
+            pushedAt: null,
+          },
+        ],
+      });
+    });
   });
 
   describe('POST /service-roles', () => {

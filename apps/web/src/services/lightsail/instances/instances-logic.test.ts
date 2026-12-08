@@ -101,6 +101,22 @@ describe('create instance sizes', () => {
     expect(cheapestAvailableBundleId(options)).toBe('micro_win_3_0');
   });
 
+  it('should leave out IPv6-only and memory-optimized bundles', () => {
+    // Arrange: emulator release 1.0.1111 lists both next to the dual-stack ones
+    const [nano] = testBundles;
+    const bundles = [
+      ...testBundles,
+      { ...nano!, bundleId: 'nano_ipv6_3_0', price: 3.5, publicIpv4AddressCount: 0 },
+      { ...nano!, bundleId: 'm_large_1_0', price: 74 },
+    ];
+
+    // Act
+    const options = sizeOptions(bundles, { platform: 'LINUX_UNIX', minPower: 0 }, 'price');
+
+    // Assert
+    expect(options.map((option) => option.bundle.bundleId)).toEqual(['nano_3_0', 'micro_3_0']);
+  });
+
   it('should disable sizes whose disk is smaller than the snapshot', () => {
     // Act
     const options = sizeOptions(

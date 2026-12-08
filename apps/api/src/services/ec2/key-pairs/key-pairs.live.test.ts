@@ -106,7 +106,8 @@ describeLive('EC2 key pairs against the emulator', () => {
     });
     expect(imported.status).toBe(HTTP_CREATED);
     const { keyPair } = (await imported.json()) as { keyPair: KeyPairSummary };
-    expect(keyPair.keyFingerprint).toMatch(/^SHA256:/);
+    // An ED25519 fingerprint is a base64 SHA-256 digest (with a "SHA256:" prefix up to 1.0.553)
+    expect(keyPair.keyFingerprint).toMatch(/^(SHA256:)?[A-Za-z0-9+/]{43}=?$/);
 
     // Act
     const response = await send(`/${keyPair.keyPairId}`, 'DELETE');
@@ -125,6 +126,7 @@ describeLive('EC2 key pairs against the emulator', () => {
 
     // Assert
     expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: { code: 'InvalidKeyPair.Format' } });
+    // InvalidKeyPair.Format up to release 1.0.553
+    expect(await response.json()).toMatchObject({ error: { code: 'InvalidKey.Format' } });
   });
 });

@@ -3,6 +3,7 @@ import { describeLive, liveApp } from '../../../test/live-emulator.js';
 import type { ImageSummary } from './images-service.js';
 
 const app = liveApp();
+const ACCOUNT_ID = '000000000000';
 
 async function listImages(scope: string): Promise<ImageSummary[]> {
   const response = await app.request(`/api/ec2/images?scope=${scope}`);
@@ -30,8 +31,11 @@ describeLive('EC2 images against the emulator', () => {
     });
   });
 
-  it('should answer no own images, because the emulator cannot create one', async () => {
-    expect(await listImages('self')).toEqual([]);
+  it('should list only images the account owns under self', async () => {
+    // Release 1.0.1111 can create images (CreateImage), so the list may hold some
+    const images = await listImages('self');
+
+    expect(images.every((image) => image.ownerId === ACCOUNT_ID)).toBe(true);
   });
 
   it('should answer one image by ID and 404 for an unknown one', async () => {

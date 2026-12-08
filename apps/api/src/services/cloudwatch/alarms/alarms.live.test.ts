@@ -24,10 +24,12 @@ import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.j
 import type { AlarmHistoryEntry, AlarmSummary } from './alarms-service.js';
 
 const HTTP_NO_CONTENT = 204;
-const STATE_DEADLINE_MS = 15_000;
-const POLL_INTERVAL_MS = 250;
+// Since release 1.0.1111 the emulator evaluates alarms on each whole minute, not right after
+// PutMetricAlarm, so a state change can take up to a minute
+const STATE_DEADLINE_MS = 75_000;
+const POLL_INTERVAL_MS = 500;
 const RECEIVE_WAIT_SECONDS = 2;
-const TEST_TIMEOUT_MS = 40_000;
+const TEST_TIMEOUT_MS = 100_000;
 const BREACHING_VALUE = 50;
 const THRESHOLD = 10;
 

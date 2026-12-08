@@ -80,6 +80,24 @@ describe('toUserPoolDetail', () => {
       'verified_phone_number',
     ]);
   });
+
+  it('should key the custom ACR names by level number and leave out the default names', () => {
+    // Since release 1.0.1111 the emulator reports all four levels, the defaults included
+    const detail = toUserPoolDetail(
+      {
+        Id: 'us-east-1_abc',
+        AcrConfiguration: {
+          Level1: { AcrValue: 'urn:example:loa:1' },
+          Level2: { AcrValue: 'urn:cognito:loa:2' },
+          Level3: { AcrValue: 'urn:cognito:loa:3' },
+          '4': { AcrValue: 'urn:example:loa:4' },
+        },
+      },
+      'https://127.0.0.1:9297',
+    );
+
+    expect(detail.acrConfiguration).toEqual({ '1': 'urn:example:loa:1', '4': 'urn:example:loa:4' });
+  });
 });
 
 describe('toLambdaTriggers', () => {

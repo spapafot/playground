@@ -4,12 +4,11 @@
 // PostgreSQL instance, a MySQL instance and an Aurora PostgreSQL cluster with one writer through
 // the RDS SDK and deletes everything it made at the end.
 // Usage: node scripts/smoke/rds-databases.mjs [screenshot directory]
-// Env: PLAYGROUND_WEB_URL (default http://localhost:5173), EMULATOR_DIR (default <repo>/.emulator).
+// Env: PLAYGROUND_WEB_URL (default http://localhost:5173), EMULATOR_DIR (default ~/.aws/emulator).
 import { mkdirSync, readFileSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   CreateDBClusterCommand,
   CreateDBInstanceCommand,
@@ -45,9 +44,8 @@ const VIEWPORT = { width: 1440, height: 1000 };
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 
-const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const emulatorDirectory = path.join(
-  process.env.EMULATOR_DIR ?? path.resolve(scriptDirectory, '../../.emulator'),
+  process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
   EMULATOR_PORT,
 );
 // Screenshots stay out of the repository unless a directory is given

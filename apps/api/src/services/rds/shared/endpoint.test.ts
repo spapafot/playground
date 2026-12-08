@@ -29,6 +29,25 @@ describe('endpoint', () => {
       expect(toEndpointDto(undefined, 9300, '127.0.0.1')).toBeNull();
     });
 
+    it('should take the port an address carries over the given one', () => {
+      // 1.0.1111 publishes an Aurora reader endpoint as "127.0.0.1:<reader port>"
+      expect(toEndpointDto('127.0.0.1:9304', 9303, '127.0.0.1')).toEqual({
+        address: '127.0.0.1',
+        port: 9304,
+      });
+    });
+
+    it('should not read a bare IPv6 wildcard as a host and port', () => {
+      expect(toEndpointDto('::', 9300, '127.0.0.1')).toEqual({ address: '127.0.0.1', port: 9300 });
+    });
+
+    it('should split a bracketed IPv6 address and its port', () => {
+      expect(toEndpointDto('[::]:9310', undefined, '127.0.0.1')).toEqual({
+        address: '127.0.0.1',
+        port: 9310,
+      });
+    });
+
     it('should return a null port when none is published', () => {
       expect(toEndpointDto('0.0.0.0', undefined, '127.0.0.1')).toEqual({
         address: '127.0.0.1',

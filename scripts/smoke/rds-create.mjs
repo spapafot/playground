@@ -4,14 +4,13 @@
 // the PostgreSQL endpoint, and Modify DB instance with "Apply immediately". Needs the API, the
 // web dev server and the emulator running. Everything it makes is deleted through the SDK.
 // Usage: node scripts/smoke/rds-create.mjs [screenshot directory]
-// Env: PLAYGROUND_WEB_URL (default http://localhost:5173), EMULATOR_DIR (default <repo>/.emulator).
+// Env: PLAYGROUND_WEB_URL (default http://localhost:5173), EMULATOR_DIR (default ~/.aws/emulator).
 import { mkdirSync, readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import https from 'node:https';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   DeleteDBClusterCommand,
   DeleteDBInstanceCommand,
@@ -42,9 +41,8 @@ const POSTGRES_SSL_REQUEST = Buffer.from([0x00, 0x00, 0x00, 0x08, 0x04, 0xd2, 0x
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 
-const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const emulatorDirectory = path.join(
-  process.env.EMULATOR_DIR ?? path.resolve(scriptDirectory, '../../.emulator'),
+  process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
   EMULATOR_PORT,
 );
 // Screenshots stay out of the repository unless a directory is given

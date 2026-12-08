@@ -55,6 +55,7 @@ const app = liveApp();
 
 const clusterId = uniqueName(`${NAME_PREFIX}-apg`);
 const instanceId = uniqueName(`${NAME_PREFIX}-pg`);
+const writerId = uniqueName(`${NAME_PREFIX}-apg-writer`);
 const proxyName = uniqueName(`${NAME_PREFIX}-px`);
 const renamedProxyName = `${proxyName}-b`;
 const roleName = uniqueName(`${NAME_PREFIX}-role`);
@@ -125,6 +126,15 @@ describeLive('RDS connections routes (live)', () => {
         ServerlessV2ScalingConfiguration: { MinCapacity: 0.5, MaxCapacity: 2 },
       }),
     );
+    // Since release 1.0.1111 the Data API runs statements only on a cluster with an instance
+    await rds().send(
+      new CreateDBInstanceCommand({
+        DBInstanceIdentifier: writerId,
+        DBClusterIdentifier: clusterId,
+        Engine: 'aurora-postgresql',
+        DBInstanceClass: 'db.serverless',
+      }),
+    );
     await rds().send(
       new CreateDBInstanceCommand({
         DBInstanceIdentifier: instanceId,
@@ -135,10 +145,12 @@ describeLive('RDS connections routes (live)', () => {
         MasterUserPassword: PASSWORD,
       }),
     );
-    await waitUntilDBInstanceAvailable(
-      { client: rds(), maxWaitTime: WAIT_SECONDS, minDelay: 1 },
-      { DBInstanceIdentifier: instanceId },
-    );
+    for (const id of [instanceId, writerId]) {
+      await waitUntilDBInstanceAvailable(
+        { client: rds(), maxWaitTime: WAIT_SECONDS, minDelay: 1 },
+        { DBInstanceIdentifier: id },
+      );
+    }
     const instanceSecret = await secrets().send(
       new CreateSecretCommand({
         Name: uniqueName(`${NAME_PREFIX}-secret`),
@@ -177,15 +189,17 @@ describeLive('RDS connections routes (live)', () => {
         .send(new DeleteSecretCommand({ SecretId: secretArn, ForceDeleteWithoutRecovery: true }))
         .catch(ignore);
     }
-    await rds()
-      .send(
-        new DeleteDBInstanceCommand({
-          DBInstanceIdentifier: instanceId,
-          SkipFinalSnapshot: true,
-          DeleteAutomatedBackups: true,
-        }),
-      )
-      .catch(ignore);
+    for (const id of [instanceId, writerId]) {
+      await rds()
+        .send(
+          new DeleteDBInstanceCommand({
+            DBInstanceIdentifier: id,
+            SkipFinalSnapshot: true,
+            DeleteAutomatedBackups: true,
+          }),
+        )
+        .catch(ignore);
+    }
     await rds()
       .send(new DeleteDBClusterCommand({ DBClusterIdentifier: clusterId, SkipFinalSnapshot: true }))
       .catch(ignore);

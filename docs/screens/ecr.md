@@ -150,6 +150,7 @@ The import route is a Playground addition with no console counterpart: it reads 
 
 Probe resources were named `lc-ecr-probe-*` and deleted; the probe logged docker out again.
 
+- **Release 1.0.1111 (probed 2026-12-08):** `repositoryUri` is now `127.0.0.1:9301/<name>`, a port from the emulator's listener range. The main endpoint still serves the registry (`/v2/` answers 401 without a login), so the push commands keep using it.
 - **Registry:**
   - `GetAuthorizationToken` answers `proxyEndpoint` `https://127.0.0.1:9297` and a 12-hour token.
   - `docker login 127.0.0.1:9297` with that password works (Docker Desktop 29 treats `127.0.0.0/8` as an insecure registry, so the emulator's CA is not needed on the docker side).

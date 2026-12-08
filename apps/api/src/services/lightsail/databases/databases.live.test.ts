@@ -9,6 +9,7 @@ import type {
   MasterPassword,
 } from './databases-service.js';
 
+const ERROR_STREAM = 'error';
 const PASSWORD = 'LcTest-Pass1';
 const POLL_INTERVAL_MS = 150;
 const SETTLE_TIMEOUT_MS = 10_000;
@@ -186,21 +187,15 @@ describeLive('Lightsail databases (live emulator)', () => {
   it('should list the MySQL log streams and read the error log forward', async () => {
     // Act
     const streams = await call(`/databases/${databaseName}/log-streams`);
-    const firstPage = await call(
-      `/databases/${databaseName}/log-events?stream=${encodeURIComponent('error/mysql-error.log')}`,
-    );
+    const firstPage = await call(`/databases/${databaseName}/log-events?stream=${ERROR_STREAM}`);
     const page = firstPage.body as unknown as DatabaseLogPage;
     const nextPage = await call(
-      `/databases/${databaseName}/log-events?stream=${encodeURIComponent('error/mysql-error.log')}&token=${encodeURIComponent(page.nextForwardToken ?? '')}`,
+      `/databases/${databaseName}/log-events?stream=${ERROR_STREAM}&token=${encodeURIComponent(page.nextForwardToken ?? '')}`,
     );
 
     // Assert
-    expect(streams.body?.logStreams).toEqual([
-      'error/mysql-error-running.log',
-      'error/mysql-error.log',
-      'general/mysql-general.log',
-      'slowquery/mysql-slowquery.log',
-    ]);
+    // Release 1.0.553 named the MySQL streams by file, for example error/mysql-error.log
+    expect(streams.body?.logStreams).toEqual(['error', 'general', 'slowquery']);
     expect(page.events.map((event) => event.message)).toContain('Database created');
     expect(nextPage.status).toBe(200);
   });
