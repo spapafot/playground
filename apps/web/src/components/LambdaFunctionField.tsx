@@ -21,11 +21,12 @@ export interface LambdaFunctionFieldProps {
   ariaLabel?: string;
 }
 
+/** The description says what a typed value may be, because the forms accept different ones. */
 function unavailableText(error: Error): string {
   if (isNotFound(error)) {
-    return 'The Lambda function list is not available. Enter a function name or ARN.';
+    return 'The Lambda function list is not available. Enter the function instead.';
   }
-  return `Lambda functions couldn't be loaded: ${error.message} Enter a function name or ARN.`;
+  return `Lambda functions couldn't be loaded: ${error.message} Enter the function instead.`;
 }
 
 /**

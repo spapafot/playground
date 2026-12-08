@@ -11,6 +11,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import type { QueueSummary } from '../../../api/types';
 import { InfoLink } from '../../../components/InfoLink';
+import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import type { SubscriptionProtocol, TopicSummary } from '../sns-types';
 import {
   ENDPOINT_FIELDS,
@@ -46,6 +47,21 @@ function EndpointField({
     return null;
   }
   const field = ENDPOINT_FIELDS[values.protocol];
+
+  if (values.protocol === 'lambda') {
+    return (
+      <LambdaFunctionField
+        label="Endpoint"
+        description={field.description}
+        ariaLabel="Endpoint"
+        placeholder={field.placeholder}
+        valueAs="arn"
+        value={values.endpoint}
+        errorText={errors.endpoint}
+        onChange={(endpoint) => onChange({ endpoint })}
+      />
+    );
+  }
 
   return (
     <FormField label="Endpoint" description={field.description} errorText={errors.endpoint}>
@@ -134,6 +150,24 @@ export function SubscriptionDetailsSection({
               />
             </FormField>
             <EndpointField values={values} errors={errors} queues={queues} onChange={onChange} />
+            {values.protocol === 'sqs' && (
+              <Checkbox
+                checked={values.allowQueueAccess}
+                description="Adds a statement to the queue's access policy that lets sns.amazonaws.com call sqs:SendMessage for this topic."
+                onChange={({ detail }) => onChange({ allowQueueAccess: detail.checked })}
+              >
+                Allow this topic to send messages to the queue
+              </Checkbox>
+            )}
+            {values.protocol === 'lambda' && (
+              <Checkbox
+                checked={values.allowFunctionInvoke}
+                description="Adds a statement to the function's resource-based policy that lets sns.amazonaws.com call lambda:InvokeFunction for this topic."
+                onChange={({ detail }) => onChange({ allowFunctionInvoke: detail.checked })}
+              >
+                Allow this topic to invoke the function
+              </Checkbox>
+            )}
             {values.protocol === 'firehose' && (
               <FormField
                 label="Subscription role ARN"
@@ -155,11 +189,18 @@ export function SubscriptionDetailsSection({
             After your subscription is created, you must confirm it.
           </Alert>
         )}
-        {mode === 'create' && values.protocol === 'sqs' && (
+        {mode === 'create' && values.protocol === 'sqs' && !values.allowQueueAccess && (
           <Alert type="info">
             Amazon SNS delivers to this queue only if the queue&apos;s access policy allows the
             topic to send messages: the sns.amazonaws.com service principal needs sqs:SendMessage
             for this topic. Otherwise messages are not delivered.
+          </Alert>
+        )}
+        {mode === 'create' && values.protocol === 'lambda' && !values.allowFunctionInvoke && (
+          <Alert type="info">
+            Amazon SNS delivers to this function only if the function&apos;s resource-based policy
+            allows the topic to invoke it: the sns.amazonaws.com service principal needs
+            lambda:InvokeFunction for this topic. Otherwise messages are not delivered.
           </Alert>
         )}
         {supportsRawMessageDelivery(values.protocol) && (

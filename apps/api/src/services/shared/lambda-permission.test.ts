@@ -5,6 +5,7 @@ import {
   functionNameFromArn,
   grantInvokePermission,
   isLambdaFunctionArn,
+  lambdaStatementId,
 } from './lambda-permission.js';
 
 const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:my-function';
@@ -15,6 +16,8 @@ const PERMISSION = {
   sourceArn: RULE_ARN,
   statementId: 'playground-events-orders',
 };
+
+const LAMBDA_STATEMENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
 
 const lambdaMock = mockClient(LambdaClient);
 const client = new LambdaClient({ region: 'us-east-1' });
@@ -46,6 +49,42 @@ describe('isLambdaFunctionArn', () => {
 describe('Lambda ARN helpers', () => {
   it('should take the function name from the ARN without its qualifier', () => {
     expect(functionNameFromArn(`${FUNCTION_ARN}:live`)).toBe('my-function');
+  });
+});
+
+describe('lambdaStatementId', () => {
+  it('should keep a statement ID that Lambda accepts as it is', () => {
+    // Act
+    const id = lambdaStatementId('AWSEvents_orders-bus_order-created_Target1');
+
+    // Assert
+    expect(id).toBe('AWSEvents_orders-bus_order-created_Target1');
+  });
+
+  it('should replace dots and tell apart names that differ only in them', () => {
+    // Act
+    const dotted = lambdaStatementId('AWSEvents_order.created_Target1');
+    const underscored = lambdaStatementId('AWSEvents_order_created_Target1');
+
+    // Assert
+    expect(dotted).toMatch(LAMBDA_STATEMENT_ID_PATTERN);
+    expect(dotted).toMatch(/^AWSEvents_order_created_Target1_[0-9a-f]{8}$/);
+    expect(dotted).not.toBe(underscored);
+  });
+
+  it('should shorten a long statement ID the same way every time', () => {
+    // Arrange
+    const longId = `AWSEvents_${'b'.repeat(120)}_${'r'.repeat(64)}_Target1`;
+
+    // Act
+    const first = lambdaStatementId(longId);
+    const second = lambdaStatementId(longId);
+
+    // Assert
+    expect(first).toMatch(LAMBDA_STATEMENT_ID_PATTERN);
+    expect(first).toHaveLength(100);
+    expect(first).toBe(second);
+    expect(lambdaStatementId(`${longId}2`)).not.toBe(first);
   });
 });
 

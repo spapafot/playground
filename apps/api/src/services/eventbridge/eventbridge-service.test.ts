@@ -10,6 +10,7 @@ import {
   RemoveTargetsCommand,
   TestEventPatternCommand,
 } from '@aws-sdk/client-eventbridge';
+import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { SNSClient } from '@aws-sdk/client-sns';
 import {
   GetQueueAttributesCommand,
@@ -34,15 +35,18 @@ const REGION = 'us-east-1';
 const QUEUE_ARN = `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:orders`;
 const QUEUE_URL = `https://sqs.${REGION}.amazonaws.com/${ACCOUNT_ID}/orders`;
 const RULE_ARN = `arn:aws:events:${REGION}:${ACCOUNT_ID}:rule/orders-bus/order-created`;
+const FUNCTION_ARN = `arn:aws:lambda:${REGION}:${ACCOUNT_ID}:function:handler`;
 
 const eventBridgeMock = mockClient(EventBridgeClient);
 const sqsMock = mockClient(SQSClient);
 const snsMock = mockClient(SNSClient);
+const lambdaMock = mockClient(LambdaClient);
 
 const service = createEventBridgeService({
   eventbridge: () => new EventBridgeClient({ region: REGION }),
   sqs: () => new SQSClient({ region: REGION }),
   sns: () => new SNSClient({ region: REGION }),
+  lambda: () => new LambdaClient({ region: REGION }),
   getAccountId: async () => ACCOUNT_ID,
   region: REGION,
 });
@@ -196,6 +200,7 @@ describe('EventBridge service', () => {
     eventBridgeMock.reset();
     sqsMock.reset();
     snsMock.reset();
+    lambdaMock.reset();
   });
 
   it('should list event buses from every page', async () => {
@@ -312,6 +317,61 @@ describe('EventBridge service', () => {
     ]);
   });
 
+  it('should let the rule invoke a Lambda function target before adding it', async () => {
+    // Arrange
+    eventBridgeMock.on(DescribeRuleCommand).rejects(notFoundError('Rule does not exist.'));
+    eventBridgeMock.on(PutRuleCommand).resolves({ RuleArn: RULE_ARN });
+    eventBridgeMock.on(PutTargetsCommand).resolves({ FailedEntryCount: 0 });
+    lambdaMock.on(AddPermissionCommand).resolves({});
+
+    // Act
+    const created = await service.createRule('orders-bus', {
+      name: 'order-created',
+      state: 'ENABLED',
+      eventPattern: '{"source":["orders"]}',
+      targets: [{ arn: FUNCTION_ARN }],
+    });
+
+    // Assert
+    expect(created).toEqual({ arn: RULE_ARN, targetError: null });
+    expect(lambdaMock.commandCalls(AddPermissionCommand)[0]?.args[0].input).toEqual({
+      FunctionName: FUNCTION_ARN,
+      StatementId: 'AWSEvents_orders-bus_order-created_Target1',
+      Action: 'lambda:InvokeFunction',
+      Principal: 'events.amazonaws.com',
+      SourceArn: RULE_ARN,
+    });
+    expect(eventBridgeMock.commandCalls(PutTargetsCommand)[0]?.args[0].input.Targets).toEqual([
+      { Id: 'Target1', Arn: FUNCTION_ARN },
+    ]);
+    expect(sqsMock.calls()).toHaveLength(0);
+    expect(snsMock.calls()).toHaveLength(0);
+  });
+
+  it('should report a missing function as a target error and add no targets', async () => {
+    // Arrange
+    eventBridgeMock.on(DescribeRuleCommand).rejects(notFoundError('Rule does not exist.'));
+    eventBridgeMock.on(PutRuleCommand).resolves({ RuleArn: RULE_ARN });
+    lambdaMock
+      .on(AddPermissionCommand)
+      .rejects(notFoundError(`Function not found: ${FUNCTION_ARN}`));
+
+    // Act
+    const created = await service.createRule('orders-bus', {
+      name: 'order-created',
+      state: 'ENABLED',
+      eventPattern: '{"source":["orders"]}',
+      targets: [{ arn: FUNCTION_ARN }],
+    });
+
+    // Assert
+    expect(created).toEqual({
+      arn: RULE_ARN,
+      targetError: `Function not found: ${FUNCTION_ARN}`,
+    });
+    expect(eventBridgeMock.commandCalls(PutTargetsCommand)).toHaveLength(0);
+  });
+
   it('should report failed targets without failing the created rule', async () => {
     // Arrange
     eventBridgeMock.on(DescribeRuleCommand).rejects(notFoundError('Rule does not exist.'));
@@ -381,6 +441,16 @@ describe('EventBridge service', () => {
     expect(eventBridgeMock.commandCalls(PutTargetsCommand)[0]?.args[0].input.Targets).toEqual([
       { Id: 'Target3', Arn: `${lambdaArn}-new` },
     ]);
+    // The kept target already has its statement, so only the new one is granted
+    expect(lambdaMock.commandCalls(AddPermissionCommand).map((call) => call.args[0].input)).toEqual(
+      [
+        expect.objectContaining({
+          FunctionName: `${lambdaArn}-new`,
+          StatementId: 'AWSEvents_orders-bus_order-created_Target3',
+          SourceArn: RULE_ARN,
+        }),
+      ],
+    );
   });
 
   it('should remove every target before it deletes a rule', async () => {

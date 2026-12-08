@@ -54,8 +54,8 @@ Playground covers event buses (list, create, detail, delete, tags) and Send even
 | Wizard step 2: Build event pattern                    | Page    | Partial      | Works    | JSON editor only. No form-based builder or AWS sample events                                                                                                                                                                              |
 | Test pattern                                          | Action  | Built        | Works    | The API fills in missing envelope fields                                                                                                                                                                                                  |
 | Wizard step 2: Define schedule                        | Page    | Built        | Works    | Rate and cron builders. No next trigger dates                                                                                                                                                                                             |
-| Wizard step 3: Select targets                         | Page    | Partial      | Works    | 4 target types, up to 5 targets. Adds the queue or topic policy automatically                                                                                                                                                             |
-| Lambda target                                         | Setting | Partial      | Works    | ARN input only. Text still says "Playground has no Lambda pages yet". Delivery needs a function policy statement for `events.amazonaws.com` with `AWS:SourceArn` set to the rule ARN; without it nothing is delivered (probed 2026-12-08) |
+| Wizard step 3: Select targets                         | Page    | Partial      | Works    | 4 target types, up to 5 targets. Adds the queue, topic or function policy automatically                                                                                                                                                   |
+| Lambda target                                         | Setting | Built        | Works    | Function picker (typed ARN works). The API adds the function policy statement for `events.amazonaws.com` with `AWS:SourceArn` set to the rule ARN; without it the emulator delivers nothing (probed 2026-12-08, default and custom buses) |
 | Input transformer, retry policy, DLQ, execution roles | Setting | Missing      | Probe    | Left out                                                                                                                                                                                                                                  |
 | Wizard steps 4-5: Tags, Review                        | Page    | Built        | Works    | Review has an Edit button for each step                                                                                                                                                                                                   |
 | Rule detail: Event pattern / Schedule                 | Tab     | Built        | Works    | Read-only JSON or schedule expression                                                                                                                                                                                                     |
@@ -66,10 +66,9 @@ Playground covers event buses (list, create, detail, delete, tags) and Send even
 
 **Top improvements**
 
-1. Lambda function picker for Lambda targets, and remove the outdated "no Lambda pages" text - Lambda shipped in Wave 3, and PutEvents delivers to Lambda when the function policy allows the rule (effort S, emulator: Works)
-2. Scheduler (Schedules, Schedule groups) - the console's current way to schedule work. The list is captured on a saved console page (effort M, emulator: Probe)
-3. Archives and Replays - the ops are implemented per 1.1a (effort M, emulator: Probe)
-4. Pipes (for example SQS source to Lambda or bus) - a common integration (effort L, emulator: Probe)
-5. Target settings: input transformer, retry policy, dead-letter queue - the wizard currently sends the raw event only (effort M, emulator: Probe)
-6. API destinations and Connections - HTTP targets for rules (effort M, emulator: Probe)
-7. Edit the bus resource-based policy (PutPermission/RemovePermission) - the tab is read-only today (effort S, emulator: Probe)
+1. Scheduler (Schedules, Schedule groups) - the console's current way to schedule work. The list is captured on a saved console page (effort M, emulator: Probe)
+2. Archives and Replays - the ops are implemented per 1.1a (effort M, emulator: Probe)
+3. Pipes (for example SQS source to Lambda or bus) - a common integration (effort L, emulator: Probe)
+4. Target settings: input transformer, retry policy, dead-letter queue - the wizard currently sends the raw event only (effort M, emulator: Probe)
+5. API destinations and Connections - HTTP targets for rules (effort M, emulator: Probe)
+6. Edit the bus resource-based policy (PutPermission/RemovePermission) - the tab is read-only today (effort S, emulator: Probe)

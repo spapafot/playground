@@ -25,12 +25,14 @@ import {
   TestEventPatternCommand,
   UntagResourceCommand,
 } from '@aws-sdk/client-eventbridge';
+import type { LambdaClient } from '@aws-sdk/client-lambda';
 import {
   GetTopicAttributesCommand,
   SetTopicAttributesCommand,
   type SNSClient,
 } from '@aws-sdk/client-sns';
 import type { SQSClient } from '@aws-sdk/client-sqs';
+import { grantInvokePermission, lambdaStatementId } from '../shared/lambda-permission.js';
 import {
   addQueuePolicyStatement,
   mergePolicyStatement,
@@ -363,6 +365,7 @@ export interface EventBridgeClients {
   eventbridge: () => EventBridgeClient;
   sqs: () => SQSClient;
   sns: () => SNSClient;
+  lambda: () => LambdaClient;
   /** Account and region fill in sample events for TestEventPattern. */
   getAccountId: () => Promise<string>;
   region: string;
@@ -537,9 +540,22 @@ export function createEventBridgeService(clients: EventBridgeClients) {
     );
   }
 
+  async function grantFunctionAccess(
+    functionArn: string,
+    sid: string,
+    ruleArn: string,
+  ): Promise<void> {
+    await grantInvokePermission(clients.lambda(), {
+      functionArn,
+      principal: EVENTS_SERVICE_PRINCIPAL,
+      sourceArn: ruleArn,
+      statementId: lambdaStatementId(sid),
+    });
+  }
+
   /**
-   * The emulator, like AWS, drops events for SQS and SNS targets whose resource policy does
-   * not let EventBridge send to them. The console adds that statement when a target is
+   * The emulator, like AWS, drops events for SQS, SNS and Lambda targets whose resource policy
+   * does not let EventBridge send to them. The console adds that statement when a target is
    * chosen, so Playground does the same.
    */
   async function grantTargetAccess(
@@ -553,6 +569,7 @@ export function createEventBridgeService(clients: EventBridgeClients) {
       const kind = targetKindFromArn(target.arn);
       if (kind === 'sqs') await grantQueueAccess(target.arn, sid, ruleArn);
       if (kind === 'sns') await grantTopicAccess(target.arn, sid, ruleArn);
+      if (kind === 'lambda') await grantFunctionAccess(target.arn, sid, ruleArn);
     }
   }
 

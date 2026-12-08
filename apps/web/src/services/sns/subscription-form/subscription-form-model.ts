@@ -16,6 +16,10 @@ export interface SubscriptionFormValues {
   endpoint: string;
   /** Only used by Amazon Data Firehose subscriptions. */
   subscriptionRoleArn: string;
+  /** Create only: let the topic send to an Amazon SQS endpoint through the queue policy. */
+  allowQueueAccess: boolean;
+  /** Create only: let the topic invoke an AWS Lambda endpoint through the function policy. */
+  allowFunctionInvoke: boolean;
   rawMessageDelivery: boolean;
   filterPolicyEnabled: boolean;
   filterPolicyScope: FilterPolicyScope;
@@ -177,6 +181,9 @@ export function createDefaultValues(topicArn = ''): SubscriptionFormValues {
     protocol: null,
     endpoint: '',
     subscriptionRoleArn: '',
+    // On by default: without the statement the emulator drops every delivery silently
+    allowQueueAccess: true,
+    allowFunctionInvoke: true,
     rawMessageDelivery: false,
     filterPolicyEnabled: false,
     filterPolicyScope: 'MessageAttributes',
@@ -329,6 +336,8 @@ export function buildCreateInput(values: SubscriptionFormValues): CreateSubscrip
     protocol,
     endpoint: values.endpoint.trim(),
     ...(Object.keys(attributes).length > 0 ? { attributes } : {}),
+    ...(protocol === 'sqs' ? { allowQueueAccess: values.allowQueueAccess } : {}),
+    ...(protocol === 'lambda' ? { allowFunctionInvoke: values.allowFunctionInvoke } : {}),
   };
 }
 

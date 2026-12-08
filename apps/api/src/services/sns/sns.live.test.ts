@@ -1,5 +1,6 @@
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
+import { createLiveLambdaHelpers, LAMBDA_LIVE_TEST_TIMEOUT_MS } from '../../test/live-lambda.js';
 import type { SubscriptionDetail, SubscriptionSummary, TopicDetail } from './sns-service.js';
 
 const NAME_PREFIX = 'lc-sns';
@@ -15,6 +16,10 @@ interface ReceivedMessage {
 const app = liveApp();
 const createdTopicArns: string[] = [];
 const createdQueueNames: string[] = [];
+const createdFunctionNames: string[] = [];
+
+const { createLoggingFunction, deleteLoggingFunction, waitForLogMessage, functionStatementIds } =
+  createLiveLambdaHelpers(app);
 
 function topicPath(topicArn: string): string {
   return `/api/sns/topics/${encodeURIComponent(topicArn)}`;
@@ -78,6 +83,9 @@ afterAll(async () => {
   }
   for (const queueName of createdQueueNames) {
     await app.request(`/api/sqs/queues/${queueName}`, { method: 'DELETE' });
+  }
+  for (const functionName of createdFunctionNames) {
+    await deleteLoggingFunction(functionName);
   }
 });
 
@@ -245,6 +253,37 @@ describeLive('SNS against the live emulator', () => {
     expect(publishResponse.status).toBe(201);
     expect(await receiveBodies(name, RECEIVE_WAIT_SECONDS)).toEqual(['allowed']);
   });
+
+  it(
+    'should let the topic invoke a Lambda function when the subscribe asks and deliver to it',
+    async () => {
+      // Arrange
+      const name = uniqueName(NAME_PREFIX);
+      const topicArn = await createTopic({ name });
+      createdFunctionNames.push(name);
+      const functionArn = await createLoggingFunction(name);
+      const marker = uniqueName(`${NAME_PREFIX}-marker`);
+
+      // Act
+      const subscribeResponse = await sendJson('/api/sns/subscriptions', 'POST', {
+        topicArn,
+        protocol: 'lambda',
+        endpoint: functionArn,
+        allowFunctionInvoke: true,
+      });
+      const publishResponse = await sendJson(`${topicPath(topicArn)}/publish`, 'POST', {
+        message: marker,
+      });
+      const delivered = await waitForLogMessage(name, marker);
+
+      // Assert
+      expect(subscribeResponse.status).toBe(201);
+      expect(publishResponse.status).toBe(201);
+      expect(delivered).toBe(true);
+      expect(await functionStatementIds(name)).toEqual([`playground-sns-${name}`]);
+    },
+    LAMBDA_LIVE_TEST_TIMEOUT_MS,
+  );
 
   it('should list an email subscription as pending without an ARN', async () => {
     // Arrange

@@ -82,7 +82,7 @@ describe('LambdaFunctionField', () => {
     // Assert
     expect(
       await screen.findByText(
-        /Lambda functions couldn't be loaded: .*Enter a function name or ARN\./,
+        /Lambda functions couldn't be loaded: .*Enter the function instead\./,
       ),
     ).toBeInTheDocument();
     expect(onChange).toHaveBeenLastCalledWith('typed');

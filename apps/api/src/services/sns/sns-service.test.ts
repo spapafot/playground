@@ -1,3 +1,4 @@
+import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import {
   CreateTopicCommand,
   GetTopicAttributesCommand,
@@ -23,6 +24,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   createSnsService,
   diffTags,
+  functionInvokeStatementId,
   subscriptionIdFromArn,
   toMessageAttributes,
   toSubscriptionDetail,
@@ -36,14 +38,17 @@ const TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:orders';
 const FIFO_TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:payments.fifo';
 const SUBSCRIPTION_ARN = `${TOPIC_ARN}:b3fcfefc-84e9-4ff8-a2a5-e5d22df41c35`;
 const QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:orders-queue';
+const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:orders-handler';
 
 const QUEUE_URL = 'https://127.0.0.1:9297/000000000000/orders-queue';
 
 const snsMock = mockClient(SNSClient);
 const sqsMock = mockClient(SQSClient);
+const lambdaMock = mockClient(LambdaClient);
 const service = createSnsService(
   () => new SNSClient({ region: 'us-east-1' }),
   () => new SQSClient({ region: 'us-east-1' }),
+  () => new LambdaClient({ region: 'us-east-1' }),
 );
 
 describe('topic ARN parsing', () => {
@@ -219,9 +224,35 @@ describe('diffTags', () => {
   });
 });
 
+describe('functionInvokeStatementId', () => {
+  it('should name the statement after the topic', () => {
+    // Act
+    const statementId = functionInvokeStatementId(TOPIC_ARN);
+
+    // Assert
+    expect(statementId).toBe('playground-sns-orders');
+  });
+
+  it('should shorten the ID of a long topic name to a valid one that stays the same', () => {
+    // Arrange
+    const longTopicArn = `arn:aws:sns:us-east-1:000000000000:${'t'.repeat(256)}`;
+
+    // Act
+    const first = functionInvokeStatementId(longTopicArn);
+    const second = functionInvokeStatementId(longTopicArn);
+
+    // Assert
+    expect(first).toMatch(/^playground-sns-t+_[0-9a-f]{8}$/);
+    expect(first).toHaveLength(100);
+    expect(first).toBe(second);
+    expect(functionInvokeStatementId(`${longTopicArn}2`)).not.toBe(first);
+  });
+});
+
 describe('SNS service', () => {
   beforeEach(() => {
     snsMock.reset();
+    lambdaMock.reset();
   });
 
   it('should list topics from every page without fetching their attributes', async () => {
@@ -437,6 +468,69 @@ describe('SNS service', () => {
 
     // Assert
     expect(sqsMock.calls()).toHaveLength(0);
+  });
+
+  it('should let the topic invoke the function before subscribing it when asked', async () => {
+    // Arrange
+    lambdaMock.on(AddPermissionCommand).resolves({});
+    snsMock.on(SubscribeCommand).resolves({ SubscriptionArn: SUBSCRIPTION_ARN });
+
+    // Act
+    const subscriptionArn = await service.createSubscription({
+      topicArn: TOPIC_ARN,
+      protocol: 'lambda',
+      endpoint: FUNCTION_ARN,
+      allowFunctionInvoke: true,
+    });
+
+    // Assert
+    expect(subscriptionArn).toBe(SUBSCRIPTION_ARN);
+    expect(lambdaMock.commandCalls(AddPermissionCommand)[0]?.args[0].input).toEqual({
+      FunctionName: FUNCTION_ARN,
+      StatementId: 'playground-sns-orders',
+      Action: 'lambda:InvokeFunction',
+      Principal: 'sns.amazonaws.com',
+      SourceArn: TOPIC_ARN,
+    });
+    expect(snsMock.commandCalls(SubscribeCommand)[0]?.args[0].input).toMatchObject({
+      Protocol: 'lambda',
+      Endpoint: FUNCTION_ARN,
+    });
+  });
+
+  it('should not subscribe the function when its permission cannot be added', async () => {
+    // Arrange
+    const notFound = Object.assign(new Error(`Function not found: ${FUNCTION_ARN}`), {
+      name: 'ResourceNotFoundException',
+    });
+    lambdaMock.on(AddPermissionCommand).rejects(notFound);
+
+    // Act
+    const creation = service.createSubscription({
+      topicArn: TOPIC_ARN,
+      protocol: 'lambda',
+      endpoint: FUNCTION_ARN,
+      allowFunctionInvoke: true,
+    });
+
+    // Assert
+    await expect(creation).rejects.toMatchObject({ name: 'ResourceNotFoundException' });
+    expect(snsMock.commandCalls(SubscribeCommand)).toHaveLength(0);
+  });
+
+  it('should leave the function policy alone unless asked', async () => {
+    // Arrange
+    snsMock.on(SubscribeCommand).resolves({ SubscriptionArn: SUBSCRIPTION_ARN });
+
+    // Act
+    await service.createSubscription({
+      topicArn: TOPIC_ARN,
+      protocol: 'lambda',
+      endpoint: FUNCTION_ARN,
+    });
+
+    // Assert
+    expect(lambdaMock.calls()).toHaveLength(0);
   });
 
   it('should list subscriptions from every page', async () => {

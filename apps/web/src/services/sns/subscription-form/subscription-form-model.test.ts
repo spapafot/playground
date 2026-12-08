@@ -91,12 +91,36 @@ describe('validateSubscriptionForm', () => {
 });
 
 describe('buildCreateInput', () => {
-  it('should send only the topic, protocol and endpoint by default', () => {
+  it('should send the topic, protocol, endpoint and queue access by default', () => {
     expect(buildCreateInput(sqsValues())).toEqual({
       topicArn: TOPIC_ARN,
       protocol: 'sqs',
       endpoint: QUEUE_ARN,
+      allowQueueAccess: true,
     });
+  });
+
+  it('should ask to allow the invoke for a Lambda endpoint and not for queue access', () => {
+    const values = sqsValues({
+      protocol: 'lambda',
+      endpoint: 'arn:aws:lambda:us-east-1:000000000000:function:handler',
+    });
+
+    expect(buildCreateInput(values)).toEqual({
+      topicArn: TOPIC_ARN,
+      protocol: 'lambda',
+      endpoint: 'arn:aws:lambda:us-east-1:000000000000:function:handler',
+      allowFunctionInvoke: true,
+    });
+  });
+
+  it('should send neither permission flag for other protocols', () => {
+    const values = sqsValues({ protocol: 'email', endpoint: 'test@example.com' });
+
+    const input = buildCreateInput(values);
+
+    expect(input).not.toHaveProperty('allowQueueAccess');
+    expect(input).not.toHaveProperty('allowFunctionInvoke');
   });
 
   it('should add raw delivery, the filter policy with its scope and the redrive policy', () => {

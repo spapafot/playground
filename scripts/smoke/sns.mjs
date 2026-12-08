@@ -1,16 +1,40 @@
 // Browser smoke test for the SNS screens. Needs the API (8787), the web dev server (5173) and
 // the emulator running. Usage: node scripts/smoke/sns.mjs [screenshot directory]
-import { mkdirSync } from 'node:fs';
+//
+// It creates a queue without an access policy and its own Node.js Lambda function with the SDK,
+// subscribes both with the form's "Allow this topic" boxes and checks both deliveries.
+import {
+  CreateRoleCommand,
+  DeleteRoleCommand,
+  DeleteRolePolicyCommand,
+  IAMClient,
+  PutRolePolicyCommand,
+} from '@aws-sdk/client-iam';
+import {
+  CreateFunctionCommand,
+  DeleteFunctionCommand,
+  GetFunctionConfigurationCommand,
+  LambdaClient,
+} from '@aws-sdk/client-lambda';
+import { NodeHttpHandler } from '@smithy/node-http-handler';
+import { strToU8, zipSync } from 'fflate';
+import { mkdirSync, readFileSync } from 'node:fs';
+import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
+const EMULATOR_ENDPOINT = 'https://127.0.0.1:9297';
 const REGION = 'us-east-1';
 const ACCOUNT_ID = '000000000000';
 const STEP_TIMEOUT_MS = 20_000;
 const POLL_TIMEOUT_MS = 45_000;
+const FUNCTION_ACTIVE_ATTEMPTS = 40;
+const LOG_POLL_ATTEMPTS = 40;
+const POLL_INTERVAL_MS = 500;
+const LOGS_POLICY_NAME = 'logs';
 const EDITOR_SETTLE_MS = 600;
 const VIEWPORT = { width: 1440, height: 1000 };
 const COLLAPSED_SECTIONS = [/^Encryption/, /^Access policy/, /^Delivery policy/, /^Tags/];
@@ -30,6 +54,54 @@ const queueName = `lc-sns-smoke-q-${suffix}`;
 const topicArn = `arn:aws:sns:${REGION}:${ACCOUNT_ID}:${topicName}`;
 const queueArn = `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:${queueName}`;
 const messageBody = `Hello from the SNS smoke test ${suffix}`;
+const functionName = `lc-sns-smoke-fn-${suffix}`;
+const HANDLER_SOURCE =
+  'export const handler = async (event) => { console.log(JSON.stringify(event)); return {}; };\n';
+
+const sessionDirectory = path.join(
+  process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
+  '9297',
+);
+
+function readEmulatorSession() {
+  const credentials = readFileSync(path.join(sessionDirectory, 'emulator_credentials'), 'utf8');
+  const value = (key) => credentials.match(new RegExp(`${key}\\s*=\\s*(.+)`))?.[1]?.trim() ?? '';
+  return {
+    accessKeyId: value('aws_access_key_id'),
+    secretAccessKey: value('aws_secret_access_key'),
+    ca: readFileSync(path.join(sessionDirectory, 'ca.pem')),
+  };
+}
+
+const session = readEmulatorSession();
+const clientConfig = {
+  endpoint: EMULATOR_ENDPOINT,
+  region: REGION,
+  credentials: { accessKeyId: session.accessKeyId, secretAccessKey: session.secretAccessKey },
+  requestHandler: new NodeHttpHandler({ httpsAgent: new https.Agent({ ca: session.ca }) }),
+};
+const lambda = new LambdaClient(clientConfig);
+const iam = new IAMClient(clientConfig);
+// Since emulator release 1.0.1111 CreateFunction needs a role that exists and trusts Lambda
+const LAMBDA_TRUST_POLICY = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [
+    { Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' }, Action: 'sts:AssumeRole' },
+  ],
+});
+// The emulator writes a function's output to CloudWatch Logs only when its role allows it
+const LOGS_POLICY = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [
+    {
+      Effect: 'Allow',
+      Action: ['logs:CreateLogGroup', 'logs:CreateLogStream', 'logs:PutLogEvents'],
+      Resource: '*',
+    },
+  ],
+});
+const logGroupName = `/aws/lambda/${functionName}`;
+const logGroupApiPath = `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`;
 
 const problems = [];
 /** Dev server reload errors; they only count as problems when the run fails. */
@@ -69,20 +141,45 @@ async function screenshot(page, label) {
   await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
 }
 
-/** SNS only delivers to a queue whose policy lets the topic send to it. */
-function queuePolicy() {
-  return JSON.stringify({
-    Version: '2012-10-17',
-    Statement: [
-      {
-        Effect: 'Allow',
-        Principal: { Service: 'sns.amazonaws.com' },
-        Action: 'sqs:SendMessage',
-        Resource: queueArn,
-        Condition: { ArnEquals: { 'aws:SourceArn': topicArn } },
-      },
-    ],
-  });
+/** A function that logs every event it gets, with a role of the same name. */
+async function createFunction() {
+  log(`Creating Lambda function ${functionName} with the SDK`);
+  const { Role: role } = await iam.send(
+    new CreateRoleCommand({
+      RoleName: functionName,
+      AssumeRolePolicyDocument: LAMBDA_TRUST_POLICY,
+    }),
+  );
+  await iam.send(
+    new PutRolePolicyCommand({
+      RoleName: functionName,
+      PolicyName: LOGS_POLICY_NAME,
+      PolicyDocument: LOGS_POLICY,
+    }),
+  );
+  await lambda.send(
+    new CreateFunctionCommand({
+      FunctionName: functionName,
+      Runtime: 'nodejs22.x',
+      Role: role?.Arn,
+      Handler: 'index.handler',
+      Code: { ZipFile: zipSync({ 'index.mjs': strToU8(HANDLER_SOURCE) }) },
+    }),
+  );
+  for (let attempt = 0; attempt < FUNCTION_ACTIVE_ATTEMPTS; attempt += 1) {
+    const configuration = await lambda.send(
+      new GetFunctionConfigurationCommand({ FunctionName: functionName }),
+    );
+    if (configuration.State === 'Active') return;
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+  throw new Error(`Function ${functionName} did not become Active`);
+}
+
+async function expectChecked(page, checkboxName) {
+  if (!(await page.getByRole('checkbox', { name: checkboxName }).isChecked())) {
+    throw new Error(`"${checkboxName}" should be checked by default`);
+  }
 }
 
 function watchForProblems(page) {
@@ -238,12 +335,32 @@ async function createSubscription(page) {
   const endpointInput = page.getByRole('combobox', { name: 'Endpoint' });
   await endpointInput.fill(queueArn);
   await page.keyboard.press('Escape');
+  // The queue has no access policy: this box is what lets the topic deliver to it
+  await expectChecked(page, /Allow this topic to send messages to the queue/);
   await screenshot(page, 'create-subscription-filled');
   await page.getByRole('button', { name: 'Create subscription', exact: true }).last().click();
   await expectFlash(page, `Subscription to ${topicName} created successfully.`);
   await page.getByRole('heading', { level: 1 }).waitFor();
   await page.getByText(queueArn).first().waitFor({ timeout: STEP_TIMEOUT_MS });
   await screenshot(page, 'subscription-detail');
+}
+
+async function createLambdaSubscription(page) {
+  log('Create Lambda subscription with the function picker');
+  await openPage(
+    page,
+    `${BASE_URL}/sns/subscriptions/create?topicArn=${encodeURIComponent(topicArn)}`,
+    page.getByRole('heading', { level: 1, name: 'Create subscription' }),
+  );
+  await chooseSelectOption(page, /^Protocol/, 'AWS Lambda');
+  await page.getByRole('combobox', { name: 'Endpoint' }).fill(functionName);
+  await page.getByRole('option', { name: new RegExp(`^${functionName}`) }).click();
+  await expectChecked(page, /Allow this topic to invoke the function/);
+  await screenshot(page, 'create-lambda-subscription-filled');
+  await page.getByRole('button', { name: 'Create subscription', exact: true }).last().click();
+  await expectFlash(page, `Subscription to ${topicName} created successfully.`);
+  await page.getByText(`function:${functionName}`).first().waitFor({ timeout: STEP_TIMEOUT_MS });
+  await screenshot(page, 'lambda-subscription-detail');
 }
 
 async function publishMessage(page) {
@@ -294,6 +411,20 @@ async function confirmDelivery(page) {
   await page.keyboard.press('Escape');
 }
 
+/** The function logs each event it gets; its output reaches CloudWatch Logs shortly after. */
+async function confirmFunctionDelivery() {
+  log('Check that the message reached the Lambda function');
+  for (let attempt = 0; attempt < LOG_POLL_ATTEMPTS; attempt += 1) {
+    const response = await fetch(`${API_URL}${logGroupApiPath}/events`);
+    if (response.ok) {
+      const { events } = await response.json();
+      if (events.some((event) => event.message.includes(messageBody))) return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+  throw new Error(`The message did not reach ${functionName}.`);
+}
+
 async function deleteSubscription(page) {
   log('Delete the subscription from the Subscriptions list');
   await openPage(
@@ -328,11 +459,18 @@ async function deleteTopic(page) {
 async function cleanUp() {
   await api('DELETE', `/sns/topics/${encodeURIComponent(topicArn)}`).catch(() => {});
   await api('DELETE', `/sqs/queues/${queueName}`).catch(() => {});
+  await lambda.send(new DeleteFunctionCommand({ FunctionName: functionName })).catch(() => {});
+  await iam
+    .send(new DeleteRolePolicyCommand({ RoleName: functionName, PolicyName: LOGS_POLICY_NAME }))
+    .catch(() => {});
+  await iam.send(new DeleteRoleCommand({ RoleName: functionName })).catch(() => {});
+  await api('DELETE', logGroupApiPath).catch(() => {});
 }
 
 async function run() {
-  log(`Creating queue ${queueName} through the API`);
-  await api('POST', '/sqs/queues', { name: queueName, attributes: { Policy: queuePolicy() } });
+  log(`Creating queue ${queueName} through the API, without an access policy`);
+  await api('POST', '/sqs/queues', { name: queueName });
+  await createFunction();
 
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   const page = await browser.newPage({ viewport: VIEWPORT });
@@ -344,8 +482,10 @@ async function run() {
     await createTopic(page);
     await visitTopicTabs(page);
     await createSubscription(page);
+    await createLambdaSubscription(page);
     await publishMessage(page);
     await confirmDelivery(page);
+    await confirmFunctionDelivery();
     await deleteSubscription(page);
     await deleteTopic(page);
   } catch (error) {

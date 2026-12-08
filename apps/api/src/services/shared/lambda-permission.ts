@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { AddPermissionCommand, type LambdaClient } from '@aws-sdk/client-lambda';
 
 const ARN_SEPARATOR = ':';
@@ -7,6 +8,10 @@ const LAMBDA_ARN_PATTERN =
   /^arn:aws[a-z-]*:lambda:[a-z0-9-]+:\d{12}:function:[A-Za-z0-9_-]+(:[A-Za-z0-9$_-]+)?$/;
 const INVOKE_ACTION = 'lambda:InvokeFunction';
 const STATEMENT_EXISTS_ERROR = 'ResourceConflictException';
+const MAX_STATEMENT_ID_LENGTH = 100;
+// AddPermission refuses dots too (probed on emulator release 1.0.1111, as in the AWS API)
+const STATEMENT_ID_INVALID_CHARACTERS = /[^A-Za-z0-9_-]/g;
+const STATEMENT_ID_HASH_LENGTH = 8;
 
 export function isLambdaFunctionArn(value: string): boolean {
   return LAMBDA_ARN_PATTERN.test(value);
@@ -16,13 +21,35 @@ export function functionNameFromArn(functionArn: string): string {
   return functionArn.split(ARN_SEPARATOR)[FUNCTION_NAME_ARN_INDEX] ?? functionArn;
 }
 
+/**
+ * Lambda statement IDs take only letters, digits, "-" and "_", up to 100 characters, while the
+ * names they are built from (rules, buses, targets, topics) may hold dots and run longer. An ID
+ * outside those rules is cleaned and shortened, and ends in a hash of the original, so the same
+ * source always gets the same ID and two sources never share one.
+ */
+export function lambdaStatementId(statementId: string): string {
+  const cleaned = statementId.replace(STATEMENT_ID_INVALID_CHARACTERS, '_');
+  if (cleaned === statementId && statementId.length <= MAX_STATEMENT_ID_LENGTH) {
+    return statementId;
+  }
+  const hash = createHash('sha256')
+    .update(statementId)
+    .digest('hex')
+    .slice(0, STATEMENT_ID_HASH_LENGTH);
+  const prefixLength = MAX_STATEMENT_ID_LENGTH - STATEMENT_ID_HASH_LENGTH - 1;
+  return `${cleaned.slice(0, prefixLength)}_${hash}`;
+}
+
 export interface InvokePermission {
   functionArn: string;
   /** The service that invokes the function, for example events.amazonaws.com. */
   principal: string;
   /** The resource the invocations come from: an API, a rule or a topic. */
   sourceArn: string;
-  /** One statement per source, so granting again for the same source is a no-op. */
+  /**
+   * One statement per source, so granting again for the same source is a no-op. Build it with
+   * lambdaStatementId when it comes from resource names.
+   */
   statementId: string;
 }
 
