@@ -78,6 +78,7 @@ describe('buildRestApiNavItems', () => {
       { text: `API: pets-api(${API_ID})`, href: REST_API_PATH },
       { text: 'Resources', href: `${REST_API_PATH}/resources` },
       { text: 'Stages', href: `${REST_API_PATH}/stages` },
+      { text: 'API settings', href: `${REST_API_PATH}/settings` },
     ]);
     expect(new Set(links.map((link) => link.href)).size).toBe(links.length);
   });

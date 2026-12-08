@@ -20,17 +20,21 @@ import {
   GetRoutesCommand,
   GetStageCommand,
   GetStagesCommand,
+  GetTagsCommand,
   type Integration,
   ReimportApiCommand,
   type Route,
   type RouteSettings,
   type Stage,
+  TagResourceCommand,
+  UntagResourceCommand,
   UpdateApiCommand,
   UpdateRouteCommand,
   UpdateStageCommand,
 } from '@aws-sdk/client-apigatewayv2';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
 import { functionNameFromArn } from '../shared/lambda-permission.js';
+import { diffTags } from '../shared/tags.js';
 import { grantApiInvokePermission } from './lambda-permission.js';
 
 export const DEFAULT_STAGE_NAME = '$default';
@@ -338,10 +342,16 @@ export function mergeRouteSettings(
   return merged;
 }
 
+/** The ARN tagging calls take for an HTTP API; API Gateway ARNs have no account ID. */
+export function httpApiArn(region: string, apiId: string): string {
+  return `arn:aws:apigateway:${region}::/apis/${apiId}`;
+}
+
 export function createHttpApiService(
   getClient: () => ApiGatewayV2Client,
   getLambdaClient: () => LambdaClient,
   executeApiBaseUrl: string,
+  region: string,
 ) {
   const endpointOf = (apiId: string) => httpApiEndpoint(executeApiBaseUrl, apiId);
 
@@ -368,6 +378,29 @@ export function createHttpApiService(
 
   async function deleteHttpApi(apiId: string): Promise<void> {
     await getClient().send(new DeleteApiCommand({ ApiId: apiId }));
+  }
+
+  async function getTags(apiId: string): Promise<Record<string, string>> {
+    const response = await getClient().send(
+      new GetTagsCommand({ ResourceArn: httpApiArn(region, apiId) }),
+    );
+    return response.Tags ?? {};
+  }
+
+  /** Replaces the API's tags with the given set, as the console's Manage tags dialog saves. */
+  async function setTags(apiId: string, tags: Record<string, string>): Promise<void> {
+    const resourceArn = httpApiArn(region, apiId);
+    const { removedKeys, changedTags } = diffTags(await getTags(apiId), tags);
+    if (removedKeys.length > 0) {
+      await getClient().send(
+        new UntagResourceCommand({ ResourceArn: resourceArn, TagKeys: removedKeys }),
+      );
+    }
+    if (Object.keys(changedTags).length > 0) {
+      await getClient().send(
+        new TagResourceCommand({ ResourceArn: resourceArn, Tags: changedTags }),
+      );
+    }
   }
 
   /** UpdateApi replaces the whole CORS configuration, so every field is sent. */
@@ -685,6 +718,8 @@ export function createHttpApiService(
     getHttpApi,
     createHttpApi,
     deleteHttpApi,
+    getTags,
+    setTags,
     updateCors,
     deleteCors,
     reimportApi,

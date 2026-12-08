@@ -109,6 +109,29 @@ describe('LogGroupListPage', () => {
     });
   });
 
+  describe('when the selected groups are viewed in Logs Insights', () => {
+    it('should open Log Analytics with the selected groups in its log group filter', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({ [logsApiUrls.logGroups]: { body: { logGroups: [lambdaGroup, ordersGroup] } } });
+      renderApp(LIST_PATH);
+      const viewButton = await screen.findByRole('button', { name: 'View in Logs Insights' });
+      expect(viewButton).toBeDisabled();
+      await user.click(
+        await screen.findByRole('checkbox', { name: `${LAMBDA_GROUP_NAME} is not selected` }),
+      );
+      await user.click(screen.getByRole('checkbox', { name: '/lc-logs/Orders is not selected' }));
+
+      // Act
+      await user.click(viewButton);
+
+      // Assert
+      expect(await screen.findByRole('heading', { level: 1, name: 'Log Analytics' })).toBeVisible();
+      expect(screen.getByText(LAMBDA_GROUP_NAME)).toBeInTheDocument();
+      expect(screen.getByText('/lc-logs/Orders')).toBeInTheDocument();
+    });
+  });
+
   describe('when a log group is deleted', () => {
     it('should confirm in the dialog, delete the selected group and report it', async () => {
       // Arrange

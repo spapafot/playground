@@ -9,6 +9,7 @@ import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { QueryResult, QuerySummary } from './insights-service.js';
 import type {
   FilteredLogEvent,
   LogEvent,
@@ -23,6 +24,10 @@ const STREAM_NAME = '2026/11/14/[$LATEST]abc';
 const SECOND_STREAM_NAME = 'second';
 const EVENT_SPACING_MS = 1000;
 const HTTP_NO_CONTENT = 204;
+const QUERY_POLL_ATTEMPTS = 40;
+const QUERY_POLL_INTERVAL_MS = 250;
+const QUERY_WINDOW_MS = 60 * 60 * 1000;
+const RUNNING_STATUSES = new Set(['Scheduled', 'Running']);
 
 const app = liveApp();
 const createdGroupNames: string[] = [];
@@ -87,6 +92,27 @@ async function filterEvents(groupName: string, query: string): Promise<FilteredL
   const response = await app.request(`${groupPath(groupName)}/events?${query}`);
   expect(response.status).toBe(200);
   return ((await response.json()) as { events: FilteredLogEvent[] }).events;
+}
+
+async function startQuery(body: Record<string, unknown>): Promise<Response> {
+  const now = Date.now();
+  return sendJson('/api/cloudwatch/logs/queries', 'POST', {
+    startTime: now - QUERY_WINDOW_MS,
+    endTime: now + EVENT_SPACING_MS,
+    ...body,
+  });
+}
+
+/** Polls GetQueryResults, as the Log Analytics page does, until the query stops running. */
+async function waitForQuery(queryId: string): Promise<QueryResult> {
+  for (let attempt = 0; attempt < QUERY_POLL_ATTEMPTS; attempt += 1) {
+    const response = await app.request(`/api/cloudwatch/logs/queries/${queryId}`);
+    expect(response.status).toBe(200);
+    const { query } = (await response.json()) as { query: QueryResult };
+    if (!RUNNING_STATUSES.has(query.status)) return query;
+    await new Promise((resolve) => setTimeout(resolve, QUERY_POLL_INTERVAL_MS));
+  }
+  throw new Error(`Query ${queryId} did not finish`);
 }
 
 afterAll(async () => {
@@ -185,6 +211,56 @@ describeLive('CloudWatch Logs against the emulator', () => {
     expect(jsonMatches).toHaveLength(1);
     expect(jsonMatches[0]?.logStreamName).toBe(STREAM_NAME);
     expect(oneStream).toHaveLength(3);
+  });
+
+  it('should run a Logs Insights query over a log group and list it in the history', async () => {
+    // Arrange
+    const name = await createGroup({});
+    await createStream(name, STREAM_NAME);
+    await putEvents(name, STREAM_NAME, [
+      'plain line',
+      JSON.stringify({ level: 'ERROR', msg: 'boom' }),
+      JSON.stringify({ level: 'INFO', msg: 'ok' }),
+    ]);
+
+    // Act
+    const started = await startQuery({
+      logGroupNames: [name],
+      queryString: 'filter level = "ERROR" | fields @timestamp, msg, @message',
+    });
+    const { queryId } = (await started.json()) as { queryId: string };
+    const result = await waitForQuery(queryId);
+    const historyResponse = await app.request('/api/cloudwatch/logs/queries');
+    const { queries } = (await historyResponse.json()) as { queries: QuerySummary[] };
+
+    // Assert
+    expect(started.status).toBe(201);
+    expect(result.status).toBe('Complete');
+    expect(result.records).toHaveLength(1);
+    expect(result.records[0]).toMatchObject({ msg: 'boom' });
+    expect(result.fields).not.toContain('@ptr');
+    expect(result.statistics?.recordsMatched).toBe(1);
+    expect(queries.find((query) => query.id === queryId)).toMatchObject({
+      status: 'Complete',
+      logGroupName: name,
+    });
+  });
+
+  it('should answer 400 with the emulator message for a malformed query', async () => {
+    // Arrange
+    const name = await createGroup({});
+
+    // Act
+    const response = await startQuery({
+      logGroupNames: [name],
+      queryString: 'fields @message | |',
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    const { error } = (await response.json()) as { error: { code: string; message: string } };
+    expect(error.code).toBe('MalformedQueryException');
+    expect(error.message).toMatch(/unexpected symbol/);
   });
 
   it('should change the retention and set it back to never expire', async () => {

@@ -57,7 +57,7 @@ export function buildHttpApiNavItems(
   ];
 }
 
-/** Built without a capture: the HTTP API pattern with the two REST pages Playground has. */
+/** Built without a capture: the HTTP API pattern with the REST pages Playground has. */
 export function buildRestApiNavItems(
   apiId: string,
   apiName: string | undefined,
@@ -69,6 +69,7 @@ export function buildRestApiNavItems(
     { type: 'divider' },
     link('Resources', apigatewayPaths.restResources(apiId)),
     link('Stages', apigatewayPaths.restStages(apiId)),
+    link('API settings', apigatewayPaths.restSettings(apiId)),
   ];
 }
 

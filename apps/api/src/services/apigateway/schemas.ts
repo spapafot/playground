@@ -14,6 +14,10 @@ const MAX_CORS_MAX_AGE_SECONDS = 86400;
 /** Far above real OpenAPI definitions; keeps one pasted file from filling the API's memory. */
 const MAX_DEFINITION_LENGTH = 5 * 1024 * 1024;
 const MAX_ROUTE_KEY_LENGTH = 1024;
+/** API Gateway's tag limits: 50 tags per resource, keys up to 128 and values up to 256. */
+const MAX_TAGS = 50;
+const MAX_TAG_KEY_LENGTH = 128;
+const MAX_TAG_VALUE_LENGTH = 256;
 
 export const ROUTE_METHODS = [
   'ANY',
@@ -239,4 +243,12 @@ export const deployRestApiSchema = z.object({
   stageName: restStageName,
   stageDescription: description,
   description,
+});
+
+export const tagsSchema = z.object({
+  tags: z
+    .record(z.string().min(1).max(MAX_TAG_KEY_LENGTH), z.string().max(MAX_TAG_VALUE_LENGTH))
+    .refine((tags) => Object.keys(tags).length <= MAX_TAGS, {
+      message: `An API can have up to ${MAX_TAGS} tags`,
+    }),
 });

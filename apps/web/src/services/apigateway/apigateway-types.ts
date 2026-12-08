@@ -251,3 +251,6 @@ export interface DeployRestApiInput {
 export interface Deployment {
   deploymentId: string;
 }
+
+/** The two kinds of API that Playground tags; their tag routes differ only in the path. */
+export type TaggableApiKind = 'http' | 'rest';

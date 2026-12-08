@@ -212,6 +212,16 @@ export function LogGroupListPage() {
                 >
                   Actions
                 </ButtonDropdown>
+                <Button
+                  disabled={!hasSelection}
+                  onClick={() =>
+                    navigate(
+                      cloudwatchPaths.logsInsightsFor(selectedGroups.map((group) => group.name)),
+                    )
+                  }
+                >
+                  View in Logs Insights
+                </Button>
                 <Button variant="primary" onClick={() => navigate(cloudwatchPaths.createLogGroup)}>
                   Create log group
                 </Button>

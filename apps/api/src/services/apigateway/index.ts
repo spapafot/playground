@@ -29,8 +29,18 @@ export const apigatewayModule: ServiceModule = {
       (baseConfig) => new LambdaClient(baseConfig),
     );
     const executeApiBaseUrl = new URL(EXECUTE_API_PATH, config.emulatorEndpoint).toString();
-    const httpApis = createHttpApiService(getHttpClient, getLambdaClient, executeApiBaseUrl);
-    const restApis = createRestApiService(getRestClient, getLambdaClient, executeApiBaseUrl);
+    const httpApis = createHttpApiService(
+      getHttpClient,
+      getLambdaClient,
+      executeApiBaseUrl,
+      config.region,
+    );
+    const restApis = createRestApiService(
+      getRestClient,
+      getLambdaClient,
+      executeApiBaseUrl,
+      config.region,
+    );
     const apis = createApigatewayService(httpApis, restApis);
     return {
       routes: createApigatewayRoutes({ apis, httpApis, restApis }),

@@ -61,6 +61,9 @@ const MethodDetailPage = lazy(async () => ({
 const RestStagesPage = lazy(async () => ({
   default: (await import('./rest-api/RestStagesPage')).RestStagesPage,
 }));
+const RestApiSettingsPage = lazy(async () => ({
+  default: (await import('./rest-api/RestApiSettingsPage')).RestApiSettingsPage,
+}));
 const RestApiRedirect = lazy(async () => ({
   default: (await import('./rest-api/RestApiLayout')).RestApiRedirect,
 }));
@@ -375,6 +378,16 @@ export const apigatewayService: ServiceDefinition = {
       breadcrumbs: (params) => [
         ...restApiBreadcrumbs(params),
         { text: 'Stages', href: apigatewayPaths.restStages(apiId(params)) },
+      ],
+      ...REST_API_CHROME,
+    },
+    {
+      path: apigatewayPaths.restSettingsPattern,
+      component: RestApiSettingsPage,
+      pageTitle: (params) => `API settings | ${apiId(params)}`,
+      breadcrumbs: (params) => [
+        ...restApiBreadcrumbs(params),
+        { text: 'API settings', href: apigatewayPaths.restSettings(apiId(params)) },
       ],
       ...REST_API_CHROME,
     },

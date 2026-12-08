@@ -38,6 +38,9 @@ const LogGroupDetailPage = lazy(async () => ({
 const LogStreamEventsPage = lazy(async () => ({
   default: (await import('./logs/log-events/LogStreamEventsPage')).LogStreamEventsPage,
 }));
+const LogsInsightsPage = lazy(async () => ({
+  default: (await import('./logs/insights/LogsInsightsPage')).LogsInsightsPage,
+}));
 const SearchLogGroupPage = lazy(async () => ({
   default: (await import('./logs/log-events/SearchLogGroupPage')).SearchLogGroupPage,
 }));
@@ -49,6 +52,7 @@ const LOG_MANAGEMENT_BREADCRUMB: Breadcrumb = {
   href: cloudwatchPaths.logGroups,
 };
 const SEARCH_BREADCRUMB_TEXT = 'All events';
+const LOG_ANALYTICS_TITLE = 'Log Analytics';
 const ALARMS_BREADCRUMB: Breadcrumb = { text: 'Alarms', href: cloudwatchPaths.alarms };
 const DASHBOARDS_BREADCRUMB: Breadcrumb = { text: 'Dashboards', href: cloudwatchPaths.dashboards };
 
@@ -98,7 +102,10 @@ export const cloudwatchService: ServiceDefinition = {
       type: 'section',
       text: 'Logs',
       defaultExpanded: true,
-      items: [{ type: 'link', text: 'Log Management', href: cloudwatchPaths.logGroups }],
+      items: [
+        { type: 'link', text: 'Log Management', href: cloudwatchPaths.logGroups },
+        { type: 'link', text: 'Log Analytics', href: cloudwatchPaths.logsInsights },
+      ],
     },
     {
       type: 'section',
@@ -159,6 +166,12 @@ export const cloudwatchService: ServiceDefinition = {
         DASHBOARDS_BREADCRUMB,
         { text: dashboardName(params), href: cloudwatchPaths.dashboard(dashboardName(params)) },
       ],
+    },
+    {
+      path: cloudwatchPaths.logsInsights,
+      component: LogsInsightsPage,
+      pageTitle: () => LOG_ANALYTICS_TITLE,
+      breadcrumbs: () => [{ text: LOG_ANALYTICS_TITLE, href: cloudwatchPaths.logsInsights }],
     },
     {
       path: cloudwatchPaths.logGroups,

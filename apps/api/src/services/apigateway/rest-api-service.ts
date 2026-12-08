@@ -12,6 +12,7 @@ import {
   GetMethodCommand,
   GetRestApiCommand,
   GetStagesCommand,
+  GetTagsCommand,
   type Integration,
   type Method,
   paginateGetResources,
@@ -24,9 +25,12 @@ import {
   type RestApi,
   type SecurityPolicy,
   type Stage,
+  TagResourceCommand,
   TestInvokeMethodCommand,
+  UntagResourceCommand,
 } from '@aws-sdk/client-api-gateway';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
+import { diffTags } from '../shared/tags.js';
 import { grantApiInvokePermission } from './lambda-permission.js';
 
 const LAMBDA_URI_PREFIX_PATTERN =
@@ -303,10 +307,16 @@ function isProxyIntegration(integration: MethodIntegrationInput): boolean {
   return integration.type !== 'mock' && integration.proxy;
 }
 
+/** The ARN tagging calls take for a REST API; API Gateway ARNs have no account ID. */
+export function restApiArn(region: string, restApiId: string): string {
+  return `arn:aws:apigateway:${region}::/restapis/${restApiId}`;
+}
+
 export function createRestApiService(
   getClient: () => APIGatewayClient,
   getLambdaClient: () => LambdaClient,
   executeApiBaseUrl: string,
+  region: string,
 ) {
   async function listRestApis(): Promise<RestApiSummary[]> {
     const apis: RestApiSummary[] = [];
@@ -486,6 +496,25 @@ export function createRestApiService(
     await getClient().send(new DeleteStageCommand({ restApiId, stageName }));
   }
 
+  async function getTags(restApiId: string): Promise<Record<string, string>> {
+    const response = await getClient().send(
+      new GetTagsCommand({ resourceArn: restApiArn(region, restApiId) }),
+    );
+    return response.tags ?? {};
+  }
+
+  /** Replaces the API's tags with the given set, as the console's Manage tags dialog saves. */
+  async function setTags(restApiId: string, tags: Record<string, string>): Promise<void> {
+    const resourceArn = restApiArn(region, restApiId);
+    const { removedKeys, changedTags } = diffTags(await getTags(restApiId), tags);
+    if (removedKeys.length > 0) {
+      await getClient().send(new UntagResourceCommand({ resourceArn, tagKeys: removedKeys }));
+    }
+    if (Object.keys(changedTags).length > 0) {
+      await getClient().send(new TagResourceCommand({ resourceArn, tags: changedTags }));
+    }
+  }
+
   /** Account throttling covers HTTP APIs too, but only the REST API (v1) has GetAccount. */
   async function getAccount(): Promise<AccountSettings> {
     return toAccountSettings(await getClient().send(new GetAccountCommand({})));
@@ -506,6 +535,8 @@ export function createRestApiService(
     listStages,
     deploy,
     deleteStage,
+    getTags,
+    setTags,
     getAccount,
   };
 }
