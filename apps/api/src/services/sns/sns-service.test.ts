@@ -12,6 +12,12 @@ import {
   TagResourceCommand,
   UntagResourceCommand,
 } from '@aws-sdk/client-sns';
+import {
+  GetQueueAttributesCommand,
+  GetQueueUrlCommand,
+  SetQueueAttributesCommand,
+  SQSClient,
+} from '@aws-sdk/client-sqs';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -31,8 +37,14 @@ const FIFO_TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:payments.fifo';
 const SUBSCRIPTION_ARN = `${TOPIC_ARN}:b3fcfefc-84e9-4ff8-a2a5-e5d22df41c35`;
 const QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:orders-queue';
 
+const QUEUE_URL = 'https://127.0.0.1:9297/000000000000/orders-queue';
+
 const snsMock = mockClient(SNSClient);
-const service = createSnsService(() => new SNSClient({ region: 'us-east-1' }));
+const sqsMock = mockClient(SQSClient);
+const service = createSnsService(
+  () => new SNSClient({ region: 'us-east-1' }),
+  () => new SQSClient({ region: 'us-east-1' }),
+);
 
 describe('topic ARN parsing', () => {
   it('should take the topic name from the last ARN segment', () => {
@@ -372,6 +384,59 @@ describe('SNS service', () => {
     expect(snsMock.commandCalls(SubscribeCommand)[0]?.args[0].input.ReturnSubscriptionArn).toBe(
       true,
     );
+  });
+
+  it('should let the topic send to the queue before subscribing it when asked', async () => {
+    // Arrange
+    sqsMock.reset();
+    snsMock.on(SubscribeCommand).resolves({ SubscriptionArn: SUBSCRIPTION_ARN });
+    sqsMock.on(GetQueueUrlCommand).resolves({ QueueUrl: QUEUE_URL });
+    sqsMock.on(GetQueueAttributesCommand).resolves({
+      Attributes: {
+        Policy: JSON.stringify({ Version: '2012-10-17', Statement: [{ Sid: 'Owner' }] }),
+      },
+    });
+    sqsMock.on(SetQueueAttributesCommand).resolves({});
+
+    // Act
+    await service.createSubscription({
+      topicArn: TOPIC_ARN,
+      protocol: 'sqs',
+      endpoint: QUEUE_ARN,
+      allowQueueAccess: true,
+    });
+
+    // Assert
+    expect(sqsMock.commandCalls(GetQueueUrlCommand)[0]?.args[0].input).toEqual({
+      QueueName: 'orders-queue',
+      QueueOwnerAWSAccountId: '000000000000',
+    });
+    const policy =
+      sqsMock.commandCalls(SetQueueAttributesCommand)[0]?.args[0].input.Attributes?.Policy;
+    expect(JSON.parse(policy ?? '').Statement).toEqual([
+      { Sid: 'Owner' },
+      {
+        Sid: `topic-subscription-${TOPIC_ARN}`,
+        Effect: 'Allow',
+        Principal: { Service: 'sns.amazonaws.com' },
+        Action: 'sqs:SendMessage',
+        Resource: QUEUE_ARN,
+        Condition: { ArnEquals: { 'aws:SourceArn': TOPIC_ARN } },
+      },
+    ]);
+    expect(snsMock.commandCalls(SubscribeCommand)).toHaveLength(1);
+  });
+
+  it('should leave the queue policy alone unless asked', async () => {
+    // Arrange
+    sqsMock.reset();
+    snsMock.on(SubscribeCommand).resolves({ SubscriptionArn: SUBSCRIPTION_ARN });
+
+    // Act
+    await service.createSubscription({ topicArn: TOPIC_ARN, protocol: 'sqs', endpoint: QUEUE_ARN });
+
+    // Assert
+    expect(sqsMock.calls()).toHaveLength(0);
   });
 
   it('should list subscriptions from every page', async () => {

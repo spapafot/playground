@@ -9,7 +9,7 @@ export const snsModule: ServiceModule = {
   resourceLabel: 'Topics',
   create: ({ clients }) => {
     const getClient = clients.provider('sns', (baseConfig) => new SNSClient(baseConfig));
-    const service = createSnsService(getClient);
+    const service = createSnsService(getClient, clients.sqs);
     return { routes: createSnsRoutes(service), countResources: service.countTopics };
   },
 };

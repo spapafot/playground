@@ -138,6 +138,7 @@ const createSubscriptionSchema = z.object({
   protocol: z.enum(SUBSCRIPTION_PROTOCOLS),
   endpoint: z.string().min(1),
   attributes: subscriptionAttributesSchema.optional(),
+  allowQueueAccess: z.boolean().optional(),
 });
 
 const updateSubscriptionSchema = z.object({ attributes: subscriptionAttributesSchema });

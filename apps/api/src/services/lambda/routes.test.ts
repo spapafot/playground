@@ -17,6 +17,7 @@ function createServiceStub() {
     invokeFunction: vi.fn().mockResolvedValue({ statusCode: 200 }),
     getPolicy: vi.fn().mockResolvedValue({ statements: [] }),
     listEventSourceMappings: vi.fn().mockResolvedValue([]),
+    listEventSourceMappingsForSource: vi.fn().mockResolvedValue([{ uuid: 'uuid-1' }]),
     createEventSourceMapping: vi.fn().mockResolvedValue({ uuid: 'uuid-1' }),
     listVersions: vi.fn().mockResolvedValue([]),
     publishVersion: vi.fn().mockResolvedValue({ version: '1' }),
@@ -196,6 +197,31 @@ describe('Lambda routes', () => {
       });
 
       expect(response).toEqual({ status: 201, body: { eventSourceMapping: { uuid: 'uuid-1' } } });
+    });
+
+    it('should list the mappings of one event source', async () => {
+      const { routes, service } = setUp();
+      const queueArn = 'arn:aws:sqs:us-east-1:000000000000:my-queue';
+
+      const response = await call(
+        routes,
+        `/event-source-mappings?eventSourceArn=${encodeURIComponent(queueArn)}`,
+      );
+
+      expect(response).toEqual({
+        status: 200,
+        body: { eventSourceMappings: [{ uuid: 'uuid-1' }] },
+      });
+      expect(service.listEventSourceMappingsForSource).toHaveBeenCalledWith(queueArn);
+    });
+
+    it('should refuse an event source that is not an ARN', async () => {
+      const { routes, service } = setUp();
+
+      const response = await call(routes, '/event-source-mappings?eventSourceArn=my-queue');
+
+      expect(response.status).toBe(400);
+      expect(service.listEventSourceMappingsForSource).not.toHaveBeenCalled();
     });
 
     it('should refuse to delete $LATEST as a version', async () => {

@@ -122,6 +122,10 @@ const qualifierQuerySchema = z.object({
   qualifier: z.string().regex(QUALIFIER_PATTERN).optional(),
 });
 
+const eventSourceQuerySchema = z.object({
+  eventSourceArn: z.string().startsWith('arn:', 'Enter an ARN'),
+});
+
 const createEventSourceMappingSchema = z.object({
   eventSourceArn: z.string().startsWith('arn:', 'Enter an ARN'),
   enabled: z.boolean(),
@@ -286,6 +290,13 @@ export function createLambdaRoutes(service: LambdaService) {
         );
         return context.json({ eventSourceMapping: created }, 201);
       },
+    )
+    .get('/event-source-mappings', validate('query', eventSourceQuerySchema), async (context) =>
+      context.json({
+        eventSourceMappings: await service.listEventSourceMappingsForSource(
+          context.req.valid('query').eventSourceArn,
+        ),
+      }),
     )
     .patch(
       '/event-source-mappings/:uuid',

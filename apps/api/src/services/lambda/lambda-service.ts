@@ -698,16 +698,27 @@ export function createLambdaService(dependencies: LambdaServiceDependencies) {
     );
   }
 
-  async function listEventSourceMappings(functionName: string): Promise<EventSourceMapping[]> {
+  async function listMappings(filter: {
+    FunctionName?: string;
+    EventSourceArn?: string;
+  }): Promise<EventSourceMapping[]> {
     const mappings: EventSourceMapping[] = [];
-    const paginator = paginateListEventSourceMappings(
-      { client: getLambdaClient() },
-      { FunctionName: functionName },
-    );
+    const paginator = paginateListEventSourceMappings({ client: getLambdaClient() }, filter);
     for await (const page of paginator) {
       mappings.push(...(page.EventSourceMappings ?? []).map(toEventSourceMapping));
     }
     return mappings;
+  }
+
+  async function listEventSourceMappings(functionName: string): Promise<EventSourceMapping[]> {
+    return listMappings({ FunctionName: functionName });
+  }
+
+  /** The triggers of every function that reads from one source, for example a queue's. */
+  async function listEventSourceMappingsForSource(
+    eventSourceArn: string,
+  ): Promise<EventSourceMapping[]> {
+    return listMappings({ EventSourceArn: eventSourceArn });
   }
 
   async function createEventSourceMapping(
@@ -960,6 +971,7 @@ export function createLambdaService(dependencies: LambdaServiceDependencies) {
     getPolicy,
     removePermission,
     listEventSourceMappings,
+    listEventSourceMappingsForSource,
     createEventSourceMapping,
     updateEventSourceMapping,
     deleteEventSourceMapping,

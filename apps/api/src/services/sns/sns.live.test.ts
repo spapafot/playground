@@ -220,6 +220,32 @@ describeLive('SNS against the live emulator', () => {
     });
   });
 
+  it('should let the topic send to a queue that has no policy when the subscribe asks', async () => {
+    // Arrange
+    const name = uniqueName(NAME_PREFIX);
+    const topicArn = await createTopic({ name });
+    const queueArn = `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:${name}`;
+    expect((await sendJson('/api/sqs/queues', 'POST', { name })).status).toBe(201);
+    createdQueueNames.push(name);
+
+    // Act
+    const subscribeResponse = await sendJson('/api/sns/subscriptions', 'POST', {
+      topicArn,
+      protocol: 'sqs',
+      endpoint: queueArn,
+      attributes: { RawMessageDelivery: 'true' },
+      allowQueueAccess: true,
+    });
+    const publishResponse = await sendJson(`${topicPath(topicArn)}/publish`, 'POST', {
+      message: 'allowed',
+    });
+
+    // Assert
+    expect(subscribeResponse.status).toBe(201);
+    expect(publishResponse.status).toBe(201);
+    expect(await receiveBodies(name, RECEIVE_WAIT_SECONDS)).toEqual(['allowed']);
+  });
+
   it('should list an email subscription as pending without an ARN', async () => {
     // Arrange
     const topicArn = await createTopic({ name: uniqueName(NAME_PREFIX) });

@@ -303,6 +303,15 @@ describeLive('Lambda against the emulator', () => {
         HTTP_CREATED,
       );
       expect(eventSourceMapping).toMatchObject({ eventSourceArn: queueArn, batchSize: 5 });
+      const forQueue = await readJson<{ eventSourceMappings: EventSourceMapping[] }>(
+        await app.request(
+          `/api/lambda/event-source-mappings?eventSourceArn=${encodeURIComponent(queueArn)}`,
+        ),
+        200,
+      );
+      expect(forQueue.eventSourceMappings.map((mapping) => mapping.uuid)).toEqual([
+        eventSourceMapping.uuid,
+      ]);
       const deleteResponse = await app.request(
         `/api/lambda/event-source-mappings/${eventSourceMapping.uuid}`,
         { method: 'DELETE' },

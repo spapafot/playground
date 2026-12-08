@@ -18,6 +18,8 @@ import {
   paginateListSubscriptionsByTopic,
   paginateListTopics,
 } from '@aws-sdk/client-sns';
+import type { SQSClient } from '@aws-sdk/client-sqs';
+import { addQueuePolicyStatement, queueSendStatement } from '../shared/resource-policy.js';
 
 const FIFO_SUFFIX = '.fifo';
 const ARN_SEPARATOR = ':';
@@ -107,6 +109,8 @@ export interface CreateSubscriptionInput {
   protocol: string;
   endpoint: string;
   attributes?: Record<string, string>;
+  /** For an SQS endpoint: add the statement that lets this topic send to the queue. */
+  allowQueueAccess?: boolean;
 }
 
 export interface TagChanges {
@@ -257,7 +261,14 @@ function toTagList(tags: Record<string, string>) {
   return Object.entries(tags).map(([Key, Value]) => ({ Key, Value }));
 }
 
-export function createSnsService(getClient: () => SNSClient) {
+const SNS_SERVICE_PRINCIPAL = 'sns.amazonaws.com';
+
+/** The Sid the console gives the statement it adds when a queue subscribes to a topic. */
+export function topicSubscriptionStatementId(topicArn: string): string {
+  return `topic-subscription-${topicArn}`;
+}
+
+export function createSnsService(getClient: () => SNSClient, getSqsClient: () => SQSClient) {
   async function listTopicArns(): Promise<string[]> {
     const topicArns: string[] = [];
     for await (const page of paginateListTopics({ client: getClient() }, {})) {
@@ -383,6 +394,20 @@ export function createSnsService(getClient: () => SNSClient) {
   }
 
   async function createSubscription(input: CreateSubscriptionInput): Promise<string> {
+    // The emulator, like AWS, drops messages for a queue whose policy does not let the topic
+    // send, so the statement goes in before the subscription starts delivering
+    if (input.protocol === 'sqs' && input.allowQueueAccess) {
+      await addQueuePolicyStatement(
+        getSqsClient(),
+        input.endpoint,
+        queueSendStatement(
+          topicSubscriptionStatementId(input.topicArn),
+          SNS_SERVICE_PRINCIPAL,
+          input.endpoint,
+          input.topicArn,
+        ),
+      );
+    }
     const response = await getClient().send(
       new SubscribeCommand({
         TopicArn: input.topicArn,
