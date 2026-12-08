@@ -1,3 +1,4 @@
+import { CloudWatchClient, GetMetricDataCommand } from '@aws-sdk/client-cloudwatch';
 import {
   GetQueueAttributesCommand,
   GetQueueUrlCommand,
@@ -13,7 +14,11 @@ const QUEUE_URL = 'https://sqs.us-east-1.amazonaws.com/000000000000/orders';
 const FIFO_QUEUE_URL = 'https://sqs.us-east-1.amazonaws.com/000000000000/orders.fifo';
 
 const sqsMock = mockClient(SQSClient);
-const service = createSqsService(() => new SQSClient({ region: 'us-east-1' }));
+const cloudWatchMock = mockClient(CloudWatchClient);
+const service = createSqsService(
+  () => new SQSClient({ region: 'us-east-1' }),
+  () => new CloudWatchClient({ region: 'us-east-1' }),
+);
 
 describe('toQueueSummary', () => {
   it('should describe a standard queue without a deduplication setting', () => {
@@ -57,6 +62,7 @@ describe('toQueueSummary', () => {
 describe('SQS service', () => {
   beforeEach(() => {
     sqsMock.reset();
+    cloudWatchMock.reset();
   });
 
   it('should return an empty array when there are no queues', async () => {
@@ -119,5 +125,44 @@ describe('SQS service', () => {
     });
 
     expect(messages).toEqual([]);
+  });
+
+  describe('getMetrics', () => {
+    const window = {
+      startTime: new Date('2026-12-08T08:00:00.000Z'),
+      endTime: new Date('2026-12-08T09:00:00.000Z'),
+      period: 60,
+    };
+
+    it('should read the queue metrics once the queue is found', async () => {
+      // Arrange
+      sqsMock.on(GetQueueUrlCommand).resolves({ QueueUrl: QUEUE_URL });
+      cloudWatchMock.on(GetMetricDataCommand).resolves({ MetricDataResults: [] });
+
+      // Act
+      const metrics = await service.getMetrics('orders', window);
+
+      // Assert
+      expect(metrics.map((metric) => metric.id)).toContain('messagesSent');
+      expect(sqsMock.commandCalls(GetQueueUrlCommand)[0]?.args[0].input).toEqual({
+        QueueName: 'orders',
+      });
+    });
+
+    it('should not read metrics for a queue that does not exist', async () => {
+      // Arrange
+      sqsMock.on(GetQueueUrlCommand).rejects(
+        Object.assign(new Error('The specified queue does not exist.'), {
+          name: 'QueueDoesNotExist',
+        }),
+      );
+
+      // Act
+      const result = service.getMetrics('missing', window);
+
+      // Assert
+      await expect(result).rejects.toMatchObject({ name: 'QueueDoesNotExist' });
+      expect(cloudWatchMock.commandCalls(GetMetricDataCommand)).toHaveLength(0);
+    });
   });
 });

@@ -1,3 +1,5 @@
+import type { MetricSeries } from '../components/MetricChart';
+import type { MetricTimeWindow } from '../components/metric-time-range';
 import type {
   Bucket,
   CreatedQueue,
@@ -221,4 +223,16 @@ export const apiClient = {
 
   deleteMessage: (name: string, receiptHandle: string): Promise<void> =>
     request<void>(`${queuePath(name)}/messages`, { method: 'DELETE', body: { receiptHandle } }),
+
+  getQueueMetrics: async (name: string, window: MetricTimeWindow): Promise<MetricSeries[]> => {
+    const query = new URLSearchParams({
+      startTime: String(window.startTime.getTime()),
+      endTime: String(window.endTime.getTime()),
+      period: String(window.period),
+    });
+    const body = await request<{ metrics: MetricSeries[] }>(
+      `${queuePath(name)}/metrics?${query.toString()}`,
+    );
+    return body.metrics;
+  },
 };

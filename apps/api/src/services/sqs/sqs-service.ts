@@ -1,3 +1,4 @@
+import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import {
   CreateQueueCommand,
   DeleteMessageCommand,
@@ -16,6 +17,8 @@ import {
   UntagQueueCommand,
   paginateListQueues,
 } from '@aws-sdk/client-sqs';
+import type { MetricSeries } from '../cloudwatch/metrics/metrics-service.js';
+import { getQueueMetrics, type QueueMetricWindow } from './queue-metrics.js';
 
 const FIFO_SUFFIX = '.fifo';
 const MILLISECONDS_PER_SECOND = 1000;
@@ -109,7 +112,10 @@ export function toQueueSummary(queueUrl: string, attributes: Record<string, stri
   };
 }
 
-export function createSqsService(getClient: () => SQSClient) {
+export function createSqsService(
+  getClient: () => SQSClient,
+  getCloudWatchClient: () => CloudWatchClient,
+) {
   async function getAttributes(queueUrl: string): Promise<Record<string, string>> {
     const response = await getClient().send(
       new GetQueueAttributesCommand({ QueueUrl: queueUrl, AttributeNames: ['All'] }),
@@ -267,6 +273,12 @@ export function createSqsService(getClient: () => SQSClient) {
     );
   }
 
+  /** Looks the queue up first, so a missing queue answers 404 instead of empty graphs. */
+  async function getMetrics(name: string, window: QueueMetricWindow): Promise<MetricSeries[]> {
+    await getQueueUrl(name);
+    return getQueueMetrics(getCloudWatchClient(), name, window);
+  }
+
   return {
     countQueues,
     listQueues,
@@ -279,6 +291,7 @@ export function createSqsService(getClient: () => SQSClient) {
     sendMessage,
     receiveMessages,
     deleteMessage,
+    getMetrics,
   };
 }
 

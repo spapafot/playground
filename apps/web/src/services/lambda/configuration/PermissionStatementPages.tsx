@@ -1,0 +1,363 @@
+import Alert from '@cloudscape-design/components/alert';
+import Autosuggest from '@cloudscape-design/components/autosuggest';
+import Container from '@cloudscape-design/components/container';
+import Form from '@cloudscape-design/components/form';
+import FormField from '@cloudscape-design/components/form-field';
+import Header from '@cloudscape-design/components/header';
+import Input from '@cloudscape-design/components/input';
+import RadioGroup from '@cloudscape-design/components/radio-group';
+import Select from '@cloudscape-design/components/select';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState, type FormEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+
+import type { ApiError } from '../../../api/client';
+import { FormActions } from '../../../components/FormActions';
+import { InfoLink } from '../../../components/InfoLink';
+import { LoadingState } from '../../../components/LoadingState';
+import { NotFoundState } from '../../../components/NotFoundState';
+import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../components/RouterLink';
+import { useNotifications, useReportError } from '../../../shell/notifications';
+import { FunctionPageState } from '../components/FunctionPageState';
+import { lambdaPaths } from '../lambda-paths';
+import {
+  useAddPolicyStatement,
+  useFunction,
+  useFunctionPolicy,
+  useReplacePolicyStatement,
+} from '../lambda-queries';
+import type { AddPermissionInput, FunctionDetail, PermissionPrincipalType } from '../lambda-types';
+import {
+  EMPTY_PERMISSION_FORM,
+  INVOKE_ACTION,
+  permissionFormValues,
+  validatePermissionForm,
+  type PermissionFormValues,
+} from './permission-form';
+
+const HTTP_CONFLICT = 409;
+
+const PRINCIPAL_TYPES = [
+  {
+    value: 'service',
+    label: 'AWS service',
+    description:
+      'Let a service, such as Amazon SNS or Amazon EventBridge, invoke the function for a resource.',
+  },
+  {
+    value: 'account',
+    label: 'AWS account',
+    description: 'Let an AWS account, or an IAM user or role in it, invoke the function.',
+  },
+];
+
+// The services whose deliveries to Lambda depend on this statement in the emulator
+const SERVICE_PRINCIPALS = [
+  { value: 'sns.amazonaws.com', description: 'Amazon SNS' },
+  { value: 'events.amazonaws.com', description: 'Amazon EventBridge' },
+  { value: 'apigateway.amazonaws.com', description: 'Amazon API Gateway' },
+];
+
+const ACTION_OPTION = { value: INVOKE_ACTION, label: INVOKE_ACTION };
+
+function OptionalLabel({ text }: { text: string }) {
+  return (
+    <span>
+      {text} - <i>optional</i>
+    </span>
+  );
+}
+
+interface PermissionStatementFormProps {
+  functionName: string;
+  title: string;
+  initialValues: PermissionFormValues;
+  /** An edit keeps the statement ID, because Lambda adds the statement again under it. */
+  isEdit: boolean;
+  isSubmitting: boolean;
+  onSubmit: (input: AddPermissionInput, onConflict: () => void) => void;
+}
+
+function PermissionStatementForm({
+  functionName,
+  title,
+  initialValues,
+  isEdit,
+  isSubmitting,
+  onSubmit,
+}: PermissionStatementFormProps) {
+  const navigate = useNavigate();
+  const [values, setValues] = useState(initialValues);
+  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [conflictingId, setConflictingId] = useState<string | null>(null);
+  const { errors, input } = validatePermissionForm(values);
+  const shownErrors = isSubmitted ? errors : {};
+  const statementIdError =
+    shownErrors.statementId ??
+    (conflictingId !== null && conflictingId === values.statementId.trim()
+      ? 'A statement with this ID already exists. Enter another statement ID.'
+      : undefined);
+  const isService = values.principalType === 'service';
+  const setField = (key: keyof PermissionFormValues) => (value: string) =>
+    setValues((current) => ({ ...current, [key]: value }));
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    setIsSubmitted(true);
+    if (!input) return;
+    onSubmit(input, () => setConflictingId(input.statementId));
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <Form
+        header={<Header variant="h1">{title}</Header>}
+        actions={
+          <FormActions
+            submitLabel="Save"
+            isSubmitting={isSubmitting}
+            onCancel={() =>
+              navigate(lambdaPaths.function(functionName, 'configure', 'permissions'))
+            }
+          />
+        }
+      >
+        <Container
+          header={
+            <Header variant="h2" info={<InfoLink topic="Policy statement" />}>
+              Policy statement
+            </Header>
+          }
+        >
+          <SpaceBetween size="l">
+            <FormField label="Statement type">
+              <RadioGroup
+                value={values.principalType}
+                items={PRINCIPAL_TYPES}
+                ariaLabel="Statement type"
+                onChange={({ detail }) =>
+                  setValues((current) => ({
+                    ...current,
+                    principalType: detail.value as PermissionPrincipalType,
+                    principal: '',
+                  }))
+                }
+              />
+            </FormField>
+            <FormField
+              label="Statement ID"
+              description="A name for this statement, unique in the function's policy."
+              constraintText="Up to 100 characters: letters, numbers, hyphens (-) and underscores (_)."
+              errorText={statementIdError}
+            >
+              <Input
+                value={values.statementId}
+                disabled={isEdit}
+                ariaLabel="Statement ID"
+                onChange={({ detail }) => setField('statementId')(detail.value)}
+              />
+            </FormField>
+            {isService ? (
+              <FormField
+                label="Principal"
+                description="The service that invokes the function."
+                errorText={shownErrors.principal}
+              >
+                <Autosuggest
+                  value={values.principal}
+                  options={SERVICE_PRINCIPALS}
+                  placeholder="sns.amazonaws.com"
+                  enteredTextLabel={(text) => `Use: "${text}"`}
+                  ariaLabel="Principal"
+                  filteringType="auto"
+                  onChange={({ detail }) => setField('principal')(detail.value)}
+                />
+              </FormField>
+            ) : (
+              <FormField
+                label="Principal"
+                description="An AWS account ID, or the ARN of an IAM user or role."
+                errorText={shownErrors.principal}
+              >
+                <Input
+                  value={values.principal}
+                  placeholder="000000000000"
+                  ariaLabel="Principal"
+                  onChange={({ detail }) => setField('principal')(detail.value)}
+                />
+              </FormField>
+            )}
+            {isService && (
+              <SpaceBetween size="l">
+                <FormField
+                  label={<OptionalLabel text="Source ARN" />}
+                  description="The resource that invokes the function, such as an SNS topic or an EventBridge rule. Without it, any resource of the service can invoke the function."
+                  errorText={shownErrors.sourceArn}
+                >
+                  <Input
+                    value={values.sourceArn}
+                    placeholder="arn:aws:sns:us-east-1:000000000000:my-topic"
+                    ariaLabel="Source ARN"
+                    onChange={({ detail }) => setField('sourceArn')(detail.value)}
+                  />
+                </FormField>
+                <FormField
+                  label={<OptionalLabel text="Source account" />}
+                  description="The ID of the account that owns the source resource."
+                  errorText={shownErrors.sourceAccount}
+                >
+                  <Input
+                    value={values.sourceAccount}
+                    ariaLabel="Source account"
+                    onChange={({ detail }) => setField('sourceAccount')(detail.value)}
+                  />
+                </FormField>
+              </SpaceBetween>
+            )}
+            <FormField label="Action">
+              <Select selectedOption={ACTION_OPTION} options={[ACTION_OPTION]} ariaLabel="Action" />
+            </FormField>
+          </SpaceBetween>
+        </Container>
+      </Form>
+    </form>
+  );
+}
+
+function isConflict(error: ApiError): boolean {
+  return error.status === HTTP_CONFLICT;
+}
+
+function AddPermissionsForm({ functionDetail }: { functionDetail: FunctionDetail }) {
+  const { functionName } = functionDetail;
+  const navigate = useNavigate();
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const addStatement = useAddPolicyStatement(functionName);
+
+  function submit(input: AddPermissionInput, onConflict: () => void): void {
+    addStatement.mutate(input, {
+      onSuccess: () => {
+        notify({
+          type: 'success',
+          content: `The statement ${input.statementId} was added to the policy of function ${functionName}.`,
+        });
+        navigate(lambdaPaths.function(functionName, 'configure', 'permissions'));
+      },
+      onError: (error) => {
+        if (isConflict(error)) onConflict();
+        else reportError(error, `Failed to add the statement ${input.statementId}`);
+      },
+    });
+  }
+
+  return (
+    <PermissionStatementForm
+      functionName={functionName}
+      title="Add permissions"
+      initialValues={EMPTY_PERMISSION_FORM}
+      isEdit={false}
+      isSubmitting={addStatement.isPending}
+      onSubmit={submit}
+    />
+  );
+}
+
+export function AddPermissionsPage() {
+  const { name: functionName = '' } = useParams();
+  const query = useFunction(functionName);
+  return (
+    <FunctionPageState functionName={functionName} query={query}>
+      {(functionDetail) => <AddPermissionsForm functionDetail={functionDetail} />}
+    </FunctionPageState>
+  );
+}
+
+function EditPermissionsForm({
+  functionDetail,
+  statementId,
+}: {
+  functionDetail: FunctionDetail;
+  statementId: string;
+}) {
+  const { functionName } = functionDetail;
+  const navigate = useNavigate();
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const policy = useFunctionPolicy(functionName);
+  const replaceStatement = useReplacePolicyStatement(functionName);
+  const permissionsPath = lambdaPaths.function(functionName, 'configure', 'permissions');
+  const statement = policy.data?.statements.find((item) => item.sid === statementId);
+
+  if (policy.error) {
+    return (
+      <ResourceErrorAlert
+        error={policy.error}
+        resourceLabel="policy"
+        onRetry={() => void policy.refetch()}
+      />
+    );
+  }
+  if (policy.isPending) return <LoadingState text="Loading policy" />;
+  if (!statement) {
+    return (
+      <NotFoundState
+        title="Statement not found"
+        message={`The policy of function ${functionName} has no statement ${statementId}.`}
+        backHref={permissionsPath}
+        backText="Go to Permissions"
+      />
+    );
+  }
+  if (!statement.editable) {
+    return (
+      <Alert type="info" header="This statement can't be edited here">
+        Statement {statementId} has settings that Add permissions cannot set. Delete it and add a
+        new one instead. <RouterLink href={permissionsPath}>Go to Permissions</RouterLink>
+      </Alert>
+    );
+  }
+
+  function submit(input: AddPermissionInput): void {
+    const fields = {
+      principal: input.principal,
+      action: input.action,
+      sourceArn: input.sourceArn,
+      sourceAccount: input.sourceAccount,
+    };
+    replaceStatement.mutate(
+      { statementId, fields },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: `The statement ${statementId} was updated.` });
+          navigate(permissionsPath);
+        },
+        onError: (error) => reportError(error, `Failed to update the statement ${statementId}`),
+      },
+    );
+  }
+
+  return (
+    <PermissionStatementForm
+      functionName={functionName}
+      title="Edit permissions"
+      initialValues={permissionFormValues(statementId, statement.editable)}
+      isEdit
+      isSubmitting={replaceStatement.isPending}
+      onSubmit={submit}
+    />
+  );
+}
+
+export function EditPermissionsPage() {
+  const { name: functionName = '', sid: statementId = '' } = useParams();
+  const query = useFunction(functionName);
+  return (
+    <FunctionPageState functionName={functionName} query={query}>
+      {(functionDetail) => (
+        <EditPermissionsForm functionDetail={functionDetail} statementId={statementId} />
+      )}
+    </FunctionPageState>
+  );
+}

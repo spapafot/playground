@@ -32,6 +32,8 @@ export const lambdaPaths = {
   editRuntimeSettingsPattern: `${FUNCTIONS_PATH}/:name/edit/runtime-settings`,
   editFunctionUrlPattern: `${FUNCTIONS_PATH}/:name/edit/function-url`,
   addTriggerPattern: `${FUNCTIONS_PATH}/:name/add/trigger`,
+  addPermissionsPattern: `${FUNCTIONS_PATH}/:name/add/permissions`,
+  editPermissionsPattern: `${FUNCTIONS_PATH}/:name/edit/permissions/:sid`,
   createAliasPattern: `${FUNCTIONS_PATH}/:name/create/alias`,
   aliasPattern: `${FUNCTIONS_PATH}/:name/aliases/:alias`,
   editAliasPattern: `${FUNCTIONS_PATH}/:name/aliases/:alias/edit`,
@@ -47,6 +49,9 @@ export const lambdaPaths = {
     `${functionPath(functionName)}/edit/runtime-settings`,
   editFunctionUrl: (functionName: string) => `${functionPath(functionName)}/edit/function-url`,
   addTrigger: (functionName: string) => `${functionPath(functionName)}/add/trigger`,
+  addPermissions: (functionName: string) => `${functionPath(functionName)}/add/permissions`,
+  editPermissions: (functionName: string, statementId: string) =>
+    `${functionPath(functionName)}/edit/permissions/${encodeURIComponent(statementId)}`,
   createAlias: (functionName: string) => `${functionPath(functionName)}/create/alias`,
   alias: (functionName: string, aliasName: string) =>
     `${functionPath(functionName)}/aliases/${encodeURIComponent(aliasName)}`,

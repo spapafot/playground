@@ -19,7 +19,9 @@ import type {
   FunctionCode,
   FunctionConfiguration,
   FunctionDetail,
+  FunctionPolicy,
   InvocationResult,
+  PolicyStatement,
   RecentInvocation,
 } from './lambda-service.js';
 import type { MetricSeries } from './function-metrics.js';
@@ -148,6 +150,11 @@ afterAll(async () => {
       await app.request(functionPath(functionName), { method: 'DELETE' });
       await deleteRole(roleNameOf(detail.role)).catch(() => undefined);
     }
+    // Invocations create the function's log group, which DeleteFunction leaves behind
+    await app.request(
+      `/api/cloudwatch/log-groups/${encodeURIComponent(`/aws/lambda/${functionName}`)}`,
+      { method: 'DELETE' },
+    );
   }
   for (const queueName of createdQueues) {
     await app.request(`/api/sqs/queues/${queueName}`, { method: 'DELETE' });
@@ -317,6 +324,92 @@ describeLive('Lambda against the emulator', () => {
         { method: 'DELETE' },
       );
       expect(deleteResponse.status).toBe(HTTP_NO_CONTENT);
+    },
+    LIVE_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should add, refuse a taken ID, edit and delete a resource-based policy statement',
+    async () => {
+      // Arrange
+      const { functionName } = await createFunction('nodejs22.x');
+      const statementsPath = functionPath(functionName, '/policy/statements');
+      const topicArn = `arn:aws:sns:${config.region}:000000000000:lc-lw-a-live-topic`;
+      const statement = {
+        statementId: 'lc-lw-a-sns',
+        principal: 'sns.amazonaws.com',
+        action: 'lambda:InvokeFunction',
+        sourceArn: topicArn,
+        sourceAccount: '000000000000',
+      };
+
+      // Act
+      const added = await sendJson(statementsPath, 'POST', statement);
+      const duplicate = await sendJson(statementsPath, 'POST', statement);
+      const edited = await sendJson(`${statementsPath}/lc-lw-a-sns`, 'PUT', {
+        principal: '000000000000',
+        action: 'lambda:InvokeFunction',
+      });
+      const policy = await readJson<{ policy: FunctionPolicy }>(
+        await app.request(functionPath(functionName, '/policy')),
+      );
+      const deleted = await app.request(`${statementsPath}/lc-lw-a-sns`, { method: 'DELETE' });
+
+      // Assert
+      const { statement: created } = await readJson<{ statement: PolicyStatement }>(
+        added,
+        HTTP_CREATED,
+      );
+      expect(created.editable).toEqual({
+        principalType: 'service',
+        principal: 'sns.amazonaws.com',
+        action: 'lambda:InvokeFunction',
+        sourceArn: topicArn,
+        sourceAccount: '000000000000',
+      });
+      expect(duplicate.status).toBe(409);
+      expect(await duplicate.text()).toContain('ResourceConflictException');
+      await readJson<{ statement: PolicyStatement }>(edited);
+      expect(policy.policy.statements).toHaveLength(1);
+      expect(policy.policy.statements[0]?.editable).toMatchObject({
+        principalType: 'account',
+        principal: 'arn:aws:iam::000000000000:root',
+        sourceArn: null,
+      });
+      expect(deleted.status).toBe(HTTP_NO_CONTENT);
+    },
+    LIVE_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should keep a statement when its edit is refused',
+    async () => {
+      // Arrange
+      const { functionName } = await createFunction('nodejs22.x');
+      const statementsPath = functionPath(functionName, '/policy/statements');
+      await readJson(
+        await sendJson(statementsPath, 'POST', {
+          statementId: 'lc-lw-a-keep',
+          principal: 'events.amazonaws.com',
+          action: 'lambda:InvokeFunction',
+        }),
+        HTTP_CREATED,
+      );
+
+      // Act
+      const refused = await sendJson(`${statementsPath}/lc-lw-a-keep`, 'PUT', {
+        principal: '12345',
+        action: 'lambda:InvokeFunction',
+      });
+      const policy = await readJson<{ policy: FunctionPolicy }>(
+        await app.request(functionPath(functionName, '/policy')),
+      );
+
+      // Assert
+      expect(refused.status).toBe(400);
+      expect(policy.policy.statements.map((item) => [item.sid, item.principal])).toEqual([
+        ['lc-lw-a-keep', 'events.amazonaws.com'],
+      ]);
     },
     LIVE_TEST_TIMEOUT_MS,
   );

@@ -26,6 +26,12 @@ const EditFunctionUrlPage = lazy(async () => ({
 const AddTriggerPage = lazy(async () => ({
   default: (await import('./configuration/AddTriggerPage')).AddTriggerPage,
 }));
+const AddPermissionsPage = lazy(async () => ({
+  default: (await import('./configuration/PermissionStatementPages')).AddPermissionsPage,
+}));
+const EditPermissionsPage = lazy(async () => ({
+  default: (await import('./configuration/PermissionStatementPages')).EditPermissionsPage,
+}));
 const EditRuntimeSettingsPage = lazy(async () => ({
   default: (await import('./code/EditRuntimeSettingsPage')).EditRuntimeSettingsPage,
 }));
@@ -141,6 +147,25 @@ export const lambdaService: ServiceDefinition = {
       // The console shows only "Lambda > Add triggers" here, without the function
       breadcrumbs: (params) => [
         { text: 'Add triggers', href: lambdaPaths.addTrigger(functionName(params)) },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: lambdaPaths.addPermissionsPattern,
+      component: AddPermissionsPage,
+      ...functionSubpage('Add permissions', lambdaPaths.addPermissions),
+      closesNavigation: true,
+    },
+    {
+      path: lambdaPaths.editPermissionsPattern,
+      component: EditPermissionsPage,
+      pageTitle: (params) => `Edit permissions | ${functionName(params)} | ${FUNCTIONS_TITLE}`,
+      breadcrumbs: (params) => [
+        ...functionBreadcrumbs(params),
+        {
+          text: 'Edit permissions',
+          href: lambdaPaths.editPermissions(functionName(params), params.sid ?? ''),
+        },
       ],
       closesNavigation: true,
     },

@@ -16,6 +16,8 @@ function createServiceStub() {
     updateConfiguration: vi.fn().mockResolvedValue({ functionName: 'my-function' }),
     invokeFunction: vi.fn().mockResolvedValue({ statusCode: 200 }),
     getPolicy: vi.fn().mockResolvedValue({ statements: [] }),
+    addPermission: vi.fn().mockResolvedValue({ sid: 'sns-orders' }),
+    replacePermission: vi.fn().mockResolvedValue({ sid: 'sns-orders' }),
     listEventSourceMappings: vi.fn().mockResolvedValue([]),
     listEventSourceMappingsForSource: vi.fn().mockResolvedValue([{ uuid: 'uuid-1' }]),
     createEventSourceMapping: vi.fn().mockResolvedValue({ uuid: 'uuid-1' }),
@@ -183,6 +185,81 @@ describe('Lambda routes', () => {
       });
 
       expect(response.status).toBe(400);
+    });
+  });
+
+  describe('resource-based policy statements', () => {
+    const STATEMENTS_PATH = `${FUNCTION_PATH}/policy/statements`;
+    const PERMISSION = {
+      statementId: 'sns-orders',
+      principal: 'sns.amazonaws.com',
+      action: 'lambda:InvokeFunction',
+      sourceArn: 'arn:aws:sns:us-east-1:000000000000:orders',
+      sourceAccount: '000000000000',
+    };
+
+    it('should add a statement with 201 under "statement"', async () => {
+      // Arrange
+      const { routes, service } = setUp();
+
+      // Act
+      const response = await call(routes, STATEMENTS_PATH, 'POST', PERMISSION);
+
+      // Assert
+      expect(response).toEqual({ status: 201, body: { statement: { sid: 'sns-orders' } } });
+      expect(service.addPermission).toHaveBeenCalledWith('my-function', PERMISSION);
+    });
+
+    it('should accept a statement ID of 100 characters', async () => {
+      // Arrange
+      const { routes } = setUp();
+      const statementId = `${'a'.repeat(98)}-_`;
+
+      // Act
+      const response = await call(routes, STATEMENTS_PATH, 'POST', {
+        ...PERMISSION,
+        statementId,
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+    });
+
+    it.each([
+      ['a statement ID with a space', { statementId: 'sns orders' }],
+      ['a statement ID with a period', { statementId: 'sns.orders' }],
+      ['a statement ID over 100 characters', { statementId: 'a'.repeat(101) }],
+      ['an empty statement ID', { statementId: '' }],
+      ['a principal with a space', { principal: 'sns amazonaws.com' }],
+      ['another action', { action: 'lambda:GetFunction' }],
+      ['a source ARN that is not an ARN', { sourceArn: 'orders' }],
+      ['a source account that is not 12 digits', { sourceAccount: '1234' }],
+    ])('should refuse %s', async (_case, overrides) => {
+      // Arrange
+      const { routes, service } = setUp();
+
+      // Act
+      const response = await call(routes, STATEMENTS_PATH, 'POST', {
+        ...PERMISSION,
+        ...overrides,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(service.addPermission).not.toHaveBeenCalled();
+    });
+
+    it('should replace a statement under the ID in the path', async () => {
+      // Arrange
+      const { routes, service } = setUp();
+      const fields = { principal: '000000000000', action: 'lambda:InvokeFunction' };
+
+      // Act
+      const response = await call(routes, `${STATEMENTS_PATH}/sns-orders`, 'PUT', fields);
+
+      // Assert
+      expect(response).toEqual({ status: 200, body: { statement: { sid: 'sns-orders' } } });
+      expect(service.replacePermission).toHaveBeenCalledWith('my-function', 'sns-orders', fields);
     });
   });
 

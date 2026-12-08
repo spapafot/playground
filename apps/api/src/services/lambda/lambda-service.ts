@@ -128,6 +128,18 @@ export interface InvocationResult {
   report: InvocationReport | null;
 }
 
+export type PermissionPrincipalType = 'service' | 'account';
+
+/** A statement in the terms of the Add permissions form, which can add it again unchanged. */
+export interface EditablePermission {
+  principalType: PermissionPrincipalType;
+  /** A service principal, or an account root or IAM ARN as Lambda stores account IDs. */
+  principal: string;
+  action: string;
+  sourceArn: string | null;
+  sourceAccount: string | null;
+}
+
 export interface PolicyStatement {
   sid: string;
   effect: string;
@@ -136,6 +148,8 @@ export interface PolicyStatement {
   resource: string;
   /** The Condition block as JSON text, or null. */
   condition: string | null;
+  /** Null when the statement holds more than the Add permissions form can add again. */
+  editable: EditablePermission | null;
 }
 
 export interface FunctionPolicy {
@@ -257,6 +271,18 @@ export interface FunctionUrlInput {
   invokeMode?: FunctionUrlInvokeMode;
 }
 
+/** One AddPermission call; the statement ID comes from the route when a statement is edited. */
+export interface PermissionFields {
+  principal: string;
+  action: string;
+  sourceArn?: string;
+  sourceAccount?: string;
+}
+
+export interface AddPermissionInput extends PermissionFields {
+  statementId: string;
+}
+
 export interface LambdaServiceDependencies {
   getLambdaClient: () => LambdaClient;
   getIamClient: () => IAMClient;
@@ -346,6 +372,77 @@ interface RawStatement {
   Condition?: unknown;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The single string value of a one-key object, such as {"Service": "sns.amazonaws.com"}. */
+function onlyEntry(value: unknown): [string, string] | null {
+  if (!isPlainObject(value)) return null;
+  const entries = Object.entries(value);
+  const [entry] = entries;
+  if (entries.length !== 1 || !entry || typeof entry[1] !== 'string') return null;
+  return [entry[0], entry[1]];
+}
+
+const PRINCIPAL_TYPES = new Map<string, PermissionPrincipalType>([
+  ['Service', 'service'],
+  ['AWS', 'account'],
+]);
+// The only action Add permissions offers, so the only one an edit can keep
+const INVOKE_ACTION = 'lambda:InvokeFunction';
+const SOURCE_ARN_OPERATORS = new Set(['ArnLike', 'ArnEquals']);
+const SOURCE_ARN_KEY = 'AWS:SourceArn';
+const SOURCE_ACCOUNT_OPERATOR = 'StringEquals';
+const SOURCE_ACCOUNT_KEY = 'AWS:SourceAccount';
+
+/**
+ * Reads the conditions AddPermission writes for SourceArn and SourceAccount. Any other
+ * condition makes the statement one the form cannot add again, so it answers null.
+ */
+function readSourceConditions(
+  condition: unknown,
+): { sourceArn: string | null; sourceAccount: string | null } | null {
+  const sources = { sourceArn: null as string | null, sourceAccount: null as string | null };
+  if (condition === undefined) return sources;
+  if (!isPlainObject(condition)) return null;
+  for (const [operator, block] of Object.entries(condition)) {
+    const entry = onlyEntry(block);
+    if (!entry) return null;
+    const [key, value] = entry;
+    if (SOURCE_ARN_OPERATORS.has(operator) && key === SOURCE_ARN_KEY && !sources.sourceArn) {
+      sources.sourceArn = value;
+    } else if (operator === SOURCE_ACCOUNT_OPERATOR && key === SOURCE_ACCOUNT_KEY) {
+      sources.sourceAccount = value;
+    } else {
+      return null;
+    }
+  }
+  return sources;
+}
+
+function toEditablePermission(statement: RawStatement): EditablePermission | null {
+  const principal = onlyEntry(statement.Principal);
+  const principalType = principal ? PRINCIPAL_TYPES.get(principal[0]) : undefined;
+  if (!principal || !principalType) return null;
+  if (statement.Effect !== 'Allow' || statement.Action !== INVOKE_ACTION) return null;
+  const sources = readSourceConditions(statement.Condition);
+  if (!sources) return null;
+  return { principalType, principal: principal[1], action: INVOKE_ACTION, ...sources };
+}
+
+function toPolicyStatement(statement: RawStatement): PolicyStatement {
+  return {
+    sid: String(statement.Sid ?? ''),
+    effect: String(statement.Effect ?? ''),
+    principal: principalText(statement.Principal),
+    action: listText(statement.Action),
+    resource: listText(statement.Resource),
+    condition: statement.Condition ? JSON.stringify(statement.Condition) : null,
+    editable: toEditablePermission(statement),
+  };
+}
+
 export function toPolicyStatements(document: string): PolicyStatement[] {
   const parsed = JSON.parse(document) as { Statement?: RawStatement | RawStatement[] };
   const statements = Array.isArray(parsed.Statement)
@@ -353,14 +450,7 @@ export function toPolicyStatements(document: string): PolicyStatement[] {
     : parsed.Statement
       ? [parsed.Statement]
       : [];
-  return statements.map((statement) => ({
-    sid: String(statement.Sid ?? ''),
-    effect: String(statement.Effect ?? ''),
-    principal: principalText(statement.Principal),
-    action: listText(statement.Action),
-    resource: listText(statement.Resource),
-    condition: statement.Condition ? JSON.stringify(statement.Condition) : null,
-  }));
+  return statements.map(toPolicyStatement);
 }
 
 export function toEventSourceMapping(mapping: EventSourceMappingConfiguration): EventSourceMapping {
@@ -698,6 +788,76 @@ export function createLambdaService(dependencies: LambdaServiceDependencies) {
     );
   }
 
+  /**
+   * Adds one resource-based policy statement as the user entered it. Unlike the shared
+   * grantInvokePermission, a taken statement ID is not swallowed: it answers 409.
+   */
+  async function addPermission(
+    functionName: string,
+    input: AddPermissionInput,
+  ): Promise<PolicyStatement> {
+    const response = await getLambdaClient().send(
+      new AddPermissionCommand({
+        FunctionName: functionName,
+        StatementId: input.statementId,
+        Action: input.action,
+        Principal: input.principal,
+        SourceArn: input.sourceArn,
+        SourceAccount: input.sourceAccount,
+      }),
+    );
+    if (response.Statement) {
+      return toPolicyStatement(JSON.parse(response.Statement) as RawStatement);
+    }
+    const { statements } = await getPolicy(functionName);
+    const added = statements.find((statement) => statement.sid === input.statementId);
+    if (!added) {
+      throw apiError('ResourceNotFoundException', 404, 'The added statement is missing.');
+    }
+    return added;
+  }
+
+  /**
+   * Lambda cannot change a statement, so an edit removes it and adds it again under the same
+   * ID. Only statements the form can rebuild are edited, so a refused change puts the old one
+   * back instead of losing it.
+   */
+  async function replacePermission(
+    functionName: string,
+    statementId: string,
+    fields: PermissionFields,
+  ): Promise<PolicyStatement> {
+    const { statements } = await getPolicy(functionName);
+    const existing = statements.find((statement) => statement.sid === statementId)?.editable;
+    if (existing === undefined) {
+      throw apiError(
+        'ResourceNotFoundException',
+        404,
+        `Statement ${statementId} is not found in resource policy.`,
+      );
+    }
+    if (existing === null) {
+      throw apiError(
+        'StatementNotEditable',
+        400,
+        `Statement ${statementId} has settings that Add permissions cannot set. Delete it and add a new one instead.`,
+      );
+    }
+    await removePermission(functionName, statementId);
+    try {
+      return await addPermission(functionName, { ...fields, statementId });
+    } catch (error) {
+      await addPermission(functionName, {
+        statementId,
+        principal: existing.principal,
+        action: existing.action,
+        sourceArn: existing.sourceArn ?? undefined,
+        sourceAccount: existing.sourceAccount ?? undefined,
+      }).catch(() => undefined);
+      throw error;
+    }
+  }
+
   async function listMappings(filter: {
     FunctionName?: string;
     EventSourceArn?: string;
@@ -969,6 +1129,8 @@ export function createLambdaService(dependencies: LambdaServiceDependencies) {
     updateConfiguration,
     invokeFunction,
     getPolicy,
+    addPermission,
+    replacePermission,
     removePermission,
     listEventSourceMappings,
     listEventSourceMappingsForSource,

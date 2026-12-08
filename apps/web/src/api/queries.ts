@@ -11,6 +11,12 @@ export const queryKeys = {
   buckets: ['s3', 'buckets'] as const,
   queues: ['sqs', 'queues'] as const,
   queue: (name: string) => ['sqs', 'queues', name] as const,
+  /** Under the queue's key, so the queue mutations that refresh it refresh the graphs too. */
+  queueMetrics: (name: string, range: string) => ['sqs', 'queues', name, 'metrics', range] as const,
+  queueSnsSubscriptions: (name: string) => ['sqs', 'queues', name, 'sns-subscriptions'] as const,
+  queueLambdaTriggers: (name: string) => ['sqs', 'queues', name, 'lambda-triggers'] as const,
+  /** SNS topics for the subscribe page, cached under SQS so the picker refreshes on its own. */
+  snsTopicOptions: ['sqs', 'sns-topic-options'] as const,
 };
 
 export function useHealth(): UseQueryResult<Health, ApiError> {
