@@ -51,11 +51,23 @@ const PREBUNDLED_CLOUDSCAPE_COMPONENTS = [
   // VPC (resource map nodes)
   'toggle-button',
 ].map((name) => `@cloudscape-design/components/${name}`);
+/**
+ * The Amplify pages' own libraries (DESIGN.md "Amplify pages"), prebundled for the same reason.
+ * They load only in Amplify's lazy chunks.
+ */
+const PREBUNDLED_AMPLIFY_LIBRARIES = [
+  '@aws-amplify/ui-react',
+  '@uiw/react-codemirror',
+  '@uiw/codemirror-theme-vscode',
+  '@codemirror/lang-json',
+  '@codemirror/lang-yaml',
+  '@codemirror/lint',
+];
 
 export default defineConfig({
   plugins: [react()],
   optimizeDeps: {
-    include: PREBUNDLED_CLOUDSCAPE_COMPONENTS,
+    include: [...PREBUNDLED_CLOUDSCAPE_COMPONENTS, ...PREBUNDLED_AMPLIFY_LIBRARIES],
   },
   server: {
     port: DEV_SERVER_PORT,

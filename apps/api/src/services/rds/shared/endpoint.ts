@@ -4,9 +4,13 @@
  * client can dial, so Playground shows the emulator's own host instead. docker-compose.yml
  * publishes the listener port range on loopback. Since 1.0.1111 it publishes 127.0.0.1, and an
  * Aurora reader endpoint carries its own port in the address ("127.0.0.1:9304"), which differs
- * from the cluster's (writer) port.
+ * from the cluster's (writer) port. Since 1.0.1166 Aurora cluster endpoints are AWS-style names
+ * under .localhost ("<cluster>.cluster-<id>.us-east-1.rds.localhost") on the cluster port. Only
+ * browsers resolve such names (Node and database clients on Windows answer ENOTFOUND), so they are
+ * shown as the emulator's host as well.
  */
 const WILDCARD_HOSTS = new Set(['0.0.0.0', '::', '[::]']);
+const LOOPBACK_DOMAIN = '.localhost';
 
 export interface EndpointDto {
   address: string;
@@ -15,7 +19,8 @@ export interface EndpointDto {
 
 /** The host a client on this machine dials for an address the emulator published. */
 export function dialableHost(address: string, emulatorHost: string): string {
-  return WILDCARD_HOSTS.has(address) ? emulatorHost : address;
+  const isLoopbackName = address.toLowerCase().endsWith(LOOPBACK_DOMAIN);
+  return WILDCARD_HOSTS.has(address) || isLoopbackName ? emulatorHost : address;
 }
 
 /** "host:port" or "[ipv6]:port"; a bare IPv6 address such as "::" has no port. */

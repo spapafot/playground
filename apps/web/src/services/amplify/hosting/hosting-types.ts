@@ -1,0 +1,125 @@
+/** The API's Hosting DTOs (apps/api/src/services/amplify/hosting). */
+
+export interface BranchAccess {
+  branchName: string;
+  /** "Restricted - password required" when true, "Publicly viewable" when false. */
+  restricted: boolean;
+  /** Whether credentials are stored, so the branch can stay restricted without a new password. */
+  hasCredentials: boolean;
+}
+
+export interface AccessControl {
+  /** "Manage access for all branches": the app-wide password protects every branch. */
+  allBranches: boolean;
+  appHasCredentials: boolean;
+  branches: BranchAccess[];
+}
+
+export interface AccessSettingInput {
+  restricted: boolean;
+  username?: string;
+  password?: string;
+}
+
+export interface BranchAccessInput extends AccessSettingInput {
+  branchName: string;
+}
+
+export type AccessControlInput =
+  | { allBranches: true; setting: AccessSettingInput }
+  | { allBranches: false; branches: BranchAccessInput[] };
+
+/** The notification scope and branch option for every branch of the app. */
+export const ALL_BRANCHES_LABEL = 'All branches';
+
+export type NotificationStatus = 'Pending confirmation' | 'Confirmed';
+
+export interface BuildNotification {
+  /** Null for "All branches". */
+  branch: string | null;
+  email: string;
+  status: NotificationStatus;
+}
+
+export interface NotificationInput {
+  branch: string | null;
+  email: string;
+}
+
+export interface SubDomain {
+  /** Empty for the root domain. */
+  prefix: string;
+  branchName: string;
+  url: string;
+  verified: boolean;
+  dnsRecord: string | null;
+  /** The target of a 301 or 302 rule whose source is this URL. */
+  redirectsTo: string | null;
+}
+
+export interface CustomDomain {
+  domainName: string;
+  domainAssociationArn: string;
+  domainStatus: string;
+  updateStatus: string | null;
+  statusReason: string | null;
+  enableAutoSubDomain: boolean;
+  subDomains: SubDomain[];
+  certificateType: string | null;
+  certificateVerificationDnsRecord: string | null;
+}
+
+export interface SubDomainInput {
+  prefix: string;
+  branchName: string;
+}
+
+export interface CreateDomainInput {
+  domainName: string;
+  subDomains: SubDomainInput[];
+  redirectRootToWww?: boolean;
+}
+
+export type FirewallListAction = 'ALLOW' | 'BLOCK';
+
+export interface FirewallSettings {
+  amplifyRecommended: boolean;
+  restrictDefaultDomain: boolean;
+  ipProtection: { action: FirewallListAction; addresses: string[] } | null;
+  countryProtection: { action: FirewallListAction; countryCodes: string[] } | null;
+}
+
+export interface FirewallRule {
+  name: string;
+  priority: number;
+  action: string | null;
+  managedRuleGroup: string | null;
+}
+
+export interface Firewall {
+  /** Null when no web ACL is associated with the app ("Not enabled"). */
+  webAcl: { name: string; id: string; arn: string; managedByPlayground: boolean } | null;
+  wafStatus: string | null;
+  statusReason: string | null;
+  settings: FirewallSettings;
+  rules: FirewallRule[];
+}
+
+export interface WebAclSummary {
+  name: string;
+  id: string;
+  arn: string;
+  description: string | null;
+}
+
+export type FirewallInput =
+  ({ source: 'NEW' } & FirewallSettings) | { source: 'EXISTING'; webAclArn: string };
+
+export interface CustomRuleInput {
+  source: string;
+  target: string;
+  status: string;
+  condition?: string | null;
+}
+
+export type CacheConfigType = 'AMPLIFY_MANAGED' | 'AMPLIFY_MANAGED_NO_COOKIES';

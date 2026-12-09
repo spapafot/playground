@@ -1,0 +1,180 @@
+/*
+ * All apps: the landing before the first app and the app card details. Scoped to the Amplify
+ * theme wrapper; pg-amp- classes skip the kit's revert rule.
+ */
+
+[data-amplify-theme='amplify-console'] .pg-amp-landing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--amplify-space-small);
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding-top: 4rem;
+  text-align: center;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-landing__mark {
+  display: inline-flex;
+  color: var(--amplify-colors-primary-80);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-heading.pg-amp-landing__hero-title {
+  font-size: 3rem;
+  line-height: 3.75rem;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-flex.pg-amp-landing__hero-actions {
+  margin: var(--amplify-space-small) 0;
+}
+
+/*
+ * The feature sections. The colours are the console's (capture 01): the heading and icon tone,
+ * the fading line and the soft radial "bubble" behind the section.
+ */
+[data-amplify-theme='amplify-console'] .pg-amp-landing__feature--blue {
+  --pg-amp-tone: #0971d3;
+  --pg-amp-tone-line: #0972d3;
+  --pg-amp-tone-bubble: rgb(106 186 252);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-landing__feature--teal {
+  --pg-amp-tone: #187a7b;
+  --pg-amp-tone-line: #198486;
+  --pg-amp-tone-bubble: rgb(133 222 215);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-landing__feature--green {
+  --pg-amp-tone: #037c0b;
+  --pg-amp-tone-line: #037f0c;
+  --pg-amp-tone-bubble: rgb(122 204 128);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-landing__feature {
+  position: relative;
+  width: 100%;
+  margin-bottom: var(--amplify-space-large);
+}
+
+/* Out of the flow, so a section without a code card or diagram keeps its own height. */
+[data-amplify-theme='amplify-console'] .pg-amp-landing__bubble {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 512px;
+  max-width: 100%;
+  height: 512px;
+  transform: translateX(-50%);
+  background-image: radial-gradient(50% 50% at 50% 50%, var(--pg-amp-tone-bubble), transparent);
+  opacity: 0.15;
+  pointer-events: none;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-landing__feature-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--amplify-space-xl);
+  width: 100%;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-landing__connector {
+  display: block;
+  flex-shrink: 0;
+  width: 2px;
+  height: 101px;
+  background-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--pg-amp-tone-line) 48.5%,
+    transparent
+  );
+  filter: blur(1px);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-landing__connector--neutral {
+  --pg-amp-tone-line: #000716;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-landing__feature-icon {
+  display: inline-flex;
+  color: var(--pg-amp-tone);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-heading.pg-amp-landing__title {
+  font-size: 2.5rem;
+  font-weight: bold;
+  line-height: 3.125rem;
+  color: var(--pg-amp-tone, var(--amplify-colors-font-primary));
+}
+
+[data-amplify-theme='amplify-console'] .amplify-text.pg-amp-landing__text {
+  text-align: center;
+}
+
+/* The console's small code toggle: borderless, the pressed side light with the section colour. */
+[data-amplify-theme='amplify-console'] .pg-amp-landing__toggle .amplify-togglebutton {
+  min-height: 26px;
+  padding: var(--amplify-space-xxs) var(--amplify-space-small);
+  font-size: var(--amplify-font-sizes-small);
+  font-weight: bold;
+  line-height: 18px;
+  color: var(--amplify-colors-font-primary);
+  background-color: var(--amplify-colors-background-secondary);
+  border: none;
+  box-shadow: none;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-landing__toggle .amplify-togglebutton--pressed {
+  color: var(--pg-amp-tone);
+  background-color: var(--amplify-colors-background-primary);
+}
+
+/* 640px as captured; the console's 570px backend card would wrap a line in Playground's font. */
+[data-amplify-theme='amplify-console'] .pg-amp-landing__code {
+  width: min(640px, 100%);
+  margin-top: var(--amplify-space-large);
+  text-align: left;
+}
+
+/* "How to get started": the console's outlined cards, sized to their text. */
+[data-amplify-theme='amplify-console'] .pg-amp-landing__cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--amplify-space-medium);
+  margin: var(--amplify-space-large) 0 3rem;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-card.pg-amp-landing__card {
+  flex: 0 1 auto;
+  text-align: left;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-heading.pg-amp-landing__card-title {
+  font-size: var(--amplify-font-sizes-large);
+  font-weight: bold;
+  line-height: 1.25rem;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-flex.pg-amp-landing__card-actions {
+  margin-top: var(--amplify-space-large);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-app-cloud {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--amplify-colors-primary-80);
+}
+
+/* ---------------------------------------------------------------- app list */
+
+/* The app cards sit 16 px under the heading row (capture 32). */
+[data-amplify-theme='amplify-console'] .pg-amp-app-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-medium);
+}

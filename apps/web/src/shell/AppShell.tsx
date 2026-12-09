@@ -82,6 +82,7 @@ export function AppShell() {
   // Form pages and Console Home open with the side navigation closed, as in the console.
   const opensWithNavigationClosed = isHome || (activeRoute?.route.closesNavigation ?? false);
   const { resetTopic: resetHelpTopic } = helpPanel;
+  const isStandalone = activeService?.layout === 'standalone';
 
   useEffect(() => {
     document.title = documentTitle;
@@ -108,6 +109,27 @@ export function AppShell() {
       ? [buildDisconnectedNotification(connection), ...notificationItems]
       : notificationItems;
 
+  const pageRoutes = (
+    <Suspense fallback={<LoadingState text="Loading page" />}>
+      <Routes>
+        <Route path={HOME_PATH} element={<DashboardPage />} />
+        {serviceRegistry.map((service) => (
+          <Route
+            key={service.id}
+            path={service.basePath}
+            element={<Navigate to={service.homePath} replace />}
+          />
+        ))}
+        {serviceRegistry.flatMap((service) =>
+          service.routes.map((route) => (
+            <Route key={route.path} path={route.path} element={<route.component />} />
+          )),
+        )}
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </Suspense>
+  );
+
   function renderNavigation(): ReactNode {
     if (activeRoute) {
       return (
@@ -132,6 +154,26 @@ export function AppShell() {
       return helpPanel.topicContent;
     }
     return activeService ? <ServiceHelpPanel service={activeService} /> : <ConsoleHomeHelp />;
+  }
+
+  if (isStandalone) {
+    // The service's pages draw their own header, navigation and notifications
+    return (
+      <HelpPanelContext.Provider value={helpPanel.contextValue}>
+        <ServicesMenuContext.Provider value={servicesMenu}>
+          <TopNav />
+          <div className="playground-standalone-page">
+            {connection.state === 'disconnected' && (
+              <Flashbar items={[buildDisconnectedNotification(connection)]} />
+            )}
+            <SplitPanelContext.Provider value={splitPanel.contextValue}>
+              {pageRoutes}
+            </SplitPanelContext.Provider>
+          </div>
+          <Footer />
+        </ServicesMenuContext.Provider>
+      </HelpPanelContext.Provider>
+    );
   }
 
   return (
@@ -175,24 +217,7 @@ export function AppShell() {
           content={
             // Only pages register a split panel; the panel itself renders outside the content
             <SplitPanelContext.Provider value={splitPanel.contextValue}>
-              <Suspense fallback={<LoadingState text="Loading page" />}>
-                <Routes>
-                  <Route path={HOME_PATH} element={<DashboardPage />} />
-                  {serviceRegistry.map((service) => (
-                    <Route
-                      key={service.id}
-                      path={service.basePath}
-                      element={<Navigate to={service.homePath} replace />}
-                    />
-                  ))}
-                  {serviceRegistry.flatMap((service) =>
-                    service.routes.map((route) => (
-                      <Route key={route.path} path={route.path} element={<route.component />} />
-                    )),
-                  )}
-                  <Route path="*" element={<NotFoundPage />} />
-                </Routes>
-              </Suspense>
+              {pageRoutes}
             </SplitPanelContext.Provider>
           }
         />

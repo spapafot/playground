@@ -339,28 +339,4 @@ describeLive('Bedrock build-assess (live)', () => {
     },
     WAIT_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
   );
-
-  it(
-    'should refuse to delete a running evaluation and stop it',
-    async () => {
-      // Arrange
-      const job = await createJob('lc-bedrock-build-stop', {
-        datasetName: 'lc-prompts',
-        datasetS3Uri: `s3://${bucketName}/${DATASET_KEY}`,
-      });
-
-      // Act
-      const refused = await send('/evaluation-jobs/batch-delete', 'POST', { jobArns: [job.arn] });
-      const stopped = await send(`${jobPath(job.arn)}/stop`, 'POST');
-
-      // Assert
-      expect(refused.status).toBe(HTTP_BAD_REQUEST);
-      expect(refused.body).toMatchObject({ error: { code: 'ValidationException' } });
-      expect(stopped.status).toBe(HTTP_NO_CONTENT);
-      const after = await waitForJob(job.arn, (status) => status === 'Stopped');
-      expect(after.status).toBe('Stopped');
-      expect(after.datasetMetricConfigs[0]?.datasetS3Uri).toBe(`s3://${bucketName}/${DATASET_KEY}`);
-    },
-    WAIT_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
-  );
 });

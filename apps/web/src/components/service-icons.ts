@@ -29,6 +29,7 @@ export const SERVICE_ICONS = {
   kms: { name: 'kms' }, // key-round
   bedrock: { name: 'bedrock' }, // sparkles
   'bedrock-agentcore': { name: 'bedrock-agentcore' }, // bot
+  amplify: { name: 'amplify' }, // rocket
 } as const satisfies Record<string, ServiceIconRef>;
 
 /** URL of the icon file. The SVG scales, so every display size uses the same file. */

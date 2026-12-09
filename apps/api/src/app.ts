@@ -4,6 +4,7 @@ import type { AppConfig } from './config.js';
 import { ClientFactory } from './emulator/client-factory.js';
 import { EmulatorConnection } from './emulator/connection.js';
 import { toApiError } from './emulator/errors.js';
+import { hostedSites } from './hosted-sites.js';
 import { localRequestsOnly } from './local-requests.js';
 import { serviceModules } from './services/index.js';
 
@@ -15,7 +16,10 @@ export function createApp(config: AppConfig) {
     instance: serviceModule.create({ clients, config }),
   }));
 
+  // Amplify site hosts are answered before the /api base path and its guard; the sub-app that
+  // basePath returns shares this router, so the site middleware sees every path
   const app = new Hono()
+    .use('*', hostedSites(config, connection))
     .basePath('/api')
     .use('*', localRequestsOnly())
     .get('/health', async (context) => {

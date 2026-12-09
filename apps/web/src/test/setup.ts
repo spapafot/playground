@@ -5,6 +5,11 @@ import { afterEach, vi } from 'vitest';
 
 // Ace needs a real browser and loads lazily; a textarea keeps form tests fast and typeable.
 vi.mock('../components/JsonEditor', () => import('./JsonEditorStub'));
+// CodeMirror measures layout that jsdom lacks; the Amplify kit's stub is a textarea too.
+vi.mock(
+  '../services/amplify/ui/CodeMirrorEditor',
+  () => import('../services/amplify/ui/CodeMirrorEditorStub'),
+);
 
 // Whole-app renders with lazy routes can take far longer than the 1 second default when the
 // test files run in parallel.

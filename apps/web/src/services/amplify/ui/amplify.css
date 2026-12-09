@@ -1,0 +1,1682 @@
+/*
+ * The Amplify Hosting console's own component rules and the kit's hand-built pieces.
+ *
+ * Every selector starts with the theme wrapper that ThemeProvider renders, so nothing here styles
+ * a Cloudscape page. The rules marked "console" are copied from the saved console pages
+ * (2026-12-08), light mode only. The Mantine pieces of the console (stepper, navbar links, toast,
+ * mantine-react-table) are rebuilt with the sizes and colours measured on those pages.
+ *
+ * Kit class names keep the console's amplify-* names; new ones use playground-amplify-*. Both
+ * contain "amplify", so the base layer unsets them (as Amplify UI does): give every kit element
+ * its display here. Icons (Icon.tsx) use the class playground-glyph instead, because unsetting
+ * an <svg> would also drop its fill="none" and stroke attributes.
+ */
+
+/*
+ * Amplify UI's component rules sit in cascade layers, and the app's normalize.css (unlayered
+ * element selectors such as h1, button, summary, fieldset) would beat them. revert-layer rolls the
+ * unlayered declarations back, so Amplify's layered rules apply again. Kit rules below come later
+ * in this file with the same or a higher specificity, so they still win.
+ */
+[data-amplify-theme='amplify-console'] [class*='amplify'] {
+  all: revert-layer;
+}
+
+/* ---------------------------------------------------------------- wrapper */
+
+/* ThemeProvider's div fills the standalone page column (shell.css .playground-standalone-page). */
+[data-amplify-theme='amplify-console'] {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  color-scheme: light;
+  --amplify-components-card-box-shadow: var(--amplify-shadows-small);
+}
+
+/* The base layer's "all: unset" would show hidden elements; kit rules also set display. */
+[data-amplify-theme='amplify-console'] [hidden] {
+  display: none !important;
+}
+
+[data-amplify-theme='amplify-console'] .playground-glyph {
+  display: block;
+  flex: none;
+}
+
+[data-amplify-theme='amplify-console'] .playground-glyph--spin {
+  animation: playground-amplify-spin 1s linear infinite;
+}
+
+@keyframes playground-amplify-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-amplify-theme='amplify-console'] .playground-glyph--spin {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------- console: primitives */
+
+[data-amplify-theme='amplify-console'] .amplify-button:focus-visible {
+  outline: 2.5px solid var(--amplify-internal-button-border-color);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-link {
+  color: var(--amplify-colors-primary-80);
+  font-weight: var(--amplify-font-weights-bold);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-link:hover {
+  color: var(--amplify-colors-primary-90);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-link:focus {
+  text-decoration: underline;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-link:focus-within {
+  text-decoration: underline;
+  color: var(--amplify-colors-primary-90);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-external-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--amplify-space-xxxs);
+  text-decoration: none;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-external-link:hover,
+[data-amplify-theme='amplify-console'] .amplify-external-link:focus {
+  text-decoration: underline;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-togglebutton {
+  border-width: 1.5px;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-togglebutton:focus {
+  outline: 2.5px solid var(--amplify-internal-togglebutton-focus-border-color);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-input {
+  background-color: var(--amplify-colors-white);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-input::placeholder {
+  font-style: italic;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-select {
+  background-color: var(--amplify-colors-white);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-radio {
+  --buttonColor: ;
+  --buttonBackgroundColor: ;
+  --buttonBorderColor: var(--amplify-components-radio-button-border-color);
+
+  gap: 0.5rem;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-radio:has(:checked) {
+  --buttonColor: var(--amplify-colors-font-inverse);
+  --buttonBackgroundColor: var(--amplify-colors-font-interactive);
+  --buttonBorderColor: var(--amplify-colors-font-interactive);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-radio:has(:checked:disabled) {
+  --buttonColor: var(--amplify-colors-font-inverse);
+  --buttonBackgroundColor: var(--amplify-colors-font-disabled);
+  --buttonBorderColor: var(--amplify-colors-font-disabled);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-radio__button {
+  background-color: var(--buttonBackgroundColor);
+  border-color: var(--buttonBorderColor);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-radio__button::before {
+  color: var(--buttonColor);
+}
+
+[data-amplify-theme='amplify-console']
+  .amplify-radio__input:checked:disabled
+  + .amplify-radio__button {
+  background-color: var(--buttonBackgroundColor);
+  border-color: var(--buttonBorderColor);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-badge {
+  border-width: 1.5px;
+  border-style: solid;
+  line-height: 1.5rem;
+  border-color: var(--amplify-colors-primary-30);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-tabs__item--active {
+  border-bottom-width: 3px;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-alert {
+  --amplify-components-button-background-color: transparent;
+  --amplify-components-button-border-width: 1.5px;
+
+  border-width: var(--amplify-border-widths-small);
+  border-style: solid;
+  border-radius: var(--amplify-radii-medium);
+  box-shadow: var(--amplify-shadows-small);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-alert--info {
+  --amplify-components-button-border-color: var(--amplify-colors-primary-40);
+  --amplify-components-button-color: var(--amplify-components-alert-info-color);
+  --amplify-components-button-hover-color: var(--amplify-colors-background-info);
+  --amplify-components-button-hover-background-color: var(--amplify-components-alert-info-color);
+  --amplify-components-button-hover-border-color: var(--amplify-components-alert-info-color);
+  --amplify-components-button-focus-color: var(--amplify-components-alert-info-background-color);
+
+  border-color: var(--amplify-colors-border-info);
+  background-color: var(--amplify-colors-primary-10);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-alert--warning {
+  --amplify-components-button-border-color: var(--amplify-colors-orange-40);
+  --amplify-components-button-color: var(--amplify-components-alert-warning-color);
+  --amplify-components-button-hover-color: var(--amplify-colors-background-warning);
+  --amplify-components-button-hover-background-color: var(--amplify-components-alert-warning-color);
+  --amplify-components-button-hover-border-color: var(--amplify-components-alert-warning-color);
+  --amplify-components-button-focus-color: var(--amplify-components-alert-warning-background-color);
+
+  border-color: var(--amplify-colors-orange-20);
+  background-color: var(--amplify-colors-orange-10);
+}
+
+/* ---------------------------------------------------------------- console: header */
+
+[data-amplify-theme='amplify-console'] .amplify-app-header {
+  position: relative;
+  z-index: 999;
+  display: block;
+  width: 100%;
+  height: 64px;
+  padding-block: var(--amplify-space-medium);
+  padding-inline: var(--amplify-space-xl);
+  background-color: var(--amplify-colors-background-primary);
+  border-bottom: var(--amplify-border-widths-small) solid var(--amplify-colors-secondary-30);
+  backdrop-filter: blur(4px);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-header__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--amplify-space-small);
+  height: 100%;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-header__logo {
+  display: flex;
+  align-items: center;
+  border-radius: var(--amplify-radii-small);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-header__logo:focus-visible {
+  outline: 2px solid var(--amplify-colors-primary-80);
+  outline-offset: 2px;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-breadcrumbs {
+  background-color: var(--amplify-colors-background-primary);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-breadcrumbs:hover {
+  background-color: transparent;
+}
+
+/* The console underlines the crumbs that are links. */
+[data-amplify-theme='amplify-console'] a.amplify-breadcrumbs__link {
+  text-decoration: underline;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-crumb-current {
+  display: block;
+  padding-inline-start: var(--amplify-space-xs);
+  font-weight: var(--amplify-font-weights-bold);
+  color: var(--amplify-colors-font-primary);
+}
+
+/* A crumb with nowhere to go, before the current page. */
+[data-amplify-theme='amplify-console'] .playground-amplify-crumb-text {
+  display: block;
+  padding-block: var(--amplify-space-xxs);
+  padding-inline: var(--amplify-space-xs);
+  font-weight: var(--amplify-font-weights-bold);
+  color: var(--amplify-colors-font-secondary);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-header__links {
+  display: flex;
+  align-items: center;
+  gap: var(--amplify-space-large);
+  margin-inline-start: auto;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-header__feedback {
+  margin-right: 16px;
+  padding: 0;
+  color: var(--amplify-colors-font-interactive);
+  background: transparent;
+  border: none;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-header__link-content {
+  align-items: center;
+  gap: var(--amplify-space-xxxs);
+}
+
+/* Captured: the "Opens in a new tab" icon takes its space but only shows on hover or focus. */
+[data-amplify-theme='amplify-console'] .playground-amplify-header__links .playground-glyph {
+  opacity: 0;
+}
+
+[data-amplify-theme='amplify-console']
+  .playground-amplify-header__links
+  a:is(:hover, :focus-visible)
+  .playground-glyph {
+  opacity: 1;
+}
+
+/* ---------------------------------------------------------------- page grid */
+
+[data-amplify-theme='amplify-console'] .playground-amplify-shell {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  background-color: var(--amplify-colors-background-primary);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-below-header {
+  display: block;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-body {
+  position: relative;
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: minmax(0, 1fr);
+  background-color: var(--amplify-colors-background-primary);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-body--with-nav {
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-body--nav-collapsed {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-body--create {
+  grid-template-columns: 340px minmax(0, 1fr);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-app-shell__navbar {
+  z-index: 1;
+  display: block;
+  overflow: auto;
+  box-shadow: 8px 0 20px 0 rgba(0, 0, 0, 0.05);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-app-shell__main {
+  position: relative;
+  display: block;
+  min-width: 0;
+  overflow: auto;
+  background-color: var(--amplify-colors-background-secondary);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  padding: 2rem;
+}
+
+/* ---------------------------------------------------------------- console: navbar */
+
+[data-amplify-theme='amplify-console'] .amplify-navbar {
+  display: block;
+  height: unset;
+  border: none;
+  background-color: transparent;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-navbar__header {
+  display: block;
+  border-width: 0 0 1px 0;
+  border-style: solid;
+  border-color: var(--amplify-colors-secondary-30);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-navbar__titleContainer {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--amplify-space-medium);
+  padding-block: var(--amplify-space-medium);
+  padding-inline-start: 40px;
+  padding-inline-end: 20px;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-navbar__title {
+  min-width: 0;
+  font-size: var(--amplify-font-sizes-large);
+  font-weight: bold;
+  line-height: 24px;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-navbar__navLinks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-xs);
+  padding: var(--amplify-space-medium);
+}
+
+/* The navbar's icon buttons (Close, Open): 42px, no border until hovered. */
+/* The console's Close button is transparent on the navbar's grey (inline styles there). */
+[data-amplify-theme='amplify-console'] .playground-amplify-navbar__toggle {
+  flex: none;
+  /* 6px around the 28px icon keeps the console's 42px button */
+  padding: 6px;
+  color: inherit;
+  background-color: transparent;
+  border-color: transparent;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-nav-rail {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--amplify-space-medium);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: var(--amplify-space-small);
+  padding-inline: var(--amplify-space-large);
+  font-weight: var(--amplify-font-weights-bold);
+  line-height: 18px;
+  color: var(--amplify-colors-font-primary);
+  text-decoration: none;
+  border-radius: var(--amplify-radii-small);
+  cursor: pointer;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-nav-link:hover {
+  color: var(--amplify-colors-secondary-100);
+  background-color: var(--amplify-colors-secondary-20);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-nav-link[data-active] {
+  color: var(--amplify-colors-purple-80);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-nav-link:focus-visible {
+  outline: var(--amplify-border-widths-medium) solid var(--amplify-colors-primary-60);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-nav-link__icon {
+  display: flex;
+  margin-right: 6px;
+}
+
+/* Links inside an expander: indented, regular weight until active. */
+[data-amplify-theme='amplify-console'] .amplify-nav-link--child {
+  padding-block: var(--amplify-space-xs);
+  padding-inline: 48px var(--amplify-space-large);
+  font-weight: var(--amplify-font-weights-normal);
+  line-height: 18px;
+  color: var(--amplify-colors-secondary-70);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-nav-link--child[data-active] {
+  font-weight: var(--amplify-font-weights-bold);
+  color: var(--amplify-colors-purple-80);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-nav-item {
+  display: block;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-nav-expander {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--amplify-space-small);
+  width: 100%;
+  padding-block: var(--amplify-space-small);
+  padding-inline: var(--amplify-space-large);
+  font-weight: var(--amplify-font-weights-bold);
+  line-height: 21px;
+  color: var(--amplify-colors-font-primary);
+  text-align: left;
+  background-color: transparent;
+  border: none;
+  border-radius: var(--amplify-radii-small);
+  outline-color: transparent;
+  cursor: pointer;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-nav-expander:hover {
+  color: var(--amplify-colors-secondary-100);
+  background-color: var(--amplify-colors-secondary-20);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-nav-expander:focus-visible {
+  outline: var(--amplify-border-widths-medium) solid var(--amplify-colors-primary-60);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-nav-expander--expanded {
+  margin-bottom: var(--amplify-space-xs);
+  background-color: var(--amplify-colors-secondary-20);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-nav-expander--expanded:hover {
+  background-color: var(--amplify-colors-secondary-30);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-nav-expander--active:hover {
+  color: var(--amplify-colors-primary-90);
+  background-color: var(--amplify-colors-primary-20);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-nav-expander--expandedActive {
+  color: var(--amplify-colors-primary-90);
+  background-color: var(--amplify-colors-primary-20);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-nav-expander--expandedActive:hover {
+  color: var(--amplify-colors-primary-90);
+  background-color: var(--amplify-colors-primary-30);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-nav-expander__label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---------------------------------------------------------------- stepper (Mantine Stepper) */
+
+[data-amplify-theme='amplify-console'] .playground-amplify-stepper-column {
+  display: block;
+  padding: 32px;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-stepper {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-step {
+  position: relative;
+  display: flex;
+  min-height: 60px;
+}
+
+/* The console's separator: a faint 2px line from 6px under a step's 38px circle to the next step. */
+[data-amplify-theme='amplify-console'] .playground-amplify-step:not(:last-child)::before {
+  position: absolute;
+  top: 44px;
+  bottom: 6px;
+  left: 18px;
+  content: '';
+  border-left: 2px solid var(--amplify-colors-background-secondary);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-step__icon {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 24px;
+  color: var(--amplify-colors-secondary-60);
+  border: 2px solid var(--amplify-colors-secondary-40);
+  border-radius: 32px;
+}
+
+[data-amplify-theme='amplify-console']
+  .playground-amplify-step--completed
+  .playground-amplify-step__icon {
+  color: var(--amplify-colors-green-80);
+  background-color: var(--amplify-colors-green-20);
+  border-color: transparent;
+}
+
+[data-amplify-theme='amplify-console']
+  .playground-amplify-step--current
+  .playground-amplify-step__icon {
+  border-color: var(--amplify-colors-primary-80);
+}
+
+/* The current step hides its number under an 18px dot. */
+[data-amplify-theme='amplify-console']
+  .playground-amplify-step--current
+  .playground-amplify-step__icon::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  content: '';
+  background-color: var(--amplify-colors-primary-80);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-step__label {
+  display: block;
+  margin-left: 6px;
+  padding: 12px 0 0 12px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 14px;
+  color: var(--amplify-colors-secondary-60);
+}
+
+/* Mantine's green 9 on the saved page; no Amplify token has this value. */
+[data-amplify-theme='amplify-console']
+  .playground-amplify-step--completed
+  .playground-amplify-step__label {
+  color: rgb(3, 99, 9);
+}
+
+[data-amplify-theme='amplify-console']
+  .playground-amplify-step--current
+  .playground-amplify-step__label {
+  font-weight: 700;
+  color: var(--amplify-colors-primary-100);
+}
+
+/* ---------------------------------------------------------------- page heading */
+
+[data-amplify-theme='amplify-console'] .playground-amplify-page-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-small);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-page-heading__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--amplify-space-medium);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-page-heading__title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--amplify-space-medium);
+  min-width: 0;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-page-heading__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--amplify-space-small);
+}
+
+/* ---------------------------------------------------------------- console: dialog */
+
+[data-amplify-theme='amplify-console'] .amplify-dialog {
+  all: revert;
+  padding: 0;
+  overflow-wrap: break-word;
+  color: var(--amplify-colors-font-primary);
+  background-color: var(--amplify-colors-background-primary);
+  border-width: var(--amplify-border-widths-small);
+  border-style: solid;
+  border-color: var(--amplify-colors-border-secondary);
+  border-radius: var(--amplify-radii-medium);
+  box-shadow: 0 4px 10px 0 var(--amplify-colors-overlay-5);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0.5);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-dialog__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-medium);
+  padding: var(--amplify-space-large);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-dialog__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--amplify-space-medium);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-dialog__footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-small);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--amplify-space-small);
+}
+
+/* ---------------------------------------------------------------- console: cards */
+
+[data-amplify-theme='amplify-console'] .amplify-selectable-card {
+  display: block;
+  padding: var(--amplify-space-small);
+  color: var(--amplify-colors-font-primary);
+  background-color: var(--amplify-colors-background-primary);
+  border-width: var(--amplify-border-widths-small);
+  border-style: solid;
+  border-color: var(--amplify-colors-border-primary);
+  border-radius: var(--amplify-radii-medium);
+  cursor: pointer;
+  user-select: none;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-selectable-card:is(:hover, :focus-within) {
+  background-color: var(--amplify-colors-background-secondary);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-selectable-card--selected {
+  color: var(--amplify-colors-primary-90);
+  background-color: var(--amplify-colors-primary-10);
+  border-color: var(--amplify-colors-primary-90);
+}
+
+[data-amplify-theme='amplify-console']
+  .amplify-selectable-card--selected:is(:hover, :focus-within) {
+  background-color: var(--amplify-colors-primary-10);
+  border-color: var(--amplify-colors-primary-90);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-selectable-card:has(:focus-visible) {
+  outline: 2px solid var(--amplify-colors-primary-80);
+  outline-offset: 2px;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-selectable-card--disabled {
+  color: var(--amplify-colors-font-disabled);
+  cursor: not-allowed;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-selectable-card__label {
+  display: flex;
+  align-items: center;
+  gap: var(--amplify-space-xs);
+  font-weight: var(--amplify-font-weights-bold);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-selectable-card__row {
+  display: flex;
+  align-items: center;
+  gap: var(--amplify-space-small);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-selectable-card__description {
+  display: block;
+  margin-top: var(--amplify-space-xs);
+}
+
+/* Add firewall's cards: the radio at the top, the description in the label column below it. */
+[data-amplify-theme='amplify-console'] .playground-amplify-selectable-card__row--top {
+  align-items: flex-start;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-selectable-card__stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-xs);
+  line-height: normal;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-selectable-card__note {
+  display: block;
+  font-weight: var(--amplify-font-weights-normal);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-selectable-card-group {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-selectable-card-group__legend {
+  display: block;
+  margin-bottom: var(--amplify-space-xs);
+  padding: 0;
+  font-weight: var(--amplify-font-weights-bold);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-selectable-card-group__grid {
+  display: grid;
+  gap: var(--amplify-space-small);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-deployment-card {
+  --bubbleColor: var(--amplify-colors-background-secondary);
+  --bubbleSize: 300px;
+  --bubbleBlur: 96px;
+  --bubbleOpacity: 0.25;
+
+  position: relative;
+  overflow: hidden;
+  border-width: 1.5px;
+  border-color: var(--amplify-colors-secondary-30);
+  box-shadow: 0 4px 10px 0 var(--amplify-colors-overlay-5);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-deployment-card--success {
+  --bubbleColor: var(--amplify-colors-green-20);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-deployment-card--error {
+  --bubbleColor: var(--amplify-colors-red-20);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-deployment-card--isClickable {
+  cursor: pointer;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-deployment-card--isClickable:hover {
+  border-width: 1.5px;
+  border-color: var(--amplify-colors-secondary-40);
+  box-shadow: 0 4px 10px 0 var(--amplify-colors-overlay-10);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-deployment-card--isClickable:focus {
+  border-width: 2.5px;
+  border-color: var(--amplify-colors-secondary-40);
+  box-shadow: 0 4px 10px 0 var(--amplify-colors-overlay-10);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-deployment-card--isClickable:focus-visible {
+  outline: 2px solid var(--amplify-colors-primary-80);
+  outline-offset: 2px;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-deployment-card--isClickable:active {
+  background-color: var(--amplify-colors-secondary-20);
+  border-width: 1.5px;
+  border-color: var(--amplify-colors-secondary-60);
+  box-shadow: none;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-deployment-card__container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-deployment-card__bubble {
+  position: absolute;
+  top: calc(-1 * var(--bubbleSize) / 2);
+  left: calc(-1 * var(--bubbleSize) / 2);
+  display: block;
+  width: var(--bubbleSize);
+  height: var(--bubbleSize);
+  background-color: var(--bubbleColor);
+  border-radius: 50%;
+  filter: blur(var(--bubbleBlur));
+  opacity: var(--bubbleOpacity);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-deployment-card__content {
+  position: relative;
+  z-index: 1;
+  display: block;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-card-field {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-card-field__label {
+  display: block;
+  font-size: var(--amplify-font-sizes-medium);
+  font-weight: 400;
+  color: var(--amplify-colors-secondary-60);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-card-field__value {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* "Get to production" steps on the app overview (built by the overview page). */
+[data-amplify-theme='amplify-console'] .amplify-prod-ready__icon {
+  display: block;
+  width: 2rem;
+  min-width: 2rem;
+  height: 2rem;
+  border-radius: 2rem;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-prod-ready__stepNumberIcon {
+  align-content: center;
+  font-size: 1rem;
+  font-weight: bold;
+  color: var(--amplify-colors-secondary-60);
+  text-align: center;
+  border-width: var(--amplify-border-widths-medium);
+  border-style: solid;
+  border-color: var(--amplify-colors-secondary-40);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-prod-ready__heading {
+  margin-top: var(--amplify-space-xxs);
+  font-weight: bold;
+  color: var(--amplify-colors-secondary-60);
+}
+
+/* ---------------------------------------------------------------- console: status */
+
+[data-amplify-theme='amplify-console'] .amplify-status {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--amplify-space-xxs);
+  font-weight: var(--amplify-font-weights-bold);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-status--success {
+  color: var(--amplify-colors-green-80);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-status--error {
+  color: var(--amplify-colors-font-error);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-status--pending {
+  color: var(--amplify-colors-font-info);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-status--info {
+  color: var(--amplify-colors-font-info);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-status--neutral {
+  color: var(--amplify-colors-font-tertiary);
+}
+
+/* ---------------------------------------------------------------- console: code with copy */
+
+[data-amplify-theme='amplify-console'] .playground-amplify-copy-code {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--amplify-space-xs);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-code {
+  --copyBg: var(--amplify-colors-primary-10);
+
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--amplify-space-xs);
+  padding-block: var(--amplify-space-xxxs);
+  padding-inline: var(--amplify-space-xs);
+  overflow-wrap: anywhere;
+  border-radius: var(--amplify-radii-small);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-code--copyEnabled {
+  background-color: var(--copyBg);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-code__value {
+  display: block;
+  font-family: Monaco, Menlo, Consolas, 'Liberation Mono', monospace;
+  color: var(--amplify-colors-secondary-70);
+  white-space: pre-wrap;
+}
+
+/* ---------------------------------------------------------------- console: code editor card */
+
+[data-amplify-theme='amplify-console'] .amplify-code-editor {
+  --code-editor-header-background-color: var(--amplify-colors-secondary-10);
+  --code-editor-header-border-bottom-color: var(--amplify-colors-border-tertiary);
+
+  padding: 0;
+  background-color: var(--amplify-colors-white);
+  border-radius: 10px;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-code-editor__header {
+  --amplify-components-text-color: var(--amplify-colors-secondary-70);
+
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0.75rem 1rem;
+  color: var(--amplify-colors-secondary-70);
+  background-color: var(--code-editor-header-background-color);
+  border-bottom: 1px solid var(--code-editor-header-border-bottom-color);
+  border-radius: 10px 10px 0 0;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-code-editor__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--amplify-space-xs);
+  margin-inline-start: auto;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-code-editor__body {
+  display: block;
+  max-height: 400px;
+  padding: var(--amplify-space-xxxs);
+  overflow: auto;
+  font-family: Monaco, SFMono-Regular, 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: var(--amplify-font-sizes-medium);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-code-editor__loading {
+  display: flex;
+  align-items: center;
+  gap: var(--amplify-space-xs);
+  padding: var(--amplify-space-small);
+}
+
+/* ---------------------------------------------------------------- console: deploy log */
+
+[data-amplify-theme='amplify-console'] .amplify-log-output {
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-log-output .amplify-accordion__item {
+  border: none;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-log-output .amplify-accordion__item__trigger {
+  min-height: var(--amplify-space-xxl);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-log-output .amplify-accordion__item__content {
+  padding-block: var(--amplify-space-medium);
+  border-top: var(--amplify-border-widths-medium) solid var(--amplify-colors-border-secondary);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-log-output .amplify-accordion__item__icon {
+  color: var(--amplify-colors-font-primary);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-log-output__accordionItem {
+  background: none;
+  outline: none;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-log-output__accordionItem:first-of-type {
+  box-shadow: none;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-log-output__accordionItem:focus-within {
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-amplify-theme='amplify-console']
+  .amplify-log-output__accordionItem:last-of-type
+  > [class*='amplify-accordion__item__trigger'] {
+  border-bottom: none;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-log-output__accordionTrigger:hover {
+  background: none;
+  cursor: pointer;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-log-output__trigger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--amplify-space-small);
+  width: 100%;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-log-output__logLine {
+  display: block;
+  max-height: 400px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  background-color: #f4f4f4;
+  border-radius: var(--amplify-radii-small);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-log-output__row {
+  display: flex;
+  gap: var(--amplify-space-small);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-log-output__logIndexContainer {
+  display: block;
+  flex: none;
+  min-width: 50px;
+  background-color: #e2e5e9;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-log-output__logIndex {
+  display: block;
+  font-family: Monaco, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: small;
+  line-height: 150%;
+  color: #232f3e;
+  text-align: center;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-log-output__logContent {
+  display: block;
+  flex-grow: 1;
+  min-width: 0;
+  font-family: Monaco, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: small;
+  line-height: 150%;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+/* ---------------------------------------------------------------- tables: shared */
+
+[data-amplify-theme='amplify-console'] .playground-amplify-table__resizer {
+  touch-action: none;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-table__state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--amplify-space-xs);
+  padding: 32px 0;
+  font-style: italic;
+  color: rgb(128, 128, 128);
+}
+
+/* ---------------------------------------------------------------- tables: tanstack look */
+
+[data-amplify-theme='amplify-console'] .amplify-amplifyTanstackTable {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  overflow-x: auto;
+  background: var(--amplify-colors-white);
+  border: 1.5px solid var(--amplify-colors-secondary-30);
+  border-radius: var(--amplify-radii-medium);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-amplifyTanstackTable .amplify-table {
+  table-layout: fixed;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-amplifyTanstackTable__headerRow {
+  border-bottom: 2.5px solid var(--amplify-colors-secondary-30);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-amplifyTanstackTable__headerRow > th {
+  position: relative;
+  font-weight: 700;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-tanstack__header-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--amplify-space-medium);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-amplifyTanstackTable__header {
+  display: flex;
+  align-items: center;
+  gap: var(--amplify-space-xxs);
+  min-width: 0;
+  color: var(--amplify-colors-secondary-70);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-amplifyTanstackTable__row {
+  border-color: black;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-amplifyTanstackTable__row:hover {
+  background-color: var(--amplify-colors-primary-20);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-amplifyTanstackTable__row[data-selected] {
+  background-color: var(--amplify-colors-primary-20);
+  box-shadow: inset 0 -2px 0 var(--amplify-colors-primary-80);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-sortButtonTheme {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--amplify-colors-secondary-70);
+  background-color: var(--amplify-colors-white);
+  border-color: transparent;
+}
+
+[data-amplify-theme='amplify-console']
+  .amplify-table__th[aria-sort='ascending']
+  .amplify-sortButtonTheme,
+[data-amplify-theme='amplify-console']
+  .amplify-table__th[aria-sort='descending']
+  .amplify-sortButtonTheme {
+  color: var(--amplify-colors-font-primary);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-sortButtonTheme:hover {
+  color: var(--amplify-colors-secondary-70);
+  background-color: var(--amplify-colors-primary-20);
+  outline: var(--amplify-border-widths-large) solid var(--amplify-colors-secondary-70);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-sortButtonTheme:focus {
+  outline: var(--amplify-border-widths-large) solid var(--amplify-colors-secondary-70);
+}
+
+/* An Amplify UI Link drawn as a button takes the button colour, as the console's inline style
+   does, so it follows its alert (the cache key warning's "Learn more"). */
+[data-amplify-theme='amplify-console'] .amplify-link.amplify-button {
+  color: var(--amplify-internal-button-color);
+}
+
+/* A router link drawn as an Amplify button ("View all apps", "Create new app"). */
+[data-amplify-theme='amplify-console'] .amplify-button.playground-amplify-link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--amplify-space-xxs);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* The console's resizer: a full-colour bar centred on the header cell's right edge. */
+[data-amplify-theme='amplify-console'] .amplify-resizerTheme {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  display: block;
+  width: 0.2rem;
+  height: 2rem;
+  padding: 0;
+  background-color: var(--amplify-colors-secondary-70);
+  border: none;
+  border-radius: var(--amplify-radii-small);
+  transform: translateY(-50%);
+  cursor: col-resize;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-resizerTheme:hover {
+  background-color: var(--amplify-colors-primary-20);
+  outline: var(--amplify-border-widths-large) solid var(--amplify-colors-secondary-70);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-resizerTheme:focus {
+  outline: var(--amplify-border-widths-large) solid var(--amplify-colors-secondary-70);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-tanstack__selection-cell {
+  width: 56px;
+}
+
+[data-amplify-theme='amplify-console']
+  .amplify-amplifyTanstackTable
+  input:is([type='checkbox'], [type='radio']) {
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--amplify-colors-primary-80);
+  cursor: pointer;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-tanstack__page-size .amplify-select {
+  width: 104px;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-tanstack__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--amplify-space-medium);
+}
+
+/* ---------------------------------------------------------------- tables: mrt look */
+
+/* mantine-react-table's Paper, header cells and toolbar, with the values on the saved pages. */
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt {
+  display: block;
+  overflow: hidden;
+  background-color: rgb(255, 255, 255);
+  border: 1px solid rgb(189, 193, 199);
+  border-radius: 8px;
+  box-shadow: 0 2px 4px 0 rgba(13, 26, 38, 0.05);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__scroll {
+  position: relative;
+  display: block;
+  overflow-x: auto;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__table {
+  display: table;
+  width: 100%;
+  font-size: 14px;
+  line-height: 1.55;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__table > thead > tr {
+  background-color: rgb(255, 255, 255);
+  box-shadow: 0 4px 8px 0 rgba(0, 0, 0, 0.1);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__table th {
+  position: relative;
+  padding: 16px;
+  font-weight: 700;
+  color: rgb(54, 70, 89);
+  text-align: left;
+  vertical-align: middle;
+  background-color: rgb(255, 255, 255);
+  border-bottom: 1px solid rgb(189, 193, 199);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__table td {
+  padding: 16px;
+  overflow: hidden;
+  vertical-align: middle;
+  background-color: rgb(255, 255, 255);
+  border-top: 1px solid rgb(189, 193, 199);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__table tbody tr:first-child td {
+  border-top: none;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__table tbody tr:hover td {
+  background-color: rgb(248, 249, 250);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__table tbody tr[data-selected] td {
+  background-color: var(--amplify-colors-primary-10);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__table tbody tr:last-child td {
+  border-bottom: 1px solid rgb(189, 193, 199);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__table [data-selection-cell] {
+  width: 67px;
+}
+
+[data-amplify-theme='amplify-console']
+  .playground-amplify-mrt__table
+  input:is([type='checkbox'], [type='radio']) {
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--amplify-colors-primary-80);
+  cursor: pointer;
+}
+
+/* The sort button follows the label, as in the console's mrt header. */
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__header-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__header-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__sort {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  color: rgb(88, 103, 121);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__sort[data-sorted] {
+  color: rgb(154, 129, 223);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__sort:focus-visible {
+  outline: 2px solid var(--amplify-colors-primary-80);
+}
+
+/* The column dividers of mantine-react-table are its resize handles. */
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__resizer {
+  position: absolute;
+  top: 15px;
+  right: -2px;
+  z-index: 4;
+  display: block;
+  width: 4px;
+  height: 24px;
+  padding: 0;
+  background-color: rgb(218, 219, 221);
+  border: none;
+  border-radius: 2px;
+  cursor: col-resize;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__resizer:focus-visible {
+  outline: 2px solid var(--amplify-colors-primary-80);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 20px;
+  min-height: 56px;
+  padding: 10px 20px;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__rows-per-page {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  color: rgb(9, 15, 21);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__select-wrapper {
+  position: relative;
+  display: block;
+  width: 80px;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__select {
+  display: block;
+  width: 100%;
+  height: 36px;
+  padding: 1px 36px 1px 12px;
+  font-weight: 400;
+  line-height: 34px;
+  color: var(--amplify-colors-font-primary);
+  background-color: rgb(255, 255, 255);
+  border: 1px solid rgb(124, 137, 152);
+  border-radius: 8px;
+  cursor: pointer;
+  appearance: none;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__select:focus-visible {
+  border-color: var(--amplify-colors-primary-80);
+  outline: none;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__select-icon {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  pointer-events: none;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__pagination {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 4px;
+  font-size: 14px;
+  line-height: 14px;
+  color: var(--amplify-colors-font-primary);
+  background-color: rgb(255, 255, 255);
+  border: 1px solid rgb(124, 137, 152);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__page[aria-current='page'] {
+  color: rgb(255, 255, 255);
+  background-color: var(--amplify-colors-primary-80);
+  border-color: transparent;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__page:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__page:focus-visible {
+  outline: 2px solid var(--amplify-colors-primary-80);
+  outline-offset: 1px;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-mrt__dots {
+  display: block;
+  min-width: 32px;
+  text-align: center;
+}
+
+/* ---------------------------------------------------------------- toast (Mantine notification) */
+
+[data-amplify-theme='amplify-console'] .playground-amplify-toast-region {
+  position: fixed;
+  right: 8px;
+  /* Above Playground's 35px footer, 8px from it as the console keeps it from the page edge. */
+  bottom: 43px;
+  z-index: 1001;
+  display: block;
+  width: 384px;
+  max-width: calc(100vw - 16px);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-toast {
+  display: flex;
+  align-items: center;
+  padding: 14px;
+  overflow: hidden;
+  background-color: rgb(240, 249, 242);
+  border: 3px solid var(--amplify-colors-green-80);
+  border-radius: 8px;
+  box-shadow:
+    0 2px 4px 0 rgba(13, 26, 38, 0.05),
+    0 4px 12px 0 rgba(13, 26, 38, 0.25);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-toast--error {
+  background-color: var(--amplify-colors-red-10);
+  border-color: var(--amplify-colors-red-80);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-toast__icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 8px;
+  color: rgb(3, 99, 9);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-toast__message {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  margin-right: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgb(3, 99, 9);
+  overflow-wrap: break-word;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-toast__close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: rgb(3, 99, 9);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-toast__close:hover {
+  background-color: rgba(3, 99, 9, 0.1);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-toast__close:focus-visible {
+  outline: 2px solid currentColor;
+}
+
+[data-amplify-theme='amplify-console']
+  .playground-amplify-toast--error
+  :is(
+    .playground-amplify-toast__icon,
+    .playground-amplify-toast__message,
+    .playground-amplify-toast__close
+  ) {
+  color: var(--amplify-colors-red-90);
+}
+
+/* ---------------------------------------------------------------- console: side panel */
+
+[data-amplify-theme='amplify-console'] .amplify-side-panel__wrapper {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column-reverse;
+  height: 100%;
+  overflow: hidden;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-side-panel__panelContent {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background-color: var(--amplify-colors-background-primary);
+  border-left: 1px solid var(--amplify-colors-border-primary);
+  box-shadow: -8px 0 20px 0 rgba(0, 0, 0, 0.05);
+  transition: transform 0.25s ease;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-side-panel__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--amplify-space-medium);
+  padding: var(--amplify-space-medium) var(--amplify-space-large);
+  border-bottom: 1px solid var(--amplify-colors-border-primary);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-side-panel__formWrapper {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--amplify-space-medium) var(--amplify-space-large);
+  overflow: auto;
+}
+
+/* ---------------------------------------------------------------- states */
+
+[data-amplify-theme='amplify-console'] .playground-amplify-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--amplify-space-xs);
+  color: var(--amplify-colors-font-secondary);
+}
+
+[data-amplify-theme='amplify-console'] .playground-amplify-error__body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--amplify-space-medium);
+}
+
+/* Amplify's checkbox is a row-reverse flex row, which packs it to the right of a full-width
+   field; the console keeps it on the left. */
+[data-amplify-theme='amplify-console'] .amplify-checkbox {
+  justify-content: flex-end;
+  /* The console sets it on each checkbox (inline); Amplify UI inherits the field's 2px. */
+  gap: var(--amplify-space-small);
+}

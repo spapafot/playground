@@ -1,0 +1,46 @@
+/*
+ * Cascade layers of the Amplify kit, loaded before any Amplify UI file.
+ *
+ * Amplify UI's per-component files (button.layer.css...) put their rules in
+ * `@layer amplify.components`. Declaring both layers here first puts the base layer before them.
+ *
+ * Amplify UI's own base.css and reset.css are not loaded: they style html, body, every element
+ * and every [class*=amplify] element of the whole document, which would leak into the Cloudscape
+ * pages once an Amplify page has loaded them. The rules below are what those files do, limited to
+ * the theme wrapper that ThemeProvider renders. The theme's tokens come from ThemeProvider too.
+ */
+@layer amplify.base, amplify.components;
+
+@layer amplify.base {
+  [data-amplify-theme='amplify-console'] {
+    font-family: var(--amplify-fonts-default-static);
+    font-size: var(--amplify-font-sizes-medium);
+    line-height: var(--amplify-line-heights-medium);
+    color: var(--amplify-colors-font-primary);
+    text-rendering: optimizeSpeed;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  @supports (font-variation-settings: normal) {
+    [data-amplify-theme='amplify-console'] {
+      font-family: var(--amplify-fonts-default-variable);
+    }
+  }
+
+  [data-amplify-theme='amplify-console'],
+  [data-amplify-theme='amplify-console'] *,
+  [data-amplify-theme='amplify-console'] *::before,
+  [data-amplify-theme='amplify-console'] *::after {
+    box-sizing: border-box;
+  }
+
+  [data-amplify-theme='amplify-console'] :is(input, button, textarea, select) {
+    font: inherit;
+  }
+
+  /* Amplify UI starts every one of its elements from nothing, then styles it per component. */
+  [data-amplify-theme='amplify-console'] [class*='amplify'] {
+    all: unset;
+    box-sizing: border-box;
+  }
+}

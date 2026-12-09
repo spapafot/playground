@@ -1,0 +1,156 @@
+/*
+ * App and branch cards (All apps, Overview), "Get to production", and links drawn as buttons.
+ * Scoped to the Amplify theme wrapper; pg-amp- classes skip the kit's revert rule, and elements
+ * that also carry an amplify-* class are matched with it for the higher specificity.
+ */
+
+[data-amplify-theme='amplify-console'] .pg-amp-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--amplify-space-small);
+}
+
+@media (max-width: 1100px) {
+  [data-amplify-theme='amplify-console'] .pg-amp-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-branch-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-large);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-badge.pg-amp-prod-ready__badge {
+  margin-left: auto;
+}
+
+/* App and branch names on their cards: bold and dark, a link to the overview or deployments. */
+[data-amplify-theme='amplify-console'] .pg-amp-app-title {
+  display: inline;
+  color: var(--amplify-colors-font-primary);
+  font-weight: bold;
+  text-decoration: none;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-app-title:hover {
+  text-decoration: underline;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-production {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--amplify-space-xxs);
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-production svg {
+  fill: currentColor;
+}
+
+/* The console sizes the three steps by their text (flex auto), so the longer descriptions get
+   the wider columns and wrap to two lines (capture 10). */
+[data-amplify-theme='amplify-console'] .pg-amp-prod-ready {
+  display: flex;
+  gap: var(--amplify-space-medium);
+  margin: 0;
+  padding: var(--amplify-space-xs) 0 var(--amplify-space-large);
+  list-style: none;
+}
+
+@media (max-width: 1100px) {
+  [data-amplify-theme='amplify-console'] .pg-amp-prod-ready {
+    flex-direction: column;
+  }
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-prod-ready__step {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--amplify-space-medium);
+  align-items: flex-start;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-prod-ready__icon.pg-amp-prod-ready__done {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--amplify-colors-white);
+  background-color: var(--amplify-colors-green-80);
+}
+
+/* ---------------------------------------------------------------- expanders */
+
+/* "Start with a template", "Advanced settings" and "Get to production". */
+[data-amplify-theme='amplify-console'] .amplify-accordion.pg-amp-expander {
+  display: block;
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-expander .amplify-accordion__item {
+  display: block;
+  background-color: transparent;
+  border: none;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-expander .amplify-accordion__item__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--amplify-space-small);
+  min-height: 1.5rem;
+  padding: 0;
+  font-size: var(--amplify-font-sizes-large);
+  font-weight: bold;
+  line-height: 1.25rem;
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+[data-amplify-theme='amplify-console']
+  .pg-amp-expander
+  .amplify-accordion__item__trigger:focus-visible {
+  outline: 2px solid var(--amplify-colors-primary-80);
+  outline-offset: 2px;
+}
+
+/* A solid triangle that points right while closed and down while open, as captured. */
+[data-amplify-theme='amplify-console'] .pg-amp-expander-caret {
+  display: inline-flex;
+  transition: transform 0.15s ease;
+}
+
+[data-amplify-theme='amplify-console'] details:not([open]) .pg-amp-expander-caret {
+  transform: rotate(-90deg);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-expander .amplify-accordion__item__content {
+  display: block;
+  padding: var(--amplify-space-medium) 0 0;
+}
+
+/* A button with an icon before its label (Remove, Download): the console keeps 8px between. */
+[data-amplify-theme='amplify-console'] .amplify-button.pg-amp-icon-button {
+  gap: var(--amplify-space-xs);
+}
+
+/* ---------------------------------------------------------------- pages */
+
+/* A branch's pages start 16 px lower than the Overview and space their parts 16 px apart, with
+   12 px more under the heading (capture 11). */
+[data-amplify-theme='amplify-console'] .pg-amp-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-medium);
+  padding-top: var(--amplify-space-medium);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-page > .playground-amplify-page-heading {
+  margin-block-end: var(--amplify-space-small);
+}

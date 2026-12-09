@@ -70,4 +70,12 @@ export interface ServiceDefinition {
   homePath: string;
   navItems: SideNavigationProps.Item[];
   routes: ServiceRoute[];
+  /**
+   * "standalone": the service draws its own page chrome below the top bar, because its console
+   * is not built with Cloudscape (Amplify, DESIGN.md "Amplify pages"). The shell then shows only
+   * the top bar, the footer and the disconnected warning around the route's page: no side
+   * navigation, breadcrumbs, help panel or flashbar. Without it the page sits in the Cloudscape
+   * app layout.
+   */
+  layout?: 'standalone';
 }

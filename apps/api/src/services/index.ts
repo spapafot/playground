@@ -1,3 +1,4 @@
+import { amplifyModule } from './amplify/index.js';
 import { apigatewayModule } from './apigateway/index.js';
 import { bedrockModule } from './bedrock/index.js';
 import { agentCoreModule } from './bedrock-agentcore/index.js';
@@ -41,4 +42,5 @@ export const serviceModules: ServiceModule[] = [
   kmsModule,
   lightsailModule,
   vpcModule,
+  amplifyModule,
 ];

@@ -1,0 +1,43 @@
+/*
+ * Create app step 1: the template cards. Scoped to the Amplify theme wrapper; pg-amp- classes
+ * skip the kit's revert rule. The expanders are in ../overview/overview.css.
+ */
+
+[data-amplify-theme='amplify-console'] .pg-amp-template-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--amplify-space-medium);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-card.pg-amp-template-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--amplify-space-small);
+  padding: var(--amplify-space-medium);
+  color: var(--amplify-colors-font-primary);
+  text-decoration: none;
+  background-color: var(--amplify-colors-background-secondary);
+  border: 3px solid var(--amplify-colors-border-tertiary);
+  border-radius: var(--amplify-radii-small);
+  box-shadow: none;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-card.pg-amp-template-card:hover {
+  background-color: var(--amplify-colors-background-tertiary);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-template-card__name {
+  display: inline;
+  font-weight: bold;
+}
+
+/* ---------------------------------------------------------------- repository and branch */
+
+/* Step 2 sits 16 px in from the form area, its sections 48 px apart (capture 08). */
+[data-amplify-theme='amplify-console'] .pg-amp-repo-branch {
+  display: flex;
+  flex-direction: column;
+  gap: 3rem;
+  padding: var(--amplify-space-medium);
+}

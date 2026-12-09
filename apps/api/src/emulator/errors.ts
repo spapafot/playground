@@ -74,6 +74,15 @@ const STATUS_BY_ERROR_NAME = new Map<string, ApiError['status']>([
   // ECS answers 400 for a change to a service that is being deleted or already updating
   ['ServiceNotActiveException', 409],
   ['UpdateInProgressException', 409],
+  // Amplify: LimitExceededException is HTTP 429, and UnauthorizedException (HTTP 401) is a bucket
+  // policy that does not let Amplify read a deployment's S3 source
+  ['LimitExceededException', 400],
+  ['UnauthorizedException', 403],
+  // WAFv2 (the Amplify firewall) answers 400 for these
+  ['WAFDuplicateItemException', 409],
+  ['WAFAssociatedItemException', 409],
+  ['WAFNonexistentItemException', 404],
+  ['WAFUnavailableEntityException', 404],
 ]);
 
 // RDS faults that collide with the resource's current state (InvalidDBInstanceStateFault,
@@ -131,6 +140,12 @@ function ecsStatus(errorName: string, message: string): ApiError['status'] | und
   return undefined;
 }
 
+// Amplify answers 400 BadRequestException for a taken branch name ("... already exists for the
+// app ..."), for a deployment while the branch's last job is unfinished ("The last
+// job(deployment) <n> was not finished, ...") and for StopJob on a finished job ("... is already
+// in a terminal state.")
+const AMPLIFY_CONFLICT_MESSAGE = /already exists|was not finished|already in a terminal state/i;
+
 function isLightsailConflict(errorName: string, message: string): boolean {
   return (
     errorName === 'InvalidInputException' &&
@@ -141,6 +156,7 @@ function isLightsailConflict(errorName: string, message: string): boolean {
 function statusFor(errorName: string, httpStatusCode: number, message: string): ApiError['status'] {
   if (errorName === 'ValidationException' && ALREADY_EXISTS_MESSAGE.test(message)) return 409;
   if (isLightsailConflict(errorName, message)) return 409;
+  if (errorName === 'BadRequestException' && AMPLIFY_CONFLICT_MESSAGE.test(message)) return 409;
   const ecsNamedStatus = ecsStatus(errorName, message);
   if (ecsNamedStatus !== undefined) return ecsNamedStatus;
   const namedStatus = STATUS_BY_ERROR_NAME.get(errorName) ?? statusForNamePattern(errorName);

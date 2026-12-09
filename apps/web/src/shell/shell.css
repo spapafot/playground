@@ -415,3 +415,13 @@
     display: none;
   }
 }
+
+/*
+ * Services that draw their own page chrome (ServiceDefinition.layout "standalone", the Amplify
+ * console) fill the height between the top bar (48px and its 1px border) and the footer (35px).
+ */
+.playground-standalone-page {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 49px - 35px);
+}

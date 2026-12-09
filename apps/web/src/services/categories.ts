@@ -6,6 +6,7 @@ export const SERVICE_CATEGORIES = [
   'Containers',
   'Database',
   'Developer Tools',
+  'Front-end Web & Mobile',
   'Machine Learning',
   'Management & Governance',
   'Networking & Content Delivery',

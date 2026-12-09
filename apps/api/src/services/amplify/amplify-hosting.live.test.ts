@@ -1,0 +1,473 @@
+import { DeleteAlarmsCommand, CloudWatchClient } from '@aws-sdk/client-cloudwatch';
+import { DeleteTopicCommand, ListTopicsCommand, SNSClient } from '@aws-sdk/client-sns';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { loadConfig } from '../../config.js';
+import { ClientFactory } from '../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../emulator/connection.js';
+import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
+import type { AppDto, BranchDto } from './amplify-mappers.js';
+import type { AccessControlDto } from './hosting/access-control-service.js';
+import type { DomainDto } from './hosting/domains-service.js';
+import type { FirewallDto, WebAclSummaryDto } from './hosting/firewall-service.js';
+import type { NotificationDto } from './hosting/notifications-service.js';
+import type { AlarmTopicDto, AmplifyAlarmDto } from './monitoring/alarms-service.js';
+
+const APP_PREFIX = 'lc-amp-host';
+const ALARM_PREFIX = 'lc-amp-alarm';
+const FEATURE_BRANCH = 'feature/lc-amp';
+const DOMAIN_POLL_MS = 250;
+const DOMAIN_POLL_ATTEMPTS = 40;
+const HTTP_NOT_IMPLEMENTED = 501;
+
+const app = liveApp();
+const config = loadConfig();
+const factory = new ClientFactory(config, new EmulatorConnection(config));
+const sns = factory.provider('lc-amp-sns', (baseConfig) => new SNSClient(baseConfig));
+const cloudwatch = factory.provider('lc-amp-cw', (baseConfig) => new CloudWatchClient(baseConfig));
+const createdAppIds: string[] = [];
+const createdAlarmNames: string[] = [];
+let appId = '';
+
+interface ErrorBody {
+  error?: { code: string; message: string };
+}
+
+async function send<Body>(
+  path: string,
+  method = 'GET',
+  body?: unknown,
+): Promise<{ status: number; body: Body & ErrorBody }> {
+  const response = await app.request(`/api/amplify${path}`, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  return { status: response.status, body: (text ? JSON.parse(text) : {}) as Body & ErrorBody };
+}
+
+function branchPath(branchName: string): string {
+  return `/apps/${appId}/branches/${encodeURIComponent(branchName)}`;
+}
+
+async function topicArnsStartingWith(prefix: string): Promise<string[]> {
+  const arns: string[] = [];
+  let nextToken: string | undefined;
+  do {
+    const page = await sns().send(new ListTopicsCommand({ NextToken: nextToken }));
+    for (const topic of page.Topics ?? []) {
+      const arn = topic.TopicArn ?? '';
+      if (arn.slice(arn.lastIndexOf(':') + 1).startsWith(prefix)) arns.push(arn);
+    }
+    nextToken = page.NextToken;
+  } while (nextToken);
+  return arns;
+}
+
+async function waitForDomainStatus(domainName: string, status: string): Promise<DomainDto> {
+  for (let attempt = 0; attempt < DOMAIN_POLL_ATTEMPTS; attempt++) {
+    const { body } = await send<{ domain: DomainDto }>(`/apps/${appId}/domains/${domainName}`);
+    if (body.domain.domainStatus === status) return body.domain;
+    await new Promise((resolve) => setTimeout(resolve, DOMAIN_POLL_MS));
+  }
+  throw new Error(`The domain ${domainName} never reached ${status}.`);
+}
+
+describeLive('Amplify hosting, monitoring and settings (live)', () => {
+  beforeAll(async () => {
+    const created = await send<{ app: AppDto }>('/apps', 'POST', { name: uniqueName(APP_PREFIX) });
+    expect(created.status).toBe(201);
+    appId = created.body.app.appId;
+    createdAppIds.push(appId);
+    for (const branchName of ['main', FEATURE_BRANCH]) {
+      const branch = await send(`/apps/${appId}/branches`, 'POST', { branchName });
+      expect(branch.status).toBe(201);
+    }
+  });
+
+  afterAll(async () => {
+    for (const id of createdAppIds) {
+      await send(`/apps/${id}/firewall`, 'DELETE');
+      await send(`/apps/${id}/notifications`, 'PUT', { notifications: [] });
+      for (const arn of await topicArnsStartingWith(`amplify-${id}`)) {
+        await sns().send(new DeleteTopicCommand({ TopicArn: arn }));
+      }
+      await send(`/apps/${id}`, 'DELETE');
+    }
+    if (createdAlarmNames.length > 0) {
+      await cloudwatch().send(new DeleteAlarmsCommand({ AlarmNames: createdAlarmNames }));
+    }
+  });
+
+  it('should round-trip rewrite and redirect rules and refuse an unknown status', async () => {
+    const customRules = [
+      { source: '/old', target: '/new', status: '301' },
+      { source: '/<*>', target: '/index.html', status: '404-200', condition: null },
+      { source: '/us', target: '/us.html', status: '200', condition: '<US>' },
+    ];
+
+    const saved = await send<{ app: AppDto }>(`/apps/${appId}/custom-rules`, 'PUT', {
+      customRules,
+    });
+    const refused = await send(`/apps/${appId}/custom-rules`, 'PUT', {
+      customRules: [{ source: '/a', target: '/b', status: '418' }],
+    });
+    const read = await send<{ app: AppDto }>(`/apps/${appId}`);
+
+    expect(saved.status).toBe(200);
+    expect(read.body.app.customRules).toEqual([
+      { source: '/old', target: '/new', status: '301', condition: null },
+      { source: '/<*>', target: '/index.html', status: '404-200', condition: null },
+      { source: '/us', target: '/us.html', status: '200', condition: '<US>' },
+    ]);
+    expect(refused.status).toBe(400);
+  });
+
+  it('should render custom headers as customHttp.yml that saves again unchanged', async () => {
+    const yaml = [
+      'customHeaders:',
+      "  - pattern: '**/*'",
+      '    headers:',
+      "      - key: 'Strict-Transport-Security'",
+      "        value: 'max-age=31536000; includeSubDomains'",
+      '      - key: X-Note',
+      '        value: "it\'s fine"',
+      '',
+    ].join('\n');
+
+    const saved = await send<{ customHeaders: string }>(`/apps/${appId}/custom-headers`, 'PUT', {
+      customHeaders: yaml,
+    });
+    const resaved = await send<{ customHeaders: string }>(`/apps/${appId}/custom-headers`, 'PUT', {
+      customHeaders: saved.body.customHeaders,
+    });
+    const read = await send<{ customHeaders: string }>(`/apps/${appId}/custom-headers`);
+
+    expect(saved.body.customHeaders).toBe(
+      [
+        'customHeaders:',
+        "  - pattern: '**/*'",
+        '    headers:',
+        "      - key: 'Strict-Transport-Security'",
+        "        value: 'max-age=31536000; includeSubDomains'",
+        "      - key: 'X-Note'",
+        "        value: 'it''s fine'",
+        '',
+      ].join('\n'),
+    );
+    expect(resaved.body.customHeaders).toBe(saved.body.customHeaders);
+    expect(read.body.customHeaders).toBe(saved.body.customHeaders);
+  });
+
+  it('should keep cookies in the cache key when the cache config is AMPLIFY_MANAGED', async () => {
+    const saved = await send<{ app: AppDto }>(`/apps/${appId}/cache`, 'PUT', {
+      cacheConfigType: 'AMPLIFY_MANAGED',
+    });
+
+    expect(saved.body.app.cacheConfigType).toBe('AMPLIFY_MANAGED');
+  });
+
+  it('should turn a branch password on, keep it without a new one, and turn it off', async () => {
+    const restricted = await send<{ accessControl: AccessControlDto }>(
+      `/apps/${appId}/access`,
+      'PUT',
+      {
+        allBranches: false,
+        branches: [{ branchName: 'main', restricted: true, username: 'lc', password: 'secret' }],
+      },
+    );
+    const kept = await send<{ accessControl: AccessControlDto }>(`/apps/${appId}/access`, 'PUT', {
+      allBranches: false,
+      branches: [{ branchName: 'main', restricted: true }],
+    });
+    const refused = await send(`/apps/${appId}/access`, 'PUT', {
+      allBranches: false,
+      branches: [{ branchName: FEATURE_BRANCH, restricted: true }],
+    });
+    const publicAgain = await send<{ accessControl: AccessControlDto }>(
+      `/apps/${appId}/access`,
+      'PUT',
+      { allBranches: false, branches: [{ branchName: 'main', restricted: false }] },
+    );
+
+    const mainOf = (dto: AccessControlDto) =>
+      dto.branches.find((branch) => branch.branchName === 'main');
+    expect(mainOf(restricted.body.accessControl)).toEqual({
+      branchName: 'main',
+      restricted: true,
+      hasCredentials: true,
+    });
+    expect(mainOf(kept.body.accessControl)?.restricted).toBe(true);
+    expect(refused.status).toBe(400);
+    expect(mainOf(publicAgain.body.accessControl)?.restricted).toBe(false);
+    expect(JSON.stringify(restricted.body)).not.toContain('secret');
+  });
+
+  it('should protect every branch with the app password and clear branch credentials', async () => {
+    const appWide = await send<{ accessControl: AccessControlDto }>(
+      `/apps/${appId}/access`,
+      'PUT',
+      { allBranches: true, setting: { restricted: true, username: 'all', password: 'secret2' } },
+    );
+    const off = await send<{ accessControl: AccessControlDto }>(`/apps/${appId}/access`, 'PUT', {
+      allBranches: true,
+      setting: { restricted: false },
+    });
+
+    expect(appWide.body.accessControl.allBranches).toBe(true);
+    expect(appWide.body.accessControl.appHasCredentials).toBe(true);
+    expect(appWide.body.accessControl.branches.every((branch) => !branch.hasCredentials)).toBe(
+      true,
+    );
+    expect(off.body.accessControl.allBranches).toBe(false);
+  });
+
+  it('should add and remove build notifications on per-scope topics', async () => {
+    const added = await send<{ notifications: NotificationDto[] }>(
+      `/apps/${appId}/notifications`,
+      'PUT',
+      {
+        notifications: [
+          { branch: null, email: 'all@example.com' },
+          { branch: 'main', email: 'main@example.com' },
+          { branch: FEATURE_BRANCH, email: 'feature@example.com' },
+        ],
+      },
+    );
+    const branchesAfterAdd = await send<{ branches: BranchDto[] }>(`/apps/${appId}/branches`);
+    const removed = await send<{ notifications: NotificationDto[] }>(
+      `/apps/${appId}/notifications`,
+      'PUT',
+      { notifications: [{ branch: 'main', email: 'main@example.com' }] },
+    );
+    const branchesAfterRemove = await send<{ branches: BranchDto[] }>(`/apps/${appId}/branches`);
+    const cleared = await send<{ notifications: NotificationDto[] }>(
+      `/apps/${appId}/notifications`,
+      'PUT',
+      { notifications: [] },
+    );
+
+    // All branches first, then the branches in ListBranches order (by name)
+    expect(added.body.notifications).toEqual([
+      { branch: null, email: 'all@example.com', status: 'Pending confirmation' },
+      { branch: FEATURE_BRANCH, email: 'feature@example.com', status: 'Pending confirmation' },
+      { branch: 'main', email: 'main@example.com', status: 'Pending confirmation' },
+    ]);
+    expect(branchesAfterAdd.body.branches.every((branch) => branch.enableNotification)).toBe(true);
+    expect(removed.body.notifications).toEqual([
+      { branch: 'main', email: 'main@example.com', status: 'Pending confirmation' },
+    ]);
+    const notifiedAfterRemove = branchesAfterRemove.body.branches
+      .filter((branch) => branch.enableNotification)
+      .map((branch) => branch.branchName);
+    expect(notifiedAfterRemove).toEqual(['main']);
+    expect(cleared.body.notifications).toEqual([]);
+    expect(await topicArnsStartingWith(`amplify-${appId}`)).toEqual([]);
+  });
+
+  it('should add a domain that ends FAILED, with its root redirect, and delete it', async () => {
+    const domainName = `${uniqueName('lc-amp')}.example.com`;
+
+    const created = await send<{ domain: DomainDto }>(`/apps/${appId}/domains`, 'POST', {
+      domainName,
+      subDomains: [
+        { prefix: '', branchName: 'main' },
+        { prefix: 'www', branchName: 'main' },
+      ],
+      redirectRootToWww: true,
+    });
+    const failed = await waitForDomainStatus(domainName, 'FAILED');
+    const listed = await send<{ domains: DomainDto[] }>(`/apps/${appId}/domains`);
+    const edited = await send(`/apps/${appId}/domains/${domainName}`, 'PUT', {
+      subDomains: [{ prefix: 'www', branchName: 'main' }],
+    });
+    const deleted = await send(`/apps/${appId}/domains/${domainName}`, 'DELETE');
+    const missing = await send(`/apps/${appId}/domains/${domainName}`);
+
+    expect(created.status).toBe(201);
+    expect(failed.statusReason).toContain('additional verification');
+    expect(failed.subDomains.map((subDomain) => [subDomain.url, subDomain.redirectsTo])).toEqual([
+      [`https://${domainName}`, `https://www.${domainName}`],
+      [`https://www.${domainName}`, null],
+    ]);
+    expect(listed.body.domains.map((domain) => domain.domainName)).toContain(domainName);
+    expect(edited.status).toBe(HTTP_NOT_IMPLEMENTED);
+    expect(deleted.status).toBe(204);
+    expect(missing.status).toBe(404);
+  });
+
+  it('should refuse a domain for a branch that does not exist', async () => {
+    const refused = await send(`/apps/${appId}/domains`, 'POST', {
+      domainName: `${uniqueName('lc-amp')}.example.com`,
+      subDomains: [{ prefix: 'www', branchName: 'nope' }],
+    });
+
+    expect(refused.status).toBe(400);
+  });
+
+  it('should create an alarm with a new topic, list it and delete it', async () => {
+    const alarmName = uniqueName(ALARM_PREFIX);
+    createdAlarmNames.push(alarmName);
+
+    const created = await send<{ alarm: AmplifyAlarmDto }>(`/apps/${appId}/alarms`, 'POST', {
+      alarmName,
+      metricName: 'Latency',
+      comparisonOperator: 'GreaterThanOrEqualToThreshold',
+      threshold: 1,
+      evaluationPeriods: 1,
+      period: 60,
+      notification: { type: 'NEW', emails: ['alarm@example.com'] },
+    });
+    const duplicate = await send(`/apps/${appId}/alarms`, 'POST', {
+      alarmName,
+      metricName: 'Requests',
+      comparisonOperator: 'GreaterThanThreshold',
+      threshold: 1,
+      evaluationPeriods: 1,
+      period: 60,
+      notification: { type: 'EXISTING', topicArn: created.body.alarm.alarmActions[0] },
+    });
+    const listed = await send<{ alarms: AmplifyAlarmDto[] }>(`/apps/${appId}/alarms`);
+    const topics = await send<{ topics: AlarmTopicDto[] }>(`/apps/${appId}/alarm-topics`);
+    const deleted = await send(`/apps/${appId}/alarms`, 'DELETE', { alarmNames: [alarmName] });
+    const afterDelete = await send<{ alarms: AmplifyAlarmDto[] }>(`/apps/${appId}/alarms`);
+
+    expect(created.status).toBe(201);
+    expect(created.body.alarm).toMatchObject({
+      alarmName,
+      metricName: 'Latency',
+      statistic: 'Average',
+      state: 'INSUFFICIENT_DATA',
+    });
+    expect(duplicate.status).toBe(409);
+    expect(listed.body.alarms.map((alarm) => alarm.alarmName)).toEqual([alarmName]);
+    expect(topics.body.topics.map((topic) => topic.topicArn)).toContain(
+      created.body.alarm.alarmActions[0],
+    );
+    expect(deleted.status).toBe(204);
+    expect(afterDelete.body.alarms).toEqual([]);
+  });
+
+  it('should associate a firewall, update its IP protection and remove it', async () => {
+    const created = await send<{ firewall: FirewallDto }>(`/apps/${appId}/firewall`, 'POST', {
+      source: 'NEW',
+      amplifyRecommended: true,
+      restrictDefaultDomain: true,
+      ipProtection: { action: 'ALLOW', addresses: ['192.0.2.0/24', '2001:db8::/32'] },
+      countryProtection: { action: 'BLOCK', countryCodes: ['KP'] },
+    });
+    const updated = await send<{ firewall: FirewallDto }>(`/apps/${appId}/firewall`, 'PUT', {
+      source: 'NEW',
+      amplifyRecommended: false,
+      restrictDefaultDomain: false,
+      ipProtection: { action: 'BLOCK', addresses: ['198.51.100.0/24'] },
+      countryProtection: null,
+    });
+    const webAcls = await send<{ webAcls: WebAclSummaryDto[] }>(`/apps/${appId}/web-acls`);
+    const removed = await send(`/apps/${appId}/firewall`, 'DELETE');
+    const afterRemove = await send<{ firewall: FirewallDto }>(`/apps/${appId}/firewall`);
+    const webAclsAfterRemove = await send<{ webAcls: WebAclSummaryDto[] }>(
+      `/apps/${appId}/web-acls`,
+    );
+
+    expect(created.status).toBe(201);
+    expect(created.body.firewall.webAcl).toMatchObject({
+      name: `amplify-${appId}`,
+      managedByPlayground: true,
+    });
+    // WAF answers IPv6 ranges written out in full
+    expect(created.body.firewall.settings).toEqual({
+      amplifyRecommended: true,
+      restrictDefaultDomain: true,
+      ipProtection: {
+        action: 'ALLOW',
+        addresses: ['192.0.2.0/24', '2001:0db8:0000:0000:0000:0000:0000:0000/32'],
+      },
+      countryProtection: { action: 'BLOCK', countryCodes: ['KP'] },
+    });
+    expect(updated.body.firewall.settings).toEqual({
+      amplifyRecommended: false,
+      restrictDefaultDomain: false,
+      ipProtection: { action: 'BLOCK', addresses: ['198.51.100.0/24'] },
+      countryProtection: null,
+    });
+    expect(webAcls.body.webAcls.map((webAcl) => webAcl.name)).toContain(`amplify-${appId}`);
+    expect(removed.status).toBe(204);
+    expect(afterRemove.body.firewall.webAcl).toBeNull();
+    expect(webAclsAfterRemove.body.webAcls.map((webAcl) => webAcl.name)).not.toContain(
+      `amplify-${appId}`,
+    );
+  });
+
+  it('should answer empty metric series for the app', async () => {
+    const endTime = Date.now();
+    const query = `startTime=${endTime - 3_600_000}&endTime=${endTime}&period=300`;
+
+    const { status, body } = await send<{ metrics: { id: string; points: unknown[] }[] }>(
+      `/apps/${appId}/metrics?${query}`,
+    );
+
+    expect(status).toBe(200);
+    expect(body.metrics.map((series) => series.id)).toEqual([
+      'requests',
+      'bytesDownloaded',
+      'bytesUploaded',
+      'errors4xx',
+      'errors5xx',
+      'latency',
+    ]);
+  });
+
+  it('should answer unsupported for access logs', async () => {
+    const endTime = new Date();
+
+    const { status, body } = await send(`/apps/${appId}/access-logs`, 'POST', {
+      domainName: `${appId}.amplifyapp.com`,
+      startTime: new Date(endTime.getTime() - 3_600_000).toISOString(),
+      endTime: endTime.toISOString(),
+    });
+
+    expect(status).toBe(HTTP_NOT_IMPLEMENTED);
+    expect(body.error?.code).toBe('UNSUPPORTED');
+  });
+
+  it('should save general settings and clear the service role', async () => {
+    const roleArn = 'arn:aws:iam::000000000000:role/lc-amp-role';
+
+    const saved = await send<{ app: AppDto }>(`/apps/${appId}`, 'PATCH', {
+      description: 'lc-amp description',
+      iamServiceRoleArn: roleArn,
+    });
+    const cleared = await send<{ app: AppDto }>(`/apps/${appId}`, 'PATCH', {
+      iamServiceRoleArn: null,
+    });
+    const repository = await send(`/apps/${appId}`, 'PATCH', {
+      repository: 'https://github.com/example/site',
+    });
+
+    expect(saved.body.app).toMatchObject({
+      description: 'lc-amp description',
+      iamServiceRoleArn: roleArn,
+    });
+    expect(cleared.body.app.iamServiceRoleArn).toBeNull();
+    expect(repository.status).toBe(400);
+  });
+
+  it('should save branch settings and refuse a URL prefix another branch uses', async () => {
+    const saved = await send<{ branch: BranchDto }>(branchPath(FEATURE_BRANCH), 'PATCH', {
+      displayName: 'lc-amp-feature',
+      enableSkewProtection: true,
+      stage: 'BETA',
+    });
+    const taken = await send(branchPath(FEATURE_BRANCH), 'PATCH', { displayName: 'main' });
+
+    expect(saved.body.branch).toMatchObject({
+      branchName: FEATURE_BRANCH,
+      displayName: 'lc-amp-feature',
+      enableSkewProtection: true,
+      stage: 'BETA',
+    });
+    expect(saved.body.branch.siteUrl).toContain('lc-amp-feature.');
+    expect(taken.status).toBe(409);
+  });
+});

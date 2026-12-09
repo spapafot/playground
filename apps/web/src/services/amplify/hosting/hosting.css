@@ -1,0 +1,364 @@
+/*
+ * Layout of the app's Hosting, Monitoring and App settings pages. Scoped to the Amplify theme
+ * wrapper; pg-amh- classes skip the kit's revert rule ([class*='amplify']), and elements that
+ * also carry an amplify-* class are matched with it for the higher specificity.
+ */
+
+[data-amplify-theme='amplify-console'] .pg-amh-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-large);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-stack--medium {
+  gap: var(--amplify-space-medium);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-stack--small {
+  gap: var(--amplify-space-small);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The form footer: a divider, then the buttons on the right, 16 px under it. */
+[data-amplify-theme='amplify-console'] .pg-amh-form-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-medium);
+  margin-top: var(--amplify-space-small);
+}
+
+/* Manage access control has 40 px under its divider (capture 16). */
+[data-amplify-theme='amplify-console'] .pg-amh-form-footer--wide {
+  gap: 2.5rem;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--amplify-space-small);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-actions--start {
+  justify-content: flex-start;
+}
+
+/* One form row of equal columns, as the access control and notification rows. */
+[data-amplify-theme='amplify-console'] .pg-amh-row {
+  display: grid;
+  grid-template-columns: repeat(var(--pg-amh-columns, 4), minmax(0, 1fr));
+  gap: var(--amplify-space-medium);
+  align-items: start;
+}
+
+/* A row of fields that ends with an icon button aligned with the inputs. */
+[data-amplify-theme='amplify-console'] .pg-amh-row--with-remove {
+  grid-template-columns: repeat(var(--pg-amh-columns, 2), minmax(0, 1fr)) auto;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-row--one {
+  --pg-amh-columns: 1;
+}
+
+/* The console's icon-only buttons (Remove): a 36 px square with a small shadow. */
+[data-amplify-theme='amplify-console'] .pg-amh-icon-button {
+  padding: 0.5625rem;
+  border-radius: var(--amplify-radii-small);
+  box-shadow: var(--amplify-shadows-small);
+}
+
+/* Next to labelled fields it lines up with the inputs, under the labels, errors or not. */
+[data-amplify-theme='amplify-console'] .pg-amh-row--with-remove .pg-amh-icon-button {
+  margin-block-start: calc(
+    var(--amplify-font-sizes-medium) * var(--amplify-line-heights-medium) +
+      var(--amplify-components-field-gap)
+  );
+}
+
+/* Card headings with their actions on the right. */
+[data-amplify-theme='amplify-console'] .pg-amh-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--amplify-space-medium);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-card-heading__title {
+  display: flex;
+  align-items: center;
+  gap: var(--amplify-space-small);
+}
+
+/* A card's content, as the console lays it out: 8 px in from the card's padding. */
+[data-amplify-theme='amplify-console'] .pg-amh-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-medium);
+  padding-inline: var(--amplify-space-xs);
+}
+
+/* Label-value pairs in two columns, filled row by row. */
+[data-amplify-theme='amplify-console'] .pg-amh-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--amplify-space-small);
+  padding-block-end: var(--amplify-space-medium);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-fields--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-break {
+  overflow-wrap: anywhere;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-list {
+  margin: 0;
+  padding-left: var(--amplify-space-large);
+  list-style: disc;
+}
+
+/* Add firewall's protections list keeps the browser's 40 px list indent (capture 26). */
+[data-amplify-theme='amplify-console'] .pg-amh-list--wide {
+  padding-left: 2.5rem;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-list > li {
+  display: list-item;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-cost {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: var(--amplify-font-sizes-small);
+  text-align: right;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-cost__links {
+  font-size: var(--amplify-font-sizes-xs);
+}
+
+/* The alarm condition: small controls inside a sentence. */
+[data-amplify-theme='amplify-console'] .pg-amh-sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--amplify-space-small);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-sentence .amplify-field {
+  flex: 0 0 auto;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-narrow {
+  width: 5rem;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-medium {
+  width: 7rem;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-muted {
+  color: var(--amplify-colors-font-secondary);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-error-text {
+  color: var(--amplify-colors-font-error);
+  font-size: var(--amplify-font-sizes-small);
+}
+
+/* A large status in a card, as "Available" on the default domain. */
+/* A domain card's status, with the console's space above the URL table. */
+[data-amplify-theme='amplify-console'] .pg-amh-domain-status {
+  padding-block-end: var(--amplify-space-medium);
+}
+
+/* The four date and hour fields of "Edit time range". */
+[data-amplify-theme='amplify-console'] .pg-amh-range {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--amplify-space-small);
+}
+
+/* The metric charts in two columns. */
+[data-amplify-theme='amplify-console'] .pg-amh-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--amplify-space-medium);
+}
+
+@media (max-width: 1100px) {
+  [data-amplify-theme='amplify-console'] .pg-amh-charts,
+  [data-amplify-theme='amplify-console'] .pg-amh-fields--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-chart {
+  padding: var(--amplify-space-medium);
+  border: 1px solid var(--amplify-colors-border-secondary);
+  border-radius: var(--amplify-radii-medium);
+  background: var(--amplify-colors-background-primary);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--amplify-space-small);
+}
+
+/* "Examples" side panel snippets. */
+[data-amplify-theme='amplify-console'] .pg-amh-example {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-xs);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-example pre {
+  margin: 0;
+  padding: var(--amplify-space-small);
+  overflow-x: auto;
+  border-radius: var(--amplify-radii-small);
+  background: var(--amplify-colors-background-tertiary);
+  font-family: monospace;
+  font-size: var(--amplify-font-sizes-small);
+  white-space: pre;
+}
+
+/* "Metrics definitions": a collapsed expander with a triangle. */
+/* Metrics definitions (capture 31): the console's wider inline padding. */
+[data-amplify-theme='amplify-console'] .pg-amh-definitions-card {
+  padding-inline: var(--amplify-space-large);
+  border-radius: var(--amplify-radii-medium);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-details > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--amplify-space-small);
+  cursor: pointer;
+  list-style: none;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-details > summary::before {
+  content: '';
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 7px solid currentcolor;
+  transition: transform 0.15s;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-definitions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-small);
+  margin: var(--amplify-space-medium) 0 0;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-definitions dt {
+  font-weight: bold;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-definitions dd {
+  margin: 0;
+}
+
+/* Hidden labels of fields that sit inside a sentence keep the sentence on one line. */
+[data-amplify-theme='amplify-console'] .pg-amh-sentence .amplify-select__wrapper {
+  min-width: 7rem;
+}
+
+/* Buttons with an icon and a label, as "Manage access" and "Edit". */
+[data-amplify-theme='amplify-console'] .pg-amh-page .amplify-button {
+  gap: var(--amplify-space-xs);
+}
+
+/* The Add firewall switches have bold labels. */
+[data-amplify-theme='amplify-console'] .pg-amh-strong-switch .amplify-switch__label {
+  font-weight: bold;
+}
+
+/* The console's app sub-pages start 16 px lower than the Overview, and space their parts 16 px
+   apart. */
+[data-amplify-theme='amplify-console'] .pg-amh-page {
+  padding-top: var(--amplify-space-medium);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-page > .pg-amh-stack {
+  gap: var(--amplify-space-medium);
+}
+
+/* A page heading without a description keeps the console's 12 px under the title row. */
+[data-amplify-theme='amplify-console']
+  .pg-amh-page
+  > .pg-amh-stack
+  > .playground-amplify-page-heading:not(:has(> :nth-child(2))) {
+  margin-block-end: var(--amplify-space-small);
+}
+
+/* Add domain: the root domain field with "Refresh hosted zones" beside it, as tall as the field. */
+[data-amplify-theme='amplify-console'] .pg-amh-domain-row {
+  display: flex;
+  gap: var(--amplify-space-xs);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-domain-row > :first-child {
+  flex: 1;
+}
+
+/* Access logs and Metrics (captures 27 and 31): their parts 32 px apart, 32 px under the heading. */
+[data-amplify-theme='amplify-console'] .pg-amh-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-xl);
+  margin-block-start: var(--amplify-space-xl);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-logs__source {
+  display: flex;
+  flex-direction: column;
+  gap: var(--amplify-space-xxxs);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-logs__header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: var(--amplify-space-large);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amh-logs__title {
+  min-width: 0;
+  padding-block: var(--amplify-space-small);
+}
+
+/* The buttons stretch to the header's height, 44 px as in the console. */
+[data-amplify-theme='amplify-console'] .pg-amh-logs__toolbar {
+  display: flex;
+  column-gap: var(--amplify-space-small);
+}
+
+/* A secondary hint with a small info icon before it, as under the Add domain field. */
+[data-amplify-theme='amplify-console'] .pg-amh-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--amplify-space-xs);
+}

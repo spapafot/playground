@@ -15,6 +15,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@aws-sdk/client-amplify": "^3.1175.0",
     "@aws-sdk/client-api-gateway": "^3.1169.0",
     "@aws-sdk/client-apigatewayv2": "^3.1169.0",
     "@aws-sdk/client-auto-scaling": "^3.1169.0",
@@ -47,6 +48,7 @@
     "@aws-sdk/client-sns": "^3.1169.0",
     "@aws-sdk/client-sqs": "^3.1169.0",
     "@aws-sdk/client-sts": "^3.1169.0",
+    "@aws-sdk/client-wafv2": "^3.1175.0",
     "@aws-sdk/lib-storage": "^3.1169.0",
     "@hono/node-server": "^2.1.8",
     "@hono/zod-validator": "^0.9.1",

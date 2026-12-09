@@ -1,0 +1,210 @@
+import {
+  CreateDomainAssociationCommand,
+  DeleteDomainAssociationCommand,
+  GetAppCommand,
+  GetDomainAssociationCommand,
+  ListDomainAssociationsCommand,
+  UpdateAppCommand,
+  UpdateDomainAssociationCommand,
+  type CustomRule,
+  type DomainAssociation,
+  type SubDomain,
+} from '@aws-sdk/client-amplify';
+import type { AmplifyContext } from '../amplify-context.js';
+import { listBranches } from '../amplify-service.js';
+import { validationError } from './request-errors.js';
+
+const DOMAINS_PAGE_SIZE = 50;
+const REDIRECT_STATUSES = new Set(['301', '302']);
+/** The status the console gives the "redirect from https://<domain> to www" rule. */
+const ROOT_REDIRECT_STATUS = '302';
+
+export interface SubDomainDto {
+  /** Empty for the root domain. */
+  prefix: string;
+  branchName: string;
+  /** https://<prefix>.<domain>, or https://<domain> for the root. */
+  url: string;
+  verified: boolean;
+  /** For example "www CNAME <target>"; the target reads "<pending>" until it is known. */
+  dnsRecord: string | null;
+  /** The target of a 301 or 302 rule whose source is this URL, for "Redirects to". */
+  redirectsTo: string | null;
+}
+
+export interface DomainDto {
+  domainName: string;
+  domainAssociationArn: string;
+  /**
+   * CREATING, REQUESTING_CERTIFICATE, PENDING_VERIFICATION, IN_PROGRESS, AVAILABLE,
+   * PENDING_DEPLOYMENT, AWAITING_APP_CNAME, IMPORTING_CUSTOM_CERTIFICATE, UPDATING or FAILED.
+   */
+  domainStatus: string;
+  updateStatus: string | null;
+  /** Why the domain FAILED, for example the certificate request's reason. */
+  statusReason: string | null;
+  enableAutoSubDomain: boolean;
+  subDomains: SubDomainDto[];
+  /** AMPLIFY_MANAGED or CUSTOM. */
+  certificateType: string | null;
+  /** The CNAME record that proves the domain to the certificate authority. */
+  certificateVerificationDnsRecord: string | null;
+}
+
+export interface SubDomainInput {
+  prefix: string;
+  branchName: string;
+}
+
+export interface CreateDomainInput {
+  domainName: string;
+  subDomains: SubDomainInput[];
+  /** "Set up redirect from https://<domain> to https://www.<domain>". */
+  redirectRootToWww?: boolean;
+}
+
+function subDomainUrl(domainName: string, prefix: string): string {
+  return prefix ? `https://${prefix}.${domainName}` : `https://${domainName}`;
+}
+
+function redirectTargetFor(url: string, rules: CustomRule[]): string | null {
+  const rule = rules.find(
+    (candidate) =>
+      REDIRECT_STATUSES.has(candidate.status ?? '') &&
+      (candidate.source === url || candidate.source === `${url}/`),
+  );
+  return rule?.target ?? null;
+}
+
+function toSubDomainDto(
+  domainName: string,
+  subDomain: SubDomain,
+  rules: CustomRule[],
+): SubDomainDto {
+  const prefix = subDomain.subDomainSetting?.prefix ?? '';
+  const url = subDomainUrl(domainName, prefix);
+  return {
+    prefix,
+    branchName: subDomain.subDomainSetting?.branchName ?? '',
+    url,
+    verified: subDomain.verified ?? false,
+    dnsRecord: subDomain.dnsRecord ?? null,
+    redirectsTo: redirectTargetFor(url, rules),
+  };
+}
+
+export function toDomainDto(domain: Partial<DomainAssociation>, rules: CustomRule[]): DomainDto {
+  const domainName = domain.domainName ?? '';
+  return {
+    domainName,
+    domainAssociationArn: domain.domainAssociationArn ?? '',
+    domainStatus: domain.domainStatus ?? '',
+    updateStatus: domain.updateStatus ?? null,
+    statusReason: domain.statusReason || null,
+    enableAutoSubDomain: domain.enableAutoSubDomain ?? false,
+    subDomains: (domain.subDomains ?? []).map((subDomain) =>
+      toSubDomainDto(domainName, subDomain, rules),
+    ),
+    certificateType: domain.certificate?.type ?? null,
+    certificateVerificationDnsRecord:
+      domain.certificate?.certificateVerificationDNSRecord ??
+      domain.certificateVerificationDNSRecord ??
+      null,
+  };
+}
+
+async function getCustomRules(context: AmplifyContext, appId: string): Promise<CustomRule[]> {
+  const { app } = await context.amplify().send(new GetAppCommand({ appId }));
+  return app?.customRules ?? [];
+}
+
+/** The emulator accepts a sub-domain for a branch that does not exist; AWS refuses it. */
+async function assertBranchesExist(
+  context: AmplifyContext,
+  appId: string,
+  subDomains: SubDomainInput[],
+): Promise<void> {
+  const branchNames = new Set(
+    (await listBranches(context, appId)).map((branch) => branch.branchName),
+  );
+  const missing = subDomains.find((subDomain) => !branchNames.has(subDomain.branchName));
+  if (missing) throw validationError(`The branch ${missing.branchName} does not exist.`);
+}
+
+export async function listDomains(context: AmplifyContext, appId: string): Promise<DomainDto[]> {
+  const rules = await getCustomRules(context, appId);
+  const domains: DomainAssociation[] = [];
+  let nextToken: string | undefined;
+  do {
+    const page = await context
+      .amplify()
+      .send(new ListDomainAssociationsCommand({ appId, maxResults: DOMAINS_PAGE_SIZE, nextToken }));
+    domains.push(...(page.domainAssociations ?? []));
+    nextToken = page.nextToken;
+  } while (nextToken);
+  return domains.map((domain) => toDomainDto(domain, rules));
+}
+
+export async function getDomain(
+  context: AmplifyContext,
+  appId: string,
+  domainName: string,
+): Promise<DomainDto> {
+  const rules = await getCustomRules(context, appId);
+  const { domainAssociation } = await context
+    .amplify()
+    .send(new GetDomainAssociationCommand({ appId, domainName }));
+  return toDomainDto(domainAssociation ?? {}, rules);
+}
+
+async function addRootRedirect(context: AmplifyContext, appId: string, domainName: string) {
+  const rules = await getCustomRules(context, appId);
+  const redirect = {
+    source: `https://${domainName}`,
+    target: `https://www.${domainName}`,
+    status: ROOT_REDIRECT_STATUS,
+  };
+  if (rules.some((rule) => rule.source === redirect.source)) return;
+  // Rules are evaluated in order, so the domain redirect goes before the app's own rules
+  await context.amplify().send(new UpdateAppCommand({ appId, customRules: [redirect, ...rules] }));
+}
+
+export async function createDomain(
+  context: AmplifyContext,
+  appId: string,
+  input: CreateDomainInput,
+): Promise<DomainDto> {
+  await assertBranchesExist(context, appId, input.subDomains);
+  const { domainAssociation } = await context.amplify().send(
+    new CreateDomainAssociationCommand({
+      appId,
+      domainName: input.domainName,
+      enableAutoSubDomain: false,
+      subDomainSettings: input.subDomains,
+    }),
+  );
+  if (input.redirectRootToWww) await addRootRedirect(context, appId, input.domainName);
+  return toDomainDto(domainAssociation ?? {}, await getCustomRules(context, appId));
+}
+
+/** "Manage subdomains". The emulator does not implement UpdateDomainAssociation yet (501). */
+export async function updateDomain(
+  context: AmplifyContext,
+  appId: string,
+  domainName: string,
+  subDomains: SubDomainInput[],
+): Promise<DomainDto> {
+  await assertBranchesExist(context, appId, subDomains);
+  const { domainAssociation } = await context
+    .amplify()
+    .send(new UpdateDomainAssociationCommand({ appId, domainName, subDomainSettings: subDomains }));
+  return toDomainDto(domainAssociation ?? {}, await getCustomRules(context, appId));
+}
+
+export async function deleteDomain(
+  context: AmplifyContext,
+  appId: string,
+  domainName: string,
+): Promise<void> {
+  await context.amplify().send(new DeleteDomainAssociationCommand({ appId, domainName }));
+}

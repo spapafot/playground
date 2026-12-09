@@ -3,6 +3,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { createApp } from './app.js';
 import type { AppConfig } from './config.js';
+import { parseSiteHost } from './hosted-sites.js';
 
 const INDEX_FILE_NAME = 'index.html';
 const NOT_FOUND_STATUS = 404;
@@ -17,6 +18,15 @@ export function createServer(config: AppConfig, options: ServerOptions) {
   const api = createApp(config);
   const root = path.resolve(options.webDirectory);
   const server = new Hono();
+
+  // An Amplify site host is the site on every path, /api and index.html included
+  server.use('*', async (context, next) => {
+    if (!parseSiteHost(context.req.header('host'))) {
+      await next();
+      return;
+    }
+    return api.fetch(context.req.raw, context.env);
+  });
 
   // The API keeps its own guard, error handler and JSON 404. The trailing slash keeps page
   // routes such as /apigateway/apis out of it.

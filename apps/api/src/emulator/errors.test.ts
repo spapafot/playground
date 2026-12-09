@@ -324,4 +324,52 @@ describe('toApiError', () => {
 
     expect(apiError).toMatchObject({ status: 400, code: 'ClientException' });
   });
+
+  it.each([
+    'Failed to create branch. The branch staging already exists for the app <app id>.',
+    'The last job(deployment) 2 was not finished, please wait until it finish or use StopJob ' +
+      'operation to cancel it before creating a new deployment.',
+    'Unable to cancel job. The given job is already in a terminal state.',
+  ])('should report 409 for the Amplify BadRequestException "%s"', (message) => {
+    const apiError = toApiError(awsError('BadRequestException', 400, message));
+
+    expect(apiError).toMatchObject({ status: 409, code: 'BadRequestException' });
+  });
+
+  it('should keep 400 for any other BadRequestException', () => {
+    const apiError = toApiError(
+      awsError('BadRequestException', 400, "The s3 sourceUrl must end with '/'"),
+    );
+
+    expect(apiError).toMatchObject({ status: 400, code: 'BadRequestException' });
+  });
+
+  it('should report 403 for the Amplify UnauthorizedException of a bucket policy', () => {
+    const error = awsError(
+      'UnauthorizedException',
+      401,
+      'The bucket policy is either missing or has insufficient permissions for this operation',
+    );
+
+    const apiError = toApiError(error);
+
+    expect(apiError).toMatchObject({ status: 403, code: 'UnauthorizedException' });
+  });
+
+  it('should report 400 for the Amplify LimitExceededException', () => {
+    const apiError = toApiError(awsError('LimitExceededException', 429, 'Too many apps.'));
+
+    expect(apiError).toMatchObject({ status: 400, code: 'LimitExceededException' });
+  });
+
+  it.each([
+    ['WAFDuplicateItemException', 409],
+    ['WAFAssociatedItemException', 409],
+    ['WAFNonexistentItemException', 404],
+    ['WAFUnavailableEntityException', 404],
+  ])('should report %s from WAFv2 as %i', (errorName, status) => {
+    const apiError = toApiError(awsError(errorName, 400, 'The web ACL is in use.'));
+
+    expect(apiError).toMatchObject({ status, code: errorName });
+  });
 });

@@ -1,14 +1,8 @@
-import { createWriteStream } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../validation.js';
 import { metricsQuerySchema, toMetricWindow } from '../shared/metrics-query.js';
+import { spoolToTemporaryFile } from '../shared/temporary-file.js';
 import type { EcrService } from './ecr-service.js';
 
 const MIN_REPOSITORY_NAME_LENGTH = 2;
@@ -89,25 +83,6 @@ function mediaTypeOf(contentType: string | undefined): string {
   return (contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
 }
 
-/** Writes a request body to a private temporary file, for the archive reader's random access. */
-async function spoolToTemporaryFile(
-  body: ReadableStream<Uint8Array>,
-): Promise<{ archivePath: string; cleanUp: () => Promise<void> }> {
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'playground-ecr-'));
-  const cleanUp = () => rm(directory, { recursive: true, force: true });
-  const archivePath = path.join(directory, 'image.tar');
-  try {
-    await pipeline(
-      Readable.fromWeb(body as NodeReadableStream<Uint8Array>),
-      createWriteStream(archivePath),
-    );
-  } catch (error) {
-    await cleanUp();
-    throw error;
-  }
-  return { archivePath, cleanUp };
-}
-
 export function createEcrRoutes(service: EcrService) {
   return new Hono()
     .get('/registry', (context) => context.json({ registry: service.getRegistry() }))
@@ -166,7 +141,10 @@ export function createEcrRoutes(service: EcrService) {
         const repositoryName = context.req.param('name');
         // Fail before the upload is spooled when the repository does not exist
         await service.getRepository(repositoryName);
-        const { archivePath, cleanUp } = await spoolToTemporaryFile(body);
+        const { archivePath, cleanUp } = await spoolToTemporaryFile(body, {
+          directoryPrefix: 'playground-ecr-',
+          fileName: 'image.tar',
+        });
         try {
           const { image, created } = await service.importImage(
             repositoryName,

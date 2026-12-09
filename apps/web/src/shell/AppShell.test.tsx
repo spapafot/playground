@@ -313,6 +313,84 @@ describe('AppShell', () => {
     );
   });
 
+  describe('when a service draws its own page chrome', () => {
+    const amplifyApi = { '/api/amplify/apps': { body: { apps: [] } } };
+
+    it('should show the top bar, the page and the footer without the Cloudscape layout', async () => {
+      // Arrange
+      mockApi(amplifyApi);
+
+      // Act
+      renderApp('/amplify/apps');
+
+      // Assert
+      await waitFor(() => {
+        expect(document.title).toBe('All Apps | Amplify | us-east-1');
+      });
+      expect(screen.getByRole('navigation', { name: 'Global' })).toBeInTheDocument();
+      expect(
+        screen.getByText(/Playground is an independent community project/),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('navigation', { name: 'Service navigation' }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('navigation', { name: 'Breadcrumbs' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Open help panel' })).not.toBeInTheDocument();
+    });
+
+    it('should set the document title from the page, service and region', async () => {
+      mockApi(amplifyApi);
+
+      renderApp('/amplify/apps');
+
+      await waitFor(() => {
+        expect(document.title).toBe('All Apps | Amplify | us-east-1');
+      });
+    });
+
+    it('should still show the disconnected warning above the page', async () => {
+      // Arrange
+      mockApi({
+        ...amplifyApi,
+        '/api/health': {
+          body: {
+            status: 'disconnected',
+            endpoint: 'https://127.0.0.1:9297',
+            region: 'us-east-1',
+            accountId: null,
+            error: 'connect ECONNREFUSED 127.0.0.1:9297',
+          },
+        },
+      });
+
+      // Act
+      renderApp('/amplify/apps');
+
+      // Assert
+      expect(await screen.findByText('Emulator disconnected')).toBeInTheDocument();
+    });
+
+    it('should open an app on its overview', async () => {
+      mockApi(amplifyApi);
+
+      renderApp('/amplify/apps/d1a2b3c4');
+
+      await waitFor(() => {
+        expect(document.title).toBe('App Overview | Amplify | us-east-1');
+      });
+    });
+  });
+
+  it('should keep the Cloudscape layout for the other services', async () => {
+    mockApi(emptyQueueApi);
+
+    renderApp('/sqs/queues');
+
+    expect(
+      await screen.findByRole('navigation', { name: 'Service navigation' }),
+    ).toBeInTheDocument();
+  });
+
   it('should show a not found page for an unknown path', () => {
     // Arrange
     mockApi({});

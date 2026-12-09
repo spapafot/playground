@@ -10,6 +10,12 @@ describe('endpoint', () => {
       },
     );
 
+    it('should replace a cluster name under .localhost, which only browsers resolve', () => {
+      const address = 'lc-rds-apg.cluster-ro-6ri9hsnsp6kl.us-east-1.rds.localhost';
+
+      expect(dialableHost(address, '127.0.0.1')).toBe('127.0.0.1');
+    });
+
     it('should keep a real host name', () => {
       const address = 'lc-rds-ora.abc123.us-east-1.rds.amazonaws.com';
 

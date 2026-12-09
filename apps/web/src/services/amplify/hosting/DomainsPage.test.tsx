@@ -1,0 +1,240 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { dismissAmplifyToast, resetNavbarState } from '../ui';
+import { APP_ID, appPath, appRoutes } from './hosting-test-fixtures';
+import type { CustomDomain } from './hosting-types';
+
+const DOMAINS_PATH = appPath('/domains');
+
+function makeDomain(overrides: Partial<CustomDomain> = {}): CustomDomain {
+  return {
+    domainName: 'example.com',
+    domainAssociationArn: `arn:aws:amplify:us-east-1:000000000000:apps/${APP_ID}/domains/example.com`,
+    domainStatus: 'PENDING_VERIFICATION',
+    updateStatus: null,
+    statusReason: null,
+    enableAutoSubDomain: false,
+    subDomains: [
+      {
+        prefix: 'www',
+        branchName: 'main',
+        url: 'https://www.example.com',
+        verified: false,
+        dnsRecord: null,
+        redirectsTo: null,
+      },
+    ],
+    certificateType: null,
+    certificateVerificationDnsRecord: null,
+    ...overrides,
+  };
+}
+
+describe('DomainsPage', () => {
+  afterEach(() => {
+    resetNavbarState();
+    dismissAmplifyToast();
+  });
+
+  it('should show the default domain with the branch URLs and each custom domain', async () => {
+    // Arrange
+    mockApi({ ...appRoutes(), [DOMAINS_PATH]: { body: { domains: [makeDomain()] } } });
+
+    // Act
+    renderApp(`/amplify/apps/${APP_ID}/domains`);
+
+    // Assert
+    const defaultCard = await screen.findByRole('region', { name: 'amplifyapp.com' });
+    expect(
+      await within(defaultCard).findByText(`http://main.${APP_ID}.localhost:8787/`),
+    ).toBeInTheDocument();
+    const customCard = await screen.findByRole('region', { name: 'example.com' });
+    expect(within(customCard).getByText('Pending verification')).toBeInTheDocument();
+    expect(within(customCard).getByText('https://www.example.com')).toBeInTheDocument();
+  });
+
+  it('should delete a domain from its Actions menu and show the toast', async () => {
+    // Arrange
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      [DOMAINS_PATH]: { body: { domains: [makeDomain({ domainStatus: 'AVAILABLE' })] } },
+      [`DELETE ${DOMAINS_PATH}/example.com`]: { status: 204 },
+    });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/domains`);
+    const customCard = await screen.findByRole('region', { name: 'example.com' });
+
+    // Act
+    await user.click(within(customCard).getByRole('button', { name: 'Actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete domain' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete domain?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully deleted example.com.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'DELETE', `${DOMAINS_PATH}/example.com`)).toHaveLength(1);
+  });
+
+  it('should open Manage subdomains with the subdomain rows of the domain', async () => {
+    // Arrange
+    mockApi({ ...appRoutes(), [DOMAINS_PATH]: { body: { domains: [makeDomain()] } } });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/domains`);
+    const customCard = await screen.findByRole('region', { name: 'example.com' });
+
+    // Act
+    await user.click(within(customCard).getByRole('button', { name: 'Actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Manage subdomains' }));
+
+    // Assert
+    const dialog = await screen.findByRole('dialog', { name: 'Manage subdomains' });
+    expect(within(dialog).getByRole('textbox', { name: 'Subdomain' })).toHaveValue('www');
+    await within(dialog).findByRole('option', { name: 'dev' });
+    expect(within(dialog).getByLabelText('Branch')).toHaveValue('main');
+  });
+
+  it('should send the subdomains on Save and show the unsupported state on a 501', async () => {
+    // Arrange
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      [DOMAINS_PATH]: { body: { domains: [makeDomain()] } },
+      [`PUT ${DOMAINS_PATH}/example.com`]: {
+        status: 501,
+        body: errorBody('UNSUPPORTED', 'UpdateDomainAssociation is not implemented'),
+      },
+    });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/domains`);
+    const customCard = await screen.findByRole('region', { name: 'example.com' });
+    await user.click(within(customCard).getByRole('button', { name: 'Actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Manage subdomains' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Manage subdomains' });
+    await within(dialog).findByRole('option', { name: 'dev' });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Add new' }));
+    const [, newPrefix] = within(dialog).getAllByRole('textbox', { name: 'Subdomain' });
+    await user.type(newPrefix!, 'app');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await within(dialog).findByText('Not supported by the emulator')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${DOMAINS_PATH}/example.com`)).toEqual([
+      {
+        subDomains: [
+          { prefix: 'www', branchName: 'main' },
+          { prefix: 'app', branchName: 'main' },
+        ],
+      },
+    ]);
+  });
+
+  it('should show the error state when domains fail to load', async () => {
+    // Arrange
+    mockApi({ ...appRoutes(), [DOMAINS_PATH]: { status: 500, body: {} } });
+
+    // Act
+    renderApp(`/amplify/apps/${APP_ID}/domains`);
+
+    // Assert
+    expect(await screen.findByText('Failed to load domains')).toBeInTheDocument();
+  });
+});
+
+describe('AddDomainPage', () => {
+  afterEach(() => {
+    resetNavbarState();
+    dismissAmplifyToast();
+  });
+
+  function openAddDomain(): void {
+    renderApp(`/amplify/apps/${APP_ID}/domains/add`);
+  }
+
+  it('should keep the check disabled until a domain is entered', async () => {
+    // Arrange
+    mockApi({ ...appRoutes(), [DOMAINS_PATH]: { body: { domains: [] } } });
+
+    // Act
+    openAddDomain();
+
+    // Assert
+    const check = await screen.findByRole('button', { name: 'Check domain availability' });
+    expect(check).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Refresh hosted zones' })).toBeDisabled();
+  });
+
+  it('should say when the domain is already added to the app', async () => {
+    // Arrange
+    mockApi({ ...appRoutes(), [DOMAINS_PATH]: { body: { domains: [makeDomain()] } } });
+    const user = userEvent.setup();
+    openAddDomain();
+
+    // Act
+    await user.type(
+      await screen.findByRole('combobox', { name: 'Enter your root domain (e.g. yourdomain.com)' }),
+      'Example.com',
+    );
+    await user.click(screen.getByRole('button', { name: 'Check domain availability' }));
+
+    // Assert
+    expect(await screen.findByText('example.com is already added to this app.')).toBeVisible();
+  });
+
+  it('should send the subdomains on the production branch and the redirect', async () => {
+    // Arrange
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      [DOMAINS_PATH]: { body: { domains: [] } },
+      [`POST ${DOMAINS_PATH}`]: { status: 201, body: { domain: makeDomain() } },
+    });
+    const user = userEvent.setup();
+    openAddDomain();
+    await user.type(
+      await screen.findByRole('combobox', { name: 'Enter your root domain (e.g. yourdomain.com)' }),
+      'example.com',
+    );
+    await user.click(screen.getByRole('button', { name: 'Check domain availability' }));
+    expect(await screen.findByText('example.com is available.')).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add domain' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully added example.com.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', DOMAINS_PATH)).toEqual([
+      {
+        domainName: 'example.com',
+        subDomains: [
+          { prefix: '', branchName: 'main' },
+          { prefix: 'www', branchName: 'main' },
+        ],
+        redirectRootToWww: true,
+      },
+    ]);
+  });
+
+  it('should refuse a subdomain that appears twice', async () => {
+    // Arrange
+    const fetchMock = mockApi({ ...appRoutes(), [DOMAINS_PATH]: { body: { domains: [] } } });
+    const user = userEvent.setup();
+    openAddDomain();
+    await user.type(
+      await screen.findByRole('combobox', { name: 'Enter your root domain (e.g. yourdomain.com)' }),
+      'example.com',
+    );
+    await user.click(screen.getByRole('button', { name: 'Check domain availability' }));
+    const subdomains = await screen.findByRole('region', { name: 'Subdomains' });
+
+    // Act
+    await user.type(within(subdomains).getAllByLabelText('Subdomain')[0] as HTMLElement, 'www');
+    await user.click(screen.getByRole('button', { name: 'Add domain' }));
+
+    // Assert
+    expect(within(subdomains).getAllByText('Each subdomain can appear once.')).toHaveLength(1);
+    expect(getRequestBodies(fetchMock, 'POST', DOMAINS_PATH)).toEqual([]);
+  });
+});

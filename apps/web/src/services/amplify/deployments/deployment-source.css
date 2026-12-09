@@ -1,0 +1,184 @@
+/*
+ * The manual deployment method fields and the S3 picker (Create app and Deploy updates).
+ * Scoped to the Amplify theme wrapper so nothing leaks into Cloudscape pages. Classes use the
+ * pg-amp- prefix (no "amplify"), so the kit's revert rule leaves them alone.
+ */
+
+/* The console's drop zone: 216px tall, 72px above and below its text, tinted, dashed. */
+[data-amplify-theme='amplify-console'] .amplify-dropzone.pg-amp-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 13.5rem;
+  padding: 4.5rem var(--amplify-space-xl);
+  background-color: var(--amplify-colors-primary-10);
+  border-width: 1px;
+  border-style: dashed;
+  border-color: var(--amplify-colors-primary-40);
+  border-radius: var(--amplify-radii-small);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-dropzone--accepted.pg-amp-dropzone {
+  border-color: var(--amplify-colors-primary-80);
+}
+
+[data-amplify-theme='amplify-console'] .amplify-alert.pg-amp-zip-alert {
+  padding: var(--amplify-space-large);
+  align-items: center;
+}
+
+/* Text on the left (four fifths), "Read more" centered on the right, as captured. */
+[data-amplify-theme='amplify-console'] .pg-amp-zip-alert__body {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 1fr);
+  align-items: center;
+  justify-items: end;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-zip-alert__body > :first-child {
+  justify-self: stretch;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-heading.pg-amp-zip-alert__heading {
+  font-size: var(--amplify-font-sizes-large);
+  font-weight: bold;
+  line-height: 1.25rem;
+}
+
+/* The uploaded zip: name and status on the left half, "Remove" at the top right. */
+[data-amplify-theme='amplify-console'] .pg-amp-uploaded {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--amplify-space-medium);
+  padding: var(--amplify-space-medium);
+  border: 2px solid var(--amplify-colors-border-tertiary);
+  border-radius: var(--amplify-radii-medium);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-uploaded__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--amplify-space-medium);
+  font-weight: bold;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-button.pg-amp-uploaded__remove {
+  border-width: 2px;
+}
+
+[data-amplify-theme='amplify-console'] .amplify-button.pg-amp-outline-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: var(--amplify-space-xxs);
+  align-items: center;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+/* ---------------------------------------------------------------- S3 picker */
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--amplify-space-xxs);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__crumbs > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--amplify-space-xxs);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__crumb {
+  padding: 0;
+  font: inherit;
+  font-weight: bold;
+  color: var(--amplify-colors-font-interactive);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__crumb:hover {
+  text-decoration: underline;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__crumb-current {
+  font-weight: bold;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__rows {
+  display: flex;
+  flex-direction: column;
+  max-height: 22rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__rows > li {
+  display: flex;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--amplify-space-small);
+  min-height: 2.75rem;
+  padding: 0 var(--amplify-space-small);
+  font: inherit;
+  color: var(--amplify-colors-font-primary);
+  text-align: left;
+  background-color: transparent;
+  border-radius: var(--amplify-radii-small);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__row--button {
+  border: none;
+  cursor: pointer;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__row:hover,
+[data-amplify-theme='amplify-console'] .pg-amp-picker__row[data-selected] {
+  background-color: var(--amplify-colors-primary-10);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--amplify-space-small);
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__select input {
+  accent-color: var(--amplify-colors-primary-80);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--amplify-colors-font-interactive);
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__open {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--amplify-space-xxs);
+  color: var(--amplify-colors-font-primary);
+  background: none;
+  border: none;
+  border-radius: var(--amplify-radii-small);
+  cursor: pointer;
+}
+
+[data-amplify-theme='amplify-console'] .pg-amp-picker__open:hover {
+  background-color: var(--amplify-colors-secondary-20);
+}
