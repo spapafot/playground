@@ -165,6 +165,10 @@ All under `/rds`; paths are in `apps/web/src/services/rds/rds-paths.ts`. Static 
 
 ## Emulator behaviour
 
+### Release 1.0.1166 (probed 2026-12-09)
+
+- Aurora cluster endpoints are AWS-style names: `Endpoint` `<cluster>.cluster-<id>.us-east-1.rds.localhost` and `ReaderEndpoint` `<cluster>.cluster-ro-<id>.us-east-1.rds.localhost` (also in DescribeDBClusterEndpoints), with no port in the address; the cluster's `Port` answers on 127.0.0.1. Instance endpoints still publish `127.0.0.1`. Only browsers resolve names under `.localhost` (Node and database clients on Windows answer ENOTFOUND), so Playground shows `127.0.0.1` for them too.
+
 ### Release 1.0.1111 (probed 2026-12-08)
 
 - Endpoints publish `127.0.0.1` instead of `0.0.0.0`. An Aurora cluster's `ReaderEndpoint` (and the READER row of DescribeDBClusterEndpoints) carries its own port in the address (`127.0.0.1:9304`), different from the cluster's `Port` (the writer's); the API splits it into host and port. The Data API needs a DB instance in the cluster ("Cannot find DBInstance in DBCluster ..." as `DatabaseNotFoundException` otherwise); Playground's Create database always adds a writer.

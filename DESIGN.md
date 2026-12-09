@@ -27,6 +27,7 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
   | Compute, Containers                       | `#ED7100` | Lambda, EC2, Lightsail, ECR, ECS   |
   | Networking and Content Delivery           | `#8C4FFF` | API Gateway, VPC                   |
   | Artificial Intelligence                   | `#01A88D` | Bedrock, Bedrock AgentCore         |
+  | Front-end Web and Mobile                  | `#DD344C` | Amplify                            |
 
 ## 3. Color
 
@@ -234,6 +235,20 @@ EC2 has its own shared components in `apps/web/src/services/ec2/components`:
 - `VpcSelect`, `SubnetSelect`, `AvailabilityZoneSelect`, `SecurityGroupMultiselect`: the network pickers of the create and launch forms, read from `/api/ec2/network/*`, with the console's "No preference" option and a zone limit (`zoneNames`) where the form needs them.
 - `lookupStatusProps` (`network-select-status.ts`): the loading, error and Retry props the network pickers share.
 - `renderWithProviders` (`ec2-component-test-utils.tsx`): renders a component with the query client, router and notifications in tests.
+
+### Amplify pages
+
+The Amplify Hosting console is not Cloudscape below the top bar: it is built on Amplify UI React with Mantine and CodeMirror. Playground copies it with its own kit in `apps/web/src/services/amplify/ui/` (spec: `docs/screens/amplify.md` "Design system").
+
+- **Layout:** the service sets `layout: 'standalone'` on its definition. The shell then renders Playground's top bar, the disconnected warning, the page and the footer, with no Cloudscape app layout, side navigation, breadcrumbs, help panel or flashbar. Each page draws the Amplify header, crumbs and navbar itself (`AmplifyLayout`, `AmplifyCreateLayout`).
+- **Theme:** `@aws-amplify/ui-react` with the console's theme rebuilt from the saved pages as `createTheme` tokens (primary purple `#7551c2`), with Playground's font (Inter) in place of Amazon Ember. Its CSS custom properties are scoped to `[data-amplify-theme="amplify-console"]`. The token values match every token the 34 saved pages use (checked 2026-12-09), the font excepted; fix a colour or size through the theme, not page CSS. Elevated cards carry the console's 3 px border and no shadow.
+- **No CSS leakage:** CSS that a page loads stays loaded after the user leaves it, so nothing the kit loads may style an element outside the Amplify wrapper. Import only the per-component `@aws-amplify/ui-react/styles/<component>.layer.css` files, never `styles.css`, `styles.layer.css`, `base` or `reset` (they style `html`, `body` and `*`); the kit rebuilds the base rules scoped to the wrapper. Every kit selector starts with the wrapper.
+- **Cascade:** Amplify UI's per-component files sit in `@layer amplify.components` below a scoped `@layer amplify.base`. Playground's global normalize rules are unlayered and would beat them, so the kit's first rule is `[data-amplify-theme="amplify-console"] [class*='amplify'] { all: revert-layer }`; the kit's own rules come after it. Within the components layer, equal-specificity rules are decided by file order, so `amplify-styles.ts` imports the component files in the order of Amplify UI's bundled `styles.layer.css` (a test checks it; alphabetical order stretches checkboxes). Kit elements use a `playground-amplify-` prefix and set their own `display`, because Amplify's base rule unsets every element whose class contains "amplify".
+- **Mantine pieces are hand-built** (Playground does not add Mantine): the stepper, the navbar and nav links, the toast and the mantine-react-table look of some tables.
+- **Chunks:** only Amplify's lazy pages import the kit, so Amplify UI and CodeMirror stay out of the main chunk. The service definition never imports `ui/`.
+- **Icons:** Lucide glyphs inlined in the kit's `Icon` map (`lucide-static` has no brand marks, so Git providers get generic Git glyphs and S3 a storage glyph). No provider or framework logos.
+- **Metrics:** the console embeds a CloudWatch dashboard (Cloudscape) there, so the Metrics page uses `MetricChart`.
+- **Kit components** (`ui/index.ts`): `AmplifyLayout` (header, crumbs, app or branch navbar), `AmplifyCreateLayout` (stepper), `PageHeading`, `AmplifyDialog` (native `<dialog>`, as wide as its content up to 700 px; focus a field with `data-autofocus`), `SelectableCard` and `SelectableCardGroup`, `DeploymentCard`, `StatusLabel`, `CardField`, `CopyCode`, `CodeEditorCard` (CodeMirror 6 in its own chunk, sized to its content like the console's), `LogOutput`, `AmplifyTable` (`tanstack` and `mrt` looks), `SidePanel` (a region that takes focus and closes on Escape), `useAmplifyToast` (survives navigation between Amplify pages), `ExternalLink` (no icon unless `icon`: the console shows it only on a branch's deployed URL), `Icon`, `UnsupportedState`, `ErrorState` (shows the unsupported state for a 501) and `LoadingState`. Pages never use Cloudscape components, except `MetricChart` on Metrics.
 
 ## 8. Writing
 

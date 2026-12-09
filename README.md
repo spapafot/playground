@@ -16,7 +16,7 @@ npx --yes https://github.com/spapafot/playground/releases/download/v1.2.0/emulat
 
 Open `http://127.0.0.1:8787`. `--help` lists the options, such as `--port` and `--endpoint`.
 
-Tested with AWS Emulator 1.0.1111. Playground follows the emulator's latest release; an older one can miss operations that pages rely on.
+Tested with AWS Emulator 1.0.1166. Playground follows the emulator's latest release; an older one can miss operations that pages rely on.
 
 ## Screenshots
 
