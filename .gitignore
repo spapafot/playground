@@ -5,6 +5,7 @@ console-captures/
 
 # Emulator credentials and certificate, regenerated on every start
 .emulator/
+.playground-session/
 
 node_modules/
 dist/

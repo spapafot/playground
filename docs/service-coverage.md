@@ -4,6 +4,12 @@ What the real AWS console offers for each service, what Playground has built, an
 
 The emulator cells were re-checked against emulator release 1.0.1111 on 2026-12-08, with a probe and a scan of the emulator source. Notes say "probed 2026-12-08" or "implemented in 1.0.1111 (source)" where a cell changed.
 
+The optional [combined Docker image](docker.md) packages the existing console with AWS Emulator.
+It adds no console service features or changes to the counts below. Its SDK gateway was checked
+on 2026-12-12 against emulator 1.0.1207 for S3 object operations and EventBridge delivery to SQS,
+from a host application and another container. The rest of the coverage remains at the recorded
+per-service baselines. All resource state remains temporary.
+
 **This index and the files in [`service-coverage/`](service-coverage/) are the single source of truth for what Playground has.** An agent working on one service reads that service file, not the other services. Other docs link here instead of repeating the list.
 
 **Rule: every session that adds, changes or removes a feature updates that service file under `docs/service-coverage/` and the matching summary row in this index, in the same commit.** That means:

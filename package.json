@@ -8,6 +8,10 @@
     "apps/*"
   ],
   "scripts": {
+    "docker:build": "docker build -f docker/playground/Dockerfile -t playground/local:dev .",
+    "docker:up": "docker compose -f compose.playground.yml up -d --build --wait",
+    "docker:stop": "docker compose -f compose.playground.yml down",
+    "test:docker": "node scripts/docker/test-image.mjs",
     "emulator": "docker compose up -d --build emulator",
     "emulator:stop": "docker compose down",
     "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @playground/api\" \"npm run dev -w @playground/web\"",

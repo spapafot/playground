@@ -1,0 +1,18 @@
+.git
+**/node_modules
+**/dist
+**/coverage
+release
+.emulator
+.playground-session
+.env*
+*.log
+.claude
+demo
+phase B
+console-captures
+docs
+specs
+HANDOFF.md
+CLAUDE.md
+

@@ -18,6 +18,22 @@ Open `http://127.0.0.1:8787`. `--help` lists the options, such as `--port` and `
 
 Tested with AWS Emulator 1.0.1166. Playground follows the emulator's latest release; an older one can miss operations that pages rely on.
 
+### Run the emulator and console in one container
+
+From a checkout, with Docker running:
+
+```bash
+npm run docker:up
+```
+
+This builds the combined image locally. The console is at `http://127.0.0.1:8787`; AWS SDKs use
+`http://127.0.0.1:4566` with the emulator's generated credentials. It also works from another
+container on the same Compose network at `http://playground:4566`.
+
+See [the Docker guide](docs/docker.md) for credentials, an S3 example, and networking.
+All emulated resources are temporary and disappear when the container stops. The session volume
+holds connection files only. Stop with `npm run docker:stop`.
+
 ## Screenshots
 
 <table>
