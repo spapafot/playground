@@ -10,6 +10,7 @@ const suffix = uniqueSuffix();
 const directoryBase = `lc-s3a-smoke-${suffix}`;
 const directoryBucket = `${directoryBase}--use1-az4--x-s3`;
 const tableBucket = `lc-s3a-smoke-tables-${suffix}`;
+const vectorBucket = `lc-s3a-smoke-vectors-${suffix}`;
 
 async function checkDirectoryBuckets(smoke) {
   const { page } = smoke;
@@ -103,6 +104,56 @@ async function checkTableBuckets(smoke) {
   await smoke.confirmDelete(tableBucket, `Successfully deleted table bucket "${tableBucket}"`);
 }
 
+async function checkVectorBuckets(smoke) {
+  const { page } = smoke;
+  await smoke.open('/s3/vector-buckets/create', smoke.field('Vector bucket name'));
+  await smoke.field('Vector bucket name').fill(vectorBucket);
+  await smoke.button('Create vector bucket').click();
+  await smoke.expectText(`Successfully created vector bucket "${vectorBucket}"`);
+
+  await smoke.button('Create vector index').first().click();
+  await smoke.field('Vector index name').fill('movies');
+  await page.getByRole('spinbutton', { name: 'Dimension' }).fill('3');
+  await smoke.screenshot('create-vector-index');
+  await smoke.button('Create vector index').click();
+  await smoke.expectText('Successfully created vector index "movies"');
+
+  const dialog = page.getByRole('dialog').filter({ visible: true });
+  const vectors = { near: '[1, 1, 1]', far: '[1, 0, 0]' };
+  for (const [key, data] of Object.entries(vectors)) {
+    await smoke.button('Put vector').first().click();
+    await dialog.getByRole('textbox', { name: 'Key' }).fill(key);
+    await dialog.getByRole('textbox', { name: 'Vector data' }).fill(data);
+    await dialog.getByRole('textbox', { name: /Metadata/ }).fill('{"genre": "drama"}');
+    if (key === 'near') await smoke.screenshot('put-vector');
+    await dialog.getByRole('button', { name: 'Put vector' }).click();
+    await smoke.expectText(`Successfully put vector "${key}"`);
+  }
+  await page.getByRole('button', { name: 'near', exact: true }).click();
+  await dialog.getByText('Vector data (3)').waitFor();
+  await smoke.screenshot('view-vector');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await smoke.screenshot('vectors');
+
+  await page.getByRole('tab', { name: 'Query' }).click();
+  await smoke.field('Vector key').fill('near');
+  await page.getByRole('textbox', { name: /Metadata filter/ }).fill('{"genre": "drama"}');
+  await smoke.button('Run query').click();
+  await smoke.heading(/^Results/).waitFor();
+  await smoke.screenshot('query-vectors');
+  await smoke.button('Delete index').click();
+  await smoke.confirmDelete('movies', 'Successfully deleted vector index "movies"');
+  await page.getByRole('tab', { name: 'Properties' }).click();
+  await smoke.heading('Vector bucket overview').waitFor();
+  await smoke.button('Delete').first().click();
+  await smoke.confirmDelete(vectorBucket, `Successfully deleted vector bucket "${vectorBucket}"`);
+}
+
+async function cleanUpVectorBucket() {
+  await s3Api('DELETE', `/vector-buckets/${vectorBucket}/indexes/movies`);
+  await s3Api('DELETE', `/vector-buckets/${vectorBucket}`);
+}
+
 async function cleanUpTableBucket() {
   const path = `/table-buckets/${tableBucket}`;
   await s3Api('DELETE', `${path}/tables/sales/orders`);
@@ -112,13 +163,18 @@ async function cleanUpTableBucket() {
 
 async function cleanUp() {
   await cleanUpTableBucket();
+  await cleanUpVectorBucket();
   await s3Api('POST', `/directory-buckets/${directoryBucket}/empty`);
   await s3Api('DELETE', `/directory-buckets/${directoryBucket}`);
 }
 
 await runSmoke({
   name: 'bucket-types',
-  warmUpPaths: ['/s3/directory-buckets', '/s3/table-buckets', '/s3/table-buckets/create'],
-  steps: { 'directory buckets': checkDirectoryBuckets, 'table buckets': checkTableBuckets },
+  warmUpPaths: ['/s3/directory-buckets', '/s3/table-buckets', '/s3/vector-buckets'],
+  steps: {
+    'directory buckets': checkDirectoryBuckets,
+    'table buckets': checkTableBuckets,
+    'vector buckets': checkVectorBuckets,
+  },
   cleanUp,
 });

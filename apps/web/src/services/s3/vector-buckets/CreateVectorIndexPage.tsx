@@ -1,0 +1,188 @@
+import Checkbox from '@cloudscape-design/components/checkbox';
+import Container from '@cloudscape-design/components/container';
+import ContentLayout from '@cloudscape-design/components/content-layout';
+import Form from '@cloudscape-design/components/form';
+import FormField from '@cloudscape-design/components/form-field';
+import Header from '@cloudscape-design/components/header';
+import Input from '@cloudscape-design/components/input';
+import RadioGroup from '@cloudscape-design/components/radio-group';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState, type FormEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+
+import { FormActions } from '../../../components/FormActions';
+import { useNotifications } from '../../../shell/notifications';
+import { CreateTagsSection } from '../shared/CreateTagsSection';
+import {
+  DEFAULT_ENCRYPTION,
+  encryptionError,
+  EncryptionFields,
+  KEY_ARN_ONLY_DESCRIPTION,
+} from '../shared/EncryptionFields';
+import { useTagDrafts } from '../shared/use-tag-drafts';
+import { wholeNumberError } from '../shared/whole-number';
+import { vectorBucketPaths } from './vector-buckets-paths';
+import { useCreateVectorIndex } from './vector-buckets-queries';
+import type { DistanceMetric } from './vector-buckets-types';
+import { vectorIndexNameError } from './vector-text';
+
+const DIMENSION_RANGE = { min: 1, max: 4096 };
+
+function splitKeys(text: string): string[] {
+  return text
+    .split(',')
+    .map((key) => key.trim())
+    .filter(Boolean);
+}
+
+export function CreateVectorIndexPage() {
+  const { bucket: bucketName = '' } = useParams();
+  const navigate = useNavigate();
+  const { notify } = useNotifications();
+  const createIndex = useCreateVectorIndex(bucketName);
+  const [name, setName] = useState('');
+  const [dimension, setDimension] = useState('');
+  const [distanceMetric, setDistanceMetric] = useState<DistanceMetric>('cosine');
+  const [nonFilterableKeys, setNonFilterableKeys] = useState('');
+  const [hasOwnEncryption, setHasOwnEncryption] = useState(false);
+  const [encryption, setEncryption] = useState(DEFAULT_ENCRYPTION);
+  const [isSubmitted, setIsSubmitted] = useState(false);
+  const tagDrafts = useTagDrafts(isSubmitted);
+  const nameError = vectorIndexNameError(name);
+  const dimensionError = wholeNumberError(dimension, DIMENSION_RANGE);
+  const keyError = hasOwnEncryption ? encryptionError(encryption) : undefined;
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    setIsSubmitted(true);
+    if (nameError || dimensionError || keyError || tagDrafts.hasErrors) return;
+    createIndex.mutate(
+      {
+        name,
+        dimension: Number(dimension),
+        distanceMetric,
+        nonFilterableMetadataKeys: splitKeys(nonFilterableKeys),
+        ...(hasOwnEncryption ? { encryption } : {}),
+        ...tagDrafts.optionalTagMap(),
+      },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: `Successfully created vector index "${name}"` });
+          navigate(vectorBucketPaths.index({ bucketName, indexName: name }));
+        },
+      },
+    );
+  }
+
+  return (
+    <ContentLayout
+      header={
+        <Header
+          variant="h1"
+          description="Only the tags of a vector index can be changed after it is created."
+        >
+          Create vector index
+        </Header>
+      }
+    >
+      <form onSubmit={submit}>
+        <Form
+          errorText={createIndex.error?.message}
+          actions={
+            <FormActions
+              submitLabel="Create vector index"
+              isSubmitting={createIndex.isPending}
+              onCancel={() => navigate(vectorBucketPaths.bucket(bucketName))}
+            />
+          }
+        >
+          <SpaceBetween size="l">
+            <Container header={<Header variant="h2">General configuration</Header>}>
+              <SpaceBetween size="l">
+                <FormField
+                  label="Vector index name"
+                  constraintText="3 to 63 lowercase letters, numbers, hyphens and dots."
+                  errorText={isSubmitted ? nameError : undefined}
+                >
+                  <Input value={name} onChange={({ detail }) => setName(detail.value)} />
+                </FormField>
+                <FormField
+                  label="Dimension"
+                  description="The number of values in each vector. Take it from your embedding model."
+                  constraintText="1 to 4096"
+                  errorText={isSubmitted ? dimensionError : undefined}
+                >
+                  <Input
+                    type="number"
+                    inputMode="numeric"
+                    value={dimension}
+                    onChange={({ detail }) => setDimension(detail.value)}
+                  />
+                </FormField>
+                <FormField
+                  label="Distance metric"
+                  description="How the index measures similarity. Take it from your embedding model."
+                >
+                  <RadioGroup
+                    value={distanceMetric}
+                    onChange={({ detail }) => setDistanceMetric(detail.value as DistanceMetric)}
+                    items={[
+                      {
+                        value: 'cosine',
+                        label: 'Cosine',
+                        description: 'Compares the direction of the vectors.',
+                      },
+                      {
+                        value: 'euclidean',
+                        label: 'Euclidean',
+                        description: 'Compares the direction and the length of the vectors.',
+                      },
+                    ]}
+                  />
+                </FormField>
+                <FormField
+                  label={
+                    <>
+                      Non-filterable metadata keys - <i>optional</i>
+                    </>
+                  }
+                  description="Query filters can't use these keys. Separate them with commas."
+                >
+                  <Input
+                    value={nonFilterableKeys}
+                    onChange={({ detail }) => setNonFilterableKeys(detail.value)}
+                  />
+                </FormField>
+              </SpaceBetween>
+            </Container>
+            <Container header={<Header variant="h2">Encryption</Header>}>
+              <SpaceBetween size="l">
+                <Checkbox
+                  checked={hasOwnEncryption}
+                  onChange={({ detail }) => setHasOwnEncryption(detail.checked)}
+                  description="Otherwise the index takes the encryption of the vector bucket."
+                >
+                  Specify the encryption of this index
+                </Checkbox>
+                {hasOwnEncryption && (
+                  <EncryptionFields
+                    value={encryption}
+                    onChange={setEncryption}
+                    kmsKeyDescription={KEY_ARN_ONLY_DESCRIPTION}
+                    errorText={isSubmitted ? keyError : undefined}
+                  />
+                )}
+              </SpaceBetween>
+            </Container>
+            <CreateTagsSection
+              resourceLabel="vector indexes"
+              tags={tagDrafts.tags}
+              keyErrors={tagDrafts.shownErrors}
+              onChange={tagDrafts.setTags}
+            />
+          </SpaceBetween>
+        </Form>
+      </form>
+    </ContentLayout>
+  );
+}

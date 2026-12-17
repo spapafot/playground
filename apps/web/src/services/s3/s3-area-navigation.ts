@@ -11,11 +11,14 @@ import { directoryBucketPaths } from './directory-buckets/directory-buckets-path
 import { directoryBucketRoutes } from './directory-buckets/directory-buckets-routes';
 import { tableBucketPaths } from './table-buckets/table-buckets-paths';
 import { tableBucketRoutes } from './table-buckets/table-buckets-routes';
+import { vectorBucketPaths } from './vector-buckets/vector-buckets-paths';
+import { vectorBucketRoutes } from './vector-buckets/vector-buckets-routes';
 
 /** The "Buckets" section after "General purpose buckets". */
 export const s3BucketTypeNavItems: SideNavigationProps.Link[] = [
   { type: 'link', text: 'Directory buckets', href: directoryBucketPaths.list },
   { type: 'link', text: 'Table buckets', href: tableBucketPaths.list },
+  { type: 'link', text: 'Vector buckets', href: vectorBucketPaths.list },
 ];
 
 /** The side navigation after the "Buckets" section, in the console's order. */
@@ -44,4 +47,5 @@ export const s3AreaRoutes: ServiceRoute[] = [
   ...accountSettingsRoutes,
   ...directoryBucketRoutes,
   ...tableBucketRoutes,
+  ...vectorBucketRoutes,
 ];
