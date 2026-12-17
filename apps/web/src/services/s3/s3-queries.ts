@@ -9,7 +9,7 @@ import {
 import type { ApiError } from '../../api/client';
 import { queryKeys } from '../../api/queries';
 import type { Bucket } from '../../api/types';
-import { s3Api } from './s3-api';
+import { type CreateFolderInput, s3Api } from './s3-api';
 import type {
   BucketPermissions,
   BucketProperties,
@@ -188,10 +188,10 @@ export function usePutBucketTags(bucketName: string): UseMutationResult<void, Ap
 
 export function useCreateFolder(
   bucketName: string,
-): UseMutationResult<{ key: string }, ApiError, string> {
+): UseMutationResult<{ key: string }, ApiError, CreateFolderInput> {
   const invalidateObjects = useInvalidateObjects(bucketName);
-  return useMutation<{ key: string }, ApiError, string>({
-    mutationFn: (folderKey) => s3Api.createFolder(bucketName, folderKey),
+  return useMutation<{ key: string }, ApiError, CreateFolderInput>({
+    mutationFn: (input) => s3Api.createFolder(bucketName, input),
     onSuccess: invalidateObjects,
   });
 }

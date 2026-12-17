@@ -63,7 +63,7 @@ function EncryptionForm({ selection }: { selection: ObjectSelection }) {
         <ObjectEncryptionFields
           value={encryption}
           onChange={setEncryption}
-          writeAction="edit objects"
+          purpose="edit"
           showErrors={showErrors}
         />
       </Container>

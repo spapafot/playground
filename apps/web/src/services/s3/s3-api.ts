@@ -1,5 +1,6 @@
 import { API_BASE_PATH, request } from '../../api/client';
 import type { Bucket } from '../../api/types';
+import type { EncryptionSettings } from './encryption/encryption-draft';
 import type {
   BucketPermissions,
   BucketProperties,
@@ -17,6 +18,7 @@ import type {
   VersionListPage,
   VersionMarker,
 } from './s3-types';
+import type { UploadSettings } from './upload/upload-settings';
 
 /** The API returns 300 entries per page; 20 pages keep a huge folder from freezing the table. */
 const MAX_LISTING_PAGES = 20;
@@ -31,6 +33,12 @@ export function objectApiPath(bucketName: string, object: ObjectRef, setting = '
   const version = object.versionId ? `&versionId=${encodeURIComponent(object.versionId)}` : '';
   const query = `key=${encodeURIComponent(object.key)}${version}`;
   return `${bucketApiPath(bucketName)}/object${setting}?${query}`;
+}
+
+/** The settings travel in the query string, because the body is the file itself. */
+function uploadPath(bucketName: string, key: string, settings: Partial<UploadSettings>): string {
+  const query = `settings=${encodeURIComponent(JSON.stringify(settings))}`;
+  return `${objectApiPath(bucketName, { key })}&${query}`;
 }
 
 function objectsPath(bucketName: string, prefix: string, continuationToken?: string): string {
@@ -55,6 +63,13 @@ export function buildDownloadUrl(
 ): string {
   const path = objectApiPath(bucketName, object, '/download');
   return `${API_BASE_PATH}${path}&disposition=${disposition}`;
+}
+
+export interface CreateFolderInput {
+  /** Ends with "/". */
+  folderKey: string;
+  /** Null uses the default encryption of the bucket. */
+  encryption: EncryptionSettings | null;
 }
 
 export const s3Api = {
@@ -135,16 +150,29 @@ export const s3Api = {
     return (await request<{ versions: ObjectVersion[] }>(path)).versions;
   },
 
-  putObject: (bucketName: string, key: string, file: Blob): Promise<{ key: string }> =>
-    request<{ key: string }>(objectApiPath(bucketName, { key }), {
+  putObject: (
+    bucketName: string,
+    key: string,
+    file: Blob,
+    settings: UploadSettings,
+  ): Promise<{ key: string }> =>
+    request<{ key: string }>(uploadPath(bucketName, key, settings), {
       method: 'PUT',
       rawBody: file,
       contentType: file.type,
     }),
 
   /** S3 has no folders: the console shows a zero-byte object whose key ends in "/" as one. */
-  createFolder: (bucketName: string, folderKey: string): Promise<{ key: string }> =>
-    request<{ key: string }>(objectApiPath(bucketName, { key: folderKey }), { method: 'PUT' }),
+  createFolder: (
+    bucketName: string,
+    { folderKey, encryption }: CreateFolderInput,
+  ): Promise<{ key: string }> =>
+    request<{ key: string }>(
+      encryption
+        ? uploadPath(bucketName, folderKey, { encryption })
+        : objectApiPath(bucketName, { key: folderKey }),
+      { method: 'PUT' },
+    ),
 
   deleteObjects: (bucketName: string, input: DeleteObjectsInput): Promise<DeleteResult> =>
     request<DeleteResult>(`${bucketApiPath(bucketName)}/objects`, {

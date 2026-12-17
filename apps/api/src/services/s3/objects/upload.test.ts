@@ -6,7 +6,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createTestS3Context, withApiErrors } from '../s3-test-context.js';
+import { awsError, createTestS3Context, withApiErrors } from '../s3-test-context.js';
 import { createObjectsRoutes } from './routes.js';
 
 const s3Mock = mockClient(S3Client);
@@ -78,6 +78,22 @@ describe('PUT /buckets/:bucket/object', () => {
             Permission: 'READ',
           },
         ],
+      },
+    });
+  });
+
+  it('should say that the object is there when only its ACL is refused', async () => {
+    s3Mock.on(GetObjectAclCommand).resolves({ Owner: { ID: 'me' } });
+    s3Mock.on(PutObjectAclCommand).rejects(awsError('AccessDenied', 403, 'Access Denied'));
+
+    const response = await upload({ grants: [{ grantee: 'everyone', permissions: ['READ'] }] });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      error: {
+        code: 'AccessDenied',
+        message:
+          'The object was uploaded, but its access control list (ACL) was not saved. Access Denied',
       },
     });
   });

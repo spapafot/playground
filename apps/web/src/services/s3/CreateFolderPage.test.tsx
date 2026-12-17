@@ -49,4 +49,24 @@ describe('CreateFolderPage', () => {
     await waitFor(() => expect(api.requestsTo(PUT_FOLDER_ROUTE)).toHaveLength(1));
     expect(api.requestsTo(PUT_FOLDER_ROUTE)[0]?.body).toBeUndefined();
   });
+
+  it('should encrypt the folder object with the chosen key type', async () => {
+    const user = userEvent.setup();
+    const settings = {
+      encryption: { type: 'AES256', kmsKeyId: null, bucketKeyEnabled: true },
+    };
+    const route = `${PUT_FOLDER_ROUTE}&settings=${encodeURIComponent(JSON.stringify(settings))}`;
+    const api = mockS3Api({
+      ...bucketRoute('demo'),
+      [route]: { status: 201, body: { key: 'docs/reports/' } },
+    });
+    renderApp(CREATE_FOLDER_PATH);
+    await user.type(await screen.findByPlaceholderText('Enter folder name'), 'reports');
+
+    await user.click(screen.getByRole('radio', { name: 'Specify an encryption key' }));
+    await user.click(screen.getByRole('button', { name: 'Create folder' }));
+
+    expect(await screen.findByText('Successfully created folder "reports".')).toBeInTheDocument();
+    expect(api.requestsTo(route)).toHaveLength(1);
+  });
 });

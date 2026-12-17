@@ -10,11 +10,36 @@ export const ENCRYPTION_DESCRIPTION = 'Server-side encryption protects data at r
 const BUCKET_DEFAULT = 'default';
 const SPECIFIED = 'specified';
 
+interface EncryptionWording {
+  /** Completes "are used to encrypt ..." and "is used to encrypt ...". */
+  storing: string;
+  beforeStoring: string;
+  /** Completes "when you ...". */
+  action: string;
+  failure: string;
+}
+
+const OBJECTS_WORDING: Pick<EncryptionWording, 'storing' | 'beforeStoring'> = {
+  storing: 'objects when storing them',
+  beforeStoring: 'objects before storing them',
+};
+
+/** The console words the same choice for what is being written. */
+const WORDINGS: Record<'upload' | 'edit' | 'folder', EncryptionWording> = {
+  upload: { ...OBJECTS_WORDING, action: 'upload objects', failure: 'uploads will fail' },
+  edit: { ...OBJECTS_WORDING, action: 'edit objects', failure: 'the action will fail' },
+  folder: {
+    storing: 'the folder object when storing it',
+    beforeStoring: 'the folder object before storing it',
+    action: 'create a folder',
+    failure: 'folder creation will fail',
+  },
+};
+
 interface ObjectEncryptionFieldsProps {
   value: ObjectEncryptionDraft;
   onChange: (value: ObjectEncryptionDraft) => void;
-  /** What is being written, for example "upload objects". */
-  writeAction: string;
+  purpose: keyof typeof WORDINGS;
   showErrors: boolean;
 }
 
@@ -22,9 +47,10 @@ interface ObjectEncryptionFieldsProps {
 export function ObjectEncryptionFields({
   value,
   onChange,
-  writeAction,
+  purpose,
   showErrors,
 }: ObjectEncryptionFieldsProps) {
+  const wording = WORDINGS[purpose];
   return (
     <SpaceBetween size="l">
       <FormField label="Server-side encryption">
@@ -35,14 +61,14 @@ export function ObjectEncryptionFields({
               value: BUCKET_DEFAULT,
               label: "Don't specify an encryption key",
               description:
-                'The bucket settings for default encryption are used to encrypt objects when ' +
-                'storing them in Amazon S3.',
+                `The bucket settings for default encryption are used to encrypt ${wording.storing} ` +
+                'in Amazon S3.',
             },
             {
               value: SPECIFIED,
               label: 'Specify an encryption key',
               description:
-                'The specified encryption key is used to encrypt objects before storing them in ' +
+                `The specified encryption key is used to encrypt ${wording.beforeStoring} in ` +
                 'Amazon S3.',
             },
           ]}
@@ -51,8 +77,8 @@ export function ObjectEncryptionFields({
       </FormField>
       <Alert type="warning">
         If your bucket policy requires objects to be encrypted with a specific encryption key, you
-        must specify the same encryption key when you {writeAction}. Otherwise, the action will
-        fail.
+        must specify the same encryption key when you {wording.action}. Otherwise, {wording.failure}
+        .
       </Alert>
       {value.isSpecified && (
         <EncryptionFields

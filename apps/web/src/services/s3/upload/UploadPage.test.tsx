@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
 import { NotificationsProvider, useNotificationItems } from '../../../shell/notifications';
 import { errorBody } from '../../../test/test-utils';
 import { s3Paths } from '../s3-paths';
+import { createPermissions, PERMISSIONS_ROUTE } from '../permissions/permissions-test-data';
 import { bucketRoute, mockS3Api, type MockRoute } from '../s3-test-utils';
+import type { UploadSettings } from './upload-settings';
 import { UploadPage } from './UploadPage';
 
 const UPLOAD_PATH = '/s3/buckets/demo/upload?prefix=docs%2F';
@@ -18,12 +20,27 @@ const HTTP_FORBIDDEN = 403;
 const notesFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
 const reportFile = new File(['second file'], 'report.csv', { type: 'text/csv' });
 
-function putRoute(key: string): string {
-  return `PUT /api/s3/buckets/demo/object?key=${encodeURIComponent(key)}`;
+/** What an upload sends when the Permissions and Properties sections are left alone. */
+const DEFAULT_SETTINGS: UploadSettings = {
+  storageClass: 'STANDARD',
+  encryption: null,
+  checksum: { algorithm: 'CRC64NVME', value: null },
+  tags: {},
+  metadata: { system: {}, user: {} },
+  grants: null,
+};
+
+function putRoute(key: string, settings: Partial<UploadSettings> = {}): string {
+  const search = JSON.stringify({ ...DEFAULT_SETTINGS, ...settings });
+  return (
+    `PUT /api/s3/buckets/demo/object?key=${encodeURIComponent(key)}` +
+    `&settings=${encodeURIComponent(search)}`
+  );
 }
 
 const baseRoutes: Record<string, MockRoute> = {
   ...bucketRoute('demo'),
+  [PERMISSIONS_ROUTE]: { body: createPermissions() },
   'GET /api/s3/buckets/demo/properties': {
     body: {
       versioning: { status: 'ok', value: { status: 'Disabled', mfaDelete: 'Disabled' } },
@@ -61,6 +78,13 @@ function renderUploadPage(): void {
 
 async function addFiles(user: ReturnType<typeof userEvent.setup>, files: File[]): Promise<void> {
   await user.upload(await screen.findByTestId('upload-file-input'), files);
+}
+
+async function chooseUserMetadata(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(screen.getByRole('button', { name: /Type of metadata 1/ }));
+  await user.click(await screen.findByRole('option', { name: 'User defined' }));
+  await user.type(screen.getByRole('textbox', { name: 'Key of metadata 1' }), 'origin');
+  await user.type(screen.getByRole('textbox', { name: 'Value of metadata 1' }), 'form');
 }
 
 function findRow(name: string): HTMLElement {
@@ -150,6 +174,114 @@ describe('UploadPage', () => {
       expect(notesRequest?.body).toBe(notesFile);
       expect(notesRequest?.contentType).toBe('text/plain');
       expect(api.requestsTo(putRoute('docs/report.csv'))).toHaveLength(1);
+    });
+  });
+
+  describe('when settings are chosen', () => {
+    const aclRoutes: Record<string, MockRoute> = {
+      ...baseRoutes,
+      [PERMISSIONS_ROUTE]: {
+        body: createPermissions({ ownership: { status: 'ok', value: 'BucketOwnerPreferred' } }),
+      },
+    };
+
+    it('should send the properties with the file and list them afterwards', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const route = putRoute('docs/notes.txt', {
+        storageClass: 'STANDARD_IA',
+        encryption: { type: 'AES256', kmsKeyId: null, bucketKeyEnabled: true },
+        checksum: { algorithm: 'CRC64NVME', value: 'YWJj' },
+        tags: { team: 'storage' },
+        metadata: { system: {}, user: { origin: 'form' } },
+      });
+      const api = mockS3Api({ ...baseRoutes, [route]: { status: HTTP_CREATED, body: {} } });
+      renderUploadPage();
+      await addFiles(user, [notesFile]);
+      await user.click(screen.getByRole('button', { name: 'Properties' }));
+
+      // Act
+      await user.click(screen.getByRole('radio', { name: /Standard-IA/ }));
+      await user.click(screen.getByRole('radio', { name: 'Specify an encryption key' }));
+      await user.type(screen.getByRole('textbox', { name: 'Precalculated value' }), 'YWJj');
+      await user.click(screen.getByRole('button', { name: 'Add tag' }));
+      await user.type(screen.getByRole('textbox', { name: 'Key' }), 'team');
+      await user.type(screen.getByRole('textbox', { name: /^Value/ }), 'storage');
+      await user.click(screen.getByRole('button', { name: 'Add metadata' }));
+      await chooseUserMetadata(user);
+      await user.click(screen.getByRole('button', { name: 'Upload' }));
+      await user.click(await screen.findByRole('tab', { name: 'Configuration' }));
+
+      // Assert
+      expect(api.requestsTo(route)).toHaveLength(1);
+      expect(screen.getByText('Standard-IA')).toBeInTheDocument();
+      expect(screen.getByText('x-amz-meta-origin')).toBeInTheDocument();
+    });
+
+    it('should open the section whose settings stop the upload', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockS3Api(baseRoutes);
+      renderUploadPage();
+      await addFiles(user, [notesFile, reportFile]);
+      const properties = screen.getByRole('button', { name: 'Properties' });
+      await user.click(properties);
+      await user.type(screen.getByRole('textbox', { name: 'Precalculated value' }), 'YWJj');
+      await user.click(properties);
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Upload' }));
+
+      // Assert
+      expect(properties).toHaveAttribute('aria-expanded', 'true');
+      expect(
+        screen.getByText(
+          'A precalculated value works for an upload of one file smaller than 16 MB.',
+        ),
+      ).toBeInTheDocument();
+      expect(api.requests.filter((request) => request.method === 'PUT')).toHaveLength(0);
+    });
+
+    it('should ask to acknowledge public-read access', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const route = putRoute('docs/notes.txt', {
+        grants: [
+          {
+            grantee: 'owner',
+            canonicalId: null,
+            permissions: ['READ', 'READ_ACP', 'WRITE_ACP'],
+          },
+          { grantee: 'everyone', canonicalId: null, permissions: ['READ'] },
+        ],
+      });
+      const api = mockS3Api({ ...aclRoutes, [route]: { status: HTTP_CREATED, body: {} } });
+      renderUploadPage();
+      await addFiles(user, [notesFile]);
+      await user.click(screen.getByRole('button', { name: 'Permissions' }));
+      await user.click(await screen.findByRole('radio', { name: 'Grant public-read access' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Upload' }));
+      const errorText = screen.getByText('Acknowledge the risk before you upload.');
+      await user.click(screen.getByRole('checkbox', { name: /^I understand the risk/ }));
+      await user.click(screen.getByRole('button', { name: 'Upload' }));
+
+      // Assert
+      expect(errorText).toBeDefined();
+      expect(await screen.findByText('Upload succeeded')).toBeInTheDocument();
+      expect(api.requestsTo(route)).toHaveLength(1);
+    });
+
+    it('should not offer ACLs while the bucket owner owns every object', async () => {
+      const user = userEvent.setup();
+      mockS3Api(baseRoutes);
+      renderUploadPage();
+
+      await user.click(await screen.findByRole('button', { name: 'Permissions' }));
+
+      expect(await screen.findByText(/Use bucket policies to control access/)).toBeInTheDocument();
+      expect(screen.queryByRole('radiogroup', { name: 'Predefined ACLs' })).toBeNull();
     });
   });
 

@@ -18,6 +18,8 @@ import { setObjectAcl } from './object-acl.js';
 // checksum needs; 10,000 parts of it make the 160 GB that the Upload page names as the limit.
 const PART_SIZE_BYTES = 16 * 1024 * 1024;
 const MAX_CHECKSUM_LENGTH = 128;
+const ACL_FAILURE_TEXT =
+  'The object was uploaded, but its access control list (ACL) was not saved.';
 
 const CHECKSUM_PARAMS = {
   CRC64NVME: 'ChecksumCRC64NVME',
@@ -118,5 +120,12 @@ export async function uploadObject(
   });
   const { VersionId: versionId } = await upload.done();
   // Not sent with the object: the emulator drops the ACL of a multipart upload
-  if (settings?.grants) await setObjectAcl(context, { bucket, key, versionId }, settings.grants);
+  if (settings?.grants) {
+    try {
+      await setObjectAcl(context, { bucket, key, versionId }, settings.grants);
+    } catch (error) {
+      if (error instanceof Error) error.message = `${ACL_FAILURE_TEXT} ${error.message}`;
+      throw error;
+    }
+  }
 }

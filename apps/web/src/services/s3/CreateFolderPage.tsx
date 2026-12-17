@@ -18,6 +18,15 @@ import { FormActions } from '../../components/FormActions';
 import { InfoLink } from '../../components/InfoLink';
 import { useNotifications } from '../../shell/notifications';
 import { BucketGuard } from './components/BucketGuard';
+import {
+  BUCKET_DEFAULT_ENCRYPTION,
+  isObjectEncryptionValid,
+  toObjectEncryption,
+} from './encryption/object-encryption';
+import {
+  ENCRYPTION_DESCRIPTION,
+  ObjectEncryptionFields,
+} from './encryption/ObjectEncryptionFields';
 import { s3Paths } from './s3-paths';
 import { useCreateFolder } from './s3-queries';
 import { useBucketLocation } from './use-bucket-location';
@@ -43,21 +52,26 @@ function CreateFolderForm({ bucketName, prefix }: { bucketName: string; prefix: 
   const createFolder = useCreateFolder(bucketName);
   const [folderName, setFolderName] = useState('');
   const [isValidated, setIsValidated] = useState(false);
+  const [encryption, setEncryption] = useState(BUCKET_DEFAULT_ENCRYPTION);
   const folderHref = s3Paths.folder(bucketName, prefix);
   const nameError = isValidated ? validateFolderName(folderName) : null;
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setIsValidated(true);
-    if (validateFolderName(folderName) !== null) {
+    if (validateFolderName(folderName) !== null || !isObjectEncryptionValid(encryption)) {
       return;
     }
-    createFolder.mutate(`${prefix}${folderName}${FOLDER_DELIMITER}`, {
-      onSuccess: () => {
-        notify({ type: 'success', content: `Successfully created folder "${folderName}".` });
-        navigate(folderHref);
+    const folderKey = `${prefix}${folderName}${FOLDER_DELIMITER}`;
+    createFolder.mutate(
+      { folderKey, encryption: toObjectEncryption(encryption) },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: `Successfully created folder "${folderName}".` });
+          navigate(folderHref);
+        },
       },
-    });
+    );
   }
 
   return (
@@ -110,6 +124,30 @@ function CreateFolderForm({ bucketName, prefix }: { bucketName: string; prefix: 
                 </div>
               </Grid>
             </FormField>
+          </Container>
+          <Container
+            header={
+              <Header
+                variant="h2"
+                info={<InfoLink topic="Server-side encryption" />}
+                description={ENCRYPTION_DESCRIPTION}
+              >
+                Server-side encryption
+              </Header>
+            }
+          >
+            <SpaceBetween size="l">
+              <Alert type="info">
+                The following encryption settings apply only to the folder object and not to
+                sub-folder objects.
+              </Alert>
+              <ObjectEncryptionFields
+                value={encryption}
+                onChange={setEncryption}
+                purpose="folder"
+                showErrors={isValidated}
+              />
+            </SpaceBetween>
           </Container>
         </SpaceBetween>
       </Form>

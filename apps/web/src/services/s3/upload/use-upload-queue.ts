@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 
 import { s3Api } from '../s3-api';
 import { buildObjectKey, type UploadEntry, type UploadItem } from './upload-items';
+import type { UploadSettings } from './upload-settings';
 
 const MAX_CONCURRENT_UPLOADS = 3;
 const UNKNOWN_UPLOAD_ERROR = 'The upload failed.';
@@ -32,7 +33,7 @@ export interface UploadQueue {
   phase: UploadPhase;
   entries: UploadEntry[];
   /** Uploads the items and resolves with the final entry of each once all have settled. */
-  start: (items: UploadItem[]) => Promise<UploadEntry[]>;
+  start: (items: UploadItem[], settings: UploadSettings) => Promise<UploadEntry[]>;
 }
 
 export function useUploadQueue(bucketName: string, prefix: string): UploadQueue {
@@ -40,7 +41,7 @@ export function useUploadQueue(bucketName: string, prefix: string): UploadQueue 
   const [entries, setEntries] = useState<UploadEntry[]>([]);
 
   const start = useCallback(
-    async (items: UploadItem[]): Promise<UploadEntry[]> => {
+    async (items: UploadItem[], settings: UploadSettings): Promise<UploadEntry[]> => {
       const entriesById = new Map<string, UploadEntry>();
       const setEntry = (entry: UploadEntry): void => {
         entriesById.set(entry.item.id, entry);
@@ -52,7 +53,7 @@ export function useUploadQueue(bucketName: string, prefix: string): UploadQueue 
       await runWithConcurrency(items, MAX_CONCURRENT_UPLOADS, async (item) => {
         setEntry({ item, status: 'in-progress', errorMessage: null });
         try {
-          await s3Api.putObject(bucketName, buildObjectKey(prefix, item), item.file);
+          await s3Api.putObject(bucketName, buildObjectKey(prefix, item), item.file, settings);
           setEntry({ item, status: 'succeeded', errorMessage: null });
         } catch (error) {
           const errorMessage = error instanceof Error ? error.message : UNKNOWN_UPLOAD_ERROR;
