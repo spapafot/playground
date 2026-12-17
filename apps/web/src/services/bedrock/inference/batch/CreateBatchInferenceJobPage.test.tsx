@@ -35,11 +35,10 @@ async function chooseNovaPro(user: ReturnType<typeof userEvent.setup>): Promise<
   const dialog = await screen.findByRole('dialog', { name: 'Select model' });
   await user.click(await within(dialog).findByRole('option', { name: 'Amazon' }));
   await user.click(within(dialog).getByRole('option', { name: /Nova Pro/ }));
-  // Batch jobs refuse system inference profiles, so the modal offers on-demand only
+  // The newest models run only through an inference profile, so the modal offers both
   await openInferenceSelect(user, dialog);
-  expect(within(dialog).getByRole('option', { name: /On-demand/ })).toBeInTheDocument();
-  expect(within(dialog).queryByRole('option', { name: /US Nova Pro/ })).toBeNull();
-  await openInferenceSelect(user, dialog);
+  expect(within(dialog).getByRole('option', { name: /US Nova Pro/ })).toBeInTheDocument();
+  await user.click(within(dialog).getByRole('option', { name: /On-demand/ }));
   await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
 }
 

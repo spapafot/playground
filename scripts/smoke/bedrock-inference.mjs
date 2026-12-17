@@ -355,7 +355,7 @@ async function batchInference(page) {
   await page.getByText('Completed', { exact: true }).waitFor();
   const { job } = await api(`/bedrock/batch-inference-jobs/${jobId}`);
   if (
-    job.modelId !== HAIKU_4_5_ID ||
+    !job.modelId.endsWith(HAIKU_4_5_ID) ||
     job.timeoutHours !== 24 ||
     job.outputS3Uri !== `s3://${bucketName}/`
   ) {

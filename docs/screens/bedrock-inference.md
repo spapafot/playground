@@ -163,7 +163,7 @@ The console's form was not opened. Playground builds it from the API and console
 - h1 "Create batch inference job" with "Info"; description "Select a model for batch inference and submit your data locations."
 - Container "Job details":
   - "Job name", description "Enter a name to identify the batch inference job.", placeholder "Enter a job name".
-  - "Model", description "Choose a model to use for the batch inference job.", button "Select model" (the shared modal without inference profiles: the emulator refuses a system profile id).
+  - "Model", description "Choose a model to use for the batch inference job.", button "Select model" (the shared modal with on-demand and system inference profiles; the newest models offer a profile only).
   - "Invocation type", description "Select the API type for your batch inference job.": "InvokeModel" (default) "Use the InvokeModel API for batch inference with model-specific request formats." and "Converse" "Use the Converse API for batch inference with a unified message format across all models."
 - Container "Input data" with "Info": "Choose a file or folder in the S3 location. For a successful job run, ensure that the files fulfill the required dataset format and file size limits"; "S3 location" with placeholder `s3://bucket/path-to-your-data/`, "View" and "Browse S3".
 - Container "Output data" with "Info": "Choose an S3 location in which to store the batch inference output files."; "S3 location" with the same placeholder, "View" and "Browse S3". Then "Your data is encrypted by default with a key that AWS owns and manages for you. To choose a different key, customize your encryption settings." and the checkbox "Customize encryption settings (advanced)" / "To use the default key, clear this option."

@@ -138,12 +138,7 @@ export function CreateBatchInferenceJobPage() {
                 description="Choose a model to use for the batch inference job."
                 errorText={shownErrors?.model ?? undefined}
               >
-                {/* The emulator refuses a system inference profile as the job's model */}
-                <ModelSelectField
-                  value={values.model}
-                  onChange={(model) => change({ model })}
-                  includeInferenceProfiles={false}
-                />
+                <ModelSelectField value={values.model} onChange={(model) => change({ model })} />
               </FormField>
               <FormField
                 label="Invocation type"
