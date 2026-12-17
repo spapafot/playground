@@ -4,7 +4,7 @@ import { STSClient } from '@aws-sdk/client-sts';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import type { AppConfig } from '../config.js';
 import type { EmulatorConnection, EmulatorCredentials } from './connection.js';
-import { pathStyleEndpointProvider } from './path-style-endpoint.js';
+import { s3EndpointProvider } from './s3-endpoints.js';
 
 // One retry is enough locally and keeps failures fast when the emulator is down
 const MAX_ATTEMPTS = 2;
@@ -39,7 +39,7 @@ export class ClientFactory {
         ...baseConfig,
         // The emulator only accepts path-style addressing
         forcePathStyle: true,
-        endpointProvider: pathStyleEndpointProvider(baseConfig),
+        endpointProvider: s3EndpointProvider(baseConfig),
         // Directory buckets take the emulator's own credentials, so no CreateSession call first
         disableS3ExpressSessionAuth: true,
         requestChecksumCalculation: 'WHEN_REQUIRED' as const,
