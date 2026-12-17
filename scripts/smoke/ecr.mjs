@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
-const REGISTRY_HOST = '127.0.0.1:9297';
+const REGISTRY_HOST = new URL(process.env.EMULATOR_ENDPOINT ?? 'https://127.0.0.1:9297').host;
 const STEP_TIMEOUT_MS = 20_000;
 const COMMAND_TIMEOUT_MS = 180_000;
 const SETTLE_MS = 1500;

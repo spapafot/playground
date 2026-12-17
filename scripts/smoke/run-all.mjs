@@ -1,8 +1,10 @@
 // Runs the browser smoke scripts one after another and prints a pass/fail summary. Needs the
 // API, the web dev server and the emulator running, like each script. Each script's output goes
 // to its own log file, and the summary shows the end of the log of every script that failed.
-// Usage: node scripts/smoke/run-all.mjs [name filter ...]
+// Usage: node scripts/smoke/run-all.mjs [--shard=<n>/<total>] [name filter ...]
 //   A filter keeps the scripts whose file name starts with it: `ec2` runs every ec2-* script.
+//   A shard runs one part of the selected scripts; scripts/test/lanes.mjs runs the parts side by
+//   side, each against its own emulator.
 // Env: as the scripts (PLAYGROUND_WEB_URL, PLAYGROUND_API_URL, PLAYGROUND_SMOKE_SHELL).
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, readdirSync, readFileSync } from 'node:fs';
@@ -23,6 +25,17 @@ function selectScripts(filters) {
     .sort();
   if (filters.length === 0) return scripts;
   return scripts.filter((file) => filters.some((filter) => file.startsWith(filter)));
+}
+
+/** Every <total>th script from the <n>th on, so a service's long scripts spread over the shards. */
+function takeShard(scripts, shard) {
+  if (shard === undefined) return scripts;
+  const [number, total] = shard.split('/').map(Number);
+  if (!(number >= 1 && number <= total)) {
+    console.error('--shard must look like 1/3.');
+    process.exit(1);
+  }
+  return scripts.filter((_, index) => index % total === number - 1);
 }
 
 function runScript(file, logPath) {
@@ -47,13 +60,17 @@ function tailOf(logPath) {
   return lines.slice(-FAILURE_TAIL_LINES).join('\n');
 }
 
-const scripts = selectScripts(process.argv.slice(2));
+const SHARD_OPTION = '--shard=';
+const cliArguments = process.argv.slice(2);
+const shard = cliArguments.find((argument) => argument.startsWith(SHARD_OPTION));
+const filters = cliArguments.filter((argument) => argument !== shard);
+const scripts = takeShard(selectScripts(filters), shard?.slice(SHARD_OPTION.length));
 if (scripts.length === 0) {
   console.error('No smoke script matches the filter.');
   process.exit(1);
 }
 
-const logDir = path.join(os.tmpdir(), `playground-smoke-${Date.now()}`);
+const logDir = path.join(os.tmpdir(), `playground-smoke-${Date.now()}-${process.pid}`);
 mkdirSync(logDir, { recursive: true });
 console.log(`Running ${scripts.length} smoke scripts; logs in ${logDir}`);
 

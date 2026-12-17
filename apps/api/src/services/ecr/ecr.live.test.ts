@@ -1,10 +1,9 @@
 import { afterAll, expect, it } from 'vitest';
-import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
+import { describeLive, emulatorHost, liveApp, uniqueName } from '../../test/live-emulator.js';
 import type { ImageDetail, ImageSummary, RepositorySummary } from './ecr-service.js';
 import { ociImageArchive } from './test-archives.js';
 
 const NAME_PREFIX = 'lc-ecr';
-const REGISTRY_HOST = '127.0.0.1:9297';
 
 const app = liveApp();
 const createdRepositories: string[] = [];
@@ -69,7 +68,7 @@ describeLive('ECR against the emulator', () => {
     // Assert
     expect(created).toMatchObject({
       name,
-      uri: `${REGISTRY_HOST}/${name}`,
+      uri: `${emulatorHost}/${name}`,
       tagMutability: 'IMMUTABLE',
       tagMutabilityExclusions: ['latest'],
       encryptionType: 'AES256',

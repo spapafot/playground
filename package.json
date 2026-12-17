@@ -24,7 +24,8 @@
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "coverage": "node scripts/docs/coverage-summary.mjs"
+    "coverage": "node scripts/docs/coverage-summary.mjs",
+    "test:lanes": "node scripts/test/lanes.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

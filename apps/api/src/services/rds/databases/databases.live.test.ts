@@ -12,7 +12,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
-import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { describeLive, listenerPorts, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { DbClusterDto, DbInstanceDto } from '../shared/rds-dtos.js';
 import type {
   ClusterEndpointDto,
@@ -25,8 +25,6 @@ import type {
 const NAME_PREFIX = 'lc-rds-databases';
 const PASSWORD = 'LcTest-Pass1';
 // docker-compose.yml publishes the emulator's listener range on loopback
-const LISTENER_PORT_MIN = 9300;
-const LISTENER_PORT_MAX = 9349;
 const WAIT_SECONDS = 20;
 const POLL_INTERVAL_MS = 150;
 const SETTLE_TIMEOUT_MS = 10_000;
@@ -227,8 +225,8 @@ describeLive('RDS databases routes (live)', () => {
     );
     for (const endpoint of endpoints) {
       expect(endpoint.address).toBe('127.0.0.1');
-      expect(endpoint.port).toBeGreaterThanOrEqual(LISTENER_PORT_MIN);
-      expect(endpoint.port).toBeLessThanOrEqual(LISTENER_PORT_MAX);
+      expect(endpoint.port).toBeGreaterThanOrEqual(listenerPorts.min);
+      expect(endpoint.port).toBeLessThanOrEqual(listenerPorts.max);
     }
   });
 

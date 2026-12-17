@@ -5,6 +5,8 @@ import { EmulatorConnection } from '../emulator/connection.js';
 
 const REQUIRE_EMULATOR_VARIABLE = 'PLAYGROUND_REQUIRE_EMULATOR';
 const RANDOM_SUFFIX_LENGTH = 6;
+// The range docker-compose.yml gives the emulator; scripts/test/lanes.mjs sets another per lane
+const DEFAULT_LISTENER_PORT_RANGE = '9300-9349';
 
 /** Returns why the emulator cannot be used, or null when it answers its health check. */
 async function probeEmulator(): Promise<string | null> {
@@ -30,6 +32,18 @@ if (unavailableReason !== null) {
   // Vitest hides console output from files whose tests are all skipped
   process.stderr.write(`Skipping live emulator tests: ${unavailableReason}\n`);
 }
+
+/** Host and port of the emulator the tests run against, for example 127.0.0.1:9297. */
+export const emulatorHost = new URL(loadConfig().emulatorEndpoint).host;
+
+const [firstListenerPort, lastListenerPort] = (
+  process.env.EMULATOR_LISTENER_PORT_RANGE ?? DEFAULT_LISTENER_PORT_RANGE
+)
+  .split('-')
+  .map(Number) as [number, number];
+
+/** The ports the emulator opens for database engines and other listeners. */
+export const listenerPorts = { min: firstListenerPort, max: lastListenerPort };
 
 /** describe for tests that need the running emulator; skipped when it is not reachable. */
 export const describeLive = describe.skipIf(!emulatorAvailable);

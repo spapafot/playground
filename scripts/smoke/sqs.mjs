@@ -21,7 +21,7 @@ import { chromium } from 'playwright-core';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
-const EMULATOR_ENDPOINT = 'https://127.0.0.1:9297';
+const EMULATOR_ENDPOINT = process.env.EMULATOR_ENDPOINT ?? 'https://127.0.0.1:9297';
 const REGION = 'us-east-1';
 const ACCOUNT_ID = '000000000000';
 const STEP_TIMEOUT_MS = 30_000;
@@ -43,7 +43,7 @@ const EXPECTED_API_ERRORS = [
 
 const emulatorDirectory = path.join(
   process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
-  '9297',
+  new URL(EMULATOR_ENDPOINT).port,
 );
 // Screenshots stay out of the repository unless a directory is given
 const screenshotDirectory = process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'sqs');

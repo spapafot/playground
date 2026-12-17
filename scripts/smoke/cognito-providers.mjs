@@ -20,8 +20,8 @@ import { chromium } from 'playwright-core';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
-const EMULATOR_ENDPOINT = 'https://127.0.0.1:9297';
-const EMULATOR_PORT = '9297';
+const EMULATOR_ENDPOINT = process.env.EMULATOR_ENDPOINT ?? 'https://127.0.0.1:9297';
+const EMULATOR_PORT = new URL(EMULATOR_ENDPOINT).port;
 const REGION = 'us-east-1';
 const STEP_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1500;

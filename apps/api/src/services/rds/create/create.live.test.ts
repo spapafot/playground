@@ -14,13 +14,11 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
-import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { describeLive, listenerPorts, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { DbClusterDto, DbInstanceDto } from '../shared/rds-dtos.js';
 
 const NAME_PREFIX = 'lc-rds-create';
 const PASSWORD = 'LcCreate-Pass1';
-const LISTENER_PORT_MIN = 9300;
-const LISTENER_PORT_MAX = 9349;
 const WAIT_SECONDS = 20;
 const SETTLE_MS = 1500;
 const SOCKET_TIMEOUT_MS = 5000;
@@ -156,8 +154,8 @@ describeLive('RDS create routes (live)', () => {
 
     const port = body.instance.endpoint?.port ?? 0;
     expect(body.instance.endpoint?.address).toBe('127.0.0.1');
-    expect(port).toBeGreaterThanOrEqual(LISTENER_PORT_MIN);
-    expect(port).toBeLessThanOrEqual(LISTENER_PORT_MAX);
+    expect(port).toBeGreaterThanOrEqual(listenerPorts.min);
+    expect(port).toBeLessThanOrEqual(listenerPorts.max);
     expect(await firstByte('127.0.0.1', port, POSTGRES_SSL_REQUEST)).toBe('S');
   });
 

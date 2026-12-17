@@ -9,14 +9,12 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
-import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { describeLive, listenerPorts, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { DbInstanceDto } from './rds-dtos.js';
 
 const NAME_PREFIX = 'lc-rds-shared';
 const PASSWORD = 'LcTest-Pass1';
 // docker-compose.yml publishes the emulator's listener range on loopback
-const LISTENER_PORT_MIN = 9300;
-const LISTENER_PORT_MAX = 9349;
 const WAIT_SECONDS = 20;
 const SOCKET_TIMEOUT_MS = 5000;
 // PostgreSQL's SSLRequest: length 8, then the request code 80877103
@@ -105,8 +103,8 @@ describeLive('RDS shared routes (live)', () => {
 
     expect(instance.endpoint?.address).toBe('127.0.0.1');
     const port = instance.endpoint?.port ?? 0;
-    expect(port).toBeGreaterThanOrEqual(LISTENER_PORT_MIN);
-    expect(port).toBeLessThanOrEqual(LISTENER_PORT_MAX);
+    expect(port).toBeGreaterThanOrEqual(listenerPorts.min);
+    expect(port).toBeLessThanOrEqual(listenerPorts.max);
     const answer = await firstBytes(
       instance.endpoint?.address ?? '',
       port,

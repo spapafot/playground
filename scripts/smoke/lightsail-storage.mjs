@@ -15,6 +15,7 @@ import { chromium } from 'playwright-core';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
+const EMULATOR_ENDPOINT = process.env.EMULATOR_ENDPOINT ?? 'https://127.0.0.1:9297';
 const STEP_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1500;
 const POLL_INTERVAL_MS = 300;
@@ -148,7 +149,7 @@ async function createBucketInForm(page) {
   await page.getByRole('radio', { name: /^5 GB/ }).click();
   const nameInput = page.getByRole('textbox', { name: 'Bucket name' });
   await nameInput.fill(bucketName);
-  await page.getByText(`https://127.0.0.1:9297/${bucketName}`).waitFor();
+  await page.getByText(`${EMULATOR_ENDPOINT}/${bucketName}`).waitFor();
   await page.getByText('Your bucket will cost').waitFor();
   await screenshot(page, 'create-bucket-form');
   await page.getByRole('button', { name: 'Create bucket' }).click();

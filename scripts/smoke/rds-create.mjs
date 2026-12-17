@@ -23,8 +23,8 @@ import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
-const EMULATOR_ENDPOINT = 'https://127.0.0.1:9297';
-const EMULATOR_PORT = '9297';
+const EMULATOR_ENDPOINT = process.env.EMULATOR_ENDPOINT ?? 'https://127.0.0.1:9297';
+const EMULATOR_PORT = new URL(EMULATOR_ENDPOINT).port;
 const REGION = 'us-east-1';
 const TYPED_PASSWORD = 'LcCreate-Smoke1';
 // docker-compose.yml publishes the emulator's listener range on loopback

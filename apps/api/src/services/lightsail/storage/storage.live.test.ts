@@ -1,5 +1,5 @@
 import { afterAll, expect, it } from 'vitest';
-import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { describeLive, emulatorHost, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { BucketObjectListing } from './bucket-objects-service.js';
 import type { BucketAccessKey, BucketSummary, CreatedBucketAccessKey } from './buckets-service.js';
 import type { MetricSeries } from '../../cloudwatch/metrics/metrics-service.js';
@@ -105,7 +105,7 @@ describeLive('Lightsail storage against the emulator', () => {
 
     // Assert
     expect(bucket).toMatchObject({
-      url: `https://127.0.0.1:9297/${bucketName}`,
+      url: `https://${emulatorHost}/${bucketName}`,
       location: { availabilityZone: 'all' },
       objectVersioning: 'NeverEnabled',
       ableToUpdateBundle: true,
