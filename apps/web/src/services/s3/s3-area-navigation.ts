@@ -3,6 +3,8 @@ import type { SideNavigationProps } from '@cloudscape-design/components/side-nav
 import type { ServiceRoute } from '../types';
 import { accessPointPaths } from './access-points/access-points-paths';
 import { accessPointRoutes } from './access-points/access-points-routes';
+import { accountSettingsPaths } from './account-settings/account-settings-paths';
+import { accountSettingsRoutes } from './account-settings/account-settings-routes';
 import { batchJobPaths } from './batch-operations/batch-jobs-paths';
 import { batchJobRoutes } from './batch-operations/batch-jobs-routes';
 
@@ -18,6 +20,16 @@ export const s3AreaNavItems: SideNavigationProps.Item[] = [
     text: 'Storage management and insights',
     items: [{ type: 'link', text: 'Batch Operations', href: batchJobPaths.list }],
   },
+  { type: 'divider' },
+  {
+    type: 'link',
+    text: 'Account and organization settings',
+    href: accountSettingsPaths.overview,
+  },
 ];
 
-export const s3AreaRoutes: ServiceRoute[] = [...accessPointRoutes, ...batchJobRoutes];
+export const s3AreaRoutes: ServiceRoute[] = [
+  ...accessPointRoutes,
+  ...batchJobRoutes,
+  ...accountSettingsRoutes,
+];

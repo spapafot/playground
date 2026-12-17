@@ -54,6 +54,21 @@ async function checkAccessPoints(smoke) {
   await smoke.confirmDelete(accessPoint, `Successfully deleted access point "${accessPoint}"`);
 }
 
+async function checkAccountSettings(smoke) {
+  const { page } = smoke;
+  await smoke.open('/s3/settings', smoke.heading('Block Public Access settings for this account'));
+  await smoke.screenshot('account-settings');
+  await smoke.button('Edit').click();
+  await smoke.button('Save changes').waitFor();
+  // Left as they are: the settings are account-wide, and other scripts store public policies
+  await smoke.screenshot('edit-account-settings');
+  await smoke.button('Save changes').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('confirm');
+  await dialog.getByRole('button', { name: 'Confirm' }).click();
+  await smoke.expectText('Successfully edited Block Public Access settings for this account.');
+}
+
 async function cleanUp() {
   await s3Api('DELETE', `/access-points/${accessPoint}`);
   await removeBucket(bucket);
@@ -61,7 +76,7 @@ async function cleanUp() {
 
 await runSmoke({
   name: 'access',
-  warmUpPaths: ['/s3/ap', '/s3/ap/create'],
-  steps: { 'access points': checkAccessPoints },
+  warmUpPaths: ['/s3/ap', '/s3/ap/create', '/s3/settings'],
+  steps: { 'access points': checkAccessPoints, 'account settings': checkAccountSettings },
   cleanUp,
 });
