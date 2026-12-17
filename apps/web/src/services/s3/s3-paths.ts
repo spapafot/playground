@@ -1,6 +1,6 @@
 export const S3_BASE_PATH = '/s3';
 
-export const BUCKET_TAB_IDS = ['objects', 'properties', 'permissions'] as const;
+export const BUCKET_TAB_IDS = ['objects', 'properties', 'permissions', 'access-points'] as const;
 export type BucketTabId = (typeof BUCKET_TAB_IDS)[number];
 export const DEFAULT_BUCKET_TAB: BucketTabId = 'objects';
 

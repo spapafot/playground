@@ -2,6 +2,7 @@ import { lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
+import { s3AreaNavItems, s3AreaRoutes } from './s3-area-navigation';
 import { getObjectName, getParentPrefix, splitPrefixIntoFolders } from './s3-format';
 import { PREFIX_PARAM, S3_BASE_PATH, s3Paths } from './s3-paths';
 
@@ -94,6 +95,7 @@ export const s3Service: ServiceDefinition = {
       text: 'Buckets',
       items: [{ type: 'link', text: 'General purpose buckets', href: s3Paths.buckets }],
     },
+    ...s3AreaNavItems,
   ],
   routes: [
     {
@@ -170,5 +172,6 @@ export const s3Service: ServiceDefinition = {
         ];
       },
     },
+    ...s3AreaRoutes,
   ],
 };

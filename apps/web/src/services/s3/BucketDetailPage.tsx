@@ -4,6 +4,7 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useSearchParams } from 'react-router-dom';
 
 import { InfoLink } from '../../components/InfoLink';
+import { AccessPointsTable } from './access-points/AccessPointsTable';
 import { BucketGuard } from './components/BucketGuard';
 import { ObjectsTab } from './objects/ObjectsTab';
 import { BucketPermissionsTab } from './permissions/BucketPermissionsTab';
@@ -68,6 +69,11 @@ export function BucketDetailPage() {
                 id: 'permissions',
                 label: 'Permissions',
                 content: <BucketPermissionsTab bucket={bucket} />,
+              },
+              {
+                id: 'access-points',
+                label: 'Access Points',
+                content: <AccessPointsTable bucketName={bucket.name} />,
               },
             ]}
           />
