@@ -133,4 +133,6 @@ export interface CreateTermsInput {
 export interface UiCustomization {
   css: string;
   lastModifiedDate: string | null;
+  /** True when the pool has no domain: the CSS can be neither read nor saved until it does. */
+  requiresDomain: boolean;
 }

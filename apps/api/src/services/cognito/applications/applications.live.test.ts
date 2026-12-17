@@ -386,10 +386,15 @@ describeLive('Cognito applications (live)', () => {
     const css = '.banner-customizable { background-color: #262420; }';
 
     const before = await send('GET', '/managed-login/ui-customization');
+    const prefix = uniqueName(PREFIX);
+    await send('POST', '/domain', { prefix, managedLoginVersion: 1 });
     const saved = await send('PUT', '/managed-login/ui-customization', { css });
     const read = await send('GET', '/managed-login/ui-customization');
+    await send('DELETE', '/domain');
 
-    expect(before.body).toEqual({ uiCustomization: { css: '', lastModifiedDate: null } });
+    expect(before.body).toEqual({
+      uiCustomization: { css: '', lastModifiedDate: null, requiresDomain: true },
+    });
     expect(saved.status).toBe(200);
     expect(read.body).toMatchObject({ uiCustomization: { css } });
   });

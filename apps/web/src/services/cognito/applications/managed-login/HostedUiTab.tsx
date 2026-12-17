@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
@@ -28,7 +29,7 @@ export function HostedUiTab({ poolId }: { poolId: string }) {
           actions={
             <Button
               ariaLabel="Edit Hosted UI (classic) customization"
-              disabled={!customization}
+              disabled={!customization || customization.requiresDomain}
               onClick={() => navigate(applicationsPaths.editHostedUi(poolId))}
             >
               Edit
@@ -47,7 +48,12 @@ export function HostedUiTab({ poolId }: { poolId: string }) {
         />
       )}
       {isPending && <Spinner />}
-      {customization && (
+      {customization?.requiresDomain && (
+        <Alert type="info">
+          The classic hosted UI needs a domain. Add a domain to this user pool to customize it.
+        </Alert>
+      )}
+      {customization && !customization.requiresDomain && (
         <SpaceBetween size="m">
           <KeyValuePairs
             items={[

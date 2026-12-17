@@ -33,7 +33,13 @@ function mockPool(routes: Routes = {}) {
       body: { appClients: [createAppClientSummary(), spaClient] },
     },
     [applicationsApiUrls.uiCustomization]: {
-      body: { uiCustomization: { css: CSS, lastModifiedDate: '2026-11-20T10:00:00.000Z' } },
+      body: {
+        uiCustomization: {
+          css: CSS,
+          lastModifiedDate: '2026-11-20T10:00:00.000Z',
+          requiresDomain: false,
+        },
+      },
     },
     ...routes,
   });
@@ -230,13 +236,30 @@ describe('CreateTermsPage', () => {
 });
 
 describe('EditHostedUiPage', () => {
+  it('should ask for a domain before the hosted UI can be customized', async () => {
+    // Arrange
+    mockPool({
+      [applicationsApiUrls.uiCustomization]: {
+        body: { uiCustomization: { css: '', lastModifiedDate: null, requiresDomain: true } },
+      },
+    });
+
+    // Act
+    renderApp(`${PAGE}?tab=hosted-ui`);
+
+    // Assert
+    expect(await screen.findByText(/The classic hosted UI needs a domain/)).toBeVisible();
+    const edit = screen.getByRole('button', { name: 'Edit Hosted UI (classic) customization' });
+    expect(edit).toBeDisabled();
+  });
+
   it('should save the CSS for all app clients', async () => {
     // Arrange
     const user = userEvent.setup();
     const newCss = '.submitButton-customizable { background-color: #295eff; }';
     const fetchMock = mockPool({
       [`PUT ${applicationsApiUrls.uiCustomization}`]: {
-        body: { uiCustomization: { css: newCss, lastModifiedDate: null } },
+        body: { uiCustomization: { css: newCss, lastModifiedDate: null, requiresDomain: false } },
       },
     });
     renderApp(`${PAGE}/hosted-ui/edit`);

@@ -207,10 +207,26 @@ describe('createTerms', () => {
 });
 
 describe('getUiCustomization', () => {
+  it('should report that a pool without a domain needs one', async () => {
+    const refusal = Object.assign(
+      new Error('There has to be an existing domain associated with this user pool.'),
+      { name: 'InvalidParameterException' },
+    );
+    cognitoMock.on(GetUICustomizationCommand).rejects(refusal);
+
+    const customization = await getUiCustomization(client, POOL_ID);
+
+    expect(customization).toEqual({ css: '', lastModifiedDate: null, requiresDomain: true });
+  });
+
   it('should answer an empty CSS for a pool without customization', async () => {
     cognitoMock.on(GetUICustomizationCommand).resolves({ UICustomization: {} });
 
-    expect(await getUiCustomization(client, POOL_ID)).toEqual({ css: '', lastModifiedDate: null });
+    expect(await getUiCustomization(client, POOL_ID)).toEqual({
+      css: '',
+      lastModifiedDate: null,
+      requiresDomain: false,
+    });
     expect(cognitoMock.commandCalls(GetUICustomizationCommand)[0]?.args[0].input).toEqual({
       UserPoolId: POOL_ID,
       ClientId: 'ALL',

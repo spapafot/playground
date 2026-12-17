@@ -71,6 +71,8 @@ export interface UiCustomization {
   /** The classic hosted UI CSS for every app client (ClientId ALL); empty without one. */
   css: string;
   lastModifiedDate: string | null;
+  /** True when the pool has no domain: the CSS can be neither read nor saved until it does. */
+  requiresDomain: boolean;
 }
 
 /** ListTerms takes at most 50 per page. */
@@ -354,21 +356,40 @@ export async function deleteTerms(
   await client.send(new DeleteTermsCommand({ UserPoolId: userPoolId, TermsId: termsId }));
 }
 
-function toUiCustomization(customization: UICustomizationType | undefined): UiCustomization {
+function toUiCustomization(
+  customization: UICustomizationType | undefined,
+): Omit<UiCustomization, 'requiresDomain'> {
   return {
     css: customization?.CSS ?? '',
     lastModifiedDate: isoDate(customization?.LastModifiedDate),
   };
 }
 
+// GetUICustomization and SetUICustomization refuse a user pool that has no domain
+const DOMAIN_REQUIRED_MESSAGE = /existing domain associated with this user pool/i;
+
+function isDomainRequired(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    error.name === 'InvalidParameterException' &&
+    DOMAIN_REQUIRED_MESSAGE.test(error.message)
+  );
+}
+
+/** A pool without a domain has no hosted UI, so it has no customization either. */
 export async function getUiCustomization(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
 ): Promise<UiCustomization> {
-  const { UICustomization } = await client.send(
-    new GetUICustomizationCommand({ UserPoolId: userPoolId, ClientId: ALL_CLIENTS }),
-  );
-  return toUiCustomization(UICustomization);
+  try {
+    const { UICustomization } = await client.send(
+      new GetUICustomizationCommand({ UserPoolId: userPoolId, ClientId: ALL_CLIENTS }),
+    );
+    return { ...toUiCustomization(UICustomization), requiresDomain: false };
+  } catch (error) {
+    if (!isDomainRequired(error)) throw error;
+    return { ...toUiCustomization(undefined), requiresDomain: true };
+  }
 }
 
 export async function setUiCustomization(
@@ -379,5 +400,5 @@ export async function setUiCustomization(
   const { UICustomization } = await client.send(
     new SetUICustomizationCommand({ UserPoolId: userPoolId, ClientId: ALL_CLIENTS, CSS: css }),
   );
-  return toUiCustomization(UICustomization);
+  return { ...toUiCustomization(UICustomization), requiresDomain: false };
 }
