@@ -1,7 +1,9 @@
 import {
+  GetBucketAclCommand,
   GetBucketCorsCommand,
   GetBucketOwnershipControlsCommand,
   GetBucketPolicyCommand,
+  GetBucketPolicyStatusCommand,
   GetPublicAccessBlockCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -22,6 +24,8 @@ describe('S3 permissions service', () => {
     it('should report an unexpected failure as an error section', async () => {
       s3Mock.on(GetPublicAccessBlockCommand).rejects(awsError('AccessDenied', 403));
       s3Mock.on(GetBucketPolicyCommand).resolves({ Policy: '{"Version":"2012-10-17"}' });
+      s3Mock.on(GetBucketPolicyStatusCommand).resolves({ PolicyStatus: { IsPublic: false } });
+      s3Mock.on(GetBucketAclCommand).resolves({ Owner: { ID: 'owner-id' }, Grants: [] });
       s3Mock.on(GetBucketOwnershipControlsCommand).resolves({
         OwnershipControls: { Rules: [{ ObjectOwnership: 'BucketOwnerEnforced' }] },
       });
@@ -30,9 +34,11 @@ describe('S3 permissions service', () => {
       const permissions = await getBucketPermissions(context, 'photos');
 
       expect(permissions).toEqual({
+        access: null,
         publicAccessBlock: { status: 'error', message: 'AccessDenied' },
         policy: { status: 'ok', value: '{"Version":"2012-10-17"}' },
         ownership: { status: 'ok', value: 'BucketOwnerEnforced' },
+        acl: { status: 'ok', value: { ownerId: 'owner-id', grants: [] } },
         cors: { status: 'ok', value: null },
       });
     });

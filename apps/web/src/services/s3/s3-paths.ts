@@ -20,13 +20,15 @@ function bucketPath(bucketName: string): string {
   return `${S3_BASE_PATH}/buckets/${encodeBucket(bucketName)}`;
 }
 
+/** The settings with an edit page of their own, named as in the console's URLs. */
+export type BucketSettingId = 'versioning' | 'bpa' | 'policy' | 'oo' | 'acl' | 'cors';
+
 export const s3Paths = {
   buckets: `${S3_BASE_PATH}/buckets`,
   createBucket: `${S3_BASE_PATH}/buckets/create`,
   bucketPattern: `${S3_BASE_PATH}/buckets/:bucket`,
   deleteBucketPattern: `${S3_BASE_PATH}/buckets/:bucket/delete`,
   emptyBucketPattern: `${S3_BASE_PATH}/buckets/:bucket/empty`,
-  editVersioningPattern: `${S3_BASE_PATH}/buckets/:bucket/property/versioning/edit`,
   createFolderPattern: `${S3_BASE_PATH}/buckets/:bucket/object/create_folder`,
   deleteObjectsPattern: `${S3_BASE_PATH}/buckets/:bucket/object/delete`,
   objectPattern: `${S3_BASE_PATH}/buckets/:bucket/object`,
@@ -41,7 +43,10 @@ export const s3Paths = {
       : `${bucketPath(bucketName)}?${TAB_PARAM}=${tabId}`,
   deleteBucket: (bucketName: string) => `${bucketPath(bucketName)}/delete`,
   emptyBucket: (bucketName: string) => `${bucketPath(bucketName)}/empty`,
-  editVersioning: (bucketName: string) => `${bucketPath(bucketName)}/property/versioning/edit`,
+  editSettingPattern: (settingId: BucketSettingId) =>
+    `${S3_BASE_PATH}/buckets/:bucket/property/${settingId}/edit`,
+  editSetting: (bucketName: string, settingId: BucketSettingId) =>
+    `${bucketPath(bucketName)}/property/${settingId}/edit`,
   createFolder: (bucketName: string, prefix: string) =>
     withPrefix(`${bucketPath(bucketName)}/object/create_folder`, prefix),
   deleteObjects: (bucketName: string, prefix: string) =>

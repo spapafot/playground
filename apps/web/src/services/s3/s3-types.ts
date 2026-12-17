@@ -38,12 +38,34 @@ export interface PublicAccessBlock {
   restrictPublicBuckets: boolean;
 }
 
+export type AclPermission = 'READ' | 'WRITE' | 'READ_ACP' | 'WRITE_ACP';
+export type AclGranteeType =
+  'owner' | 'everyone' | 'authenticated-users' | 'log-delivery' | 'account';
+
+export interface AclGrant {
+  grantee: AclGranteeType;
+  /** Canonical user ID of the owner or another account; null for the predefined groups. */
+  canonicalId: string | null;
+  permissions: AclPermission[];
+}
+
+export interface AccessControlList {
+  ownerId: string | null;
+  grants: AclGrant[];
+}
+
+export type BucketAccess = 'public' | 'objects-can-be-public' | 'not-public';
+export type ObjectOwnership = 'BucketOwnerEnforced' | 'BucketOwnerPreferred' | 'ObjectWriter';
+
 export interface BucketPermissions {
+  /** Derived from the other sections; null when one of them could not be read. */
+  access: BucketAccess | null;
   publicAccessBlock: Section<PublicAccessBlock | null>;
   /** Bucket policy as a JSON string. */
   policy: Section<string | null>;
-  /** Object ownership rule, for example "BucketOwnerEnforced". */
-  ownership: Section<string | null>;
+  /** Null for a bucket without ownership controls, which acts as "BucketOwnerEnforced". */
+  ownership: Section<ObjectOwnership | null>;
+  acl: Section<AccessControlList>;
   /** CORS rules as a JSON string. */
   cors: Section<string | null>;
 }

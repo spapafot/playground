@@ -16,19 +16,20 @@ import type {
 /** The API returns 300 entries per page; 20 pages keep a huge folder from freezing the table. */
 const MAX_LISTING_PAGES = 20;
 
-function bucketPath(bucketName: string): string {
+/** The API path of one bucket, which every route about it starts with. */
+export function bucketApiPath(bucketName: string): string {
   return `/s3/buckets/${encodeURIComponent(bucketName)}`;
 }
 
 function objectPath(bucketName: string, key: string): string {
-  return `${bucketPath(bucketName)}/object?key=${encodeURIComponent(key)}`;
+  return `${bucketApiPath(bucketName)}/object?key=${encodeURIComponent(key)}`;
 }
 
 function objectsPath(bucketName: string, prefix: string, continuationToken?: string): string {
   const token = continuationToken
     ? `&continuationToken=${encodeURIComponent(continuationToken)}`
     : '';
-  return `${bucketPath(bucketName)}/objects?prefix=${encodeURIComponent(prefix)}${token}`;
+  return `${bucketApiPath(bucketName)}/objects?prefix=${encodeURIComponent(prefix)}${token}`;
 }
 
 /** Plain URL for anchors: the browser downloads or opens the object without going through fetch. */
@@ -37,7 +38,7 @@ export function buildDownloadUrl(
   key: string,
   disposition: DownloadDisposition,
 ): string {
-  const path = `${bucketPath(bucketName)}/object/download?key=${encodeURIComponent(key)}`;
+  const path = `${bucketApiPath(bucketName)}/object/download?key=${encodeURIComponent(key)}`;
   return `${API_BASE_PATH}${path}&disposition=${disposition}`;
 }
 
@@ -66,27 +67,27 @@ export const s3Api = {
     request<{ name: string }>('/s3/buckets', { method: 'POST', body: input }),
 
   getBucket: async (bucketName: string): Promise<Bucket> => {
-    const body = await request<{ bucket: Bucket }>(bucketPath(bucketName));
+    const body = await request<{ bucket: Bucket }>(bucketApiPath(bucketName));
     return body.bucket;
   },
 
   deleteBucket: (bucketName: string): Promise<void> =>
-    request<void>(bucketPath(bucketName), { method: 'DELETE' }),
+    request<void>(bucketApiPath(bucketName), { method: 'DELETE' }),
 
   emptyBucket: (bucketName: string): Promise<DeletedCount> =>
-    request<DeletedCount>(`${bucketPath(bucketName)}/empty`, { method: 'POST' }),
+    request<DeletedCount>(`${bucketApiPath(bucketName)}/empty`, { method: 'POST' }),
 
   getBucketProperties: (bucketName: string): Promise<BucketProperties> =>
-    request<BucketProperties>(`${bucketPath(bucketName)}/properties`),
+    request<BucketProperties>(`${bucketApiPath(bucketName)}/properties`),
 
   getBucketPermissions: (bucketName: string): Promise<BucketPermissions> =>
-    request<BucketPermissions>(`${bucketPath(bucketName)}/permissions`),
+    request<BucketPermissions>(`${bucketApiPath(bucketName)}/permissions`),
 
   putBucketVersioning: (bucketName: string, enabled: boolean): Promise<void> =>
-    request<void>(`${bucketPath(bucketName)}/versioning`, { method: 'PUT', body: { enabled } }),
+    request<void>(`${bucketApiPath(bucketName)}/versioning`, { method: 'PUT', body: { enabled } }),
 
   putBucketTags: (bucketName: string, tags: TagMap): Promise<void> =>
-    request<void>(`${bucketPath(bucketName)}/tags`, { method: 'PUT', body: { tags } }),
+    request<void>(`${bucketApiPath(bucketName)}/tags`, { method: 'PUT', body: { tags } }),
 
   listObjectsPage: (
     bucketName: string,
@@ -129,5 +130,8 @@ export const s3Api = {
     request<{ key: string }>(objectPath(bucketName, folderKey), { method: 'PUT' }),
 
   deleteObjects: (bucketName: string, input: DeleteObjectsInput): Promise<DeletedCount> =>
-    request<DeletedCount>(`${bucketPath(bucketName)}/objects`, { method: 'DELETE', body: input }),
+    request<DeletedCount>(`${bucketApiPath(bucketName)}/objects`, {
+      method: 'DELETE',
+      body: input,
+    }),
 };

@@ -1,11 +1,30 @@
 import {
+  type CORSRule,
+  DeleteBucketCorsCommand,
+  DeleteBucketPolicyCommand,
+  GetBucketAclCommand,
   GetBucketCorsCommand,
   GetBucketOwnershipControlsCommand,
   GetBucketPolicyCommand,
+  GetBucketPolicyStatusCommand,
   GetPublicAccessBlockCommand,
+  type ObjectOwnership,
+  PutBucketAclCommand,
+  PutBucketCorsCommand,
+  PutBucketOwnershipControlsCommand,
+  PutBucketPolicyCommand,
+  PutPublicAccessBlockCommand,
 } from '@aws-sdk/client-s3';
+import {
+  type AccessControlList,
+  type AclGrant,
+  BUCKET_ACL_PERMISSIONS,
+  toAccessControlList,
+  toAccessControlPolicy,
+} from '../s3-acl.js';
 import { loadSection, type Section } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
+import { type BucketAccess, summarizeAccess } from './access-summary.js';
 
 export interface PublicAccessBlock {
   blockPublicAcls: boolean;
@@ -15,11 +34,16 @@ export interface PublicAccessBlock {
 }
 
 export interface BucketPermissions {
+  /** Derived from the other sections; null when one of them could not be read. */
+  access: BucketAccess | null;
   publicAccessBlock: Section<PublicAccessBlock | null>;
   policy: Section<string | null>;
   ownership: Section<string | null>;
+  acl: Section<AccessControlList>;
   cors: Section<string | null>;
 }
+
+const EMPTY_ACL: AccessControlList = { ownerId: null, grants: [] };
 
 async function getPublicAccessBlock(
   context: S3Context,
@@ -41,11 +65,21 @@ async function getPolicy(context: S3Context, bucket: string): Promise<string | n
   return response.Policy ?? null;
 }
 
+async function isPolicyPublic(context: S3Context, bucket: string): Promise<boolean> {
+  const response = await context.s3().send(new GetBucketPolicyStatusCommand({ Bucket: bucket }));
+  return response.PolicyStatus?.IsPublic ?? false;
+}
+
 async function getOwnership(context: S3Context, bucket: string): Promise<string | null> {
   const response = await context
     .s3()
     .send(new GetBucketOwnershipControlsCommand({ Bucket: bucket }));
   return response.OwnershipControls?.Rules?.[0]?.ObjectOwnership ?? null;
+}
+
+async function getAcl(context: S3Context, bucket: string): Promise<AccessControlList> {
+  const response = await context.s3().send(new GetBucketAclCommand({ Bucket: bucket }));
+  return toAccessControlList(response.Owner, response.Grants, BUCKET_ACL_PERMISSIONS);
 }
 
 async function getCors(context: S3Context, bucket: string): Promise<string | null> {
@@ -57,11 +91,100 @@ export async function getBucketPermissions(
   context: S3Context,
   bucket: string,
 ): Promise<BucketPermissions> {
-  const [publicAccessBlock, policy, ownership, cors] = await Promise.all([
+  const [publicAccessBlock, policy, policyStatus, ownership, acl, cors] = await Promise.all([
     loadSection(() => getPublicAccessBlock(context, bucket), null),
     loadSection(() => getPolicy(context, bucket), null),
+    loadSection(() => isPolicyPublic(context, bucket), false),
     loadSection(() => getOwnership(context, bucket), null),
+    loadSection(() => getAcl(context, bucket), EMPTY_ACL),
     loadSection(() => getCors(context, bucket), null),
   ]);
-  return { publicAccessBlock, policy, ownership, cors };
+  const access =
+    publicAccessBlock.status === 'ok' &&
+    policyStatus.status === 'ok' &&
+    ownership.status === 'ok' &&
+    acl.status === 'ok'
+      ? summarizeAccess({
+          publicAccessBlock: publicAccessBlock.value,
+          isPolicyPublic: policyStatus.value,
+          ownership: ownership.value,
+          acl: acl.value,
+        })
+      : null;
+  return { access, publicAccessBlock, policy, ownership, acl, cors };
+}
+
+export async function setPublicAccessBlock(
+  context: S3Context,
+  bucket: string,
+  settings: PublicAccessBlock,
+): Promise<void> {
+  await context.s3().send(
+    new PutPublicAccessBlockCommand({
+      Bucket: bucket,
+      PublicAccessBlockConfiguration: {
+        BlockPublicAcls: settings.blockPublicAcls,
+        IgnorePublicAcls: settings.ignorePublicAcls,
+        BlockPublicPolicy: settings.blockPublicPolicy,
+        RestrictPublicBuckets: settings.restrictPublicBuckets,
+      },
+    }),
+  );
+}
+
+export async function setBucketPolicy(
+  context: S3Context,
+  bucket: string,
+  policy: string,
+): Promise<void> {
+  await context.s3().send(new PutBucketPolicyCommand({ Bucket: bucket, Policy: policy }));
+}
+
+export async function deleteBucketPolicy(context: S3Context, bucket: string): Promise<void> {
+  await context.s3().send(new DeleteBucketPolicyCommand({ Bucket: bucket }));
+}
+
+export async function setObjectOwnership(
+  context: S3Context,
+  bucket: string,
+  ownership: ObjectOwnership,
+): Promise<void> {
+  await context.s3().send(
+    new PutBucketOwnershipControlsCommand({
+      Bucket: bucket,
+      OwnershipControls: { Rules: [{ ObjectOwnership: ownership }] },
+    }),
+  );
+}
+
+export async function setBucketAcl(
+  context: S3Context,
+  bucket: string,
+  grants: AclGrant[],
+): Promise<void> {
+  // S3 wants the owner repeated in the policy, and only S3 knows its canonical ID
+  const { Owner: owner = {} } = await context
+    .s3()
+    .send(new GetBucketAclCommand({ Bucket: bucket }));
+  await context.s3().send(
+    new PutBucketAclCommand({
+      Bucket: bucket,
+      AccessControlPolicy: toAccessControlPolicy(owner, grants, BUCKET_ACL_PERMISSIONS),
+    }),
+  );
+}
+
+/** Replaces the CORS rules; an empty list removes the configuration, which S3 won't store empty. */
+export async function setBucketCors(
+  context: S3Context,
+  bucket: string,
+  rules: CORSRule[],
+): Promise<void> {
+  if (rules.length === 0) {
+    await context.s3().send(new DeleteBucketCorsCommand({ Bucket: bucket }));
+    return;
+  }
+  await context
+    .s3()
+    .send(new PutBucketCorsCommand({ Bucket: bucket, CORSConfiguration: { CORSRules: rules } }));
 }

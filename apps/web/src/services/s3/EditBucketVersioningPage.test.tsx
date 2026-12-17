@@ -38,7 +38,7 @@ function mockEditPage(versioning: Section<BucketVersioning>, versioningRoute?: M
 
 function renderEditPage() {
   return renderSettingsRoute(EDIT_PATH, [
-    { path: s3Paths.editVersioningPattern, element: <EditBucketVersioningPage /> },
+    { path: s3Paths.editSettingPattern('versioning'), element: <EditBucketVersioningPage /> },
     { path: s3Paths.bucketPattern, element: <LocationProbe /> },
   ]);
 }

@@ -15,6 +15,22 @@ export const BLOCK_ALL_PUBLIC_ACCESS_LABEL: ReactNode = (
   </strong>
 );
 
+/** A bucket without a configuration blocks nothing. */
+export const BLOCK_NOTHING: PublicAccessBlock = {
+  blockPublicAcls: false,
+  ignorePublicAcls: false,
+  blockPublicPolicy: false,
+  restrictPublicBuckets: false,
+};
+
+/** What a new bucket gets. */
+export const BLOCK_EVERYTHING: PublicAccessBlock = {
+  blockPublicAcls: true,
+  ignorePublicAcls: true,
+  blockPublicPolicy: true,
+  restrictPublicBuckets: true,
+};
+
 /** The four individual Block Public Access settings, in the console's order. */
 export const PUBLIC_ACCESS_SETTINGS: ReadonlyArray<PublicAccessSetting> = [
   {
@@ -67,3 +83,7 @@ export const PUBLIC_ACCESS_SETTINGS: ReadonlyArray<PublicAccessSetting> = [
       'policies that grant public access to buckets and objects.',
   },
 ];
+
+export function blocksAllPublicAccess(settings: PublicAccessBlock): boolean {
+  return PUBLIC_ACCESS_SETTINGS.every((setting) => settings[setting.id]);
+}

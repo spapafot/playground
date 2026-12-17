@@ -27,7 +27,7 @@ export function VersioningSection({ bucketName, section }: VersioningSectionProp
           actions={
             <Button
               ariaLabel="Edit Bucket Versioning"
-              onClick={() => navigate(s3Paths.editVersioning(bucketName))}
+              onClick={() => navigate(s3Paths.editSetting(bucketName, 'versioning'))}
             >
               Edit
             </Button>

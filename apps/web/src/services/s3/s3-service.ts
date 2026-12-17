@@ -1,9 +1,18 @@
 import { lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
-import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
-import { getObjectName, getParentPrefix, splitPrefixIntoFolders } from './s3-format';
-import { PREFIX_PARAM, S3_BASE_PATH, s3Paths } from './s3-paths';
+import type { ServiceDefinition } from '../types';
+import {
+  BUCKETS_BREADCRUMB,
+  buildActionBreadcrumbs,
+  buildBucketTitle,
+  buildFolderBreadcrumbs,
+  readBucketName,
+  readPrefix,
+} from './s3-breadcrumbs';
+import { bucketSettingRoutes } from './s3-bucket-routes';
+import { getObjectName, getParentPrefix } from './s3-format';
+import { S3_BASE_PATH, s3Paths } from './s3-paths';
 
 const BucketListPage = lazy(async () => ({
   default: (await import('./BucketListPage')).BucketListPage,
@@ -20,9 +29,6 @@ const DeleteBucketPage = lazy(async () => ({
 const EmptyBucketPage = lazy(async () => ({
   default: (await import('./EmptyBucketPage')).EmptyBucketPage,
 }));
-const EditBucketVersioningPage = lazy(async () => ({
-  default: (await import('./EditBucketVersioningPage')).EditBucketVersioningPage,
-}));
 const CreateFolderPage = lazy(async () => ({
   default: (await import('./CreateFolderPage')).CreateFolderPage,
 }));
@@ -35,48 +41,6 @@ const ObjectPage = lazy(async () => ({
 const UploadPage = lazy(async () => ({
   default: (await import('./upload/UploadPage')).UploadPage,
 }));
-
-const BUCKETS_BREADCRUMB: Breadcrumb = { text: 'Buckets', href: s3Paths.buckets };
-
-/** Folders (and the key on the object page) live in the "?prefix=" query parameter. */
-function readPrefix(searchParams: URLSearchParams): string {
-  return searchParams.get(PREFIX_PARAM) ?? '';
-}
-
-function readBucketName(params: RouteParams): string {
-  return params.bucket ?? '';
-}
-
-/** Buckets > bucket > one crumb per folder of the prefix. */
-function buildFolderBreadcrumbs(bucketName: string, prefix: string): Breadcrumb[] {
-  return [
-    BUCKETS_BREADCRUMB,
-    { text: bucketName, href: s3Paths.bucket(bucketName) },
-    ...splitPrefixIntoFolders(prefix).map((folder) => ({
-      text: folder.name,
-      href: s3Paths.folder(bucketName, folder.prefix),
-    })),
-  ];
-}
-
-/** Breadcrumbs of a page that acts on a folder of a bucket, ending with the page name. */
-function buildActionBreadcrumbs(
-  pageName: string,
-  buildPageHref: (bucketName: string, prefix: string) => string,
-) {
-  return (params: RouteParams, searchParams: URLSearchParams): Breadcrumb[] => {
-    const bucketName = readBucketName(params);
-    const prefix = readPrefix(searchParams);
-    return [
-      ...buildFolderBreadcrumbs(bucketName, prefix),
-      { text: pageName, href: buildPageHref(bucketName, prefix) },
-    ];
-  };
-}
-
-function buildBucketTitle(pageName: string) {
-  return (params: RouteParams) => `${pageName} - S3 bucket ${readBucketName(params)}`;
-}
 
 export const s3Service: ServiceDefinition = {
   id: 's3',
@@ -132,12 +96,7 @@ export const s3Service: ServiceDefinition = {
       pageTitle: buildBucketTitle('Empty bucket'),
       breadcrumbs: buildActionBreadcrumbs('Empty bucket', s3Paths.emptyBucket),
     },
-    {
-      path: s3Paths.editVersioningPattern,
-      component: EditBucketVersioningPage,
-      pageTitle: buildBucketTitle('Edit Bucket Versioning'),
-      breadcrumbs: buildActionBreadcrumbs('Edit Bucket Versioning', s3Paths.editVersioning),
-    },
+    ...bucketSettingRoutes,
     {
       path: s3Paths.createFolderPattern,
       component: CreateFolderPage,
