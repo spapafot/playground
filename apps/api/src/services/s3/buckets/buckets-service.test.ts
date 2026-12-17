@@ -2,17 +2,17 @@ import {
   DeleteObjectsCommand,
   ListBucketsCommand,
   ListObjectVersionsCommand,
-  ListObjectsV2Command,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createS3Service } from './s3-service.js';
+import { createTestS3Context } from '../s3-test-context.js';
+import { emptyBucket, listBuckets } from './buckets-service.js';
 
 const s3Mock = mockClient(S3Client);
-const service = createS3Service(() => new S3Client({ region: 'us-east-1' }), 'us-east-1');
+const context = createTestS3Context();
 
-describe('S3 service', () => {
+describe('S3 buckets service', () => {
   beforeEach(() => {
     s3Mock.reset();
   });
@@ -21,7 +21,7 @@ describe('S3 service', () => {
     it('should return an empty array when there are no buckets', async () => {
       s3Mock.on(ListBucketsCommand).resolves({});
 
-      const buckets = await service.listBuckets();
+      const buckets = await listBuckets(context);
 
       expect(buckets).toEqual([]);
     });
@@ -31,7 +31,7 @@ describe('S3 service', () => {
         Buckets: [{ Name: 'photos', CreationDate: new Date('2026-11-14T08:00:00Z') }],
       });
 
-      const buckets = await service.listBuckets();
+      const buckets = await listBuckets(context);
 
       expect(buckets).toEqual([
         {
@@ -41,24 +41,6 @@ describe('S3 service', () => {
           arn: 'arn:aws:s3:::photos',
         },
       ]);
-    });
-  });
-
-  describe('listObjects', () => {
-    it('should separate folders from objects and hide the folder placeholder', async () => {
-      s3Mock.on(ListObjectsV2Command).resolves({
-        CommonPrefixes: [{ Prefix: 'docs/archive/' }],
-        Contents: [
-          { Key: 'docs/', Size: 0 },
-          { Key: 'docs/hello.txt', Size: 17, ETag: '"abc"', StorageClass: 'STANDARD' },
-        ],
-      });
-
-      const listing = await service.listObjects('photos', 'docs/');
-
-      expect(listing.folders).toEqual([{ prefix: 'docs/archive/' }]);
-      expect(listing.objects.map((object) => object.key)).toEqual(['docs/hello.txt']);
-      expect(listing.nextContinuationToken).toBeNull();
     });
   });
 
@@ -81,7 +63,7 @@ describe('S3 service', () => {
         });
       s3Mock.on(DeleteObjectsCommand).resolves({});
 
-      const deletedCount = await service.emptyBucket('photos');
+      const deletedCount = await emptyBucket(context, 'photos');
 
       expect(deletedCount).toBe(3);
       const deletedVersions = s3Mock
@@ -94,7 +76,7 @@ describe('S3 service', () => {
     it('should delete nothing when the bucket is already empty', async () => {
       s3Mock.on(ListObjectVersionsCommand).resolves({});
 
-      const deletedCount = await service.emptyBucket('photos');
+      const deletedCount = await emptyBucket(context, 'photos');
 
       expect(deletedCount).toBe(0);
       expect(s3Mock.commandCalls(DeleteObjectsCommand)).toHaveLength(0);
