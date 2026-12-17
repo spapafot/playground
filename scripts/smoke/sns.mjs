@@ -37,7 +37,15 @@ const POLL_INTERVAL_MS = 500;
 const LOGS_POLICY_NAME = 'logs';
 const EDITOR_SETTLE_MS = 600;
 const VIEWPORT = { width: 1440, height: 1000 };
-const COLLAPSED_SECTIONS = [/^Encryption/, /^Access policy/, /^Delivery policy/, /^Tags/];
+const COLLAPSED_SECTIONS = [
+  /^Encryption/,
+  /^Access policy/,
+  /^Delivery policy/,
+  /^Message delivery status logging/,
+  /^Tags/,
+];
+// Firebase accepts only keys of this form
+const FIREBASE_API_KEY = `AIza${'x'.repeat(35)}`;
 // Vite re-bundles its dependencies when a page imports one it has not seen before, and pages
 // that are open at that moment fail to load modules until they reload
 const TRANSIENT_DEV_SERVER_ERROR =
@@ -52,6 +60,7 @@ const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,
 const topicName = `lc-sns-smoke-${suffix}`;
 const queueName = `lc-sns-smoke-q-${suffix}`;
 const topicArn = `arn:aws:sns:${REGION}:${ACCOUNT_ID}:${topicName}`;
+const applicationArn = `arn:aws:sns:${REGION}:${ACCOUNT_ID}:app/GCM/${topicName}`;
 const queueArn = `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:${queueName}`;
 const messageBody = `Hello from the SNS smoke test ${suffix}`;
 const functionName = `lc-sns-smoke-fn-${suffix}`;
@@ -233,6 +242,9 @@ async function warmUp(page) {
     `/sns/subscriptions/${encodeURIComponent(missingSubscriptionArn)}`,
     `/sns/subscriptions/${encodeURIComponent(missingSubscriptionArn)}/edit`,
     `/sqs/queues/${queueName}/send-receive`,
+    '/sns/dashboard',
+    '/sns/mobile/push-notifications/create',
+    '/sns/mobile/text-messaging/edit',
     '/sns/subscriptions/create',
   ];
 
@@ -293,6 +305,7 @@ async function createTopic(page) {
   for (const section of COLLAPSED_SECTIONS) {
     await page.getByRole('button', { name: section }).first().click();
   }
+  await page.getByRole('checkbox', { name: /^Amazon SQS/ }).check();
   await page.getByRole('button', { name: 'Add new tag' }).click();
   await page.getByPlaceholder('Enter key').fill('purpose');
   await page.getByPlaceholder('Enter value').fill('smoke');
@@ -314,7 +327,15 @@ async function createTopic(page) {
 }
 
 async function visitTopicTabs(page) {
-  for (const tab of ['Access policy', 'Delivery policy (HTTP/S)', 'Encryption', 'Tags']) {
+  const tabs = [
+    'Access policy',
+    'Delivery policy (HTTP/S)',
+    'Delivery status logging',
+    'Encryption',
+    'Tags',
+    'Integrations',
+  ];
+  for (const tab of tabs) {
     log(`Topic tab ${tab}`);
     await page.getByRole('tab', { name: tab }).click();
     await page.getByRole('tabpanel').getByRole('heading', { level: 2 }).first().waitFor();
@@ -425,6 +446,60 @@ async function confirmFunctionDelivery() {
   throw new Error(`The message did not reach ${functionName}.`);
 }
 
+async function visitDashboard(page) {
+  log('Dashboard');
+  await openPage(
+    page,
+    `${BASE_URL}/sns/dashboard`,
+    page.getByRole('heading', { level: 1, name: 'Dashboard' }),
+  );
+  await page.getByRole('link', { name: /^Topics: [1-9]/ }).waitFor();
+  await screenshot(page, 'dashboard');
+}
+
+async function managePlatformApplication(page) {
+  log(`Create platform application ${topicName}`);
+  await openPage(
+    page,
+    `${BASE_URL}/sns/mobile/push-notifications/create`,
+    page.getByRole('heading', { level: 1, name: 'Create platform application' }),
+  );
+  await page.getByLabel('Application name').fill(topicName);
+  await page.getByRole('radio', { name: 'Key', exact: true }).check();
+  await page.getByLabel('API key').fill(FIREBASE_API_KEY);
+  await screenshot(page, 'create-platform-application');
+  await page.getByRole('button', { name: 'Create platform application' }).click();
+  await expectFlash(page, `Platform application ${topicName} created successfully.`);
+
+  log('Add a device endpoint');
+  await page.getByRole('button', { name: 'Create application endpoint' }).click();
+  const endpointModal = page.getByRole('dialog');
+  await endpointModal.getByLabel('Device token').fill('smoke-device');
+  await endpointModal.getByRole('button', { name: 'Create application endpoint' }).click();
+  await page.getByText('smoke-device', { exact: true }).waitFor();
+  await screenshot(page, 'platform-application');
+
+  log('Delete the platform application');
+  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  const deleteModal = page.getByRole('dialog');
+  await deleteModal.getByPlaceholder('delete').fill('delete');
+  await deleteModal.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Platform application ${topicName} was deleted.`);
+}
+
+async function visitTextMessaging(page) {
+  log('Text messaging preferences');
+  await openPage(
+    page,
+    `${BASE_URL}/sns/mobile/text-messaging`,
+    page.getByRole('heading', { level: 2, name: 'Text messaging preferences' }),
+  );
+  await screenshot(page, 'text-messaging');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit text messaging preferences' }).waitFor();
+  await screenshot(page, 'edit-text-messaging');
+}
+
 async function deleteSubscription(page) {
   log('Delete the subscription from the Subscriptions list');
   await openPage(
@@ -459,6 +534,9 @@ async function deleteTopic(page) {
 async function cleanUp() {
   await api('DELETE', `/sns/topics/${encodeURIComponent(topicArn)}`).catch(() => {});
   await api('DELETE', `/sqs/queues/${queueName}`).catch(() => {});
+  await api('DELETE', `/sns/platform-applications/${encodeURIComponent(applicationArn)}`).catch(
+    () => {},
+  );
   await lambda.send(new DeleteFunctionCommand({ FunctionName: functionName })).catch(() => {});
   await iam
     .send(new DeleteRolePolicyCommand({ RoleName: functionName, PolicyName: LOGS_POLICY_NAME }))
@@ -486,6 +564,9 @@ async function run() {
     await publishMessage(page);
     await confirmDelivery(page);
     await confirmFunctionDelivery();
+    await visitDashboard(page);
+    await managePlatformApplication(page);
+    await visitTextMessaging(page);
     await deleteSubscription(page);
     await deleteTopic(page);
   } catch (error) {

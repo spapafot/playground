@@ -6,6 +6,7 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useDeliveryLoggingRoles } from '../delivery-logging/use-delivery-logging-roles';
 import { snsPaths } from '../sns-paths';
 import { useTopic, useUpdateTopic } from '../sns-queries';
 import type { TopicDetail } from '../sns-types';
@@ -25,10 +26,11 @@ function EditTopicForm({ topic }: { topic: TopicDetail }) {
   const reportError = useReportError();
   const context = useTopicFormContext();
   const updateTopic = useUpdateTopic(topic.arn);
+  const loggingRoles = useDeliveryLoggingRoles();
   // Prefilled once: a background refetch must not overwrite what the user is typing.
   const [initialValues] = useState(() => valuesFromTopic(topic));
 
-  function submit(values: TopicFormValues): void {
+  function save(values: TopicFormValues): void {
     const attributes = buildEditAttributes(initialValues, values, context);
     const tags = buildTags(values.tags);
     // The tags call replaces the whole set, so it is skipped when nothing changed.
@@ -49,8 +51,8 @@ function EditTopicForm({ topic }: { topic: TopicDetail }) {
       submitLabel="Save changes"
       initialValues={initialValues}
       context={context}
-      isSubmitting={updateTopic.isPending}
-      onSubmit={submit}
+      isSubmitting={updateTopic.isPending || loggingRoles.isPending}
+      onSubmit={(values) => loggingRoles.prepare(values, save)}
       onCancel={() => navigate(snsPaths.topic(topic.arn))}
     />
   );

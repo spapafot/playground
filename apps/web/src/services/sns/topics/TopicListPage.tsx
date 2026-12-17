@@ -41,7 +41,8 @@ export function TopicListPage() {
   const { data: topics, error, isPending, isFetching, refetch } = useTopics();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Not the selection: the refreshed list drops the deleted topic while the dialog is still open
+  const [topicToDelete, setTopicToDelete] = useState<TopicSummary | null>(null);
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(topics ?? [], {
@@ -114,7 +115,10 @@ export function TopicListPage() {
                 >
                   Edit
                 </Button>
-                <Button disabled={!hasSelection} onClick={() => setIsDeleteModalOpen(true)}>
+                <Button
+                  disabled={!hasSelection}
+                  onClick={() => setTopicToDelete(selectedTopic ?? null)}
+                >
                   Delete
                 </Button>
                 <Button
@@ -158,10 +162,10 @@ export function TopicListPage() {
           />
         }
       />
-      {isDeleteModalOpen && selectedTopic && (
+      {topicToDelete && (
         <DeleteTopicModal
-          topic={selectedTopic}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          topic={topicToDelete}
+          onDismiss={() => setTopicToDelete(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

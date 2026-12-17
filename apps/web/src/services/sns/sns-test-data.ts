@@ -81,6 +81,9 @@ export function createTopicDetail(changes: Partial<TopicDetail> = {}): TopicDeta
     policy: DEFAULT_TOPIC_POLICY,
     deliveryPolicy: null,
     effectiveDeliveryPolicy: DEFAULT_EFFECTIVE_DELIVERY_POLICY,
+    deliveryLogging: [],
+    archiveRetentionDays: null,
+    archiveBeginsAt: null,
     tags: {},
     ...changes,
   };
@@ -128,6 +131,8 @@ export function createSubscriptionDetail(
     filterPolicyScope: null,
     rawMessageDelivery: false,
     redrivePolicy: null,
+    replayPolicy: null,
+    replayStatus: null,
     ...changes,
   };
 }

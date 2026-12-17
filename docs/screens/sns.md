@@ -11,7 +11,7 @@ Capture limitations, not features: the create topic captures show a red flash "C
 - Breadcrumb root "Amazon SNS", then "Topics" or "Subscriptions". Every crumb but the last is a link.
 - Browser titles: `Topics | Simple Notification Service | <region>`, `Create topic | Topics | Simple Notification Service | <region>`, `<topic name> | Topics | Simple Notification Service | <region>`, `Publish message | <topic name> | Topics | Simple Notification Service | <region>`, `Subscriptions | Simple Notification Service | <region>`, `Create subscription | Subscriptions | Simple Notification Service | <region>`.
 - Console side nav, verbatim: title "Amazon SNS", divider, "Dashboard", "Topics", "Subscriptions", expandable section "Mobile" (expanded) with "Push notifications", "Text messaging (SMS)".
-- Playground side nav: title "Amazon SNS", divider, "Topics", "Subscriptions". "Topics" is active on topic pages, "Subscriptions" on subscription pages.
+- Playground side nav: the same items. "Topics" is active on topic pages, "Subscriptions" on subscription pages, "Push notifications" on platform application pages.
 - The side nav is open on list and detail pages and closed on form pages (Create topic, Publish message, Create subscription).
 - Optional fields and sections render as "Label - _optional_" with "optional" in italics. "Info" is an info-variant link next to a label or heading. "Learn more" is an external link with the new-tab icon.
 - The console routes detail pages by ARN: `#/topic/<topic arn>`, `#/subscription/<subscription arn>`.
@@ -34,15 +34,15 @@ Capture limitations, not features: the create topic captures show a red flash "C
 - Full-page Form, header h1 "Create topic", no description, no Info. Footer: link button "Cancel", primary "Create topic".
 - Sections in order. Details is a plain Container. All the others are container-variant expandable sections, collapsed on load, with an h2 header and the description under it.
 
-| #   | Standard                                              | FIFO                                        |
-| --- | ----------------------------------------------------- | ------------------------------------------- |
-| 1   | Details                                               | Details                                     |
-| 2   | Encryption - optional                                 | Encryption - optional                       |
-| 3   | Access policy - optional                              | Access policy - optional                    |
-| 4   | Delivery policy (HTTP/S) - optional                   | Archive policy - _new, optional_ (left out) |
-| 5   | Message delivery status logging - optional (left out) | same, fewer protocols (left out)            |
-| 6   | Tags - optional                                       | Tags - optional                             |
-| 7   | Active tracing - optional                             | Active tracing - optional                   |
+| #   | Standard                                   | FIFO                        |
+| --- | ------------------------------------------ | --------------------------- |
+| 1   | Details                                    | Details                     |
+| 2   | Encryption - optional                      | Encryption - optional       |
+| 3   | Access policy - optional                   | Access policy - optional    |
+| 4   | Delivery policy (HTTP/S) - optional        | Archive policy - _optional_ |
+| 5   | Message delivery status logging - optional | same, fewer protocols       |
+| 6   | Tags - optional                            | Tags - optional             |
+| 7   | Active tracing - optional                  | Active tracing - optional   |
 
 ### Details
 
@@ -161,15 +161,18 @@ Capture limitations, not features: the create topic captures show a red flash "C
 
 - Unchecked (convention): the same labels become inputs; "Retry-backoff function" is a Select with Arithmetic, Exponential, Geometric, Linear; "Override subscription policy" is a checkbox.
 
-### Archive policy - new, optional (+ Info), FIFO only (left out)
+### Archive policy - new, optional (+ Info), FIFO only
 
 - Description: "This policy tells Amazon SNS how long to store your messages so that they can be resent to a subscription. By default, Amazon SNS does not retain your messages."
-- Toggle "Archive policy", off. Description "Activate archive policy and select the desired retention period." + external link "Archive policy has additional pricing".
+- Toggle "Archive policy", off. Description "Activate archive policy and select the desired retention period." + external link "Archive policy has additional pricing" (the pricing link and the "new" mark are left out).
+- When on (built without a capture): "Retention period (days)", a number input, 30, constraint "From 1 to 365 days.". Stored as `ArchivePolicy` `{"MessageRetentionPeriod": <days>}`; Edit topic sends `{}` to turn it off.
 
-### Message delivery status logging - optional (+ Info) (left out)
+### Message delivery status logging - optional (+ Info)
 
 - Description: "These settings configure the logging of message delivery status to CloudWatch Logs."
 - FormField "Choose protocols for log delivery status", checkboxes, all unchecked. Standard: AWS Lambda, Amazon SQS, HTTP/S, Platform application endpoint, Amazon Data Firehose. FIFO: Amazon SQS only.
+- With a protocol checked (built without a capture): "Success sample rate" (0 to 100, starts at 100), then the radio group "Service role" with "Create new service role" and "Use existing service role". The first one uses the roles `SNSSuccessFeedback` and `SNSFailureFeedback` and creates them when they do not exist (trust `sns.amazonaws.com`, permission to write CloudWatch Logs). The second one shows "IAM role for successful deliveries" and "IAM role for failed deliveries": the roles that trust Amazon SNS, or a typed ARN; one of the two may stay empty.
+- Stored per protocol as `<prefix>SuccessFeedbackRoleArn`, `<prefix>SuccessFeedbackSampleRate` and `<prefix>FailureFeedbackRoleArn`, with the prefixes Lambda, SQS, HTTP, Application and Firehose. One set of values applies to every checked protocol, as in the console.
 
 ### Tags - optional
 
@@ -319,12 +322,39 @@ Capture limitations, not features: the create topic captures show a red flash "C
 - Tabs: "Subscription filter policy", "Redrive policy (dead-letter queue)". Each is a container with "Edit" showing the JSON in a read-only code view, or "No ... policy" text when unset.
 - Edit subscription reuses Create subscription with Topic ARN, Protocol and Endpoint read-only.
 
+## Topic tabs added without a capture
+
+- Tab order of the console: Subscriptions, Access policy, Delivery policy (HTTP/S), Delivery status logging, Encryption, Tags, Integrations. FIFO topics have "Archive policy" after "Delivery status logging" and no delivery policy.
+- "Delivery status logging": a table with Protocol, Success sample rate, IAM role for successful deliveries, IAM role for failed deliveries, and "Edit", which opens Edit topic. Empty state "No delivery status logging".
+- "Archive policy": Retention period and Archive starts at, with "Edit". Empty state "No archive policy".
+- "Integrations": the resources of other services that send messages to the topic. Columns Name (link), Type, Event bus or schedule group. Types: Amazon CloudWatch alarm, Amazon EventBridge rule, pipe and schedule, Amazon S3 event notification.
+
+## Subscription confirmation and replay (built without a capture)
+
+- "Request confirmation" (Subscriptions tables, one pending subscription selected) subscribes the same endpoint again, which sends the confirmation message once more. Flash "Confirmation request sent to <endpoint>.".
+- "Confirm subscription" opens a dialog with one field, "Enter the subscription confirmation URL". It takes the `SubscribeURL` of the message or its `Token`.
+- Subscriptions of a FIFO topic have a "Replay" menu: "Start replay", "Edit existing replay", "Stop replay". The dialog asks for a start date and time (prefilled with the start of the archive) and an optional end, in UTC. Stored as `ReplayPolicy`. The details show Replay status and the time frame.
+
+## Dashboard (built without a capture)
+
+- h1 "Dashboard". Container "Resources for <region>" with the number of Topics, Platform applications and Subscriptions, each a link to its list. Container "Overview of Amazon SNS" with "Application-to-application (A2A)" and "Application-to-person (A2P)".
+
+## Push notifications (built without a capture)
+
+- List "Platform applications": Name, Push notification platform, ARN. Actions "Delete" (typed "delete") and primary "Create platform application".
+- "Create platform application": Application name, Push notification platform (Amazon Device Messaging (ADM), Apple iOS/VoIP/macOS with the checkbox "Use for development in sandbox", Baidu Cloud Push, Firebase Cloud Messaging (FCM), Microsoft Push Notification Service (MPNS), Windows Push Notification Services (WNS)), then the credentials of that platform. Apple and Firebase offer two authentication methods.
+- Application page: Details, tabs "Endpoints" (Endpoint ID, Token, Status, User data; "Create application endpoint", "Edit", "Delete") and "Event notifications" (the topics for endpoint created, updated and deleted).
+- "Edit platform application": the event topics, and a checkbox "Replace the credentials", because SNS never returns the saved ones.
+
+## Text messaging (SMS) (built without a capture)
+
+- h1 "Mobile text messaging (SMS)". Containers "Account information" (the SMS sandbox status) and "Text messaging preferences" (Default message type, Default sender ID, Account spend limit, IAM role for delivery status logging, Success sample rate, Amazon S3 bucket for usage reports) with "Edit".
+
 ## Left out of Playground
 
-- Side nav: "Dashboard" and the "Mobile" section ("Push notifications", "Text messaging (SMS)").
-- Create topic: Archive policy (FIFO), Message delivery status logging.
-- Topic tabs: Delivery status logging, Integrations.
 - Publish message: Time to Live (TTL).
+- Publishing to a device or a phone number, SMS sandbox destination phone numbers, origination numbers and opted-out numbers (see "Emulator behaviour").
+- The event notification "Delivery failure" and the delivery status logging of platform applications: nothing is ever delivered to a device.
 - The "New Feature" flash, the KMS error flash, the AWS assistant and Console-to-Code drawers, the help panel.
 
 ## Emulator behaviour (probed 2026-11-14)
@@ -342,4 +372,8 @@ Checked against the running emulator with the SDK; Playground is built around th
 - A pending subscription cannot be unsubscribed ("Cannot unsubscribe a subscription that is pending confirmation"). Unknown ARNs answer NotFound 404.
 - Subscription attributes: `FilterPolicyScope` defaults to MessageAttributes and is only returned with a FilterPolicy; FilterPolicy "" removes both. RedrivePolicy cannot be removed once set ("" and "{}" fail "missing required value"). RawMessageDelivery is rejected for lambda.
 - SNS to SQS delivery needs a queue policy that allows `sns.amazonaws.com` to call `sqs:SendMessage` (condition `aws:SourceArn` = topic ARN); without it messages are dropped silently. Filter policies on message attributes work. Raw delivery sends the bare body with the message attributes; otherwise the body is the SNS JSON envelope.
-- Nothing SNS Playground uses returned 501.
+- **HTTP/S subscriptions:** the confirmation message and later notifications go only to endpoints the emulator serves itself (a Lambda function URL, an API Gateway stage). Nothing is sent to other hosts, and no email is sent. Subscribing the same endpoint again sends the same token once more. `ConfirmSubscription` works with it; another token answers 400 "Invalid parameter: Token".
+- **Delivery status logging** works: entries appear in the log group `sns/<region>/<account id>/<topic name>`. An empty role ARN clears it; an empty sample rate is refused.
+- **Archive policy:** only FIFO topics accept it, with 1 to 365 days. `GetTopicAttributes` then adds `BeginningArchiveTime`. A topic with an active archive policy cannot be deleted (400 "Topic cannot be deleted as it has an active archive policy."). A `ReplayPolicy` on a subscription delivers the archived messages again and sets `ReplayStatus`; an empty value clears it.
+- **Mobile push:** applications and endpoints are stored, and the topics for endpoint events receive their messages. Credentials are checked by form only: a Firebase API key must start with `AIza` and have 39 characters, Apple and MPNS need PEM text. `Publish` to an endpoint answers 501.
+- **SMS:** the preferences are stored and checked. The account is always in the sandbox. `CreateSMSSandboxPhoneNumber` answers 400 "No origination entities available to send" and the number can never be verified. `Publish` to a phone number answers 501.

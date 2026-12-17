@@ -1,14 +1,13 @@
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
-import FormField from '@cloudscape-design/components/form-field';
-import Input from '@cloudscape-design/components/input';
 import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 
+import { KmsKeyField } from '../../../components/KmsKeyField';
 import { OptionalHeading } from './OptionalHeading';
-import { DEFAULT_KMS_KEY_ID } from './topic-form-model';
 import type { TopicFormSectionProps } from './topic-form-types';
 
+const AWS_MANAGED_KEY = 'aws/sns';
 const ENCRYPTION_DOCUMENTATION_URL =
   'https://docs.aws.amazon.com/sns/latest/dg/sns-server-side-encryption.html';
 
@@ -41,17 +40,12 @@ export function EncryptionSection({ mode, values, errors, onChange }: TopicFormS
           </Link>
         </Toggle>
         {values.encryptionEnabled && (
-          <FormField
-            label="AWS KMS key"
-            description="Enter a KMS key alias, key ID or key ARN."
+          <KmsKeyField
+            value={values.kmsKeyId}
+            awsManagedKey={AWS_MANAGED_KEY}
             errorText={errors.fields.kmsKeyId}
-          >
-            <Input
-              value={values.kmsKeyId}
-              placeholder={DEFAULT_KMS_KEY_ID}
-              onChange={({ detail }) => onChange({ kmsKeyId: detail.value })}
-            />
-          </FormField>
+            onChange={(kmsKeyId) => onChange({ kmsKeyId })}
+          />
         )}
       </SpaceBetween>
     </ExpandableSection>

@@ -1,4 +1,18 @@
 import { fromTagMap, toTagMap, validateTags, type TagDraft } from '../../../utils/tags';
+import {
+  archivePolicyText,
+  DEFAULT_ARCHIVE_RETENTION_DAYS,
+  validateArchiveRetention,
+} from '../archive/archive-policy';
+import {
+  buildDeliveryLoggingAttributes,
+  buildDeliveryLoggingChanges,
+  DEFAULT_DELIVERY_LOGGING_VALUES,
+  type DeliveryLoggingErrors,
+  type DeliveryLoggingValues,
+  deliveryLoggingValuesFrom,
+  validateDeliveryLogging,
+} from '../delivery-logging/delivery-logging-model';
 import type { TopicDetail, TopicType } from '../sns-types';
 
 export type TopicFormMode = 'create' | 'edit';
@@ -46,6 +60,10 @@ export interface TopicFormValues {
   advancedPolicy: string;
   useDefaultDeliveryPolicy: boolean;
   deliveryPolicy: DeliveryPolicyValues;
+  /** FIFO topics only. */
+  archiveEnabled: boolean;
+  archiveRetentionDays: string;
+  deliveryLogging: DeliveryLoggingValues;
   tags: TagDraft[];
   tracing: TracingMode;
 }
@@ -57,11 +75,13 @@ export type TopicFormField =
   | 'kmsKeyId'
   | 'publisherAccounts'
   | 'subscriberAccounts'
-  | 'advancedPolicy';
+  | 'advancedPolicy'
+  | 'archiveRetentionDays';
 
 export interface TopicFormErrors {
   fields: Partial<Record<TopicFormField, string>>;
   deliveryPolicy: Partial<Record<DeliveryPolicyField, string>>;
+  deliveryLogging: DeliveryLoggingErrors;
   /** One entry per tag row, null when the row is valid. */
   tagKeys: Array<string | null>;
 }
@@ -165,6 +185,9 @@ export function createDefaultValues(): TopicFormValues {
     advancedPolicy: '',
     useDefaultDeliveryPolicy: true,
     deliveryPolicy: DEFAULT_DELIVERY_POLICY_VALUES,
+    archiveEnabled: false,
+    archiveRetentionDays: DEFAULT_ARCHIVE_RETENTION_DAYS,
+    deliveryLogging: DEFAULT_DELIVERY_LOGGING_VALUES,
     tags: [],
     tracing: 'PassThrough',
   };
@@ -394,6 +417,9 @@ export function valuesFromTopic(topic: TopicDetail): TopicFormValues {
     advancedPolicy: topic.policy ? prettyPrintJson(topic.policy) : '',
     useDefaultDeliveryPolicy: topic.deliveryPolicy === null,
     deliveryPolicy: deliveryPolicyValuesFromJson(topic.deliveryPolicy),
+    archiveEnabled: topic.archiveRetentionDays !== null,
+    archiveRetentionDays: String(topic.archiveRetentionDays ?? DEFAULT_ARCHIVE_RETENTION_DAYS),
+    deliveryLogging: deliveryLoggingValuesFrom(topic.deliveryLogging),
     tags: fromTagMap(topic.tags),
     tracing: topic.tracingConfig === 'Active' ? 'Active' : 'PassThrough',
   };
@@ -500,11 +526,15 @@ export function validateTopicForm(values: TopicFormValues, mode: TopicFormMode):
   } else if (parseJsonObject(values.advancedPolicy) === null) {
     fields.advancedPolicy = 'The access policy must be a valid JSON object.';
   }
+  if (values.type === 'FIFO' && values.archiveEnabled) {
+    fields.archiveRetentionDays = validateArchiveRetention(values.archiveRetentionDays);
+  }
   const checksDeliveryPolicy = values.type === 'Standard' && !values.useDefaultDeliveryPolicy;
 
   return {
     fields: withoutUndefined(fields),
     deliveryPolicy: checksDeliveryPolicy ? validateDeliveryPolicy(values.deliveryPolicy) : {},
+    deliveryLogging: validateDeliveryLogging(values.deliveryLogging, values.type),
     tagKeys: validateTags(values.tags),
   };
 }
@@ -513,6 +543,7 @@ export function hasErrors(errors: TopicFormErrors): boolean {
   return (
     Object.keys(errors.fields).length > 0 ||
     Object.keys(errors.deliveryPolicy).length > 0 ||
+    Object.keys(errors.deliveryLogging).length > 0 ||
     errors.tagKeys.some((message) => message !== null)
   );
 }
@@ -571,6 +602,10 @@ export function buildCreateAttributes(
     ...(values.encryptionEnabled ? { KmsMasterKeyId: values.kmsKeyId.trim() } : {}),
     ...(usesDefaultAccess(values) ? {} : { Policy: policyText(values, context) }),
     ...(sendsDeliveryPolicy ? { DeliveryPolicy: deliveryPolicyText(values) } : {}),
+    ...(isFifo && values.archiveEnabled
+      ? { ArchivePolicy: archivePolicyText(true, values.archiveRetentionDays) }
+      : {}),
+    ...buildDeliveryLoggingAttributes(values.deliveryLogging, values.type),
     ...(values.tracing === 'Active' ? { TracingConfig: 'Active' } : {}),
   };
 }
@@ -588,7 +623,10 @@ function buildEditableAttributes(
     Policy: policyText(values, context),
     TracingConfig: values.tracing,
     ...(values.type === 'FIFO'
-      ? { ContentBasedDeduplication: String(values.contentBasedDeduplication) }
+      ? {
+          ContentBasedDeduplication: String(values.contentBasedDeduplication),
+          ArchivePolicy: archivePolicyText(values.archiveEnabled, values.archiveRetentionDays),
+        }
       : { DeliveryPolicy: deliveryPolicyText(values) }),
   };
 }
@@ -604,9 +642,16 @@ export function buildEditAttributes(
 ): Record<string, string> {
   const initial = buildEditableAttributes(initialValues, context);
   const current = buildEditableAttributes(values, context);
-  return Object.fromEntries(
-    Object.entries(current).filter(([attributeName, value]) => initial[attributeName] !== value),
-  );
+  return {
+    ...Object.fromEntries(
+      Object.entries(current).filter(([attributeName, value]) => initial[attributeName] !== value),
+    ),
+    ...buildDeliveryLoggingChanges(
+      initialValues.deliveryLogging,
+      values.deliveryLogging,
+      values.type,
+    ),
+  };
 }
 
 export function buildTags(tags: TagDraft[]): Record<string, string> {

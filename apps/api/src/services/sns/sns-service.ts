@@ -1,5 +1,6 @@
 import type { LambdaClient } from '@aws-sdk/client-lambda';
 import {
+  ConfirmSubscriptionCommand,
   CreateTopicCommand,
   DeleteTopicCommand,
   GetSubscriptionAttributesCommand,
@@ -22,6 +23,7 @@ import {
 import type { SQSClient } from '@aws-sdk/client-sqs';
 import { grantInvokePermission, lambdaStatementId } from '../shared/lambda-permission.js';
 import { addQueuePolicyStatement, queueSendStatement } from '../shared/resource-policy.js';
+import { type DeliveryLogging, toDeliveryLogging } from './delivery-logging/delivery-logging.js';
 
 const FIFO_SUFFIX = '.fifo';
 const ARN_SEPARATOR = ':';
@@ -59,6 +61,11 @@ export interface TopicDetail extends TopicSummary {
   policy: string | null;
   deliveryPolicy: string | null;
   effectiveDeliveryPolicy: string | null;
+  deliveryLogging: DeliveryLogging[];
+  /** How long a FIFO topic keeps its messages for replay; null without an archive policy. */
+  archiveRetentionDays: number | null;
+  /** The earliest message a replay can start from. */
+  archiveBeginsAt: string | null;
   tags: Record<string, string>;
 }
 
@@ -79,6 +86,9 @@ export interface SubscriptionDetail extends SubscriptionSummary {
   filterPolicyScope: string | null;
   rawMessageDelivery: boolean;
   redrivePolicy: string | null;
+  /** The last replay of a FIFO topic's archived messages, as the raw ReplayPolicy JSON. */
+  replayPolicy: string | null;
+  replayStatus: string | null;
 }
 
 export interface CreateTopicInput {
@@ -155,6 +165,19 @@ export function toTopicSummary(topicArn: string): TopicSummary {
   return { name, arn: topicArn, type: topicTypeFromName(name) };
 }
 
+/** ArchivePolicy is JSON such as {"MessageRetentionPeriod":"30"}; "{}" turns it off. */
+function readArchiveRetention(archivePolicy: string | undefined): number | null {
+  if (!archivePolicy) return null;
+  try {
+    const policy = JSON.parse(archivePolicy) as { MessageRetentionPeriod?: number | string };
+    return policy.MessageRetentionPeriod === undefined
+      ? null
+      : Number(policy.MessageRetentionPeriod);
+  } catch {
+    return null;
+  }
+}
+
 export function toTopicDetail(
   topicArn: string,
   attributes: Record<string, string>,
@@ -178,6 +201,9 @@ export function toTopicDetail(
     policy: emptyToNull(attributes.Policy),
     deliveryPolicy: emptyToNull(attributes.DeliveryPolicy),
     effectiveDeliveryPolicy: emptyToNull(attributes.EffectiveDeliveryPolicy),
+    deliveryLogging: toDeliveryLogging(attributes),
+    archiveRetentionDays: readArchiveRetention(attributes.ArchivePolicy),
+    archiveBeginsAt: emptyToNull(attributes.BeginningArchiveTime),
     tags,
   };
 }
@@ -234,6 +260,8 @@ export function toSubscriptionDetail(
       : null,
     rawMessageDelivery: attributes.RawMessageDelivery === 'true',
     redrivePolicy: emptyToNull(attributes.RedrivePolicy),
+    replayPolicy: emptyToNull(attributes.ReplayPolicy),
+    replayStatus: emptyToNull(attributes.ReplayStatus),
   };
 }
 
@@ -443,6 +471,14 @@ export function createSnsService(
     return response.SubscriptionArn ?? '';
   }
 
+  /** The token is in the confirmation message that SNS sent to the endpoint. */
+  async function confirmSubscription(topicArn: string, token: string): Promise<string> {
+    const response = await getClient().send(
+      new ConfirmSubscriptionCommand({ TopicArn: topicArn, Token: token }),
+    );
+    return response.SubscriptionArn ?? '';
+  }
+
   async function getSubscription(subscriptionArn: string): Promise<SubscriptionDetail> {
     const response = await getClient().send(
       new GetSubscriptionAttributesCommand({ SubscriptionArn: subscriptionArn }),
@@ -486,6 +522,7 @@ export function createSnsService(
     publish,
     listSubscriptions,
     createSubscription,
+    confirmSubscription,
     getSubscription,
     updateSubscriptionAttributes,
     deleteSubscription,

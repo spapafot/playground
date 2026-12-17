@@ -13,11 +13,13 @@ import type {
   CreatedResource,
   CreateSubscriptionInput,
   CreateTopicInput,
+  DeliveryLoggingRoles,
   PublishedMessage,
   PublishInput,
   SubscriptionDetail,
   SubscriptionSummary,
   TopicDetail,
+  TopicIntegration,
   TopicSummary,
 } from './sns-types';
 
@@ -27,6 +29,7 @@ export const snsQueryKeys = {
   topics: ['sns', 'topics'] as const,
   topic: (topicArn: string) => ['sns', 'topics', topicArn] as const,
   topicSubscriptions: (topicArn: string) => ['sns', 'topics', topicArn, 'subscriptions'] as const,
+  topicIntegrations: (topicArn: string) => ['sns', 'topics', topicArn, 'integrations'] as const,
   /** Prefix of every subscription query, including details. */
   subscriptions: ['sns', 'subscriptions'] as const,
   subscription: (subscriptionArn: string) => ['sns', 'subscriptions', subscriptionArn] as const,
@@ -52,6 +55,15 @@ export function useTopicSubscriptions(
   return useQuery<SubscriptionSummary[], ApiError>({
     queryKey: snsQueryKeys.topicSubscriptions(topicArn),
     queryFn: () => snsApi.listTopicSubscriptions(topicArn),
+  });
+}
+
+export function useTopicIntegrations(
+  topicArn: string,
+): UseQueryResult<TopicIntegration[], ApiError> {
+  return useQuery<TopicIntegration[], ApiError>({
+    queryKey: snsQueryKeys.topicIntegrations(topicArn),
+    queryFn: () => snsApi.listTopicIntegrations(topicArn),
   });
 }
 
@@ -81,6 +93,16 @@ export function useCreateTopic(): UseMutationResult<CreatedResource, ApiError, C
         queryClient.invalidateQueries({ queryKey: queryKeys.services }),
       ]);
     },
+  });
+}
+
+export function useEnsureDeliveryLoggingRoles(): UseMutationResult<
+  DeliveryLoggingRoles,
+  ApiError,
+  void
+> {
+  return useMutation<DeliveryLoggingRoles, ApiError, void>({
+    mutationFn: snsApi.ensureDeliveryLoggingRoles,
   });
 }
 
@@ -163,6 +185,23 @@ export function useCreateSubscription(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation<CreatedResource, ApiError, CreateSubscriptionInput>({
     mutationFn: snsApi.createSubscription,
+    onSuccess: () => invalidateAfterSubscriptionChange(queryClient),
+  });
+}
+
+export interface SubscriptionConfirmation {
+  topicArn: string;
+  token: string;
+}
+
+export function useConfirmSubscription(): UseMutationResult<
+  CreatedResource,
+  ApiError,
+  SubscriptionConfirmation
+> {
+  const queryClient = useQueryClient();
+  return useMutation<CreatedResource, ApiError, SubscriptionConfirmation>({
+    mutationFn: ({ topicArn, token }) => snsApi.confirmSubscription(topicArn, token),
     onSuccess: () => invalidateAfterSubscriptionChange(queryClient),
   });
 }

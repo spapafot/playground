@@ -12,6 +12,9 @@ import { EmptyState } from '../../../components/EmptyState';
 import { InfoLink } from '../../../components/InfoLink';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { TagsTable } from '../../../components/TagsTable';
+import { ArchivePolicyTab } from '../archive/ArchivePolicyTab';
+import { DeliveryLoggingTab } from '../delivery-logging/DeliveryLoggingTab';
+import { IntegrationsTab } from '../integrations/IntegrationsTab';
 import { snsPaths } from '../sns-paths';
 import type { TopicDetail } from '../sns-types';
 import { SubscriptionsTable } from '../subscriptions/SubscriptionsTable';
@@ -147,9 +150,26 @@ export function TopicTabs({ topic }: TopicTabProps) {
       content: <DeliveryPolicyTab topic={topic} />,
     });
   }
+  tabs.push({
+    id: 'delivery-status-logging',
+    label: 'Delivery status logging',
+    content: <DeliveryLoggingTab topic={topic} />,
+  });
+  if (topic.type === 'FIFO') {
+    tabs.push({
+      id: 'archive-policy',
+      label: 'Archive policy',
+      content: <ArchivePolicyTab topic={topic} />,
+    });
+  }
   tabs.push(
     { id: 'encryption', label: 'Encryption', content: <EncryptionTab topic={topic} /> },
     { id: 'tags', label: 'Tags', content: <TagsTab topic={topic} /> },
+    {
+      id: 'integrations',
+      label: 'Integrations',
+      content: <IntegrationsTab topicArn={topic.arn} />,
+    },
   );
 
   return <Tabs ariaLabel="Topic settings" tabs={tabs} />;

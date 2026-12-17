@@ -64,6 +64,8 @@ describe('CreateTopicPage', () => {
       'Details',
       expect.stringContaining('Encryption - optional'),
       expect.stringContaining('Access policy - optional'),
+      expect.stringContaining('Archive policy - optional'),
+      expect.stringContaining('Message delivery status logging - optional'),
       expect.stringContaining('Tags - optional'),
       expect.stringContaining('Active tracing - optional'),
     ]);
@@ -200,5 +202,71 @@ describe('CreateTopicPage', () => {
     // Assert
     expect(await screen.findByText('Failed to create topic')).toBeVisible();
     expect(screen.getByText('A topic named alerts already exists.')).toBeVisible();
+  });
+
+  it('should create the logging roles first and send their ARNs for the chosen protocols', async () => {
+    // Arrange
+    const user = setupUser();
+    const roles = {
+      successRoleArn: 'arn:aws:iam::000000000000:role/SNSSuccessFeedback',
+      failureRoleArn: 'arn:aws:iam::000000000000:role/SNSFailureFeedback',
+    };
+    const arn = topicArnFor('alerts');
+    const fetchMock = mockApi({
+      'POST /api/sns/delivery-logging-roles': { status: 201, body: { roles } },
+      [`POST ${TOPICS_API_PATH}`]: { status: 201, body: { arn } },
+      [topicApiUrl(arn)]: { body: { topic: createTopicDetail({ name: 'alerts' }) } },
+      [`${topicApiUrl(arn)}/subscriptions`]: { body: { subscriptions: [] } },
+    });
+    renderApp(CREATE_PATH);
+    await user.click(await screen.findByRole('radio', { name: /^Standard/ }));
+    await user.type(await findNameInput(), 'alerts');
+    await expandSection(user, /^Message delivery status logging/);
+    await user.click(screen.getByRole('checkbox', { name: /^Amazon SQS/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^HTTP\/S/ }));
+    const sampleRate = screen.getByLabelText('Success sample rate');
+    await user.clear(sampleRate);
+    await user.type(sampleRate, '25');
+
+    // Act
+    await clickCreate(user);
+
+    // Assert
+    expect(await screen.findByText('Topic alerts created successfully.')).toBeVisible();
+    const [body] = getRequestBodies(fetchMock, 'POST', TOPICS_API_PATH) as CreateRequestBody[];
+    expect(body?.attributes).toEqual({
+      SQSSuccessFeedbackRoleArn: roles.successRoleArn,
+      SQSSuccessFeedbackSampleRate: '25',
+      SQSFailureFeedbackRoleArn: roles.failureRoleArn,
+      HTTPSuccessFeedbackRoleArn: roles.successRoleArn,
+      HTTPSuccessFeedbackSampleRate: '25',
+      HTTPFailureFeedbackRoleArn: roles.failureRoleArn,
+    });
+  });
+
+  it('should refuse an archive retention over a year and send a valid one', async () => {
+    // Arrange
+    const user = setupUser();
+    const fetchMock = mockTopicApi('orders.fifo');
+    renderApp(CREATE_PATH);
+    await user.type(await findNameInput(), 'orders');
+    await expandSection(user, /^Archive policy/);
+    await user.click(screen.getByRole('checkbox', { name: /^Archive policy/ }));
+    const retention = screen.getByLabelText('Retention period (days)');
+    await user.clear(retention);
+    await user.type(retention, '366');
+
+    // Act
+    await clickCreate(user);
+    const error = await screen.findByText(/Enter a whole number of days/);
+    expect(error).toBeInTheDocument();
+    await user.clear(retention);
+    await user.type(retention, '7');
+    await clickCreate(user);
+
+    // Assert
+    expect(await screen.findByText('Topic orders.fifo created successfully.')).toBeVisible();
+    const [body] = getRequestBodies(fetchMock, 'POST', TOPICS_API_PATH) as CreateRequestBody[];
+    expect(body?.attributes?.ArchivePolicy).toBe('{"MessageRetentionPeriod":7}');
   });
 });
