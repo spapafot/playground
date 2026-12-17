@@ -4,11 +4,24 @@ import {
   DescribeEventBusCommand,
   type EventBus,
   ListEventBusesCommand,
+  PutPermissionCommand,
+  RemovePermissionCommand,
+  UpdateEventBusCommand,
 } from '@aws-sdk/client-eventbridge';
+import { addQueuePolicyStatement, queueSendStatement } from '../../shared/resource-policy.js';
 import { emptyToNull, getTags, PAGE_SIZE, recordToTags, setTags } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
+import {
+  type BusLogging,
+  type BusLoggingInput,
+  getBusLogging,
+  removeBusLogDelivery,
+  setBusLogDelivery,
+  toLogConfig,
+} from './bus-logging.js';
 
 export const DEFAULT_EVENT_BUS_NAME = 'default';
+const EVENTS_SERVICE_PRINCIPAL = 'events.amazonaws.com';
 
 export interface EventBusSummary {
   name: string;
@@ -20,12 +33,24 @@ export interface EventBusSummary {
 
 export interface EventBusDetail extends EventBusSummary {
   policy: string | null;
+  /** Null when AWS's own key encrypts the events. */
+  kmsKeyIdentifier: string | null;
+  deadLetterQueueArn: string | null;
+  logging: BusLogging | null;
+  modifiedAt: string | null;
   tags: Record<string, string>;
 }
 
-export interface CreateEventBusInput {
-  name: string;
+export interface EventBusSettings {
   description?: string;
+  /** A key ARN, key ID or alias. */
+  kmsKeyIdentifier?: string;
+  deadLetterQueueArn?: string;
+  logging?: BusLoggingInput;
+}
+
+export interface CreateEventBusInput extends EventBusSettings {
+  name: string;
   tags?: Record<string, string>;
 }
 
@@ -71,8 +96,36 @@ export async function getEventBus(
   return {
     ...summary,
     policy: emptyToNull(eventBus.Policy),
+    kmsKeyIdentifier: emptyToNull(eventBus.KmsKeyIdentifier),
+    deadLetterQueueArn: eventBus.DeadLetterConfig?.Arn ?? null,
+    logging: await getBusLogging(context, summary.arn, eventBus.LogConfig),
+    modifiedAt: eventBus.LastModifiedTime?.toISOString() ?? null,
     tags: await getTags(context, summary.arn),
   };
+}
+
+/** Events reach the queue only when its policy lets the bus send to it. */
+async function grantDeadLetterAccess(
+  context: EventBridgeContext,
+  name: string,
+  busArn: string,
+  queueArn: string,
+): Promise<void> {
+  await addQueuePolicyStatement(
+    context.sqs(),
+    queueArn,
+    queueSendStatement(`AWSEvents_${name}_dlq`, EVENTS_SERVICE_PRINCIPAL, queueArn, busArn),
+  );
+}
+
+async function connectSettings(
+  context: EventBridgeContext,
+  name: string,
+  busArn: string,
+  { deadLetterQueueArn, logging }: EventBusSettings,
+): Promise<void> {
+  if (deadLetterQueueArn) await grantDeadLetterAccess(context, name, busArn, deadLetterQueueArn);
+  await setBusLogDelivery(context, busArn, logging);
 }
 
 export async function createEventBus(
@@ -83,14 +136,62 @@ export async function createEventBus(
     new CreateEventBusCommand({
       Name: input.name,
       Description: input.description || undefined,
+      KmsKeyIdentifier: input.kmsKeyIdentifier,
+      DeadLetterConfig: input.deadLetterQueueArn ? { Arn: input.deadLetterQueueArn } : undefined,
+      LogConfig: input.logging ? toLogConfig(input.logging) : undefined,
       Tags: input.tags ? recordToTags(input.tags) : undefined,
     }),
   );
-  return response.EventBusArn ?? '';
+  const arn = response.EventBusArn ?? '';
+  if (input.deadLetterQueueArn || input.logging)
+    await connectSettings(context, input.name, arn, input);
+  return arn;
+}
+
+export async function updateEventBus(
+  context: EventBridgeContext,
+  name: string,
+  settings: EventBusSettings,
+): Promise<string> {
+  // UpdateEventBus keeps what is left out, so a cleared setting is sent as an empty value
+  const response = await context.eventbridge().send(
+    new UpdateEventBusCommand({
+      Name: name,
+      Description: settings.description ?? '',
+      KmsKeyIdentifier: settings.kmsKeyIdentifier ?? '',
+      DeadLetterConfig: settings.deadLetterQueueArn ? { Arn: settings.deadLetterQueueArn } : {},
+      LogConfig: toLogConfig(settings.logging),
+    }),
+  );
+  const arn = response.Arn ?? '';
+  await connectSettings(context, name, arn, settings);
+  return arn;
+}
+
+export async function setEventBusPolicy(
+  context: EventBridgeContext,
+  name: string,
+  policy: string,
+): Promise<void> {
+  await context
+    .eventbridge()
+    .send(new PutPermissionCommand({ EventBusName: name, Policy: policy }));
+}
+
+export async function deleteEventBusPolicy(
+  context: EventBridgeContext,
+  name: string,
+): Promise<void> {
+  await context
+    .eventbridge()
+    .send(new RemovePermissionCommand({ EventBusName: name, RemoveAllPermissions: true }));
 }
 
 export async function deleteEventBus(context: EventBridgeContext, name: string): Promise<void> {
+  const accountId = await context.getAccountId();
+  const busArn = `arn:aws:events:${context.region}:${accountId}:event-bus/${name}`;
   await context.eventbridge().send(new DeleteEventBusCommand({ Name: name }));
+  await removeBusLogDelivery(context, busArn);
 }
 
 export async function setEventBusTags(

@@ -5,11 +5,12 @@ import KeyValuePairs, {
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { EMPTY_VALUE } from '../../../config';
+import { LOG_LEVEL_LABELS } from '../components/logging-draft';
 import { ReviewStepHeader } from '../components/ReviewStepHeader';
 import { TARGET_KIND_LABELS } from '../eventbridge-format';
 import { formatRoleChoice } from '../service-roles/format-role-choice';
 import { PIPE_STEP, type PipeFormValues, pipeLogGroupName } from './pipe-form-model';
-import { PIPE_LOG_LEVEL_LABELS, PIPE_SOURCE_LABELS, STARTING_POSITION_LABELS } from './pipe-labels';
+import { PIPE_SOURCE_LABELS, STARTING_POSITION_LABELS } from './pipe-labels';
 import { isStreamSource } from './pipe-source-model';
 
 const REVIEW_COLUMNS = 3;
@@ -87,7 +88,7 @@ function reviewItems(
           : []),
         { label: 'Execution role', value: formatRoleChoice(values.role) },
         { label: 'AWS KMS key', value: values.kmsKeyArn.trim() || 'AWS owned key' },
-        { label: 'Log level', value: PIPE_LOG_LEVEL_LABELS[logging.level] },
+        { label: 'Log level', value: LOG_LEVEL_LABELS[logging.level] },
         {
           label: 'CloudWatch log group',
           value: logging.level === 'OFF' ? EMPTY_VALUE : pipeLogGroupName(values),

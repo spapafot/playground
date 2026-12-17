@@ -39,6 +39,10 @@ export function createEventBusDetail(changes: Partial<EventBusDetail> = {}): Eve
   return {
     ...createEventBusSummary(changes),
     policy: null,
+    kmsKeyIdentifier: null,
+    deadLetterQueueArn: null,
+    logging: null,
+    modifiedAt: null,
     tags: {},
     ...changes,
   };

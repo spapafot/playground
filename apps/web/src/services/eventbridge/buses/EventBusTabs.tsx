@@ -70,9 +70,23 @@ function EventBusRulesTab({ eventBusName }: { eventBusName: string }) {
   );
 }
 
-function EventBusPolicyTab({ policy }: { policy: string | null }) {
+function EventBusPolicyTab({ eventBus: { name, policy } }: { eventBus: EventBusDetail }) {
+  const navigate = useNavigate();
   return (
-    <Container header={<Header variant="h2">Resource-based policy</Header>}>
+    <Container
+      header={
+        <Header
+          variant="h2"
+          actions={
+            <Button onClick={() => navigate(eventbridgePaths.eventBusPolicy(name))}>
+              Manage permissions
+            </Button>
+          }
+        >
+          Resource-based policy
+        </Header>
+      }
+    >
       {policy ? (
         <JsonBlock label="Resource-based policy" text={prettyPrintJson(policy)} showCopyButton />
       ) : (
@@ -114,7 +128,7 @@ export function EventBusTabs({ eventBus }: { eventBus: EventBusDetail }) {
         {
           id: POLICY_TAB_ID,
           label: 'Resource-based policy',
-          content: <EventBusPolicyTab policy={eventBus.policy} />,
+          content: <EventBusPolicyTab eventBus={eventBus} />,
         },
         { id: TAGS_TAB_ID, label: 'Tags', content: <EventBusTagsTab eventBus={eventBus} /> },
       ]}

@@ -57,7 +57,8 @@ export function EventBusListPage() {
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(INITIAL_PAGE_SIZE);
   const [wrapLines, setWrapLines] = useState(true);
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  // Kept apart from the selection, which is gone as soon as the list no longer has the bus
+  const [busToDelete, setBusToDelete] = useState<string | null>(null);
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(eventBuses ?? [], {
@@ -126,7 +127,7 @@ export function EventBusListPage() {
                 <Button
                   disabled={deleteState.isDisabled}
                   disabledReason={deleteState.disabledReason}
-                  onClick={() => setIsDeleteOpen(true)}
+                  onClick={() => setBusToDelete(selectedEventBus?.name ?? null)}
                 >
                   Delete
                 </Button>
@@ -175,10 +176,10 @@ export function EventBusListPage() {
           />
         }
       />
-      {isDeleteOpen && selectedEventBus && (
+      {busToDelete !== null && (
         <DeleteEventBusModal
-          eventBusName={selectedEventBus.name}
-          onDismiss={() => setIsDeleteOpen(false)}
+          eventBusName={busToDelete}
+          onDismiss={() => setBusToDelete(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

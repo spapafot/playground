@@ -1,8 +1,8 @@
+import type { LogLevel } from '../components/logging-draft';
 import type { TargetKind } from '../eventbridge-types';
 
 export type PipeSourceKind = 'sqs' | 'kinesis' | 'dynamodb' | 'other';
 export type StreamStartingPosition = 'LATEST' | 'TRIM_HORIZON' | 'AT_TIMESTAMP';
-export type PipeLogLevel = 'ERROR' | 'INFO' | 'TRACE';
 
 /** For example RUNNING, STOPPED, CREATING or CREATE_FAILED. */
 export type PipeState = string;
@@ -52,7 +52,7 @@ export interface PipeDetail extends PipeSummary {
     event: { source: string | null; detailType: string | null };
   };
   logging: {
-    level: PipeLogLevel;
+    level: LogLevel;
     includesExecutionData: boolean;
     logGroupName: string | null;
   } | null;
@@ -82,7 +82,7 @@ export interface PipeInput {
     event?: { source?: string; detailType?: string };
   };
   roleArn: string;
-  logging?: { level: PipeLogLevel; includesExecutionData: boolean; logGroupName: string };
+  logging?: { level: LogLevel; includesExecutionData: boolean; logGroupName: string };
   kmsKeyArn?: string;
 }
 

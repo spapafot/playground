@@ -1,5 +1,6 @@
 /** Shapes of the /api/eventbridge routes; they mirror apps/api/src/services/eventbridge. */
 
+import type { LogLevel } from './components/logging-draft';
 import type { DeliverySettings } from './targets/delivery-settings';
 import type { EcsTask } from './targets/ecs-task-model';
 
@@ -34,6 +35,16 @@ export interface EventBusSummary {
 
 export interface EventBusDetail extends EventBusSummary {
   policy: string | null;
+  /** Null when AWS's own key encrypts the events. */
+  kmsKeyIdentifier: string | null;
+  deadLetterQueueArn: string | null;
+  logging: {
+    level: LogLevel;
+    includesDetail: boolean;
+    /** Null when the records go to no CloudWatch log group. */
+    logGroupName: string | null;
+  } | null;
+  modifiedAt: string | null;
   tags: Record<string, string>;
 }
 
@@ -81,9 +92,16 @@ export interface RuleDetail extends RuleSummary {
   tags: Record<string, string>;
 }
 
-export interface CreateEventBusInput {
-  name: string;
+/** The body of PUT /buses/:bus. What is left out is cleared. */
+export interface EventBusSettingsInput {
   description?: string;
+  kmsKeyIdentifier?: string;
+  deadLetterQueueArn?: string;
+  logging?: { level: LogLevel; includesDetail: boolean; logGroupName: string };
+}
+
+export interface CreateEventBusInput extends EventBusSettingsInput {
+  name: string;
   tags?: Record<string, string>;
 }
 

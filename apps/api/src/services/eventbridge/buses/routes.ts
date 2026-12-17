@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { EventBridgeAreaRoutes } from '../eventbridge-context.js';
 import {
+  isJsonObject,
+  MAX_ARN_LENGTH,
   MAX_DESCRIPTION_LENGTH,
   NAME_CHARACTERS,
   replaceTagsSchema,
@@ -10,18 +12,42 @@ import {
   tagsSchema,
   validationError,
 } from '../schemas.js';
+import { busLoggingSchema } from './bus-logging.js';
 import {
   createEventBus,
   deleteEventBus,
+  deleteEventBusPolicy,
   getEventBus,
   isDefaultEventBus,
   listEventBuses,
+  setEventBusPolicy,
   setEventBusTags,
+  updateEventBus,
 } from './bus-service.js';
 
 const MAX_EVENT_BUS_NAME_LENGTH = 256;
+const MAX_KEY_IDENTIFIER_LENGTH = 2048;
+const MAX_POLICY_LENGTH = 10_240;
 
-const createEventBusSchema = z.object({
+const settingsSchema = z.object({
+  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+  kmsKeyIdentifier: z.string().min(1).max(MAX_KEY_IDENTIFIER_LENGTH).optional(),
+  deadLetterQueueArn: z
+    .string()
+    .max(MAX_ARN_LENGTH)
+    .startsWith('arn:', 'Queue ARNs start with "arn:"')
+    .optional(),
+  logging: busLoggingSchema.optional(),
+});
+
+const policySchema = z.object({
+  policy: z
+    .string()
+    .max(MAX_POLICY_LENGTH)
+    .refine(isJsonObject, 'The policy must be a JSON object'),
+});
+
+const createEventBusSchema = settingsSchema.extend({
   name: z
     .string()
     .min(1)
@@ -29,7 +55,6 @@ const createEventBusSchema = z.object({
     .regex(NAME_CHARACTERS, 'Event bus names use letters, numbers, ., - and _')
     .refine((name) => !isDefaultEventBus(name), 'The name "default" is reserved')
     .refine((name) => !name.startsWith(RESERVED_SOURCE_PREFIX), 'Names cannot start with "aws."'),
-  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   tags: tagsSchema.optional(),
 });
 
@@ -45,6 +70,20 @@ export const createBusRoutes: EventBridgeAreaRoutes = (eventbridge) =>
     .get('/buses/:bus', async (context) =>
       context.json({ eventBus: await getEventBus(eventbridge, context.req.param('bus')) }),
     )
+    .put('/buses/:bus', validate('json', settingsSchema), async (context) => {
+      const settings = context.req.valid('json');
+      const arn = await updateEventBus(eventbridge, context.req.param('bus'), settings);
+      return context.json({ arn });
+    })
+    .put('/buses/:bus/policy', validate('json', policySchema), async (context) => {
+      const { policy } = context.req.valid('json');
+      await setEventBusPolicy(eventbridge, context.req.param('bus'), policy);
+      return context.body(null, 204);
+    })
+    .delete('/buses/:bus/policy', async (context) => {
+      await deleteEventBusPolicy(eventbridge, context.req.param('bus'));
+      return context.body(null, 204);
+    })
     .delete('/buses/:bus', async (context) => {
       const eventBusName = context.req.param('bus');
       if (isDefaultEventBus(eventBusName)) {

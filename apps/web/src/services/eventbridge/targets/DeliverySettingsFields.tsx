@@ -1,10 +1,9 @@
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import type { DeliverySettingsDraft, DeliverySettingsErrors } from './delivery-settings';
-import { TargetResourceField } from './TargetResourceField';
+import { DeadLetterQueueFields } from './DeadLetterQueueFields';
 
 interface DeliverySettingsFieldsProps {
   value: DeliverySettingsDraft;
@@ -60,31 +59,12 @@ export function DeliverySettingsFields({
           onChange={({ detail }) => onChange({ ...value, retryAttempts: detail.value })}
         />
       </FormField>
-      <FormField
-        label="Dead-letter queue (DLQ)"
-        description="A standard Amazon SQS queue that keeps the events that could not be delivered."
-      >
-        <RadioGroup
-          value={value.usesDeadLetterQueue ? 'queue' : 'none'}
-          items={[
-            { value: 'none', label: 'None' },
-            { value: 'queue', label: 'Select an Amazon SQS queue as a DLQ' },
-          ]}
-          onChange={({ detail }) =>
-            onChange({ ...value, usesDeadLetterQueue: detail.value === 'queue' })
-          }
-        />
-      </FormField>
-      {value.usesDeadLetterQueue && (
-        <TargetResourceField
-          kind="sqs"
-          label="Dead-letter queue"
-          description={deadLetterQueueDescription}
-          value={value.deadLetterQueueArn}
-          errorText={errors.deadLetterQueueArn}
-          onChange={(deadLetterQueueArn) => onChange({ ...value, deadLetterQueueArn })}
-        />
-      )}
+      <DeadLetterQueueFields
+        value={value}
+        errorText={errors.deadLetterQueueArn}
+        queueDescription={deadLetterQueueDescription}
+        onChange={(changes) => onChange({ ...value, ...changes })}
+      />
     </SpaceBetween>
   );
 }

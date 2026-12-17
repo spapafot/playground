@@ -11,6 +11,10 @@ export const STEP_QUERY_PARAMETER = 'step';
 /** Query parameter of the bus detail page that selects a tab. */
 export const TAB_QUERY_PARAMETER = 'tab';
 
+/** Query parameter that opens Create rule with the schedule type chosen. */
+export const RULE_TYPE_QUERY_PARAMETER = 'type';
+export const SCHEDULE_RULE_TYPE = 'schedule';
+
 const EVENT_BUSES_PATH = `${EVENTBRIDGE_BASE_PATH}/event-buses`;
 const RULES_PATH = `${EVENTBRIDGE_BASE_PATH}/rules`;
 const SCHEDULES_PATH = `${EVENTBRIDGE_BASE_PATH}/schedules`;
@@ -39,11 +43,14 @@ function pipePath(name: string): string {
 }
 
 export const eventbridgePaths = {
+  dashboard: `${EVENTBRIDGE_BASE_PATH}/dashboard`,
   eventBuses: EVENT_BUSES_PATH,
   // "create" and "send-events" are not valid targets for the :bus route; register them first.
   createEventBus: `${EVENT_BUSES_PATH}/create`,
   sendEventsPattern: `${EVENT_BUSES_PATH}/send-events`,
   eventBusPattern: `${EVENT_BUSES_PATH}/:bus`,
+  editEventBusPattern: `${EVENT_BUSES_PATH}/:bus/edit`,
+  eventBusPolicyPattern: `${EVENT_BUSES_PATH}/:bus/permissions`,
   rules: RULES_PATH,
   createRulePattern: `${RULES_PATH}/create`,
   rulePattern: `${RULES_PATH}/:bus/:rule`,
@@ -51,11 +58,19 @@ export const eventbridgePaths = {
 
   eventBus: (eventBusName: string, tab?: string) =>
     withQuery(eventBusPath(eventBusName), TAB_QUERY_PARAMETER, tab),
+  editEventBus: (eventBusName: string) => `${eventBusPath(eventBusName)}/edit`,
+  eventBusPolicy: (eventBusName: string) => `${eventBusPath(eventBusName)}/permissions`,
   sendEvents: (eventBusName?: string) =>
     withQuery(`${EVENT_BUSES_PATH}/send-events`, BUS_QUERY_PARAMETER, eventBusName),
   rulesOf: (eventBusName?: string) => withQuery(RULES_PATH, BUS_QUERY_PARAMETER, eventBusName),
   createRule: (eventBusName?: string) =>
     withQuery(`${RULES_PATH}/create`, BUS_QUERY_PARAMETER, eventBusName),
+  scheduledRules: `${EVENTBRIDGE_BASE_PATH}/scheduled-rules`,
+  createScheduledRule: withQuery(
+    `${RULES_PATH}/create`,
+    RULE_TYPE_QUERY_PARAMETER,
+    SCHEDULE_RULE_TYPE,
+  ),
   rule: rulePath,
   editRule: (eventBusName: string, ruleName: string, step?: number) =>
     withQuery(`${rulePath(eventBusName, ruleName)}/edit`, STEP_QUERY_PARAMETER, step?.toString()),

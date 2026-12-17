@@ -16,6 +16,7 @@ import type {
   CreateEventBusInput,
   CreateRuleInput,
   EventBusDetail,
+  EventBusSettingsInput,
   EventBusSummary,
   EventEntryInput,
   PutEventsResult,
@@ -121,6 +122,27 @@ export function useCreateEventBus(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation<{ arn: string }, ApiError, CreateEventBusInput>({
     mutationFn: eventbridgeApi.createEventBus,
+    onSuccess: () => invalidateEventBridge(queryClient),
+  });
+}
+
+export function useUpdateEventBus(
+  eventBusName: string,
+): UseMutationResult<{ arn: string }, ApiError, EventBusSettingsInput> {
+  const queryClient = useQueryClient();
+  return useMutation<{ arn: string }, ApiError, EventBusSettingsInput>({
+    mutationFn: (settings) => eventbridgeApi.updateEventBus(eventBusName, settings),
+    // Also after a failure: the bus may have been saved before its log delivery failed
+    onSettled: () => invalidateEventBridge(queryClient),
+  });
+}
+
+export function useSetEventBusPolicy(
+  eventBusName: string,
+): UseMutationResult<void, ApiError, string | null> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string | null>({
+    mutationFn: (policy) => eventbridgeApi.setEventBusPolicy(eventBusName, policy),
     onSuccess: () => invalidateEventBridge(queryClient),
   });
 }

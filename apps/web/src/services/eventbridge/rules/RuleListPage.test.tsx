@@ -341,3 +341,28 @@ describe('RuleListPage', () => {
     });
   });
 });
+
+describe('ScheduledRulesPage', () => {
+  it('should list only the scheduled rules of the default bus', async () => {
+    mockRulesApi([patternRule, scheduleRule]);
+
+    renderApp('/eventbridge/scheduled-rules');
+
+    expect(await screen.findByRole('link', { name: 'nightly-report' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'order-created' })).not.toBeInTheDocument();
+  });
+
+  it('should open Create rule with the schedule type chosen', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockRulesApi([scheduleRule]);
+    renderApp('/eventbridge/scheduled-rules');
+    await screen.findByRole('link', { name: 'nightly-report' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create rule' }));
+
+    // Assert
+    expect(await screen.findByRole('radio', { name: /Schedule/ })).toBeChecked();
+  });
+});

@@ -6,6 +6,8 @@ import {
   BUS_QUERY_PARAMETER,
   DEFAULT_EVENT_BUS_NAME,
   eventbridgePaths,
+  RULE_TYPE_QUERY_PARAMETER,
+  SCHEDULE_RULE_TYPE,
 } from '../eventbridge-paths';
 import { useCreateRule } from '../eventbridge-queries';
 import {
@@ -26,9 +28,11 @@ export function CreateRulePage() {
   const createRule = useCreateRule();
   const sampleEventContext = useSampleEventContext();
   const startEventBusName = searchParams.get(BUS_QUERY_PARAMETER) || DEFAULT_EVENT_BUS_NAME;
-  const [initialValues] = useState(() =>
-    createDefaultValues(startEventBusName, sampleEventContext),
-  );
+  const startsAsSchedule = searchParams.get(RULE_TYPE_QUERY_PARAMETER) === SCHEDULE_RULE_TYPE;
+  const [initialValues] = useState<RuleWizardValues>(() => ({
+    ...createDefaultValues(startEventBusName, sampleEventContext),
+    ...(startsAsSchedule ? { ruleKind: 'schedule' } : {}),
+  }));
   const [rejectedName, setRejectedName] = useState<RejectedName | null>(null);
 
   function submit(values: RuleWizardValues): void {
@@ -66,7 +70,13 @@ export function CreateRulePage() {
       isSubmitting={createRule.isPending}
       rejectedName={rejectedName}
       onSubmit={submit}
-      onCancel={() => navigate(eventbridgePaths.rulesOf(startEventBusName))}
+      onCancel={() =>
+        navigate(
+          startsAsSchedule
+            ? eventbridgePaths.scheduledRules
+            : eventbridgePaths.rulesOf(startEventBusName),
+        )
+      }
     />
   );
 }

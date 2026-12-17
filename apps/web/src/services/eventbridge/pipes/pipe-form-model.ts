@@ -4,6 +4,12 @@ import {
   suggestRoleName,
 } from '../../../components/service-role';
 import { fromTagMap, type TagDraft } from '../../../utils/tags';
+import {
+  chosenLogGroupName,
+  type LoggingDraft,
+  logGroupNameError,
+  NO_LOGGING,
+} from '../components/logging-draft';
 import { hasTagErrors, validateEventBridgeTags } from '../eventbridge-tags';
 import type { RoleUsage } from '../service-roles/resolve-role';
 import {
@@ -25,10 +31,9 @@ import {
   validatePipeEnrichment,
   validatePipeTarget,
 } from './pipe-target-model';
-import type { PipeDetail, PipeInput, PipeLogLevel } from './pipe-types';
+import type { PipeDetail, PipeInput } from './pipe-types';
 
 const NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
-const LOG_GROUP_NAME_PATTERN = /^[\w./#-]{1,512}$/;
 const MAX_DESCRIPTION_LENGTH = 512;
 const DEFAULT_LOG_GROUP_PREFIX = '/aws/vendedlogs/pipes/';
 export const PIPE_ROLE_NAME_PREFIX = 'Amazon_EventBridge_Pipe';
@@ -45,13 +50,6 @@ export const PIPE_STEP = {
   review: 5,
 } as const;
 
-export interface PipeLoggingDraft {
-  level: PipeLogLevel | 'OFF';
-  includesExecutionData: boolean;
-  /** Empty for the suggested group, which is named after the pipe. */
-  logGroupName: string;
-}
-
 export interface PipeFormValues {
   name: string;
   description: string;
@@ -60,7 +58,7 @@ export interface PipeFormValues {
   enrichment: PipeEnrichmentDraft;
   target: PipeTargetDraft;
   startsImmediately: boolean;
-  logging: PipeLoggingDraft;
+  logging: LoggingDraft;
   kmsKeyArn: string;
   role: ServiceRoleChoice;
   tags: TagDraft[];
@@ -88,7 +86,7 @@ export function createPipeFormValues(
     enrichment: EMPTY_PIPE_ENRICHMENT,
     target: EMPTY_PIPE_TARGET,
     startsImmediately: true,
-    logging: { level: 'OFF', includesExecutionData: false, logGroupName: '' },
+    logging: NO_LOGGING,
     kmsKeyArn: '',
     role: { mode: 'new', roleName: suggestRoleName(PIPE_ROLE_NAME_PREFIX) },
     tags: [],
@@ -107,7 +105,7 @@ export function pipeToFormValues(pipe: PipeDetail): PipeFormValues {
     startsImmediately: pipe.state !== 'STOPPED',
     logging: {
       level: pipe.logging?.level ?? 'OFF',
-      includesExecutionData: pipe.logging?.includesExecutionData ?? false,
+      includesData: pipe.logging?.includesExecutionData ?? false,
       logGroupName: pipe.logging?.logGroupName ?? '',
     },
     kmsKeyArn: pipe.kmsKeyArn ?? '',
@@ -116,8 +114,12 @@ export function pipeToFormValues(pipe: PipeDetail): PipeFormValues {
   };
 }
 
-export function pipeLogGroupName({ name, logging }: PipeFormValues): string {
-  return logging.logGroupName.trim() || `${DEFAULT_LOG_GROUP_PREFIX}${name.trim()}`;
+export function suggestedPipeLogGroup({ name }: PipeFormValues): string {
+  return `${DEFAULT_LOG_GROUP_PREFIX}${name.trim()}`;
+}
+
+export function pipeLogGroupName(values: PipeFormValues): string {
+  return chosenLogGroupName(values.logging, suggestedPipeLogGroup(values));
 }
 
 export function validatePipeName({ name, description }: PipeFormValues): PipeNameErrors {
@@ -144,12 +146,10 @@ export function validatePipeFilters(filters: string[]): Array<string | null> {
 }
 
 export function validatePipeSettings(values: PipeFormValues): PipeSettingsErrors {
-  const isLogGroupValid =
-    values.logging.level === 'OFF' || LOG_GROUP_NAME_PATTERN.test(pipeLogGroupName(values));
   return {
     role: serviceRoleError(values.role),
     tags: validateEventBridgeTags(values.tags),
-    ...(isLogGroupValid ? {} : { logGroupName: 'Use letters, numbers and . _ - / # only.' }),
+    logGroupName: logGroupNameError(values.logging, suggestedPipeLogGroup(values)),
   };
 }
 
@@ -180,7 +180,7 @@ export function buildPipeInput(values: PipeFormValues, roleArn: string): PipeInp
   const description = values.description.trim();
   const enrichment = buildPipeEnrichment(values.enrichment);
   const kmsKeyArn = values.kmsKeyArn.trim();
-  const { level, includesExecutionData } = values.logging;
+  const { level, includesData } = values.logging;
   return {
     ...(description ? { description } : {}),
     source: buildPipeSource(values.source),
@@ -190,7 +190,13 @@ export function buildPipeInput(values: PipeFormValues, roleArn: string): PipeInp
     roleArn,
     ...(level === 'OFF'
       ? {}
-      : { logging: { level, includesExecutionData, logGroupName: pipeLogGroupName(values) } }),
+      : {
+          logging: {
+            level,
+            includesExecutionData: includesData,
+            logGroupName: pipeLogGroupName(values),
+          },
+        }),
     ...(kmsKeyArn ? { kmsKeyArn } : {}),
   };
 }

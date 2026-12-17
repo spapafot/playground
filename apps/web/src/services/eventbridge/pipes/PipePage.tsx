@@ -18,11 +18,12 @@ import { formatDateTime } from '../../../utils/format';
 import { cloudwatchPaths } from '../../cloudwatch/cloudwatch-paths';
 import { DetailPairs } from '../components/DetailPairs';
 import { ManagedTags } from '../components/ManagedTags';
+import { LOG_LEVEL_LABELS } from '../components/logging-draft';
 import { ResourceLink } from '../components/ResourceLink';
 import { ResourcePage } from '../components/ResourcePage';
 import { prettyPrintJson, TARGET_KIND_LABELS } from '../eventbridge-format';
 import { eventbridgePaths } from '../eventbridge-paths';
-import { PIPE_LOG_LEVEL_LABELS, PIPE_SOURCE_LABELS, STARTING_POSITION_LABELS } from './pipe-labels';
+import { PIPE_SOURCE_LABELS, STARTING_POSITION_LABELS } from './pipe-labels';
 import { isPipeInTransition } from './pipe-state';
 import { enrichmentKind } from './pipe-target-model';
 import type { PipeDetail, PipeStreamSettings } from './pipe-types';
@@ -125,7 +126,7 @@ function targetItems({ target, targetArn, targetKind }: PipeDetail): KeyValuePai
 function settingsItems({ logging, kmsKeyArn }: PipeDetail): KeyValuePairsProps.Item[] {
   const logGroupName = logging?.logGroupName;
   return [
-    { label: 'Log level', value: PIPE_LOG_LEVEL_LABELS[logging?.level ?? 'OFF'] },
+    { label: 'Log level', value: LOG_LEVEL_LABELS[logging?.level ?? 'OFF'] },
     {
       label: 'CloudWatch log group',
       value: logGroupName ? (

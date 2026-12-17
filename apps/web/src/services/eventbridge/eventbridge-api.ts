@@ -4,6 +4,7 @@ import type {
   CreateEventBusInput,
   CreateRuleInput,
   EventBusDetail,
+  EventBusSettingsInput,
   EventBusSummary,
   EventEntryInput,
   PutEventsResult,
@@ -36,6 +37,20 @@ export const eventbridgeApi = {
 
   createEventBus: (input: CreateEventBusInput): Promise<{ arn: string }> =>
     request<{ arn: string }>(`${EVENTBRIDGE_API_PATH}/buses`, { method: 'POST', body: input }),
+
+  updateEventBus: (
+    eventBusName: string,
+    settings: EventBusSettingsInput,
+  ): Promise<{ arn: string }> =>
+    request<{ arn: string }>(eventBusPath(eventBusName), { method: 'PUT', body: settings }),
+
+  /** Null removes the policy. */
+  setEventBusPolicy: (eventBusName: string, policy: string | null): Promise<void> => {
+    const path = `${eventBusPath(eventBusName)}/policy`;
+    return policy === null
+      ? request<void>(path, { method: 'DELETE' })
+      : request<void>(path, { method: 'PUT', body: { policy } });
+  },
 
   deleteEventBus: (eventBusName: string): Promise<void> =>
     request<void>(eventBusPath(eventBusName), { method: 'DELETE' }),

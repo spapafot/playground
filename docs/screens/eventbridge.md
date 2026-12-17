@@ -10,11 +10,18 @@ Not captured (build from console conventions): Event buses list, Create event bu
 - Breadcrumb root "Amazon EventBridge" (link), then the page name. Captured: Amazon EventBridge > Scheduled rules; Amazon EventBridge > Schedules.
 - Console side nav, verbatim, for reference (EventBridge app; all sections expandable and expanded; badges are small bold info-coloured popover triggers after the link): title link "Amazon EventBridge", divider, "Dashboard" | **Custom event buses**: "Custom event buses" (badge "New") | **Default event bus**: "Default event bus", "Rules", "Archives" | **Pipes**: "Pipes" | **Scheduler**: "Schedules", "Schedule groups", "Scheduled rules (legacy)" (badge "Updated", active in the capture) | **Integration**: "Partner event sources", "API destinations", "Connections" | **Schema registry**: "Schemas" | **Classic event routing**: "Global endpoints" | **Developer resources**: "Learn", "Sandbox", "Quick starts" | divider | "Documentation" (external), "Free virtual workshops" (external, badge "New").
 - The Scheduler app's nav is the same except that the two bus sections are one top-level link "Event buses" (badge "New"). Its page has an info banner "You are using the new EventBridge Scheduler console. You can find your scheduled rules under Buses." Playground uses neither.
-- Playground side nav: title "Amazon EventBridge", divider, expandable sections (expanded) "Buses" with "Event buses" and "Rules", "Pipes" with "Pipes", and "Scheduler" with "Schedules" and "Schedule groups". No badges. Bus pages make "Event buses" active, rule pages make "Rules" active.
+- Playground side nav: title "Amazon EventBridge", "Dashboard", divider, expandable sections (expanded) "Buses" with "Event buses", "Default event bus" and "Rules", "Pipes" with "Pipes", and "Scheduler" with "Schedules", "Schedule groups" and "Scheduled rules (legacy)". No badges. Bus pages make "Event buses" active (the default bus has its own link), rule pages make "Rules" active.
 - Rule status is a StatusIndicator: success "Enabled", stopped "Disabled" (both captured).
 - ARNs have an inline copy icon before the text (captured in the rules table).
 - Missing values show "-". Delete confirmations follow the typed-confirmation pattern under "Delete confirmations".
 - Every action that the emulator answers with 501 shows the "Not supported by the emulator" info alert from DESIGN.md section 7.
+
+## Dashboard
+
+Built without a capture.
+
+- Title "Dashboard | Amazon EventBridge | <region>". Container "Resources for <region>": the number of event buses, rules on the default event bus, pipes and schedules, each linked to its list.
+- Container "Get started": one column each for event buses, pipes and schedules, with a sentence and the buttons "Create rule", "Create pipe" and "Create schedule".
 
 ## Event buses
 
@@ -44,23 +51,37 @@ Built without a capture.
 | Name                   | Input, placeholder "Enter event bus name" | empty   | "Event bus names can have 1 to 256 characters. Valid characters are a-z, A-Z, 0-9, periods (.), hyphens (-) and underscores (_)." | Required; `^[A-Za-z0-9._-]{1,256}$`; not "default"; an existing name shows the API error inline on the field |
 | Description - optional | Textarea, 3 rows                          | empty   | "Maximum 512 characters."                                                                                                         | Up to 512 characters                                                                                         |
 
+### Containers "Encryption", "Dead-letter queue" and "Logs"
+
+- **Encryption.** "Customize encryption settings (advanced)" opens the KMS key field. The container says that the key's policy must allow `events.amazonaws.com` to use the key.
+- **Dead-letter queue.** "None" or "Select an Amazon SQS queue as a DLQ", then the queue. Playground adds a statement to the queue's access policy.
+- **Logs.** Log level (Off, Error, Info, Trace), the CloudWatch log group (created when it doesn't exist, suggested name `/aws/vendedlogs/events/event-bus/<name>`) and "Include event detail".
+
 ### Container "Tags - optional"
 
 - Same AttributeEditor as SQS Create queue: "Key" (placeholder "Enter key"), "Value - optional" (placeholder "Enter value"), "Remove", add button "Add new tag", info "You can add up to 50 tags."
 - Validation: key 1 to 128 characters, value up to 256, keys unique, keys can't start with "aws:".
 
-On success: go to the bus detail with a green flash "Event bus <name> was created successfully." API: `CreateEventBus` (Name, Description, Tags).
+On success: go to the bus detail with a green flash "Event bus <name> was created successfully." API: `CreateEventBus`, `SetQueueAttributes` for the dead-letter queue, and the CloudWatch Logs delivery operations (`PutDeliverySource`, `PutDeliveryDestination`, `CreateDelivery`) for the log group.
+
+## Edit event bus
+
+Built without a capture. The same form with the name disabled and without tags, opened by "Edit" on the bus detail, also for the default bus. Primary "Save changes", then the bus detail with a green flash. A setting that is cleared is removed. API: `UpdateEventBus` and the log delivery operations.
+
+## Manage permissions
+
+Built without a capture. Opened from the Resource-based policy tab. A JSON editor with the bus policy, the button "Load template" (every identity of the account may put events) and "Save changes". An empty policy is removed. API: `PutPermission` (Policy), `RemovePermission` (RemoveAllPermissions).
 
 ## Event bus detail
 
 Built without a capture.
 
 - Title "Event bus details | Amazon EventBridge | <region>". Breadcrumbs: Amazon EventBridge > Event buses > <bus name>.
-- Header h1 = bus name. Actions in order, all normal: "Delete" (disabled for "default" and for a bus with rules, with the same reasons as the list), "Send events".
-- Container "Details": KeyValuePairs, 3 columns: "Name" (copy), "ARN" (copy), "Description".
+- Header h1 = bus name. Actions in order, all normal: "Delete" (disabled for "default" and for a bus with rules, with the same reasons as the list), "Edit", "Send events".
+- Container "Details": KeyValuePairs, 3 columns: "Name" (copy), "ARN" (copy), "Description", "AWS KMS key", "Dead-letter queue (DLQ)", "Log level", "CloudWatch log group", "Event detail in logs", "Created", "Last modified".
 - Tabs in order:
   - **Rules**: table "Rules (<n>)" with the rules list's columns minus Event bus, no selection. Action: primary "Create rule" (opens the wizard with this bus selected). Empty state: bold "No rules", "There are no rules on this event bus.", button "Create rule". API: `ListRules` (EventBusName).
-  - **Resource-based policy**: read-only JSON block with a copy button, pretty-printed at 2 spaces. Empty: "No policy to display." Editing is left out. API: `DescribeEventBus` (Policy).
+  - **Resource-based policy**: read-only JSON block with a copy button, pretty-printed at 2 spaces. Empty: "No policy to display." Action "Manage permissions". API: `DescribeEventBus` (Policy).
   - **Tags**: table "Tags (<n>)", columns Key | Value, no selection. Action "Manage tags" opens a modal with the tag AttributeEditor from Create event bus; footer "Cancel" / primary "Save changes". Empty: "No tags associated with this resource." API: `ListTagsForResource`, `TagResource`, `UntagResource`.
 - A bus that no longer exists shows an error alert "Event bus <name> doesn't exist." with a link back to Event buses.
 
@@ -104,6 +125,10 @@ The table is captured (from "Scheduled rules (legacy)"); the bus selector, empty
   - Type is "Scheduled Standard" for schedule rules (captured) and "Standard" for event pattern rules (built).
 - Empty state (built): bold "No rules", "There are no rules on this event bus.", button "Create rule".
 - API: `ListRules` (EventBusName, paginated with NextToken).
+
+## Scheduled rules
+
+Built without a capture of its own actions. The rules table with the title "Scheduled rules", without the event bus selector and with the scheduled rules of the default event bus only. "Create rule" opens the wizard with "Schedule" chosen.
 
 ## Create rule
 
@@ -292,6 +317,10 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
 - `ListEventBuses` always lists "default"; it has no `CreationTime`, `Description` or `Policy`. Custom buses carry `CreationTime` and `LastModifiedTime`.
 - `CreateEventBus` on an existing name (also "default"): `ResourceAlreadyExistsException`. Names starting with "aws." are rejected.
 - `DeleteEventBus`: "default" gives `ValidationException` "Cannot delete event bus default."; a bus with rules gives `ValidationException` "EventBus can't be deleted since it has rules."; a missing bus is deleted silently.
+- **Bus settings.** A bus key whose policy doesn't allow `events.amazonaws.com` gives `AccessDeniedException`, an unknown alias `ValidationException`. A dead-letter queue that doesn't exist is accepted. `PutEvents` on a bus whose key is disabled answers `KMSEncryptionException` for each entry.
+  - `UpdateEventBus` keeps every setting that is left out, so Playground sends empty values to clear them. `LogConfig` needs both `Level` and `IncludeDetail`.
+  - The log records (`EVENT_INGEST_SUCCESS` at the level Info, `INVOCATION_FAILURE` at Error) reach a log group only through a CloudWatch Logs delivery from the bus, with the log type `INFO_LOGS` or `ERROR_LOGS`.
+  - `PutPermission` stores any JSON object as the policy.
 - `PutRule` is an upsert that replaces the whole rule; tags given on an update are ignored. `ScheduleExpression` on a custom bus: `ValidationException` "ScheduleExpression is supported only on the default event bus." `rate(1 minutes)` is invalid (singular unit needed); the cron "?" rule is enforced; `{}` as pattern is invalid ("must name at least one field").
 - `DescribeRule` returns Name, Arn, EventPattern or ScheduleExpression, State, Description (only when set), EventBusName and CreatedBy; no RoleArn or ManagedBy.
 - `DeleteRule` with targets: `ValidationException` "Rule can't be deleted since it has targets." A missing rule is deleted silently.
@@ -315,10 +344,10 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
 
 ## Left out of Playground
 
-- Dashboard, Archives, Replays, Partner event sources, API destinations, Connections, Schemas and schema registry, Global endpoints, Learn, Sandbox, Quick starts.
+- Archives, Replays, Partner event sources, API destinations, Connections, Schemas and schema registry, Global endpoints, Learn, Sandbox, Quick starts.
 - The form-based event pattern builder ("Event source", "Creation method", sample events from AWS services); only the JSON editor is kept.
 - Cross-account targets, and the target types the emulator never calls (such as Batch, Redshift and SageMaker). AppSync, Run Command and OpsItem targets are kept when a rule that has them is edited.
-- Event bus encryption (KMS), dead-letter queue and logging settings; editing the resource-based policy.
+- Event bus log delivery to S3 and Firehose.
 - "CloudFormation Template" export, the "New" / "Updated" badges, and next-trigger-date previews for schedules.
 - Pipes: Amazon MQ, Amazon MSK and self-managed Kafka sources, the target types the emulator never calls, and S3 and Firehose log destinations.
 - Scheduler: the target parameters of a Step Functions execution name, SageMaker pipelines and the ECS placement, capacity provider and tag settings. A schedule that has them keeps them when it is edited.

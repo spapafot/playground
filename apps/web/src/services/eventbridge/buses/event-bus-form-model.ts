@@ -1,32 +1,84 @@
-import { type TagDraft, toTagMap } from '../../../utils/tags';
+import { fromTagMap, type TagDraft, toTagMap } from '../../../utils/tags';
+import {
+  chosenLogGroupName,
+  type LoggingDraft,
+  logGroupNameError,
+  NO_LOGGING,
+} from '../components/logging-draft';
 import { DEFAULT_EVENT_BUS_NAME } from '../eventbridge-paths';
 import { toKeyErrors, validateEventBridgeTags } from '../eventbridge-tags';
-import type { CreateEventBusInput } from '../eventbridge-types';
+import type {
+  CreateEventBusInput,
+  EventBusDetail,
+  EventBusSettingsInput,
+} from '../eventbridge-types';
+import { arnError } from '../targets/arn-error';
+import type { DeadLetterQueueDraft } from '../targets/DeadLetterQueueFields';
 
 const MAX_NAME_LENGTH = 256;
 const MAX_DESCRIPTION_LENGTH = 512;
 const NAME_CHARACTERS = /^[A-Za-z0-9._-]+$/;
 const RESERVED_NAME_PREFIX = 'aws.';
+const DEFAULT_LOG_GROUP_PREFIX = '/aws/vendedlogs/events/event-bus/';
 
 export const NAME_CONSTRAINT_TEXT =
   'Event bus names can have 1 to 256 characters. Valid characters are a-z, A-Z, 0-9, ' +
   'periods (.), hyphens (-) and underscores (_).';
 export const DESCRIPTION_CONSTRAINT_TEXT = 'Maximum 512 characters.';
 
-export interface CreateEventBusValues {
+export interface EventBusFormValues {
   name: string;
   description: string;
+  /** Empty while AWS's own key encrypts the events. */
+  kmsKeyIdentifier: string;
+  deadLetterQueue: DeadLetterQueueDraft;
+  logging: LoggingDraft;
   tags: TagDraft[];
 }
 
-export interface CreateEventBusErrors {
+export interface EventBusFormErrors {
   name?: string;
   description?: string;
+  deadLetterQueueArn?: string;
+  logGroupName?: string;
   tagKeys: Record<number, string>;
 }
 
-export function createDefaultEventBusValues(): CreateEventBusValues {
-  return { name: '', description: '', tags: [] };
+export function createEventBusFormValues(): EventBusFormValues {
+  return {
+    name: '',
+    description: '',
+    kmsKeyIdentifier: '',
+    deadLetterQueue: { usesDeadLetterQueue: false, deadLetterQueueArn: '' },
+    logging: NO_LOGGING,
+    tags: [],
+  };
+}
+
+/** Prefills the form from an existing bus for Edit event bus. */
+export function eventBusToFormValues(eventBus: EventBusDetail): EventBusFormValues {
+  const { logging, deadLetterQueueArn } = eventBus;
+  return {
+    name: eventBus.name,
+    description: eventBus.description ?? '',
+    kmsKeyIdentifier: eventBus.kmsKeyIdentifier ?? '',
+    deadLetterQueue: {
+      usesDeadLetterQueue: deadLetterQueueArn !== null,
+      deadLetterQueueArn: deadLetterQueueArn ?? '',
+    },
+    logging: logging
+      ? {
+          level: logging.level,
+          includesData: logging.includesDetail,
+          logGroupName: logging.logGroupName ?? '',
+        }
+      : NO_LOGGING,
+    tags: fromTagMap(eventBus.tags),
+  };
+}
+
+export function suggestedEventBusLogGroup({ name }: EventBusFormValues): string {
+  return `${DEFAULT_LOG_GROUP_PREFIX}${name.trim()}`;
 }
 
 function validateName(name: string): string | undefined {
@@ -47,33 +99,58 @@ function validateName(name: string): string | undefined {
   return undefined;
 }
 
-export function validateCreateEventBus(values: CreateEventBusValues): CreateEventBusErrors {
-  const description =
-    values.description.length > MAX_DESCRIPTION_LENGTH
-      ? `The description can have up to ${MAX_DESCRIPTION_LENGTH} characters.`
-      : undefined;
+export function validateEventBusForm(
+  values: EventBusFormValues,
+  mode: 'create' | 'edit',
+): EventBusFormErrors {
+  const { usesDeadLetterQueue, deadLetterQueueArn } = values.deadLetterQueue;
   return {
-    name: validateName(values.name.trim()),
-    description,
+    // The name of an existing bus can't change, and "default" is one of them
+    name: mode === 'create' ? validateName(values.name.trim()) : undefined,
+    description:
+      values.description.length > MAX_DESCRIPTION_LENGTH
+        ? `The description can have up to ${MAX_DESCRIPTION_LENGTH} characters.`
+        : undefined,
+    deadLetterQueueArn: usesDeadLetterQueue
+      ? arnError(deadLetterQueueArn, 'Choose a queue or enter its ARN.')
+      : undefined,
+    logGroupName: logGroupNameError(values.logging, suggestedEventBusLogGroup(values)),
     tagKeys: toKeyErrors(validateEventBridgeTags(values.tags)),
   };
 }
 
-export function hasCreateEventBusErrors(values: CreateEventBusValues): boolean {
-  const errors = validateCreateEventBus(values);
+export function hasEventBusFormErrors({ tagKeys, ...errors }: EventBusFormErrors): boolean {
   return (
-    errors.name !== undefined ||
-    errors.description !== undefined ||
-    Object.keys(errors.tagKeys).length > 0
+    Object.values(errors).some((error) => error !== undefined) || Object.keys(tagKeys).length > 0
   );
 }
 
-/** Leaves out the optional fields the user did not fill in. */
-export function buildCreateEventBusInput(values: CreateEventBusValues): CreateEventBusInput {
+/** Leaves out the optional fields the user did not fill in, which clears them on an update. */
+export function buildEventBusSettings(values: EventBusFormValues): EventBusSettingsInput {
   const description = values.description.trim();
+  const kmsKeyIdentifier = values.kmsKeyIdentifier.trim();
+  const { usesDeadLetterQueue, deadLetterQueueArn } = values.deadLetterQueue;
+  const { level, includesData } = values.logging;
+  return {
+    ...(description ? { description } : {}),
+    ...(kmsKeyIdentifier ? { kmsKeyIdentifier } : {}),
+    ...(usesDeadLetterQueue ? { deadLetterQueueArn: deadLetterQueueArn.trim() } : {}),
+    ...(level === 'OFF'
+      ? {}
+      : {
+          logging: {
+            level,
+            includesDetail: includesData,
+            logGroupName: chosenLogGroupName(values.logging, suggestedEventBusLogGroup(values)),
+          },
+        }),
+  };
+}
+
+export function buildCreateEventBusInput(values: EventBusFormValues): CreateEventBusInput {
   return {
     name: values.name.trim(),
-    ...(description ? { description } : {}),
+    ...buildEventBusSettings(values),
     ...(values.tags.length > 0 ? { tags: toTagMap(values.tags) } : {}),
   };
 }
