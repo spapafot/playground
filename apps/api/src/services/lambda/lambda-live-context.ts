@@ -3,6 +3,7 @@ import {
   DeleteRoleCommand,
   DeleteRolePolicyCommand,
   IAMClient,
+  ListRolePoliciesCommand,
   PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
 import { loadConfig } from '../../config.js';
@@ -84,9 +85,15 @@ export function createLambdaLiveContext() {
       }),
     );
     cleanups.push(async () => {
-      await iam().send(
-        new DeleteRolePolicyCommand({ RoleName: roleName, PolicyName: INLINE_POLICY_NAME }),
+      // The API may have added policies of its own, for example for a destination
+      const { PolicyNames: policyNames = [] } = await iam().send(
+        new ListRolePoliciesCommand({ RoleName: roleName }),
       );
+      for (const policyName of policyNames) {
+        await iam().send(
+          new DeleteRolePolicyCommand({ RoleName: roleName, PolicyName: policyName }),
+        );
+      }
       await iam().send(new DeleteRoleCommand({ RoleName: roleName }));
     });
     return role?.Arn ?? '';

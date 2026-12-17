@@ -5,6 +5,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AsyncInvocationSection } from '../async-invocation/AsyncInvocationSection';
 import { DestinationsSection } from '../async-invocation/DestinationsSection';
 import { ConcurrencySection } from '../concurrency/ConcurrencySection';
+import { TagsSection } from '../settings/TagsSection';
+import { VpcSection } from '../settings/VpcSection';
+import { RdsDatabasesSection } from '../rds-databases/RdsDatabasesSection';
+import { MonitoringToolsSection } from '../settings/MonitoringToolsSection';
+import { CodeSigningSection } from '../code-signing/CodeSigningSection';
+import { FileSystemsSection } from '../settings/FileSystemsSection';
 import { lambdaPaths, SUBTAB_SEARCH_PARAM, type ConfigurationSectionId } from '../lambda-paths';
 import type { FunctionDetail } from '../lambda-types';
 import { EnvironmentVariablesSection } from './EnvironmentVariablesSection';
@@ -26,8 +32,14 @@ const SECTIONS: { id: ConfigurationSectionId; text: string }[] = [
   { id: 'destinations', text: 'Destinations' },
   { id: 'url', text: 'Function URL' },
   { id: 'envVars', text: 'Environment variables' },
+  { id: 'tags', text: 'Tags' },
+  { id: 'vpc', text: 'VPC' },
+  { id: 'rdsDatabases', text: 'RDS databases' },
+  { id: 'monitoringTools', text: 'Monitoring and operations tools' },
   { id: 'concurrency', text: 'Concurrency and recursion detection' },
   { id: 'asyncInvoke', text: 'Asynchronous invocation' },
+  { id: 'codeSigning', text: 'Code signing' },
+  { id: 'fileSystems', text: 'File systems' },
 ];
 const DEFAULT_SECTION: ConfigurationSectionId = 'general';
 
@@ -53,6 +65,18 @@ function SectionContent({
       return <DestinationsSection functionName={functionDetail.functionName} />;
     case 'asyncInvoke':
       return <AsyncInvocationSection functionName={functionDetail.functionName} />;
+    case 'tags':
+      return <TagsSection functionName={functionDetail.functionName} />;
+    case 'vpc':
+      return <VpcSection functionDetail={functionDetail} />;
+    case 'rdsDatabases':
+      return <RdsDatabasesSection functionName={functionDetail.functionName} />;
+    case 'monitoringTools':
+      return <MonitoringToolsSection functionDetail={functionDetail} />;
+    case 'codeSigning':
+      return <CodeSigningSection functionName={functionDetail.functionName} />;
+    case 'fileSystems':
+      return <FileSystemsSection functionDetail={functionDetail} />;
     case 'concurrency':
       return <ConcurrencySection functionName={functionDetail.functionName} />;
     case 'envVars':

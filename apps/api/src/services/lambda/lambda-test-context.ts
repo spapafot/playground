@@ -1,5 +1,6 @@
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import { EC2Client } from '@aws-sdk/client-ec2';
 import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import { IAMClient } from '@aws-sdk/client-iam';
 import {
@@ -7,6 +8,7 @@ import {
   LambdaClient,
   ResourceNotFoundException,
 } from '@aws-sdk/client-lambda';
+import { RDSClient } from '@aws-sdk/client-rds';
 import { S3Client } from '@aws-sdk/client-s3';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { SQSClient } from '@aws-sdk/client-sqs';
@@ -35,6 +37,8 @@ export function createTestLambdaContext(overrides: Partial<LambdaContext> = {}):
   const iam = new IAMClient(TEST_CLIENT_CONFIG);
   const logs = new CloudWatchLogsClient(TEST_CLIENT_CONFIG);
   const cloudWatch = new CloudWatchClient(TEST_CLIENT_CONFIG);
+  const ec2 = new EC2Client(TEST_CLIENT_CONFIG);
+  const rds = new RDSClient(TEST_CLIENT_CONFIG);
   const eventBridge = new EventBridgeClient(TEST_CLIENT_CONFIG);
   const s3 = new S3Client(TEST_CLIENT_CONFIG);
   const sns = new SNSClient(TEST_CLIENT_CONFIG);
@@ -44,6 +48,8 @@ export function createTestLambdaContext(overrides: Partial<LambdaContext> = {}):
     iam: () => iam,
     logs: () => logs,
     cloudWatch: () => cloudWatch,
+    ec2: () => ec2,
+    rds: () => rds,
     eventBridge: () => eventBridge,
     s3: () => s3,
     sns: () => sns,

@@ -1,5 +1,5 @@
 import { FilterLogEventsCommand, type FilteredLogEvent } from '@aws-sdk/client-cloudwatch-logs';
-import { toFunctionConfiguration } from '../functions/functions-service.js';
+import { toFunctionConfiguration } from '../functions/function-mappers.js';
 import { parseReportLine } from '../invocations/invocation-report.js';
 import { getConfiguration, isAwsError } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';

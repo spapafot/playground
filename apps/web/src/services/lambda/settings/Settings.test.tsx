@@ -1,0 +1,293 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  ACCOUNT_ID,
+  createFunctionDetail,
+  functionApiUrl,
+  functionPageRoutes,
+} from '../lambda-test-data';
+import type { FunctionDetail } from '../lambda-types';
+
+const FUNCTION_NAME = 'orders-api';
+const BASE_PATH = `/lambda/functions/${FUNCTION_NAME}`;
+const CONFIGURATION_URL = functionApiUrl(FUNCTION_NAME, '/configuration');
+const TAGS_URL = functionApiUrl(FUNCTION_NAME, '/tags');
+const ACCESS_POINT_ARN = `arn:aws:elasticfilesystem:us-east-1:${ACCOUNT_ID}:access-point/fsap-0123456789abcdef0`;
+const VPC = { vpcId: 'vpc-1', subnetIds: ['subnet-1'], securityGroupIds: ['sg-1'] };
+
+function apiRoutes(overrides: Partial<FunctionDetail> = {}) {
+  const functionDetail = createFunctionDetail(FUNCTION_NAME, overrides);
+  return {
+    ...functionPageRoutes(functionDetail),
+    [`PATCH ${CONFIGURATION_URL}`]: { body: { function: functionDetail } },
+    [`PUT ${CONFIGURATION_URL}`]: { body: { function: functionDetail } },
+    [TAGS_URL]: { body: { tags: { team: 'orders' } } },
+    '/api/ec2/network/vpcs': {
+      body: {
+        vpcs: [{ vpcId: 'vpc-1', name: 'main', cidrBlock: '10.0.0.0/16', isDefault: false }],
+      },
+    },
+    '/api/ec2/network/subnets': {
+      body: {
+        subnets: [
+          {
+            subnetId: 'subnet-1',
+            name: 'private',
+            vpcId: 'vpc-1',
+            availabilityZone: 'us-east-1a',
+            cidrBlock: '10.0.1.0/24',
+          },
+          {
+            subnetId: 'subnet-2',
+            name: null,
+            vpcId: 'vpc-2',
+            availabilityZone: 'us-east-1a',
+            cidrBlock: '10.1.1.0/24',
+          },
+        ],
+      },
+    },
+    '/api/ec2/network/security-groups': {
+      body: { securityGroups: [{ groupId: 'sg-1', groupName: 'app', vpcId: 'vpc-1' }] },
+    },
+  };
+}
+
+function sentConfiguration(fetchMock: ReturnType<typeof mockApi>): unknown[] {
+  return [
+    ...getRequestBodies(fetchMock, 'PATCH', CONFIGURATION_URL),
+    ...getRequestBodies(fetchMock, 'PUT', CONFIGURATION_URL),
+  ];
+}
+
+const SUCCESS_TEXT = `Successfully updated the function ${FUNCTION_NAME}.`;
+
+describe('VPC settings', () => {
+  it('should list the subnets and security groups of the function', async () => {
+    mockApi(apiRoutes({ vpc: VPC }));
+
+    renderApp(`${BASE_PATH}?tab=configure&subtab=vpc`);
+
+    expect(await screen.findByText('vpc-1')).toBeVisible();
+    expect(screen.getByText('subnet-1')).toBeVisible();
+    expect(screen.getByText('sg-1')).toBeVisible();
+  });
+
+  it('should ask for a subnet and a security group of the chosen VPC, then save them', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(apiRoutes());
+    renderApp(`${BASE_PATH}/edit/vpc`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: /^VPC/ }));
+    await user.click(await screen.findByRole('option', { name: /vpc-1/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Choose at least one subnet.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /^Subnets/ }));
+    expect(screen.queryByRole('option', { name: /subnet-2/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('option', { name: /subnet-1/ }));
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: /^Security groups/ }));
+    await user.click(await screen.findByRole('option', { name: /sg-1/ }));
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(sentConfiguration(fetchMock)).toEqual([
+      { vpc: { subnetIds: ['subnet-1'], securityGroupIds: ['sg-1'] } },
+    ]);
+  });
+
+  it('should leave the VPC when None is chosen', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(apiRoutes({ vpc: VPC }));
+    renderApp(`${BASE_PATH}/edit/vpc`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: /^VPC/ }));
+    await user.click(await screen.findByRole('option', { name: 'None' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(sentConfiguration(fetchMock)).toEqual([{ vpc: null }]);
+  });
+});
+
+describe('File system settings', () => {
+  it('should refuse a mount path outside /mnt and save a valid one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(apiRoutes({ vpc: VPC, runtime: 'python3.13' }));
+    renderApp(`${BASE_PATH}/edit/file-system`);
+
+    // Act
+    await user.type(await screen.findByRole('textbox', { name: 'Access point' }), ACCESS_POINT_ARN);
+    const path = screen.getByRole('textbox', { name: 'Local mount path' });
+    await user.type(path, '/data');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText(/Enter a path such as \/mnt\/data/)).toBeVisible();
+    await user.clear(path);
+    await user.type(path, '/mnt/data');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(sentConfiguration(fetchMock)).toEqual([
+      { fileSystem: { arn: ACCESS_POINT_ARN, localMountPath: '/mnt/data' } },
+    ]);
+  });
+
+  it('should warn when the function has no VPC or runs Node.js', async () => {
+    mockApi(apiRoutes());
+
+    renderApp(`${BASE_PATH}/edit/file-system`);
+
+    expect(await screen.findByText("The function isn't connected to a VPC")).toBeVisible();
+    expect(screen.getByText(/mounts file systems for Python functions only/)).toBeVisible();
+  });
+
+  it('should remove the file system after a confirmation', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      apiRoutes({ fileSystems: [{ arn: ACCESS_POINT_ARN, localMountPath: '/mnt/data' }] }),
+    );
+    renderApp(`${BASE_PATH}?tab=configure&subtab=fileSystems`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Remove' }));
+    const dialog = screen.getByRole('dialog', { name: 'Remove file system' });
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+    // Assert
+    expect(
+      await screen.findByText('The file system was successfully removed.'),
+    ).toBeInTheDocument();
+    expect(sentConfiguration(fetchMock)).toEqual([{ fileSystem: null }]);
+  });
+});
+
+describe('Monitoring and operations tools', () => {
+  it('should send log levels only for JSON logs', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(apiRoutes());
+    renderApp(`${BASE_PATH}/edit/logging`);
+    await screen.findByRole('radio', { name: 'JSON' });
+    expect(screen.queryByText('System log level')).not.toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'JSON' }));
+    await user.click(screen.getByRole('button', { name: /Application log level/ }));
+    await user.click(await screen.findByRole('option', { name: 'WARN' }));
+    await user.click(screen.getByRole('radio', { name: 'Custom' }));
+    await user.type(screen.getByRole('textbox', { name: 'Custom log group' }), '/orders/api');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(sentConfiguration(fetchMock)).toEqual([
+      {
+        logging: {
+          logFormat: 'JSON',
+          applicationLogLevel: 'WARN',
+          systemLogLevel: 'INFO',
+          logGroup: '/orders/api',
+        },
+      },
+    ]);
+  });
+
+  it('should turn on service traces', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(apiRoutes());
+    renderApp(`${BASE_PATH}/edit/monitoring-tools`);
+
+    // Act
+    await user.click(await screen.findByRole('checkbox', { name: /Lambda service traces/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(sentConfiguration(fetchMock)).toEqual([{ tracingMode: 'Active' }]);
+  });
+});
+
+describe('Tags', () => {
+  it('should list the tags and save the full set', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...apiRoutes(), [`PUT ${TAGS_URL}`]: { status: 204 } });
+    renderApp(`${BASE_PATH}?tab=configure&subtab=tags`);
+    expect(await screen.findByText('orders')).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Manage tags' }));
+    await user.click(await screen.findByRole('button', { name: 'Add new tag' }));
+    const keys = screen.getAllByRole('textbox', { name: /key/i });
+    const values = screen.getAllByRole('textbox', { name: /value/i });
+    await user.type(keys[1]!, 'stage');
+    await user.type(values[1]!, 'test');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', TAGS_URL)).toEqual([
+      { tags: { team: 'orders', stage: 'test' } },
+    ]);
+  });
+});
+
+describe('Environment variable encryption', () => {
+  it('should send the ARN of the customer managed key', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const keyArn = `arn:aws:kms:us-east-1:${ACCOUNT_ID}:key/0f5b3c1e`;
+    const fetchMock = mockApi({ ...apiRoutes(), '/api/kms/keys': { body: { keys: [] } } });
+    renderApp(`${BASE_PATH}/edit/environment-variables`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Encryption configuration' }));
+    await user.click(screen.getByRole('radio', { name: 'Use a customer managed key' }));
+    await user.type(screen.getByRole('combobox', { name: /Customer managed key/ }), keyArn);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(sentConfiguration(fetchMock)).toEqual([{ environment: {}, kmsKeyArn: keyArn }]);
+  });
+});
+
+describe('SnapStart', () => {
+  it('should be offered for Python 3.12 and later only', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(apiRoutes({ runtime: 'python3.13' }));
+    renderApp(`${BASE_PATH}/edit/basic-settings`);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: 'Published versions' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(sentConfiguration(fetchMock)).toMatchObject([{ snapStart: 'PublishedVersions' }]);
+  });
+
+  it('should be hidden for Node.js', async () => {
+    mockApi(apiRoutes());
+
+    renderApp(`${BASE_PATH}/edit/basic-settings`);
+
+    expect(await screen.findByRole('spinbutton', { name: 'Memory' })).toBeVisible();
+    expect(screen.queryByRole('radio', { name: 'Published versions' })).not.toBeInTheDocument();
+  });
+});

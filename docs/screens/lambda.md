@@ -304,7 +304,7 @@ Request ID: <request id>
 
 - Then, in the same container, h4 "Execution role" with the description "To access other AWS services and resources your function needs an IAM role. Choose a role with the right permissions for your function."; a Select showing the current role name; refresh icon button (aria-label "Refresh roles"); normal button "Create new role"; under it two links on separate lines: "Edit role" and "View role details in IAM" (external).
 - There is no "Use an existing role / Create a new role" radio any more; the role is a Select.
-- Playground leaves out SnapStart (or shows it read-only) and links "View role details in IAM" to its own IAM role page.
+- Playground shows SnapStart for Python 3.12 and later only, and links "View role details in IAM" to its own IAM role page.
 
 ### Environment variables
 
@@ -320,7 +320,7 @@ Request ID: <request id>
 - AttributeEditor: labels "Key" and "Value" above the first row only; inputs without placeholders (names `environmentVariables.<n>.key` / `.value`); a normal "Remove" button per row. Add button "Add environment variable". No limit text.
 - Expandable "Encryption configuration" (collapsed), separated by a divider:
   - "Encryption in transit" + Info: checkbox "Enable helpers for encryption in transit", unchecked.
-  - "AWS KMS key to encrypt at rest", description "Choose an AWS KMS key to encrypt the environment variables at rest, or simply let Lambda manage the encryption." Radio: "(default) aws/lambda" (selected) [default], "Use a customer managed key" [customer]. Left out of Playground.
+  - "AWS KMS key to encrypt at rest", description "Choose an AWS KMS key to encrypt the environment variables at rest, or simply let Lambda manage the encryption." Radio: "(default) aws/lambda" (selected) [default], "Use a customer managed key" [customer], which shows the shared KMS key field.
 
 ### Permissions
 
@@ -428,6 +428,21 @@ Request ID: <request id>
 - "Edit asynchronous configuration" page: hours, minutes and seconds (1 minute to 6 hours), "Retry attempts" 0 to 2, "Dead-letter queue service" None / Amazon SNS / Amazon SQS with a picker for the topic or queue.
 - The defaults (2 retries, 6 hours) are shown when the function has no event invoke configuration. Saving keeps the destinations.
 
+### Tags, VPC, RDS databases, monitoring tools, code signing, file systems
+
+Built without a capture, from console conventions. Each section is a container with labelled values and "Edit", which opens a form page with "Cancel" and "Save".
+
+- **Tags** (`subtab=tags`): table "Tags" (Key | Value) with "Manage tags". The page "Manage tags" has the shared tags editor.
+- **VPC** (`subtab=vpc`): "VPC", "Subnets", "Security groups". Page "Edit VPC": select "VPC" ("None" leaves the VPC), multiselects "Subnets" and "Security groups", which list the chosen VPC's. The API adds the network interface permissions of `AWSLambdaVPCAccessExecutionRole` to the role as an inline policy when the role lacks them.
+- **RDS databases** (`subtab=rdsDatabases`): table "RDS databases" (DB identifier | Engine | Status | Endpoint) of the databases whose security groups let the function in, with "Connect to RDS database". The page picks one available DB instance or cluster. The API joins its VPC and creates the security groups `lambda-rds-<n>` and `rds-lambda-<n>`, as the console does. The RDS Proxy step is left out.
+- **Monitoring and operations tools** (`subtab=monitoringTools`): container "Logging configuration" ("Log format", "Application log level", "System log level", "CloudWatch log group") and container "Additional monitoring tools" ("Lambda service traces"). "AWS CloudTrail data events", Application Signals and Lambda Insights are left out: they need CloudTrail and layers of AWS accounts that the emulator does not have.
+- **Code signing** (`subtab=codeSigning`): container "Code signing configuration" ("Code signing configuration", "Description", "Signature validation policy") with "Remove" and "Edit". The page picks an existing configuration.
+- **File systems** (`subtab=fileSystems`): container "File system" ("EFS access point", "Local mount path") with "Remove" and "Add file system" or "Edit". The access point is typed as an ARN because Playground has no EFS service. A warning names the missing VPC, and an info alert says that only Python functions see the files.
+
+### Code signing configurations (side navigation)
+
+Built without a capture. List "Code signing configurations" (ID | Description | Signature validation policy | Last modified) with "Delete", "Edit" and "Create configuration". The form has "Description - optional", "Signing profile version ARN" (1 to 20, typed: AWS Signer has no console here), "Signature validation policy" ("Warn", "Enforce") and, on create, "Tags". The detail page lists the profiles and the functions that use the configuration.
+
 ## Actions menu
 
 - Header "Actions" dropdown items, in order: "Publish new version", "Create alias", "Delete function".
@@ -474,14 +489,14 @@ Request ID: <request id>
 
 ## Left out of Playground
 
-- Side nav: everything except "Event Functions" (Dashboard, Applications, Web Functions, Event Function resources, MicroVMs, Network connectors, Documentation, Serverless workshops, Related AWS resources, Search functions by name).
+- Side nav: everything except "Event Functions" (Dashboard, Applications, Web Functions, Event Function resources except Code signing configurations, MicroVMs, Network connectors, Documentation, Serverless workshops, Related AWS resources, Search functions by name).
 - Create function: "Use a blueprint", "Container image", Durable execution, EC2 capacity provider, Function URL, Tenant isolation mode, VPC, Code signing, Encryption with AWS KMS (and Tags unless built).
 - Function overview: "Template", "Export to Infrastructure Composer", "Download".
 - Code tab: the VS Code shell (activity bar, Search, Run and Debug, Extensions, Amazon Q, Terminal, Code reference log), "Open in Visual Studio Code", "Update" upload menu, Code storage mode / S3 location, Runtime management configuration, Layers.
 - Test tab: "Shareable" events (keep Private only, or store events locally), "CloudWatch Logs Live Tail", "Generate with AWS assistant".
 - Monitor: the CloudWatch dashboard toolbar (alarm recommendations, AI investigation, Explore related), "Filter metrics by", the widgets without emulator data, the two extra log tables and X-Ray (list under "Playground Monitor tab").
-- Configuration nav: Tags, VPC, RDS databases, Monitoring and operations tools (Logging configuration, Additional monitoring tools, AWS CloudTrail data events), Code signing, File systems, State machines.
-- Edit basic settings: SnapStart. Edit environment variables: Encryption configuration. Add trigger: every source not supported by the emulator, Provisioned mode, EventCount metrics, KMS filter encryption.
+- Configuration: State machines, AWS CloudTrail data events, Application Signals, Lambda Insights, the RDS Proxy step.
+- Edit environment variables: helpers for encryption in transit. Add trigger: every source not supported by the emulator, Provisioned mode, EventCount metrics, KMS filter encryption.
 - Service icons are built with the official AWS icons: Lambda icon in the function box, SQS icon in the SQS trigger box, SQS icon in the Triggers table SQS rows and in the Add trigger SQS source option.
 - The access-denied alerts, the AWS assistant and Console-to-Code drawers, the help panel.
 

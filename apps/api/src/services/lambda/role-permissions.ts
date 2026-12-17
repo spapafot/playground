@@ -38,3 +38,21 @@ export async function grantToExecutionRole(
     }),
   );
 }
+
+/** What Lambda does in a VPC for the function, as in AWSLambdaVPCAccessExecutionRole. */
+const VPC_ACCESS_GRANT: RoleGrant = {
+  purpose: 'LambdaVpcAccess',
+  actions: [
+    'ec2:CreateNetworkInterface',
+    'ec2:DescribeNetworkInterfaces',
+    'ec2:DescribeSubnets',
+    'ec2:DeleteNetworkInterface',
+    'ec2:AssignPrivateIpAddresses',
+    'ec2:UnassignPrivateIpAddresses',
+  ],
+  resources: ['*'],
+};
+
+export function grantVpcAccess(context: LambdaContext, functionName: string): Promise<void> {
+  return grantToExecutionRole(context, functionName, VPC_ACCESS_GRANT);
+}

@@ -14,7 +14,7 @@ import { ClientFactory } from '../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
 import type { FunctionCode } from './code/code-service.js';
-import type { FunctionConfiguration, FunctionDetail } from './functions/functions-service.js';
+import type { FunctionConfiguration, FunctionDetail } from './functions/function-mappers.js';
 import type { InvocationResult } from './invocations/invocations-service.js';
 import type { FunctionPolicy, PolicyStatement } from './permissions/permissions-service.js';
 import type { RecentInvocation } from './monitoring/recent-invocations.js';

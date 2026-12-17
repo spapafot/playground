@@ -10,6 +10,7 @@ import {
 } from './function-breadcrumbs';
 import { FUNCTION_FORM_ROUTES } from './function-form-routes';
 import { LAMBDA_BASE_PATH, lambdaPaths } from './lambda-paths';
+import { RESOURCE_ROUTES } from './resource-routes';
 
 const FunctionListPage = lazy(async () => ({
   default: (await import('./functions/FunctionListPage')).FunctionListPage,
@@ -52,7 +53,20 @@ export const lambdaService: ServiceDefinition = {
   icon: SERVICE_ICONS.lambda,
   basePath: LAMBDA_BASE_PATH,
   homePath: lambdaPaths.functions,
-  navItems: [{ type: 'link', text: FUNCTIONS_TITLE, href: lambdaPaths.functions }],
+  navItems: [
+    { type: 'link', text: FUNCTIONS_TITLE, href: lambdaPaths.functions },
+    {
+      type: 'section',
+      text: 'Event Function resources',
+      items: [
+        {
+          type: 'link',
+          text: 'Code signing configurations',
+          href: lambdaPaths.codeSigningConfigs,
+        },
+      ],
+    },
+  ],
   routes: [
     {
       path: lambdaPaths.functions,
@@ -77,6 +91,7 @@ export const lambdaService: ServiceDefinition = {
       breadcrumbs: functionBreadcrumbs,
       closesNavigation: true,
     },
+    ...RESOURCE_ROUTES,
     ...FUNCTION_FORM_ROUTES,
     {
       path: lambdaPaths.addTriggerPattern,

@@ -1,8 +1,10 @@
 import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import type { IAMClient } from '@aws-sdk/client-iam';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
+import type { RDSClient } from '@aws-sdk/client-rds';
 import type { S3Client } from '@aws-sdk/client-s3';
 import type { SNSClient } from '@aws-sdk/client-sns';
 import type { SQSClient } from '@aws-sdk/client-sqs';
@@ -19,7 +21,9 @@ export interface LambdaContext {
   logs: () => CloudWatchLogsClient;
   cloudWatch: () => CloudWatchClient;
   // The services a function reads from or sends to, for the pickers, triggers and destinations
+  ec2: () => EC2Client;
   eventBridge: () => EventBridgeClient;
+  rds: () => RDSClient;
   s3: () => S3Client;
   sns: () => SNSClient;
   sqs: () => SQSClient;

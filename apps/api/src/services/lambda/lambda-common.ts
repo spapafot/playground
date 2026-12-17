@@ -22,6 +22,21 @@ export const functionNameSchema = z
 
 export const arnSchema = z.string().startsWith('arn:', 'Enter an ARN');
 
+const MAX_TAG_KEY_LENGTH = 128;
+const MAX_TAG_VALUE_LENGTH = 256;
+const MAX_TAGS = 50;
+
+export const tagsSchema = z
+  .record(
+    z
+      .string()
+      .min(1)
+      .max(MAX_TAG_KEY_LENGTH)
+      .refine((key) => !key.startsWith('aws:'), 'Tag keys cannot start with aws:'),
+    z.string().max(MAX_TAG_VALUE_LENGTH),
+  )
+  .refine((tags) => Object.keys(tags).length <= MAX_TAGS, `Up to ${MAX_TAGS} tags`);
+
 export const qualifierSchema = z.string().regex(QUALIFIER_PATTERN).optional();
 
 export const qualifierQuerySchema = z.object({ qualifier: qualifierSchema });

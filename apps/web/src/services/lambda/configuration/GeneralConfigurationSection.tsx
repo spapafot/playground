@@ -44,6 +44,10 @@ export function GeneralConfigurationSection({
             value: formatMegabytes(functionDetail.ephemeralStorageSize),
           },
           { label: 'Timeout', value: formatTimeout(functionDetail.timeout) },
+          {
+            label: 'SnapStart',
+            value: functionDetail.snapStart === 'PublishedVersions' ? 'Published versions' : 'None',
+          },
         ]}
       />
     </Container>

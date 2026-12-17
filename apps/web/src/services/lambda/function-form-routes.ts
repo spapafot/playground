@@ -38,6 +38,27 @@ const EditAsyncInvocationPage = lazy(async () => ({
 const AddDestinationPage = lazy(async () => ({
   default: (await import('./async-invocation/AddDestinationPage')).AddDestinationPage,
 }));
+const EditVpcPage = lazy(async () => ({
+  default: (await import('./settings/EditVpcPage')).EditVpcPage,
+}));
+const EditFileSystemPage = lazy(async () => ({
+  default: (await import('./settings/EditFileSystemPage')).EditFileSystemPage,
+}));
+const EditLoggingPage = lazy(async () => ({
+  default: (await import('./settings/EditMonitoringPages')).EditLoggingPage,
+}));
+const EditMonitoringToolsPage = lazy(async () => ({
+  default: (await import('./settings/EditMonitoringPages')).EditMonitoringToolsPage,
+}));
+const ManageTagsPage = lazy(async () => ({
+  default: (await import('./settings/ManageTagsPage')).ManageTagsPage,
+}));
+const ConnectDatabasePage = lazy(async () => ({
+  default: (await import('./rds-databases/ConnectDatabasePage')).ConnectDatabasePage,
+}));
+const EditFunctionCodeSigningPage = lazy(async () => ({
+  default: (await import('./code-signing/EditFunctionCodeSigningPage')).EditFunctionCodeSigningPage,
+}));
 
 /** The form pages that change one function, each with the same breadcrumbs and title shape. */
 export const FUNCTION_FORM_ROUTES: ServiceRoute[] = [
@@ -106,5 +127,42 @@ export const FUNCTION_FORM_ROUTES: ServiceRoute[] = [
     AddDestinationPage,
     'Add destination',
     lambdaPaths.addDestination,
+  ),
+  functionFormRoute(lambdaPaths.editVpcPattern, EditVpcPage, 'Edit VPC', lambdaPaths.editVpc),
+  functionFormRoute(
+    lambdaPaths.editFileSystemPattern,
+    EditFileSystemPage,
+    'Edit file system',
+    lambdaPaths.editFileSystem,
+  ),
+  functionFormRoute(
+    lambdaPaths.editLoggingPattern,
+    EditLoggingPage,
+    'Edit logging configuration',
+    lambdaPaths.editLogging,
+  ),
+  functionFormRoute(
+    lambdaPaths.editMonitoringToolsPattern,
+    EditMonitoringToolsPage,
+    'Edit monitoring tools',
+    lambdaPaths.editMonitoringTools,
+  ),
+  functionFormRoute(
+    lambdaPaths.manageTagsPattern,
+    ManageTagsPage,
+    'Manage tags',
+    lambdaPaths.manageTags,
+  ),
+  functionFormRoute(
+    lambdaPaths.connectDatabasePattern,
+    ConnectDatabasePage,
+    'Connect to RDS database',
+    lambdaPaths.connectDatabase,
+  ),
+  functionFormRoute(
+    lambdaPaths.editCodeSigningPattern,
+    EditFunctionCodeSigningPage,
+    'Edit code signing',
+    lambdaPaths.editCodeSigning,
   ),
 ];

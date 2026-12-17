@@ -55,6 +55,14 @@ export function isPythonRuntime(runtime: string | null | undefined): boolean {
   return runtime?.startsWith('python') ?? false;
 }
 
+const SNAPSTART_MIN_PYTHON_MINOR = 12;
+
+/** SnapStart caches initialized Python 3.12 and later; Node.js has no support for it. */
+export function supportsSnapStart(runtime: string | null | undefined): boolean {
+  const minor = /^python3\.(\d+)$/.exec(runtime ?? '')?.[1];
+  return minor !== undefined && Number(minor) >= SNAPSTART_MIN_PYTHON_MINOR;
+}
+
 const LANGUAGE_BY_EXTENSION: Record<string, EditorLanguage> = {
   js: 'javascript',
   mjs: 'javascript',

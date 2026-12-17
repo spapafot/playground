@@ -1,6 +1,7 @@
 export const LAMBDA_BASE_PATH = '/lambda';
 
 const FUNCTIONS_PATH = `${LAMBDA_BASE_PATH}/functions`;
+const CODE_SIGNING_PATH = `${LAMBDA_BASE_PATH}/code-signing-configurations`;
 export const TAB_SEARCH_PARAM = 'tab';
 export const SUBTAB_SEARCH_PARAM = 'subtab';
 /** Preselects a version or an alias on a form. */
@@ -39,6 +40,13 @@ function withTab(path: string, tab?: FunctionTabId, section?: ConfigurationSecti
 }
 
 export const lambdaPaths = {
+  codeSigningConfigs: CODE_SIGNING_PATH,
+  createCodeSigningConfig: `${CODE_SIGNING_PATH}/create`,
+  codeSigningConfigPattern: `${CODE_SIGNING_PATH}/:arn`,
+  editCodeSigningConfigPattern: `${CODE_SIGNING_PATH}/:arn/edit`,
+  codeSigningConfig: (arn: string) => `${CODE_SIGNING_PATH}/${encodeURIComponent(arn)}`,
+  editCodeSigningConfig: (arn: string) => `${CODE_SIGNING_PATH}/${encodeURIComponent(arn)}/edit`,
+
   functions: FUNCTIONS_PATH,
   // "create" cannot be a function route; register the static patterns before the :name ones.
   createFunction: `${FUNCTIONS_PATH}/create`,
@@ -52,6 +60,13 @@ export const lambdaPaths = {
   editRecursiveLoopPattern: `${FUNCTIONS_PATH}/:name/edit/recursive-loop-detection`,
   editAsyncInvocationPattern: `${FUNCTIONS_PATH}/:name/edit/asynchronous-invocation`,
   addDestinationPattern: `${FUNCTIONS_PATH}/:name/add/destination`,
+  editVpcPattern: `${FUNCTIONS_PATH}/:name/edit/vpc`,
+  editFileSystemPattern: `${FUNCTIONS_PATH}/:name/edit/file-system`,
+  editLoggingPattern: `${FUNCTIONS_PATH}/:name/edit/logging`,
+  editMonitoringToolsPattern: `${FUNCTIONS_PATH}/:name/edit/monitoring-tools`,
+  manageTagsPattern: `${FUNCTIONS_PATH}/:name/edit/tags`,
+  connectDatabasePattern: `${FUNCTIONS_PATH}/:name/add/rds-database`,
+  editCodeSigningPattern: `${FUNCTIONS_PATH}/:name/edit/code-signing`,
   addTriggerPattern: `${FUNCTIONS_PATH}/:name/add/trigger`,
   addPermissionsPattern: `${FUNCTIONS_PATH}/:name/add/permissions`,
   editPermissionsPattern: `${FUNCTIONS_PATH}/:name/edit/permissions/:sid`,
@@ -77,6 +92,14 @@ export const lambdaPaths = {
   editAsyncInvocation: (functionName: string) =>
     `${functionPath(functionName)}/edit/asynchronous-invocation`,
   addDestination: (functionName: string) => `${functionPath(functionName)}/add/destination`,
+  editVpc: (functionName: string) => `${functionPath(functionName)}/edit/vpc`,
+  editFileSystem: (functionName: string) => `${functionPath(functionName)}/edit/file-system`,
+  editLogging: (functionName: string) => `${functionPath(functionName)}/edit/logging`,
+  editMonitoringTools: (functionName: string) =>
+    `${functionPath(functionName)}/edit/monitoring-tools`,
+  manageTags: (functionName: string) => `${functionPath(functionName)}/edit/tags`,
+  connectDatabase: (functionName: string) => `${functionPath(functionName)}/add/rds-database`,
+  editCodeSigning: (functionName: string) => `${functionPath(functionName)}/edit/code-signing`,
   addTrigger: (functionName: string) => `${functionPath(functionName)}/add/trigger`,
   addPermissions: (functionName: string) => `${functionPath(functionName)}/add/permissions`,
   editPermissions: (functionName: string, statementId: string) =>
@@ -100,6 +123,8 @@ export const externalPaths = {
     `/eventbridge/event-buses/${encodeURIComponent(eventBusName)}`,
   s3Bucket: (bucketName: string) => `/s3/buckets/${encodeURIComponent(bucketName)}`,
   dynamodbTable: (tableName: string) => `/dynamodb/tables/${encodeURIComponent(tableName)}`,
+  rdsDatabase: (kind: 'instance' | 'cluster', identifier: string) =>
+    `/rds/databases/${kind}s/${encodeURIComponent(identifier)}`,
   /** Another Lambda function, as a destination or a trigger shows it. */
   lambdaFunction: (functionName: string) => functionPath(functionName),
 };

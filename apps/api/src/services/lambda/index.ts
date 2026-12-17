@@ -1,8 +1,10 @@
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import { EC2Client } from '@aws-sdk/client-ec2';
 import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
+import { RDSClient } from '@aws-sdk/client-rds';
 import { S3Client } from '@aws-sdk/client-s3';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { SQSClient } from '@aws-sdk/client-sqs';
@@ -28,6 +30,8 @@ export const lambdaModule: ServiceModule = {
         'lambda-cloudwatch',
         (baseConfig) => new CloudWatchClient(baseConfig),
       ),
+      ec2: clients.provider('lambda-ec2', (baseConfig) => new EC2Client(baseConfig)),
+      rds: clients.provider('lambda-rds', (baseConfig) => new RDSClient(baseConfig)),
       eventBridge: clients.provider(
         'lambda-eventbridge',
         (baseConfig) => new EventBridgeClient(baseConfig),

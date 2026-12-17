@@ -2,7 +2,7 @@ import { PublishVersionCommand, paginateListVersionsByFunction } from '@aws-sdk/
 import {
   type FunctionConfiguration,
   toFunctionConfiguration,
-} from '../functions/functions-service.js';
+} from '../functions/function-mappers.js';
 import { LATEST_VERSION, waitUntilReady } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 

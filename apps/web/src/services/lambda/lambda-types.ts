@@ -1,7 +1,7 @@
 import type { MetricSeries } from '../../components/MetricChart';
 import type { MetricTimeWindow } from '../../components/metric-time-range';
 
-/** Mirrors the DTOs of apps/api/src/services/lambda/lambda-service.ts. */
+/** Mirrors the DTOs of the areas in apps/api/src/services/lambda. */
 
 export type Architecture = 'x86_64' | 'arm64';
 export type InvocationType = 'RequestResponse' | 'Event';
@@ -26,12 +26,45 @@ export interface FunctionSummary {
   role: string;
 }
 
+export interface FunctionLayer {
+  /** The ARN of one layer version. */
+  arn: string;
+  codeSize: number;
+}
+
+export interface FunctionVpc {
+  vpcId: string;
+  subnetIds: string[];
+  securityGroupIds: string[];
+}
+
+export interface FunctionFileSystem {
+  /** An EFS access point. */
+  arn: string;
+  localMountPath: string;
+}
+
+export interface DurableSettings {
+  executionTimeout: number;
+  retentionPeriodInDays: number;
+}
+
+export interface LoggingSettings {
+  logFormat: 'Text' | 'JSON';
+  /** Levels only exist for JSON logs. */
+  applicationLogLevel?: string;
+  systemLogLevel?: string;
+  logGroup: string;
+}
+
 export interface FunctionConfiguration extends FunctionSummary {
   /** "$LATEST" or a published version number. */
   version: string;
   codeSha256: string;
   ephemeralStorageSize: number;
   environment: Record<string, string>;
+  /** The customer managed key for the environment variables; null for the AWS managed key. */
+  kmsKeyArn: string | null;
   state: string | null;
   stateReason: string | null;
   lastUpdateStatus: string | null;
@@ -39,7 +72,22 @@ export interface FunctionConfiguration extends FunctionSummary {
   revisionId: string | null;
   logGroup: string;
   logFormat: string | null;
+  /** Null while the log format is text, which has no levels. */
+  applicationLogLevel: string | null;
+  systemLogLevel: string | null;
   snapStart: string | null;
+  /** "Active" sends traces to X-Ray. */
+  tracingMode: string | null;
+  layers: FunctionLayer[];
+  /** Null when the function is not connected to a VPC. */
+  vpc: FunctionVpc | null;
+  fileSystems: FunctionFileSystem[];
+  /** Null when the function is not durable. */
+  durable: DurableSettings | null;
+  tenantIsolationMode: string | null;
+  /** Set when the function runs on an EC2 capacity provider. */
+  capacityProviderArn: string | null;
+  runtimeVersionArn: string | null;
 }
 
 export interface FunctionDetail extends FunctionConfiguration {
@@ -200,6 +248,7 @@ export interface CreateFunctionInput {
   executionRole: ExecutionRoleInput;
 }
 
+/** The settings to change; null removes one, undefined leaves it as it is. */
 export interface UpdateConfigurationInput {
   description?: string;
   memorySize?: number;
@@ -207,8 +256,17 @@ export interface UpdateConfigurationInput {
   ephemeralStorageSize?: number;
   role?: string;
   environment?: Record<string, string>;
+  kmsKeyArn?: string | null;
   runtime?: string;
   handler?: string;
+  snapStart?: 'PublishedVersions' | 'None';
+  tracingMode?: 'Active' | 'PassThrough';
+  logging?: LoggingSettings;
+  /** Layer version ARNs in the order they are applied. */
+  layers?: string[];
+  vpc?: Omit<FunctionVpc, 'vpcId'> | null;
+  fileSystem?: FunctionFileSystem | null;
+  durable?: DurableSettings;
 }
 
 export interface FileChange {

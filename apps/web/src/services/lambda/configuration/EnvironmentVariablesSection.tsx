@@ -62,7 +62,11 @@ export function EnvironmentVariablesSection({
         <Header
           variant="h2"
           counter={`(${variables.length})`}
-          description="The environment variables below are encrypted at rest with the default Lambda service key."
+          description={
+            functionDetail.kmsKeyArn
+              ? `The environment variables below are encrypted at rest with the key ${functionDetail.kmsKeyArn}.`
+              : 'The environment variables below are encrypted at rest with the default Lambda service key.'
+          }
           actions={<Button onClick={goToEdit}>Edit</Button>}
         >
           Environment variables

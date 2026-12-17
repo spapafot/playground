@@ -1,5 +1,6 @@
 import { GetFunctionCommand, UpdateFunctionCodeCommand } from '@aws-sdk/client-lambda';
-import { type FunctionDetail, getFunction } from '../functions/functions-service.js';
+import type { FunctionDetail } from '../functions/function-mappers.js';
+import { getFunction } from '../functions/functions-service.js';
 import { apiError, waitUntilReady } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import { ArchiveTooLargeError } from './archive-download.js';

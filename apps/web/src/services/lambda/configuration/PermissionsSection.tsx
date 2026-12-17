@@ -1,10 +1,8 @@
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
-import Container from '@cloudscape-design/components/container';
 import CopyToClipboard from '@cloudscape-design/components/copy-to-clipboard';
 import Header from '@cloudscape-design/components/header';
-import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
@@ -13,12 +11,12 @@ import { useNavigate } from 'react-router-dom';
 import { InfoLink } from '../../../components/InfoLink';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { formatJsonText, roleNameFromArn } from '../lambda-format';
-import { externalPaths, lambdaPaths } from '../lambda-paths';
+import { ExecutionRoleContainer } from '../execution-role/ExecutionRoleContainer';
+import { formatJsonText } from '../lambda-format';
+import { lambdaPaths } from '../lambda-paths';
 import { useFunctionPolicy, useRemovePolicyStatement } from '../lambda-queries';
 import type { FunctionDetail, PolicyStatement } from '../lambda-types';
 
@@ -181,41 +179,9 @@ function ResourcePolicyContainer({ functionName }: { functionName: string }) {
 }
 
 export function PermissionsSection({ functionDetail }: { functionDetail: FunctionDetail }) {
-  const navigate = useNavigate();
-  const roleName = roleNameFromArn(functionDetail.role);
-
   return (
     <SpaceBetween size="l">
-      <Container
-        header={
-          <Header
-            variant="h2"
-            actions={
-              <Button
-                onClick={() => navigate(lambdaPaths.editBasicSettings(functionDetail.functionName))}
-              >
-                Edit
-              </Button>
-            }
-          >
-            Execution role
-          </Header>
-        }
-      >
-        <KeyValuePairs
-          columns={1}
-          items={[
-            {
-              label: 'Role name',
-              value: functionDetail.role ? (
-                <RouterLink href={externalPaths.iamRole(roleName)}>{roleName}</RouterLink>
-              ) : (
-                EMPTY_VALUE
-              ),
-            },
-          ]}
-        />
-      </Container>
+      <ExecutionRoleContainer functionDetail={functionDetail} />
       <ResourcePolicyContainer functionName={functionDetail.functionName} />
     </SpaceBetween>
   );

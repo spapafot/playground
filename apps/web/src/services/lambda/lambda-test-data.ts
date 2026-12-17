@@ -70,7 +70,18 @@ export function createFunctionConfiguration(
     revisionId: 'e85d5ca1-f4b1-460d-a53f-17b386aa8114',
     logGroup: `/aws/lambda/${functionName}`,
     logFormat: 'Text',
+    kmsKeyArn: null,
+    applicationLogLevel: null,
+    systemLogLevel: null,
     snapStart: 'None',
+    tracingMode: 'PassThrough',
+    layers: [],
+    vpc: null,
+    fileSystems: [],
+    durable: null,
+    tenantIsolationMode: null,
+    capacityProviderArn: null,
+    runtimeVersionArn: null,
     ...overrides,
   };
 }

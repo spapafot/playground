@@ -1,13 +1,9 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import {
-  functionNameSchema,
-  MAX_DESCRIPTION_LENGTH,
-  qualifierQuerySchema,
-} from '../lambda-common.js';
+import { functionNameSchema, qualifierQuerySchema } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
-import { SUPPORTED_RUNTIMES } from './default-code.js';
+import { functionSettingsSchema, roleArnSchema, runtimeSchema } from './function-settings.js';
 import {
   createFunction,
   deleteFunction,
@@ -15,18 +11,6 @@ import {
   listFunctions,
   updateConfiguration,
 } from './functions-service.js';
-
-const MIN_MEMORY_MB = 128;
-const MAX_MEMORY_MB = 10240;
-const MIN_EPHEMERAL_STORAGE_MB = 512;
-const MAX_EPHEMERAL_STORAGE_MB = 10240;
-const MAX_TIMEOUT_SECONDS = 900;
-const MAX_HANDLER_LENGTH = 128;
-// Lambda's rule for environment variable keys: a letter, then letters, digits or underscores
-const ENVIRONMENT_KEY_PATTERN = /^[a-zA-Z]\w+$/;
-
-const roleArnSchema = z.string().startsWith('arn:', 'Enter a role ARN');
-const runtimeSchema = z.enum(SUPPORTED_RUNTIMES);
 
 const createFunctionSchema = z.object({
   functionName: functionNameSchema,
@@ -36,29 +20,6 @@ const createFunctionSchema = z.object({
     z.object({ type: z.literal('create') }),
     z.object({ type: z.literal('existing'), roleArn: roleArnSchema }),
   ]),
-});
-
-const updateConfigurationSchema = z.object({
-  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
-  memorySize: z.number().int().min(MIN_MEMORY_MB).max(MAX_MEMORY_MB).optional(),
-  timeout: z.number().int().min(1).max(MAX_TIMEOUT_SECONDS).optional(),
-  ephemeralStorageSize: z
-    .number()
-    .int()
-    .min(MIN_EPHEMERAL_STORAGE_MB)
-    .max(MAX_EPHEMERAL_STORAGE_MB)
-    .optional(),
-  role: roleArnSchema.optional(),
-  environment: z
-    .record(
-      z
-        .string()
-        .regex(ENVIRONMENT_KEY_PATTERN, 'Keys start with a letter and use letters, digits and _'),
-      z.string(),
-    )
-    .optional(),
-  runtime: runtimeSchema.optional(),
-  handler: z.string().min(1).max(MAX_HANDLER_LENGTH).optional(),
 });
 
 /** Functions: list, create, read, delete and configuration (/functions). */
@@ -83,7 +44,7 @@ export function createFunctionsRoutes(context: LambdaContext): Hono {
 
   routes.patch(
     '/functions/:name/configuration',
-    validate('json', updateConfigurationSchema),
+    validate('json', functionSettingsSchema),
     async (c) =>
       c.json({
         function: await updateConfiguration(context, c.req.param('name'), c.req.valid('json')),
