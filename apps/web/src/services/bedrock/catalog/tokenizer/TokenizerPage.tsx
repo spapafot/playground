@@ -49,7 +49,8 @@ export function TokenizerPage() {
   function count(): void {
     if (!selection || !canCount) return;
     countTokens.mutate({
-      modelId: selection.invocationId,
+      // CountTokens takes the model itself, never an inference profile
+      modelId: selection.model.modelId,
       messages: [{ role: 'user', text: prompt }],
     });
   }

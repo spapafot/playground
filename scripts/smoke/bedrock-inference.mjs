@@ -331,7 +331,7 @@ async function batchInference(page) {
   await page.getByRole('button', { name: 'Create job' }).first().click();
   await page.getByRole('heading', { level: 1, name: 'Create batch inference job' }).waitFor();
   await page.getByPlaceholder('Enter a job name').fill(jobName);
-  await selectModel(page, 'Anthropic', 'Claude Haiku 4.5', 'On-demand');
+  await selectModel(page, 'Anthropic', 'Claude Haiku 4.5');
   await page.getByRole('spinbutton', { name: 'Timeout in hours' }).fill('24');
   await page
     .getByRole('textbox', { name: 'Input data S3 location' })

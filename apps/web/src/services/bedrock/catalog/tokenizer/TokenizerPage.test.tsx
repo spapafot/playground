@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
-import { modelOptions } from '../catalog-test-data';
+import { createFoundationModel, modelOptions, novaMicroProfile } from '../catalog-test-data';
 import { SAMPLE_TEXT } from './TokenizerPage';
 
 const TOKENIZER_PATH = '/bedrock/tokenizer';
@@ -73,6 +73,33 @@ describe('TokenizerPage', () => {
         modelId: 'anthropic.claude-sonnet-4-5-20250929-v1:0',
         messages: [{ role: 'user', text: SAMPLE_TEXT }],
       },
+    ]);
+  });
+
+  it('should count with the model itself when it is only offered through a profile', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const model = createFoundationModel({ inferenceTypesSupported: ['INFERENCE_PROFILE'] });
+    const profile = {
+      ...novaMicroProfile,
+      id: `us.${model.modelId}`,
+      name: 'US Claude Sonnet 4.5',
+      modelArns: [model.modelArn],
+    };
+    const fetchMock = mockApi({
+      [OPTIONS_API_PATH]: { body: { models: [model], inferenceProfiles: [profile] } },
+      [`POST ${COUNT_API_PATH}`]: { body: { inputTokens: 2 } },
+    });
+    renderApp(TOKENIZER_PATH);
+    await chooseClaude(user);
+
+    // Act
+    await user.type(screen.getByRole('textbox', { name: PROMPT_NAME }), 'Hello there');
+    await user.click(screen.getByRole('button', { name: 'Count tokens' }));
+
+    // Assert
+    expect(getRequestBodies(fetchMock, 'POST', COUNT_API_PATH)).toEqual([
+      expect.objectContaining({ modelId: model.modelId }),
     ]);
   });
 
