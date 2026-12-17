@@ -1,0 +1,91 @@
+import type { PermissionStatement } from '../../shared/service-role.js';
+import { type TargetKind, targetKindFromArn } from '../targets/target-kind.js';
+
+const AWS_SDK_PREFIX = 'arn:aws:scheduler:::aws-sdk:';
+
+export interface RoleUsage {
+  /** What the role sends to: rule, schedule and pipe targets, and dead-letter queues. */
+  targetArns: string[];
+  /** What a pipe reads from. */
+  sourceArns: string[];
+  /** The task definitions an ECS target runs. */
+  taskDefinitionArns: string[];
+}
+
+const TARGET_ACTIONS: Partial<Record<TargetKind, string[]>> = {
+  sqs: ['sqs:SendMessage'],
+  sns: ['sns:Publish'],
+  events: ['events:PutEvents'],
+  'api-destination': ['events:InvokeApiDestination'],
+  states: ['states:StartExecution', 'states:StartSyncExecution'],
+  kinesis: ['kinesis:PutRecord', 'kinesis:PutRecords'],
+  firehose: ['firehose:PutRecord', 'firehose:PutRecordBatch'],
+  'execute-api': ['execute-api:Invoke'],
+};
+
+const SOURCE_ACTIONS: Record<string, string[]> = {
+  sqs: ['sqs:ReceiveMessage', 'sqs:DeleteMessage', 'sqs:GetQueueAttributes'],
+  kinesis: [
+    'kinesis:DescribeStream',
+    'kinesis:DescribeStreamSummary',
+    'kinesis:GetRecords',
+    'kinesis:GetShardIterator',
+    'kinesis:ListShards',
+  ],
+  dynamodb: [
+    'dynamodb:DescribeStream',
+    'dynamodb:GetRecords',
+    'dynamodb:GetShardIterator',
+    'dynamodb:ListStreams',
+  ],
+};
+
+function allow(action: string[], resource: string | string[]): PermissionStatement {
+  return { Effect: 'Allow', Action: action, Resource: resource };
+}
+
+/** "arn:aws:scheduler:::aws-sdk:sqs:sendMessage" needs the IAM action "sqs:SendMessage". */
+function awsSdkAction(arn: string): string | null {
+  const [service, operation] = arn.slice(AWS_SDK_PREFIX.length).split(':');
+  if (!arn.startsWith(AWS_SDK_PREFIX) || !service || !operation) return null;
+  return `${service}:${operation.charAt(0).toUpperCase()}${operation.slice(1)}`;
+}
+
+function targetStatement(arn: string): PermissionStatement | null {
+  const kind = targetKindFromArn(arn);
+  // An ARN with a version or alias needs its own entry next to the function's ARN
+  if (kind === 'lambda') return allow(['lambda:InvokeFunction'], [arn, `${arn}:*`]);
+  if (kind === 'aws-sdk') {
+    const action = awsSdkAction(arn);
+    // The resource is inside the input, which the role cannot name
+    return action ? allow([action], '*') : null;
+  }
+  const actions = TARGET_ACTIONS[kind];
+  return actions ? allow(actions, arn) : null;
+}
+
+/** Like the console's role for ECS: run the task definition, and hand its roles to ECS only. */
+function taskStatements(taskDefinitionArns: string[]): PermissionStatement[] {
+  if (taskDefinitionArns.length === 0) return [];
+  return [
+    allow(['ecs:RunTask'], taskDefinitionArns),
+    {
+      ...allow(['iam:PassRole'], '*'),
+      Condition: { StringLike: { 'iam:PassedToService': 'ecs-tasks.amazonaws.com' } },
+    },
+  ];
+}
+
+/** The permissions a new role needs, with no access beyond the named resources. */
+export function rolePermissions({
+  targetArns,
+  sourceArns,
+  taskDefinitionArns,
+}: RoleUsage): PermissionStatement[] {
+  const sources = [...new Set(sourceArns)].flatMap((arn) => {
+    const actions = SOURCE_ACTIONS[arn.split(':')[2] ?? ''];
+    return actions ? [allow(actions, arn)] : [];
+  });
+  const targets = [...new Set(targetArns)].flatMap((arn) => targetStatement(arn) ?? []);
+  return [...sources, ...targets, ...taskStatements([...new Set(taskDefinitionArns)])];
+}

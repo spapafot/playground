@@ -13,6 +13,7 @@ import {
   tagsSchema,
   validationError,
 } from '../schemas.js';
+import { isFifoQueueArn, targetKindFromArn } from '../targets/target-kind.js';
 import {
   createRule,
   deleteRule,
@@ -23,7 +24,7 @@ import {
   setRuleTags,
   updateRule,
 } from './rule-service.js';
-import { isFifoQueueArn, TARGET_ID_PATTERN, targetKindFromArn } from './rule-targets.js';
+import { TARGET_ID_PATTERN } from './rule-targets.js';
 
 const MAX_RULE_NAME_LENGTH = 64;
 const MAX_SCHEDULE_EXPRESSION_LENGTH = 256;

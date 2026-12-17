@@ -1,0 +1,66 @@
+import { z } from 'zod';
+import { MAX_ARN_LENGTH } from '../schemas.js';
+
+const MAX_TASK_COUNT = 10;
+const MAX_SUBNETS = 16;
+const MAX_SECURITY_GROUPS = 5;
+
+/** What a rule and a schedule need to run a task on the cluster that is their target. */
+export const ecsTaskSchema = z.object({
+  taskDefinitionArn: z
+    .string()
+    .max(MAX_ARN_LENGTH)
+    .startsWith('arn:', 'Task definition ARNs start with "arn:"'),
+  taskCount: z.int().min(1).max(MAX_TASK_COUNT),
+  launchType: z.enum(['FARGATE', 'EC2']),
+  subnets: z.array(z.string().min(1)).max(MAX_SUBNETS),
+  securityGroups: z.array(z.string().min(1)).max(MAX_SECURITY_GROUPS),
+  assignPublicIp: z.boolean(),
+});
+
+export type EcsTask = z.infer<typeof ecsTaskSchema>;
+
+/** The EventBridge and Scheduler SDKs each define this shape, with the same members. */
+interface EcsParameters {
+  TaskDefinitionArn: string | undefined;
+  TaskCount?: number;
+  LaunchType?: 'EC2' | 'EXTERNAL' | 'FARGATE';
+  NetworkConfiguration?: {
+    awsvpcConfiguration?: {
+      Subnets: string[] | undefined;
+      SecurityGroups?: string[];
+      AssignPublicIp?: 'DISABLED' | 'ENABLED';
+    };
+  };
+}
+
+export function toEcsParameters(task: EcsTask): EcsParameters {
+  return {
+    TaskDefinitionArn: task.taskDefinitionArn,
+    TaskCount: task.taskCount,
+    LaunchType: task.launchType,
+    NetworkConfiguration:
+      task.subnets.length > 0
+        ? {
+            awsvpcConfiguration: {
+              Subnets: task.subnets,
+              SecurityGroups: task.securityGroups,
+              AssignPublicIp: task.assignPublicIp ? 'ENABLED' : 'DISABLED',
+            },
+          }
+        : undefined,
+  };
+}
+
+export function toEcsTask(parameters: EcsParameters | undefined): EcsTask | null {
+  if (!parameters) return null;
+  const network = parameters.NetworkConfiguration?.awsvpcConfiguration;
+  return {
+    taskDefinitionArn: parameters.TaskDefinitionArn ?? '',
+    taskCount: parameters.TaskCount ?? 1,
+    launchType: parameters.LaunchType === 'FARGATE' ? 'FARGATE' : 'EC2',
+    subnets: network?.Subnets ?? [],
+    securityGroups: network?.SecurityGroups ?? [],
+    assignPublicIp: network?.AssignPublicIp === 'ENABLED',
+  };
+}

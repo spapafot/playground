@@ -7,7 +7,8 @@ import {
 } from '../../shared/resource-policy.js';
 import { isDefaultEventBus } from '../buses/bus-service.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
-import { type RuleTargetInput, targetKindFromArn } from './rule-targets.js';
+import { targetKindFromArn } from '../targets/target-kind.js';
+import type { RuleTargetInput } from './rule-targets.js';
 
 const EVENTS_SERVICE_PRINCIPAL = 'events.amazonaws.com';
 

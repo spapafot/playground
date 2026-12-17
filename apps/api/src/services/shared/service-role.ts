@@ -21,6 +21,7 @@ export interface PermissionStatement {
   Effect: 'Allow';
   Action: string[];
   Resource: string | string[];
+  Condition?: Record<string, Record<string, string>>;
 }
 
 export interface CreateServiceRoleInput {

@@ -1,5 +1,7 @@
 import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
+import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
+import { SchedulerClient } from '@aws-sdk/client-scheduler';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { SQSClient } from '@aws-sdk/client-sqs';
 import type { EventBridgeContext } from './eventbridge-context.js';
@@ -11,9 +13,11 @@ export const REGION = 'us-east-1';
 export function createTestContext(): EventBridgeContext {
   return {
     eventbridge: () => new EventBridgeClient({ region: REGION }),
+    scheduler: () => new SchedulerClient({ region: REGION }),
     sqs: () => new SQSClient({ region: REGION }),
     sns: () => new SNSClient({ region: REGION }),
     lambda: () => new LambdaClient({ region: REGION }),
+    iam: () => new IAMClient({ region: REGION }),
     getAccountId: async () => ACCOUNT_ID,
     region: REGION,
   };

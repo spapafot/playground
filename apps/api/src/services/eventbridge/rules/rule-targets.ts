@@ -1,10 +1,8 @@
 import type { Target } from '@aws-sdk/client-eventbridge';
+import { type TargetKind, targetKindFromArn } from '../targets/target-kind.js';
 
 export const TARGET_ID_PATTERN = /^[\w.-]{1,64}$/;
 const TARGET_ID_PREFIX = 'Target';
-const FIFO_SUFFIX = '.fifo';
-
-export type TargetKind = 'sqs' | 'sns' | 'lambda' | 'events' | 'other';
 
 export interface RuleTarget {
   id: string;
@@ -25,24 +23,6 @@ export interface RuleTargetInput {
 export interface TargetChanges {
   toPut: Array<RuleTargetInput & { id: string }>;
   toRemove: string[];
-}
-
-/** The service segment of an ARN decides how the console labels and links a target. */
-export function targetKindFromArn(arn: string): TargetKind {
-  const service = arn.split(':')[2];
-  switch (service) {
-    case 'sqs':
-    case 'sns':
-    case 'lambda':
-    case 'events':
-      return service;
-    default:
-      return 'other';
-  }
-}
-
-export function isFifoQueueArn(arn: string): boolean {
-  return targetKindFromArn(arn) === 'sqs' && arn.endsWith(FIFO_SUFFIX);
 }
 
 export function toRuleTarget(target: Target): RuleTarget {
