@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { createAsyncInvocationRoutes } from './async-invocation/routes.js';
 import { createCodeRoutes } from './code/routes.js';
 import { createConcurrencyRoutes } from './concurrency/routes.js';
 import { createFunctionUrlRoutes } from './function-url/routes.js';
@@ -7,6 +8,7 @@ import { createInvocationsRoutes } from './invocations/routes.js';
 import type { LambdaAreaRoutes, LambdaContext } from './lambda-context.js';
 import { createMonitoringRoutes } from './monitoring/routes.js';
 import { createPermissionsRoutes } from './permissions/routes.js';
+import { createResourceOptionsRoutes } from './resource-options/routes.js';
 import { createTriggersRoutes } from './triggers/routes.js';
 import { createVersionsRoutes } from './versions/routes.js';
 
@@ -21,6 +23,8 @@ const AREA_ROUTES: readonly LambdaAreaRoutes[] = [
   createFunctionUrlRoutes,
   createMonitoringRoutes,
   createConcurrencyRoutes,
+  createAsyncInvocationRoutes,
+  createResourceOptionsRoutes,
 ];
 
 export function createLambdaRoutes(context: LambdaContext): Hono {

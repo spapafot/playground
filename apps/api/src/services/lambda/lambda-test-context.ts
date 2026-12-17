@@ -1,11 +1,15 @@
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import { IAMClient } from '@aws-sdk/client-iam';
 import {
   type FunctionConfiguration,
   LambdaClient,
   ResourceNotFoundException,
 } from '@aws-sdk/client-lambda';
+import { S3Client } from '@aws-sdk/client-s3';
+import { SNSClient } from '@aws-sdk/client-sns';
+import { SQSClient } from '@aws-sdk/client-sqs';
 import type { Hono } from 'hono';
 import { toApiError } from '../../emulator/errors.js';
 import type { LambdaContext } from './lambda-context.js';
@@ -31,11 +35,19 @@ export function createTestLambdaContext(overrides: Partial<LambdaContext> = {}):
   const iam = new IAMClient(TEST_CLIENT_CONFIG);
   const logs = new CloudWatchLogsClient(TEST_CLIENT_CONFIG);
   const cloudWatch = new CloudWatchClient(TEST_CLIENT_CONFIG);
+  const eventBridge = new EventBridgeClient(TEST_CLIENT_CONFIG);
+  const s3 = new S3Client(TEST_CLIENT_CONFIG);
+  const sns = new SNSClient(TEST_CLIENT_CONFIG);
+  const sqs = new SQSClient(TEST_CLIENT_CONFIG);
   return {
     lambda: () => lambda,
     iam: () => iam,
     logs: () => logs,
     cloudWatch: () => cloudWatch,
+    eventBridge: () => eventBridge,
+    s3: () => s3,
+    sns: () => sns,
+    sqs: () => sqs,
     downloadArchive: () => Promise.reject(new Error('This test has no archive to download')),
     region: TEST_REGION,
     pollIntervalMs: 0,

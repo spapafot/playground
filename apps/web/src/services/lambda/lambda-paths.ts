@@ -50,6 +50,8 @@ export const lambdaPaths = {
   editConcurrencyPattern: `${FUNCTIONS_PATH}/:name/edit/concurrency`,
   editProvisionedConcurrencyPattern: `${FUNCTIONS_PATH}/:name/edit/provisioned-concurrency`,
   editRecursiveLoopPattern: `${FUNCTIONS_PATH}/:name/edit/recursive-loop-detection`,
+  editAsyncInvocationPattern: `${FUNCTIONS_PATH}/:name/edit/asynchronous-invocation`,
+  addDestinationPattern: `${FUNCTIONS_PATH}/:name/add/destination`,
   addTriggerPattern: `${FUNCTIONS_PATH}/:name/add/trigger`,
   addPermissionsPattern: `${FUNCTIONS_PATH}/:name/add/permissions`,
   editPermissionsPattern: `${FUNCTIONS_PATH}/:name/edit/permissions/:sid`,
@@ -72,6 +74,9 @@ export const lambdaPaths = {
     `${functionPath(functionName)}/edit/provisioned-concurrency${qualifier ? `?${QUALIFIER_SEARCH_PARAM}=${encodeURIComponent(qualifier)}` : ''}`,
   editRecursiveLoop: (functionName: string) =>
     `${functionPath(functionName)}/edit/recursive-loop-detection`,
+  editAsyncInvocation: (functionName: string) =>
+    `${functionPath(functionName)}/edit/asynchronous-invocation`,
+  addDestination: (functionName: string) => `${functionPath(functionName)}/add/destination`,
   addTrigger: (functionName: string) => `${functionPath(functionName)}/add/trigger`,
   addPermissions: (functionName: string) => `${functionPath(functionName)}/add/permissions`,
   editPermissions: (functionName: string, statementId: string) =>
@@ -90,4 +95,11 @@ export const externalPaths = {
   iamRole: (roleName: string) => `/iam/roles/${encodeURIComponent(roleName)}`,
   logGroup: (logGroupName: string) => `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`,
   sqsQueue: (queueName: string) => `/sqs/queues/${encodeURIComponent(queueName)}`,
+  snsTopic: (topicArn: string) => `/sns/topics/${encodeURIComponent(topicArn)}`,
+  eventBus: (eventBusName: string) =>
+    `/eventbridge/event-buses/${encodeURIComponent(eventBusName)}`,
+  s3Bucket: (bucketName: string) => `/s3/buckets/${encodeURIComponent(bucketName)}`,
+  dynamodbTable: (tableName: string) => `/dynamodb/tables/${encodeURIComponent(tableName)}`,
+  /** Another Lambda function, as a destination or a trigger shows it. */
+  lambdaFunction: (functionName: string) => functionPath(functionName),
 };

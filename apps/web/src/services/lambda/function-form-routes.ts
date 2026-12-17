@@ -32,6 +32,12 @@ const EditProvisionedConcurrencyPage = lazy(async () => ({
 const EditRecursiveLoopPage = lazy(async () => ({
   default: (await import('./concurrency/EditConcurrencyPages')).EditRecursiveLoopPage,
 }));
+const EditAsyncInvocationPage = lazy(async () => ({
+  default: (await import('./async-invocation/EditAsyncInvocationPage')).EditAsyncInvocationPage,
+}));
+const AddDestinationPage = lazy(async () => ({
+  default: (await import('./async-invocation/AddDestinationPage')).AddDestinationPage,
+}));
 
 /** The form pages that change one function, each with the same breadcrumbs and title shape. */
 export const FUNCTION_FORM_ROUTES: ServiceRoute[] = [
@@ -88,5 +94,17 @@ export const FUNCTION_FORM_ROUTES: ServiceRoute[] = [
     EditRecursiveLoopPage,
     'Edit recursive loop detection',
     lambdaPaths.editRecursiveLoop,
+  ),
+  functionFormRoute(
+    lambdaPaths.editAsyncInvocationPattern,
+    EditAsyncInvocationPage,
+    'Edit asynchronous configuration',
+    lambdaPaths.editAsyncInvocation,
+  ),
+  functionFormRoute(
+    lambdaPaths.addDestinationPattern,
+    AddDestinationPage,
+    'Add destination',
+    lambdaPaths.addDestination,
   ),
 ];

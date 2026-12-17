@@ -1,7 +1,11 @@
 import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import type { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import type { IAMClient } from '@aws-sdk/client-iam';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
+import type { S3Client } from '@aws-sdk/client-s3';
+import type { SNSClient } from '@aws-sdk/client-sns';
+import type { SQSClient } from '@aws-sdk/client-sqs';
 import type { Hono } from 'hono';
 
 /**
@@ -14,6 +18,11 @@ export interface LambdaContext {
   iam: () => IAMClient;
   logs: () => CloudWatchLogsClient;
   cloudWatch: () => CloudWatchClient;
+  // The services a function reads from or sends to, for the pickers, triggers and destinations
+  eventBridge: () => EventBridgeClient;
+  s3: () => S3Client;
+  sns: () => SNSClient;
+  sqs: () => SQSClient;
   /** Fetches a deployment package from the Code.Location URL of GetFunction. */
   downloadArchive: (location: string) => Promise<Uint8Array>;
   /** The one Region the emulator serves, for example us-east-1. */

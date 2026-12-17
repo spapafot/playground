@@ -414,6 +414,20 @@ Request ID: <request id>
 - Header button "Throttle" opens the dialog "Throttle your function"; "Confirm" sets reserved concurrency to 0.
 - Emulator: at 0 reserved concurrency every invocation answers 429 `TooManyRequestsException` "Rate Exceeded.". Provisioned concurrency goes from `IN_PROGRESS` to `READY` in about two seconds. Recursive loop detection is stored.
 
+### Destinations (the list is built without a capture)
+
+- Table h2 "Destinations" with counter + Info, buttons "Remove" (needs a selection, asks for confirmation) and "Add destination". Columns: Destination (linked), Type, Source ("Asynchronous invocation", or the trigger of an event source mapping), Condition ("On failure" or "On success"). Empty state "No destinations".
+- "Add destination" page, container h2 "Destination configuration": "Source" radios "Asynchronous invocation" / "Event source mapping invocation", "Condition" radios "On failure" / "On success", "Destination type" select, "Destination" ARN autosuggest with the placeholder "Destination ARN", expandable "Permissions" with the checkbox "Add required permissions".
+- For an event source mapping a Select offers the function's DynamoDB, Kinesis and MSK triggers, and only "On failure" is possible. Types: SNS topic, SQS queue, Lambda function, EventBridge event bus and S3 bucket; a bucket takes failure records only, and a mapping cannot send to a function or an event bus.
+- "Add required permissions" adds an inline policy for that one destination to the execution role.
+- Emulator: records really arrive. A destination the execution role cannot send to is refused with 400 `InvalidParameterValueException`.
+
+### Asynchronous invocation (built without a capture)
+
+- Container h2 "Asynchronous invocation" + Info, "Edit". Key-value pairs: "Maximum age of event" ("6 h 0 min 0 sec"), "Retry attempts", "Dead-letter queue service" ("None" or the linked queue or topic).
+- "Edit asynchronous configuration" page: hours, minutes and seconds (1 minute to 6 hours), "Retry attempts" 0 to 2, "Dead-letter queue service" None / Amazon SNS / Amazon SQS with a picker for the topic or queue.
+- The defaults (2 retries, 6 hours) are shown when the function has no event invoke configuration. Saving keeps the destinations.
+
 ## Actions menu
 
 - Header "Actions" dropdown items, in order: "Publish new version", "Create alias", "Delete function".
@@ -466,7 +480,7 @@ Request ID: <request id>
 - Code tab: the VS Code shell (activity bar, Search, Run and Debug, Extensions, Amazon Q, Terminal, Code reference log), "Open in Visual Studio Code", "Update" upload menu, Code storage mode / S3 location, Runtime management configuration, Layers.
 - Test tab: "Shareable" events (keep Private only, or store events locally), "CloudWatch Logs Live Tail", "Generate with AWS assistant".
 - Monitor: the CloudWatch dashboard toolbar (alarm recommendations, AI investigation, Explore related), "Filter metrics by", the widgets without emulator data, the two extra log tables and X-Ray (list under "Playground Monitor tab").
-- Configuration nav: Destinations (and the Add destination page: "Source" radios "Asynchronous invocation" / "Event source mapping invocation", "Condition" radios "On failure" / "On success", "Destination type" select, "Destination" ARN autosuggest placeholder "Destination ARN", expandable "Permissions" with checkbox "Add required permissions"), Tags, VPC, RDS databases, Monitoring and operations tools (Logging configuration, Additional monitoring tools, AWS CloudTrail data events), Asynchronous invocation, Code signing, File systems, State machines.
+- Configuration nav: Tags, VPC, RDS databases, Monitoring and operations tools (Logging configuration, Additional monitoring tools, AWS CloudTrail data events), Code signing, File systems, State machines.
 - Edit basic settings: SnapStart. Edit environment variables: Encryption configuration. Add trigger: every source not supported by the emulator, Provisioned mode, EventCount metrics, KMS filter encryption.
 - Service icons are built with the official AWS icons: Lambda icon in the function box, SQS icon in the SQS trigger box, SQS icon in the Triggers table SQS rows and in the Add trigger SQS source option.
 - The access-denied alerts, the AWS assistant and Console-to-Code drawers, the help panel.

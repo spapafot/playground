@@ -2,6 +2,8 @@ import Box from '@cloudscape-design/components/box';
 import SideNavigation from '@cloudscape-design/components/side-navigation';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import { AsyncInvocationSection } from '../async-invocation/AsyncInvocationSection';
+import { DestinationsSection } from '../async-invocation/DestinationsSection';
 import { ConcurrencySection } from '../concurrency/ConcurrencySection';
 import { lambdaPaths, SUBTAB_SEARCH_PARAM, type ConfigurationSectionId } from '../lambda-paths';
 import type { FunctionDetail } from '../lambda-types';
@@ -21,9 +23,11 @@ const SECTIONS: { id: ConfigurationSectionId; text: string }[] = [
   { id: 'general', text: 'General configuration' },
   { id: 'triggers', text: 'Triggers' },
   { id: 'permissions', text: 'Permissions' },
+  { id: 'destinations', text: 'Destinations' },
   { id: 'url', text: 'Function URL' },
   { id: 'envVars', text: 'Environment variables' },
   { id: 'concurrency', text: 'Concurrency and recursion detection' },
+  { id: 'asyncInvoke', text: 'Asynchronous invocation' },
 ];
 const DEFAULT_SECTION: ConfigurationSectionId = 'general';
 
@@ -45,6 +49,10 @@ function SectionContent({
       return <PermissionsSection functionDetail={functionDetail} />;
     case 'url':
       return <FunctionUrlSection functionDetail={functionDetail} />;
+    case 'destinations':
+      return <DestinationsSection functionName={functionDetail.functionName} />;
+    case 'asyncInvoke':
+      return <AsyncInvocationSection functionName={functionDetail.functionName} />;
     case 'concurrency':
       return <ConcurrencySection functionName={functionDetail.functionName} />;
     case 'envVars':
