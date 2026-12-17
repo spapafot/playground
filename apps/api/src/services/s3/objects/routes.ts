@@ -15,8 +15,9 @@ import {
   setRetention,
 } from './object-protection.js';
 import { objectRefSchema } from './object-ref.js';
-import { deleteObjects, downloadObject, uploadObject } from './objects-service.js';
+import { deleteObjects, downloadObject } from './objects-service.js';
 import { createPresignedUrl, presignedUrlSchema } from './presigned-url.js';
+import { uploadObject, uploadSettingsQuerySchema } from './upload.js';
 
 const listObjectsSchema = z.object({
   prefix: z.string().default(''),
@@ -28,6 +29,7 @@ const listVersionsSchema = z.object({
   versionIdMarker: z.string().optional(),
 });
 const objectKeySchema = z.object({ key: z.string().min(1) });
+const uploadSchema = objectKeySchema.extend({ settings: uploadSettingsQuerySchema });
 const downloadSchema = objectRefSchema.extend({
   disposition: z.enum(['attachment', 'inline']).default('attachment'),
 });
@@ -101,15 +103,21 @@ export function createObjectsRoutes(context: S3Context): Hono {
     return new Response(download.body, { headers });
   });
 
-  routes.put('/buckets/:bucket/object', validate('query', objectKeySchema), async (c) => {
-    const { key } = c.req.valid('query');
+  routes.put('/buckets/:bucket/object', validate('query', uploadSchema), async (c) => {
+    const { key, settings } = c.req.valid('query');
     const requestBody = c.req.raw.body;
     // A request without a body creates a zero-byte object, which is how folders are made
     const body = requestBody
       ? Readable.fromWeb(requestBody as unknown as NodeReadableStream)
       : new Uint8Array();
 
-    await uploadObject(context, c.req.param('bucket'), key, body, c.req.header('Content-Type'));
+    await uploadObject(context, {
+      bucket: c.req.param('bucket'),
+      key,
+      body,
+      contentType: c.req.header('Content-Type'),
+      settings,
+    });
     return c.json({ key }, 201);
   });
 

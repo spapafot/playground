@@ -94,8 +94,8 @@ function CreateFolderForm({ bucketName, prefix }: { bucketName: string; prefix: 
               }
             >
               <Grid gridDefinition={[{ colspan: FOLDER_NAME_COLUMNS }]}>
-                <div className="s3-folder-name">
-                  <div className="s3-folder-name__input">
+                <div className="s3-suffixed-input">
+                  <div className="s3-suffixed-input__field">
                     <Input
                       value={folderName}
                       placeholder="Enter folder name"

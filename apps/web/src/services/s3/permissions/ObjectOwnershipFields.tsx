@@ -16,20 +16,15 @@ const ACLS_ENABLED = 'acls-enabled';
 interface ObjectOwnershipFieldsProps {
   value: ObjectOwnership;
   onChange: (value: ObjectOwnership) => void;
-  /** Turning ACLs on has to be acknowledged before the form can be saved. */
-  isAcknowledged: boolean;
-  onAcknowledgedChange: (isAcknowledged: boolean) => void;
-  /** False on a bucket whose ACLs are enabled already: there is nothing left to acknowledge. */
-  needsAcknowledgement: boolean;
+  /** Given where turning ACLs on restores the ACLs an existing bucket and its objects have. */
+  acknowledgement?: { isChecked: boolean; onChange: (isChecked: boolean) => void };
 }
 
 /** The "ACLs disabled" and "ACLs enabled" tiles and, with ACLs on, who owns new objects. */
 export function ObjectOwnershipFields({
   value,
   onChange,
-  isAcknowledged,
-  onAcknowledgedChange,
-  needsAcknowledgement,
+  acknowledgement,
 }: ObjectOwnershipFieldsProps) {
   const areAclsDisabled = value === ACLS_DISABLED_OWNERSHIP;
   return (
@@ -67,7 +62,7 @@ export function ObjectOwnershipFields({
         </div>
       ) : (
         <>
-          {needsAcknowledgement && (
+          {acknowledgement && (
             <Alert
               type="warning"
               header="We recommend disabling ACLs, unless you need to control access for each object individually or to have the object writer own the data they upload."
@@ -78,8 +73,8 @@ export function ObjectOwnershipFields({
                   account simplifies permissions management and auditing.
                 </span>
                 <Checkbox
-                  checked={isAcknowledged}
-                  onChange={({ detail }) => onAcknowledgedChange(detail.checked)}
+                  checked={acknowledgement.isChecked}
+                  onChange={({ detail }) => acknowledgement.onChange(detail.checked)}
                 >
                   I acknowledge that ACLs will be restored.
                 </Checkbox>

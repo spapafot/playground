@@ -10,18 +10,25 @@ import { useNavigate } from 'react-router-dom';
 import type { ApiError } from '../../../api/client';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications } from '../../../shell/notifications';
-import { toTagMap, validateTags, type TagDraft } from '../../../utils/tags';
+import { validateTags } from '../../../utils/tags';
 import { s3Paths } from '../s3-paths';
 import { useCreateBucket } from '../s3-queries';
-import { validateBucketName } from './bucket-name-validation';
-import { ViewBucketDetailsButton } from './CreatedBucketFlash';
-import { AdvancedSettingsSection, TagsSection, VersioningSection } from './EditableSections';
-import { GeneralConfigurationSection } from './GeneralConfigurationSection';
 import {
   BlockPublicAccessSection,
   DefaultEncryptionSection,
   ObjectOwnershipSection,
-} from './ReadOnlySections';
+} from './AccessAndEncryptionSections';
+import {
+  type BucketDraft,
+  copyBucketSettings,
+  getBucketNameError,
+  isBucketDraftValid,
+  NEW_BUCKET,
+  toCreateBucketInput,
+} from './bucket-draft';
+import { ViewBucketDetailsButton } from './CreatedBucketFlash';
+import { AdvancedSettingsSection, TagsSection, VersioningSection } from './EditableSections';
+import { GeneralConfigurationSection } from './GeneralConfigurationSection';
 
 /** API errors about the name itself, which belong under the name field. */
 const BUCKET_NAME_ERROR_CODES = new Set([
@@ -38,52 +45,40 @@ export function CreateBucketPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const createBucket = useCreateBucket();
-  const [bucketName, setBucketName] = useState('');
+  const [draft, setDraft] = useState(NEW_BUCKET);
   const [isNameValidated, setIsNameValidated] = useState(false);
-  const [isVersioningEnabled, setIsVersioningEnabled] = useState(false);
-  const [isObjectLockEnabled, setIsObjectLockEnabled] = useState(false);
-  const [tags, setTags] = useState<TagDraft[]>([]);
-  const [areTagsValidated, setAreTagsValidated] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
 
   const apiError = createBucket.error;
   const apiNameError = apiError && isBucketNameError(apiError) ? apiError.message : null;
   const formError = apiError && !isBucketNameError(apiError) ? apiError.message : null;
-  const nameRuleError = isNameValidated ? validateBucketName(bucketName) : null;
-  const tagErrors = areTagsValidated ? validateTags(tags) : [];
+  const nameRuleError = isNameValidated || showErrors ? getBucketNameError(draft) : null;
 
-  function changeBucketName(nextBucketName: string): void {
-    setBucketName(nextBucketName);
+  function change(changes: Partial<BucketDraft>): void {
+    setDraft((current) => ({ ...current, ...changes }));
+  }
+
+  function changeName(changes: Pick<BucketDraft, 'name'> | Pick<BucketDraft, 'namespace'>): void {
+    change(changes);
     // The API error describes the previous name, so it goes away with the first edit.
     createBucket.reset();
   }
 
   function submit(event: FormEvent): void {
     event.preventDefault();
-    setIsNameValidated(true);
-    setAreTagsValidated(true);
-    const hasTagErrors = validateTags(tags).some((tagError) => tagError !== null);
-    if (validateBucketName(bucketName) !== null || hasTagErrors) {
-      return;
-    }
-    createBucket.mutate(
-      {
-        name: bucketName,
-        // Object Lock works only in versioned buckets.
-        versioning: isVersioningEnabled || isObjectLockEnabled,
-        objectLock: isObjectLockEnabled,
-        ...(tags.length > 0 ? { tags: toTagMap(tags) } : {}),
+    setShowErrors(true);
+    if (!isBucketDraftValid(draft)) return;
+    const input = toCreateBucketInput(draft);
+    createBucket.mutate(input, {
+      onSuccess: () => {
+        notify({
+          type: 'success',
+          content: `Successfully created bucket "${input.name}"`,
+          action: <ViewBucketDetailsButton bucketName={input.name} />,
+        });
+        navigate(s3Paths.buckets);
       },
-      {
-        onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Successfully created bucket "${bucketName}"`,
-            action: <ViewBucketDetailsButton bucketName={bucketName} />,
-          });
-          navigate(s3Paths.buckets);
-        },
-      },
-    );
+    });
   }
 
   return (
@@ -114,23 +109,32 @@ export function CreateBucketPage() {
         >
           <SpaceBetween size="l">
             <GeneralConfigurationSection
-              bucketName={bucketName}
+              namespace={draft.namespace}
+              onNamespaceChange={(namespace) => changeName({ namespace })}
+              bucketName={draft.name}
               bucketNameError={nameRuleError ?? apiNameError}
-              onBucketNameChange={changeBucketName}
+              onBucketNameChange={(name) => changeName({ name })}
               onBucketNameBlur={() => setIsNameValidated(true)}
+              onCopySettings={(properties, permissions) =>
+                setDraft((current) => copyBucketSettings(current, properties, permissions))
+              }
             />
-            <ObjectOwnershipSection />
-            <BlockPublicAccessSection />
+            <ObjectOwnershipSection draft={draft} onChange={change} />
+            <BlockPublicAccessSection draft={draft} onChange={change} showErrors={showErrors} />
             <VersioningSection
-              isEnabled={isVersioningEnabled || isObjectLockEnabled}
-              isLocked={isObjectLockEnabled}
-              onChange={setIsVersioningEnabled}
+              isEnabled={draft.versioning || draft.objectLock}
+              isLocked={draft.objectLock}
+              onChange={(versioning) => change({ versioning })}
             />
-            <TagsSection tags={tags} tagErrors={tagErrors} onChange={setTags} />
-            <DefaultEncryptionSection />
+            <TagsSection
+              tags={draft.tags}
+              tagErrors={showErrors ? validateTags(draft.tags) : []}
+              onChange={(tags) => change({ tags })}
+            />
+            <DefaultEncryptionSection draft={draft} onChange={change} showErrors={showErrors} />
             <AdvancedSettingsSection
-              isEnabled={isObjectLockEnabled}
-              onChange={setIsObjectLockEnabled}
+              isEnabled={draft.objectLock}
+              onChange={(objectLock) => change({ objectLock })}
             />
             <Alert type="info">
               After creating the bucket, you can upload files and folders to the bucket, and

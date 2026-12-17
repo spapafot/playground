@@ -1,8 +1,14 @@
+import { BucketNamespace } from '@aws-sdk/client-s3';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import {
+  objectOwnershipSchema,
+  publicAccessBlockSchema,
+} from '../permissions/permissions-schemas.js';
 import { tagsSchema } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
+import { encryptionSchema } from '../s3-object-settings.js';
 import {
   createBucket,
   deleteBucket,
@@ -19,8 +25,12 @@ const bucketNameSchema = z
 
 const createBucketSchema = z.object({
   name: bucketNameSchema,
+  namespace: z.enum(BucketNamespace).optional(),
+  ownership: objectOwnershipSchema.optional(),
+  publicAccessBlock: publicAccessBlockSchema.optional(),
   versioning: z.boolean().optional(),
   objectLock: z.boolean().optional(),
+  encryption: encryptionSchema.optional(),
   tags: tagsSchema.optional(),
 });
 

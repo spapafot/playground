@@ -3,12 +3,27 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, renderApp } from '../../../test/test-utils';
+import { createPermissions, PERMISSIONS_ROUTE } from '../permissions/permissions-test-data';
+import { createProperties, PROPERTIES_ROUTE } from '../properties/properties-test-data';
 import { mockS3Api } from '../s3-test-utils';
 import { validateBucketName } from './bucket-name-validation';
 
 const CREATE_PATH = '/s3/buckets/create';
 const CREATE_ROUTE = 'POST /api/s3/buckets';
 const LIST_ROUTE = 'GET /api/s3/buckets';
+const DEFAULT_SETTINGS = {
+  namespace: 'global',
+  ownership: 'BucketOwnerEnforced',
+  publicAccessBlock: {
+    blockPublicAcls: true,
+    ignorePublicAcls: true,
+    blockPublicPolicy: true,
+    restrictPublicBuckets: true,
+  },
+  versioning: false,
+  objectLock: false,
+  encryption: { type: 'AES256', kmsKeyId: null, bucketKeyEnabled: true },
+};
 
 async function findNameInput(): Promise<HTMLElement> {
   return screen.findByPlaceholderText('amzn-s3-demo-bucket');
@@ -94,9 +109,9 @@ describe('CreateBucketPage', () => {
       expect(screen.getByRole('button', { name: 'View details of new-bucket' })).toBeVisible();
       expect(await screen.findByText('No buckets')).toBeInTheDocument();
       expect(api.requestsTo(CREATE_ROUTE)[0]?.body).toEqual({
+        ...DEFAULT_SETTINGS,
         name: 'new-bucket',
         versioning: true,
-        objectLock: false,
         tags: { team: 'storage' },
       });
     });
@@ -120,9 +135,120 @@ describe('CreateBucketPage', () => {
       // Assert
       await waitFor(() => expect(api.requestsTo(CREATE_ROUTE)).toHaveLength(1));
       expect(api.requestsTo(CREATE_ROUTE)[0]?.body).toEqual({
+        ...DEFAULT_SETTINGS,
         name: 'locked-bucket',
         versioning: true,
         objectLock: true,
+      });
+    });
+  });
+
+  describe('when the settings are changed', () => {
+    it('should ask to acknowledge public access before it creates the bucket', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockS3Api({
+        [CREATE_ROUTE]: { status: 201, body: { name: 'website' } },
+        [LIST_ROUTE]: { body: { buckets: [] } },
+      });
+      renderApp(CREATE_PATH);
+      await user.type(await findNameInput(), 'website');
+      await user.click(screen.getByRole('radio', { name: 'ACLs enabled' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Block all public access' }));
+
+      // Act
+      await clickCreate(user);
+      const errorText = await screen.findByText(
+        'Acknowledge the settings before you create the bucket.',
+      );
+      await user.click(screen.getByRole('checkbox', { name: /^I acknowledge/ }));
+      await clickCreate(user);
+
+      // Assert
+      expect(errorText).toBeDefined();
+      await waitFor(() => expect(api.requestsTo(CREATE_ROUTE)).toHaveLength(1));
+      expect(api.requestsTo(CREATE_ROUTE)[0]?.body).toEqual({
+        ...DEFAULT_SETTINGS,
+        name: 'website',
+        ownership: 'BucketOwnerPreferred',
+        publicAccessBlock: {
+          blockPublicAcls: false,
+          ignorePublicAcls: false,
+          blockPublicPolicy: false,
+          restrictPublicBuckets: false,
+        },
+      });
+    });
+
+    it('should complete the name in the account Regional namespace', async () => {
+      const user = userEvent.setup();
+      const api = mockS3Api({
+        [CREATE_ROUTE]: { status: 201, body: { name: 'x' } },
+        [LIST_ROUTE]: { body: { buckets: [] } },
+      });
+      renderApp(CREATE_PATH);
+      await findNameInput();
+
+      await user.click(screen.getByRole('radio', { name: /^Account Regional namespace/ }));
+      await clickCreate(user);
+      expect(await screen.findByText('Bucket name must not be empty.')).toBeInTheDocument();
+      await user.type(screen.getByRole('textbox', { name: 'Bucket name prefix' }), 'data');
+      await clickCreate(user);
+
+      expect(
+        await screen.findByText('Successfully created bucket "data-000000000000-us-east-1-an"'),
+      ).toBeInTheDocument();
+      expect(api.requestsTo(CREATE_ROUTE)[0]?.body).toMatchObject({
+        name: 'data-000000000000-us-east-1-an',
+        namespace: 'account-regional',
+      });
+    });
+
+    it('should copy the settings of an existing bucket into the form', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockS3Api({
+        [CREATE_ROUTE]: { status: 201, body: { name: 'copy' } },
+        [LIST_ROUTE]: { body: { buckets: [] } },
+        'GET /api/s3/s3-buckets': { body: { buckets: [{ name: 'demo', createdAt: null }] } },
+        'GET /api/kms/keys': { body: { keys: [] } },
+        [PROPERTIES_ROUTE]: {
+          body: createProperties({
+            tags: { status: 'ok', value: { team: 'checkout', 'aws:stack': 'shop' } },
+            encryption: {
+              status: 'ok',
+              value: {
+                type: 'aws:kms',
+                kmsKeyId: 'alias/photos',
+                bucketKeyEnabled: false,
+                isSseCBlocked: true,
+              },
+            },
+          }),
+        },
+        [PERMISSIONS_ROUTE]: {
+          body: createPermissions({ ownership: { status: 'ok', value: 'ObjectWriter' } }),
+        },
+      });
+      renderApp(CREATE_PATH);
+      await user.type(await findNameInput(), 'copy');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Choose bucket' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(await within(dialog).findByRole('radio', { name: 'demo' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Choose' }));
+      expect(await screen.findByDisplayValue('checkout')).toBeInTheDocument();
+      await clickCreate(user);
+
+      // Assert
+      await waitFor(() => expect(api.requestsTo(CREATE_ROUTE)).toHaveLength(1));
+      expect(api.requestsTo(CREATE_ROUTE)[0]?.body).toMatchObject({
+        name: 'copy',
+        ownership: 'ObjectWriter',
+        versioning: true,
+        tags: { team: 'checkout' },
+        encryption: { type: 'aws:kms', kmsKeyId: 'alias/photos', bucketKeyEnabled: false },
       });
     });
   });

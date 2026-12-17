@@ -151,10 +151,16 @@ export interface BucketPermissions {
   cors: Section<string | null>;
 }
 
+export type BucketNamespace = 'global' | 'account-regional';
+
 export interface CreateBucketInput {
   name: string;
-  versioning?: boolean;
-  objectLock?: boolean;
+  namespace: BucketNamespace;
+  ownership: ObjectOwnership;
+  publicAccessBlock: PublicAccessBlock;
+  versioning: boolean;
+  objectLock: boolean;
+  encryption: Omit<BucketEncryption, 'isSseCBlocked'>;
   tags?: TagMap;
 }
 

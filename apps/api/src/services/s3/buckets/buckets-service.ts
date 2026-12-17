@@ -1,10 +1,17 @@
 import {
+  type BucketNamespace,
   CreateBucketCommand,
   DeleteBucketCommand,
   ListBucketsCommand,
   ListObjectVersionsCommand,
+  type ObjectOwnership,
 } from '@aws-sdk/client-s3';
+import {
+  type PublicAccessBlock,
+  setPublicAccessBlock,
+} from '../permissions/permissions-service.js';
 import { setBucketTags } from '../properties/bucket-tags.js';
+import { type BucketEncryptionInput, setEncryption } from '../properties/encryption.js';
 import { setVersioning } from '../properties/properties-service.js';
 import { type TagMap, toBucketArn } from '../s3-common.js';
 import { deleteIdentifiers, type DeleteResult } from '../objects/objects-service.js';
@@ -19,8 +26,13 @@ export interface BucketSummary {
 
 export interface CreateBucketInput {
   name: string;
+  /** "account-regional" needs a name that ends with the account, the Region and "-an". */
+  namespace?: BucketNamespace;
+  ownership?: ObjectOwnership;
+  publicAccessBlock?: PublicAccessBlock;
   versioning?: boolean;
   objectLock?: boolean;
+  encryption?: Omit<BucketEncryptionInput, 'isSseCBlocked'>;
   tags?: TagMap;
 }
 
@@ -28,6 +40,17 @@ function noSuchBucketError(bucket: string): Error {
   return Object.assign(new Error(`The bucket ${bucket} does not exist.`), {
     name: 'NoSuchBucket',
     $metadata: { httpStatusCode: 404 },
+  });
+}
+
+/**
+ * In us-east-1 S3 answers with success when the caller owns the bucket already, and the settings
+ * of the form would then replace those of the existing bucket.
+ */
+function bucketAlreadyOwnedError(bucket: string): Error {
+  return Object.assign(new Error(`You already own a bucket with the name ${bucket}.`), {
+    name: 'BucketAlreadyOwnedByYou',
+    $metadata: { httpStatusCode: 409 },
   });
 }
 
@@ -53,16 +76,37 @@ export async function getBucket(context: S3Context, name: string): Promise<Bucke
   return bucket;
 }
 
+async function applyInitialSettings(context: S3Context, input: CreateBucketInput): Promise<void> {
+  const { name, publicAccessBlock, versioning, encryption, tags } = input;
+  if (publicAccessBlock) await setPublicAccessBlock(context, name, publicAccessBlock);
+  if (versioning) await setVersioning(context, name, true);
+  if (encryption) {
+    // Refusing customer-provided keys is the default of a new bucket
+    await setEncryption(context, name, { ...encryption, isSseCBlocked: true });
+  }
+  if (tags && Object.keys(tags).length > 0) await setBucketTags(context, name, tags);
+}
+
+/** Creates the bucket with all of its settings, or not at all. */
 export async function createBucket(context: S3Context, input: CreateBucketInput): Promise<void> {
+  const buckets = await listBuckets(context);
+  if (buckets.some((bucket) => bucket.name === input.name)) {
+    throw bucketAlreadyOwnedError(input.name);
+  }
   await context.s3().send(
     new CreateBucketCommand({
       Bucket: input.name,
+      BucketNamespace: input.namespace,
+      ObjectOwnership: input.ownership,
       ObjectLockEnabledForBucket: input.objectLock || undefined,
     }),
   );
-  if (input.versioning) await setVersioning(context, input.name, true);
-  if (input.tags && Object.keys(input.tags).length > 0) {
-    await setBucketTags(context, input.name, input.tags);
+  try {
+    await applyInitialSettings(context, input);
+  } catch (error) {
+    // The failed setting is what the user has to know about, not a failed clean-up
+    await deleteBucket(context, input.name).catch(() => undefined);
+    throw error;
   }
 }
 

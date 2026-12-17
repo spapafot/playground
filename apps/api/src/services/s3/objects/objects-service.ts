@@ -1,6 +1,4 @@
-import type { Readable } from 'node:stream';
 import { DeleteObjectsCommand, GetObjectCommand, type ObjectIdentifier } from '@aws-sdk/client-s3';
-import { Upload } from '@aws-sdk/lib-storage';
 import type { S3Context } from '../s3-context.js';
 import { listKeysUnder } from './object-listing.js';
 import { type ObjectRef, toSdkRef } from './object-ref.js';
@@ -43,21 +41,6 @@ export async function downloadObject(
     contentType: response.ContentType ?? null,
     contentLength: response.ContentLength ?? null,
   };
-}
-
-export async function uploadObject(
-  context: S3Context,
-  bucket: string,
-  key: string,
-  body: Readable | Uint8Array,
-  contentType?: string,
-): Promise<void> {
-  // Upload switches to multipart for large bodies, so files are never buffered whole
-  const upload = new Upload({
-    client: context.s3(),
-    params: { Bucket: bucket, Key: key, Body: body, ContentType: contentType },
-  });
-  await upload.done();
 }
 
 /**

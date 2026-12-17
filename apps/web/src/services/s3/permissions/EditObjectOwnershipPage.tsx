@@ -49,9 +49,11 @@ function ObjectOwnershipForm({ bucketName, current }: ObjectOwnershipFormProps) 
         <ObjectOwnershipFields
           value={ownership}
           onChange={setOwnership}
-          isAcknowledged={isAcknowledged}
-          onAcknowledgedChange={setIsAcknowledged}
-          needsAcknowledgement={needsAcknowledgement}
+          acknowledgement={
+            needsAcknowledgement
+              ? { isChecked: isAcknowledged, onChange: setIsAcknowledged }
+              : undefined
+          }
         />
       </Container>
     </SettingForm>
