@@ -25,6 +25,8 @@ import {
 } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { toApiError } from '../../emulator/errors.js';
+import { findDirectoryBucket } from './directory-buckets/directory-bucket-list.js';
+import { isDirectoryBucketName } from './shared/directory-bucket-name.js';
 
 const FOLDER_DELIMITER = '/';
 const DEFAULT_PAGE_SIZE = 300;
@@ -173,6 +175,8 @@ export function createS3Service(getClient: () => S3Client, defaultRegion: string
   }
 
   async function getBucket(name: string): Promise<BucketSummary> {
+    // The object pages also serve directory buckets, which ListBuckets leaves out
+    if (isDirectoryBucketName(name)) return findDirectoryBucket(getClient(), defaultRegion, name);
     const bucket = (await listBuckets()).find((candidate) => candidate.name === name);
     if (!bucket) throw noSuchBucketError(name);
     return bucket;
