@@ -108,7 +108,7 @@ describe('InstancesPage', () => {
     const fetchMock = mockApi({
       ...catalogRoutes,
       [INSTANCES_API]: { body: { instances: [web] } },
-      [`DELETE ${instanceApi(web.name)}`]: { status: 204 },
+      [`DELETE ${instanceApi(web.name, '?forceDeleteAddOns=true')}`]: { status: 204 },
     });
     renderApp('/lightsail/instances');
     await user.click(await screen.findByRole('button', { name: `Actions for ${web.name}` }));
@@ -120,6 +120,7 @@ describe('InstancesPage', () => {
 
     // Assert
     expect(await screen.findByText(`Deleted the instance ${web.name}.`)).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'DELETE', instanceApi(web.name))).toHaveLength(1);
+    const deleteUrl = instanceApi(web.name, '?forceDeleteAddOns=true');
+    expect(getRequestBodies(fetchMock, 'DELETE', deleteUrl)).toHaveLength(1);
   });
 });

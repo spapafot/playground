@@ -1,4 +1,5 @@
 import { EMPTY_VALUE } from '../../../config';
+import type { DomainEntrySummary, DomainSummary } from './domains-types';
 
 const MAX_DOMAIN_NAME_LENGTH = 253;
 const MAX_LABEL_LENGTH = 63;
@@ -8,6 +9,25 @@ const MAX_RESOURCE_NAME_LENGTH = 255;
 const DEFAULT_CERTIFICATE_NAME_PREFIX = 'Certificate-';
 /** A certificate covers its primary domain and at most 9 more. */
 export const MAX_ALTERNATIVE_NAMES = 9;
+
+// Lightsail writes these records of the zone itself when it creates the zone
+const ZONE_OWN_RECORD_TYPES: readonly string[] = ['NS', 'SOA'];
+
+function isZoneOwnRecord(zoneName: string, entry: DomainEntrySummary): boolean {
+  return entry.name === zoneName && ZONE_OWN_RECORD_TYPES.includes(entry.type);
+}
+
+/** The records the user manages: every record but the zone's own NS and SOA records. */
+export function userRecords(domain: DomainSummary): DomainEntrySummary[] {
+  return domain.entries.filter((entry) => !isZoneOwnRecord(domain.name, entry));
+}
+
+/** The name servers of the zone, without the dot that ends a full DNS name. */
+export function zoneNameServers(domain: DomainSummary): string[] {
+  return domain.entries
+    .filter((entry) => entry.type === 'NS' && isZoneOwnRecord(domain.name, entry))
+    .map((entry) => entry.target.replace(/\.$/, ''));
+}
 
 /** "1 record", "3 records". */
 export function formatRecordCount(count: number): string {

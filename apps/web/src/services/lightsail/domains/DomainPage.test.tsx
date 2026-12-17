@@ -45,6 +45,28 @@ describe('DomainPage', () => {
     expect(screen.getByRole('tab', { name: 'Tags' })).toBeInTheDocument();
   });
 
+  it('should show the name servers apart from the records the user manages', async () => {
+    // Arrange
+    const entries = [
+      testEntry(),
+      testEntry({ id: 'ns', name: ZONE, type: 'NS', target: 'ns-156.awsdns-26.com.' }),
+      testEntry({ id: 'soa', name: ZONE, type: 'SOA', target: 'ns-156.awsdns-26.com. admin 1' }),
+      testEntry({ id: 'sub', name: `dev.${ZONE}`, type: 'NS', target: 'ns1.example.net' }),
+    ];
+    mockApi(pageRoutes({ [domainApi()]: { body: { domain: testDomain({ entries }) } } }));
+
+    // Act
+    renderApp(PAGE);
+
+    // Assert
+    expect(await screen.findByText('DNS zone · 2 records')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Name servers' })).toBeInTheDocument();
+    expect(screen.getByText('ns-156.awsdns-26.com')).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: 'DNS records' });
+    expect(within(table).getByText('NS record')).toBeInTheDocument();
+    expect(within(table).queryByText(/awsdns/)).not.toBeInTheDocument();
+  });
+
   it('should add an A record under the zone and refuse a value that is not an IPv4 address', async () => {
     // Arrange
     const user = userEvent.setup();

@@ -275,6 +275,14 @@ describe('toApiError', () => {
     expect(apiError).toMatchObject({ status: 409, code: 'InvalidInputException' });
   });
 
+  it('should report 404 for the deployments of a missing Lightsail container service', () => {
+    const message = 'Resource with name "lc-none" does not exist.';
+
+    const apiError = toApiError(awsError('InvalidInputException', 400, message));
+
+    expect(apiError).toMatchObject({ status: 404, code: 'InvalidInputException' });
+  });
+
   it('should keep 400 for any other Lightsail InvalidInputException', () => {
     const error = awsError('InvalidInputException', 400, 'sizeInGb must be between 8 and 16384 GB');
 

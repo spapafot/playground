@@ -115,7 +115,7 @@ describeLive('Lightsail networking against the emulator', () => {
       location: { regionName: 'us-east-1', availabilityZone: 'all' },
       configurationOptions: { sessionStickinessEnabled: false, cookieDurationSeconds: 86_400 },
       httpsRedirectionEnabled: false,
-      tlsPolicyName: null,
+      tlsPolicyName: 'TLS-2016-08',
       tags: [
         { key: 'team', value: 'live' },
         { key: 'solo', value: null },

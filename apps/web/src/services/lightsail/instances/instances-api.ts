@@ -35,7 +35,8 @@ export const instancesApi = {
       })
     ).instances,
   deleteInstance: async (name: string): Promise<void> => {
-    await request<void>(instancePath(name), { method: 'DELETE' });
+    // Without the flag, Lightsail refuses to delete an instance that has automatic snapshots on
+    await request<void>(instancePath(name, '?forceDeleteAddOns=true'), { method: 'DELETE' });
   },
   runAction: async ({ name, action }: { name: string; action: InstanceAction }): Promise<void> => {
     await request<void>(instancePath(name, `/${action}`), { method: 'POST' });

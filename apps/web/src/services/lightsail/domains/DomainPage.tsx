@@ -12,7 +12,7 @@ import { ResourceTagsTab } from '../components/ResourceTagsTab';
 import { lightsailPaths, TAB_SEARCH_PARAM } from '../lightsail-paths';
 import { lightsailQueryKeys } from '../lightsail-queries';
 import { DnsRecordsTab } from './DnsRecordsTab';
-import { formatRecordCount } from './domains-format';
+import { formatRecordCount, userRecords } from './domains-format';
 import { useDeleteDomain, useDomain } from './domains-queries';
 import type { DomainSummary } from './domains-types';
 import { LightsailNotFound } from '../components/LightsailNotFound';
@@ -101,7 +101,9 @@ export function DomainPage() {
       header={
         <Header
           variant="h1"
-          description={data ? `DNS zone · ${formatRecordCount(data.entries.length)}` : undefined}
+          description={
+            data ? `DNS zone · ${formatRecordCount(userRecords(data).length)}` : undefined
+          }
         >
           {name}
         </Header>

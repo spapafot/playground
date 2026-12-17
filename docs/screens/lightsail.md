@@ -332,7 +332,7 @@ Origins can be an instance, a bucket or a load balancer. Created InProgress -> D
 
 ### Certificates and DNS zones
 
-CreateCertificate answers PENDING_VALIDATION, then ISSUED within a second; its validation records carry only the domain and a status, no CNAME name or value (load balancer certificates do the same, see `lightsail-networking.md`). Wildcard domains are refused (AWS accepts them). CreateDomain creates an empty zone (no default NS or SOA records). CreateDomainEntry accepts A, AAAA, CNAME, MX, TXT, NS, SRV and alias A records without validating the target (an A record of "not-an-ip" is accepted); Playground validates A and AAAA values in the form. UpdateDomainEntry and DeleteDomainEntry work by entry id.
+CreateCertificate answers PENDING_VALIDATION, then within a second ISSUED when DNS zones in the account cover all its domains, otherwise FAILED (since 1.0.1299; before, always ISSUED). Load balancer certificates are still always issued; its validation records carry only the domain and a status, no CNAME name or value (load balancer certificates do the same, see `lightsail-networking.md`). Wildcard domains are refused (AWS accepts them). CreateDomain takes only a registrable name, one label before the public suffix (`example.com`, not `www.example.com`), and writes four NS records and a SOA record for the zone (since 1.0.1299). CreateDomainEntry accepts A, AAAA, CNAME, MX, TXT, NS, SRV and alias A records without validating the target (an A record of "not-an-ip" is accepted); Playground validates A and AAAA values in the form. UpdateDomainEntry and DeleteDomainEntry work by entry id.
 
 ### Snapshots and exports
 

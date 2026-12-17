@@ -65,8 +65,8 @@ function ValidationRecordsModal({
       <SpaceBetween size="m">
         <Box variant="p">
           Lightsail validates each domain of a certificate through a CNAME record in the DNS of the
-          domain. The emulator validates certificates on its own within a second and answers no
-          record to add, so the record columns stay empty.
+          domain. The emulator answers no record to add. It issues a certificate within a second
+          when your DNS zones cover all of its domains, and fails it otherwise.
         </Box>
         <Table
           variant="embedded"

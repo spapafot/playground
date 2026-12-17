@@ -1,5 +1,5 @@
 import { afterAll, expect, it } from 'vitest';
-import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { describeLive, emulatorHost, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type {
   ContainerDeployment,
   ContainerServiceDetail,
@@ -99,11 +99,8 @@ describeLive('Lightsail container services against the emulator', () => {
         { key: 'solo', value: null },
       ],
     });
-    expect(ready.url).toMatch(
-      new RegExp(
-        `^https://127\\.0\\.0\\.1:9297/lightsail-container-service/us-east-1/${serviceName}/`,
-      ),
-    );
+    const serviceUrl = `https://${emulatorHost}/lightsail-container-service/us-east-1/${serviceName}/`;
+    expect(ready.url?.startsWith(serviceUrl)).toBe(true);
     expect(ready.principalArn).toContain(`/containers/${serviceName}/`);
   });
 

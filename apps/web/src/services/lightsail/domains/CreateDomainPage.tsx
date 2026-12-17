@@ -80,7 +80,7 @@ export function CreateDomainPage() {
           >
             <FormField
               label="Domain name"
-              constraintText="For example example.com. A DNS zone can be created once per domain."
+              constraintText="For example example.com, without a subdomain. A DNS zone can be created once per domain."
               errorText={isSubmitted ? nameError : null}
             >
               <Input

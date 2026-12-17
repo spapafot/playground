@@ -177,7 +177,7 @@ describeLive('Lightsail databases (live emulator)', () => {
       publiclyAccessible: true,
       backupRetentionEnabled: false,
       preferredBackupWindow: '03:00-03:30',
-      preferredMaintenanceWindow: 'Wed:04:00-Wed:04:30',
+      preferredMaintenanceWindow: 'wed:04:00-wed:04:30',
     });
     expect((current.body?.password as MasterPassword).value).toBe(PASSWORD);
     expect(previous.status).toBe(200);

@@ -396,7 +396,7 @@ describe('InstancePage', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(
       pageRoutes(undefined, {
-        [`DELETE ${instanceApi()}`]: { status: 204 },
+        [`DELETE ${instanceApi(INSTANCE_NAME, '?forceDeleteAddOns=true')}`]: { status: 204 },
         '/api/lightsail/instances': { body: { instances: [] } },
       }),
     );
@@ -410,6 +410,7 @@ describe('InstancePage', () => {
     // Assert
     expect(await screen.findByText(`Deleted the instance ${INSTANCE_NAME}.`)).toBeVisible();
     expect(await screen.findByText('You have no instances')).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'DELETE', instanceApi())).toHaveLength(1);
+    const deleteUrl = instanceApi(INSTANCE_NAME, '?forceDeleteAddOns=true');
+    expect(getRequestBodies(fetchMock, 'DELETE', deleteUrl)).toHaveLength(1);
   });
 });

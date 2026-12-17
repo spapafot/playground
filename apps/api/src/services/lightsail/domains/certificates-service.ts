@@ -28,7 +28,8 @@ export interface DomainValidationRecord {
 
 /**
  * A Lightsail certificate (distributions and container services use these; load balancer
- * certificates are a separate API). The emulator issues it within a second of the request.
+ * certificates are a separate API). Within a second of the request the emulator issues it when DNS
+ * zones in the account cover all its domains, and fails it otherwise.
  */
 export interface CertificateSummary {
   name: string;

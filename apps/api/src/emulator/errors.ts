@@ -125,6 +125,9 @@ const LIGHTSAIL_NAME_TAKEN_MESSAGE = /already (exists|in use|names|an entry)/i;
 const LIGHTSAIL_STATE_CONFLICT_MESSAGE =
   /is not empty|already holds \d+ access keys|has already been updated|is pending:|is in use|already has the \d+ certificates/i;
 
+// GetContainerServiceDeployments answers a missing service with a 400 InvalidInputException
+const LIGHTSAIL_NOT_FOUND_MESSAGE = /^Resource with name ".*" does not exist/;
+
 // ECS answers 400 for a cluster that still holds services, tasks or instances
 // (ClusterContainsServicesException), and a ClientException or InvalidParameterException, not a
 // NotFound name, for a task definition or task that does not exist
@@ -156,6 +159,8 @@ function isLightsailConflict(errorName: string, message: string): boolean {
 function statusFor(errorName: string, httpStatusCode: number, message: string): ApiError['status'] {
   if (errorName === 'ValidationException' && ALREADY_EXISTS_MESSAGE.test(message)) return 409;
   if (isLightsailConflict(errorName, message)) return 409;
+  if (errorName === 'InvalidInputException' && LIGHTSAIL_NOT_FOUND_MESSAGE.test(message))
+    return 404;
   if (errorName === 'BadRequestException' && AMPLIFY_CONFLICT_MESSAGE.test(message)) return 409;
   const ecsNamedStatus = ecsStatus(errorName, message);
   if (ecsNamedStatus !== undefined) return ecsNamedStatus;

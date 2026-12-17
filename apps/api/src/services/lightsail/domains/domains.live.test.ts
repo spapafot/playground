@@ -43,7 +43,7 @@ describeLive('Lightsail domains against the emulator', () => {
 
   it('should create a zone, then add, edit and delete its records', async () => {
     // Arrange
-    const zone = `${uniqueName(NAME_PREFIX)}.example.com`;
+    const zone = `${uniqueName(NAME_PREFIX)}.dev`;
     const createResponse = await send('/domains', 'POST', {
       domainName: zone,
       tags: [{ key: 'team', value: 'dns' }],
@@ -87,11 +87,9 @@ describeLive('Lightsail domains against the emulator', () => {
 
     // Assert
     expect(createResponse.status).toBe(201);
-    expect(createdZone).toMatchObject({
-      name: zone,
-      entries: [],
-      tags: [{ key: 'team', value: 'dns' }],
-    });
+    expect(createdZone).toMatchObject({ name: zone, tags: [{ key: 'team', value: 'dns' }] });
+    // Lightsail writes the zone's own records when it creates the zone
+    expect(new Set(createdZone.entries.map((entry) => entry.type))).toEqual(new Set(['NS', 'SOA']));
     expect(aRecord.id).not.toBe('');
     expect(alias).toMatchObject({ isAlias: true, type: 'A' });
     expect(badA.status).toBe(400);
@@ -110,7 +108,7 @@ describeLive('Lightsail domains against the emulator', () => {
 
   it('should answer 409 for a taken zone name and 404 once the zone is deleted', async () => {
     // Arrange
-    const zone = `${uniqueName(NAME_PREFIX)}.example.com`;
+    const zone = `${uniqueName(NAME_PREFIX)}.dev`;
     await send('/domains', 'POST', { domainName: zone });
     created.domains.push(zone);
 
@@ -125,16 +123,20 @@ describeLive('Lightsail domains against the emulator', () => {
     expect(afterDelete.status).toBe(404);
   });
 
-  it('should issue a certificate within a second and delete it', async () => {
+  it('should issue a certificate for a domain with a DNS zone and delete it', async () => {
     // Arrange
     const certificateName = uniqueName(NAME_PREFIX);
-    const domainName = `www.${certificateName}.example.com`;
+    const zone = `${certificateName}.dev`;
+    const domainName = `www.${zone}`;
+    // Without a zone for the domain, the emulator fails the validation
+    await send('/domains', 'POST', { domainName: zone });
+    created.domains.push(zone);
 
     // Act
     const createResponse = await send('/certificates', 'POST', {
       certificateName,
       domainName,
-      subjectAlternativeNames: [`${certificateName}.example.com`],
+      subjectAlternativeNames: [zone],
     });
     created.certificates.push(certificateName);
     const pending = ((await createResponse.json()) as { certificate: CertificateSummary })
@@ -158,12 +160,14 @@ describeLive('Lightsail domains against the emulator', () => {
     expect(issued).toMatchObject({
       status: 'ISSUED',
       inUseResourceCount: 0,
-      subjectAlternativeNames: [`${certificateName}.example.com`],
+      subjectAlternativeNames: expect.arrayContaining([zone]) as string[],
     });
-    expect(issued?.domainValidationRecords).toEqual([
-      expect.objectContaining({ domainName, recordName: null, validationStatus: 'SUCCESS' }),
-      expect.objectContaining({ domainName: `${certificateName}.example.com` }),
-    ]);
+    expect(issued?.domainValidationRecords).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ domainName, recordName: null, validationStatus: 'SUCCESS' }),
+        expect.objectContaining({ domainName: zone }),
+      ]),
+    );
     expect([deleted.status, deletedAgain.status]).toEqual([204, 404]);
   });
 });

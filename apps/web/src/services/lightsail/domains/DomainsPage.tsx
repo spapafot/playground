@@ -15,7 +15,7 @@ import { formatDateTime } from '../../../utils/format';
 import { HomeHeader } from '../components/HomeHeader';
 import { formatTag, matchesFilter } from '../lightsail-format';
 import { lightsailPaths } from '../lightsail-paths';
-import { formatRecordCount, matchCountText } from './domains-format';
+import { formatRecordCount, matchCountText, userRecords } from './domains-format';
 import { useDomains } from './domains-queries';
 import type { DomainSummary } from './domains-types';
 
@@ -84,7 +84,7 @@ function ZonesTable({ items, total, isFiltered, onClearFilter }: ZonesTableProps
         {
           id: 'records',
           header: 'DNS records',
-          cell: (domain) => formatRecordCount(domain.entries.length),
+          cell: (domain) => formatRecordCount(userRecords(domain).length),
         },
         { id: 'created', header: 'Created', cell: (domain) => formatDateTime(domain.createdAt) },
       ]}

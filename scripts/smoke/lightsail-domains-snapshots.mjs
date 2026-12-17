@@ -32,7 +32,7 @@ const screenshotDirectory =
 mkdirSync(screenshotDirectory, { recursive: true });
 
 const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-const zoneName = `lc-ls-dns-${suffix}.example.com`;
+const zoneName = `lc-ls-dns-${suffix}.dev`;
 const certificateName = `lc-ls-dns-cert-${suffix}`;
 const instanceName = `lc-ls-mon-web-${suffix}`;
 const snapshotName = `lc-ls-snap-${suffix}`;
@@ -118,7 +118,7 @@ async function warmUp(page) {
     for (const warmUpPath of [
       '/lightsail/domains',
       '/lightsail/domains/create',
-      '/lightsail/domains/lc-ls-dns-warm-up.example.com',
+      '/lightsail/domains/lc-ls-dns-warm-up.dev',
       '/lightsail/certificates',
       '/lightsail/certificates/create',
       '/lightsail/snapshots',
@@ -203,6 +203,11 @@ async function editRecords(page) {
 }
 
 async function deleteZone(page) {
+  await openPage(
+    page,
+    `${BASE_URL}/lightsail/domains/${zoneName}`,
+    page.getByRole('heading', { level: 1, name: zoneName }),
+  );
   await page.getByRole('tab', { name: 'Delete' }).click();
   await page.getByRole('button', { name: 'Delete DNS zone' }).click();
   const dialog = page.getByRole('dialog', { name: `Delete DNS zone ${zoneName}?` });
@@ -427,8 +432,9 @@ async function main() {
     await warmUp(page);
     await createZoneInForm(page);
     await editRecords(page);
-    await deleteZone(page);
+    // The emulator issues a certificate only for domains that a DNS zone covers
     await createAndDeleteCertificate(page);
+    await deleteZone(page);
     await createInstanceAndSnapshot();
     await createInstanceFromSnapshot(page);
     await openExports(page);

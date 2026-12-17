@@ -130,7 +130,8 @@ describeLive('Lightsail instances against the emulator', () => {
     const { operations } = await readJson<{ operations: InstanceOperation[] }>(
       `/instances/${name}/operations`,
     );
-    const deleteResponse = await send(`/instances/${name}`, 'DELETE');
+    const unforcedDelete = await send(`/instances/${name}`, 'DELETE');
+    const deleteResponse = await send(`/instances/${name}?forceDeleteAddOns=true`, 'DELETE');
     const afterDelete = await send(`/instances/${name}`);
 
     // Assert
@@ -156,6 +157,8 @@ describeLive('Lightsail instances against the emulator', () => {
     expect(rebootWhileStopped.status).toBe(409);
     expect(operations[0]?.operationType).toBe('RebootInstance');
     expect(operations.map((operation) => operation.operationType)).toContain('CreateInstance');
+    // The automatic snapshots add-on blocks a delete that does not force it
+    expect(unforcedDelete.status).toBe(400);
     expect(deleteResponse.status).toBe(204);
     expect(afterDelete.status).toBe(404);
   });
@@ -224,7 +227,7 @@ describeLive('Lightsail instances against the emulator', () => {
     expect([enableResponse.status, disableResponse.status]).toEqual([204, 204]);
     expect(enabled.addOns[0]).toMatchObject({ name: 'AutoSnapshot', snapshotTimeOfDay: '04:00' });
     expect(Array.isArray(autoSnapshots)).toBe(true);
-    expect(disabled.addOns).toEqual([]);
+    expect(disabled.addOns).toEqual([expect.objectContaining({ status: 'Disabled' })]);
   });
 
   it('should attach, detach and release a static IP, refusing to release it while attached', async () => {

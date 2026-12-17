@@ -1,5 +1,6 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
@@ -10,6 +11,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatRecordType } from './dns-record-form';
 import { DnsRecordModal } from './DnsRecordModal';
+import { userRecords, zoneNameServers } from './domains-format';
 import { useDeleteDomainEntry } from './domains-queries';
 import type { DomainEntrySummary, DomainSummary } from './domains-types';
 
@@ -72,10 +74,12 @@ function DeleteRecordModal({
 
 /**
  * DNS records (built without a capture): the zone's records with Add record, and Edit and Delete
- * on each row. The emulator starts a zone without NS or SOA records.
+ * on each row, and the name servers that the zone's registrar must point to.
  */
 export function DnsRecordsTab({ domain }: { domain: DomainSummary }) {
   const [openModal, setOpenModal] = useState<OpenModal>(null);
+  const records = userRecords(domain);
+  const nameServers = zoneNameServers(domain);
   const addButton = (
     <Button variant="primary" onClick={() => setOpenModal({ kind: 'add' })}>
       Add record
@@ -83,16 +87,16 @@ export function DnsRecordsTab({ domain }: { domain: DomainSummary }) {
   );
 
   return (
-    <>
+    <SpaceBetween size="l">
       <Table<DomainEntrySummary>
-        items={domain.entries}
+        items={records}
         trackBy="id"
         variant="container"
         ariaLabels={{ tableLabel: 'DNS records' }}
         header={
           <Header
             variant="h2"
-            counter={`(${domain.entries.length})`}
+            counter={`(${records.length})`}
             description="Records map names in this zone to IP addresses, domain names and Lightsail resources."
             actions={addButton}
           >
@@ -140,6 +144,22 @@ export function DnsRecordsTab({ domain }: { domain: DomainSummary }) {
           />
         }
       />
+      {nameServers.length > 0 && (
+        <Container
+          header={
+            <Header
+              variant="h2"
+              description="Point your domain to these name servers at the registrar where you registered it."
+            >
+              Name servers
+            </Header>
+          }
+        >
+          {nameServers.map((nameServer) => (
+            <Box key={nameServer}>{nameServer}</Box>
+          ))}
+        </Container>
+      )}
       {openModal?.kind === 'add' && (
         <DnsRecordModal zoneName={domain.name} onDismiss={() => setOpenModal(null)} />
       )}
@@ -157,6 +177,6 @@ export function DnsRecordsTab({ domain }: { domain: DomainSummary }) {
           onDismiss={() => setOpenModal(null)}
         />
       )}
-    </>
+    </SpaceBetween>
   );
 }
