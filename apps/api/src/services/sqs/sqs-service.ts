@@ -18,6 +18,14 @@ import {
   paginateListQueues,
 } from '@aws-sdk/client-sqs';
 import type { MetricSeries, MetricWindow } from '../shared/metric-data.js';
+import {
+  cancelMessageMoveTask,
+  listDeadLetterSourceUrls,
+  listMessageMoveTasks,
+  type MessageMoveTask,
+  startMessageMoveTask,
+  type StartMessageMoveTaskInput,
+} from './message-move-tasks.js';
 import { getQueueMetrics } from './queue-metrics.js';
 
 const FIFO_SUFFIX = '.fifo';
@@ -279,6 +287,29 @@ export function createSqsService(
     return getQueueMetrics(getCloudWatchClient(), name, window);
   }
 
+  async function getQueueArn(name: string): Promise<string> {
+    const queueUrl = await getQueueUrl(name);
+    return (await getAttributes(queueUrl)).QueueArn ?? '';
+  }
+
+  async function listMoveTasks(name: string): Promise<MessageMoveTask[]> {
+    return listMessageMoveTasks(getClient(), await getQueueArn(name));
+  }
+
+  async function startMoveTask(name: string, input: StartMessageMoveTaskInput): Promise<string> {
+    return startMessageMoveTask(getClient(), await getQueueArn(name), input);
+  }
+
+  async function cancelMoveTask(taskHandle: string): Promise<number> {
+    return cancelMessageMoveTask(getClient(), taskHandle);
+  }
+
+  /** The names of the queues that send their undeliverable messages to this one. */
+  async function listDeadLetterSources(name: string): Promise<string[]> {
+    const queueUrls = await listDeadLetterSourceUrls(getClient(), await getQueueUrl(name));
+    return queueUrls.map(queueNameFromUrl);
+  }
+
   return {
     countQueues,
     listQueues,
@@ -292,6 +323,10 @@ export function createSqsService(
     receiveMessages,
     deleteMessage,
     getMetrics,
+    listMoveTasks,
+    startMoveTask,
+    cancelMoveTask,
+    listDeadLetterSources,
   };
 }
 

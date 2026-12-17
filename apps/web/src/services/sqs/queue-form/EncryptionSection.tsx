@@ -1,12 +1,12 @@
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { InfoLink } from '../../../components/InfoLink';
-import { DEFAULT_KMS_KEY_ID, type EncryptionKeyType } from './queue-form-model';
+import { KmsKeyField } from '../../../components/KmsKeyField';
+import type { EncryptionKeyType } from './queue-form-model';
 import type { QueueFormSectionProps } from './queue-form-types';
 import { DISABLED, ENABLED, ENABLED_DISABLED_ITEMS } from './radio-options';
 
@@ -63,17 +63,13 @@ export function EncryptionSection({ values, errors, onChange }: QueueFormSection
           </FormField>
         )}
         {usesKmsKey && (
-          <FormField
+          <KmsKeyField
             label="KMS key"
-            description="Enter a KMS key alias, key ID or key ARN."
+            awsManagedKey="aws/sqs"
+            value={values.kmsKeyId}
             errorText={errors.kmsKeyId}
-          >
-            <Input
-              value={values.kmsKeyId}
-              placeholder={DEFAULT_KMS_KEY_ID}
-              onChange={({ detail }) => onChange({ kmsKeyId: detail.value })}
-            />
-          </FormField>
+            onChange={(kmsKeyId) => onChange({ kmsKeyId })}
+          />
         )}
       </SpaceBetween>
     </Container>

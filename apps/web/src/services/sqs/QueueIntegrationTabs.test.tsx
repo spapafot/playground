@@ -60,6 +60,7 @@ describe('Queue integration tabs', () => {
       'Dead-letter queue',
       'Tagging',
       'Encryption',
+      'Dead-letter queue redrive tasks',
     ]);
   });
 

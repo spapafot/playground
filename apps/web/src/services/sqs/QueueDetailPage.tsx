@@ -8,7 +8,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQueue } from '../../api/queries';
 import { LoadingState } from '../../components/LoadingState';
 import { ResourceErrorAlert } from '../../components/ResourceErrorAlert';
-import { useNotifications } from '../../shell/notifications';
 import { DeleteQueueModal, PurgeQueueModal } from './QueueConfirmationModals';
 import { QueueDetailsContainer } from './QueueDetailsContainer';
 import { QueueTabs } from './QueueTabs';
@@ -19,18 +18,8 @@ type OpenModal = 'none' | 'delete' | 'purge';
 export function QueueDetailPage() {
   const { name: queueName = '' } = useParams();
   const navigate = useNavigate();
-  const { notify } = useNotifications();
   const { data: queue, error, isPending, refetch } = useQueue(queueName);
   const [openModal, setOpenModal] = useState<OpenModal>('none');
-
-  function reportRedriveUnsupported(): void {
-    notify({
-      id: 'dlq-redrive-unsupported',
-      type: 'info',
-      header: 'Not supported by Playground yet',
-      content: 'Dead-letter queue redrive is not available.',
-    });
-  }
 
   return (
     <ContentLayout
@@ -45,7 +34,9 @@ export function QueueDetailPage() {
               <Button onClick={() => navigate(sqsPaths.sendReceive(queueName))}>
                 Send and receive messages
               </Button>
-              <Button onClick={reportRedriveUnsupported}>Start DLQ redrive</Button>
+              <Button onClick={() => navigate(sqsPaths.startRedrive(queueName))}>
+                Start DLQ redrive
+              </Button>
             </SpaceBetween>
           }
         >

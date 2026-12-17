@@ -12,6 +12,7 @@ import { EMPTY_VALUE } from '../../config';
 import { QueueLambdaTriggersTab } from './lambda-triggers/QueueLambdaTriggersTab';
 import { QueueMonitoringTab } from './monitoring/QueueMonitoringTab';
 import { parseRedrivePolicy, prettyPrintJson } from './queue-attributes';
+import { RedriveTasksTab } from './redrive/RedriveTasksTab';
 import { QueueSnsSubscriptionsTab } from './sns-subscriptions/QueueSnsSubscriptionsTab';
 import { QUEUE_TAB_SEARCH_PARAM } from './sqs-paths';
 
@@ -112,6 +113,11 @@ export function QueueTabs({ queue }: { queue: QueueDetail }) {
     },
     { id: 'tagging', label: 'Tagging', content: <TaggingTab queue={queue} /> },
     { id: 'encryption', label: 'Encryption', content: <EncryptionTab queue={queue} /> },
+    {
+      id: 'redrive-tasks',
+      label: 'Dead-letter queue redrive tasks',
+      content: <RedriveTasksTab queue={queue} />,
+    },
   ];
   const requestedTab = searchParams.get(QUEUE_TAB_SEARCH_PARAM) ?? DEFAULT_TAB;
   const activeTabId = tabs.some((tab) => tab.id === requestedTab) ? requestedTab : DEFAULT_TAB;

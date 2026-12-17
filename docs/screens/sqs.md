@@ -119,7 +119,7 @@ Unit select options were not captured. Use Seconds / Minutes / Hours for visibil
 - Header h1 = queue name. Actions, all normal variant, in order: "Edit", "Delete", "Purge", "Send and receive messages", "Start DLQ redrive".
 - Container "Details" + Info: KeyValuePairs, 3 columns: Name (copy), Type, ARN (copy), Encryption, URL (copy), Dead-letter queue. Copy is an inline icon before the text.
 - ExpandableSection "More" (collapsed) in the same container, KeyValuePairs 3 columns, in this order: Created, Maximum message size ("1024 KiB"), Last updated, Message retention period ("14 Days"), Default visibility timeout ("30 Seconds"), Messages available, Delivery delay ("0 Seconds"), "Messages in flight (not available to other consumers)", Receive message wait time ("0 Seconds"), Messages delayed, Content-based deduplication, High throughput FIFO, Deduplication scope, FIFO throughput limit, Redrive allow policy. Missing values show "-". Units are capitalised. Dates look like "2026-07-03T16:46+03:00".
-- Tabs in order: Queue policies, Monitoring, SNS subscriptions, Lambda triggers, EventBridge Pipes, Dead-letter queue, Tagging, Encryption, Dead-letter queue redrive tasks. Playground shows only the ones it can back with data: Queue policies, Monitoring, SNS subscriptions, Lambda triggers, Dead-letter queue, Tagging, Encryption. The open tab is kept in the URL (`?tab=monitoring`, `sns-subscriptions`, `lambda-triggers`, ...), so the subscribe and trigger pages return to their tab.
+- Tabs in order: Queue policies, Monitoring, SNS subscriptions, Lambda triggers, EventBridge Pipes, Dead-letter queue, Tagging, Encryption, Dead-letter queue redrive tasks. Playground shows only the ones it can back with data: Queue policies, Monitoring, SNS subscriptions, Lambda triggers, Dead-letter queue, Tagging, Encryption, Dead-letter queue redrive tasks. The open tab is kept in the URL (`?tab=monitoring`, `sns-subscriptions`, `lambda-triggers`, ...), so the subscribe and trigger pages return to their tab.
 
 ### Monitoring tab (built without a capture)
 
@@ -152,6 +152,20 @@ Unit select options were not captured. Use Seconds / Minutes / Hours for visibil
 - Container h2 "Event poller configuration": checkbox "Activate trigger" (checked), "Batch size - optional" (10), "Batch window - optional" (0), "Maximum concurrency - optional", with the Lambda Add trigger page's descriptions, limits and errors. A FIFO queue also refuses a batch size over 10: "Enter a batch size between 1 and 10 for a FIFO queue.".
 - When the role lacks the SQS permissions, an error alert "The function's execution role can't read this queue" shows the emulator's message and "Allow sqs:ReceiveMessage, sqs:DeleteMessage and sqs:GetQueueAttributes on this queue in the execution role, then try again. The role is on the function's Permissions page." (link to Configuration > Permissions). Success flash: "Lambda function <function> was configured to process messages from queue <queue>."
 
+### Dead-letter queue redrive (built without a capture)
+
+- Route `/sqs/queues/<name>/dlq-redrive`, opened by "Start DLQ redrive" on the queue page and on the tasks tab. Breadcrumbs: Amazon SQS > Queues > <queue> > Dead-letter queue redrive. h1 "Dead-letter queue redrive", description "Move the messages of queue <name> to other queues. Messages available: <n>.". Footer: "Cancel", primary "Redrive messages".
+- Container h2 "Redrive configuration" + Info. Radio "Message destination": "Redrive to source queue(s)" (default, names the source queues) and "Redrive to custom destination", which shows the select "Destination queue" with the other queues of the same type. Error "Choose a destination queue.".
+- Radio "Velocity control settings": "System optimized" (default) and "Custom max velocity", which shows "Messages per second" (1 to 500). Error "Enter a whole number between 1 and 500.".
+- When no queue uses this one as its dead-letter queue, a warning alert "This queue is not a dead-letter queue" explains it and the primary button is disabled.
+- Success flash "Started the redrive from queue <name>.", then the queue page opens on its redrive tasks tab.
+
+### Dead-letter queue redrive tasks tab (built without a capture)
+
+- Table "Dead-letter queue redrive tasks" with counter + Info. Actions: refresh icon, "Cancel DLQ redrive" (only while a task runs), "Start DLQ redrive". Columns: "Date started", "Status" (Running, Completed, Cancelling, Cancelled, Failed with its reason), "Messages moved" ("1 of 4"), "Message destination" ("Source queue(s)" or the queue ARN), "Velocity control settings" ("System optimized" or "<n> messages per second").
+- The list refreshes itself while a task runs. Cancel flash: "The redrive from queue <name> was cancelled after <n> messages."
+- Empty state: bold "No redrive tasks", "No messages have been moved out of this queue recently.".
+
 ## Global menus (captured on these pages)
 
 ### Services menu
@@ -174,3 +188,4 @@ Unit select options were not captured. Use Seconds / Minutes / Hours for visibil
 - **Subscriptions (probed 2026-12-08):** an SNS topic delivers to the queue only when the queue policy allows it; the subscribe page asks the API to add that statement (`allowQueueAccess`), and a published message reaches the queue within a few seconds.
 - **Lambda triggers (probed 2026-12-08):** CreateEventSourceMapping answers 400 `InvalidParameterValueException` "The function execution role does not have permissions to call ReceiveMessage on SQS" until the execution role allows sqs:ReceiveMessage, sqs:DeleteMessage and sqs:GetQueueAttributes. A function writes to `/aws/lambda/<name>` only when its role also allows logs:CreateLogGroup, logs:CreateLogStream and logs:PutLogEvents.
 - **Metrics (probed 2026-12-08):** AWS/SQS publishes by `QueueName` at once: ApproximateAgeOfOldestMessage, ApproximateNumberOfMessagesDelayed, ApproximateNumberOfMessagesNotVisible, ApproximateNumberOfMessagesVisible, NumberOfEmptyReceives, NumberOfMessagesDeleted, NumberOfMessagesReceived, NumberOfMessagesSent and SentMessageSize.
+- **Dead-letter queue redrive:** StartMessageMoveTask, ListMessageMoveTasks and CancelMessageMoveTask work and really move the messages. A start answers 400 `InvalidParameterValue` "Source queue must be configured as a Dead Letter Queue." when no queue points at the source, and 400 "There is already a task running" while another task is active. A task has a `TaskHandle` only while it runs.

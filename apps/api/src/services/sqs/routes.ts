@@ -8,6 +8,7 @@ const MAX_RECEIVE_BATCH = 10;
 const MAX_WAIT_TIME_SECONDS = 20;
 const MAX_DELAY_SECONDS = 900;
 const MAX_VISIBILITY_TIMEOUT_SECONDS = 43200;
+const MAX_REDRIVE_MESSAGES_PER_SECOND = 500;
 
 const listQueuesSchema = z.object({ prefix: z.string().optional() });
 
@@ -41,6 +42,13 @@ const receiveMessagesSchema = z.object({
 });
 
 const deleteMessageSchema = z.object({ receiptHandle: z.string().min(1) });
+
+const startMoveTaskSchema = z.object({
+  destinationArn: z.string().min(1).startsWith('arn:', 'Queue ARNs start with "arn:"').optional(),
+  maxMessagesPerSecond: z.number().int().min(1).max(MAX_REDRIVE_MESSAGES_PER_SECOND).optional(),
+});
+
+const cancelMoveTaskSchema = z.object({ taskHandle: z.string().min(1) });
 
 export function createSqsRoutes(service: SqsService) {
   return new Hono()
@@ -103,5 +111,30 @@ export function createSqsRoutes(service: SqsService) {
           toMetricWindow(context.req.valid('query')),
         ),
       });
-    });
+    })
+    .get('/queues/:name/dead-letter-sources', async (context) =>
+      context.json({ queueNames: await service.listDeadLetterSources(context.req.param('name')) }),
+    )
+    .get('/queues/:name/message-move-tasks', async (context) =>
+      context.json({ messageMoveTasks: await service.listMoveTasks(context.req.param('name')) }),
+    )
+    .post(
+      '/queues/:name/message-move-tasks',
+      validate('json', startMoveTaskSchema),
+      async (context) => {
+        const taskHandle = await service.startMoveTask(
+          context.req.param('name'),
+          context.req.valid('json'),
+        );
+        return context.json({ taskHandle }, 201);
+      },
+    )
+    .post(
+      '/queues/:name/message-move-tasks/cancel',
+      validate('json', cancelMoveTaskSchema),
+      async (context) =>
+        context.json({
+          messagesMoved: await service.cancelMoveTask(context.req.valid('json').taskHandle),
+        }),
+    );
 }
