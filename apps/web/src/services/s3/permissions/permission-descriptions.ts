@@ -22,3 +22,5 @@ export const ACL_DESCRIPTION = 'Grant basic read/write permissions to other AWS 
 export const CORS_DESCRIPTION =
   'The CORS configuration, written in JSON, defines a way for client web applications that are ' +
   'loaded in one domain to interact with resources in a different domain.';
+
+export const OBJECT_ACL_DESCRIPTION = 'Grant basic read/write permissions to AWS accounts.';

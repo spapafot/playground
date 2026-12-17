@@ -53,10 +53,9 @@ export function createBucketsRoutes(context: S3Context): Hono {
     return c.body(null, 204);
   });
 
-  routes.post('/buckets/:bucket/empty', async (c) => {
-    const deletedCount = await emptyBucket(context, c.req.param('bucket'));
-    return c.json({ deletedCount });
-  });
+  routes.post('/buckets/:bucket/empty', async (c) =>
+    c.json(await emptyBucket(context, c.req.param('bucket'))),
+  );
 
   return routes;
 }

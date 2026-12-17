@@ -14,12 +14,14 @@ import type {
   BucketPermissions,
   BucketProperties,
   CreateBucketInput,
-  DeletedCount,
-  DeleteObjectsInput,
+  DeleteResult,
   ObjectDetail,
   ObjectListing,
   ObjectListPage,
+  ObjectRef,
+  ObjectVersion,
   TagMap,
+  VersionListing,
 } from './s3-types';
 
 /** All keys start with the shared bucket list key, so invalidating that refreshes everything. */
@@ -32,8 +34,12 @@ export const s3QueryKeys = {
     [...queryKeys.buckets, bucketName, 'objects', 'listing', prefix] as const,
   firstObjectsPage: (bucketName: string) =>
     [...queryKeys.buckets, bucketName, 'objects', 'first-page'] as const,
-  object: (bucketName: string, key: string) =>
-    [...queryKeys.buckets, bucketName, 'objects', 'detail', key] as const,
+  versionListing: (bucketName: string, prefix: string) =>
+    [...queryKeys.buckets, bucketName, 'objects', 'versions', prefix] as const,
+  object: (bucketName: string, { key, versionId }: ObjectRef) =>
+    [...queryKeys.buckets, bucketName, 'objects', 'detail', key, versionId ?? null] as const,
+  objectVersions: (bucketName: string, key: string) =>
+    [...queryKeys.buckets, bucketName, 'objects', 'versions-of', key] as const,
 };
 
 export function useBucket(bucketName: string): UseQueryResult<Bucket, ApiError> {
@@ -64,10 +70,24 @@ export function useBucketPermissions(
 export function useObjectListing(
   bucketName: string,
   prefix: string,
+  isEnabled = true,
 ): UseQueryResult<ObjectListing, ApiError> {
   return useQuery<ObjectListing, ApiError>({
     queryKey: s3QueryKeys.objectListing(bucketName, prefix),
     queryFn: () => s3Api.listAllObjects(bucketName, prefix),
+    enabled: isEnabled,
+  });
+}
+
+export function useVersionListing(
+  bucketName: string,
+  prefix: string,
+  isEnabled: boolean,
+): UseQueryResult<VersionListing, ApiError> {
+  return useQuery<VersionListing, ApiError>({
+    queryKey: s3QueryKeys.versionListing(bucketName, prefix),
+    queryFn: () => s3Api.listAllVersions(bucketName, prefix),
+    enabled: isEnabled,
   });
 }
 
@@ -79,10 +99,23 @@ export function useFirstObjectsPage(bucketName: string): UseQueryResult<ObjectLi
   });
 }
 
-export function useObject(bucketName: string, key: string): UseQueryResult<ObjectDetail, ApiError> {
+export function useObject(
+  bucketName: string,
+  object: ObjectRef,
+): UseQueryResult<ObjectDetail, ApiError> {
   return useQuery<ObjectDetail, ApiError>({
-    queryKey: s3QueryKeys.object(bucketName, key),
-    queryFn: () => s3Api.getObject(bucketName, key),
+    queryKey: s3QueryKeys.object(bucketName, object),
+    queryFn: () => s3Api.getObject(bucketName, object),
+  });
+}
+
+export function useObjectVersions(
+  bucketName: string,
+  key: string,
+): UseQueryResult<ObjectVersion[], ApiError> {
+  return useQuery<ObjectVersion[], ApiError>({
+    queryKey: s3QueryKeys.objectVersions(bucketName, key),
+    queryFn: () => s3Api.getObjectVersions(bucketName, key),
   });
 }
 
@@ -124,9 +157,9 @@ export function useDeleteBucket(): UseMutationResult<void, ApiError, string> {
   });
 }
 
-export function useEmptyBucket(): UseMutationResult<DeletedCount, ApiError, string> {
+export function useEmptyBucket(): UseMutationResult<DeleteResult, ApiError, string> {
   const queryClient = useQueryClient();
-  return useMutation<DeletedCount, ApiError, string>({
+  return useMutation<DeleteResult, ApiError, string>({
     mutationFn: s3Api.emptyBucket,
     onSuccess: (_result, bucketName) =>
       queryClient.invalidateQueries({ queryKey: s3QueryKeys.objects(bucketName) }),
@@ -159,16 +192,6 @@ export function useCreateFolder(
   const invalidateObjects = useInvalidateObjects(bucketName);
   return useMutation<{ key: string }, ApiError, string>({
     mutationFn: (folderKey) => s3Api.createFolder(bucketName, folderKey),
-    onSuccess: invalidateObjects,
-  });
-}
-
-export function useDeleteObjects(
-  bucketName: string,
-): UseMutationResult<DeletedCount, ApiError, DeleteObjectsInput> {
-  const invalidateObjects = useInvalidateObjects(bucketName);
-  return useMutation<DeletedCount, ApiError, DeleteObjectsInput>({
-    mutationFn: (input) => s3Api.deleteObjects(bucketName, input),
     onSuccess: invalidateObjects,
   });
 }

@@ -4,13 +4,18 @@ import type {
   BucketPermissions,
   BucketProperties,
   CreateBucketInput,
-  DeletedCount,
   DeleteObjectsInput,
+  DeleteResult,
   DownloadDisposition,
   ObjectDetail,
   ObjectListing,
   ObjectListPage,
+  ObjectRef,
+  ObjectVersion,
   TagMap,
+  VersionListing,
+  VersionListPage,
+  VersionMarker,
 } from './s3-types';
 
 /** The API returns 300 entries per page; 20 pages keep a huge folder from freezing the table. */
@@ -21,8 +26,11 @@ export function bucketApiPath(bucketName: string): string {
   return `/s3/buckets/${encodeURIComponent(bucketName)}`;
 }
 
-function objectPath(bucketName: string, key: string): string {
-  return `${bucketApiPath(bucketName)}/object?key=${encodeURIComponent(key)}`;
+/** The API path of one object, or of one of its settings such as "/acl". */
+export function objectApiPath(bucketName: string, object: ObjectRef, setting = ''): string {
+  const version = object.versionId ? `&versionId=${encodeURIComponent(object.versionId)}` : '';
+  const query = `key=${encodeURIComponent(object.key)}${version}`;
+  return `${bucketApiPath(bucketName)}/object${setting}?${query}`;
 }
 
 function objectsPath(bucketName: string, prefix: string, continuationToken?: string): string {
@@ -32,34 +40,21 @@ function objectsPath(bucketName: string, prefix: string, continuationToken?: str
   return `${bucketApiPath(bucketName)}/objects?prefix=${encodeURIComponent(prefix)}${token}`;
 }
 
+function versionsPath(bucketName: string, prefix: string, marker?: VersionMarker): string {
+  const search = new URLSearchParams({ prefix });
+  if (marker) search.set('keyMarker', marker.keyMarker);
+  if (marker?.versionIdMarker) search.set('versionIdMarker', marker.versionIdMarker);
+  return `${bucketApiPath(bucketName)}/object-versions?${search}`;
+}
+
 /** Plain URL for anchors: the browser downloads or opens the object without going through fetch. */
 export function buildDownloadUrl(
   bucketName: string,
-  key: string,
+  object: ObjectRef,
   disposition: DownloadDisposition,
 ): string {
-  const path = `${bucketApiPath(bucketName)}/object/download?key=${encodeURIComponent(key)}`;
+  const path = objectApiPath(bucketName, object, '/download');
   return `${API_BASE_PATH}${path}&disposition=${disposition}`;
-}
-
-type RawObjectDetail = Omit<
-  ObjectDetail,
-  'metadata' | 'systemMetadata' | 'tags' | 'serverSideEncryption' | 'owner'
-> &
-  Partial<
-    Pick<ObjectDetail, 'metadata' | 'systemMetadata' | 'tags' | 'serverSideEncryption' | 'owner'>
-  >;
-
-/** Older API builds omit the optional parts; the pages always get a complete object. */
-function normalizeObjectDetail(raw: RawObjectDetail): ObjectDetail {
-  return {
-    ...raw,
-    metadata: raw.metadata ?? {},
-    systemMetadata: raw.systemMetadata ?? {},
-    tags: raw.tags ?? {},
-    serverSideEncryption: raw.serverSideEncryption ?? null,
-    owner: raw.owner ?? null,
-  };
 }
 
 export const s3Api = {
@@ -74,8 +69,8 @@ export const s3Api = {
   deleteBucket: (bucketName: string): Promise<void> =>
     request<void>(bucketApiPath(bucketName), { method: 'DELETE' }),
 
-  emptyBucket: (bucketName: string): Promise<DeletedCount> =>
-    request<DeletedCount>(`${bucketApiPath(bucketName)}/empty`, { method: 'POST' }),
+  emptyBucket: (bucketName: string): Promise<DeleteResult> =>
+    request<DeleteResult>(`${bucketApiPath(bucketName)}/empty`, { method: 'POST' }),
 
   getBucketProperties: (bucketName: string): Promise<BucketProperties> =>
     request<BucketProperties>(`${bucketApiPath(bucketName)}/properties`),
@@ -113,13 +108,35 @@ export const s3Api = {
     return listing;
   },
 
-  getObject: async (bucketName: string, key: string): Promise<ObjectDetail> => {
-    const body = await request<{ object: RawObjectDetail }>(objectPath(bucketName, key));
-    return normalizeObjectDetail(body.object);
+  /** Like listAllObjects, with every version and delete marker. */
+  listAllVersions: async (bucketName: string, prefix: string): Promise<VersionListing> => {
+    const listing: VersionListing = { folders: [], versions: [], isTruncated: false };
+    let marker: VersionMarker | undefined;
+    for (let pageNumber = 0; pageNumber < MAX_LISTING_PAGES; pageNumber += 1) {
+      const page = await request<VersionListPage>(versionsPath(bucketName, prefix, marker));
+      listing.folders.push(...page.folders);
+      listing.versions.push(...page.versions);
+      if (!page.nextMarker) {
+        return listing;
+      }
+      marker = page.nextMarker;
+    }
+    listing.isTruncated = true;
+    return listing;
+  },
+
+  getObject: async (bucketName: string, object: ObjectRef): Promise<ObjectDetail> => {
+    const body = await request<{ object: ObjectDetail }>(objectApiPath(bucketName, object));
+    return body.object;
+  },
+
+  getObjectVersions: async (bucketName: string, key: string): Promise<ObjectVersion[]> => {
+    const path = objectApiPath(bucketName, { key }, '/versions');
+    return (await request<{ versions: ObjectVersion[] }>(path)).versions;
   },
 
   putObject: (bucketName: string, key: string, file: Blob): Promise<{ key: string }> =>
-    request<{ key: string }>(objectPath(bucketName, key), {
+    request<{ key: string }>(objectApiPath(bucketName, { key }), {
       method: 'PUT',
       rawBody: file,
       contentType: file.type,
@@ -127,10 +144,10 @@ export const s3Api = {
 
   /** S3 has no folders: the console shows a zero-byte object whose key ends in "/" as one. */
   createFolder: (bucketName: string, folderKey: string): Promise<{ key: string }> =>
-    request<{ key: string }>(objectPath(bucketName, folderKey), { method: 'PUT' }),
+    request<{ key: string }>(objectApiPath(bucketName, { key: folderKey }), { method: 'PUT' }),
 
-  deleteObjects: (bucketName: string, input: DeleteObjectsInput): Promise<DeletedCount> =>
-    request<DeletedCount>(`${bucketApiPath(bucketName)}/objects`, {
+  deleteObjects: (bucketName: string, input: DeleteObjectsInput): Promise<DeleteResult> =>
+    request<DeleteResult>(`${bucketApiPath(bucketName)}/objects`, {
       method: 'DELETE',
       body: input,
     }),

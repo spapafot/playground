@@ -7,23 +7,26 @@ import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
+import Toggle from '@cloudscape-design/components/toggle';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
-import { formatDateTime } from '../../../utils/format';
 import { ObjectNameCell } from '../components/ObjectNameCell';
 import {
   compareObjectNames,
-  formatBytes,
-  formatObjectType,
-  formatStorageClass,
+  formatRowLastModified,
+  formatRowSize,
+  formatRowStorageClass,
+  formatRowType,
+  getRowId,
   toObjectRows,
+  toVersionRows,
 } from '../s3-format';
 import { s3Paths } from '../s3-paths';
-import { useObjectListing } from '../s3-queries';
+import { useObjectListing, useVersionListing } from '../s3-queries';
 import type { ObjectRow } from '../s3-types';
 import { ObjectsTableActions } from './ObjectsTableActions';
 import {
@@ -34,13 +37,8 @@ import {
 
 const OBJECTS_DOCUMENTATION_URL =
   'https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingObjects.html';
-const FOLDER_TYPE = 'Folder';
 /** Sorts folders, which have no size or date, before every file. */
 const FOLDER_SORT_VALUE = -1;
-
-function formatRowType(row: ObjectRow): string {
-  return row.kind === 'folder' ? FOLDER_TYPE : formatObjectType(row.key);
-}
 
 function getRowSize(row: ObjectRow): number {
   return row.kind === 'folder' ? FOLDER_SORT_VALUE : row.size;
@@ -53,13 +51,18 @@ function getRowTimestamp(row: ObjectRow): number {
   return new Date(row.lastModified).getTime();
 }
 
-function formatRowStorageClass(row: ObjectRow): string {
-  return row.kind === 'folder' ? EMPTY_VALUE : formatStorageClass(row.storageClass);
-}
-
 const NAME_COLUMN_ID = 'name';
 
-function buildColumnDefinitions(bucketName: string): TableProps.ColumnDefinition<ObjectRow>[] {
+const VERSION_COLUMN: TableProps.ColumnDefinition<ObjectRow> = {
+  id: 'versionId',
+  header: 'Version ID',
+  cell: (row) => (row.kind === 'file' && row.version?.id) || EMPTY_VALUE,
+};
+
+function buildColumnDefinitions(
+  bucketName: string,
+  showsVersions: boolean,
+): TableProps.ColumnDefinition<ObjectRow>[] {
   return [
     {
       id: NAME_COLUMN_ID,
@@ -69,6 +72,7 @@ function buildColumnDefinitions(bucketName: string): TableProps.ColumnDefinition
       sortingComparator: compareObjectNames,
       isRowHeader: true,
     },
+    ...(showsVersions ? [VERSION_COLUMN] : []),
     {
       id: 'type',
       header: 'Type',
@@ -79,13 +83,13 @@ function buildColumnDefinitions(bucketName: string): TableProps.ColumnDefinition
     {
       id: 'lastModified',
       header: 'Last modified',
-      cell: (row) => (row.kind === 'folder' ? EMPTY_VALUE : formatDateTime(row.lastModified)),
+      cell: formatRowLastModified,
       sortingComparator: (first, second) => getRowTimestamp(first) - getRowTimestamp(second),
     },
     {
       id: 'size',
       header: 'Size',
-      cell: (row) => (row.kind === 'folder' ? EMPTY_VALUE : formatBytes(row.size)),
+      cell: formatRowSize,
       sortingComparator: (first, second) => getRowSize(first) - getRowSize(second),
     },
     {
@@ -115,16 +119,20 @@ interface ObjectsTabProps {
 
 function ObjectsTable({ bucketName, prefix }: ObjectsTabProps) {
   const navigate = useNavigate();
-  const {
-    data: listing,
-    error,
-    isPending,
-    isFetching,
-    refetch,
-  } = useObjectListing(bucketName, prefix);
+  const [showsVersions, setShowsVersions] = useState(false);
+  const objectListing = useObjectListing(bucketName, prefix, !showsVersions);
+  const versionListing = useVersionListing(bucketName, prefix, showsVersions);
+  const { error, isPending, isFetching, refetch } = showsVersions ? versionListing : objectListing;
   const [preferences, setPreferences] = useState<ObjectsPreferences>(DEFAULT_OBJECTS_PREFERENCES);
-  const rows = useMemo(() => (listing ? toObjectRows(listing, prefix) : []), [listing, prefix]);
-  const columnDefinitions = useMemo(() => buildColumnDefinitions(bucketName), [bucketName]);
+  const rows = useMemo(() => {
+    if (showsVersions) return versionListing.data ? toVersionRows(versionListing.data, prefix) : [];
+    return objectListing.data ? toObjectRows(objectListing.data, prefix) : [];
+  }, [showsVersions, versionListing.data, objectListing.data, prefix]);
+  const isTruncated = (showsVersions ? versionListing : objectListing).data?.isTruncated;
+  const columnDefinitions = useMemo(
+    () => buildColumnDefinitions(bucketName, showsVersions),
+    [bucketName, showsVersions],
+  );
   const openUpload = () => navigate(s3Paths.upload(bucketName, prefix));
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
@@ -152,10 +160,16 @@ function ObjectsTable({ bucketName, prefix }: ObjectsTabProps) {
           sortingColumn: { sortingField: NAME_COLUMN_ID, sortingComparator: compareObjectNames },
         },
       },
-      selection: { trackBy: 'key' },
+      selection: { trackBy: getRowId },
     });
 
   const selectedRows = collectionProps.selectedItems ?? [];
+
+  function toggleVersions(isOn: boolean): void {
+    // Objects and versions are different rows, so a selection can't carry over
+    actions.setSelectedItems([]);
+    setShowsVersions(isOn);
+  }
 
   return (
     <SpaceBetween size="m">
@@ -168,7 +182,7 @@ function ObjectsTable({ bucketName, prefix }: ObjectsTabProps) {
         columnDefinitions={columnDefinitions}
         variant="container"
         selectionType="multi"
-        trackBy="key"
+        trackBy={getRowId}
         stickyHeader
         wrapLines={preferences.wrapLines}
         contentDensity={preferences.contentDensity}
@@ -178,7 +192,10 @@ function ObjectsTable({ bucketName, prefix }: ObjectsTabProps) {
         ariaLabels={{
           selectionGroupLabel: 'Object selection',
           allItemsSelectionLabel: () => 'Select all objects',
-          itemSelectionLabel: (_selection, row) => `Select ${row.name}`,
+          itemSelectionLabel: (_selection, row) =>
+            row.kind === 'file' && row.version
+              ? `Select ${row.name} version ${row.version.id}`
+              : `Select ${row.name}`,
           tableLabel: 'Objects',
         }}
         header={
@@ -213,12 +230,20 @@ function ObjectsTable({ bucketName, prefix }: ObjectsTabProps) {
           </Header>
         }
         filter={
-          <TextFilter
-            {...filterProps}
-            filteringPlaceholder="Find objects by prefix"
-            filteringAriaLabel="Find objects by prefix"
-            countText={`${filteredItemsCount ?? 0} matches`}
-          />
+          <SpaceBetween direction="horizontal" size="m" alignItems="center">
+            <TextFilter
+              {...filterProps}
+              filteringPlaceholder="Find objects by prefix"
+              filteringAriaLabel="Find objects by prefix"
+              countText={`${filteredItemsCount ?? 0} matches`}
+            />
+            <Toggle
+              checked={showsVersions}
+              onChange={({ detail }) => toggleVersions(detail.checked)}
+            >
+              Show versions
+            </Toggle>
+          </SpaceBetween>
         }
         pagination={
           <Pagination
@@ -234,7 +259,7 @@ function ObjectsTable({ bucketName, prefix }: ObjectsTabProps) {
           <ObjectsTablePreferences preferences={preferences} onChange={setPreferences} />
         }
         footer={
-          listing?.isTruncated && (
+          isTruncated && (
             <Box textAlign="center" color="text-status-inactive">
               Showing the first {rows.length} objects. Narrow the list by opening a folder.
             </Box>

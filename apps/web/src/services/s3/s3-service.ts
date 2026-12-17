@@ -7,11 +7,13 @@ import {
   buildActionBreadcrumbs,
   buildBucketTitle,
   buildFolderBreadcrumbs,
+  buildObjectBreadcrumbs,
   readBucketName,
+  readObjectRef,
   readPrefix,
 } from './s3-breadcrumbs';
 import { bucketSettingRoutes } from './s3-bucket-routes';
-import { getObjectName, getParentPrefix } from './s3-format';
+import { objectRoutes } from './s3-object-routes';
 import { S3_BASE_PATH, s3Paths } from './s3-paths';
 
 const BucketListPage = lazy(async () => ({
@@ -31,9 +33,6 @@ const EmptyBucketPage = lazy(async () => ({
 }));
 const CreateFolderPage = lazy(async () => ({
   default: (await import('./CreateFolderPage')).CreateFolderPage,
-}));
-const DeleteObjectsPage = lazy(async () => ({
-  default: (await import('./DeleteObjectsPage')).DeleteObjectsPage,
 }));
 const ObjectPage = lazy(async () => ({
   default: (await import('./object/ObjectPage')).ObjectPage,
@@ -103,12 +102,7 @@ export const s3Service: ServiceDefinition = {
       pageTitle: buildBucketTitle('Create folder'),
       breadcrumbs: buildActionBreadcrumbs('Create folder', s3Paths.createFolder),
     },
-    {
-      path: s3Paths.deleteObjectsPattern,
-      component: DeleteObjectsPage,
-      pageTitle: buildBucketTitle('Delete objects'),
-      breadcrumbs: buildActionBreadcrumbs('Delete objects', s3Paths.deleteObjects),
-    },
+    ...objectRoutes,
     {
       path: s3Paths.uploadPattern,
       component: UploadPage,
@@ -120,14 +114,8 @@ export const s3Service: ServiceDefinition = {
       component: ObjectPage,
       pageTitle: (params, searchParams) =>
         `${readPrefix(searchParams)} - Object in S3 bucket ${readBucketName(params)}`,
-      breadcrumbs: (params, searchParams) => {
-        const bucketName = readBucketName(params);
-        const key = readPrefix(searchParams);
-        return [
-          ...buildFolderBreadcrumbs(bucketName, getParentPrefix(key)),
-          { text: getObjectName(key), href: s3Paths.object(bucketName, key) },
-        ];
-      },
+      breadcrumbs: (params, searchParams) =>
+        buildObjectBreadcrumbs(readBucketName(params), readObjectRef(searchParams)),
     },
   ],
 };

@@ -30,3 +30,9 @@ export function formatRetentionMode(mode: RetentionMode): string {
 export function formatRetentionPeriod(period: number, unit: RetentionUnit): string {
   return `${period} ${period === 1 ? unit.slice(0, -1) : unit}`;
 }
+
+export const LEGAL_HOLD_DESCRIPTION =
+  'Prevents an object version from being overwritten or deleted until you explicitly remove the ' +
+  'legal hold.';
+export const RETENTION_DESCRIPTION =
+  'Prevents an object version from being overwritten or deleted until the retain until date.';

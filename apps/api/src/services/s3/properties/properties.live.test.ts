@@ -61,7 +61,9 @@ describeLive('S3 bucket properties on the emulator', () => {
 
     expect((await getProperties()).encryption).toEqual({ status: 'ok', value: encryption });
     const { body } = await sendS3(`${path}/object?key=secret.txt`);
-    expect(body).toMatchObject({ object: { serverSideEncryption: 'aws:kms' } });
+    expect(body).toMatchObject({
+      object: { encryption: { type: 'aws:kms', bucketKeyEnabled: true } },
+    });
   });
 
   it('should store an archive configuration and delete it again', async () => {

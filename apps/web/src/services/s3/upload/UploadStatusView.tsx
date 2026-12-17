@@ -113,7 +113,7 @@ function buildColumnDefinitions(
       // Only an uploaded file has an object page to link to.
       cell: ({ item, status }) =>
         status === 'succeeded' ? (
-          <RouterLink href={s3Paths.object(bucketName, buildObjectKey(prefix, item))}>
+          <RouterLink href={s3Paths.object(bucketName, { key: buildObjectKey(prefix, item) })}>
             {item.name}
           </RouterLink>
         ) : (

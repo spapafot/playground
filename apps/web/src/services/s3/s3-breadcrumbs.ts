@@ -1,12 +1,20 @@
 import type { Breadcrumb, RouteParams } from '../types';
-import { splitPrefixIntoFolders } from './s3-format';
-import { PREFIX_PARAM, s3Paths } from './s3-paths';
+import { getObjectName, getParentPrefix, splitPrefixIntoFolders } from './s3-format';
+import { PREFIX_PARAM, s3Paths, VERSION_PARAM } from './s3-paths';
+import type { ObjectRef } from './s3-types';
 
 export const BUCKETS_BREADCRUMB: Breadcrumb = { text: 'Buckets', href: s3Paths.buckets };
 
 /** Folders (and the key on the object page) live in the "?prefix=" query parameter. */
 export function readPrefix(searchParams: URLSearchParams): string {
   return searchParams.get(PREFIX_PARAM) ?? '';
+}
+
+export function readObjectRef(searchParams: URLSearchParams): ObjectRef {
+  return {
+    key: readPrefix(searchParams),
+    versionId: searchParams.get(VERSION_PARAM) ?? undefined,
+  };
 }
 
 export function readBucketName(params: RouteParams): string {
@@ -22,6 +30,14 @@ export function buildFolderBreadcrumbs(bucketName: string, prefix: string): Brea
       text: folder.name,
       href: s3Paths.folder(bucketName, folder.prefix),
     })),
+  ];
+}
+
+/** Buckets > bucket > folders > the object itself. */
+export function buildObjectBreadcrumbs(bucketName: string, object: ObjectRef): Breadcrumb[] {
+  return [
+    ...buildFolderBreadcrumbs(bucketName, getParentPrefix(object.key)),
+    { text: getObjectName(object.key), href: s3Paths.object(bucketName, object) },
   ];
 }
 

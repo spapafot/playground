@@ -1,16 +1,14 @@
 import type { AccessLogging } from '../s3-types';
-
-const S3_DESTINATION_PATTERN = /^s3:\/\/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\/?(.*)$/;
+import { parseS3Uri } from '../s3-uri';
 
 export interface LoggingDestination {
   targetBucket: string;
   targetPrefix: string;
 }
 
-/** Splits "s3://bucket/prefix", or returns null when the text is not such a URI. */
 export function parseLoggingDestination(uri: string): LoggingDestination | null {
-  const match = S3_DESTINATION_PATTERN.exec(uri.trim());
-  return match ? { targetBucket: match[1] ?? '', targetPrefix: match[2] ?? '' } : null;
+  const location = parseS3Uri(uri);
+  return location && { targetBucket: location.bucket, targetPrefix: location.prefix };
 }
 
 export function formatLoggingDestination(logging: LoggingDestination): string {

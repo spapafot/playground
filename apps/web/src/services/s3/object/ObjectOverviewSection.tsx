@@ -30,7 +30,7 @@ interface ObjectOverviewSectionProps {
 
 export function ObjectOverviewSection({ bucketName, region, object }: ObjectOverviewSectionProps) {
   const objectUrl = buildObjectUrl(bucketName, object.key);
-  const entityTag = stripQuotes(object.etag);
+  const entityTag = stripQuotes(object.etag ?? '');
 
   return (
     <Container header={<Header variant="h2">Object overview</Header>}>

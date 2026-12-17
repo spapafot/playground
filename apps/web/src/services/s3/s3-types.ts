@@ -183,12 +183,49 @@ export interface ObjectListing {
   isTruncated: boolean;
 }
 
+export interface ObjectVersion extends Omit<ObjectSummary, 'etag'> {
+  etag: string | null;
+  /** "null" for an object written while the bucket was not versioned. */
+  versionId: string;
+  isLatest: boolean;
+  isDeleteMarker: boolean;
+}
+
+export interface VersionMarker {
+  keyMarker: string;
+  versionIdMarker: string | null;
+}
+
+export interface VersionListPage {
+  folders: ObjectFolder[];
+  versions: ObjectVersion[];
+  nextMarker: VersionMarker | null;
+}
+
+export interface VersionListing {
+  folders: ObjectFolder[];
+  versions: ObjectVersion[];
+  isTruncated: boolean;
+}
+
+export interface ObjectChecksum {
+  algorithm: string;
+  type: string | null;
+  value: string;
+}
+
+export interface ObjectRetention {
+  mode: RetentionMode;
+  /** ISO date. */
+  retainUntil: string;
+}
+
 export interface ObjectDetail {
   key: string;
   size: number;
   contentType: string | null;
   lastModified: string | null;
-  etag: string;
+  etag: string | null;
   storageClass: string | null;
   versionId: string | null;
   /** User-defined metadata, without the "x-amz-meta-" prefix. */
@@ -196,34 +233,62 @@ export interface ObjectDetail {
   /** System metadata by header name, for example Content-Type. */
   systemMetadata: Record<string, string>;
   tags: TagMap;
-  serverSideEncryption: string | null;
+  encryption: {
+    type: EncryptionType;
+    kmsKeyId: string | null;
+    bucketKeyEnabled: boolean;
+  } | null;
+  checksum: ObjectChecksum | null;
   owner: string | null;
+  /** The temporary copy of an archived object. */
+  restore: { isOngoing: boolean; expiresAt: string | null } | null;
+  replicationStatus: string | null;
+  expiration: { date: string; ruleName: string } | null;
+  legalHold: boolean;
+  retention: ObjectRetention | null;
+}
+
+/** One object, or one version of it. */
+export interface ObjectRef {
+  key: string;
+  versionId?: string;
 }
 
 export interface DeleteObjectsInput {
   keys: string[];
+  versions: { key: string; versionId: string }[];
   prefixes: string[];
 }
 
-export interface DeletedCount {
+export interface ActionFailure {
+  key: string;
+  message: string;
+}
+
+export interface DeleteResult {
   deletedCount: number;
+  failed: ActionFailure[];
 }
 
 export type DownloadDisposition = 'attachment' | 'inline';
 
-/** Router state that carries the Objects tab selection to the Delete objects page. */
-export interface DeleteObjectsLocationState {
+/** Router state that carries the selected rows to the page of an object action. */
+export interface ObjectSelectionState {
   rows: ObjectRow[];
+  /** Where the page goes back to; the folder of the objects when it is not set. */
+  returnPath?: string;
+}
+
+export interface FileRow {
+  kind: 'file';
+  key: string;
+  name: string;
+  size: number;
+  lastModified: string | null;
+  storageClass: string | null;
+  /** Set on the rows of a versions table. */
+  version?: { id: string; isLatest: boolean; isDeleteMarker: boolean };
 }
 
 /** A row of an objects table: a folder (common prefix) or a file (object). */
-export type ObjectRow =
-  | { kind: 'folder'; key: string; name: string }
-  | {
-      kind: 'file';
-      key: string;
-      name: string;
-      size: number;
-      lastModified: string | null;
-      storageClass: string | null;
-    };
+export type ObjectRow = { kind: 'folder'; key: string; name: string } | FileRow;

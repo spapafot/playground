@@ -1,17 +1,14 @@
 import {
   CreateBucketCommand,
   DeleteBucketCommand,
-  DeleteObjectsCommand,
   ListBucketsCommand,
   ListObjectVersionsCommand,
 } from '@aws-sdk/client-s3';
 import { setBucketTags } from '../properties/bucket-tags.js';
 import { setVersioning } from '../properties/properties-service.js';
 import type { TagMap } from '../s3-common.js';
+import { deleteIdentifiers, type DeleteResult } from '../objects/objects-service.js';
 import type { S3Context } from '../s3-context.js';
-
-// DeleteObjects accepts at most 1000 keys per call
-const DELETE_BATCH_SIZE = 1000;
 
 export interface BucketSummary {
   name: string;
@@ -77,8 +74,8 @@ export async function deleteBucket(context: S3Context, name: string): Promise<vo
  * Removes every object version and delete marker. A plain delete in a versioned bucket only
  * adds delete markers, which would leave the bucket impossible to delete.
  */
-export async function emptyBucket(context: S3Context, bucket: string): Promise<number> {
-  let deletedCount = 0;
+export async function emptyBucket(context: S3Context, bucket: string): Promise<DeleteResult> {
+  const result: DeleteResult = { deletedCount: 0, failed: [] };
   let keyMarker: string | undefined;
   let versionIdMarker: string | undefined;
   do {
@@ -87,23 +84,17 @@ export async function emptyBucket(context: S3Context, bucket: string): Promise<n
         Bucket: bucket,
         KeyMarker: keyMarker,
         VersionIdMarker: versionIdMarker,
-        MaxKeys: DELETE_BATCH_SIZE,
       }),
     );
     const versions = [...(page.Versions ?? []), ...(page.DeleteMarkers ?? [])].flatMap((version) =>
       version.Key ? [{ Key: version.Key, VersionId: version.VersionId }] : [],
     );
-    if (versions.length > 0) {
-      await context
-        .s3()
-        .send(
-          new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: versions, Quiet: true } }),
-        );
-    }
+    const { failed } = await deleteIdentifiers(context, bucket, versions);
+    result.failed.push(...failed);
     // Delete markers are bookkeeping, not objects the user stored
-    deletedCount += page.Versions?.length ?? 0;
+    result.deletedCount += (page.Versions?.length ?? 0) - failed.length;
     keyMarker = page.IsTruncated ? page.NextKeyMarker : undefined;
     versionIdMarker = page.IsTruncated ? page.NextVersionIdMarker : undefined;
   } while (keyMarker);
-  return deletedCount;
+  return result;
 }

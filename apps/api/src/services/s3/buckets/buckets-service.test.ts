@@ -63,9 +63,9 @@ describe('S3 buckets service', () => {
         });
       s3Mock.on(DeleteObjectsCommand).resolves({});
 
-      const deletedCount = await emptyBucket(context, 'photos');
+      const result = await emptyBucket(context, 'photos');
 
-      expect(deletedCount).toBe(3);
+      expect(result).toEqual({ deletedCount: 3, failed: [] });
       const deletedVersions = s3Mock
         .commandCalls(DeleteObjectsCommand)
         .flatMap((call) => call.args[0].input.Delete?.Objects ?? [])
@@ -73,12 +73,31 @@ describe('S3 buckets service', () => {
       expect(deletedVersions).toEqual(['a@v1', 'a@v2', 'b@v1', 'c@marker']);
     });
 
+    it('should report the versions S3 kept', async () => {
+      s3Mock.on(ListObjectVersionsCommand).resolves({
+        Versions: [
+          { Key: 'a', VersionId: 'v1' },
+          { Key: 'locked', VersionId: 'v1' },
+        ],
+      });
+      s3Mock.on(DeleteObjectsCommand).resolves({
+        Errors: [{ Key: 'locked', VersionId: 'v1', Message: 'Protected by object lock.' }],
+      });
+
+      const result = await emptyBucket(context, 'photos');
+
+      expect(result).toEqual({
+        deletedCount: 1,
+        failed: [{ key: 'locked', versionId: 'v1', message: 'Protected by object lock.' }],
+      });
+    });
+
     it('should delete nothing when the bucket is already empty', async () => {
       s3Mock.on(ListObjectVersionsCommand).resolves({});
 
-      const deletedCount = await emptyBucket(context, 'photos');
+      const result = await emptyBucket(context, 'photos');
 
-      expect(deletedCount).toBe(0);
+      expect(result).toEqual({ deletedCount: 0, failed: [] });
       expect(s3Mock.commandCalls(DeleteObjectsCommand)).toHaveLength(0);
     });
   });
