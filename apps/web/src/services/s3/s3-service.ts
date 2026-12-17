@@ -2,7 +2,9 @@ import { lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
-import { s3AreaNavItems, s3AreaRoutes } from './s3-area-navigation';
+import { isDirectoryBucketName } from './directory-buckets/directory-bucket-name';
+import { directoryBucketPaths } from './directory-buckets/directory-buckets-paths';
+import { s3AreaNavItems, s3AreaRoutes, s3BucketTypeNavItems } from './s3-area-navigation';
 import { getObjectName, getParentPrefix, splitPrefixIntoFolders } from './s3-format';
 import { PREFIX_PARAM, S3_BASE_PATH, s3Paths } from './s3-paths';
 
@@ -38,6 +40,10 @@ const UploadPage = lazy(async () => ({
 }));
 
 const BUCKETS_BREADCRUMB: Breadcrumb = { text: 'Buckets', href: s3Paths.buckets };
+const DIRECTORY_BUCKETS_BREADCRUMB: Breadcrumb = {
+  text: 'Directory buckets',
+  href: directoryBucketPaths.list,
+};
 
 /** Folders (and the key on the object page) live in the "?prefix=" query parameter. */
 function readPrefix(searchParams: URLSearchParams): string {
@@ -51,7 +57,7 @@ function readBucketName(params: RouteParams): string {
 /** Buckets > bucket > one crumb per folder of the prefix. */
 function buildFolderBreadcrumbs(bucketName: string, prefix: string): Breadcrumb[] {
   return [
-    BUCKETS_BREADCRUMB,
+    isDirectoryBucketName(bucketName) ? DIRECTORY_BUCKETS_BREADCRUMB : BUCKETS_BREADCRUMB,
     { text: bucketName, href: s3Paths.bucket(bucketName) },
     ...splitPrefixIntoFolders(prefix).map((folder) => ({
       text: folder.name,
@@ -93,7 +99,10 @@ export const s3Service: ServiceDefinition = {
     {
       type: 'section',
       text: 'Buckets',
-      items: [{ type: 'link', text: 'General purpose buckets', href: s3Paths.buckets }],
+      items: [
+        { type: 'link', text: 'General purpose buckets', href: s3Paths.buckets },
+        ...s3BucketTypeNavItems,
+      ],
     },
     ...s3AreaNavItems,
   ],

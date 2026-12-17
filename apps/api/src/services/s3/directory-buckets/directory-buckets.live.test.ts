@@ -1,0 +1,99 @@
+import { afterAll, expect, it } from 'vitest';
+import { describeLive, uniqueName } from '../../../test/live-emulator.js';
+import { callRoute } from '../shared/area-test-context.js';
+import { expectLive, liveS3App, putLiveObject } from '../shared/live-test-helpers.js';
+import type { DirectoryBucketDetail } from './directory-buckets-service.js';
+
+const ZONE_ID = 'use1-az4';
+const names: string[] = [];
+
+async function createDirectoryBucket(input: object = {}): Promise<DirectoryBucketDetail> {
+  const { bucket } = await expectLive<{ bucket: DirectoryBucketDetail }>(
+    201,
+    '/directory-buckets',
+    'POST',
+    { baseName: uniqueName('lc-s3a-dir'), availabilityZoneId: ZONE_ID, ...input },
+  );
+  names.push(bucket.name);
+  return bucket;
+}
+
+async function getDirectoryBucket(name: string): Promise<DirectoryBucketDetail> {
+  const path = `/directory-buckets/${name}`;
+  return (await expectLive<{ bucket: DirectoryBucketDetail }>(200, path)).bucket;
+}
+
+describeLive('S3 directory buckets against the emulator', () => {
+  afterAll(async () => {
+    for (const name of names) {
+      await callRoute(liveS3App, `/api/s3/directory-buckets/${name}/empty`, 'POST');
+      await callRoute(liveS3App, `/api/s3/directory-buckets/${name}`, 'DELETE');
+    }
+  });
+
+  it('should list a directory bucket on its own list only', async () => {
+    const { name } = await createDirectoryBucket({ tags: { team: 's3' } });
+
+    const directory = await expectLive<{ buckets: { name: string }[] }>(200, '/directory-buckets');
+    const general = await expectLive<{ buckets: { name: string }[] }>(200, '/buckets');
+
+    expect(directory.buckets.map((bucket) => bucket.name)).toContain(name);
+    expect(general.buckets.map((bucket) => bucket.name)).not.toContain(name);
+    expect((await getDirectoryBucket(name)).tags).toEqual({ team: 's3' });
+    // The object pages of general purpose buckets look the bucket up here
+    expect(await expectLive(200, `/buckets/${name}`)).toMatchObject({ bucket: { name } });
+  });
+
+  it('should keep object keys as they are and refuse to delete a bucket that has objects', async () => {
+    const { name } = await createDirectoryBucket();
+    await putLiveObject(name, 'folder/a b.txt', 'hello');
+
+    const listing = await expectLive<{ objects: { key: string; storageClass: string }[] }>(
+      200,
+      `/buckets/${name}/objects?prefix=${encodeURIComponent('folder/')}`,
+    );
+    await expectLive(409, `/directory-buckets/${name}`, 'DELETE');
+    const emptied = await expectLive(200, `/directory-buckets/${name}/empty`, 'POST');
+    await expectLive(204, `/directory-buckets/${name}`, 'DELETE');
+
+    expect(listing.objects).toMatchObject([
+      { key: 'folder/a b.txt', storageClass: 'EXPRESS_ONEZONE' },
+    ]);
+    expect(emptied).toEqual({ deletedCount: 1 });
+    await expectLive(404, `/directory-buckets/${name}`);
+  });
+
+  it('should change the encryption, the tags and the policy', async () => {
+    const { name } = await createDirectoryBucket();
+    const policy = JSON.stringify({
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: { AWS: 'arn:aws:iam::000000000000:root' },
+          Action: 's3express:CreateSession',
+          Resource: '*',
+        },
+      ],
+    });
+
+    await expectLive(204, `/directory-buckets/${name}/encryption`, 'PUT', { type: 'aws:kms' });
+    await expectLive(204, `/directory-buckets/${name}/tags`, 'PUT', { tags: { stage: 'dev' } });
+    await expectLive(204, `/directory-buckets/${name}/policy`, 'PUT', { policy });
+    const changed = await getDirectoryBucket(name);
+    await expectLive(204, `/directory-buckets/${name}/policy`, 'DELETE');
+
+    expect(changed).toMatchObject({ encryption: { type: 'aws:kms' }, tags: { stage: 'dev' } });
+    expect(changed.policy).toContain('s3express:CreateSession');
+    expect((await getDirectoryBucket(name)).policy).toBeNull();
+  });
+
+  it('should refuse a name that is taken', async () => {
+    const { name } = await createDirectoryBucket();
+
+    await expectLive(409, '/directory-buckets', 'POST', {
+      baseName: name.replace(`--${ZONE_ID}--x-s3`, ''),
+      availabilityZoneId: ZONE_ID,
+    });
+  });
+});

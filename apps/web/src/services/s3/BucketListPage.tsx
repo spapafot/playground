@@ -9,7 +9,7 @@ import Table, { type TableProps } from '@cloudscape-design/components/table';
 import Tabs from '@cloudscape-design/components/tabs';
 import TextFilter from '@cloudscape-design/components/text-filter';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useBuckets } from '../../api/queries';
 import type { Bucket } from '../../api/types';
@@ -21,9 +21,12 @@ import { TablePreferences } from '../../components/TablePreferences';
 import { useNotifications } from '../../shell/notifications';
 import { formatDateTime, formatRegion } from '../../utils/format';
 import { formatSelectionCounter } from '../../utils/table-text';
+import { directoryBucketPaths } from './directory-buckets/directory-buckets-paths';
+import { DirectoryBucketsTable } from './directory-buckets/DirectoryBucketsTable';
 import { s3Paths } from './s3-paths';
 
 const GENERAL_PURPOSE_TAB_ID = 'general-purpose';
+const DIRECTORY_TAB_ID = 'directory';
 const RESOURCE_LABEL = 'buckets';
 /** The console lists 100 buckets per page. */
 const DEFAULT_BUCKET_PAGE_SIZE = 100;
@@ -59,6 +62,7 @@ export function BucketListPage() {
   const { data: buckets, error, isPending, isFetching, refetch } = useBuckets();
   const { notify } = useNotifications();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const openCreateBucket = () => navigate(s3Paths.createBucket);
   const [pageSize, setPageSize] = useState(DEFAULT_BUCKET_PAGE_SIZE);
   const [wrapLines, setWrapLines] = useState(true);
@@ -204,6 +208,14 @@ export function BucketListPage() {
     <ContentLayout header={<Header variant="h1">Buckets</Header>}>
       <Tabs
         ariaLabel="Bucket types"
+        activeTabId={
+          pathname === directoryBucketPaths.list ? DIRECTORY_TAB_ID : GENERAL_PURPOSE_TAB_ID
+        }
+        onChange={({ detail }) =>
+          navigate(
+            detail.activeTabId === DIRECTORY_TAB_ID ? directoryBucketPaths.list : s3Paths.buckets,
+          )
+        }
         tabs={[
           {
             id: GENERAL_PURPOSE_TAB_ID,
@@ -214,6 +226,11 @@ export function BucketListPage() {
               </SpaceBetween>
             ),
             content: bucketTable,
+          },
+          {
+            id: DIRECTORY_TAB_ID,
+            label: 'Directory buckets',
+            content: <DirectoryBucketsTable />,
           },
         ]}
       />

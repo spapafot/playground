@@ -7,8 +7,15 @@ import { accountSettingsPaths } from './account-settings/account-settings-paths'
 import { accountSettingsRoutes } from './account-settings/account-settings-routes';
 import { batchJobPaths } from './batch-operations/batch-jobs-paths';
 import { batchJobRoutes } from './batch-operations/batch-jobs-routes';
+import { directoryBucketPaths } from './directory-buckets/directory-buckets-paths';
+import { directoryBucketRoutes } from './directory-buckets/directory-buckets-routes';
 
-/** The side navigation after "General purpose buckets", in the console's order. */
+/** The "Buckets" section after "General purpose buckets". */
+export const s3BucketTypeNavItems: SideNavigationProps.Link[] = [
+  { type: 'link', text: 'Directory buckets', href: directoryBucketPaths.list },
+];
+
+/** The side navigation after the "Buckets" section, in the console's order. */
 export const s3AreaNavItems: SideNavigationProps.Item[] = [
   {
     type: 'section',
@@ -32,4 +39,5 @@ export const s3AreaRoutes: ServiceRoute[] = [
   ...accessPointRoutes,
   ...batchJobRoutes,
   ...accountSettingsRoutes,
+  ...directoryBucketRoutes,
 ];
