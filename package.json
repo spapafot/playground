@@ -23,7 +23,8 @@
     "smoke": "node scripts/smoke/run-all.mjs",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "coverage": "node scripts/docs/coverage-summary.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,21 +1,8 @@
 # Shell and Console Home
 
-This file is the Shell and Console Home part of the service coverage. Read this file when working on Shell and Console Home. The summary counts, cross-service gaps, quick wins and the probe backlog are in [the index](../service-coverage.md).
+Playground has the console's frame without the AWS-only items: the Services menu, service search, the Help & support menu, read-only Region and Account menus, connection status, breadcrumbs, the help panel and a Console Home board with three widgets.
 
-Update this file when Shell and Console Home changes, and update its row in the index.
-
-## How to read the table
-
-| Column       | Values                                                                        |
-| ------------ | ----------------------------------------------------------------------------- |
-| Kind         | `Nav`, `Tab`, `Page`, `Action`, `Setting`, `Shell`                            |
-| Playground   | `Built`, `Partial` (the notes say what is missing), `Missing`, `Out of scope` |
-| Emulator     | `Works`, `Partial`, `Stub (501)`, `Probe`, `-`                                |
-| Improvements | Ranked, effort `S` (hours), `M` (a day or two), `L` (several days)            |
-
-A gap marked `Missing` + `Works` can be built now. A gap marked `Missing` + `Probe` needs a probe first.
-
-Playground has the console's frame without the AWS-only items. That means the wordmark, a Services menu (All services plus categories), service search, the Help & support menu, read-only Region and Account menus, and connection status. Below the bar are a toolbar with breadcrumbs and the help panel, and a Console Home board with three widgets.
+Column values are explained in the [coverage index](../service-coverage.md).
 
 | Console area                                                     | Kind    | Playground   | Emulator   | Notes                                                                                                        |
 | ---------------------------------------------------------------- | ------- | ------------ | ---------- | ------------------------------------------------------------------------------------------------------------ |
@@ -49,13 +36,6 @@ Playground has the console's frame without the AWS-only items. That means the wo
 | Recently visited widget                                          | Shell   | Built        | -          | Service icons (24px), "All services" opens the Services menu                                                 |
 | AWS Health widget                                                | Shell   | Built        | Works      | Becomes "Emulator health": status, endpoint, Region, account                                                 |
 | Cost widget                                                      | Shell   | Out of scope | Stub (501) | Cost Explorer is stubs with no recorded costs                                                                |
-| Applications widget                                              | Shell   | Out of scope | Probe      | Left out because it has no real data                                                                         |
-| Welcome widget                                                   | Shell   | Out of scope | -          | Left out                                                                                                     |
+| Applications widget                                              | Shell   | Out of scope | Unverified | Left out because it has no real data                                                                         |
+| Welcome widget                                                   | Shell   | Out of scope | -          | -                                                                                                            |
 | Resources widget                                                 | Shell   | Built        | Works      | Playground-only. Counts per service from GET /api/services                                                   |
-
-**Top improvements**
-
-1. Recently visited (as the default) and Favorites in the Services menu - the console opens on Recently visited, and the visit history already exists for the widget (effort S, emulator: -)
-2. Topic help for service Info links - every Info link on a service page opens the same default help today (effort L, emulator: -)
-3. Resource search in the top bar (buckets, queues, tables and so on) - search only finds services, and the list APIs already exist (effort M, emulator: Works)
-4. Write the console's search results, Help & support menu and footer items into the docs from the existing captures - they are not recorded, so parity cannot be planned (effort S, emulator: -)
