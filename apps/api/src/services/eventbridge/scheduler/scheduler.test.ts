@@ -142,6 +142,47 @@ describe('schedules', () => {
     expect(schedulerMock.commandCalls(CreateScheduleCommand)).toHaveLength(0);
   });
 
+  it('should keep the target settings the form does not know when a schedule is edited', async () => {
+    // Arrange
+    const clusterArn = `arn:aws:ecs:${REGION}:${ACCOUNT_ID}:cluster/main`;
+    schedulerMock.on(GetScheduleCommand).resolves({
+      Target: {
+        Arn: clusterArn,
+        RoleArn: ROLE_ARN,
+        DeadLetterConfig: { Arn: QUEUE_ARN },
+        EcsParameters: { TaskDefinitionArn: 'arn:aws:ecs:old', PlatformVersion: '1.4.0' },
+      },
+    });
+    schedulerMock.on(UpdateScheduleCommand).resolves({ ScheduleArn: SCHEDULE_ARN });
+
+    // Act
+    const response = await send('PUT', '/schedules/default/nightly', {
+      ...SCHEDULE,
+      target: {
+        ...TARGET,
+        arn: clusterArn,
+        ecsTask: {
+          taskDefinitionArn: 'arn:aws:ecs:new',
+          taskCount: 2,
+          launchType: 'EC2',
+          subnets: [],
+          securityGroups: [],
+          assignPublicIp: false,
+        },
+      },
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    const target = schedulerMock.commandCalls(UpdateScheduleCommand)[0]?.args[0].input.Target;
+    expect(target?.EcsParameters).toMatchObject({
+      TaskDefinitionArn: 'arn:aws:ecs:new',
+      TaskCount: 2,
+      PlatformVersion: '1.4.0',
+    });
+    expect(target?.DeadLetterConfig).toBeUndefined();
+  });
+
   it('should keep every other setting when a schedule is disabled', async () => {
     // Arrange
     const target = {

@@ -4,6 +4,7 @@ import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useEffect, useState } from 'react';
 
 import { TagsEditor } from '../../../components/TagsEditor';
+import { useWizardSteps, WIZARD_I18N_STRINGS } from '../components/use-wizard-steps';
 import { toKeyErrors, validateEventBridgeTags } from '../eventbridge-tags';
 import { useEventBuses } from '../eventbridge-queries';
 import { EventPatternStep } from './EventPatternStep';
@@ -21,18 +22,6 @@ import {
 import type { RuleWizardMode } from './rule-wizard-types';
 import { ScheduleStep } from './ScheduleStep';
 import { TargetsStep } from './TargetsStep';
-
-const LAST_STEP_INDEX = STEP_INDEX.review;
-
-const I18N_STRINGS: WizardProps.I18nStrings = {
-  stepNumberLabel: (stepNumber) => `Step ${stepNumber}`,
-  collapsedStepsLabel: (stepNumber, stepsCount) => `Step ${stepNumber} of ${stepsCount}`,
-  navigationAriaLabel: 'Steps',
-  cancelButton: 'Cancel',
-  previousButton: 'Previous',
-  nextButton: 'Next',
-  optional: 'optional',
-};
 
 /** A name the API refused, shown on the Name field until the user changes it. */
 export interface RejectedName {
@@ -75,55 +64,20 @@ export function RuleWizard({
 }: RuleWizardProps) {
   const eventBuses = useEventBuses();
   const [values, setValues] = useState(initialValues);
-  const [activeStepIndex, setActiveStepIndex] = useState(initialStepIndex);
-  // A step shows its errors once the user has tried to leave it with "Next"
-  const [validatedSteps, setValidatedSteps] = useState<ReadonlySet<number>>(new Set());
+  const { activeStepIndex, setActiveStepIndex, showsErrors, navigate, submit } = useWizardSteps(
+    (stepIndex) => isStepValid(stepIndex, values),
+    STEP_INDEX.review,
+    initialStepIndex,
+  );
 
   useEffect(() => {
     if (rejectedName) setActiveStepIndex(STEP_INDEX.ruleDetail);
-  }, [rejectedName]);
+  }, [rejectedName, setActiveStepIndex]);
 
   function change(changes: Partial<RuleWizardValues>): void {
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  function markValidated(stepIndexes: number[]): void {
-    setValidatedSteps((current) => new Set([...current, ...stepIndexes]));
-  }
-
-  /** Returns the first step before the target that does not validate, or undefined. */
-  function findInvalidStep(targetStepIndex: number): number | undefined {
-    for (let stepIndex = STEP_INDEX.ruleDetail; stepIndex < targetStepIndex; stepIndex += 1) {
-      if (!isStepValid(stepIndex, values)) return stepIndex;
-    }
-    return undefined;
-  }
-
-  function navigate({ requestedStepIndex }: WizardProps.NavigateDetail): void {
-    if (requestedStepIndex <= activeStepIndex) {
-      setActiveStepIndex(requestedStepIndex);
-      return;
-    }
-    const stepsToCheck = Array.from(
-      { length: requestedStepIndex - activeStepIndex },
-      (_unused, offset) => activeStepIndex + offset,
-    );
-    markValidated(stepsToCheck);
-    const invalidStep = findInvalidStep(requestedStepIndex);
-    setActiveStepIndex(invalidStep ?? requestedStepIndex);
-  }
-
-  function submit(): void {
-    const invalidStep = findInvalidStep(LAST_STEP_INDEX);
-    if (invalidStep !== undefined) {
-      markValidated([invalidStep]);
-      setActiveStepIndex(invalidStep);
-      return;
-    }
-    onSubmit(values);
-  }
-
-  const showsErrors = (stepIndex: number) => validatedSteps.has(stepIndex);
   const ruleDetailErrors = showsErrors(STEP_INDEX.ruleDetail) ? validateRuleDetail(values) : {};
   const nameRejected = rejectedName !== null && rejectedName.name === values.name.trim();
   const triggerErrors = showsErrors(STEP_INDEX.trigger);
@@ -214,12 +168,12 @@ export function RuleWizard({
     <Wizard
       steps={steps}
       activeStepIndex={activeStepIndex}
-      i18nStrings={I18N_STRINGS}
+      i18nStrings={WIZARD_I18N_STRINGS}
       submitButtonText={mode === 'create' ? 'Create rule' : 'Update rule'}
       isLoadingNextStep={isSubmitting}
-      onNavigate={({ detail }) => navigate(detail)}
+      onNavigate={({ detail }) => navigate(detail.requestedStepIndex)}
       onCancel={onCancel}
-      onSubmit={submit}
+      onSubmit={() => submit(() => onSubmit(values))}
     />
   );
 }

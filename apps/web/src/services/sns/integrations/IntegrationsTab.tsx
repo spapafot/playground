@@ -25,8 +25,9 @@ function integrationHref({ type, name, parent }: TopicIntegration): string | nul
       return s3Paths.bucket(name);
     case 'rule':
       return eventbridgePaths.rule(parent ?? '', name);
-    case 'pipe':
     case 'schedule':
+      return eventbridgePaths.schedule(parent ?? '', name);
+    case 'pipe':
       return null;
   }
 }

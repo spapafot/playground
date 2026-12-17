@@ -12,6 +12,14 @@ export const TARGET_KIND_LABELS: Record<TargetKind, string> = {
   sns: 'SNS topic',
   lambda: 'Lambda function',
   events: 'EventBridge event bus',
+  'api-destination': 'EventBridge API destination',
+  states: 'Step Functions state machine',
+  kinesis: 'Kinesis data stream',
+  firehose: 'Data Firehose stream',
+  ecs: 'ECS task',
+  logs: 'CloudWatch log group',
+  'execute-api': 'API Gateway',
+  'aws-sdk': 'AWS API',
   other: 'Other',
 };
 

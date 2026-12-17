@@ -10,7 +10,7 @@ Not captured (build from console conventions): Event buses list, Create event bu
 - Breadcrumb root "Amazon EventBridge" (link), then the page name. Captured: Amazon EventBridge > Scheduled rules; Amazon EventBridge > Schedules.
 - Console side nav, verbatim, for reference (EventBridge app; all sections expandable and expanded; badges are small bold info-coloured popover triggers after the link): title link "Amazon EventBridge", divider, "Dashboard" | **Custom event buses**: "Custom event buses" (badge "New") | **Default event bus**: "Default event bus", "Rules", "Archives" | **Pipes**: "Pipes" | **Scheduler**: "Schedules", "Schedule groups", "Scheduled rules (legacy)" (badge "Updated", active in the capture) | **Integration**: "Partner event sources", "API destinations", "Connections" | **Schema registry**: "Schemas" | **Classic event routing**: "Global endpoints" | **Developer resources**: "Learn", "Sandbox", "Quick starts" | divider | "Documentation" (external), "Free virtual workshops" (external, badge "New").
 - The Scheduler app's nav is the same except that the two bus sections are one top-level link "Event buses" (badge "New"). Its page has an info banner "You are using the new EventBridge Scheduler console. You can find your scheduled rules under Buses." Playground uses neither.
-- Playground side nav: title "Amazon EventBridge", divider, one expandable section "Buses" (expanded) with "Event buses" and "Rules". No badges. Bus pages make "Event buses" active, rule pages make "Rules" active.
+- Playground side nav: title "Amazon EventBridge", divider, expandable sections (expanded) "Buses" with "Event buses" and "Rules", and "Scheduler" with "Schedules" and "Schedule groups". No badges. Bus pages make "Event buses" active, rule pages make "Rules" active.
 - Rule status is a StatusIndicator: success "Enabled", stopped "Disabled" (both captured).
 - ARNs have an inline copy icon before the text (captured in the rules table).
 - Missing values show "-". Delete confirmations follow the typed-confirmation pattern under "Delete confirmations".
@@ -219,6 +219,35 @@ Built without a capture.
 - Save: `DescribeRule` (so a deleted rule is not recreated), `PutRule` with every field (it replaces the whole rule: a left-out description is cleared and a left-out state becomes ENABLED), then `RemoveTargets` for removed IDs and `PutTargets` for new or changed targets, then `TagResource` / `UntagResource` for the tag changes.
 - Success: back to the rule detail with a green flash "Rule <name> was updated successfully."
 
+## Schedules
+
+Built without a capture, except the menu and the page title.
+
+- Title "Schedules | Amazon EventBridge | <region>". Breadcrumbs: Amazon EventBridge > Schedules.
+- Full-page table, single selection, header "Schedules (<n>)". Actions: refresh, "Disable" or "Enable" (follows the selected schedule), "Edit", "Delete", primary "Create schedule".
+- Text filter and a schedule group select ("All schedule groups" first). Columns: Schedule name (link) | Schedule group (link) | Status | Target (type and resource name) | Last modified.
+- The list has no schedule expression column: `ListSchedules` does not return it.
+
+### Create schedule and Edit schedule
+
+Wizard with four steps: "Specify schedule detail", "Select target", "Settings", "Review and create schedule" ("Review and save schedule" on edit). The name and the group can't change on edit.
+
+- **Specify schedule detail.** Schedule name, Description - optional, Schedule group. Occurrence tiles "One-time schedule" and "Recurring schedule". Time zone (defaults to the browser's). One-time: date and time. Recurring: "Cron-based schedule" (six fields) or "Rate-based schedule" (value and unit), with the resulting expression below. Flexible time window: must be chosen, "Off" or 5 minutes to 4 hours. Container "Timeframe" (recurring only): start and end date and time, optional.
+- **Select target.** Target API: SQS queue, SNS topic, Lambda function, EventBridge event bus, Step Functions state machine, Kinesis data stream, Firehose stream, ECS task, or any other API ("Universal target", a service and an API action). Each shows its own fields: the message group ID of a FIFO queue, the partition key of a stream, the source and detail type of an event, the cluster, task definition and network of a task. Below, the message body, payload or input, with the Scheduler context attributes named in the description.
+- **Settings.** Schedule state, "Delete the schedule after its completion", retry policy (maximum age of event, retry attempts), dead-letter queue, "Customize encryption settings (advanced)" with a KMS key, and the execution role: "Create and use a new service role" or "Use an existing service role". The new role trusts `scheduler.amazonaws.com` and allows only the target and the dead-letter queue of the schedule.
+- **Review.** One container per step with an "Edit" button.
+
+### Schedule details
+
+- Header actions "Disable" or "Enable", "Edit", "Delete". Container "Schedule detail", then tabs Schedule, Target, Retry policy, Dead-letter queue, Encryption.
+
+## Schedule groups
+
+Built without a capture.
+
+- Table "Schedule groups (<n>)" with "Delete" and primary "Create schedule group". The default group can't be deleted. Deleting a group deletes its schedules, which the dialog says.
+- "Create schedule group": name and tags. Details page: container "Schedule group detail", tabs "Schedules" (the same table, limited to the group; "Create schedule" preselects it) and "Tags".
+
 ## Delete confirmations
 
 Built without a capture. Modals, not pages.
@@ -247,14 +276,17 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
 - Delivery: events reach SQS and SNS targets only when the queue or topic policy allows `events.amazonaws.com` (an `aws:SourceArn` condition is honoured). Disabled rules and non-matching events deliver nothing. Bus-to-bus forwarding works with a role that does not exist.
 - `PutEvents`: a malformed or non-object detail gives `MalformedDetail`, an "aws." source gives `NotAuthorizedForSourceException`, more than 10 entries is a `ValidationException`. An entry for a bus that does not exist still gets an event ID.
 - `TestEventPattern` needs the full envelope (`version` is optional); an invalid `time` gives "Parameter Event is not valid. Reason: Invalid time."; the account is not compared.
+- **Scheduler.** Schedules run and deliver to SQS, SNS, Lambda, EventBridge, Step Functions, Kinesis, Firehose and ECS. A schedule whose role lacks the permission for its target delivers nothing and reports nothing, and the dead-letter queue also needs the role's permission. A schedule in the past is accepted. `CreateSchedule` and `ListSchedules` answer 404 for an unknown group. A role that doesn't trust Scheduler gives `ValidationException` "The execution role you provide must allow AWS EventBridge Scheduler to assume the role." `UpdateSchedule` replaces every setting, so Playground reads the schedule first and keeps the target settings it has no field for.
+- `DeleteScheduleGroup` puts the group in `DELETING` and removes its schedules shortly after.
 
 ## Left out of Playground
 
-- Dashboard, Archives, Replays, Pipes, Scheduler (schedules, schedule groups), Partner event sources, API destinations, Connections, Schemas and schema registry, Global endpoints, Learn, Sandbox, Quick starts.
+- Dashboard, Archives, Replays, Pipes, Partner event sources, API destinations, Connections, Schemas and schema registry, Global endpoints, Learn, Sandbox, Quick starts.
 - The form-based event pattern builder ("Event source", "Creation method", sample events from AWS services); only the JSON editor is kept.
 - Input transformers and other target input options, target retry policy and dead-letter queue, execution roles, cross-account targets.
 - Event bus encryption (KMS), dead-letter queue and logging settings; editing the resource-based policy.
 - "CloudFormation Template" export, the "New" / "Updated" badges, and next-trigger-date previews for schedules.
+- Scheduler: the target parameters of a Step Functions execution name, SageMaker pipelines and the ECS placement, capacity provider and tag settings. A schedule that has them keeps them when it is edited.
 
 ## Captures still needed
 

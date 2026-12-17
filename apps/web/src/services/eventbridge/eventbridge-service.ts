@@ -3,6 +3,7 @@ import { lazy } from 'react';
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
 import { BUS_QUERY_PARAMETER, EVENTBRIDGE_BASE_PATH, eventbridgePaths } from './eventbridge-paths';
+import { schedulerRoutes } from './scheduler/scheduler-routes';
 
 const EventBusListPage = lazy(async () => ({
   default: (await import('./buses/EventBusListPage')).EventBusListPage,
@@ -66,6 +67,15 @@ export const eventbridgeService: ServiceDefinition = {
       items: [
         { type: 'link', text: 'Event buses', href: eventbridgePaths.eventBuses },
         { type: 'link', text: 'Rules', href: eventbridgePaths.rules },
+      ],
+    },
+    {
+      type: 'section',
+      text: 'Scheduler',
+      defaultExpanded: true,
+      items: [
+        { type: 'link', text: 'Schedules', href: eventbridgePaths.schedules },
+        { type: 'link', text: 'Schedule groups', href: eventbridgePaths.scheduleGroups },
       ],
     },
   ],
@@ -146,5 +156,6 @@ export const eventbridgeService: ServiceDefinition = {
       ],
       closesNavigation: true,
     },
+    ...schedulerRoutes,
   ],
 };

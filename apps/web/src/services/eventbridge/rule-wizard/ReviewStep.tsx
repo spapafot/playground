@@ -1,6 +1,4 @@
-import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
-import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
@@ -8,6 +6,7 @@ import Table from '@cloudscape-design/components/table';
 import { EmptyState } from '../../../components/EmptyState';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../config';
+import { ReviewStepHeader } from '../components/ReviewStepHeader';
 import { RuleStatus } from '../components/RuleStatus';
 import { prettyPrintJson, resourceNameFromArn, TARGET_KIND_LABELS } from '../eventbridge-format';
 import {
@@ -23,41 +22,13 @@ interface ReviewStepProps {
   onEdit: (stepIndex: number) => void;
 }
 
-function StepHeader({
-  stepIndex,
-  stepTitles,
-  onEdit,
-}: {
-  stepIndex: number;
-  stepTitles: string[];
-  onEdit: (stepIndex: number) => void;
-}) {
-  const stepTitle = stepTitles[stepIndex] ?? '';
-  return (
-    <Header
-      variant="h3"
-      actions={
-        <Button
-          formAction="none"
-          ariaLabel={`Edit step ${stepIndex + 1}`}
-          onClick={() => onEdit(stepIndex)}
-        >
-          Edit
-        </Button>
-      }
-    >
-      Step {stepIndex + 1}: {stepTitle}
-    </Header>
-  );
-}
-
 export function ReviewStep({ values, stepTitles, onEdit }: ReviewStepProps) {
   const headerProps = { stepTitles, onEdit };
   const tagRows = values.tags.map((tag) => ({ key: tag.key.trim(), value: tag.value }));
 
   return (
     <SpaceBetween size="l">
-      <Container header={<StepHeader stepIndex={STEP_INDEX.ruleDetail} {...headerProps} />}>
+      <Container header={<ReviewStepHeader stepIndex={STEP_INDEX.ruleDetail} {...headerProps} />}>
         <KeyValuePairs
           columns={3}
           items={[
@@ -75,7 +46,7 @@ export function ReviewStep({ values, stepTitles, onEdit }: ReviewStepProps) {
           ]}
         />
       </Container>
-      <Container header={<StepHeader stepIndex={STEP_INDEX.trigger} {...headerProps} />}>
+      <Container header={<ReviewStepHeader stepIndex={STEP_INDEX.trigger} {...headerProps} />}>
         {values.ruleKind === 'pattern' ? (
           <KeyValuePairs
             items={[
@@ -93,7 +64,7 @@ export function ReviewStep({ values, stepTitles, onEdit }: ReviewStepProps) {
           />
         )}
       </Container>
-      <Container header={<StepHeader stepIndex={STEP_INDEX.targets} {...headerProps} />}>
+      <Container header={<ReviewStepHeader stepIndex={STEP_INDEX.targets} {...headerProps} />}>
         <Table<TargetDraft>
           variant="borderless"
           wrapLines
@@ -120,7 +91,7 @@ export function ReviewStep({ values, stepTitles, onEdit }: ReviewStepProps) {
           ]}
         />
       </Container>
-      <Container header={<StepHeader stepIndex={STEP_INDEX.tags} {...headerProps} />}>
+      <Container header={<ReviewStepHeader stepIndex={STEP_INDEX.tags} {...headerProps} />}>
         <Table
           variant="borderless"
           items={tagRows}

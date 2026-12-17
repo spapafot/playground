@@ -2,6 +2,18 @@ import { fromTagMap, type TagDraft, toTagMap } from '../../../utils/tags';
 import { isFifoQueueName, prettyPrintJson, resourceNameFromArn } from '../eventbridge-format';
 import { DEFAULT_EVENT_BUS_NAME } from '../eventbridge-paths';
 import { hasTagErrors, validateEventBridgeTags } from '../eventbridge-tags';
+import {
+  buildCron,
+  buildRate,
+  type CronFields,
+  cronError,
+  DEFAULT_CRON,
+  DEFAULT_RATE,
+  parseCron,
+  parseRate,
+  rateError,
+  type RateUnit,
+} from '../schedule-expression/schedule-expression';
 import type {
   CreateRuleInput,
   RuleDetail,
@@ -16,13 +28,7 @@ const MAX_DESCRIPTION_LENGTH = 512;
 const MAX_EVENT_PATTERN_LENGTH = 4096;
 const MAX_MESSAGE_GROUP_ID_LENGTH = 128;
 const RULE_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
-const WHOLE_NUMBER_PATTERN = /^\d+$/;
-const RATE_EXPRESSION_PATTERN = /^rate\((\d+) (minute|minutes|hour|hours|day|days)\)$/;
-const CRON_EXPRESSION_PATTERN = /^cron\((.+)\)$/;
-const CRON_FIELD_COUNT = 6;
-const ANY_VALUE = '?';
 const JSON_INDENT = 2;
-const DEFAULT_RATE_VALUE = '5';
 const DEFAULT_ROLE_NAME = 'Amazon_EventBridge_Invoke_Event_Bus';
 const MESSAGE_GROUP_ID_PATTERN = /^[A-Za-z0-9!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]{1,128}$/;
 const ID_PUNCTUATION = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~';
@@ -39,17 +45,9 @@ export const DEFAULT_EVENT_PATTERN = JSON.stringify(
 
 export type RuleKind = 'pattern' | 'schedule';
 export type ScheduleMode = 'rate' | 'cron';
-export type RateUnit = 'minutes' | 'hours' | 'days';
-export type TargetType = Exclude<TargetKind, 'other'>;
+export type TargetType = Extract<TargetKind, 'sqs' | 'sns' | 'lambda' | 'events'>;
 
-export interface CronFields {
-  minutes: string;
-  hours: string;
-  dayOfMonth: string;
-  month: string;
-  dayOfWeek: string;
-  year: string;
-}
+const TARGET_TYPES: readonly TargetKind[] = ['sqs', 'sns', 'lambda', 'events'];
 
 export interface TargetDraft {
   /** Stable React key; not sent to the API. */
@@ -108,15 +106,6 @@ export interface TargetErrors {
   roleArn?: string;
 }
 
-export const DEFAULT_CRON: CronFields = {
-  minutes: '0',
-  hours: '12',
-  dayOfMonth: '*',
-  month: '*',
-  dayOfWeek: '?',
-  year: '*',
-};
-
 let targetKeyCounter = 0;
 
 function nextTargetKey(): string {
@@ -164,51 +153,30 @@ export function createDefaultValues(
     eventPattern: DEFAULT_EVENT_PATTERN,
     sampleEvent: buildSampleEvent(sampleEvent),
     scheduleMode: 'rate',
-    rateValue: DEFAULT_RATE_VALUE,
-    rateUnit: 'minutes',
+    rateValue: DEFAULT_RATE.value,
+    rateUnit: DEFAULT_RATE.unit,
     cron: { ...DEFAULT_CRON },
     targets: [createEmptyTarget()],
     tags: [],
   };
 }
 
-function toRateUnit(unit: string): RateUnit {
-  if (unit.startsWith('hour')) return 'hours';
-  if (unit.startsWith('day')) return 'days';
-  return 'minutes';
-}
-
 /** Reads a schedule expression back into the form; unknown shapes keep the defaults. */
 export function parseScheduleExpression(
   expression: string,
 ): Pick<RuleWizardValues, 'scheduleMode' | 'rateValue' | 'rateUnit' | 'cron'> {
-  const defaults = {
-    scheduleMode: 'rate' as const,
-    rateValue: DEFAULT_RATE_VALUE,
-    rateUnit: 'minutes' as const,
-    cron: { ...DEFAULT_CRON },
-  };
-  const rateMatch = RATE_EXPRESSION_PATTERN.exec(expression);
-  if (rateMatch) {
-    return {
-      ...defaults,
-      rateValue: rateMatch[1] ?? DEFAULT_RATE_VALUE,
-      rateUnit: toRateUnit(rateMatch[2] ?? ''),
-    };
-  }
-  const cronMatch = CRON_EXPRESSION_PATTERN.exec(expression);
-  const fields = cronMatch?.[1]?.trim().split(/\s+/) ?? [];
-  if (fields.length !== CRON_FIELD_COUNT) return defaults;
-  const [minutes = '', hours = '', dayOfMonth = '', month = '', dayOfWeek = '', year = ''] = fields;
+  const rate = parseRate(expression) ?? DEFAULT_RATE;
+  const cron = parseCron(expression);
   return {
-    ...defaults,
-    scheduleMode: 'cron',
-    cron: { minutes, hours, dayOfMonth, month, dayOfWeek, year },
+    scheduleMode: cron ? 'cron' : 'rate',
+    rateValue: rate.value,
+    rateUnit: rate.unit,
+    cron: cron ?? { ...DEFAULT_CRON },
   };
 }
 
 export function toTargetType(kind: TargetKind): TargetType | null {
-  return kind === 'other' ? null : kind;
+  return TARGET_TYPES.includes(kind) ? (kind as TargetType) : null;
 }
 
 /** Prefills the wizard from an existing rule for Edit rule. */
@@ -242,16 +210,10 @@ export function valuesFromRule(
   };
 }
 
-/** rate(1 minute) needs the singular unit; the emulator rejects rate(1 minutes). */
 export function buildScheduleExpression(values: RuleWizardValues): string {
-  if (values.scheduleMode === 'rate') {
-    const rate = values.rateValue.trim();
-    const unit = rate === '1' ? values.rateUnit.slice(0, -1) : values.rateUnit;
-    return `rate(${rate} ${unit})`;
-  }
-  const { minutes, hours, dayOfMonth, month, dayOfWeek, year } = values.cron;
-  const fields = [minutes, hours, dayOfMonth, month, dayOfWeek, year].map((field) => field.trim());
-  return `cron(${fields.join(' ')})`;
+  return values.scheduleMode === 'rate'
+    ? buildRate({ value: values.rateValue, unit: values.rateUnit })
+    : buildCron(values.cron);
 }
 
 export function isScheduleAllowed(eventBusName: string): boolean {
@@ -307,25 +269,9 @@ export function validatePattern(values: RuleWizardValues): PatternErrors {
 }
 
 export function validateSchedule(values: RuleWizardValues): ScheduleErrors {
-  const errors: ScheduleErrors = {};
-  if (values.scheduleMode === 'rate') {
-    const rate = values.rateValue.trim();
-    if (!WHOLE_NUMBER_PATTERN.test(rate) || Number(rate) < 1) {
-      errors.rateValue = 'Enter a whole number from 1.';
-    }
-    return errors;
-  }
-  const fields = Object.values(values.cron).map((field) => field.trim());
-  if (fields.some((field) => !field)) {
-    errors.cron = 'Enter a value for every field.';
-    return errors;
-  }
-  const dayOfMonthIsAny = values.cron.dayOfMonth.trim() === ANY_VALUE;
-  const dayOfWeekIsAny = values.cron.dayOfWeek.trim() === ANY_VALUE;
-  if (dayOfMonthIsAny === dayOfWeekIsAny) {
-    errors.cron = 'Exactly one of Day of month and Day of the week must be ?.';
-  }
-  return errors;
+  return values.scheduleMode === 'rate'
+    ? { rateValue: rateError({ value: values.rateValue, unit: values.rateUnit }) }
+    : { cron: cronError(values.cron) };
 }
 
 export function validateTarget(target: TargetDraft): TargetErrors {

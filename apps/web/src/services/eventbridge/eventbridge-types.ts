@@ -2,7 +2,20 @@
 
 export type RuleState = 'ENABLED' | 'DISABLED';
 export type RuleType = 'Standard' | 'Scheduled';
-export type TargetKind = 'sqs' | 'sns' | 'lambda' | 'events' | 'other';
+export type TargetKind =
+  | 'sqs'
+  | 'sns'
+  | 'lambda'
+  | 'events'
+  | 'api-destination'
+  | 'states'
+  | 'kinesis'
+  | 'firehose'
+  | 'ecs'
+  | 'logs'
+  | 'execute-api'
+  | 'aws-sdk'
+  | 'other';
 
 export interface EventBusSummary {
   name: string;

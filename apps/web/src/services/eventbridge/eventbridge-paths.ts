@@ -2,6 +2,8 @@ export const EVENTBRIDGE_BASE_PATH = '/eventbridge';
 export const DEFAULT_EVENT_BUS_NAME = 'default';
 /** Query parameter that carries the chosen event bus between the list and form pages. */
 export const BUS_QUERY_PARAMETER = 'bus';
+/** Query parameter that carries the schedule group to the Create schedule page. */
+export const GROUP_QUERY_PARAMETER = 'group';
 /** Query parameter of the edit wizard that opens it at a given step (1-based). */
 export const STEP_QUERY_PARAMETER = 'step';
 /** Query parameter of the bus detail page that selects a tab. */
@@ -9,6 +11,8 @@ export const TAB_QUERY_PARAMETER = 'tab';
 
 const EVENT_BUSES_PATH = `${EVENTBRIDGE_BASE_PATH}/event-buses`;
 const RULES_PATH = `${EVENTBRIDGE_BASE_PATH}/rules`;
+const SCHEDULES_PATH = `${EVENTBRIDGE_BASE_PATH}/schedules`;
+const SCHEDULE_GROUPS_PATH = `${EVENTBRIDGE_BASE_PATH}/schedule-groups`;
 
 function withQuery(path: string, name: string, value: string | undefined): string {
   return value ? `${path}?${name}=${encodeURIComponent(value)}` : path;
@@ -20,6 +24,10 @@ function eventBusPath(eventBusName: string): string {
 
 function rulePath(eventBusName: string, ruleName: string): string {
   return `${RULES_PATH}/${encodeURIComponent(eventBusName)}/${encodeURIComponent(ruleName)}`;
+}
+
+function schedulePath(groupName: string, name: string): string {
+  return `${SCHEDULES_PATH}/${encodeURIComponent(groupName)}/${encodeURIComponent(name)}`;
 }
 
 export const eventbridgePaths = {
@@ -43,4 +51,17 @@ export const eventbridgePaths = {
   rule: rulePath,
   editRule: (eventBusName: string, ruleName: string, step?: number) =>
     withQuery(`${rulePath(eventBusName, ruleName)}/edit`, STEP_QUERY_PARAMETER, step?.toString()),
+
+  schedules: SCHEDULES_PATH,
+  createSchedule: `${SCHEDULES_PATH}/create`,
+  schedulePattern: `${SCHEDULES_PATH}/:group/:name`,
+  editSchedulePattern: `${SCHEDULES_PATH}/:group/:name/edit`,
+  createScheduleIn: (groupName?: string) =>
+    withQuery(`${SCHEDULES_PATH}/create`, GROUP_QUERY_PARAMETER, groupName),
+  schedule: schedulePath,
+  editSchedule: (groupName: string, name: string) => `${schedulePath(groupName, name)}/edit`,
+  scheduleGroups: SCHEDULE_GROUPS_PATH,
+  createScheduleGroup: `${SCHEDULE_GROUPS_PATH}/create`,
+  scheduleGroupPattern: `${SCHEDULE_GROUPS_PATH}/:name`,
+  scheduleGroup: (name: string) => `${SCHEDULE_GROUPS_PATH}/${encodeURIComponent(name)}`,
 };
