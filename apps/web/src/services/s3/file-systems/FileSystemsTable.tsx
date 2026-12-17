@@ -40,7 +40,7 @@ export function FileSystemsTable({ bucketName }: FileSystemsTableProps) {
         query={query}
         itemKey={(fileSystem) => fileSystem.id}
         searchText={({ id, name, bucketName: bucket }) => [id, name, bucket].join(' ')}
-        filterPlaceholder="Find file systems by name, ID or bucket"
+        filterPlaceholder="Find file systems"
         emptyDescription={
           bucketName
             ? "This bucket doesn't have any file systems."

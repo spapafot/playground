@@ -4,11 +4,19 @@
 // Usage: node scripts/smoke/s3-management.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
-import { putTextObject, removeBucket, runSmoke, s3Api, uniqueSuffix } from './lib/s3-smoke.mjs';
+import {
+  putTextObject,
+  removeBucket,
+  removeRole,
+  runSmoke,
+  s3Api,
+  uniqueSuffix,
+} from './lib/s3-smoke.mjs';
 
 const suffix = uniqueSuffix();
 const source = `lc-s3a-smoke-src-${suffix}`;
 const target = `lc-s3a-smoke-dst-${suffix}`;
+const roleName = `lc-s3a-smoke-role-${suffix}`;
 
 async function checkBatchOperations(smoke) {
   const { page } = smoke;
@@ -28,6 +36,7 @@ async function checkBatchOperations(smoke) {
   await smoke.field('Description').fill('Smoke test copy');
   await page.getByRole('radio', { name: 'All tasks' }).check();
   await smoke.field('Path to completion report destination').fill(`s3://${target}/reports`);
+  await smoke.field('Service role name').fill(roleName);
   await smoke.screenshot('create-job-options');
   await smoke.button('Next').click();
   await smoke.button('Create job').waitFor();
@@ -53,6 +62,7 @@ async function checkBatchOperations(smoke) {
 async function cleanUp() {
   await removeBucket(source);
   await removeBucket(target);
+  await removeRole(roleName);
 }
 
 await runSmoke({

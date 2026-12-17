@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { createAccessGrantsRoutes } from './access-grants/routes.js';
 import { createAccessPointsRoutes } from './access-points/routes.js';
 import { createAccountSettingsRoutes } from './account-settings/routes.js';
 import { createBatchOperationsRoutes } from './batch-operations/routes.js';
@@ -19,6 +20,7 @@ const AREA_ROUTES: readonly S3AreaRoutes[] = [
   createVectorBucketsRoutes,
   createFileSystemsRoutes,
   createBucketOptionRoutes,
+  createAccessGrantsRoutes,
 ];
 
 export function createS3AreaRoutes(context: S3AreaContext): Hono {

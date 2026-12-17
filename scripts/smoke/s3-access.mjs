@@ -3,11 +3,14 @@
 // Usage: node scripts/smoke/s3-access.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
-import { removeBucket, runSmoke, s3Api, uniqueSuffix } from './lib/s3-smoke.mjs';
+import { removeBucket, removeRole, runSmoke, s3Api, uniqueSuffix } from './lib/s3-smoke.mjs';
 
 const suffix = uniqueSuffix();
 const bucket = `lc-s3a-smoke-${suffix}`;
 const accessPoint = `lc-s3a-smoke-ap-${suffix}`;
+const grantsRole = `lc-s3a-smoke-grants-${suffix}`;
+// The account has one Access Grants instance, so cleanup must not delete one it did not create
+let hasOwnGrantsInstance = false;
 
 async function checkAccessPoints(smoke) {
   const { page } = smoke;
@@ -69,14 +72,86 @@ async function checkAccountSettings(smoke) {
   await smoke.expectText('Successfully edited Block Public Access settings for this account.');
 }
 
+async function checkAccessGrants(smoke) {
+  const { page } = smoke;
+  const { instance } = await s3Api('GET', '/access-grants/instance');
+  if (instance) throw new Error('Delete the S3 Access Grants instance of the emulator first.');
+  await smoke.open('/s3/access-grants', smoke.button('Create S3 Access Grants instance'));
+  await smoke.screenshot('access-grants-none');
+  hasOwnGrantsInstance = true;
+  await smoke.button('Create S3 Access Grants instance').click();
+  await smoke.button('Create instance').click();
+  await smoke.expectText('Successfully created S3 Access Grants instance.');
+
+  await page.getByRole('tab', { name: 'Locations' }).click();
+  await smoke.button('Register location').click();
+  await smoke.field('Location scope').fill(`s3://${bucket}`);
+  await smoke.field('Service role name').fill(grantsRole);
+  await smoke.screenshot('register-location');
+  await smoke.button('Register location').click();
+  await smoke.expectText(`Successfully registered location "s3://${bucket}"`);
+  await page.getByRole('rowheader', { name: `s3://${bucket}`, exact: true }).waitFor();
+  await smoke.screenshot('access-grants-locations');
+  await page
+    .getByRole('radio', { name: /^Select / })
+    .first()
+    .check();
+  await smoke.button('Edit IAM role').click();
+  const dialog = page.getByRole('dialog').filter({ visible: true });
+  await dialog.getByText(grantsRole).first().waitFor();
+  await smoke.screenshot('edit-location-role');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('tab', { name: 'Grants', exact: true }).click();
+  await smoke.button('Create grant').click();
+  await smoke.choose(/Location/, `s3://${bucket}`);
+  await smoke.field(/Subprefix/).fill('reports/*');
+  await page.getByRole('checkbox', { name: /^Write/ }).check();
+  await page.getByRole('radio', { name: 'Directory group' }).check();
+  await smoke.field('Group name').fill('finance-analysts');
+  await smoke.expectText(`s3://${bucket}/reports/*`);
+  await smoke.screenshot('create-grant');
+  await smoke.button('Create grant').click();
+  await smoke.expectText('Successfully created grant');
+  await page.getByText('finance-analysts').waitFor();
+  await smoke.screenshot('access-grants');
+  await page.getByRole('tab', { name: 'Properties' }).click();
+  await smoke.heading('Instance overview').waitFor();
+  await smoke.screenshot('access-grants-properties');
+
+  await page.getByRole('tab', { name: 'Grants', exact: true }).click();
+  await page
+    .getByRole('radio', { name: /^Select / })
+    .first()
+    .check();
+  await smoke.button('Delete').click();
+  await smoke.confirmDelete('confirm', 'Successfully deleted grant');
+}
+
+async function removeGrantsInstance() {
+  for (const collection of ['grants', 'locations']) {
+    const response = await s3Api('GET', `/access-grants/${collection}`);
+    for (const { id } of response?.[collection] ?? []) {
+      await s3Api('DELETE', `/access-grants/${collection}/${id}`);
+    }
+  }
+  await s3Api('DELETE', '/access-grants/instance');
+}
+
 async function cleanUp() {
+  if (hasOwnGrantsInstance) await removeGrantsInstance();
+  await removeRole(grantsRole);
   await s3Api('DELETE', `/access-points/${accessPoint}`);
   await removeBucket(bucket);
 }
 
 await runSmoke({
   name: 'access',
-  warmUpPaths: ['/s3/ap', '/s3/ap/create', '/s3/settings'],
-  steps: { 'access points': checkAccessPoints, 'account settings': checkAccountSettings },
+  warmUpPaths: ['/s3/ap', '/s3/ap/create', '/s3/access-grants', '/s3/settings'],
+  steps: {
+    'access points': checkAccessPoints,
+    'Access Grants': checkAccessGrants,
+    'account settings': checkAccountSettings,
+  },
   cleanUp,
 });

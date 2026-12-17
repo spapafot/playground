@@ -170,7 +170,7 @@ export function CreateFileSystemPage() {
               header={
                 <Header
                   variant="h2"
-                  description="S3 Files assumes this role to keep the file system and the bucket in step."
+                  description="S3 Files assumes this role to keep the file system and the bucket in step. A new role has no permission policy, because the emulator does not check one."
                 >
                   IAM role
                 </Header>

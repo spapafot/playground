@@ -1,0 +1,97 @@
+import { useQuery } from '@tanstack/react-query';
+
+import type { ApiError } from '../../../api/client';
+import { resolveServiceRoleArn, type ServiceRoleChoice } from '../../../components/service-role';
+import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
+import { accessGrantsApi } from './access-grants-api';
+import type {
+  AccessGrant,
+  AccessGrantsInstance,
+  AccessGrantsLocation,
+} from './access-grants-types';
+
+/** The API module part that lists and creates the roles S3 Access Grants assumes. */
+export const GRANTS_ROLE_SERVICE_ID = 's3/access-grants';
+
+const keys = {
+  all: ['s3', 'access-grants'] as const,
+  instance: ['s3', 'access-grants', 'instance'] as const,
+  locations: ['s3', 'access-grants', 'locations'] as const,
+  grants: ['s3', 'access-grants', 'grants'] as const,
+};
+
+/** The account's instance in this Region, or null when there is none. */
+export function useAccessGrantsInstance() {
+  return useQuery<AccessGrantsInstance | null, ApiError>({
+    queryKey: keys.instance,
+    queryFn: accessGrantsApi.getInstance,
+  });
+}
+
+export function useCreateAccessGrantsInstance() {
+  return useInvalidatingMutation(accessGrantsApi.createInstance, [keys.all]);
+}
+
+export function useDeleteAccessGrantsInstance() {
+  return useInvalidatingMutation<void>(accessGrantsApi.deleteInstance, [keys.instance]);
+}
+
+export function usePutAccessGrantsPolicy() {
+  return useInvalidatingMutation(accessGrantsApi.putPolicy, [keys.instance]);
+}
+
+export function useDeleteAccessGrantsPolicy() {
+  return useInvalidatingMutation<void>(accessGrantsApi.deletePolicy, [keys.instance]);
+}
+
+export function useSetAccessGrantsTags() {
+  return useInvalidatingMutation(accessGrantsApi.setTags, [keys.instance]);
+}
+
+export function useAccessGrantsLocations() {
+  return useQuery<AccessGrantsLocation[], ApiError>({
+    queryKey: keys.locations,
+    queryFn: accessGrantsApi.listLocations,
+  });
+}
+
+export function useRegisterLocation() {
+  return useInvalidatingMutation(
+    async ({ scope, role }: { scope: string; role: ServiceRoleChoice }) =>
+      accessGrantsApi.registerLocation({
+        scope,
+        roleArn: await resolveServiceRoleArn(role, GRANTS_ROLE_SERVICE_ID),
+      }),
+    [keys.locations],
+  );
+}
+
+export function useSetLocationRole(id: string) {
+  return useInvalidatingMutation(
+    async (role: ServiceRoleChoice) =>
+      accessGrantsApi.setLocationRole(
+        id,
+        await resolveServiceRoleArn(role, GRANTS_ROLE_SERVICE_ID),
+      ),
+    [keys.locations],
+  );
+}
+
+export function useDeregisterLocation() {
+  return useInvalidatingMutation(accessGrantsApi.deregisterLocation, [keys.locations]);
+}
+
+export function useAccessGrants() {
+  return useQuery<AccessGrant[], ApiError>({
+    queryKey: keys.grants,
+    queryFn: accessGrantsApi.listGrants,
+  });
+}
+
+export function useCreateAccessGrant() {
+  return useInvalidatingMutation(accessGrantsApi.createGrant, [keys.grants]);
+}
+
+export function useDeleteAccessGrant() {
+  return useInvalidatingMutation(accessGrantsApi.deleteGrant, [keys.grants]);
+}

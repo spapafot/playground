@@ -13,6 +13,8 @@ interface DeleteResourceModalProps<Input> {
   resourceType: string;
   /** The text to type. Keep it in the page's own state: the refreshed list drops the row. */
   resourceName: string;
+  /** "Delete" unless the console names the removal otherwise, for example "Deregister". */
+  verb?: string;
   /** Replaces 'Successfully deleted <type> "<name>"', for resources without a name. */
   successMessage?: string;
   /** What the delete destroys or needs first. */
@@ -31,6 +33,7 @@ interface DeleteResourceModalProps<Input> {
 export function DeleteResourceModal<Input>({
   resourceType,
   resourceName,
+  verb = 'Delete',
   successMessage = `Successfully deleted ${resourceType} "${resourceName}"`,
   children,
   mutation,
@@ -53,10 +56,10 @@ export function DeleteResourceModal<Input>({
   return (
     <TypedConfirmationModal
       visible
-      title={`Delete ${resourceType}`}
+      title={`${verb} ${resourceType}`}
       confirmationText={resourceName}
-      fieldLabel={`To confirm deletion, enter "${resourceName}" in the text input field.`}
-      confirmLabel="Delete"
+      fieldLabel={`To confirm ${verb === 'Delete' ? 'deletion' : 'this'}, enter "${resourceName}" in the text input field.`}
+      confirmLabel={verb}
       loading={mutation.isPending}
       onConfirm={confirm}
       onDismiss={onDismiss}
@@ -64,7 +67,7 @@ export function DeleteResourceModal<Input>({
       <SpaceBetween size="m">
         <Box variant="p">{children}</Box>
         {mutation.error && (
-          <Alert type="error" header={`Failed to delete ${resourceType}`}>
+          <Alert type="error" header={`Failed to ${verb.toLowerCase()} ${resourceType}`}>
             {mutation.error.message}
           </Alert>
         )}

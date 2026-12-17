@@ -38,7 +38,7 @@ export function FileSystemAccessPointsTab({ fileSystemId }: { fileSystemId: stri
         query={query}
         itemKey={(accessPoint) => accessPoint.id}
         searchText={({ id, name }) => [id, name].join(' ')}
-        filterPlaceholder="Find access points by name or ID"
+        filterPlaceholder="Find access points"
         emptyDescription="This file system doesn't have any access points."
         emptyAction={<Button onClick={openCreate}>Create access point</Button>}
         defaultSortingField="id"
