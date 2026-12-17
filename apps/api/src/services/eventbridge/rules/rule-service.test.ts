@@ -8,7 +8,6 @@ import {
   PutRuleCommand,
   PutTargetsCommand,
   RemoveTargetsCommand,
-  TestEventPatternCommand,
 } from '@aws-sdk/client-eventbridge';
 import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { SNSClient } from '@aws-sdk/client-sns';
@@ -20,18 +19,15 @@ import {
 } from '@aws-sdk/client-sqs';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { ACCOUNT_ID, createTestContext, REGION } from '../eventbridge-test-context.js';
 import {
-  assignTargetIds,
-  buildSampleEvent,
-  createEventBridgeService,
-  diffTargets,
-  permissionStatementId,
+  countAllRules,
+  createRule,
+  deleteRule,
   toRuleSummary,
-  toRuleTarget,
-} from './eventbridge-service.js';
+  updateRule,
+} from './rule-service.js';
 
-const ACCOUNT_ID = '000000000000';
-const REGION = 'us-east-1';
 const QUEUE_ARN = `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:orders`;
 const QUEUE_URL = `https://sqs.${REGION}.amazonaws.com/${ACCOUNT_ID}/orders`;
 const RULE_ARN = `arn:aws:events:${REGION}:${ACCOUNT_ID}:rule/orders-bus/order-created`;
@@ -41,15 +37,7 @@ const eventBridgeMock = mockClient(EventBridgeClient);
 const sqsMock = mockClient(SQSClient);
 const snsMock = mockClient(SNSClient);
 const lambdaMock = mockClient(LambdaClient);
-
-const service = createEventBridgeService({
-  eventbridge: () => new EventBridgeClient({ region: REGION }),
-  sqs: () => new SQSClient({ region: REGION }),
-  sns: () => new SNSClient({ region: REGION }),
-  lambda: () => new LambdaClient({ region: REGION }),
-  getAccountId: async () => ACCOUNT_ID,
-  region: REGION,
-});
+const context = createTestContext();
 
 function notFoundError(message: string): Error {
   const error = new Error(message);
@@ -61,7 +49,7 @@ function sentCommandNames(): string[] {
   return eventBridgeMock.calls().map((call) => call.args[0].constructor.name);
 }
 
-describe('mappers', () => {
+describe('toRuleSummary', () => {
   it('should label a rule with a schedule as Scheduled and map empty fields to null', () => {
     // Act
     const summary = toRuleSummary({
@@ -85,152 +73,14 @@ describe('mappers', () => {
       managedBy: null,
     });
   });
-
-  it.each([
-    [QUEUE_ARN, 'sqs'],
-    [`arn:aws:sns:${REGION}:${ACCOUNT_ID}:alerts`, 'sns'],
-    [`arn:aws:lambda:${REGION}:${ACCOUNT_ID}:function:handler`, 'lambda'],
-    [`arn:aws:events:${REGION}:${ACCOUNT_ID}:event-bus/default`, 'events'],
-    [`arn:aws:states:${REGION}:${ACCOUNT_ID}:stateMachine:flow`, 'other'],
-  ])('should map the target %s to the kind %s', (arn, kind) => {
-    // Act
-    const target = toRuleTarget({ Id: 'Target1', Arn: arn });
-
-    // Assert
-    expect(target.kind).toBe(kind);
-  });
-
-  it('should read the message group ID and role of a target', () => {
-    // Act
-    const target = toRuleTarget({
-      Id: 'Target2',
-      Arn: `${QUEUE_ARN}.fifo`,
-      SqsParameters: { MessageGroupId: 'group-1' },
-      RoleArn: 'arn:aws:iam::000000000000:role/invoke',
-    });
-
-    // Assert
-    expect(target).toEqual({
-      id: 'Target2',
-      arn: `${QUEUE_ARN}.fifo`,
-      kind: 'sqs',
-      sqsMessageGroupId: 'group-1',
-      roleArn: 'arn:aws:iam::000000000000:role/invoke',
-    });
-  });
 });
 
-describe('assignTargetIds', () => {
-  it('should keep given IDs and number new targets without reusing taken ones', () => {
-    // Act
-    const targets = assignTargetIds(
-      [{ arn: 'a' }, { id: 'Target2', arn: 'b' }, { arn: 'c' }],
-      ['Target1'],
-    );
-
-    // Assert
-    expect(targets.map((target) => target.id)).toEqual(['Target3', 'Target2', 'Target4']);
-  });
-});
-
-describe('diffTargets', () => {
-  it('should put new and changed targets and remove the ones left out', () => {
-    // Arrange
-    const current = [
-      toRuleTarget({ Id: 'Target1', Arn: QUEUE_ARN }),
-      toRuleTarget({ Id: 'Target2', Arn: `${QUEUE_ARN}-two` }),
-      toRuleTarget({ Id: 'Target3', Arn: `${QUEUE_ARN}-three` }),
-    ];
-
-    // Act
-    const changes = diffTargets(current, [
-      { id: 'Target1', arn: QUEUE_ARN },
-      { id: 'Target2', arn: `${QUEUE_ARN}-changed` },
-      { arn: `${QUEUE_ARN}-new` },
-    ]);
-
-    // Assert
-    expect(changes.toRemove).toEqual(['Target3']);
-    expect(changes.toPut).toEqual([
-      { id: 'Target2', arn: `${QUEUE_ARN}-changed` },
-      // Target3 is being removed, so the new target must not take its ID
-      { id: 'Target4', arn: `${QUEUE_ARN}-new` },
-    ]);
-  });
-});
-
-describe('buildSampleEvent', () => {
-  it('should fill in the envelope fields the sample leaves out', () => {
-    // Act
-    const event = buildSampleEvent(
-      { source: 'orders', detail: { id: 1 } },
-      { id: 'event-1', account: ACCOUNT_ID, region: REGION, time: '2026-11-14T08:00:00Z' },
-    );
-
-    // Assert
-    expect(event).toEqual({
-      version: '0',
-      id: 'event-1',
-      'detail-type': 'MyDetailType',
-      source: 'orders',
-      account: ACCOUNT_ID,
-      time: '2026-11-14T08:00:00Z',
-      region: REGION,
-      resources: [],
-      detail: { id: 1 },
-    });
-  });
-});
-
-describe('permissionStatementId', () => {
-  it('should name custom buses in the statement ID so rules on two buses differ', () => {
-    // Act
-    const ids = [
-      permissionStatementId('default', 'rule', 'Target1'),
-      permissionStatementId('orders-bus', 'rule', 'Target1'),
-    ];
-
-    // Assert
-    expect(ids).toEqual(['AWSEvents_rule_Target1', 'AWSEvents_orders-bus_rule_Target1']);
-  });
-});
-
-describe('EventBridge service', () => {
+describe('EventBridge rule service', () => {
   beforeEach(() => {
     eventBridgeMock.reset();
     sqsMock.reset();
     snsMock.reset();
     lambdaMock.reset();
-  });
-
-  it('should list event buses from every page', async () => {
-    // Arrange
-    eventBridgeMock
-      .on(ListEventBusesCommand)
-      .resolvesOnce({ EventBuses: [{ Name: 'default', Arn: 'arn:default' }], NextToken: 'next' })
-      .resolvesOnce({
-        EventBuses: [
-          { Name: 'orders-bus', Arn: 'arn:orders', CreationTime: new Date('2026-11-14T08:00:00Z') },
-        ],
-      });
-
-    // Act
-    const eventBuses = await service.listEventBuses();
-
-    // Assert
-    expect(eventBuses).toEqual([
-      { name: 'default', arn: 'arn:default', description: null, createdAt: null, isDefault: true },
-      {
-        name: 'orders-bus',
-        arn: 'arn:orders',
-        description: null,
-        createdAt: '2026-11-14T08:00:00.000Z',
-        isDefault: false,
-      },
-    ]);
-    expect(eventBridgeMock.commandCalls(ListEventBusesCommand)[1]?.args[0].input.NextToken).toBe(
-      'next',
-    );
   });
 
   it('should count the rules of every bus across pages', async () => {
@@ -247,7 +97,7 @@ describe('EventBridge service', () => {
     });
 
     // Act
-    const count = await service.countAllRules();
+    const count = await countAllRules(context);
 
     // Assert
     expect(count).toBe(3);
@@ -258,7 +108,7 @@ describe('EventBridge service', () => {
     eventBridgeMock.on(DescribeRuleCommand).resolves({ Name: 'order-created' });
 
     // Act
-    const creation = service.createRule('orders-bus', {
+    const creation = createRule(context, 'orders-bus', {
       name: 'order-created',
       state: 'ENABLED',
       eventPattern: '{"source":["orders"]}',
@@ -283,7 +133,7 @@ describe('EventBridge service', () => {
     sqsMock.on(SetQueueAttributesCommand).resolves({});
 
     // Act
-    const created = await service.createRule('orders-bus', {
+    const created = await createRule(context, 'orders-bus', {
       name: 'order-created',
       state: 'ENABLED',
       eventPattern: '{"source":["orders"]}',
@@ -325,7 +175,7 @@ describe('EventBridge service', () => {
     lambdaMock.on(AddPermissionCommand).resolves({});
 
     // Act
-    const created = await service.createRule('orders-bus', {
+    const created = await createRule(context, 'orders-bus', {
       name: 'order-created',
       state: 'ENABLED',
       eventPattern: '{"source":["orders"]}',
@@ -357,7 +207,7 @@ describe('EventBridge service', () => {
       .rejects(notFoundError(`Function not found: ${FUNCTION_ARN}`));
 
     // Act
-    const created = await service.createRule('orders-bus', {
+    const created = await createRule(context, 'orders-bus', {
       name: 'order-created',
       state: 'ENABLED',
       eventPattern: '{"source":["orders"]}',
@@ -382,7 +232,7 @@ describe('EventBridge service', () => {
     });
 
     // Act
-    const created = await service.createRule('orders-bus', {
+    const created = await createRule(context, 'orders-bus', {
       name: 'order-created',
       state: 'ENABLED',
       eventPattern: '{"source":["orders"]}',
@@ -398,7 +248,7 @@ describe('EventBridge service', () => {
     eventBridgeMock.on(DescribeRuleCommand).rejects(notFoundError('Rule does not exist.'));
 
     // Act
-    const update = service.updateRule('orders-bus', 'missing', {
+    const update = updateRule(context, 'orders-bus', 'missing', {
       state: 'ENABLED',
       eventPattern: '{"source":["orders"]}',
       targets: [{ arn: QUEUE_ARN }],
@@ -424,7 +274,7 @@ describe('EventBridge service', () => {
     eventBridgeMock.on(PutTargetsCommand).resolves({ FailedEntryCount: 0 });
 
     // Act
-    await service.updateRule('orders-bus', 'order-created', {
+    await updateRule(context, 'orders-bus', 'order-created', {
       state: 'DISABLED',
       eventPattern: '{"source":["orders"]}',
       targets: [{ id: 'Target1', arn: lambdaArn }, { arn: `${lambdaArn}-new` }],
@@ -463,7 +313,7 @@ describe('EventBridge service', () => {
     eventBridgeMock.on(DeleteRuleCommand).resolves({});
 
     // Act
-    await service.deleteRule('orders-bus', 'order-created');
+    await deleteRule(context, 'orders-bus', 'order-created');
 
     // Assert
     expect(sentCommandNames()).toEqual([
@@ -476,29 +326,5 @@ describe('EventBridge service', () => {
       'Target1',
       'Target2',
     ]);
-  });
-
-  it('should test a pattern against a sample event with the full envelope', async () => {
-    // Arrange
-    eventBridgeMock.on(TestEventPatternCommand).resolves({ Result: true });
-
-    // Act
-    const matches = await service.testEventPattern('{"source":["orders"]}', { source: 'orders' });
-
-    // Assert
-    expect(matches).toBe(true);
-    const event = JSON.parse(
-      eventBridgeMock.commandCalls(TestEventPatternCommand)[0]?.args[0].input.Event ?? '',
-    );
-    expect(event).toMatchObject({
-      source: 'orders',
-      account: ACCOUNT_ID,
-      region: REGION,
-      'detail-type': 'MyDetailType',
-      resources: [],
-      detail: {},
-    });
-    expect(typeof event.id).toBe('string');
-    expect(typeof event.time).toBe('string');
   });
 });

@@ -3,15 +3,16 @@ import { LambdaClient } from '@aws-sdk/client-lambda';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { GetCallerIdentityCommand } from '@aws-sdk/client-sts';
 import type { ServiceModule } from '../service-module.js';
-import { createEventBridgeService } from './eventbridge-service.js';
+import type { EventBridgeContext } from './eventbridge-context.js';
 import { createEventBridgeRoutes } from './routes.js';
+import { countAllRules } from './rules/rule-service.js';
 
 export const eventbridgeModule: ServiceModule = {
   id: 'eventbridge',
   name: 'Amazon EventBridge',
   resourceLabel: 'Rules',
   create: ({ clients, config }) => {
-    const service = createEventBridgeService({
+    const context: EventBridgeContext = {
       eventbridge: clients.provider(
         'eventbridge',
         (baseConfig) => new EventBridgeClient(baseConfig),
@@ -25,7 +26,10 @@ export const eventbridgeModule: ServiceModule = {
         return identity.Account ?? '';
       },
       region: config.region,
-    });
-    return { routes: createEventBridgeRoutes(service), countResources: service.countAllRules };
+    };
+    return {
+      routes: createEventBridgeRoutes(context),
+      countResources: () => countAllRules(context),
+    };
   },
 };
