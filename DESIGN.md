@@ -218,7 +218,7 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 
 ### Shared components
 
-Use these from `apps/web/src/components` before writing a new one: `CopyableValue`, `FormActions`, `NotFoundState`, `TagsEditor`, `TagsTable`, `JsonEditor`, `JsonBlock`, `TypedConfirmationModal`, `TablePreferences` (optional wrap lines and page sizes), `EmptyState`, `LoadingState`, `ResourceErrorAlert`, `InfoLink`, `AmountWithUnitField`, `ServiceIcon`, `MetricChart`, `MetricTimeRangeControl`, `LambdaFunctionField` (a function picker that falls back to typed text; `valueAs` picks ARN or name), `ResourceTable` (a resource list with search, sorting, pages, preferences and row actions), `DeleteResourceModal` (the typed confirmation for one resource with its success and error messages), `DateTimeField` (a date and a time; the form decides the time zone).
+Use these from `apps/web/src/components` before writing a new one: `CopyableValue`, `FormActions`, `NotFoundState`, `TagsEditor`, `TagsTable`, `JsonEditor`, `JsonBlock`, `TypedConfirmationModal`, `TablePreferences` (optional wrap lines and page sizes), `EmptyState`, `LoadingState`, `ResourceErrorAlert`, `InfoLink`, `AmountWithUnitField`, `ServiceIcon`, `MetricChart`, `MetricTimeRangeControl`, `LambdaFunctionField` (a function picker that falls back to typed text; `valueAs` picks ARN or name), `ResourceTable` (a resource list with search, sorting, pages, preferences and row actions), `DeleteResourceModal` (the typed confirmation for one resource with its success and error messages), `DateTimeField` (a date and a time; the form decides the time zone), `ResourceCount` (a linked resource count on a service dashboard).
 
 ### Metric graphs
 

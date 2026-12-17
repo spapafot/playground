@@ -5,32 +5,14 @@ import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
-import { RouterLink } from '../../../components/RouterLink';
-import { DEFAULT_REGION, EMPTY_VALUE } from '../../../config';
+import { ResourceCount } from '../../../components/ResourceCount';
+import { DEFAULT_REGION } from '../../../config';
 import { usePlatformApplications } from '../mobile-push/mobile-push-queries';
 import { snsPaths } from '../sns-paths';
 import { useSubscriptions, useTopics } from '../sns-queries';
 
 const RESOURCE_COLUMNS = 3;
 const OVERVIEW_COLUMNS = 2;
-
-interface ResourceCountProps {
-  label: string;
-  href: string;
-  /** Undefined while the list is loading or when it failed to load. */
-  count: number | undefined;
-}
-
-function ResourceCount({ label, href, count }: ResourceCountProps) {
-  return (
-    <div>
-      <Box variant="awsui-key-label">{label}</Box>
-      <RouterLink href={href} fontSize="display-l" ariaLabel={`${label}: ${count ?? 'loading'}`}>
-        {count ?? EMPTY_VALUE}
-      </RouterLink>
-    </div>
-  );
-}
 
 /** Built without a capture. */
 export function SnsDashboardPage() {
