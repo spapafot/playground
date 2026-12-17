@@ -6,6 +6,7 @@ import { createAccountSettingsRoutes } from './account-settings/routes.js';
 import { createBatchOperationsRoutes } from './batch-operations/routes.js';
 import { createDirectoryBucketsRoutes } from './directory-buckets/routes.js';
 import { createFileSystemsRoutes } from './file-systems/routes.js';
+import { createStorageLensRoutes } from './storage-lens/routes.js';
 import { createTableBucketsRoutes } from './table-buckets/routes.js';
 import { createVectorBucketsRoutes } from './vector-buckets/routes.js';
 import { createBucketOptionRoutes } from './shared/bucket-options.js';
@@ -23,6 +24,7 @@ const AREA_ROUTES: readonly S3AreaRoutes[] = [
   createBucketOptionRoutes,
   createAccessGrantsRoutes,
   createAccessAnalyzerRoutes,
+  createStorageLensRoutes,
 ];
 
 export function createS3AreaRoutes(context: S3AreaContext): Hono {

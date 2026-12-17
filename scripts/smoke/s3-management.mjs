@@ -17,6 +17,7 @@ const suffix = uniqueSuffix();
 const source = `lc-s3a-smoke-src-${suffix}`;
 const target = `lc-s3a-smoke-dst-${suffix}`;
 const roleName = `lc-s3a-smoke-role-${suffix}`;
+const dashboard = `lc-s3a-smoke-lens-${suffix}`;
 
 async function checkBatchOperations(smoke) {
   const { page } = smoke;
@@ -59,7 +60,40 @@ async function checkBatchOperations(smoke) {
   await smoke.screenshot('jobs');
 }
 
+async function checkStorageLens(smoke) {
+  const { page } = smoke;
+  await smoke.open('/s3/lens', smoke.heading('Dashboards'));
+  await smoke.button('Create dashboard').first().click();
+  await smoke.field('Dashboard name').fill(dashboard);
+  await page.getByRole('radio', { name: 'Include specific buckets' }).check();
+  await smoke.choose(/Buckets to include/, source);
+  await page.keyboard.press('Escape');
+  await page.getByRole('radio', { name: /^Advanced tier/ }).click();
+  await page.getByRole('checkbox', { name: /^Prefix aggregation/ }).check();
+  await page.getByRole('checkbox', { name: /^Default metrics report/ }).check();
+  await smoke.choose(/Destination bucket/, target);
+  await smoke.screenshot('create-dashboard');
+  await smoke.button('Create dashboard').click();
+  await smoke.expectText(`Successfully created dashboard "${dashboard}"`);
+  await smoke.expectText('Advanced tier');
+  await smoke.screenshot('dashboard');
+
+  await smoke.button('Edit').click();
+  await page.getByRole('radio', { name: /^Free tier/ }).click();
+  await smoke.screenshot('edit-dashboard');
+  await smoke.button('Save changes').click();
+  await smoke.expectText(`Successfully edited dashboard "${dashboard}"`);
+  await smoke.expectText('Free tier');
+
+  await smoke.open('/s3/lens', page.getByRole('link', { name: dashboard }));
+  await smoke.screenshot('dashboards');
+  await smoke.selectRow(dashboard);
+  await smoke.button('Delete').click();
+  await smoke.confirmDelete(dashboard, `Successfully deleted dashboard "${dashboard}"`);
+}
+
 async function cleanUp() {
+  await s3Api('DELETE', `/storage-lens/${dashboard}`);
   await removeBucket(source);
   await removeBucket(target);
   await removeRole(roleName);
@@ -67,7 +101,7 @@ async function cleanUp() {
 
 await runSmoke({
   name: 'management',
-  warmUpPaths: ['/s3/jobs', '/s3/jobs/create'],
-  steps: { 'Batch Operations': checkBatchOperations },
+  warmUpPaths: ['/s3/jobs', '/s3/jobs/create', '/s3/lens', '/s3/lens/create'],
+  steps: { 'Batch Operations': checkBatchOperations, 'Storage Lens': checkStorageLens },
   cleanUp,
 });
