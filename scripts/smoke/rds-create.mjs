@@ -28,8 +28,11 @@ const EMULATOR_PORT = new URL(EMULATOR_ENDPOINT).port;
 const REGION = 'us-east-1';
 const TYPED_PASSWORD = 'LcCreate-Smoke1';
 // docker-compose.yml publishes the emulator's listener range on loopback
-const LISTENER_PORT_MIN = 9300;
-const LISTENER_PORT_MAX = 9349;
+const [LISTENER_PORT_MIN, LISTENER_PORT_MAX] = (
+  process.env.EMULATOR_LISTENER_PORT_RANGE ?? '9300-9349'
+)
+  .split('-')
+  .map(Number);
 const WAIT_SECONDS = 30;
 const STEP_TIMEOUT_MS = 20_000;
 const SOCKET_TIMEOUT_MS = 5000;
