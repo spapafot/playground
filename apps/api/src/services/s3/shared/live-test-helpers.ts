@@ -45,3 +45,9 @@ export async function waitFor<Value>(
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
   }
 }
+
+export async function putLiveObject(bucket: string, key: string, text: string): Promise<void> {
+  const path = `/api/s3/buckets/${bucket}/object?key=${encodeURIComponent(key)}`;
+  const response = await liveS3App.request(path, { method: 'PUT', body: text });
+  expect(response.status, `PUT ${path}`).toBe(201);
+}

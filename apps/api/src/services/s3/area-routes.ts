@@ -1,9 +1,13 @@
 import { Hono } from 'hono';
 import { createAccessPointsRoutes } from './access-points/routes.js';
+import { createBatchOperationsRoutes } from './batch-operations/routes.js';
 import type { S3AreaContext, S3AreaRoutes } from './shared/s3-area-context.js';
 
 /** The S3 areas beside buckets and objects. Each defines its full paths, so order is free. */
-const AREA_ROUTES: readonly S3AreaRoutes[] = [createAccessPointsRoutes];
+const AREA_ROUTES: readonly S3AreaRoutes[] = [
+  createAccessPointsRoutes,
+  createBatchOperationsRoutes,
+];
 
 export function createS3AreaRoutes(context: S3AreaContext): Hono {
   const routes = new Hono();

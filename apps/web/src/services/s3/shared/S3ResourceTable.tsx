@@ -33,7 +33,10 @@ interface S3ResourceTableProps<Item> {
   filterPlaceholder: string;
   description?: ReactNode;
   infoTopic?: string;
-  /** Buttons after the refresh button. Rows can be selected when renderActions is given. */
+  /**
+   * The buttons after the refresh button, in their own horizontal SpaceBetween. Rows can be
+   * selected when renderActions is given.
+   */
   renderActions?: (selectedItem: Item | undefined) => ReactNode;
   emptyDescription: string;
   emptyAction?: ReactNode;

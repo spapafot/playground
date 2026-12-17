@@ -1,5 +1,6 @@
 import Button from '@cloudscape-design/components/button';
 import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -31,7 +32,7 @@ export function AccessPointsTable({ bucketName }: AccessPointsTableProps) {
 
   function renderActions(selected: AccessPointSummary | undefined) {
     return (
-      <>
+      <SpaceBetween direction="horizontal" size="xs">
         <Button
           iconName="copy"
           formAction="none"
@@ -65,7 +66,7 @@ export function AccessPointsTable({ bucketName }: AccessPointsTableProps) {
         <Button variant="primary" formAction="none" onClick={() => navigate(createPath)}>
           Create access point
         </Button>
-      </>
+      </SpaceBetween>
     );
   }
 
