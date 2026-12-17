@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import { InfoLink } from '../../components/InfoLink';
 import { AccessPointsTable } from './access-points/AccessPointsTable';
+import { FileSystemsTable } from './file-systems/FileSystemsTable';
 import { BucketGuard } from './components/BucketGuard';
 import { ObjectsTab } from './objects/ObjectsTab';
 import { BucketPermissionsTab } from './permissions/BucketPermissionsTab';
@@ -74,6 +75,11 @@ export function BucketDetailPage() {
                 id: 'access-points',
                 label: 'Access Points',
                 content: <AccessPointsTable bucketName={bucket.name} />,
+              },
+              {
+                id: 'file-systems',
+                label: 'File systems',
+                content: <FileSystemsTable bucketName={bucket.name} />,
               },
             ]}
           />
