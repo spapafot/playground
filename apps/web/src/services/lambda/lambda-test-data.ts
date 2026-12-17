@@ -162,6 +162,19 @@ export function createEventSourceMapping(
     filterPatterns: [],
     lastModified: LAST_MODIFIED,
     lastProcessingResult: null,
+    kmsKeyArn: null,
+    metricsEnabled: false,
+    provisionedPollers: null,
+    startingPosition: null,
+    maximumRetryAttempts: null,
+    maximumRecordAgeInSeconds: null,
+    bisectBatchOnFunctionError: null,
+    parallelizationFactor: null,
+    tumblingWindowInSeconds: null,
+    onFailureDestinationArn: null,
+    topic: null,
+    consumerGroupId: null,
+    queue: null,
     ...overrides,
   };
 }
@@ -207,6 +220,7 @@ export function functionPageRoutes(detail: FunctionDetail, code = createFunction
       body: { eventSourceMappings: [] },
     },
     [functionApiUrl(functionName, '/code')]: { body: { code } },
+    [functionApiUrl(functionName, '/push-triggers')]: { body: { pushTriggers: [] } },
     [functionApiUrl(functionName, '/layers')]: { body: { layers: [] } },
     [functionApiUrl(functionName, '/runtime-management')]: {
       body: { runtimeManagement: { updateRuntimeOn: 'Auto', runtimeVersionArn: null } },

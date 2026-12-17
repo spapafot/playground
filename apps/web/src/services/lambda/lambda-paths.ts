@@ -2,6 +2,7 @@ export const LAMBDA_BASE_PATH = '/lambda';
 
 const FUNCTIONS_PATH = `${LAMBDA_BASE_PATH}/functions`;
 const LAYERS_PATH = `${LAMBDA_BASE_PATH}/layers`;
+const EVENT_SOURCE_MAPPINGS_PATH = `${LAMBDA_BASE_PATH}/event-source-mappings`;
 const CODE_SIGNING_PATH = `${LAMBDA_BASE_PATH}/code-signing-configurations`;
 export const TAB_SEARCH_PARAM = 'tab';
 export const SUBTAB_SEARCH_PARAM = 'subtab';
@@ -57,6 +58,14 @@ export const lambdaPaths = {
   codeSigningConfig: (arn: string) => `${CODE_SIGNING_PATH}/${encodeURIComponent(arn)}`,
   editCodeSigningConfig: (arn: string) => `${CODE_SIGNING_PATH}/${encodeURIComponent(arn)}/edit`,
 
+  eventSourceMappings: EVENT_SOURCE_MAPPINGS_PATH,
+  createEventSourceMapping: `${EVENT_SOURCE_MAPPINGS_PATH}/create`,
+  eventSourceMappingPattern: `${EVENT_SOURCE_MAPPINGS_PATH}/:uuid`,
+  editEventSourceMappingPattern: `${EVENT_SOURCE_MAPPINGS_PATH}/:uuid/edit`,
+  eventSourceMapping: (uuid: string) => `${EVENT_SOURCE_MAPPINGS_PATH}/${encodeURIComponent(uuid)}`,
+  editEventSourceMapping: (uuid: string) =>
+    `${EVENT_SOURCE_MAPPINGS_PATH}/${encodeURIComponent(uuid)}/edit`,
+
   functions: FUNCTIONS_PATH,
   // "create" cannot be a function route; register the static patterns before the :name ones.
   createFunction: `${FUNCTIONS_PATH}/create`,
@@ -81,6 +90,7 @@ export const lambdaPaths = {
   editLayersPattern: `${FUNCTIONS_PATH}/:name/edit/layers`,
   editRuntimeManagementPattern: `${FUNCTIONS_PATH}/:name/edit/runtime-management`,
   addTriggerPattern: `${FUNCTIONS_PATH}/:name/add/trigger`,
+  editTriggerPattern: `${FUNCTIONS_PATH}/:name/edit/trigger/:uuid`,
   addPermissionsPattern: `${FUNCTIONS_PATH}/:name/add/permissions`,
   editPermissionsPattern: `${FUNCTIONS_PATH}/:name/edit/permissions/:sid`,
   createAliasPattern: `${FUNCTIONS_PATH}/:name/create/alias`,
@@ -118,6 +128,8 @@ export const lambdaPaths = {
   editRuntimeManagement: (functionName: string) =>
     `${functionPath(functionName)}/edit/runtime-management`,
   addTrigger: (functionName: string) => `${functionPath(functionName)}/add/trigger`,
+  editTrigger: (functionName: string, uuid: string) =>
+    `${functionPath(functionName)}/edit/trigger/${encodeURIComponent(uuid)}`,
   addPermissions: (functionName: string) => `${functionPath(functionName)}/add/permissions`,
   editPermissions: (functionName: string, statementId: string) =>
     `${functionPath(functionName)}/edit/permissions/${encodeURIComponent(statementId)}`,
@@ -136,6 +148,18 @@ export const externalPaths = {
   logGroup: (logGroupName: string) => `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`,
   sqsQueue: (queueName: string) => `/sqs/queues/${encodeURIComponent(queueName)}`,
   snsTopic: (topicArn: string) => `/sns/topics/${encodeURIComponent(topicArn)}`,
+  eventBridgeRule: (eventBusName: string, ruleName: string) =>
+    `/eventbridge/rules/${encodeURIComponent(eventBusName)}/${encodeURIComponent(ruleName)}`,
+  /** WebSocket APIs have no page of their own. */
+  api: (apiType: 'HTTP' | 'WEBSOCKET' | 'REST', apiId: string) =>
+    apiType === 'WEBSOCKET'
+      ? '/apigateway/apis'
+      : `/apigateway/apis/${apiType.toLowerCase()}/${encodeURIComponent(apiId)}`,
+  loadBalancer: (loadBalancerName: string) =>
+    `/ec2/load-balancers/${encodeURIComponent(loadBalancerName)}`,
+  /** The user pool page that sets Lambda triggers. */
+  userPoolExtensions: (userPoolId: string) =>
+    `/cognito/user-pools/${encodeURIComponent(userPoolId)}/authentication/extensions`,
   eventBus: (eventBusName: string) =>
     `/eventbridge/event-buses/${encodeURIComponent(eventBusName)}`,
   s3Bucket: (bucketName: string) => `/s3/buckets/${encodeURIComponent(bucketName)}`,

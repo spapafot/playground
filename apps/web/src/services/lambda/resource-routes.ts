@@ -29,6 +29,19 @@ const CreateLayerVersionPage = lazy(async () => ({
   default: (await import('./layers/PublishLayerPages')).CreateLayerVersionPage,
 }));
 
+const EventSourceMappingListPage = lazy(async () => ({
+  default: (await import('./triggers/EventSourceMappingPages')).EventSourceMappingListPage,
+}));
+const EventSourceMappingPage = lazy(async () => ({
+  default: (await import('./triggers/EventSourceMappingPages')).EventSourceMappingPage,
+}));
+const CreateEventSourceMappingPage = lazy(async () => ({
+  default: (await import('./triggers/CreateEventSourceMappingPage')).CreateEventSourceMappingPage,
+}));
+const EditEventSourceMappingPage = lazy(async () => ({
+  default: (await import('./triggers/EditTriggerPages')).EditEventSourceMappingPage,
+}));
+
 type Page = LazyExoticComponent<ComponentType>;
 
 function listRoute(crumb: Breadcrumb, component: Page): ServiceRoute {
@@ -63,6 +76,10 @@ function idFromArn(arn = ''): string {
 }
 
 const LAYERS: Breadcrumb = { text: 'Layers', href: lambdaPaths.layers };
+const EVENT_SOURCE_MAPPINGS: Breadcrumb = {
+  text: 'Event source mappings',
+  href: lambdaPaths.eventSourceMappings,
+};
 const CODE_SIGNING: Breadcrumb = {
   text: 'Code signing configurations',
   href: lambdaPaths.codeSigningConfigs,
@@ -96,6 +113,30 @@ export const RESOURCE_ROUTES: ServiceRoute[] = [
       text: `${layer} - version ${version}`,
       href: lambdaPaths.layerVersion(layer, Number(version)),
     }),
+  ),
+  listRoute(EVENT_SOURCE_MAPPINGS, EventSourceMappingListPage),
+  childRoute(
+    EVENT_SOURCE_MAPPINGS,
+    lambdaPaths.createEventSourceMapping,
+    CreateEventSourceMappingPage,
+    () => ({
+      text: 'Create event source mapping',
+      href: lambdaPaths.createEventSourceMapping,
+    }),
+    true,
+  ),
+  childRoute(
+    EVENT_SOURCE_MAPPINGS,
+    lambdaPaths.eventSourceMappingPattern,
+    EventSourceMappingPage,
+    ({ uuid = '' }) => ({ text: uuid, href: lambdaPaths.eventSourceMapping(uuid) }),
+  ),
+  childRoute(
+    EVENT_SOURCE_MAPPINGS,
+    lambdaPaths.editEventSourceMappingPattern,
+    EditEventSourceMappingPage,
+    ({ uuid = '' }) => ({ text: `Edit ${uuid}`, href: lambdaPaths.editEventSourceMapping(uuid) }),
+    true,
   ),
   listRoute(CODE_SIGNING, CodeSigningConfigListPage),
   childRoute(

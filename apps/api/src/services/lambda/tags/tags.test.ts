@@ -68,3 +68,21 @@ describe('function tags', () => {
     expect(response.status).toBe(400);
   });
 });
+
+describe('tags of other Lambda resources', () => {
+  const MAPPING_ARN = 'arn:aws:lambda:us-east-1:000000000000:event-source-mapping:1-2-3';
+  const RESOURCE_PATH = `/resource-tags/${encodeURIComponent(MAPPING_ARN)}`;
+
+  it('should list the tags of the ARN in the path', async () => {
+    const response = await callRoute(routes, RESOURCE_PATH);
+
+    expect(response).toEqual({ status: 200, body: { tags: { team: 'orders', stage: 'dev' } } });
+    expect(lambdaMock.commandCalls(ListTagsCommand)[0]?.args[0].input.Resource).toBe(MAPPING_ARN);
+  });
+
+  it('should refuse a path that is no ARN', async () => {
+    const response = await callRoute(routes, '/resource-tags/orders');
+
+    expect(response.status).toBe(400);
+  });
+});

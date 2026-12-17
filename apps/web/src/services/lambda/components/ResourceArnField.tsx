@@ -6,7 +6,16 @@ import { request, type ApiError } from '../../../api/client';
 import { lambdaQueryKeys } from '../lambda-queries';
 
 /** The lists the API's /resource-options/:type answers. */
-export type ResourceOptionType = 'queues' | 'topics' | 'functions' | 'event-buses' | 'buckets';
+export type ResourceOptionType =
+  | 'queues'
+  | 'topics'
+  | 'functions'
+  | 'event-buses'
+  | 'buckets'
+  | 'rules'
+  | 'listeners'
+  | 'log-groups'
+  | 'table-streams';
 
 interface ResourceOption {
   arn: string;

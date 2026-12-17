@@ -1,6 +1,11 @@
+import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
+import { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { EC2Client } from '@aws-sdk/client-ec2';
+import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import { IAMClient } from '@aws-sdk/client-iam';
 import {
@@ -10,6 +15,7 @@ import {
 } from '@aws-sdk/client-lambda';
 import { RDSClient } from '@aws-sdk/client-rds';
 import { S3Client } from '@aws-sdk/client-s3';
+import { SchedulerClient } from '@aws-sdk/client-scheduler';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { SQSClient } from '@aws-sdk/client-sqs';
 import type { Hono } from 'hono';
@@ -43,6 +49,12 @@ export function createTestLambdaContext(overrides: Partial<LambdaContext> = {}):
   const s3 = new S3Client(TEST_CLIENT_CONFIG);
   const sns = new SNSClient(TEST_CLIENT_CONFIG);
   const sqs = new SQSClient(TEST_CLIENT_CONFIG);
+  const cognito = new CognitoIdentityProviderClient(TEST_CLIENT_CONFIG);
+  const dynamoDb = new DynamoDBClient(TEST_CLIENT_CONFIG);
+  const httpApis = new ApiGatewayV2Client(TEST_CLIENT_CONFIG);
+  const restApis = new APIGatewayClient(TEST_CLIENT_CONFIG);
+  const loadBalancing = new ElasticLoadBalancingV2Client(TEST_CLIENT_CONFIG);
+  const scheduler = new SchedulerClient(TEST_CLIENT_CONFIG);
   return {
     lambda: () => lambda,
     iam: () => iam,
@@ -54,6 +66,13 @@ export function createTestLambdaContext(overrides: Partial<LambdaContext> = {}):
     s3: () => s3,
     sns: () => sns,
     sqs: () => sqs,
+    cognito: () => cognito,
+    dynamoDb: () => dynamoDb,
+    httpApis: () => httpApis,
+    restApis: () => restApis,
+    loadBalancing: () => loadBalancing,
+    scheduler: () => scheduler,
+    executeApiBaseUrl: 'https://127.0.0.1:9297/_aws/execute-api',
     downloadArchive: () => Promise.reject(new Error('This test has no archive to download')),
     region: TEST_REGION,
     pollIntervalMs: 0,

@@ -2,12 +2,64 @@ import {
   CreateEventSourceMappingCommand,
   DeleteEventSourceMappingCommand,
   type EventSourceMappingConfiguration,
+  type EventSourceMappingMetric,
+  type EventSourcePosition,
+  type FunctionResponseType,
+  GetEventSourceMappingCommand,
+  type SourceAccessConfiguration,
   UpdateEventSourceMappingCommand,
   paginateListEventSourceMappings,
 } from '@aws-sdk/client-lambda';
 import type { LambdaContext } from '../lambda-context.js';
 
 const REPORT_BATCH_ITEM_FAILURES = 'ReportBatchItemFailures';
+const EVENT_COUNT_METRICS = 'EventCount';
+
+export interface PollerCapacity {
+  minimum: number;
+  maximum: number;
+}
+
+/** What a mapping lets change after it was created. Null turns a setting off. */
+export interface EventSourceMappingSettings {
+  enabled: boolean;
+  batchSize?: number;
+  maximumBatchingWindowInSeconds?: number;
+  reportBatchItemFailures?: boolean;
+  filterPatterns?: string[];
+  /** Encrypts the filter criteria. */
+  kmsKeyArn?: string | null;
+  metricsEnabled?: boolean;
+  /** Provisioned mode. */
+  provisionedPollers?: PollerCapacity | null;
+  /** SQS only. */
+  maximumConcurrency?: number | null;
+  /** The rest is for streams only; -1 means without a limit. */
+  maximumRetryAttempts?: number;
+  maximumRecordAgeInSeconds?: number;
+  bisectBatchOnFunctionError?: boolean;
+  parallelizationFactor?: number;
+  tumblingWindowInSeconds?: number;
+  onFailureDestinationArn?: string | null;
+}
+
+export interface CreateEventSourceMappingInput extends EventSourceMappingSettings {
+  eventSourceArn: string;
+  startingPosition?: EventSourcePosition;
+  /** ISO 8601; only with AT_TIMESTAMP. */
+  startingPositionTimestamp?: string;
+  /** Amazon MSK. */
+  topic?: string;
+  consumerGroupId?: string;
+  /** Amazon MQ. */
+  queue?: string;
+  virtualHost?: string;
+  /** The Secrets Manager secret with the broker's user name and password. */
+  credentialsSecretArn?: string;
+  tags?: Record<string, string>;
+}
+
+export type UpdateEventSourceMappingInput = Partial<EventSourceMappingSettings>;
 
 export interface EventSourceMapping {
   uuid: string;
@@ -23,27 +75,23 @@ export interface EventSourceMapping {
   filterPatterns: string[];
   lastModified: string | null;
   lastProcessingResult: string | null;
-}
-
-export interface CreateEventSourceMappingInput {
-  eventSourceArn: string;
-  enabled: boolean;
-  batchSize?: number;
-  maximumBatchingWindowInSeconds?: number;
-  maximumConcurrency?: number;
-  reportBatchItemFailures?: boolean;
-  filterPatterns?: string[];
-}
-
-export interface UpdateEventSourceMappingInput {
-  enabled?: boolean;
-  batchSize?: number;
-  maximumBatchingWindowInSeconds?: number;
-  /** Null turns the limit off. */
-  maximumConcurrency?: number | null;
+  kmsKeyArn: string | null;
+  metricsEnabled: boolean;
+  provisionedPollers: PollerCapacity | null;
+  startingPosition: string | null;
+  maximumRetryAttempts: number | null;
+  maximumRecordAgeInSeconds: number | null;
+  bisectBatchOnFunctionError: boolean | null;
+  parallelizationFactor: number | null;
+  tumblingWindowInSeconds: number | null;
+  onFailureDestinationArn: string | null;
+  topic: string | null;
+  consumerGroupId: string | null;
+  queue: string | null;
 }
 
 export function toEventSourceMapping(mapping: EventSourceMappingConfiguration): EventSourceMapping {
+  const pollers = mapping.ProvisionedPollerConfig;
   return {
     uuid: mapping.UUID ?? '',
     eventSourceMappingArn: mapping.EventSourceMappingArn ?? null,
@@ -62,6 +110,22 @@ export function toEventSourceMapping(mapping: EventSourceMappingConfiguration): 
     ),
     lastModified: mapping.LastModified ? new Date(mapping.LastModified).toISOString() : null,
     lastProcessingResult: mapping.LastProcessingResult ?? null,
+    kmsKeyArn: mapping.KMSKeyArn ?? null,
+    metricsEnabled: (mapping.MetricsConfig?.Metrics ?? []).includes(EVENT_COUNT_METRICS),
+    provisionedPollers:
+      pollers?.MinimumPollers !== undefined && pollers.MaximumPollers !== undefined
+        ? { minimum: pollers.MinimumPollers, maximum: pollers.MaximumPollers }
+        : null,
+    startingPosition: mapping.StartingPosition ?? null,
+    maximumRetryAttempts: mapping.MaximumRetryAttempts ?? null,
+    maximumRecordAgeInSeconds: mapping.MaximumRecordAgeInSeconds ?? null,
+    bisectBatchOnFunctionError: mapping.BisectBatchOnFunctionError ?? null,
+    parallelizationFactor: mapping.ParallelizationFactor ?? null,
+    tumblingWindowInSeconds: mapping.TumblingWindowInSeconds ?? null,
+    onFailureDestinationArn: mapping.DestinationConfig?.OnFailure?.Destination ?? null,
+    topic: mapping.Topics?.[0] ?? null,
+    consumerGroupId: mapping.AmazonManagedKafkaEventSourceConfig?.ConsumerGroupId ?? null,
+    queue: mapping.Queues?.[0] ?? null,
   };
 }
 
@@ -87,6 +151,22 @@ export async function listEventSourceMappings(
   return listMappings(context, { FunctionName: functionName });
 }
 
+export async function listAllEventSourceMappings(
+  context: LambdaContext,
+): Promise<EventSourceMapping[]> {
+  return listMappings(context, {});
+}
+
+/** One mapping with its filters, which the lists leave out when a KMS key encrypts them. */
+export async function getEventSourceMapping(
+  context: LambdaContext,
+  uuid: string,
+): Promise<EventSourceMapping> {
+  return toEventSourceMapping(
+    await context.lambda().send(new GetEventSourceMappingCommand({ UUID: uuid })),
+  );
+}
+
 /** The triggers of every function that reads from one source, for example a queue's. */
 export async function listEventSourceMappingsForSource(
   context: LambdaContext,
@@ -95,30 +175,92 @@ export async function listEventSourceMappingsForSource(
   return listMappings(context, { EventSourceArn: eventSourceArn });
 }
 
+/** Absent settings stay as they are; the empty objects are how Lambda turns one off. */
+function toSettingsParameters(settings: UpdateEventSourceMappingInput) {
+  const {
+    maximumConcurrency,
+    provisionedPollers,
+    onFailureDestinationArn,
+    filterPatterns,
+    metricsEnabled,
+    reportBatchItemFailures,
+  } = settings;
+  return {
+    Enabled: settings.enabled,
+    BatchSize: settings.batchSize,
+    MaximumBatchingWindowInSeconds: settings.maximumBatchingWindowInSeconds,
+    MaximumRetryAttempts: settings.maximumRetryAttempts,
+    MaximumRecordAgeInSeconds: settings.maximumRecordAgeInSeconds,
+    BisectBatchOnFunctionError: settings.bisectBatchOnFunctionError,
+    ParallelizationFactor: settings.parallelizationFactor,
+    TumblingWindowInSeconds: settings.tumblingWindowInSeconds,
+    KMSKeyArn: settings.kmsKeyArn === null ? '' : settings.kmsKeyArn,
+    ScalingConfig:
+      maximumConcurrency === undefined
+        ? undefined
+        : maximumConcurrency === null
+          ? {}
+          : { MaximumConcurrency: maximumConcurrency },
+    ProvisionedPollerConfig:
+      provisionedPollers === undefined
+        ? undefined
+        : provisionedPollers === null
+          ? {}
+          : {
+              MinimumPollers: provisionedPollers.minimum,
+              MaximumPollers: provisionedPollers.maximum,
+            },
+    DestinationConfig:
+      onFailureDestinationArn === undefined
+        ? undefined
+        : { OnFailure: { Destination: onFailureDestinationArn ?? undefined } },
+    FilterCriteria: filterPatterns && {
+      Filters: filterPatterns.map((pattern) => ({ Pattern: pattern })),
+    },
+    MetricsConfig:
+      metricsEnabled === undefined
+        ? undefined
+        : { Metrics: metricsEnabled ? [EVENT_COUNT_METRICS as EventSourceMappingMetric] : [] },
+    FunctionResponseTypes:
+      reportBatchItemFailures === undefined
+        ? undefined
+        : reportBatchItemFailures
+          ? [REPORT_BATCH_ITEM_FAILURES as FunctionResponseType]
+          : [],
+  };
+}
+
+function toSourceAccess(input: CreateEventSourceMappingInput): SourceAccessConfiguration[] {
+  const configurations: SourceAccessConfiguration[] = [];
+  if (input.credentialsSecretArn) {
+    configurations.push({ Type: 'BASIC_AUTH', URI: input.credentialsSecretArn });
+  }
+  if (input.virtualHost) configurations.push({ Type: 'VIRTUAL_HOST', URI: input.virtualHost });
+  return configurations;
+}
+
 export async function createEventSourceMapping(
   context: LambdaContext,
   functionName: string,
   input: CreateEventSourceMappingInput,
 ): Promise<EventSourceMapping> {
-  const filterPatterns = input.filterPatterns ?? [];
+  const sourceAccess = toSourceAccess(input);
   const created = await context.lambda().send(
     new CreateEventSourceMappingCommand({
+      ...toSettingsParameters(input),
       FunctionName: functionName,
       EventSourceArn: input.eventSourceArn,
-      Enabled: input.enabled,
-      BatchSize: input.batchSize,
-      MaximumBatchingWindowInSeconds: input.maximumBatchingWindowInSeconds,
-      ScalingConfig:
-        input.maximumConcurrency === undefined
-          ? undefined
-          : { MaximumConcurrency: input.maximumConcurrency },
-      FunctionResponseTypes: input.reportBatchItemFailures
-        ? [REPORT_BATCH_ITEM_FAILURES]
+      StartingPosition: input.startingPosition,
+      StartingPositionTimestamp: input.startingPositionTimestamp
+        ? new Date(input.startingPositionTimestamp)
         : undefined,
-      FilterCriteria:
-        filterPatterns.length > 0
-          ? { Filters: filterPatterns.map((pattern) => ({ Pattern: pattern })) }
-          : undefined,
+      Topics: input.topic ? [input.topic] : undefined,
+      AmazonManagedKafkaEventSourceConfig: input.consumerGroupId
+        ? { ConsumerGroupId: input.consumerGroupId }
+        : undefined,
+      Queues: input.queue ? [input.queue] : undefined,
+      SourceAccessConfigurations: sourceAccess.length > 0 ? sourceAccess : undefined,
+      Tags: input.tags,
     }),
   );
   return toEventSourceMapping(created);
@@ -129,21 +271,9 @@ export async function updateEventSourceMapping(
   uuid: string,
   input: UpdateEventSourceMappingInput,
 ): Promise<EventSourceMapping> {
-  const updated = await context.lambda().send(
-    new UpdateEventSourceMappingCommand({
-      UUID: uuid,
-      Enabled: input.enabled,
-      BatchSize: input.batchSize,
-      MaximumBatchingWindowInSeconds: input.maximumBatchingWindowInSeconds,
-      // An empty ScalingConfig is how Lambda turns maximum concurrency off
-      ScalingConfig:
-        input.maximumConcurrency === undefined
-          ? undefined
-          : input.maximumConcurrency === null
-            ? {}
-            : { MaximumConcurrency: input.maximumConcurrency },
-    }),
-  );
+  const updated = await context
+    .lambda()
+    .send(new UpdateEventSourceMappingCommand({ ...toSettingsParameters(input), UUID: uuid }));
   return toEventSourceMapping(updated);
 }
 

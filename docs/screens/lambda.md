@@ -127,7 +127,8 @@ def lambda_handler(event, context):
 - Body: two areas side by side, about 2/3 and 1/3.
   - Left: segmented control "Diagram" (selected) / "Template" at the top left. The diagram: a centred box with the Lambda icon and the function name (h3), and, when the function has layers, a row under a divider with a stack icon, "Layers" and "(1)" right-aligned. Trigger boxes sit in a left column (service icon, service name as h3, count such as "SQS" "(2)"; the box is a link), with a normal button "Add trigger" (plus icon) under them, linking to Add trigger. Destination boxes sit in a right column with "Add destination" (plus icon) under them.
   - Right: one-column key-value pairs: "Function ARN" (copy icon before the value, aria-label "Copy ARN"), "Description" ("-" when empty), "Last modified" (relative time popover), "Function URL" (external link, only when a URL exists).
-- "Template" shows the function's SAM template (convention, left out).
+- "Template" shows the function's SAM template. Playground generates it from the configuration and names the execution role instead of copying its policies.
+- Playground's "Download" items (built without a capture): "Download function code .zip", "Download AWS SAM file", "Download both".
 
 ### Tabs
 
@@ -364,7 +365,6 @@ Request ID: <request id>
   - "Batch/bulk data processing": AWS IoT (aws asynchronous devices iot), CloudWatch Logs (aws asynchronous cw logging management-tools), EventBridge (aws asynchronous management-tools), S3 (aws asynchronous storage), Scheduler (aws schedule cron time recurring eventbridge scheduler), SNS (aws asynchronous messaging notifications pub-sub push), SQS (aws event-source-mapping polling queue).
   - "Real-time/streaming data": Amazon DocumentDB (aws database event-source-mapping MongoDB nosql), Amazon MQ (aws event-source-mapping messaging ActiveMQ RabbitMQ), Apache Kafka (aws analytics Confluent event-source-mapping streaming), DynamoDB (aws database event-source-mapping nosql polling), Kinesis (aws analytics event-source-mapping polling streaming), MSK (aws cluster event-source-mapping Kafka polling streaming).
   - "Partner event sources (powered by Amazon EventBridge)": about 50 partners (Adobe ... Zendesk), each with a one-sentence description instead of tags. Left out.
-- Playground offers SQS (and others only once probed against the emulator).
 
 #### SQS selected
 
@@ -383,7 +383,7 @@ Request ID: <request id>
 | Report batch item failures - optional | no   | "Allow your function to return a partial successful response for a batch of records."                                                                              | Checkbox without label, unchecked     | -                                                                                                                                |
 | Filter criteria - optional            | no   | "Define the filtering criteria to determine whether or not to process an event. Each filter must be in a valid JSON format in filter rule syntax. Learn more."     | Normal button "Add" (no rows on load) | "During trigger creation, Lambda translates your filter(s) into a single JSON structure containing all your filtering criteria." |
 
-- Then a checkbox "Encrypt filter criteria with customer managed KMS key" + Info, description "Lambda will use this key to encrypt and decrypt your resources." (left out).
+- Then a checkbox "Encrypt filter criteria with customer managed KMS key" + Info, description "Lambda will use this key to encrypt and decrypt your resources.", which shows the shared KMS key field.
 - Expandable "Additional settings" (collapsed): "Tags" + Info, description "Enter the tags that you want to associate with this resource.", AttributeEditor empty text "No tags associated with the resource.", button "Add new tag", info "You can add up to 50 tags."
 - Last line inside the container: "In order to read from the SQS trigger, your execution role must have proper permissions."
 - Maps to `CreateEventSourceMapping` (`Enabled`, `BatchSize`, `MaximumBatchingWindowInSeconds`, `ScalingConfig.MaximumConcurrency`, `FunctionResponseTypes: ["ReportBatchItemFailures"]`, `FilterCriteria`).
@@ -396,6 +396,32 @@ Request ID: <request id>
 - "Security", "Configure the security mechanism for your API endpoint." (its control was not in the DOM).
 - Expandable "Additional settings": "API name" - "Choose a name for your API. API names don't need to be unique." (default `<function name>-API`); "Deployment stage" - "Select the API stage where Lambda adds the trigger. You can use the deployment history in the API Gateway console to revert or change the active deployment of this stage." (default "default"); checkbox "Cross-origin resource sharing (CORS)" - "CORS is required to call your API from a webpage that isn't hosted on the same domain. This option enables cross-origin resource sharing (CORS) from any domain by adding the `Access-Control-Allow-Origin` header to all responses."; checkbox "Enable detailed metrics" - "Record usage metrics for API routes. Standard CloudWatch pricing applies."
 - Last line: "Lambda will add the necessary permissions for Amazon API Gateway to invoke your Lambda function from this trigger. Learn more about the Lambda permissions model."
+
+#### Other sources (built without a capture)
+
+- Playground offers API Gateway, Application Load Balancer, CloudWatch Logs, EventBridge, S3, Scheduler, SNS, SQS, Amazon MQ, DynamoDB, Kinesis and MSK. The other sources of the list are left out, because the emulator has no such service or never invokes the function from it.
+- Every form ends with the permission line of the source. Sources that push say "Lambda will add the necessary permissions for <service> to invoke your Lambda function from this trigger."; sources that Lambda polls say "In order to read from the <source> trigger, your execution role must have proper permissions.".
+- API Gateway, on top of the captured labels: "Existing API" and "Deployment stage" selects for "Use existing API"; "Security" select with Open, IAM and, for a REST API, API key.
+- Application Load Balancer: Listener, Host - optional, Path.
+- CloudWatch Logs: Log group, Filter name, Filter pattern - optional. The function's own log group is refused, because it would invoke itself without end.
+- EventBridge: Rule radios "Create a new rule" / "Existing rules", Rule name, Rule description - optional, Rule type radios "Event pattern" / "Schedule expression" with their field.
+- S3: Bucket, Event types (multiselect, "All object create events" preset), Prefix - optional, Suffix - optional, and the required "Recursive invocation" check box.
+- Scheduler: Schedule name, Description - optional, Schedule expression, Time zone - optional, Payload - optional.
+- SNS: SNS topic.
+- DynamoDB, Kinesis and MSK add "Starting position" (Latest, Trim horizon and, except for DynamoDB, At timestamp with a starting date). MSK adds Topic name and Consumer group ID - optional; MQ adds Queue name, Virtual host - optional and Source access secret ARN. Kinesis, MSK and MQ take a typed ARN, because Playground has no pages for these services.
+- DynamoDB and Kinesis add Concurrent batches per shard, Retry attempts, Maximum age of record, Split batch on error, Tumbling window duration and On-failure destination to the poller configuration. MSK has the on-failure destination and provisioned mode.
+
+#### Edit trigger (built without a capture)
+
+- Routes `/lambda/functions/<name>/edit/trigger/<uuid>` and `/lambda/event-source-mappings/<uuid>/edit`: the poller configuration of Add trigger with the current values, "Cancel" and "Save". The source, the starting position and the names inside a cluster or a broker cannot change.
+- "Edit" is off for push triggers: their settings belong to the other service.
+- "Delete" of a push trigger removes the notification, subscription, target, filter, listener rule or schedule, and the permission. An API route and an EventBridge rule stay, and the dialog says so. The triggers of a user pool are shown, but are changed on the page of the user pool.
+
+### Event source mappings (side navigation, built without a capture)
+
+- List `/lambda/event-source-mappings`: UUID, Function, Event source, State, Batch size, Last modified; actions "Edit", "Delete", "Create event source mapping".
+- Detail `/lambda/event-source-mappings/<uuid>`: actions "Delete", "Disable" or "Enable", "Edit"; containers "Event source mapping details" and Tags with "Manage tags".
+- Create `/lambda/event-source-mappings/create`: Function, Event source and the fields of Add trigger for that source.
 
 ### Function URL
 
@@ -499,14 +525,14 @@ Built without a capture, from console conventions. "Layers" is a link of the sid
 
 ## Left out of Playground
 
-- Side nav: everything except "Event Functions" (Dashboard, Applications, Web Functions, Event Function resources except Code signing configurations and Layers, MicroVMs, Network connectors, Documentation, Serverless workshops, Related AWS resources, Search functions by name).
+- Side nav: everything except "Event Functions" (Dashboard, Applications, Web Functions, Event Function resources except Code signing configurations, Event source mappings and Layers, MicroVMs, Network connectors, Documentation, Serverless workshops, Related AWS resources, Search functions by name).
 - Create function: "Use a blueprint", "Container image", Durable execution, EC2 capacity provider, Function URL, Tenant isolation mode, VPC, Code signing, Encryption with AWS KMS (and Tags unless built).
-- Function overview: "Template", "Export to Infrastructure Composer", "Download".
+- Function overview: "Export to Infrastructure Composer".
 - Code tab: the VS Code shell (activity bar, Search, Run and Debug, Extensions, Amazon Q, Terminal, Code reference log), "Open in Visual Studio Code", Code storage mode / S3 location.
 - Test tab: "Shareable" events (keep Private only, or store events locally), "CloudWatch Logs Live Tail", "Generate with AWS assistant".
 - Monitor: the CloudWatch dashboard toolbar (alarm recommendations, AI investigation, Explore related), "Filter metrics by", the widgets without emulator data, the two extra log tables and X-Ray (list under "Playground Monitor tab").
 - Configuration: State machines, AWS CloudTrail data events, Application Signals, Lambda Insights, the RDS Proxy step.
-- Edit environment variables: helpers for encryption in transit. Add trigger: every source not supported by the emulator, Provisioned mode, EventCount metrics, KMS filter encryption.
+- Edit environment variables: helpers for encryption in transit. Add trigger: every source not supported by the emulator.
 - Service icons are built with the official AWS icons: Lambda icon in the function box, SQS icon in the SQS trigger box, SQS icon in the Triggers table SQS rows and in the Add trigger SQS source option.
 - The access-denied alerts, the AWS assistant and Console-to-Code drawers, the help panel.
 
@@ -524,6 +550,7 @@ Probed against the running emulator (release `v1.0.364`) with the AWS SDK and th
 - **Versions and aliases:** PublishVersion always creates a new version, even when nothing changed (AWS returns the existing one). Deleting a version that an alias points at answers 409 "Unable to delete version because the following aliases reference it: [<alias>]". Weighted aliases work; deleting a missing alias reports success. UpdateFunctionConfiguration on a qualified ARN answers 400.
 - **Resource-based policy:** GetPolicy answers 404 `ResourceNotFoundException` for an empty policy; the API turns that into an empty statement list when the function exists. AddPermission and RemovePermission work. (Release 1.0.1111, probed 2026-12-08:) AddPermission accepts statement IDs of `[A-Za-z0-9_-]`, at most 100 characters, like the AWS API; a period answers 400 `ValidationException`. A taken statement ID answers 409 `ResourceConflictException`. An account ID principal is stored as `arn:aws:iam::<account>:root`. A source ARN is stored as an `ArnLike` `AWS:SourceArn` condition and a source account as `StringEquals` `AWS:SourceAccount`.
 - **Triggers (event source mappings):** SQS mappings work and the emulator really polls the queue and invokes the function (a message sent to the queue showed up in the function's log within a few seconds). CreateEventSourceMapping answers 400 `InvalidParameterValueException` "The function execution role does not have permissions to call ReceiveMessage on SQS" when the role lacks SQS permissions, so the default new role cannot have an SQS trigger until a policy is added in IAM. A second mapping for the same queue and function answers 409. A mapping to a missing queue is accepted when it starts disabled. States go `Creating` then `Enabled`/`Disabled`, and `Updating` then `Enabled`/`Disabled`. (Probed 2026-12-08:) DeleteFunction keeps the function's mappings, as in AWS, and they keep their state; DeleteEventSourceMapping answers at once and the mapping is gone within 5 seconds.
+- **Other event sources:** DynamoDB streams, Kinesis streams, provisioned MSK clusters and RabbitMQ brokers deliver through mappings. A mapping answers 409 `ResourceInUseException` to a change while it is `Creating` or `Updating`. `ListEventSourceMappings` leaves out filters that a KMS key encrypts, `GetEventSourceMapping` returns them; the key policy must let `lambda.amazonaws.com` decrypt. S3, SNS, EventBridge rules, Scheduler, CloudWatch Logs filters, API Gateway (HTTP, REST and WebSocket), Application Load Balancers and Cognito user pools invoke the function when the resource-based policy allows them.
 - **Function URLs:** CreateFunctionUrlConfig, Get, Update, List and Delete work. The URL is `https://127.0.0.1:9297/_aws/lambda-url/<32 hex>/` and serves requests (payload format 2.0, path and query passed through). With auth type `AWS_IAM` unsigned requests get 403 `{"Message":"Forbidden"}`; requests that carry an `Origin` header get 403 "Requests a browser sends from another site are refused", so only top-level navigation works from a browser, and only once the emulator CA is trusted. Like the console, the API adds the `FunctionURLAllowPublicAccess` statement for auth type `NONE` and removes it for `AWS_IAM`.
 - **Metrics (probed 2026-11-15):** every Invoke publishes AWS/Lambda metrics at once: ListMetrics and GetMetricData return them on the first poll, about 0.1 s after the call returned, at one-minute resolution (timestamps on whole minutes). After a synchronous invoke: `Invocations`, `Duration` and `ConcurrentExecutions` (dimension `FunctionName`; `Invocations` and `Duration` also with `FunctionName,Resource`). `Errors` appears only after a failed invocation (value = failed count); a successful one records no `Errors` datapoint (AWS records 0). `Throttles` was never published. An asynchronous invoke adds `AsyncEventsReceived` and `AsyncEventAge`. Metric math expressions work (`100 - 100 * err / MAX([err, inv])` returned 50 for 2 errors in 4 invocations). Metrics live in memory and go when the emulator restarts.
 - **Other:** ListFunctions pages with `NextMarker`; an unknown layer name answers an empty ListLayerVersions instead of 404, and a function keeps working with a layer version that was deleted; GetAccountSettings and GetFunctionConcurrency work. Test events: there is no EventBridge Schemas client in Playground, so they are kept in the browser.

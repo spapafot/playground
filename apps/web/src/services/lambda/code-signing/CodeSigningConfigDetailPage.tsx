@@ -14,6 +14,7 @@ import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { DeleteResourceModal } from '../components/DeleteResourceModal';
 import { QueryState } from '../components/QueryState';
+import { ResourceTagsTable } from '../components/ResourceTagsTable';
 import { functionNameFromArn } from '../lambda-format';
 import { lambdaPaths } from '../lambda-paths';
 import { useCodeSigningConfig, useDeleteCodeSigningConfig } from './code-signing-api';
@@ -95,6 +96,7 @@ export function CodeSigningConfigDetailPage() {
               <EmptyState title="No functions" description="No function uses this configuration." />
             }
           />
+          <ResourceTagsTable resourceArn={config.arn} />
           {isDeleting && (
             <DeleteResourceModal
               resourceType="code signing configuration"

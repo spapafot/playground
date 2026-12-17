@@ -1,5 +1,3 @@
-import type { EventSourceMapping } from '../lambda-types';
-
 export const MAX_BATCH_SIZE = 10_000;
 export const MAX_BATCHING_WINDOW_SECONDS = 300;
 export const MIN_MAXIMUM_CONCURRENCY = 2;
@@ -28,7 +26,7 @@ function parseWholeNumber(text: string): number | null {
   return WHOLE_NUMBER_PATTERN.test(trimmed) ? Number(trimmed) : null;
 }
 
-/** Checks the "Event poller configuration" fields shared by Add trigger and Edit trigger. */
+/** Checks the "Event poller configuration" fields of the SQS service's Lambda trigger form. */
 export function validatePollerFields(fields: PollerFields): {
   errors: PollerErrors;
   values: PollerValues | null;
@@ -63,11 +61,4 @@ export function validatePollerFields(fields: PollerFields): {
     errors,
     values: { batchSize, maximumBatchingWindowInSeconds: batchWindow, maximumConcurrency },
   };
-}
-
-const ACTIVE_STATES = new Set(['Enabled', 'Enabling', 'Creating', 'Updating']);
-
-/** "Activate trigger: Yes" in the console: the mapping is on or about to be. */
-export function isTriggerActive(mapping: EventSourceMapping): boolean {
-  return ACTIVE_STATES.has(mapping.state ?? '');
 }

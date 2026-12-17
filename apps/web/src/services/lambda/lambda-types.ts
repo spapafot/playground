@@ -178,6 +178,12 @@ export interface FunctionPolicy {
   revisionId: string | null;
 }
 
+/** The number of event pollers of provisioned mode. */
+export interface PollerCapacity {
+  minimum: number;
+  maximum: number;
+}
+
 export interface EventSourceMapping {
   uuid: string;
   eventSourceMappingArn: string | null;
@@ -193,6 +199,22 @@ export interface EventSourceMapping {
   filterPatterns: string[];
   lastModified: string | null;
   lastProcessingResult: string | null;
+  /** Encrypts the filter criteria. */
+  kmsKeyArn: string | null;
+  metricsEnabled: boolean;
+  /** Provisioned mode. */
+  provisionedPollers: PollerCapacity | null;
+  startingPosition: string | null;
+  /** The settings below are null for a source that does not have them; -1 is "no limit". */
+  maximumRetryAttempts: number | null;
+  maximumRecordAgeInSeconds: number | null;
+  bisectBatchOnFunctionError: boolean | null;
+  parallelizationFactor: number | null;
+  tumblingWindowInSeconds: number | null;
+  onFailureDestinationArn: string | null;
+  topic: string | null;
+  consumerGroupId: string | null;
+  queue: string | null;
 }
 
 export interface FunctionAlias {
@@ -293,22 +315,38 @@ export interface InvokeInput {
   qualifier?: string;
 }
 
-export interface CreateEventSourceMappingInput {
-  eventSourceArn: string;
-  enabled: boolean;
-  batchSize?: number;
-  maximumBatchingWindowInSeconds?: number;
-  maximumConcurrency?: number;
-  reportBatchItemFailures?: boolean;
-  filterPatterns?: string[];
-}
-
+/** Null turns a setting off. */
 export interface UpdateEventSourceMappingInput {
   enabled?: boolean;
   batchSize?: number;
   maximumBatchingWindowInSeconds?: number;
-  /** Null turns the limit off. */
   maximumConcurrency?: number | null;
+  reportBatchItemFailures?: boolean;
+  filterPatterns?: string[];
+  kmsKeyArn?: string | null;
+  metricsEnabled?: boolean;
+  provisionedPollers?: PollerCapacity | null;
+  maximumRetryAttempts?: number;
+  maximumRecordAgeInSeconds?: number;
+  bisectBatchOnFunctionError?: boolean;
+  parallelizationFactor?: number;
+  tumblingWindowInSeconds?: number;
+  onFailureDestinationArn?: string | null;
+}
+
+export type StartingPosition = 'LATEST' | 'TRIM_HORIZON' | 'AT_TIMESTAMP';
+
+export interface CreateEventSourceMappingInput extends UpdateEventSourceMappingInput {
+  eventSourceArn: string;
+  enabled: boolean;
+  startingPosition?: StartingPosition;
+  startingPositionTimestamp?: string;
+  topic?: string;
+  consumerGroupId?: string;
+  queue?: string;
+  virtualHost?: string;
+  credentialsSecretArn?: string;
+  tags?: Record<string, string>;
 }
 
 export interface AliasInput {
@@ -330,11 +368,5 @@ export interface FunctionUrlInput {
 /** A role from the IAM module, used by the execution role pickers. */
 export interface RoleOption {
   roleName: string;
-  arn: string;
-}
-
-/** A queue from the SQS module, used by the Add trigger page. */
-export interface QueueOption {
-  name: string;
   arn: string;
 }

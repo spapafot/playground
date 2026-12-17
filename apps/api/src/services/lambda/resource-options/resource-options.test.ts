@@ -1,3 +1,5 @@
+import { CloudWatchLogsClient, DescribeLogGroupsCommand } from '@aws-sdk/client-cloudwatch-logs';
+import { DescribeTableCommand, DynamoDBClient, ListTablesCommand } from '@aws-sdk/client-dynamodb';
 import { EventBridgeClient, ListEventBusesCommand } from '@aws-sdk/client-eventbridge';
 import { LambdaClient, ListFunctionsCommand } from '@aws-sdk/client-lambda';
 import { ListBucketsCommand, S3Client } from '@aws-sdk/client-s3';
@@ -16,6 +18,8 @@ import {
 import { createResourceOptionsRoutes } from './routes.js';
 
 const mocks = {
+  dynamoDb: mockClient(DynamoDBClient),
+  logs: mockClient(CloudWatchLogsClient),
   eventBridge: mockClient(EventBridgeClient),
   lambda: mockClient(LambdaClient),
   s3: mockClient(S3Client),
@@ -51,6 +55,32 @@ describe('GET /resource-options/:type', () => {
     const response = await callRoute(routes, `/resource-options/${type}`);
 
     expect(response).toEqual({ status: 200, body: { options: [option] } });
+  });
+
+  it('should list log groups', async () => {
+    const arn = `arn:aws:logs:${ARN_PREFIX}:log-group:/app/web`;
+    mocks.logs
+      .on(DescribeLogGroupsCommand)
+      .resolves({ logGroups: [{ logGroupName: '/app/web', logGroupArn: arn }] });
+
+    const response = await callRoute(routes, '/resource-options/log-groups');
+
+    expect(response.body).toEqual({ options: [{ arn, name: '/app/web' }] });
+  });
+
+  it('should leave out tables whose stream is off', async () => {
+    const streamArn = `arn:aws:dynamodb:${ARN_PREFIX}:table/orders/stream/1`;
+    mocks.dynamoDb.on(ListTablesCommand).resolves({ TableNames: ['orders', 'archive'] });
+    mocks.dynamoDb.on(DescribeTableCommand, { TableName: 'orders' }).resolves({
+      Table: { StreamSpecification: { StreamEnabled: true }, LatestStreamArn: streamArn },
+    });
+    mocks.dynamoDb.on(DescribeTableCommand, { TableName: 'archive' }).resolves({
+      Table: { LatestStreamArn: `${streamArn}-old` },
+    });
+
+    const response = await callRoute(routes, '/resource-options/table-streams');
+
+    expect(response.body).toEqual({ options: [{ arn: streamArn, name: 'orders' }] });
   });
 
   it('should refuse a type no form asks for', async () => {

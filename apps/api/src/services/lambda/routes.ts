@@ -11,6 +11,7 @@ import type { LambdaAreaRoutes, LambdaContext } from './lambda-context.js';
 import { createLayersRoutes } from './layers/routes.js';
 import { createMonitoringRoutes } from './monitoring/routes.js';
 import { createPermissionsRoutes } from './permissions/routes.js';
+import { createPushTriggersRoutes } from './push-triggers/routes.js';
 import { createRdsDatabasesRoutes } from './rds-databases/routes.js';
 import { createResourceOptionsRoutes } from './resource-options/routes.js';
 import { createTagsRoutes } from './tags/routes.js';
@@ -25,6 +26,7 @@ const AREA_ROUTES: readonly LambdaAreaRoutes[] = [
   createInvocationsRoutes,
   createPermissionsRoutes,
   createTriggersRoutes,
+  createPushTriggersRoutes,
   createVersionsRoutes,
   createFunctionUrlRoutes,
   createMonitoringRoutes,

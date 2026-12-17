@@ -17,7 +17,7 @@ import { EnvironmentVariablesSection } from './EnvironmentVariablesSection';
 import { FunctionUrlSection } from './FunctionUrlSection';
 import { GeneralConfigurationSection } from './GeneralConfigurationSection';
 import { PermissionsSection } from './PermissionsSection';
-import { TriggersSection } from './TriggersSection';
+import { TriggersSection } from '../triggers/TriggersSection';
 import './configuration.css';
 
 export interface ConfigurationTabProps {

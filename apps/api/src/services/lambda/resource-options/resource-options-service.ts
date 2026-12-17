@@ -1,9 +1,13 @@
+import { paginateDescribeLogGroups } from '@aws-sdk/client-cloudwatch-logs';
+import { DescribeTableCommand, paginateListTables } from '@aws-sdk/client-dynamodb';
 import { ListEventBusesCommand } from '@aws-sdk/client-eventbridge';
 import { ListBucketsCommand } from '@aws-sdk/client-s3';
 import { paginateListTopics } from '@aws-sdk/client-sns';
 import { paginateListQueues } from '@aws-sdk/client-sqs';
 import { listFunctions } from '../functions/functions-service.js';
 import type { LambdaContext } from '../lambda-context.js';
+import { listRuleOptions } from '../push-triggers/eventbridge-trigger.js';
+import { listListenerOptions } from '../push-triggers/load-balancer-trigger.js';
 
 /** A resource of another service that a Lambda form can point at. */
 export interface ResourceOption {
@@ -68,12 +72,44 @@ async function listBuckets(context: LambdaContext): Promise<ResourceOption[]> {
   return buckets.map(({ name }) => ({ arn: `arn:aws:s3:::${name}`, name }));
 }
 
+async function listLogGroups(context: LambdaContext): Promise<ResourceOption[]> {
+  const options: ResourceOption[] = [];
+  for await (const page of paginateDescribeLogGroups({ client: context.logs() }, {})) {
+    for (const { logGroupName: name = '', logGroupArn: arn = name } of page.logGroups ?? []) {
+      options.push({ arn, name });
+    }
+  }
+  return options;
+}
+
+/** The stream of every table that has one, under the name of the table. */
+async function listTableStreams(context: LambdaContext): Promise<ResourceOption[]> {
+  const client = context.dynamoDb();
+  const tableNames: string[] = [];
+  for await (const page of paginateListTables({ client }, {})) {
+    tableNames.push(...(page.TableNames ?? []));
+  }
+  const streams = await Promise.all(
+    tableNames.map(async (name) => {
+      const { Table: table } = await client.send(new DescribeTableCommand({ TableName: name }));
+      // A table keeps the ARN of its last stream after the stream was turned off
+      const arn = table?.StreamSpecification?.StreamEnabled ? table.LatestStreamArn : undefined;
+      return arn ? [{ arn, name }] : [];
+    }),
+  );
+  return streams.flat();
+}
+
 const LISTERS = {
   queues: listQueues,
   topics: listTopics,
   functions: listFunctionOptions,
   'event-buses': listEventBuses,
   buckets: listBuckets,
+  rules: listRuleOptions,
+  listeners: listListenerOptions,
+  'log-groups': listLogGroups,
+  'table-streams': listTableStreams,
 } as const;
 
 export type ResourceOptionType = keyof typeof LISTERS;

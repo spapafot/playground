@@ -21,8 +21,11 @@ const CreateFunctionPage = lazy(async () => ({
 const FunctionDetailPage = lazy(async () => ({
   default: (await import('./function-detail/FunctionDetailPage')).FunctionDetailPage,
 }));
+const EditTriggerPage = lazy(async () => ({
+  default: (await import('./triggers/EditTriggerPages')).EditTriggerPage,
+}));
 const AddTriggerPage = lazy(async () => ({
-  default: (await import('./configuration/AddTriggerPage')).AddTriggerPage,
+  default: (await import('./triggers/AddTriggerPage')).AddTriggerPage,
 }));
 const EditPermissionsPage = lazy(async () => ({
   default: (await import('./configuration/PermissionStatementPages')).EditPermissionsPage,
@@ -64,6 +67,7 @@ export const lambdaService: ServiceDefinition = {
           text: 'Code signing configurations',
           href: lambdaPaths.codeSigningConfigs,
         },
+        { type: 'link', text: 'Event source mappings', href: lambdaPaths.eventSourceMappings },
         { type: 'link', text: 'Layers', href: lambdaPaths.layers },
       ],
     },
@@ -101,6 +105,19 @@ export const lambdaService: ServiceDefinition = {
       // The console shows only "Lambda > Add triggers" here, without the function
       breadcrumbs: (params) => [
         { text: 'Add triggers', href: lambdaPaths.addTrigger(functionNameOf(params)) },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: lambdaPaths.editTriggerPattern,
+      component: EditTriggerPage,
+      pageTitle: (params) => `Edit trigger | ${functionNameOf(params)} | ${FUNCTIONS_TITLE}`,
+      breadcrumbs: (params) => [
+        ...functionBreadcrumbs(params),
+        {
+          text: 'Edit trigger',
+          href: lambdaPaths.editTrigger(functionNameOf(params), params.uuid ?? ''),
+        },
       ],
       closesNavigation: true,
     },

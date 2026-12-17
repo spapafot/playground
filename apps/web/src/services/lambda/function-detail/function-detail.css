@@ -21,13 +21,22 @@
 }
 
 .lambda-diagram-function {
-  justify-content: flex-start;
+  flex-direction: column;
+  align-items: stretch;
   min-width: 220px;
   margin: 0 auto;
 }
 
-.lambda-diagram-trigger {
+.lambda-diagram-service {
   min-width: 140px;
+}
+
+.lambda-diagram-layers {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e3e1de;
 }
 
 .lambda-diagram-label {

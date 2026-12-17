@@ -16,7 +16,6 @@ import type {
   AliasInput,
   CodeChanges,
   CreateAliasInput,
-  CreateEventSourceMappingInput,
   CreateFunctionInput,
   EventSourceMapping,
   FunctionAlias,
@@ -32,11 +31,9 @@ import type {
   InvokeInput,
   PermissionFields,
   PolicyStatement,
-  QueueOption,
   RecentInvocation,
   RoleOption,
   UpdateConfigurationInput,
-  UpdateEventSourceMappingInput,
 } from './lambda-types';
 
 const LATEST_VERSION = '$LATEST';
@@ -67,7 +64,6 @@ export const lambdaQueryKeys = {
     ['lambda', 'functions', functionName, 'metrics', range] as const,
   /** Other services' lists, cached under this service so their pickers refresh independently. */
   roleOptions: ['lambda', 'role-options'] as const,
-  queueOptions: ['lambda', 'queue-options'] as const,
 };
 
 export function useFunctions(): UseQueryResult<FunctionSummary[], ApiError> {
@@ -183,14 +179,6 @@ export function useRoleOptions(): UseQueryResult<RoleOption[], Error> {
 }
 
 /** Queues from the SQS module; fails fast so the form can fall back to a queue ARN. */
-export function useQueueOptions(): UseQueryResult<QueueOption[], Error> {
-  return useQuery<QueueOption[], Error>({
-    queryKey: lambdaQueryKeys.queueOptions,
-    queryFn: lambdaApi.listQueues,
-    retry: false,
-  });
-}
-
 async function invalidateFunction(queryClient: QueryClient, functionName: string): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.functions, exact: true }),
@@ -319,75 +307,6 @@ export function useReplacePolicyStatement(
     // A refused edit may still have changed the policy if the old statement could not go back
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policy(functionName) });
-    },
-  });
-}
-
-export function useCreateEventSourceMapping(
-  functionName: string,
-): UseMutationResult<EventSourceMapping, ApiError, CreateEventSourceMappingInput> {
-  const queryClient = useQueryClient();
-  return useMutation<EventSourceMapping, ApiError, CreateEventSourceMappingInput>({
-    mutationFn: (input) => lambdaApi.createEventSourceMapping(functionName, input),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: lambdaQueryKeys.eventSourceMappings(functionName),
-      });
-    },
-  });
-}
-
-export interface EventSourceMappingUpdate {
-  uuid: string;
-  input: UpdateEventSourceMappingInput;
-}
-
-export function useUpdateEventSourceMapping(
-  functionName: string,
-): UseMutationResult<EventSourceMapping, ApiError, EventSourceMappingUpdate> {
-  const queryClient = useQueryClient();
-  return useMutation<EventSourceMapping, ApiError, EventSourceMappingUpdate>({
-    mutationFn: ({ uuid, input }) => lambdaApi.updateEventSourceMapping(uuid, input),
-    onSettled: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: lambdaQueryKeys.eventSourceMappings(functionName),
-      });
-    },
-  });
-}
-
-export interface DeleteManyResult {
-  deleted: string[];
-  failures: { id: string; error: ApiError }[];
-}
-
-function toApiError(error: unknown): ApiError {
-  if (error instanceof ApiError) return error;
-  return new ApiError(0, 'UNKNOWN_ERROR', error instanceof Error ? error.message : String(error));
-}
-
-/** Deletes each trigger in turn and reports the ones that failed instead of stopping. */
-export function useDeleteEventSourceMappings(
-  functionName: string,
-): UseMutationResult<DeleteManyResult, ApiError, string[]> {
-  const queryClient = useQueryClient();
-  return useMutation<DeleteManyResult, ApiError, string[]>({
-    mutationFn: async (uuids) => {
-      const result: DeleteManyResult = { deleted: [], failures: [] };
-      for (const uuid of uuids) {
-        try {
-          await lambdaApi.deleteEventSourceMapping(uuid);
-          result.deleted.push(uuid);
-        } catch (error) {
-          result.failures.push({ id: uuid, error: toApiError(error) });
-        }
-      }
-      return result;
-    },
-    onSettled: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: lambdaQueryKeys.eventSourceMappings(functionName),
-      });
     },
   });
 }

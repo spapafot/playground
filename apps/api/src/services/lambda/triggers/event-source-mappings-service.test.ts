@@ -1,5 +1,13 @@
-import { UpdateEventSourceMappingCommand, LambdaClient } from '@aws-sdk/client-lambda';
-import { updateEventSourceMapping } from './event-source-mappings-service.js';
+import {
+  CreateEventSourceMappingCommand,
+  LambdaClient,
+  UpdateEventSourceMappingCommand,
+} from '@aws-sdk/client-lambda';
+import {
+  createEventSourceMapping,
+  toEventSourceMapping,
+  updateEventSourceMapping,
+} from './event-source-mappings-service.js';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createTestLambdaContext } from '../lambda-test-context.js';
@@ -24,5 +32,74 @@ describe('event source mappings', () => {
     expect(
       lambdaMock.commandCalls(UpdateEventSourceMappingCommand)[0]?.args[0].input.ScalingConfig,
     ).toEqual({});
+  });
+
+  it('should turn off what an update sets to null and leave the rest out', async () => {
+    // Arrange
+    lambdaMock.on(UpdateEventSourceMappingCommand).resolves({ UUID: 'uuid-1' });
+
+    // Act
+    await updateEventSourceMapping(context, 'uuid-1', {
+      kmsKeyArn: null,
+      provisionedPollers: null,
+      onFailureDestinationArn: null,
+      metricsEnabled: false,
+      filterPatterns: [],
+    });
+
+    // Assert
+    const input = lambdaMock.commandCalls(UpdateEventSourceMappingCommand)[0]?.args[0].input;
+    expect(JSON.parse(JSON.stringify(input))).toEqual({
+      UUID: 'uuid-1',
+      KMSKeyArn: '',
+      ProvisionedPollerConfig: {},
+      DestinationConfig: { OnFailure: {} },
+      MetricsConfig: { Metrics: [] },
+      FilterCriteria: { Filters: [] },
+    });
+  });
+
+  it('should name the queue and the credentials of an Amazon MQ broker', async () => {
+    // Arrange
+    lambdaMock.on(CreateEventSourceMappingCommand).resolves({ UUID: 'uuid-1' });
+
+    // Act
+    await createEventSourceMapping(context, 'my-function', {
+      eventSourceArn: 'arn:aws:mq:us-east-1:000000000000:broker:orders:b-1',
+      enabled: true,
+      queue: 'orders',
+      virtualHost: '/',
+      credentialsSecretArn: 'arn:aws:secretsmanager:us-east-1:000000000000:secret:mq',
+    });
+
+    // Assert
+    expect(
+      lambdaMock.commandCalls(CreateEventSourceMappingCommand)[0]?.args[0].input,
+    ).toMatchObject({
+      Queues: ['orders'],
+      SourceAccessConfigurations: [
+        { Type: 'BASIC_AUTH', URI: 'arn:aws:secretsmanager:us-east-1:000000000000:secret:mq' },
+        { Type: 'VIRTUAL_HOST', URI: '/' },
+      ],
+    });
+  });
+
+  it('should read the stream settings of a mapping', () => {
+    const mapping = toEventSourceMapping({
+      UUID: 'uuid-1',
+      MaximumRetryAttempts: -1,
+      TumblingWindowInSeconds: 30,
+      MetricsConfig: { Metrics: ['EventCount'] },
+      ProvisionedPollerConfig: { MinimumPollers: 1, MaximumPollers: 5 },
+      DestinationConfig: { OnFailure: {} },
+    });
+
+    expect(mapping).toMatchObject({
+      maximumRetryAttempts: -1,
+      tumblingWindowInSeconds: 30,
+      metricsEnabled: true,
+      provisionedPollers: { minimum: 1, maximum: 5 },
+      onFailureDestinationArn: null,
+    });
   });
 });

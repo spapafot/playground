@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { callRoute, createTestLambdaContext } from '../lambda-test-context.js';
 import {
   createEventSourceMapping,
+  listAllEventSourceMappings,
   listEventSourceMappingsForSource,
 } from './event-source-mappings-service.js';
 import { createTriggersRoutes } from './routes.js';
@@ -42,6 +43,22 @@ describe('Lambda event source mapping routes', () => {
       body: { eventSourceMappings: [{ uuid: 'uuid-1' }] },
     });
     expect(listEventSourceMappingsForSource).toHaveBeenCalledWith(context, queueArn);
+  });
+
+  it('should list every mapping without an event source', async () => {
+    vi.mocked(listAllEventSourceMappings).mockResolvedValue([{ uuid: 'uuid-2' }] as never);
+
+    const response = await callRoute(routes, '/event-source-mappings');
+
+    expect(response.body).toEqual({ eventSourceMappings: [{ uuid: 'uuid-2' }] });
+  });
+
+  it('should refuse a record age below one minute', async () => {
+    const response = await callRoute(routes, '/event-source-mappings/uuid-1', 'PATCH', {
+      maximumRecordAgeInSeconds: 30,
+    });
+
+    expect(response.status).toBe(400);
   });
 
   it('should refuse an event source that is not an ARN', async () => {

@@ -21,7 +21,6 @@ import type {
   InvokeInput,
   PermissionFields,
   PolicyStatement,
-  QueueOption,
   RecentInvocation,
   RoleOption,
   UpdateConfigurationInput,
@@ -44,10 +43,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isRoleOption(value: unknown): value is RoleOption {
   return isRecord(value) && typeof value.roleName === 'string' && typeof value.arn === 'string';
-}
-
-function isQueueOption(value: unknown): value is QueueOption {
-  return isRecord(value) && typeof value.name === 'string' && typeof value.arn === 'string';
 }
 
 export const lambdaApi = {
@@ -293,15 +288,5 @@ export const lambdaApi = {
       throw new Error('The IAM role list has an unexpected shape.');
     }
     return roles.map((role) => ({ roleName: role.roleName, arn: role.arn }));
-  },
-
-  /** SQS queues for the Add trigger page, checked the same way as the roles. */
-  listQueues: async (): Promise<QueueOption[]> => {
-    const body = await request<unknown>('/sqs/queues');
-    const queues = isRecord(body) ? body.queues : undefined;
-    if (!Array.isArray(queues) || !queues.every(isQueueOption)) {
-      throw new Error('The SQS queue list has an unexpected shape.');
-    }
-    return queues.map((queue) => ({ name: queue.name, arn: queue.arn }));
   },
 };

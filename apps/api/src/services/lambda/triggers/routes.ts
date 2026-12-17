@@ -1,11 +1,13 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { arnSchema, isJson } from '../lambda-common.js';
+import { arnSchema, isJson, tagsSchema } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import {
   createEventSourceMapping,
   deleteEventSourceMapping,
+  getEventSourceMapping,
+  listAllEventSourceMappings,
   listEventSourceMappings,
   listEventSourceMappingsForSource,
   updateEventSourceMapping,
@@ -16,38 +18,77 @@ const MAX_BATCHING_WINDOW_SECONDS = 300;
 const MIN_MAXIMUM_CONCURRENCY = 2;
 const MAX_MAXIMUM_CONCURRENCY = 1000;
 const MAX_FILTERS = 5;
+const MAX_POLLERS = 2000;
+const UNLIMITED = -1;
+const MAX_RETRY_ATTEMPTS = 10_000;
+const MIN_RECORD_AGE_SECONDS = 60;
+const MAX_RECORD_AGE_SECONDS = 604_800;
+const MAX_PARALLELIZATION_FACTOR = 10;
+const MAX_TUMBLING_WINDOW_SECONDS = 900;
+const MAX_NAME_LENGTH = 1000;
 
-const eventSourceQuerySchema = z.object({ eventSourceArn: arnSchema });
+const listQuerySchema = z.object({ eventSourceArn: arnSchema.optional() });
 
-const batchSizeSchema = z.number().int().min(1).max(MAX_BATCH_SIZE);
-const batchingWindowSchema = z.number().int().min(0).max(MAX_BATCHING_WINDOW_SECONDS);
-const maximumConcurrencySchema = z
-  .number()
-  .int()
-  .min(MIN_MAXIMUM_CONCURRENCY)
-  .max(MAX_MAXIMUM_CONCURRENCY);
-
-const createEventSourceMappingSchema = z.object({
-  eventSourceArn: arnSchema,
+const settingsSchema = z.object({
   enabled: z.boolean(),
-  batchSize: batchSizeSchema.optional(),
-  maximumBatchingWindowInSeconds: batchingWindowSchema.optional(),
-  maximumConcurrency: maximumConcurrencySchema.optional(),
+  batchSize: z.number().int().min(1).max(MAX_BATCH_SIZE).optional(),
+  maximumBatchingWindowInSeconds: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_BATCHING_WINDOW_SECONDS)
+    .optional(),
+  maximumConcurrency: z
+    .number()
+    .int()
+    .min(MIN_MAXIMUM_CONCURRENCY)
+    .max(MAX_MAXIMUM_CONCURRENCY)
+    .nullable()
+    .optional(),
   reportBatchItemFailures: z.boolean().optional(),
   filterPatterns: z
     .array(z.string().refine(isJson, 'Each filter must be valid JSON'))
     .max(MAX_FILTERS)
     .optional(),
+  kmsKeyArn: arnSchema.nullable().optional(),
+  metricsEnabled: z.boolean().optional(),
+  provisionedPollers: z
+    .object({
+      minimum: z.number().int().min(1).max(MAX_POLLERS),
+      maximum: z.number().int().min(1).max(MAX_POLLERS),
+    })
+    .nullable()
+    .optional(),
+  maximumRetryAttempts: z.number().int().min(UNLIMITED).max(MAX_RETRY_ATTEMPTS).optional(),
+  maximumRecordAgeInSeconds: z
+    .union([
+      z.literal(UNLIMITED),
+      z.number().int().min(MIN_RECORD_AGE_SECONDS).max(MAX_RECORD_AGE_SECONDS),
+    ])
+    .optional(),
+  bisectBatchOnFunctionError: z.boolean().optional(),
+  parallelizationFactor: z.number().int().min(1).max(MAX_PARALLELIZATION_FACTOR).optional(),
+  tumblingWindowInSeconds: z.number().int().min(0).max(MAX_TUMBLING_WINDOW_SECONDS).optional(),
+  onFailureDestinationArn: arnSchema.nullable().optional(),
 });
 
-const updateEventSourceMappingSchema = z.object({
-  enabled: z.boolean().optional(),
-  batchSize: batchSizeSchema.optional(),
-  maximumBatchingWindowInSeconds: batchingWindowSchema.optional(),
-  maximumConcurrency: maximumConcurrencySchema.nullable().optional(),
+const sourceNameSchema = z.string().min(1).max(MAX_NAME_LENGTH);
+
+const createEventSourceMappingSchema = settingsSchema.extend({
+  eventSourceArn: arnSchema,
+  startingPosition: z.enum(['TRIM_HORIZON', 'LATEST', 'AT_TIMESTAMP']).optional(),
+  startingPositionTimestamp: z.iso.datetime().optional(),
+  topic: sourceNameSchema.optional(),
+  consumerGroupId: sourceNameSchema.optional(),
+  queue: sourceNameSchema.optional(),
+  virtualHost: sourceNameSchema.optional(),
+  credentialsSecretArn: arnSchema.optional(),
+  tags: tagsSchema.optional(),
 });
 
-/** Event source mappings, of one function or of one event source. */
+const updateEventSourceMappingSchema = settingsSchema.partial();
+
+/** Event source mappings: of one function, of one event source, or all of them. */
 export function createTriggersRoutes(context: LambdaContext): Hono {
   const routes = new Hono();
 
@@ -68,12 +109,18 @@ export function createTriggersRoutes(context: LambdaContext): Hono {
     },
   );
 
-  routes.get('/event-source-mappings', validate('query', eventSourceQuerySchema), async (c) => {
+  routes.get('/event-source-mappings', validate('query', listQuerySchema), async (c) => {
     const { eventSourceArn } = c.req.valid('query');
     return c.json({
-      eventSourceMappings: await listEventSourceMappingsForSource(context, eventSourceArn),
+      eventSourceMappings: eventSourceArn
+        ? await listEventSourceMappingsForSource(context, eventSourceArn)
+        : await listAllEventSourceMappings(context),
     });
   });
+
+  routes.get('/event-source-mappings/:uuid', async (c) =>
+    c.json({ eventSourceMapping: await getEventSourceMapping(context, c.req.param('uuid')) }),
+  );
 
   routes.patch(
     '/event-source-mappings/:uuid',
