@@ -76,10 +76,10 @@ function WebsiteForm({
             />
           </FormField>
           {isEnabled && (
-            <>
+            <SpaceBetween size="l">
               <WebsiteFields value={draft} onChange={setDraft} errors={showErrors ? errors : {}} />
               <Alert type="info">{PUBLIC_CONTENT_NOTE}</Alert>
-            </>
+            </SpaceBetween>
           )}
         </SpaceBetween>
       </Container>

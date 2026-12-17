@@ -72,7 +72,7 @@ function ScopeSection({
   isNew,
 }: InventorySectionProps & { isNew: boolean }) {
   return (
-    <>
+    <SpaceBetween size="l">
       <Container header={<Header variant="h2">Inventory configuration</Header>}>
         <FormField
           label="Inventory configuration name"
@@ -115,7 +115,7 @@ function ScopeSection({
           </FormField>
         </SpaceBetween>
       </Container>
-    </>
+    </SpaceBetween>
   );
 }
 

@@ -98,7 +98,7 @@ function ObjectLockForm({
             />
           </FormField>
           {hasRetention && (
-            <>
+            <SpaceBetween size="l">
               <FormField label="Default retention mode">
                 <RadioGroup
                   value={retention.mode}
@@ -117,7 +117,7 @@ function ObjectLockForm({
                 onPeriodChange={(period) => setRetention({ ...retention, period })}
                 onUnitChange={(unit) => setRetention({ ...retention, unit })}
               />
-            </>
+            </SpaceBetween>
           )}
         </SpaceBetween>
       </Container>

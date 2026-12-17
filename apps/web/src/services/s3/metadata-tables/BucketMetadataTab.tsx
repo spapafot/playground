@@ -88,7 +88,7 @@ function MetadataTables({ bucketName, configuration }: MetadataTablesProps) {
   const { journalTable, inventoryTable } = configuration;
   const { recordExpirationDays } = journalTable;
   return (
-    <>
+    <SpaceBetween size="l">
       <Container
         header={
           <Header
@@ -140,7 +140,7 @@ function MetadataTables({ bucketName, configuration }: MetadataTablesProps) {
           <KeyValuePairs items={[{ label: 'Configuration status', value: 'Disabled' }]} />
         )}
       </Container>
-    </>
+    </SpaceBetween>
   );
 }
 

@@ -8,23 +8,55 @@ export const STORAGE_CLASS_DESCRIPTION =
   'Amazon S3 offers a range of storage classes designed for different use cases.';
 
 const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<StorageClassOption>[] = [
-  { id: 'name', header: 'Storage class', cell: (option) => option.name, isRowHeader: true },
+  {
+    id: 'name',
+    header: 'Storage class',
+    cell: (option) => option.name,
+    isRowHeader: true,
+    minWidth: 140,
+  },
   {
     id: 'designedFor',
     header: 'Designed for',
     cell: (option) => option.designedFor,
     minWidth: 220,
   },
-  { id: 'bucketType', header: 'Bucket type', cell: (option) => option.bucketType },
-  { id: 'zones', header: 'Availability Zones', cell: (option) => option.availabilityZones },
-  { id: 'duration', header: 'Min storage duration', cell: (option) => option.minStorageDuration },
-  { id: 'size', header: 'Min billable object size', cell: (option) => option.minBillableSize },
+  {
+    id: 'bucketType',
+    header: 'Bucket type',
+    cell: (option) => option.bucketType,
+    minWidth: 110,
+  },
+  {
+    id: 'zones',
+    header: 'Availability Zones',
+    cell: (option) => option.availabilityZones,
+    minWidth: 115,
+  },
+  {
+    id: 'duration',
+    header: 'Min storage duration',
+    cell: (option) => option.minStorageDuration,
+    minWidth: 110,
+  },
+  {
+    id: 'size',
+    header: 'Min billable object size',
+    cell: (option) => option.minBillableSize,
+    minWidth: 110,
+  },
   {
     id: 'monitoring',
     header: 'Monitoring and auto-tiering fees',
     cell: (option) => option.monitoringFees,
+    minWidth: 130,
   },
-  { id: 'retrieval', header: 'Retrieval fees', cell: (option) => option.retrievalFees },
+  {
+    id: 'retrieval',
+    header: 'Retrieval fees',
+    cell: (option) => option.retrievalFees,
+    minWidth: 110,
+  },
 ];
 
 interface StorageClassTableProps {

@@ -19,7 +19,7 @@ interface WebsiteFieldsProps {
 
 function HostFields({ value, onChange, errors }: WebsiteFieldsProps) {
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField
         label="Index document"
         description="Specify the home or default page of the website."
@@ -57,13 +57,13 @@ function HostFields({ value, onChange, errors }: WebsiteFieldsProps) {
           errorText={errors.redirectionRules}
         />
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 
 function RedirectFields({ value, onChange, errors }: WebsiteFieldsProps) {
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField
         label="Host name"
         description="Target bucket website address or personal domain."
@@ -91,7 +91,7 @@ function RedirectFields({ value, onChange, errors }: WebsiteFieldsProps) {
           }
         />
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 

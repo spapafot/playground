@@ -83,7 +83,7 @@ function AccessLoggingForm({
             />
           </FormField>
           {isEnabled && (
-            <>
+            <SpaceBetween size="l">
               <FormField
                 label="Destination"
                 description="Specify a bucket in this Region, with a prefix if you want one."
@@ -130,7 +130,7 @@ function AccessLoggingForm({
                   />
                 </FormField>
               )}
-            </>
+            </SpaceBetween>
           )}
         </SpaceBetween>
       </Container>

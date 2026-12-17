@@ -86,7 +86,7 @@ function RetentionForm({ bucketName, object, current }: RetentionFormProps) {
             />
           </FormField>
           {isEnabled && (
-            <>
+            <SpaceBetween size="l">
               <FormField label="Retention mode">
                 <RadioGroup
                   value={mode}
@@ -106,7 +106,7 @@ function RetentionForm({ bucketName, object, current }: RetentionFormProps) {
                   onChange={({ detail }) => setDate(detail.value)}
                 />
               </FormField>
-            </>
+            </SpaceBetween>
           )}
         </SpaceBetween>
       </Container>

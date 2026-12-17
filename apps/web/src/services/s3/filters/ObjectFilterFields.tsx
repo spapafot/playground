@@ -55,7 +55,7 @@ export function ObjectFilterFields({
         />
       </FormField>
       {!value.appliesToAll && (
-        <>
+        <SpaceBetween size="l">
           <FormField
             label="Prefix"
             description={`Add a filter to limit the scope of this ${itemLabel} to a single prefix.`}
@@ -85,7 +85,7 @@ export function ObjectFilterFields({
             />
           </FormField>
           {otherFields}
-        </>
+        </SpaceBetween>
       )}
     </SpaceBetween>
   );

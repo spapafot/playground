@@ -13,7 +13,9 @@ import { SettingContainer } from './SettingContainer';
 export interface BucketConfigurationTableProps<Item> {
   bucketName: string;
   title: string;
-  description: ReactNode;
+  description: string;
+  /** What all rows share, for example a role; shown between the header and the rows. */
+  details?: ReactNode;
   section: Section<Item[]>;
   /** What one row is, for example "event notification". */
   itemLabel: string;
@@ -42,6 +44,7 @@ export function BucketConfigurationTable<Item>({
   bucketName,
   title,
   description,
+  details,
   section,
   itemLabel,
   getName,
@@ -124,6 +127,8 @@ export function BucketConfigurationTable<Item>({
             {title}
           </Header>
         }
+        // The header's description is a paragraph, which can't hold the blocks of the details
+        filter={details}
         empty={<EmptyState {...empty} action={createButton} />}
       />
       {namesToDelete && (

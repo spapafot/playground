@@ -71,6 +71,8 @@ function buildColumnDefinitions(
       sortingField: NAME_COLUMN_ID,
       sortingComparator: compareObjectNames,
       isRowHeader: true,
+      // Keeps the icon next to the name when the version IDs take the room
+      minWidth: 200,
     },
     ...(showsVersions ? [VERSION_COLUMN] : []),
     {

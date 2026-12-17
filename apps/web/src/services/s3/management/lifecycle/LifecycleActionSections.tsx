@@ -185,8 +185,10 @@ function ExpireNoncurrentFields({ draft, onChange, errors }: LifecycleSectionPro
 export function LifecycleActionDetails(props: LifecycleSectionProps) {
   const { draft, onChange, errors } = props;
   const { actions } = draft;
+  // An empty wrapper would leave a double gap in the form
+  if (!Object.values(actions).some(Boolean)) return null;
   return (
-    <>
+    <SpaceBetween size="l">
       {actions.transitionCurrent && (
         <ActionContainer
           title={TRANSITION_CURRENT_TITLE}
@@ -255,6 +257,6 @@ export function LifecycleActionDetails(props: LifecycleSectionProps) {
           <CleanUpFields {...props} />
         </ActionContainer>
       )}
-    </>
+    </SpaceBetween>
   );
 }

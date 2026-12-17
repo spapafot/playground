@@ -61,7 +61,7 @@ export function ObjectOwnershipFields({
           <div>Bucket owner enforced</div>
         </div>
       ) : (
-        <>
+        <SpaceBetween size="l">
           {acknowledgement && (
             <Alert
               type="warning"
@@ -103,7 +103,7 @@ export function ObjectOwnershipFields({
               onChange={({ detail }) => onChange(detail.value as ObjectOwnership)}
             />
           </FormField>
-        </>
+        </SpaceBetween>
       )}
     </SpaceBetween>
   );

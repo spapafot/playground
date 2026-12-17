@@ -35,7 +35,7 @@ type AclFieldsProps = Pick<UploadSectionProps, 'draft' | 'onChange' | 'showError
 function PredefinedAclFields({ draft, onChange, showErrors }: Omit<AclFieldsProps, 'ownerId'>) {
   const isUnacknowledged = showErrors && needsPublicAcknowledgement(draft);
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField label="Predefined ACLs">
         <RadioGroup
           value={draft.access}
@@ -76,7 +76,7 @@ function PredefinedAclFields({ draft, onChange, showErrors }: Omit<AclFieldsProp
           </SpaceBetween>
         </Alert>
       )}
-    </>
+    </SpaceBetween>
   );
 }
 

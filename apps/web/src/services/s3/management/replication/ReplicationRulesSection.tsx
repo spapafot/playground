@@ -1,5 +1,4 @@
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { TableProps } from '@cloudscape-design/components/table';
 
 import { CopyableValue } from '../../../../components/CopyableValue';
@@ -74,20 +73,18 @@ export function ReplicationRulesSection({ bucketName, section }: ReplicationRule
     <BucketConfigurationTable
       bucketName={bucketName}
       title="Replication rules"
-      description={
-        <SpaceBetween size="s">
-          <div>{DESCRIPTION}</div>
-          {roleArn && (
-            <KeyValuePairs
-              items={[
-                {
-                  label: 'IAM role',
-                  value: <CopyableValue label="IAM role ARN" value={roleArn} />,
-                },
-              ]}
-            />
-          )}
-        </SpaceBetween>
+      description={DESCRIPTION}
+      details={
+        roleArn && (
+          <KeyValuePairs
+            items={[
+              {
+                label: 'IAM role',
+                value: <CopyableValue label="IAM role ARN" value={roleArn} />,
+              },
+            ]}
+          />
+        )
       }
       section={section.status === 'ok' ? { status: 'ok', value: section.value.rules } : section}
       itemLabel="replication rule"
