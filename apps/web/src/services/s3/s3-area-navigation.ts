@@ -9,10 +9,13 @@ import { batchJobPaths } from './batch-operations/batch-jobs-paths';
 import { batchJobRoutes } from './batch-operations/batch-jobs-routes';
 import { directoryBucketPaths } from './directory-buckets/directory-buckets-paths';
 import { directoryBucketRoutes } from './directory-buckets/directory-buckets-routes';
+import { tableBucketPaths } from './table-buckets/table-buckets-paths';
+import { tableBucketRoutes } from './table-buckets/table-buckets-routes';
 
 /** The "Buckets" section after "General purpose buckets". */
 export const s3BucketTypeNavItems: SideNavigationProps.Link[] = [
   { type: 'link', text: 'Directory buckets', href: directoryBucketPaths.list },
+  { type: 'link', text: 'Table buckets', href: tableBucketPaths.list },
 ];
 
 /** The side navigation after the "Buckets" section, in the console's order. */
@@ -40,4 +43,5 @@ export const s3AreaRoutes: ServiceRoute[] = [
   ...batchJobRoutes,
   ...accountSettingsRoutes,
   ...directoryBucketRoutes,
+  ...tableBucketRoutes,
 ];

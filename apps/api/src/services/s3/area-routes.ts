@@ -3,6 +3,7 @@ import { createAccessPointsRoutes } from './access-points/routes.js';
 import { createAccountSettingsRoutes } from './account-settings/routes.js';
 import { createBatchOperationsRoutes } from './batch-operations/routes.js';
 import { createDirectoryBucketsRoutes } from './directory-buckets/routes.js';
+import { createTableBucketsRoutes } from './table-buckets/routes.js';
 import type { S3AreaContext, S3AreaRoutes } from './shared/s3-area-context.js';
 
 /** The S3 areas beside buckets and objects. Each defines its full paths, so order is free. */
@@ -11,6 +12,7 @@ const AREA_ROUTES: readonly S3AreaRoutes[] = [
   createBatchOperationsRoutes,
   createAccountSettingsRoutes,
   createDirectoryBucketsRoutes,
+  createTableBucketsRoutes,
 ];
 
 export function createS3AreaRoutes(context: S3AreaContext): Hono {

@@ -9,6 +9,7 @@ import { putTextObject, runSmoke, s3Api, uniqueSuffix } from './lib/s3-smoke.mjs
 const suffix = uniqueSuffix();
 const directoryBase = `lc-s3a-smoke-${suffix}`;
 const directoryBucket = `${directoryBase}--use1-az4--x-s3`;
+const tableBucket = `lc-s3a-smoke-tables-${suffix}`;
 
 async function checkDirectoryBuckets(smoke) {
   const { page } = smoke;
@@ -46,14 +47,78 @@ async function checkDirectoryBuckets(smoke) {
   await smoke.confirmDelete(directoryBucket, `Successfully deleted bucket "${directoryBucket}"`);
 }
 
+async function checkTableBuckets(smoke) {
+  const { page } = smoke;
+  await smoke.open('/s3/table-buckets/create', smoke.field('Table bucket name'));
+  await smoke.field('Table bucket name').fill(tableBucket);
+  await smoke.screenshot('create-table-bucket');
+  await smoke.button('Create table bucket').click();
+  await smoke.expectText(`Successfully created table bucket "${tableBucket}"`);
+
+  await smoke.button('Create table').first().click();
+  await smoke.button('Create namespace').click();
+  const dialog = page.getByRole('dialog').filter({ visible: true });
+  await dialog.getByRole('textbox').fill('sales');
+  await smoke.screenshot('create-namespace');
+  await dialog.getByRole('button', { name: 'Create namespace' }).click();
+  await smoke.expectText('Successfully created namespace "sales"');
+  await smoke.choose(/^Namespace/, 'sales');
+  await smoke.field('Table name').fill('orders');
+  await smoke.button('Add column').click();
+  await page.getByRole('textbox', { name: /Column name/ }).fill('id');
+  await smoke.button('Add column').click();
+  await page
+    .getByRole('textbox', { name: /Column name/ })
+    .last()
+    .fill('price');
+  await page.getByRole('combobox', { name: /Type/ }).last().fill('decimal(10,2)');
+  await page.keyboard.press('Escape');
+  await smoke.screenshot('create-table');
+  await smoke.button('Create table').click();
+  await smoke.expectText('Successfully created table "orders"');
+  await smoke.heading('Table overview').waitFor();
+  await smoke.screenshot('table-properties');
+  await page.getByRole('tab', { name: 'Schema' }).click();
+  await smoke.expectText('decimal(10,2)');
+  await smoke.screenshot('table-schema');
+  await page.getByRole('tab', { name: 'Maintenance' }).click();
+  await smoke.heading('Compaction').waitFor();
+  await smoke.screenshot('table-maintenance');
+  await smoke.button('Edit').first().click();
+  await smoke.screenshot('edit-compaction');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await smoke.expectText('Successfully edited compaction.');
+  await smoke.button('Delete').click();
+  await smoke.confirmDelete('orders', 'Successfully deleted table "orders"');
+
+  await page.getByRole('tab', { name: 'Namespaces' }).click();
+  await smoke.selectRow('sales');
+  // The first "Delete" is the table bucket's own
+  await page.getByRole('button', { name: 'Delete', exact: true }).nth(1).click();
+  await smoke.confirmDelete('sales', 'Successfully deleted namespace "sales"');
+  await page.getByRole('tab', { name: 'Properties' }).click();
+  await smoke.heading('Table bucket overview').waitFor();
+  await smoke.screenshot('table-bucket-properties');
+  await smoke.button('Delete').first().click();
+  await smoke.confirmDelete(tableBucket, `Successfully deleted table bucket "${tableBucket}"`);
+}
+
+async function cleanUpTableBucket() {
+  const path = `/table-buckets/${tableBucket}`;
+  await s3Api('DELETE', `${path}/tables/sales/orders`);
+  await s3Api('DELETE', `${path}/namespaces/sales`);
+  await s3Api('DELETE', path);
+}
+
 async function cleanUp() {
+  await cleanUpTableBucket();
   await s3Api('POST', `/directory-buckets/${directoryBucket}/empty`);
   await s3Api('DELETE', `/directory-buckets/${directoryBucket}`);
 }
 
 await runSmoke({
   name: 'bucket-types',
-  warmUpPaths: ['/s3/directory-buckets', '/s3/directory-buckets/create'],
-  steps: { 'directory buckets': checkDirectoryBuckets },
+  warmUpPaths: ['/s3/directory-buckets', '/s3/table-buckets', '/s3/table-buckets/create'],
+  steps: { 'directory buckets': checkDirectoryBuckets, 'table buckets': checkTableBuckets },
   cleanUp,
 });

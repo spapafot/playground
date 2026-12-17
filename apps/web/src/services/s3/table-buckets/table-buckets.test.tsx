@@ -1,0 +1,237 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import type { TableBucketDetail, TableDetail } from './table-buckets-types';
+
+const BUCKET: TableBucketDetail = {
+  name: 'analytics',
+  arn: 'arn:aws:s3tables:us-east-1:000000000000:bucket/analytics',
+  region: 'us-east-1',
+  creationDate: '2026-12-01T10:00:00.000Z',
+  encryption: { type: 'AES256', kmsKeyId: null },
+  storageClass: 'STANDARD',
+  fileRemoval: { isEnabled: true, unreferencedDays: 3, nonCurrentDays: 10 },
+  policy: null,
+  tags: {},
+};
+const TABLE: TableDetail = {
+  name: 'orders',
+  namespace: 'sales',
+  bucketName: 'analytics',
+  arn: `${BUCKET.arn}/table/1`,
+  creationDate: '2026-12-01T10:00:00.000Z',
+  lastModified: '2026-12-01T10:00:00.000Z',
+  format: 'ICEBERG',
+  metadataLocation: 's3://1--table-s3/metadata/0.json',
+  warehouseLocation: 's3://1--table-s3',
+  columns: [{ name: 'id', type: 'long', isRequired: true }],
+  encryption: { type: 'AES256', kmsKeyId: null },
+  storageClass: 'STANDARD',
+  compaction: { isEnabled: true, targetFileSizeMB: 512, strategy: 'auto' },
+  snapshots: { isEnabled: true, minSnapshotsToKeep: 1, maxSnapshotAgeHours: 120 },
+  jobs: {
+    compaction: { status: 'Not_Yet_Run', lastRun: null, failureMessage: null },
+    snapshots: null,
+    fileRemoval: null,
+  },
+  policy: null,
+  tags: {},
+};
+const LIST_PATH = '/api/s3/table-buckets';
+const BUCKET_PATH = `${LIST_PATH}/analytics`;
+const TABLE_PATH = `${BUCKET_PATH}/tables/sales/orders`;
+
+describe('Table bucket list', () => {
+  it('should keep the success message when the deleted bucket leaves the list', async () => {
+    const user = userEvent.setup();
+    let buckets = [BUCKET];
+    mockApi({
+      [LIST_PATH]: () => ({ body: { buckets } }),
+      [`DELETE ${BUCKET_PATH}`]: () => {
+        buckets = [];
+        return { status: 204 };
+      },
+    });
+    renderApp('/s3/table-buckets');
+
+    await user.click(await screen.findByRole('radio', { name: 'Select analytics' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), 'analytics');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(
+      await screen.findByText('Successfully deleted table bucket "analytics"'),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("You don't have any table buckets.")).toBeInTheDocument();
+  });
+});
+
+describe('Create table bucket', () => {
+  it('should check the name and send the storage class', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [`POST ${LIST_PATH}`]: { status: 201, body: { bucket: BUCKET } },
+      [BUCKET_PATH]: { body: { bucket: BUCKET } },
+      [`${BUCKET_PATH}/tables`]: { body: { tables: [] } },
+    });
+    renderApp('/s3/table-buckets/create');
+
+    const name = await screen.findByRole('textbox', { name: 'Table bucket name' });
+    await user.type(name, 'Bad_Name');
+    await user.click(screen.getByRole('button', { name: 'Create table bucket' }));
+    expect(await screen.findByText(/Use 3 to 63 lowercase letters/)).toBeInTheDocument();
+    await user.clear(name);
+    await user.type(name, 'analytics');
+    await user.click(screen.getByRole('radio', { name: 'Intelligent-Tiering' }));
+    await user.click(screen.getByRole('button', { name: 'Create table bucket' }));
+
+    expect(
+      await screen.findByText('Successfully created table bucket "analytics"'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', LIST_PATH)).toEqual([
+      {
+        name: 'analytics',
+        encryption: { type: 'AES256' },
+        storageClass: 'INTELLIGENT_TIERING',
+      },
+    ]);
+  });
+});
+
+describe('Table bucket page', () => {
+  it('should create a namespace and show a refusal in the dialog', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [BUCKET_PATH]: { body: { bucket: BUCKET } },
+      [`${BUCKET_PATH}/namespaces`]: { body: { namespaces: [] } },
+      [`POST ${BUCKET_PATH}/namespaces`]: {
+        status: 409,
+        body: errorBody('ConflictException', 'A namespace with an identical name already exists'),
+      },
+    });
+    renderApp('/s3/table-buckets/analytics?tab=namespaces');
+
+    const [createButton] = await screen.findAllByRole('button', { name: 'Create namespace' });
+    await user.click(createButton!);
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Namespace name' }), 'sales');
+    await user.click(within(dialog).getByRole('button', { name: 'Create namespace' }));
+
+    expect(
+      await within(dialog).findByText('A namespace with an identical name already exists'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${BUCKET_PATH}/namespaces`)).toEqual([
+      { name: 'sales' },
+    ]);
+  });
+
+  it('should refuse zero days for the file removal', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [BUCKET_PATH]: { body: { bucket: BUCKET } },
+      [`PUT ${BUCKET_PATH}/file-removal`]: { status: 204 },
+    });
+    renderApp('/s3/table-buckets/analytics?tab=maintenance');
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    const days = within(dialog).getByRole('spinbutton', { name: 'Unreferenced files (days)' });
+    await user.clear(days);
+    await user.type(days, '0');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(within(dialog).getByText('Enter a whole number of 1 or more.')).toBeInTheDocument();
+    await user.clear(days);
+    await user.type(days, '5');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PUT', `${BUCKET_PATH}/file-removal`)).toEqual([
+        { isEnabled: true, unreferencedDays: 5, nonCurrentDays: 10 },
+      ]),
+    );
+  });
+});
+
+describe('Create table', () => {
+  it('should send the columns of the schema', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [`${BUCKET_PATH}/namespaces`]: {
+        body: { namespaces: [{ name: 'sales', creationDate: null }] },
+      },
+      [`POST ${BUCKET_PATH}/tables`]: { status: 201, body: { table: TABLE } },
+      [TABLE_PATH]: { body: { table: TABLE } },
+    });
+    renderApp('/s3/table-buckets/analytics/create-table');
+
+    await user.click(await screen.findByRole('button', { name: /Namespace/ }));
+    await user.click(await screen.findByRole('option', { name: 'sales' }));
+    await user.type(screen.getByRole('textbox', { name: 'Table name' }), 'orders');
+    await user.click(screen.getByRole('button', { name: 'Add column' }));
+    await user.click(screen.getByRole('button', { name: 'Create table' }));
+    expect(await screen.findByText('Enter a column name.')).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: /Column name/ }), 'id');
+    await user.click(screen.getByRole('checkbox', { name: /Required/ }));
+    await user.click(screen.getByRole('button', { name: 'Create table' }));
+
+    expect(await screen.findByText('Successfully created table "orders"')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${BUCKET_PATH}/tables`)).toEqual([
+      {
+        name: 'orders',
+        namespace: 'sales',
+        columns: [{ name: 'id', type: 'string', isRequired: true }],
+      },
+    ]);
+  });
+});
+
+describe('Table page', () => {
+  it('should open the renamed table', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      [TABLE_PATH]: { body: { table: TABLE } },
+      [`PUT ${TABLE_PATH}/name`]: { status: 204 },
+      [`${BUCKET_PATH}/tables/sales/orders_v2`]: {
+        body: { table: { ...TABLE, name: 'orders_v2' } },
+      },
+    });
+    renderApp('/s3/table-buckets/analytics/tables/sales/orders');
+
+    await screen.findByText('Table overview');
+    await user.click(screen.getByRole('button', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Table name' }), '_v2');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    expect(
+      await screen.findByText('Successfully renamed table "orders" to "orders_v2"'),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'orders_v2' })).toBeInTheDocument();
+  });
+
+  it('should change the compaction strategy and keep the file size', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [TABLE_PATH]: { body: { table: TABLE } },
+      [`PUT ${TABLE_PATH}/compaction`]: { status: 204 },
+    });
+    renderApp('/s3/table-buckets/analytics/tables/sales/orders?tab=maintenance');
+
+    expect(await screen.findByText('Not yet run')).toBeInTheDocument();
+    const [editCompaction] = screen.getAllByRole('button', { name: 'Edit' });
+    await user.click(editCompaction!);
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /Strategy/ }));
+    await user.click(await screen.findByRole('option', { name: /Binpack/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_PATH}/compaction`)).toEqual([
+        { isEnabled: true, targetFileSizeMB: 512, strategy: 'binpack' },
+      ]),
+    );
+  });
+});

@@ -14,6 +14,9 @@ export interface EncryptionChoice {
 
 export const DEFAULT_ENCRYPTION: EncryptionChoice = { type: 'AES256', kmsKeyId: '' };
 
+/** S3 Tables and S3 Vectors take no key ID or alias. */
+export const KEY_ARN_ONLY_DESCRIPTION = 'Choose a key or enter its ARN.';
+
 export function encryptionError(encryption: EncryptionChoice): string | undefined {
   return encryption.type === 'aws:kms' && !encryption.kmsKeyId.trim()
     ? 'Choose an AWS KMS key.'
@@ -29,10 +32,17 @@ interface EncryptionFieldsProps {
   value: EncryptionChoice;
   onChange: (value: EncryptionChoice) => void;
   errorText?: string;
+  /** Replaces the hint of the key field, for services that take no alias. */
+  kmsKeyDescription?: string;
 }
 
 /** "Encryption type" with SSE-S3 and SSE-KMS, for the bucket types beside general purpose. */
-export function EncryptionFields({ value, onChange, errorText }: EncryptionFieldsProps) {
+export function EncryptionFields({
+  value,
+  onChange,
+  errorText,
+  kmsKeyDescription,
+}: EncryptionFieldsProps) {
   return (
     <SpaceBetween size="l">
       <FormField label="Encryption type">
@@ -58,6 +68,7 @@ export function EncryptionFields({ value, onChange, errorText }: EncryptionField
           value={value.kmsKeyId}
           onChange={(kmsKeyId) => onChange({ ...value, kmsKeyId })}
           errorText={errorText}
+          {...(kmsKeyDescription ? { description: kmsKeyDescription } : {})}
         />
       )}
     </SpaceBetween>

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { encryptionSchema } from '../shared/encryption.js';
 import { policyBodySchema, tagMapSchema, tagsBodySchema } from '../shared/s3-area-common.js';
 import type { S3AreaRoutes } from '../shared/s3-area-context.js';
 import { listDirectoryBuckets } from './directory-bucket-list.js';
@@ -17,11 +18,6 @@ import {
 
 // The whole name, with "--use1-az4--x-s3", has to fit in S3's 63 characters
 const BASE_NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,45}[a-z0-9])$/;
-
-const encryptionSchema = z.object({
-  type: z.enum(['AES256', 'aws:kms']),
-  kmsKeyId: z.string().min(1).optional(),
-});
 
 const createDirectoryBucketSchema = z.object({
   baseName: z

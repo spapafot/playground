@@ -10,6 +10,7 @@ import {
   PutBucketPolicyCommand,
 } from '@aws-sdk/client-s3';
 import { getControlTags, setControlTags } from '../shared/control-tags.js';
+import { toEncryption, type Encryption, type EncryptionInput } from '../shared/encryption.js';
 import { directoryBucketName } from '../shared/directory-bucket-name.js';
 import {
   hasErrorName,
@@ -26,13 +27,8 @@ import {
 
 const NO_POLICY_ERROR = 'NoSuchBucketPolicy';
 
-export interface DirectoryBucketEncryption {
-  type: 'AES256' | 'aws:kms';
-  kmsKeyId: string | null;
-}
-
 export interface DirectoryBucketDetail extends DirectoryBucketSummary {
-  encryption: DirectoryBucketEncryption;
+  encryption: Encryption;
   policy: string | null;
   tags: TagMap;
 }
@@ -40,21 +36,15 @@ export interface DirectoryBucketDetail extends DirectoryBucketSummary {
 export interface CreateDirectoryBucketInput {
   baseName: string;
   availabilityZoneId: string;
-  encryption?: { type: 'AES256' | 'aws:kms'; kmsKeyId?: string };
+  encryption?: EncryptionInput;
   tags?: TagMap;
 }
 
-async function getEncryption(
-  context: S3AreaContext,
-  name: string,
-): Promise<DirectoryBucketEncryption> {
+async function getEncryption(context: S3AreaContext, name: string): Promise<Encryption> {
   const response = await context.s3().send(new GetBucketEncryptionCommand({ Bucket: name }));
   const rule = response.ServerSideEncryptionConfiguration?.Rules?.[0];
   const settings = rule?.ApplyServerSideEncryptionByDefault;
-  return {
-    type: settings?.SSEAlgorithm === 'aws:kms' ? 'aws:kms' : 'AES256',
-    kmsKeyId: settings?.KMSMasterKeyID ?? null,
-  };
+  return toEncryption(settings?.SSEAlgorithm, settings?.KMSMasterKeyID);
 }
 
 export async function getDirectoryBucket(
@@ -79,7 +69,7 @@ export async function getDirectoryBucket(
 export async function setDirectoryBucketEncryption(
   context: S3AreaContext,
   name: string,
-  encryption: NonNullable<CreateDirectoryBucketInput['encryption']>,
+  encryption: EncryptionInput,
 ): Promise<void> {
   const isKms = encryption.type === 'aws:kms';
   await context.s3().send(
