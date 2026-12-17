@@ -146,6 +146,35 @@ describe('IdentityProviderListPage', () => {
     ).toHaveLength(1);
   });
 
+  it('should confirm the delete when the refreshed list no longer has the provider', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    mockProviders({
+      [providersApiUrls.identityProviders]: () => ({
+        body: { identityProviders: isDeleted ? [] : providers },
+      }),
+      [`DELETE ${providersApiUrls.identityProvider('my/oidc')}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
+    });
+    renderApp(providersPages.providers);
+    await user.click(await screen.findByRole('radio', { name: 'Select my/oidc' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Delete identity provider my/oidc?',
+    });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Identity provider my/oidc deleted.')).toBeVisible();
+    expect(await screen.findByText('No identity providers')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('should show the signing certificate and download it as <pool id>.crt', async () => {
     // Arrange
     const user = userEvent.setup();

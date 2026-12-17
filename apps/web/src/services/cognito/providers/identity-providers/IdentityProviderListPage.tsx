@@ -28,7 +28,9 @@ const DESCRIPTION =
   'Your app users can sign-in through external social identity providers like Facebook, ' +
   'Google, Amazon, or Apple, and through your on-prem directories via SAML or Open ID Connect.';
 
-type OpenModal = 'delete' | 'certificate' | null;
+// The dialog keeps the name itself: the refreshed list drops the provider, and with it the
+// selection, before the delete reports its success
+type OpenModal = { kind: 'delete'; providerName: string } | { kind: 'certificate' } | null;
 
 function columnDefinitions(poolId: string): TableProps.ColumnDefinition<IdentityProviderSummary>[] {
   return [
@@ -144,10 +146,16 @@ export function IdentityProviderListPage() {
                     loading={isFetching && !isPending}
                     onClick={() => void refetch()}
                   />
-                  <Button disabled={!selectedProvider} onClick={() => setOpenModal('delete')}>
+                  <Button
+                    disabled={!selectedProvider}
+                    onClick={() =>
+                      selectedProvider &&
+                      setOpenModal({ kind: 'delete', providerName: selectedProvider.providerName })
+                    }
+                  >
                     Delete
                   </Button>
-                  <Button onClick={() => setOpenModal('certificate')}>
+                  <Button onClick={() => setOpenModal({ kind: 'certificate' })}>
                     View signing certificate
                   </Button>
                   <Button variant="primary" onClick={() => navigate(addPath)}>
@@ -177,15 +185,15 @@ export function IdentityProviderListPage() {
           }
         />
       </SpaceBetween>
-      {openModal === 'delete' && selectedProvider && (
+      {openModal?.kind === 'delete' && (
         <DeleteIdentityProviderModal
           poolId={poolId}
-          providerName={selectedProvider.providerName}
+          providerName={openModal.providerName}
           onDismiss={() => setOpenModal(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}
-      {openModal === 'certificate' && (
+      {openModal?.kind === 'certificate' && (
         <SigningCertificateModal poolId={poolId} onDismiss={() => setOpenModal(null)} />
       )}
     </ContentLayout>
