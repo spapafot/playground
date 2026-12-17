@@ -10,7 +10,7 @@ import {
 import { headObject } from '../objects/object-details.js';
 import { listKeysUnder } from '../objects/object-listing.js';
 import { type ObjectRef, toSdkRef } from '../objects/object-ref.js';
-import { fromTagSet, type TagMap, toTagSet } from '../s3-common.js';
+import { fromTagSet, isAwsError, type TagMap, toTagSet } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
 import type { EncryptionInput, MetadataInput } from '../s3-object-settings.js';
 import {
@@ -105,7 +105,7 @@ async function objectExists(context: S3Context, object: ObjectRef): Promise<bool
     await headObject(context, object);
     return true;
   } catch (error) {
-    if (error instanceof Error && error.name === 'NotFound') return false;
+    if (isAwsError(error, 'NotFound')) return false;
     throw error;
   }
 }

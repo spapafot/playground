@@ -1,3 +1,5 @@
+import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
+import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { S3ControlClient } from '@aws-sdk/client-s3-control';
 import { SNSClient } from '@aws-sdk/client-sns';
@@ -27,6 +29,11 @@ export const s3Module: ServiceModule = {
       // The SNS and Lambda modules own "sns" and "lambda"; these keys keep the clients apart
       sns: clients.provider('s3-sns', (baseConfig) => new SNSClient(baseConfig)),
       lambda: clients.provider('s3-lambda', (baseConfig) => new LambdaClient(baseConfig)),
+      iam: clients.provider('s3-buckets-iam', (baseConfig) => new IAMClient(baseConfig)),
+      cloudWatch: clients.provider(
+        's3-buckets-cloudwatch',
+        (baseConfig) => new CloudWatchClient(baseConfig),
+      ),
       getAccountId: async () => {
         const identity = await clients.sts().send(new GetCallerIdentityCommand({}));
         return identity.Account ?? '';

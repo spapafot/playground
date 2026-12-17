@@ -6,7 +6,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { setBucketTags } from '../properties/bucket-tags.js';
 import { setVersioning } from '../properties/properties-service.js';
-import type { TagMap } from '../s3-common.js';
+import { type TagMap, toBucketArn } from '../s3-common.js';
 import { deleteIdentifiers, type DeleteResult } from '../objects/objects-service.js';
 import type { S3Context } from '../s3-context.js';
 
@@ -40,7 +40,7 @@ export async function listBuckets(context: S3Context): Promise<BucketSummary[]> 
             name: bucket.Name,
             region: bucket.BucketRegion ?? context.region,
             creationDate: bucket.CreationDate?.toISOString() ?? null,
-            arn: `arn:aws:s3:::${bucket.Name}`,
+            arn: toBucketArn(bucket.Name),
           },
         ]
       : [],

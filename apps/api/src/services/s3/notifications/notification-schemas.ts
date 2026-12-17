@@ -30,5 +30,3 @@ export const eventNotificationSchema = z.object({
 });
 
 export type EventNotificationInput = z.infer<typeof eventNotificationSchema>;
-
-export const deleteNotificationsSchema = z.object({ names: z.array(z.string().min(1)).min(1) });

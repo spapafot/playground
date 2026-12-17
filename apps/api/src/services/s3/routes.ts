@@ -1,5 +1,8 @@
 import { Hono } from 'hono';
 import { createBucketsRoutes } from './buckets/routes.js';
+import { createManagementRoutes } from './management/routes.js';
+import { createMetadataTablesRoutes } from './metadata-tables/routes.js';
+import { createMetricsRoutes } from './metrics/routes.js';
 import { createNotificationsRoutes } from './notifications/routes.js';
 import { createObjectActionsRoutes } from './object-actions/routes.js';
 import { createObjectsRoutes } from './objects/routes.js';
@@ -18,6 +21,9 @@ const AREA_ROUTES: readonly S3AreaRoutes[] = [
   createPropertiesRoutes,
   createPermissionsRoutes,
   createNotificationsRoutes,
+  createManagementRoutes,
+  createMetricsRoutes,
+  createMetadataTablesRoutes,
 ];
 
 export function createS3Routes(context: S3Context): Hono {

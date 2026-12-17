@@ -27,13 +27,17 @@ export function toObjectFilter(draft: ObjectFilterDraft): ObjectFilter {
   return { prefix: draft.prefix, tags: toTagMap(draft.tags) };
 }
 
-/** Why the filter can't be saved, or null. */
-export function getObjectFilterError(draft: ObjectFilterDraft): string | null {
+/** Why the filter can't be saved, or null. hasOtherCondition is set for an object size, say. */
+export function getObjectFilterError(
+  draft: ObjectFilterDraft,
+  hasOtherCondition = false,
+): string | null {
   if (draft.appliesToAll) return null;
   if (validateTags(draft.tags).some((error) => error !== null)) {
     return 'Every tag needs a key of its own.';
   }
-  return isEmptyFilter(toObjectFilter(draft)) ? 'Enter a prefix or add at least one tag.' : null;
+  if (hasOtherCondition || !isEmptyFilter(toObjectFilter(draft))) return null;
+  return 'Enter a prefix or add at least one tag.';
 }
 
 /** One line per condition, for tables and summaries. */

@@ -12,7 +12,10 @@ const NOT_CONFIGURED_ERROR_NAMES = new Set([
   'OwnershipControlsNotFoundError',
   'NoSuchCORSConfiguration',
   'NoSuchWebsiteConfiguration',
+  'MetadataConfigurationNotFound',
 ]);
+
+const BUCKET_ARN_PREFIX = 'arn:aws:s3:::';
 
 export type TagMap = Record<string, string>;
 
@@ -43,6 +46,19 @@ export async function loadSection<Value>(
     if (apiError.code === 'UNSUPPORTED') return { status: 'unsupported' };
     return { status: 'error', message: apiError.message };
   }
+}
+
+export function isAwsError(error: unknown, name: string): boolean {
+  return error instanceof Error && error.name === name;
+}
+
+export function toBucketArn(bucket: string): string {
+  return `${BUCKET_ARN_PREFIX}${bucket}`;
+}
+
+/** The bucket's name in its ARN; empty when there is no ARN. */
+export function fromBucketArn(arn: string | undefined): string {
+  return arn?.slice(arn.lastIndexOf(':') + 1) ?? '';
 }
 
 export function fromTagSet(tagSet: Tag[] | undefined): TagMap {

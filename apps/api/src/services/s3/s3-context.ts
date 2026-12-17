@@ -1,3 +1,5 @@
+import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
+import type { IAMClient } from '@aws-sdk/client-iam';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
 import type { S3Client } from '@aws-sdk/client-s3';
 import type { S3ControlClient } from '@aws-sdk/client-s3-control';
@@ -17,6 +19,10 @@ export interface S3Context {
   sqs: () => SQSClient;
   sns: () => SNSClient;
   lambda: () => LambdaClient;
+  /** The roles replication rules run under. */
+  iam: () => IAMClient;
+  /** The request metrics of a bucket. */
+  cloudWatch: () => CloudWatchClient;
   getAccountId: () => Promise<string>;
   /** The one Region the emulator serves, for example us-east-1. */
   region: string;

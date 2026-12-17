@@ -52,6 +52,34 @@ const EditBucketAclPage = lazy(async () => ({
 const EditCorsPage = lazy(async () => ({
   default: (await import('./permissions/EditCorsPage')).EditCorsPage,
 }));
+const LifecycleRulePage = lazy(async () => ({
+  default: (await import('./management/lifecycle/LifecycleRulePage')).LifecycleRulePage,
+}));
+const EditTransitionSizePage = lazy(async () => ({
+  default: (await import('./management/lifecycle/EditTransitionSizePage')).EditTransitionSizePage,
+}));
+const ReplicationRulePage = lazy(async () => ({
+  default: (await import('./management/replication/ReplicationRulePage')).ReplicationRulePage,
+}));
+const InventoryConfigurationPage = lazy(async () => ({
+  default: (await import('./management/inventory/InventoryConfigurationPage'))
+    .InventoryConfigurationPage,
+}));
+const MetricsFilterPage = lazy(async () => ({
+  default: (await import('./metrics/MetricsFilterPage')).MetricsFilterPage,
+}));
+const AnalyticsConfigurationPage = lazy(async () => ({
+  default: (await import('./metrics/AnalyticsConfigurationPage')).AnalyticsConfigurationPage,
+}));
+const CreateMetadataTablesPage = lazy(async () => ({
+  default: (await import('./metadata-tables/CreateMetadataTablesPage')).CreateMetadataTablesPage,
+}));
+const EditJournalTablePage = lazy(async () => ({
+  default: (await import('./metadata-tables/EditMetadataTablePages')).EditJournalTablePage,
+}));
+const EditInventoryTablePage = lazy(async () => ({
+  default: (await import('./metadata-tables/EditMetadataTablePages')).EditInventoryTablePage,
+}));
 
 function editRoute(
   settingId: BucketSettingId,
@@ -99,7 +127,7 @@ function configurationRoutes(
   ];
 }
 
-/** The edit pages behind the bucket page's Properties and Permissions tabs. */
+/** The create and edit pages behind the tabs of the bucket page. */
 export const bucketSettingRoutes: ServiceRoute[] = [
   editRoute('versioning', 'Edit Bucket Versioning', EditBucketVersioningPage),
   editRoute('abac', 'Edit Bucket ABAC', EditAbacPage),
@@ -117,4 +145,17 @@ export const bucketSettingRoutes: ServiceRoute[] = [
   editRoute('oo', 'Edit Object Ownership', EditObjectOwnershipPage),
   editRoute('acl', 'Edit access control list (ACL)', EditBucketAclPage),
   editRoute('cors', 'Edit cross-origin resource sharing (CORS)', EditCorsPage),
+  ...configurationRoutes('lifecycle', 'lifecycle rule', LifecycleRulePage),
+  editRoute(
+    'transitionsize',
+    'Edit default minimum object size for transitions',
+    EditTransitionSizePage,
+  ),
+  ...configurationRoutes('replication', 'replication rule', ReplicationRulePage),
+  ...configurationRoutes('inventory', 'inventory configuration', InventoryConfigurationPage),
+  ...configurationRoutes('metrics', 'filter', MetricsFilterPage),
+  ...configurationRoutes('analytics', 'analytics configuration', AnalyticsConfigurationPage),
+  editRoute('metadatatables', 'Create metadata configuration', CreateMetadataTablesPage),
+  editRoute('journaltable', 'Edit journal table', EditJournalTablePage),
+  editRoute('inventorytable', 'Edit live inventory table', EditInventoryTablePage),
 ];

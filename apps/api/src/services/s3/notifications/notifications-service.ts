@@ -7,6 +7,7 @@ import {
   PutBucketNotificationConfigurationCommand,
 } from '@aws-sdk/client-s3';
 import type { S3Context } from '../s3-context.js';
+import { saveNamed } from '../s3-named-items.js';
 import { allowS3Delivery } from './destination-access.js';
 import {
   destinationTypeFromArn,
@@ -33,20 +34,6 @@ interface SdkNotification {
   Id?: string | undefined;
   Events: Event[] | undefined;
   Filter?: NotificationConfigurationFilter | undefined;
-}
-
-function notFoundError(name: string): Error {
-  return Object.assign(new Error(`The event notification ${name} does not exist.`), {
-    name: 'NoSuchNotification',
-    $metadata: { httpStatusCode: 404 },
-  });
-}
-
-function nameTakenError(name: string): Error {
-  return Object.assign(new Error(`An event notification named ${name} already exists.`), {
-    name: 'NotificationAlreadyExists',
-    $metadata: { httpStatusCode: 409 },
-  });
 }
 
 function filterValue(filter: NotificationConfigurationFilter | undefined, name: string): string {
@@ -159,18 +146,17 @@ export async function saveEventNotification(
   previousName: string | null,
 ): Promise<void> {
   const current = await getBucketNotifications(context, bucket);
-  const names = current.eventNotifications.map((entry) => entry.name);
-  if (previousName !== null && !names.includes(previousName)) throw notFoundError(previousName);
-  if (input.name !== previousName && names.includes(input.name)) throw nameTakenError(input.name);
-
   const destinationType = destinationTypeFromArn(input.destinationArn);
   const saved: EventNotification = { ...input, destinationType };
-  await allowS3Delivery(context, bucket, saved);
-  const others = current.eventNotifications.filter((entry) => entry.name !== previousName);
-  await putBucketNotifications(context, bucket, {
-    ...current,
-    eventNotifications: [...others, saved],
+  const eventNotifications = saveNamed({
+    items: current.eventNotifications,
+    getName: (entry) => entry.name,
+    saved,
+    previousName,
+    itemLabel: 'event notification',
   });
+  await allowS3Delivery(context, bucket, saved);
+  await putBucketNotifications(context, bucket, { ...current, eventNotifications });
 }
 
 export async function deleteEventNotifications(

@@ -1,6 +1,6 @@
 import { GetBucketTaggingCommand } from '@aws-sdk/client-s3';
 import { TagResourceCommand, UntagResourceCommand } from '@aws-sdk/client-s3-control';
-import { fromTagSet, type TagMap, toTagSet } from '../s3-common.js';
+import { fromTagSet, isAwsError, type TagMap, toBucketArn, toTagSet } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
 
 const NO_TAGS_ERROR = 'NoSuchTagSet';
@@ -10,7 +10,7 @@ export async function getBucketTags(context: S3Context, bucket: string): Promise
     const response = await context.s3().send(new GetBucketTaggingCommand({ Bucket: bucket }));
     return fromTagSet(response.TagSet);
   } catch (error) {
-    if (error instanceof Error && error.name === NO_TAGS_ERROR) return {};
+    if (isAwsError(error, NO_TAGS_ERROR)) return {};
     throw error;
   }
 }
@@ -31,7 +31,7 @@ export async function setBucketTags(
 
   const resource = {
     AccountId: await context.getAccountId(),
-    ResourceArn: `arn:aws:s3:::${bucket}`,
+    ResourceArn: toBucketArn(bucket),
   };
   // Removing first keeps a full tag set from going over the limit halfway
   if (removedKeys.length > 0) {

@@ -24,6 +24,8 @@ export interface BucketConfigurationTableProps<Item> {
   editPath: (name: string) => string;
   deleteItems: (names: string[]) => Promise<unknown>;
   empty: { title: string; description: string };
+  /** Buttons between Delete and Create that need the selected rows. */
+  selectionActions?: (selectedItems: Item[]) => ReactNode;
   /** Why nothing can be created while the bucket's other settings rule it out. */
   createDisabledReason?: string;
 }
@@ -49,6 +51,7 @@ export function BucketConfigurationTable<Item>({
   editPath,
   deleteItems,
   empty,
+  selectionActions,
   createDisabledReason,
 }: BucketConfigurationTableProps<Item>) {
   const navigate = useNavigate();
@@ -113,6 +116,7 @@ export function BucketConfigurationTable<Item>({
                 >
                   Delete
                 </Button>
+                {selectionActions?.(selectedItems)}
                 {createButton}
               </SpaceBetween>
             }

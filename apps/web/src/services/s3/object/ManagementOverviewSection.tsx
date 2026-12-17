@@ -6,6 +6,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useNavigate } from 'react-router-dom';
 
+import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { SettingsSection } from '../components/SettingsSection';
@@ -88,6 +89,14 @@ export function ManagementOverviewSection({
               {
                 label: 'Replication status',
                 value: formatReplicationStatus(object.replicationStatus),
+              },
+              {
+                label: 'Replication rules',
+                value: (
+                  <RouterLink href={s3Paths.bucketTab(bucketName, 'management')}>
+                    View replication rules
+                  </RouterLink>
+                ),
               },
               { label: 'Expiration rule', value: object.expiration?.ruleName ?? EMPTY_VALUE },
               { label: 'Expiration date', value: formatDateTime(object.expiration?.date) },

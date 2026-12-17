@@ -8,6 +8,7 @@ import { getObjectAcl, setObjectAcl } from '../objects/object-acl.js';
 import { headObject, toEncryption, toSystemMetadata } from '../objects/object-details.js';
 import type { ObjectRef } from '../objects/object-ref.js';
 import type { AclGrant } from '../s3-acl.js';
+import { isAwsError } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
 import {
   type EncryptionInput,
@@ -86,7 +87,7 @@ export async function copyObjectWithSettings(
     await setObjectAcl(context, { bucket, key }, sharedGrants);
   } catch (error) {
     // The destination bucket has ACLs disabled, so its policies decide instead
-    if (!(error instanceof Error && error.name === ACLS_DISABLED_ERROR)) throw error;
+    if (!isAwsError(error, ACLS_DISABLED_ERROR)) throw error;
   }
 }
 

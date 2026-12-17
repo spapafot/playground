@@ -1,3 +1,5 @@
+import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
+import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { S3Client } from '@aws-sdk/client-s3';
 import { S3ControlClient } from '@aws-sdk/client-s3-control';
@@ -23,12 +25,16 @@ export function createTestS3Context(): S3Context {
   const sqs = new SQSClient(TEST_CLIENT_CONFIG);
   const sns = new SNSClient(TEST_CLIENT_CONFIG);
   const lambda = new LambdaClient(TEST_CLIENT_CONFIG);
+  const iam = new IAMClient(TEST_CLIENT_CONFIG);
+  const cloudWatch = new CloudWatchClient(TEST_CLIENT_CONFIG);
   return {
     s3: () => s3,
     s3Control: () => s3Control,
     sqs: () => sqs,
     sns: () => sns,
     lambda: () => lambda,
+    iam: () => iam,
+    cloudWatch: () => cloudWatch,
     getAccountId: () => Promise.resolve('000000000000'),
     region: 'us-east-1',
     endpoint: 'https://127.0.0.1:9297',

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { listKeysUnder } from '../objects/object-listing.js';
 import type { ObjectRef } from '../objects/object-ref.js';
+import { isAwsError } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
 
 const CONCURRENT_OBJECTS = 8;
@@ -44,7 +45,7 @@ export async function resolveTargets(
 
 function describeError(error: unknown): string {
   // HeadObject has no body to explain itself with
-  if (error instanceof Error && error.name === 'NotFound') return 'The object does not exist.';
+  if (isAwsError(error, 'NotFound')) return 'The object does not exist.';
   return error instanceof Error ? error.message : String(error);
 }
 

@@ -2,6 +2,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import type { ReactNode } from 'react';
 
 import { TagsEditor } from '../../../components/TagsEditor';
 import { validateTags } from '../../../utils/tags';
@@ -18,6 +19,9 @@ interface ObjectFilterFieldsProps {
   value: ObjectFilterDraft;
   onChange: (value: ObjectFilterDraft) => void;
   showErrors: boolean;
+  /** Conditions only this kind of configuration knows, shown below the tags. */
+  otherFields?: ReactNode;
+  hasOtherCondition?: boolean;
 }
 
 /** "Limit the scope ... using one or more filters", with the prefix and the object tags. */
@@ -27,8 +31,11 @@ export function ObjectFilterFields({
   value,
   onChange,
   showErrors,
+  otherFields,
+  hasOtherCondition = false,
 }: ObjectFilterFieldsProps) {
-  const errorText = showErrors ? (getObjectFilterError(value) ?? undefined) : undefined;
+  const filterError = getObjectFilterError(value, hasOtherCondition);
+  const errorText = showErrors ? (filterError ?? undefined) : undefined;
   return (
     <SpaceBetween size="l">
       <FormField label={label} errorText={errorText}>
@@ -77,6 +84,7 @@ export function ObjectFilterFields({
               onChange={(tags) => onChange({ ...value, tags })}
             />
           </FormField>
+          {otherFields}
         </>
       )}
     </SpaceBetween>

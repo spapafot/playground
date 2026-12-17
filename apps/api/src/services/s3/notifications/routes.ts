@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { S3Context } from '../s3-context.js';
-import { deleteNotificationsSchema, eventNotificationSchema } from './notification-schemas.js';
+import { deleteNamesSchema } from '../s3-named-items.js';
+import { eventNotificationSchema } from './notification-schemas.js';
 import {
   deleteEventNotifications,
   saveEventNotification,
@@ -28,7 +29,7 @@ export function createNotificationsRoutes(context: S3Context): Hono {
     return c.body(null, 204);
   });
 
-  routes.delete(path, validate('json', deleteNotificationsSchema), async (c) => {
+  routes.delete(path, validate('json', deleteNamesSchema), async (c) => {
     await deleteEventNotifications(context, c.req.param('bucket'), c.req.valid('json').names);
     return c.body(null, 204);
   });

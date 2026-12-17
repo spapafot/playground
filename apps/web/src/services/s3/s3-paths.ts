@@ -2,7 +2,14 @@ import type { ObjectRef } from './s3-types';
 
 export const S3_BASE_PATH = '/s3';
 
-export const BUCKET_TAB_IDS = ['objects', 'properties', 'permissions'] as const;
+export const BUCKET_TAB_IDS = [
+  'objects',
+  'metadata',
+  'properties',
+  'permissions',
+  'metrics',
+  'management',
+] as const;
 export type BucketTabId = (typeof BUCKET_TAB_IDS)[number];
 export const DEFAULT_BUCKET_TAB: BucketTabId = 'objects';
 
@@ -48,10 +55,15 @@ export type BucketSettingId =
   | 'policy'
   | 'oo'
   | 'acl'
-  | 'cors';
+  | 'cors'
+  | 'transitionsize'
+  | 'metadatatables'
+  | 'journaltable'
+  | 'inventorytable';
 
 /** The named configurations a bucket can have many of; each kind has a create and an edit page. */
-export type BucketConfigurationKind = 'archive' | 'notification';
+export type BucketConfigurationKind =
+  'archive' | 'notification' | 'lifecycle' | 'replication' | 'inventory' | 'metrics' | 'analytics';
 
 /** The actions on the objects and folders selected in a list; "?prefix=" names their folder. */
 export type ObjectActionId =

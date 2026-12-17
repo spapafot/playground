@@ -5,6 +5,7 @@ import {
   mergePolicyStatement,
   queueSendStatement,
 } from '../../shared/resource-policy.js';
+import { toBucketArn } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
 import type { DestinationType } from './notification-schemas.js';
 
@@ -52,7 +53,7 @@ export async function allowS3Delivery(
   bucket: string,
   { destinationType, destinationArn }: Destination,
 ): Promise<void> {
-  const bucketArn = `arn:aws:s3:::${bucket}`;
+  const bucketArn = toBucketArn(bucket);
   // One statement per bucket and destination, so a second notification changes nothing
   const statementId = lambdaStatementId(`${STATEMENT_ID_PREFIX}${bucket}`);
   switch (destinationType) {
