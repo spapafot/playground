@@ -43,6 +43,8 @@ const TITLE = 'Create an additional storage disk';
 const SIZE_TITLE = 'Choose your disk size';
 const CUSTOM_SIZE = 'custom';
 const DEFAULT_ZONE = 'us-east-1a';
+// Snapshots belong to the Region, so their zone is this placeholder
+const ALL_ZONES = 'all';
 
 function SnapshotSection({ snapshot }: { snapshot: DiskSnapshotSummary }) {
   return (
@@ -98,7 +100,10 @@ function CreateDiskForm({ snapshot, existingNames }: CreateDiskFormProps) {
   const createDisk = useCreateDisk();
   const submitOnce = useSubmitOnce(createDisk);
   const minimumGb = Math.max(snapshot?.sizeInGb ?? MIN_DISK_SIZE_GB, MIN_DISK_SIZE_GB);
-  const [zone, setZone] = useState(snapshot?.location.availabilityZone ?? DEFAULT_ZONE);
+  const snapshotZone = snapshot?.location.availabilityZone;
+  const [zone, setZone] = useState(
+    snapshotZone && snapshotZone !== ALL_ZONES ? snapshotZone : DEFAULT_ZONE,
+  );
   const [sizeTile, setSizeTile] = useState(() => initialSize(minimumGb).tile);
   const [customSize, setCustomSize] = useState(() => initialSize(minimumGb).custom);
   const [diskName, setDiskName] = useState<string | null>(null);

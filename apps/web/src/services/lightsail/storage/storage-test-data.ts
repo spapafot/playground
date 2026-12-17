@@ -109,7 +109,8 @@ export function testDiskSnapshot(
     name: 'lc-ls-disk-1-snap',
     arn: 'arn:aws:lightsail:us-east-1:000000000000:DiskSnapshot/6056c4ee-78ac-a8f9-1c73-023769ef02fc',
     createdAt: '2026-11-21T13:57:03.913Z',
-    location: { regionName: 'us-east-1', availabilityZone: 'us-east-1a' },
+    // Snapshots belong to the Region
+    location: { regionName: 'us-east-1', availabilityZone: 'all' },
     sizeInGb: 32,
     state: 'completed',
     progress: '100%',
