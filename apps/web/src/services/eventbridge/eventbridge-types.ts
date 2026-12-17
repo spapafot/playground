@@ -1,5 +1,8 @@
 /** Shapes of the /api/eventbridge routes; they mirror apps/api/src/services/eventbridge. */
 
+import type { DeliverySettings } from './targets/delivery-settings';
+import type { EcsTask } from './targets/ecs-task-model';
+
 export type RuleState = 'ENABLED' | 'DISABLED';
 export type RuleType = 'Standard' | 'Scheduled';
 export type TargetKind =
@@ -14,6 +17,10 @@ export type TargetKind =
   | 'ecs'
   | 'logs'
   | 'execute-api'
+  | 'codebuild'
+  | 'codepipeline'
+  | 'glue'
+  | 'ssm'
   | 'aws-sdk'
   | 'other';
 
@@ -42,12 +49,30 @@ export interface RuleSummary {
   managedBy: string | null;
 }
 
-export interface RuleTarget {
+/** What a target receives instead of the whole event. */
+export type TargetInput =
+  | { type: 'path'; path: string }
+  | { type: 'constant'; text: string }
+  | { type: 'transformer'; paths: Record<string, string>; template: string };
+
+/** What a request to an API carries besides its body. */
+export interface TargetHttp {
+  pathParameters: string[];
+  headers: Record<string, string>;
+  queryStrings: Record<string, string>;
+}
+
+export interface RuleTarget extends DeliverySettings {
   id: string;
   arn: string;
   kind: TargetKind;
-  sqsMessageGroupId: string | null;
   roleArn: string | null;
+  /** Null when the target receives the whole event. */
+  input: TargetInput | null;
+  sqsMessageGroupId: string | null;
+  kinesisPartitionKeyPath: string | null;
+  ecsTask: EcsTask | null;
+  http: TargetHttp | null;
 }
 
 export interface RuleDetail extends RuleSummary {
@@ -66,8 +91,15 @@ export interface RuleTargetInput {
   /** Kept when editing; the API generates IDs for new targets. */
   id?: string;
   arn: string;
-  sqsMessageGroupId?: string;
   roleArn?: string;
+  input?: TargetInput;
+  sqsMessageGroupId?: string;
+  kinesisPartitionKeyPath?: string;
+  ecsTask?: EcsTask;
+  http?: TargetHttp;
+  maximumRetryAttempts: number;
+  maximumEventAgeInSeconds: number;
+  deadLetterQueueArn?: string;
 }
 
 export interface RuleInput {
@@ -132,10 +164,4 @@ export interface RuleActionFailure {
 export interface RuleBatchResult {
   succeeded: RuleRef[];
   failed: RuleActionFailure[];
-}
-
-/** The part of an SNS topic the target picker needs. */
-export interface SnsTopicOption {
-  name: string;
-  arn: string;
 }

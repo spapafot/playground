@@ -10,6 +10,10 @@ export type TargetKind =
   | 'ecs'
   | 'logs'
   | 'execute-api'
+  | 'codebuild'
+  | 'codepipeline'
+  | 'glue'
+  | 'ssm'
   | 'aws-sdk'
   | 'other';
 
@@ -29,6 +33,10 @@ const KINDS_BY_SERVICE: Record<string, TargetKind> = {
   ecs: 'ecs',
   logs: 'logs',
   'execute-api': 'execute-api',
+  codebuild: 'codebuild',
+  codepipeline: 'codepipeline',
+  glue: 'glue',
+  ssm: 'ssm',
   // The "universal targets" of EventBridge Scheduler: arn:aws:scheduler:::aws-sdk:sqs:sendMessage
   scheduler: 'aws-sdk',
 };

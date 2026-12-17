@@ -35,6 +35,7 @@ const RESOURCE_SOURCES: Partial<Record<ResourceKind, ResourceSource>> = {
     arnKey: 'streamArn',
   },
   events: { path: '/eventbridge/buses', listKey: 'eventBuses', nameKey: 'name', arnKey: 'arn' },
+  logs: { path: '/cloudwatch/log-groups', listKey: 'logGroups', nameKey: 'name', arnKey: 'arn' },
   ecs: {
     path: '/ecs/clusters',
     listKey: 'clusters',
@@ -42,6 +43,9 @@ const RESOURCE_SOURCES: Partial<Record<ResourceKind, ResourceSource>> = {
     arnKey: 'clusterArn',
   },
 };
+
+/** CloudWatch Logs ends the ARN of a group with ":*", which a target ARN does not have. */
+const ARN_WILDCARD = /:\*$/;
 
 export function hasTargetResourceList(kind: ResourceKind): boolean {
   return RESOURCE_SOURCES[kind] !== undefined;
@@ -61,6 +65,8 @@ export async function listTargetResources(kind: ResourceKind): Promise<TargetRes
   return (body[source.listKey] ?? []).flatMap((resource) => {
     const arn = resource[source.arnKey];
     const name = resource[source.nameKey];
-    return typeof arn === 'string' && typeof name === 'string' ? [{ arn, name }] : [];
+    return typeof arn === 'string' && typeof name === 'string'
+      ? [{ arn: arn.replace(ARN_WILDCARD, ''), name }]
+      : [];
   });
 }

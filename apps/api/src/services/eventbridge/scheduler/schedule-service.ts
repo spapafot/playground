@@ -8,12 +8,12 @@ import {
   paginateListSchedules,
   type ScheduleState,
   type ScheduleSummary as SdkScheduleSummary,
-  type Target,
   UpdateScheduleCommand,
 } from '@aws-sdk/client-scheduler';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 import { emptyToNull } from '../eventbridge-common.js';
 import { type TargetKind, targetKindFromArn } from '../targets/target-kind.js';
+import { mergeTarget } from '../targets/merge-target.js';
 import {
   type ScheduleTarget,
   type ScheduleTargetInput,
@@ -158,16 +158,6 @@ export async function createSchedule(
     .scheduler()
     .send(new CreateScheduleCommand(toSdkSchedule(name, groupName, input)));
   return response.ScheduleArn ?? '';
-}
-
-/** Keeps the target settings Playground has no field for, as long as the target is the same. */
-function mergeTarget(current: Target | undefined, changed: Target): Target {
-  if (current?.Arn !== changed.Arn) return changed;
-  return {
-    ...current,
-    ...changed,
-    EcsParameters: changed.EcsParameters && { ...current?.EcsParameters, ...changed.EcsParameters },
-  };
 }
 
 export async function updateSchedule(

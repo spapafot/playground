@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { createRuleDetail } from '../eventbridge-test-data';
+import { createEmptyTarget } from './rule-target-model';
 import {
   buildCreateRuleInput,
   buildRuleInput,
   buildScheduleExpression,
   createDefaultValues,
-  createEmptyTarget,
   isStepValid,
   parseScheduleExpression,
   type RuleWizardValues,
@@ -14,7 +14,6 @@ import {
   validatePattern,
   validateRuleDetail,
   validateSchedule,
-  validateTarget,
   valuesFromRule,
 } from './rule-wizard-model';
 
@@ -26,6 +25,7 @@ const SAMPLE_CONTEXT = {
 };
 const QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:orders';
 const FIFO_QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:orders.fifo';
+const DEFAULT_DELIVERY = { maximumRetryAttempts: 185, maximumEventAgeInSeconds: 86_400 };
 
 function createValues(changes: Partial<RuleWizardValues> = {}): RuleWizardValues {
   return { ...createDefaultValues('default', SAMPLE_CONTEXT), ...changes };
@@ -149,32 +149,6 @@ describe('validation', () => {
     expect(errors.cron).toBe('Exactly one of Day of month and Day of the week must be ?.');
   });
 
-  it('should require a message group ID for FIFO queue targets', () => {
-    // Arrange
-    const target = { ...createEmptyTarget(), type: 'sqs' as const, arn: FIFO_QUEUE_ARN };
-
-    // Act
-    const errors = validateTarget(target);
-
-    // Assert
-    expect(errors.messageGroupId).toBe('Message group ID is required for FIFO queues.');
-  });
-
-  it('should require an execution role for event bus targets', () => {
-    // Arrange
-    const target = {
-      ...createEmptyTarget(),
-      type: 'events' as const,
-      arn: 'arn:aws:events:us-east-1:000000000000:event-bus/default',
-    };
-
-    // Act
-    const errors = validateTarget(target);
-
-    // Assert
-    expect(errors.roleArn).toBe('Enter the ARN of an execution role.');
-  });
-
   it('should treat the targets step as invalid while a target has no type', () => {
     // Act
     const isValid = isStepValid(STEP_INDEX.targets, createValues());
@@ -190,7 +164,7 @@ describe('buildCreateRuleInput', () => {
     const values = createValues({
       name: ' orders-created ',
       enabled: false,
-      targets: [{ ...createEmptyTarget(), type: 'sqs', arn: QUEUE_ARN }],
+      targets: [{ ...createEmptyTarget(), kind: 'sqs', arn: QUEUE_ARN }],
     });
 
     // Act
@@ -201,7 +175,7 @@ describe('buildCreateRuleInput', () => {
       name: 'orders-created',
       state: 'DISABLED',
       eventPattern: '{"source":["my.application"]}',
-      targets: [{ arn: QUEUE_ARN }],
+      targets: [{ arn: QUEUE_ARN, ...DEFAULT_DELIVERY }],
     });
   });
 
@@ -212,7 +186,7 @@ describe('buildCreateRuleInput', () => {
       ruleKind: 'schedule',
       rateValue: '10',
       targets: [
-        { ...createEmptyTarget(), type: 'sqs', arn: FIFO_QUEUE_ARN, messageGroupId: 'group-1' },
+        { ...createEmptyTarget(), kind: 'sqs', arn: FIFO_QUEUE_ARN, messageGroupId: 'group-1' },
       ],
       tags: [{ key: 'team', value: 'checkout' }],
     });
@@ -225,7 +199,7 @@ describe('buildCreateRuleInput', () => {
       name: 'nightly',
       state: 'ENABLED',
       scheduleExpression: 'rate(10 minutes)',
-      targets: [{ arn: FIFO_QUEUE_ARN, sqsMessageGroupId: 'group-1' }],
+      targets: [{ arn: FIFO_QUEUE_ARN, sqsMessageGroupId: 'group-1', ...DEFAULT_DELIVERY }],
       tags: { team: 'checkout' },
     });
   });
@@ -250,7 +224,7 @@ describe('valuesFromRule', () => {
       description: 'Order events',
       state: 'DISABLED',
       eventPattern: '{"source":["my.application"]}',
-      targets: [{ id: 'Target1', arn: QUEUE_ARN }],
+      targets: [{ id: 'Target1', arn: QUEUE_ARN, ...DEFAULT_DELIVERY }],
       tags: { team: 'checkout' },
     });
   });

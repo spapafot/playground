@@ -25,6 +25,9 @@ const TARGET_ACTIONS: Partial<Record<TargetKind, string[]>> = {
   kinesis: ['kinesis:PutRecord', 'kinesis:PutRecords'],
   firehose: ['firehose:PutRecord', 'firehose:PutRecordBatch'],
   'execute-api': ['execute-api:Invoke'],
+  codebuild: ['codebuild:StartBuild'],
+  codepipeline: ['codepipeline:StartPipelineExecution'],
+  glue: ['glue:notifyEvent'],
 };
 
 const SOURCE_ACTIONS: Record<string, string[]> = {
@@ -62,6 +65,9 @@ function targetStatement(arn: string): PermissionStatement | null {
   const kind = targetKindFromArn(arn);
   // An ARN with a version or alias needs its own entry next to the function's ARN
   if (kind === 'lambda') return allow(['lambda:InvokeFunction'], [arn, `${arn}:*`]);
+  // Writing addresses the streams of the group, and a run names the version of the runbook
+  if (kind === 'logs') return allow(LOG_ACTIONS, `${arn}:*`);
+  if (kind === 'ssm') return allow(['ssm:StartAutomationExecution'], `${arn}:*`);
   if (kind === 'aws-sdk') {
     const action = awsSdkAction(arn);
     // The resource is inside the input, which the role cannot name

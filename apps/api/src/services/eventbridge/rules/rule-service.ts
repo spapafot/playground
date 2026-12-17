@@ -9,6 +9,7 @@ import {
   PutTargetsCommand,
   RemoveTargetsCommand,
   type Rule,
+  type Target,
 } from '@aws-sdk/client-eventbridge';
 import { DEFAULT_EVENT_BUS_NAME, listEventBuses } from '../buses/bus-service.js';
 import {
@@ -20,15 +21,9 @@ import {
   setTags,
 } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
-import {
-  assignTargetIds,
-  diffTargets,
-  type RuleTarget,
-  type RuleTargetInput,
-  toRuleTarget,
-  toSdkTarget,
-} from './rule-targets.js';
+import { type RuleTarget, type RuleTargetInput, toRuleTarget, toSdkTarget } from './rule-target.js';
 import { grantTargetAccess } from './target-access.js';
+import { assignTargetIds, diffTargets } from './target-changes.js';
 
 export type RuleState = 'ENABLED' | 'DISABLED';
 export type RuleType = 'Standard' | 'Scheduled';
@@ -117,8 +112,8 @@ async function listTargets(
   context: EventBridgeContext,
   eventBusName: string,
   ruleName: string,
-): Promise<RuleTarget[]> {
-  const targets: RuleTarget[] = [];
+): Promise<Target[]> {
+  const targets: Target[] = [];
   let nextToken: string | undefined;
   do {
     const page = await context.eventbridge().send(
@@ -129,7 +124,7 @@ async function listTargets(
         NextToken: nextToken,
       }),
     );
-    targets.push(...(page.Targets ?? []).map(toRuleTarget));
+    targets.push(...(page.Targets ?? []));
     nextToken = page.NextToken;
   } while (nextToken);
   return targets;
@@ -160,7 +155,12 @@ export async function getRule(
     listTargets(context, eventBusName, ruleName),
     getTags(context, summary.arn),
   ]);
-  return { ...summary, roleArn: emptyToNull(rule.RoleArn), targets, tags };
+  return {
+    ...summary,
+    roleArn: emptyToNull(rule.RoleArn),
+    targets: targets.map(toRuleTarget),
+    tags,
+  };
 }
 
 async function ruleExists(
@@ -183,7 +183,7 @@ async function putTargets(
   eventBusName: string,
   ruleName: string,
   ruleArn: string,
-  targets: Array<RuleTargetInput & { id: string }>,
+  targets: Target[],
 ): Promise<void> {
   if (targets.length === 0) return;
   await grantTargetAccess(context, eventBusName, ruleName, ruleArn, targets);
@@ -191,7 +191,7 @@ async function putTargets(
     new PutTargetsCommand({
       Rule: ruleName,
       EventBusName: eventBusName,
-      Targets: targets.map(toSdkTarget),
+      Targets: targets,
     }),
   );
   if (response.FailedEntryCount) {
@@ -225,8 +225,9 @@ async function putRule(
   eventBusName: string,
   ruleName: string,
   input: RuleInput,
-  tags?: Record<string, string>,
+  extra: { tags?: Record<string, string>; roleArn?: string } = {},
 ): Promise<string> {
+  const { tags, roleArn } = extra;
   // PutRule replaces the whole rule, so every field is sent on updates too
   const response = await context.eventbridge().send(
     new PutRuleCommand({
@@ -236,6 +237,7 @@ async function putRule(
       State: input.state,
       EventPattern: input.eventPattern,
       ScheduleExpression: input.scheduleExpression,
+      RoleArn: roleArn,
       Tags: tags && Object.keys(tags).length > 0 ? recordToTags(tags) : undefined,
     }),
   );
@@ -255,9 +257,10 @@ export async function createRule(
     );
   }
 
-  const arn = await putRule(context, eventBusName, input.name, input, input.tags);
+  const arn = await putRule(context, eventBusName, input.name, input, { tags: input.tags });
   try {
-    await putTargets(context, eventBusName, input.name, arn, assignTargetIds(input.targets));
+    const targets = assignTargetIds(input.targets).map(toSdkTarget);
+    await putTargets(context, eventBusName, input.name, arn, targets);
     return { arn, targetError: null };
   } catch (error) {
     return { arn, targetError: error instanceof Error ? error.message : String(error) };
@@ -271,8 +274,8 @@ export async function updateRule(
   input: RuleInput,
 ): Promise<string> {
   // Without this check PutRule would create the rule instead of failing
-  await describeRule(context, eventBusName, ruleName);
-  const arn = await putRule(context, eventBusName, ruleName, input);
+  const current = await describeRule(context, eventBusName, ruleName);
+  const arn = await putRule(context, eventBusName, ruleName, input, { roleArn: current.RoleArn });
 
   const changes = diffTargets(await listTargets(context, eventBusName, ruleName), input.targets);
   await removeTargets(context, eventBusName, ruleName, changes.toRemove);
@@ -292,7 +295,7 @@ export async function deleteRule(
     context,
     eventBusName,
     ruleName,
-    targets.map((target) => target.id),
+    targets.map((target) => target.Id ?? ''),
   );
   await context
     .eventbridge()

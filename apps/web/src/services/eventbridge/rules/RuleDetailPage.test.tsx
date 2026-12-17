@@ -26,14 +26,15 @@ const patternRule = createRuleDetail({
       id: 'Target2',
       arn: 'arn:aws:sqs:us-east-1:000000000000:orders.fifo',
       sqsMessageGroupId: 'checkout',
+      roleArn: 'arn:aws:iam::000000000000:role/invoke',
+      input: { type: 'transformer', paths: { id: '$.detail.id' }, template: '"<id>"' },
+      deadLetterQueueArn: 'arn:aws:sqs:us-east-1:000000000000:orders-dlq',
     }),
-    {
+    createSqsTarget({
       id: 'Target3',
       arn: 'arn:aws:lambda:us-east-1:000000000000:function:process-order',
       kind: 'lambda',
-      sqsMessageGroupId: null,
-      roleArn: null,
-    },
+    }),
   ],
   tags: { team: 'checkout' },
 });
@@ -102,7 +103,7 @@ describe('RuleDetailPage', () => {
       expect(screen.queryByRole('tab', { name: 'Event pattern' })).not.toBeInTheDocument();
     });
 
-    it('should list the targets with their resource names and message group ID', async () => {
+    it('should list the targets with their resource names, inputs and roles', async () => {
       // Arrange
       const user = userEvent.setup();
       mockRuleApi(patternRule);
@@ -115,12 +116,37 @@ describe('RuleDetailPage', () => {
       const fifoRow = (await screen.findByText('orders.fifo')).closest('tr');
       if (!fifoRow) throw new Error('No row for the FIFO target');
       expect(within(fifoRow).getByText('SQS queue')).toBeInTheDocument();
-      expect(within(fifoRow).getByText('checkout')).toBeInTheDocument();
+      expect(within(fifoRow).getByText('Input transformer')).toBeInTheDocument();
+      expect(within(fifoRow).getByRole('link', { name: 'invoke' })).toHaveAttribute(
+        'href',
+        '/iam/roles/invoke',
+      );
       const lambdaRow = screen.getByText('process-order').closest('tr');
       if (!lambdaRow) throw new Error('No row for the Lambda target');
       expect(within(lambdaRow).getByText('Lambda function')).toBeInTheDocument();
       expect(within(lambdaRow).getByText('-')).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: /Targets/ })).toHaveTextContent('(3)');
+    });
+
+    it('should show the additional settings of a target', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockRuleApi(patternRule);
+      renderApp(RULE_PATH);
+      await user.click(await screen.findByRole('tab', { name: 'Targets' }));
+
+      // Act
+      await user.click(
+        await screen.findByRole('button', { name: 'Additional settings of Target2' }),
+      );
+
+      // Assert
+      expect(screen.getByText('checkout')).toBeVisible();
+      expect(screen.getByText('"<id>"')).toBeVisible();
+      expect(screen.getByRole('link', { name: 'orders-dlq' })).toHaveAttribute(
+        'href',
+        '/sqs/queues/orders-dlq',
+      );
     });
 
     it('should save the edited tags from the manage tags dialog', async () => {

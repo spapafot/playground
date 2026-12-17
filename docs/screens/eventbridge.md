@@ -163,21 +163,21 @@ Container "Rule detail".
 ### Step 3 - Select target(s)
 
 - One Container per target, header "Target <n>", header action "Remove" (hidden while there is one target). Below: normal button "Add another target", disabled at 5, info text "You can add up to 5 targets." At least one target is required.
-- FormField "Target type", Select: "SQS queue", "SNS topic", "Lambda function", "EventBridge event bus". Required.
-- Then the target itself (value is the ARN), required:
-
-| Target type           | Field                                                                                   | Source                                       | Empty text             |
-| --------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------- | ---------------------- |
-| SQS queue             | Queue (Select)                                                                          | `ListQueues`                                 | "No queues"            |
-| SNS topic             | Topic (Select); "Topic ARN" input when the topic list fails or is empty                 | `ListTopics`                                 | "No topics"            |
-| Lambda function       | Function (the shared Lambda function picker, fills in the ARN; a typed ARN is accepted) | `ListFunctions`, through the Lambda pages    | "No functions found"   |
-| EventBridge event bus | Event bus (Select)                                                                      | `ListEventBuses`, without the rule's own bus | "No other event buses" |
-
-- FIFO queue (name ends in `.fifo`): FormField "Message group ID", input, required, 1 to 128 characters, same constraint text as SQS Send message.
-- When the queue list call returns 501, "SQS queue" is disabled with the reason "Not supported by the emulator" (other failures: "Queues couldn't be loaded: <message>").
-- The Queue and Topic fields have the description "Playground adds a statement to the queue's (topic's) access policy so that this rule can send messages to (publish to) it." The emulator, like AWS, drops events for targets whose resource policy does not allow `events.amazonaws.com`; the console adds that statement, so the API does too (Sid `AWSEvents_<rule>_<target id>`, with the bus name before the rule for custom buses, condition `aws:SourceArn` = rule ARN).
-- The Function field (built without a capture) has the description "Choose a function or enter its ARN. Playground adds a statement to the function's resource-based policy so that this rule can invoke it." and the placeholder `arn:aws:lambda:us-east-1:000000000000:function:my-function`. The API calls `AddPermission` (`lambda:InvokeFunction`, principal `events.amazonaws.com`, `SourceArn` = rule ARN) with the same statement ID as above. Lambda statement IDs take only letters, digits, `-` and `_`, up to 100 characters, so an ID with other characters (a dot in a rule name) or a longer one is cleaned, cut and ends in `_<8 hex characters>` of a SHA-256 of the original. An existing statement with that ID counts as granted.
-- EventBridge event bus targets add FormField "Execution role ARN" (input, required), prefilled with `arn:aws:iam::<account>:role/Amazon_EventBridge_Invoke_Event_Bus`, description "EventBridge uses this role to send events to the other event bus. The emulator doesn't check that the role exists." The emulator requires `RoleArn` for bus targets but never checks the role.
+- FormField "Target type", Select with a filter, required: "API Gateway", "CloudWatch log group", "CodeBuild project", "CodePipeline", "ECS task", "EventBridge event bus", "Data Firehose stream", "Glue workflow", "Kinesis data stream", "Lambda function", "SNS topic", "SQS queue", "Step Functions state machine", "Systems Manager Automation". A rule made elsewhere with another target shows it as "Other".
+- Then the target itself, required. An Autosuggest offers the queues, topics, functions, event buses, log groups and ECS clusters that Playground can list, with the ARN under the name, and takes a typed ARN. The other kinds take an ARN only, and the placeholder shows its form. The rule's own event bus is refused: "Choose another event bus than the one of this rule."
+- Fields of one kind only:
+  - FIFO queue (name ends in `.fifo`): "Message group ID", input, required, 1 to 128 characters, same constraint text as SQS Send message.
+  - Kinesis data stream: "Partition key path - optional".
+  - ECS task: "Task definition", "Count", "Launch type", "Subnets", "Security groups - optional", "Auto-assign public IP".
+  - API Gateway: "Path parameters - optional" (comma-separated, one per `*` of the path), "Header parameters - optional" and "Query string parameters - optional" (name and value rows).
+- **Execution role.** Event buses, Step Functions, Kinesis, Firehose, ECS, CodeBuild, CodePipeline, Glue and Systems Manager need one. The others have a checkbox "Use execution role", off by default. The role is "Create and use a new service role" (name prefilled with `Amazon_EventBridge_Invoke_<4 characters>`) or "Use an existing service role". The new role trusts `events.amazonaws.com` and allows only this target. It is created when the rule is saved, before the rule.
+- **Without a role** Playground does what the console does, because events for a target whose resource policy does not allow `events.amazonaws.com` are dropped. The text under the checkbox says which policy changes:
+  - SQS and SNS: a statement in the access policy (Sid `AWSEvents_<rule>_<target id>`, with the bus name before the rule for custom buses, condition `aws:SourceArn` = rule ARN).
+  - Lambda: `AddPermission` (`lambda:InvokeFunction`, principal `events.amazonaws.com`, `SourceArn` = rule ARN) with the same statement ID. Lambda statement IDs take only letters, digits, `-` and `_`, up to 100 characters, so an ID with other characters (a dot in a rule name) or a longer one is cleaned, cut and ends in `_<8 hex characters>` of a SHA-256 of the original. An existing statement with that ID counts as granted.
+  - CloudWatch log groups: the account's Logs resource policy `TrustEventsToStoreLogEvents`, which allows `/aws/events/*` once and every other group by name. A group that doesn't exist is created.
+- Expandable section "Additional settings", which opens by itself when one of its fields has an error:
+  - "Configure target input", Select: "Matched event" (default), "Part of the matched event" (a JSON path), "Constant (JSON text)", "Input transformer" (two editors, "Input path" and "Template"). A log group says that it takes only a JSON object with the fields "timestamp" and "message".
+  - "Maximum age of event" (hours and minutes, 24 hours), "Retry attempts" (185), "Dead-letter queue (DLQ)": "None" or "Select an Amazon SQS queue as a DLQ". Playground adds a statement to the queue's access policy (Sid with `_dlq` at the end).
 - Target IDs are generated by the API (`Target1`, `Target2`, ...) and kept when editing.
 
 ### Step 4 - Configure tags - optional
@@ -189,9 +189,9 @@ Container "Rule detail".
 - One Container per step, header "Step <n>: <step title>" with a normal "Edit" button that jumps to that step.
   - Step 1: KeyValuePairs "Name", "Description", "Event bus", "Rule type", "Status" ("Enabled" / "Disabled" indicator).
   - Step 2: read-only JSON "Event pattern", or "Schedule expression".
-  - Step 3: table Target type | Target | ARN | Message group ID ("-" when empty).
+  - Step 3: table Target type | Target | ARN | Input | Role ("<name> (new)" for a role that will be created) | Dead-letter queue.
   - Step 4: table Key | Value, empty "No tags associated with this resource."
-- "Create rule" calls `DescribeRule` first (an existing name shows "Rule <name> already exists on event bus <bus>." under Name and returns to step 1, because `PutRule` would overwrite it), then `PutRule` (Name, Description, EventBusName, State, EventPattern or ScheduleExpression, Tags), then the access policy and function policy statements, then `PutTargets`. A Lambda target whose function does not exist fails at `AddPermission`, so the rule is created without targets and the red flash below shows.
+- "Create rule" creates the new execution roles, then calls `DescribeRule` (an existing name shows "Rule <name> already exists on event bus <bus>." under Name and returns to step 1, because `PutRule` would overwrite it), then `PutRule` (Name, Description, EventBusName, State, EventPattern or ScheduleExpression, Tags), then the access policy and function policy statements, then `PutTargets`. A Lambda target whose function does not exist fails at `AddPermission`, so the rule is created without targets and the red flash below shows.
 - Success: go to the rule detail with a green flash "Rule <name> was created successfully."
 - If `PutTargets` fails after `PutRule` succeeded: go to the rule detail with a red flash "Rule <name> was created, but its targets couldn't be added: <message>".
 
@@ -205,7 +205,7 @@ Built without a capture.
 - Tabs in order:
   - **Event pattern** (pattern rules): read-only JSON block, pretty-printed, copy button.
   - **Schedule** (schedule rules): KeyValuePairs "Schedule expression" (for example `rate(5 minutes)`).
-  - **Targets**: table "Targets (<n>)", columns Target type | Target (resource name) | ARN (copy) | Message group ID, no selection. Action "Edit" opens Edit rule at step 3. Empty: bold "No targets", "This rule has no targets.", button "Edit". API: `ListTargetsByRule`.
+  - **Targets**: table "Targets (<n>)", columns ID | Target type | Target (resource name, linked when Playground has its page) | Input | Role (link) | ARN (copy), no selection. Action "Edit" opens Edit rule at step 3. Under the table one expandable container per target, "Additional settings of <ID>", with the retry policy, the dead-letter queue, the input and the settings of its kind. Empty: bold "No targets", "This rule has no targets.", button "Edit". API: `ListTargetsByRule`.
   - **Tags**: same as the bus detail Tags tab.
 - A rule that no longer exists shows an error alert "Rule <name> doesn't exist on event bus <bus>." with a link back to Rules.
 - API: `DescribeRule`.
@@ -295,6 +295,11 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
 - `PutRule` is an upsert that replaces the whole rule; tags given on an update are ignored. `ScheduleExpression` on a custom bus: `ValidationException` "ScheduleExpression is supported only on the default event bus." `rate(1 minutes)` is invalid (singular unit needed); the cron "?" rule is enforced; `{}` as pattern is invalid ("must name at least one field").
 - `DescribeRule` returns Name, Arn, EventPattern or ScheduleExpression, State, Description (only when set), EventBusName and CreatedBy; no RoleArn or ManagedBy.
 - `DeleteRule` with targets: `ValidationException` "Rule can't be deleted since it has targets." A missing rule is deleted silently.
+- **Rule targets.** Rules also reach Step Functions, Kinesis, Firehose, ECS, CodeBuild, CodePipeline, Glue, Systems Manager Automation, API Gateway and CloudWatch log groups. Targets of other services (Batch, Redshift, SageMaker) are accepted and never called.
+  - A target with a role is reached as that role, so the role needs the permission. For SQS, SNS, Lambda and log groups either the role or the resource policy can allow it, and an explicit deny wins.
+  - Constant input, input paths and input transformers work, with the reserved names `<aws.events.event>`, `<aws.events.event.json>`, `<aws.events.rule-arn>`, `<aws.events.rule-name>` and `<aws.events.event.ingestion-time>`.
+  - An event that can't be delivered reaches the dead-letter queue only when the queue's policy allows `events.amazonaws.com`. The message attributes are ERROR_CODE, ERROR_MESSAGE, RULE_ARN and TARGET_ARN.
+  - A Glue workflow starts only when it has a trigger of the type EVENT. Without one the error is NO_RESOURCE.
 - `PutTargets`: a FIFO queue without `SqsParameters.MessageGroupId` and a bus target without `RoleArn` are rejected; Lambda ARNs are accepted without the function existing. `ListTargetsByRule` pages with `NextToken`.
 - Delivery: events reach SQS and SNS targets only when the queue or topic policy allows `events.amazonaws.com` (an `aws:SourceArn` condition is honoured). Disabled rules and non-matching events deliver nothing. Bus-to-bus forwarding works with a role that does not exist.
 - `PutEvents`: a malformed or non-object detail gives `MalformedDetail`, an "aws." source gives `NotAuthorizedForSourceException`, more than 10 entries is a `ValidationException`. An entry for a bus that does not exist still gets an event ID.
@@ -312,7 +317,7 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
 
 - Dashboard, Archives, Replays, Partner event sources, API destinations, Connections, Schemas and schema registry, Global endpoints, Learn, Sandbox, Quick starts.
 - The form-based event pattern builder ("Event source", "Creation method", sample events from AWS services); only the JSON editor is kept.
-- Input transformers and other target input options, target retry policy and dead-letter queue, execution roles, cross-account targets.
+- Cross-account targets, and the target types the emulator never calls (such as Batch, Redshift and SageMaker). AppSync, Run Command and OpsItem targets are kept when a rule that has them is edited.
 - Event bus encryption (KMS), dead-letter queue and logging settings; editing the resource-based policy.
 - "CloudFormation Template" export, the "New" / "Updated" badges, and next-trigger-date previews for schedules.
 - Pipes: Amazon MQ, Amazon MSK and self-managed Kafka sources, the target types the emulator never calls, and S3 and Firehose log destinations.

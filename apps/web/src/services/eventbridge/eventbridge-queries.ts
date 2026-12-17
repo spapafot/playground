@@ -25,7 +25,6 @@ import type {
   RuleRef,
   RuleState,
   RuleSummary,
-  SnsTopicOption,
   TestEventPatternInput,
 } from './eventbridge-types';
 
@@ -37,7 +36,6 @@ export const eventbridgeKeys = {
   rules: (eventBusName: string) => ['eventbridge', 'rules', eventBusName] as const,
   rule: (eventBusName: string, ruleName: string) =>
     ['eventbridge', 'rules', eventBusName, ruleName] as const,
-  snsTopics: ['eventbridge', 'sns-topics'] as const,
 };
 
 function startsWithKey(queryKey: QueryKey, prefix: QueryKey): boolean {
@@ -112,14 +110,6 @@ export function useRule(
   return useQuery<RuleDetail, ApiError>({
     queryKey: eventbridgeKeys.rule(eventBusName, ruleName),
     queryFn: () => eventbridgeApi.getRule(eventBusName, ruleName),
-  });
-}
-
-/** Fails with a plain Error too, when the SNS route answers with an unknown shape. */
-export function useSnsTopicOptions(): UseQueryResult<SnsTopicOption[], Error> {
-  return useQuery<SnsTopicOption[], Error>({
-    queryKey: eventbridgeKeys.snsTopics,
-    queryFn: eventbridgeApi.listSnsTopics,
   });
 }
 

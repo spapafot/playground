@@ -1,3 +1,4 @@
+import { cloudwatchPaths } from '../../cloudwatch/cloudwatch-paths';
 import { dynamodbPaths } from '../../dynamodb/dynamodb-paths';
 import { ecsPaths } from '../../ecs/ecs-paths';
 import { iamPaths } from '../../iam/iam-paths';
@@ -21,6 +22,8 @@ export function resourceHref(arn: string): string | null {
       return lambdaPaths.function(name);
     case 'dynamodb':
       return dynamodbPaths.table(name);
+    case 'logs':
+      return cloudwatchPaths.logGroup(name);
     case 'iam':
       return iamPaths.role(name);
     case 'ecs':

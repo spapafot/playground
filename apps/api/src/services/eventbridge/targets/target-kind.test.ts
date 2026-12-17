@@ -10,7 +10,8 @@ describe('targetKindFromArn', () => {
     [`arn:aws:states:${REGION}:${ACCOUNT_ID}:stateMachine:orders`, 'states'],
     [`arn:aws:execute-api:${REGION}:${ACCOUNT_ID}:abc123/prod/POST/pets`, 'execute-api'],
     ['arn:aws:scheduler:::aws-sdk:sqs:sendMessage', 'aws-sdk'],
-    [`arn:aws:codebuild:${REGION}:${ACCOUNT_ID}:project/orders`, 'other'],
+    [`arn:aws:codebuild:${REGION}:${ACCOUNT_ID}:project/orders`, 'codebuild'],
+    [`arn:aws:redshift:${REGION}:${ACCOUNT_ID}:cluster:orders`, 'other'],
   ])('should read %s as %s', (arn, kind) => {
     expect(targetKindFromArn(arn)).toBe(kind);
   });

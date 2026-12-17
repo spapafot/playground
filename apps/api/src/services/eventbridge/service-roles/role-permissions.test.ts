@@ -69,7 +69,10 @@ describe('rolePermissions', () => {
 
   it('should give no permission for an ARN it does not know', () => {
     expect(
-      rolePermissions({ ...NO_USAGE, targetArns: ['arn:aws:glue:::x', 'arn:aws:scheduler:::x'] }),
+      rolePermissions({
+        ...NO_USAGE,
+        targetArns: ['arn:aws:redshift:::x', 'arn:aws:scheduler:::x'],
+      }),
     ).toEqual([]);
   });
 

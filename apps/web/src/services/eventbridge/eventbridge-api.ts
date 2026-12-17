@@ -10,7 +10,6 @@ import type {
   RuleDetail,
   RuleInput,
   RuleSummary,
-  SnsTopicOption,
   TestEventPatternInput,
 } from './eventbridge-types';
 
@@ -22,17 +21,6 @@ function eventBusPath(eventBusName: string): string {
 
 function rulePath(eventBusName: string, ruleName: string): string {
   return `${eventBusPath(eventBusName)}/rules/${encodeURIComponent(ruleName)}`;
-}
-
-function isSnsTopicOption(value: unknown): value is SnsTopicOption {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'name' in value &&
-    typeof value.name === 'string' &&
-    'arn' in value &&
-    typeof value.arn === 'string'
-  );
 }
 
 export const eventbridgeApi = {
@@ -105,19 +93,5 @@ export const eventbridgeApi = {
       body: input,
     });
     return body.matches;
-  },
-
-  /**
-   * The SNS module is built separately, so its response is checked here instead of trusted;
-   * a shape this picker cannot read counts as a failure and the form falls back to an ARN.
-   */
-  listSnsTopics: async (): Promise<SnsTopicOption[]> => {
-    const body = await request<unknown>('/sns/topics');
-    const topics =
-      typeof body === 'object' && body !== null && 'topics' in body ? body.topics : undefined;
-    if (!Array.isArray(topics) || !topics.every(isSnsTopicOption)) {
-      throw new Error('The SNS topic list has an unexpected shape.');
-    }
-    return topics.map((topic) => ({ name: topic.name, arn: topic.arn }));
   },
 };

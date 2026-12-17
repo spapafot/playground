@@ -2,7 +2,8 @@
 // and the emulator running. Usage: node scripts/smoke/eventbridge.mjs [screenshot directory]
 //
 // It creates its own Node.js Lambda function with the SDK, so that the rule can send the event to
-// a queue and to the function, and checks both deliveries.
+// a queue (with a new role and an input transformer) and to the function, and checks both
+// deliveries.
 import {
   CreateRoleCommand,
   DeleteRoleCommand,
@@ -52,6 +53,7 @@ const busName = `lc-eb-smoke-${suffix}`;
 const queueName = `lc-eb-smoke-q-${suffix}`;
 const ruleName = `lc-eb-smoke-rule-${suffix}`;
 const functionName = `lc-eb-smoke-fn-${suffix}`;
+const targetRoleName = `lc-eb-smoke-role-${suffix}`;
 const eventSource = `lc-eb.smoke.${suffix}`;
 const HANDLER_SOURCE =
   'export const handler = async (event) => { console.log(JSON.stringify(event)); return {}; };\n';
@@ -317,12 +319,19 @@ async function createRule(page) {
   await page.getByRole('button', { name: 'Next', exact: true }).click();
 
   await chooseSelectOption(page, /Target type 1/, 'SQS queue');
-  await chooseSelectOption(page, /Queue 1/, queueName);
+  await page.getByRole('combobox', { name: 'SQS queue' }).fill(queueName);
+  await page.getByRole('option', { name: new RegExp(`:${queueName}$`) }).click();
+  await page.getByRole('checkbox', { name: /Use execution role/ }).check();
+  await page.getByRole('textbox', { name: 'Service role name' }).fill(targetRoleName);
+  await page.getByRole('button', { name: 'Additional settings' }).click();
+  await chooseSelectOption(page, /Configure target input/, 'Input transformer');
+  await setEditorText(page, 0, JSON.stringify({ run: '$.detail.run' }, null, 2));
+  await setEditorText(page, 1, '{"run": <run>, "rule": <aws.events.rule-name>}');
+  await screenshot(page, 'wizard-step-3-transformer');
   await page.getByRole('button', { name: 'Add another target' }).click();
   await chooseSelectOption(page, /Target type 2/, 'Lambda function');
-  // The picker lists the functions from the Lambda pages and fills in the chosen one's ARN
-  await page.getByRole('combobox', { name: 'Function' }).fill(functionName);
-  await page.getByRole('option', { name: new RegExp(`^${functionName}`) }).click();
+  await page.getByRole('combobox', { name: 'Lambda function' }).fill(functionName);
+  await page.getByRole('option', { name: new RegExp(`:${functionName}$`) }).click();
   await screenshot(page, 'wizard-step-3');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
@@ -338,6 +347,8 @@ async function createRule(page) {
   await page.getByRole('tab', { name: 'Targets' }).click();
   await page.getByText(queueName, { exact: true }).first().waitFor();
   await page.getByText(functionName, { exact: true }).first().waitFor();
+  await page.getByRole('button', { name: 'Additional settings of Target1' }).click();
+  await page.getByRole('link', { name: targetRoleName }).waitFor();
   await screenshot(page, 'rule-detail-targets');
 }
 
@@ -361,7 +372,11 @@ async function expectEventInQueue(runId) {
     waitTimeSeconds: RECEIVE_WAIT_SECONDS,
   });
   const { messages } = await response.json();
-  const delivered = messages.some((message) => JSON.parse(message.body).detail?.run === runId);
+  // What the input transformer makes of the event
+  const delivered = messages.some((message) => {
+    const body = JSON.parse(message.body);
+    return body.run === runId && body.rule === ruleName;
+  });
   if (!delivered) {
     throw new Error(`The event ${runId} did not reach ${queueName}.`);
   }
@@ -422,6 +437,7 @@ async function cleanUp() {
   await api('DELETE', `/eventbridge/buses/${busName}/rules/${ruleName}`).catch(() => {});
   await api('DELETE', `/eventbridge/buses/${busName}`).catch(() => {});
   await api('DELETE', `/sqs/queues/${queueName}`).catch(() => {});
+  await api('DELETE', `/iam/roles/${targetRoleName}`).catch(() => {});
   await lambda.send(new DeleteFunctionCommand({ FunctionName: functionName })).catch(() => {});
   await iam
     .send(new DeleteRolePolicyCommand({ RoleName: functionName, PolicyName: LOGS_POLICY_NAME }))

@@ -63,7 +63,6 @@ export function CreateRulePage() {
     <RuleWizard
       mode="create"
       initialValues={initialValues}
-      accountId={sampleEventContext.accountId}
       isSubmitting={createRule.isPending}
       rejectedName={rejectedName}
       onSubmit={submit}

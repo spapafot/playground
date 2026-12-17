@@ -1,5 +1,5 @@
 import { fromTagMap, type TagDraft, toTagMap } from '../../../utils/tags';
-import { isFifoQueueName, prettyPrintJson, resourceNameFromArn } from '../eventbridge-format';
+import { prettyPrintJson } from '../eventbridge-format';
 import { DEFAULT_EVENT_BUS_NAME } from '../eventbridge-paths';
 import { hasTagErrors, validateEventBridgeTags } from '../eventbridge-tags';
 import {
@@ -14,29 +14,21 @@ import {
   rateError,
   type RateUnit,
 } from '../schedule-expression/schedule-expression';
-import type {
-  CreateRuleInput,
-  RuleDetail,
-  RuleInput,
-  RuleTargetInput,
-  TargetKind,
-} from '../eventbridge-types';
+import type { CreateRuleInput, RuleDetail, RuleInput } from '../eventbridge-types';
+import {
+  buildTargetInput,
+  createEmptyTarget,
+  type RuleTargetDraft,
+  targetToDraft,
+  validateTarget,
+} from './rule-target-model';
 
 export const MAX_TARGETS = 5;
 const MAX_RULE_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 512;
 const MAX_EVENT_PATTERN_LENGTH = 4096;
-const MAX_MESSAGE_GROUP_ID_LENGTH = 128;
 const RULE_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 const JSON_INDENT = 2;
-const DEFAULT_ROLE_NAME = 'Amazon_EventBridge_Invoke_Event_Bus';
-const MESSAGE_GROUP_ID_PATTERN = /^[A-Za-z0-9!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]{1,128}$/;
-const ID_PUNCTUATION = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~';
-
-export const MESSAGE_GROUP_ID_CONSTRAINT =
-  'Message group ID must be 1 to 128 characters. Valid characters are a-z, A-Z, 0-9, and ' +
-  `punctuation (${ID_PUNCTUATION}).`;
-
 export const DEFAULT_EVENT_PATTERN = JSON.stringify(
   { source: ['my.application'] },
   null,
@@ -45,21 +37,6 @@ export const DEFAULT_EVENT_PATTERN = JSON.stringify(
 
 export type RuleKind = 'pattern' | 'schedule';
 export type ScheduleMode = 'rate' | 'cron';
-export type TargetType = Extract<TargetKind, 'sqs' | 'sns' | 'lambda' | 'events'>;
-
-const TARGET_TYPES: readonly TargetKind[] = ['sqs', 'sns', 'lambda', 'events'];
-
-export interface TargetDraft {
-  /** Stable React key; not sent to the API. */
-  key: string;
-  /** The target's ID on the rule; kept when editing, left for the API to fill when new. */
-  id?: string;
-  type: TargetType | null;
-  arn: string;
-  messageGroupId: string;
-  roleArn: string;
-}
-
 export interface RuleWizardValues {
   name: string;
   description: string;
@@ -72,7 +49,7 @@ export interface RuleWizardValues {
   rateValue: string;
   rateUnit: RateUnit;
   cron: CronFields;
-  targets: TargetDraft[];
+  targets: RuleTargetDraft[];
   tags: TagDraft[];
 }
 
@@ -97,29 +74,6 @@ export interface PatternErrors {
 export interface ScheduleErrors {
   rateValue?: string;
   cron?: string;
-}
-
-export interface TargetErrors {
-  type?: string;
-  arn?: string;
-  messageGroupId?: string;
-  roleArn?: string;
-}
-
-let targetKeyCounter = 0;
-
-function nextTargetKey(): string {
-  targetKeyCounter += 1;
-  return `target-${targetKeyCounter}`;
-}
-
-export function createEmptyTarget(): TargetDraft {
-  return { key: nextTargetKey(), type: null, arn: '', messageGroupId: '', roleArn: '' };
-}
-
-/** The console proposes a role for bus targets; the emulator does not check that it exists. */
-export function defaultRoleArn(accountId: string): string {
-  return `arn:aws:iam::${accountId}:role/${DEFAULT_ROLE_NAME}`;
 }
 
 export function buildSampleEvent(context: SampleEventContext): string {
@@ -175,10 +129,6 @@ export function parseScheduleExpression(
   };
 }
 
-export function toTargetType(kind: TargetKind): TargetType | null {
-  return TARGET_TYPES.includes(kind) ? (kind as TargetType) : null;
-}
-
 /** Prefills the wizard from an existing rule for Edit rule. */
 export function valuesFromRule(
   rule: RuleDetail,
@@ -195,17 +145,7 @@ export function valuesFromRule(
     ...(isSchedule && rule.scheduleExpression
       ? parseScheduleExpression(rule.scheduleExpression)
       : {}),
-    targets:
-      rule.targets.length > 0
-        ? rule.targets.map((target) => ({
-            key: nextTargetKey(),
-            id: target.id,
-            type: toTargetType(target.kind),
-            arn: target.arn,
-            messageGroupId: target.sqsMessageGroupId ?? '',
-            roleArn: target.roleArn ?? '',
-          }))
-        : [createEmptyTarget()],
+    targets: rule.targets.length > 0 ? rule.targets.map(targetToDraft) : [createEmptyTarget()],
     tags: fromTagMap(rule.tags),
   };
 }
@@ -274,40 +214,6 @@ export function validateSchedule(values: RuleWizardValues): ScheduleErrors {
     : { cron: cronError(values.cron) };
 }
 
-export function validateTarget(target: TargetDraft): TargetErrors {
-  const errors: TargetErrors = {};
-  if (!target.type) {
-    errors.type = 'Choose a target type.';
-    return errors;
-  }
-  const arn = target.arn.trim();
-  if (!arn) {
-    errors.arn = 'Choose or enter a target.';
-  } else if (!arn.startsWith('arn:')) {
-    errors.arn = 'Enter an ARN that starts with "arn:".';
-  }
-  if (target.type === 'sqs' && isFifoQueueName(resourceNameFromArn(arn))) {
-    const groupId = target.messageGroupId.trim();
-    if (!groupId) {
-      errors.messageGroupId = 'Message group ID is required for FIFO queues.';
-    } else if (
-      groupId.length > MAX_MESSAGE_GROUP_ID_LENGTH ||
-      !MESSAGE_GROUP_ID_PATTERN.test(groupId)
-    ) {
-      errors.messageGroupId = MESSAGE_GROUP_ID_CONSTRAINT;
-    }
-  }
-  if (target.type === 'events') {
-    const roleArn = target.roleArn.trim();
-    if (!roleArn) {
-      errors.roleArn = 'Enter the ARN of an execution role.';
-    } else if (!roleArn.startsWith('arn:')) {
-      errors.roleArn = 'Enter an ARN that starts with "arn:".';
-    }
-  }
-  return errors;
-}
-
 export function hasErrors(errors: object): boolean {
   return Object.values(errors).some((error) => error !== undefined);
 }
@@ -332,7 +238,7 @@ export function isStepValid(stepIndex: number, values: RuleWizardValues): boolea
     case STEP_INDEX.targets:
       return (
         values.targets.length > 0 &&
-        values.targets.every((target) => !hasErrors(validateTarget(target)))
+        values.targets.every((target) => !hasErrors(validateTarget(target, values.eventBusName)))
       );
     case STEP_INDEX.tags:
       return !hasTagErrors(validateEventBridgeTags(values.tags));
@@ -341,23 +247,12 @@ export function isStepValid(stepIndex: number, values: RuleWizardValues): boolea
   }
 }
 
-function toTargetInput(target: TargetDraft): RuleTargetInput {
-  const arn = target.arn.trim();
-  const input: RuleTargetInput = { arn };
-  if (target.id) input.id = target.id;
-  if (target.type === 'sqs' && isFifoQueueName(resourceNameFromArn(arn))) {
-    input.sqsMessageGroupId = target.messageGroupId.trim();
-  }
-  if (target.type === 'events') input.roleArn = target.roleArn.trim();
-  return input;
-}
-
 /** The request body of PUT /rules/:rule; tags are the complete new set. */
 export function buildRuleInput(values: RuleWizardValues): RuleInput {
   const description = values.description.trim();
   const input: RuleInput = {
     state: values.enabled ? 'ENABLED' : 'DISABLED',
-    targets: values.targets.map(toTargetInput),
+    targets: values.targets.map(buildTargetInput),
     tags: toTagMap(values.tags),
   };
   if (description) input.description = description;

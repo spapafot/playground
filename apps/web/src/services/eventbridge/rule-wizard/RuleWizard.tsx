@@ -3,7 +3,9 @@ import Header from '@cloudscape-design/components/header';
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useEffect, useState } from 'react';
 
+import type { ApiError } from '../../../api/client';
 import { TagsEditor } from '../../../components/TagsEditor';
+import { useReportError } from '../../../shell/notifications';
 import { useWizardSteps, WIZARD_I18N_STRINGS } from '../components/use-wizard-steps';
 import { toKeyErrors, validateEventBridgeTags } from '../eventbridge-tags';
 import { useEventBuses } from '../eventbridge-queries';
@@ -17,8 +19,9 @@ import {
   validatePattern,
   validateRuleDetail,
   validateSchedule,
-  validateTarget,
 } from './rule-wizard-model';
+import { resolveTargetRoles } from './resolve-target-roles';
+import { validateTarget } from './rule-target-model';
 import type { RuleWizardMode } from './rule-wizard-types';
 import { ScheduleStep } from './ScheduleStep';
 import { TargetsStep } from './TargetsStep';
@@ -33,11 +36,9 @@ interface RuleWizardProps {
   mode: RuleWizardMode;
   initialValues: RuleWizardValues;
   initialStepIndex?: number;
-  /** Proposed in the execution role ARN of event bus targets. */
-  accountId: string;
   isSubmitting: boolean;
   rejectedName?: RejectedName | null;
-  /** Called with values that passed every step's validation. */
+  /** Called with values that passed every step's validation, once their roles exist. */
   onSubmit: (values: RuleWizardValues) => void;
   onCancel: () => void;
 }
@@ -56,14 +57,15 @@ export function RuleWizard({
   mode,
   initialValues,
   initialStepIndex = STEP_INDEX.ruleDetail,
-  accountId,
   isSubmitting,
   rejectedName = null,
   onSubmit,
   onCancel,
 }: RuleWizardProps) {
   const eventBuses = useEventBuses();
+  const reportError = useReportError();
   const [values, setValues] = useState(initialValues);
+  const [isCreatingRoles, setIsCreatingRoles] = useState(false);
   const { activeStepIndex, setActiveStepIndex, showsErrors, navigate, submit } = useWizardSteps(
     (stepIndex) => isStepValid(stepIndex, values),
     STEP_INDEX.review,
@@ -78,10 +80,26 @@ export function RuleWizard({
     setValues((current) => ({ ...current, ...changes }));
   }
 
+  async function createRolesAndSubmit(): Promise<void> {
+    setIsCreatingRoles(true);
+    try {
+      const targets = await resolveTargetRoles(values.targets, (created) =>
+        change({ targets: created }),
+      );
+      onSubmit({ ...values, targets });
+    } catch (error) {
+      reportError(error as ApiError, 'Failed to create the execution role');
+    } finally {
+      setIsCreatingRoles(false);
+    }
+  }
+
   const ruleDetailErrors = showsErrors(STEP_INDEX.ruleDetail) ? validateRuleDetail(values) : {};
   const nameRejected = rejectedName !== null && rejectedName.name === values.name.trim();
   const triggerErrors = showsErrors(STEP_INDEX.trigger);
-  const targetErrors = showsErrors(STEP_INDEX.targets) ? values.targets.map(validateTarget) : [];
+  const targetErrors = showsErrors(STEP_INDEX.targets)
+    ? values.targets.map((target) => validateTarget(target, values.eventBusName))
+    : [];
   const tagKeyErrors = showsErrors(STEP_INDEX.tags)
     ? toKeyErrors(validateEventBridgeTags(values.tags))
     : {};
@@ -127,10 +145,6 @@ export function RuleWizard({
         <TargetsStep
           targets={values.targets}
           errors={targetErrors}
-          ruleEventBusName={values.eventBusName}
-          accountId={accountId}
-          eventBuses={eventBusList}
-          isLoadingEventBuses={eventBuses.isPending}
           onChange={(targets) => change({ targets })}
         />
       ),
@@ -170,10 +184,10 @@ export function RuleWizard({
       activeStepIndex={activeStepIndex}
       i18nStrings={WIZARD_I18N_STRINGS}
       submitButtonText={mode === 'create' ? 'Create rule' : 'Update rule'}
-      isLoadingNextStep={isSubmitting}
+      isLoadingNextStep={isSubmitting || isCreatingRoles}
       onNavigate={({ detail }) => navigate(detail.requestedStepIndex)}
       onCancel={onCancel}
-      onSubmit={() => submit(() => onSubmit(values))}
+      onSubmit={() => submit(() => void createRolesAndSubmit())}
     />
   );
 }

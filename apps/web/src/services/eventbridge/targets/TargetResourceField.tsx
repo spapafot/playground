@@ -34,6 +34,18 @@ const KIND_TEXTS: Partial<Record<ResourceKind, KindText>> = {
     placeholder: `firehose:${PLACE}:deliverystream/my-stream`,
   },
   ecs: { label: 'ECS cluster', placeholder: `ecs:${PLACE}:cluster/my-cluster` },
+  logs: { label: 'Log group', placeholder: `logs:${PLACE}:log-group:/aws/events/my-group` },
+  'execute-api': {
+    label: 'API method',
+    placeholder: `execute-api:${PLACE}:my-api-id/my-stage/POST/my-path`,
+  },
+  codebuild: { label: 'CodeBuild project', placeholder: `codebuild:${PLACE}:project/my-project` },
+  codepipeline: { label: 'Pipeline', placeholder: `codepipeline:${PLACE}:my-pipeline` },
+  glue: { label: 'Glue workflow', placeholder: `glue:${PLACE}:workflow/my-workflow` },
+  ssm: {
+    label: 'Automation runbook',
+    placeholder: `ssm:${PLACE}:automation-definition/my-runbook`,
+  },
 };
 const OTHER_TEXT: KindText = { label: 'Resource', placeholder: 'service:region:account:resource' };
 
@@ -46,7 +58,6 @@ interface TargetResourceFieldProps {
   /** Replaces the name of the kind, for example "Dead-letter queue". */
   label?: string;
   description?: string;
-  ariaLabel?: string;
 }
 
 /** Offers the resources Playground knows for a kind of target, and always accepts a typed ARN. */
@@ -57,7 +68,6 @@ export function TargetResourceField({
   errorText,
   label,
   description,
-  ariaLabel,
 }: TargetResourceFieldProps) {
   const text = KIND_TEXTS[kind] ?? OTHER_TEXT;
   const hasList = hasTargetResourceList(kind);
@@ -92,7 +102,7 @@ export function TargetResourceField({
         empty={hasList ? 'No resources found' : undefined}
         enteredTextLabel={(enteredText) => `Use: "${enteredText}"`}
         placeholder={`${ARN_PREFIX}${text.placeholder}`}
-        ariaLabel={ariaLabel ?? fieldLabel}
+        ariaLabel={fieldLabel}
         onChange={({ detail }) => onChange(detail.value)}
       />
     </FormField>

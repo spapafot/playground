@@ -5,7 +5,6 @@ import { isDefaultEventBus } from '../buses/bus-service.js';
 import type { EventBridgeAreaRoutes } from '../eventbridge-context.js';
 import {
   isJsonObject,
-  MAX_ARN_LENGTH,
   MAX_DESCRIPTION_LENGTH,
   MAX_EVENT_PATTERN_LENGTH,
   NAME_CHARACTERS,
@@ -13,7 +12,6 @@ import {
   tagsSchema,
   validationError,
 } from '../schemas.js';
-import { isFifoQueueArn, targetKindFromArn } from '../targets/target-kind.js';
 import {
   createRule,
   deleteRule,
@@ -24,40 +22,11 @@ import {
   setRuleTags,
   updateRule,
 } from './rule-service.js';
-import { TARGET_ID_PATTERN } from './rule-targets.js';
+import { ruleTargetSchema } from './rule-target.js';
 
 const MAX_RULE_NAME_LENGTH = 64;
 const MAX_SCHEDULE_EXPRESSION_LENGTH = 256;
 const MAX_TARGETS = 5;
-const MAX_MESSAGE_GROUP_ID_LENGTH = 128;
-
-const targetSchema = z
-  .object({
-    id: z
-      .string()
-      .regex(TARGET_ID_PATTERN, 'Target IDs use 1 to 64 of A-Z, a-z, 0-9, ., - and _')
-      .optional(),
-    arn: z.string().min(1).max(MAX_ARN_LENGTH).startsWith('arn:', 'Target ARNs start with "arn:"'),
-    sqsMessageGroupId: z.string().min(1).max(MAX_MESSAGE_GROUP_ID_LENGTH).optional(),
-    roleArn: z.string().min(1).max(MAX_ARN_LENGTH).optional(),
-  })
-  .superRefine((target, context) => {
-    if (isFifoQueueArn(target.arn) && !target.sqsMessageGroupId) {
-      context.addIssue({
-        code: 'custom',
-        path: ['sqsMessageGroupId'],
-        message: 'FIFO queue targets need a message group ID',
-      });
-    }
-    // The emulator, like AWS, needs a role to forward events to another bus
-    if (targetKindFromArn(target.arn) === 'events' && !target.roleArn) {
-      context.addIssue({
-        code: 'custom',
-        path: ['roleArn'],
-        message: 'Event bus targets need an execution role ARN',
-      });
-    }
-  });
 
 const ruleFields = {
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
@@ -70,7 +39,7 @@ const ruleFields = {
     .optional(),
   scheduleExpression: z.string().min(1).max(MAX_SCHEDULE_EXPRESSION_LENGTH).optional(),
   targets: z
-    .array(targetSchema)
+    .array(ruleTargetSchema)
     .min(1)
     .max(MAX_TARGETS)
     .refine((targets) => {
