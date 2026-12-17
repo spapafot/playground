@@ -9,6 +9,8 @@ import { batchJobPaths } from './batch-operations/batch-jobs-paths';
 import { batchJobRoutes } from './batch-operations/batch-jobs-routes';
 import { directoryBucketPaths } from './directory-buckets/directory-buckets-paths';
 import { directoryBucketRoutes } from './directory-buckets/directory-buckets-routes';
+import { fileSystemPaths } from './file-systems/file-systems-paths';
+import { fileSystemRoutes } from './file-systems/file-systems-routes';
 import { tableBucketPaths } from './table-buckets/table-buckets-paths';
 import { tableBucketRoutes } from './table-buckets/table-buckets-routes';
 import { vectorBucketPaths } from './vector-buckets/vector-buckets-paths';
@@ -23,6 +25,11 @@ export const s3BucketTypeNavItems: SideNavigationProps.Link[] = [
 
 /** The side navigation after the "Buckets" section, in the console's order. */
 export const s3AreaNavItems: SideNavigationProps.Item[] = [
+  {
+    type: 'section',
+    text: 'Files',
+    items: [{ type: 'link', text: 'File systems', href: fileSystemPaths.list }],
+  },
   {
     type: 'section',
     text: 'Access management and security',
@@ -48,4 +55,5 @@ export const s3AreaRoutes: ServiceRoute[] = [
   ...directoryBucketRoutes,
   ...tableBucketRoutes,
   ...vectorBucketRoutes,
+  ...fileSystemRoutes,
 ];

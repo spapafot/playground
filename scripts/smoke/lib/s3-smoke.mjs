@@ -44,6 +44,16 @@ export async function removeBucket(name) {
   await s3Api('DELETE', `/buckets/${name}`);
 }
 
+/** Deletes a role that a create form made. A role that is gone is fine. */
+export async function removeRole(name) {
+  const response = await fetch(`${API_URL}/iam/roles/${encodeURIComponent(name)}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`DELETE role ${name} answered ${response.status}: ${await response.text()}`);
+  }
+}
+
 /**
  * Runs the given steps in one browser page and exits with 1 when a step fails, the console logs an
  * error or an API call fails. Cleanup runs either way.

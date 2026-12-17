@@ -1,0 +1,89 @@
+import type { TagMap } from '../s3-types';
+
+export interface FileSystemSummary {
+  id: string;
+  arn: string;
+  /** The "Name" tag, or null. */
+  name: string | null;
+  bucketName: string;
+  /** For example "available", "creating" or "misconfigured". */
+  status: string;
+  statusMessage: string | null;
+  creationDate: string | null;
+}
+
+export type ImportTrigger = 'ON_DIRECTORY_FIRST_ACCESS' | 'ON_FILE_ACCESS';
+
+export interface ImportRule {
+  prefix: string;
+  trigger: ImportTrigger;
+  sizeLessThan: number;
+}
+
+export interface Synchronization {
+  importRules: ImportRule[];
+  expirationDays: number;
+}
+
+export interface FileSystemDetail extends FileSystemSummary {
+  prefix: string;
+  roleArn: string;
+  kmsKeyId: string | null;
+  policy: string | null;
+  /** Null while the default rules apply. */
+  synchronization: Synchronization | null;
+  tags: TagMap;
+}
+
+export interface CreateFileSystemInput {
+  bucketName: string;
+  prefix?: string;
+  roleArn: string;
+  subnetIds: string[];
+  tags?: TagMap;
+}
+
+export interface CreatedFileSystem {
+  fileSystem: FileSystemDetail;
+  warnings: string[];
+}
+
+export interface PosixUser {
+  uid: number;
+  gid: number;
+  secondaryGids?: number[];
+}
+
+export interface FileSystemAccessPoint {
+  id: string;
+  arn: string;
+  name: string | null;
+  status: string;
+  posixUser: PosixUser | null;
+  rootDirectory: { path: string } | null;
+}
+
+export interface CreateFileSystemAccessPointInput {
+  posixUser?: PosixUser;
+  rootDirectory?: {
+    path: string;
+    creation?: { ownerUid: number; ownerGid: number; permissions: string };
+  };
+  tags?: TagMap;
+}
+
+export interface MountTarget {
+  id: string;
+  status: string;
+  availabilityZoneId: string | null;
+  vpcId: string | null;
+  subnetId: string;
+  ipAddress: string | null;
+  networkInterfaceId: string | null;
+  securityGroupIds: string[];
+}
+
+export interface CreateMountTargetInput {
+  subnetId: string;
+  securityGroupIds?: string[];
+}

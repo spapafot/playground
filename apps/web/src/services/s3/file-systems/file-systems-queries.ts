@@ -1,0 +1,148 @@
+import { useQuery } from '@tanstack/react-query';
+
+import type { ApiError } from '../../../api/client';
+import { resolveServiceRoleArn, type ServiceRoleChoice } from '../../../components/service-role';
+import type { TagMap } from '../s3-types';
+import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
+import { isSettling } from './file-system-text';
+import { fileSystemsApi } from './file-systems-api';
+import type {
+  CreateFileSystemAccessPointInput,
+  CreateFileSystemInput,
+  CreateMountTargetInput,
+  FileSystemAccessPoint,
+  FileSystemDetail,
+  FileSystemSummary,
+  MountTarget,
+  Synchronization,
+} from './file-systems-types';
+
+/** The API module part that lists and creates the roles S3 Files assumes. */
+export const FILES_ROLE_SERVICE_ID = 's3/files';
+const POLL_INTERVAL_MS = 1000;
+
+const keys = {
+  lists: ['s3', 'file-systems', 'list'] as const,
+  list: (bucketName: string) => ['s3', 'file-systems', 'list', bucketName] as const,
+  detail: (id: string) => ['s3', 'file-systems', 'detail', id] as const,
+  accessPoints: (id: string) => ['s3', 'file-systems', 'access-points', id] as const,
+  mountTargets: (id: string) => ['s3', 'file-systems', 'mount-targets', id] as const,
+};
+
+function pollWhileSettling(items: readonly { status: string }[] | undefined): number | false {
+  return items?.some(isSettling) ? POLL_INTERVAL_MS : false;
+}
+
+/** Every file system of the account, or those of one bucket. */
+export function useFileSystems(bucketName = '') {
+  return useQuery<FileSystemSummary[], ApiError>({
+    queryKey: keys.list(bucketName),
+    queryFn: () => fileSystemsApi.list(bucketName || undefined),
+    refetchInterval: ({ state }) => pollWhileSettling(state.data),
+  });
+}
+
+export function useFileSystem(id: string) {
+  return useQuery<FileSystemDetail, ApiError>({
+    queryKey: keys.detail(id),
+    queryFn: () => fileSystemsApi.get(id),
+    refetchInterval: ({ state }) => pollWhileSettling(state.data && [state.data]),
+  });
+}
+
+type CreateFileSystemRequest = Omit<CreateFileSystemInput, 'roleArn'> & {
+  role: ServiceRoleChoice;
+};
+
+export function useCreateFileSystem() {
+  return useInvalidatingMutation(
+    async ({ role, ...input }: CreateFileSystemRequest) =>
+      fileSystemsApi.create({
+        ...input,
+        roleArn: await resolveServiceRoleArn(role, FILES_ROLE_SERVICE_ID),
+      }),
+    [keys.lists],
+  );
+}
+
+export function useDeleteFileSystem() {
+  return useInvalidatingMutation(fileSystemsApi.remove, [keys.lists]);
+}
+
+export function usePutFileSystemPolicy(id: string) {
+  return useInvalidatingMutation(
+    (policy: string) => fileSystemsApi.putPolicy(id, policy),
+    [keys.detail(id)],
+  );
+}
+
+export function useDeleteFileSystemPolicy(id: string) {
+  return useInvalidatingMutation<void>(() => fileSystemsApi.deletePolicy(id), [keys.detail(id)]);
+}
+
+export function useSetSynchronization(id: string) {
+  return useInvalidatingMutation(
+    (synchronization: Synchronization) => fileSystemsApi.setSynchronization(id, synchronization),
+    [keys.detail(id)],
+  );
+}
+
+/** The "Name" tag is the file system's name, so the lists change too. */
+export function useSetFileSystemTags(id: string) {
+  return useInvalidatingMutation(
+    (tags: TagMap) => fileSystemsApi.setTags(id, tags),
+    [keys.detail(id), keys.lists],
+  );
+}
+
+export function useFileSystemAccessPoints(id: string) {
+  return useQuery<FileSystemAccessPoint[], ApiError>({
+    queryKey: keys.accessPoints(id),
+    queryFn: () => fileSystemsApi.listAccessPoints(id),
+    refetchInterval: ({ state }) => pollWhileSettling(state.data),
+  });
+}
+
+export function useCreateFileSystemAccessPoint(id: string) {
+  return useInvalidatingMutation(
+    (input: CreateFileSystemAccessPointInput) => fileSystemsApi.createAccessPoint(id, input),
+    [keys.accessPoints(id)],
+  );
+}
+
+export function useDeleteFileSystemAccessPoint(id: string) {
+  return useInvalidatingMutation(
+    (accessPointId: string) => fileSystemsApi.deleteAccessPoint(id, accessPointId),
+    [keys.accessPoints(id)],
+  );
+}
+
+export function useMountTargets(id: string) {
+  return useQuery<MountTarget[], ApiError>({
+    queryKey: keys.mountTargets(id),
+    queryFn: () => fileSystemsApi.listMountTargets(id),
+    refetchInterval: ({ state }) => pollWhileSettling(state.data),
+  });
+}
+
+export function useCreateMountTarget(id: string) {
+  return useInvalidatingMutation(
+    (input: CreateMountTargetInput) => fileSystemsApi.createMountTarget(id, input),
+    [keys.mountTargets(id)],
+  );
+}
+
+export function useSetMountTargetSecurityGroups(id: string, mountTargetId: string) {
+  return useInvalidatingMutation(
+    (securityGroupIds: string[]) =>
+      fileSystemsApi.setSecurityGroups(id, mountTargetId, securityGroupIds),
+    [keys.mountTargets(id)],
+  );
+}
+
+export function useDeleteMountTarget(id: string) {
+  return useInvalidatingMutation(
+    (mountTargetId: string) => fileSystemsApi.deleteMountTarget(id, mountTargetId),
+    [keys.mountTargets(id)],
+  );
+}
