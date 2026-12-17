@@ -1,0 +1,92 @@
+import { lazy } from 'react';
+
+import type { ServiceRoute } from '../types';
+import { functionFormRoute } from './function-breadcrumbs';
+import { lambdaPaths } from './lambda-paths';
+
+const EditBasicSettingsPage = lazy(async () => ({
+  default: (await import('./configuration/EditBasicSettingsPage')).EditBasicSettingsPage,
+}));
+const EditEnvironmentVariablesPage = lazy(async () => ({
+  default: (await import('./configuration/EditEnvironmentVariablesPage'))
+    .EditEnvironmentVariablesPage,
+}));
+const EditFunctionUrlPage = lazy(async () => ({
+  default: (await import('./configuration/EditFunctionUrlPage')).EditFunctionUrlPage,
+}));
+const EditRuntimeSettingsPage = lazy(async () => ({
+  default: (await import('./code/EditRuntimeSettingsPage')).EditRuntimeSettingsPage,
+}));
+const AddPermissionsPage = lazy(async () => ({
+  default: (await import('./configuration/PermissionStatementPages')).AddPermissionsPage,
+}));
+const CreateAliasPage = lazy(async () => ({
+  default: (await import('./aliases/CreateAliasPage')).CreateAliasPage,
+}));
+const EditConcurrencyPage = lazy(async () => ({
+  default: (await import('./concurrency/EditConcurrencyPages')).EditConcurrencyPage,
+}));
+const EditProvisionedConcurrencyPage = lazy(async () => ({
+  default: (await import('./concurrency/EditConcurrencyPages')).EditProvisionedConcurrencyPage,
+}));
+const EditRecursiveLoopPage = lazy(async () => ({
+  default: (await import('./concurrency/EditConcurrencyPages')).EditRecursiveLoopPage,
+}));
+
+/** The form pages that change one function, each with the same breadcrumbs and title shape. */
+export const FUNCTION_FORM_ROUTES: ServiceRoute[] = [
+  functionFormRoute(
+    lambdaPaths.editBasicSettingsPattern,
+    EditBasicSettingsPage,
+    'Edit basic settings',
+    lambdaPaths.editBasicSettings,
+  ),
+  functionFormRoute(
+    lambdaPaths.editEnvironmentVariablesPattern,
+    EditEnvironmentVariablesPage,
+    'Edit environment variables',
+    lambdaPaths.editEnvironmentVariables,
+  ),
+  functionFormRoute(
+    lambdaPaths.editRuntimeSettingsPattern,
+    EditRuntimeSettingsPage,
+    'Edit runtime settings',
+    lambdaPaths.editRuntimeSettings,
+  ),
+  functionFormRoute(
+    lambdaPaths.editFunctionUrlPattern,
+    EditFunctionUrlPage,
+    'Configure Function URL',
+    lambdaPaths.editFunctionUrl,
+  ),
+  functionFormRoute(
+    lambdaPaths.addPermissionsPattern,
+    AddPermissionsPage,
+    'Add permissions',
+    lambdaPaths.addPermissions,
+  ),
+  functionFormRoute(
+    lambdaPaths.createAliasPattern,
+    CreateAliasPage,
+    'Create alias',
+    lambdaPaths.createAlias,
+  ),
+  functionFormRoute(
+    lambdaPaths.editConcurrencyPattern,
+    EditConcurrencyPage,
+    'Edit concurrency',
+    lambdaPaths.editConcurrency,
+  ),
+  functionFormRoute(
+    lambdaPaths.editProvisionedConcurrencyPattern,
+    EditProvisionedConcurrencyPage,
+    'Configure provisioned concurrency',
+    (functionName) => lambdaPaths.editProvisionedConcurrency(functionName),
+  ),
+  functionFormRoute(
+    lambdaPaths.editRecursiveLoopPattern,
+    EditRecursiveLoopPage,
+    'Edit recursive loop detection',
+    lambdaPaths.editRecursiveLoop,
+  ),
+];

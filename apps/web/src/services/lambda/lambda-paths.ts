@@ -3,13 +3,29 @@ export const LAMBDA_BASE_PATH = '/lambda';
 const FUNCTIONS_PATH = `${LAMBDA_BASE_PATH}/functions`;
 export const TAB_SEARCH_PARAM = 'tab';
 export const SUBTAB_SEARCH_PARAM = 'subtab';
+/** Preselects a version or an alias on a form. */
+export const QUALIFIER_SEARCH_PARAM = 'qualifier';
 
 /** Tab ids as in the console's URL (`?tab=`). */
 export type FunctionTabId =
   'code' | 'testing' | 'monitoring' | 'configure' | 'aliases' | 'versions';
 
 /** Configuration sections as in the console's URL (`&subtab=`). */
-export type ConfigurationSectionId = 'general' | 'triggers' | 'permissions' | 'url' | 'envVars';
+export type ConfigurationSectionId =
+  | 'general'
+  | 'triggers'
+  | 'permissions'
+  | 'destinations'
+  | 'url'
+  | 'envVars'
+  | 'tags'
+  | 'vpc'
+  | 'rdsDatabases'
+  | 'monitoringTools'
+  | 'concurrency'
+  | 'asyncInvoke'
+  | 'codeSigning'
+  | 'fileSystems';
 
 function functionPath(functionName: string): string {
   return `${FUNCTIONS_PATH}/${encodeURIComponent(functionName)}`;
@@ -31,6 +47,9 @@ export const lambdaPaths = {
   editEnvironmentVariablesPattern: `${FUNCTIONS_PATH}/:name/edit/environment-variables`,
   editRuntimeSettingsPattern: `${FUNCTIONS_PATH}/:name/edit/runtime-settings`,
   editFunctionUrlPattern: `${FUNCTIONS_PATH}/:name/edit/function-url`,
+  editConcurrencyPattern: `${FUNCTIONS_PATH}/:name/edit/concurrency`,
+  editProvisionedConcurrencyPattern: `${FUNCTIONS_PATH}/:name/edit/provisioned-concurrency`,
+  editRecursiveLoopPattern: `${FUNCTIONS_PATH}/:name/edit/recursive-loop-detection`,
   addTriggerPattern: `${FUNCTIONS_PATH}/:name/add/trigger`,
   addPermissionsPattern: `${FUNCTIONS_PATH}/:name/add/permissions`,
   editPermissionsPattern: `${FUNCTIONS_PATH}/:name/edit/permissions/:sid`,
@@ -48,6 +67,11 @@ export const lambdaPaths = {
   editRuntimeSettings: (functionName: string) =>
     `${functionPath(functionName)}/edit/runtime-settings`,
   editFunctionUrl: (functionName: string) => `${functionPath(functionName)}/edit/function-url`,
+  editConcurrency: (functionName: string) => `${functionPath(functionName)}/edit/concurrency`,
+  editProvisionedConcurrency: (functionName: string, qualifier?: string) =>
+    `${functionPath(functionName)}/edit/provisioned-concurrency${qualifier ? `?${QUALIFIER_SEARCH_PARAM}=${encodeURIComponent(qualifier)}` : ''}`,
+  editRecursiveLoop: (functionName: string) =>
+    `${functionPath(functionName)}/edit/recursive-loop-detection`,
   addTrigger: (functionName: string) => `${functionPath(functionName)}/add/trigger`,
   addPermissions: (functionName: string) => `${functionPath(functionName)}/add/permissions`,
   editPermissions: (functionName: string, statementId: string) =>

@@ -282,7 +282,6 @@ Request ID: <request id>
 
 - Two columns: a left vertical nav (about 230 px) titled h3 "Configuration", and the selected section's container(s) on the right. The active item is blue with a blue bar on its left.
 - Nav items in order: General configuration, Triggers, Permissions, Destinations, Function URL, Environment variables, Tags, VPC, RDS databases, Monitoring and operations tools, Concurrency and recursion detection, Asynchronous invocation, Code signing, File systems, State machines. (The first capture set lost Environment variables, VPC, RDS databases, Concurrency and recursion detection and Asynchronous invocation because GetFunctionConfiguration was denied.)
-- Playground shows General configuration, Triggers, Permissions, Function URL (if the emulator supports it), Environment variables.
 
 ### General configuration
 
@@ -404,6 +403,17 @@ Request ID: <request id>
 - Key-value pairs, 3 columns, row by row: "Function URL" (external link), "Auth type" ("AWS_IAM" or "NONE"), "Invoke mode" + Info ("BUFFERED" or "RESPONSE_STREAM"), "Creation time" (relative), "Last modified" (relative), "CORS" ("Not enabled").
 - Empty state and the Create/Edit page (convention): "No Function URL" with "Create function URL"; the form has "Auth type" radios "AWS_IAM" / "NONE", expandable "Additional settings" with "Invoke mode" and "Configure cross-origin resource sharing (CORS)".
 
+### Concurrency and recursion detection (built without a capture)
+
+- Container h2 "Concurrency" + Info, "Edit". Key-value pairs: "Function concurrency" ("Use unreserved account concurrency" or "Reserve concurrency"), "Reserved concurrency" (the number, "-", or a warning "0 (throttled)"), "Unreserved account concurrency".
+- Table h2 "Provisioned concurrency configurations" with counter + Info, buttons "Edit", "Remove" (both need a selection) and "Add configuration". Columns: Qualifier (link to the version or alias), Type (Version or Alias), Provisioned concurrency, Status ("In progress (1/3)", "Ready" or the failure reason). Empty state "No configurations". "Remove" asks for confirmation. The list refreshes while a configuration is in progress.
+- Container h2 "Recursive loop detection" + Info, "Edit": "Terminate recursive loops" or "Allow recursive loops".
+- "Edit concurrency" page: radios "Use unreserved account concurrency" / "Reserve concurrency", then "Reserved concurrency". The form keeps 100 of the account's concurrency unreserved, as Lambda does.
+- "Configure provisioned concurrency" page: a Select of aliases and versions ("$LATEST" and aliases to it cannot have it) and "Provisioned concurrency". The qualifier is fixed when a configuration is edited.
+- "Edit recursive loop detection" page: the two radios, and a warning for "Allow".
+- Header button "Throttle" opens the dialog "Throttle your function"; "Confirm" sets reserved concurrency to 0.
+- Emulator: at 0 reserved concurrency every invocation answers 429 `TooManyRequestsException` "Rate Exceeded.". Provisioned concurrency goes from `IN_PROGRESS` to `READY` in about two seconds. Recursive loop detection is stored.
+
 ## Actions menu
 
 - Header "Actions" dropdown items, in order: "Publish new version", "Create alias", "Delete function".
@@ -452,11 +462,11 @@ Request ID: <request id>
 
 - Side nav: everything except "Event Functions" (Dashboard, Applications, Web Functions, Event Function resources, MicroVMs, Network connectors, Documentation, Serverless workshops, Related AWS resources, Search functions by name).
 - Create function: "Use a blueprint", "Container image", Durable execution, EC2 capacity provider, Function URL, Tenant isolation mode, VPC, Code signing, Encryption with AWS KMS (and Tags unless built).
-- Detail header: "Throttle". Function overview: "Template", "Export to Infrastructure Composer", "Download".
+- Function overview: "Template", "Export to Infrastructure Composer", "Download".
 - Code tab: the VS Code shell (activity bar, Search, Run and Debug, Extensions, Amazon Q, Terminal, Code reference log), "Open in Visual Studio Code", "Update" upload menu, Code storage mode / S3 location, Runtime management configuration, Layers.
 - Test tab: "Shareable" events (keep Private only, or store events locally), "CloudWatch Logs Live Tail", "Generate with AWS assistant".
 - Monitor: the CloudWatch dashboard toolbar (alarm recommendations, AI investigation, Explore related), "Filter metrics by", the widgets without emulator data, the two extra log tables and X-Ray (list under "Playground Monitor tab").
-- Configuration nav: Destinations (and the Add destination page: "Source" radios "Asynchronous invocation" / "Event source mapping invocation", "Condition" radios "On failure" / "On success", "Destination type" select, "Destination" ARN autosuggest placeholder "Destination ARN", expandable "Permissions" with checkbox "Add required permissions"), Tags, VPC, RDS databases, Monitoring and operations tools (Logging configuration, Additional monitoring tools, AWS CloudTrail data events), Concurrency and recursion detection, Asynchronous invocation, Code signing, File systems, State machines.
+- Configuration nav: Destinations (and the Add destination page: "Source" radios "Asynchronous invocation" / "Event source mapping invocation", "Condition" radios "On failure" / "On success", "Destination type" select, "Destination" ARN autosuggest placeholder "Destination ARN", expandable "Permissions" with checkbox "Add required permissions"), Tags, VPC, RDS databases, Monitoring and operations tools (Logging configuration, Additional monitoring tools, AWS CloudTrail data events), Asynchronous invocation, Code signing, File systems, State machines.
 - Edit basic settings: SnapStart. Edit environment variables: Encryption configuration. Add trigger: every source not supported by the emulator, Provisioned mode, EventCount metrics, KMS filter encryption.
 - Service icons are built with the official AWS icons: Lambda icon in the function box, SQS icon in the SQS trigger box, SQS icon in the Triggers table SQS rows and in the Add trigger SQS source option.
 - The access-denied alerts, the AWS assistant and Console-to-Code drawers, the help panel.

@@ -1,3 +1,4 @@
+import Button from '@cloudscape-design/components/button';
 import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import CopyToClipboard from '@cloudscape-design/components/copy-to-clipboard';
@@ -12,6 +13,7 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { AliasesTab } from '../aliases/AliasesTab';
+import { ThrottleModal } from '../concurrency/ThrottleModal';
 import { CodeTab } from '../code/CodeTab';
 import { ConfigurationTab } from '../configuration/ConfigurationTab';
 import { DeleteFunctionModal } from '../functions/DeleteFunctionModal';
@@ -31,7 +33,7 @@ const DEFAULT_TAB: FunctionTabId = 'code';
 // A published version is read-only, so only its code and a test invoke make sense
 const VERSION_TABS: FunctionTabId[] = ['code', 'testing'];
 
-type OpenModal = 'publish' | 'delete' | null;
+type OpenModal = 'publish' | 'delete' | 'throttle' | null;
 
 function buildTabs(detail: FunctionDetail, version: string | undefined): TabsProps.Tab[] {
   const tabs: TabsProps.Tab[] = [
@@ -116,6 +118,7 @@ export function FunctionDetailPage() {
                   copySuccessText="Function ARN copied"
                   copyErrorText="Failed to copy the function ARN"
                 />
+                {!version && <Button onClick={() => setOpenModal('throttle')}>Throttle</Button>}
                 {!version && (
                   <ButtonDropdown
                     items={[
@@ -157,6 +160,9 @@ export function FunctionDetailPage() {
       </SpaceBetween>
       {openModal === 'publish' && (
         <PublishVersionModal functionName={functionName} onDismiss={() => setOpenModal(null)} />
+      )}
+      {openModal === 'throttle' && (
+        <ThrottleModal functionName={functionName} onDismiss={() => setOpenModal(null)} />
       )}
       {openModal === 'delete' && (
         <DeleteFunctionModal

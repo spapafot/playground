@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { createCodeRoutes } from './code/routes.js';
+import { createConcurrencyRoutes } from './concurrency/routes.js';
 import { createFunctionUrlRoutes } from './function-url/routes.js';
 import { createFunctionsRoutes } from './functions/routes.js';
 import { createInvocationsRoutes } from './invocations/routes.js';
@@ -19,6 +20,7 @@ const AREA_ROUTES: readonly LambdaAreaRoutes[] = [
   createVersionsRoutes,
   createFunctionUrlRoutes,
   createMonitoringRoutes,
+  createConcurrencyRoutes,
 ];
 
 export function createLambdaRoutes(context: LambdaContext): Hono {
