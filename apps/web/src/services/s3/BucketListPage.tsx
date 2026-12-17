@@ -21,6 +21,8 @@ import { TablePreferences } from '../../components/TablePreferences';
 import { useNotifications } from '../../shell/notifications';
 import { formatDateTime, formatRegion } from '../../utils/format';
 import { formatSelectionCounter } from '../../utils/table-text';
+import { useExternalAccessCounts } from './access-analyzer/access-analyzer-queries';
+import { ExternalAccessSummary } from './access-analyzer/ExternalAccessSummary';
 import { directoryBucketPaths } from './directory-buckets/directory-buckets-paths';
 import { DirectoryBucketsTable } from './directory-buckets/DirectoryBucketsTable';
 import { s3Paths } from './s3-paths';
@@ -60,6 +62,7 @@ function matchesBucketName(bucket: Bucket, filteringText: string): boolean {
 
 export function BucketListPage() {
   const { data: buckets, error, isPending, isFetching, refetch } = useBuckets();
+  const externalAccessCounts = useExternalAccessCounts();
   const { notify } = useNotifications();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -105,6 +108,7 @@ export function BucketListPage() {
 
   const bucketTable = (
     <SpaceBetween size="m">
+      {externalAccessCounts && <ExternalAccessSummary counts={externalAccessCounts} />}
       {error && (
         <ResourceErrorAlert
           error={error}
