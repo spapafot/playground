@@ -44,16 +44,19 @@ export function buildBucketTitle(pageName: string) {
   return (params: RouteParams) => `${pageName} - S3 bucket ${readBucketName(params)}`;
 }
 
-/** Buckets > bucket > the page that edits one of the bucket's settings. */
+/**
+ * Buckets > bucket > the page that edits one of the bucket's settings. The route's ":name" is
+ * passed on for the pages of named configurations.
+ */
 export function buildSettingBreadcrumbs(
   pageName: string,
-  buildPageHref: (bucketName: string) => string,
+  buildPageHref: (bucketName: string, configurationName: string) => string,
 ) {
   return (params: RouteParams): Breadcrumb[] => {
     const bucketName = readBucketName(params);
     return [
       ...buildFolderBreadcrumbs(bucketName, ''),
-      { text: pageName, href: buildPageHref(bucketName) },
+      { text: pageName, href: buildPageHref(bucketName, params.name ?? '') },
     ];
   };
 }

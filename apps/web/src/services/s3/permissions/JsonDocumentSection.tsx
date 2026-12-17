@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 
 import { SettingsSection } from '../components/SettingsSection';
 import type { Section } from '../s3-types';
-import { formatJsonDocument } from './json-document';
+import { formatJsonDocument } from '../json-document';
 
 const MIN_ROWS = 6;
 const MAX_ROWS = 24;

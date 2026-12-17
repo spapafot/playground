@@ -1,30 +1,44 @@
 import {
-  DeleteBucketTaggingCommand,
-  GetBucketEncryptionCommand,
-  GetBucketTaggingCommand,
+  GetBucketAbacCommand,
   GetBucketVersioningCommand,
-  GetObjectLockConfigurationCommand,
-  PutBucketTaggingCommand,
+  PutBucketAbacCommand,
   PutBucketVersioningCommand,
 } from '@aws-sdk/client-s3';
-import { fromTagSet, loadSection, toTagSet, type Section, type TagMap } from '../s3-common.js';
+import {
+  type BucketNotifications,
+  getBucketNotifications,
+} from '../notifications/notifications-service.js';
+import { loadSection, type Section, type TagMap } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
+import { type AccessLogging, getAccessLogging } from './access-logging.js';
+import { getBucketTags } from './bucket-tags.js';
+import { type BucketEncryption, getEncryption } from './encryption.js';
+import { type ArchiveConfiguration, listArchiveConfigurations } from './intelligent-tiering.js';
+import { type BucketObjectLock, getObjectLock } from './object-lock.js';
+import { getStaticWebsite, type StaticWebsite } from './static-website.js';
+import {
+  getRequesterPays,
+  getTransferAcceleration,
+  type TransferSetting,
+} from './transfer-settings.js';
 
 export interface BucketVersioning {
   status: 'Enabled' | 'Suspended' | 'Disabled';
   mfaDelete: 'Enabled' | 'Disabled';
 }
 
-export interface BucketEncryption {
-  type: string;
-  bucketKeyEnabled: boolean;
-}
-
 export interface BucketProperties {
   versioning: Section<BucketVersioning>;
+  abac: Section<{ enabled: boolean }>;
   tags: Section<TagMap>;
   encryption: Section<BucketEncryption | null>;
-  objectLock: Section<{ enabled: boolean }>;
+  archiveConfigurations: Section<ArchiveConfiguration[]>;
+  accessLogging: Section<AccessLogging | null>;
+  notifications: Section<BucketNotifications>;
+  transferAcceleration: Section<TransferSetting>;
+  objectLock: Section<BucketObjectLock>;
+  requesterPays: Section<TransferSetting>;
+  website: Section<StaticWebsite | null>;
 }
 
 async function getVersioning(context: S3Context, bucket: string): Promise<BucketVersioning> {
@@ -32,39 +46,62 @@ async function getVersioning(context: S3Context, bucket: string): Promise<Bucket
   return { status: response.Status ?? 'Disabled', mfaDelete: response.MFADelete ?? 'Disabled' };
 }
 
-async function getBucketTags(context: S3Context, bucket: string): Promise<TagMap> {
-  const response = await context.s3().send(new GetBucketTaggingCommand({ Bucket: bucket }));
-  return fromTagSet(response.TagSet);
-}
-
-async function getEncryption(context: S3Context, bucket: string): Promise<BucketEncryption | null> {
-  const response = await context.s3().send(new GetBucketEncryptionCommand({ Bucket: bucket }));
-  const rule = response.ServerSideEncryptionConfiguration?.Rules?.[0];
-  const type = rule?.ApplyServerSideEncryptionByDefault?.SSEAlgorithm;
-  return type ? { type, bucketKeyEnabled: rule?.BucketKeyEnabled ?? false } : null;
-}
-
-async function getObjectLock(context: S3Context, bucket: string): Promise<{ enabled: boolean }> {
-  const response = await context
-    .s3()
-    .send(new GetObjectLockConfigurationCommand({ Bucket: bucket }));
-  return { enabled: response.ObjectLockConfiguration?.ObjectLockEnabled === 'Enabled' };
+async function getAbac(context: S3Context, bucket: string): Promise<{ enabled: boolean }> {
+  const response = await context.s3().send(new GetBucketAbacCommand({ Bucket: bucket }));
+  return { enabled: response.AbacStatus?.Status === 'Enabled' };
 }
 
 export async function getBucketProperties(
   context: S3Context,
   bucket: string,
 ): Promise<BucketProperties> {
-  const [versioning, tags, encryption, objectLock] = await Promise.all([
+  const [
+    versioning,
+    abac,
+    tags,
+    encryption,
+    archiveConfigurations,
+    accessLogging,
+    notifications,
+    transferAcceleration,
+    objectLock,
+    requesterPays,
+    website,
+  ] = await Promise.all([
     loadSection<BucketVersioning>(() => getVersioning(context, bucket), {
       status: 'Disabled',
       mfaDelete: 'Disabled',
     }),
+    loadSection(() => getAbac(context, bucket), { enabled: false }),
     loadSection(() => getBucketTags(context, bucket), {}),
     loadSection(() => getEncryption(context, bucket), null),
-    loadSection(() => getObjectLock(context, bucket), { enabled: false }),
+    loadSection(() => listArchiveConfigurations(context, bucket), []),
+    loadSection(() => getAccessLogging(context, bucket), null),
+    loadSection(() => getBucketNotifications(context, bucket), {
+      eventBridgeEnabled: false,
+      eventNotifications: [],
+    }),
+    loadSection(() => getTransferAcceleration(context, bucket), { enabled: false }),
+    loadSection<BucketObjectLock>(() => getObjectLock(context, bucket), {
+      enabled: false,
+      defaultRetention: null,
+    }),
+    loadSection(() => getRequesterPays(context, bucket), { enabled: false }),
+    loadSection(() => getStaticWebsite(context, bucket), null),
   ]);
-  return { versioning, tags, encryption, objectLock };
+  return {
+    versioning,
+    abac,
+    tags,
+    encryption,
+    archiveConfigurations,
+    accessLogging,
+    notifications,
+    transferAcceleration,
+    objectLock,
+    requesterPays,
+    website,
+  };
 }
 
 export async function setVersioning(
@@ -80,17 +117,11 @@ export async function setVersioning(
   );
 }
 
-export async function setBucketTags(
-  context: S3Context,
-  bucket: string,
-  tags: TagMap,
-): Promise<void> {
-  const tagSet = toTagSet(tags);
-  if (tagSet.length === 0) {
-    await context.s3().send(new DeleteBucketTaggingCommand({ Bucket: bucket }));
-    return;
-  }
-  await context
-    .s3()
-    .send(new PutBucketTaggingCommand({ Bucket: bucket, Tagging: { TagSet: tagSet } }));
+export async function setAbac(context: S3Context, bucket: string, enabled: boolean): Promise<void> {
+  await context.s3().send(
+    new PutBucketAbacCommand({
+      Bucket: bucket,
+      AbacStatus: { Status: enabled ? 'Enabled' : 'Disabled' },
+    }),
+  );
 }

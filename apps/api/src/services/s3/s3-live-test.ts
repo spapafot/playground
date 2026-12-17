@@ -1,3 +1,6 @@
+import { get } from 'node:https';
+import { loadConfig } from '../../config.js';
+import { EmulatorConnection } from '../../emulator/connection.js';
 import { liveApp } from '../../test/live-emulator.js';
 
 const HTTP_NO_CONTENT = 204;
@@ -44,4 +47,17 @@ export async function removeBuckets(buckets: string[]): Promise<void> {
     await sendS3(`/buckets/${bucket}/empty`, 'POST');
     await sendS3(`/buckets/${bucket}`, 'DELETE');
   }
+}
+
+/** A plain unsigned GET against the emulator, as a browser or an HTTP client makes it. */
+export function getFromEmulator(url: string): Promise<{ status: number; body: string }> {
+  const { httpsAgent } = new EmulatorConnection(loadConfig()).getSession();
+  return new Promise((resolve, reject) => {
+    get(url, { agent: httpsAgent }, (response) => {
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk: string) => (body += chunk));
+      response.on('end', () => resolve({ status: response.statusCode ?? 0, body }));
+    }).on('error', reject);
+  });
 }

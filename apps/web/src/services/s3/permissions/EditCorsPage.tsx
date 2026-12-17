@@ -5,12 +5,11 @@ import { useState } from 'react';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { EditSettingPage } from '../components/EditSettingPage';
 import { SettingForm } from '../components/SettingForm';
+import { formatJsonDocument, parseJsonRules } from '../json-document';
 import { s3Paths } from '../s3-paths';
 import { useBucketPermissions } from '../s3-queries';
 import { useBucketLocation } from '../use-bucket-location';
 import { useSaveBucketSetting } from '../use-save-bucket-setting';
-import { parseCorsRules } from './cors-rules';
-import { formatJsonDocument } from './json-document';
 import { CORS_DESCRIPTION } from './permission-descriptions';
 import { permissionsApi } from './permissions-api';
 
@@ -26,7 +25,7 @@ function CorsForm({ bucketName, current }: { bucketName: string; current: string
     successText: 'Successfully edited cross-origin resource sharing (CORS).',
     returnPath,
   });
-  const parsed = parseCorsRules(corsText);
+  const parsed = parseJsonRules(corsText, 'CORS configuration');
 
   return (
     <SettingForm

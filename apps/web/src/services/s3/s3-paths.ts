@@ -21,7 +21,24 @@ function bucketPath(bucketName: string): string {
 }
 
 /** The settings with an edit page of their own, named as in the console's URLs. */
-export type BucketSettingId = 'versioning' | 'bpa' | 'policy' | 'oo' | 'acl' | 'cors';
+export type BucketSettingId =
+  | 'versioning'
+  | 'abac'
+  | 'encryption'
+  | 'logging'
+  | 'eventbridge'
+  | 'acceleration'
+  | 'objectlock'
+  | 'requesterpays'
+  | 'website'
+  | 'bpa'
+  | 'policy'
+  | 'oo'
+  | 'acl'
+  | 'cors';
+
+/** The named configurations a bucket can have many of; each kind has a create and an edit page. */
+export type BucketConfigurationKind = 'archive' | 'notification';
 
 export const s3Paths = {
   buckets: `${S3_BASE_PATH}/buckets`,
@@ -47,6 +64,14 @@ export const s3Paths = {
     `${S3_BASE_PATH}/buckets/:bucket/property/${settingId}/edit`,
   editSetting: (bucketName: string, settingId: BucketSettingId) =>
     `${bucketPath(bucketName)}/property/${settingId}/edit`,
+  createConfigurationPattern: (kind: BucketConfigurationKind) =>
+    `${S3_BASE_PATH}/buckets/:bucket/${kind}/create`,
+  createConfiguration: (bucketName: string, kind: BucketConfigurationKind) =>
+    `${bucketPath(bucketName)}/${kind}/create`,
+  editConfigurationPattern: (kind: BucketConfigurationKind) =>
+    `${S3_BASE_PATH}/buckets/:bucket/${kind}/:name/edit`,
+  editConfiguration: (bucketName: string, kind: BucketConfigurationKind, name: string) =>
+    `${bucketPath(bucketName)}/${kind}/${encodeURIComponent(name)}/edit`,
   createFolder: (bucketName: string, prefix: string) =>
     withPrefix(`${bucketPath(bucketName)}/object/create_folder`, prefix),
   deleteObjects: (bucketName: string, prefix: string) =>

@@ -15,7 +15,7 @@ import { s3Paths } from '../s3-paths';
 import { useBucketPermissions } from '../s3-queries';
 import { useBucketLocation } from '../use-bucket-location';
 import { useSaveBucketSetting } from '../use-save-bucket-setting';
-import { formatJsonDocument } from './json-document';
+import { formatJsonDocument } from '../json-document';
 import { POLICY_DESCRIPTION } from './permission-descriptions';
 import { permissionsApi } from './permissions-api';
 import { addNewStatement } from './policy-statement';

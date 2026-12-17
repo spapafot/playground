@@ -5,7 +5,8 @@ import {
   ListBucketsCommand,
   ListObjectVersionsCommand,
 } from '@aws-sdk/client-s3';
-import { setBucketTags, setVersioning } from '../properties/properties-service.js';
+import { setBucketTags } from '../properties/bucket-tags.js';
+import { setVersioning } from '../properties/properties-service.js';
 import type { TagMap } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
 

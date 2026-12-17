@@ -8,7 +8,7 @@ import { s3Paths } from '../s3-paths';
 import { createTestBucket, mockS3Api, type MockRoute } from '../s3-test-utils';
 import type { BucketPermissions } from '../s3-types';
 import { BucketPermissionsTab } from './BucketPermissionsTab';
-import { formatJsonDocument } from './json-document';
+import { formatJsonDocument } from '../json-document';
 import { createPermissions, OWNER_ONLY_ACL, PERMISSIONS_ROUTE } from './permissions-test-data';
 
 const DELETE_POLICY_ROUTE = 'DELETE /api/s3/buckets/demo/policy';

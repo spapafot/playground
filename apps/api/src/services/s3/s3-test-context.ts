@@ -1,4 +1,8 @@
+import { LambdaClient } from '@aws-sdk/client-lambda';
 import { S3Client } from '@aws-sdk/client-s3';
+import { S3ControlClient } from '@aws-sdk/client-s3-control';
+import { SNSClient } from '@aws-sdk/client-sns';
+import { SQSClient } from '@aws-sdk/client-sqs';
 import type { Hono } from 'hono';
 import { toApiError } from '../../emulator/errors.js';
 import type { S3Context } from './s3-context.js';
@@ -15,7 +19,20 @@ const TEST_CLIENT_CONFIG = {
  */
 export function createTestS3Context(): S3Context {
   const s3 = new S3Client(TEST_CLIENT_CONFIG);
-  return { s3: () => s3, region: 'us-east-1' };
+  const s3Control = new S3ControlClient(TEST_CLIENT_CONFIG);
+  const sqs = new SQSClient(TEST_CLIENT_CONFIG);
+  const sns = new SNSClient(TEST_CLIENT_CONFIG);
+  const lambda = new LambdaClient(TEST_CLIENT_CONFIG);
+  return {
+    s3: () => s3,
+    s3Control: () => s3Control,
+    sqs: () => sqs,
+    sns: () => sns,
+    lambda: () => lambda,
+    getAccountId: () => Promise.resolve('000000000000'),
+    region: 'us-east-1',
+    endpoint: 'https://127.0.0.1:9297',
+  };
 }
 
 /** An S3 error as the SDK throws it. */

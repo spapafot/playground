@@ -1,4 +1,4 @@
-import { formatJsonDocument } from './json-document';
+import { formatJsonDocument } from '../json-document';
 
 const POLICY_VERSION = '2012-10-17';
 

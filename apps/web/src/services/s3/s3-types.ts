@@ -5,6 +5,14 @@
 export type Section<T> =
   { status: 'ok'; value: T } | { status: 'unsupported' } | { status: 'error'; message: string };
 
+/** The same outcome with another shape of value. */
+export function mapSection<From, To>(
+  section: Section<From>,
+  toValue: (value: From) => To,
+): Section<To> {
+  return section.status === 'ok' ? { status: 'ok', value: toValue(section.value) } : section;
+}
+
 export type VersioningStatus = 'Enabled' | 'Suspended' | 'Disabled';
 export type EncryptionType = 'AES256' | 'aws:kms' | 'aws:kms:dsse';
 
@@ -15,20 +23,93 @@ export interface BucketVersioning {
 
 export interface BucketEncryption {
   type: EncryptionType;
+  /** Null for SSE-S3 and for the default aws/s3 key. */
+  kmsKeyId: string | null;
   bucketKeyEnabled: boolean;
+  isSseCBlocked: boolean;
+}
+
+export type RetentionMode = 'GOVERNANCE' | 'COMPLIANCE';
+export type RetentionUnit = 'days' | 'years';
+
+export interface DefaultRetention {
+  mode: RetentionMode;
+  period: number;
+  unit: RetentionUnit;
 }
 
 export interface BucketObjectLock {
   enabled: boolean;
+  defaultRetention: DefaultRetention | null;
 }
 
 export type TagMap = Record<string, string>;
 
+/** Which objects a configuration applies to; empty means every object. */
+export interface ObjectFilter {
+  prefix: string;
+  tags: TagMap;
+}
+
+/** An Intelligent-Tiering Archive configuration. */
+export interface ArchiveConfiguration {
+  name: string;
+  enabled: boolean;
+  filter: ObjectFilter;
+  archiveAccessDays: number | null;
+  deepArchiveAccessDays: number | null;
+}
+
+export interface AccessLogging {
+  targetBucket: string;
+  targetPrefix: string;
+  keyFormat: 'simple' | 'event-time' | 'delivery-time';
+}
+
+export type NotificationDestinationType = 'lambda' | 'sns' | 'sqs';
+
+export interface EventNotificationInput {
+  name: string;
+  events: string[];
+  prefix: string;
+  suffix: string;
+  destinationArn: string;
+}
+
+export interface EventNotification extends EventNotificationInput {
+  destinationType: NotificationDestinationType;
+}
+
+export interface BucketNotifications {
+  eventBridgeEnabled: boolean;
+  eventNotifications: EventNotification[];
+}
+
+export type WebsiteProtocol = 'http' | 'https';
+
+export type StaticWebsiteInput =
+  | {
+      hostingType: 'host';
+      indexDocument: string;
+      errorDocument: string | null;
+      redirectionRules: unknown[];
+    }
+  | { hostingType: 'redirect'; hostName: string; protocol: WebsiteProtocol | null };
+
+export type StaticWebsite = StaticWebsiteInput & { endpoint: string };
+
 export interface BucketProperties {
   versioning: Section<BucketVersioning>;
+  abac: Section<{ enabled: boolean }>;
   tags: Section<TagMap>;
   encryption: Section<BucketEncryption | null>;
+  archiveConfigurations: Section<ArchiveConfiguration[]>;
+  accessLogging: Section<AccessLogging | null>;
+  notifications: Section<BucketNotifications>;
+  transferAcceleration: Section<{ enabled: boolean }>;
   objectLock: Section<BucketObjectLock>;
+  requesterPays: Section<{ enabled: boolean }>;
+  website: Section<StaticWebsite | null>;
 }
 
 export interface PublicAccessBlock {

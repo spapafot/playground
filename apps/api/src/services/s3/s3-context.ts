@@ -1,4 +1,8 @@
+import type { LambdaClient } from '@aws-sdk/client-lambda';
 import type { S3Client } from '@aws-sdk/client-s3';
+import type { S3ControlClient } from '@aws-sdk/client-s3-control';
+import type { SNSClient } from '@aws-sdk/client-sns';
+import type { SQSClient } from '@aws-sdk/client-sqs';
 import type { Hono } from 'hono';
 
 /**
@@ -7,8 +11,17 @@ import type { Hono } from 'hono';
  */
 export interface S3Context {
   s3: () => S3Client;
+  /** Bucket tags, which S3's own API refuses to change on a bucket with ABAC. */
+  s3Control: () => S3ControlClient;
+  /** Event notification destinations, whose policies have to let S3 deliver. */
+  sqs: () => SQSClient;
+  sns: () => SNSClient;
+  lambda: () => LambdaClient;
+  getAccountId: () => Promise<string>;
   /** The one Region the emulator serves, for example us-east-1. */
   region: string;
+  /** Where the emulator answers, for example https://127.0.0.1:9297. */
+  endpoint: string;
 }
 
 /** The signature of every routes.ts under s3/<area>/; each defines its full paths. */

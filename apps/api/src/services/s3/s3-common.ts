@@ -11,6 +11,7 @@ const NOT_CONFIGURED_ERROR_NAMES = new Set([
   'NoSuchBucketPolicy',
   'OwnershipControlsNotFoundError',
   'NoSuchCORSConfiguration',
+  'NoSuchWebsiteConfiguration',
 ]);
 
 export type TagMap = Record<string, string>;
@@ -55,3 +56,12 @@ export function fromTagSet(tagSet: Tag[] | undefined): TagMap {
 export function toTagSet(tags: TagMap): { Key: string; Value: string }[] {
   return Object.entries(tags).map(([Key, Value]) => ({ Key, Value }));
 }
+
+/** Names of Intelligent-Tiering, metrics, analytics and inventory configurations. */
+export const configurationNameSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^[A-Za-z0-9_.-]{1,64}$/,
+    'Use up to 64 letters, numbers, periods, underscores and hyphens',
+  );

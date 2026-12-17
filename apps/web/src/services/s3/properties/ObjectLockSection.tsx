@@ -1,37 +1,53 @@
-import Button from '@cloudscape-design/components/button';
-import Container from '@cloudscape-design/components/container';
-import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 
 import { formatEnabled } from '../../../utils/format';
-import { SettingsSection } from '../components/SettingsSection';
-import type { BucketObjectLock, Section } from '../s3-types';
+import { EditSettingButton } from '../components/EditSettingButton';
+import { SettingContainer } from '../components/SettingContainer';
+import { formatRetentionMode, formatRetentionPeriod } from '../object-lock-retention';
+import type { BucketObjectLock, BucketVersioning, Section } from '../s3-types';
 import { OBJECT_LOCK_DESCRIPTION } from './property-descriptions';
 
-export function ObjectLockSection({ section }: { section: Section<BucketObjectLock> }) {
+const NEEDS_VERSIONING = 'Object Lock works only in versioned buckets. Enable versioning first.';
+
+interface ObjectLockSectionProps {
+  bucketName: string;
+  section: Section<BucketObjectLock>;
+  versioning: Section<BucketVersioning>;
+}
+
+function toItems(objectLock: BucketObjectLock) {
+  const items = [{ label: 'Object Lock', value: formatEnabled(objectLock.enabled) }];
+  if (!objectLock.enabled) return items;
+  const retention = objectLock.defaultRetention;
+  items.push({ label: 'Default retention', value: formatEnabled(retention !== null) });
+  if (!retention) return items;
+  return [
+    ...items,
+    { label: 'Default retention mode', value: formatRetentionMode(retention.mode) },
+    {
+      label: 'Default retention period',
+      value: formatRetentionPeriod(retention.period, retention.unit),
+    },
+  ];
+}
+
+export function ObjectLockSection({ bucketName, section, versioning }: ObjectLockSectionProps) {
+  const isVersioned = versioning.status !== 'ok' || versioning.value.status === 'Enabled';
   return (
-    <Container
-      header={
-        <Header
-          variant="h2"
-          description={OBJECT_LOCK_DESCRIPTION}
-          actions={
-            <Button disabled ariaLabel="Edit Object Lock">
-              Edit
-            </Button>
-          }
-        >
-          Object Lock
-        </Header>
+    <SettingContainer
+      title="Object Lock"
+      description={OBJECT_LOCK_DESCRIPTION}
+      section={section}
+      actions={
+        <EditSettingButton
+          bucketName={bucketName}
+          settingId="objectlock"
+          settingName="Object Lock"
+          disabledReason={isVersioned ? undefined : NEEDS_VERSIONING}
+        />
       }
     >
-      <SettingsSection section={section}>
-        {(objectLock) => (
-          <KeyValuePairs
-            items={[{ label: 'Object Lock', value: formatEnabled(objectLock.enabled) }]}
-          />
-        )}
-      </SettingsSection>
-    </Container>
+      {(objectLock) => <KeyValuePairs items={toItems(objectLock)} />}
+    </SettingContainer>
   );
 }

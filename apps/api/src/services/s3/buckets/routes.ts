@@ -30,6 +30,14 @@ export function createBucketsRoutes(context: S3Context): Hono {
 
   routes.get('/buckets', async (c) => c.json({ buckets: await listBuckets(context) }));
 
+  // The "Browse S3" dialog of the web app's S3 location field asks every service this way
+  routes.get('/s3-buckets', async (c) => {
+    const buckets = await listBuckets(context);
+    return c.json({
+      buckets: buckets.map(({ name, creationDate }) => ({ name, createdAt: creationDate })),
+    });
+  });
+
   routes.post('/buckets', validate('json', createBucketSchema), async (c) => {
     const input = c.req.valid('json');
     await createBucket(context, input);
