@@ -1,4 +1,4 @@
-import type { FileChange } from './code-archive.js';
+import type { FileChange } from '../code/code-archive.js';
 
 /**
  * Runtimes the emulator runs (Node.js on QuickJS, Python on RustPython), checked on

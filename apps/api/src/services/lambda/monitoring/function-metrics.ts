@@ -1,7 +1,11 @@
 import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
-import { getResourceMetrics, type MetricSeries, type MetricWindow } from '../shared/metric-data.js';
+import {
+  getResourceMetrics,
+  type MetricSeries,
+  type MetricWindow,
+} from '../../shared/metric-data.js';
 
-export type { MetricPoint, MetricSeries, MetricWindow } from '../shared/metric-data.js';
+export type { MetricPoint, MetricSeries, MetricWindow } from '../../shared/metric-data.js';
 
 const LAMBDA_NAMESPACE = 'AWS/Lambda';
 

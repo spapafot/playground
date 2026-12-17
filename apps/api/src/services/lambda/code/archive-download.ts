@@ -1,6 +1,6 @@
 import https from 'node:https';
-import type { AppConfig } from '../../config.js';
-import type { EmulatorConnection } from '../../emulator/connection.js';
+import type { AppConfig } from '../../../config.js';
+import type { EmulatorConnection } from '../../../emulator/connection.js';
 import { MAX_ARCHIVE_BYTES } from './code-archive.js';
 
 const DOWNLOAD_TIMEOUT_MS = 15_000;

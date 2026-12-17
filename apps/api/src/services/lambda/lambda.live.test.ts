@@ -13,18 +13,14 @@ import { loadConfig } from '../../config.js';
 import { ClientFactory } from '../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
-import type {
-  EventSourceMapping,
-  FunctionAlias,
-  FunctionCode,
-  FunctionConfiguration,
-  FunctionDetail,
-  FunctionPolicy,
-  InvocationResult,
-  PolicyStatement,
-  RecentInvocation,
-} from './lambda-service.js';
-import type { MetricSeries } from './function-metrics.js';
+import type { FunctionCode } from './code/code-service.js';
+import type { FunctionConfiguration, FunctionDetail } from './functions/functions-service.js';
+import type { InvocationResult } from './invocations/invocations-service.js';
+import type { FunctionPolicy, PolicyStatement } from './permissions/permissions-service.js';
+import type { RecentInvocation } from './monitoring/recent-invocations.js';
+import type { EventSourceMapping } from './triggers/event-source-mappings-service.js';
+import type { FunctionAlias } from './versions/aliases-service.js';
+import type { MetricSeries } from './monitoring/function-metrics.js';
 
 const NAME_PREFIX = 'lc-lambda-live';
 const LIVE_TEST_TIMEOUT_MS = 90_000;
