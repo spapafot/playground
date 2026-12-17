@@ -52,8 +52,12 @@ describe('formatStorageClass', () => {
     expect(formatStorageClass('STANDARD')).toBe('Standard');
   });
 
+  it('should name the storage class of directory buckets', () => {
+    expect(formatStorageClass('EXPRESS_ONEZONE')).toBe('Express One Zone');
+  });
+
   it('should keep an unknown storage class as is', () => {
-    expect(formatStorageClass('EXPRESS_ONEZONE')).toBe('EXPRESS_ONEZONE');
+    expect(formatStorageClass('FSX_OPENZFS')).toBe('FSX_OPENZFS');
   });
 });
 

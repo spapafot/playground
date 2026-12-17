@@ -18,6 +18,7 @@ const STORAGE_CLASS_NAMES: Record<string, string> = {
   GLACIER_IR: 'Glacier Instant Retrieval',
   DEEP_ARCHIVE: 'Glacier Deep Archive',
   REDUCED_REDUNDANCY: 'Reduced redundancy',
+  EXPRESS_ONEZONE: 'Express One Zone',
 };
 
 const ENCRYPTION_TYPE_NAMES: Record<EncryptionType, string> = {

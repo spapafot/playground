@@ -1,3 +1,6 @@
+import { isDirectoryBucketName } from './directory-buckets/directory-bucket-name';
+import { directoryBucketPaths } from './directory-buckets/directory-buckets-paths';
+
 export const S3_BASE_PATH = '/s3';
 
 export const BUCKET_TAB_IDS = ['objects', 'properties', 'permissions', 'access-points'] as const;
@@ -20,6 +23,13 @@ function bucketPath(bucketName: string): string {
   return `${S3_BASE_PATH}/buckets/${encodeBucket(bucketName)}`;
 }
 
+/** The page with the bucket's tabs. Directory buckets have their own. */
+function bucketHomePath(bucketName: string): string {
+  return isDirectoryBucketName(bucketName)
+    ? directoryBucketPaths.detail(bucketName)
+    : bucketPath(bucketName);
+}
+
 export const s3Paths = {
   buckets: `${S3_BASE_PATH}/buckets`,
   createBucket: `${S3_BASE_PATH}/buckets/create`,
@@ -32,13 +42,13 @@ export const s3Paths = {
   objectPattern: `${S3_BASE_PATH}/buckets/:bucket/object`,
   uploadPattern: `${S3_BASE_PATH}/buckets/:bucket/upload`,
 
-  bucket: bucketPath,
+  bucket: bucketHomePath,
   /** The Objects tab of a bucket, opened at a folder. */
-  folder: (bucketName: string, prefix: string) => withPrefix(bucketPath(bucketName), prefix),
+  folder: (bucketName: string, prefix: string) => withPrefix(bucketHomePath(bucketName), prefix),
   bucketTab: (bucketName: string, tabId: BucketTabId) =>
     tabId === DEFAULT_BUCKET_TAB
-      ? bucketPath(bucketName)
-      : `${bucketPath(bucketName)}?${TAB_PARAM}=${tabId}`,
+      ? bucketHomePath(bucketName)
+      : `${bucketHomePath(bucketName)}?${TAB_PARAM}=${tabId}`,
   deleteBucket: (bucketName: string) => `${bucketPath(bucketName)}/delete`,
   emptyBucket: (bucketName: string) => `${bucketPath(bucketName)}/empty`,
   editVersioning: (bucketName: string) => `${bucketPath(bucketName)}/property/versioning/edit`,
