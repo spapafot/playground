@@ -112,6 +112,8 @@ export interface FunctionCode {
   omittedFiles: OmittedFile[];
   editable: boolean;
   unavailableReason: string | null;
+  /** The customer managed key that encrypts the package; null for the AWS managed key. */
+  sourceKmsKeyArn: string | null;
 }
 
 export interface InvocationReport {
@@ -268,6 +270,16 @@ export interface CreateFunctionInput {
   runtime: string;
   architecture: Architecture;
   executionRole: ExecutionRoleInput;
+  blueprintId?: string;
+  tags?: Record<string, string>;
+  vpc?: Omit<FunctionVpc, 'vpcId'>;
+  functionUrl?: FunctionUrlInput;
+  codeSigningConfigArn?: string;
+  /** Encrypts the deployment package. */
+  sourceKmsKeyArn?: string;
+  durable?: DurableSettings;
+  isTenantIsolated?: boolean;
+  capacityProviderArn?: string;
 }
 
 /** The settings to change; null removes one, undefined leaves it as it is. */
@@ -313,6 +325,8 @@ export interface InvokeInput {
   payload: string;
   invocationType: InvocationType;
   qualifier?: string;
+  /** For a function with tenant isolation. */
+  tenantId?: string;
 }
 
 /** Null turns a setting off. */

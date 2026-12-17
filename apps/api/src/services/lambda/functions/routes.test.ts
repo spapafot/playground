@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { callRoute, createTestLambdaContext } from '../lambda-test-context.js';
-import { listFunctions, createFunction, getFunction, deleteFunction } from './functions-service.js';
+import { createFunction } from './create-function.js';
+import { listFunctions, getFunction, deleteFunction } from './functions-service.js';
 import { createFunctionsRoutes } from './routes.js';
 
+vi.mock('./create-function.js');
 vi.mock('./functions-service.js');
 
 const FUNCTION_PATH = '/functions/my-function';

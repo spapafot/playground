@@ -111,6 +111,7 @@ export function createFunctionCode(overrides: Partial<FunctionCode> = {}): Funct
     omittedFiles: [],
     editable: true,
     unavailableReason: null,
+    sourceKmsKeyArn: null,
     ...overrides,
   };
 }

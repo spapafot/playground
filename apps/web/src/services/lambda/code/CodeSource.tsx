@@ -10,6 +10,7 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { DEFAULT_TEST_EVENT } from '../lambda-format';
 import { useDeployCode, useFunctionCode, useInvokeFunction } from '../lambda-queries';
 import type { FunctionDetail } from '../lambda-types';
+import { editorTestBlockedReason } from '../test-tab/test-limits';
 import { useTestEvents } from '../test-events';
 import { CodeWorkspace, type CodeActions } from './CodeWorkspace';
 import { formatExecutionOutput } from './execution-output';
@@ -70,6 +71,7 @@ export function CodeSource({ functionDetail, qualifier }: CodeSourceProps) {
       );
     },
     isTesting: invokeFunction.isPending,
+    testBlockedReason: editorTestBlockedReason(functionDetail),
     output,
   };
 

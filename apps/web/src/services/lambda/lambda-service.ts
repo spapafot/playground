@@ -62,6 +62,7 @@ export const lambdaService: ServiceDefinition = {
       type: 'section',
       text: 'Event Function resources',
       items: [
+        { type: 'link', text: 'Capacity providers', href: lambdaPaths.capacityProviders },
         {
           type: 'link',
           text: 'Code signing configurations',

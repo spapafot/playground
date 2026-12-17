@@ -14,9 +14,11 @@ import {
   DeleteRoleCommand,
   DetachRolePolicyCommand,
   IAMClient,
+  ListRolePoliciesCommand,
 } from '@aws-sdk/client-iam';
 import { unzipSync } from 'fflate';
-import { createFunction, getFunction, listFunctions } from './functions-service.js';
+import { createFunction } from './create-function.js';
+import { getFunction, listFunctions } from './functions-service.js';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -163,6 +165,7 @@ describe('createFunction', () => {
     mockRoleCreation();
     iamMock.on(DetachRolePolicyCommand).resolves({});
     iamMock.on(DeletePolicyCommand).resolves({});
+    iamMock.on(ListRolePoliciesCommand).resolves({ PolicyNames: [] });
     iamMock.on(DeleteRoleCommand).resolves({});
     lambdaMock.on(GetFunctionConfigurationCommand).rejects(lambdaNotFound());
     lambdaMock

@@ -3,6 +3,7 @@ export const LAMBDA_BASE_PATH = '/lambda';
 const FUNCTIONS_PATH = `${LAMBDA_BASE_PATH}/functions`;
 const LAYERS_PATH = `${LAMBDA_BASE_PATH}/layers`;
 const EVENT_SOURCE_MAPPINGS_PATH = `${LAMBDA_BASE_PATH}/event-source-mappings`;
+const CAPACITY_PROVIDERS_PATH = `${LAMBDA_BASE_PATH}/capacity-providers`;
 const CODE_SIGNING_PATH = `${LAMBDA_BASE_PATH}/code-signing-configurations`;
 export const TAB_SEARCH_PARAM = 'tab';
 export const SUBTAB_SEARCH_PARAM = 'subtab';
@@ -50,6 +51,15 @@ export const lambdaPaths = {
     `${LAYERS_PATH}/${encodeURIComponent(layer)}/versions/create`,
   layerVersion: (layer: string, version: number) =>
     `${LAYERS_PATH}/${encodeURIComponent(layer)}/versions/${version}`,
+
+  capacityProviders: CAPACITY_PROVIDERS_PATH,
+  createCapacityProvider: `${CAPACITY_PROVIDERS_PATH}/create`,
+  capacityProviderPattern: `${CAPACITY_PROVIDERS_PATH}/:provider`,
+  editCapacityProviderPattern: `${CAPACITY_PROVIDERS_PATH}/:provider/edit`,
+  capacityProvider: (provider: string) =>
+    `${CAPACITY_PROVIDERS_PATH}/${encodeURIComponent(provider)}`,
+  editCapacityProvider: (provider: string) =>
+    `${CAPACITY_PROVIDERS_PATH}/${encodeURIComponent(provider)}/edit`,
 
   codeSigningConfigs: CODE_SIGNING_PATH,
   createCodeSigningConfig: `${CODE_SIGNING_PATH}/create`,

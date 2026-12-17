@@ -89,3 +89,9 @@ export const TRIGGER_SOURCE_GROUPS: SelectProps.OptionGroup[] = [
     ],
   },
 ];
+
+/** "SQS" for "sqs"; the value itself for a source that is not offered. */
+export function triggerSourceLabel(source: string): string {
+  const options = TRIGGER_SOURCE_GROUPS.flatMap((group) => group.options);
+  return options.find(({ value }) => value === source)?.label ?? source;
+}

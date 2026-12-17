@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { createAsyncInvocationRoutes } from './async-invocation/routes.js';
 import { createCodeRoutes } from './code/routes.js';
+import { createCapacityProvidersRoutes } from './capacity-providers/routes.js';
 import { createCodeSigningRoutes } from './code-signing/routes.js';
 import { createConcurrencyRoutes } from './concurrency/routes.js';
 import { createExecutionRoleRoutes } from './execution-role/routes.js';
@@ -37,6 +38,7 @@ const AREA_ROUTES: readonly LambdaAreaRoutes[] = [
   createRdsDatabasesRoutes,
   createExecutionRoleRoutes,
   createCodeSigningRoutes,
+  createCapacityProvidersRoutes,
 ];
 
 export function createLambdaRoutes(context: LambdaContext): Hono {

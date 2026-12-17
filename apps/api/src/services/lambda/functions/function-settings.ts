@@ -1,5 +1,6 @@
 import type { UpdateFunctionConfigurationCommandInput } from '@aws-sdk/client-lambda';
 import { z } from 'zod';
+import { roleArnSchema } from '../execution-role/new-role.js';
 import { arnSchema, MAX_DESCRIPTION_LENGTH } from '../lambda-common.js';
 import { SUPPORTED_RUNTIMES } from './default-code.js';
 
@@ -20,12 +21,16 @@ const LOG_GROUP_PATTERN = /^[\w.\-/#]+$/;
 const EFS_ACCESS_POINT_PATTERN = /^arn:[^:]+:elasticfilesystem:.+:access-point\/fsap-[0-9a-f]+$/;
 const MOUNT_PATH_PATTERN = /^\/mnt\/[A-Za-z0-9-_.]+$/;
 
-export const roleArnSchema = z.string().startsWith('arn:', 'Enter a role ARN');
 export const runtimeSchema = z.enum(SUPPORTED_RUNTIMES);
 
-const vpcSchema = z.object({
+export const vpcSchema = z.object({
   subnetIds: z.array(z.string().startsWith('subnet-')).min(1),
   securityGroupIds: z.array(z.string().startsWith('sg-')).min(1),
+});
+
+export const durableSchema = z.object({
+  executionTimeout: z.number().int().min(1).max(MAX_DURABLE_TIMEOUT_SECONDS),
+  retentionPeriodInDays: z.number().int().min(1).max(MAX_DURABLE_RETENTION_DAYS),
 });
 
 const fileSystemSchema = z.object({
@@ -75,12 +80,7 @@ export const functionSettingsSchema = z.object({
   layers: z.array(arnSchema).max(MAX_LAYERS).optional(),
   vpc: vpcSchema.nullable().optional(),
   fileSystem: fileSystemSchema.nullable().optional(),
-  durable: z
-    .object({
-      executionTimeout: z.number().int().min(1).max(MAX_DURABLE_TIMEOUT_SECONDS),
-      retentionPeriodInDays: z.number().int().min(1).max(MAX_DURABLE_RETENTION_DAYS),
-    })
-    .optional(),
+  durable: durableSchema.optional(),
 });
 
 export type FunctionSettingsInput = z.infer<typeof functionSettingsSchema>;

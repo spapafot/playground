@@ -15,13 +15,22 @@ interface ExecutionRolePickerProps {
   roleArn: string;
   onChange: (roleArn: string) => void;
   errorText?: string;
+  description?: string;
 }
+
+const FUNCTION_ROLE_DESCRIPTION =
+  'To access other AWS services and resources your function needs an IAM role. Choose a role with the right permissions for your function.';
 
 /**
  * "Execution role" block of the create and edit pages. Roles come from the IAM module; when its
  * list cannot be read, a role ARN can be typed instead.
  */
-export function ExecutionRolePicker({ roleArn, onChange, errorText }: ExecutionRolePickerProps) {
+export function ExecutionRolePicker({
+  roleArn,
+  onChange,
+  errorText,
+  description = FUNCTION_ROLE_DESCRIPTION,
+}: ExecutionRolePickerProps) {
   const { data: roles, error, isFetching, refetch } = useRoleOptions();
   const options: SelectProps.Option[] = (roles ?? []).map((role) => ({
     value: role.arn,
@@ -39,8 +48,7 @@ export function ExecutionRolePicker({ roleArn, onChange, errorText }: ExecutionR
       <div>
         <Box variant="h4">Execution role</Box>
         <Box variant="p" color="text-body-secondary">
-          To access other AWS services and resources your function needs an IAM role. Choose a role
-          with the right permissions for your function.
+          {description}
         </Box>
       </div>
       {error ? (

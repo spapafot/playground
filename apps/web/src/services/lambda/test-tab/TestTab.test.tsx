@@ -46,6 +46,44 @@ describe('TestTab', () => {
     ]);
   });
 
+  it('should ask for the tenant of a function with tenant isolation', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const isolated = createFunctionDetail(FUNCTION_NAME, { tenantIsolationMode: 'PER_TENANT' });
+    const fetchMock = mockApi({
+      ...functionPageRoutes(isolated),
+      [`POST ${INVOKE_URL}`]: { body: { result: createInvocationResult() } },
+    });
+    renderApp(TEST_TAB_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Test' }));
+    expect(screen.getByText(/Enter a tenant ID of 1 to 256/)).toBeVisible();
+
+    // Act
+    await user.type(screen.getByRole('textbox', { name: 'Tenant ID' }), 'tenant-a');
+    await user.click(screen.getByRole('button', { name: 'Test' }));
+
+    // Assert
+    expect(await screen.findByText(/Executing function: succeeded/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', INVOKE_URL)).toEqual([
+      expect.objectContaining({ tenantId: 'tenant-a' }),
+    ]);
+  });
+
+  it('should not test the unpublished version of a function on a capacity provider', async () => {
+    // Arrange
+    const managed = createFunctionDetail(FUNCTION_NAME, {
+      capacityProviderArn: 'arn:aws:lambda:us-east-1:000000000000:capacity-provider:fleet',
+    });
+    mockApi(functionPageRoutes(managed));
+
+    // Act
+    renderApp(TEST_TAB_PATH);
+
+    // Assert
+    await screen.findByLabelText('Event JSON');
+    expect(screen.getByRole('button', { name: 'Test' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
   it('should show the failed alert when the function throws', async () => {
     // Arrange
     const user = userEvent.setup();

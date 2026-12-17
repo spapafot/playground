@@ -27,6 +27,7 @@ import {
 } from '../test-events';
 import { EVENT_TEMPLATES } from './event-templates';
 import { ExecutionResultAlert } from './ExecutionResultAlert';
+import { needsTenantId, notInvocableReason, validateTenantId } from './test-limits';
 
 type EventAction = 'create' | 'edit';
 
@@ -107,11 +108,16 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
   const [editedEventName, setEditedEventName] = useState(initialEvent?.name ?? null);
   const [templateId, setTemplateId] = useState(EVENT_TEMPLATES[0]?.id ?? '');
   const [eventJson, setEventJson] = useState(initialEvent?.event ?? DEFAULT_TEST_EVENT);
+  const [tenantId, setTenantId] = useState('');
+  const [isTenantChecked, setIsTenantChecked] = useState(false);
   const [isNameChecked, setIsNameChecked] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [executed, setExecuted] = useState<ExecutedResult | null>(null);
   const jsonError = getJsonErrorText(eventJson);
   const nameError = isNameChecked ? validateTestEventName(newEventName) : undefined;
+  const hasTenantField = needsTenantId(functionDetail);
+  const tenantError = isTenantChecked ? validateTenantId(tenantId) : undefined;
+  const blockedReason = notInvocableReason(functionDetail);
   const hasSavedEvents = testEvents.events.length > 0;
 
   function openSavedEvent(savedEvent: SavedTestEvent | undefined): void {
@@ -178,9 +184,15 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
   }
 
   function test(): void {
-    if (jsonError) return;
+    setIsTenantChecked(true);
+    if (jsonError || (hasTenantField && validateTenantId(tenantId))) return;
     invokeFunction.mutate(
-      { payload: eventJson, invocationType, qualifier },
+      {
+        payload: eventJson,
+        invocationType,
+        qualifier,
+        tenantId: hasTenantField ? tenantId : undefined,
+      },
       {
         onSuccess: (result) => setExecuted({ result, executedAt: new Date().toISOString() }),
         onError: (error) => reportError(error, `Failed to invoke the function ${functionName}`),
@@ -223,7 +235,13 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
                   </Button>
                 )}
                 <Button onClick={save}>Save</Button>
-                <Button variant="primary" loading={invokeFunction.isPending} onClick={test}>
+                <Button
+                  variant="primary"
+                  loading={invokeFunction.isPending}
+                  disabled={blockedReason !== undefined}
+                  disabledReason={blockedReason}
+                  onClick={test}
+                >
                   Test
                 </Button>
               </SpaceBetween>
@@ -254,6 +272,19 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
               onChange={({ detail }) => setInvocationType(detail.value as InvocationType)}
             />
           </FormField>
+          {hasTenantField && (
+            <FormField
+              label="Tenant ID"
+              description="Lambda runs each tenant in its own execution environments."
+              errorText={tenantError}
+            >
+              <Input
+                value={tenantId}
+                ariaLabel="Tenant ID"
+                onChange={({ detail }) => setTenantId(detail.value)}
+              />
+            </FormField>
+          )}
           {action === 'create' ? (
             <FormField
               label="Event name"

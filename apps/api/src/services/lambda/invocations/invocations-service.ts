@@ -20,6 +20,8 @@ export interface InvokeInput {
   payload: string;
   invocationType: InvocationType;
   qualifier?: string;
+  /** Required by, and only allowed for, a function with tenant isolation. */
+  tenantId?: string;
 }
 
 function decodePayload(payload: Uint8Array | undefined): string {
@@ -41,6 +43,7 @@ export async function invokeFunction(
       FunctionName: functionName,
       Qualifier: input.qualifier,
       InvocationType: input.invocationType,
+      TenantId: input.tenantId,
       Payload: Buffer.from(input.payload, 'utf8'),
       LogType: isSynchronous ? 'Tail' : undefined,
     }),

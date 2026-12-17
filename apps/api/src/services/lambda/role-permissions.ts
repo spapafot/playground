@@ -23,6 +23,14 @@ export async function grantToExecutionRole(
   grant: RoleGrant,
 ): Promise<void> {
   const { Role: roleArn = '' } = await getConfiguration(context, functionName);
+  await grantToRole(context, roleArn, grant);
+}
+
+export async function grantToRole(
+  context: LambdaContext,
+  roleArn: string,
+  grant: RoleGrant,
+): Promise<void> {
   const hash = createHash('sha256')
     .update(grant.resources.join(' '))
     .digest('hex')
@@ -40,7 +48,7 @@ export async function grantToExecutionRole(
 }
 
 /** What Lambda does in a VPC for the function, as in AWSLambdaVPCAccessExecutionRole. */
-const VPC_ACCESS_GRANT: RoleGrant = {
+export const VPC_ACCESS_GRANT: RoleGrant = {
   purpose: 'LambdaVpcAccess',
   actions: [
     'ec2:CreateNetworkInterface',
@@ -50,6 +58,13 @@ const VPC_ACCESS_GRANT: RoleGrant = {
     'ec2:AssignPrivateIpAddresses',
     'ec2:UnassignPrivateIpAddresses',
   ],
+  resources: ['*'],
+};
+
+/** What a durable function does to save and resume its steps. */
+export const DURABLE_EXECUTION_GRANT: RoleGrant = {
+  purpose: 'LambdaDurableExecution',
+  actions: ['lambda:CheckpointDurableExecution', 'lambda:GetDurableExecutionState'],
   resources: ['*'],
 };
 

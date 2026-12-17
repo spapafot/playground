@@ -3,6 +3,21 @@ import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import type { Breadcrumb, RouteParams, ServiceRoute } from '../types';
 import { lambdaPaths } from './lambda-paths';
 
+const CapacityProviderListPage = lazy(async () => ({
+  default: (await import('./capacity-providers/CapacityProviderListPage')).CapacityProviderListPage,
+}));
+const CapacityProviderDetailPage = lazy(async () => ({
+  default: (await import('./capacity-providers/CapacityProviderDetailPage'))
+    .CapacityProviderDetailPage,
+}));
+const CreateCapacityProviderPage = lazy(async () => ({
+  default: (await import('./capacity-providers/CreateCapacityProviderPage'))
+    .CreateCapacityProviderPage,
+}));
+const EditCapacityProviderPage = lazy(async () => ({
+  default: (await import('./capacity-providers/EditCapacityProviderPage')).EditCapacityProviderPage,
+}));
+
 const CodeSigningConfigListPage = lazy(async () => ({
   default: (await import('./code-signing/CodeSigningConfigListPage')).CodeSigningConfigListPage,
 }));
@@ -75,6 +90,10 @@ function idFromArn(arn = ''): string {
   return arn.split(/[:/]/).pop() ?? arn;
 }
 
+const CAPACITY_PROVIDERS: Breadcrumb = {
+  text: 'Capacity providers',
+  href: lambdaPaths.capacityProviders,
+};
 const LAYERS: Breadcrumb = { text: 'Layers', href: lambdaPaths.layers };
 const EVENT_SOURCE_MAPPINGS: Breadcrumb = {
   text: 'Event source mappings',
@@ -87,6 +106,30 @@ const CODE_SIGNING: Breadcrumb = {
 
 /** The resources of the side navigation next to functions. Static segments come before params. */
 export const RESOURCE_ROUTES: ServiceRoute[] = [
+  listRoute(CAPACITY_PROVIDERS, CapacityProviderListPage),
+  childRoute(
+    CAPACITY_PROVIDERS,
+    lambdaPaths.createCapacityProvider,
+    CreateCapacityProviderPage,
+    () => ({ text: 'Create capacity provider', href: lambdaPaths.createCapacityProvider }),
+    true,
+  ),
+  childRoute(
+    CAPACITY_PROVIDERS,
+    lambdaPaths.capacityProviderPattern,
+    CapacityProviderDetailPage,
+    ({ provider = '' }) => ({ text: provider, href: lambdaPaths.capacityProvider(provider) }),
+  ),
+  childRoute(
+    CAPACITY_PROVIDERS,
+    lambdaPaths.editCapacityProviderPattern,
+    EditCapacityProviderPage,
+    ({ provider = '' }) => ({
+      text: `Edit ${provider}`,
+      href: lambdaPaths.editCapacityProvider(provider),
+    }),
+    true,
+  ),
   listRoute(LAYERS, LayerListPage),
   childRoute(
     LAYERS,

@@ -32,10 +32,14 @@ describe('invokeFunction', () => {
     const result = await invokeFunction(context, FUNCTION_NAME, {
       payload: '{}',
       invocationType: 'RequestResponse',
+      tenantId: 'tenant-a',
     });
 
     // Assert
-    expect(lambdaMock.commandCalls(InvokeCommand)[0]?.args[0].input.LogType).toBe('Tail');
+    expect(lambdaMock.commandCalls(InvokeCommand)[0]?.args[0].input).toMatchObject({
+      LogType: 'Tail',
+      TenantId: 'tenant-a',
+    });
     expect(result.functionError).toBe('Unhandled');
     expect(result.payload).toBe('{"errorMessage":"boom"}');
     expect(result.logTail).toContain('hi');

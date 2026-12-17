@@ -7,10 +7,13 @@ import { invokeFunction } from './invocations-service.js';
 
 const MAX_PAYLOAD_BYTES = 6 * 1024 * 1024;
 
+const TENANT_ID_PATTERN = /^[a-zA-Z0-9._:/=+@ -]{1,256}$/;
+
 const invokeSchema = z.object({
   payload: z.string().max(MAX_PAYLOAD_BYTES).refine(isJson, 'The event must be valid JSON'),
   invocationType: z.enum(['RequestResponse', 'Event']).default('RequestResponse'),
   qualifier: qualifierSchema,
+  tenantId: z.string().regex(TENANT_ID_PATTERN).optional(),
 });
 
 /** Test invocations of a function (/functions/:name/invoke). */

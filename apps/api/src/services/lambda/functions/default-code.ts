@@ -27,9 +27,12 @@ export interface StarterCode {
   files: FileChange[];
 }
 
+export const NODE_HANDLER = 'index.handler';
+export const PYTHON_HANDLER = 'lambda_function.lambda_handler';
+
 // The console's "Author from scratch" hello-world templates
 const NODE_STARTER: StarterCode = {
-  handler: 'index.handler',
+  handler: NODE_HANDLER,
   files: [
     {
       path: 'index.mjs',
@@ -49,7 +52,7 @@ const NODE_STARTER: StarterCode = {
 };
 
 const PYTHON_STARTER: StarterCode = {
-  handler: 'lambda_function.lambda_handler',
+  handler: PYTHON_HANDLER,
   files: [
     {
       path: 'lambda_function.py',
@@ -62,6 +65,34 @@ const PYTHON_STARTER: StarterCode = {
         "        'statusCode': 200,",
         "        'body': json.dumps('Hello from Lambda!')",
         '    }',
+        '',
+      ].join('\n'),
+    },
+  ],
+};
+
+/** Durable functions: the SDK wraps the handler and records the result of each step. */
+export const DURABLE_STARTER: StarterCode = {
+  handler: PYTHON_HANDLER,
+  files: [
+    {
+      path: 'lambda_function.py',
+      content: [
+        'import json',
+        '',
+        'from aws_durable_execution_sdk_python import DurableContext, durable_execution, durable_step',
+        'from aws_durable_execution_sdk_python.config import Duration',
+        '',
+        '@durable_step',
+        'def create_message(step_context, name):',
+        "    return f'Hello from Durable Lambda, {name}!'",
+        '',
+        '@durable_execution',
+        'def lambda_handler(event, context: DurableContext):',
+        '    # The result of a step is saved, so a resumed execution does not run it again',
+        "    message = context.step(create_message(event.get('name', 'world')))",
+        '    context.wait(Duration.from_seconds(1))',
+        "    return {'statusCode': 200, 'body': json.dumps(message)}",
         '',
       ].join('\n'),
     },

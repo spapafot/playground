@@ -20,6 +20,7 @@ const lambdaMock = mockClient(LambdaClient);
 
 const CODE_LOCATION =
   'https://127.0.0.1:9297/awslambda-us-east-1-tasks/snapshots/x?X-Amz-Signature=y';
+const KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/1234';
 const downloadArchive = vi.fn<(location: string) => Promise<Uint8Array>>();
 const context = createTestLambdaContext({ downloadArchive });
 
@@ -51,7 +52,9 @@ describe('code', () => {
 
   it('should deploy the changed files into the current package and wait for the update', async () => {
     // Arrange
-    lambdaMock.on(GetFunctionCommand).resolves({ Code: { Location: CODE_LOCATION } });
+    lambdaMock
+      .on(GetFunctionCommand)
+      .resolves({ Code: { Location: CODE_LOCATION, SourceKMSKeyArn: KEY_ARN } });
     downloadArchive.mockResolvedValue(archive);
     lambdaMock.on(UpdateFunctionCodeCommand).resolves({});
     lambdaMock
@@ -69,10 +72,12 @@ describe('code', () => {
     });
 
     // Assert
-    const zip = lambdaMock.commandCalls(UpdateFunctionCodeCommand)[0]?.args[0].input.ZipFile;
-    const entries = unzipSync(zip ?? new Uint8Array());
+    const update = lambdaMock.commandCalls(UpdateFunctionCodeCommand)[0]?.args[0].input;
+    const entries = unzipSync(update?.ZipFile ?? new Uint8Array());
     expect(strFromU8(entries['index.mjs'] ?? new Uint8Array())).toContain('=> 2');
     expect(entries['native.node']).toEqual(new Uint8Array([0, 1, 2]));
+    // Without the key in the request Lambda would encrypt the package with its own key
+    expect(update?.SourceKMSKeyArn).toBe(KEY_ARN);
     expect(lambdaMock.commandCalls(GetFunctionConfigurationCommand).length).toBeGreaterThan(2);
   });
 });

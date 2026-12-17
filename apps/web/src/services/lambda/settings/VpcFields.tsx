@@ -25,10 +25,18 @@ interface VpcFieldsProps {
   onChange: (value: VpcSelection) => void;
   /** Leaves out "None" where a VPC is needed. */
   isRequired?: boolean;
+  /** Below the VPC label; a function's text by default. */
+  description?: string;
 }
 
 /** VPC, Subnets and Security groups, for Edit VPC and the create forms. */
-export function VpcFields({ value, errors, onChange, isRequired = false }: VpcFieldsProps) {
+export function VpcFields({
+  value,
+  errors,
+  onChange,
+  isRequired = false,
+  description = 'Choose a VPC for your function to access.',
+}: VpcFieldsProps) {
   const vpcs = useVpcOptions();
   const subnets = useSubnetOptions();
   const securityGroups = useSecurityGroupOptions();
@@ -57,7 +65,7 @@ export function VpcFields({ value, errors, onChange, isRequired = false }: VpcFi
     <SpaceBetween size="l">
       <FormField
         label="VPC"
-        description="Choose a VPC for your function to access."
+        description={description}
         errorText={errors.vpcId}
         secondaryControl={
           <Button

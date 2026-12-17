@@ -1,17 +1,12 @@
 import { Hono } from 'hono';
-import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { LambdaContext } from '../lambda-context.js';
+import { functionUrlSchema } from './function-url-schema.js';
 import {
   deleteFunctionUrlConfig,
   getFunctionUrlConfig,
   putFunctionUrlConfig,
 } from './function-url-service.js';
-
-const functionUrlSchema = z.object({
-  authType: z.enum(['NONE', 'AWS_IAM']),
-  invokeMode: z.enum(['BUFFERED', 'RESPONSE_STREAM']).optional(),
-});
 
 /** The function URL (/functions/:name/url). */
 export function createFunctionUrlRoutes(context: LambdaContext): Hono {

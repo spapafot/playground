@@ -5,8 +5,10 @@ import {
   CreateRoleCommand,
   DeletePolicyCommand,
   DeleteRoleCommand,
+  DeleteRolePolicyCommand,
   DetachRolePolicyCommand,
   type IAMClient,
+  ListRolePoliciesCommand,
 } from '@aws-sdk/client-iam';
 
 const MAX_ROLE_NAME_LENGTH = 64;
@@ -117,5 +119,13 @@ export async function deleteBasicExecutionRole(
     new DetachRolePolicyCommand({ RoleName: role.roleName, PolicyArn: role.policyArn }),
   );
   await client.send(new DeletePolicyCommand({ PolicyArn: role.policyArn }));
+  const { PolicyNames: inlinePolicies = [] } = await client.send(
+    new ListRolePoliciesCommand({ RoleName: role.roleName }),
+  );
+  for (const policyName of inlinePolicies) {
+    await client.send(
+      new DeleteRolePolicyCommand({ RoleName: role.roleName, PolicyName: policyName }),
+    );
+  }
   await client.send(new DeleteRoleCommand({ RoleName: role.roleName }));
 }

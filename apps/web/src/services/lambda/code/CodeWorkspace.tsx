@@ -32,6 +32,8 @@ export interface CodeActions {
   isDeploying: boolean;
   test: () => void;
   isTesting: boolean;
+  /** Set when the function cannot be tested from the editor. */
+  testBlockedReason?: string;
   /** The "Execution results" text of the last test, or null before the first one. */
   output: string | null;
 }
@@ -67,8 +69,21 @@ export function CodeWorkspace({ functionDetail, qualifier, code, actions }: Code
   }
 
   function test(): void {
-    if (!actions.isTesting) actions.test();
+    if (!actions.isTesting && !actions.testBlockedReason) actions.test();
   }
+
+  const testButton = (
+    <Button
+      variant="primary"
+      fullWidth
+      loading={actions.isTesting}
+      disabled={actions.testBlockedReason !== undefined}
+      disabledReason={actions.testBlockedReason}
+      onClick={test}
+    >
+      Test (Ctrl+Shift+I)
+    </Button>
+  );
 
   // The console's shortcuts: Ctrl+Shift+U deploys, Ctrl+Shift+I tests
   function handleShortcut(event: KeyboardEvent<HTMLDivElement>): void {
@@ -125,9 +140,7 @@ export function CodeWorkspace({ functionDetail, qualifier, code, actions }: Code
                 >
                   Deploy (Ctrl+Shift+U)
                 </Button>
-                <Button variant="primary" fullWidth loading={actions.isTesting} onClick={test}>
-                  Test (Ctrl+Shift+I)
-                </Button>
+                {testButton}
               </SpaceBetween>
             </section>
           )}
@@ -165,11 +178,7 @@ export function CodeWorkspace({ functionDetail, qualifier, code, actions }: Code
               ))}
             </ul>
           </section>
-          {isReadOnly && (
-            <Button variant="primary" fullWidth loading={actions.isTesting} onClick={test}>
-              Test (Ctrl+Shift+I)
-            </Button>
-          )}
+          {isReadOnly && testButton}
         </SpaceBetween>
       </div>
       <div className="lambda-code-main">

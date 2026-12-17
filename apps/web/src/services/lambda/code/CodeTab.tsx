@@ -18,6 +18,7 @@ import {
 } from '../lambda-format';
 import { FunctionLayersContainer } from '../layers/FunctionLayersContainer';
 import { lambdaPaths } from '../lambda-paths';
+import { useFunctionCode } from '../lambda-queries';
 import type { FunctionDetail } from '../lambda-types';
 import { CodeSource } from './CodeSource';
 import { useRuntimeManagement, type UpdateRuntimeOn } from './package-api';
@@ -39,6 +40,7 @@ export function CodeTab({ functionDetail, qualifier }: CodeTabProps) {
   const isVersion = qualifier !== undefined;
   const runtimeManagement = useRuntimeManagement(functionName, qualifier);
   const updateRuntimeOn = runtimeManagement.data?.updateRuntimeOn;
+  const { data: code } = useFunctionCode(functionName, qualifier);
 
   return (
     <SpaceBetween size="l">
@@ -64,6 +66,14 @@ export function CodeTab({ functionDetail, qualifier }: CodeTabProps) {
                 <span title={formatDateTime(functionDetail.lastModified)}>
                   {formatRelativeTime(functionDetail.lastModified)}
                 </span>
+              ),
+            },
+            {
+              label: 'Encryption with AWS KMS customer managed KMS key',
+              value: code?.sourceKmsKeyArn ? (
+                <CopyableValue label="AWS KMS key ARN" value={code.sourceKmsKeyArn} />
+              ) : (
+                EMPTY_VALUE
               ),
             },
           ]}

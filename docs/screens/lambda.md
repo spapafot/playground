@@ -57,7 +57,8 @@ Capture limitations, not features: every admin page shows a green flash `The tes
   - "Author from scratch" (selected) [authorFromScratch] - "Start with a simple Hello World example."
   - "Use a blueprint" [blueprint] - "Build a Lambda application from sample code and configuration presets for common use cases."
   - "Container image" [authorFromImage] - "Select a container image to deploy for your function."
-- Playground offers only "Author from scratch" (the emulator rejects images).
+- Playground offers "Author from scratch" and "Use a blueprint" (the emulator rejects images).
+- "Use a blueprint" (built without a capture): "Basic information" starts with the select "Blueprint name", an info alert that names the trigger the sample is written for, and the read-only "Lambda function code" for the chosen runtime. The seven blueprints are Playground's own code, in Node.js and Python. A new execution role also gets what the sample calls.
 - Footer below the containers: link button "Cancel", primary "Create Event Function". In the admin capture it is disabled while "Custom execution role" is on and no role is chosen; in the view-only capture (toggle off, empty name) it is enabled, so validation runs on click.
 
 ### Container "Basic information"
@@ -104,7 +105,13 @@ def lambda_handler(event, context):
   - "Networking": "Function URL" - "Assign HTTP(S) endpoints." / "Tenant isolation mode" (icon) - "Guarantee separate execution environments for each tenant invoking the function." / "VPC" - "Connect to a VPC to securely access private resources."
   - "Security & governance": "Code signing" - "Ensure only trusted code is deployed." / "Encryption with AWS KMS" - "Use your own KMS key to encrypt deployment package." / "Tags" - "Organize your function using labels."
 - Footer row inside the container, separated by a divider: icon + "Settings marked with this icon cannot be added or removed after the function is created. All other settings can be changed later."
-- Playground keeps "ARM64 architecture" and "Custom execution role" (and "Tags" if built); the rest are left out.
+- Playground: each toggle adds a container with its fields below "Custom settings" (built without a capture).
+  - "Durable execution": "Execution timeout (minutes)", "Retention period (days)". Python runtimes only, because the emulator's Node.js runtimes lack the durable execution SDK. The starter code uses the SDK.
+  - "EC2 capacity provider": a select of the capacity providers with the function's architecture. The function gets 2048 MB, the least that such a function can have.
+  - "Function URL": "Auth type" and "Invoke mode", as on "Configure Function URL".
+  - "VPC", "Code signing", "Encryption with AWS KMS" and "Tags": the fields of their Configuration pages. A new execution role gets the VPC permissions before the function is created.
+  - "Tenant isolation mode" has no fields. It cannot go with a function URL, and a VPC cannot go with a capacity provider: the toggle is disabled and says why.
+- A function with tenant isolation has a required "Tenant ID" on the Test tab. A function on a capacity provider can be tested in a published version only.
 
 ### Split panel "Configure custom execution role"
 
@@ -465,6 +472,14 @@ Built without a capture, from console conventions. Each section is a container w
 - **Code signing** (`subtab=codeSigning`): container "Code signing configuration" ("Code signing configuration", "Description", "Signature validation policy") with "Remove" and "Edit". The page picks an existing configuration.
 - **File systems** (`subtab=fileSystems`): container "File system" ("EFS access point", "Local mount path") with "Remove" and "Add file system" or "Edit". The access point is typed as an ARN because Playground has no EFS service. A warning names the missing VPC, and an info alert says that only Python functions see the files.
 
+### Capacity providers (side navigation)
+
+Built without a capture.
+
+- List "Capacity providers": Name | State | Architecture | Maximum vCPU count | Last modified, with "Delete" and "Create capacity provider".
+- "Create capacity provider": container "Capacity provider settings" ("Name", "VPC", "Subnets", "Security groups"), "Permissions" with "Capacity provider operator role" ("Create a new role", "Use an existing role"), "Instance requirements" ("Architecture", "Instance types": "Let Lambda choose", "Allow only specific instance types", "Exclude specific instance types"), "Auto scaling" ("Maximum vCPU count - optional", "Scaling mode": "Automatic", "Manual" with "Target CPU utilization (%)"), "Encryption" ("Use a customer managed key") and "Tags". A new operator role gets the AWS managed policy AWSLambdaManagedEC2ResourceOperator.
+- Detail page: "Capacity provider details", "Function versions" (Function name | Version | State) and "Tags", with "Delete" and "Edit". Edit changes the scaling only, as the API does.
+
 ### Code signing configurations (side navigation)
 
 Built without a capture. List "Code signing configurations" (ID | Description | Signature validation policy | Last modified) with "Delete", "Edit" and "Create configuration". The form has "Description - optional", "Signing profile version ARN" (1 to 20, typed: AWS Signer has no console here), "Signature validation policy" ("Warn", "Enforce") and, on create, "Tags". The detail page lists the profiles and the functions that use the configuration.
@@ -525,8 +540,8 @@ Built without a capture, from console conventions. "Layers" is a link of the sid
 
 ## Left out of Playground
 
-- Side nav: everything except "Event Functions" (Dashboard, Applications, Web Functions, Event Function resources except Code signing configurations, Event source mappings and Layers, MicroVMs, Network connectors, Documentation, Serverless workshops, Related AWS resources, Search functions by name).
-- Create function: "Use a blueprint", "Container image", Durable execution, EC2 capacity provider, Function URL, Tenant isolation mode, VPC, Code signing, Encryption with AWS KMS (and Tags unless built).
+- Side nav: everything except "Event Functions" (Dashboard, Applications, Web Functions, Event Function resources except Capacity providers, Code signing configurations, Event source mappings and Layers, MicroVMs, Network connectors, Documentation, Serverless workshops, Related AWS resources, Search functions by name).
+- Create function: "Container image".
 - Function overview: "Export to Infrastructure Composer".
 - Code tab: the VS Code shell (activity bar, Search, Run and Debug, Extensions, Amazon Q, Terminal, Code reference log), "Open in Visual Studio Code", Code storage mode / S3 location.
 - Test tab: "Shareable" events (keep Private only, or store events locally), "CloudWatch Logs Live Tail", "Generate with AWS assistant".
