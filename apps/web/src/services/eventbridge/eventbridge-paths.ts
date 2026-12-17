@@ -4,6 +4,8 @@ export const DEFAULT_EVENT_BUS_NAME = 'default';
 export const BUS_QUERY_PARAMETER = 'bus';
 /** Query parameter that carries the schedule group to the Create schedule page. */
 export const GROUP_QUERY_PARAMETER = 'group';
+/** Query parameter that carries the source ARN to the Create pipe page. */
+export const SOURCE_QUERY_PARAMETER = 'source';
 /** Query parameter of the edit wizard that opens it at a given step (1-based). */
 export const STEP_QUERY_PARAMETER = 'step';
 /** Query parameter of the bus detail page that selects a tab. */
@@ -13,6 +15,8 @@ const EVENT_BUSES_PATH = `${EVENTBRIDGE_BASE_PATH}/event-buses`;
 const RULES_PATH = `${EVENTBRIDGE_BASE_PATH}/rules`;
 const SCHEDULES_PATH = `${EVENTBRIDGE_BASE_PATH}/schedules`;
 const SCHEDULE_GROUPS_PATH = `${EVENTBRIDGE_BASE_PATH}/schedule-groups`;
+
+const PIPES_PATH = `${EVENTBRIDGE_BASE_PATH}/pipes`;
 
 function withQuery(path: string, name: string, value: string | undefined): string {
   return value ? `${path}?${name}=${encodeURIComponent(value)}` : path;
@@ -28,6 +32,10 @@ function rulePath(eventBusName: string, ruleName: string): string {
 
 function schedulePath(groupName: string, name: string): string {
   return `${SCHEDULES_PATH}/${encodeURIComponent(groupName)}/${encodeURIComponent(name)}`;
+}
+
+function pipePath(name: string): string {
+  return `${PIPES_PATH}/${encodeURIComponent(name)}`;
 }
 
 export const eventbridgePaths = {
@@ -51,6 +59,15 @@ export const eventbridgePaths = {
   rule: rulePath,
   editRule: (eventBusName: string, ruleName: string, step?: number) =>
     withQuery(`${rulePath(eventBusName, ruleName)}/edit`, STEP_QUERY_PARAMETER, step?.toString()),
+
+  pipes: PIPES_PATH,
+  createPipe: `${PIPES_PATH}/create`,
+  createPipeFrom: (sourceArn: string) =>
+    withQuery(`${PIPES_PATH}/create`, SOURCE_QUERY_PARAMETER, sourceArn),
+  pipePattern: `${PIPES_PATH}/:name`,
+  editPipePattern: `${PIPES_PATH}/:name/edit`,
+  pipe: pipePath,
+  editPipe: (name: string) => `${pipePath(name)}/edit`,
 
   schedules: SCHEDULES_PATH,
   createSchedule: `${SCHEDULES_PATH}/create`,

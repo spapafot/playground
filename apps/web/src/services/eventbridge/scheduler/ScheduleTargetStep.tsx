@@ -7,6 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 
 import { JsonEditor } from '../../../components/JsonEditor';
+import { OptionalLabel } from '../components/OptionalLabel';
 import { TARGET_KIND_LABELS } from '../eventbridge-format';
 import type { TargetKind } from '../eventbridge-types';
 import { EcsTaskFields } from '../targets/EcsTaskFields';
@@ -61,15 +62,7 @@ function TargetInputField({ target, errors, onChange }: ScheduleTargetStepProps)
   const isJson = takesJsonInput(target.kind);
   return (
     <FormField
-      label={
-        target.kind === 'events' ? (
-          label
-        ) : (
-          <span>
-            {label} - <i>optional</i>
-          </span>
-        )
-      }
+      label={target.kind === 'events' ? label : <OptionalLabel>{label}</OptionalLabel>}
       description="You can use <aws.scheduler.schedule-arn>, <aws.scheduler.scheduled-time>, <aws.scheduler.execution-id> and <aws.scheduler.attempt-number>."
       errorText={isJson ? undefined : errors.input}
       stretch

@@ -1,0 +1,158 @@
+import Wizard from '@cloudscape-design/components/wizard';
+import { useState } from 'react';
+
+import type { ApiError } from '../../../api/client';
+import { useReportError } from '../../../shell/notifications';
+import { useWizardSteps, WIZARD_I18N_STRINGS } from '../components/use-wizard-steps';
+import { resolveRoleArn } from '../service-roles/resolve-role';
+import {
+  buildPipeInput,
+  isPipeStepValid,
+  PIPE_STEP,
+  type PipeFormValues,
+  pipeRoleUsage,
+  validatePipeFilters,
+  validatePipeName,
+  validatePipeSettings,
+} from './pipe-form-model';
+import { validatePipeSource } from './pipe-source-model';
+import { validatePipeEnrichment, validatePipeTarget } from './pipe-target-model';
+import type { PipeInput } from './pipe-types';
+import { PipeEnrichmentStep } from './PipeEnrichmentStep';
+import { PipeFilterStep } from './PipeFilterStep';
+import { PipeReviewStep } from './PipeReviewStep';
+import { PipeSettingsStep } from './PipeSettingsStep';
+import { PipeSourceStep } from './PipeSourceStep';
+import { PipeTargetStep } from './PipeTargetStep';
+
+const NO_SETTINGS_ERRORS = { role: null, tags: [] };
+
+interface PipeWizardProps {
+  mode: 'create' | 'edit';
+  initialValues: PipeFormValues;
+  /** Creates or updates the pipe. A rejection is shown as a flash message. */
+  onSave: (values: PipeFormValues, input: PipeInput) => Promise<void>;
+  onCancel: () => void;
+}
+
+/** Built without a capture. */
+export function PipeWizard({ mode, initialValues, onSave, onCancel }: PipeWizardProps) {
+  const reportError = useReportError();
+  const [values, setValues] = useState(initialValues);
+  const [isSaving, setIsSaving] = useState(false);
+  const { activeStepIndex, setActiveStepIndex, showsErrors, navigate, submit } = useWizardSteps(
+    (stepIndex) => isPipeStepValid(stepIndex, values),
+    PIPE_STEP.review,
+  );
+  const verb = mode === 'create' ? 'create' : 'save';
+  const stepTitles = [
+    'Specify source',
+    'Filtering',
+    'Enrichment',
+    'Select target',
+    'Pipe settings',
+    `Review and ${verb} pipe`,
+  ];
+  const { source, filters, enrichment, target } = values;
+
+  function change(changes: Partial<PipeFormValues>): void {
+    setValues((current) => ({ ...current, ...changes }));
+  }
+
+  async function save(): Promise<void> {
+    setIsSaving(true);
+    try {
+      const draft = buildPipeInput(values, '');
+      const roleArn = await resolveRoleArn(
+        values.role,
+        'pipes',
+        pipeRoleUsage(source.arn.trim(), draft),
+      );
+      // A second try after a failure must not create the role again
+      change({ role: { mode: 'existing', roleArn } });
+      await onSave(values, { ...draft, roleArn });
+    } catch (error) {
+      reportError(error as ApiError, `Failed to ${verb} pipe`);
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  const steps = [
+    {
+      content: (
+        <PipeSourceStep
+          mode={mode}
+          values={values}
+          nameErrors={showsErrors(PIPE_STEP.source) ? validatePipeName(values) : {}}
+          sourceErrors={showsErrors(PIPE_STEP.source) ? validatePipeSource(source) : {}}
+          onChange={change}
+        />
+      ),
+    },
+    {
+      isOptional: true,
+      content: (
+        <PipeFilterStep
+          filters={filters}
+          errors={showsErrors(PIPE_STEP.filtering) ? validatePipeFilters(filters) : []}
+          onChange={(changed) => change({ filters: changed })}
+        />
+      ),
+    },
+    {
+      isOptional: true,
+      content: (
+        <PipeEnrichmentStep
+          enrichment={enrichment}
+          errors={showsErrors(PIPE_STEP.enrichment) ? validatePipeEnrichment(enrichment) : {}}
+          onChange={(changed) => change({ enrichment: changed })}
+        />
+      ),
+    },
+    {
+      content: (
+        <PipeTargetStep
+          target={target}
+          errors={showsErrors(PIPE_STEP.target) ? validatePipeTarget(target, source.batchSize) : {}}
+          onChange={(changed) => change({ target: changed })}
+        />
+      ),
+    },
+    {
+      content: (
+        <PipeSettingsStep
+          mode={mode}
+          values={values}
+          errors={
+            showsErrors(PIPE_STEP.settings) ? validatePipeSettings(values) : NO_SETTINGS_ERRORS
+          }
+          onChange={change}
+        />
+      ),
+    },
+    {
+      content: (
+        <PipeReviewStep
+          mode={mode}
+          values={values}
+          stepTitles={stepTitles}
+          onEdit={setActiveStepIndex}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <Wizard
+      activeStepIndex={activeStepIndex}
+      i18nStrings={WIZARD_I18N_STRINGS}
+      submitButtonText={mode === 'create' ? 'Create pipe' : 'Save pipe'}
+      isLoadingNextStep={isSaving}
+      onNavigate={({ detail }) => navigate(detail.requestedStepIndex)}
+      onCancel={onCancel}
+      onSubmit={() => submit(() => void save())}
+      steps={steps.map((step, index) => ({ ...step, title: stepTitles[index] ?? '' }))}
+    />
+  );
+}

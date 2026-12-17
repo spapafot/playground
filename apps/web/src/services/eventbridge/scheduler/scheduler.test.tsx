@@ -136,6 +136,7 @@ describe('Create schedule', () => {
         service: 'scheduler',
         targetArns: [QUEUE_ARN],
         taskDefinitionArns: [],
+        kmsKeyArns: [],
       },
     ]);
     expect(getRequestBodies(fetchMock, 'POST', SCHEDULES)).toEqual([

@@ -23,9 +23,12 @@ export const TARGET_KIND_LABELS: Record<TargetKind, string> = {
   other: 'Other',
 };
 
+const TABLE_STREAM_PATTERN = /^table\/([^/]+)\/stream\//;
+
 /**
  * The resource name a target ARN points at: the queue, topic, function or bus name.
  * Lambda ARNs can end in a version or alias, so the name is the segment after "function".
+ * A table stream is known by its table: its own name is only a timestamp.
  */
 export function resourceNameFromArn(arn: string): string {
   const segments = arn.split(':');
@@ -35,6 +38,8 @@ export function resourceNameFromArn(arn: string): string {
   }
   const resource = segments.slice(5).join(':');
   if (!resource) return arn;
+  const tableName = TABLE_STREAM_PATTERN.exec(resource)?.[1];
+  if (tableName) return tableName;
   return resource.slice(resource.lastIndexOf('/') + 1);
 }
 

@@ -2,10 +2,10 @@ import Autosuggest from '@cloudscape-design/components/autosuggest';
 import FormField from '@cloudscape-design/components/form-field';
 import { useQuery } from '@tanstack/react-query';
 
-import type { TargetKind } from '../eventbridge-types';
 import {
   hasTargetResourceList,
   listTargetResources,
+  type ResourceKind,
   type TargetResourceOption,
   targetResourcesQueryKey,
 } from './target-resource-options';
@@ -18,13 +18,17 @@ interface KindText {
   placeholder: string;
 }
 
-const KIND_TEXTS: Partial<Record<TargetKind, KindText>> = {
+const KIND_TEXTS: Partial<Record<ResourceKind, KindText>> = {
   sqs: { label: 'SQS queue', placeholder: `sqs:${PLACE}:my-queue` },
   sns: { label: 'SNS topic', placeholder: `sns:${PLACE}:my-topic` },
   lambda: { label: 'Lambda function', placeholder: `lambda:${PLACE}:function:my-function` },
   events: { label: 'Event bus', placeholder: `events:${PLACE}:event-bus/my-bus` },
   states: { label: 'State machine', placeholder: `states:${PLACE}:stateMachine:my-workflow` },
   kinesis: { label: 'Kinesis stream', placeholder: `kinesis:${PLACE}:stream/my-stream` },
+  dynamodb: {
+    label: 'DynamoDB stream',
+    placeholder: `dynamodb:${PLACE}:table/my-table/stream/my-stream`,
+  },
   firehose: {
     label: 'Firehose stream',
     placeholder: `firehose:${PLACE}:deliverystream/my-stream`,
@@ -34,7 +38,7 @@ const KIND_TEXTS: Partial<Record<TargetKind, KindText>> = {
 const OTHER_TEXT: KindText = { label: 'Resource', placeholder: 'service:region:account:resource' };
 
 interface TargetResourceFieldProps {
-  kind: TargetKind;
+  kind: ResourceKind;
   /** The ARN of the resource. */
   value: string;
   onChange: (arn: string) => void;

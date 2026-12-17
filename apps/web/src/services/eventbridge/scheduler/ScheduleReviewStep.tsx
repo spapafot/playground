@@ -3,11 +3,11 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import type { DateTimeValue } from '../../../components/date-time-value';
-import type { ServiceRoleChoice } from '../../../components/service-role';
 import { EMPTY_VALUE } from '../../../config';
 import { ReviewStepHeader } from '../components/ReviewStepHeader';
 import { RuleStatus } from '../components/RuleStatus';
-import { resourceNameFromArn, TARGET_KIND_LABELS } from '../eventbridge-format';
+import { TARGET_KIND_LABELS } from '../eventbridge-format';
+import { formatRoleChoice } from '../service-roles/format-role-choice';
 import { buildDeliverySettings, formatEventAge } from '../targets/delivery-settings';
 import {
   buildScheduleExpression,
@@ -21,12 +21,6 @@ const REVIEW_COLUMNS = 3;
 
 function formatTyped({ date, time }: DateTimeValue): string {
   return `${date} ${time}`.trim() || EMPTY_VALUE;
-}
-
-function formatRole(role: ServiceRoleChoice): string {
-  return role.mode === 'new'
-    ? `${role.roleName} (new)`
-    : resourceNameFromArn(role.roleArn ?? '') || EMPTY_VALUE;
 }
 
 interface ScheduleReviewStepProps {
@@ -95,7 +89,7 @@ export function ScheduleReviewStep({ values, stepTitles, onEdit }: ScheduleRevie
             { label: 'Retry attempts', value: delivery.maximumRetryAttempts },
             { label: 'Dead-letter queue', value: delivery.deadLetterQueueArn ?? EMPTY_VALUE },
             { label: 'AWS KMS key', value: values.kmsKeyArn.trim() || 'AWS owned key' },
-            { label: 'Execution role', value: formatRole(values.role) },
+            { label: 'Execution role', value: formatRoleChoice(values.role) },
           ]}
         />
       </Container>

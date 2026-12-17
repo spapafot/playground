@@ -11,6 +11,7 @@ import { TagsTable } from '../../components/TagsTable';
 import { EMPTY_VALUE } from '../../config';
 import { QueueLambdaTriggersTab } from './lambda-triggers/QueueLambdaTriggersTab';
 import { QueueMonitoringTab } from './monitoring/QueueMonitoringTab';
+import { QueuePipesTab } from './pipes/QueuePipesTab';
 import { parseRedrivePolicy, prettyPrintJson } from './queue-attributes';
 import { RedriveTasksTab } from './redrive/RedriveTasksTab';
 import { QueueSnsSubscriptionsTab } from './sns-subscriptions/QueueSnsSubscriptionsTab';
@@ -105,6 +106,11 @@ export function QueueTabs({ queue }: { queue: QueueDetail }) {
       id: 'lambda-triggers',
       label: 'Lambda triggers',
       content: <QueueLambdaTriggersTab queue={queue} />,
+    },
+    {
+      id: 'eventbridge-pipes',
+      label: 'EventBridge Pipes',
+      content: <QueuePipesTab queue={queue} />,
     },
     {
       id: 'dead-letter-queue',

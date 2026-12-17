@@ -6,6 +6,9 @@ export interface RoleUsage {
   targetArns: string[];
   sourceArns?: string[];
   taskDefinitionArns?: string[];
+  logGroupArns?: string[];
+  /** What the key field holds. A key ID or an alias can't be named in a policy and is left out. */
+  kmsKeyArns?: string[];
 }
 
 /**
@@ -20,7 +23,12 @@ export async function resolveRoleArn(
   if (choice.mode === 'existing') return choice.roleArn ?? '';
   const { role } = await request<{ role: ServiceRoleOption }>('/eventbridge/service-roles', {
     method: 'POST',
-    body: { roleName: choice.roleName, service, ...usage },
+    body: {
+      roleName: choice.roleName,
+      service,
+      ...usage,
+      kmsKeyArns: usage.kmsKeyArns?.filter((key) => key.startsWith('arn:')),
+    },
   });
   return role.arn;
 }

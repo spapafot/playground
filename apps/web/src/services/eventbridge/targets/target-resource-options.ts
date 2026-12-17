@@ -15,8 +15,11 @@ interface ResourceSource {
   arnKey: string;
 }
 
+/** What the field can list: the targets, and the table streams that a pipe reads from. */
+export type ResourceKind = TargetKind | 'dynamodb';
+
 /** The kinds whose resources Playground can list. Every other kind takes a typed ARN. */
-const RESOURCE_SOURCES: Partial<Record<TargetKind, ResourceSource>> = {
+const RESOURCE_SOURCES: Partial<Record<ResourceKind, ResourceSource>> = {
   sqs: { path: '/sqs/queues', listKey: 'queues', nameKey: 'name', arnKey: 'arn' },
   sns: { path: '/sns/topics', listKey: 'topics', nameKey: 'name', arnKey: 'arn' },
   lambda: {
@@ -24,6 +27,12 @@ const RESOURCE_SOURCES: Partial<Record<TargetKind, ResourceSource>> = {
     listKey: 'functions',
     nameKey: 'functionName',
     arnKey: 'functionArn',
+  },
+  dynamodb: {
+    path: '/eventbridge/table-streams',
+    listKey: 'tableStreams',
+    nameKey: 'tableName',
+    arnKey: 'streamArn',
   },
   events: { path: '/eventbridge/buses', listKey: 'eventBuses', nameKey: 'name', arnKey: 'arn' },
   ecs: {
@@ -34,16 +43,16 @@ const RESOURCE_SOURCES: Partial<Record<TargetKind, ResourceSource>> = {
   },
 };
 
-export function hasTargetResourceList(kind: TargetKind): boolean {
+export function hasTargetResourceList(kind: ResourceKind): boolean {
   return RESOURCE_SOURCES[kind] !== undefined;
 }
 
-export function targetResourcesQueryKey(kind: TargetKind): readonly string[] {
+export function targetResourcesQueryKey(kind: ResourceKind): readonly string[] {
   return ['eventbridge', 'target-resources', kind];
 }
 
 /** Other services answer these lists, so an entry without a name or ARN is left out. */
-export async function listTargetResources(kind: TargetKind): Promise<TargetResourceOption[]> {
+export async function listTargetResources(kind: ResourceKind): Promise<TargetResourceOption[]> {
   const source = RESOURCE_SOURCES[kind];
   if (!source) return [];
   const body = await request<Record<string, Array<Record<string, unknown>> | undefined>>(

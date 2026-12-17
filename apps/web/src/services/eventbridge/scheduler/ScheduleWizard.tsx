@@ -59,6 +59,7 @@ export function ScheduleWizard({ mode, initialValues, onSave, onCancel }: Schedu
       const roleArn = await resolveRoleArn(values.role, 'scheduler', {
         targetArns: deadLetterQueueArn ? [arn, deadLetterQueueArn] : [arn],
         taskDefinitionArns: ecsTask ? [ecsTask.taskDefinitionArn] : [],
+        kmsKeyArns: draft.kmsKeyArn ? [draft.kmsKeyArn] : [],
       });
       // A second try after a failure must not create the role again
       change({ role: { mode: 'existing', roleArn } });

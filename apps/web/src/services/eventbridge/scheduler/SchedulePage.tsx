@@ -1,9 +1,5 @@
 import Button from '@cloudscape-design/components/button';
-import Container from '@cloudscape-design/components/container';
-import Header from '@cloudscape-design/components/header';
-import KeyValuePairs, {
-  type KeyValuePairsProps,
-} from '@cloudscape-design/components/key-value-pairs';
+import type { KeyValuePairsProps } from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
@@ -15,6 +11,7 @@ import { JsonBlock } from '../../../components/JsonBlock';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
+import { DetailPairs } from '../components/DetailPairs';
 import { ResourceLink } from '../components/ResourceLink';
 import { ResourcePage } from '../components/ResourcePage';
 import { RuleStatus } from '../components/RuleStatus';
@@ -24,16 +21,6 @@ import { formatEventAge } from '../targets/delivery-settings';
 import { useDeleteSchedule, useSchedule } from './scheduler-queries';
 import type { ScheduleDetail, ScheduleTarget } from './scheduler-types';
 import { useScheduleStateToggle } from './use-schedule-state-toggle';
-
-const DETAIL_COLUMNS = 3;
-
-function Pairs({ title, items }: { title: string; items: KeyValuePairsProps.Item[] }) {
-  return (
-    <Container header={<Header variant="h2">{title}</Header>}>
-      <KeyValuePairs columns={DETAIL_COLUMNS} items={items} />
-    </Container>
-  );
-}
 
 function detailItems(schedule: ScheduleDetail): KeyValuePairsProps.Item[] {
   return [
@@ -111,18 +98,18 @@ function ScheduleTabs({ schedule }: { schedule: ScheduleDetail }) {
         {
           id: 'schedule',
           label: 'Schedule',
-          content: <Pairs title="Schedule" items={scheduleItems(schedule)} />,
+          content: <DetailPairs title="Schedule" items={scheduleItems(schedule)} />,
         },
         {
           id: 'target',
           label: 'Target',
-          content: <Pairs title="Target" items={targetItems(target)} />,
+          content: <DetailPairs title="Target" items={targetItems(target)} />,
         },
         {
           id: 'retry-policy',
           label: 'Retry policy',
           content: (
-            <Pairs
+            <DetailPairs
               title="Retry policy"
               items={[
                 {
@@ -138,7 +125,7 @@ function ScheduleTabs({ schedule }: { schedule: ScheduleDetail }) {
           id: 'dead-letter-queue',
           label: 'Dead-letter queue',
           content: (
-            <Pairs
+            <DetailPairs
               title="Dead-letter queue"
               items={[
                 {
@@ -153,7 +140,7 @@ function ScheduleTabs({ schedule }: { schedule: ScheduleDetail }) {
           id: 'encryption',
           label: 'Encryption',
           content: (
-            <Pairs
+            <DetailPairs
               title="Encryption"
               items={[{ label: 'AWS KMS key', value: schedule.kmsKeyArn ?? 'AWS owned key' }]}
             />
@@ -195,7 +182,7 @@ export function SchedulePage() {
       >
         {(schedule) => (
           <SpaceBetween size="l">
-            <Pairs title="Schedule detail" items={detailItems(schedule)} />
+            <DetailPairs title="Schedule detail" items={detailItems(schedule)} />
             <ScheduleTabs schedule={schedule} />
           </SpaceBetween>
         )}

@@ -2,7 +2,7 @@
 
 Extracted on 2026-11-14 from saved console pages. Labels are verbatim from the real console. This file replaces re-reading the captures.
 
-Not captured (build from console conventions): Delete queue modal, Purge queue modal, message detail modal, poll settings modal, Edit queue page, unit select options, the content of the Monitoring, SNS subscriptions and Lambda triggers tabs, the "Subscribe to Amazon SNS topic" page and the "Configure Lambda function trigger" page.
+Not captured (build from console conventions): Delete queue modal, Purge queue modal, message detail modal, poll settings modal, Edit queue page, unit select options, the content of the Monitoring, SNS subscriptions, Lambda triggers and EventBridge Pipes tabs, the "Subscribe to Amazon SNS topic" page and the "Configure Lambda function trigger" page.
 
 ## Shared chrome
 
@@ -119,7 +119,7 @@ Unit select options were not captured. Use Seconds / Minutes / Hours for visibil
 - Header h1 = queue name. Actions, all normal variant, in order: "Edit", "Delete", "Purge", "Send and receive messages", "Start DLQ redrive".
 - Container "Details" + Info: KeyValuePairs, 3 columns: Name (copy), Type, ARN (copy), Encryption, URL (copy), Dead-letter queue. Copy is an inline icon before the text.
 - ExpandableSection "More" (collapsed) in the same container, KeyValuePairs 3 columns, in this order: Created, Maximum message size ("1024 KiB"), Last updated, Message retention period ("14 Days"), Default visibility timeout ("30 Seconds"), Messages available, Delivery delay ("0 Seconds"), "Messages in flight (not available to other consumers)", Receive message wait time ("0 Seconds"), Messages delayed, Content-based deduplication, High throughput FIFO, Deduplication scope, FIFO throughput limit, Redrive allow policy. Missing values show "-". Units are capitalised. Dates look like "2026-07-03T16:46+03:00".
-- Tabs in order: Queue policies, Monitoring, SNS subscriptions, Lambda triggers, EventBridge Pipes, Dead-letter queue, Tagging, Encryption, Dead-letter queue redrive tasks. Playground shows only the ones it can back with data: Queue policies, Monitoring, SNS subscriptions, Lambda triggers, Dead-letter queue, Tagging, Encryption, Dead-letter queue redrive tasks. The open tab is kept in the URL (`?tab=monitoring`, `sns-subscriptions`, `lambda-triggers`, ...), so the subscribe and trigger pages return to their tab.
+- Tabs in order: Queue policies, Monitoring, SNS subscriptions, Lambda triggers, EventBridge Pipes, Dead-letter queue, Tagging, Encryption, Dead-letter queue redrive tasks. Playground shows all of them. The open tab is kept in the URL (`?tab=monitoring`, `sns-subscriptions`, `lambda-triggers`, ...), so the subscribe and trigger pages return to their tab.
 
 ### Monitoring tab (built without a capture)
 
@@ -159,6 +159,11 @@ Unit select options were not captured. Use Seconds / Minutes / Hours for visibil
 - Radio "Velocity control settings": "System optimized" (default) and "Custom max velocity", which shows "Messages per second" (1 to 500). Error "Enter a whole number between 1 and 500.".
 - When no queue uses this one as its dead-letter queue, a warning alert "This queue is not a dead-letter queue" explains it and the primary button is disabled.
 - Success flash "Started the redrive from queue <name>.", then the queue page opens on its redrive tasks tab.
+
+### EventBridge Pipes tab (built without a capture)
+
+- Table "EventBridge Pipes (<n>)" of the pipes whose source is the queue. Columns: Pipe name (link) | Status | Enrichment | Target (link) | Last modified.
+- Button "Connect to EventBridge Pipes" opens Create pipe with the queue as the source.
 
 ### Dead-letter queue redrive tasks tab (built without a capture)
 

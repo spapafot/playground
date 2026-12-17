@@ -10,7 +10,7 @@ Not captured (build from console conventions): Event buses list, Create event bu
 - Breadcrumb root "Amazon EventBridge" (link), then the page name. Captured: Amazon EventBridge > Scheduled rules; Amazon EventBridge > Schedules.
 - Console side nav, verbatim, for reference (EventBridge app; all sections expandable and expanded; badges are small bold info-coloured popover triggers after the link): title link "Amazon EventBridge", divider, "Dashboard" | **Custom event buses**: "Custom event buses" (badge "New") | **Default event bus**: "Default event bus", "Rules", "Archives" | **Pipes**: "Pipes" | **Scheduler**: "Schedules", "Schedule groups", "Scheduled rules (legacy)" (badge "Updated", active in the capture) | **Integration**: "Partner event sources", "API destinations", "Connections" | **Schema registry**: "Schemas" | **Classic event routing**: "Global endpoints" | **Developer resources**: "Learn", "Sandbox", "Quick starts" | divider | "Documentation" (external), "Free virtual workshops" (external, badge "New").
 - The Scheduler app's nav is the same except that the two bus sections are one top-level link "Event buses" (badge "New"). Its page has an info banner "You are using the new EventBridge Scheduler console. You can find your scheduled rules under Buses." Playground uses neither.
-- Playground side nav: title "Amazon EventBridge", divider, expandable sections (expanded) "Buses" with "Event buses" and "Rules", and "Scheduler" with "Schedules" and "Schedule groups". No badges. Bus pages make "Event buses" active, rule pages make "Rules" active.
+- Playground side nav: title "Amazon EventBridge", divider, expandable sections (expanded) "Buses" with "Event buses" and "Rules", "Pipes" with "Pipes", and "Scheduler" with "Schedules" and "Schedule groups". No badges. Bus pages make "Event buses" active, rule pages make "Rules" active.
 - Rule status is a StatusIndicator: success "Enabled", stopped "Disabled" (both captured).
 - ARNs have an inline copy icon before the text (captured in the rules table).
 - Missing values show "-". Delete confirmations follow the typed-confirmation pattern under "Delete confirmations".
@@ -219,6 +219,29 @@ Built without a capture.
 - Save: `DescribeRule` (so a deleted rule is not recreated), `PutRule` with every field (it replaces the whole rule: a left-out description is cleared and a left-out state becomes ENABLED), then `RemoveTargets` for removed IDs and `PutTargets` for new or changed targets, then `TagResource` / `UntagResource` for the tag changes.
 - Success: back to the rule detail with a green flash "Rule <name> was updated successfully."
 
+## Pipes
+
+Built without a capture, except the menu and the page title.
+
+- Title "Pipes | Amazon EventBridge | <region>". Breadcrumbs: Amazon EventBridge > Pipes.
+- Full-page table, single selection, header "Pipes (<n>)". Actions: refresh, "Start" or "Stop" (follows the selected pipe, disabled while it changes state), "Edit", "Delete", primary "Create pipe".
+- Columns: Pipe name (link) | Status | Source (type and resource name) | Enrichment | Target | Last modified. The table refreshes every second while a pipe is being created, updated, started, stopped or deleted.
+
+### Create pipe and Edit pipe
+
+Wizard with six steps: "Specify source", "Filtering" (optional), "Enrichment" (optional), "Select target", "Pipe settings", "Review and create pipe" ("Review and save pipe" on edit). The name, the source and the starting position can't change on edit.
+
+- **Specify source.** Pipe name, Description - optional. Source: SQS queue, Kinesis data stream or DynamoDB stream. Streams ask for the starting position: Latest, Trim horizon, and At timestamp (Kinesis only, in UTC). "Additional settings": batch size and batch window, and for streams the maximum age of a record, retry attempts, concurrent batches per shard, "Split batch on error" and a dead-letter queue.
+- **Filtering.** Up to five event patterns in JSON editors. A record passes when one of them matches.
+- **Enrichment.** None, Lambda function or Step Functions state machine, with an input template.
+- **Select target.** SQS queue, SNS topic, Lambda function, Step Functions state machine, EventBridge event bus or Kinesis data stream. FIFO queues ask for a message group ID and an optional deduplication ID, streams for a partition key, event buses for a detail type and a source, functions and state machines for the invocation type. Below, the input template. A batch size that the target doesn't take is an error here.
+- **Pipe settings.** "Start the pipe when it is created", the execution role ("Create and use a new service role" or "Use an existing service role"), "Customize encryption settings (advanced)" with a KMS key, the log level with a CloudWatch log group and "Include execution data", and tags (create only). The new role trusts `pipes.amazonaws.com` and allows only what this pipe uses.
+- **Review.** One container per step with an "Edit" button.
+
+### Pipe details
+
+- Header actions "Stop" or "Start", "Edit", "Delete". Container "Pipe detail" with the status and its reason, then tabs Source, Filtering, Enrichment, Target, Settings, Tags.
+
 ## Schedules
 
 Built without a capture, except the menu and the page title.
@@ -277,15 +300,22 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
 - `PutEvents`: a malformed or non-object detail gives `MalformedDetail`, an "aws." source gives `NotAuthorizedForSourceException`, more than 10 entries is a `ValidationException`. An entry for a bus that does not exist still gets an event ID.
 - `TestEventPattern` needs the full envelope (`version` is optional); an invalid `time` gives "Parameter Event is not valid. Reason: Invalid time."; the account is not compared.
 - **Scheduler.** Schedules run and deliver to SQS, SNS, Lambda, EventBridge, Step Functions, Kinesis, Firehose and ECS. A schedule whose role lacks the permission for its target delivers nothing and reports nothing, and the dead-letter queue also needs the role's permission. A schedule in the past is accepted. `CreateSchedule` and `ListSchedules` answer 404 for an unknown group. A role that doesn't trust Scheduler gives `ValidationException` "The execution role you provide must allow AWS EventBridge Scheduler to assume the role." `UpdateSchedule` replaces every setting, so Playground reads the schedule first and keeps the target settings it has no field for.
+- **Pipes.** Pipes run with SQS, Kinesis and DynamoDB stream sources, and deliver to SQS, SNS, Lambda, Step Functions, Kinesis and event buses. Targets of other types (API Gateway, API destinations, ECS, Firehose, CloudWatch Logs) are accepted and the pipe says `RUNNING`, but they are never called, so the wizard doesn't offer them. Only Lambda functions and express state machines work as an enrichment; what they return replaces the batch.
+  - Without an input template the target receives the whole source record as JSON, not only its body.
+  - A pipe whose source doesn't exist becomes `CREATE_FAILED` with a reason. A role that lacks a permission delivers nothing and reports nothing.
+  - A batch size over the target's limit (10 for queues and event buses) gives `ValidationException`. A second start or stop during a change gives `ConflictException`.
+  - `UpdatePipe` keeps every setting that is left out, so Playground sends empty values to clear them. "Split batch on error" can't be turned off again.
+  - Logs reach only a CloudWatch log group that exists and that the role may write to. S3 and Firehose log destinations receive nothing.
 - `DeleteScheduleGroup` puts the group in `DELETING` and removes its schedules shortly after.
 
 ## Left out of Playground
 
-- Dashboard, Archives, Replays, Pipes, Partner event sources, API destinations, Connections, Schemas and schema registry, Global endpoints, Learn, Sandbox, Quick starts.
+- Dashboard, Archives, Replays, Partner event sources, API destinations, Connections, Schemas and schema registry, Global endpoints, Learn, Sandbox, Quick starts.
 - The form-based event pattern builder ("Event source", "Creation method", sample events from AWS services); only the JSON editor is kept.
 - Input transformers and other target input options, target retry policy and dead-letter queue, execution roles, cross-account targets.
 - Event bus encryption (KMS), dead-letter queue and logging settings; editing the resource-based policy.
 - "CloudFormation Template" export, the "New" / "Updated" badges, and next-trigger-date previews for schedules.
+- Pipes: Amazon MQ, Amazon MSK and self-managed Kafka sources, the target types the emulator never calls, and S3 and Firehose log destinations.
 - Scheduler: the target parameters of a Step Functions execution name, SageMaker pipelines and the ECS placement, capacity provider and tag settings. A schedule that has them keeps them when it is edited.
 
 ## Captures still needed

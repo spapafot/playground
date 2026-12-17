@@ -17,7 +17,7 @@ const TYPE_LABELS: Record<IntegrationType, string> = {
   schedule: 'Amazon EventBridge schedule',
 };
 
-function integrationHref({ type, name, parent }: TopicIntegration): string | null {
+function integrationHref({ type, name, parent }: TopicIntegration): string {
   switch (type) {
     case 'alarm':
       return cloudwatchPaths.alarm(name);
@@ -28,7 +28,7 @@ function integrationHref({ type, name, parent }: TopicIntegration): string | nul
     case 'schedule':
       return eventbridgePaths.schedule(parent ?? '', name);
     case 'pipe':
-      return null;
+      return eventbridgePaths.pipe(name);
   }
 }
 
@@ -36,10 +36,9 @@ const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<TopicIntegration>[] = [
   {
     id: 'name',
     header: 'Name',
-    cell: (integration) => {
-      const href = integrationHref(integration);
-      return href ? <RouterLink href={href}>{integration.name}</RouterLink> : integration.name;
-    },
+    cell: (integration) => (
+      <RouterLink href={integrationHref(integration)}>{integration.name}</RouterLink>
+    ),
     sortingField: 'name',
     isRowHeader: true,
   },

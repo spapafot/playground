@@ -1,3 +1,4 @@
+import { dynamodbPaths } from '../../dynamodb/dynamodb-paths';
 import { ecsPaths } from '../../ecs/ecs-paths';
 import { iamPaths } from '../../iam/iam-paths';
 import { lambdaPaths } from '../../lambda/lambda-paths';
@@ -18,6 +19,8 @@ export function resourceHref(arn: string): string | null {
       return snsPaths.topic(arn);
     case 'lambda':
       return lambdaPaths.function(name);
+    case 'dynamodb':
+      return dynamodbPaths.table(name);
     case 'iam':
       return iamPaths.role(name);
     case 'ecs':
