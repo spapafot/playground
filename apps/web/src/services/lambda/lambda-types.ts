@@ -269,6 +269,18 @@ export interface UpdateConfigurationInput {
   durable?: DurableSettings;
 }
 
+export interface FileRename {
+  from: string;
+  to: string;
+}
+
+/** What to change in the deployed package; parts without changes are left out. */
+export interface CodeChanges {
+  files?: FileChange[];
+  renamedPaths?: FileRename[];
+  deletedPaths?: string[];
+}
+
 export interface FileChange {
   path: string;
   content: string;

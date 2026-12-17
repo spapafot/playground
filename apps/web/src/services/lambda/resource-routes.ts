@@ -16,6 +16,19 @@ const EditCodeSigningConfigPage = lazy(async () => ({
   default: (await import('./code-signing/CodeSigningConfigFormPages')).EditCodeSigningConfigPage,
 }));
 
+const LayerListPage = lazy(async () => ({
+  default: (await import('./layers/LayerListPage')).LayerListPage,
+}));
+const LayerVersionPage = lazy(async () => ({
+  default: (await import('./layers/LayerVersionPage')).LayerVersionPage,
+}));
+const CreateLayerPage = lazy(async () => ({
+  default: (await import('./layers/PublishLayerPages')).CreateLayerPage,
+}));
+const CreateLayerVersionPage = lazy(async () => ({
+  default: (await import('./layers/PublishLayerPages')).CreateLayerVersionPage,
+}));
+
 type Page = LazyExoticComponent<ComponentType>;
 
 function listRoute(crumb: Breadcrumb, component: Page): ServiceRoute {
@@ -49,6 +62,7 @@ function idFromArn(arn = ''): string {
   return arn.split(/[:/]/).pop() ?? arn;
 }
 
+const LAYERS: Breadcrumb = { text: 'Layers', href: lambdaPaths.layers };
 const CODE_SIGNING: Breadcrumb = {
   text: 'Code signing configurations',
   href: lambdaPaths.codeSigningConfigs,
@@ -56,6 +70,33 @@ const CODE_SIGNING: Breadcrumb = {
 
 /** The resources of the side navigation next to functions. Static segments come before params. */
 export const RESOURCE_ROUTES: ServiceRoute[] = [
+  listRoute(LAYERS, LayerListPage),
+  childRoute(
+    LAYERS,
+    lambdaPaths.createLayer,
+    CreateLayerPage,
+    () => ({ text: 'Create layer', href: lambdaPaths.createLayer }),
+    true,
+  ),
+  childRoute(
+    LAYERS,
+    lambdaPaths.createLayerVersionPattern,
+    CreateLayerVersionPage,
+    ({ layer = '' }) => ({
+      text: `Create version of ${layer}`,
+      href: lambdaPaths.createLayerVersion(layer),
+    }),
+    true,
+  ),
+  childRoute(
+    LAYERS,
+    lambdaPaths.layerVersionPattern,
+    LayerVersionPage,
+    ({ layer = '', version = '' }) => ({
+      text: `${layer} - version ${version}`,
+      href: lambdaPaths.layerVersion(layer, Number(version)),
+    }),
+  ),
   listRoute(CODE_SIGNING, CodeSigningConfigListPage),
   childRoute(
     CODE_SIGNING,

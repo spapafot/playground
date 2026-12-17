@@ -153,7 +153,7 @@ Containers in order: Code source, Code properties, Runtime settings, Layers.
   - Bottom panel: tabs "PROBLEMS", "OUTPUT" (active after Test), "CODE REFERENCE LOG", "TERMINAL"; on the right an output channel select showing "Execution Results" (other options: Amazon Q Logs, JSON Language Server, Extension Host (Worker), Notebook, Settings Sync, Tasks, Terminal, Window), "Clear Output", "Turn Auto Scrolling On", "Maximize Panel Size", "Hide Panel".
   - Status bar: left "✓ Lambda Deployed", "⊗ 0 ⚠ 0", "Amazon Q"; right "Ln 1, Col 1", "Spaces: 4", "UTF-8", "LF", the language ("Python"), "Layout: US", "Lambda", notifications bell.
   - Toast (bottom right, info icon) after saving an event: "Test event is saved successfully."
-- Playground (suggested): Cloudscape code editor instead of VS Code, keeping the left file list, the "Deploy" and "Test" buttons with their texts, the deployed/undeployed hint, and an "Execution results" output area under the editor.
+- Playground: the Cloudscape code editor instead of VS Code, with the left file list, the "Deploy" and "Test" buttons with their texts, the deployed/undeployed hint, and an "Execution results" output area under the editor. The Explorer header has "New File...", "Rename file" and "Delete file" buttons for the open file; the changes reach the package with the next deploy. "Update" opens "Upload a .zip file" or "Upload a file from Amazon S3", each with the warning "When you upload a new .zip file package, it overwrites the existing code."
 
 ### Execution results (OUTPUT channel "Execution Results")
 
@@ -198,13 +198,13 @@ Request ID: <request id>
 
 - Actions: "Edit", "Edit runtime management configuration".
 - Key-value pairs, 3 columns: "Runtime" ("Python 3.13"), "Handler" + Info, "Architecture" + Info ("arm64" / "x86_64").
-- Expandable "Runtime management configuration" (expanded in the capture): "Runtime version ARN" + Info (copy icon), "Update runtime version" + Info ("Auto"). Playground leaves this part out.
+- Expandable "Runtime management configuration" (expanded in the capture): "Runtime version ARN" + Info (copy icon), "Update runtime version" + Info ("Auto"). "Edit runtime management configuration" opens a form with the radios "Auto", "Function update" and "Manual"; "Manual" asks for the "Runtime version ARN" (built without a capture).
 - "Edit" opens "Edit runtime settings" (convention): Runtime select, Handler input, Architecture radios.
 
 ### Layers (+ Info)
 
 - Table container, header "Layers" with counter "(1)". Right: "Last fetched", refresh icon, "Edit". Property filter "Search by attributes or search by keyword", pagination, preferences. No selection.
-- Columns: Merge order | Name | Layer version | Compatible runtimes | Compatible architectures | Version ARN. Left out of Playground unless the emulator supports layers.
+- Columns: Merge order | Name | Layer version | Compatible runtimes | Compatible architectures | Version ARN. The buttons "Edit" and "Add a layer" open the pages under "Layers pages".
 
 ## Test tab
 
@@ -435,13 +435,23 @@ Built without a capture, from console conventions. Each section is a container w
 - **Tags** (`subtab=tags`): table "Tags" (Key | Value) with "Manage tags". The page "Manage tags" has the shared tags editor.
 - **VPC** (`subtab=vpc`): "VPC", "Subnets", "Security groups". Page "Edit VPC": select "VPC" ("None" leaves the VPC), multiselects "Subnets" and "Security groups", which list the chosen VPC's. The API adds the network interface permissions of `AWSLambdaVPCAccessExecutionRole` to the role as an inline policy when the role lacks them.
 - **RDS databases** (`subtab=rdsDatabases`): table "RDS databases" (DB identifier | Engine | Status | Endpoint) of the databases whose security groups let the function in, with "Connect to RDS database". The page picks one available DB instance or cluster. The API joins its VPC and creates the security groups `lambda-rds-<n>` and `rds-lambda-<n>`, as the console does. The RDS Proxy step is left out.
-- **Monitoring and operations tools** (`subtab=monitoringTools`): container "Logging configuration" ("Log format", "Application log level", "System log level", "CloudWatch log group") and container "Additional monitoring tools" ("Lambda service traces"). "AWS CloudTrail data events", Application Signals and Lambda Insights are left out: they need CloudTrail and layers of AWS accounts that the emulator does not have.
+- **Monitoring and operations tools** (`subtab=monitoringTools`): container "Logging configuration" ("Log format", "Application log level", "System log level", "CloudWatch log group") and container "Additional monitoring tools" ("Lambda service traces"). "AWS CloudTrail data events", Application Signals and Lambda Insights are left out: CloudTrail is not in Playground, and the other two need layers that AWS publishes, which the emulator does not have.
 - **Code signing** (`subtab=codeSigning`): container "Code signing configuration" ("Code signing configuration", "Description", "Signature validation policy") with "Remove" and "Edit". The page picks an existing configuration.
 - **File systems** (`subtab=fileSystems`): container "File system" ("EFS access point", "Local mount path") with "Remove" and "Add file system" or "Edit". The access point is typed as an ARN because Playground has no EFS service. A warning names the missing VPC, and an info alert says that only Python functions see the files.
 
 ### Code signing configurations (side navigation)
 
 Built without a capture. List "Code signing configurations" (ID | Description | Signature validation policy | Last modified) with "Delete", "Edit" and "Create configuration". The form has "Description - optional", "Signing profile version ARN" (1 to 20, typed: AWS Signer has no console here), "Signature validation policy" ("Warn", "Enforce") and, on create, "Tags". The detail page lists the profiles and the functions that use the configuration.
+
+### Layers pages
+
+Built without a capture, from console conventions. "Layers" is a link of the side navigation under "Event Function resources".
+
+- **Layers** list: full-page table, columns Name | Version | Description | Compatible runtimes | Compatible architectures | Created, one row per layer with its latest version. Primary button "Create layer".
+- **Create layer** / **Create version**: container "Layer configuration" with "Name" (new layers only), "Description - optional", radios "Upload a .zip file" and "Upload a file from Amazon S3", the file or "Amazon S3 link URL", "Compatible architectures - optional", "Compatible runtimes - optional" and "License - optional". Only the runtimes the emulator runs are listed. Button "Create".
+- **Layer version** page: h1 is the layer name, actions "Delete", "Download" and the primary "Create version". Container "Version details", then tabs "Versions" ("All versions") and "Functions using this version".
+- **Add layer** (from the Layers container of a function): container "Function runtime settings" (Runtime, Architecture) and container "Choose a layer" with radios "Custom layers" (selects "Custom layers" and "Version") and "Specify an ARN" ("Layer version ARN"). "AWS layers" is left out: the emulator has none. Button "Add".
+- **Edit layers**: the function's layers in merge order with move and "Remove" buttons per row. Up to 5 layers.
 
 ## Actions menu
 
@@ -489,10 +499,10 @@ Built without a capture. List "Code signing configurations" (ID | Description | 
 
 ## Left out of Playground
 
-- Side nav: everything except "Event Functions" (Dashboard, Applications, Web Functions, Event Function resources except Code signing configurations, MicroVMs, Network connectors, Documentation, Serverless workshops, Related AWS resources, Search functions by name).
+- Side nav: everything except "Event Functions" (Dashboard, Applications, Web Functions, Event Function resources except Code signing configurations and Layers, MicroVMs, Network connectors, Documentation, Serverless workshops, Related AWS resources, Search functions by name).
 - Create function: "Use a blueprint", "Container image", Durable execution, EC2 capacity provider, Function URL, Tenant isolation mode, VPC, Code signing, Encryption with AWS KMS (and Tags unless built).
 - Function overview: "Template", "Export to Infrastructure Composer", "Download".
-- Code tab: the VS Code shell (activity bar, Search, Run and Debug, Extensions, Amazon Q, Terminal, Code reference log), "Open in Visual Studio Code", "Update" upload menu, Code storage mode / S3 location, Runtime management configuration, Layers.
+- Code tab: the VS Code shell (activity bar, Search, Run and Debug, Extensions, Amazon Q, Terminal, Code reference log), "Open in Visual Studio Code", Code storage mode / S3 location.
 - Test tab: "Shareable" events (keep Private only, or store events locally), "CloudWatch Logs Live Tail", "Generate with AWS assistant".
 - Monitor: the CloudWatch dashboard toolbar (alarm recommendations, AI investigation, Explore related), "Filter metrics by", the widgets without emulator data, the two extra log tables and X-Ray (list under "Playground Monitor tab").
 - Configuration: State machines, AWS CloudTrail data events, Application Signals, Lambda Insights, the RDS Proxy step.
@@ -516,4 +526,4 @@ Probed against the running emulator (release `v1.0.364`) with the AWS SDK and th
 - **Triggers (event source mappings):** SQS mappings work and the emulator really polls the queue and invokes the function (a message sent to the queue showed up in the function's log within a few seconds). CreateEventSourceMapping answers 400 `InvalidParameterValueException` "The function execution role does not have permissions to call ReceiveMessage on SQS" when the role lacks SQS permissions, so the default new role cannot have an SQS trigger until a policy is added in IAM. A second mapping for the same queue and function answers 409. A mapping to a missing queue is accepted when it starts disabled. States go `Creating` then `Enabled`/`Disabled`, and `Updating` then `Enabled`/`Disabled`. (Probed 2026-12-08:) DeleteFunction keeps the function's mappings, as in AWS, and they keep their state; DeleteEventSourceMapping answers at once and the mapping is gone within 5 seconds.
 - **Function URLs:** CreateFunctionUrlConfig, Get, Update, List and Delete work. The URL is `https://127.0.0.1:9297/_aws/lambda-url/<32 hex>/` and serves requests (payload format 2.0, path and query passed through). With auth type `AWS_IAM` unsigned requests get 403 `{"Message":"Forbidden"}`; requests that carry an `Origin` header get 403 "Requests a browser sends from another site are refused", so only top-level navigation works from a browser, and only once the emulator CA is trusted. Like the console, the API adds the `FunctionURLAllowPublicAccess` statement for auth type `NONE` and removes it for `AWS_IAM`.
 - **Metrics (probed 2026-11-15):** every Invoke publishes AWS/Lambda metrics at once: ListMetrics and GetMetricData return them on the first poll, about 0.1 s after the call returned, at one-minute resolution (timestamps on whole minutes). After a synchronous invoke: `Invocations`, `Duration` and `ConcurrentExecutions` (dimension `FunctionName`; `Invocations` and `Duration` also with `FunctionName,Resource`). `Errors` appears only after a failed invocation (value = failed count); a successful one records no `Errors` datapoint (AWS records 0). `Throttles` was never published. An asynchronous invoke adds `AsyncEventsReceived` and `AsyncEventAge`. Metric math expressions work (`100 - 100 * err / MAX([err, inv])` returned 50 for 2 errors in 4 invocations). Metrics live in memory and go when the emulator restarts.
-- **Other:** ListFunctions pages with `NextMarker`; ListLayers answers `[]`; GetAccountSettings and GetFunctionConcurrency work. Test events: there is no EventBridge Schemas client in Playground, so they are kept in the browser.
+- **Other:** ListFunctions pages with `NextMarker`; an unknown layer name answers an empty ListLayerVersions instead of 404, and a function keeps working with a layer version that was deleted; GetAccountSettings and GetFunctionConcurrency work. Test events: there is no EventBridge Schemas client in Playground, so they are kept in the browser.

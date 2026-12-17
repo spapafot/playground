@@ -4,11 +4,11 @@ import type { MetricTimeWindow } from '../../components/metric-time-range';
 import type {
   AddPermissionInput,
   AliasInput,
+  CodeChanges,
   CreateAliasInput,
   CreateEventSourceMappingInput,
   CreateFunctionInput,
   EventSourceMapping,
-  FileChange,
   FunctionAlias,
   FunctionCode,
   FunctionConfiguration,
@@ -82,10 +82,10 @@ export const lambdaApi = {
   },
 
   /** Writes the changed files into the deployed package and waits until Lambda has it. */
-  deployCode: async (functionName: string, files: FileChange[]): Promise<FunctionDetail> => {
+  deployCode: async (functionName: string, changes: CodeChanges): Promise<FunctionDetail> => {
     const body = await request<{ function: FunctionDetail }>(
       `${functionApiPath(functionName)}/code`,
-      { method: 'PUT', body: { files } },
+      { method: 'PUT', body: changes },
     );
     return body.function;
   },

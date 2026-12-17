@@ -1,6 +1,7 @@
 export const LAMBDA_BASE_PATH = '/lambda';
 
 const FUNCTIONS_PATH = `${LAMBDA_BASE_PATH}/functions`;
+const LAYERS_PATH = `${LAMBDA_BASE_PATH}/layers`;
 const CODE_SIGNING_PATH = `${LAMBDA_BASE_PATH}/code-signing-configurations`;
 export const TAB_SEARCH_PARAM = 'tab';
 export const SUBTAB_SEARCH_PARAM = 'subtab';
@@ -40,6 +41,15 @@ function withTab(path: string, tab?: FunctionTabId, section?: ConfigurationSecti
 }
 
 export const lambdaPaths = {
+  layers: LAYERS_PATH,
+  createLayer: `${LAYERS_PATH}/create`,
+  createLayerVersionPattern: `${LAYERS_PATH}/:layer/versions/create`,
+  layerVersionPattern: `${LAYERS_PATH}/:layer/versions/:version`,
+  createLayerVersion: (layer: string) =>
+    `${LAYERS_PATH}/${encodeURIComponent(layer)}/versions/create`,
+  layerVersion: (layer: string, version: number) =>
+    `${LAYERS_PATH}/${encodeURIComponent(layer)}/versions/${version}`,
+
   codeSigningConfigs: CODE_SIGNING_PATH,
   createCodeSigningConfig: `${CODE_SIGNING_PATH}/create`,
   codeSigningConfigPattern: `${CODE_SIGNING_PATH}/:arn`,
@@ -67,6 +77,9 @@ export const lambdaPaths = {
   manageTagsPattern: `${FUNCTIONS_PATH}/:name/edit/tags`,
   connectDatabasePattern: `${FUNCTIONS_PATH}/:name/add/rds-database`,
   editCodeSigningPattern: `${FUNCTIONS_PATH}/:name/edit/code-signing`,
+  addLayerPattern: `${FUNCTIONS_PATH}/:name/add/layer`,
+  editLayersPattern: `${FUNCTIONS_PATH}/:name/edit/layers`,
+  editRuntimeManagementPattern: `${FUNCTIONS_PATH}/:name/edit/runtime-management`,
   addTriggerPattern: `${FUNCTIONS_PATH}/:name/add/trigger`,
   addPermissionsPattern: `${FUNCTIONS_PATH}/:name/add/permissions`,
   editPermissionsPattern: `${FUNCTIONS_PATH}/:name/edit/permissions/:sid`,
@@ -100,6 +113,10 @@ export const lambdaPaths = {
   manageTags: (functionName: string) => `${functionPath(functionName)}/edit/tags`,
   connectDatabase: (functionName: string) => `${functionPath(functionName)}/add/rds-database`,
   editCodeSigning: (functionName: string) => `${functionPath(functionName)}/edit/code-signing`,
+  addLayer: (functionName: string) => `${functionPath(functionName)}/add/layer`,
+  editLayers: (functionName: string) => `${functionPath(functionName)}/edit/layers`,
+  editRuntimeManagement: (functionName: string) =>
+    `${functionPath(functionName)}/edit/runtime-management`,
   addTrigger: (functionName: string) => `${functionPath(functionName)}/add/trigger`,
   addPermissions: (functionName: string) => `${functionPath(functionName)}/add/permissions`,
   editPermissions: (functionName: string, statementId: string) =>

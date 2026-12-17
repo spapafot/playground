@@ -1,16 +1,24 @@
-import { GetFunctionCommand, UpdateFunctionCodeCommand } from '@aws-sdk/client-lambda';
+import {
+  type Architecture,
+  GetFunctionCommand,
+  UpdateFunctionCodeCommand,
+} from '@aws-sdk/client-lambda';
 import type { FunctionDetail } from '../functions/function-mappers.js';
 import { getFunction } from '../functions/functions-service.js';
 import { apiError, waitUntilReady } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import { ArchiveTooLargeError } from './archive-download.js';
 import {
+  applyChanges,
+  type CodeChanges,
   type CodeFile,
-  type FileChange,
   type OmittedFile,
   readArchive,
-  replaceFiles,
 } from './code-archive.js';
+import { type PackageSource, toPackageParameters } from './package-source.js';
+
+/** Lambda's own limit for a package in Amazon S3, so every package can be downloaded. */
+export const MAX_DOWNLOAD_BYTES = 250 * 1024 * 1024;
 
 export interface FunctionCode {
   files: CodeFile[];
@@ -21,10 +29,11 @@ export interface FunctionCode {
   unavailableReason: string | null;
 }
 
-async function downloadFunctionArchive(
+export async function downloadFunctionArchive(
   context: LambdaContext,
   functionName: string,
   qualifier?: string,
+  maxBytes?: number,
 ): Promise<Uint8Array> {
   const response = await context
     .lambda()
@@ -37,7 +46,7 @@ async function downloadFunctionArchive(
       'The emulator did not return a location for the function code.',
     );
   }
-  return context.downloadArchive(location);
+  return context.downloadArchive(location, maxBytes);
 }
 
 export async function getFunctionCode(
@@ -57,14 +66,54 @@ export async function getFunctionCode(
 export async function deployFunctionCode(
   context: LambdaContext,
   functionName: string,
-  changes: FileChange[],
+  changes: CodeChanges,
 ): Promise<FunctionDetail> {
   await waitUntilReady(context, functionName);
   const archive = await downloadFunctionArchive(context, functionName);
   await context.lambda().send(
     new UpdateFunctionCodeCommand({
       FunctionName: functionName,
-      ZipFile: replaceFiles(archive, changes),
+      ZipFile: applyChanges(archive, changes),
+    }),
+  );
+  await waitUntilReady(context, functionName);
+  return getFunction(context, functionName);
+}
+
+/** Replaces the whole package. */
+export async function updateFunctionPackage(
+  context: LambdaContext,
+  functionName: string,
+  source: PackageSource,
+): Promise<FunctionDetail> {
+  await waitUntilReady(context, functionName);
+  await context
+    .lambda()
+    .send(
+      new UpdateFunctionCodeCommand({ FunctionName: functionName, ...toPackageParameters(source) }),
+    );
+  await waitUntilReady(context, functionName);
+  return getFunction(context, functionName);
+}
+
+/** Lambda only changes the architecture together with the code, so the same package goes back. */
+export async function updateArchitecture(
+  context: LambdaContext,
+  functionName: string,
+  architecture: Architecture,
+): Promise<FunctionDetail> {
+  await waitUntilReady(context, functionName);
+  const archive = await downloadFunctionArchive(
+    context,
+    functionName,
+    undefined,
+    MAX_DOWNLOAD_BYTES,
+  );
+  await context.lambda().send(
+    new UpdateFunctionCodeCommand({
+      FunctionName: functionName,
+      ZipFile: archive,
+      Architectures: [architecture],
     }),
   );
   await waitUntilReady(context, functionName);

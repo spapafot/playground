@@ -12,8 +12,8 @@ function downloadError(name: string, status: number, message: string): Error {
 }
 
 export class ArchiveTooLargeError extends Error {
-  constructor() {
-    super(`The deployment package is larger than ${MAX_ARCHIVE_BYTES} bytes.`);
+  constructor(maxBytes: number) {
+    super(`The deployment package is larger than ${maxBytes} bytes.`);
     this.name = 'ArchiveTooLargeError';
   }
 }
@@ -24,7 +24,7 @@ export class ArchiveTooLargeError extends Error {
  * from the configured endpoint in case the emulator names another host.
  */
 export function createArchiveDownloader(config: AppConfig, connection: EmulatorConnection) {
-  return (location: string): Promise<Uint8Array> => {
+  return (location: string, maxBytes = MAX_ARCHIVE_BYTES): Promise<Uint8Array> => {
     const source = new URL(location);
     const target = new URL(`${source.pathname}${source.search}`, config.emulatorEndpoint);
     const { httpsAgent } = connection.getSession();
@@ -49,8 +49,8 @@ export function createArchiveDownloader(config: AppConfig, connection: EmulatorC
           let receivedBytes = 0;
           response.on('data', (chunk: Buffer) => {
             receivedBytes += chunk.byteLength;
-            if (receivedBytes > MAX_ARCHIVE_BYTES) {
-              request.destroy(new ArchiveTooLargeError());
+            if (receivedBytes > maxBytes) {
+              request.destroy(new ArchiveTooLargeError(maxBytes));
               return;
             }
             chunks.push(chunk);

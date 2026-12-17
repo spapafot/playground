@@ -43,7 +43,7 @@ describe('code', () => {
     const code = await getFunctionCode(context, FUNCTION_NAME);
 
     // Assert
-    expect(downloadArchive).toHaveBeenCalledWith(CODE_LOCATION);
+    expect(downloadArchive).toHaveBeenCalledWith(CODE_LOCATION, undefined);
     expect(code.editable).toBe(true);
     expect(code.files.map((file) => file.path)).toEqual(['index.mjs']);
     expect(code.omittedFiles).toEqual([{ path: 'native.node', size: 3, reason: 'binary' }]);
@@ -62,9 +62,11 @@ describe('code', () => {
     lambdaMock.on(GetFunctionUrlConfigCommand).rejects(lambdaNotFound());
 
     // Act
-    await deployFunctionCode(context, FUNCTION_NAME, [
-      { path: 'index.mjs', content: 'export const handler = async () => 2;\n' },
-    ]);
+    await deployFunctionCode(context, FUNCTION_NAME, {
+      files: [{ path: 'index.mjs', content: 'export const handler = async () => 2;\n' }],
+      renamedPaths: [],
+      deletedPaths: [],
+    });
 
     // Assert
     const zip = lambdaMock.commandCalls(UpdateFunctionCodeCommand)[0]?.args[0].input.ZipFile;

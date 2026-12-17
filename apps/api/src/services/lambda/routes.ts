@@ -8,6 +8,7 @@ import { createFunctionUrlRoutes } from './function-url/routes.js';
 import { createFunctionsRoutes } from './functions/routes.js';
 import { createInvocationsRoutes } from './invocations/routes.js';
 import type { LambdaAreaRoutes, LambdaContext } from './lambda-context.js';
+import { createLayersRoutes } from './layers/routes.js';
 import { createMonitoringRoutes } from './monitoring/routes.js';
 import { createPermissionsRoutes } from './permissions/routes.js';
 import { createRdsDatabasesRoutes } from './rds-databases/routes.js';
@@ -20,6 +21,7 @@ import { createVersionsRoutes } from './versions/routes.js';
 const AREA_ROUTES: readonly LambdaAreaRoutes[] = [
   createFunctionsRoutes,
   createCodeRoutes,
+  createLayersRoutes,
   createInvocationsRoutes,
   createPermissionsRoutes,
   createTriggersRoutes,

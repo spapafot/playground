@@ -14,11 +14,11 @@ import { lambdaApi } from './lambda-api';
 import type {
   AddPermissionInput,
   AliasInput,
+  CodeChanges,
   CreateAliasInput,
   CreateEventSourceMappingInput,
   CreateFunctionInput,
   EventSourceMapping,
-  FileChange,
   FunctionAlias,
   FunctionCode,
   FunctionConfiguration,
@@ -238,10 +238,10 @@ export function useDeleteFunction(): UseMutationResult<void, ApiError, string> {
 
 export function useDeployCode(
   functionName: string,
-): UseMutationResult<FunctionDetail, ApiError, FileChange[]> {
+): UseMutationResult<FunctionDetail, ApiError, CodeChanges> {
   const queryClient = useQueryClient();
-  return useMutation<FunctionDetail, ApiError, FileChange[]>({
-    mutationFn: (files) => lambdaApi.deployCode(functionName, files),
+  return useMutation<FunctionDetail, ApiError, CodeChanges>({
+    mutationFn: (changes) => lambdaApi.deployCode(functionName, changes),
     onSuccess: async (updated) => {
       queryClient.setQueryData(lambdaQueryKeys.function(functionName), updated);
       await Promise.all([

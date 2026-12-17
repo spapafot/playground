@@ -59,6 +59,15 @@ const ConnectDatabasePage = lazy(async () => ({
 const EditFunctionCodeSigningPage = lazy(async () => ({
   default: (await import('./code-signing/EditFunctionCodeSigningPage')).EditFunctionCodeSigningPage,
 }));
+const AddLayerPage = lazy(async () => ({
+  default: (await import('./layers/EditFunctionLayersPages')).AddLayerPage,
+}));
+const EditLayersPage = lazy(async () => ({
+  default: (await import('./layers/EditFunctionLayersPages')).EditLayersPage,
+}));
+const EditRuntimeManagementPage = lazy(async () => ({
+  default: (await import('./code/EditRuntimeManagementPage')).EditRuntimeManagementPage,
+}));
 
 /** The form pages that change one function, each with the same breadcrumbs and title shape. */
 export const FUNCTION_FORM_ROUTES: ServiceRoute[] = [
@@ -164,5 +173,18 @@ export const FUNCTION_FORM_ROUTES: ServiceRoute[] = [
     EditFunctionCodeSigningPage,
     'Edit code signing',
     lambdaPaths.editCodeSigning,
+  ),
+  functionFormRoute(lambdaPaths.addLayerPattern, AddLayerPage, 'Add layer', lambdaPaths.addLayer),
+  functionFormRoute(
+    lambdaPaths.editLayersPattern,
+    EditLayersPage,
+    'Edit layers',
+    lambdaPaths.editLayers,
+  ),
+  functionFormRoute(
+    lambdaPaths.editRuntimeManagementPattern,
+    EditRuntimeManagementPage,
+    'Edit runtime management configuration',
+    lambdaPaths.editRuntimeManagement,
   ),
 ];

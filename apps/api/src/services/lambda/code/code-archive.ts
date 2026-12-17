@@ -37,6 +37,18 @@ export interface FileChange {
   content: string;
 }
 
+export interface FileRename {
+  from: string;
+  to: string;
+}
+
+/** What the code editor changed since the package was loaded. */
+export interface CodeChanges {
+  files: FileChange[];
+  renamedPaths: FileRename[];
+  deletedPaths: string[];
+}
+
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
 function decodeText(bytes: Uint8Array): string | null {
@@ -85,13 +97,24 @@ export function buildArchive(files: FileChange[]): Uint8Array {
 }
 
 /**
- * Writes the changed files into a copy of the archive. Every other entry, binary files and
- * files the editor did not show included, is kept as it was.
+ * Writes the changes into a copy of the archive. Every other entry, binary files and files the
+ * editor did not show included, is kept as it was.
  */
-export function replaceFiles(archive: Uint8Array, changes: FileChange[]): Uint8Array {
-  const entries: Zippable = { ...unzipSync(archive) };
-  for (const change of changes) {
-    entries[change.path] = strToU8(change.content);
+export function applyChanges(archive: Uint8Array, changes: CodeChanges): Uint8Array {
+  const source = unzipSync(archive);
+  const removedPaths = new Set([
+    ...changes.deletedPaths,
+    ...changes.renamedPaths.map(({ from }) => from),
+  ]);
+  const entries: Zippable = Object.fromEntries(
+    Object.entries(source).filter(([path]) => !removedPaths.has(path)),
+  );
+  for (const { from, to } of changes.renamedPaths) {
+    const content = source[from];
+    if (content) entries[to] = content;
+  }
+  for (const { path, content } of changes.files) {
+    entries[path] = strToU8(content);
   }
   return zipSync(entries);
 }

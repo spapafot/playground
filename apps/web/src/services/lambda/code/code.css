@@ -89,3 +89,9 @@
   max-height: 360px;
   overflow: auto;
 }
+
+.lambda-code-explorer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}

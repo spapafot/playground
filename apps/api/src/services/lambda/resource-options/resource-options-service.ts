@@ -52,9 +52,20 @@ async function listEventBuses(context: LambdaContext): Promise<ResourceOption[]>
   return buses.map(({ Arn: arn = '', Name: name = '' }) => ({ arn, name }));
 }
 
-async function listBuckets(context: LambdaContext): Promise<ResourceOption[]> {
+/** The buckets of the shared S3 location field. */
+export async function listS3Buckets(
+  context: LambdaContext,
+): Promise<{ name: string; createdAt: string | null }[]> {
   const { Buckets: buckets = [] } = await context.s3().send(new ListBucketsCommand({}));
-  return buckets.map(({ Name: name = '' }) => ({ arn: `arn:aws:s3:::${name}`, name }));
+  return buckets.map(({ Name: name = '', CreationDate: createdAt }) => ({
+    name,
+    createdAt: createdAt?.toISOString() ?? null,
+  }));
+}
+
+async function listBuckets(context: LambdaContext): Promise<ResourceOption[]> {
+  const buckets = await listS3Buckets(context);
+  return buckets.map(({ name }) => ({ arn: `arn:aws:s3:::${name}`, name }));
 }
 
 const LISTERS = {

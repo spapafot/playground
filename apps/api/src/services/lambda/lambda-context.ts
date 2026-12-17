@@ -27,8 +27,11 @@ export interface LambdaContext {
   s3: () => S3Client;
   sns: () => SNSClient;
   sqs: () => SQSClient;
-  /** Fetches a deployment package from the Code.Location URL of GetFunction. */
-  downloadArchive: (location: string) => Promise<Uint8Array>;
+  /**
+   * Fetches a package from the Location URL of GetFunction or GetLayerVersion, by default only
+   * up to the size the code editor opens.
+   */
+  downloadArchive: (location: string, maxBytes?: number) => Promise<Uint8Array>;
   /** The one Region the emulator serves, for example us-east-1. */
   region: string;
   /** Delay between state checks while a function is being created or updated. */

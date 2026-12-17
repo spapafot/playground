@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { buildArchive, MAX_TEXT_FILE_BYTES, readArchive, replaceFiles } from './code-archive.js';
+import { applyChanges, buildArchive, MAX_TEXT_FILE_BYTES, readArchive } from './code-archive.js';
 
 const BINARY_BYTES = new Uint8Array([0, 159, 146, 150]);
 
@@ -69,7 +69,7 @@ describe('buildArchive', () => {
   });
 });
 
-describe('replaceFiles', () => {
+describe('applyChanges', () => {
   it('should overwrite the changed files and keep every other entry', () => {
     // Arrange
     const archive = zipSync({
@@ -80,10 +80,14 @@ describe('replaceFiles', () => {
 
     // Act
     const entries = unzipSync(
-      replaceFiles(archive, [
-        { path: 'index.mjs', content: 'new' },
-        { path: 'added.mjs', content: 'added' },
-      ]),
+      applyChanges(archive, {
+        files: [
+          { path: 'index.mjs', content: 'new' },
+          { path: 'added.mjs', content: 'added' },
+        ],
+        renamedPaths: [],
+        deletedPaths: [],
+      }),
     );
 
     // Assert
@@ -91,5 +95,31 @@ describe('replaceFiles', () => {
     expect(strFromU8(entries['added.mjs'] ?? new Uint8Array())).toBe('added');
     expect(strFromU8(entries['other.mjs'] ?? new Uint8Array())).toBe('unchanged');
     expect(entries['native.node']).toEqual(BINARY_BYTES);
+  });
+
+  it('should rename and delete entries, binary files included', () => {
+    // Arrange
+    const archive = zipSync({
+      'index.mjs': strToU8('old'),
+      'native.node': BINARY_BYTES,
+      'notes.txt': strToU8('notes'),
+    });
+
+    // Act
+    const entries = unzipSync(
+      applyChanges(archive, {
+        files: [{ path: 'index.mjs', content: 'a new file under an old name' }],
+        renamedPaths: [
+          { from: 'index.mjs', to: 'lib/index.mjs' },
+          { from: 'native.node', to: 'lib/native.node' },
+        ],
+        deletedPaths: ['notes.txt'],
+      }),
+    );
+
+    // Assert
+    expect(Object.keys(entries).sort()).toEqual(['index.mjs', 'lib/index.mjs', 'lib/native.node']);
+    expect(strFromU8(entries['lib/index.mjs'] ?? new Uint8Array())).toBe('old');
+    expect(entries['lib/native.node']).toEqual(BINARY_BYTES);
   });
 });

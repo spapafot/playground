@@ -207,5 +207,9 @@ export function functionPageRoutes(detail: FunctionDetail, code = createFunction
       body: { eventSourceMappings: [] },
     },
     [functionApiUrl(functionName, '/code')]: { body: { code } },
+    [functionApiUrl(functionName, '/layers')]: { body: { layers: [] } },
+    [functionApiUrl(functionName, '/runtime-management')]: {
+      body: { runtimeManagement: { updateRuntimeOn: 'Auto', runtimeVersionArn: null } },
+    },
   };
 }

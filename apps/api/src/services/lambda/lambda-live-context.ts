@@ -149,6 +149,7 @@ export function createLambdaLiveContext() {
   }
 
   return {
+    app,
     send,
     expectOk,
     createRole,

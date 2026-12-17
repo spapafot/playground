@@ -64,6 +64,7 @@ export const lambdaService: ServiceDefinition = {
           text: 'Code signing configurations',
           href: lambdaPaths.codeSigningConfigs,
         },
+        { type: 'link', text: 'Layers', href: lambdaPaths.layers },
       ],
     },
   ],

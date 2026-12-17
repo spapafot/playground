@@ -99,6 +99,16 @@ export function formatArchitecture(architectures: string[]): string {
   return architectures.length > 0 ? architectures.join(', ') : 'x86_64';
 }
 
+const BYTES_PER_KILOBYTE = 1024;
+const BYTES_PER_MEGABYTE = BYTES_PER_KILOBYTE * BYTES_PER_KILOBYTE;
+
+/** "263 byte", "2.4 kB", "38.2 MB", as the console's Package size. */
+export function formatPackageSize(bytes: number): string {
+  if (bytes < BYTES_PER_KILOBYTE) return `${bytes} byte`;
+  if (bytes < BYTES_PER_MEGABYTE) return `${(bytes / BYTES_PER_KILOBYTE).toFixed(1)} kB`;
+  return `${(bytes / BYTES_PER_MEGABYTE).toFixed(1)} MB`;
+}
+
 const relativeTimeFormatter = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
 interface RelativeUnit {
   unit: Intl.RelativeTimeFormatUnit;
