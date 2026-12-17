@@ -1,0 +1,87 @@
+import { EMPTY_VALUE } from '../../../config';
+import type { BucketFinding } from './access-analyzer-types';
+
+const ANALYZER_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,254}$/;
+/** The principal of a statement that allows everyone. */
+const EVERYONE = '*';
+const ACTIVE_STATUS = 'ACTIVE';
+
+const STATUS_LABELS: Record<string, string> = { ACTIVE: 'Active', ARCHIVED: 'Archived' };
+const SOURCE_LABELS: Record<string, string> = {
+  POLICY: 'Bucket policy',
+  BUCKET_ACL: 'Bucket access control list (ACL)',
+  S3_ACCESS_POINT: 'Access point policy',
+};
+
+export interface ExternalAccessCounts {
+  publicBuckets: number;
+  sharedBuckets: number;
+}
+
+export function analyzerNameError(name: string): string | undefined {
+  return ANALYZER_NAME_PATTERN.test(name)
+    ? undefined
+    : 'Enter up to 255 letters, digits, hyphens, periods and underscores. Start with a letter.';
+}
+
+export function formatFindingStatus(status: string): string {
+  return STATUS_LABELS[status] ?? status;
+}
+
+export function formatSharedThrough({ sources }: BucketFinding): string {
+  return sources.map((source) => SOURCE_LABELS[source] ?? source).join(', ') || EMPTY_VALUE;
+}
+
+export function formatAccessLevels({ accessLevels, actions }: BucketFinding): string {
+  // Actions outside the S3 action list have no level
+  return (accessLevels.length > 0 ? accessLevels : actions).join(', ') || EMPTY_VALUE;
+}
+
+export function formatPrincipals({ principals }: BucketFinding): string {
+  return (
+    principals.map((name) => (name === EVERYONE ? 'Everyone (*)' : name)).join(', ') || EMPTY_VALUE
+  );
+}
+
+function countBuckets(findings: readonly BucketFinding[]): number {
+  return new Set(findings.map(({ bucketName }) => bucketName)).size;
+}
+
+/**
+ * Buckets with active findings, as the console's summary counts them. AWS resolves the finding of
+ * a bucket that blocks public access; the emulator keeps it active, so it is left out here.
+ */
+export function countExternalAccess(findings: readonly BucketFinding[]): ExternalAccessCounts {
+  const active = findings.filter(({ status }) => status === ACTIVE_STATUS);
+  return {
+    publicBuckets: countBuckets(
+      active.filter(({ isPublic, isPublicAccessBlocked }) => isPublic && !isPublicAccessBlocked),
+    ),
+    sharedBuckets: countBuckets(active.filter(({ isPublic }) => !isPublic)),
+  };
+}
+
+function toCsvRow(cells: readonly string[]): string {
+  return cells.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',');
+}
+
+/** The "Download report" file: the columns of the page, one row per finding. */
+export function toFindingsCsv(findings: readonly BucketFinding[]): string {
+  const header = [
+    'Bucket name',
+    'Finding type',
+    'Shared through',
+    'Status',
+    'Access level',
+    'External principal',
+  ];
+  const rows = findings.map((finding) => [
+    finding.bucketName,
+    finding.isPublic ? 'Public access' : 'Cross-account access',
+    formatSharedThrough(finding),
+    formatFindingStatus(finding.status),
+    formatAccessLevels(finding),
+    formatPrincipals(finding),
+  ]);
+  return [header, ...rows].map(toCsvRow).join('\r\n');
+}

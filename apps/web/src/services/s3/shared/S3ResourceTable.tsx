@@ -105,7 +105,10 @@ export function S3ResourceTable<Item>({
         : {},
       selection: { trackBy: itemKey },
     });
-  const selectedItem = collectionProps.selectedItems?.[0];
+  const selectedRow = collectionProps.selectedItems?.[0];
+  // The selection keeps the row as it was when selected; a refresh may have changed the item
+  const selectedItem =
+    selectedRow && allItems?.find((item) => itemKey(item) === itemKey(selectedRow));
   const totalCount = allItems?.length ?? 0;
 
   return (

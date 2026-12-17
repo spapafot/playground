@@ -1,6 +1,8 @@
 import type { SideNavigationProps } from '@cloudscape-design/components/side-navigation';
 
 import type { ServiceRoute } from '../types';
+import { accessAnalyzerPaths } from './access-analyzer/access-analyzer-paths';
+import { accessAnalyzerRoutes } from './access-analyzer/access-analyzer-routes';
 import { accessGrantsPaths } from './access-grants/access-grants-paths';
 import { accessGrantsRoutes } from './access-grants/access-grants-routes';
 import { accessPointPaths } from './access-points/access-points-paths';
@@ -38,6 +40,7 @@ export const s3AreaNavItems: SideNavigationProps.Item[] = [
     items: [
       { type: 'link', text: 'Access Points', href: accessPointPaths.list },
       { type: 'link', text: 'Access Grants', href: accessGrantsPaths.overview },
+      { type: 'link', text: 'IAM Access Analyzer', href: accessAnalyzerPaths.overview },
     ],
   },
   {
@@ -62,4 +65,5 @@ export const s3AreaRoutes: ServiceRoute[] = [
   ...vectorBucketRoutes,
   ...fileSystemRoutes,
   ...accessGrantsRoutes,
+  ...accessAnalyzerRoutes,
 ];

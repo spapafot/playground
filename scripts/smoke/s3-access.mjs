@@ -11,6 +11,7 @@ const accessPoint = `lc-s3a-smoke-ap-${suffix}`;
 const grantsRole = `lc-s3a-smoke-grants-${suffix}`;
 // The account has one Access Grants instance, so cleanup must not delete one it did not create
 let hasOwnGrantsInstance = false;
+const analyzer = `lc-s3a-smoke-analyzer-${suffix}`;
 
 async function checkAccessPoints(smoke) {
   const { page } = smoke;
@@ -128,6 +129,31 @@ async function checkAccessGrants(smoke) {
   await smoke.confirmDelete('confirm', 'Successfully deleted grant');
 }
 
+async function checkAccessAnalyzer(smoke) {
+  const { page } = smoke;
+  const { analyzer: existing } = await s3Api('GET', '/access-analyzer');
+  if (existing) throw new Error('Delete the account analyzer of the emulator first.');
+  await smoke.open('/s3/access-analyzer', smoke.button('Create analyzer'));
+  await smoke.button('Create analyzer').click();
+  const dialog = page.getByRole('dialog').filter({ visible: true });
+  await dialog.getByRole('textbox', { name: 'Name' }).fill(analyzer);
+  await smoke.screenshot('create-analyzer');
+  await dialog.getByRole('button', { name: 'Create analyzer' }).click();
+  await smoke.expectText(`Successfully created analyzer "${analyzer}"`);
+  await smoke.expectText('No bucket policy allows public access.');
+  await smoke.screenshot('access-analyzer-empty');
+
+  await smoke.open('/s3/buckets', page.getByText('External access summary'));
+  await page.getByText('External access summary').click();
+  await page.getByText('Buckets with public access').waitFor();
+  await smoke.screenshot('external-access-summary');
+  await page.getByRole('link', { name: /^US East/ }).click();
+  await smoke.heading('Public access findings').waitFor();
+
+  await smoke.button('Delete analyzer').click();
+  await smoke.confirmDelete(analyzer, `Successfully deleted analyzer "${analyzer}"`);
+}
+
 async function removeGrantsInstance() {
   for (const collection of ['grants', 'locations']) {
     const response = await s3Api('GET', `/access-grants/${collection}`);
@@ -141,16 +167,24 @@ async function removeGrantsInstance() {
 async function cleanUp() {
   if (hasOwnGrantsInstance) await removeGrantsInstance();
   await removeRole(grantsRole);
+  await s3Api('DELETE', `/access-analyzer/analyzers/${analyzer}`);
   await s3Api('DELETE', `/access-points/${accessPoint}`);
   await removeBucket(bucket);
 }
 
 await runSmoke({
   name: 'access',
-  warmUpPaths: ['/s3/ap', '/s3/ap/create', '/s3/access-grants', '/s3/settings'],
+  warmUpPaths: [
+    '/s3/ap',
+    '/s3/ap/create',
+    '/s3/access-grants',
+    '/s3/access-analyzer',
+    '/s3/settings',
+  ],
   steps: {
     'access points': checkAccessPoints,
     'Access Grants': checkAccessGrants,
+    'IAM Access Analyzer': checkAccessAnalyzer,
     'account settings': checkAccountSettings,
   },
   cleanUp,
