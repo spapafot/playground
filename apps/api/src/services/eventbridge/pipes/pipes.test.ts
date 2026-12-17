@@ -1,0 +1,231 @@
+import { CloudWatchLogsClient, CreateLogGroupCommand } from '@aws-sdk/client-cloudwatch-logs';
+import { DescribeTableCommand, DynamoDBClient, ListTablesCommand } from '@aws-sdk/client-dynamodb';
+import {
+  CreatePipeCommand,
+  DescribePipeCommand,
+  ListPipesCommand,
+  PipesClient,
+  TagResourceCommand,
+  UntagResourceCommand,
+  UpdatePipeCommand,
+} from '@aws-sdk/client-pipes';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ACCOUNT_ID, createTestContext, REGION } from '../eventbridge-test-context.js';
+import { createPipeRoutes } from './routes.js';
+
+const QUEUE_ARN = `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:orders`;
+const BUS_ARN = `arn:aws:events:${REGION}:${ACCOUNT_ID}:event-bus/default`;
+const FUNCTION_ARN = `arn:aws:lambda:${REGION}:${ACCOUNT_ID}:function:enrich`;
+const STREAM_ARN = `arn:aws:dynamodb:${REGION}:${ACCOUNT_ID}:table/orders/stream/1`;
+const ROLE_ARN = `arn:aws:iam::${ACCOUNT_ID}:role/pipes`;
+const PIPE_ARN = `arn:aws:pipes:${REGION}:${ACCOUNT_ID}:pipe/orders`;
+
+const SETTINGS = {
+  source: { batchSize: 5, batchingWindowInSeconds: 1 },
+  target: { arn: BUS_ARN, event: { source: 'my.orders', detailType: '$.body.type' } },
+  roleArn: ROLE_ARN,
+};
+const PIPE = { name: 'orders', sourceArn: QUEUE_ARN, ...SETTINGS };
+const STREAM = {
+  startingPosition: 'TRIM_HORIZON',
+  maximumRecordAgeInSeconds: -1,
+  maximumRetryAttempts: 3,
+  parallelizationFactor: 1,
+  splitsFailedBatches: false,
+};
+
+const pipesMock = mockClient(PipesClient);
+const logsMock = mockClient(CloudWatchLogsClient);
+const dynamodbMock = mockClient(DynamoDBClient);
+const routes = createPipeRoutes(createTestContext());
+
+function send(method: string, path: string, body?: unknown) {
+  return routes.request(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+beforeEach(() => {
+  pipesMock.reset();
+  logsMock.reset();
+  dynamodbMock.reset();
+  pipesMock.on(CreatePipeCommand).resolves({ Arn: PIPE_ARN });
+  pipesMock.on(UpdatePipeCommand).resolves({ Arn: PIPE_ARN });
+});
+
+describe('POST /pipes', () => {
+  it('should send the parameters of the source and the target only', async () => {
+    const response = await send('POST', '/pipes', PIPE);
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ arn: PIPE_ARN });
+    expect(pipesMock.commandCalls(CreatePipeCommand)[0]?.args[0].input).toMatchObject({
+      Name: 'orders',
+      DesiredState: 'RUNNING',
+      Source: QUEUE_ARN,
+      SourceParameters: {
+        SqsQueueParameters: { BatchSize: 5, MaximumBatchingWindowInSeconds: 1 },
+        DynamoDBStreamParameters: undefined,
+      },
+      Target: BUS_ARN,
+      TargetParameters: {
+        EventBridgeEventBusParameters: { Source: 'my.orders', DetailType: '$.body.type' },
+      },
+      LogConfiguration: { Level: 'OFF' },
+    });
+  });
+
+  it('should create the log group a pipe logs to, or use the one that exists', async () => {
+    logsMock
+      .on(CreateLogGroupCommand)
+      .rejects(Object.assign(new Error('exists'), { name: 'ResourceAlreadyExistsException' }));
+
+    const response = await send('POST', '/pipes', {
+      ...PIPE,
+      logging: { level: 'ERROR', includesExecutionData: false, logGroupName: '/pipes/orders' },
+    });
+
+    expect(response.status).toBe(201);
+    expect(pipesMock.commandCalls(CreatePipeCommand)[0]?.args[0].input.LogConfiguration).toEqual({
+      Level: 'ERROR',
+      IncludeExecutionData: [],
+      CloudwatchLogsLogDestination: {
+        LogGroupArn: `arn:aws:logs:${REGION}:${ACCOUNT_ID}:log-group:/pipes/orders`,
+      },
+    });
+  });
+
+  it('should send where a stream starts', async () => {
+    await send('POST', '/pipes', {
+      ...PIPE,
+      sourceArn: STREAM_ARN,
+      source: { ...SETTINGS.source, stream: STREAM },
+    });
+
+    expect(
+      pipesMock.commandCalls(CreatePipeCommand)[0]?.args[0].input.SourceParameters,
+    ).toMatchObject({
+      SqsQueueParameters: undefined,
+      DynamoDBStreamParameters: {
+        BatchSize: 5,
+        StartingPosition: 'TRIM_HORIZON',
+        MaximumRetryAttempts: 3,
+      },
+    });
+  });
+
+  it.each([
+    ['a source Pipes cannot read', { sourceArn: BUS_ARN }],
+    ['a stream without a starting position', { sourceArn: STREAM_ARN }],
+    ['a FIFO queue target without a group', { target: { arn: `${QUEUE_ARN}.fifo` } }],
+    [
+      'a Kinesis target without a partition key',
+      { target: { arn: `arn:aws:kinesis:${REGION}:${ACCOUNT_ID}:stream/orders` } },
+    ],
+  ])('should refuse %s', async (_reason, changes) => {
+    const response = await send('POST', '/pipes', { ...PIPE, ...changes });
+
+    expect(response.status).toBe(400);
+    expect(pipesMock.commandCalls(CreatePipeCommand)).toHaveLength(0);
+  });
+});
+
+describe('PUT /pipes/:name', () => {
+  it('should empty the settings that are left out, because UpdatePipe keeps them', async () => {
+    pipesMock.on(DescribePipeCommand).resolves({ Source: QUEUE_ARN, Target: BUS_ARN });
+
+    await send('PUT', '/pipes/orders', SETTINGS);
+
+    expect(pipesMock.commandCalls(UpdatePipeCommand)[0]?.args[0].input).toMatchObject({
+      Description: '',
+      SourceParameters: { FilterCriteria: { Filters: [] } },
+      Enrichment: '',
+      EnrichmentParameters: { InputTemplate: '' },
+      LogConfiguration: { Level: 'OFF' },
+      KmsKeyIdentifier: '',
+    });
+  });
+
+  it('should keep the event bus parameters Playground has no field for', async () => {
+    pipesMock.on(DescribePipeCommand).resolves({
+      Source: QUEUE_ARN,
+      Target: BUS_ARN,
+      TargetParameters: { EventBridgeEventBusParameters: { Time: '$.time', Source: 'old' } },
+    });
+
+    await send('PUT', '/pipes/orders', SETTINGS);
+
+    expect(
+      pipesMock.commandCalls(UpdatePipeCommand)[0]?.args[0].input.TargetParameters,
+    ).toMatchObject({
+      EventBridgeEventBusParameters: { Time: '$.time', Source: 'my.orders' },
+    });
+  });
+});
+
+describe('GET /pipes', () => {
+  it('should list the pipes that read from one source', async () => {
+    pipesMock.on(ListPipesCommand).resolves({
+      Pipes: [
+        {
+          Name: 'orders',
+          Arn: PIPE_ARN,
+          CurrentState: 'RUNNING',
+          Source: QUEUE_ARN,
+          Enrichment: FUNCTION_ARN,
+          Target: BUS_ARN,
+        },
+      ],
+    });
+
+    const response = await routes.request(`/pipes?source=${encodeURIComponent(QUEUE_ARN)}`);
+
+    expect(await response.json()).toMatchObject({
+      pipes: [
+        {
+          name: 'orders',
+          state: 'RUNNING',
+          sourceKind: 'sqs',
+          enrichmentArn: FUNCTION_ARN,
+          targetKind: 'events',
+        },
+      ],
+    });
+    expect(pipesMock.commandCalls(ListPipesCommand)[0]?.args[0].input.SourcePrefix).toBe(QUEUE_ARN);
+  });
+});
+
+describe('PUT /pipes/:name/tags', () => {
+  it('should remove and set only the tags that changed', async () => {
+    pipesMock.on(DescribePipeCommand).resolves({ Arn: PIPE_ARN, Tags: { a: '1', b: '2' } });
+
+    const response = await send('PUT', '/pipes/orders/tags', { tags: { b: '2', c: '3' } });
+
+    expect(response.status).toBe(204);
+    expect(pipesMock.commandCalls(UntagResourceCommand)[0]?.args[0].input.tagKeys).toEqual(['a']);
+    expect(pipesMock.commandCalls(TagResourceCommand)[0]?.args[0].input.tags).toEqual({ c: '3' });
+  });
+});
+
+describe('GET /table-streams', () => {
+  it('should list only the tables whose stream is on', async () => {
+    dynamodbMock.on(ListTablesCommand).resolves({ TableNames: ['orders', 'users'] });
+    dynamodbMock
+      .on(DescribeTableCommand, { TableName: 'orders' })
+      .resolves({
+        Table: { LatestStreamArn: STREAM_ARN, StreamSpecification: { StreamEnabled: true } },
+      })
+      // A stream that was turned off keeps its ARN for a day
+      .on(DescribeTableCommand, { TableName: 'users' })
+      .resolves({ Table: { LatestStreamArn: 'arn:old' } });
+
+    const response = await routes.request('/table-streams');
+
+    expect(await response.json()).toEqual({
+      tableStreams: [{ tableName: 'orders', streamArn: STREAM_ARN }],
+    });
+  });
+});

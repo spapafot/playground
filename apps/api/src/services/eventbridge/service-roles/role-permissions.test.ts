@@ -5,7 +5,13 @@ import { rolePermissions } from './role-permissions.js';
 const QUEUE_ARN = `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:orders`;
 const FUNCTION_ARN = `arn:aws:lambda:${REGION}:${ACCOUNT_ID}:function:orders`;
 const TASK_DEFINITION_ARN = `arn:aws:ecs:${REGION}:${ACCOUNT_ID}:task-definition/orders:1`;
-const NO_USAGE = { targetArns: [], sourceArns: [], taskDefinitionArns: [] };
+const NO_USAGE = {
+  targetArns: [],
+  sourceArns: [],
+  taskDefinitionArns: [],
+  logGroupArns: [],
+  kmsKeyArns: [],
+};
 
 describe('rolePermissions', () => {
   it('should allow sending to each target once', () => {
@@ -65,5 +71,29 @@ describe('rolePermissions', () => {
     expect(
       rolePermissions({ ...NO_USAGE, targetArns: ['arn:aws:glue:::x', 'arn:aws:scheduler:::x'] }),
     ).toEqual([]);
+  });
+
+  it('should allow writing to the streams of a log group and using a key', () => {
+    const logGroupArn = `arn:aws:logs:${REGION}:${ACCOUNT_ID}:log-group:/aws/vendedlogs/pipes/a`;
+    const keyArn = `arn:aws:kms:${REGION}:${ACCOUNT_ID}:key/1`;
+
+    const statements = rolePermissions({
+      ...NO_USAGE,
+      logGroupArns: [logGroupArn],
+      kmsKeyArns: [keyArn],
+    });
+
+    expect(statements).toEqual([
+      {
+        Effect: 'Allow',
+        Action: ['logs:CreateLogStream', 'logs:PutLogEvents'],
+        Resource: `${logGroupArn}:*`,
+      },
+      {
+        Effect: 'Allow',
+        Action: ['kms:Decrypt', 'kms:DescribeKey', 'kms:GenerateDataKey'],
+        Resource: keyArn,
+      },
+    ]);
   });
 });

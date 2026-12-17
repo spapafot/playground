@@ -1,0 +1,151 @@
+import type { PipeSourceParameters, UpdatePipeSourceParameters } from '@aws-sdk/client-pipes';
+import { z } from 'zod';
+import { MAX_ARN_LENGTH, MAX_EVENT_PATTERN_LENGTH } from '../schemas.js';
+
+const MAX_BATCH_SIZE = 10_000;
+const MAX_BATCHING_WINDOW_SECONDS = 300;
+const MAX_FILTERS = 5;
+const MAX_RECORD_AGE_SECONDS = 604_800;
+const MAX_RETRY_ATTEMPTS = 10_000;
+const MAX_PARALLELIZATION_FACTOR = 10;
+/** Both "maximum" settings of a stream take -1 for "no limit". */
+const NO_LIMIT = -1;
+const SERVICE_SEGMENT = 2;
+
+export type PipeSourceKind = 'sqs' | 'kinesis' | 'dynamodb' | 'other';
+
+const streamSettingsSchema = z.object({
+  startingPosition: z.enum(['LATEST', 'TRIM_HORIZON', 'AT_TIMESTAMP']),
+  /** Needed for AT_TIMESTAMP, which only Kinesis streams accept. */
+  startingAt: z.iso.datetime().optional(),
+  maximumRecordAgeInSeconds: z.int().min(NO_LIMIT).max(MAX_RECORD_AGE_SECONDS),
+  maximumRetryAttempts: z.int().min(NO_LIMIT).max(MAX_RETRY_ATTEMPTS),
+  parallelizationFactor: z.int().min(1).max(MAX_PARALLELIZATION_FACTOR),
+  /** Halves a failed batch and tries both parts. It can't be turned off again. */
+  splitsFailedBatches: z.boolean(),
+  deadLetterQueueArn: z
+    .string()
+    .max(MAX_ARN_LENGTH)
+    .startsWith('arn:', 'ARNs start with "arn:"')
+    .optional(),
+});
+
+export const pipeSourceSettingsSchema = z.object({
+  batchSize: z.int().min(1).max(MAX_BATCH_SIZE),
+  batchingWindowInSeconds: z.int().min(0).max(MAX_BATCHING_WINDOW_SECONDS),
+  stream: streamSettingsSchema.optional(),
+});
+
+export const pipeFiltersSchema = z
+  .array(z.string().min(1).max(MAX_EVENT_PATTERN_LENGTH))
+  .max(MAX_FILTERS);
+
+export type PipeSourceSettingsInput = z.infer<typeof pipeSourceSettingsSchema>;
+type StreamSettingsInput = z.infer<typeof streamSettingsSchema>;
+
+export interface PipeSourceSettings {
+  batchSize: number | null;
+  batchingWindowInSeconds: number;
+  stream: {
+    startingPosition: StreamSettingsInput['startingPosition'];
+    startingAt: string | null;
+    maximumRecordAgeInSeconds: number;
+    maximumRetryAttempts: number;
+    parallelizationFactor: number;
+    splitsFailedBatches: boolean;
+    deadLetterQueueArn: string | null;
+  } | null;
+}
+
+export function pipeSourceKind(arn: string): PipeSourceKind {
+  const service = arn.split(':')[SERVICE_SEGMENT];
+  return service === 'sqs' || service === 'kinesis' || service === 'dynamodb' ? service : 'other';
+}
+
+export function toPipeSourceSettings(
+  parameters: PipeSourceParameters | undefined,
+): PipeSourceSettings {
+  const kinesis = parameters?.KinesisStreamParameters;
+  const stream = kinesis ?? parameters?.DynamoDBStreamParameters;
+  const batching = stream ?? parameters?.SqsQueueParameters;
+  return {
+    batchSize: batching?.BatchSize ?? null,
+    batchingWindowInSeconds: batching?.MaximumBatchingWindowInSeconds ?? 0,
+    stream: stream
+      ? {
+          startingPosition: stream.StartingPosition ?? 'LATEST',
+          startingAt: kinesis?.StartingPositionTimestamp?.toISOString() ?? null,
+          maximumRecordAgeInSeconds: stream.MaximumRecordAgeInSeconds ?? NO_LIMIT,
+          maximumRetryAttempts: stream.MaximumRetryAttempts ?? NO_LIMIT,
+          parallelizationFactor: stream.ParallelizationFactor ?? 1,
+          splitsFailedBatches: stream.OnPartialBatchItemFailure === 'AUTOMATIC_BISECT',
+          deadLetterQueueArn: stream.DeadLetterConfig?.Arn ?? null,
+        }
+      : null,
+  };
+}
+
+export function toPipeFilters(parameters: PipeSourceParameters | undefined): string[] {
+  return (parameters?.FilterCriteria?.Filters ?? []).flatMap(({ Pattern }) => Pattern ?? []);
+}
+
+/** UpdatePipe keeps what it isn't sent, so every setting is named, an empty one included. */
+function streamParameters(settings: PipeSourceSettingsInput, stream: StreamSettingsInput) {
+  return {
+    BatchSize: settings.batchSize,
+    MaximumBatchingWindowInSeconds: settings.batchingWindowInSeconds,
+    MaximumRecordAgeInSeconds: stream.maximumRecordAgeInSeconds,
+    MaximumRetryAttempts: stream.maximumRetryAttempts,
+    ParallelizationFactor: stream.parallelizationFactor,
+    OnPartialBatchItemFailure: stream.splitsFailedBatches
+      ? ('AUTOMATIC_BISECT' as const)
+      : undefined,
+    DeadLetterConfig: stream.deadLetterQueueArn ? { Arn: stream.deadLetterQueueArn } : {},
+  };
+}
+
+/** What can change after the pipe exists: everything except where a stream starts. */
+export function toUpdatedSourceParameters(
+  kind: PipeSourceKind,
+  settings: PipeSourceSettingsInput,
+  filters: string[],
+): UpdatePipeSourceParameters {
+  const FilterCriteria = { Filters: filters.map((Pattern) => ({ Pattern })) };
+  if (kind === 'sqs') {
+    return {
+      FilterCriteria,
+      SqsQueueParameters: {
+        BatchSize: settings.batchSize,
+        MaximumBatchingWindowInSeconds: settings.batchingWindowInSeconds,
+      },
+    };
+  }
+  if (!settings.stream) return { FilterCriteria };
+  const parameters = streamParameters(settings, settings.stream);
+  if (kind === 'kinesis') return { FilterCriteria, KinesisStreamParameters: parameters };
+  if (kind === 'dynamodb') return { FilterCriteria, DynamoDBStreamParameters: parameters };
+  return { FilterCriteria };
+}
+
+export function toCreatedSourceParameters(
+  kind: PipeSourceKind,
+  settings: PipeSourceSettingsInput,
+  filters: string[],
+): PipeSourceParameters {
+  const { KinesisStreamParameters, DynamoDBStreamParameters, FilterCriteria, SqsQueueParameters } =
+    toUpdatedSourceParameters(kind, settings, filters);
+  const { stream } = settings;
+  return {
+    FilterCriteria,
+    SqsQueueParameters,
+    KinesisStreamParameters: KinesisStreamParameters && {
+      ...KinesisStreamParameters,
+      StartingPosition: stream?.startingPosition,
+      StartingPositionTimestamp: stream?.startingAt ? new Date(stream.startingAt) : undefined,
+    },
+    DynamoDBStreamParameters: DynamoDBStreamParameters && {
+      ...DynamoDBStreamParameters,
+      StartingPosition: stream?.startingPosition === 'TRIM_HORIZON' ? 'TRIM_HORIZON' : 'LATEST',
+    },
+  };
+}

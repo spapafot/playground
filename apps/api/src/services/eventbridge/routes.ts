@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { createBusRoutes } from './buses/routes.js';
 import type { EventBridgeAreaRoutes, EventBridgeContext } from './eventbridge-context.js';
 import { createEventRoutes } from './events/routes.js';
+import { createPipeRoutes } from './pipes/routes.js';
 import { createRuleRoutes } from './rules/routes.js';
 import { createSchedulerRoutes } from './scheduler/routes.js';
 import { createServiceRoleRoutes } from './service-roles/routes.js';
@@ -12,6 +13,7 @@ const AREA_ROUTES: EventBridgeAreaRoutes[] = [
   createEventRoutes,
   createServiceRoleRoutes,
   createSchedulerRoutes,
+  createPipeRoutes,
 ];
 
 /** Every area defines its full paths, so they all mount at the service root. */

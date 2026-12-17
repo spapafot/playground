@@ -55,7 +55,12 @@ export function createEventBridgeLiveHelpers(app: ReturnType<typeof liveApp>) {
   async function createRole(
     roleName: string,
     service: 'events' | 'scheduler' | 'pipes',
-    usage: { targetArns?: string[]; sourceArns?: string[]; taskDefinitionArns?: string[] },
+    usage: {
+      targetArns?: string[];
+      sourceArns?: string[];
+      taskDefinitionArns?: string[];
+      logGroupArns?: string[];
+    },
   ): Promise<string> {
     const { role } = await sendJson<{ role: { arn: string } }>(
       'POST',

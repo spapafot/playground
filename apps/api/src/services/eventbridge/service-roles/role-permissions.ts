@@ -10,6 +10,10 @@ export interface RoleUsage {
   sourceArns: string[];
   /** The task definitions an ECS target runs. */
   taskDefinitionArns: string[];
+  /** The log groups a pipe writes its execution log to. */
+  logGroupArns: string[];
+  /** The customer managed keys that encrypt the schedule or the pipe. */
+  kmsKeyArns: string[];
 }
 
 const TARGET_ACTIONS: Partial<Record<TargetKind, string[]>> = {
@@ -39,6 +43,9 @@ const SOURCE_ACTIONS: Record<string, string[]> = {
     'dynamodb:ListStreams',
   ],
 };
+
+const LOG_ACTIONS = ['logs:CreateLogStream', 'logs:PutLogEvents'];
+const KMS_ACTIONS = ['kms:Decrypt', 'kms:DescribeKey', 'kms:GenerateDataKey'];
 
 function allow(action: string[], resource: string | string[]): PermissionStatement {
   return { Effect: 'Allow', Action: action, Resource: resource };
@@ -81,11 +88,20 @@ export function rolePermissions({
   targetArns,
   sourceArns,
   taskDefinitionArns,
+  logGroupArns,
+  kmsKeyArns,
 }: RoleUsage): PermissionStatement[] {
   const sources = [...new Set(sourceArns)].flatMap((arn) => {
     const actions = SOURCE_ACTIONS[arn.split(':')[2] ?? ''];
     return actions ? [allow(actions, arn)] : [];
   });
   const targets = [...new Set(targetArns)].flatMap((arn) => targetStatement(arn) ?? []);
-  return [...sources, ...targets, ...taskStatements([...new Set(taskDefinitionArns)])];
+  return [
+    ...sources,
+    ...targets,
+    ...taskStatements([...new Set(taskDefinitionArns)]),
+    // Writing addresses the streams of the group
+    ...logGroupArns.map((arn) => allow(LOG_ACTIONS, `${arn}:*`)),
+    ...kmsKeyArns.map((arn) => allow(KMS_ACTIONS, arn)),
+  ];
 }

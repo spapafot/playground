@@ -29,6 +29,8 @@ const createRoleSchema = z.object({
   targetArns: arnsSchema,
   sourceArns: arnsSchema,
   taskDefinitionArns: arnsSchema,
+  logGroupArns: arnsSchema,
+  kmsKeyArns: arnsSchema,
 });
 
 export const createServiceRoleRoutes: EventBridgeAreaRoutes = (eventbridge) =>

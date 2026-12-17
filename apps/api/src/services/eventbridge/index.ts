@@ -1,6 +1,9 @@
+import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
+import { PipesClient } from '@aws-sdk/client-pipes';
 import { SchedulerClient } from '@aws-sdk/client-scheduler';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { GetCallerIdentityCommand } from '@aws-sdk/client-sts';
@@ -23,10 +26,19 @@ export const eventbridgeModule: ServiceModule = {
         'eventbridge-scheduler',
         (baseConfig) => new SchedulerClient(baseConfig),
       ),
+      pipes: clients.provider('eventbridge-pipes', (baseConfig) => new PipesClient(baseConfig)),
       sqs: clients.sqs,
       // The SNS module owns the "sns" key; a key of its own keeps the two clients apart
       sns: clients.provider('eventbridge-sns', (baseConfig) => new SNSClient(baseConfig)),
       lambda: clients.provider('eventbridge-lambda', (baseConfig) => new LambdaClient(baseConfig)),
+      logs: clients.provider(
+        'eventbridge-logs',
+        (baseConfig) => new CloudWatchLogsClient(baseConfig),
+      ),
+      dynamodb: clients.provider(
+        'eventbridge-dynamodb',
+        (baseConfig) => new DynamoDBClient(baseConfig),
+      ),
       iam: clients.provider('eventbridge-iam', (baseConfig) => new IAMClient(baseConfig)),
       getAccountId: async () => {
         const identity = await clients.sts().send(new GetCallerIdentityCommand({}));
