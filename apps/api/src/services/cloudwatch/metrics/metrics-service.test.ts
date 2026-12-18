@@ -174,6 +174,60 @@ describe('metrics service', () => {
       // Assert
       expect(results).toEqual([{ id: 'm0', label: 'Orders latency', points: [] }]);
     });
+
+    it('should send expressions with their period and leave out metrics that return no data', async () => {
+      // Arrange
+      cloudwatchMock.on(GetMetricDataCommand).resolves({
+        MetricDataResults: [{ Id: 'e1', Label: 'double', Timestamps: [FIRST_MINUTE], Values: [4] }],
+      });
+
+      // Act
+      const results = await service.getMetricData({
+        startTime: FIRST_MINUTE,
+        endTime: THIRD_MINUTE,
+        queries: [
+          { ...query, returnData: false },
+          { id: 'e1', expression: 'm0 * 2', label: 'double' },
+          { id: 'q1', expression: 'SELECT AVG(Latency) FROM "Playground/orders"', period: 300 },
+        ],
+      });
+
+      // Assert
+      const sent = cloudwatchMock.commandCalls(GetMetricDataCommand)[0]?.args[0].input;
+      expect(sent?.MetricDataQueries?.[0]).toMatchObject({ Id: 'm0', ReturnData: false });
+      expect(sent?.MetricDataQueries?.[1]).toEqual({
+        Id: 'e1',
+        Label: 'double',
+        ReturnData: true,
+        Expression: 'm0 * 2',
+        Period: undefined,
+      });
+      expect(sent?.MetricDataQueries?.[2]).toMatchObject({ Id: 'q1', Period: 300 });
+      expect(results.map((series) => series.id)).toEqual(['e1', 'q1']);
+    });
+
+    it('should answer one series per metric a search finds, with ids made unique', async () => {
+      // Arrange
+      cloudwatchMock.on(GetMetricDataCommand).resolves({
+        MetricDataResults: [
+          { Id: 's1', Label: 'Latency orders', Timestamps: [FIRST_MINUTE], Values: [1] },
+          { Id: 's1', Label: 'Latency users', Timestamps: [FIRST_MINUTE], Values: [2] },
+        ],
+      });
+
+      // Act
+      const results = await service.getMetricData({
+        startTime: FIRST_MINUTE,
+        endTime: THIRD_MINUTE,
+        queries: [{ id: 's1', expression: "SEARCH('Latency', 'Average', 60)", label: 'Ignored' }],
+      });
+
+      // Assert
+      expect(results.map(({ id, label }) => ({ id, label }))).toEqual([
+        { id: 's1', label: 'Latency orders' },
+        { id: 's1_2', label: 'Latency users' },
+      ]);
+    });
   });
 });
 

@@ -15,7 +15,6 @@ import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
-import type { MetricTimeRangeId } from '../../../components/metric-time-range';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
@@ -32,8 +31,9 @@ import {
 import { useAlarm, useAlarmHistory, useSetAlarmActionsEnabled } from './alarms-queries';
 import type { AlarmState, AlarmSummary } from './alarms-types';
 import { DeleteAlarmsModal } from './DeleteAlarmsModal';
+import { relativeRange, type GraphTimeRange } from '../time-range/graph-time-range';
 
-const DEFAULT_RANGE: MetricTimeRangeId = '3h';
+const DEFAULT_RANGE = relativeRange('3h');
 const ENABLE_ACTIONS = 'enable-actions';
 const DISABLE_ACTIONS = 'disable-actions';
 const HISTORY_TYPE_LABELS: Readonly<Record<string, string>> = {
@@ -186,7 +186,7 @@ export function AlarmDetailPage() {
   const setActionsEnabled = useSetAlarmActionsEnabled();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [range, setRange] = useState<MetricTimeRangeId>(DEFAULT_RANGE);
+  const [range, setRange] = useState<GraphTimeRange>(DEFAULT_RANGE);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
   if (alarmQuery.isPending) {

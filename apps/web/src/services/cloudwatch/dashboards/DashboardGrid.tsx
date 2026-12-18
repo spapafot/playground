@@ -4,11 +4,11 @@ import Header from '@cloudscape-design/components/header';
 import type { CSSProperties } from 'react';
 
 import { MetricChart } from '../../../components/MetricChart';
-import { metricTimeWindow, type MetricTimeRangeId } from '../../../components/metric-time-range';
 import { useMetricData } from '../metrics/metrics-queries';
 import type { DashboardWidget, MetricWidget, TextWidget, WidgetPosition } from './dashboard-body';
 
 import './dashboards.css';
+import { graphTimeWindow, type GraphTimeRange } from '../time-range/graph-time-range';
 
 /** Height of one dashboard grid row; CloudWatch widgets are 6 rows tall by default. */
 const ROW_HEIGHT_PX = 36;
@@ -30,9 +30,9 @@ function chartHeight(rows: number): number {
   return Math.max(MIN_CHART_HEIGHT_PX, widgetHeight - WIDGET_CHROME_PX);
 }
 
-function MetricWidgetView({ widget, range }: { widget: MetricWidget; range: MetricTimeRangeId }) {
+function MetricWidgetView({ widget, range }: { widget: MetricWidget; range: GraphTimeRange }) {
   const metricData = useMetricData(range, widget.metrics);
-  const fallbackWindow = metricTimeWindow(range);
+  const fallbackWindow = graphTimeWindow(range);
   const series = (metricData.data?.series ?? []).map((metricSeries, index) => ({
     ...metricSeries,
     label: widget.labels[index] ?? metricSeries.label,
@@ -83,7 +83,7 @@ function TextWidgetView({ widget }: { widget: TextWidget }) {
 
 interface DashboardGridProps {
   widgets: readonly DashboardWidget[];
-  range: MetricTimeRangeId;
+  range: GraphTimeRange;
 }
 
 /** A read-only view of the dashboard's 24-column grid, each widget at its x, y, width, height. */

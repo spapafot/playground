@@ -12,7 +12,6 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 import { useState } from 'react';
 
-import type { MetricTimeRangeId } from '../../../../components/metric-time-range';
 import { MetricGraphPanel } from '../../metrics/MetricGraphPanel';
 import {
   ALARM_PERIODS,
@@ -35,8 +34,9 @@ import {
 import { SelectMetricModal } from './SelectMetricModal';
 
 import './create-alarm.css';
+import { relativeRange, type GraphTimeRange } from '../../time-range/graph-time-range';
 
-const PREVIEW_RANGE: MetricTimeRangeId = '3h';
+const PREVIEW_RANGE = relativeRange('3h');
 const PREVIEW_HEIGHT = 220;
 const THRESHOLD_PLACEHOLDER = '10000';
 /** The console shows three data source tiles and two type tiles; Playground keeps their widths. */
@@ -52,7 +52,7 @@ interface MetricStepProps {
 /** Step 1 of Create alarm: data source, metric and conditions (captures 03 and 11). */
 export function MetricStep({ values, errors, onChange }: MetricStepProps) {
   const [isSelectingMetric, setIsSelectingMetric] = useState(false);
-  const [previewRange, setPreviewRange] = useState<MetricTimeRangeId>(PREVIEW_RANGE);
+  const [previewRange, setPreviewRange] = useState<GraphTimeRange>(PREVIEW_RANGE);
   const graphedMetric = toGraphedMetric(values);
   const threshold = parseThreshold(values.thresholdText);
   const metricName = values.metric?.metricName ?? 'the metric';

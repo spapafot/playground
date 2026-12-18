@@ -6,8 +6,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { ReactNode } from 'react';
 
 import { MetricChart, type MetricThreshold } from '../../../components/MetricChart';
-import { metricTimeWindow, type MetricTimeRangeId } from '../../../components/metric-time-range';
-import { MetricTimeRangeControl } from '../../../components/MetricTimeRangeControl';
+import { GraphTimeRangeControl } from '../time-range/GraphTimeRangeControl';
+import { graphTimeWindow, type GraphTimeRange } from '../time-range/graph-time-range';
 import { useMetricData } from './metrics-queries';
 import type { GraphedMetric } from './metrics-types';
 
@@ -15,8 +15,8 @@ const UNTITLED_GRAPH = 'Untitled graph';
 
 interface MetricGraphPanelProps {
   metrics: readonly GraphedMetric[];
-  range: MetricTimeRangeId;
-  onRangeChange: (range: MetricTimeRangeId) => void;
+  range: GraphTimeRange;
+  onRangeChange: (range: GraphTimeRange) => void;
   ariaLabel: string;
   /** Defaults to the metric name when one metric is graphed, else "Untitled graph". */
   title?: string;
@@ -40,7 +40,7 @@ export function MetricGraphPanel({
   height,
 }: MetricGraphPanelProps) {
   const metricData = useMetricData(range, metrics);
-  const fallbackWindow = metricTimeWindow(range);
+  const fallbackWindow = graphTimeWindow(range);
   const graphTitle = title ?? (metrics.length === 1 ? metrics[0]?.metricName : UNTITLED_GRAPH);
 
   return (
@@ -51,11 +51,7 @@ export function MetricGraphPanel({
           description={description}
           actions={
             <SpaceBetween direction="horizontal" size="xs" alignItems="center">
-              <MetricTimeRangeControl
-                value={range}
-                onChange={onRangeChange}
-                label="Date time range"
-              />
+              <GraphTimeRangeControl value={range} onChange={onRangeChange} />
               <Box color="text-body-secondary">UTC timezone</Box>
               <Button
                 iconName="refresh"

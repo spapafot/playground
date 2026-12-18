@@ -10,8 +10,6 @@ import { useParams } from 'react-router-dom';
 import { isNotFound } from '../../../api/client';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
-import type { MetricTimeRangeId } from '../../../components/metric-time-range';
-import { MetricTimeRangeControl } from '../../../components/MetricTimeRangeControl';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
@@ -25,8 +23,10 @@ import {
 } from './dashboard-body';
 import { DashboardGrid } from './DashboardGrid';
 import { useDashboard, useSaveDashboard } from './dashboards-queries';
+import { GraphTimeRangeControl } from '../time-range/GraphTimeRangeControl';
+import { relativeRange, type GraphTimeRange } from '../time-range/graph-time-range';
 
-const DEFAULT_RANGE: MetricTimeRangeId = '3h';
+const DEFAULT_RANGE = relativeRange('3h');
 const METRIC_DATA_QUERY_PREFIX = ['cloudwatch', 'metric-data'];
 
 /**
@@ -40,7 +40,7 @@ export function DashboardPage() {
   const saveDashboard = useSaveDashboard(name);
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [range, setRange] = useState<MetricTimeRangeId>(DEFAULT_RANGE);
+  const [range, setRange] = useState<GraphTimeRange>(DEFAULT_RANGE);
   const [addedWidgets, setAddedWidgets] = useState<unknown[]>([]);
   const [isAddingWidget, setIsAddingWidget] = useState(false);
 
@@ -102,7 +102,7 @@ export function DashboardPage() {
         variant="h1"
         actions={
           <SpaceBetween direction="horizontal" size="xs" alignItems="center">
-            <MetricTimeRangeControl value={range} onChange={setRange} label="Date time range" />
+            <GraphTimeRangeControl value={range} onChange={setRange} />
             <Button
               iconName="refresh"
               ariaLabel="Refresh"

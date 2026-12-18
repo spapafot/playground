@@ -5,8 +5,8 @@ import Table from '@cloudscape-design/components/table';
 import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
 
-import type { MetricTimeRangeId } from '../../../components/metric-time-range';
 import { EmptyState } from '../../../components/EmptyState';
+import type { GraphTimeRange } from '../time-range/graph-time-range';
 import { MetricGraphPanel } from './MetricGraphPanel';
 import { MetricsBrowser } from './MetricsBrowser';
 import {
@@ -35,8 +35,8 @@ interface MetricsWorkspaceProps {
   graphedMetrics: readonly GraphedMetric[];
   onGraphedMetricsChange: (metrics: GraphedMetric[]) => void;
   selectionType: 'multi' | 'single';
-  range: MetricTimeRangeId;
-  onRangeChange: (range: MetricTimeRangeId) => void;
+  range: GraphTimeRange;
+  onRangeChange: (range: GraphTimeRange) => void;
   graphAriaLabel: string;
 }
 

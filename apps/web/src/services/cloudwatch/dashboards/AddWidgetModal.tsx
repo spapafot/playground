@@ -6,12 +6,12 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import type { MetricTimeRangeId } from '../../../components/metric-time-range';
 import { MetricsWorkspace } from '../metrics/MetricsWorkspace';
 import type { GraphedMetric } from '../metrics/metrics-types';
+import { type GraphTimeRange } from '../time-range/graph-time-range';
 
 interface AddWidgetModalProps {
-  range: MetricTimeRangeId;
+  range: GraphTimeRange;
   onAdd: (metrics: GraphedMetric[], title: string) => void;
   onDismiss: () => void;
 }
