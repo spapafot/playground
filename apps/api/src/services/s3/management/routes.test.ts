@@ -158,6 +158,18 @@ describe('S3 management routes', () => {
       expect(s3.commandCalls(PutBucketLifecycleConfigurationCommand)).toHaveLength(0);
     });
 
+    it('should refuse the default minimum size of a bucket without rules', async () => {
+      const response = await callRoute(routes, '/buckets/b/transition-minimum-size', 'PUT', {
+        transitionMinimumSize: 'varies_by_storage_class',
+      });
+
+      expect(response.status).toBe(400);
+      expect((response.body as { error: { message: string } }).error.message).toMatch(
+        /Create a lifecycle rule first/,
+      );
+      expect(s3.commandCalls(DeleteBucketLifecycleCommand)).toHaveLength(0);
+    });
+
     it('should answer 404 when the rule to disable is gone', async () => {
       const { status } = await callRoute(routes, '/buckets/b/lifecycle-rules/x/status', 'PUT', {
         enabled: false,

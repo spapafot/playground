@@ -75,6 +75,10 @@ describeLive('S3 bucket management on the emulator', () => {
 
     await sendS3(`${path}/lifecycle-rules`, 'DELETE', { names: [lifecycleRule.name] });
     expect((await getManagement()).lifecycle).toMatchObject({ value: { rules: [] } });
+    const withoutRules = await sendS3(`${path}/transition-minimum-size`, 'PUT', {
+      transitionMinimumSize: 'varies_by_storage_class',
+    });
+    expect(withoutRules.status).toBe(400);
   });
 
   it('should pass on why S3 refuses a lifecycle rule', async () => {

@@ -16,6 +16,9 @@ import type {
 
 const ITEM_LABEL = 'lifecycle rule';
 const DEFAULT_TRANSITION_MINIMUM: TransitionMinimumSize = 'all_storage_classes_128K';
+const HTTP_BAD_REQUEST = 400;
+const NO_RULES_FOR_SIZE_MESSAGE =
+  'S3 keeps the default minimum object size with the lifecycle rules. Create a lifecycle rule first.';
 
 export interface LifecycleRule extends Omit<
   LifecycleRuleInput,
@@ -227,12 +230,21 @@ export async function deleteLifecycleRules(
   });
 }
 
-/** S3 keeps this setting with the rules, so a bucket without rules has none to change. */
+/**
+ * S3 keeps this setting with the rules and refuses a configuration without rules, so a bucket
+ * without rules has none to change.
+ */
 export async function setTransitionMinimumSize(
   context: S3Context,
   bucket: string,
   transitionMinimumSize: TransitionMinimumSize,
 ): Promise<void> {
   const configuration = await readConfiguration(context, bucket);
+  if (configuration.rules.length === 0) {
+    throw Object.assign(new Error(NO_RULES_FOR_SIZE_MESSAGE), {
+      name: 'InvalidRequest',
+      $metadata: { httpStatusCode: HTTP_BAD_REQUEST },
+    });
+  }
   await writeConfiguration(context, bucket, { ...configuration, transitionMinimumSize });
 }

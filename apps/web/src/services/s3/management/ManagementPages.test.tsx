@@ -109,10 +109,38 @@ describe('bucket management pages', () => {
     });
   });
 
+  it('should ask for a lifecycle rule before the default minimum size for transitions', async () => {
+    const route = `PUT ${BUCKET_API}/transition-minimum-size`;
+    const api = mockManagement({}, { [route]: { status: HTTP_NO_CONTENT } });
+
+    renderSettingsRoute(s3Paths.editSetting('demo', 'transitionsize'), [
+      { path: s3Paths.editSettingPattern('transitionsize'), element: <EditTransitionSizePage /> },
+    ]);
+
+    expect(await screen.findByText('No lifecycle rules')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Create lifecycle rule' })).toHaveAttribute(
+      'href',
+      s3Paths.createConfiguration('demo', 'lifecycle'),
+    );
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+    expect(api.requestsTo(route)).toHaveLength(0);
+  });
+
   it('should change the default minimum size for transitions', async () => {
     const user = userEvent.setup();
     const route = `PUT ${BUCKET_API}/transition-minimum-size`;
-    const api = mockManagement({}, { [route]: { status: HTTP_NO_CONTENT } });
+    const api = mockManagement(
+      {
+        lifecycle: {
+          status: 'ok',
+          value: {
+            transitionMinimumSize: 'all_storage_classes_128K',
+            rules: [createLifecycleRule()],
+          },
+        },
+      },
+      { [route]: { status: HTTP_NO_CONTENT } },
+    );
     renderSettingsRoute(s3Paths.editSetting('demo', 'transitionsize'), [
       { path: s3Paths.editSettingPattern('transitionsize'), element: <EditTransitionSizePage /> },
       { path: s3Paths.bucketPattern, element: <LocationProbe /> },

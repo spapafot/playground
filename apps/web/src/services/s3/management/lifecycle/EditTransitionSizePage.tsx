@@ -3,6 +3,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import { useState } from 'react';
 
+import { NotFoundState } from '../../../../components/NotFoundState';
 import { EditSettingPage } from '../../components/EditSettingPage';
 import { SettingForm } from '../../components/SettingForm';
 import { s3Paths } from '../../s3-paths';
@@ -56,7 +57,19 @@ export function EditTransitionSizePage() {
       resourceLabel="lifecycle rules"
       selectSection={({ lifecycle }) => lifecycle}
     >
-      {({ transitionMinimumSize }) => <TransitionSizeForm current={transitionMinimumSize} />}
+      {({ transitionMinimumSize, rules }) =>
+        // S3 keeps the default with the rules and refuses a configuration without rules
+        rules.length > 0 ? (
+          <TransitionSizeForm current={transitionMinimumSize} />
+        ) : (
+          <NotFoundState
+            title="No lifecycle rules"
+            message="S3 keeps the default minimum object size with the lifecycle rules, so create a rule first."
+            backHref={s3Paths.createConfiguration(bucketName, 'lifecycle')}
+            backText="Create lifecycle rule"
+          />
+        )
+      }
     </EditSettingPage>
   );
 }
