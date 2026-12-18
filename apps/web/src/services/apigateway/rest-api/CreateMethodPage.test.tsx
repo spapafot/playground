@@ -38,6 +38,20 @@ function mockCreateMethodApi(options: { functionsAvailable?: boolean } = {}) {
       body: { method: createRestMethodDetail(createMockMethod({ httpMethod: 'POST' })) },
     },
     [`${methodsApiPath('root01')}/GET`]: { body: { method: createRestMethodDetail() } },
+    '/api/apigateway/vpc-links/rest': {
+      body: {
+        vpcLinks: [
+          {
+            id: 'vl0001',
+            name: 'internal-link',
+            description: null,
+            targetArns: [],
+            status: 'AVAILABLE',
+            statusMessage: null,
+          },
+        ],
+      },
+    },
   });
 }
 
@@ -110,6 +124,75 @@ describe('CreateMethodPage', () => {
       {
         httpMethod: 'GET',
         integration: { type: 'http', method: 'GET', url: 'https://example.com', proxy: true },
+      },
+    ]);
+  });
+
+  it('should send an AWS service integration with its action and role', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCreateMethodApi();
+    renderApp(createPath('root01'));
+    await chooseMethodType(user, 'GET');
+    await user.click(screen.getByRole('radio', { name: /^AWS service/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^AWS service/ }));
+    await user.click(await screen.findByRole('option', { name: 'Simple Queue Service (SQS)' }));
+    await user.type(screen.getByRole('textbox', { name: 'Action name' }), 'SendMessage');
+    await user.type(
+      screen.getByRole('textbox', { name: /Execution role/ }),
+      'arn:aws:iam::000000000000:role/apigateway-sqs',
+    );
+    await user.click(screen.getByRole('button', { name: 'Create method' }));
+
+    // Assert
+    await screen.findByText('Method GET created on /.');
+    expect(getRequestBodies(fetchMock, 'POST', methodsApiPath('root01'))).toEqual([
+      {
+        httpMethod: 'GET',
+        integration: {
+          type: 'aws',
+          service: 'sqs',
+          subdomain: '',
+          method: 'POST',
+          actionType: 'action',
+          actionValue: 'SendMessage',
+          roleArn: 'arn:aws:iam::000000000000:role/apigateway-sqs',
+        },
+      },
+    ]);
+  });
+
+  it('should send a VPC link integration with the chosen link', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCreateMethodApi();
+    renderApp(createPath('root01'));
+    await chooseMethodType(user, 'GET');
+    await user.click(screen.getByRole('radio', { name: /^VPC link/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^VPC link/ }));
+    await user.click(await screen.findByRole('option', { name: /internal-link/ }));
+    await user.type(
+      screen.getByPlaceholderText('Enter an endpoint URL'),
+      'http://internal.example',
+    );
+    await user.click(screen.getByRole('button', { name: 'Create method' }));
+
+    // Assert
+    await screen.findByText('Method GET created on /.');
+    expect(getRequestBodies(fetchMock, 'POST', methodsApiPath('root01'))).toEqual([
+      {
+        httpMethod: 'GET',
+        integration: {
+          type: 'vpc-link',
+          method: 'GET',
+          url: 'http://internal.example',
+          proxy: false,
+          vpcLinkId: 'vl0001',
+        },
       },
     ]);
   });

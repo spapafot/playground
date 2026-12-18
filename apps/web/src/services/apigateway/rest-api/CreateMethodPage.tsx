@@ -2,16 +2,12 @@ import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Tiles from '@cloudscape-design/components/tiles';
-import Toggle from '@cloudscape-design/components/toggle';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
-import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
@@ -20,7 +16,6 @@ import { REST_METHODS } from '../apigateway-format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateMethod, useRestResources } from '../apigateway-queries';
 import type { RestResource } from '../apigateway-types';
-import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import {
   buildMethodIntegration,
   createDefaultMethodValues,
@@ -28,23 +23,8 @@ import {
   validateCreateMethod,
   type CreateMethodErrors,
   type CreateMethodValues,
-  type IntegrationChoice,
 } from './rest-api-model';
-
-const INTEGRATION_TILES = [
-  {
-    value: 'lambda',
-    label: 'Lambda function',
-    description: 'Integrate your API with a Lambda function.',
-  },
-  { value: 'http', label: 'HTTP', description: 'Integrate with an existing HTTP endpoint.' },
-  {
-    value: 'mock',
-    label: 'Mock',
-    description: 'Generate a response based on API Gateway mappings and transformations.',
-  },
-];
-const INTEGRATION_TILE_COLUMNS = 3;
+import { IntegrationFields } from '../rest-method/IntegrationFields';
 
 function toOption(value: string) {
   return { value, label: value };
@@ -124,72 +104,7 @@ function CreateMethodForm({ apiId, resource }: CreateMethodFormProps) {
                 }
               />
             </FormField>
-            <FormField label="Integration type">
-              <Tiles
-                value={values.integrationType}
-                items={INTEGRATION_TILES}
-                columns={INTEGRATION_TILE_COLUMNS}
-                ariaLabel="Integration type"
-                onChange={({ detail }) =>
-                  change({ integrationType: detail.value as IntegrationChoice })
-                }
-              />
-            </FormField>
-            {values.integrationType === 'lambda' && (
-              <>
-                <FormField
-                  label="Lambda proxy integration"
-                  info={<InfoLink topic="Lambda proxy integration" />}
-                  description="Send the request to your Lambda function as a structured event."
-                >
-                  <Toggle
-                    checked={values.lambdaProxy}
-                    ariaLabel="Lambda proxy integration"
-                    onChange={({ detail }) => change({ lambdaProxy: detail.checked })}
-                  />
-                </FormField>
-                <LambdaFunctionField
-                  value={values.functionValue}
-                  errorText={errors.functionValue}
-                  description="Provide the Lambda function name or ARN. API Gateway gets permission to invoke it."
-                  onChange={(functionValue) => change({ functionValue })}
-                />
-              </>
-            )}
-            {values.integrationType === 'http' && (
-              <>
-                <FormField
-                  label="HTTP proxy integration"
-                  info={<InfoLink topic="HTTP proxy integration" />}
-                  description="Send the request to the HTTP endpoint and return its response to the client unchanged."
-                >
-                  <Toggle
-                    checked={values.httpProxy}
-                    ariaLabel="HTTP proxy integration"
-                    onChange={({ detail }) => change({ httpProxy: detail.checked })}
-                  />
-                </FormField>
-                <FormField label="HTTP method">
-                  <Select
-                    selectedOption={toOption(values.httpEndpointMethod)}
-                    options={REST_METHODS.map(toOption)}
-                    ariaLabel="HTTP method"
-                    onChange={({ detail }) =>
-                      change({ httpEndpointMethod: detail.selectedOption.value ?? 'GET' })
-                    }
-                  />
-                </FormField>
-                <FormField label="Endpoint URL" errorText={errors.endpointUrl}>
-                  <Input
-                    value={values.endpointUrl}
-                    placeholder="Enter an endpoint URL"
-                    ariaLabel="Endpoint URL"
-                    type="url"
-                    onChange={({ detail }) => change({ endpointUrl: detail.value })}
-                  />
-                </FormField>
-              </>
-            )}
+            <IntegrationFields values={values} errors={errors} onChange={change} />
           </SpaceBetween>
         </Container>
       </Form>

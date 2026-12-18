@@ -1,0 +1,191 @@
+import type { RestMethodDetail } from '../apigateway-types';
+import {
+  buildIntegrationInput,
+  type IntegrationFormErrors,
+  type IntegrationFormValues,
+  integrationValuesFrom,
+  isProxyChoice,
+  validateIntegration,
+} from './integration-form-model';
+import type {
+  ContentHandling,
+  IntegrationRequestInput,
+  PassthroughBehavior,
+} from './rest-method-types';
+
+const INTEGRATION_REQUEST_PREFIX = 'integration.request.';
+const MIN_TIMEOUT_MS = 50;
+export const MAX_TIMEOUT_MS = 29000;
+const CONTENT_TYPE_PATTERN = /^[\w.+-]+\/[\w.+*-]+$/;
+const PARAMETER_NAME_PATTERN = /^[^\s.]+$/;
+const INTEGER_PATTERN = /^\d+$/;
+
+export type MappingLocation = 'path' | 'querystring' | 'header';
+export type ContentHandlingChoice = ContentHandling | 'PASSTHROUGH';
+
+export interface MappingRow {
+  name: string;
+  mappedFrom: string;
+}
+
+export interface TemplateRow {
+  contentType: string;
+  template: string;
+}
+
+export interface IntegrationRequestValues extends IntegrationFormValues {
+  timeoutMs: string;
+  passthroughBehavior: PassthroughBehavior;
+  contentHandling: ContentHandlingChoice;
+  path: MappingRow[];
+  querystring: MappingRow[];
+  header: MappingRow[];
+  templates: TemplateRow[];
+}
+
+export interface IntegrationRequestErrors extends IntegrationFormErrors {
+  timeoutMs?: string;
+  path: (string | undefined)[];
+  querystring: (string | undefined)[];
+  header: (string | undefined)[];
+  templates: (string | undefined)[];
+}
+
+export const MAPPING_LOCATIONS: { location: MappingLocation; title: string }[] = [
+  { location: 'path', title: 'URL path parameters' },
+  { location: 'querystring', title: 'URL query string parameters' },
+  { location: 'header', title: 'URL request headers parameters' },
+];
+
+export const PASSTHROUGH_OPTIONS: { value: PassthroughBehavior; label: string }[] = [
+  {
+    value: 'WHEN_NO_MATCH',
+    label: 'When no template matches the request content-type header',
+  },
+  { value: 'WHEN_NO_TEMPLATES', label: 'When there are no templates defined (recommended)' },
+  { value: 'NEVER', label: 'Never' },
+];
+
+export const CONTENT_HANDLING_OPTIONS: { value: ContentHandlingChoice; label: string }[] = [
+  { value: 'PASSTHROUGH', label: 'Passthrough' },
+  { value: 'CONVERT_TO_BINARY', label: 'Convert to binary' },
+  { value: 'CONVERT_TO_TEXT', label: 'Convert to text' },
+];
+
+function mappingRows(parameters: Record<string, string>, location: MappingLocation): MappingRow[] {
+  const prefix = `${INTEGRATION_REQUEST_PREFIX}${location}.`;
+  return Object.entries(parameters)
+    .filter(([parameter]) => parameter.startsWith(prefix))
+    .map(([parameter, mappedFrom]) => ({ name: parameter.slice(prefix.length), mappedFrom }));
+}
+
+export function integrationRequestValuesFrom(method: RestMethodDetail): IntegrationRequestValues {
+  const { integration } = method;
+  const parameters = integration?.requestParameters ?? {};
+  return {
+    ...integrationValuesFrom(integration),
+    timeoutMs: String(integration?.timeoutInMillis ?? MAX_TIMEOUT_MS),
+    passthroughBehavior: (integration?.passthroughBehavior ??
+      'WHEN_NO_MATCH') as PassthroughBehavior,
+    contentHandling: (integration?.contentHandling ?? 'PASSTHROUGH') as ContentHandlingChoice,
+    path: mappingRows(parameters, 'path'),
+    querystring: mappingRows(parameters, 'querystring'),
+    header: mappingRows(parameters, 'header'),
+    templates: Object.entries(integration?.requestTemplates ?? {}).map(
+      ([contentType, template]) => ({ contentType, template }),
+    ),
+  };
+}
+
+function uniqueRowErrors<Row>(
+  rows: Row[],
+  keyOf: (row: Row) => string,
+  validate: (row: Row) => string | undefined,
+): (string | undefined)[] {
+  const seen = new Set<string>();
+  return rows.map((row) => {
+    const error = validate(row);
+    if (error) return error;
+    const key = keyOf(row).trim();
+    if (seen.has(key)) return `${key} is already in the list.`;
+    seen.add(key);
+    return undefined;
+  });
+}
+
+function mappingErrors(rows: MappingRow[]): (string | undefined)[] {
+  return uniqueRowErrors(
+    rows,
+    (row) => row.name,
+    (row) => {
+      if (!PARAMETER_NAME_PATTERN.test(row.name.trim())) {
+        return 'Enter a name without spaces or dots.';
+      }
+      return row.mappedFrom.trim()
+        ? undefined
+        : "Enter where the value comes from, such as method.request.path.id or 'text'.";
+    },
+  );
+}
+
+export function templateErrors(rows: TemplateRow[]): (string | undefined)[] {
+  return uniqueRowErrors(
+    rows,
+    (row) => row.contentType,
+    (row) =>
+      CONTENT_TYPE_PATTERN.test(row.contentType.trim())
+        ? undefined
+        : 'Enter a content type such as application/json.',
+  );
+}
+
+export function validateIntegrationRequest(
+  values: IntegrationRequestValues,
+): IntegrationRequestErrors {
+  const timeout = Number(values.timeoutMs);
+  const proxy = isProxyChoice(values);
+  return {
+    ...validateIntegration(values),
+    ...(!INTEGER_PATTERN.test(values.timeoutMs.trim()) ||
+    timeout < MIN_TIMEOUT_MS ||
+    timeout > MAX_TIMEOUT_MS
+      ? { timeoutMs: `Enter a timeout from ${MIN_TIMEOUT_MS} to ${MAX_TIMEOUT_MS} milliseconds.` }
+      : {}),
+    path: mappingErrors(values.path),
+    querystring: mappingErrors(values.querystring),
+    header: mappingErrors(values.header),
+    // Proxy integrations send the request as it is, so their templates are not saved
+    templates: proxy ? [] : templateErrors(values.templates),
+  };
+}
+
+export function hasIntegrationRequestErrors(errors: IntegrationRequestErrors): boolean {
+  const { path, querystring, header, templates, ...fields } = errors;
+  return (
+    Object.values(fields).some(Boolean) ||
+    [...path, ...querystring, ...header, ...templates].some(Boolean)
+  );
+}
+
+export function buildIntegrationRequestInput(
+  values: IntegrationRequestValues,
+): IntegrationRequestInput {
+  const requestParameters: Record<string, string> = {};
+  for (const { location } of MAPPING_LOCATIONS) {
+    for (const row of values[location]) {
+      requestParameters[`${INTEGRATION_REQUEST_PREFIX}${location}.${row.name.trim()}`] =
+        row.mappedFrom.trim();
+    }
+  }
+  const proxy = isProxyChoice(values);
+  return {
+    integration: buildIntegrationInput(values),
+    timeoutInMillis: Number(values.timeoutMs),
+    passthroughBehavior: values.passthroughBehavior,
+    contentHandling: values.contentHandling === 'PASSTHROUGH' ? null : values.contentHandling,
+    requestParameters,
+    requestTemplates: proxy
+      ? {}
+      : Object.fromEntries(values.templates.map((row) => [row.contentType.trim(), row.template])),
+  };
+}

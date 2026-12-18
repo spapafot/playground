@@ -1,14 +1,22 @@
 import { lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
-import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
-import {
-  HttpApiBreadcrumbs,
-  HttpApiNavigation,
-  RestApiBreadcrumbs,
-  RestApiNavigation,
-} from './ApiNavigation';
+import type { ServiceDefinition } from '../types';
+import { HttpApiNavigation } from './ApiNavigation';
 import { APIGATEWAY_BASE_PATH, apigatewayPaths } from './apigateway-paths';
+import { REST_METHOD_ROUTES } from './rest-method/rest-method-routes';
+import {
+  apiId,
+  APIS_BREADCRUMB,
+  APIS_TITLE,
+  CREATE_API_BREADCRUMB,
+  HTTP_API_CHROME,
+  httpSectionBreadcrumbs,
+  REST_API_CHROME,
+  restApiBreadcrumbs,
+  restResourcesBreadcrumbs,
+  resourceId,
+} from './apigateway-route-chrome';
 
 const ApiListPage = lazy(async () => ({
   default: (await import('./apis/ApiListPage')).ApiListPage,
@@ -55,9 +63,6 @@ const CreateResourcePage = lazy(async () => ({
 const CreateMethodPage = lazy(async () => ({
   default: (await import('./rest-api/CreateMethodPage')).CreateMethodPage,
 }));
-const MethodDetailPage = lazy(async () => ({
-  default: (await import('./rest-api/MethodDetailPage')).MethodDetailPage,
-}));
 const RestStagesPage = lazy(async () => ({
   default: (await import('./rest-api/RestStagesPage')).RestStagesPage,
 }));
@@ -82,58 +87,6 @@ const HttpThrottlingPage = lazy(async () => ({
 const HttpMetricsPage = lazy(async () => ({
   default: (await import('./http-api/RouteSettingsPage')).HttpMetricsPage,
 }));
-
-const APIS_TITLE = 'APIs';
-const APIS_BREADCRUMB: Breadcrumb = { text: APIS_TITLE, href: apigatewayPaths.apis };
-const CREATE_API_BREADCRUMB: Breadcrumb = { text: 'Create API', href: apigatewayPaths.createApi };
-
-function apiId(params: RouteParams): string {
-  return params.apiId ?? '';
-}
-
-/** The console links the API crumb ("<name> (<id>)", see HttpApiBreadcrumbs) to Routes. */
-function httpApiBreadcrumbs(params: RouteParams): Breadcrumb[] {
-  return [
-    APIS_BREADCRUMB,
-    { text: apiId(params), href: apigatewayPaths.httpRoutes(apiId(params)) },
-  ];
-}
-
-/** Every route inside one HTTP API shows the API's own side navigation and crumbs. */
-const HTTP_API_CHROME = {
-  sideNavigation: HttpApiNavigation,
-  breadcrumbGroup: HttpApiBreadcrumbs,
-};
-const REST_API_CHROME = {
-  sideNavigation: RestApiNavigation,
-  breadcrumbGroup: RestApiBreadcrumbs,
-};
-
-function httpSectionBreadcrumbs(
-  params: RouteParams,
-  text: string,
-  href: (id: string) => string,
-): Breadcrumb[] {
-  return [...httpApiBreadcrumbs(params), { text, href: href(apiId(params)) }];
-}
-
-function restApiBreadcrumbs(params: RouteParams): Breadcrumb[] {
-  return [
-    APIS_BREADCRUMB,
-    { text: apiId(params), href: apigatewayPaths.restResources(apiId(params)) },
-  ];
-}
-
-function restResourcesBreadcrumbs(params: RouteParams): Breadcrumb[] {
-  return [
-    ...restApiBreadcrumbs(params),
-    { text: 'Resources', href: apigatewayPaths.restResources(apiId(params)) },
-  ];
-}
-
-function resourceId(params: RouteParams): string {
-  return params.resourceId ?? '';
-}
 
 export const apigatewayService: ServiceDefinition = {
   id: 'apigateway',
@@ -354,23 +307,7 @@ export const apigatewayService: ServiceDefinition = {
       closesNavigation: true,
       ...REST_API_CHROME,
     },
-    {
-      path: apigatewayPaths.restMethodPattern,
-      component: MethodDetailPage,
-      pageTitle: (params) => `${params.httpMethod ?? ''} | Resources | ${apiId(params)}`,
-      breadcrumbs: (params) => [
-        ...restResourcesBreadcrumbs(params),
-        {
-          text: params.httpMethod ?? '',
-          href: apigatewayPaths.restMethod(
-            apiId(params),
-            resourceId(params),
-            params.httpMethod ?? '',
-          ),
-        },
-      ],
-      ...REST_API_CHROME,
-    },
+    ...REST_METHOD_ROUTES,
     {
       path: apigatewayPaths.restStagesPattern,
       component: RestStagesPage,

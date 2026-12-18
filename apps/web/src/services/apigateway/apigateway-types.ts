@@ -164,7 +164,7 @@ export interface RestApiDetail {
   apiKeySource: string | null;
 }
 
-export type RestIntegrationKind = 'lambda' | 'http' | 'mock' | 'aws' | 'other';
+export type RestIntegrationKind = 'lambda' | 'http' | 'vpc-link' | 'mock' | 'aws' | 'other';
 
 export interface RestIntegrationSummary {
   type: string;
@@ -176,6 +176,14 @@ export interface RestIntegrationSummary {
   timeoutInMillis: number | null;
   passthroughBehavior: string | null;
   requestTemplates: Record<string, string>;
+  /** integration.request.<location>.<name> to a method request value or a 'literal'. */
+  requestParameters: Record<string, string>;
+  connectionType: string | null;
+  /** The VPC link a VPC_LINK integration goes through. */
+  connectionId: string | null;
+  /** The role an AWS service integration assumes. */
+  credentials: string | null;
+  contentHandling: string | null;
 }
 
 export interface RestMethodSummary {
@@ -185,12 +193,39 @@ export interface RestMethodSummary {
   integration: RestIntegrationSummary | null;
 }
 
+export type RequestValidatorKind = 'NONE' | 'BODY' | 'PARAMETERS' | 'BODY_AND_PARAMETERS';
+
+export interface RestMethodResponse {
+  statusCode: string;
+  /** Response header name to whether it is required. */
+  headers: Record<string, boolean>;
+  /** Content type to model name. */
+  models: Record<string, string>;
+}
+
+export interface RestIntegrationResponse {
+  statusCode: string;
+  /** null for the default response. */
+  selectionPattern: string | null;
+  contentHandling: string | null;
+  /** Method response header name to its mapping value. */
+  headerMappings: Record<string, string>;
+  /** Content type to mapping template. */
+  templates: Record<string, string>;
+}
+
 export interface RestMethodDetail extends RestMethodSummary {
   operationName: string | null;
   requestValidatorId: string | null;
+  requestValidator: RequestValidatorKind;
+  authorizerId: string | null;
+  authorizationScopes: string[];
+  /** method.request.<location>.<name> to whether it is required. */
   requestParameters: Record<string, boolean>;
-  methodResponseStatusCodes: string[];
-  integrationResponseStatusCodes: string[];
+  /** Content type to model name. */
+  requestModels: Record<string, string>;
+  methodResponses: RestMethodResponse[];
+  integrationResponses: RestIntegrationResponse[];
 }
 
 export interface RestResource {
@@ -218,10 +253,22 @@ export interface CreateRestApiInput {
   securityPolicy?: string;
 }
 
+export type AwsActionType = 'action' | 'path';
+
 export type MethodIntegrationInput =
   | { type: 'lambda'; functionArn: string; proxy: boolean; grantPermission: boolean }
   | { type: 'http'; method: string; url: string; proxy: boolean }
-  | { type: 'mock' };
+  | { type: 'mock' }
+  | {
+      type: 'aws';
+      service: string;
+      subdomain: string;
+      method: string;
+      actionType: AwsActionType;
+      actionValue: string;
+      roleArn: string;
+    }
+  | { type: 'vpc-link'; method: string; url: string; proxy: boolean; vpcLinkId: string };
 
 export interface CreateMethodInput {
   httpMethod: string;

@@ -4,6 +4,7 @@ const APIS_PATH = `${APIGATEWAY_BASE_PATH}/apis`;
 const HTTP_APIS_PATH = `${APIGATEWAY_BASE_PATH}/apis/http`;
 const REST_APIS_PATH = `${APIGATEWAY_BASE_PATH}/apis/rest`;
 const LAMBDA_FUNCTIONS_PATH = '/lambda/functions';
+const REST_METHOD_PATTERN = `${REST_APIS_PATH}/:apiId/resources/:resourceId/methods/:httpMethod`;
 
 function httpApiPath(apiId: string): string {
   return `${HTTP_APIS_PATH}/${encodeURIComponent(apiId)}`;
@@ -11,6 +12,10 @@ function httpApiPath(apiId: string): string {
 
 function restApiPath(apiId: string): string {
   return `${REST_APIS_PATH}/${encodeURIComponent(apiId)}`;
+}
+
+function restMethodPath(apiId: string, resourceId: string, httpMethod: string): string {
+  return `${restResourcePath(apiId, resourceId)}/methods/${encodeURIComponent(httpMethod)}`;
 }
 
 function restResourcePath(apiId: string, resourceId: string): string {
@@ -44,7 +49,22 @@ export const apigatewayPaths = {
   restResourcePattern: `${REST_APIS_PATH}/:apiId/resources/:resourceId`,
   restCreateResourcePattern: `${REST_APIS_PATH}/:apiId/resources/:resourceId/create-resource`,
   restCreateMethodPattern: `${REST_APIS_PATH}/:apiId/resources/:resourceId/create-method`,
-  restMethodPattern: `${REST_APIS_PATH}/:apiId/resources/:resourceId/methods/:httpMethod`,
+  restMethodPattern: `${REST_METHOD_PATTERN}`,
+  restEditMethodRequestPattern: `${REST_METHOD_PATTERN}/edit-method-request`,
+  restEditIntegrationRequestPattern: `${REST_METHOD_PATTERN}/edit-integration-request`,
+  restCreateIntegrationResponsePattern: `${REST_METHOD_PATTERN}/integration-responses/create`,
+  restEditIntegrationResponsePattern: `${REST_METHOD_PATTERN}/integration-responses/:statusCode/edit`,
+  restCreateMethodResponsePattern: `${REST_METHOD_PATTERN}/method-responses/create`,
+  restEditMethodResponsePattern: `${REST_METHOD_PATTERN}/method-responses/:statusCode/edit`,
+  restEnableCorsPattern: `${REST_APIS_PATH}/:apiId/resources/:resourceId/enable-cors`,
+  restAuthorizersPattern: `${REST_APIS_PATH}/:apiId/authorizers`,
+  restCreateAuthorizerPattern: `${REST_APIS_PATH}/:apiId/authorizers/create`,
+  restEditAuthorizerPattern: `${REST_APIS_PATH}/:apiId/authorizers/:authorizerId/edit`,
+  restModelsPattern: `${REST_APIS_PATH}/:apiId/models`,
+  restCreateModelPattern: `${REST_APIS_PATH}/:apiId/models/create`,
+  restEditModelPattern: `${REST_APIS_PATH}/:apiId/models/:modelName/edit`,
+  vpcLinks: `${APIGATEWAY_BASE_PATH}/vpc-links`,
+  createVpcLink: `${APIGATEWAY_BASE_PATH}/vpc-links/create`,
   restStagesPattern: `${REST_APIS_PATH}/:apiId/stages`,
   restSettingsPattern: `${REST_APIS_PATH}/:apiId/settings`,
   httpApi: httpApiPath,
@@ -69,8 +89,39 @@ export const apigatewayPaths = {
     `${restResourcePath(apiId, resourceId)}/create-resource`,
   restCreateMethod: (apiId: string, resourceId: string) =>
     `${restResourcePath(apiId, resourceId)}/create-method`,
-  restMethod: (apiId: string, resourceId: string, httpMethod: string) =>
-    `${restResourcePath(apiId, resourceId)}/methods/${encodeURIComponent(httpMethod)}`,
+  restMethod: restMethodPath,
+  restEditMethodRequest: (apiId: string, resourceId: string, httpMethod: string) =>
+    `${restMethodPath(apiId, resourceId, httpMethod)}/edit-method-request`,
+  restEditIntegrationRequest: (apiId: string, resourceId: string, httpMethod: string) =>
+    `${restMethodPath(apiId, resourceId, httpMethod)}/edit-integration-request`,
+  restCreateIntegrationResponse: (apiId: string, resourceId: string, httpMethod: string) =>
+    `${restMethodPath(apiId, resourceId, httpMethod)}/integration-responses/create`,
+  restEditIntegrationResponse: (
+    apiId: string,
+    resourceId: string,
+    httpMethod: string,
+    statusCode: string,
+  ) =>
+    `${restMethodPath(apiId, resourceId, httpMethod)}/integration-responses/${encodeURIComponent(statusCode)}/edit`,
+  restCreateMethodResponse: (apiId: string, resourceId: string, httpMethod: string) =>
+    `${restMethodPath(apiId, resourceId, httpMethod)}/method-responses/create`,
+  restEditMethodResponse: (
+    apiId: string,
+    resourceId: string,
+    httpMethod: string,
+    statusCode: string,
+  ) =>
+    `${restMethodPath(apiId, resourceId, httpMethod)}/method-responses/${encodeURIComponent(statusCode)}/edit`,
+  restEnableCors: (apiId: string, resourceId: string) =>
+    `${restResourcePath(apiId, resourceId)}/enable-cors`,
+  restAuthorizers: (apiId: string) => `${restApiPath(apiId)}/authorizers`,
+  restCreateAuthorizer: (apiId: string) => `${restApiPath(apiId)}/authorizers/create`,
+  restEditAuthorizer: (apiId: string, authorizerId: string) =>
+    `${restApiPath(apiId)}/authorizers/${encodeURIComponent(authorizerId)}/edit`,
+  restModels: (apiId: string) => `${restApiPath(apiId)}/models`,
+  restCreateModel: (apiId: string) => `${restApiPath(apiId)}/models/create`,
+  restEditModel: (apiId: string, modelName: string) =>
+    `${restApiPath(apiId)}/models/${encodeURIComponent(modelName)}/edit`,
   restStages: (apiId: string) => `${restApiPath(apiId)}/stages`,
   restSettings: (apiId: string) => `${restApiPath(apiId)}/settings`,
   /** The Lambda console page of a function, owned by the Lambda service. */

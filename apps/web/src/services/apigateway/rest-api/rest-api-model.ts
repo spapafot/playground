@@ -7,13 +7,14 @@ import type {
   RestIntegrationSummary,
   RestResource,
 } from '../apigateway-types';
+import { isLambdaFunctionArn, validatePathPart } from '../apigateway-format';
 import {
-  isLambdaFunctionArn,
-  toFunctionArn,
-  validateFunction,
-  validateHttpUrl,
-  validatePathPart,
-} from '../apigateway-format';
+  buildIntegrationInput,
+  createDefaultIntegrationValues,
+  type IntegrationFormErrors,
+  type IntegrationFormValues,
+  validateIntegration,
+} from '../rest-method/integration-form-model';
 
 const MAX_API_NAME_LENGTH = 128;
 const ROOT_PATH = '/';
@@ -171,67 +172,24 @@ export function validateResourceName(name: string, isProxy: boolean): string | u
   return undefined;
 }
 
-export type IntegrationChoice = 'lambda' | 'http' | 'mock';
-
-export interface CreateMethodValues {
+export interface CreateMethodValues extends IntegrationFormValues {
   httpMethod: string | null;
-  integrationType: IntegrationChoice;
-  lambdaProxy: boolean;
-  functionValue: string;
-  httpProxy: boolean;
-  httpEndpointMethod: string;
-  endpointUrl: string;
 }
 
-export type CreateMethodErrors = Partial<
-  Record<'httpMethod' | 'functionValue' | 'endpointUrl', string>
->;
+export type CreateMethodErrors = IntegrationFormErrors & { httpMethod?: string };
 
 export function createDefaultMethodValues(): CreateMethodValues {
-  return {
-    httpMethod: null,
-    integrationType: 'lambda',
-    lambdaProxy: true,
-    functionValue: '',
-    httpProxy: false,
-    httpEndpointMethod: 'GET',
-    endpointUrl: '',
-  };
+  return { httpMethod: null, ...createDefaultIntegrationValues() };
 }
 
 export function validateCreateMethod(values: CreateMethodValues): CreateMethodErrors {
-  const errors: CreateMethodErrors = {};
+  const errors: CreateMethodErrors = validateIntegration(values);
   if (!values.httpMethod) errors.httpMethod = 'Choose a method type.';
-  if (values.integrationType === 'lambda') {
-    const functionError = validateFunction(values.functionValue);
-    if (functionError) errors.functionValue = functionError;
-  }
-  if (values.integrationType === 'http') {
-    const urlError = validateHttpUrl(values.endpointUrl);
-    if (urlError) errors.endpointUrl = urlError;
-  }
   return errors;
 }
 
 export function buildMethodIntegration(values: CreateMethodValues): MethodIntegrationInput {
-  if (values.integrationType === 'lambda') {
-    return {
-      type: 'lambda',
-      functionArn: toFunctionArn(values.functionValue),
-      proxy: values.lambdaProxy,
-      // The console adds the permission itself; without it the emulator answers 500
-      grantPermission: true,
-    };
-  }
-  if (values.integrationType === 'http') {
-    return {
-      type: 'http',
-      method: values.httpEndpointMethod,
-      url: values.endpointUrl.trim(),
-      proxy: values.httpProxy,
-    };
-  }
-  return { type: 'mock' };
+  return buildIntegrationInput(values);
 }
 
 export function hasErrors(errors: object): boolean {
@@ -246,6 +204,8 @@ export function formatRestIntegrationType(integration: RestIntegrationSummary | 
       return 'Lambda';
     case 'http':
       return 'HTTP';
+    case 'vpc-link':
+      return 'VPC link';
     case 'mock':
       return 'Mock';
     case 'aws':

@@ -256,11 +256,13 @@ Only "Create REST API" is captured (a saved console page of 2026-11-14). Every o
 - Breadcrumbs: ... > Resources > Create method. Side navigation closed. h1 "Create method", description "Resource: `<path>`". Footer "Cancel", primary "Create method".
 - Container h2 "Method details":
   - "Method type": select, placeholder "Select method type", options ANY, DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT. Methods the resource already has are disabled ("Already exists on this resource").
-  - "Integration type": tiles, 3 columns: "Lambda function" - "Integrate your API with a Lambda function."; "HTTP" - "Integrate with an existing HTTP endpoint."; "Mock" - "Generate a response based on API Gateway mappings and transformations." The console's "AWS service" and "VPC link" tiles are left out.
+  - "Integration type": tiles, 3 columns: "Lambda function" - "Integrate your API with a Lambda function."; "HTTP" - "Integrate with an existing HTTP endpoint."; "Mock" - "Generate a response based on API Gateway mappings and transformations."; "AWS service" - "Integrate with an AWS service."; "VPC link" - "Integrate with a resource that is not accessible over the public internet."
   - Lambda function: "Lambda proxy integration" + Info toggle (on), "Send the request to your Lambda function as a structured event."; "Lambda function" picker (functions from `GET /api/lambda/functions`, free text always accepted; a bare name becomes `arn:aws:lambda:us-east-1:000000000000:function:<name>`), description "Provide the Lambda function name or ARN. API Gateway gets permission to invoke it."
   - HTTP: "HTTP proxy integration" + Info toggle (off), "Send the request to the HTTP endpoint and return its response to the client unchanged." (convention); "HTTP method" select (default GET); "Endpoint URL" input, placeholder "Enter an endpoint URL".
   - Mock: no further fields.
-  - Errors (convention): "Choose a method type.", "Choose a Lambda function or enter its ARN.", "Enter a URL that starts with http:// or https://."
+  - AWS service (convention): "AWS service" select (placeholder "Choose an AWS service"), "AWS subdomain - _optional_" ("The subdomain some services use, such as a bucket name."), "HTTP method" select, "Action type" radio ("Use action name" / "Use path override"), "Action name" or "Path override", "Execution role" (placeholder `arn:aws:iam::000000000000:role/apigateway-role`, "The ARN of the IAM role API Gateway assumes to call the service."). The URI becomes `arn:aws:apigateway:<region>:[<subdomain>.]<service>:action/<name>` or `:path/<path>`.
+  - VPC link (convention): "VPC proxy integration" toggle ("Send the request to the endpoint through the VPC link and return its response unchanged."), "HTTP method", "VPC link" select of the REST VPC links (name, ID as description; placeholder "Choose a VPC link"), "Endpoint URL".
+  - Errors (convention): "Choose a method type.", "Choose a Lambda function or enter its ARN.", "Enter a URL that starts with http:// or https://.", "Choose an AWS service.", "Enter an action name." / "Enter a path override.", "Enter the ARN of an IAM role, for example ...", "Choose a VPC link."
 - Behaviour: Lambda integrations always add the invoke permission for the API (`AddPermission`, principal apigateway.amazonaws.com, source `arn:aws:execute-api:<region>:<account>:<api id>/*`), as the console does. Non-proxy integrations (Lambda non-proxy, HTTP non-proxy, Mock) get a 200 method response and a 200 integration response; Mock also gets the request template `{"statusCode": 200}`.
 - Success: flash "Method `<METHOD>` created on `<path>`.", then the method page.
 
@@ -268,11 +270,47 @@ Only "Create REST API" is captured (a saved console page of 2026-11-14). Every o
 
 - Breadcrumbs: ... > Resources > `<METHOD>`. Inside the REST API header, with Resources active in the side nav.
 - Container h2 "`<path>` - `<METHOD>` - Method execution", action "Delete". Four key-value pairs for the console's execution diagram: "Method request" ("Authorization: None. API key: Not required."), "Integration request" ("Lambda proxy", "HTTP", "Mock", ... plus the function ARN as a link to the Lambda function page, or the HTTP URL), "Integration response" and "Method response" (status codes, or "Proxy integrations cannot be configured to transform responses.").
-- Tabs:
-  - "Method request": container "Method request settings": "Authorization", "Request validator" ("None"), "API key required" (True/False), "SDK operation name" ("Generated based on method and path" when unset).
-  - "Integration request": container "Integration request settings": "Integration type"; for Lambda "Lambda proxy integration" (True/False) and "Lambda function" (link); for HTTP "HTTP proxy integration", "HTTP method", "Endpoint URL"; "Timeout" ("Default (29 seconds)" at 29000 ms); one "Mapping template: `<content type>`" block per request template. Without an integration: info alert "No integration".
+- Tabs, in the console's order; the open tab is kept in the address (`?tab=method-request`, `integration-request`, `integration-response`, `method-response`, `test`) so the edit pages return to it:
+  - "Method request": container "Method request settings" with "Edit": "Authorization" ("None", "AWS IAM", or "`<authorizer name>` (Lambda)" / "(Cognito)"), "Request validator" ("None", "Validate body", "Validate query string parameters and headers", "Validate body, query string parameters, and headers"), "API key required" (True/False), "SDK operation name" ("Generated based on method and path" when unset), and "Authorization scopes" for a Cognito authorizer. Tables "URL query string parameters" and "HTTP request headers" (Name, Required) and "Request body" (Content type, Model).
+  - "Integration request": container "Integration request settings" with "Edit": "Integration type"; for Lambda "Lambda proxy integration" and "Lambda function" (link); for HTTP and VPC link the proxy flag, "HTTP method", "Endpoint URL" and "VPC link" (`<name> (<id>)`); for AWS service "HTTP method", "URI", "Execution role"; "Timeout" ("Default (29 seconds)" at 29000 ms); for non-proxy integrations "Request body passthrough" and "Content handling" ("Passthrough", "Convert to binary", "Convert to text"). Tables "URL path parameters", "URL query string parameters", "URL request headers parameters" (Name, Mapped from), and for non-proxy integrations a "Mapping templates (n)" container with one block per content type. Without an integration: "No integration is set up for this method. Choose Edit to add one."
+  - "Integration response": for a proxy integration the info alert "Proxy integrations cannot be configured to transform responses."; otherwise table "Integration responses (n)", single selection, columns "Method response status code", "Lambda error regex" (Lambda) / "HTTP status regex" (HTTP, VPC link) / "Selection pattern" (others) with "Default" for the default response, "Content handling", "Header mappings", "Mapping templates". Actions "Delete", "Edit", primary "Create response" (disabled until a method response exists).
+  - "Method response": table "Method responses (n)", columns "HTTP status code", "Response headers", "Response body" (`<content type>: <model>`), same actions.
   - "Test": container "Test method", description "Make a test call to your method. When you make a test call, API Gateway skips authorization and directly invokes your method." Fields: one input per path parameter, labelled "{name}"; "Query strings" (placeholder "param1=value1&param2=value2"); "Headers" textarea (placeholder "header1:value1" / "header2:value2", one per line); "Request body" textarea; primary "Test". Results container "Test results": "Request", "Status", "Latency (ms)", then "Response body" (pretty-printed JSON), "Response headers", "Log" in monospace blocks.
+- Delete a response (convention): modal "Delete method response?" / "Delete integration response?", "Are you sure you want to delete the method response for status code **`<code>`**? You can't undo this action." Flash "Successfully deleted method response `<code>`." / "Successfully deleted integration response `<code>`."
 - Not found: "Method not found", "The resource `<path>` has no `<METHOD>` method." with "Back to the resource".
+
+### Edit method request (built without a capture)
+
+- Breadcrumbs: ... > Resources > `<METHOD>` > Edit method request. Side navigation closed. h1 "Edit method request", description "`<path>` - `<METHOD>`". Footer "Cancel" (back to the tab), primary "Save".
+- Container h2 "Method request settings": "Authorization" select ("None", "AWS IAM", then a group "Authorizers" with each authorizer of the API, its type as description); "Authorization scopes - _optional_" for a Cognito authorizer ("OAuth scopes the access token must have, separated by spaces. Without scopes the method accepts ID tokens."); "Request validator" select; "API key required" checkbox; "Operation name - _optional_" (placeholder "GetPets").
+- Container with expandable sections "URL query string parameters" ("Add query string"; Name, Required), "HTTP request headers" ("Add header"; Header name, Required) and "Request body" ("Add model"; Content type, Model select of the API's models). Path parameters come from the resource path and are kept as they are.
+- Errors (convention): "Enter a name without spaces or the characters . & = ? #.", "Enter a header name.", "`<name>` is already in the list." (headers compared without case), "Enter a content type such as application/json.", "Choose a model.", "Choose an authorizer of this API.", "The operation name can have up to 128 characters."
+- Behaviour: the request validator is one of the API's validators; Playground reuses a validator with the same flags or creates one with the console's name. Choosing "None" or "AWS IAM" removes the authorizer and its scopes.
+- Success: flash "Successfully updated the method request of `<METHOD>` `<path>`.", then the Method request tab.
+
+### Edit integration request (built without a capture)
+
+- Breadcrumbs: ... > `<METHOD>` > Edit integration request. Side navigation closed. h1 "Edit integration request", description "`<path>` - `<METHOD>`". Footer "Cancel", primary "Save".
+- Container h2 "Integration request settings": the integration type tiles and fields of "Create method", then "Integration timeout" ("From 50 to 29000 milliseconds."), and for non-proxy integrations "Request body passthrough" (radio: "When no template matches the request content-type header", "When there are no templates defined (recommended)", "Never") and "Content handling" select.
+- Container with expandable sections "URL path parameters", "URL query string parameters", "URL request headers parameters" ("Add parameter"; Name, Mapped from) and, for non-proxy integrations, "Mapping templates" ("Add mapping template"; Content type, Template body).
+- Errors (convention): "Enter a timeout from 50 to 29000 milliseconds.", "Enter a name without spaces or dots.", "Enter where the value comes from, such as method.request.path.id or 'text'.", "Enter a content type such as application/json."
+- Behaviour: changing the integration keeps the integration responses (API Gateway drops them when an integration is replaced, so Playground puts them back). A Lambda function gets the invoke permission as on create.
+- Success: flash "Successfully updated the integration request of `<METHOD>` `<path>`.", then the Integration request tab.
+
+### Create or edit a method response (built without a capture)
+
+- h1 "Create method response" or "Edit method response `<code>`", description "`<path>` - `<METHOD>`". Footer "Cancel", primary "Create response" or "Save".
+- Container h2 "Method response details": "HTTP status code" (placeholder "200", read-only when editing); "Response headers" ("Add header"; Header name); "Response body" ("Add model"; Content type, Model; a new response starts with application/json: Empty).
+- Errors (convention): "Enter an HTTP status code from 100 to 599.", "A response for status code `<code>` already exists.", "Enter a header name.", "Choose a model."
+- Success: flash "Successfully created method response `<code>`." / "Successfully updated method response `<code>`.", then the Method response tab. An unknown status code shows "Response not found" with "Back to the method".
+
+### Create or edit an integration response (built without a capture)
+
+- h1 "Create integration response" or "Edit integration response `<code>`". Footer "Cancel", primary "Create response" or "Save".
+- Container h2 "Integration response details": "Method response status code" select of the method responses (codes that already have an integration response are disabled; read-only when editing; "Create a method response first." when there are none); "Lambda error regex" / "HTTP status regex" / "Selection pattern" - _optional_ ("Leave empty for the default response, which answers when no other pattern matches."); "Content handling".
+- Container h2 "Header mappings" ("Add header mapping"; Response header, Mapping value such as `integration.response.header.x-id` or `'text'`), container h2 "Mapping templates".
+- Errors (convention): "Choose a method response status code.", "Enter a valid regular expression.", "Enter a header name.", "Enter a mapping value such as integration.response.header.name or 'text'."
+- Success: flash "Successfully created integration response `<code>`." / "Successfully updated integration response `<code>`.", then the Integration response tab.
 
 ### Deploy API dialog (built without a capture)
 
@@ -296,7 +334,7 @@ Only "Create REST API" is captured (a saved console page of 2026-11-14). Every o
 ## Left out of Playground
 
 - HTTP API: authorizers (Authorization), export (ExportApi works since release 1.0.1111), logging, the Metrics charts, stage variables, editing the API name or description, payload format and timeout settings, creating route settings for a route that has none (the console sends users to the CLI too), and the side nav entries "Custom domain names", "Domain name access associations", "VPC links", "Authorization", "Export" and "Logging".
-- REST API: editing the API settings, clone, import and example APIs, "AWS service" and "VPC link" integrations, editing a method or integration after it is created, the integration and method response tabs (shown as summaries), Enable CORS, deployment history, usage plans, API keys, models, authorizers.
+- REST API: editing the API settings, clone, import and example APIs, Enable CORS, deployment history, usage plans, API keys, models, authorizers.
 - WebSocket APIs: listed but not built (see below). Custom domain names, VPC links and the other side nav entries.
 
 ## Emulator behaviour (probed 2026-11-14)
@@ -324,3 +362,10 @@ Probed on 2026-11-15 against release 1.0.385 (commit `813af480`):
 - **Export:** `ExportApi` answers 501 "operation ExportApi is scaffolded but not implemented in this emulator".
 - **HTTP integrations (`HTTP_PROXY`):** a route answers 307 with `Location` set to the integration URL instead of proxying the request. This happens for a reachable URL (the emulator's own `/_aws/health`) and for an unreachable one, where AWS would answer 5xx. Lambda integrations proxy normally.
 - **CloudWatch metrics (lead's probe):** HTTP APIs publish `AWS/ApiGateway` Count, 4xx, 5xx (as 0), Latency and DataProcessed by `ApiId` and by `ApiId,Stage` almost at once; IntegrationLatency is not published. Whether "Detailed route metrics" adds per-route metrics is not probed. The Metrics page shows the settings only.
+
+Probed for method editing (REST):
+
+- **PutIntegration** replaces the integration and drops its integration responses; Playground saves them first and puts them back. `UpdateIntegration` cannot change `/type`, so a changed integration type is sent as a new PutIntegration.
+- **Responses:** PutMethodResponse on an existing status code answers 409 ConflictException; PutIntegrationResponse overwrites. UpdateMethodResponse and UpdateIntegrationResponse take patch operations on `/responseParameters/<name>`, `/responseModels/<type>`, `/responseTemplates/<type>`, `/selectionPattern` and `/contentHandling` (`~1` stands for a `/` in a key).
+- **Method request:** UpdateMethod adds and removes `/authorizationScopes` one value at a time. Switching to NONE keeps the scopes, so Playground removes them. An empty value clears `/requestValidatorId`, `/authorizerId` and `/operationName`. An unknown model answers 400, and CUSTOM without an authorizer answers 400.
+- **Deployed behaviour:** mapping templates are applied (a Mock template's `statusCode` picks the integration response). A required query string missing from a call to a method with a parameters validator answers 400. AWS_IAM methods answer 403 "Missing Authentication Token" to an unsigned call. A VPC link integration answers 500 because the emulator's load balancer has no target.
