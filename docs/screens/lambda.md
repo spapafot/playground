@@ -406,10 +406,11 @@ Request ID: <request id>
 
 #### Other sources (built without a capture)
 
-- Playground offers API Gateway, Application Load Balancer, CloudWatch Logs, EventBridge, S3, Scheduler, SNS, SQS, Amazon MQ, DynamoDB, Kinesis and MSK. The other sources of the list are left out, because the emulator has no such service or never invokes the function from it.
+- Playground offers API Gateway, Application Load Balancer, AWS IoT, CloudWatch Logs, EventBridge, S3, Scheduler, SNS, SQS, Amazon MQ, DynamoDB, Kinesis and MSK. The other sources of the list are left out, because the emulator has no such service or never invokes the function from it.
 - Every form ends with the permission line of the source. Sources that push say "Lambda will add the necessary permissions for <service> to invoke your Lambda function from this trigger."; sources that Lambda polls say "In order to read from the <source> trigger, your execution role must have proper permissions.".
 - API Gateway, on top of the captured labels: "Existing API" and "Deployment stage" selects for "Use existing API"; "Security" select with Open, IAM and, for a REST API, API key.
 - Application Load Balancer: Listener, Host - optional, Path.
+- AWS IoT (a custom IoT rule; the option has no service icon): Rule radios "Create a new rule" / "Existing rules". A new rule asks for Rule name (letters, digits and underscores), Rule description - optional and Rule query statement (textarea, constraint "e.g. SELECT * FROM 'iot/topic'"). "Existing rules" picks a rule by ARN, and the function is added to its actions. In the Triggers table an IoT rule shows its state, Description and Rule query statement, with no link, as Playground has no AWS IoT console.
 - CloudWatch Logs: Log group, Filter name, Filter pattern - optional. The function's own log group is refused, because it would invoke itself without end.
 - EventBridge: Rule radios "Create a new rule" / "Existing rules", Rule name, Rule description - optional, Rule type radios "Event pattern" / "Schedule expression" with their field.
 - S3: Bucket, Event types (multiselect, "All object create events" preset), Prefix - optional, Suffix - optional, and the required "Recursive invocation" check box.
@@ -422,7 +423,7 @@ Request ID: <request id>
 
 - Routes `/lambda/functions/<name>/edit/trigger/<uuid>` and `/lambda/event-source-mappings/<uuid>/edit`: the poller configuration of Add trigger with the current values, "Cancel" and "Save". The source, the starting position and the names inside a cluster or a broker cannot change.
 - "Edit" is off for push triggers: their settings belong to the other service.
-- "Delete" of a push trigger removes the notification, subscription, target, filter, listener rule or schedule, and the permission. An API route and an EventBridge rule stay, and the dialog says so. The triggers of a user pool are shown, but are changed on the page of the user pool.
+- "Delete" of a push trigger removes the notification, subscription, target, filter, listener rule or schedule, and the permission. An API route and an EventBridge rule stay, and the dialog says so. An AWS IoT rule is deleted when the function is its only action; otherwise it keeps its other actions, and the dialog says which. The triggers of a user pool are shown, but are changed on the page of the user pool.
 
 ### Event source mappings (side navigation, built without a capture)
 

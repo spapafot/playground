@@ -25,6 +25,13 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { ListSchedulesCommand, SchedulerClient } from '@aws-sdk/client-scheduler';
+import {
+  CreateTopicRuleCommand,
+  DeleteTopicRuleCommand,
+  GetTopicRuleCommand,
+  IoTClient,
+  ReplaceTopicRuleCommand,
+} from '@aws-sdk/client-iot';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -48,6 +55,7 @@ const eventBridgeMock = mockClient(EventBridgeClient);
 const schedulerMock = mockClient(SchedulerClient);
 const logsMock = mockClient(CloudWatchLogsClient);
 const httpApiMock = mockClient(ApiGatewayV2Client);
+const iotMock = mockClient(IoTClient);
 const otherMocks = [
   mockClient(CognitoIdentityProviderClient),
   mockClient(ElasticLoadBalancingV2Client),
@@ -90,6 +98,7 @@ beforeEach(() => {
   schedulerMock.reset();
   logsMock.reset();
   httpApiMock.reset();
+  iotMock.reset();
   lambdaMock.on(GetFunctionConfigurationCommand).resolves(activeConfiguration());
   lambdaMock.on(GetPolicyCommand).rejects(apiError('ResourceNotFoundException', 404, 'No policy'));
   lambdaMock.on(AddPermissionCommand).resolves({});
@@ -308,6 +317,105 @@ describe('other triggers', () => {
     const response = await callRoute(routes, `${TRIGGERS_PATH}/sns:gone`, 'DELETE');
 
     expect(response.status).toBe(404);
+  });
+});
+
+describe('AWS IoT triggers', () => {
+  const RULE_ARN = `arn:aws:iot:${TEST_REGION}:${TEST_ACCOUNT_ID}:rule/sensors`;
+  const OWN_ACTION = { lambda: { functionArn: TEST_FUNCTION_ARN } };
+  const OTHER_ACTION = { sqs: { queueUrl: 'https://sqs/q', roleArn: 'arn:aws:iam::0:role/r' } };
+
+  function ruleWith(actions: object[]) {
+    return {
+      ruleArn: RULE_ARN,
+      rule: {
+        ruleName: 'sensors',
+        sql: "SELECT * FROM 'sensors/#'",
+        description: 'Readings',
+        actions,
+        ruleDisabled: false,
+        awsIotSqlVersion: '2016-03-23',
+      },
+    };
+  }
+
+  it('should create a rule that invokes the function after allowing AWS IoT', async () => {
+    iotMock.on(CreateTopicRuleCommand).resolves({});
+
+    const response = await callRoute(routes, TRIGGERS_PATH, 'POST', {
+      source: 'iot',
+      rule: { newRule: { name: 'sensors', sql: "SELECT * FROM 'sensors/#'" } },
+    });
+
+    expect(response.status).toBe(204);
+    expect(lambdaMock.commandCalls(AddPermissionCommand)[0]?.args[0].input).toMatchObject({
+      Principal: 'iot.amazonaws.com',
+      SourceArn: RULE_ARN,
+    });
+    expect(iotMock.commandCalls(CreateTopicRuleCommand)[0]?.args[0].input).toMatchObject({
+      ruleName: 'sensors',
+      topicRulePayload: { sql: "SELECT * FROM 'sensors/#'", actions: [OWN_ACTION] },
+    });
+  });
+
+  it('should add the function to an existing rule and keep its other actions', async () => {
+    iotMock.on(GetTopicRuleCommand).resolves(ruleWith([OTHER_ACTION]) as never);
+    iotMock.on(ReplaceTopicRuleCommand).resolves({});
+
+    await callRoute(routes, TRIGGERS_PATH, 'POST', {
+      source: 'iot',
+      rule: { ruleArn: RULE_ARN },
+    });
+
+    expect(iotMock.commandCalls(ReplaceTopicRuleCommand)[0]?.args[0].input).toMatchObject({
+      ruleName: 'sensors',
+      topicRulePayload: {
+        sql: "SELECT * FROM 'sensors/#'",
+        description: 'Readings',
+        actions: [OTHER_ACTION, OWN_ACTION],
+      },
+    });
+  });
+
+  it('should show the rule and delete it with the permission when the function is its only action', async () => {
+    allowSource('iot.amazonaws.com', RULE_ARN);
+    iotMock.on(GetTopicRuleCommand).resolves(ruleWith([OWN_ACTION]) as never);
+    iotMock.on(DeleteTopicRuleCommand).resolves({});
+
+    const listed = await callRoute(routes, TRIGGERS_PATH);
+    const removed = await callRoute(routes, `${TRIGGERS_PATH}/iot:sensors`, 'DELETE');
+
+    expect(listed.body?.pushTriggers).toEqual([
+      {
+        id: 'iot:sensors',
+        source: 'iot',
+        sourceArn: RULE_ARN,
+        ruleName: 'sensors',
+        sql: "SELECT * FROM 'sensors/#'",
+        description: 'Readings',
+        isEnabled: true,
+        otherActionCount: 0,
+      },
+    ]);
+    expect(removed.status).toBe(204);
+    expect(iotMock.commandCalls(DeleteTopicRuleCommand)).toHaveLength(1);
+    expect(lambdaMock.commandCalls(RemovePermissionCommand)[0]?.args[0].input.StatementId).toBe(
+      'statement-1',
+    );
+  });
+
+  it('should keep a rule with other actions and take only the function off it', async () => {
+    allowSource('iot.amazonaws.com', RULE_ARN);
+    iotMock.on(GetTopicRuleCommand).resolves(ruleWith([OTHER_ACTION, OWN_ACTION]) as never);
+    iotMock.on(ReplaceTopicRuleCommand).resolves({});
+
+    await callRoute(routes, `${TRIGGERS_PATH}/iot:sensors`, 'DELETE');
+
+    expect(iotMock.commandCalls(DeleteTopicRuleCommand)).toHaveLength(0);
+    expect(
+      iotMock.commandCalls(ReplaceTopicRuleCommand)[0]?.args[0].input.topicRulePayload?.actions,
+    ).toEqual([OTHER_ACTION]);
+    expect(lambdaMock.commandCalls(RemovePermissionCommand)).toHaveLength(1);
   });
 });
 

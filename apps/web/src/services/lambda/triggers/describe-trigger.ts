@@ -182,6 +182,19 @@ function describePushSource(trigger: PushTrigger): PushDescription {
         ],
         deleteNote: 'The rule stays in EventBridge without this target.',
       };
+    case 'iot':
+      return {
+        ...describeSource(trigger.sourceArn),
+        state: trigger.isEnabled ? 'ENABLED' : 'DISABLED',
+        details: [
+          { label: 'Description', value: orNone(trigger.description) },
+          { label: 'Rule query statement', value: trigger.sql },
+        ],
+        deleteNote:
+          trigger.otherActionCount > 0
+            ? 'The rule stays in AWS IoT with its other actions.'
+            : 'The rule is deleted, because the function is its only action.',
+      };
     case 'logs':
       return {
         serviceName: 'CloudWatch Logs',

@@ -8,6 +8,7 @@ import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import type { IAMClient } from '@aws-sdk/client-iam';
+import type { IoTClient } from '@aws-sdk/client-iot';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
 import type { LambdaCoreClient } from '@aws-sdk/client-lambda-core';
 import type { LambdaMicrovmsClient } from '@aws-sdk/client-lambda-microvms';
@@ -40,6 +41,8 @@ export interface LambdaContext {
   dynamoDb: () => DynamoDBClient;
   ec2: () => EC2Client;
   eventBridge: () => EventBridgeClient;
+  /** Topic rules, which the AWS IoT trigger creates and deletes. */
+  iot: () => IoTClient;
   /** HTTP and WebSocket APIs; REST APIs have their own client. */
   httpApis: () => ApiGatewayV2Client;
   loadBalancing: () => ElasticLoadBalancingV2Client;

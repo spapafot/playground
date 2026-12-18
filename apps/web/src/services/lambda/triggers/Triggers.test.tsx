@@ -39,6 +39,16 @@ const scheduleTrigger: PushTrigger = {
   scheduleExpression: 'rate(1 day)',
   timezone: null,
 };
+const iotTrigger: PushTrigger = {
+  id: 'iot:sensors',
+  source: 'iot',
+  sourceArn: 'arn:aws:iot:us-east-1:000000000000:rule/sensors',
+  ruleName: 'sensors',
+  sql: "SELECT * FROM 'sensors/#'",
+  description: null,
+  isEnabled: true,
+  otherActionCount: 0,
+};
 const userPoolTrigger: PushTrigger = {
   id: 'cognito-1',
   source: 'cognito',
@@ -92,6 +102,27 @@ describe('TriggersSection', () => {
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/The schedule is deleted/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('The trigger was successfully deleted.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'DELETE', deleteUrl)).toHaveLength(1);
+  });
+
+  it('should show an AWS IoT rule and say that deleting it deletes the rule', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const deleteUrl = `${PUSH_URL}/${encodeURIComponent(iotTrigger.id)}`;
+    const fetchMock = mockTriggers([iotTrigger], { [`DELETE ${deleteUrl}`]: { status: 204 } });
+    renderApp(TRIGGERS_PATH);
+    const table = await screen.findByRole('table', { name: 'Triggers' });
+    expect(await within(table).findByText("SELECT * FROM 'sensors/#'")).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Select sensors' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/The rule is deleted/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     // Assert

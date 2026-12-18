@@ -38,6 +38,15 @@ export interface EventBridgeTrigger extends TriggerFields<'eventbridge'> {
   scheduleExpression: string | null;
 }
 
+export interface IotTrigger extends TriggerFields<'iot'> {
+  ruleName: string;
+  sql: string;
+  description: string | null;
+  isEnabled: boolean;
+  /** The rule's actions besides this function, which keep the rule when the trigger goes. */
+  otherActionCount: number;
+}
+
 export interface LoadBalancerTrigger extends TriggerFields<'elasticloadbalancing'> {
   loadBalancerName: string;
   listener: string;
@@ -78,6 +87,7 @@ export type PushTrigger =
   | ApiGatewayTrigger
   | CognitoTrigger
   | EventBridgeTrigger
+  | IotTrigger
   | LoadBalancerTrigger
   | LogsTrigger
   | S3Trigger
@@ -103,6 +113,13 @@ export interface NewRule {
   scheduleExpression?: string;
 }
 
+export interface NewIotRule {
+  name: string;
+  description?: string;
+  /** The rule query statement, for example "SELECT * FROM 'iot/topic'". */
+  sql: string;
+}
+
 /** The body of POST /functions/:name/push-triggers. */
 export type CreatePushTriggerInput =
   | {
@@ -112,6 +129,7 @@ export type CreatePushTriggerInput =
     }
   | { source: 'elasticloadbalancing'; listenerArn: string; path: string; host?: string }
   | { source: 'eventbridge'; rule: { ruleArn: string } | { newRule: NewRule } }
+  | { source: 'iot'; rule: { ruleArn: string } | { newRule: NewIotRule } }
   | { source: 'logs'; logGroupName: string; filterName: string; filterPattern: string }
   | { source: 's3'; bucketArn: string; events: string[]; prefix?: string; suffix?: string }
   | {

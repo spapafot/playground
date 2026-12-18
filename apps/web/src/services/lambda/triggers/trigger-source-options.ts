@@ -46,6 +46,7 @@ export const TRIGGER_SOURCE_GROUPS: SelectProps.OptionGroup[] = [
   {
     label: 'Batch/bulk data processing',
     options: [
+      option('iot', 'AWS IoT', 'aws asynchronous devices iot'),
       option(
         'logs',
         'CloudWatch Logs',

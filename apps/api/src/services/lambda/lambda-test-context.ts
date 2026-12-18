@@ -13,6 +13,7 @@ import {
   LambdaClient,
   ResourceNotFoundException,
 } from '@aws-sdk/client-lambda';
+import { IoTClient } from '@aws-sdk/client-iot';
 import { LambdaCoreClient } from '@aws-sdk/client-lambda-core';
 import { LambdaMicrovmsClient } from '@aws-sdk/client-lambda-microvms';
 import { LambdaWebClient } from '@aws-sdk/client-lambda-web';
@@ -52,6 +53,7 @@ export function createTestLambdaContext(overrides: Partial<LambdaContext> = {}):
   const ec2 = new EC2Client(TEST_CLIENT_CONFIG);
   const rds = new RDSClient(TEST_CLIENT_CONFIG);
   const eventBridge = new EventBridgeClient(TEST_CLIENT_CONFIG);
+  const iot = new IoTClient(TEST_CLIENT_CONFIG);
   const s3 = new S3Client(TEST_CLIENT_CONFIG);
   const sns = new SNSClient(TEST_CLIENT_CONFIG);
   const sqs = new SQSClient(TEST_CLIENT_CONFIG);
@@ -72,6 +74,7 @@ export function createTestLambdaContext(overrides: Partial<LambdaContext> = {}):
     ec2: () => ec2,
     rds: () => rds,
     eventBridge: () => eventBridge,
+    iot: () => iot,
     s3: () => s3,
     sns: () => sns,
     sqs: () => sqs,

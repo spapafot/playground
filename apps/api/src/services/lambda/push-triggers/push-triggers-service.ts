@@ -17,6 +17,13 @@ import {
   removeEventBridgeTrigger,
 } from './eventbridge-trigger.js';
 import {
+  createIotTrigger,
+  type IotTrigger,
+  iotTriggerSchema,
+  listIotTriggers,
+  removeIotTrigger,
+} from './iot-trigger.js';
+import {
   createLoadBalancerTrigger,
   listLoadBalancerTriggers,
   type LoadBalancerTrigger,
@@ -58,6 +65,7 @@ export type PushTrigger =
   | ApiGatewayTrigger
   | CognitoTrigger
   | EventBridgeTrigger
+  | IotTrigger
   | LoadBalancerTrigger
   | LogsTrigger
   | S3Trigger
@@ -67,6 +75,7 @@ export type PushTrigger =
 export const createPushTriggerSchema = z.discriminatedUnion('source', [
   apiGatewayTriggerSchema,
   eventBridgeTriggerSchema,
+  iotTriggerSchema,
   loadBalancerTriggerSchema,
   logsTriggerSchema,
   s3TriggerSchema,
@@ -80,6 +89,7 @@ const LISTERS = [
   listCognitoTriggers,
   listLogsTriggers,
   listEventBridgeTriggers,
+  listIotTriggers,
   listS3Triggers,
   listSchedulerTriggers,
   listSnsTriggers,
@@ -107,6 +117,8 @@ export async function createPushTrigger(
       return createLoadBalancerTrigger(context, target, input);
     case 'eventbridge':
       return createEventBridgeTrigger(context, target, input);
+    case 'iot':
+      return createIotTrigger(context, target, input);
     case 'logs':
       return createLogsTrigger(context, target, input);
     case 's3':
@@ -137,6 +149,8 @@ export async function removePushTrigger(
       return removeLoadBalancerTrigger(context, target, trigger);
     case 'eventbridge':
       return removeEventBridgeTrigger(context, target, trigger);
+    case 'iot':
+      return removeIotTrigger(context, target, trigger);
     case 'logs':
       return removeLogsTrigger(context, target, trigger);
     case 's3':

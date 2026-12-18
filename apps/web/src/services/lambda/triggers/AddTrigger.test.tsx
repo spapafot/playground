@@ -183,6 +183,54 @@ describe('AddTriggerPage', () => {
     ]);
   });
 
+  it('should create an AWS IoT rule with a query statement', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockAddTrigger();
+    await chooseSource(user, /^AWS IoT/);
+
+    // Act
+    await user.type(screen.getByRole('textbox', { name: 'Rule name' }), 'sensor_readings');
+    await user.type(
+      screen.getByRole('textbox', { name: 'Rule query statement' }),
+      "SELECT * FROM 'sensors/#'",
+    );
+    await add(user);
+
+    // Assert
+    expect(await screen.findByText(successText('sensor_readings'))).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', PUSH_URL)).toEqual([
+      {
+        source: 'iot',
+        rule: { newRule: { name: 'sensor_readings', sql: "SELECT * FROM 'sensors/#'" } },
+      },
+    ]);
+  });
+
+  it('should add the function to an existing AWS IoT rule', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const ruleArn = `arn:aws:iot:${REGION_ACCOUNT}:rule/sensor_readings`;
+    const fetchMock = mockAddTrigger({
+      '/api/lambda/resource-options/iot-rules': {
+        body: { options: [{ arn: ruleArn, name: 'sensor_readings' }] },
+      },
+    });
+    await chooseSource(user, /^AWS IoT/);
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Existing rules' }));
+    await user.click(screen.getByRole('combobox', { name: 'Existing rules' }));
+    await user.click(await screen.findByRole('option', { name: /sensor_readings/ }));
+    await add(user);
+
+    // Assert
+    expect(await screen.findByText(successText('sensor_readings'))).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', PUSH_URL)).toEqual([
+      { source: 'iot', rule: { ruleArn } },
+    ]);
+  });
+
   it('should create an EventBridge Scheduler schedule with a payload', async () => {
     // Arrange
     const user = userEvent.setup();

@@ -1,6 +1,7 @@
 import type { SourceFormProps } from './sources/source-form';
 import { ApiGatewaySourceForm } from './sources/ApiGatewaySourceForm';
 import { EventBridgeSourceForm } from './sources/EventBridgeSourceForm';
+import { IotSourceForm } from './sources/IotSourceForm';
 import { LoadBalancerSourceForm } from './sources/LoadBalancerSourceForm';
 import { LogsSourceForm } from './sources/LogsSourceForm';
 import { PollerSourceForm } from './sources/PollerSourceForm';
@@ -18,6 +19,8 @@ export function SourceForm({ source, ...props }: SourceFormProps & { source: Tri
       return <LoadBalancerSourceForm {...props} />;
     case 'eventbridge':
       return <EventBridgeSourceForm {...props} />;
+    case 'iot':
+      return <IotSourceForm {...props} />;
     case 'logs':
       return <LogsSourceForm {...props} />;
     case 's3':

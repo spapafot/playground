@@ -7,6 +7,7 @@ import { paginateListQueues } from '@aws-sdk/client-sqs';
 import { listFunctions } from '../functions/functions-service.js';
 import type { LambdaContext } from '../lambda-context.js';
 import { listRuleOptions } from '../push-triggers/eventbridge-trigger.js';
+import { listIotRuleOptions } from '../push-triggers/iot-trigger.js';
 import { listListenerOptions } from '../push-triggers/load-balancer-trigger.js';
 
 /** A resource of another service that a Lambda form can point at. */
@@ -107,6 +108,7 @@ const LISTERS = {
   'event-buses': listEventBuses,
   buckets: listBuckets,
   rules: listRuleOptions,
+  'iot-rules': listIotRuleOptions,
   listeners: listListenerOptions,
   'log-groups': listLogGroups,
   'table-streams': listTableStreams,

@@ -13,6 +13,7 @@ export type ResourceOptionType =
   | 'event-buses'
   | 'buckets'
   | 'rules'
+  | 'iot-rules'
   | 'listeners'
   | 'log-groups'
   | 'table-streams';

@@ -89,6 +89,16 @@ const DESCRIBERS = new Map<string, Describe>([
     },
   ],
   [
+    'iot',
+    // "rule/<name>"; Playground has no AWS IoT console to link to
+    (resource) => ({
+      serviceName: 'AWS IoT',
+      name: afterFirst(resource, '/'),
+      icon: null,
+      href: null,
+    }),
+  ],
+  [
     'kinesis',
     (resource) => ({
       serviceName: 'Kinesis',

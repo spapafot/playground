@@ -39,6 +39,7 @@ import {
   SNSClient,
 } from '@aws-sdk/client-sns';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { DeleteTopicRuleCommand, IoTClient, ListTopicRulesCommand } from '@aws-sdk/client-iot';
 import { describeLive } from '../../../test/live-emulator.js';
 import { createLambdaLiveContext, LIVE_TEST_TIMEOUT_MS } from '../lambda-live-context.js';
 import type { PushTrigger } from './push-triggers-service.js';
@@ -305,6 +306,42 @@ describeLive('Lambda push triggers against the live emulator', () => {
       expect(trigger).toMatchObject({ listener: 'HTTP:80', path: '/orders', host: null });
       await removeTrigger(trigger!);
       expect(await listTriggers('elasticloadbalancing')).toEqual([]);
+    },
+    LIVE_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should create an AWS IoT rule for the function and delete it with the permission',
+    async () => {
+      // Arrange
+      const iot = live.client('iot', (config) => new IoTClient(config));
+      const ruleName = name.replace(/-/g, '_');
+      live.onCleanUp(() =>
+        iot.send(new DeleteTopicRuleCommand({ ruleName })).catch(() => undefined),
+      );
+
+      // Act
+      await live.expectOk(triggersPath(), 'POST', {
+        source: 'iot',
+        rule: { newRule: { name: ruleName, sql: `SELECT * FROM '${name}/readings'` } },
+      });
+
+      // Assert
+      const [trigger] = await listTriggers('iot');
+      expect(trigger).toMatchObject({
+        ruleName,
+        sql: `SELECT * FROM '${name}/readings'`,
+        isEnabled: true,
+        otherActionCount: 0,
+      });
+      await removeTrigger(trigger!);
+      expect(await listTriggers('iot')).toEqual([]);
+      const { rules = [] } = await iot.send(new ListTopicRulesCommand({}));
+      expect(rules.map((rule) => rule.ruleName)).not.toContain(ruleName);
+      const { policy } = await live.expectOk<{ policy: { statements: unknown[] } }>(
+        `/lambda/functions/${functionName}/policy`,
+      );
+      expect(JSON.stringify(policy.statements)).not.toContain('iot.amazonaws.com');
     },
     LIVE_TEST_TIMEOUT_MS,
   );
