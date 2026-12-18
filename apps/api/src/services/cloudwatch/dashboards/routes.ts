@@ -24,13 +24,16 @@ function isJsonObject(text: string): boolean {
   }
 }
 
-const dashboardBody = z
+const boundedBody = z
   .string()
   .min(1)
   .refine((text) => new TextEncoder().encode(text).length <= MAX_BODY_BYTES, {
     message: 'The dashboard body can be at most 1 MB',
-  })
-  .refine(isJsonObject, { message: 'The dashboard body must be a JSON object' });
+  });
+
+const dashboardBody = boundedBody.refine(isJsonObject, {
+  message: 'The dashboard body must be a JSON object',
+});
 
 const createDashboardSchema = z.object({
   name: dashboardName,
@@ -43,7 +46,8 @@ const createDashboardSchema = z.object({
   body: dashboardBody.optional(),
 });
 
-const saveDashboardSchema = z.object({ body: z.string().min(1) });
+// Saving leaves the JSON check to CloudWatch, which answers with its own validation message
+const saveDashboardSchema = z.object({ body: boundedBody });
 const renameDashboardSchema = z.object({ newName: dashboardName });
 
 export function createDashboardsRoutes(service: DashboardsService) {

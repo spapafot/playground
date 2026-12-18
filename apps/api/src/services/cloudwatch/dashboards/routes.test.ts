@@ -83,6 +83,17 @@ describe('CloudWatch dashboards routes', () => {
     expect(service.createDashboard).not.toHaveBeenCalled();
   });
 
+  it('should refuse to save a body over 1 MB', async () => {
+    const { routes, service } = createApp();
+
+    const response = await send(routes, '/dashboards/orders', 'PUT', {
+      body: `{"widgets":[],"x":"${'a'.repeat(1_048_576)}"}`,
+    });
+
+    expect(response.status).toBe(400);
+    expect(service.saveDashboard).not.toHaveBeenCalled();
+  });
+
   it('should rename a dashboard and answer the renamed one', async () => {
     const { routes, service } = createApp();
 
