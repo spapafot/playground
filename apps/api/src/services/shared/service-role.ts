@@ -1,13 +1,17 @@
 import {
   CreateRoleCommand,
+  DeleteRoleCommand,
+  DeleteRolePolicyCommand,
   GetRoleCommand,
   type IAMClient,
+  ListRolePoliciesCommand,
   paginateListRoles,
   PutRolePolicyCommand,
   type Role,
 } from '@aws-sdk/client-iam';
 
 const POLICY_VERSION = '2012-10-17';
+const HTTP_BAD_REQUEST = 400;
 
 export interface ServiceRole {
   name: string;
@@ -109,6 +113,30 @@ export async function createServiceRole(
   );
   await putPermissions(iam, input);
   return { ...toServiceRole(response.Role), servicePrincipals: [input.servicePrincipal] };
+}
+
+/**
+ * Deletes a role that Playground made, with its inline policies: a form calls it when its create
+ * fails after it made the role. Playground marks its roles with their description, so a role
+ * with any other description is refused and kept.
+ */
+export async function deletePlaygroundServiceRole(
+  iam: IAMClient,
+  roleName: string,
+  description: string,
+): Promise<void> {
+  const { Role: role } = await iam.send(new GetRoleCommand({ RoleName: roleName }));
+  if (role?.Description !== description) {
+    throw Object.assign(
+      new Error(`Role ${roleName} wasn't made by Playground for this form, so it is kept.`),
+      { name: 'ValidationException', $metadata: { httpStatusCode: HTTP_BAD_REQUEST } },
+    );
+  }
+  const { PolicyNames = [] } = await iam.send(new ListRolePoliciesCommand({ RoleName: roleName }));
+  for (const policyName of PolicyNames) {
+    await iam.send(new DeleteRolePolicyCommand({ RoleName: roleName, PolicyName: policyName }));
+  }
+  await iam.send(new DeleteRoleCommand({ RoleName: roleName }));
 }
 
 /** Like createServiceRole, but a role that exists already is used again. */
