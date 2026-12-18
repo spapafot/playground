@@ -14,6 +14,7 @@ import type { LambdaContext } from '../lambda-context.js';
 import {
   connectWithPermission,
   revokePermissions,
+  targetResourceName,
   type TriggerFields,
   type TriggerTarget,
 } from './trigger-target.js';
@@ -175,7 +176,7 @@ async function addTarget(
     new PutTargetsCommand({
       Rule: ruleName,
       EventBusName: eventBusName,
-      Targets: [{ Id: target.functionName, Arn: target.functionArn }],
+      Targets: [{ Id: targetResourceName(target), Arn: target.functionArn }],
     }),
   );
   const [failure] = failures;

@@ -49,15 +49,21 @@ const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<FunctionDestination>[] = [
   { id: 'condition', header: 'Condition', cell: (item) => CONDITION_LABELS[item.condition] },
 ];
 
-/** Configuration > Destinations. */
-export function DestinationsSection({ functionName }: { functionName: string }) {
+/** Configuration > Destinations, of the function or of one published version. */
+export function DestinationsSection({
+  functionName,
+  version,
+}: {
+  functionName: string;
+  version?: string;
+}) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const { data, error, isPending, refetch } = useDestinations(functionName);
-  const deleteDestination = useDeleteDestination(functionName);
+  const { data, error, isPending, refetch } = useDestinations(functionName, version);
+  const deleteDestination = useDeleteDestination(functionName, version);
   const [deleting, setDeleting] = useState<FunctionDestination | null>(null);
-  const goToAdd = () => navigate(lambdaPaths.addDestination(functionName));
+  const goToAdd = () => navigate(lambdaPaths.addDestination(functionName, version));
   const { items, actions, collectionProps } = useCollection(data ?? [], {
     filtering: {
       empty: (

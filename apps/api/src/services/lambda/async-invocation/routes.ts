@@ -1,7 +1,7 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { arnSchema } from '../lambda-common.js';
+import { arnSchema, qualifiedFunctionName, qualifierQuerySchema } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import { getAsyncInvocation, updateAsyncInvocation } from './async-invocation-service.js';
 import { deleteDestination, listDestinations, putDestination } from './destinations-service.js';
@@ -35,38 +35,51 @@ const destinationSchema = destinationKeySchema.and(
 export function createAsyncInvocationRoutes(context: LambdaContext): Hono {
   const routes = new Hono();
 
-  routes.get('/functions/:name/async-invocation', async (c) =>
-    c.json({ asyncInvocation: await getAsyncInvocation(context, c.req.param('name')) }),
+  // A version or an alias has its own settings and destinations: ?qualifier=<version or alias>
+  const qualifiedName = (c: Context) =>
+    qualifiedFunctionName(c.req.param('name') ?? '', c.req.query('qualifier'));
+
+  routes.get(
+    '/functions/:name/async-invocation',
+    validate('query', qualifierQuerySchema),
+    async (c) => c.json({ asyncInvocation: await getAsyncInvocation(context, qualifiedName(c)) }),
   );
 
   routes.put(
     '/functions/:name/async-invocation',
+    validate('query', qualifierQuerySchema),
     validate('json', asyncInvocationSchema),
     async (c) =>
       c.json({
         asyncInvocation: await updateAsyncInvocation(
           context,
-          c.req.param('name'),
+          qualifiedName(c),
           c.req.valid('json'),
         ),
       }),
   );
 
-  routes.get('/functions/:name/destinations', async (c) =>
-    c.json({ destinations: await listDestinations(context, c.req.param('name')) }),
+  routes.get('/functions/:name/destinations', validate('query', qualifierQuerySchema), async (c) =>
+    c.json({ destinations: await listDestinations(context, qualifiedName(c)) }),
   );
 
-  routes.put('/functions/:name/destinations', validate('json', destinationSchema), async (c) => {
-    await putDestination(context, c.req.param('name'), c.req.valid('json'));
-    return c.body(null, 204);
-  });
+  routes.put(
+    '/functions/:name/destinations',
+    validate('query', qualifierQuerySchema),
+    validate('json', destinationSchema),
+    async (c) => {
+      await putDestination(context, qualifiedName(c), c.req.valid('json'));
+      return c.body(null, 204);
+    },
+  );
 
   // The key of a destination holds a UUID or nothing, so it travels in the body
   routes.delete(
     '/functions/:name/destinations',
+    validate('query', qualifierQuerySchema),
     validate('json', destinationKeySchema),
     async (c) => {
-      await deleteDestination(context, c.req.param('name'), c.req.valid('json'));
+      await deleteDestination(context, qualifiedName(c), c.req.valid('json'));
       return c.body(null, 204);
     },
   );

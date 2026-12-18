@@ -13,6 +13,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { EditFunctionForm } from '../components/EditFunctionForm';
 import { ResourceArnField } from '../components/ResourceArnField';
 import { lambdaPaths } from '../lambda-paths';
+import { useQualifierParam } from '../qualifier-param';
 import { useEventSourceMappings } from '../lambda-queries';
 import { resourceName } from '../resource-links';
 import {
@@ -27,8 +28,9 @@ const STREAM_SOURCE_PATTERN = /^arn:aws:(dynamodb|kinesis|kafka):/;
 
 export function AddDestinationPage() {
   const { name: functionName = '' } = useParams();
-  const mutation = usePutDestination(functionName);
-  const mappings = useEventSourceMappings(functionName);
+  const qualifier = useQualifierParam();
+  const mutation = usePutDestination(functionName, qualifier);
+  const mappings = useEventSourceMappings(functionName, qualifier);
   const form = useDestinationForm();
   const [isSubmitted, setIsSubmitted] = useState(false);
   const mappingOptions: SelectProps.Option[] = (mappings.data ?? [])
@@ -54,7 +56,7 @@ export function AddDestinationPage() {
     <EditFunctionForm
       functionName={functionName}
       title="Add destination"
-      backPath={lambdaPaths.function(functionName, 'configure', 'destinations')}
+      backPath={lambdaPaths.configuration(functionName, 'destinations', qualifier)}
       mutation={mutation}
       getInput={getInput}
       successMessage={`The destination ${resourceName(form.destinationArn)} was successfully added to function ${functionName}.`}

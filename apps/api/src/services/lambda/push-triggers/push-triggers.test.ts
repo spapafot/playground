@@ -11,6 +11,7 @@ import {
   ListEventBusesCommand,
   ListRulesCommand,
   PutRuleCommand,
+  PutTargetsCommand,
 } from '@aws-sdk/client-eventbridge';
 import {
   AddPermissionCommand,
@@ -317,6 +318,46 @@ describe('other triggers', () => {
     const response = await callRoute(routes, `${TRIGGERS_PATH}/sns:gone`, 'DELETE');
 
     expect(response.status).toBe(404);
+  });
+});
+
+describe('triggers of a version', () => {
+  const VERSION_ARN = `${TEST_FUNCTION_ARN}:1`;
+
+  it('should connect a rule to the version under a target ID of its own', async () => {
+    // Arrange
+    lambdaMock
+      .on(GetFunctionConfigurationCommand, { Qualifier: '1' })
+      .resolves({ ...activeConfiguration(), FunctionArn: VERSION_ARN });
+    eventBridgeMock.on(PutTargetsCommand).resolves({ FailedEntries: [] });
+    const ruleArn = `arn:aws:events:${TEST_REGION}:${TEST_ACCOUNT_ID}:rule/nightly`;
+
+    // Act
+    const response = await callRoute(routes, `${TRIGGERS_PATH}?qualifier=1`, 'POST', {
+      source: 'eventbridge',
+      rule: { ruleArn },
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(lambdaMock.commandCalls(AddPermissionCommand)[0]?.args[0].input).toMatchObject({
+      FunctionName: VERSION_ARN,
+      SourceArn: ruleArn,
+    });
+    expect(eventBridgeMock.commandCalls(PutTargetsCommand)[0]?.args[0].input.Targets).toEqual([
+      { Id: `${TEST_FUNCTION_NAME}-1`, Arn: VERSION_ARN },
+    ]);
+  });
+
+  it("should read the version's own resource-based policy", async () => {
+    // Act
+    await callRoute(routes, `${TRIGGERS_PATH}?qualifier=1`);
+
+    // Assert
+    expect(lambdaMock.commandCalls(GetPolicyCommand)[0]?.args[0].input).toEqual({
+      FunctionName: TEST_FUNCTION_NAME,
+      Qualifier: '1',
+    });
   });
 });
 

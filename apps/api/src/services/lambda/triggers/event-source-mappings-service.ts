@@ -10,6 +10,7 @@ import {
   UpdateEventSourceMappingCommand,
   paginateListEventSourceMappings,
 } from '@aws-sdk/client-lambda';
+import { mapsToRequestedFunction } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 
 const REPORT_BATCH_ITEM_FAILURES = 'ReportBatchItemFailures';
@@ -148,7 +149,8 @@ export async function listEventSourceMappings(
   context: LambdaContext,
   functionName: string,
 ): Promise<EventSourceMapping[]> {
-  return listMappings(context, { FunctionName: functionName });
+  const mappings = await listMappings(context, { FunctionName: functionName });
+  return mappings.filter(({ functionArn }) => mapsToRequestedFunction(functionArn, functionName));
 }
 
 export async function listAllEventSourceMappings(

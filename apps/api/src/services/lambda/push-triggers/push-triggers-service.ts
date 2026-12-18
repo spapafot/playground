@@ -98,8 +98,9 @@ const LISTERS = [
 export async function listPushTriggers(
   context: LambdaContext,
   functionName: string,
+  qualifier?: string,
 ): Promise<PushTrigger[]> {
-  const target = await getTriggerTarget(context, functionName);
+  const target = await getTriggerTarget(context, functionName, qualifier);
   const triggers = await Promise.all(LISTERS.map((list) => list(context, target)));
   return triggers.flat();
 }
@@ -108,8 +109,9 @@ export async function createPushTrigger(
   context: LambdaContext,
   functionName: string,
   input: z.infer<typeof createPushTriggerSchema>,
+  qualifier?: string,
 ): Promise<void> {
-  const target = await getTriggerTarget(context, functionName);
+  const target = await getTriggerTarget(context, functionName, qualifier);
   switch (input.source) {
     case 'apigateway':
       return createApiGatewayTrigger(context, target, input);
@@ -134,14 +136,15 @@ export async function removePushTrigger(
   context: LambdaContext,
   functionName: string,
   triggerId: string,
+  qualifier?: string,
 ): Promise<void> {
-  const trigger = (await listPushTriggers(context, functionName)).find(
+  const trigger = (await listPushTriggers(context, functionName, qualifier)).find(
     ({ id }) => id === triggerId,
   );
   if (!trigger) {
     throw apiError('ResourceNotFoundException', 404, 'The trigger does not exist.');
   }
-  const target = await getTriggerTarget(context, functionName);
+  const target = await getTriggerTarget(context, functionName, qualifier);
   switch (trigger.source) {
     case 'apigateway':
       return removeApiGatewayTrigger(context, target, trigger);

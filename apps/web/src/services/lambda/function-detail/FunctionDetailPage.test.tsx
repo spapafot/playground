@@ -117,7 +117,7 @@ describe('FunctionDetailPage', () => {
     ]);
   });
 
-  it("should show a version's settings without Edit buttons", async () => {
+  it("should show a version's frozen settings without Edit buttons", async () => {
     // Arrange
     mockApi({
       ...functionPageRoutes(detail),
@@ -131,10 +131,19 @@ describe('FunctionDetailPage', () => {
 
     // Assert
     expect(await screen.findByText('STAGE')).toBeInTheDocument();
-    for (const section of ['General configuration', 'VPC', 'File systems']) {
+    const versionSections = [
+      'General configuration',
+      'Triggers',
+      'Permissions',
+      'Destinations',
+      'VPC',
+      'Asynchronous invocation',
+      'File systems',
+    ];
+    for (const section of versionSections) {
       expect(screen.getByRole('link', { name: section })).toBeInTheDocument();
     }
-    for (const section of ['Triggers', 'Permissions', 'Function URL', 'Tags']) {
+    for (const section of ['Function URL', 'Tags', 'Code signing']) {
       expect(screen.queryByRole('link', { name: section })).not.toBeInTheDocument();
     }
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();

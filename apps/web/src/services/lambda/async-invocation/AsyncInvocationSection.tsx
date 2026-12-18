@@ -6,9 +6,15 @@ import { lambdaPaths } from '../lambda-paths';
 import { useAsyncInvocation } from './async-invocation-api';
 import { formatEventAge } from './event-age';
 
-/** Configuration > Asynchronous invocation. */
-export function AsyncInvocationSection({ functionName }: { functionName: string }) {
-  const { data, error, isPending, refetch } = useAsyncInvocation(functionName);
+/** Configuration > Asynchronous invocation, of the function or of one published version. */
+export function AsyncInvocationSection({
+  functionName,
+  version,
+}: {
+  functionName: string;
+  version?: string;
+}) {
+  const { data, error, isPending, refetch } = useAsyncInvocation(functionName, version);
   if (error) {
     return (
       <ResourceErrorAlert
@@ -22,7 +28,7 @@ export function AsyncInvocationSection({ functionName }: { functionName: string 
   return (
     <SettingsContainer
       title="Asynchronous invocation"
-      editHref={lambdaPaths.editAsyncInvocation(functionName)}
+      editHref={lambdaPaths.editAsyncInvocation(functionName, version)}
       items={[
         { label: 'Maximum age of event', value: formatEventAge(data.maximumEventAgeInSeconds) },
         { label: 'Retry attempts', value: data.maximumRetryAttempts },

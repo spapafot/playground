@@ -1,7 +1,13 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { arnSchema, isJson, tagsSchema } from '../lambda-common.js';
+import {
+  arnSchema,
+  isJson,
+  qualifiedFunctionName,
+  qualifierQuerySchema,
+  tagsSchema,
+} from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import {
   createEventSourceMapping,
@@ -92,17 +98,26 @@ const updateEventSourceMappingSchema = settingsSchema.partial();
 export function createTriggersRoutes(context: LambdaContext): Hono {
   const routes = new Hono();
 
-  routes.get('/functions/:name/event-source-mappings', async (c) =>
-    c.json({ eventSourceMappings: await listEventSourceMappings(context, c.req.param('name')) }),
+  routes.get(
+    '/functions/:name/event-source-mappings',
+    validate('query', qualifierQuerySchema),
+    async (c) => {
+      const functionName = qualifiedFunctionName(
+        c.req.param('name'),
+        c.req.valid('query').qualifier,
+      );
+      return c.json({ eventSourceMappings: await listEventSourceMappings(context, functionName) });
+    },
   );
 
   routes.post(
     '/functions/:name/event-source-mappings',
+    validate('query', qualifierQuerySchema),
     validate('json', createEventSourceMappingSchema),
     async (c) => {
       const eventSourceMapping = await createEventSourceMapping(
         context,
-        c.req.param('name'),
+        qualifiedFunctionName(c.req.param('name'), c.req.valid('query').qualifier),
         c.req.valid('json'),
       );
       return c.json({ eventSourceMapping }, 201);

@@ -50,6 +50,15 @@ function functionPath(functionName: string): string {
   return `${FUNCTIONS_PATH}/${encodeURIComponent(functionName)}`;
 }
 
+function versionPath(functionName: string, version: string): string {
+  return `${functionPath(functionName)}/versions/${encodeURIComponent(version)}`;
+}
+
+/** A form page that works on a version or an alias carries it as ?qualifier=. */
+function withQualifier(path: string, qualifier?: string): string {
+  return qualifier ? `${path}?${QUALIFIER_SEARCH_PARAM}=${encodeURIComponent(qualifier)}` : path;
+}
+
 function withTab(path: string, tab?: FunctionTabId, section?: ConfigurationSectionId): string {
   if (!tab) return path;
   const search = new URLSearchParams({ [TAB_SEARCH_PARAM]: tab });
@@ -182,12 +191,13 @@ export const lambdaPaths = {
   editFunctionUrl: (functionName: string) => `${functionPath(functionName)}/edit/function-url`,
   editConcurrency: (functionName: string) => `${functionPath(functionName)}/edit/concurrency`,
   editProvisionedConcurrency: (functionName: string, qualifier?: string) =>
-    `${functionPath(functionName)}/edit/provisioned-concurrency${qualifier ? `?${QUALIFIER_SEARCH_PARAM}=${encodeURIComponent(qualifier)}` : ''}`,
+    withQualifier(`${functionPath(functionName)}/edit/provisioned-concurrency`, qualifier),
   editRecursiveLoop: (functionName: string) =>
     `${functionPath(functionName)}/edit/recursive-loop-detection`,
-  editAsyncInvocation: (functionName: string) =>
-    `${functionPath(functionName)}/edit/asynchronous-invocation`,
-  addDestination: (functionName: string) => `${functionPath(functionName)}/add/destination`,
+  editAsyncInvocation: (functionName: string, qualifier?: string) =>
+    withQualifier(`${functionPath(functionName)}/edit/asynchronous-invocation`, qualifier),
+  addDestination: (functionName: string, qualifier?: string) =>
+    withQualifier(`${functionPath(functionName)}/add/destination`, qualifier),
   editVpc: (functionName: string) => `${functionPath(functionName)}/edit/vpc`,
   editFileSystem: (functionName: string) => `${functionPath(functionName)}/edit/file-system`,
   editLogging: (functionName: string) => `${functionPath(functionName)}/edit/logging`,
@@ -200,12 +210,20 @@ export const lambdaPaths = {
   editLayers: (functionName: string) => `${functionPath(functionName)}/edit/layers`,
   editRuntimeManagement: (functionName: string) =>
     `${functionPath(functionName)}/edit/runtime-management`,
-  addTrigger: (functionName: string) => `${functionPath(functionName)}/add/trigger`,
-  editTrigger: (functionName: string, uuid: string) =>
-    `${functionPath(functionName)}/edit/trigger/${encodeURIComponent(uuid)}`,
-  addPermissions: (functionName: string) => `${functionPath(functionName)}/add/permissions`,
-  editPermissions: (functionName: string, statementId: string) =>
-    `${functionPath(functionName)}/edit/permissions/${encodeURIComponent(statementId)}`,
+  addTrigger: (functionName: string, qualifier?: string) =>
+    withQualifier(`${functionPath(functionName)}/add/trigger`, qualifier),
+  editTrigger: (functionName: string, uuid: string, qualifier?: string) =>
+    withQualifier(
+      `${functionPath(functionName)}/edit/trigger/${encodeURIComponent(uuid)}`,
+      qualifier,
+    ),
+  addPermissions: (functionName: string, qualifier?: string) =>
+    withQualifier(`${functionPath(functionName)}/add/permissions`, qualifier),
+  editPermissions: (functionName: string, statementId: string, qualifier?: string) =>
+    withQualifier(
+      `${functionPath(functionName)}/edit/permissions/${encodeURIComponent(statementId)}`,
+      qualifier,
+    ),
   createAlias: (functionName: string) => `${functionPath(functionName)}/create/alias`,
   alias: (functionName: string, aliasName: string) =>
     `${functionPath(functionName)}/aliases/${encodeURIComponent(aliasName)}`,
@@ -216,8 +234,14 @@ export const lambdaPaths = {
     version: string,
     tab?: FunctionTabId,
     section?: ConfigurationSectionId,
-  ) =>
-    withTab(`${functionPath(functionName)}/versions/${encodeURIComponent(version)}`, tab, section),
+  ) => withTab(versionPath(functionName, version), tab, section),
+  /** A Configuration section of the function or, with a version, of that version. */
+  configuration: (functionName: string, section: ConfigurationSectionId, version?: string) =>
+    withTab(
+      version ? versionPath(functionName, version) : functionPath(functionName),
+      'configure',
+      section,
+    ),
   durableExecution: (functionName: string, executionArn: string) =>
     `${functionPath(functionName)}/durable-executions/${encodeURIComponent(executionArn)}`,
 };

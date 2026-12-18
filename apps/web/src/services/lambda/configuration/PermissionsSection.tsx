@@ -50,12 +50,24 @@ function EmptyPolicy({ onAddPermissions }: { onAddPermissions: () => void }) {
   );
 }
 
-function ResourcePolicyContainer({ functionName }: { functionName: string }) {
+function ResourcePolicyContainer({
+  functionName,
+  version,
+}: {
+  functionName: string;
+  version: string | undefined;
+}) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const { data: policy, error, isPending, isFetching, refetch } = useFunctionPolicy(functionName);
-  const removeStatement = useRemovePolicyStatement(functionName);
+  const {
+    data: policy,
+    error,
+    isPending,
+    isFetching,
+    refetch,
+  } = useFunctionPolicy(functionName, version);
+  const removeStatement = useRemovePolicyStatement(functionName, version);
   const [selected, setSelected] = useState<PolicyStatement[]>([]);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDocumentOpen, setIsDocumentOpen] = useState(false);
@@ -106,12 +118,13 @@ function ResourcePolicyContainer({ functionName }: { functionName: string }) {
             disabled={!statement?.editable}
             disabledReason={statement && !statement.editable ? NOT_EDITABLE_REASON : undefined}
             onClick={() =>
-              statement && navigate(lambdaPaths.editPermissions(functionName, statement.sid))
+              statement &&
+              navigate(lambdaPaths.editPermissions(functionName, statement.sid, version))
             }
           >
             Edit
           </Button>
-          <Button onClick={() => navigate(lambdaPaths.addPermissions(functionName))}>
+          <Button onClick={() => navigate(lambdaPaths.addPermissions(functionName, version))}>
             Add permissions
           </Button>
         </SpaceBetween>
@@ -144,7 +157,7 @@ function ResourcePolicyContainer({ functionName }: { functionName: string }) {
         }}
         empty={
           <EmptyPolicy
-            onAddPermissions={() => navigate(lambdaPaths.addPermissions(functionName))}
+            onAddPermissions={() => navigate(lambdaPaths.addPermissions(functionName, version))}
           />
         }
       />
@@ -178,11 +191,18 @@ function ResourcePolicyContainer({ functionName }: { functionName: string }) {
   );
 }
 
-export function PermissionsSection({ functionDetail }: { functionDetail: FunctionDetail }) {
+/** Configuration > Permissions; a published version has its own resource-based policy. */
+export function PermissionsSection({
+  functionDetail,
+  version,
+}: {
+  functionDetail: FunctionDetail;
+  version?: string;
+}) {
   return (
     <SpaceBetween size="l">
-      <ExecutionRoleContainer functionDetail={functionDetail} />
-      <ResourcePolicyContainer functionName={functionDetail.functionName} />
+      <ExecutionRoleContainer functionDetail={functionDetail} readOnly={version !== undefined} />
+      <ResourcePolicyContainer functionName={functionDetail.functionName} version={version} />
     </SpaceBetween>
   );
 }

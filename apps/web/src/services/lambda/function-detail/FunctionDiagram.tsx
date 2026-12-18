@@ -63,22 +63,28 @@ function ServiceColumn({ groups, href, addLabel, onAdd }: ServiceColumnProps) {
   );
 }
 
-function TriggerColumn({ functionName }: { functionName: string }) {
+interface ColumnProps {
+  functionName: string;
+  /** A published version shows its own triggers and destinations. */
+  version: string | undefined;
+}
+
+function TriggerColumn({ functionName, version }: ColumnProps) {
   const navigate = useNavigate();
-  const { triggers } = useTriggers(functionName);
+  const { triggers } = useTriggers(functionName, version);
   return (
     <ServiceColumn
       groups={groupByService(triggers.map(describeTrigger))}
-      href={lambdaPaths.function(functionName, 'configure', 'triggers')}
+      href={lambdaPaths.configuration(functionName, 'triggers', version)}
       addLabel="Add trigger"
-      onAdd={() => navigate(lambdaPaths.addTrigger(functionName))}
+      onAdd={() => navigate(lambdaPaths.addTrigger(functionName, version))}
     />
   );
 }
 
-function DestinationColumn({ functionName }: { functionName: string }) {
+function DestinationColumn({ functionName, version }: ColumnProps) {
   const navigate = useNavigate();
-  const { data: destinations = [] } = useDestinations(functionName);
+  const { data: destinations = [] } = useDestinations(functionName, version);
   const resources = destinations.map(
     ({ destinationArn }) =>
       describeResource(destinationArn) ?? { serviceName: 'Destination', icon: null },
@@ -86,27 +92,28 @@ function DestinationColumn({ functionName }: { functionName: string }) {
   return (
     <ServiceColumn
       groups={groupByService(resources)}
-      href={lambdaPaths.function(functionName, 'configure', 'destinations')}
+      href={lambdaPaths.configuration(functionName, 'destinations', version)}
       addLabel="Add destination"
-      onAdd={() => navigate(lambdaPaths.addDestination(functionName))}
+      onAdd={() => navigate(lambdaPaths.addDestination(functionName, version))}
     />
   );
 }
 
 interface FunctionDiagramProps {
   functionDetail: FunctionDetail;
-  /** Triggers and destinations belong to the unpublished version. */
+  /** The page shows a published version rather than the function. */
   isVersion: boolean;
 }
 
 export function FunctionDiagram({ functionDetail, isVersion }: FunctionDiagramProps) {
   const { functionName, layers, version } = functionDetail;
+  const shownVersion = isVersion ? version : undefined;
   const codePath = isVersion
     ? lambdaPaths.version(functionName, version, 'code')
     : lambdaPaths.function(functionName, 'code');
   return (
     <div className="lambda-diagram" role="group" aria-label="Function diagram">
-      {!isVersion && <TriggerColumn functionName={functionName} />}
+      <TriggerColumn functionName={functionName} version={shownVersion} />
       <div className="lambda-diagram-box lambda-diagram-function">
         <span className="lambda-diagram-label">
           <ServiceIcon icon={SERVICE_ICONS.lambda} size={ICON_SIZE} />
@@ -131,7 +138,7 @@ export function FunctionDiagram({ functionDetail, isVersion }: FunctionDiagramPr
           </span>
         )}
       </div>
-      {!isVersion && <DestinationColumn functionName={functionName} />}
+      <DestinationColumn functionName={functionName} version={shownVersion} />
     </div>
   );
 }

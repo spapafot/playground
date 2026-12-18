@@ -9,6 +9,7 @@ import {
   functionNameOf,
   FUNCTIONS_BREADCRUMB,
   FUNCTIONS_TITLE,
+  versionBreadcrumb,
 } from './function-breadcrumbs';
 import { FUNCTION_FORM_ROUTES } from './function-form-routes';
 import { LAMBDA_BASE_PATH, lambdaPaths } from './lambda-paths';
@@ -207,10 +208,7 @@ export const lambdaService: ServiceDefinition = {
         `${functionNameOf(params)}:${params.version ?? ''} | ${FUNCTIONS_TITLE}`,
       breadcrumbs: (params) => [
         ...functionBreadcrumbs(params),
-        {
-          text: `Version ${params.version ?? ''}`,
-          href: lambdaPaths.version(functionNameOf(params), params.version ?? ''),
-        },
+        versionBreadcrumb(functionNameOf(params), params.version ?? ''),
       ],
       closesNavigation: true,
     },

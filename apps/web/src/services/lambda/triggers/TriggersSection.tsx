@@ -84,13 +84,20 @@ const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<TriggerRow>[] = [
   },
 ];
 
-export function TriggersSection({ functionDetail }: { functionDetail: FunctionDetail }) {
+/** Configuration > Triggers, of the function or of one published version. */
+export function TriggersSection({
+  functionDetail,
+  version,
+}: {
+  functionDetail: FunctionDetail;
+  version?: string;
+}) {
   const { functionName } = functionDetail;
   const navigate = useNavigate();
-  const { triggers, error, isPending, isFetching, refetch } = useTriggers(functionName);
+  const { triggers, error, isPending, isFetching, refetch } = useTriggers(functionName, version);
   const [deleting, setDeleting] = useState<Trigger[] | null>(null);
   const rows = triggers.map((trigger) => ({ trigger, description: describeTrigger(trigger) }));
-  const goToAddTrigger = () => navigate(lambdaPaths.addTrigger(functionName));
+  const goToAddTrigger = () => navigate(lambdaPaths.addTrigger(functionName, version));
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(rows, {
@@ -158,7 +165,8 @@ export function TriggersSection({ functionDetail }: { functionDetail: FunctionDe
                       : undefined
                   }
                   onClick={() =>
-                    editable && navigate(lambdaPaths.editTrigger(functionName, editable.uuid))
+                    editable &&
+                    navigate(lambdaPaths.editTrigger(functionName, editable.uuid, version))
                   }
                 >
                   Edit
@@ -194,6 +202,7 @@ export function TriggersSection({ functionDetail }: { functionDetail: FunctionDe
       {deleting && (
         <DeleteTriggersModal
           functionName={functionName}
+          qualifier={version}
           triggers={deleting}
           onDismiss={() => setDeleting(null)}
           onDeleted={() => actions.setSelectedItems([])}

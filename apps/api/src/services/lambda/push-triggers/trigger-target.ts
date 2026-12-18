@@ -20,6 +20,9 @@ export interface SourcePermission {
 /** The function a trigger invokes, with what its resource-based policy allows. */
 export interface TriggerTarget {
   functionName: string;
+  /** The version or alias the trigger invokes, or null for the function itself. */
+  qualifier: string | null;
+  /** The function ARN, with the version or alias when there is one. */
   functionArn: string;
   accountId: string;
   permissions: SourcePermission[];
@@ -37,10 +40,11 @@ export interface TriggerFields<Source extends string> {
 export async function getTriggerTarget(
   context: LambdaContext,
   functionName: string,
+  qualifier?: string,
 ): Promise<TriggerTarget> {
   const [{ FunctionArn: functionArn = '' }, policy] = await Promise.all([
-    getConfiguration(context, functionName),
-    getPolicy(context, functionName),
+    getConfiguration(context, functionName, qualifier),
+    getPolicy(context, functionName, qualifier),
   ]);
   const permissions = policy.statements.flatMap(({ sid, editable }) =>
     editable?.principalType === 'service' && editable.sourceArn
@@ -49,10 +53,19 @@ export async function getTriggerTarget(
   );
   return {
     functionName,
+    qualifier: qualifier ?? null,
     functionArn,
     accountId: functionArn.split(':')[ACCOUNT_ARN_INDEX] ?? '',
     permissions,
   };
+}
+
+/**
+ * What names the function in another service (an API route, a rule target ID). A version gets a
+ * name of its own, so its trigger does not replace the function's on the same API or rule.
+ */
+export function targetResourceName(target: TriggerTarget): string {
+  return target.qualifier ? `${target.functionName}-${target.qualifier}` : target.functionName;
 }
 
 /** The distinct resources of a service that may invoke the function. */

@@ -41,6 +41,33 @@ export const qualifierSchema = z.string().regex(QUALIFIER_PATTERN).optional();
 
 export const qualifierQuerySchema = z.object({ qualifier: qualifierSchema });
 
+/** Lambda takes a version or an alias as "<name>:<qualifier>" wherever it takes a function name. */
+export function qualifiedFunctionName(functionName: string, qualifier: string | undefined): string {
+  return qualifier ? `${functionName}:${qualifier}` : functionName;
+}
+
+// arn:aws:lambda:<region>:<account>:function:<name>, without a version or alias
+const UNQUALIFIED_ARN_PARTS = 7;
+
+/** Whether a function ARN names the function itself (or $LATEST), not a version or an alias. */
+export function isUnqualifiedArn(functionArn: string): boolean {
+  return (
+    functionArn.split(':').length === UNQUALIFIED_ARN_PARTS ||
+    functionArn.endsWith(`:${LATEST_VERSION}`)
+  );
+}
+
+/**
+ * The emulator lists the mappings of every version and alias for a bare function name. The
+ * function keeps only its own, as each version lists its own under its qualified name.
+ */
+export function mapsToRequestedFunction(
+  functionArn: string | null | undefined,
+  functionName: string,
+): boolean {
+  return functionName.includes(':') || !functionArn || isUnqualifiedArn(functionArn);
+}
+
 export function isJson(text: string): boolean {
   try {
     JSON.parse(text);

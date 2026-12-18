@@ -9,6 +9,8 @@ import { useRemoveTriggers } from './triggers-api';
 
 interface DeleteTriggersModalProps {
   functionName: string;
+  /** The published version whose triggers are deleted, or undefined for the function. */
+  qualifier?: string;
   triggers: Trigger[];
   onDismiss: () => void;
   onDeleted: () => void;
@@ -16,12 +18,13 @@ interface DeleteTriggersModalProps {
 
 export function DeleteTriggersModal({
   functionName,
+  qualifier,
   triggers,
   onDismiss,
   onDeleted,
 }: DeleteTriggersModalProps) {
   const { notify } = useNotifications();
-  const removeTriggers = useRemoveTriggers(functionName);
+  const removeTriggers = useRemoveTriggers(functionName, qualifier);
   const descriptions = triggers.map(describeTrigger);
   // Two schedules leave the same note
   const notes = new Set(descriptions.flatMap(({ deleteNote }) => deleteNote ?? []));

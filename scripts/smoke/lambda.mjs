@@ -567,13 +567,25 @@ async function addAndDeleteIotTrigger(page, functionName) {
 }
 
 async function checkVersionPage(page, functionName) {
-  log('Version page: Monitor and the read-only Configuration');
+  log('Version page: Monitor and the Configuration');
   await page.goto(`${BASE_URL}/lambda/functions/${functionName}/versions/1?tab=configure`);
   await page.getByRole('heading', { name: 'General configuration' }).waitFor();
   if ((await page.getByRole('button', { name: 'Edit', exact: true }).count()) > 0) {
     recordProblem('The version Configuration shows an Edit button.');
   }
   await screenshot(page, 'version-configuration');
+  log("Version page: the version's own asynchronous invocation settings");
+  await openConfigurationSection(page, 'Asynchronous invocation');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit asynchronous configuration' }).waitFor();
+  await page.getByRole('link', { name: 'Version 1' }).waitFor();
+  await chooseSelectOption(page, 'Retry attempts', '0');
+  await screenshot(page, 'version-edit-async');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: `${functionName}:1` }).waitFor();
+  await openConfigurationSection(page, 'Triggers');
+  await page.getByRole('button', { name: 'Add trigger' }).first().waitFor();
+  await screenshot(page, 'version-triggers');
   await openTab(page, 'Monitor');
   await page.getByRole('heading', { name: 'CloudWatch metrics' }).waitFor();
   await page.getByRole('table', { name: 'Recent invocations' }).waitFor();

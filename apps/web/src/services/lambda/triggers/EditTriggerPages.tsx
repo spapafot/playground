@@ -11,6 +11,7 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { QueryState } from '../components/QueryState';
 import { ResourceLink } from '../components/ResourceLink';
 import { lambdaPaths } from '../lambda-paths';
+import { useQualifierParam } from '../qualifier-param';
 import type { EventSourceMapping } from '../lambda-types';
 import { resourceName } from '../resource-links';
 import { PollerFields } from './PollerFields';
@@ -95,6 +96,7 @@ function EditMappingForm({ mapping, title, backPath }: EditMappingFormProps) {
 /** "Edit trigger" from the Triggers tab of a function. */
 export function EditTriggerPage() {
   const { name: functionName = '', uuid = '' } = useParams();
+  const qualifier = useQualifierParam();
   const query = useEventSourceMapping(uuid);
   return (
     <QueryState query={query} resourceLabel="trigger">
@@ -102,7 +104,7 @@ export function EditTriggerPage() {
         <EditMappingForm
           mapping={mapping}
           title="Edit trigger"
-          backPath={lambdaPaths.function(functionName, 'configure', 'triggers')}
+          backPath={lambdaPaths.configuration(functionName, 'triggers', qualifier)}
         />
       )}
     </QueryState>

@@ -13,6 +13,7 @@ import { EditFunctionForm } from '../components/EditFunctionForm';
 import { ResourceArnField } from '../components/ResourceArnField';
 import '../configuration/configuration.css';
 import { lambdaPaths } from '../lambda-paths';
+import { useQualifierParam } from '../qualifier-param';
 import {
   useAsyncInvocation,
   useUpdateAsyncInvocation,
@@ -42,12 +43,15 @@ function deadLetterServiceOf(arn: string | null): DeadLetterService {
 
 function AsyncInvocationForm({
   functionName,
+  qualifier,
   settings,
 }: {
   functionName: string;
+  /** A published version keeps the dead-letter queue it was published with. */
+  qualifier: string | undefined;
   settings: AsyncInvocation;
 }) {
-  const mutation = useUpdateAsyncInvocation(functionName);
+  const mutation = useUpdateAsyncInvocation(functionName, qualifier);
   const [age, setAge] = useState(toEventAgeFields(settings.maximumEventAgeInSeconds));
   const [retries, setRetries] = useState(String(settings.maximumRetryAttempts));
   const [deadLetterService, setDeadLetterService] = useState(
@@ -74,7 +78,7 @@ function AsyncInvocationForm({
     <EditFunctionForm
       functionName={functionName}
       title="Edit asynchronous configuration"
-      backPath={lambdaPaths.function(functionName, 'configure', 'asyncInvoke')}
+      backPath={lambdaPaths.configuration(functionName, 'asyncInvoke', qualifier)}
       mutation={mutation}
       getInput={getInput}
     >
@@ -116,23 +120,25 @@ function AsyncInvocationForm({
               onChange={({ detail }) => setRetries(detail.selectedOption.value ?? retries)}
             />
           </FormField>
-          <FormField
-            label="Dead-letter queue service"
-            description="Choose the AWS service to send the event payload to after the maximum number of retries."
-          >
-            <Select
-              selectedOption={
-                DEAD_LETTER_OPTIONS.find(({ value }) => value === deadLetterService) ?? null
-              }
-              options={DEAD_LETTER_OPTIONS}
-              ariaLabel="Dead-letter queue service"
-              onChange={({ detail }) => {
-                setDeadLetterService(detail.selectedOption.value as DeadLetterService);
-                setDeadLetterArn('');
-              }}
-            />
-          </FormField>
-          {deadLetterService !== 'none' && (
+          {qualifier === undefined && (
+            <FormField
+              label="Dead-letter queue service"
+              description="Choose the AWS service to send the event payload to after the maximum number of retries."
+            >
+              <Select
+                selectedOption={
+                  DEAD_LETTER_OPTIONS.find(({ value }) => value === deadLetterService) ?? null
+                }
+                options={DEAD_LETTER_OPTIONS}
+                ariaLabel="Dead-letter queue service"
+                onChange={({ detail }) => {
+                  setDeadLetterService(detail.selectedOption.value as DeadLetterService);
+                  setDeadLetterArn('');
+                }}
+              />
+            </FormField>
+          )}
+          {qualifier === undefined && deadLetterService !== 'none' && (
             <ResourceArnField
               type={deadLetterService}
               label={deadLetterService === 'queues' ? 'Queue' : 'Topic'}
@@ -154,7 +160,8 @@ function AsyncInvocationForm({
 
 export function EditAsyncInvocationPage() {
   const { name: functionName = '' } = useParams();
-  const { data, error, isPending, refetch } = useAsyncInvocation(functionName);
+  const qualifier = useQualifierParam();
+  const { data, error, isPending, refetch } = useAsyncInvocation(functionName, qualifier);
   if (error) {
     return (
       <ResourceErrorAlert
@@ -165,5 +172,5 @@ export function EditAsyncInvocationPage() {
     );
   }
   if (isPending) return <LoadingState text="Loading asynchronous invocation settings" />;
-  return <AsyncInvocationForm functionName={functionName} settings={data} />;
+  return <AsyncInvocationForm functionName={functionName} qualifier={qualifier} settings={data} />;
 }

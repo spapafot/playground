@@ -43,8 +43,12 @@ export function functionApiPath(functionName: string): string {
   return `${LAMBDA_API_PATH}/functions/${encodeURIComponent(functionName)}`;
 }
 
-function qualifierQuery(qualifier: string | undefined): string {
+export function qualifierQuery(qualifier: string | undefined): string {
   return qualifier ? `?qualifier=${encodeURIComponent(qualifier)}` : '';
+}
+
+function statementApiPath(functionName: string, statementId: string): string {
+  return `${functionApiPath(functionName)}/policy/statements/${encodeURIComponent(statementId)}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -124,9 +128,10 @@ export const lambdaApi = {
   addPolicyStatement: async (
     functionName: string,
     input: AddPermissionInput,
+    qualifier?: string,
   ): Promise<PolicyStatement> => {
     const body = await request<{ statement: PolicyStatement }>(
-      `${functionApiPath(functionName)}/policy/statements`,
+      `${functionApiPath(functionName)}/policy/statements${qualifierQuery(qualifier)}`,
       { method: 'POST', body: input },
     );
     return body.statement;
@@ -137,23 +142,30 @@ export const lambdaApi = {
     functionName: string,
     statementId: string,
     fields: PermissionFields,
+    qualifier?: string,
   ): Promise<PolicyStatement> => {
     const body = await request<{ statement: PolicyStatement }>(
-      `${functionApiPath(functionName)}/policy/statements/${encodeURIComponent(statementId)}`,
+      `${statementApiPath(functionName, statementId)}${qualifierQuery(qualifier)}`,
       { method: 'PUT', body: fields },
     );
     return body.statement;
   },
 
-  removePolicyStatement: (functionName: string, statementId: string): Promise<void> =>
-    request<void>(
-      `${functionApiPath(functionName)}/policy/statements/${encodeURIComponent(statementId)}`,
-      { method: 'DELETE' },
-    ),
+  removePolicyStatement: (
+    functionName: string,
+    statementId: string,
+    qualifier?: string,
+  ): Promise<void> =>
+    request<void>(`${statementApiPath(functionName, statementId)}${qualifierQuery(qualifier)}`, {
+      method: 'DELETE',
+    }),
 
-  listEventSourceMappings: async (functionName: string): Promise<EventSourceMapping[]> => {
+  listEventSourceMappings: async (
+    functionName: string,
+    qualifier?: string,
+  ): Promise<EventSourceMapping[]> => {
     const body = await request<{ eventSourceMappings: EventSourceMapping[] }>(
-      `${functionApiPath(functionName)}/event-source-mappings`,
+      `${functionApiPath(functionName)}/event-source-mappings${qualifierQuery(qualifier)}`,
     );
     return body.eventSourceMappings;
   },
@@ -161,9 +173,10 @@ export const lambdaApi = {
   createEventSourceMapping: async (
     functionName: string,
     input: CreateEventSourceMappingInput,
+    qualifier?: string,
   ): Promise<EventSourceMapping> => {
     const body = await request<{ eventSourceMapping: EventSourceMapping }>(
-      `${functionApiPath(functionName)}/event-source-mappings`,
+      `${functionApiPath(functionName)}/event-source-mappings${qualifierQuery(qualifier)}`,
       { method: 'POST', body: input },
     );
     return body.eventSourceMapping;

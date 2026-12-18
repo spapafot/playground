@@ -22,7 +22,7 @@ import './configuration.css';
 
 export interface ConfigurationTabProps {
   functionDetail: FunctionDetail;
-  /** A published version: its own settings, read-only. */
+  /** A published version: its own triggers, permissions and destinations, the rest read-only. */
   version?: string;
 }
 
@@ -44,12 +44,19 @@ const SECTIONS: { id: ConfigurationSectionId; text: string }[] = [
   { id: 'fileSystems', text: 'File systems' },
 ];
 const DEFAULT_SECTION: ConfigurationSectionId = 'general';
-/** A published version's configuration is frozen, so only its read-only settings are shown. */
+/**
+ * A published version's code and settings are frozen and shown read-only. Its triggers,
+ * resource-based policy, destinations and asynchronous invocation settings are its own.
+ */
 const VERSION_SECTIONS: ConfigurationSectionId[] = [
   'general',
+  'triggers',
+  'permissions',
+  'destinations',
   'envVars',
   'vpc',
   'monitoringTools',
+  'asyncInvoke',
   'fileSystems',
 ];
 
@@ -60,23 +67,26 @@ function sectionsFor(version: string | undefined) {
 function SectionContent({
   section,
   functionDetail,
-  readOnly,
+  version,
 }: {
   section: ConfigurationSectionId;
   functionDetail: FunctionDetail;
-  readOnly: boolean;
+  version: string | undefined;
 }) {
+  const readOnly = version !== undefined;
   switch (section) {
     case 'triggers':
-      return <TriggersSection functionDetail={functionDetail} />;
+      return <TriggersSection functionDetail={functionDetail} version={version} />;
     case 'permissions':
-      return <PermissionsSection functionDetail={functionDetail} />;
+      return <PermissionsSection functionDetail={functionDetail} version={version} />;
     case 'url':
       return <FunctionUrlSection functionDetail={functionDetail} />;
     case 'destinations':
-      return <DestinationsSection functionName={functionDetail.functionName} />;
+      return <DestinationsSection functionName={functionDetail.functionName} version={version} />;
     case 'asyncInvoke':
-      return <AsyncInvocationSection functionName={functionDetail.functionName} />;
+      return (
+        <AsyncInvocationSection functionName={functionDetail.functionName} version={version} />
+      );
     case 'tags':
       return <TagsSection functionName={functionDetail.functionName} />;
     case 'vpc':
@@ -105,9 +115,7 @@ export function ConfigurationTab({ functionDetail, version }: ConfigurationTabPr
   const requested = searchParams.get(SUBTAB_SEARCH_PARAM);
   const section = sections.find((item) => item.id === requested)?.id ?? DEFAULT_SECTION;
   const hrefOf = (id: ConfigurationSectionId) =>
-    version
-      ? lambdaPaths.version(functionDetail.functionName, version, 'configure', id)
-      : lambdaPaths.function(functionDetail.functionName, 'configure', id);
+    lambdaPaths.configuration(functionDetail.functionName, id, version);
 
   return (
     <div className="lambda-config-layout">
@@ -123,11 +131,7 @@ export function ConfigurationTab({ functionDetail, version }: ConfigurationTabPr
         />
       </div>
       <Box>
-        <SectionContent
-          section={section}
-          functionDetail={functionDetail}
-          readOnly={version !== undefined}
-        />
+        <SectionContent section={section} functionDetail={functionDetail} version={version} />
       </Box>
     </div>
   );

@@ -165,7 +165,14 @@ function RoleDocumentModal({ role, onDismiss }: { role: ExecutionRole; onDismiss
 }
 
 /** Configuration > Permissions, first container: the role and what its policies allow. */
-export function ExecutionRoleContainer({ functionDetail }: { functionDetail: FunctionDetail }) {
+export function ExecutionRoleContainer({
+  functionDetail,
+  readOnly = false,
+}: {
+  functionDetail: FunctionDetail;
+  /** A published version keeps the role it was published with. */
+  readOnly?: boolean;
+}) {
   const { functionName, role: roleArn } = functionDetail;
   const navigate = useNavigate();
   const query = useExecutionRole(functionName);
@@ -187,9 +194,11 @@ export function ExecutionRoleContainer({ functionDetail }: { functionDetail: Fun
               <Button disabled={!query.data} onClick={() => setIsDocumentOpen(true)}>
                 View role document
               </Button>
-              <Button onClick={() => navigate(lambdaPaths.editBasicSettings(functionName))}>
-                Edit
-              </Button>
+              {!readOnly && (
+                <Button onClick={() => navigate(lambdaPaths.editBasicSettings(functionName))}>
+                  Edit
+                </Button>
+              )}
             </SpaceBetween>
           }
         >

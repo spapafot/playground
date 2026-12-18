@@ -1,10 +1,12 @@
 import {
   CreateEventSourceMappingCommand,
   LambdaClient,
+  ListEventSourceMappingsCommand,
   UpdateEventSourceMappingCommand,
 } from '@aws-sdk/client-lambda';
 import {
   createEventSourceMapping,
+  listEventSourceMappings,
   toEventSourceMapping,
   updateEventSourceMapping,
 } from './event-source-mappings-service.js';
@@ -101,5 +103,23 @@ describe('event source mappings', () => {
       provisionedPollers: { minimum: 1, maximum: 5 },
       onFailureDestinationArn: null,
     });
+  });
+
+  it("should list only the function's own mappings for a bare function name", async () => {
+    // Arrange
+    const functionArn = 'arn:aws:lambda:us-east-1:000000000000:function:my-function';
+    lambdaMock.on(ListEventSourceMappingsCommand).resolves({
+      EventSourceMappings: [
+        { UUID: 'function', FunctionArn: functionArn },
+        { UUID: 'version', FunctionArn: `${functionArn}:1` },
+        { UUID: 'alias', FunctionArn: `${functionArn}:live` },
+      ],
+    });
+
+    // Act
+    const mappings = await listEventSourceMappings(context, 'my-function');
+
+    // Assert
+    expect(mappings.map(({ uuid }) => uuid)).toEqual(['function']);
   });
 });

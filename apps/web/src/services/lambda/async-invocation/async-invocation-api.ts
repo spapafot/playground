@@ -1,7 +1,7 @@
 import { useQuery, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 
 import { request, type ApiError } from '../../../api/client';
-import { functionApiPath } from '../lambda-api';
+import { functionApiPath, qualifierQuery } from '../lambda-api';
 import { lambdaQueryKeys } from '../lambda-queries';
 import { useFunctionMutation } from '../use-function-mutation';
 
@@ -36,40 +36,46 @@ export interface DestinationInput extends DestinationKey {
   addRequiredPermissions: boolean;
 }
 
+// The settings of a version or an alias live under ?qualifier=; undefined means the function's
+function settingsPath(functionName: string, qualifier: string | undefined): string {
+  return `${functionApiPath(functionName)}/async-invocation${qualifierQuery(qualifier)}`;
+}
+
+function destinationsPath(functionName: string, qualifier: string | undefined): string {
+  return `${functionApiPath(functionName)}/destinations${qualifierQuery(qualifier)}`;
+}
+
 export function useAsyncInvocation(
   functionName: string,
+  qualifier?: string,
 ): UseQueryResult<AsyncInvocation, ApiError> {
   return useQuery<AsyncInvocation, ApiError>({
-    queryKey: [...lambdaQueryKeys.functionScope(functionName), 'async-invocation'],
+    queryKey: [...lambdaQueryKeys.functionScope(functionName), 'async-invocation', qualifier ?? ''],
     queryFn: async () =>
-      (
-        await request<{ asyncInvocation: AsyncInvocation }>(
-          `${functionApiPath(functionName)}/async-invocation`,
-        )
-      ).asyncInvocation,
+      (await request<{ asyncInvocation: AsyncInvocation }>(settingsPath(functionName, qualifier)))
+        .asyncInvocation,
   });
 }
 
 export function useUpdateAsyncInvocation(
   functionName: string,
+  qualifier?: string,
 ): UseMutationResult<unknown, ApiError, AsyncInvocationInput> {
   return useFunctionMutation(functionName, (input: AsyncInvocationInput) =>
-    request<unknown>(`${functionApiPath(functionName)}/async-invocation`, {
-      method: 'PUT',
-      body: input,
-    }),
+    request<unknown>(settingsPath(functionName, qualifier), { method: 'PUT', body: input }),
   );
 }
 
 export function useDestinations(
   functionName: string,
+  qualifier?: string,
 ): UseQueryResult<FunctionDestination[], ApiError> {
   return useQuery<FunctionDestination[], ApiError>({
-    queryKey: [...lambdaQueryKeys.functionScope(functionName), 'destinations'],
+    queryKey: [...lambdaQueryKeys.functionScope(functionName), 'destinations', qualifier ?? ''],
     queryFn: async () =>
       (
         await request<{ destinations: FunctionDestination[] }>(
-          `${functionApiPath(functionName)}/destinations`,
+          destinationsPath(functionName, qualifier),
         )
       ).destinations,
   });
@@ -77,16 +83,18 @@ export function useDestinations(
 
 export function usePutDestination(
   functionName: string,
+  qualifier?: string,
 ): UseMutationResult<void, ApiError, DestinationInput> {
   return useFunctionMutation(functionName, (input: DestinationInput) =>
-    request<void>(`${functionApiPath(functionName)}/destinations`, { method: 'PUT', body: input }),
+    request<void>(destinationsPath(functionName, qualifier), { method: 'PUT', body: input }),
   );
 }
 
 export function useDeleteDestination(
   functionName: string,
+  qualifier?: string,
 ): UseMutationResult<void, ApiError, DestinationKey> {
   return useFunctionMutation(functionName, (key: DestinationKey) =>
-    request<void>(`${functionApiPath(functionName)}/destinations`, { method: 'DELETE', body: key }),
+    request<void>(destinationsPath(functionName, qualifier), { method: 'DELETE', body: key }),
   );
 }

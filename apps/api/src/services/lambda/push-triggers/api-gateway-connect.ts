@@ -23,7 +23,7 @@ import {
 import { apiError } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import { type ApiSummary, type ApiType, invocationUri } from './api-gateway-routes.js';
-import type { TriggerTarget } from './trigger-target.js';
+import { targetResourceName, type TriggerTarget } from './trigger-target.js';
 
 const ANY_METHOD = 'ANY';
 const HTTP_PAYLOAD_VERSION = '2.0';
@@ -124,7 +124,9 @@ async function connectHttpApi(
       PayloadFormatVersion: isWebSocket ? undefined : HTTP_PAYLOAD_VERSION,
     }),
   );
-  const routeKeys = isWebSocket ? WEBSOCKET_ROUTES : [`${ANY_METHOD} /${target.functionName}`];
+  const routeKeys = isWebSocket
+    ? WEBSOCKET_ROUTES
+    : [`${ANY_METHOD} /${targetResourceName(target)}`];
   for (const routeKey of routeKeys) {
     // A WebSocket API authorizes the connection, not each message
     const isAuthorized = !isWebSocket || routeKey === CONNECT_ROUTE;
@@ -182,7 +184,7 @@ async function connectRestApi(
   { api, stage, security, newStage }: ApiConnection,
 ): Promise<void> {
   const client = context.restApis();
-  const resourceId = await getOrCreateResource(context, api.id, target.functionName);
+  const resourceId = await getOrCreateResource(context, api.id, targetResourceName(target));
   const method = { restApiId: api.id, resourceId, httpMethod: ANY_METHOD };
   await client.send(
     new PutMethodCommand({

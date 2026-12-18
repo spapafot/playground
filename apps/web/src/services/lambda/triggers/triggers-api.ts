@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { request, type ApiError } from '../../../api/client';
-import { functionApiPath, lambdaApi } from '../lambda-api';
+import { functionApiPath, lambdaApi, qualifierQuery } from '../lambda-api';
 import { lambdaQueryKeys, useEventSourceMappings } from '../lambda-queries';
 import type {
   CreateEventSourceMappingInput,
@@ -16,30 +16,33 @@ const REFETCH_INTERVAL_MS = 2000;
 const TRANSIENT_STATES = new Set(['Creating', 'Enabling', 'Disabling', 'Updating', 'Deleting']);
 
 const mappingsKey = [...lambdaQueryKeys.all, 'event-source-mappings'] as const;
-const pushTriggersKey = (functionName: string) =>
-  [...lambdaQueryKeys.functionScope(functionName), 'push-triggers'] as const;
+const pushTriggersKey = (functionName: string, qualifier = '') =>
+  [...lambdaQueryKeys.functionScope(functionName), 'push-triggers', qualifier] as const;
+
+// The triggers of a version or an alias live under ?qualifier=; undefined means the function's
+function pushTriggersPath(functionName: string, qualifier: string | undefined, id?: string) {
+  const triggerPath = id === undefined ? '' : `/${encodeURIComponent(id)}`;
+  return `${functionApiPath(functionName)}/push-triggers${triggerPath}${qualifierQuery(qualifier)}`;
+}
 
 function refetchWhileTransient(mappings: EventSourceMapping[] | undefined): number | false {
   const isChanging = mappings?.some(({ state }) => TRANSIENT_STATES.has(state ?? ''));
   return isChanging ? REFETCH_INTERVAL_MS : false;
 }
 
-function usePushTriggers(functionName: string) {
+function usePushTriggers(functionName: string, qualifier: string | undefined) {
   return useQuery<PushTrigger[], ApiError>({
-    queryKey: pushTriggersKey(functionName),
+    queryKey: pushTriggersKey(functionName, qualifier),
     queryFn: async () =>
-      (
-        await request<{ pushTriggers: PushTrigger[] }>(
-          `${functionApiPath(functionName)}/push-triggers`,
-        )
-      ).pushTriggers,
+      (await request<{ pushTriggers: PushTrigger[] }>(pushTriggersPath(functionName, qualifier)))
+        .pushTriggers,
   });
 }
 
-/** Everything that invokes the function, for the Triggers tab and the overview diagram. */
-export function useTriggers(functionName: string) {
-  const mappings = useEventSourceMappings(functionName);
-  const pushTriggers = usePushTriggers(functionName);
+/** Everything that invokes the function (or one version), for the Triggers tab and diagram. */
+export function useTriggers(functionName: string, qualifier?: string) {
+  const mappings = useEventSourceMappings(functionName, qualifier);
+  const pushTriggers = usePushTriggers(functionName, qualifier);
   const triggers: Trigger[] = [
     ...(pushTriggers.data ?? []).map((push) => ({ kind: 'push' as const, push })),
     ...(mappings.data ?? []).map((mapping) => ({ kind: 'mapping' as const, mapping })),
@@ -96,15 +99,22 @@ export type AddTriggerRequest =
   | { kind: 'mapping'; input: CreateEventSourceMappingInput }
   | { kind: 'push'; input: CreatePushTriggerInput };
 
+export interface AddTriggerVariables {
+  functionName: string;
+  /** The published version the trigger invokes, or undefined for the function. */
+  qualifier?: string;
+  trigger: AddTriggerRequest;
+}
+
 export function useAddTrigger() {
   const invalidate = useInvalidateTriggers();
-  return useMutation<void, ApiError, { functionName: string; trigger: AddTriggerRequest }>({
-    mutationFn: async ({ functionName, trigger }) => {
+  return useMutation<void, ApiError, AddTriggerVariables>({
+    mutationFn: async ({ functionName, qualifier, trigger }) => {
       if (trigger.kind === 'mapping') {
-        await lambdaApi.createEventSourceMapping(functionName, trigger.input);
+        await lambdaApi.createEventSourceMapping(functionName, trigger.input, qualifier);
         return;
       }
-      await request<void>(`${functionApiPath(functionName)}/push-triggers`, {
+      await request<void>(pushTriggersPath(functionName, qualifier), {
         method: 'POST',
         body: trigger.input,
       });
@@ -130,7 +140,7 @@ export function useDeleteEventSourceMapping() {
 }
 
 /** Removes the triggers one after the other and reports each failure with its reason. */
-export function useRemoveTriggers(functionName: string) {
+export function useRemoveTriggers(functionName: string, qualifier?: string) {
   const invalidate = useInvalidateTriggers();
   return useMutation<{ removedCount: number; failures: Error[] }, ApiError, Trigger[]>({
     mutationFn: async (triggers) => {
@@ -139,10 +149,9 @@ export function useRemoveTriggers(functionName: string) {
         try {
           await (trigger.kind === 'mapping'
             ? lambdaApi.deleteEventSourceMapping(trigger.mapping.uuid)
-            : request<void>(
-                `${functionApiPath(functionName)}/push-triggers/${encodeURIComponent(trigger.push.id)}`,
-                { method: 'DELETE' },
-              ));
+            : request<void>(pushTriggersPath(functionName, qualifier, trigger.push.id), {
+                method: 'DELETE',
+              }));
         } catch (error) {
           failures.push(error instanceof Error ? error : new Error(String(error)));
         }

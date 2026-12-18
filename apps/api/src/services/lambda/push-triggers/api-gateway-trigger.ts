@@ -17,6 +17,7 @@ import {
   emptyWhenMissing,
   permittedSources,
   revokePermissions,
+  targetResourceName,
   type TriggerFields,
   type TriggerTarget,
 } from './trigger-target.js';
@@ -165,7 +166,7 @@ export async function createApiGatewayTrigger(
     'newApi' in choice
       ? await createApi(context, choice.newApi)
       : await getApi(context, choice.apiId);
-  const path = api.type === 'WEBSOCKET' ? '*' : `*/${target.functionName}`;
+  const path = api.type === 'WEBSOCKET' ? '*' : `*/${targetResourceName(target)}`;
   const permission = {
     principal: PRINCIPAL,
     sourceArn: `${executeApiArn(context, target, api.id)}/*/${path}`,

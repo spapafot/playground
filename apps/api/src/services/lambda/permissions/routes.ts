@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { arnSchema, qualifierQuerySchema } from '../lambda-common.js';
+import { arnSchema, qualifiedFunctionName, qualifierQuerySchema } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import {
   addPermission,
@@ -43,31 +43,49 @@ export function createPermissionsRoutes(context: LambdaContext): Hono {
 
   routes.post(
     '/functions/:name/policy/statements',
+    validate('query', qualifierQuerySchema),
     validate('json', addPermissionSchema),
     async (c) => {
-      const statement = await addPermission(context, c.req.param('name'), c.req.valid('json'));
+      const functionName = qualifiedFunctionName(
+        c.req.param('name'),
+        c.req.valid('query').qualifier,
+      );
+      const statement = await addPermission(context, functionName, c.req.valid('json'));
       return c.json({ statement }, 201);
     },
   );
 
   routes.put(
     '/functions/:name/policy/statements/:sid',
+    validate('query', qualifierQuerySchema),
     validate('json', permissionFieldsSchema),
-    async (c) =>
-      c.json({
-        statement: await replacePermission(
-          context,
-          c.req.param('name'),
-          c.req.param('sid'),
-          c.req.valid('json'),
-        ),
-      }),
+    async (c) => {
+      const functionName = qualifiedFunctionName(
+        c.req.param('name'),
+        c.req.valid('query').qualifier,
+      );
+      const statement = await replacePermission(
+        context,
+        functionName,
+        c.req.param('sid'),
+        c.req.valid('json'),
+      );
+      return c.json({ statement });
+    },
   );
 
-  routes.delete('/functions/:name/policy/statements/:sid', async (c) => {
-    await removePermission(context, c.req.param('name'), c.req.param('sid'));
-    return c.body(null, 204);
-  });
+  routes.delete(
+    '/functions/:name/policy/statements/:sid',
+    validate('query', qualifierQuerySchema),
+    async (c) => {
+      const functionName = qualifiedFunctionName(
+        c.req.param('name'),
+        c.req.valid('query').qualifier,
+      );
+      await removePermission(context, functionName, c.req.param('sid'));
+      return c.body(null, 204);
+    },
+  );
 
   return routes;
 }

@@ -16,6 +16,12 @@
   max-width: 220px;
 }
 
+/* The unit keeps its width, so "min" and "sec" do not break over two lines */
+.lambda-unit-input > span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .lambda-timeout-inputs {
   display: flex;
   gap: 16px;

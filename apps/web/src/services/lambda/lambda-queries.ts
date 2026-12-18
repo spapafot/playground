@@ -50,9 +50,11 @@ export const lambdaQueryKeys = {
     ['lambda', 'functions', functionName, 'detail', qualifier] as const,
   code: (functionName: string, qualifier = LATEST_VERSION) =>
     ['lambda', 'functions', functionName, 'code', qualifier] as const,
-  policy: (functionName: string) => ['lambda', 'functions', functionName, 'policy'] as const,
-  eventSourceMappings: (functionName: string) =>
-    ['lambda', 'functions', functionName, 'event-source-mappings'] as const,
+  policyScope: (functionName: string) => ['lambda', 'functions', functionName, 'policy'] as const,
+  policy: (functionName: string, qualifier = '') =>
+    ['lambda', 'functions', functionName, 'policy', qualifier] as const,
+  eventSourceMappings: (functionName: string, qualifier = '') =>
+    ['lambda', 'functions', functionName, 'event-source-mappings', qualifier] as const,
   versions: (functionName: string) => ['lambda', 'functions', functionName, 'versions'] as const,
   aliases: (functionName: string) => ['lambda', 'functions', functionName, 'aliases'] as const,
   alias: (functionName: string, aliasName: string) =>
@@ -104,19 +106,23 @@ export function useFunctionCode(
   });
 }
 
-export function useFunctionPolicy(functionName: string): UseQueryResult<FunctionPolicy, ApiError> {
+export function useFunctionPolicy(
+  functionName: string,
+  qualifier?: string,
+): UseQueryResult<FunctionPolicy, ApiError> {
   return useQuery<FunctionPolicy, ApiError>({
-    queryKey: lambdaQueryKeys.policy(functionName),
-    queryFn: () => lambdaApi.getPolicy(functionName),
+    queryKey: lambdaQueryKeys.policy(functionName, qualifier),
+    queryFn: () => lambdaApi.getPolicy(functionName, qualifier),
   });
 }
 
 export function useEventSourceMappings(
   functionName: string,
+  qualifier?: string,
 ): UseQueryResult<EventSourceMapping[], ApiError> {
   return useQuery<EventSourceMapping[], ApiError>({
-    queryKey: lambdaQueryKeys.eventSourceMappings(functionName),
-    queryFn: () => lambdaApi.listEventSourceMappings(functionName),
+    queryKey: lambdaQueryKeys.eventSourceMappings(functionName, qualifier),
+    queryFn: () => lambdaApi.listEventSourceMappings(functionName, qualifier),
   });
 }
 
@@ -307,24 +313,27 @@ export function useInvokeFunction(
 
 export function useRemovePolicyStatement(
   functionName: string,
+  qualifier?: string,
 ): UseMutationResult<void, ApiError, string> {
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, string>({
-    mutationFn: (statementId) => lambdaApi.removePolicyStatement(functionName, statementId),
+    mutationFn: (statementId) =>
+      lambdaApi.removePolicyStatement(functionName, statementId, qualifier),
     onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policy(functionName) });
+      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policyScope(functionName) });
     },
   });
 }
 
 export function useAddPolicyStatement(
   functionName: string,
+  qualifier?: string,
 ): UseMutationResult<PolicyStatement, ApiError, AddPermissionInput> {
   const queryClient = useQueryClient();
   return useMutation<PolicyStatement, ApiError, AddPermissionInput>({
-    mutationFn: (input) => lambdaApi.addPolicyStatement(functionName, input),
+    mutationFn: (input) => lambdaApi.addPolicyStatement(functionName, input, qualifier),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policy(functionName) });
+      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policyScope(functionName) });
     },
   });
 }
@@ -336,14 +345,15 @@ export interface PolicyStatementUpdate {
 
 export function useReplacePolicyStatement(
   functionName: string,
+  qualifier?: string,
 ): UseMutationResult<PolicyStatement, ApiError, PolicyStatementUpdate> {
   const queryClient = useQueryClient();
   return useMutation<PolicyStatement, ApiError, PolicyStatementUpdate>({
     mutationFn: ({ statementId, fields }) =>
-      lambdaApi.replacePolicyStatement(functionName, statementId, fields),
+      lambdaApi.replacePolicyStatement(functionName, statementId, fields, qualifier),
     // A refused edit may still have changed the policy if the old statement could not go back
     onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policy(functionName) });
+      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policyScope(functionName) });
     },
   });
 }

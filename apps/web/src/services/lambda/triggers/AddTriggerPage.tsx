@@ -11,6 +11,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { FunctionFormPage } from '../components/FunctionFormPage';
 import { lambdaPaths } from '../lambda-paths';
+import { useQualifierParam } from '../qualifier-param';
 import type { FunctionDetail } from '../lambda-types';
 import { SourceForm } from './SourceForm';
 import { TRIGGER_FORM_ID } from './sources/source-form';
@@ -29,18 +30,20 @@ function AddTriggerForm({ functionDetail }: { functionDetail: FunctionDetail }) 
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
+  const qualifier = useQualifierParam();
   const addTrigger = useAddTrigger();
   const [source, setSource] = useState<SelectProps.Option | null>(null);
-  const backPath = lambdaPaths.function(functionName, 'configure', 'triggers');
+  const backPath = lambdaPaths.configuration(functionName, 'triggers', qualifier);
+  const target = qualifier ? `${functionName}:${qualifier}` : functionName;
 
   function submit(trigger: AddTriggerRequest, name: string): void {
     addTrigger.mutate(
-      { functionName, trigger },
+      { functionName, qualifier, trigger },
       {
         onSuccess: () => {
           notify({
             type: 'success',
-            content: `The trigger ${name} was successfully added to function ${functionName}.${disabledNote(trigger)}`,
+            content: `The trigger ${name} was successfully added to function ${target}.${disabledNote(trigger)}`,
           });
           navigate(backPath);
         },

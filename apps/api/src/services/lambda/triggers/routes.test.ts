@@ -3,6 +3,7 @@ import { callRoute, createTestLambdaContext } from '../lambda-test-context.js';
 import {
   createEventSourceMapping,
   listAllEventSourceMappings,
+  listEventSourceMappings,
   listEventSourceMappingsForSource,
 } from './event-source-mappings-service.js';
 import { createTriggersRoutes } from './routes.js';
@@ -66,5 +67,22 @@ describe('Lambda event source mapping routes', () => {
 
     expect(response.status).toBe(400);
     expect(listEventSourceMappingsForSource).not.toHaveBeenCalled();
+  });
+
+  it('should list and create the mappings of a version with ?qualifier=', async () => {
+    // Arrange
+    vi.mocked(listEventSourceMappings).mockResolvedValue([]);
+
+    // Act
+    await callRoute(routes, `${FUNCTION_PATH}/event-source-mappings?qualifier=1`);
+    await callRoute(routes, `${FUNCTION_PATH}/event-source-mappings?qualifier=1`, 'POST', {
+      eventSourceArn: 'arn:aws:sqs:us-east-1:000000000000:my-queue',
+      enabled: true,
+      batchSize: 10,
+    });
+
+    // Assert
+    expect(listEventSourceMappings).toHaveBeenCalledWith(context, 'my-function:1');
+    expect(vi.mocked(createEventSourceMapping).mock.calls[0]?.[1]).toBe('my-function:1');
   });
 });

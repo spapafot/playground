@@ -15,6 +15,7 @@ import {
   callRoute,
   createTestLambdaContext,
   lambdaNotFound,
+  TEST_FUNCTION_ARN,
   TEST_FUNCTION_NAME,
   withApiErrors,
 } from '../lambda-test-context.js';
@@ -120,6 +121,45 @@ describe('asynchronous invocation settings', () => {
 
     expect(response.status).toBe(400);
     expect(lambdaMock.calls()).toHaveLength(0);
+  });
+});
+
+describe('settings of a version', () => {
+  it('should read the settings and destinations of the version in ?qualifier=', async () => {
+    // Arrange
+    lambdaMock.on(GetFunctionEventInvokeConfigCommand).resolves({ MaximumRetryAttempts: 0 });
+
+    // Act
+    const settings = await callRoute(routes, `${SETTINGS_PATH}?qualifier=1`);
+    await callRoute(routes, `${DESTINATIONS_PATH}?qualifier=1`);
+
+    // Assert
+    expect(settings.body).toMatchObject({ asyncInvocation: { maximumRetryAttempts: 0 } });
+    const names = [
+      ...lambdaMock.commandCalls(GetFunctionEventInvokeConfigCommand),
+      ...lambdaMock.commandCalls(ListEventSourceMappingsCommand),
+    ].map((call) => call.args[0].input.FunctionName);
+    expect(new Set(names)).toEqual(new Set([`${TEST_FUNCTION_NAME}:1`]));
+  });
+
+  it('should leave out the destinations of mappings to versions and aliases', async () => {
+    // Arrange
+    lambdaMock.on(ListEventSourceMappingsCommand).resolves({
+      EventSourceMappings: [
+        {
+          UUID: MAPPING_UUID,
+          FunctionArn: `${TEST_FUNCTION_ARN}:1`,
+          EventSourceArn: STREAM_ARN,
+          DestinationConfig: { OnFailure: { Destination: QUEUE_ARN } },
+        },
+      ],
+    });
+
+    // Act
+    const response = await callRoute(routes, DESTINATIONS_PATH);
+
+    // Assert
+    expect(response.body).toEqual({ destinations: [] });
   });
 });
 

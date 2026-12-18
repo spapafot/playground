@@ -3,7 +3,7 @@ import {
   UpdateEventSourceMappingCommand,
   paginateListEventSourceMappings,
 } from '@aws-sdk/client-lambda';
-import { apiError } from '../lambda-common.js';
+import { apiError, mapsToRequestedFunction } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import { grantToExecutionRole } from '../role-permissions.js';
 import { getAsyncInvocation, setAsyncDestination } from './async-invocation-service.js';
@@ -60,7 +60,7 @@ async function listMappingConfigurations(
     { FunctionName: functionName },
   );
   for await (const page of pages) mappings.push(...(page.EventSourceMappings ?? []));
-  return mappings;
+  return mappings.filter(({ FunctionArn }) => mapsToRequestedFunction(FunctionArn, functionName));
 }
 
 export async function listDestinations(
