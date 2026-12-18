@@ -89,3 +89,27 @@ describe('GET /resource-options/:type', () => {
     expect(response.status).toBe(400);
   });
 });
+
+describe('GET /s3-buckets', () => {
+  it('should list the buckets with their creation time', async () => {
+    // Arrange
+    const createdAt = new Date('2026-12-18T09:00:00.000Z');
+    mocks.s3
+      .on(ListBucketsCommand)
+      .resolves({ Buckets: [{ Name: 'reports', CreationDate: createdAt }, { Name: 'logs' }] });
+
+    // Act
+    const response = await callRoute(routes, '/s3-buckets');
+
+    // Assert
+    expect(response).toEqual({
+      status: 200,
+      body: {
+        buckets: [
+          { name: 'reports', createdAt: createdAt.toISOString() },
+          { name: 'logs', createdAt: null },
+        ],
+      },
+    });
+  });
+});
