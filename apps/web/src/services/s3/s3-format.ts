@@ -1,5 +1,10 @@
+import type { Bucket } from '../../api/types';
 import { DEFAULT_REGION, EMPTY_VALUE } from '../../config';
 import { formatDateTime } from '../../utils/format';
+import {
+  directoryBucketZoneId,
+  isDirectoryBucketName,
+} from './directory-buckets/directory-bucket-name';
 import type {
   EncryptionType,
   FileRow,
@@ -98,14 +103,28 @@ export function buildS3Uri(bucketName: string, key = ''): string {
   return `s3://${bucketName}/${key}`;
 }
 
-export function buildObjectArn(bucketName: string, key: string): string {
-  return `arn:aws:s3:::${bucketName}/${key}`;
+/** Objects of a directory bucket go under their bucket's s3express ARN; undefined without it. */
+export function buildObjectArn(
+  bucket: Pick<Bucket, 'name' | 'arn'>,
+  key: string,
+): string | undefined {
+  if (!isDirectoryBucketName(bucket.name)) return `arn:aws:s3:::${bucket.name}/${key}`;
+  return bucket.arn ? `${bucket.arn}/${key}` : undefined;
 }
 
-/** Display and copy only: the emulator does not serve this host name. */
-export function buildObjectUrl(bucketName: string, key: string): string {
+/**
+ * Display and copy only: these host names lead to AWS, not to the emulator. A directory bucket
+ * answers on the zonal endpoint of its Availability Zone; undefined when its name has none.
+ */
+export function buildObjectUrl(bucketName: string, key: string): string | undefined {
   const encodedKey = key.split(FOLDER_DELIMITER).map(encodeURIComponent).join(FOLDER_DELIMITER);
-  return `https://${bucketName}.s3.${DEFAULT_REGION}.amazonaws.com/${encodedKey}`;
+  if (!isDirectoryBucketName(bucketName)) {
+    return `https://${bucketName}.s3.${DEFAULT_REGION}.amazonaws.com/${encodedKey}`;
+  }
+  const zoneId = directoryBucketZoneId(bucketName);
+  return zoneId
+    ? `https://${bucketName}.s3express-${zoneId}.${DEFAULT_REGION}.amazonaws.com/${encodedKey}`
+    : undefined;
 }
 
 export interface FolderCrumb {

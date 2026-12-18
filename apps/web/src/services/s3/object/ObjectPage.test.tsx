@@ -10,7 +10,7 @@ import {
   PERMISSIONS_ROUTE,
 } from '../permissions/permissions-test-data';
 import { createProperties, PROPERTIES_ROUTE } from '../properties/properties-test-data';
-import { bucketRoute, mockS3Api, type MockRoute } from '../s3-test-utils';
+import { bucketRoute, createTestBucket, mockS3Api, type MockRoute } from '../s3-test-utils';
 import type { ObjectDetail } from '../s3-types';
 
 const OBJECT_PATH = '/s3/buckets/demo/object?prefix=docs%2Fhello.txt';
@@ -244,9 +244,13 @@ describe('ObjectPage', () => {
     const bucketName = 'demo--use1-az4--x-s3';
     const directoryObjectPath = `/s3/buckets/${bucketName}/object?prefix=docs%2Fhello.txt`;
 
+    const bucketArn = `arn:aws:s3express:us-east-1:000000000000:bucket/${bucketName}`;
+
     function mockDirectoryObjectPage() {
       mockS3Api({
-        ...bucketRoute(bucketName),
+        [`GET /api/s3/buckets/${bucketName}`]: {
+          body: { bucket: { ...createTestBucket(bucketName), arn: bucketArn } },
+        },
         [OBJECT_ROUTE.replace('/demo/', `/${bucketName}/`)]: {
           body: { object: createObject({ storageClass: 'EXPRESS_ONEZONE' }) },
         },
@@ -272,6 +276,50 @@ describe('ObjectPage', () => {
         expect(screen.queryByRole('tab', { name: 'Permissions' })).not.toBeInTheDocument();
       },
     );
+
+    it('should show the directory bucket forms of the ARN and the Object URL', async () => {
+      // Arrange
+      mockDirectoryObjectPage();
+
+      // Act
+      renderApp(directoryObjectPath);
+
+      // Assert
+      expect(await screen.findByText(`${bucketArn}/docs/hello.txt`)).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', {
+          name: `https://${bucketName}.s3express-use1-az4.us-east-1.amazonaws.com/docs/hello.txt`,
+        }),
+      ).toBeInTheDocument();
+    });
+
+    it('should lead back to the directory bucket and highlight Directory buckets', async () => {
+      // Arrange
+      mockDirectoryObjectPage();
+
+      // Act
+      renderApp(directoryObjectPath);
+
+      // Assert
+      await screen.findByText('Express One Zone');
+      const breadcrumbs = within(screen.getByRole('navigation', { name: 'Breadcrumbs' }));
+      expect(breadcrumbs.getByRole('link', { name: 'Directory buckets' })).toHaveAttribute(
+        'href',
+        '/s3/directory-buckets',
+      );
+      expect(breadcrumbs.getByRole('link', { name: bucketName })).toHaveAttribute(
+        'href',
+        `/s3/directory-buckets/${bucketName}`,
+      );
+      const navigation = within(screen.getByRole('navigation', { name: 'Service navigation' }));
+      expect(navigation.getByRole('link', { name: 'Directory buckets' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      expect(navigation.getByRole('link', { name: 'General purpose buckets' })).not.toHaveAttribute(
+        'aria-current',
+      );
+    });
 
     it('should leave out the tags, Object Lock and the actions S3 refuses there', async () => {
       // Arrange

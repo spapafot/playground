@@ -108,7 +108,11 @@ export function UploadPropertiesSection({
     <ExpandableSection
       variant="container"
       headerText="Properties"
-      headerDescription="Specify storage class, encryption settings, tags, and more."
+      headerDescription={
+        isDirectoryBucket
+          ? 'Specify encryption settings, checksums, and metadata.'
+          : 'Specify storage class, encryption settings, tags, and more.'
+      }
       expanded={isExpanded}
       onChange={({ detail }) => onExpandedChange(detail.expanded)}
     >

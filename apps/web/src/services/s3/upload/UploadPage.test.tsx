@@ -305,6 +305,9 @@ describe('UploadPage', () => {
 
       // Assert
       expect(screen.getByRole('heading', { name: 'Server-side encryption' })).toBeInTheDocument();
+      expect(
+        screen.getByText('Specify encryption settings, checksums, and metadata.'),
+      ).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Permissions' })).not.toBeInTheDocument();
       expect(screen.queryByRole('radio', { name: /Standard-IA/ })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Add tag' })).not.toBeInTheDocument();

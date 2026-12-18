@@ -43,9 +43,8 @@ export function ObjectsTableActions({
   }
 
   function copyUrl(): void {
-    if (singleRow) {
-      void copyText('URL', buildObjectUrl(bucketName, singleRow.key));
-    }
+    const url = singleRow && buildObjectUrl(bucketName, singleRow.key);
+    if (url) void copyText('URL', url);
   }
 
   function openDeletePage(): void {

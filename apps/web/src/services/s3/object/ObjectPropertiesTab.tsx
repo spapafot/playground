@@ -1,6 +1,5 @@
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
-import { DEFAULT_REGION } from '../../../config';
 import type { Bucket } from '../../../api/types';
 import { QueryGate } from '../components/QueryGate';
 import { isDirectoryBucketName } from '../directory-buckets/directory-bucket-name';
@@ -29,11 +28,7 @@ export function ObjectPropertiesTab({ bucket, objectRef, object }: ObjectPropert
   const hasBucketSettings = !isDirectoryBucketName(bucket.name);
   return (
     <SpaceBetween size="l">
-      <ObjectOverviewSection
-        bucketName={bucket.name}
-        region={bucket.region || DEFAULT_REGION}
-        object={object}
-      />
+      <ObjectOverviewSection bucket={bucket} object={object} />
       {hasBucketSettings && (
         <QueryGate query={bucketProperties} resourceLabel="bucket properties">
           {({ versioning }) => (

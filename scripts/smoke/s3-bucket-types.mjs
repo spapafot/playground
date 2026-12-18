@@ -54,6 +54,13 @@ async function checkDirectoryBuckets(smoke) {
   if (await page.getByRole('tab', { name: 'Permissions' }).count()) {
     throw new Error('The object of a directory bucket shows a Permissions tab');
   }
+  await smoke.expectText('.s3express-use1-az4.us-east-1.amazonaws.com/hello.txt');
+  await smoke.expectText(`arn:aws:s3express:us-east-1:000000000000:bucket/${directoryBucket}/`);
+  const navigation = page.getByRole('navigation', { name: 'Service navigation' });
+  const activeLink = navigation.locator('a[aria-current="page"]');
+  if ((await activeLink.textContent()) !== 'Directory buckets') {
+    throw new Error('The object page of a directory bucket highlights another navigation link');
+  }
   await smoke.screenshot('directory-bucket-object');
   await smoke.button('Edit metadata').click();
   await smoke.button('Add metadata').click();

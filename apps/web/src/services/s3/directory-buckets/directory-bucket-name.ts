@@ -6,6 +6,15 @@ export function isDirectoryBucketName(name: string): boolean {
   return name.endsWith(DIRECTORY_BUCKET_SUFFIX);
 }
 
+/** "use1-az4" of "logs--use1-az4--x-s3": the Availability Zone that holds the bucket. */
+export function directoryBucketZoneId(name: string): string | undefined {
+  if (!isDirectoryBucketName(name)) return undefined;
+  const withoutSuffix = name.slice(0, -DIRECTORY_BUCKET_SUFFIX.length);
+  const separator = withoutSuffix.lastIndexOf('--');
+  const zoneId = separator < 0 ? '' : withoutSuffix.slice(separator + '--'.length);
+  return zoneId || undefined;
+}
+
 /** "--use1-az4--x-s3", which S3 puts behind the name the user chose. */
 export function directoryBucketSuffix(availabilityZoneId: string): string {
   return `--${availabilityZoneId}${DIRECTORY_BUCKET_SUFFIX}`;

@@ -64,9 +64,11 @@ export function ObjectActionsMenu({
       case COPY_URI_ID:
         void copyText('S3 URI', buildS3Uri(bucketName, firstRow.key));
         return;
-      case COPY_URL_ID:
-        void copyText('URL', buildObjectUrl(bucketName, firstRow.key));
+      case COPY_URL_ID: {
+        const url = buildObjectUrl(bucketName, firstRow.key);
+        if (url) void copyText('URL', url);
         return;
+      }
       case PRESIGN_ID:
         if (firstRow.kind === 'file') setSharedObject(toObjectRef(firstRow));
         return;
