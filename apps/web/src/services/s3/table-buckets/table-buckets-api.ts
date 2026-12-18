@@ -12,6 +12,7 @@ import type {
   TableBucketSummary,
   TableDetail,
   TableId,
+  TableStorageClass,
   TableSummary,
 } from './table-buckets-types';
 
@@ -47,6 +48,8 @@ export const tableBucketsApi = {
   deleteBucket: (name: string) => remove(bucketPath(name)),
   setEncryption: (name: string, encryption: EncryptionChoice) =>
     put(`${bucketPath(name)}/encryption`, toEncryptionInput(encryption)),
+  setStorageClass: (name: string, storageClass: TableStorageClass) =>
+    put(`${bucketPath(name)}/storage-class`, { storageClass }),
   setFileRemoval: (name: string, input: FileRemovalInput) =>
     put(`${bucketPath(name)}/file-removal`, input),
   putBucketPolicy: (name: string, policy: string) => put(`${bucketPath(name)}/policy`, { policy }),

@@ -117,3 +117,32 @@ export interface SnapshotInput {
   minSnapshotsToKeep: number;
   maxSnapshotAgeHours: number;
 }
+
+export interface ReplicationDestination {
+  bucketArn: string;
+  publishMetrics: boolean;
+}
+
+export interface ReplicationInput {
+  roleArn: string;
+  destinations: ReplicationDestination[];
+}
+
+export interface ReplicationConfiguration extends ReplicationInput {
+  versionToken: string;
+}
+
+export interface ReplicationDestinationStatus {
+  bucketArn: string;
+  tableArn: string | null;
+  /** pending, completed or failed. */
+  status: string;
+  lastReplicated: string | null;
+  failureMessage: string | null;
+}
+
+export interface TableReplication {
+  /** The table's own configuration; the bucket's one also applies when this is null. */
+  configuration: ReplicationConfiguration | null;
+  destinations: ReplicationDestinationStatus[];
+}

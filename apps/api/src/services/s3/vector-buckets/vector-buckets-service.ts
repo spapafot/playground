@@ -20,7 +20,8 @@ import {
   type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
-import { getVectorBucketLogging, type VectorBucketLogging } from './vector-bucket-logging.js';
+import type { ServerAccessLogging } from '../shared/server-access-logging.js';
+import { getVectorBucketLogging } from './vector-bucket-logging.js';
 
 export interface VectorBucketSummary {
   name: string;
@@ -32,7 +33,7 @@ export interface VectorBucketSummary {
 export interface VectorBucketDetail extends VectorBucketSummary {
   /** The mode of new indexes: ENHANCED, or CLASSIC for buckets made before enhanced mode. */
   defaultIndexMode: string;
-  logging: VectorBucketLogging | null;
+  logging: ServerAccessLogging | null;
   encryption: Encryption;
   policy: string | null;
   tags: TagMap;

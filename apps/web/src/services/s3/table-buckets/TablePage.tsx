@@ -33,8 +33,9 @@ import { formatTableStorageClass, identifierError } from './table-buckets-text';
 import type { TableDetail, TableId } from './table-buckets-types';
 import { DeleteTableModal } from './TableBucketModals';
 import { TableMaintenanceTab } from './TableMaintenanceTab';
+import { TableManagementTab } from './TableManagementTab';
 
-const TAB_IDS = ['properties', 'schema', 'maintenance', 'permissions'] as const;
+const TAB_IDS = ['properties', 'schema', 'management', 'maintenance', 'permissions'] as const;
 
 function RenameTableModal({ id, onDismiss }: { id: TableId; onDismiss: () => void }) {
   const navigate = useNavigate();
@@ -220,6 +221,11 @@ export function TablePage() {
                 content: <PropertiesTab table={table} id={id} />,
               },
               { id: 'schema', label: 'Schema', content: <SchemaTab table={table} /> },
+              {
+                id: 'management',
+                label: 'Management',
+                content: <TableManagementTab table={table} id={id} />,
+              },
               {
                 id: 'maintenance',
                 label: 'Maintenance',

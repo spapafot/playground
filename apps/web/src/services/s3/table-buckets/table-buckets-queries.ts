@@ -15,6 +15,7 @@ import type {
   TableBucketSummary,
   TableDetail,
   TableId,
+  TableStorageClass,
   TableSummary,
 } from './table-buckets-types';
 
@@ -52,6 +53,13 @@ export function useDeleteTableBucket() {
 export function useSetTableBucketEncryption(name: string) {
   return useInvalidatingMutation(
     (encryption: EncryptionChoice) => tableBucketsApi.setEncryption(name, encryption),
+    [keys.bucket(name)],
+  );
+}
+
+export function useSetTableBucketStorageClass(name: string) {
+  return useInvalidatingMutation(
+    (storageClass: TableStorageClass) => tableBucketsApi.setStorageClass(name, storageClass),
     [keys.bucket(name)],
   );
 }

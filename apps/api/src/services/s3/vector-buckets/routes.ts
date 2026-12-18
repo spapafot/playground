@@ -35,7 +35,8 @@ import {
   TEXT_SEARCH_LANGUAGES,
   textSearchFieldsSchema,
 } from './text-search-fields.js';
-import { putVectorBucketLogging, vectorLoggingBodySchema } from './vector-bucket-logging.js';
+import { serverAccessLoggingBodySchema } from '../shared/server-access-logging.js';
+import { putVectorBucketLogging } from './vector-bucket-logging.js';
 
 const BUCKET_PATH = '/vector-buckets/:bucket';
 const INDEX_PATH = `${BUCKET_PATH}/indexes/:index`;
@@ -133,7 +134,7 @@ const createBucketRoutes: S3AreaRoutes = (context) =>
       await setVectorBucketTags(context, c.req.param('bucket'), c.req.valid('json').tags);
       return c.body(null, 204);
     })
-    .put(`${BUCKET_PATH}/logging`, validate('json', vectorLoggingBodySchema), async (c) => {
+    .put(`${BUCKET_PATH}/logging`, validate('json', serverAccessLoggingBodySchema), async (c) => {
       await putVectorBucketLogging(context, c.req.param('bucket'), c.req.valid('json').logging);
       return c.body(null, 204);
     });

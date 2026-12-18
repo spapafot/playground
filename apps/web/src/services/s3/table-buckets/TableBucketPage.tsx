@@ -28,17 +28,45 @@ import {
 import { formatTableStorageClass } from './table-buckets-text';
 import type { TableBucketDetail } from './table-buckets-types';
 import { DeleteTableBucketModal } from './TableBucketModals';
+import {
+  EditStorageClassModal,
+  TableBucketLoggingSection,
+  TableBucketManagementTab,
+  TableBucketMetricsTab,
+} from './TableBucketSettings';
 import { TablesTab } from './TablesTab';
 
-const TAB_IDS = ['tables', 'namespaces', 'properties', 'maintenance', 'permissions'] as const;
+const TAB_IDS = [
+  'tables',
+  'namespaces',
+  'properties',
+  'metrics',
+  'management',
+  'maintenance',
+  'permissions',
+] as const;
 
 function PropertiesTab({ bucket }: { bucket: TableBucketDetail }) {
   const setEncryption = useSetTableBucketEncryption(bucket.name);
   const setTags = useSetTableBucketTags(bucket.name);
+  const [isEditingStorageClass, setIsEditingStorageClass] = useState(false);
 
   return (
     <SpaceBetween size="l">
-      <Container header={<Header variant="h2">Table bucket overview</Header>}>
+      <Container
+        header={
+          <Header
+            variant="h2"
+            actions={
+              <Button onClick={() => setIsEditingStorageClass(true)}>
+                Edit default storage class
+              </Button>
+            }
+          >
+            Table bucket overview
+          </Header>
+        }
+      >
         <KeyValuePairs
           columns={2}
           items={[
@@ -61,7 +89,11 @@ function PropertiesTab({ bucket }: { bucket: TableBucketDetail }) {
         mutation={setEncryption}
         kmsKeyDescription={KEY_ARN_ONLY_DESCRIPTION}
       />
+      <TableBucketLoggingSection bucketName={bucket.name} />
       <ResourceTagsSection resourceType="table bucket" tags={bucket.tags} mutation={setTags} />
+      {isEditingStorageClass && (
+        <EditStorageClassModal bucket={bucket} onDismiss={() => setIsEditingStorageClass(false)} />
+      )}
     </SpaceBetween>
   );
 }
@@ -125,6 +157,16 @@ export function TableBucketPage() {
                 id: 'properties',
                 label: 'Properties',
                 content: <PropertiesTab bucket={bucket} />,
+              },
+              {
+                id: 'metrics',
+                label: 'Metrics',
+                content: <TableBucketMetricsTab bucketName={bucket.name} />,
+              },
+              {
+                id: 'management',
+                label: 'Management',
+                content: <TableBucketManagementTab bucket={bucket} />,
               },
               {
                 id: 'maintenance',

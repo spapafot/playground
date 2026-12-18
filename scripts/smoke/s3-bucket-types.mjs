@@ -11,6 +11,8 @@ const directoryBase = `lc-s3a-smoke-${suffix}`;
 const directoryBucket = `${directoryBase}--use1-az4--x-s3`;
 const directoryAccessPoint = `lc-s3a-smoke-ap-${suffix}--use1-az4--xa-s3`;
 const tableBucket = `lc-s3a-smoke-tables-${suffix}`;
+const replicaBucket = `lc-s3a-smoke-replica-${suffix}`;
+const REPLICATION_ROLE = 'arn:aws:iam::000000000000:role/lc-s3a-smoke-replication';
 const vectorBucket = `lc-s3a-smoke-vectors-${suffix}`;
 const logBucket = `lc-s3a-smoke-logs-${suffix}`;
 const ACTIVE_POLLS = 30;
@@ -173,7 +175,10 @@ async function checkTableBuckets(smoke) {
   await smoke.screenshot('edit-compaction');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await smoke.expectText('Successfully edited compaction.');
-  await smoke.button('Delete').click();
+  await page.getByRole('tab', { name: 'Management' }).click();
+  await smoke.heading(/^Table replication status/).waitFor();
+  await smoke.screenshot('table-management');
+  await smoke.button('Delete').first().click();
   await smoke.confirmDelete('orders', 'Successfully deleted table "orders"');
 
   await page.getByRole('tab', { name: 'Namespaces' }).click();
@@ -183,9 +188,42 @@ async function checkTableBuckets(smoke) {
   await smoke.confirmDelete('sales', 'Successfully deleted namespace "sales"');
   await page.getByRole('tab', { name: 'Properties' }).click();
   await smoke.heading('Table bucket overview').waitFor();
-  await smoke.screenshot('table-bucket-properties');
+  await checkTableBucketSettings(smoke);
   await smoke.button('Delete').first().click();
   await smoke.confirmDelete(tableBucket, `Successfully deleted table bucket "${tableBucket}"`);
+}
+
+async function checkTableBucketSettings(smoke) {
+  const { page } = smoke;
+  const dialog = page.getByRole('dialog').filter({ visible: true });
+  await smoke.button('Edit default storage class').click();
+  await dialog.getByText('Intelligent-Tiering').click();
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await smoke.expectText('Successfully edited the default storage class');
+  await smoke.button('Edit server access logging').click();
+  await dialog.getByText('Enable', { exact: true }).click();
+  await smoke.choose(/Destination bucket/, logBucket);
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await smoke.expectText(`s3://${logBucket}/`);
+  await smoke.screenshot('table-bucket-properties');
+
+  await page.getByRole('tab', { name: 'Metrics' }).click();
+  await smoke.button('Edit request metrics').click();
+  await dialog.getByText('Enabled', { exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await smoke.expectText('Successfully edited request metrics');
+  await smoke.screenshot('table-bucket-metrics');
+
+  await page.getByRole('tab', { name: 'Management' }).click();
+  await smoke.button('Create table bucket replication configuration').click();
+  await smoke.choose(/Destination table bucket 1/, replicaBucket);
+  await dialog.getByText('Publish metrics').click();
+  await dialog.getByRole('textbox', { name: 'IAM role ARN' }).fill(REPLICATION_ROLE);
+  await smoke.screenshot('create-table-replication');
+  await dialog.getByRole('button', { name: 'Create replication configuration' }).click();
+  await smoke.expectText('Successfully saved the table bucket replication configuration');
+  await page.getByRole('rowheader', { name: replicaBucket, exact: true }).waitFor();
+  await smoke.screenshot('table-bucket-replication');
 }
 
 async function checkVectorBuckets(smoke) {
@@ -235,8 +273,11 @@ async function checkVectorBuckets(smoke) {
   await checkTextQuery(smoke);
   await smoke.button('Delete index').click();
   await smoke.confirmDelete('movies', 'Successfully deleted vector index "movies"');
-  await page.getByRole('tab', { name: 'Properties' }).click();
-  await smoke.heading('Vector bucket overview').waitFor();
+  // A tab click right after the delete can be lost while the page settles
+  await smoke.open(
+    `/s3/vector-buckets/${vectorBucket}?tab=properties`,
+    smoke.heading('Vector bucket overview'),
+  );
   await checkVectorLogging(smoke);
   await smoke.button('Delete').first().click();
   await smoke.confirmDelete(vectorBucket, `Successfully deleted vector bucket "${vectorBucket}"`);
@@ -295,7 +336,9 @@ async function cleanUpTableBucket() {
   const path = `/table-buckets/${tableBucket}`;
   await s3Api('DELETE', `${path}/tables/sales/orders`);
   await s3Api('DELETE', `${path}/namespaces/sales`);
+  await s3Api('DELETE', `${path}/replication`);
   await s3Api('DELETE', path);
+  await s3Api('DELETE', `/table-buckets/${replicaBucket}`);
 }
 
 async function cleanUp() {
@@ -316,11 +359,12 @@ await runSmoke({
     'directory metrics': checkDirectoryMetrics,
     'directory lifecycle': checkDirectoryLifecycle,
     'delete directory bucket': deleteDirectoryBucket,
-    'table buckets': checkTableBuckets,
-    'vector buckets': async (smoke) => {
+    'table buckets': async (smoke) => {
       await createLogBucket();
-      await checkVectorBuckets(smoke);
+      await s3Api('POST', '/table-buckets', { name: replicaBucket });
+      await checkTableBuckets(smoke);
     },
+    'vector buckets': checkVectorBuckets,
   },
   cleanUp,
 });

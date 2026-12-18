@@ -4,6 +4,7 @@ import { validate } from '../../../validation.js';
 import { encryptionSchema } from '../shared/encryption.js';
 import { policyBodySchema, tagMapSchema, tagsBodySchema } from '../shared/s3-area-common.js';
 import type { S3AreaRoutes } from '../shared/s3-area-context.js';
+import { createTableSettingsRoutes } from './settings-routes.js';
 import { createNamespace, deleteNamespace, listNamespaces } from './namespaces-service.js';
 import {
   createTableBucket,
@@ -190,4 +191,7 @@ const createTableRoutes: S3AreaRoutes = (context) =>
     });
 
 export const createTableBucketsRoutes: S3AreaRoutes = (context) =>
-  new Hono().route('/', createBucketRoutes(context)).route('/', createTableRoutes(context));
+  new Hono()
+    .route('/', createBucketRoutes(context))
+    .route('/', createTableRoutes(context))
+    .route('/', createTableSettingsRoutes(context));
