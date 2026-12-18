@@ -10,6 +10,7 @@ import type { ObjectRef } from '../objects/object-ref.js';
 import type { AclGrant } from '../s3-acl.js';
 import { isAwsError } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
+import { isDirectoryBucketName } from '../shared/directory-bucket-name.js';
 import {
   type EncryptionInput,
   type MetadataInput,
@@ -18,6 +19,8 @@ import {
 } from '../s3-object-settings.js';
 
 const ACLS_DISABLED_ERROR = 'AccessControlListNotSupported';
+const DIRECTORY_STORAGE_CLASS = 'EXPRESS_ONEZONE';
+const DEFAULT_STORAGE_CLASS = 'STANDARD';
 
 export interface CopyChanges {
   storageClass?: StorageClass;
@@ -32,10 +35,34 @@ function toCopySource({ bucket, key, versionId }: ObjectRef): string {
   return versionId ? `${path}?versionId=${encodeURIComponent(versionId)}` : path;
 }
 
-/** Every grant when someone beside the owner has one; a copy would lose them. */
-async function getSharedGrants(context: S3Context, object: ObjectRef): Promise<AclGrant[] | null> {
-  const { grants } = await getObjectAcl(context, object);
+/**
+ * Every grant when someone beside the owner has one; a copy would lose them. Directory buckets
+ * have no ACLs, so there is nothing to read or to carry over.
+ */
+async function getSharedGrants(
+  context: S3Context,
+  source: ObjectRef,
+  destinationBucket: string,
+): Promise<AclGrant[] | null> {
+  if (isDirectoryBucketName(source.bucket) || isDirectoryBucketName(destinationBucket)) {
+    return null;
+  }
+  const { grants } = await getObjectAcl(context, source);
   return grants.some((grant) => grant.grantee !== 'owner') ? grants : null;
+}
+
+/**
+ * A directory bucket has a storage class of its own, which no other bucket accepts: it takes no
+ * storage class, and its objects get Standard elsewhere.
+ */
+function toCopyStorageClass(
+  destinationBucket: string,
+  storageClass: StorageClass | undefined,
+): StorageClass | undefined {
+  if (isDirectoryBucketName(destinationBucket)) return undefined;
+  return !storageClass || storageClass === DIRECTORY_STORAGE_CLASS
+    ? DEFAULT_STORAGE_CLASS
+    : storageClass;
 }
 
 function buildMetadataParams(
@@ -66,7 +93,7 @@ export async function copyObjectWithSettings(
 ): Promise<void> {
   const [head, sharedGrants] = await Promise.all([
     headObject(context, source),
-    getSharedGrants(context, source),
+    getSharedGrants(context, source, destination.bucket),
   ]);
   const encryption = changes.encryption === undefined ? toEncryption(head) : changes.encryption;
 
@@ -75,7 +102,10 @@ export async function copyObjectWithSettings(
       Bucket: destination.bucket,
       Key: destination.key,
       CopySource: toCopySource(source),
-      StorageClass: changes.storageClass ?? head.StorageClass ?? 'STANDARD',
+      StorageClass: toCopyStorageClass(
+        destination.bucket,
+        changes.storageClass ?? head.StorageClass,
+      ),
       ...(encryption && toEncryptionParams(encryption)),
       ...buildMetadataParams(head, changes),
     }),

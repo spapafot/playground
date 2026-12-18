@@ -134,6 +134,34 @@ describe('S3 object action routes', () => {
     ]);
   });
 
+  it('should copy between directory and general purpose buckets without ACLs', async () => {
+    s3Mock.on(HeadObjectCommand).resolves({ StorageClass: 'EXPRESS_ONEZONE', ContentLength: 5 });
+    const directoryBucket = 'logs--use1-az4--x-s3';
+    const routes = withApiErrors(createObjectActionsRoutes(createTestS3Context()));
+
+    const toGeneralPurpose = await callRoute(
+      routes,
+      `/buckets/${directoryBucket}/object-actions/copy`,
+      'POST',
+      { ...A_TXT, destinationBucket: 'photos', destinationPrefix: '', copiesSettings: true },
+    );
+    const toDirectory = await callRoute(routes, '/buckets/photos/object-actions/copy', 'POST', {
+      ...A_TXT,
+      destinationBucket: directoryBucket,
+      destinationPrefix: 'new/',
+      copiesSettings: true,
+    });
+
+    expect(toGeneralPurpose.body).toEqual({ succeededCount: 1, failed: [] });
+    expect(toDirectory.body).toEqual({ succeededCount: 1, failed: [] });
+    expect(copies().map((copy) => [copy.Bucket, copy.StorageClass])).toEqual([
+      ['photos', 'STANDARD'],
+      [directoryBucket, undefined],
+    ]);
+    expect(s3Mock.commandCalls(GetObjectAclCommand)).toHaveLength(0);
+    expect(s3Mock.commandCalls(PutObjectAclCommand)).toHaveLength(0);
+  });
+
   it('should keep the source of an object that could not be copied on a move', async () => {
     s3Mock
       .on(CopyObjectCommand, { Key: 'new/b.txt' })

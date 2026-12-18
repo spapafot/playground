@@ -1,11 +1,18 @@
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../../test/live-emulator.js';
 import { callRoute } from '../shared/area-test-context.js';
-import { expectLive, liveS3App, putLiveObject } from '../shared/live-test-helpers.js';
+import {
+  createLiveBucket,
+  expectLive,
+  liveS3App,
+  putLiveObject,
+  removeLiveBucket,
+} from '../shared/live-test-helpers.js';
 import type { DirectoryBucketDetail } from './directory-buckets-service.js';
 
 const ZONE_ID = 'use1-az4';
 const names: string[] = [];
+const generalPurposeNames: string[] = [];
 
 async function createDirectoryBucket(input: object = {}): Promise<DirectoryBucketDetail> {
   const { bucket } = await expectLive<{ bucket: DirectoryBucketDetail }>(
@@ -29,6 +36,7 @@ describeLive('S3 directory buckets against the emulator', () => {
       await callRoute(liveS3App, `/api/s3/directory-buckets/${name}/empty`, 'POST');
       await callRoute(liveS3App, `/api/s3/directory-buckets/${name}`, 'DELETE');
     }
+    for (const name of generalPurposeNames) await removeLiveBucket(name);
   });
 
   it('should list a directory bucket on its own list only', async () => {
@@ -61,6 +69,48 @@ describeLive('S3 directory buckets against the emulator', () => {
     ]);
     expect(emptied).toEqual({ deletedCount: 1 });
     await expectLive(404, `/directory-buckets/${name}`);
+  });
+
+  it('should upload, edit and copy objects without ACLs or other storage classes', async () => {
+    const { name } = await createDirectoryBucket();
+    const generalBucket = await createLiveBucket('dircopy');
+    generalPurposeNames.push(generalBucket);
+    const uploadSettings = encodeURIComponent(JSON.stringify({ storageClass: 'EXPRESS_ONEZONE' }));
+    const upload = await liveS3App.request(
+      `/api/s3/buckets/${name}/object?key=a.txt&settings=${uploadSettings}`,
+      { method: 'PUT', body: 'hello' },
+    );
+    const targets = { objects: [{ key: 'a.txt' }], prefixes: [] };
+    const actions = `/buckets/${name}/object-actions`;
+
+    const metadata = await expectLive(200, `${actions}/metadata`, 'POST', {
+      targets,
+      mode: 'add',
+      metadata: { user: { team: 's3' } },
+    });
+    const toGeneral = await expectLive(200, `${actions}/copy`, 'POST', {
+      targets,
+      destinationBucket: generalBucket,
+      destinationPrefix: '',
+      copiesSettings: true,
+    });
+    const back = await expectLive(200, `/buckets/${generalBucket}/object-actions/copy`, 'POST', {
+      targets,
+      destinationBucket: name,
+      destinationPrefix: 'back/',
+      copiesSettings: true,
+    });
+    const copied = await expectLive<{ object: { storageClass: string | null } }>(
+      200,
+      `/buckets/${generalBucket}/object?key=a.txt`,
+    );
+
+    expect(upload.status).toBe(201);
+    for (const result of [metadata, toGeneral, back]) {
+      expect(result).toEqual({ succeededCount: 1, failed: [] });
+    }
+    // HeadObject leaves out the Standard storage class
+    expect(copied.object.storageClass).toBeNull();
   });
 
   it('should change the encryption, the tags and the policy', async () => {

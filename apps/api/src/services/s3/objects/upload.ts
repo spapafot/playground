@@ -41,8 +41,11 @@ const checksumSchema = z.object({
     .default(null),
 });
 
+/** Directory buckets take only a storage class of their own. */
+const uploadStorageClassSchema = z.union([storageClassSchema, z.literal('EXPRESS_ONEZONE')]);
+
 export const uploadSettingsSchema = z.object({
-  storageClass: storageClassSchema.optional(),
+  storageClass: uploadStorageClassSchema.optional(),
   /** Null uses the default encryption of the bucket. */
   encryption: encryptionSchema.nullable().default(null),
   checksum: checksumSchema.optional(),

@@ -62,6 +62,15 @@ describe('PUT /buckets/:bucket/object', () => {
     expect(s3Mock.commandCalls(PutObjectAclCommand)).toHaveLength(0);
   });
 
+  it('should take the storage class of a directory bucket', async () => {
+    const response = await upload({ storageClass: 'EXPRESS_ONEZONE' });
+
+    expect(response.status).toBe(201);
+    expect(s3Mock.commandCalls(PutObjectCommand)[0]?.args[0].input.StorageClass).toBe(
+      'EXPRESS_ONEZONE',
+    );
+  });
+
   it('should set the ACL on the version it uploaded', async () => {
     s3Mock.on(GetObjectAclCommand).resolves({ Owner: { ID: 'me' } });
     s3Mock.on(PutObjectAclCommand).resolves({});
