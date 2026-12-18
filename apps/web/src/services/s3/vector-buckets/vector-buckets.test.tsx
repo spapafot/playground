@@ -36,6 +36,27 @@ describe('Vector buckets', () => {
     ]);
   });
 
+  it('should ask for the ARN of a KMS key, not an alias', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [LIST_PATH]: { body: { buckets: [] } },
+      '/api/kms/keys?manager=customer': { body: { keys: [] } },
+    });
+    renderApp('/s3/vector-buckets/create');
+
+    await user.type(await screen.findByRole('textbox', { name: 'Vector bucket name' }), 'media');
+    await user.click(screen.getByRole('radio', { name: /SSE-KMS/ }));
+    await user.type(screen.getByRole('combobox', { name: 'AWS KMS key' }), 'alias/media');
+    await user.click(screen.getByRole('button', { name: 'Create vector bucket' }));
+
+    expect(
+      await screen.findByText(
+        "Enter the ARN of the key. An alias or a key ID isn't accepted here.",
+      ),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', LIST_PATH)).toEqual([]);
+  });
+
   it('should say why a vector bucket with indexes is not deleted', async () => {
     const user = userEvent.setup();
     mockApi({

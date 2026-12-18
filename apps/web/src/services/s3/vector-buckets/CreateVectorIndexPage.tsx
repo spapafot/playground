@@ -13,12 +13,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications } from '../../../shell/notifications';
 import { CreateTagsSection } from '../shared/CreateTagsSection';
-import {
-  DEFAULT_ENCRYPTION,
-  encryptionError,
-  EncryptionFields,
-  KEY_ARN_ONLY_DESCRIPTION,
-} from '../shared/EncryptionFields';
+import { DEFAULT_ENCRYPTION, encryptionError, EncryptionFields } from '../shared/EncryptionFields';
 import { useTagDrafts } from '../shared/use-tag-drafts';
 import { wholeNumberError } from '../shared/whole-number';
 import { vectorBucketPaths } from './vector-buckets-paths';
@@ -53,7 +48,7 @@ export function CreateVectorIndexPage() {
   const tagDrafts = useTagDrafts(isSubmitted);
   const nameError = vectorIndexNameError(name);
   const dimensionError = wholeNumberError(dimension, DIMENSION_RANGE);
-  const keyError = hasOwnEncryption ? encryptionError(encryption) : undefined;
+  const keyError = hasOwnEncryption ? encryptionError(encryption, true) : undefined;
   const fieldErrors = textSearchFieldErrors(textSearchFields);
   const hasFieldErrors = fieldErrors.some(Boolean);
 
@@ -193,7 +188,7 @@ export function CreateVectorIndexPage() {
                   <EncryptionFields
                     value={encryption}
                     onChange={setEncryption}
-                    kmsKeyDescription={KEY_ARN_ONLY_DESCRIPTION}
+                    isKeyArnOnly
                     errorText={isSubmitted ? keyError : undefined}
                   />
                 )}

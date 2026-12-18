@@ -30,18 +30,18 @@ interface EncryptionSectionProps {
   /** Left out where the encryption is fixed once the resource exists. */
   mutation?: UseMutationResult<void, ApiError, EncryptionChoice>;
   /** See EncryptionFields. */
-  kmsKeyDescription?: string;
+  isKeyArnOnly?: boolean;
 }
 
 function EditEncryptionModal({
   encryption,
   mutation,
-  kmsKeyDescription,
+  isKeyArnOnly,
   onDismiss,
 }: {
   encryption: StoredEncryption;
   mutation: UseMutationResult<void, ApiError, EncryptionChoice>;
-  kmsKeyDescription?: string;
+  isKeyArnOnly?: boolean;
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
@@ -50,7 +50,7 @@ function EditEncryptionModal({
     kmsKeyId: encryption.kmsKeyId ?? '',
   });
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const errorText = encryptionError(choice);
+  const errorText = encryptionError(choice, isKeyArnOnly);
 
   function save(): void {
     setIsSubmitted(true);
@@ -75,7 +75,7 @@ function EditEncryptionModal({
       <EncryptionFields
         value={choice}
         onChange={setChoice}
-        kmsKeyDescription={kmsKeyDescription}
+        isKeyArnOnly={isKeyArnOnly}
         errorText={isSubmitted ? errorText : undefined}
       />
     </FormModal>
@@ -88,7 +88,7 @@ export function EncryptionSection({
   description,
   encryption,
   mutation,
-  kmsKeyDescription,
+  isKeyArnOnly,
 }: EncryptionSectionProps) {
   const [isEditing, setIsEditing] = useState(false);
 
@@ -124,7 +124,7 @@ export function EncryptionSection({
         <EditEncryptionModal
           encryption={encryption}
           mutation={mutation}
-          kmsKeyDescription={kmsKeyDescription}
+          isKeyArnOnly={isKeyArnOnly}
           onDismiss={() => setIsEditing(false)}
         />
       )}

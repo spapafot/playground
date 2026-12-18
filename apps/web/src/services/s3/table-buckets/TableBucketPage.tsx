@@ -10,7 +10,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import { formatDateTime, formatRegion } from '../../../utils/format';
-import { KEY_ARN_ONLY_DESCRIPTION } from '../shared/EncryptionFields';
 import { EncryptionSection } from '../shared/EncryptionSection';
 import { PolicySection } from '../shared/PolicySection';
 import { ResourceGuard } from '../shared/ResourceGuard';
@@ -87,7 +86,7 @@ function PropertiesTab({ bucket }: { bucket: TableBucketDetail }) {
         description="New tables of this bucket take these settings unless they have their own."
         encryption={bucket.encryption}
         mutation={setEncryption}
-        kmsKeyDescription={KEY_ARN_ONLY_DESCRIPTION}
+        isKeyArnOnly
       />
       <TableBucketLoggingSection bucketName={bucket.name} />
       <ResourceTagsSection resourceType="table bucket" tags={bucket.tags} mutation={setTags} />

@@ -13,12 +13,7 @@ import { DEFAULT_REGION } from '../../../config';
 import { useNotifications } from '../../../shell/notifications';
 import { formatRegion } from '../../../utils/format';
 import { CreateTagsSection } from '../shared/CreateTagsSection';
-import {
-  DEFAULT_ENCRYPTION,
-  encryptionError,
-  EncryptionFields,
-  KEY_ARN_ONLY_DESCRIPTION,
-} from '../shared/EncryptionFields';
+import { DEFAULT_ENCRYPTION, encryptionError, EncryptionFields } from '../shared/EncryptionFields';
 import { useTagDrafts } from '../shared/use-tag-drafts';
 import { vectorBucketPaths } from './vector-buckets-paths';
 import { useCreateVectorBucket } from './vector-buckets-queries';
@@ -33,7 +28,7 @@ export function CreateVectorBucketPage() {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const tagDrafts = useTagDrafts(isSubmitted);
   const nameError = vectorBucketNameError(name);
-  const keyError = encryptionError(encryption);
+  const keyError = encryptionError(encryption, true);
 
   function submit(event: FormEvent): void {
     event.preventDefault();
@@ -89,7 +84,7 @@ export function CreateVectorBucketPage() {
               <EncryptionFields
                 value={encryption}
                 onChange={setEncryption}
-                kmsKeyDescription={KEY_ARN_ONLY_DESCRIPTION}
+                isKeyArnOnly
                 errorText={isSubmitted ? keyError : undefined}
               />
             </Container>

@@ -14,12 +14,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications } from '../../../shell/notifications';
 import { CreateTagsSection } from '../shared/CreateTagsSection';
-import {
-  DEFAULT_ENCRYPTION,
-  encryptionError,
-  EncryptionFields,
-  KEY_ARN_ONLY_DESCRIPTION,
-} from '../shared/EncryptionFields';
+import { DEFAULT_ENCRYPTION, encryptionError, EncryptionFields } from '../shared/EncryptionFields';
 import { useTagDrafts } from '../shared/use-tag-drafts';
 import { tableBucketPaths } from './table-buckets-paths';
 import { useCreateTable, useNamespaces } from './table-buckets-queries';
@@ -49,7 +44,7 @@ export function CreateTablePage() {
   }));
   const nameError = identifierError('table', name);
   const namespaceError = namespace ? undefined : 'Choose a namespace.';
-  const keyError = hasOwnEncryption ? encryptionError(encryption) : undefined;
+  const keyError = hasOwnEncryption ? encryptionError(encryption, true) : undefined;
   const columnErrors = validateColumns(columns);
   const hasColumnErrors = columnErrors.some((errors) => errors.name ?? errors.type);
 
@@ -153,7 +148,7 @@ export function CreateTablePage() {
                   <EncryptionFields
                     value={encryption}
                     onChange={setEncryption}
-                    kmsKeyDescription={KEY_ARN_ONLY_DESCRIPTION}
+                    isKeyArnOnly
                     errorText={isSubmitted ? keyError : undefined}
                   />
                 )}
