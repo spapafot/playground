@@ -7,14 +7,12 @@ import { useNavigate } from 'react-router-dom';
 
 import { AclTable } from '../acl/AclTable';
 import { QueryGate } from '../components/QueryGate';
-import { areAclsEnabled } from '../permissions/object-ownership';
+import { ACLS_DISABLED_REASON, areAclsEnabled } from '../permissions/object-ownership';
 import { OBJECT_ACL_DESCRIPTION } from '../permissions/permission-descriptions';
 import { s3Paths } from '../s3-paths';
 import { useBucketPermissions } from '../s3-queries';
 import type { ObjectRef } from '../s3-types';
 import { useObjectAcl } from './use-object-acl';
-
-const ACLS_DISABLED_REASON = 'ACLs are disabled by the Object Ownership setting of the bucket.';
 
 interface ObjectPermissionsTabProps {
   bucketName: string;

@@ -1,8 +1,9 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { errorBody, renderApp } from '../../../test/test-utils';
+import { createPermissions, PERMISSIONS_ROUTE } from '../permissions/permissions-test-data';
 import { bucketRoute, mockS3Api, type MockRoute } from '../s3-test-utils';
 
 const BUCKET_PATH = '/s3/buckets/demo';
@@ -180,6 +181,34 @@ describe('Objects tab', () => {
       }
       expect(screen.queryByRole('link', { name: 'Download' })).not.toBeInTheDocument();
     });
+
+    it.each([
+      { ownership: 'BucketOwnerEnforced', isOff: true },
+      { ownership: 'BucketOwnerPreferred', isOff: false },
+    ] as const)(
+      'should turn Make public using ACL off only while ACLs are disabled ($ownership)',
+      async ({ ownership, isOff }) => {
+        // Arrange
+        const user = userEvent.setup();
+        mockBucket({
+          [ROOT_LISTING_ROUTE]: { body: rootListing },
+          [PERMISSIONS_ROUTE]: {
+            body: createPermissions({ ownership: { status: 'ok', value: ownership } }),
+          },
+        });
+        renderApp(BUCKET_PATH);
+        await user.click(await screen.findByRole('checkbox', { name: 'Select index.html' }));
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+        // Assert
+        await waitFor(() => {
+          const item = screen.getByRole('menuitem', { name: /Make public using ACL/ });
+          expect(item.getAttribute('aria-disabled') === 'true').toBe(isOff);
+        });
+      },
+    );
 
     it('should allow only Delete when several rows are selected', async () => {
       // Arrange

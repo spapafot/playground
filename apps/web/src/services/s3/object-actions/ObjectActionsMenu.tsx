@@ -15,7 +15,12 @@ import {
   PRESIGN_ID,
   RENAME_ID,
 } from './object-action-items';
+import { supportsObjectAction } from '../directory-buckets/directory-bucket-objects';
+import { areAclsEnabled } from '../permissions/object-ownership';
+import { useBucketPermissions } from '../s3-queries';
 import { PresignedUrlModal } from './PresignedUrlModal';
+
+const MAKE_PUBLIC_ID: ObjectActionId = 'public';
 
 /** The object is gone from its page after these, so they lead back to the folder. */
 const REMOVING_ACTIONS: ObjectActionId[] = ['delete', 'move'];
@@ -45,6 +50,13 @@ export function ObjectActionsMenu({
   const copyText = useCopyText();
   const [sharedObject, setSharedObject] = useState<ObjectRef | null>(null);
   const [firstRow] = rows;
+  // Directory buckets have no ACLs, so their menu has no "Make public using ACL" to check
+  const { data: permissions } = useBucketPermissions(
+    bucketName,
+    supportsObjectAction(bucketName, MAKE_PUBLIC_ID),
+  );
+  const ownership = permissions?.ownership;
+  const areAclsDisabled = ownership?.status === 'ok' && !areAclsEnabled(ownership.value);
 
   function openActionPage(actionId: ObjectActionId): void {
     const state: ObjectSelectionState = {
@@ -83,7 +95,7 @@ export function ObjectActionsMenu({
   return (
     <>
       <ButtonDropdown
-        items={buildObjectActionItems(bucketName, rows)}
+        items={buildObjectActionItems(bucketName, rows, { areAclsDisabled })}
         disabled={disabled}
         onItemClick={({ detail }) => runAction(detail.id)}
       >

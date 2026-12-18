@@ -5,6 +5,7 @@ import { buildDownloadUrl } from '../s3-api';
 import { formatStorageClass, toObjectRef } from '../s3-format';
 import type { ObjectActionId } from '../s3-paths';
 import type { ObjectRow } from '../s3-types';
+import { ACLS_DISABLED_REASON } from '../permissions/object-ownership';
 import { isArchived } from '../storage-class/storage-classes';
 
 export const COPY_URI_ID = 'copy-s3-uri';
@@ -43,6 +44,11 @@ function keepSupported(
   });
 }
 
+interface BucketState {
+  /** Object Ownership "Bucket owner enforced" turns ACLs off, so no ACL can make objects public. */
+  areAclsDisabled: boolean;
+}
+
 /**
  * Each entry of the "Actions" menu, off when the selection doesn't fit the action and left out
  * when the bucket can't carry it out.
@@ -50,6 +56,7 @@ function keepSupported(
 export function buildObjectActionItems(
   bucketName: string,
   rows: readonly ObjectRow[],
+  { areAclsDisabled }: BucketState = { areAclsDisabled: false },
 ): ButtonDropdownProps.Items {
   const [firstRow] = rows;
   const singleRow = rows.length === 1 ? firstRow : undefined;
@@ -110,7 +117,10 @@ export function buildObjectActionItems(
         editAction('encryption', 'Edit server-side encryption'),
         editAction('metadata', 'Edit metadata'),
         action('tags', 'Edit tags', hasContent),
-        action('public', 'Make public using ACL', hasContent),
+        {
+          ...action('public', 'Make public using ACL', hasContent && !areAclsDisabled),
+          disabledReason: areAclsDisabled ? ACLS_DISABLED_REASON : undefined,
+        },
       ],
     },
   ]);

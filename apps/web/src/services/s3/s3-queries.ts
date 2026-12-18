@@ -60,10 +60,12 @@ export function useBucketProperties(
 
 export function useBucketPermissions(
   bucketName: string,
+  isEnabled = true,
 ): UseQueryResult<BucketPermissions, ApiError> {
   return useQuery<BucketPermissions, ApiError>({
     queryKey: s3QueryKeys.permissions(bucketName),
     queryFn: () => s3Api.getBucketPermissions(bucketName),
+    enabled: isEnabled,
   });
 }
 
