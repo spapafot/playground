@@ -8,6 +8,7 @@ import { REST_AUTHORIZER_ROUTES } from './rest-authorizers/rest-authorizers-rout
 import { REST_CORS_ROUTES } from './rest-cors/rest-cors-routes';
 import { REST_METHOD_ROUTES } from './rest-method/rest-method-routes';
 import { REST_MODEL_ROUTES } from './rest-models/rest-models-routes';
+import { VPC_LINK_ROUTES, VPC_LINKS_TITLE } from './vpc-links/vpc-links-routes';
 import {
   apiId,
   APIS_BREADCRUMB,
@@ -101,7 +102,10 @@ export const apigatewayService: ServiceDefinition = {
   icon: SERVICE_ICONS.apigateway,
   basePath: APIGATEWAY_BASE_PATH,
   homePath: apigatewayPaths.apis,
-  navItems: [{ type: 'link', text: APIS_TITLE, href: apigatewayPaths.apis }],
+  navItems: [
+    { type: 'link', text: APIS_TITLE, href: apigatewayPaths.apis },
+    { type: 'link', text: VPC_LINKS_TITLE, href: apigatewayPaths.vpcLinks },
+  ],
   routes: [
     {
       path: apigatewayPaths.apis,
@@ -314,6 +318,7 @@ export const apigatewayService: ServiceDefinition = {
     ...REST_CORS_ROUTES,
     ...REST_AUTHORIZER_ROUTES,
     ...REST_MODEL_ROUTES,
+    ...VPC_LINK_ROUTES,
     {
       path: apigatewayPaths.restStagesPattern,
       component: RestStagesPage,

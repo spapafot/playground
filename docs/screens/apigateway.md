@@ -17,9 +17,9 @@ Capture limitations, not features: the captures show account values (account ID,
 - Breadcrumb root "API Gateway", then "APIs". Create pages: API Gateway > APIs > Create API (> Create HTTP API / Create REST API).
 - Browser title in the console: "API Gateway - APIs". Playground follows its own scheme: `APIs | API Gateway | <region>`, `Create HTTP API | APIs | API Gateway | <region>`, ...
 - Console side nav, verbatim: title "API Gateway", "APIs", "Custom domain names", "Domain name access associations", "VPC links", "AgentCore targets", divider, "Usage plans", "API keys", "Client certificates", "Settings", divider, section "Developer portals" with "Portals", "Portal products".
-- Playground side nav outside an API: title "API Gateway", "APIs". Nothing else is backed by the emulator in Playground.
+- Playground side nav outside an API: title "API Gateway", then the console items Playground has built, in the console's order: "APIs", "VPC links".
 - The side nav is open on the APIs list and API pages, closed on Choose an API type, the wizard and every create or edit page.
-- Routes: `/apigateway/apis`, `/apigateway/apis/create`, `/apigateway/apis/create/http`, `/apigateway/apis/create/rest`, `/apigateway/apis/http/<id>[/routes|/integrations|/stages][/create]`, `/apigateway/apis/http/<id>/routes/<route id>/edit`, `/apigateway/apis/http/<id>/cors[/configure]`, `/apigateway/apis/http/<id>/reimport`, `/apigateway/apis/http/<id>/throttling`, `/apigateway/apis/http/<id>/metrics`, `/apigateway/apis/rest/<id>` (redirects to Resources), `/apigateway/apis/rest/<id>/resources[/<resource id>[/create-resource|/create-method|/methods/<METHOD>]]`, `/apigateway/apis/rest/<id>/stages`, `/apigateway/apis/rest/<id>/settings`. Stages, Throttling and Metrics keep the chosen stage in `?stage=<name>`, Throttling and Metrics the chosen route in `&route=<route key>`. The console uses `#/apis/<id>/...` for both kinds and tells them apart by loading the API; Playground links to the right kind from the list.
+- Routes: `/apigateway/apis`, `/apigateway/apis/create`, `/apigateway/apis/create/http`, `/apigateway/apis/create/rest`, `/apigateway/apis/http/<id>[/routes|/integrations|/stages][/create]`, `/apigateway/apis/http/<id>/routes/<route id>/edit`, `/apigateway/apis/http/<id>/cors[/configure]`, `/apigateway/apis/http/<id>/reimport`, `/apigateway/apis/http/<id>/throttling`, `/apigateway/apis/http/<id>/metrics`, `/apigateway/apis/rest/<id>` (redirects to Resources), `/apigateway/apis/rest/<id>/resources[/<resource id>[/create-resource|/create-method|/methods/<METHOD>]]`, `/apigateway/apis/rest/<id>/stages`, `/apigateway/apis/rest/<id>/settings`, `/apigateway/apis/rest/<id>/authorizers[/create|/<authorizer id>/edit]`, `/apigateway/apis/rest/<id>/models[/create|/<name>/edit]`, `/apigateway/vpc-links[/create]`. Stages, Throttling and Metrics keep the chosen stage in `?stage=<name>`, Throttling and Metrics the chosen route in `&route=<route key>`. The console uses `#/apis/<id>/...` for both kinds and tells them apart by loading the API; Playground links to the right kind from the list.
 
 ### Per-API side navigation (captured, HTTP API)
 
@@ -368,11 +368,28 @@ Only "Create REST API" is captured (a saved console page of 2026-11-14). Every o
 - Container h2 "API details", 3 columns, read-only: "API name", "API ID", "Description", "API endpoint type", "IP address type", "Security policy", "API key source", "API status", "Created" ("-" for missing values). Editing the API (the console's "Edit") is left out.
 - The Tags container (see "Tags").
 
+## VPC links (built without a capture)
+
+- Breadcrumbs: API Gateway > VPC links. h1 "VPC links", primary "Create VPC link".
+- Table "VPC links for REST APIs (n)": "Name", "ID", "Status" (Available, Pending, Deleting, Failed, Inactive), "Target NLB", "Description". Table "VPC links for HTTP APIs (n)": "Name", "ID", "Status", "Subnets", "Security groups", "Created". Each has refresh, "Delete" and "Edit" for the selected link. While a link is pending the lists refresh every two seconds.
+- Edit (convention): modal "Edit VPC link" with "Name" and, for REST links, "Description - _optional_"; buttons "Cancel", primary "Save changes". Flash "Successfully updated VPC link `<name>`."
+- Delete: the shared typed-confirmation dialog with "Integrations that use the VPC link stop working."
+
+### Create VPC link (built without a capture)
+
+- Breadcrumbs: API Gateway > VPC links > Create VPC link. Side navigation closed. h1 "Create VPC link". Footer "Cancel", primary "Create VPC link".
+- Container h2 "VPC link details": tiles "Choose a VPC link version": "VPC link for REST APIs" ("Reaches a network load balancer in your VPC.") and "VPC link for HTTP APIs" ("Reaches load balancers and Cloud Map services through subnets in your VPC."); "Name".
+- REST: "Description - _optional_"; "Target NLB" select of the network load balancers (name, ARN as description; empty: "No network load balancers. Create one in EC2 first.").
+- HTTP: "Subnets" multiselect (`<id> (<Name tag>)`, VPC and Availability Zone as description); "Security groups - _optional_" multiselect.
+- Container h2 "Tags" with the shared tags editor.
+- Errors (convention): "Enter a name.", "A VPC link named `<name>` already exists.", "Choose a network load balancer.", "Choose at least one subnet.", and the shared tag messages.
+- Success: flash "Successfully created VPC link `<name>`.", then the list.
+
 ## Left out of Playground
 
 - HTTP API: authorizers (Authorization), export (ExportApi works since release 1.0.1111), logging, the Metrics charts, stage variables, editing the API name or description, payload format and timeout settings, creating route settings for a route that has none (the console sends users to the CLI too), and the side nav entries "Custom domain names", "Domain name access associations", "VPC links", "Authorization", "Export" and "Logging".
 - REST API: editing the API settings, clone, import and example APIs, deployment history, usage plans, API keys.
-- WebSocket APIs: listed but not built (see below). Custom domain names, VPC links and the other side nav entries.
+- WebSocket APIs: listed but not built (see below). Custom domain names and the other side nav entries.
 
 ## Emulator behaviour (probed 2026-11-14)
 
@@ -409,3 +426,4 @@ Probed for method editing (REST):
 - **Authorizers:** a Lambda authorizer needs the invoke permission like an integration. A REQUEST authorizer with no identity source and caching on answers 400; a TTL above 3600 answers 400. Duplicate authorizer names are accepted. UpdateAuthorizer adds and removes `/providerARNs` one value at a time. TestInvokeAuthorizer reports `clientStatus` 0 when the authorizer allowed the call (the client would get 200). A deployed method answers 401 without the token, 403 for a Deny policy and 200 for Allow. Deleting an authorizer that a method uses answers 409.
 - **Models:** a duplicate name answers 409 and an invalid schema 400. UpdateModel changes only `/description` and `/schema`. Every new API has the models Empty and Error. Deleting a model that a method uses answers 409. A method with a body validator answers 400 to a body that does not match the model.
 - **CORS:** gateway responses take PutGatewayResponse with `responseParameters`; a deployed Mock OPTIONS method answers the preflight with the mapped headers.
+- **VPC links:** CreateVpcLink (REST) takes one network load balancer ARN and the link becomes AVAILABLE shortly after; the HTTP API CreateVpcLink takes subnets and security groups. Rename works on both, and REST links take a new description. Nothing answers behind the load balancer, so calls through a VPC link integration answer 500.
