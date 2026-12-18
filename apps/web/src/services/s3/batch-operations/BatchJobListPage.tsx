@@ -14,6 +14,7 @@ import { S3ResourceTable } from '../shared/S3ResourceTable';
 import {
   completedPercent,
   formatFailed,
+  formatListStatus,
   formatOperation,
   isFinished,
   statusType,
@@ -42,7 +43,7 @@ const STATUS_FILTERS: BatchJobStatus[] = [
 ];
 const STATUS_OPTIONS = [
   ALL_STATUSES,
-  ...STATUS_FILTERS.map((status) => ({ value: status as string, label: status as string })),
+  ...STATUS_FILTERS.map((status) => ({ value: status as string, label: formatListStatus(status) })),
 ];
 
 export function BatchJobListPage() {
@@ -125,8 +126,8 @@ export function BatchJobListPage() {
             id: 'status',
             header: 'Status',
             cell: (job) => (
-              <StatusIndicator type={statusType(job.status)} wrapText={false}>
-                {job.status}
+              <StatusIndicator type={statusType(job.status)}>
+                {formatListStatus(job.status)}
               </StatusIndicator>
             ),
             sortingField: 'status',

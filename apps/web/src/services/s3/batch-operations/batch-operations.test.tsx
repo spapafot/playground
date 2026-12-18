@@ -49,6 +49,19 @@ describe('Batch Operations list', () => {
     expect(screen.getByText('100%')).toBeInTheDocument();
   });
 
+  it('should say "Awaiting your confirmation to run" as the job page does', async () => {
+    const user = userEvent.setup();
+    mockApi({ [LIST_PATH]: { body: { jobs: [JOB] } } });
+    renderApp('/s3/jobs');
+
+    expect(await screen.findByText('Awaiting your confirmation to run')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Filter by status/ }));
+    expect(
+      screen.getByRole('option', { name: 'Awaiting your confirmation to run' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Suspended')).not.toBeInTheDocument();
+  });
+
   it('should update the priority of the selected job', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({

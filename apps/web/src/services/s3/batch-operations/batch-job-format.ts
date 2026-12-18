@@ -39,8 +39,18 @@ export function statusType(status: BatchJobStatus): StatusIndicatorProps.Type {
   return STATUS_TYPES[status] ?? 'in-progress';
 }
 
+const AWAITING_CONFIRMATION = 'Awaiting your confirmation to run';
+
 export function formatStatus(job: Pick<BatchJobDetail, 'status' | 'isAwaitingConfirmation'>) {
-  return job.isAwaitingConfirmation ? 'Awaiting your confirmation to run' : job.status;
+  return job.isAwaitingConfirmation ? AWAITING_CONFIRMATION : job.status;
+}
+
+/**
+ * The list has no cause for a suspension. S3 suspends only the jobs that wait for a
+ * confirmation, and Playground asks for one with every job, so the list says so as the job page.
+ */
+export function formatListStatus(status: BatchJobStatus): string {
+  return status === 'Suspended' ? AWAITING_CONFIRMATION : status;
 }
 
 type Progress = Pick<BatchJobSummary, 'totalTasks' | 'succeededTasks' | 'failedTasks'>;

@@ -10,7 +10,7 @@ Built without a capture: the pages follow the console's S3 conventions (`s3.md`)
 | Create job | `/s3/jobs/create` | CreateJob, HeadObject for the manifest ETag, IAM roles    |
 | Job page   | `/s3/jobs/<id>`   | DescribeJob, UpdateJobStatus, UpdateJobPriority, job tags |
 
-- **List:** columns "Job ID", "Status", "Description", "Operation", "Date created", "Total objects", "% Complete", "Total failed (rate)", "Priority", newest first, with a status filter. Buttons "Run job", "Update priority", "Cancel job" and the primary "Create job". The list refreshes by itself while a job is moving.
+- **List:** columns "Job ID", "Status", "Description", "Operation", "Date created", "Total objects", "% Complete", "Total failed (rate)", "Priority", newest first, with a status filter. A job that waits for its confirmation shows "Awaiting your confirmation to run" in the list and the filter too, as on the job page. Buttons "Run job", "Update priority", "Cancel job" and the primary "Create job". The list refreshes by itself while a job is moving.
 - **Create job:** four steps. "Choose object list" (a generated list with prefix, suffix and substring filters, or a CSV manifest), "Choose operation", "Configure additional options" (description, priority, completion report, IAM role, tags) and "Review".
 - **Job page:** "Status" with the progress and the failure reasons, "Overview", "Object list", "Completion report" and "Tags". The buttons are the list's.
 - A job is created with a confirmation, as in the console: it shows "Awaiting your confirmation to run" until "Run job".
