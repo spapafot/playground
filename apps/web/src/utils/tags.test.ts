@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { validateTags } from './tags';
+import { validateKeyValueRows, validateTagKeys, validateTags } from './tags';
 
 describe('validateTags', () => {
   it('should refuse keys that start with aws: in any case', () => {
@@ -70,5 +70,58 @@ describe('validateTags', () => {
 
     // Assert
     expect(errors).toEqual([null, 'Tag keys must be unique.', 'Enter a tag key.']);
+  });
+
+  it('should report a repeated key before a long value', () => {
+    // Arrange
+    const tags = [
+      { key: 'team', value: 'a' },
+      { key: 'team', value: 'x'.repeat(257) },
+    ];
+
+    // Act
+    const errors = validateTags(tags);
+
+    // Assert
+    expect(errors).toEqual([null, 'Tag keys must be unique.']);
+  });
+});
+
+describe('validateTagKeys', () => {
+  it('should check the keys and leave long values to the form', () => {
+    // Arrange
+    const tags = [
+      { key: 'team', value: 'x'.repeat(257) },
+      { key: 'aws:owner', value: 'a' },
+      { key: 'team', value: 'b' },
+    ];
+
+    // Act
+    const errors = validateTagKeys(tags);
+
+    // Assert
+    expect(errors).toEqual([
+      null,
+      'Tag keys can\'t start with "aws:".',
+      'Tag keys must be unique.',
+    ]);
+  });
+});
+
+describe('validateKeyValueRows', () => {
+  it('should refuse only empty and repeated keys, without the rules of AWS tags', () => {
+    // Arrange
+    const rows = [
+      { key: 'aws:label', value: 'x'.repeat(300) },
+      { key: 'k'.repeat(200), value: 'a' },
+      { key: 'aws:label', value: 'b' },
+      { key: ' ', value: 'c' },
+    ];
+
+    // Act
+    const errors = validateKeyValueRows(rows);
+
+    // Assert
+    expect(errors).toEqual([null, null, 'Tag keys must be unique.', 'Enter a tag key.']);
   });
 });

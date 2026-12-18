@@ -1,4 +1,4 @@
-import { MAX_TAG_COUNT, validateTags } from '../../../../utils/tags';
+import { MAX_TAG_COUNT, validateTagKeys } from '../../../../utils/tags';
 import {
   ALB_REQUEST_COUNT_METRIC,
   createTargetTrackingDraft,
@@ -161,12 +161,12 @@ export function validateGroupSizeStep(values: AsgWizardValues): GroupSizeStepErr
 }
 
 export function validateWizardTags(tags: readonly WizardTag[]): TagErrors {
-  const keyErrors = validateTags([...tags]).map(
-    (error, index) =>
-      error ??
-      ((tags[index]?.key.trim().length ?? 0) > MAX_TAG_KEY_LENGTH
-        ? 'The key must be no more than 128 characters.'
-        : null),
+  // The wizard's own length message comes first; the shared rules add empty, repeated and aws: keys
+  const sharedKeyErrors = validateTagKeys([...tags]);
+  const keyErrors = tags.map((tag, index) =>
+    tag.key.trim().length > MAX_TAG_KEY_LENGTH
+      ? 'The key must be no more than 128 characters.'
+      : (sharedKeyErrors[index] ?? null),
   );
   return {
     keys: keyErrors,

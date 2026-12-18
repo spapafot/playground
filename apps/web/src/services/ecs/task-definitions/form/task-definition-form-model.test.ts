@@ -310,6 +310,30 @@ describe('task definition form model', () => {
       expect(validateForm(formWithImage(), CREATE_DEFAULT_ROLE)).toEqual({});
     });
 
+    it('should accept Docker labels that the rules of AWS tags would refuse', () => {
+      // Arrange
+      const values = formWithImage();
+      const container = first(values.containers);
+      const labelled: TaskDefinitionFormValues = {
+        ...values,
+        containers: [
+          {
+            ...container,
+            dockerLabels: [
+              { key: 'aws:label', value: 'x'.repeat(300) },
+              { key: 'aws:label', value: 'again' },
+            ],
+          },
+        ],
+      };
+
+      // Act
+      const errors = validateForm(labelled, CREATE_DEFAULT_ROLE);
+
+      // Assert
+      expect(errors).toEqual({ 'containers.0.dockerLabels.1': 'Tag keys must be unique.' });
+    });
+
     it('should ask for an execution role while log collection is on', () => {
       const values = formWithImage();
 

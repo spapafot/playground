@@ -1,5 +1,5 @@
 import { DEFAULT_REGION } from '../../../../config';
-import { validateTags, type TagDraft } from '../../../../utils/tags';
+import { validateKeyValueRows, validateTags, type TagDraft } from '../../../../utils/tags';
 import type {
   ContainerDefinition,
   RegisterTaskDefinitionInput,
@@ -819,7 +819,8 @@ function validateContainer(
         'Choose a limit and enter whole numbers, with the soft limit at most the hard limit.';
     }
   });
-  validateTags(container.dockerLabels).forEach((message, labelIndex) => {
+  // Docker labels are not AWS tags: only empty and repeated keys are refused
+  validateKeyValueRows(container.dockerLabels).forEach((message, labelIndex) => {
     if (message) errors[`${path}.dockerLabels.${labelIndex}`] = message;
   });
 }

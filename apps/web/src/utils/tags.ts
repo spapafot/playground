@@ -18,22 +18,44 @@ export function isReservedTagKey(key: string): boolean {
 
 /** One entry per tag row: the message for that row, or null when the row is valid. */
 export function validateTags(tags: TagDraft[]): Array<string | null> {
-  return tags.map((tag, tagIndex) => {
-    const key = tag.key.trim();
-    if (!key) {
-      return 'Enter a tag key.';
+  return validateTagKeys(tags).map((keyError, index) => {
+    if (keyError) {
+      return keyError;
+    }
+    return countCharacters(tags[index]?.value ?? '') > MAX_TAG_VALUE_LENGTH
+      ? `Tag values can have up to ${MAX_TAG_VALUE_LENGTH} characters.`
+      : null;
+  });
+}
+
+/** The key rules of AWS tags alone, for forms that show key and value errors apart. */
+export function validateTagKeys(tags: TagDraft[]): Array<string | null> {
+  return validateKeyValueRows(tags).map((rowError, index) => {
+    const key = tags[index]?.key.trim() ?? '';
+    if (rowError || !key) {
+      return rowError;
     }
     if (isReservedTagKey(key)) {
       return `Tag keys can't start with "${RESERVED_TAG_PREFIX}".`;
     }
-    if (countCharacters(key) > MAX_TAG_KEY_LENGTH) {
-      return `Tag keys can have up to ${MAX_TAG_KEY_LENGTH} characters.`;
+    return countCharacters(key) > MAX_TAG_KEY_LENGTH
+      ? `Tag keys can have up to ${MAX_TAG_KEY_LENGTH} characters.`
+      : null;
+  });
+}
+
+/**
+ * Only empty and repeated keys, for key-value lists that are not AWS tags (Docker labels), where
+ * AWS's reserved prefix and tag lengths don't apply.
+ */
+export function validateKeyValueRows(rows: TagDraft[]): Array<string | null> {
+  return rows.map((row, rowIndex) => {
+    const key = row.key.trim();
+    if (!key) {
+      return 'Enter a tag key.';
     }
-    if (countCharacters(tag.value) > MAX_TAG_VALUE_LENGTH) {
-      return `Tag values can have up to ${MAX_TAG_VALUE_LENGTH} characters.`;
-    }
-    const isRepeated = tags.some(
-      (other, otherIndex) => otherIndex < tagIndex && other.key.trim() === key,
+    const isRepeated = rows.some(
+      (other, otherIndex) => otherIndex < rowIndex && other.key.trim() === key,
     );
     return isRepeated ? 'Tag keys must be unique.' : null;
   });
