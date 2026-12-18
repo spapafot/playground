@@ -94,6 +94,38 @@ describe('Lambda network connector routes', () => {
     );
   });
 
+  it('should keep only the connectors that serve the given compute resource type', async () => {
+    const otherArn = ARN.replace('0001', '0002');
+    const bothArn = ARN.replace('0001', '0003');
+    coreMock.on(ListNetworkConnectorsCommand).resolves({
+      NetworkConnectors: [
+        { Name: 'microvms', Arn: ARN, Id: 'nc-1', Type: 'VPC_EGRESS' },
+        { Name: 'web', Arn: otherArn, Id: 'nc-2', Type: 'VPC_EGRESS' },
+        { Name: 'both', Arn: bothArn, Id: 'nc-3', Type: 'VPC_EGRESS' },
+      ],
+    });
+    const configurationFor = (types?: ('MicroVm' | 'WebFunction')[]) => ({
+      Configuration: {
+        VpcEgressConfiguration: {
+          ...AWS_CONFIGURATION.VpcEgressConfiguration,
+          AssociatedComputeResourceTypes: types,
+        },
+      },
+    });
+    coreMock
+      .on(GetNetworkConnectorCommand, { Identifier: ARN })
+      .resolves(configurationFor(['MicroVm']));
+    coreMock
+      .on(GetNetworkConnectorCommand, { Identifier: otherArn })
+      .resolves(configurationFor(['WebFunction']));
+    coreMock.on(GetNetworkConnectorCommand, { Identifier: bothArn }).resolves(configurationFor());
+
+    const response = await callRoute(routes, '/network-connectors?serves=WebFunction');
+
+    const { networkConnectors } = response.body as { networkConnectors: { name: string }[] };
+    expect(networkConnectors.map((connector) => connector.name)).toEqual(['web', 'both']);
+  });
+
   it('should return the connector settings, its VPC and its versions, newest first', async () => {
     ec2Mock
       .on(DescribeSubnetsCommand)

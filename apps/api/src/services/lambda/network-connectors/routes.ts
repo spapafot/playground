@@ -21,6 +21,10 @@ const settingsSchema = z.object({
   networkProtocol: z.enum(['IPv4', 'DualStack']).nullable().default(null),
   computeResourceType: z.enum(['MicroVm', 'WebFunction']).nullable().default(null),
 });
+const listSchema = z.object({
+  /** Only the connectors that serve this compute resource type, alone or with the other. */
+  serves: z.enum(['MicroVm', 'WebFunction']).optional(),
+});
 const createSchema = settingsSchema.extend({
   name: z.string().regex(NAME_PATTERN, 'Names use letters, numbers, hyphens and underscores'),
   operatorRole: roleChoiceSchema,
@@ -30,8 +34,10 @@ const createSchema = settingsSchema.extend({
 export function createNetworkConnectorsRoutes(context: LambdaContext): Hono {
   const routes = new Hono();
 
-  routes.get('/network-connectors', async (c) =>
-    c.json({ networkConnectors: await listNetworkConnectors(context) }),
+  routes.get('/network-connectors', validate('query', listSchema), async (c) =>
+    c.json({
+      networkConnectors: await listNetworkConnectors(context, c.req.valid('query').serves),
+    }),
   );
 
   routes.post('/network-connectors', validate('json', createSchema), async (c) =>

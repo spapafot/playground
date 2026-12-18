@@ -60,6 +60,8 @@ describeLive('Lambda network connectors (live)', () => {
         operatorRole: { type: 'create' },
       });
       const path = `/lambda/network-connectors/${name}`;
+      // Deleting a connector that is already gone answers 404, which the clean-up ignores
+      live.onCleanUp(() => live.send(path, 'DELETE'));
       const created = await live.waitFor('the connector to be active', async () => {
         const { networkConnector } = await live.expectOk<{
           networkConnector: NetworkConnectorDetail;
@@ -75,6 +77,16 @@ describeLive('Lambda network connectors (live)', () => {
         operatorRole: { type: 'existing', roleArn: created.operatorRoleArn },
       });
       expect(duplicate.status).toBe(HTTP_CONFLICT);
+
+      // A connector for Web Functions only is not offered to MicroVMs
+      const names = async (serves: string) => {
+        const { networkConnectors } = await live.expectOk<{
+          networkConnectors: NetworkConnectorSummary[];
+        }>(`/lambda/network-connectors?serves=${serves}`);
+        return networkConnectors.map((connector) => connector.name);
+      };
+      expect(await names('WebFunction')).toContain(name);
+      expect(await names('MicroVm')).not.toContain(name);
 
       await live.expectOk(path, 'PUT', {
         ...settings,

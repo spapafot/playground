@@ -16,9 +16,12 @@ interface NetworkFieldProps {
   description: string;
 }
 
-/** Where a MicroVM's outbound traffic goes: the internet or an active VPC egress connector. */
+/**
+ * Where a MicroVM's outbound traffic goes: the internet or an active VPC egress connector that
+ * serves MicroVMs.
+ */
 export function NetworkField({ value, onChange, description }: NetworkFieldProps) {
-  const connectors = useNetworkConnectors();
+  const connectors = useNetworkConnectors('MicroVm');
   const options: SelectProps.Option[] = [
     INTERNET,
     ...(connectors.data ?? [])

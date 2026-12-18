@@ -63,12 +63,18 @@ function isInTransition(connector: NetworkConnectorSummary | undefined): boolean
   return connector !== undefined && TRANSITIONAL_STATES.has(connector.state);
 }
 
-export function useNetworkConnectors(): UseQueryResult<NetworkConnectorSummary[], ApiError> {
+/** All connectors, or with serves only those a MicroVM or a Web Function can use. */
+export function useNetworkConnectors(
+  serves?: ComputeResourceType,
+): UseQueryResult<NetworkConnectorSummary[], ApiError> {
   return useQuery<NetworkConnectorSummary[], ApiError>({
-    queryKey: CONNECTORS_KEY,
+    queryKey: serves ? [...CONNECTORS_KEY, { serves }] : CONNECTORS_KEY,
     queryFn: async () =>
-      (await request<{ networkConnectors: NetworkConnectorSummary[] }>(CONNECTORS_PATH))
-        .networkConnectors,
+      (
+        await request<{ networkConnectors: NetworkConnectorSummary[] }>(
+          serves ? `${CONNECTORS_PATH}?serves=${serves}` : CONNECTORS_PATH,
+        )
+      ).networkConnectors,
     refetchInterval: ({ state }) => (state.data?.some(isInTransition) ? PENDING_REFETCH_MS : false),
   });
 }

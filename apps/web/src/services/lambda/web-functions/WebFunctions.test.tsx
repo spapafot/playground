@@ -75,7 +75,7 @@ const latestRevision: WebRevisionDetail = {
 };
 const SHARED_ROUTES = {
   '/api/iam/roles': { body: { roles: [{ roleName: 'shop-role', arn: ROLE_ARN }] } },
-  '/api/lambda/network-connectors': { body: { networkConnectors: [] } },
+  '/api/lambda/network-connectors?serves=WebFunction': { body: { networkConnectors: [] } },
   '/api/lambda/s3-buckets': { body: { buckets: [] } },
   [`/api/lambda/resource-tags/${encodeURIComponent(ARN)}`]: { body: { tags: {} } },
 };
@@ -397,7 +397,7 @@ describe('Web Function endpoints and revisions', () => {
     const connectorArn = `arn:aws:lambda:us-east-1:${ACCOUNT_ID}:network-connector:nc-0000000000000001`;
     const fetchMock = mockApi({
       ...SHARED_ROUTES,
-      '/api/lambda/network-connectors': {
+      '/api/lambda/network-connectors?serves=WebFunction': {
         body: {
           networkConnectors: [
             {

@@ -104,8 +104,13 @@ function toConfiguration(settings: VpcEgressSettings): NetworkConnectorConfigura
   };
 }
 
+/**
+ * The connectors, or with serves only those whose latest configuration serves that compute
+ * resource type: the list does not say, so each connector is read.
+ */
 export async function listNetworkConnectors(
   context: LambdaContext,
+  serves?: ComputeResourceType,
 ): Promise<NetworkConnectorSummary[]> {
   const connectors: NetworkConnectorSummary[] = [];
   let marker: string | undefined;
@@ -116,7 +121,17 @@ export async function listNetworkConnectors(
     connectors.push(...(page.NetworkConnectors ?? []).map(toSummary));
     marker = page.NextMarker;
   } while (marker);
-  return connectors;
+  if (!serves) return connectors;
+  const served = await Promise.all(
+    connectors.map(async (connector) => {
+      const { Configuration: configuration } = await context
+        .lambdaCore()
+        .send(new GetNetworkConnectorCommand({ Identifier: connector.arn }));
+      const { computeResourceType } = toSettings(configuration);
+      return computeResourceType === null || computeResourceType === serves;
+    }),
+  );
+  return connectors.filter((_connector, index) => served[index]);
 }
 
 async function listVersions(

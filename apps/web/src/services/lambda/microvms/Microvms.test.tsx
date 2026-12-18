@@ -291,6 +291,45 @@ describe('MicroVMs', () => {
     ]);
   });
 
+  it('should offer the network connectors that serve MicroVMs', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const connectorArn = `arn:aws:lambda:us-east-1:${ACCOUNT_ID}:network-connector:nc-1`;
+    const fetchMock = mockApi({
+      ...SHARED_ROUTES,
+      '/api/lambda/network-connectors?serves=MicroVm': {
+        body: {
+          networkConnectors: [
+            {
+              name: 'egress',
+              arn: connectorArn,
+              id: 'nc-1',
+              type: 'VPC_EGRESS',
+              state: 'ACTIVE',
+              latestVersion: 1,
+              lastModified: null,
+            },
+          ],
+        },
+      },
+      ['POST /api/lambda/microvms']: { status: 201, body: { microvm } },
+      [MICROVM_URL]: { body: { microvm } },
+    });
+    renderApp('/lambda/microvms/run?image=greeter');
+    await screen.findByText(IMAGE);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /Outbound network/ }));
+    await user.click(await screen.findByRole('option', { name: /^egress/ }));
+    await user.click(screen.getByRole('button', { name: 'Run MicroVM' }));
+
+    // Assert
+    expect(await screen.findByText(`The MicroVM ${MICROVM_ID} is starting.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', '/api/lambda/microvms')).toEqual([
+      expect.objectContaining({ networkConnectorArn: connectorArn }),
+    ]);
+  });
+
   it('should create an auth token for one port and show how to send it', async () => {
     // Arrange
     const user = userEvent.setup();

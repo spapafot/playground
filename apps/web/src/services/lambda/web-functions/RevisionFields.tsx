@@ -54,7 +54,7 @@ export function CodeFields({ value, errors, onChange }: RevisionFieldsProps) {
 
 /** Description, timeout, environment variables and the network connector of a revision. */
 export function ServiceFields({ value, errors, onChange }: RevisionFieldsProps) {
-  const connectors = useNetworkConnectors();
+  const connectors = useNetworkConnectors('WebFunction');
   const connectorOptions: SelectProps.Option[] = [
     NO_CONNECTOR,
     // Web Functions take a connector version; a new revision gets the latest one
