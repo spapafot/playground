@@ -45,6 +45,13 @@ interface S3ResourceTableProps<Item> {
   isSortedDescending?: boolean;
   /** A control beside the text filter, for example a status select. */
   filterControl?: ReactNode;
+  /** More items wait on another page, so the count reads "(100+)". */
+  hasMoreItems?: boolean;
+}
+
+function formatCounter(totalCount: number, hasSelection: boolean, hasMoreItems: boolean): string {
+  const counter = formatSelectionCounter(totalCount, hasSelection);
+  return hasMoreItems ? counter.replace(/\)$/, '+)') : counter;
 }
 
 /**
@@ -67,6 +74,7 @@ export function S3ResourceTable<Item>({
   defaultSortingField,
   isSortedDescending = false,
   filterControl,
+  hasMoreItems = false,
 }: S3ResourceTableProps<Item>) {
   const { data: allItems, error, isPending, isFetching, refetch } = query;
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -138,7 +146,7 @@ export function S3ResourceTable<Item>({
         header={
           <Header
             variant="h2"
-            counter={formatSelectionCounter(totalCount, selectedItem !== undefined)}
+            counter={formatCounter(totalCount, selectedItem !== undefined, hasMoreItems)}
             info={infoTopic ? <InfoLink topic={infoTopic} /> : undefined}
             description={description}
             actions={

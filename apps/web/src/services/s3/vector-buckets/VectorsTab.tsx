@@ -177,6 +177,7 @@ export function VectorsTab({ index, id }: { index: VectorIndexDetail; id: Vector
         itemKey={(vector) => vector.key}
         searchText={(vector) => `${vector.key} ${formatMetadata(vector.metadata)}`}
         filterPlaceholder="Find vectors by key or metadata"
+        hasMoreItems={query.hasNextPage}
         emptyDescription="This vector index doesn't have any vectors."
         emptyAction={<Button onClick={openPut}>Put vector</Button>}
         renderActions={(selected) => (
@@ -202,7 +203,12 @@ export function VectorsTab({ index, id }: { index: VectorIndexDetail; id: Vector
             id: 'key',
             header: 'Key',
             cell: ({ key }) => (
-              <Link onFollow={() => setOpenModal({ kind: 'view', vectorKey: key })}>{key}</Link>
+              <Link
+                variant="primary"
+                onFollow={() => setOpenModal({ kind: 'view', vectorKey: key })}
+              >
+                {key}
+              </Link>
             ),
             sortingField: 'key',
             isRowHeader: true,

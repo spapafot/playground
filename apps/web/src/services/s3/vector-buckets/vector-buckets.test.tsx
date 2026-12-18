@@ -130,9 +130,11 @@ describe('Vector index page', () => {
     renderApp(INDEX_PAGE);
 
     expect(await screen.findByText('{"genre":"drama"}')).toBeInTheDocument();
+    expect(screen.getByText('(1+)')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Load more' }));
 
     expect(await screen.findByText('second')).toBeInTheDocument();
+    expect(screen.getByText('(2)')).toBeInTheDocument();
     expect(screen.getByText('first')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
   });
