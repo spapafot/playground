@@ -28,6 +28,7 @@ Built without a capture: the pages follow the console's S3 conventions (`s3.md`)
 
 - The bucket must have versioning enabled, otherwise CreateFileSystem answers 400. A prefix must end with a slash.
 - The role is not checked: an ARN of a role that doesn't exist works.
+- A file system or access point ID that doesn't have the form of one (such as a mistyped URL) answers 400 ValidationException, as in AWS. The API turns it into 404, so the page shows that the resource doesn't exist.
 - A file system, an access point and a mount target are "creating" for about a second, then "available". The pages refresh until then.
 - An EC2 instance of the emulator can mount the file system with `mount -t s3files`. Files written there appear as objects of the bucket.
 - An empty tag list answers 400, so it is left out.

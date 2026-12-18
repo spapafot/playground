@@ -83,6 +83,11 @@ describeLive('S3 file systems against the emulator', () => {
     }
   });
 
+  it('should answer 404 for a file system or access point ID of the wrong form', async () => {
+    await expectLive(404, '/file-systems/fs-nope');
+    await expectLive(404, '/file-systems/fs-nope/access-points/fsap-nope');
+  });
+
   it('should create, change and delete a file system with its mount targets', async () => {
     const bucketName = await createVersionedBucket();
     await putLiveObject(bucketName, 'data/a.txt', 'hello');

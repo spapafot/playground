@@ -266,6 +266,26 @@ describe('S3 file system routes', () => {
     });
   });
 
+  it('should answer 404 for IDs that do not have the form of one', async () => {
+    const malformed = (member: string) =>
+      awsError(
+        'ValidationException',
+        400,
+        `1 validation error detected: Value 'x' at '${member}' failed to satisfy constraint`,
+      );
+    filesMock
+      .on(GetAccessPointCommand)
+      .rejects(malformed('accessPointId'))
+      .on(GetFileSystemCommand)
+      .rejects(malformed('fileSystemId'));
+
+    const accessPoint = await callRoute(routes(), `${FILE_SYSTEM_PATH}/access-points/fsap-nope`);
+    const fileSystem = await callRoute(routes(), '/file-systems/fs-nope');
+
+    expect(accessPoint.status).toBe(404);
+    expect(fileSystem.status).toBe(404);
+  });
+
   it('should describe an access point with its tags and client token', async () => {
     filesMock.on(GetAccessPointCommand).resolves({
       accessPointId: 'fsap-2',

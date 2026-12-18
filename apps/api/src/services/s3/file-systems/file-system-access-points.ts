@@ -97,19 +97,39 @@ function toAccessPoint({
   };
 }
 
+/**
+ * S3 Files answers 400 for an ID that doesn't have the form of one, such as a mistyped URL.
+ * The page shows that as a resource that doesn't exist.
+ */
+export function isMalformedIdError(error: unknown, member: string): boolean {
+  return (
+    error instanceof Error &&
+    error.name === 'ValidationException' &&
+    error.message.includes(`at '${member}'`)
+  );
+}
+
 /** The path names the file system too, so an access point of another one is not found. */
 export async function getFileSystemAccessPoint(
   context: S3AreaContext,
   fileSystemId: string,
   accessPointId: string,
 ): Promise<FileSystemAccessPointDetail> {
-  const response = await context.s3Files().send(new GetAccessPointCommand({ accessPointId }));
-  if (response.fileSystemId !== fileSystemId) {
-    throw notFound(
-      'AccessPointNotFound',
-      `The file system ${fileSystemId} has no access point ${accessPointId}.`,
+  const missing = (cause?: unknown) =>
+    Object.assign(
+      notFound(
+        'AccessPointNotFound',
+        `The file system ${fileSystemId} has no access point ${accessPointId}.`,
+      ),
+      { cause },
     );
-  }
+  const response = await context
+    .s3Files()
+    .send(new GetAccessPointCommand({ accessPointId }))
+    .catch((error: unknown) => {
+      throw isMalformedIdError(error, 'accessPointId') ? missing(error) : error;
+    });
+  if (response.fileSystemId !== fileSystemId) throw missing();
   return {
     ...toAccessPoint(response),
     fileSystemId,

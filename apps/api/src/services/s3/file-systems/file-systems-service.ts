@@ -18,6 +18,7 @@ import { bucketArn, bucketNameFromArn } from '../shared/s3-arns.js';
 import {
   collectPages,
   hasErrorName,
+  notFound,
   nullWhenMissing,
   toIso,
   type TagMap,
@@ -26,6 +27,7 @@ import type { S3AreaContext } from '../shared/s3-area-context.js';
 import {
   createFileSystemAccessPoint,
   deleteFileSystemAccessPoint,
+  isMalformedIdError,
   listFileSystemAccessPoints,
 } from './file-system-access-points.js';
 import { toFileSystemTags } from './file-system-tags.js';
@@ -141,7 +143,15 @@ export async function getFileSystem(
   fileSystemId: string,
 ): Promise<FileSystemDetail> {
   const client = context.s3Files();
-  const fileSystem = await client.send(new GetFileSystemCommand({ fileSystemId }));
+  const fileSystem = await client
+    .send(new GetFileSystemCommand({ fileSystemId }))
+    .catch((error: unknown) => {
+      if (!isMalformedIdError(error, 'fileSystemId')) throw error;
+      throw Object.assign(
+        notFound('FileSystemNotFound', `The file system ${fileSystemId} doesn't exist.`),
+        { cause: error },
+      );
+    });
   const [policy, synchronization, tags] = await Promise.all([
     nullWhenMissing(
       async () =>
