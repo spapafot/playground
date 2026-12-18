@@ -107,6 +107,22 @@ describe('log events tools', () => {
     );
   });
 
+  it('should copy the loaded events as a text table and confirm it briefly', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(streamRoutes());
+    renderApp(STREAM_PATH);
+    await screen.findByText(startEvent.message);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Copy search results (ASCII)' }));
+
+    // Assert
+    expect(await screen.findByText('Search results copied.')).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toContain('Timestamp                | Message');
+  });
+
   it('should show the events as plain text with wrapped lines from the Display menu', async () => {
     // Arrange
     const user = userEvent.setup();

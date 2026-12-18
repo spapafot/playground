@@ -4,8 +4,8 @@ import Header from '@cloudscape-design/components/header';
 import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
-import { useCopyText } from '../../../../components/use-copy-text';
 import { useFollowLink } from '../../../../components/RouterLink';
+import { useNotifications } from '../../../../shell/notifications';
 import { downloadTextFile, toFileName } from '../logs-export';
 import type { TimeZoneMode } from '../logs-format';
 import type { FilteredLogEvent, LogEvent } from '../logs-types';
@@ -16,6 +16,7 @@ const FILTER_PATTERNS_URL =
 const DOWNLOAD_CSV_ACTION = 'download-csv';
 const DOWNLOAD_ASCII_ACTION = 'download-ascii';
 const COPY_ASCII_ACTION = 'copy-ascii';
+const COPY_NOTIFICATION_ID = 'copy-search-results';
 
 interface LogEventsHeaderProps {
   isRefreshing: boolean;
@@ -41,8 +42,22 @@ export function LogEventsHeader({
   createMetricFilterHref,
 }: LogEventsHeaderProps) {
   const followLink = useFollowLink();
-  const copyText = useCopyText();
+  const { notify } = useNotifications();
   const hasEvents = events.length > 0;
+
+  // The flashbar names what was copied without repeating it: the text can be thousands of lines
+  async function copyResults(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(exportEvents(events, 'ascii', timeZone));
+      notify({ id: COPY_NOTIFICATION_ID, type: 'success', content: 'Search results copied.' });
+    } catch {
+      notify({
+        id: COPY_NOTIFICATION_ID,
+        type: 'error',
+        content: 'Failed to copy the search results.',
+      });
+    }
+  }
 
   function runAction(actionId: string): void {
     if (actionId === DOWNLOAD_CSV_ACTION) {
@@ -60,7 +75,7 @@ export function LogEventsHeader({
       );
     }
     if (actionId === COPY_ASCII_ACTION) {
-      void copyText('Search results', exportEvents(events, 'ascii', timeZone));
+      void copyResults();
     }
   }
 
