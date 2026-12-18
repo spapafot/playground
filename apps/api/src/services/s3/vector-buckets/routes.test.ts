@@ -188,6 +188,24 @@ describe('S3 vector bucket routes', () => {
     });
   });
 
+  it('should read every page of results up to top K', async () => {
+    vectorsMock
+      .on(QueryVectorsCommand)
+      .resolvesOnce({ vectors: [{ key: 'a' }, { key: 'b' }], nextToken: 'page-2' })
+      .resolvesOnce({ vectors: [{ key: 'c' }] });
+
+    const response = await callRoute(routes(), `${INDEX_PATH}/query`, 'POST', {
+      vector: [1, 0],
+      topK: 3,
+    });
+
+    expect(response.body).toMatchObject({ matches: [{ key: 'a' }, { key: 'b' }, { key: 'c' }] });
+    const tokens = vectorsMock
+      .commandCalls(QueryVectorsCommand)
+      .map((call) => call.args[0].input.nextToken);
+    expect(tokens).toEqual([undefined, 'page-2']);
+  });
+
   it('should refuse a query with neither a vector nor a text', async () => {
     const response = await callRoute(routes(), `${INDEX_PATH}/query`, 'POST', { topK: 3 });
 

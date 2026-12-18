@@ -34,3 +34,5 @@ Built without a capture: the pages follow the console's S3 conventions (`s3.md`)
 - Server access logging is stored, and a destination bucket that doesn't exist answers 400 "must be owned by the same account". No log objects are delivered.
 - A full-text search field is BUILDING for a few seconds, then ACTIVE. A text query on a field that is still building, or on a key that isn't a full-text search field, answers 400. Adding a field that exists, removing a missing one and removing one that is still building all succeed, where S3 refuses the last.
 - Text-only queries return no distance. Hybrid queries return the vector distance.
+- A query returns up to 100 results a page with a next token, as S3 does, for a top K of up to 10,000 (the AWS limit). The API reads every page.
+- A deleted vector still takes a place in the top K: with top K 2 and the nearest vector deleted, a query returns one result.

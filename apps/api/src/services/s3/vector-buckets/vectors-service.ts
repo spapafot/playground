@@ -6,7 +6,7 @@ import {
   QueryVectorsCommand,
   type PutInputVector,
 } from '@aws-sdk/client-s3vectors';
-import { notFound } from '../shared/s3-area-common.js';
+import { collectPages, notFound } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import type { VectorIndexId } from './vector-indexes-service.js';
 
@@ -107,18 +107,23 @@ export async function queryVectors(
   { vector, vectorKey, text, topK, filter }: QueryVectorsInput,
 ): Promise<VectorMatch[]> {
   const float32 = vectorKey ? (await getVector(context, id, vectorKey)).data : vector;
-  const response = await context.s3Vectors().send(
-    new QueryVectorsCommand({
-      ...id,
-      topK,
-      queryVector: float32 ? { float32 } : undefined,
-      queryTexts: text ? [text] : undefined,
-      filter: filter as Metadata,
-      returnDistance: true,
-      returnMetadata: true,
-    }),
-  );
-  return (response.vectors ?? []).map(({ key = '', distance, metadata }) => ({
+  // S3 returns up to 100 results a page, so a larger top K takes several requests
+  const matches = await collectPages(async (nextToken) => {
+    const response = await context.s3Vectors().send(
+      new QueryVectorsCommand({
+        ...id,
+        topK,
+        queryVector: float32 ? { float32 } : undefined,
+        queryTexts: text ? [text] : undefined,
+        filter: filter as Metadata,
+        returnDistance: true,
+        returnMetadata: true,
+        nextToken,
+      }),
+    );
+    return { items: response.vectors, nextToken: response.nextToken };
+  });
+  return matches.map(({ key = '', distance, metadata }) => ({
     key,
     distance: distance ?? null,
     metadata: metadata ?? null,

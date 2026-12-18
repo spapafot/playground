@@ -98,6 +98,21 @@ describeLive('S3 vector buckets against the emulator', () => {
     expect(matches[0]?.distance).toBe(0);
   });
 
+  it('should return more than one page of results for a top K over 100', async () => {
+    const vectorCount = 105;
+    const path = await createIndexWithVectors();
+    for (let index = 0; index < vectorCount; index += 1) {
+      await expectLive(204, `${path}/vector`, 'PUT', { key: `v${index}`, data: [index, 3] });
+    }
+
+    const { matches } = await expectLive<{ matches: VectorMatch[] }>(200, `${path}/query`, 'POST', {
+      vector: [0, 0],
+      topK: vectorCount,
+    });
+
+    expect(matches).toHaveLength(vectorCount);
+  });
+
   it('should page, replace and delete vectors', async () => {
     const path = await createIndexWithVectors();
 
