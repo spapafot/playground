@@ -1,4 +1,4 @@
-/* Request IDs and timestamps stay on one line, so the log stream column takes the wrapping */
+/* Each part of a request ID, timestamp or log stream stays whole; the parts may break apart */
 .lambda-log-value {
   white-space: nowrap;
 }

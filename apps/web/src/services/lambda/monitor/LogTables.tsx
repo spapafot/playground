@@ -10,7 +10,7 @@ import type { MetricTimeRangeId } from '../../../components/metric-time-range';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useExpensiveInvocations, useFailedInvocations } from '../lambda-queries';
 import type { ExpensiveInvocation, FailedInvocation } from '../lambda-types';
-import { LogStreamLink, UnbrokenValue } from './LogCells';
+import { LogStreamLink, RequestIdValue, TimestampValue } from './LogCells';
 
 type Numbered<Item> = Item & { index: number };
 
@@ -21,12 +21,12 @@ const expensiveColumns = (
   {
     id: 'timestamp',
     header: 'Timestamp',
-    cell: (item) => <UnbrokenValue value={item.timestamp} />,
+    cell: (item) => <TimestampValue value={item.timestamp} />,
   },
   {
     id: 'requestId',
     header: 'RequestId',
-    cell: (item) => <UnbrokenValue value={item.requestId} />,
+    cell: (item) => <RequestIdValue value={item.requestId} />,
   },
   {
     id: 'logStream',
@@ -49,12 +49,12 @@ const failedColumns = (
   {
     id: 'timestamp',
     header: 'Timestamp',
-    cell: (item) => <UnbrokenValue value={item.timestamp} />,
+    cell: (item) => <TimestampValue value={item.timestamp} />,
   },
   {
     id: 'requestId',
     header: 'RequestId',
-    cell: (item) => <UnbrokenValue value={item.requestId} />,
+    cell: (item) => <RequestIdValue value={item.requestId} />,
   },
   {
     id: 'logStream',

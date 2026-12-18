@@ -16,7 +16,7 @@ import { externalPaths } from '../lambda-paths';
 import { useRecentInvocations } from '../lambda-queries';
 import type { FunctionDetail, RecentInvocation } from '../lambda-types';
 import { DEFAULT_MONITOR_RANGE, FunctionMetricsContainer } from './FunctionMetricsContainer';
-import { LogStreamLink, UnbrokenValue } from './LogCells';
+import { LogStreamLink, RequestIdValue, TimestampValue } from './LogCells';
 import { InsightsLogTables } from './LogTables';
 
 const DECIMAL_PLACES = 2;
@@ -65,12 +65,12 @@ const columnDefinitions = (logGroup: string): TableProps.ColumnDefinition<Number
   {
     id: 'timestamp',
     header: 'Timestamp',
-    cell: (item) => <UnbrokenValue value={item.timestamp} />,
+    cell: (item) => <TimestampValue value={item.timestamp} />,
   },
   {
     id: 'requestId',
     header: 'RequestId',
-    cell: (item) => <UnbrokenValue value={item.requestId} />,
+    cell: (item) => <RequestIdValue value={item.requestId} />,
   },
   {
     id: 'logStream',
