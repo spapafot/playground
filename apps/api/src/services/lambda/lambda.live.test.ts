@@ -33,6 +33,8 @@ const METRICS_WINDOW_MS = 3_600_000;
 const MS_PER_SECOND = 1000;
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
+// The body the Node.js starter code returns
+const STARTER_BODY = JSON.stringify('Hello from Lambda!');
 
 const app = liveApp();
 const config = loadConfig();
@@ -65,17 +67,20 @@ async function readJson<T>(response: Response, status = 200): Promise<T> {
 function getUrl(
   url: string,
   headers: Record<string, string> = {},
-): Promise<{ status: number; allowOrigin: string | undefined }> {
+): Promise<{ status: number; allowOrigin: string | undefined; body: string }> {
   return new Promise((resolve, reject) => {
     const request = https.get(
       url,
       { agent: connection.getSession().httpsAgent, headers },
       (response) => {
-        response.resume();
+        let body = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk: string) => (body += chunk));
         response.on('end', () =>
           resolve({
             status: response.statusCode ?? 0,
             allowOrigin: response.headers['access-control-allow-origin'] as string | undefined,
+            body,
           }),
         );
       },
@@ -474,8 +479,9 @@ describeLive('Lambda against the emulator', () => {
       // Assert
       expect(detail.functionUrl).toBe(functionUrl.functionUrl);
       expect(functionUrl.cors?.allowOrigins).toEqual([origin]);
-      expect(fromAllowedSite).toEqual({ status: 200, allowOrigin: origin });
-      expect(fromOtherSite).toEqual({ status: 200, allowOrigin: undefined });
+      // The starter code's answer proves that the URL ran the function
+      expect(fromAllowedSite).toEqual({ status: 200, allowOrigin: origin, body: STARTER_BODY });
+      expect(fromOtherSite).toEqual({ status: 200, allowOrigin: undefined, body: STARTER_BODY });
       expect(policy.policy.statements.map((statement) => statement.sid)).toEqual(
         expect.arrayContaining(['FunctionURLAllowPublicAccess', 'FunctionURLAllowInvokeAction']),
       );

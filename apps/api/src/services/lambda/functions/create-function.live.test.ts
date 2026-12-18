@@ -75,9 +75,12 @@ describeLive('Lambda create function settings against the emulator', () => {
       const detail = await getDetail(functionName);
       const stored = await lambda.send(new GetFunctionCommand({ FunctionName: functionName }));
       const { result } = await invoke(functionName, {});
+      const fromUrl = await live.callUrl(detail.functionUrl ?? '');
 
       // Assert
       expect(detail.functionUrl).toMatch(/^https?:/);
+      // The public URL runs the function only with both statements the console adds
+      expect(fromUrl).toMatchObject({ status: 200, body: 'changed' });
       expect(stored.Tags).toMatchObject({ team: 'web' });
       expect(stored.Code?.SourceKMSKeyArn).toBe(key?.Arn);
       expect(result).toBe('changed');

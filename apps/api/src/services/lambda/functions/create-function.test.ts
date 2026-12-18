@@ -12,6 +12,7 @@ import {
 } from '@aws-sdk/client-iam';
 import {
   AddPermissionCommand,
+  GetPolicyCommand,
   CreateFunctionCommand,
   CreateFunctionUrlConfigCommand,
   GetFunctionConfigurationCommand,
@@ -144,17 +145,43 @@ describe('creating a function with settings', () => {
     expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(1);
   });
 
-  it('should create the function URL once the function exists', async () => {
+  it('should create a public function URL with both statements it needs to run', async () => {
     // Arrange
     lambdaMock.on(CreateFunctionUrlConfigCommand).resolves({ AuthType: 'NONE' });
+    lambdaMock
+      .on(GetFunctionUrlConfigCommand)
+      .rejectsOnce(lambdaNotFound())
+      .resolves({ AuthType: 'NONE', FunctionUrl: 'https://abc.lambda-url.test/' });
+    lambdaMock.on(GetPolicyCommand).rejects(lambdaNotFound('No policy'));
     lambdaMock.on(AddPermissionCommand).resolves({});
 
     // Act
-    await createFunction({ functionUrl: { authType: 'NONE', invokeMode: 'BUFFERED' } });
+    const response = await createFunction({
+      functionUrl: { authType: 'NONE', invokeMode: 'BUFFERED' },
+    });
 
     // Assert
+    expect(response.status).toBe(201);
     const urlInput = lambdaMock.commandCalls(CreateFunctionUrlConfigCommand)[0]?.args[0].input;
     expect(urlInput).toMatchObject({ FunctionName: TEST_FUNCTION_NAME, AuthType: 'NONE' });
+    // Without the second statement the URL refuses every request
+    const statements = lambdaMock
+      .commandCalls(AddPermissionCommand)
+      .map((call) => call.args[0].input);
+    expect(statements).toEqual([
+      expect.objectContaining({
+        StatementId: 'FunctionURLAllowPublicAccess',
+        Action: 'lambda:InvokeFunctionUrl',
+        Principal: '*',
+        FunctionUrlAuthType: 'NONE',
+      }),
+      expect.objectContaining({
+        StatementId: 'FunctionURLAllowInvokeAction',
+        Action: 'lambda:InvokeFunction',
+        Principal: '*',
+        InvokedViaFunctionUrl: true,
+      }),
+    ]);
   });
 
   it('should start a durable function from the durable SDK and grant its calls', async () => {

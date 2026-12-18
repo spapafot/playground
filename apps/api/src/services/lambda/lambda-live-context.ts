@@ -6,6 +6,8 @@ import {
   ListRolePoliciesCommand,
   PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
+import https from 'node:https';
+import type { IncomingHttpHeaders } from 'node:http';
 import { loadConfig } from '../../config.js';
 import { type BaseClientConfig, ClientFactory } from '../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../emulator/connection.js';
@@ -32,7 +34,8 @@ interface LiveFunctionOptions {
  */
 export function createLambdaLiveContext() {
   const app = liveApp();
-  const clients = new ClientFactory(loadConfig(), new EmulatorConnection(loadConfig()));
+  const connection = new EmulatorConnection(loadConfig());
+  const clients = new ClientFactory(loadConfig(), connection);
   const iam = clients.provider('lambda-live-iam', (config) => new IAMClient(config));
   const cleanups: (() => Promise<unknown>)[] = [];
   let rolePromise: Promise<string> | undefined;
@@ -144,6 +147,28 @@ export function createLambdaLiveContext() {
     }
   }
 
+  /** Calls a function URL as a client outside the console does, trusting the emulator's CA. */
+  function callUrl(
+    url: string,
+    headers: Record<string, string> = {},
+  ): Promise<{ status: number; headers: IncomingHttpHeaders; body: string }> {
+    return new Promise((resolve, reject) => {
+      const request = https.get(
+        url,
+        { agent: connection.getSession().httpsAgent, headers },
+        (response) => {
+          let body = '';
+          response.setEncoding('utf8');
+          response.on('data', (chunk: string) => (body += chunk));
+          response.on('end', () =>
+            resolve({ status: response.statusCode ?? 0, headers: response.headers, body }),
+          );
+        },
+      );
+      request.on('error', reject);
+    });
+  }
+
   async function cleanUp(): Promise<void> {
     for (const remove of cleanups.reverse()) await remove().catch(() => undefined);
   }
@@ -155,6 +180,7 @@ export function createLambdaLiveContext() {
     createRole,
     createFunction,
     waitFor,
+    callUrl,
     cleanUp,
     uniqueName: () => uniqueName(NAME_PREFIX),
     /** Registers the removal of something the test made itself. */
