@@ -75,7 +75,7 @@ function ExecutionDetails({ execution }: { execution: DurableExecutionDetail }) 
             value:
               execution.retentionPeriodInDays === null
                 ? EMPTY_VALUE
-                : `${execution.retentionPeriodInDays} days`,
+                : `${execution.retentionPeriodInDays} ${execution.retentionPeriodInDays === 1 ? 'day' : 'days'}`,
           },
         ]}
       />
