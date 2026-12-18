@@ -26,6 +26,7 @@ const policyName = `lc-iam-smoke-policy-${suffix}`;
 const roleName = `lc-iam-smoke-role-${suffix}`;
 const groupName = `lc-iam-smoke-group-${suffix}`;
 const userName = `lc-iam-smoke-user-${suffix}`;
+const accountAlias = `lc-iam-smoke-${suffix}`;
 const policyArn = `arn:aws:iam::${ACCOUNT_ID}:policy/${policyName}`;
 const policyDocument = JSON.stringify({
   Version: '2012-10-17',
@@ -185,6 +186,63 @@ async function showDashboard(page) {
   await page.getByRole('link', { name: /^Roles \(\d+\)$/ }).waitFor();
   await expectTitle(page, 'Dashboard | IAM');
   await screenshot(page, 'dashboard');
+}
+
+async function editAccountAlias(page) {
+  log('Dashboard: create and delete the account alias');
+  await openPage(
+    page,
+    `${BASE_URL}/iam/dashboard`,
+    page.getByRole('button', { name: 'Create account alias' }),
+  );
+  await page.getByRole('button', { name: 'Create account alias' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: /Preferred alias/ }).fill(accountAlias);
+  await dialog.getByRole('button', { name: 'Create alias' }).click();
+  await expectFlash(page, `Account alias ${accountAlias} saved.`);
+  await screenshot(page, 'dashboard-alias');
+  await page.getByRole('button', { name: 'Delete account alias' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Account alias ${accountAlias} deleted.`);
+}
+
+async function editAccountSettings(page) {
+  log('Account settings: custom password policy, then back to the IAM default');
+  await openPage(
+    page,
+    `${BASE_URL}/iam/account-settings`,
+    page.getByText('This AWS account uses the following default password policy:'),
+  );
+  await expectTitle(page, 'Account settings | IAM');
+  await page.getByRole('button', { name: 'Edit password policy' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit password policy' }).waitFor();
+  await page.getByRole('radio', { name: /Custom/ }).check();
+  await page.getByRole('spinbutton', { name: /Password minimum length/ }).fill('12');
+  await page.getByRole('checkbox', { name: /Require at least one number/ }).check();
+  await page.getByRole('checkbox', { name: /Turn on password expiration/ }).check();
+  await screenshot(page, 'edit-password-policy');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, 'Password policy updated.');
+  await page.getByText('Minimum password length is 12 characters').waitFor();
+  await page.getByText('Password expires in 90 day(s)').waitFor();
+  await screenshot(page, 'account-settings');
+  await page.getByRole('button', { name: 'Edit password policy' }).click();
+  await page.getByRole('radio', { name: /IAM default/ }).check();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByText('This AWS account uses the following default password policy:').waitFor();
+
+  log('Account settings: global endpoint session tokens');
+  for (const label of [
+    'Valid in all AWS Regions',
+    'Valid only in AWS Regions enabled by default',
+  ]) {
+    await page.getByRole('button', { name: 'Edit global endpoint' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('radio', { name: new RegExp(`^${label}`) }).check();
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expectFlash(page, 'Global endpoint session tokens updated.');
+    await page.getByText(label, { exact: true }).waitFor();
+  }
 }
 
 async function createPolicy(page) {
@@ -382,6 +440,8 @@ async function deletePolicy(page) {
 }
 
 async function cleanUp() {
+  await api('DELETE', '/iam/account-alias').catch(() => {});
+  await api('DELETE', '/iam/password-policy').catch(() => {});
   await api('DELETE', `/iam/users/${userName}`).catch(() => {});
   await api('DELETE', `/iam/groups/${groupName}`).catch(() => {});
   await api('DELETE', `/iam/roles/${roleName}`).catch(() => {});
@@ -397,6 +457,8 @@ async function run() {
   try {
     await warmUp(page);
     await showDashboard(page);
+    await editAccountAlias(page);
+    await editAccountSettings(page);
     await createPolicy(page);
     await createRole(page);
     await editTrustPolicy(page);

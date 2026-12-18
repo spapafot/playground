@@ -28,7 +28,7 @@ Capture limitations, not features: the first set shows "Access denied" (flash on
   - Expandable section "Access reports" (expanded): "Access Analyzer" with indented children "Resource analysis", "Unused access", "Analyzer settings"; then "Policy simulator", "Credential report".
   - Expandable section "Multi-account access" (expanded): "Account access manager", "Organization activity", "Service control policies", "Resource control policies".
   - Divider, small italic h4 "Related consoles": "IAM Identity Center", "AWS Organizations" (external).
-- Playground side nav: "Dashboard", then the expandable section "Access Management" (expanded) with "Roles", "Policies", "IAM users", "IAM user groups". The shell uses the service's `fullName` both as the side nav title and as the breadcrumb root, so the title reads "IAM" (the console's "Identity and Access Management (IAM)" needs a separate side nav title in the shell, requested from the lead).
+- Playground side nav: "Dashboard", then the expandable section "Access Management" (expanded) with "Roles", "Policies", "IAM users", "IAM user groups", "Account settings". The shell uses the service's `fullName` both as the side nav title and as the breadcrumb root, so the title reads "IAM" (the console's "Identity and Access Management (IAM)" needs a separate side nav title in the shell, requested from the lead).
 - Active item in blue bold: "Dashboard", "Roles", "Policies", "IAM users" or "IAM user groups", following the page.
 - The side nav is open on the dashboard, list and detail pages and on Create user group; closed on the wizards (Create role, Create policy, Create user, Create access key) and on Edit trust policy.
 - Page header pattern: h1 + "Info" link on list and detail pages and most wizard steps. Lists: h1 with grey counter "(n)" and the description under it. Detail pages: h1 = resource name, actions on the right, no description.
@@ -56,6 +56,8 @@ Capture limitations, not features: the first set shows "Access denied" (flash on
 | User group               | `/iam/groups/<encoded group name>`            |
 | Add users (group)        | `/iam/groups/<encoded group name>/users`      |
 | Attach policies (group)  | `/iam/groups/<encoded group name>/attach`     |
+| Account settings         | `/iam/account-settings`                       |
+| Edit password policy     | `/iam/account-settings/password-policy`       |
 
 Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execution roles) and rely on `GET /api/iam/roles` returning `{ roles: [{ roleName, arn, path, description, createDate, ... }] }`.
 
@@ -68,7 +70,15 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - Right, container h2 "AWS Account": "Account ID" (copy icon, aria "Copy Account ID") `<account id>`; "Account Alias" with link "Create"; "Sign-in URL for IAM users in this account" (copy icon, aria "Copy Sign-in URL") `https://<account id>.signin.aws.amazon.com/console`.
 - Right, container h2 "Tools" (external icon): link "Policy simulator" + "The simulator evaluates the policies that you choose and determines the effective permissions for each of the actions that you specify."
 - Right, container h2 "Additional information" (external icon): links "Security best practices in IAM", "IAM documentation", "Videos, blog posts, and additional resources".
-- Playground keeps: the "IAM resources" counters (five list calls, cheap; Identity providers can be left out) and "AWS Account" with Account ID only. Leaves out What's new, Tools, Additional information, Account Alias, Sign-in URL.
+- Playground keeps: the "IAM resources" counters (five list calls, cheap; Identity providers can be left out) and "AWS Account" with Account ID and Account Alias. Leaves out What's new, Tools, Additional information, Sign-in URL (it points at the AWS sign-in page, which does not reach the emulator).
+- Account Alias (built without a capture): the alias with inline links "Edit" and "Delete" (aria "Edit account alias", "Delete account alias"), or "Create" (aria "Create account alias"). Create and Edit open a modal "Create alias for AWS account `<account id>`" / "Edit alias for AWS account `<account id>`" with "Preferred alias" (constraint "Use 3 to 63 lowercase letters, numbers and hyphens.") and primary "Create alias" / "Save changes"; flash "Account alias `<alias>` saved.". Delete asks "Delete account alias?" (primary "Delete"), flash "Account alias `<alias>` deleted.". The alias is checked before sending: length, characters, a hyphen at either end, two hyphens in a row.
+
+## Account settings (built without a capture)
+
+- Side nav "Account settings" under "Access Management", after "IAM user groups". Breadcrumbs IAM > Account settings. h1 "Account settings" + Info.
+- Container h2 "Password policy", action "Edit" (aria "Edit password policy"). Without a policy: "This AWS account uses the following default password policy:" and the bullets "Minimum password length is 8 characters", "Include a minimum of three of the following mix of character types: uppercase, lowercase, numbers, and non-alphanumeric character symbols", "Must not be identical to your AWS account name or email address". With a policy: "This AWS account uses the following custom password policy:" and one bullet per rule: "Minimum password length is `<n>` characters", "Require at least one uppercase letter from the Latin alphabet (A-Z)", "... lowercase letter ... (a-z)", "Require at least one number", "Require at least one non-alphanumeric character (! @ # $ % ^ & \* ( ) \_ + - = [ ] { } | ')", "Password expires in `<n>` day(s)" or "Never expire password", "Password expiration requires administrator reset", "Allow users to change their own password", "Remember last `<n>` password(s) and prevent reuse".
+- Edit password policy (page, side nav closed): h1 "Edit password policy", container "Password policy" with tiles "IAM default" ("Apply default password requirements.") / "Custom" ("Apply customized password requirements."). Custom shows "Password minimum length" ("Enforce a minimum length of characters.", "Needs to be between 6 and 128."), "Password strength" (four checkboxes, the rule texts above), "Other requirements": "Turn on password expiration" (then "Expire passwords in day(s)", 1 to 1095), "Password expiration requires administrator reset" (only with expiration), "Allow users to change their own password", "Prevent password reuse" (then "Remember password(s)", 1 to 24). Footer "Cancel" / primary "Save changes", flash "Password policy updated.". IAM default deletes the policy.
+- Container h2 "Security Token Service (STS)", sub-heading "Session tokens from the STS endpoints" with "Edit" (aria "Edit global endpoint") and "Global endpoint": "Valid only in AWS Regions enabled by default" or "Valid in all AWS Regions". Edit opens "Edit global endpoint session tokens" with the two options as radios, primary "Save changes", flash "Global endpoint session tokens updated.". The console's Regional endpoints table is left out: the emulator serves one Region.
 
 ## Roles
 
@@ -602,8 +612,9 @@ Containers in order. Only "Access keys" is kept.
 
 ## Left out of Playground
 
-- Side nav: the search box, "Identity providers", "Account settings", "Root access management", "Temporary delegation requests", "Access reports", "Multi-account access", "Related consoles".
-- Dashboard: What's new, Tools, Additional information, Account Alias, Sign-in URL, the Identity providers counter.
+- Side nav: the search box, "Identity providers", "Root access management", "Temporary delegation requests", "Access reports", "Multi-account access", "Related consoles".
+- Dashboard: What's new, Tools, Additional information, Sign-in URL, the Identity providers counter.
+- Account settings: the Regional STS endpoints table.
 - Roles: "Roles Anywhere". Role: Last Accessed and Revoke sessions tabs, Simulate, Permissions boundary, Generate policy based on CloudTrail events, Edit role summary.
 - Create role: Web identity, SAML 2.0 federation, Create inline policy, Set permissions boundary.
 - Policy editor: Visual mode, the statement side panel, "Add new statement", Security / Warnings / Suggestions, "Check for new access", "Preview external access", the expand-to-viewport button.
@@ -631,3 +642,9 @@ Checked against the running emulator with the SDK; Playground is built around th
 - The user `emulator` (created 1970-01-01) owns the access key the Playground API signs every emulator request with. Deleting that key, deactivating it or deleting the user would cut Playground off from the emulator, so the API refuses those three requests with 409 `ProtectedCredentialsException`.
 - `GetAccountSummary` works: Users (including `emulator`), Groups, Roles and Policies (customer managed only), which is what the dashboard counters show.
 - Unlike most services, IAM deletes and detaches of missing entities fail NoSuchEntity 404 ("The role with name `<name>` cannot be found.", "Policy `<arn>` was not found.").
+
+## Emulator behaviour (probed 2026-12-18)
+
+- Account alias: `CreateAccountAlias` replaces the alias the account had (an account has one). A name outside 3 to 63 lowercase letters, digits and hyphens fails ValidationError 400; deleting a missing alias fails NoSuchEntity 404.
+- Password policy: `GetAccountPasswordPolicy` answers NoSuchEntity 404 without a policy. `UpdateAccountPasswordPolicy` resets every setting it is not given (an empty call leaves a minimum length of 6 and everything off). Limits: minimum length 6 to 128, MaxPasswordAge up to 1095, PasswordReusePrevention up to 24 (ValidationError 400). `ExpirePasswords` is true when MaxPasswordAge is set.
+- STS: `SetSecurityTokenServicePreferences` works; `GetAccountSummary` reports the choice as GlobalEndpointTokenVersion 1 or 2.

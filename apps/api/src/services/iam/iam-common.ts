@@ -17,3 +17,8 @@ export async function getSdkUser(client: IAMClient, userName: string): Promise<U
   const response = await client.send(new GetUserCommand({ UserName: userName }));
   return expectEntity(response.User, 'User');
 }
+
+/** IAM answers a missing entity, alias or password policy with NoSuchEntity. */
+export function isNoSuchEntity(error: unknown): boolean {
+  return error instanceof Error && error.name === 'NoSuchEntityException';
+}

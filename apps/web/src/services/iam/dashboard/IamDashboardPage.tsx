@@ -16,6 +16,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { DEFAULT_ACCOUNT_ID } from '../../../config';
 import { iamPaths } from '../iam-paths';
 import { useAccountSummary } from '../iam-queries';
+import { AccountAliasValue } from './AccountAliasValue';
 import type { AccountSummary } from '../iam-types';
 
 const REFRESH_LABEL = 'Refresh IAM resources data';
@@ -113,6 +114,7 @@ export function IamDashboardPage() {
                 label: 'Account ID',
                 value: <CopyableValue label="Account ID" value={DEFAULT_ACCOUNT_ID} />,
               },
+              { label: 'Account Alias', value: <AccountAliasValue /> },
             ]}
           />
         </Container>

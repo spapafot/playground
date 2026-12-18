@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IamService } from './iam-service.js';
+import { createTestIamContext } from './iam-test-context.js';
 import { createIamRoutes } from './routes.js';
 
 const HTTP_NO_CONTENT = 204;
@@ -23,7 +24,10 @@ function createServiceStub() {
 
 function createApp() {
   const service = createServiceStub();
-  return { service, routes: createIamRoutes(service as unknown as IamService) };
+  return {
+    service,
+    routes: createIamRoutes(service as unknown as IamService, createTestIamContext()),
+  };
 }
 
 async function call(

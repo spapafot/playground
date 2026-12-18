@@ -2,6 +2,10 @@ import { lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
+import {
+  ACCOUNT_SETTINGS_ROUTES,
+  ACCOUNT_SETTINGS_TITLE,
+} from './account-settings/account-settings-routes';
 import { policyNameFromArn } from './iam-names';
 import { IAM_BASE_PATH, iamPaths } from './iam-paths';
 
@@ -136,6 +140,7 @@ export const iamService: ServiceDefinition = {
         { type: 'link', text: POLICIES_TITLE, href: iamPaths.policies },
         { type: 'link', text: USERS_TITLE, href: iamPaths.users },
         { type: 'link', text: GROUPS_TITLE, href: iamPaths.groups },
+        { type: 'link', text: ACCOUNT_SETTINGS_TITLE, href: iamPaths.accountSettings },
       ],
     },
   ],
@@ -305,5 +310,6 @@ export const iamService: ServiceDefinition = {
         },
       ],
     },
+    ...ACCOUNT_SETTINGS_ROUTES,
   ],
 };

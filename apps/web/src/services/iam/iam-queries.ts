@@ -96,7 +96,7 @@ export interface BatchResult<Item> {
 }
 
 /** Runs the action for each item in turn and reports which ones failed instead of stopping. */
-async function runEach<Item>(
+export async function runEach<Item>(
   items: Item[],
   action: (item: Item) => Promise<void>,
 ): Promise<BatchResult<Item>> {
@@ -113,7 +113,7 @@ async function runEach<Item>(
 }
 
 /** A mutation that refreshes the IAM queries once it settles, whatever the outcome. */
-function useIamMutation<Result, Variables>(
+export function useIamMutation<Result, Variables>(
   mutationFn: (variables: Variables) => Promise<Result>,
   deletedKeys?: (variables: Variables) => QueryKey[],
 ): UseMutationResult<Result, ApiError, Variables> {

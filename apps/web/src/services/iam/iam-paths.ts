@@ -6,6 +6,7 @@ const ROLES_PATH = `${IAM_BASE_PATH}/roles`;
 const POLICIES_PATH = `${IAM_BASE_PATH}/policies`;
 const USERS_PATH = `${IAM_BASE_PATH}/users`;
 const GROUPS_PATH = `${IAM_BASE_PATH}/groups`;
+const ACCOUNT_SETTINGS_PATH = `${IAM_BASE_PATH}/account-settings`;
 /** Opens a detail page on one of its tabs, for example "?tab=security-credentials". */
 export const TAB_SEARCH_PARAM = 'tab';
 
@@ -53,6 +54,8 @@ export const iamPaths = {
   groupPattern: `${GROUPS_PATH}/:name`,
   addGroupUsersPattern: `${GROUPS_PATH}/:name/users`,
   attachGroupPoliciesPattern: `${GROUPS_PATH}/:name/attach`,
+  accountSettings: ACCOUNT_SETTINGS_PATH,
+  editPasswordPolicy: `${ACCOUNT_SETTINGS_PATH}/password-policy`,
   role: (roleName: string, tabId?: string) => withTab(rolePath(roleName), tabId),
   editTrustPolicy: (roleName: string) => `${rolePath(roleName)}/trust-policy`,
   policy: (policyArn: string, tabId?: string) => withTab(policyPath(policyArn), tabId),

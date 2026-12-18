@@ -1,14 +1,16 @@
 import { Hono } from 'hono';
 import { createAccessKeyRoutes } from './access-keys/routes.js';
+import { createAccountSettingsRoutes } from './account-settings/routes.js';
 import { createAccountRoutes } from './account/routes.js';
 import { createGroupRoutes } from './groups/routes.js';
+import type { IamAreaRoutes, IamContext } from './iam-context.js';
 import type { IamService } from './iam-service.js';
 import { createPolicyRoutes } from './policies/routes.js';
 import { createRoleRoutes } from './roles/routes.js';
 import { createUserRoutes } from './users/routes.js';
 
 /** Each area owns one folder and defines its full paths, so all are mounted at the root. */
-const AREA_ROUTES: readonly ((service: IamService) => Hono)[] = [
+const SERVICE_AREA_ROUTES: readonly ((service: IamService) => Hono)[] = [
   createAccountRoutes,
   createRoleRoutes,
   createPolicyRoutes,
@@ -17,10 +19,16 @@ const AREA_ROUTES: readonly ((service: IamService) => Hono)[] = [
   createGroupRoutes,
 ];
 
-export function createIamRoutes(service: IamService): Hono {
+/** The areas added after the split take the clients instead of the combined service. */
+const CONTEXT_AREA_ROUTES: readonly IamAreaRoutes[] = [createAccountSettingsRoutes];
+
+export function createIamRoutes(service: IamService, context: IamContext): Hono {
   const routes = new Hono();
-  for (const createRoutes of AREA_ROUTES) {
+  for (const createRoutes of SERVICE_AREA_ROUTES) {
     routes.route('/', createRoutes(service));
+  }
+  for (const createRoutes of CONTEXT_AREA_ROUTES) {
+    routes.route('/', createRoutes(context));
   }
   return routes;
 }
