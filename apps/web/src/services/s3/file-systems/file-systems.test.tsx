@@ -96,6 +96,29 @@ function subnet(subnetId: string, availabilityZoneId: string) {
   };
 }
 
+describe('File systems tab of a bucket', () => {
+  it('should say before Create file system that the bucket needs versioning', async () => {
+    mockApi({
+      '/api/s3/buckets/demo': {
+        body: { bucket: { name: 'demo', creationDate: null, region: 'us-east-1' } },
+      },
+      [`${LIST_PATH}?bucketName=demo`]: { body: { fileSystems: [] } },
+      [PROPERTIES_PATH]: {
+        body: createProperties({
+          versioning: { status: 'ok', value: { status: 'Disabled', mfaDelete: 'Disabled' } },
+        }),
+      },
+    });
+
+    renderApp('/s3/buckets/demo?tab=file-systems');
+
+    expect(
+      await screen.findByText('A file system needs a bucket with Bucket Versioning enabled.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enable Bucket Versioning' })).toBeInTheDocument();
+  });
+});
+
 describe('Create file system', () => {
   it('should create a role and one mount target in each zone of the VPC', async () => {
     const user = userEvent.setup();
@@ -294,6 +317,7 @@ describe('File system page', () => {
     expect(screen.getByText('128.0 KB')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Edit' }));
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('You can add up to 10 rules.')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Add rule' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
     expect(await within(dialog).findByText(/Keep exactly one rule/)).toBeInTheDocument();

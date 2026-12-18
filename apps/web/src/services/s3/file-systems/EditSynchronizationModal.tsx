@@ -50,6 +50,7 @@ function ImportRulesEditor({
       addButtonText="Add rule"
       removeButtonText="Remove"
       disableAddButton={rules.length >= MAX_IMPORT_RULES}
+      additionalInfo={`You can add up to ${MAX_IMPORT_RULES} rules.`}
       onAddButtonClick={() => onChange([...rules, NEW_RULE])}
       onRemoveButtonClick={({ detail }) =>
         onChange(rules.filter((_, index) => index !== detail.itemIndex))

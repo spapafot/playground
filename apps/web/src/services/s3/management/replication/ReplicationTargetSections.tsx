@@ -12,7 +12,7 @@ import { DEFAULT_REGION } from '../../../../config';
 import { ObjectFilterFields } from '../../filters/ObjectFilterFields';
 import { getDestinationBucket } from './replication-draft';
 import type { ReplicationSectionProps } from './replication-section-props';
-import { VersioningNotice } from './VersioningNotice';
+import { VersioningNotice } from '../../components/VersioningNotice';
 
 const ENABLED_VALUE = 'enabled';
 const DISABLED_VALUE = 'disabled';
@@ -81,7 +81,10 @@ export function SourceBucketSection({
             { label: 'Source Region', value: DEFAULT_REGION },
           ]}
         />
-        <VersioningNotice bucketName={bucketName} role="source" />
+        <VersioningNotice
+          bucketName={bucketName}
+          requirement="Replication requires versioning to be enabled for the source bucket."
+        />
         <ObjectFilterFields
           label="Choose a rule scope"
           itemLabel="rule"
@@ -127,7 +130,10 @@ export function DestinationSection({ draft, onChange, errors }: ReplicationSecti
           />
         </FormField>
         {destinationBucket && (
-          <VersioningNotice bucketName={destinationBucket} role="destination" />
+          <VersioningNotice
+            bucketName={destinationBucket}
+            requirement="Replication requires versioning to be enabled for the destination bucket."
+          />
         )}
       </SpaceBetween>
     </Container>
