@@ -31,6 +31,7 @@ describeLive('Storage Lens groups against the emulator', () => {
     });
     const created = await expectLive<{ group: StorageLensGroup }>(200, path);
     expect(created.group).toMatchObject({ name, filter: FILTER, tags: { team: 'ops' } });
+    await expectLive(409, '/storage-lens-groups', 'POST', { name, filter: FILTER });
 
     const suffixOnly: GroupFilter = { ...FILTER, operator: 'and', prefixes: [], tags: [] };
     await expectLive(204, path, 'PUT', {

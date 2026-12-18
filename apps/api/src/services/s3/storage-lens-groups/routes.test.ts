@@ -8,6 +8,7 @@ import {
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  awsError,
   callRoute,
   createTestAreaContext,
   TEST_ACCOUNT_ID,
@@ -50,6 +51,33 @@ describe('Storage Lens group routes', () => {
       AccountId: TEST_ACCOUNT_ID,
       StorageLensGroup: { Name: 'logs', Filter: { MatchAnySuffix: ['.log', '.gz'] } },
       Tags: [{ Key: 'team', Value: 'ops' }],
+    });
+  });
+
+  it('should answer 409 in plain words when the name is taken', async () => {
+    controlMock
+      .on(CreateStorageLensGroupCommand)
+      .rejects(
+        awsError(
+          'InvalidRequestException',
+          400,
+          'A Storage Lens group named logs already exists in this account; change it with ' +
+            'UpdateStorageLensGroup.',
+        ),
+      );
+
+    const response = await callRoute(routes(), '/storage-lens-groups', 'POST', {
+      name: 'logs',
+      filter: { ...NO_FILTER, suffixes: ['.log'] },
+    });
+
+    expect(response).toMatchObject({
+      status: 409,
+      body: {
+        error: {
+          message: 'A Storage Lens group named "logs" already exists. Choose another name.',
+        },
+      },
     });
   });
 

@@ -5,9 +5,11 @@ import {
   UpdateStorageLensGroupCommand,
 } from '@aws-sdk/client-s3-control';
 import { getControlTags, setControlTags } from '../shared/control-tags.js';
-import { toOptionalS3Tags, type TagMap } from '../shared/s3-area-common.js';
+import { hasErrorName, toOptionalS3Tags, type TagMap } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import { fromSdkFilter, toSdkFilter, type GroupFilter } from './group-filter.js';
+
+const HTTP_CONFLICT = 409;
 
 export interface StorageLensGroup {
   name: string;
@@ -39,12 +41,32 @@ export async function createStorageLensGroup(
   context: S3AreaContext,
   input: { name: string; filter: GroupFilter; tags?: TagMap },
 ): Promise<void> {
-  await context.s3Control().send(
-    new CreateStorageLensGroupCommand({
-      AccountId: await context.accountId(),
-      StorageLensGroup: { Name: input.name, Filter: toSdkFilter(input.filter) },
-      Tags: toOptionalS3Tags(input.tags),
-    }),
+  const command = new CreateStorageLensGroupCommand({
+    AccountId: await context.accountId(),
+    StorageLensGroup: { Name: input.name, Filter: toSdkFilter(input.filter) },
+    Tags: toOptionalS3Tags(input.tags),
+  });
+  await context
+    .s3Control()
+    .send(command)
+    .catch((error: unknown) => {
+      throw isNameTakenError(error) ? nameTaken(input.name, error) : error;
+    });
+}
+
+/** S3 answers 400 for a taken name, with a message that names an API operation. */
+function isNameTakenError(error: unknown): boolean {
+  return (
+    hasErrorName(error, 'InvalidRequestException') &&
+    error instanceof Error &&
+    error.message.includes('already exists')
+  );
+}
+
+function nameTaken(name: string, cause: unknown): Error {
+  return Object.assign(
+    new Error(`A Storage Lens group named "${name}" already exists. Choose another name.`),
+    { name: 'StorageLensGroupAlreadyExists', $metadata: { httpStatusCode: HTTP_CONFLICT }, cause },
   );
 }
 
