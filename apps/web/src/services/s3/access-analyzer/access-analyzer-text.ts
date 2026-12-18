@@ -48,17 +48,32 @@ function countBuckets(findings: readonly BucketFinding[]): number {
 }
 
 /**
- * Buckets with active findings, as the console's summary counts them. AWS resolves the finding of
- * a bucket that blocks public access; the emulator keeps it active, so it is left out here.
+ * Whether a finding still counts. AWS resolves the finding of a bucket that blocks public access;
+ * the emulator keeps it active, so it is left out here.
  */
+function isOpenFinding({ status, isPublic, isPublicAccessBlocked }: BucketFinding): boolean {
+  return status === ACTIVE_STATUS && !(isPublic && isPublicAccessBlocked);
+}
+
+/** Buckets with open findings, as the console's summary counts them. */
 export function countExternalAccess(findings: readonly BucketFinding[]): ExternalAccessCounts {
-  const active = findings.filter(({ status }) => status === ACTIVE_STATUS);
+  const open = findings.filter(isOpenFinding);
   return {
-    publicBuckets: countBuckets(
-      active.filter(({ isPublic, isPublicAccessBlocked }) => isPublic && !isPublicAccessBlocked),
-    ),
-    sharedBuckets: countBuckets(active.filter(({ isPublic }) => !isPublic)),
+    publicBuckets: countBuckets(open.filter(({ isPublic }) => isPublic)),
+    sharedBuckets: countBuckets(open.filter(({ isPublic }) => !isPublic)),
   };
+}
+
+/** The open findings of one bucket, for its Permissions overview. */
+export function selectBucketFindings(
+  findings: readonly BucketFinding[],
+  bucketName: string,
+): BucketFinding[] {
+  return findings.filter((finding) => finding.bucketName === bucketName && isOpenFinding(finding));
+}
+
+export function formatFindingType({ isPublic }: BucketFinding): string {
+  return isPublic ? 'Public access' : 'Cross-account access';
 }
 
 function toCsvRow(cells: readonly string[]): string {
@@ -77,7 +92,7 @@ export function toFindingsCsv(findings: readonly BucketFinding[]): string {
   ];
   const rows = findings.map((finding) => [
     finding.bucketName,
-    finding.isPublic ? 'Public access' : 'Cross-account access',
+    formatFindingType(finding),
     formatSharedThrough(finding),
     formatFindingStatus(finding.status),
     formatAccessLevels(finding),

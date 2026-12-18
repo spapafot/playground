@@ -7,16 +7,42 @@ import { LocationProbe, renderSettingsRoute } from '../properties/render-setting
 import { s3Paths } from '../s3-paths';
 import { createTestBucket, mockS3Api, type MockRoute } from '../s3-test-utils';
 import type { BucketPermissions } from '../s3-types';
+import type { Analyzer, BucketFinding } from '../access-analyzer/access-analyzer-types';
 import { BucketPermissionsTab } from './BucketPermissionsTab';
 import { formatJsonDocument } from '../json-document';
 import { createPermissions, OWNER_ONLY_ACL, PERMISSIONS_ROUTE } from './permissions-test-data';
 
 const DELETE_POLICY_ROUTE = 'DELETE /api/s3/buckets/demo/policy';
+const ANALYZER_ROUTE = 'GET /api/s3/access-analyzer';
+const FINDINGS_ROUTE = 'GET /api/s3/access-analyzer/findings';
+const ANALYZER: Analyzer = {
+  name: 'account',
+  arn: 'arn:aws:access-analyzer:us-east-1:000000000000:analyzer/account',
+  status: 'ACTIVE',
+  createdAt: null,
+};
+const PUBLIC_FINDING: BucketFinding = {
+  id: 'f1',
+  bucketName: 'demo',
+  isPublic: true,
+  status: 'ACTIVE',
+  accessLevels: ['List', 'Read'],
+  actions: ['s3:GetObject', 's3:ListBucket'],
+  principals: ['*'],
+  condition: {},
+  sources: ['POLICY'],
+  updatedAt: null,
+  isPublicAccessBlocked: false,
+};
 const policy = { Version: '2012-10-17', Statement: [] };
 const withPolicy = createPermissions({ policy: { status: 'ok', value: JSON.stringify(policy) } });
 
 function mockPermissions(permissions: BucketPermissions, routes: Record<string, MockRoute> = {}) {
-  return mockS3Api({ [PERMISSIONS_ROUTE]: { body: permissions }, ...routes });
+  return mockS3Api({
+    [PERMISSIONS_ROUTE]: { body: permissions },
+    [ANALYZER_ROUTE]: { body: { analyzer: null } },
+    ...routes,
+  });
 }
 
 function renderPermissionsTab() {
@@ -191,6 +217,68 @@ describe('BucketPermissionsTab', () => {
 
       // Assert
       expect(await screen.findByText('Policy is stuck')).toBeInTheDocument();
+    });
+  });
+
+  describe('access finding', () => {
+    it('should show the open findings of the bucket from IAM Access Analyzer', async () => {
+      // Arrange
+      const findings: BucketFinding[] = [
+        PUBLIC_FINDING,
+        { ...PUBLIC_FINDING, id: 'f2', bucketName: 'other' },
+        { ...PUBLIC_FINDING, id: 'f3', status: 'ARCHIVED', accessLevels: ['Write'] },
+        { ...PUBLIC_FINDING, id: 'f4', isPublic: false, accessLevels: ['Tagging'] },
+      ];
+      mockPermissions(createPermissions(), {
+        [ANALYZER_ROUTE]: { body: { analyzer: ANALYZER } },
+        [FINDINGS_ROUTE]: { body: { findings } },
+      });
+
+      // Act
+      renderPermissionsTab();
+
+      // Assert
+      expect(await screen.findByText('Public access: List, Read')).toBeInTheDocument();
+      expect(screen.getByText('Cross-account access: Tagging')).toBeInTheDocument();
+      expect(screen.queryByText('Public access: Write')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'View analyzer for us-east-1' })).toHaveAttribute(
+        'href',
+        '/s3/access-analyzer',
+      );
+    });
+
+    it('should leave out a public finding once public access is blocked', async () => {
+      // Arrange
+      mockPermissions(createPermissions(), {
+        [ANALYZER_ROUTE]: { body: { analyzer: ANALYZER } },
+        [FINDINGS_ROUTE]: {
+          body: { findings: [{ ...PUBLIC_FINDING, isPublicAccessBlocked: true }] },
+        },
+      });
+
+      // Act
+      renderPermissionsTab();
+
+      // Assert
+      expect(
+        await screen.findByText('Access findings are provided by IAM external access analyzers.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Public access: List, Read')).not.toBeInTheDocument();
+    });
+
+    it('should point to the analyzer when the account has none', async () => {
+      // Arrange
+      const api = mockPermissions(createPermissions());
+
+      // Act
+      renderPermissionsTab();
+
+      // Assert
+      expect(
+        await screen.findByText('Access findings are provided by IAM external access analyzers.'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'View analyzer for us-east-1' })).toBeInTheDocument();
+      expect(api.requestsTo(FINDINGS_ROUTE)).toHaveLength(0);
     });
   });
 

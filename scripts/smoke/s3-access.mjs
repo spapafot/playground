@@ -149,6 +149,24 @@ async function checkAccessAnalyzer(smoke) {
   await smoke.expectText('No bucket policy allows public access.');
   await smoke.screenshot('access-analyzer-empty');
 
+  // Another account may write to the bucket, which the analyzer reports as cross-account access
+  await s3Api('PUT', `/buckets/${bucket}/policy`, {
+    policy: JSON.stringify({
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: { AWS: 'arn:aws:iam::111122223333:root' },
+          Action: 's3:PutObject',
+          Resource: `arn:aws:s3:::${bucket}/*`,
+        },
+      ],
+    }),
+  });
+  await smoke.open(`/s3/buckets/${bucket}?tab=permissions`, smoke.heading('Permissions overview'));
+  await smoke.expectText('Cross-account access: Write');
+  await smoke.screenshot('bucket-access-finding');
+
   await smoke.open('/s3/buckets', page.getByText('External access summary'));
   await page.getByText('External access summary').click();
   await page.getByText('Buckets with public access').waitFor();

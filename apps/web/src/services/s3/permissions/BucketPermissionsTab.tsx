@@ -26,7 +26,7 @@ function PermissionSections({ bucketName, permissions }: PermissionSectionsProps
   const { access, publicAccessBlock, policy, ownership, acl, cors } = permissions;
   return (
     <SpaceBetween size="l">
-      <AccessOverviewSection access={access} />
+      <AccessOverviewSection bucketName={bucketName} access={access} />
       <PublicAccessSection bucketName={bucketName} section={publicAccessBlock} />
       <JsonDocumentSection
         title={POLICY_NAME}
