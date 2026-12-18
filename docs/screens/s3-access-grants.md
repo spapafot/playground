@@ -12,6 +12,7 @@ Built without a capture: the pages follow the console's S3 conventions (`s3.md`)
 | Edit resource policy | `/s3/access-grants/policy/edit`       | PutAccessGrantsInstanceResourcePolicy                                                       |
 
 - **S3 Access Grants:** an account has one instance in each Region, and Playground works in one Region. The page therefore opens the instance directly, without the console's list of Regions. Without an instance it offers "Create S3 Access Grants instance".
+- Without an instance, "Register location", "Create grant" and "Edit resource policy" opened by their address show the warning "No S3 Access Grants instance" ("Create an S3 Access Grants instance before you <register a location, create a grant, edit its policy>.") with the link "Open S3 Access Grants", instead of the form.
 - **Grants tab:** columns "Grant ID", "Grant scope", "Permission", "Grantee type", "Grantee identifier", "Creation date". Buttons "Delete", "Manage tags" and "Create grant".
 - **Locations tab:** columns "Location scope", "Location ID", "IAM role ARN", "Creation date". Buttons "Edit IAM role", "Deregister", "Manage tags" and "Register location".
 - **Manage tags** (location or grant): built without a console page. The AWS console has no screen for the tags of one location or grant (the guide sets them with the CLI and API), so Playground uses the "Manage tags" dialog of other S3 resources. The tags load when the dialog opens.

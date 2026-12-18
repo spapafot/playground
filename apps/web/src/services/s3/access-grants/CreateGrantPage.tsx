@@ -14,6 +14,7 @@ import { useNavigate } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications } from '../../../shell/notifications';
+import { AccessGrantsInstanceGate } from './AccessGrantsInstanceGate';
 import { accessGrantsPaths } from './access-grants-paths';
 import { useAccessGrantsLocations, useCreateAccessGrant } from './access-grants-queries';
 import {
@@ -235,23 +236,27 @@ export function CreateGrantPage() {
 
   return (
     <ContentLayout header={<Header variant="h1">Create grant</Header>}>
-      <form onSubmit={submit}>
-        <Form
-          errorText={createGrant.error?.message}
-          actions={
-            <FormActions
-              submitLabel="Create grant"
-              isSubmitting={createGrant.isPending}
-              onCancel={() => navigate(returnPath)}
-            />
-          }
-        >
-          <SpaceBetween size="l">
-            <ScopeSection {...sectionProps} />
-            <PermissionsSection {...sectionProps} />
-          </SpaceBetween>
-        </Form>
-      </form>
+      <AccessGrantsInstanceGate action="create a grant">
+        {() => (
+          <form onSubmit={submit}>
+            <Form
+              errorText={createGrant.error?.message}
+              actions={
+                <FormActions
+                  submitLabel="Create grant"
+                  isSubmitting={createGrant.isPending}
+                  onCancel={() => navigate(returnPath)}
+                />
+              }
+            >
+              <SpaceBetween size="l">
+                <ScopeSection {...sectionProps} />
+                <PermissionsSection {...sectionProps} />
+              </SpaceBetween>
+            </Form>
+          </form>
+        )}
+      </AccessGrantsInstanceGate>
     </ContentLayout>
   );
 }

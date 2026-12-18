@@ -142,6 +142,27 @@ describe('S3 Access Grants page', () => {
   });
 });
 
+describe('when there is no S3 Access Grants instance', () => {
+  it.each([
+    { page: 'register-location', button: 'Register location', action: 'register a location' },
+    { page: 'create-grant', button: 'Create grant', action: 'create a grant' },
+  ])('should point to creating the instance instead of $page', async ({ page, button, action }) => {
+    const fetchMock = mockApi({ [`${API}/instance`]: { body: { instance: null } } });
+
+    renderApp(`${PAGE}/${page}`);
+
+    expect(await screen.findByText('No S3 Access Grants instance')).toBeInTheDocument();
+    expect(
+      screen.getByText(`Create an S3 Access Grants instance before you ${action}.`, {
+        exact: false,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open S3 Access Grants' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: button })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain(`${API}/locations`);
+  });
+});
+
 describe('Register location', () => {
   it('should create the role and register the scope', async () => {
     const user = userEvent.setup();
@@ -212,7 +233,10 @@ describe('Create grant', () => {
 
   it('should take only the ARN of an IAM principal', async () => {
     const user = userEvent.setup();
-    const fetchMock = mockApi({ [`${API}/locations`]: { body: { locations: [LOCATION] } } });
+    const fetchMock = mockApi({
+      [`${API}/instance`]: { body: { instance: INSTANCE } },
+      [`${API}/locations`]: { body: { locations: [LOCATION] } },
+    });
     renderApp(`${PAGE}/create-grant`);
 
     await user.click(await screen.findByRole('radio', { name: 'IAM principal' }));

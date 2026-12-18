@@ -12,6 +12,7 @@ import { S3LocationField } from '../../../components/S3LocationField';
 import { serviceRoleError, suggestRoleName } from '../../../components/service-role';
 import { ServiceRoleField } from '../../../components/ServiceRoleField';
 import { useNotifications } from '../../../shell/notifications';
+import { AccessGrantsInstanceGate } from './AccessGrantsInstanceGate';
 import { accessGrantsPaths } from './access-grants-paths';
 import { GRANTS_ROLE_SERVICE_ID, useRegisterLocation } from './access-grants-queries';
 import { GRANTS_PRINCIPAL, GRANTS_ROLE_NAME_PREFIX } from './access-grants-role';
@@ -49,56 +50,60 @@ export function RegisterLocationPage() {
 
   return (
     <ContentLayout header={<Header variant="h1">Register location</Header>}>
-      <form onSubmit={submit}>
-        <Form
-          errorText={registerLocation.error?.message}
-          actions={
-            <FormActions
-              submitLabel="Register location"
-              isSubmitting={registerLocation.isPending}
-              onCancel={() => navigate(returnPath)}
-            />
-          }
-        >
-          <SpaceBetween size="l">
-            <Container header={<Header variant="h2">Location</Header>}>
-              <FormField
-                label="Location scope"
-                description="The bucket or prefix that grants can give access to."
-                constraintText="Enter s3:// to cover every bucket of the account in this Region."
-                errorText={isSubmitted ? scopeError : undefined}
-                stretch
-              >
-                <S3LocationField
-                  serviceId="s3"
-                  value={scope}
-                  onChange={setScope}
-                  ariaLabel="Location scope"
+      <AccessGrantsInstanceGate action="register a location">
+        {() => (
+          <form onSubmit={submit}>
+            <Form
+              errorText={registerLocation.error?.message}
+              actions={
+                <FormActions
+                  submitLabel="Register location"
+                  isSubmitting={registerLocation.isPending}
+                  onCancel={() => navigate(returnPath)}
                 />
-              </FormField>
-            </Container>
-            <Container
-              header={
-                <Header
-                  variant="h2"
-                  description="S3 Access Grants assumes this role to give grantees access to the location. A new role has no permission policy, because the emulator does not check one."
-                >
-                  IAM role
-                </Header>
               }
             >
-              <ServiceRoleField
-                value={role}
-                onChange={setRole}
-                defaultRoleName={defaultRoleName}
-                errorText={isSubmitted ? roleError : undefined}
-                serviceId={GRANTS_ROLE_SERVICE_ID}
-                servicePrincipal={GRANTS_PRINCIPAL}
-              />
-            </Container>
-          </SpaceBetween>
-        </Form>
-      </form>
+              <SpaceBetween size="l">
+                <Container header={<Header variant="h2">Location</Header>}>
+                  <FormField
+                    label="Location scope"
+                    description="The bucket or prefix that grants can give access to."
+                    constraintText="Enter s3:// to cover every bucket of the account in this Region."
+                    errorText={isSubmitted ? scopeError : undefined}
+                    stretch
+                  >
+                    <S3LocationField
+                      serviceId="s3"
+                      value={scope}
+                      onChange={setScope}
+                      ariaLabel="Location scope"
+                    />
+                  </FormField>
+                </Container>
+                <Container
+                  header={
+                    <Header
+                      variant="h2"
+                      description="S3 Access Grants assumes this role to give grantees access to the location. A new role has no permission policy, because the emulator does not check one."
+                    >
+                      IAM role
+                    </Header>
+                  }
+                >
+                  <ServiceRoleField
+                    value={role}
+                    onChange={setRole}
+                    defaultRoleName={defaultRoleName}
+                    errorText={isSubmitted ? roleError : undefined}
+                    serviceId={GRANTS_ROLE_SERVICE_ID}
+                    servicePrincipal={GRANTS_PRINCIPAL}
+                  />
+                </Container>
+              </SpaceBetween>
+            </Form>
+          </form>
+        )}
+      </AccessGrantsInstanceGate>
     </ContentLayout>
   );
 }
