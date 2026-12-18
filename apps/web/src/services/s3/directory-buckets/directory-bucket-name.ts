@@ -1,3 +1,8 @@
+import {
+  RESERVED_BUCKET_PREFIXES,
+  reservedAffixError,
+} from '../create-bucket/bucket-name-validation';
+
 const DIRECTORY_BUCKET_SUFFIX = '--x-s3';
 const BASE_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,45}[a-z0-9]$/;
 
@@ -22,8 +27,16 @@ export function directoryBucketSuffix(availabilityZoneId: string): string {
 
 export function baseNameError(baseName: string): string | undefined {
   if (!baseName) return 'Enter a bucket name.';
-  return BASE_NAME_PATTERN.test(baseName)
-    ? undefined
-    : 'Use 3 to 47 lowercase letters, numbers and hyphens. The name must begin and end with a ' +
-        'letter or a number.';
+  if (!BASE_NAME_PATTERN.test(baseName)) {
+    return (
+      'Use 3 to 47 lowercase letters, numbers and hyphens. The name must begin and end with a ' +
+      'letter or a number.'
+    );
+  }
+  // The name always ends with the zone suffix, so only the prefixes can be reserved
+  const reserved = reservedAffixError('Bucket name', baseName, {
+    prefixes: RESERVED_BUCKET_PREFIXES,
+    suffixes: [],
+  });
+  return reserved ?? undefined;
 }

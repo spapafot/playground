@@ -14,7 +14,7 @@ Built without a capture: the pages follow the console's S3 conventions (`s3.md`)
 | Edit table bucket/table policy | the page's path with `/policy/edit`                     | PutTableBucketPolicy, PutTablePolicy                                                                |
 
 - **List:** columns "Name", "AWS Region", "Creation date". Buttons "Copy ARN", "Delete" and the primary "Create table bucket".
-- **Create table bucket:** "General configuration" (Table bucket name, Default storage class), "Default encryption" and "Tags - optional".
+- **Create table bucket:** "General configuration" (Table bucket name, Default storage class), "Default encryption" and "Tags - optional". The name field refuses the reserved prefixes `aws`, `xn--`, `sthree-` and `amzn-s3-demo-` and the reserved suffixes, and a namespace can't start with `aws`. The emulator accepts those names.
 - **Table bucket page:** tabs "Tables", "Namespaces", "Properties" (overview with "Edit default storage class", default encryption, "Server access logging", tags), "Metrics" (Request metrics), "Management" (Table bucket replication configuration), "Maintenance" (Unreferenced file removal) and "Permissions" (Table bucket policy).
 - **Server access logging:** the shared section of vector and table buckets (see the vector buckets spec), labels from the S3 Tables user guide.
 - **Metrics, Request metrics:** from the user guide. "Request metrics" shows Enabled or Disabled; "Edit" opens "Edit request metrics" with "Enabled" / "Disabled" and "Save changes". The console also shows CloudWatch charts, which Playground doesn't.

@@ -51,6 +51,25 @@ describe('validateBucketName', () => {
     );
   });
 
+  it('should reject adjacent periods, IP addresses and the names S3 reserves', () => {
+    expect(validateBucketName('my..bucket')).toBe(
+      'Bucket name must not contain two adjacent periods.',
+    );
+    expect(validateBucketName('192.168.5.4')).toBe(
+      'Bucket name must not be formatted as an IP address (for example, 192.168.5.4).',
+    );
+    expect(validateBucketName('xn--bucket')).toBe('Bucket name must not start with "xn--".');
+    expect(validateBucketName('sthree-bucket')).toBe('Bucket name must not start with "sthree-".');
+    expect(validateBucketName('amzn-s3-demo-bucket')).toBe(
+      'Bucket name must not start with "amzn-s3-demo-".',
+    );
+    for (const suffix of ['-s3alias', '--ol-s3', '.mrap', '--x-s3', '--table-s3']) {
+      expect(validateBucketName(`bucket${suffix}`)).toBe(
+        `Bucket name must not end with "${suffix}".`,
+      );
+    }
+  });
+
   it('should reject names that do not begin and end with a letter or number', () => {
     expect(validateBucketName('-bucket')).toBe(
       'Bucket name must begin and end with a letter or number.',
