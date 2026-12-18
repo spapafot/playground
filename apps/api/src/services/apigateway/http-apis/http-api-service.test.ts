@@ -1,4 +1,3 @@
-import { createTestApigatewayContext } from '../apigateway-test-context.js';
 import {
   ApiGatewayV2Client,
   CreateApiCommand,
@@ -24,6 +23,7 @@ import {
 import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { createTestApigatewayContext } from '../apigateway-test-context.js';
 import {
   httpApiArn,
   integrationIdFromTarget,

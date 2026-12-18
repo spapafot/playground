@@ -12,6 +12,9 @@ import {
 
 const MAX_PATH_PART_LENGTH = 512;
 const REST_STAGE_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
+const AWS_SERVICE_PATTERN = /^[a-z0-9-]+$/;
+const SUBDOMAIN_PATTERN = /^[A-Za-z0-9.-]*$/;
+const ROLE_ARN_PATTERN = /^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@/-]+$/;
 /** A literal path part, a {parameter} or a greedy {proxy+} parameter. */
 const PATH_PART_PATTERN = /^(\{[A-Za-z0-9._-]+\+?\}|[A-Za-z0-9._~:@!$&'()*,;=-]+)$/;
 
@@ -38,18 +41,38 @@ export const createResourceSchema = z.object({
 
 export const restMethodName = z.enum(REST_METHODS);
 
+export const methodIntegrationSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('lambda'),
+    functionArn: lambdaArn,
+    proxy: z.boolean(),
+    grantPermission: z.boolean(),
+  }),
+  z.object({ type: z.literal('http'), method: restMethodName, url: httpUrl, proxy: z.boolean() }),
+  z.object({ type: z.literal('mock') }),
+  z.object({
+    type: z.literal('aws'),
+    service: z.string().regex(AWS_SERVICE_PATTERN, 'Choose an AWS service'),
+    subdomain: z.string().regex(SUBDOMAIN_PATTERN, 'Use letters, numbers, dots and hyphens'),
+    method: restMethodName.exclude(['ANY']),
+    actionType: z.enum(['action', 'path']),
+    actionValue: z.string().trim().min(1, 'Enter an action name or a path override'),
+    roleArn: z
+      .string()
+      .regex(ROLE_ARN_PATTERN, 'Enter an IAM role ARN (arn:aws:iam::...:role/...)'),
+  }),
+  z.object({
+    type: z.literal('vpc-link'),
+    method: restMethodName,
+    url: httpUrl,
+    proxy: z.boolean(),
+    vpcLinkId: z.string().min(1, 'Choose a VPC link'),
+  }),
+]);
+
 export const createMethodSchema = z.object({
   httpMethod: restMethodName,
-  integration: z.discriminatedUnion('type', [
-    z.object({
-      type: z.literal('lambda'),
-      functionArn: lambdaArn,
-      proxy: z.boolean(),
-      grantPermission: z.boolean(),
-    }),
-    z.object({ type: z.literal('http'), method: restMethodName, url: httpUrl, proxy: z.boolean() }),
-    z.object({ type: z.literal('mock') }),
-  ]),
+  integration: methodIntegrationSchema,
 });
 
 export const testInvokeSchema = z.object({

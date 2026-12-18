@@ -1,7 +1,9 @@
 import type {
   Account,
   Integration,
+  IntegrationResponse,
   Method,
+  MethodResponse,
   Resource,
   RestApi,
   SecurityPolicy,
@@ -21,8 +23,10 @@ export const EMPTY_MODEL = 'Empty';
 /** The request template the console gives a mock integration, so it answers 200. */
 const MOCK_REQUEST_TEMPLATE = '{"statusCode": 200}';
 const LAMBDA_INVOKE_METHOD = 'POST';
+const VPC_LINK_CONNECTION = 'VPC_LINK';
+const RESPONSE_HEADER_PREFIX = 'method.response.header.';
 
-export type RestIntegrationKind = 'lambda' | 'http' | 'mock' | 'aws' | 'other';
+export type RestIntegrationKind = 'lambda' | 'http' | 'vpc-link' | 'mock' | 'aws' | 'other';
 
 export interface RestApiSummary {
   id: string;
@@ -54,6 +58,15 @@ export interface RestIntegrationSummary {
   timeoutInMillis: number | null;
   passthroughBehavior: string | null;
   requestTemplates: Record<string, string>;
+  /** integration.request.<location>.<name> mapped from a method request value or a 'literal'. */
+  requestParameters: Record<string, string>;
+  /** INTERNET or VPC_LINK. */
+  connectionType: string | null;
+  /** The VPC link a VPC_LINK integration goes through. */
+  connectionId: string | null;
+  /** The role an AWS service integration assumes. */
+  credentials: string | null;
+  contentHandling: string | null;
 }
 
 export interface RestMethodSummary {
@@ -63,12 +76,37 @@ export interface RestMethodSummary {
   integration: RestIntegrationSummary | null;
 }
 
+export interface RestMethodResponse {
+  statusCode: string;
+  /** Response header name to whether it is required. */
+  headers: Record<string, boolean>;
+  /** Content type to model name. */
+  models: Record<string, string>;
+}
+
+export interface RestIntegrationResponse {
+  /** The method response status code this response maps to. */
+  statusCode: string;
+  /** The backend error or status regex; null for the default response. */
+  selectionPattern: string | null;
+  contentHandling: string | null;
+  /** Method response header name to its mapping value, such as 'literal' or integration.response.header.X. */
+  headerMappings: Record<string, string>;
+  /** Content type to mapping template. */
+  templates: Record<string, string>;
+}
+
 export interface RestMethodDetail extends RestMethodSummary {
   operationName: string | null;
   requestValidatorId: string | null;
+  /** What the validator checks; NONE until the service looks the validator up. */
+  requestValidator: 'NONE' | 'BODY' | 'PARAMETERS' | 'BODY_AND_PARAMETERS';
+  authorizerId: string | null;
+  authorizationScopes: string[];
   requestParameters: Record<string, boolean>;
-  methodResponseStatusCodes: string[];
-  integrationResponseStatusCodes: string[];
+  requestModels: Record<string, string>;
+  methodResponses: RestMethodResponse[];
+  integrationResponses: RestIntegrationResponse[];
 }
 
 export interface RestResource {
@@ -96,10 +134,25 @@ export interface CreateRestApiInput {
   securityPolicy?: SecurityPolicy;
 }
 
+export type AwsActionType = 'action' | 'path';
+
 export type MethodIntegrationInput =
   | { type: 'lambda'; functionArn: string; proxy: boolean; grantPermission: boolean }
   | { type: 'http'; method: string; url: string; proxy: boolean }
-  | { type: 'mock' };
+  | { type: 'mock' }
+  | {
+      type: 'aws';
+      service: string;
+      /** Prefixed to the service host, for example the bucket of some S3 calls. */
+      subdomain: string;
+      method: string;
+      actionType: AwsActionType;
+      /** An action name such as SendMessage, or a path override. */
+      actionValue: string;
+      /** The role API Gateway assumes to call the service. */
+      roleArn: string;
+    }
+  | { type: 'vpc-link'; method: string; url: string; proxy: boolean; vpcLinkId: string };
 
 export interface CreateMethodInput {
   httpMethod: string;
@@ -160,9 +213,15 @@ export function functionArnFromIntegrationUri(uri: string | undefined): string |
   return uri.replace(LAMBDA_URI_PREFIX_PATTERN, '').slice(0, -LAMBDA_URI_SUFFIX.length);
 }
 
-function restIntegrationKind(type: string, functionArn: string | null): RestIntegrationKind {
+function restIntegrationKind(
+  integration: Integration,
+  functionArn: string | null,
+): RestIntegrationKind {
+  const type = integration.type ?? '';
   if (functionArn && (type === 'AWS_PROXY' || type === 'AWS')) return 'lambda';
-  if (type === 'HTTP_PROXY' || type === 'HTTP') return 'http';
+  if (type === 'HTTP_PROXY' || type === 'HTTP') {
+    return integration.connectionType === VPC_LINK_CONNECTION ? 'vpc-link' : 'http';
+  }
   if (type === 'MOCK') return 'mock';
   if (type === 'AWS') return 'aws';
   return 'other';
@@ -173,7 +232,7 @@ export function toRestIntegrationSummary(integration: Integration): RestIntegrat
   const functionArn = functionArnFromIntegrationUri(integration.uri);
   return {
     type,
-    kind: restIntegrationKind(type, functionArn),
+    kind: restIntegrationKind(integration, functionArn),
     proxy: type.endsWith('_PROXY'),
     httpMethod: emptyToNull(integration.httpMethod),
     uri: emptyToNull(integration.uri),
@@ -181,6 +240,51 @@ export function toRestIntegrationSummary(integration: Integration): RestIntegrat
     timeoutInMillis: integration.timeoutInMillis ?? null,
     passthroughBehavior: emptyToNull(integration.passthroughBehavior),
     requestTemplates: integration.requestTemplates ?? {},
+    requestParameters: integration.requestParameters ?? {},
+    connectionType: emptyToNull(integration.connectionType),
+    connectionId: emptyToNull(integration.connectionId),
+    credentials: emptyToNull(integration.credentials),
+    contentHandling: emptyToNull(integration.contentHandling),
+  };
+}
+
+function byStatusCode(first: { statusCode: string }, second: { statusCode: string }): number {
+  return first.statusCode.localeCompare(second.statusCode);
+}
+
+/** Response parameters arrive as method.response.header.<name>; the console shows the name. */
+function responseHeaderName(parameter: string): string {
+  return parameter.startsWith(RESPONSE_HEADER_PREFIX)
+    ? parameter.slice(RESPONSE_HEADER_PREFIX.length)
+    : parameter;
+}
+
+function toHeaderRecord<Value>(
+  parameters: Record<string, Value> | undefined,
+): Record<string, Value> {
+  return Object.fromEntries(
+    Object.entries(parameters ?? {}).map(([parameter, value]) => [
+      responseHeaderName(parameter),
+      value,
+    ]),
+  );
+}
+
+export function toRestMethodResponse(response: MethodResponse): RestMethodResponse {
+  return {
+    statusCode: response.statusCode ?? '',
+    headers: toHeaderRecord(response.responseParameters),
+    models: response.responseModels ?? {},
+  };
+}
+
+export function toRestIntegrationResponse(response: IntegrationResponse): RestIntegrationResponse {
+  return {
+    statusCode: response.statusCode ?? '',
+    selectionPattern: emptyToNull(response.selectionPattern),
+    contentHandling: emptyToNull(response.contentHandling),
+    headerMappings: toHeaderRecord(response.responseParameters),
+    templates: response.responseTemplates ?? {},
   };
 }
 
@@ -200,11 +304,17 @@ export function toRestMethodDetail(method: Method): RestMethodDetail {
     ...toRestMethodSummary(method),
     operationName: emptyToNull(method.operationName),
     requestValidatorId: emptyToNull(method.requestValidatorId),
+    requestValidator: 'NONE',
+    authorizerId: emptyToNull(method.authorizerId),
+    authorizationScopes: method.authorizationScopes ?? [],
     requestParameters: method.requestParameters ?? {},
-    methodResponseStatusCodes: Object.keys(method.methodResponses ?? {}).sort(),
-    integrationResponseStatusCodes: Object.keys(
-      method.methodIntegration?.integrationResponses ?? {},
-    ).sort(),
+    requestModels: method.requestModels ?? {},
+    methodResponses: Object.values(method.methodResponses ?? {})
+      .map(toRestMethodResponse)
+      .sort(byStatusCode),
+    integrationResponses: Object.values(method.methodIntegration?.integrationResponses ?? {})
+      .map(toRestIntegrationResponse)
+      .sort(byStatusCode),
   };
 }
 
@@ -257,7 +367,26 @@ export function toRestStage(stage: Stage, invokeUrl: string): RestStage {
   };
 }
 
-export function toPutIntegrationInput(integration: MethodIntegrationInput, httpMethod: string) {
+/**
+ * arn:aws:apigateway:<region>:[<subdomain>.]<service>:action/<action> or :path/<path>, the URI
+ * of an AWS service integration.
+ */
+export function toAwsServiceIntegrationUri(
+  region: string,
+  input: Pick<
+    Extract<MethodIntegrationInput, { type: 'aws' }>,
+    'service' | 'subdomain' | 'actionType' | 'actionValue'
+  >,
+): string {
+  const host = input.subdomain ? `${input.subdomain}.${input.service}` : input.service;
+  return `arn:aws:apigateway:${region}:${host}:${input.actionType}/${input.actionValue}`;
+}
+
+export function toPutIntegrationInput(
+  integration: MethodIntegrationInput,
+  httpMethod: string,
+  region: string,
+) {
   if (integration.type === 'lambda') {
     return {
       type: integration.proxy ? 'AWS_PROXY' : 'AWS',
@@ -272,6 +401,23 @@ export function toPutIntegrationInput(integration: MethodIntegrationInput, httpM
       uri: integration.url,
     } as const;
   }
+  if (integration.type === 'vpc-link') {
+    return {
+      type: integration.proxy ? 'HTTP_PROXY' : 'HTTP',
+      integrationHttpMethod: integration.method || httpMethod,
+      uri: integration.url,
+      connectionType: VPC_LINK_CONNECTION,
+      connectionId: integration.vpcLinkId,
+    } as const;
+  }
+  if (integration.type === 'aws') {
+    return {
+      type: 'AWS',
+      integrationHttpMethod: integration.method,
+      uri: toAwsServiceIntegrationUri(region, integration),
+      credentials: integration.roleArn,
+    } as const;
+  }
   return {
     type: 'MOCK',
     requestTemplates: { [JSON_CONTENT_TYPE]: MOCK_REQUEST_TEMPLATE },
@@ -279,7 +425,8 @@ export function toPutIntegrationInput(integration: MethodIntegrationInput, httpM
 }
 
 export function isProxyIntegration(integration: MethodIntegrationInput): boolean {
-  return integration.type !== 'mock' && integration.proxy;
+  if (integration.type === 'mock' || integration.type === 'aws') return false;
+  return integration.proxy;
 }
 
 /** The ARN tagging calls take for a REST API; API Gateway ARNs have no account ID. */

@@ -1,11 +1,18 @@
 import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
 import { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
+import { EC2Client } from '@aws-sdk/client-ec2';
+import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import type { ServiceModule } from '../service-module.js';
 import type { ApigatewayContext } from './apigateway-context.js';
 import { createApigatewayService } from './apis/apis-service.js';
 import { createHttpApiService } from './http-apis/http-api-service.js';
 import { createRestApiService } from './rest-apis/rest-api-service.js';
+import { createRestAuthorizersService } from './rest-authorizers/rest-authorizers-service.js';
+import { createRestCorsService } from './rest-cors/rest-cors-service.js';
+import { createRestMethodsService } from './rest-methods/rest-methods-service.js';
+import { createRestModelsService } from './rest-models/rest-models-service.js';
+import { createVpcLinksService } from './vpc-links/vpc-links-service.js';
 import { createApigatewayRoutes } from './routes.js';
 
 /** Where the emulator serves deployed APIs: <endpoint>/_aws/execute-api/<api id>/... */
@@ -20,6 +27,11 @@ export const apigatewayModule: ServiceModule = {
       http: clients.provider('apigateway', (baseConfig) => new ApiGatewayV2Client(baseConfig)),
       rest: clients.provider('apigateway-rest', (baseConfig) => new APIGatewayClient(baseConfig)),
       lambda: clients.provider('apigateway-lambda', (baseConfig) => new LambdaClient(baseConfig)),
+      ec2: clients.provider('apigateway-ec2', (baseConfig) => new EC2Client(baseConfig)),
+      elb: clients.provider(
+        'apigateway-elbv2',
+        (baseConfig) => new ElasticLoadBalancingV2Client(baseConfig),
+      ),
       executeApiBaseUrl: new URL(EXECUTE_API_PATH, config.emulatorEndpoint).toString(),
       region: config.region,
     };
@@ -27,7 +39,16 @@ export const apigatewayModule: ServiceModule = {
     const restApis = createRestApiService(context);
     const apis = createApigatewayService(httpApis, restApis);
     return {
-      routes: createApigatewayRoutes({ apis, httpApis, restApis }),
+      routes: createApigatewayRoutes({
+        apis,
+        httpApis,
+        restApis,
+        restMethods: createRestMethodsService(context),
+        restAuthorizers: createRestAuthorizersService(context),
+        restModels: createRestModelsService(context),
+        restCors: createRestCorsService(context),
+        vpcLinks: createVpcLinksService(context),
+      }),
       countResources: apis.countApis,
     };
   },

@@ -1,0 +1,133 @@
+import type { IncomingHttpHeaders } from 'node:http';
+import https from 'node:https';
+import {
+  CreateFunctionCommand,
+  DeleteFunctionCommand,
+  GetFunctionConfigurationCommand,
+  LambdaClient,
+} from '@aws-sdk/client-lambda';
+import { CreateRoleCommand, DeleteRoleCommand, IAMClient } from '@aws-sdk/client-iam';
+import { NodeHttpHandler } from '@smithy/node-http-handler';
+import { strToU8, zipSync } from 'fflate';
+import { expect } from 'vitest';
+import { loadConfig } from '../../config.js';
+import { EmulatorConnection } from '../../emulator/connection.js';
+import { liveApp } from '../../test/live-emulator.js';
+
+/** Live and smoke resources of this service start with this prefix. */
+export const LIVE_NAME_PREFIX = 'lc-apigw';
+const LAMBDA_TRUST_POLICY = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [
+    { Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' }, Action: 'sts:AssumeRole' },
+  ],
+});
+const RUNTIME = 'nodejs22.x';
+const ACTIVE_POLL_ATTEMPTS = 20;
+const ACTIVE_POLL_INTERVAL_MS = 250;
+
+export interface InvokeResponse {
+  status: number;
+  body: string;
+  headers: IncomingHttpHeaders;
+}
+
+export const app = liveApp();
+const config = loadConfig();
+// Read lazily: the session files are missing when the emulator is down and the tests skip
+const connection = new EmulatorConnection(config);
+
+function clientConfig() {
+  const session = connection.getSession();
+  return {
+    endpoint: config.emulatorEndpoint,
+    region: config.region,
+    credentials: session.credentials,
+    requestHandler: new NodeHttpHandler({ httpsAgent: session.httpsAgent }),
+  };
+}
+
+export function sendJson(path: string, method: string, body: unknown) {
+  return app.request(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function readJson<T>(response: Response, expectedStatus: number): Promise<T> {
+  const text = await response.text();
+  expect(response.status, text).toBe(expectedStatus);
+  return JSON.parse(text) as T;
+}
+
+export async function expectStatus(response: Response, expectedStatus: number): Promise<void> {
+  expect(response.status, await response.text()).toBe(expectedStatus);
+}
+
+/** A real call to a deployed API, from this machine, trusting the emulator's CA. */
+export function invokeDeployedApi(
+  url: string,
+  options: { method?: string; headers?: Record<string, string>; body?: string } = {},
+): Promise<InvokeResponse> {
+  return new Promise((resolve, reject) => {
+    const request = https.request(
+      url,
+      {
+        method: options.method ?? 'GET',
+        agent: connection.getSession().httpsAgent,
+        headers: options.headers,
+      },
+      (response) => {
+        let body = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk: string) => (body += chunk));
+        response.on('end', () =>
+          resolve({ status: response.statusCode ?? 0, body, headers: response.headers }),
+        );
+      },
+    );
+    request.on('error', reject);
+    request.end(options.body);
+  });
+}
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+/** A Node.js function with one index.mjs, and the role it runs as; delete both afterwards. */
+export async function createTestFunction(
+  name: string,
+  source: string,
+): Promise<{ functionArn: string; remove: () => Promise<void> }> {
+  const iam = new IAMClient(clientConfig());
+  const lambda = new LambdaClient(clientConfig());
+  const roleName = `${name}-role`;
+  const { Role } = await iam.send(
+    new CreateRoleCommand({ RoleName: roleName, AssumeRolePolicyDocument: LAMBDA_TRUST_POLICY }),
+  );
+  const created = await lambda.send(
+    new CreateFunctionCommand({
+      FunctionName: name,
+      Runtime: RUNTIME,
+      Role: Role?.Arn,
+      Handler: 'index.handler',
+      Code: { ZipFile: zipSync({ 'index.mjs': strToU8(source) }) },
+    }),
+  );
+  for (let attempt = 0; attempt < ACTIVE_POLL_ATTEMPTS; attempt += 1) {
+    const configuration = await lambda.send(
+      new GetFunctionConfigurationCommand({ FunctionName: name }),
+    );
+    if (configuration.State === 'Active') break;
+    await wait(ACTIVE_POLL_INTERVAL_MS);
+  }
+  return {
+    functionArn: created.FunctionArn ?? '',
+    remove: async () => {
+      await lambda.send(new DeleteFunctionCommand({ FunctionName: name })).catch(() => undefined);
+      await iam.send(new DeleteRoleCommand({ RoleName: roleName })).catch(() => undefined);
+    },
+  };
+}

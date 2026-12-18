@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ApigatewayService } from './apis/apis-service.js';
 import type { HttpApiService } from './http-apis/http-api-service.js';
 import type { RestApiService } from './rest-apis/rest-api-service.js';
+import type { ApigatewayServices } from './routes.js';
 import { createApigatewayRoutes } from './routes.js';
 
 const API_ID = 'a1b2c3d4e5';
@@ -39,7 +40,7 @@ function createApp(stubs = createStubs()) {
     apis: stubs.apis as unknown as ApigatewayService,
     httpApis: stubs.httpApis as unknown as HttpApiService,
     restApis: stubs.restApis as unknown as RestApiService,
-  });
+  } as ApigatewayServices);
   return { stubs, routes };
 }
 

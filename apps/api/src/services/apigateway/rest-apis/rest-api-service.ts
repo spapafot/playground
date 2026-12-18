@@ -24,6 +24,7 @@ import {
 import { diffTags } from '../../shared/tags.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { grantApiInvokePermission } from '../lambda-permission.js';
+import { withRequestValidator } from './request-validators.js';
 import {
   type AccountSettings,
   type CreateMethodInput,
@@ -115,7 +116,7 @@ export function createRestApiService(context: ApigatewayContext) {
     const method = await getClient().send(
       new GetMethodCommand({ restApiId, resourceId, httpMethod }),
     );
-    return toRestMethodDetail(method);
+    return withRequestValidator(getClient(), restApiId, toRestMethodDetail(method));
   }
 
   /** Non-proxy integrations answer through a 200 method and integration response. */
@@ -158,7 +159,7 @@ export function createRestApiService(context: ApigatewayContext) {
           restApiId,
           resourceId,
           httpMethod,
-          ...toPutIntegrationInput(integration, httpMethod),
+          ...toPutIntegrationInput(integration, httpMethod, region),
         }),
       );
       if (!isProxyIntegration(integration)) {
