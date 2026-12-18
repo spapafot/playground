@@ -21,7 +21,7 @@ import { useCreateTable, useNamespaces } from './table-buckets-queries';
 import { identifierError } from './table-buckets-text';
 import type { TableColumn } from './table-buckets-types';
 import { CreateNamespaceModal } from './TableBucketModals';
-import { TableColumnsEditor, validateColumns } from './TableColumnsEditor';
+import { TableColumnsEditor, toColumnsInput, validateColumns } from './TableColumnsEditor';
 
 export function CreateTablePage() {
   const { bucket: bucketName = '' } = useParams();
@@ -56,7 +56,7 @@ export function CreateTablePage() {
       {
         name,
         namespace,
-        columns,
+        columns: toColumnsInput(columns),
         ...(hasOwnEncryption ? { encryption } : {}),
         ...tagDrafts.optionalTagMap(),
       },

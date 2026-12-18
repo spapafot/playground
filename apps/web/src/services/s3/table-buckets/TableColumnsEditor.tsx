@@ -24,6 +24,50 @@ const TYPE_OPTIONS = [
 
 const NEW_COLUMN: TableColumn = { name: '', type: 'string', isRequired: false };
 
+/** Every primitive Iceberg type, written as S3 Tables takes it: lower case. */
+const PRIMITIVE_TYPES = new Set([
+  'boolean',
+  'int',
+  'long',
+  'float',
+  'double',
+  'date',
+  'time',
+  'timestamp',
+  'timestamptz',
+  'timestamp_ns',
+  'timestamptz_ns',
+  'string',
+  'uuid',
+  'binary',
+]);
+const DECIMAL_TYPE = /^decimal\(\s*(\d+)\s*,\s*(\d+)\s*\)$/;
+const MAX_DECIMAL_PRECISION = 38;
+const FIXED_TYPE = /^fixed\[[1-9]\d*\]$/;
+const NESTED_TYPE = /^(list|map|struct)<.+>$/;
+const DECIMAL_ERROR =
+  `A decimal takes a precision from 1 to ${MAX_DECIMAL_PRECISION} and a scale up to the ` +
+  'precision.';
+
+/** Why S3 Tables would refuse the type of a column, or undefined. */
+function typeError(type: string): string | undefined {
+  const trimmed = type.trim();
+  if (!trimmed) return 'Enter a type.';
+  if (PRIMITIVE_TYPES.has(trimmed) || FIXED_TYPE.test(trimmed) || NESTED_TYPE.test(trimmed)) {
+    return undefined;
+  }
+  const decimal = DECIMAL_TYPE.exec(trimmed);
+  if (decimal) {
+    const [precision, scale] = [Number(decimal[1]), Number(decimal[2])];
+    const isValid = precision >= 1 && precision <= MAX_DECIMAL_PRECISION && scale <= precision;
+    return isValid ? undefined : DECIMAL_ERROR;
+  }
+  return (
+    `"${trimmed}" isn't an Iceberg type. Choose one from the list, such as string, int or ` +
+    'timestamp.'
+  );
+}
+
 export interface ColumnErrors {
   name?: string;
   type?: string;
@@ -36,8 +80,13 @@ export function validateColumns(columns: TableColumn[]): ColumnErrors[] {
       : columns.findIndex((column) => column.name === name) < index
         ? 'Each column needs its own name.'
         : undefined,
-    type: type.trim() ? undefined : 'Enter a type.',
+    type: typeError(type),
   }));
+}
+
+/** The columns as S3 Tables takes them: a type with spaces around it is refused. */
+export function toColumnsInput(columns: TableColumn[]): TableColumn[] {
+  return columns.map((column) => ({ ...column, type: column.type.trim() }));
 }
 
 interface TableColumnsEditorProps {
