@@ -193,31 +193,9 @@ Capture limitations, not features: 07 is "access denied" for `logs:GetLogEvents`
 - Tabs "Actions" (Alarm state trigger | Type ("Notification" for SNS) | Target) and "History (n)" (Date (UTC) | Type ("Configuration update", "State update", "Action") | Description, newest first, with a refresh button).
 - Not built: editing an alarm, alarm tags, the console's "Parent alarms" and "Muting" sections.
 
-## Custom Dashboards (capture 12)
+## Dashboards
 
-- Breadcrumbs: CloudWatch > Dashboards. Console tabs "Custom Dashboards" (selected) and "Automatic dashboards"; Playground shows the table alone.
-- Header "Custom Dashboards" "(0)" + Info (h2 under the tabs in the console, h1 in Playground). Actions: "Share dashboard" (left out), "Delete" (disabled without a selection), primary "Create dashboard".
-- Filter "Filter dashboards", pagination, "Preferences".
-- Columns: selection (group label "Select dashboard"), Name | Sharing | Favorite | Last update (UTC). Playground: Name (link) | Last update (UTC) ("2026-11-15 08:29:46"); Sharing and Favorite are left out.
-- Empty state: "No dashboards", "You have not created any dashboards.", link "Read more about Dashboards", button "Create dashboard".
-- Delete (convention): "Delete dashboard" / "Delete dashboards", "Are you sure you want to delete the following dashboard(s)?", "Cancel", "Delete"; flash "Successfully deleted dashboard <name>."
-
-### Create new dashboard dialog (capture 13)
-
-- Modal "Create new dashboard". "Dashboard name" with placeholder "Dashboard name" and constraint `Valid characters in dashboard names include "0-9A-Za-z-_".` (also the error text).
-- "Tags" with "A tag is a label that you assign to an AWS resource. Each tag consists of a key and an optional value. You can use tags to search and filter your resources or track your AWS costs.", "No tags associated with the resource.", "Add new tag", "You can add up to 50 tags." (Playground counts down as tags are added).
-- Footer "Cancel", primary "Create dashboard". Playground then opens the new dashboard with "Successfully created dashboard <name>."; a name that exists fails with Playground's own 409 (PutDashboard would overwrite it).
-
-## Dashboard page (built without a capture)
-
-- Breadcrumbs: CloudWatch > Dashboards > `<name>`. Header h1 = the name; actions: time range (1h to 1w), refresh, "Add widget", primary "Save" (enabled with unsaved changes, with the info alert "The dashboard has unsaved changes. Choose Save to keep the new widgets.").
-- The widgets sit read-only on CloudWatch's 24-column grid at their x, y, width and height (36 px rows). Widgets without a position flow left to right below the placed ones.
-  - `metric`: a line graph of its `metrics` rows (the "." shorthand repeats the value above; options `stat`, `period`, `label` per row; widget `stat`, `period`, `title`; `annotations.horizontal` as threshold lines). Expression rows are skipped. Every `view` is drawn as a line.
-  - `text`: the Markdown's headings and paragraphs.
-  - Any other type: "Playground does not show <type> widgets. Saving the dashboard keeps it."
-- "Add widget" opens a dialog "Add widget" with "Widget title - optional" and the metrics browser (multi selection); "Create widget" appends a 12-wide, 6-high line widget below the others. "Save" writes the stored widgets unchanged plus the new ones ("Dashboard <name> saved."); validation messages come back as warnings.
-- Empty: "This dashboard is empty", "Add a widget to graph your metrics.", "Add widget".
-- Not built: moving, resizing, editing or removing widgets, other widget types, dashboard actions (rename, delete from this page, share), variables, auto refresh.
+The dashboards list with its Custom Dashboards and Automatic dashboards tabs, the Create new dashboard dialog (captures 12 and 13), the dashboard page, its widgets and editors, and automatic dashboards are in [cloudwatch-dashboards.md](cloudwatch-dashboards.md).
 
 ## Log Analytics (capture 14)
 
@@ -281,7 +259,7 @@ Playground:
 ## Left out of Playground
 
 - Side nav: "Favorites and recents", "Ingestion", "AI Operations", "GenAI Observability", "Application Signals (APM)", "Infrastructure Monitoring", Logs > "Log Anomalies", Metrics > "Query Studio", "Explorer" and "Streams", "Network Monitoring", "Setup", "Omni", "Observability Workshops".
-- Overview, alarms, metrics and dashboards: everything the sections above list as left out, plus "Custom" time ranges everywhere, composite alarms, mute rules, anomaly detection, Logs and Alarms data sources, PromQL, alarm editing and tags, automatic dashboards, dashboard sharing and favorites.
+- Overview, alarms, metrics and dashboards: everything the sections above list as left out, plus "Custom" time ranges everywhere, composite alarms, mute rules, anomaly detection, Logs and Alarms data sources, PromQL, alarm editing and tags, dashboard sharing.
 - List: tabs "Data sources" and "Summary", "Get-set-go with unified data store", "Filters", the columns without data.
 - Log group page: the tabs other than Log streams and Tags, the detail fields without data.
 - Log Analytics: the opt-in banner, "Top N" tabs (no capture shows what a Top N tab holds; the same ranking is a query such as `stats count(*) as events by level | sort events desc | limit 10`, which the emulator runs and Visualization draws as bars), "Help", "Feedback", "Preferences", "Undo", "Redo", "Estimated bytes scanned", "Lookup tables", custom filters ("Add filter"), stopping a running query, sharing saved queries, the console's live tail "Apply filters" while a session runs.
