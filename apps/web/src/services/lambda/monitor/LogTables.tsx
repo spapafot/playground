@@ -8,17 +8,31 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import type { ApiError } from '../../../api/client';
 import type { MetricTimeRangeId } from '../../../components/metric-time-range';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { EMPTY_VALUE } from '../../../config';
 import { useExpensiveInvocations, useFailedInvocations } from '../lambda-queries';
 import type { ExpensiveInvocation, FailedInvocation } from '../lambda-types';
+import { LogStreamLink, UnbrokenValue } from './LogCells';
 
 type Numbered<Item> = Item & { index: number };
 
-const EXPENSIVE_COLUMNS: TableProps.ColumnDefinition<Numbered<ExpensiveInvocation>>[] = [
+const expensiveColumns = (
+  logGroup: string,
+): TableProps.ColumnDefinition<Numbered<ExpensiveInvocation>>[] => [
   { id: 'index', header: '#', cell: (item) => item.index },
-  { id: 'timestamp', header: 'Timestamp', cell: (item) => item.timestamp ?? EMPTY_VALUE },
-  { id: 'requestId', header: 'RequestId', cell: (item) => item.requestId },
-  { id: 'logStream', header: 'LogStream', cell: (item) => item.logStreamName ?? EMPTY_VALUE },
+  {
+    id: 'timestamp',
+    header: 'Timestamp',
+    cell: (item) => <UnbrokenValue value={item.timestamp} />,
+  },
+  {
+    id: 'requestId',
+    header: 'RequestId',
+    cell: (item) => <UnbrokenValue value={item.requestId} />,
+  },
+  {
+    id: 'logStream',
+    header: 'LogStream',
+    cell: (item) => <LogStreamLink logGroup={logGroup} name={item.logStreamName} />,
+  },
   { id: 'billedDuration', header: 'BilledDurationInMS', cell: (item) => item.billedDurationMs },
   { id: 'memorySet', header: 'MemorySetInMB', cell: (item) => item.memorySizeMb },
   {
@@ -28,11 +42,25 @@ const EXPENSIVE_COLUMNS: TableProps.ColumnDefinition<Numbered<ExpensiveInvocatio
   },
 ];
 
-const FAILED_COLUMNS: TableProps.ColumnDefinition<Numbered<FailedInvocation>>[] = [
+const failedColumns = (
+  logGroup: string,
+): TableProps.ColumnDefinition<Numbered<FailedInvocation>>[] => [
   { id: 'index', header: '#', cell: (item) => item.index },
-  { id: 'timestamp', header: 'Timestamp', cell: (item) => item.timestamp ?? EMPTY_VALUE },
-  { id: 'requestId', header: 'RequestId', cell: (item) => item.requestId ?? EMPTY_VALUE },
-  { id: 'logStream', header: 'LogStream', cell: (item) => item.logStreamName ?? EMPTY_VALUE },
+  {
+    id: 'timestamp',
+    header: 'Timestamp',
+    cell: (item) => <UnbrokenValue value={item.timestamp} />,
+  },
+  {
+    id: 'requestId',
+    header: 'RequestId',
+    cell: (item) => <UnbrokenValue value={item.requestId} />,
+  },
+  {
+    id: 'logStream',
+    header: 'LogStream',
+    cell: (item) => <LogStreamLink logGroup={logGroup} name={item.logStreamName} />,
+  },
   { id: 'message', header: 'Message', cell: (item) => <Box variant="code">{item.message}</Box> },
 ];
 
@@ -91,12 +119,13 @@ function LogTable<Item>({ title, result, columns }: LogTableProps<Item>) {
 
 interface LogTablesProps {
   functionName: string;
+  logGroup: string;
   range: MetricTimeRangeId;
   version?: string;
 }
 
 /** The two Logs Insights tables under "Recent invocations", for the dashboard's time range. */
-export function InsightsLogTables({ functionName, range, version }: LogTablesProps) {
+export function InsightsLogTables({ functionName, logGroup, range, version }: LogTablesProps) {
   const expensive = useExpensiveInvocations(functionName, range, version);
   const failed = useFailedInvocations(functionName, range, version);
   return (
@@ -104,12 +133,12 @@ export function InsightsLogTables({ functionName, range, version }: LogTablesPro
       <LogTable
         title="Most expensive invocations in GB-seconds (memory assigned * billed duration)"
         result={expensive}
-        columns={EXPENSIVE_COLUMNS}
+        columns={expensiveColumns(logGroup)}
       />
       <LogTable
         title="Failed invocations (execution errors, runtime exceptions, timeouts)"
         result={failed}
-        columns={FAILED_COLUMNS}
+        columns={failedColumns(logGroup)}
       />
     </>
   );

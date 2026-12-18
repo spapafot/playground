@@ -199,11 +199,16 @@ describe('MonitorTab', () => {
     });
     expect(await within(expensive).findByText('costly-request')).toBeInTheDocument();
     expect(within(expensive).getByText('1.509')).toBeInTheDocument();
+    expect(within(expensive).getByRole('link', { name: 'stream-a' })).toHaveAttribute(
+      'href',
+      `/cloudwatch/log-groups/${encodeURIComponent(detail.logGroup)}/streams/stream-a`,
+    );
     const failed = screen.getByRole('table', {
       name: 'Failed invocations (execution errors, runtime exceptions, timeouts)',
     });
     expect(await within(failed).findByText('failed-request')).toBeInTheDocument();
     expect(within(failed).getByText(/TypeError/)).toBeInTheDocument();
+    expect(within(failed).getByRole('link', { name: 'stream-b' })).toBeInTheDocument();
   });
 
   it('should show an error with a retry when the metrics cannot be read', async () => {

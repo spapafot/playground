@@ -252,6 +252,8 @@ export const lambdaPaths = {
 export const externalPaths = {
   iamRole: (roleName: string) => `/iam/roles/${encodeURIComponent(roleName)}`,
   logGroup: (logGroupName: string) => `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`,
+  logStream: (logGroupName: string, logStreamName: string) =>
+    `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}/streams/${encodeURIComponent(logStreamName)}`,
   sqsQueue: (queueName: string) => `/sqs/queues/${encodeURIComponent(queueName)}`,
   snsTopic: (topicArn: string) => `/sns/topics/${encodeURIComponent(topicArn)}`,
   eventBridgeRule: (eventBusName: string, ruleName: string) =>

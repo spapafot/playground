@@ -16,6 +16,7 @@ import { externalPaths } from '../lambda-paths';
 import { useRecentInvocations } from '../lambda-queries';
 import type { FunctionDetail, RecentInvocation } from '../lambda-types';
 import { DEFAULT_MONITOR_RANGE, FunctionMetricsContainer } from './FunctionMetricsContainer';
+import { LogStreamLink, UnbrokenValue } from './LogCells';
 import { InsightsLogTables } from './LogTables';
 
 const DECIMAL_PLACES = 2;
@@ -59,11 +60,23 @@ interface NumberedInvocation extends RecentInvocation {
   index: number;
 }
 
-const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<NumberedInvocation>[] = [
+const columnDefinitions = (logGroup: string): TableProps.ColumnDefinition<NumberedInvocation>[] => [
   { id: 'index', header: '#', cell: (item) => item.index },
-  { id: 'timestamp', header: 'Timestamp', cell: (item) => item.timestamp ?? EMPTY_VALUE },
-  { id: 'requestId', header: 'RequestId', cell: (item) => item.requestId },
-  { id: 'logStream', header: 'LogStream', cell: (item) => item.logStreamName ?? EMPTY_VALUE },
+  {
+    id: 'timestamp',
+    header: 'Timestamp',
+    cell: (item) => <UnbrokenValue value={item.timestamp} />,
+  },
+  {
+    id: 'requestId',
+    header: 'RequestId',
+    cell: (item) => <UnbrokenValue value={item.requestId} />,
+  },
+  {
+    id: 'logStream',
+    header: 'LogStream',
+    cell: (item) => <LogStreamLink logGroup={logGroup} name={item.logStreamName} />,
+  },
   {
     id: 'duration',
     header: 'DurationInMS',
@@ -84,10 +97,12 @@ const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<NumberedInvocation>[] = [
 
 function LogsContainer({
   functionName,
+  logGroup,
   range,
   version,
 }: {
   functionName: string;
+  logGroup: string;
   range: MetricTimeRangeId;
   version?: string;
 }) {
@@ -121,7 +136,7 @@ function LogsContainer({
         )}
         <Table
           items={invocations}
-          columnDefinitions={COLUMN_DEFINITIONS}
+          columnDefinitions={columnDefinitions(logGroup)}
           loading={isPending}
           loadingText="Loading invocations"
           variant="embedded"
@@ -153,7 +168,12 @@ function LogsContainer({
             </Box>
           }
         />
-        <InsightsLogTables functionName={functionName} range={range} version={version} />
+        <InsightsLogTables
+          functionName={functionName}
+          logGroup={logGroup}
+          range={range}
+          version={version}
+        />
       </SpaceBetween>
     </Container>
   );
@@ -208,7 +228,12 @@ export function MonitorTab({ functionDetail, version }: MonitorTabProps) {
         resource={metricsResource(functionName, filter, version)}
         description={version ? VERSION_METRICS_DESCRIPTION : undefined}
       />
-      <LogsContainer functionName={functionName} range={range} version={version} />
+      <LogsContainer
+        functionName={functionName}
+        logGroup={functionDetail.logGroup}
+        range={range}
+        version={version}
+      />
     </SpaceBetween>
   );
 }

@@ -124,6 +124,7 @@ export function FunctionDetailPage() {
           actions={
             detail && (
               <SpaceBetween direction="horizontal" size="xs">
+                {!version && <Button onClick={() => setOpenModal('throttle')}>Throttle</Button>}
                 <CopyToClipboard
                   variant="button"
                   textToCopy={detail.functionArn}
@@ -132,7 +133,6 @@ export function FunctionDetailPage() {
                   copySuccessText="Function ARN copied"
                   copyErrorText="Failed to copy the function ARN"
                 />
-                {!version && <Button onClick={() => setOpenModal('throttle')}>Throttle</Button>}
                 {!version && (
                   <ButtonDropdown
                     items={[

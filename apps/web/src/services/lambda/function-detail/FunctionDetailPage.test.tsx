@@ -12,6 +12,7 @@ import {
 } from '../lambda-test-data';
 
 const FUNCTION_NAME = 'orders-api';
+const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
 const DETAIL_PATH = `/lambda/functions/${FUNCTION_NAME}`;
 const detail = createFunctionDetail(FUNCTION_NAME, {
   description: 'Handles orders',
@@ -34,6 +35,12 @@ describe('FunctionDetailPage', () => {
       'href',
       detail.functionUrl,
     );
+    // The overview's ARN has its own copy button; the header one comes first
+    const throttle = screen.getByRole('button', { name: 'Throttle' });
+    const [copyArn] = screen.getAllByRole('button', { name: 'Copy ARN' });
+    const actions = screen.getByRole('button', { name: 'Actions' });
+    expect(throttle?.compareDocumentPosition(copyArn as Node)).toBe(FOLLOWING);
+    expect(copyArn?.compareDocumentPosition(actions as Node)).toBe(FOLLOWING);
     const tabNames = screen.getAllByRole('tab').map((tab) => tab.textContent);
     expect(tabNames).toEqual(['Code', 'Test', 'Monitor', 'Configuration', 'Aliases', 'Versions']);
   });
@@ -226,6 +233,10 @@ describe('FunctionDetailPage', () => {
     // Assert
     expect(await screen.findByText('request-1')).toBeInTheDocument();
     expect(screen.getByText('4.47')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '2026/11/14/[$LATEST]abc' })).toHaveAttribute(
+      'href',
+      `/cloudwatch/log-groups/${encodeURIComponent(detail.logGroup)}/streams/${encodeURIComponent('2026/11/14/[$LATEST]abc')}`,
+    );
     expect(screen.getByRole('button', { name: 'View CloudWatch logs' })).toBeInTheDocument();
   });
 
