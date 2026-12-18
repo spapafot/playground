@@ -4,7 +4,7 @@ import { createLambdaLiveContext, LIVE_TEST_TIMEOUT_MS } from '../lambda-live-co
 import type { FunctionConcurrency } from './concurrency-service.js';
 
 const live = createLambdaLiveContext();
-const HTTP_BAD_REQUEST = 400;
+const HTTP_TOO_MANY_REQUESTS = 429;
 
 afterAll(live.cleanUp, LIVE_TEST_TIMEOUT_MS);
 
@@ -31,7 +31,7 @@ describeLive('Lambda concurrency against the emulator', () => {
       const invoked = await live.send(`${path}/invoke`, 'POST', { payload: '{}' });
 
       // Assert
-      expect(throttled.status).toBe(HTTP_BAD_REQUEST);
+      expect(throttled.status).toBe(HTTP_TOO_MANY_REQUESTS);
       expect(throttled.body).toMatchObject({ error: { code: 'TooManyRequestsException' } });
       expect(reserved).toMatchObject({ reserved: 0, recursiveLoop: 'Terminate' });
       expect(invoked.status).toBe(200);
