@@ -172,6 +172,7 @@ describe('EditObjectOwnershipPage', () => {
 
 describe('EditBucketAclPage', () => {
   const ROUTE = 'PUT /api/s3/buckets/demo/acl';
+  const OTHER_ACCOUNT_ID = 'c'.repeat(64);
 
   it('should ask to acknowledge public access, then save every grant', async () => {
     // Arrange
@@ -182,7 +183,7 @@ describe('EditBucketAclPage', () => {
     expect(saveButton()).toBeDisabled();
     await user.click(screen.getByRole('checkbox', { name: /I understand the effects/ }));
     await user.click(screen.getByRole('button', { name: 'Add grantee' }));
-    await user.type(screen.getByLabelText('Canonical ID of account 1'), 'other-id');
+    await user.type(screen.getByLabelText('Canonical ID of account 1'), OTHER_ACCOUNT_ID);
     await user.click(screen.getByRole('checkbox', { name: 'Account 1: Bucket ACL Read' }));
 
     // Act
@@ -194,9 +195,31 @@ describe('EditBucketAclPage', () => {
       grants: [
         ...OWNER_ONLY_ACL.grants,
         { grantee: 'everyone', canonicalId: null, permissions: ['READ'] },
-        { grantee: 'account', canonicalId: 'other-id', permissions: ['READ_ACP'] },
+        { grantee: 'account', canonicalId: OTHER_ACCOUNT_ID, permissions: ['READ_ACP'] },
       ],
     });
+  });
+
+  it('should refuse a malformed canonical ID and a row without permissions', async () => {
+    // Arrange
+    const { api, user } = setup('acl', <EditBucketAclPage />, aclsEnabled);
+    await user.click(await screen.findByRole('button', { name: 'Add grantee' }));
+    await user.type(screen.getByLabelText('Canonical ID of account 1'), 'not-a-canonical-id');
+    await user.click(screen.getByRole('checkbox', { name: 'Account 1: Objects List' }));
+    await user.click(screen.getByRole('button', { name: 'Add grantee' }));
+    await user.type(screen.getByLabelText('Canonical ID of account 2'), OTHER_ACCOUNT_ID);
+
+    // Act
+    await user.click(saveButton());
+
+    // Assert
+    expect(
+      screen.getByText('Enter the 64 hexadecimal characters of a canonical user ID.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Choose at least one permission for this account.'),
+    ).toBeInTheDocument();
+    expect(api.requestsTo(ROUTE)).toHaveLength(0);
   });
 
   it('should name an account row without a canonical ID and not save', async () => {

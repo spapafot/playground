@@ -119,11 +119,24 @@ export function hasPublicGrant(grants: AclGrant[]): boolean {
   );
 }
 
-/** The error under each "other account" row: its ID is missing or used twice. */
+/** S3 canonical user IDs are 64 hexadecimal characters, in either case. */
+const CANONICAL_ID_PATTERN = /^[0-9a-f]{64}$/i;
+
+/**
+ * The error under each "other account" row: its ID is missing, malformed or used twice, or it
+ * has no permission, which would drop the row on save.
+ */
 export function getAccountGrantErrors(grants: AclGrant[]): (string | null)[] {
-  const ids = getAccountGrants(grants).map((grant) => (grant.canonicalId ?? '').trim());
+  const accountGrants = getAccountGrants(grants);
+  const ids = accountGrants.map((grant) => (grant.canonicalId ?? '').trim());
   return ids.map((id, index) => {
     if (!id) return 'Enter the canonical user ID of the account.';
-    return ids.indexOf(id) < index ? 'This account is listed already.' : null;
+    if (!CANONICAL_ID_PATTERN.test(id)) {
+      return 'Enter the 64 hexadecimal characters of a canonical user ID.';
+    }
+    if (ids.indexOf(id) < index) return 'This account is listed already.';
+    return accountGrants[index]?.permissions.length
+      ? null
+      : 'Choose at least one permission for this account.';
   });
 }
