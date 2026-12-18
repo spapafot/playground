@@ -1,12 +1,15 @@
 import {
   CreateAccessPointCommand,
   DeleteAccessPointCommand,
+  DeleteAccessPointScopeCommand,
   GetAccessPointCommand,
   GetAccessPointPolicyCommand,
   GetAccessPointPolicyStatusCommand,
+  GetAccessPointScopeCommand,
   ListAccessPointsCommand,
   ListTagsForResourceCommand,
   PutAccessPointPolicyCommand,
+  PutAccessPointScopeCommand,
   S3ControlClient,
   TagResourceCommand,
   UntagResourceCommand,
@@ -31,6 +34,8 @@ const BLOCK_ALL = {
   blockPublicPolicy: true,
   restrictPublicBuckets: true,
 };
+const DIRECTORY_NAME = 'logs--use1-az4--xa-s3';
+const DIRECTORY_ARN = `arn:aws:s3express:us-east-1:${TEST_ACCOUNT_ID}:accesspoint/${DIRECTORY_NAME}`;
 const SDK_ACCESS_POINT = {
   Name: NAME,
   Bucket: 'demo',
@@ -120,6 +125,32 @@ describe('S3 access point routes', () => {
       });
     });
 
+    it('should read the scope of an access point of a directory bucket only', async () => {
+      controlMock.on(GetAccessPointCommand, { Name: DIRECTORY_NAME }).resolves({
+        ...SDK_ACCESS_POINT,
+        Name: DIRECTORY_NAME,
+        Bucket: 'demo--use1-az4--x-s3',
+        AccessPointArn: DIRECTORY_ARN,
+      });
+      controlMock
+        .on(GetAccessPointScopeCommand)
+        .resolves({ Scope: { Prefixes: ['logs/*'], Permissions: ['GetObject'] } });
+
+      const directory = await callRoute(routes(), `/access-points/${DIRECTORY_NAME}`);
+      const general = await callRoute(routes(), `/access-points/${NAME}`);
+
+      expect(directory.body).toMatchObject({
+        accessPoint: {
+          bucketType: 'directory',
+          scope: { prefixes: ['logs/*'], permissions: ['GetObject'] },
+        },
+      });
+      expect(general.body).toMatchObject({
+        accessPoint: { bucketType: 'general-purpose', scope: null },
+      });
+      expect(controlMock.commandCalls(GetAccessPointScopeCommand)).toHaveLength(1);
+    });
+
     it('should answer 404 when the access point does not exist', async () => {
       controlMock.on(GetAccessPointCommand).rejects(awsError('NoSuchAccessPoint', 404));
 
@@ -160,6 +191,29 @@ describe('S3 access point routes', () => {
       expect(controlMock.commandCalls(PutAccessPointPolicyCommand)).toHaveLength(1);
     });
 
+    it('should create an access point with a scope and leave out an empty one', async () => {
+      controlMock.on(CreateAccessPointCommand).resolves({ AccessPointArn: DIRECTORY_ARN });
+      const base = { bucket: 'demo--use1-az4--x-s3', publicAccessBlock: BLOCK_ALL };
+
+      await callRoute(routes(), '/access-points', 'POST', {
+        ...base,
+        name: DIRECTORY_NAME,
+        scope: { prefixes: ['logs/*'], permissions: ['GetObject', 'ListBucket'] },
+      });
+      await callRoute(routes(), '/access-points', 'POST', {
+        ...base,
+        name: DIRECTORY_NAME,
+        scope: { prefixes: [], permissions: [] },
+      });
+
+      const [scoped, open] = controlMock.commandCalls(CreateAccessPointCommand);
+      expect(scoped?.args[0].input.Scope).toEqual({
+        Prefixes: ['logs/*'],
+        Permissions: ['GetObject', 'ListBucket'],
+      });
+      expect(open?.args[0].input.Scope).toBeUndefined();
+    });
+
     it('should remove the access point again when its policy is refused', async () => {
       controlMock.on(CreateAccessPointCommand).resolves({ AccessPointArn: ARN });
       controlMock.on(PutAccessPointPolicyCommand).rejects(awsError('MalformedPolicy'));
@@ -191,6 +245,43 @@ describe('S3 access point routes', () => {
         });
       },
     );
+  });
+
+  describe('PUT /access-points/:name/scope', () => {
+    it('should store a scope and delete one that limits nothing', async () => {
+      controlMock.on(PutAccessPointScopeCommand).resolves({});
+      controlMock.on(DeleteAccessPointScopeCommand).resolves({});
+      const path = `/access-points/${DIRECTORY_NAME}/scope`;
+
+      const stored = await callRoute(routes(), path, 'PUT', {
+        prefixes: ['a/*'],
+        permissions: [],
+      });
+      const removed = await callRoute(routes(), path, 'PUT', { prefixes: [], permissions: [] });
+
+      expect([stored.status, removed.status]).toEqual([204, 204]);
+      expect(controlMock.commandCalls(PutAccessPointScopeCommand)[0]?.args[0].input).toEqual({
+        AccountId: TEST_ACCOUNT_ID,
+        Name: DIRECTORY_NAME,
+        Scope: { Prefixes: ['a/*'], Permissions: undefined },
+      });
+      expect(controlMock.commandCalls(DeleteAccessPointScopeCommand)).toHaveLength(1);
+    });
+
+    it('should refuse an unknown permission and prefixes over 512 characters', async () => {
+      const path = `/access-points/${DIRECTORY_NAME}/scope`;
+
+      const unknown = await callRoute(routes(), path, 'PUT', {
+        prefixes: [],
+        permissions: ['GetBucketPolicy'],
+      });
+      const tooLong = await callRoute(routes(), path, 'PUT', {
+        prefixes: ['a'.repeat(300), 'b'.repeat(213)],
+        permissions: [],
+      });
+
+      expect([unknown.status, tooLong.status]).toEqual([400, 400]);
+    });
   });
 
   describe('PUT /access-points/:name/tags', () => {

@@ -9,6 +9,7 @@ import { putTextObject, runSmoke, s3Api, uniqueSuffix } from './lib/s3-smoke.mjs
 const suffix = uniqueSuffix();
 const directoryBase = `lc-s3a-smoke-${suffix}`;
 const directoryBucket = `${directoryBase}--use1-az4--x-s3`;
+const directoryAccessPoint = `lc-s3a-smoke-ap-${suffix}--use1-az4--xa-s3`;
 const tableBucket = `lc-s3a-smoke-tables-${suffix}`;
 const vectorBucket = `lc-s3a-smoke-vectors-${suffix}`;
 
@@ -38,7 +39,49 @@ async function checkDirectoryBuckets(smoke) {
     smoke.heading('Default encryption'),
   );
   await smoke.screenshot('directory-bucket-properties');
+}
 
+async function checkDirectoryAccessPoints(smoke) {
+  const { page } = smoke;
+  await smoke.open(
+    `/s3/directory-buckets/${directoryBucket}?tab=access-points`,
+    page.getByText("This bucket doesn't have any access points."),
+  );
+  await smoke.button('Create access point').click();
+  await smoke.field('Base name').fill(`lc-s3a-smoke-ap-${suffix}`);
+  await smoke.expectText(`Full access point name: ${directoryAccessPoint}`);
+  await page
+    .getByRole('radio', { name: /^Limit the scope of this access point using prefixes/ })
+    .check();
+  await smoke.button('Add prefix').click();
+  await page.getByRole('textbox', { name: 'Prefix 1' }).fill('logs/*');
+  await smoke.choose('Permissions', 'GetObject');
+  await page.keyboard.press('Escape');
+  await smoke.screenshot('create-directory-access-point');
+  await smoke.button('Create access point for directory bucket').click();
+  await smoke.expectText(`Successfully created access point "${directoryAccessPoint}"`);
+  await smoke.screenshot('directory-access-points');
+
+  await page.getByRole('link', { name: directoryAccessPoint, exact: true }).click();
+  await page.getByRole('tab', { name: 'Permissions' }).click();
+  await smoke.heading('Access point scope').waitFor();
+  await smoke.expectText('logs/*');
+  await smoke.screenshot('directory-access-point-permissions');
+  await page.getByRole('button', { name: 'Edit access point scope' }).click();
+  await page.getByRole('radio', { name: /^Apply access to the entire bucket/ }).check();
+  await smoke.button('Save changes').click();
+  await smoke.expectText(`Successfully edited the scope of access point "${directoryAccessPoint}"`);
+  await smoke.expectText('No scope. The access point allows all prefixes');
+  await smoke.button('Delete').click();
+  await smoke.confirmDelete(
+    directoryAccessPoint,
+    `Successfully deleted access point "${directoryAccessPoint}"`,
+  );
+}
+
+async function deleteDirectoryBucket(smoke) {
+  const { page } = smoke;
+  await smoke.open(`/s3/directory-buckets/${directoryBucket}`, smoke.button('Empty'));
   await smoke.button('Empty').click();
   const dialog = page.getByRole('dialog').filter({ visible: true });
   await dialog.getByRole('textbox').fill('permanently delete');
@@ -164,6 +207,7 @@ async function cleanUpTableBucket() {
 async function cleanUp() {
   await cleanUpTableBucket();
   await cleanUpVectorBucket();
+  await s3Api('DELETE', `/access-points/${directoryAccessPoint}`);
   await s3Api('POST', `/directory-buckets/${directoryBucket}/empty`);
   await s3Api('DELETE', `/directory-buckets/${directoryBucket}`);
 }
@@ -173,6 +217,8 @@ await runSmoke({
   warmUpPaths: ['/s3/directory-buckets', '/s3/table-buckets', '/s3/vector-buckets'],
   steps: {
     'directory buckets': checkDirectoryBuckets,
+    'directory access points': checkDirectoryAccessPoints,
+    'delete directory bucket': deleteDirectoryBucket,
     'table buckets': checkTableBuckets,
     'vector buckets': checkVectorBuckets,
   },

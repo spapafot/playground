@@ -19,13 +19,14 @@ import { PublicAccessBlockFields } from '../shared/PublicAccessBlockFields';
 import { ResourceGuard } from '../shared/ResourceGuard';
 import { ResourceTagsSection } from '../shared/ResourceTagsSection';
 import { useTabParam } from '../shared/use-tab-param';
-import { accessPointPaths } from './access-points-paths';
+import { AccessPointScopeSection } from './AccessPointScopeSection';
+import { accessPointPathsFor, directoryAccessPointPaths } from './access-points-paths';
 import {
   useAccessPoint,
   useDeleteAccessPointPolicy,
   useSetAccessPointTags,
 } from './access-points-queries';
-import type { AccessPointDetail } from './access-points-types';
+import type { AccessPointBucketType, AccessPointDetail } from './access-points-types';
 import { DeleteAccessPointModal } from './DeleteAccessPointModal';
 
 const TAB_IDS = ['properties', 'permissions'] as const;
@@ -86,6 +87,7 @@ function PropertiesTab({ accessPoint }: { accessPoint: AccessPointDetail }) {
 
 function PermissionsTab({ accessPoint }: { accessPoint: AccessPointDetail }) {
   const deletePolicy = useDeleteAccessPointPolicy(accessPoint.name);
+  const paths = accessPointPathsFor(accessPoint.bucketType);
 
   return (
     <SpaceBetween size="l">
@@ -103,29 +105,41 @@ function PermissionsTab({ accessPoint }: { accessPoint: AccessPointDetail }) {
           ]}
         />
       </Container>
-      <Container
-        header={
-          <Header variant="h2" description={BLOCK_PUBLIC_ACCESS_DESCRIPTION}>
-            Block Public Access settings for this Access Point
-          </Header>
-        }
-      >
-        <PublicAccessBlockFields value={accessPoint.publicAccessBlock} />
-      </Container>
+      {accessPoint.scope ? (
+        <AccessPointScopeSection
+          scope={accessPoint.scope}
+          editPath={directoryAccessPointPaths.editScope(accessPoint.name)}
+        />
+      ) : (
+        <Container
+          header={
+            <Header variant="h2" description={BLOCK_PUBLIC_ACCESS_DESCRIPTION}>
+              Block Public Access settings for this Access Point
+            </Header>
+          }
+        >
+          <PublicAccessBlockFields value={accessPoint.publicAccessBlock} />
+        </Container>
+      )}
       <PolicySection
         title="Access point policy"
         description={POLICY_DESCRIPTION}
         policy={accessPoint.policy}
-        editPath={accessPointPaths.editPolicy(accessPoint.name)}
+        editPath={paths.editPolicy(accessPoint.name)}
         deleteMutation={deletePolicy}
       />
     </SpaceBetween>
   );
 }
 
-export function AccessPointPage() {
+interface AccessPointPageProps {
+  bucketType?: AccessPointBucketType;
+}
+
+export function AccessPointPage({ bucketType = 'general-purpose' }: AccessPointPageProps) {
   const { accessPoint: name = '' } = useParams();
   const navigate = useNavigate();
+  const paths = accessPointPathsFor(bucketType);
   const query = useAccessPoint(name);
   const { activeTabId, openTab } = useTabParam(TAB_IDS);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -149,7 +163,7 @@ export function AccessPointPage() {
         resourceType="access point"
         resourceName={name}
         query={query}
-        listPath={accessPointPaths.list}
+        listPath={paths.list}
         listText="View all access points"
       >
         {(accessPoint) => (
@@ -176,9 +190,13 @@ export function AccessPointPage() {
         <DeleteAccessPointModal
           name={name}
           onDismiss={() => setIsDeleting(false)}
-          onDeleted={() => navigate(accessPointPaths.list)}
+          onDeleted={() => navigate(paths.list)}
         />
       )}
     </ContentLayout>
   );
+}
+
+export function DirectoryAccessPointPage() {
+  return <AccessPointPage bucketType="directory" />;
 }

@@ -9,26 +9,43 @@ import { useCopyText } from '../../../components/use-copy-text';
 import { EMPTY_VALUE } from '../../../config';
 import { s3Paths } from '../s3-paths';
 import { S3ResourceTable } from '../shared/S3ResourceTable';
-import { accessPointPaths } from './access-points-paths';
+import { accessPointPathsFor } from './access-points-paths';
 import { useAccessPoints } from './access-points-queries';
-import type { AccessPointSummary } from './access-points-types';
+import type { AccessPointBucketType, AccessPointSummary } from './access-points-types';
 import { DeleteAccessPointModal } from './DeleteAccessPointModal';
 
 interface AccessPointsTableProps {
   /** Shows the access points of this bucket only, for the bucket page's tab. */
   bucketName?: string;
+  bucketType?: AccessPointBucketType;
 }
+
+const TABLE_TEXT = {
+  'general-purpose': {
+    title: 'Access Points',
+    description:
+      'Amazon S3 Access Points simplify managing data access at scale for shared datasets in S3. Access points are named network endpoints that are attached to buckets.',
+  },
+  directory: {
+    title: 'Access points for directory buckets',
+    description:
+      'Access points for directory buckets are named network endpoints that you can use to manage access to shared datasets in directory buckets.',
+  },
+} as const;
 
 type OpenModal = { kind: 'delete'; name: string } | null;
 
-export function AccessPointsTable({ bucketName }: AccessPointsTableProps) {
+export function AccessPointsTable({
+  bucketName,
+  bucketType = 'general-purpose',
+}: AccessPointsTableProps) {
   const navigate = useNavigate();
   const copyText = useCopyText();
-  const query = useAccessPoints(bucketName);
+  const query = useAccessPoints(bucketType, bucketName);
   const [openModal, setOpenModal] = useState<OpenModal>(null);
-  const createPath = bucketName
-    ? accessPointPaths.createForBucket(bucketName)
-    : accessPointPaths.create;
+  const paths = accessPointPathsFor(bucketType);
+  const text = TABLE_TEXT[bucketType];
+  const createPath = bucketName ? paths.createForBucket(bucketName) : paths.create;
 
   function renderActions(selected: AccessPointSummary | undefined) {
     return (
@@ -58,7 +75,7 @@ export function AccessPointsTable({ bucketName }: AccessPointsTableProps) {
           onItemClick={({ detail }) => {
             if (!selected) return;
             if (detail.id === 'delete') setOpenModal({ kind: 'delete', name: selected.name });
-            else navigate(accessPointPaths.editPolicy(selected.name));
+            else navigate(paths.editPolicy(selected.name));
           }}
         >
           Actions
@@ -73,10 +90,10 @@ export function AccessPointsTable({ bucketName }: AccessPointsTableProps) {
   return (
     <>
       <S3ResourceTable
-        title="Access Points"
+        title={text.title}
         resourceLabel="access points"
-        infoTopic="Access Points"
-        description="Amazon S3 Access Points simplify managing data access at scale for shared datasets in S3. Access points are named network endpoints that are attached to buckets."
+        infoTopic={text.title}
+        description={text.description}
         query={query}
         itemKey={(accessPoint) => accessPoint.name}
         filterPlaceholder="Find Access Points by name"
@@ -96,9 +113,7 @@ export function AccessPointsTable({ bucketName }: AccessPointsTableProps) {
           {
             id: 'name',
             header: 'Name',
-            cell: ({ name }) => (
-              <RouterLink href={accessPointPaths.detail(name)}>{name}</RouterLink>
-            ),
+            cell: ({ name }) => <RouterLink href={paths.detail(name)}>{name}</RouterLink>,
             sortingField: 'name',
             isRowHeader: true,
           },

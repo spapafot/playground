@@ -9,6 +9,7 @@ import {
   tagsBodySchema,
 } from '../shared/s3-area-common.js';
 import type { S3AreaRoutes } from '../shared/s3-area-context.js';
+import { accessPointScopeSchema, putAccessPointScope } from './access-point-scope.js';
 import {
   createAccessPoint,
   deleteAccessPoint,
@@ -34,6 +35,7 @@ const createAccessPointSchema = z.object({
   publicAccessBlock: publicAccessBlockSchema,
   policy: policyTextSchema.optional(),
   tags: tagMapSchema.optional(),
+  scope: accessPointScopeSchema.optional(),
 });
 
 const listAccessPointsSchema = z.object({ bucket: z.string().min(1).optional() });
@@ -61,6 +63,10 @@ export const createAccessPointsRoutes: S3AreaRoutes = (context) =>
     })
     .delete('/access-points/:name/policy', async (c) => {
       await deleteAccessPointPolicy(context, c.req.param('name'));
+      return c.body(null, 204);
+    })
+    .put('/access-points/:name/scope', validate('json', accessPointScopeSchema), async (c) => {
+      await putAccessPointScope(context, c.req.param('name'), c.req.valid('json'));
       return c.body(null, 204);
     })
     .put('/access-points/:name/tags', validate('json', tagsBodySchema), async (c) => {

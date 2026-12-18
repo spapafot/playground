@@ -1,6 +1,27 @@
 import type { PublicAccessBlock, TagMap } from '../s3-types';
 
 export type NetworkOrigin = 'Internet' | 'VPC';
+export type AccessPointBucketType = 'general-purpose' | 'directory';
+
+/** The object operations a scope can allow, in the console's order. */
+export const SCOPE_PERMISSIONS = [
+  'GetObject',
+  'GetObjectAttributes',
+  'ListMultipartUploadParts',
+  'ListBucket',
+  'ListBucketMultipartUploads',
+  'PutObject',
+  'DeleteObject',
+  'AbortMultipartUpload',
+] as const;
+
+export type ScopePermission = (typeof SCOPE_PERMISSIONS)[number];
+
+/** Limits an access point of a directory bucket; empty lists limit nothing. */
+export interface AccessPointScope {
+  prefixes: string[];
+  permissions: ScopePermission[];
+}
 
 export interface AccessPointSummary {
   name: string;
@@ -11,6 +32,7 @@ export interface AccessPointSummary {
   /** Works as a bucket name in object requests. */
   alias: string | null;
   arn: string;
+  bucketType: AccessPointBucketType;
 }
 
 export interface AccessPointDetail extends AccessPointSummary {
@@ -19,6 +41,8 @@ export interface AccessPointDetail extends AccessPointSummary {
   policy: string | null;
   isPolicyPublic: boolean;
   tags: TagMap;
+  /** Null for access points of general purpose buckets. */
+  scope: AccessPointScope | null;
 }
 
 export interface CreateAccessPointInput {
@@ -28,4 +52,5 @@ export interface CreateAccessPointInput {
   publicAccessBlock: PublicAccessBlock;
   policy?: string;
   tags?: TagMap;
+  scope?: AccessPointScope;
 }

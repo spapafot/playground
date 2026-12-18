@@ -12,6 +12,12 @@ import {
 } from '@aws-sdk/client-s3-control';
 import { getControlTags, setControlTags } from '../shared/control-tags.js';
 import {
+  getAccessPointScope,
+  hasScope,
+  toSdkScope,
+  type AccessPointScope,
+} from './access-point-scope.js';
+import {
   toPublicAccessBlock,
   toSdkPublicAccessBlock,
   type PublicAccessBlock,
@@ -30,7 +36,11 @@ const NO_POLICY_ERROR = 'NoSuchAccessPointPolicy';
 // ListAccessPoints answers this 400 message instead of an empty page for an unknown bucket
 const UNKNOWN_BUCKET_MESSAGE = 'No access point attached to this bucket';
 
+// Access points of directory buckets have "s3express" ARNs
+const DIRECTORY_ARN_PATTERN = /^arn:[^:]+:s3express:/;
+
 export type NetworkOrigin = 'Internet' | 'VPC';
+export type AccessPointBucketType = 'general-purpose' | 'directory';
 
 export interface AccessPointSummary {
   name: string;
@@ -40,6 +50,7 @@ export interface AccessPointSummary {
   vpcId: string | null;
   alias: string | null;
   arn: string;
+  bucketType: AccessPointBucketType;
 }
 
 export interface AccessPointDetail extends AccessPointSummary {
@@ -50,6 +61,8 @@ export interface AccessPointDetail extends AccessPointSummary {
   /** Whether S3 counts the policy as public. False without a policy. */
   isPolicyPublic: boolean;
   tags: TagMap;
+  /** What the access point allows in its directory bucket; null for general purpose buckets. */
+  scope: AccessPointScope | null;
 }
 
 export interface CreateAccessPointInput {
@@ -59,6 +72,8 @@ export interface CreateAccessPointInput {
   publicAccessBlock: PublicAccessBlock;
   policy?: string;
   tags?: TagMap;
+  /** Only for directory buckets. */
+  scope?: AccessPointScope;
 }
 
 export function toAccessPointSummary(
@@ -72,6 +87,9 @@ export function toAccessPointSummary(
     vpcId: accessPoint.VpcConfiguration?.VpcId ?? null,
     alias: accessPoint.Alias ?? null,
     arn: accessPoint.AccessPointArn ?? '',
+    bucketType: DIRECTORY_ARN_PATTERN.test(accessPoint.AccessPointArn ?? '')
+      ? 'directory'
+      : 'general-purpose',
   };
 }
 
@@ -118,9 +136,10 @@ export async function getAccessPoint(
     .s3Control()
     .send(new GetAccessPointCommand({ AccountId, Name: name }));
   const summary = toAccessPointSummary(accessPoint);
-  const [policy, tags] = await Promise.all([
+  const [policy, tags, scope] = await Promise.all([
     getPolicy(context, name),
     getControlTags(context, summary.arn),
+    summary.bucketType === 'directory' ? getAccessPointScope(context, name) : null,
   ]);
   return {
     ...summary,
@@ -129,6 +148,7 @@ export async function getAccessPoint(
     policy: policy?.text ?? null,
     isPolicyPublic: policy?.isPublic ?? false,
     tags,
+    scope,
   };
 }
 
@@ -166,6 +186,7 @@ export async function createAccessPoint(
       VpcConfiguration: input.vpcId ? { VpcId: input.vpcId } : undefined,
       PublicAccessBlockConfiguration: toSdkPublicAccessBlock(input.publicAccessBlock),
       Tags: toOptionalS3Tags(input.tags),
+      Scope: hasScope(input.scope) ? toSdkScope(input.scope) : undefined,
     }),
   );
   if (input.policy) {

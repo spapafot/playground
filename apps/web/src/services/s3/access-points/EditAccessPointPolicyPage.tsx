@@ -5,13 +5,21 @@ import { useParams } from 'react-router-dom';
 import { TAB_PARAM } from '../s3-paths';
 import { PolicyForm } from '../shared/PolicyForm';
 import { ResourceGuard } from '../shared/ResourceGuard';
-import { accessPointPaths } from './access-points-paths';
+import { accessPointPathsFor } from './access-points-paths';
 import { useAccessPoint, usePutAccessPointPolicy } from './access-points-queries';
+import type { AccessPointBucketType } from './access-points-types';
 
-export function EditAccessPointPolicyPage() {
+interface EditAccessPointPolicyPageProps {
+  bucketType?: AccessPointBucketType;
+}
+
+export function EditAccessPointPolicyPage({
+  bucketType = 'general-purpose',
+}: EditAccessPointPolicyPageProps) {
   const { accessPoint: name = '' } = useParams();
   const query = useAccessPoint(name);
   const putPolicy = usePutAccessPointPolicy(name);
+  const paths = accessPointPathsFor(bucketType);
 
   return (
     <ContentLayout header={<Header variant="h1">Edit access point policy</Header>}>
@@ -19,7 +27,7 @@ export function EditAccessPointPolicyPage() {
         resourceType="access point"
         resourceName={name}
         query={query}
-        listPath={accessPointPaths.list}
+        listPath={paths.list}
         listText="View all access points"
       >
         {(accessPoint) => (
@@ -30,10 +38,14 @@ export function EditAccessPointPolicyPage() {
             arn={accessPoint.arn}
             policy={accessPoint.policy}
             mutation={putPolicy}
-            returnPath={`${accessPointPaths.detail(name)}?${TAB_PARAM}=permissions`}
+            returnPath={`${paths.detail(name)}?${TAB_PARAM}=permissions`}
           />
         )}
       </ResourceGuard>
     </ContentLayout>
   );
+}
+
+export function EditDirectoryAccessPointPolicyPage() {
+  return <EditAccessPointPolicyPage bucketType="directory" />;
 }

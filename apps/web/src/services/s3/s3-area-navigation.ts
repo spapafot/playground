@@ -5,8 +5,9 @@ import { accessAnalyzerPaths } from './access-analyzer/access-analyzer-paths';
 import { accessAnalyzerRoutes } from './access-analyzer/access-analyzer-routes';
 import { accessGrantsPaths } from './access-grants/access-grants-paths';
 import { accessGrantsRoutes } from './access-grants/access-grants-routes';
-import { accessPointPaths } from './access-points/access-points-paths';
+import { accessPointPaths, directoryAccessPointPaths } from './access-points/access-points-paths';
 import { accessPointRoutes } from './access-points/access-points-routes';
+import { directoryAccessPointRoutes } from './access-points/directory-access-points-routes';
 import { accountSettingsPaths } from './account-settings/account-settings-paths';
 import { accountSettingsRoutes } from './account-settings/account-settings-routes';
 import { batchJobPaths } from './batch-operations/batch-jobs-paths';
@@ -41,6 +42,11 @@ export const s3AreaNavItems: SideNavigationProps.Item[] = [
     text: 'Access management and security',
     items: [
       { type: 'link', text: 'Access Points', href: accessPointPaths.list },
+      {
+        type: 'link',
+        text: 'Access points for directory buckets',
+        href: directoryAccessPointPaths.list,
+      },
       { type: 'link', text: 'Access Grants', href: accessGrantsPaths.overview },
       { type: 'link', text: 'IAM Access Analyzer', href: accessAnalyzerPaths.overview },
     ],
@@ -63,6 +69,7 @@ export const s3AreaNavItems: SideNavigationProps.Item[] = [
 
 export const s3AreaRoutes: ServiceRoute[] = [
   ...accessPointRoutes,
+  ...directoryAccessPointRoutes,
   ...batchJobRoutes,
   ...accountSettingsRoutes,
   ...directoryBucketRoutes,

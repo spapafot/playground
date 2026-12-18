@@ -4,7 +4,12 @@ import type { ApiError } from '../../../api/client';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import type { TagMap } from '../s3-types';
 import { accessPointsApi } from './access-points-api';
-import type { AccessPointDetail, AccessPointSummary } from './access-points-types';
+import type {
+  AccessPointBucketType,
+  AccessPointDetail,
+  AccessPointScope,
+  AccessPointSummary,
+} from './access-points-types';
 
 const accessPointKeys = {
   lists: ['s3', 'access-points', 'list'] as const,
@@ -12,11 +17,14 @@ const accessPointKeys = {
   detail: (name: string) => ['s3', 'access-points', 'detail', name] as const,
 };
 
-/** Every access point of the account, or those of one bucket. */
-export function useAccessPoints(bucket = '') {
+/** The access points of one bucket type, in the whole account or of one bucket. */
+export function useAccessPoints(bucketType: AccessPointBucketType, bucket = '') {
   return useQuery<AccessPointSummary[], ApiError>({
     queryKey: accessPointKeys.list(bucket),
     queryFn: () => accessPointsApi.list(bucket || undefined),
+    // S3 lists both kinds together; the console shows each kind on its own page
+    select: (accessPoints) =>
+      accessPoints.filter((accessPoint) => accessPoint.bucketType === bucketType),
   });
 }
 
@@ -45,6 +53,13 @@ export function usePutAccessPointPolicy(name: string) {
 export function useDeleteAccessPointPolicy(name: string) {
   return useInvalidatingMutation<void>(
     () => accessPointsApi.deletePolicy(name),
+    [accessPointKeys.detail(name)],
+  );
+}
+
+export function usePutAccessPointScope(name: string) {
+  return useInvalidatingMutation(
+    (scope: AccessPointScope) => accessPointsApi.putScope(name, scope),
     [accessPointKeys.detail(name)],
   );
 }

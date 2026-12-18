@@ -23,6 +23,8 @@ const ACCESS_POINT: AccessPointDetail = {
   policy: null,
   isPolicyPublic: false,
   tags: { team: 'storage' },
+  bucketType: 'general-purpose',
+  scope: null,
 };
 const LIST_PATH = '/api/s3/access-points';
 const DETAIL_PATH = `${LIST_PATH}/demo-ap`;

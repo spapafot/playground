@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import { formatDateTime, formatRegion } from '../../../utils/format';
+import { AccessPointsTable } from '../access-points/AccessPointsTable';
 import { ObjectsTab } from '../objects/ObjectsTab';
 import { EncryptionSection } from '../shared/EncryptionSection';
 import { PolicySection } from '../shared/PolicySection';
@@ -27,7 +28,7 @@ import {
 } from './directory-buckets-queries';
 import { DeleteDirectoryBucketModal, EmptyDirectoryBucketModal } from './DirectoryBucketModals';
 
-const TAB_IDS = ['objects', 'properties', 'permissions'] as const;
+const TAB_IDS = ['objects', 'properties', 'permissions', 'access-points'] as const;
 
 function PropertiesTab({ bucket }: { bucket: DirectoryBucketDetail }) {
   const setEncryption = useSetDirectoryBucketEncryption(bucket.name);
@@ -129,6 +130,11 @@ export function DirectoryBucketPage() {
                 id: 'permissions',
                 label: 'Permissions',
                 content: <PermissionsTab bucket={bucket} />,
+              },
+              {
+                id: 'access-points',
+                label: 'Access Points',
+                content: <AccessPointsTable bucketName={bucket.name} bucketType="directory" />,
               },
             ]}
           />
