@@ -240,6 +240,30 @@ describe('ObjectPage', () => {
     });
   });
 
+  describe('when the bucket is a directory bucket', () => {
+    it('should leave out the Versions tab and open Properties instead', async () => {
+      // Arrange
+      const bucketName = 'demo--use1-az4--x-s3';
+      mockS3Api({
+        ...bucketRoute(bucketName),
+        [OBJECT_ROUTE.replace('/demo/', `/${bucketName}/`)]: {
+          body: { object: createObject() },
+        },
+        [PROPERTIES_ROUTE.replace('/demo/', `/${bucketName}/`)]: { body: createProperties() },
+      });
+
+      // Act
+      renderApp(`/s3/buckets/${bucketName}/object?prefix=docs%2Fhello.txt&tab=versions`);
+
+      // Assert
+      expect(await screen.findByRole('tab', { name: 'Properties' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(screen.queryByRole('tab', { name: 'Versions' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('when the object does not exist', () => {
     it('should show a not found state with a link back to the folder', async () => {
       // Arrange

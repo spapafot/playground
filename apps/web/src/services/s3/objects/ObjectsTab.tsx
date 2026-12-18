@@ -15,6 +15,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
 import { ObjectNameCell } from '../components/ObjectNameCell';
+import { isDirectoryBucketName } from '../directory-buckets/directory-bucket-name';
 import {
   compareObjectNames,
   formatRowLastModified,
@@ -239,12 +240,15 @@ function ObjectsTable({ bucketName, prefix }: ObjectsTabProps) {
               filteringAriaLabel="Find objects by prefix"
               countText={`${filteredItemsCount ?? 0} matches`}
             />
-            <Toggle
-              checked={showsVersions}
-              onChange={({ detail }) => toggleVersions(detail.checked)}
-            >
-              Show versions
-            </Toggle>
+            {/* Directory buckets keep no versions: S3 refuses to list them */}
+            {!isDirectoryBucketName(bucketName) && (
+              <Toggle
+                checked={showsVersions}
+                onChange={({ detail }) => toggleVersions(detail.checked)}
+              >
+                Show versions
+              </Toggle>
+            )}
           </SpaceBetween>
         }
         pagination={

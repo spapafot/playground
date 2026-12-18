@@ -221,6 +221,24 @@ describe('Objects tab', () => {
     });
   });
 
+  describe('when the bucket is a directory bucket', () => {
+    it('should not offer to show versions', async () => {
+      // Arrange
+      const bucketName = 'demo--use1-az4--x-s3';
+      mockS3Api({
+        ...bucketRoute(bucketName),
+        [`GET /api/s3/buckets/${bucketName}/objects?prefix=`]: { body: rootListing },
+      });
+
+      // Act
+      renderApp(`/s3/buckets/${bucketName}`);
+
+      // Assert
+      expect(await screen.findByRole('link', { name: 'index.html' })).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: 'Show versions' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('when a presigned URL is shared', () => {
     it('should create a link for the chosen time', async () => {
       // Arrange

@@ -11,6 +11,7 @@ import { LoadingState } from '../../../components/LoadingState';
 import { useCopyText } from '../../../components/use-copy-text';
 import { BucketGuard } from '../components/BucketGuard';
 import { ObjectErrorState } from '../components/ObjectErrorState';
+import { isDirectoryBucketName } from '../directory-buckets/directory-bucket-name';
 import { ObjectActionsMenu } from '../object-actions/ObjectActionsMenu';
 import { buildDownloadUrl } from '../s3-api';
 import { buildS3Uri, getObjectName, getParentPrefix, toFileRow } from '../s3-format';
@@ -93,10 +94,16 @@ function ObjectTabs({ bucket, objectRef, object }: ObjectTabsProps) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get(TAB_PARAM);
+  // Directory buckets keep no versions: S3 refuses to list them
+  const hasVersions = !isDirectoryBucketName(bucket.name);
+  const activeTabId =
+    isObjectTabId(requestedTab) && (hasVersions || requestedTab !== 'versions')
+      ? requestedTab
+      : DEFAULT_OBJECT_TAB;
   return (
     <Tabs
       ariaLabel="Object sections"
-      activeTabId={isObjectTabId(requestedTab) ? requestedTab : DEFAULT_OBJECT_TAB}
+      activeTabId={activeTabId}
       onChange={({ detail }) =>
         navigate(s3Paths.object(bucket.name, objectRef, detail.activeTabId as ObjectTabId))
       }
@@ -111,11 +118,15 @@ function ObjectTabs({ bucket, objectRef, object }: ObjectTabsProps) {
           label: 'Permissions',
           content: <ObjectPermissionsTab bucketName={bucket.name} objectRef={objectRef} />,
         },
-        {
-          id: 'versions',
-          label: 'Versions',
-          content: <ObjectVersionsTab bucketName={bucket.name} objectKey={objectRef.key} />,
-        },
+        ...(hasVersions
+          ? [
+              {
+                id: 'versions',
+                label: 'Versions',
+                content: <ObjectVersionsTab bucketName={bucket.name} objectKey={objectRef.key} />,
+              },
+            ]
+          : []),
       ]}
     />
   );
