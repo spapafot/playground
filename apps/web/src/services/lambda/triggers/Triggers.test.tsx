@@ -87,6 +87,8 @@ describe('TriggersSection', () => {
     );
     expect(within(table).getByRole('link', { name: 'orders' })).toBeInTheDocument();
     expect(within(table).getByText(/nightly/, { selector: 'span' })).toBeInTheDocument();
+    expect(within(table).queryByText('ENABLED')).not.toBeInTheDocument();
+    expect(within(table).getAllByText('Enabled').length).toBeGreaterThan(0);
     expect(within(table).getByText('new-files')).toBeInTheDocument();
   });
 
@@ -117,6 +119,8 @@ describe('TriggersSection', () => {
     renderApp(TRIGGERS_PATH);
     const table = await screen.findByRole('table', { name: 'Triggers' });
     expect(await within(table).findByText("SELECT * FROM 'sensors/#'")).toBeInTheDocument();
+    expect(within(table).queryByText('ENABLED')).not.toBeInTheDocument();
+    expect(within(table).getAllByText('Enabled').length).toBeGreaterThan(0);
     await user.click(screen.getByRole('checkbox', { name: 'Select sensors' }));
 
     // Act

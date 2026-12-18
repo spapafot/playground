@@ -102,9 +102,10 @@ export function formatArchitecture(architectures: string[]): string {
 const BYTES_PER_KILOBYTE = 1024;
 const BYTES_PER_MEGABYTE = BYTES_PER_KILOBYTE * BYTES_PER_KILOBYTE;
 
-/** "263 byte", "2.4 kB", "38.2 MB", as the console's Package size. */
+/** "263 bytes", "2.4 kB", "38.2 MB", as the console's Package size. */
 export function formatPackageSize(bytes: number): string {
-  if (bytes < BYTES_PER_KILOBYTE) return `${bytes} byte`;
+  if (bytes === 1) return '1 byte';
+  if (bytes < BYTES_PER_KILOBYTE) return `${bytes} bytes`;
   if (bytes < BYTES_PER_MEGABYTE) return `${(bytes / BYTES_PER_KILOBYTE).toFixed(1)} kB`;
   return `${(bytes / BYTES_PER_MEGABYTE).toFixed(1)} MB`;
 }

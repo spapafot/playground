@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { findHandlerFile, formatExecutionOutput } from './code/execution-output';
 import {
   editorLanguageFor,
+  formatPackageSize,
   formatRelativeTime,
   formatTimeout,
   roleNameFromArn,
@@ -21,6 +22,18 @@ describe('runtimeLabel', () => {
 
   it('should show "-" for image functions without a runtime', () => {
     expect(runtimeLabel(null)).toBe('-');
+  });
+});
+
+describe('formatPackageSize', () => {
+  it.each([
+    [0, '0 bytes'],
+    [1, '1 byte'],
+    [263, '263 bytes'],
+    [2458, '2.4 kB'],
+    [40_055_603, '38.2 MB'],
+  ])('should show %i bytes as %s', (bytes, text) => {
+    expect(formatPackageSize(bytes)).toBe(text);
   });
 });
 

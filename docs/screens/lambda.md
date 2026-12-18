@@ -371,7 +371,7 @@ Request ID: <request id>
 - Multi-selection checkboxes, one column "Trigger". Each row is a card-like cell:
   - Service icon (pink SQS icon), then bold "SQS:" + queue name as a link.
   - Next line, small grey: the queue ARN.
-  - "state: **Enabled**".
+  - "state: **Enabled**". EventBridge rules, schedules and IoT rules show their state the same way ("Enabled", "Disabled"), not as the API's "ENABLED".
   - Expandable "Details" (collapsed by default). When open, one "Label: **value**" line each, in order: "Activate trigger: Yes", "Batch size: 1", "Batch window: _None_", "Event source mapping ARN: `<arn>`", "Maximum concurrency: 2", "On-failure destination: _None_", "Report batch item failures: No", "Tags: View" (link), "UUID: `<uuid>`". "None" is bold italic.
   - Details group aria-label: "Details for `<queue name>`."
 - Empty state: bold "No triggers", "No triggers are configured.", normal button "Add trigger". The "Select all items" checkbox is disabled.

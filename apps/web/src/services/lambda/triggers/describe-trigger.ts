@@ -35,6 +35,17 @@ function orNone(value: string | number | null): string {
   return value === null || value === 0 || value === '' ? NO_VALUE : String(value);
 }
 
+/** EventBridge rules and schedules answer "ENABLED"; mappings and the console show "Enabled". */
+const RULE_STATE_LABELS: Record<string, string> = {
+  ENABLED: 'Enabled',
+  DISABLED: 'Disabled',
+  ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS: 'Enabled with all CloudTrail management events',
+};
+
+function formatRuleState(state: string | null): string | null {
+  return state === null ? null : (RULE_STATE_LABELS[state] ?? state);
+}
+
 function yesNo(value: boolean): string {
   return value ? 'Yes' : 'No';
 }
@@ -172,7 +183,7 @@ function describePushSource(trigger: PushTrigger): PushDescription {
         icon: SERVICE_ICONS.eventbridge,
         name: trigger.ruleName,
         href: externalPaths.eventBridgeRule(trigger.eventBusName, trigger.ruleName),
-        state: trigger.state,
+        state: formatRuleState(trigger.state),
         details: [
           { label: 'Description', value: orNone(trigger.description) },
           { label: 'Event bus', value: trigger.eventBusName },
@@ -185,7 +196,7 @@ function describePushSource(trigger: PushTrigger): PushDescription {
     case 'iot':
       return {
         ...describeSource(trigger.sourceArn),
-        state: trigger.isEnabled ? 'ENABLED' : 'DISABLED',
+        state: trigger.isEnabled ? 'Enabled' : 'Disabled',
         details: [
           { label: 'Description', value: orNone(trigger.description) },
           { label: 'Rule query statement', value: trigger.sql },
@@ -222,7 +233,7 @@ function describePushSource(trigger: PushTrigger): PushDescription {
         icon: SERVICE_ICONS.eventbridge,
         name: trigger.scheduleName,
         href: null,
-        state: trigger.state,
+        state: formatRuleState(trigger.state),
         details: [
           { label: 'Schedule expression', value: orNone(trigger.scheduleExpression) },
           { label: 'Time zone', value: orNone(trigger.timezone) },
