@@ -11,6 +11,7 @@ import {
   formatAccessLevels,
   formatFindingStatus,
   formatPrincipals,
+  formatPublicAccessBlocked,
   formatSharedThrough,
 } from './access-analyzer-text';
 import type { BucketFinding } from './access-analyzer-types';
@@ -54,7 +55,7 @@ const PUBLIC_COLUMNS: TableProps.ColumnDefinition<BucketFinding>[] = [
   {
     id: 'isPublicAccessBlocked',
     header: 'Block all public access',
-    cell: ({ isPublicAccessBlocked }) => (isPublicAccessBlocked ? 'On' : 'Off'),
+    cell: formatPublicAccessBlocked,
   },
 ];
 

@@ -18,13 +18,20 @@ const FINDING: BucketFinding = {
 };
 
 describe('toFindingsCsv', () => {
-  it('should write one quoted row per finding', () => {
-    const csv = toFindingsCsv([FINDING, { ...FINDING, isPublic: false, principals: ['a"b'] }]);
+  it('should write the columns of the page in one quoted row per finding', () => {
+    const shared = {
+      ...FINDING,
+      isPublic: false,
+      principals: ['a"b'],
+      isPublicAccessBlocked: true,
+    };
+
+    const csv = toFindingsCsv([FINDING, shared]);
 
     expect(csv.split('\r\n')).toEqual([
-      '"Bucket name","Finding type","Shared through","Status","Access level","External principal"',
-      '"open-data","Public access","Bucket policy","Active","List, Read","Everyone (*)"',
-      '"open-data","Cross-account access","Bucket policy","Active","List, Read","a""b"',
+      '"Bucket name","Shared through","Status","Access level","External principal","Last updated","Block all public access"',
+      '"open-data","Bucket policy","Active","List, Read","Everyone (*)","-","Off"',
+      '"open-data","Bucket policy","Active","List, Read","a""b","-","On"',
     ]);
   });
 });

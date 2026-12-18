@@ -1,4 +1,5 @@
 import { EMPTY_VALUE } from '../../../config';
+import { formatDateTime } from '../../../utils/format';
 import type { BucketFinding } from './access-analyzer-types';
 
 const ANALYZER_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,254}$/;
@@ -80,23 +81,29 @@ function toCsvRow(cells: readonly string[]): string {
   return cells.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',');
 }
 
+export function formatPublicAccessBlocked({ isPublicAccessBlocked }: BucketFinding): string {
+  return isPublicAccessBlocked ? 'On' : 'Off';
+}
+
 /** The "Download report" file: the columns of the page, one row per finding. */
 export function toFindingsCsv(findings: readonly BucketFinding[]): string {
   const header = [
     'Bucket name',
-    'Finding type',
     'Shared through',
     'Status',
     'Access level',
     'External principal',
+    'Last updated',
+    'Block all public access',
   ];
   const rows = findings.map((finding) => [
     finding.bucketName,
-    formatFindingType(finding),
     formatSharedThrough(finding),
     formatFindingStatus(finding.status),
     formatAccessLevels(finding),
     formatPrincipals(finding),
+    formatDateTime(finding.updatedAt),
+    formatPublicAccessBlocked(finding),
   ]);
   return [header, ...rows].map(toCsvRow).join('\r\n');
 }
