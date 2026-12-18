@@ -78,6 +78,39 @@ async function submit(user: UserEvent) {
 }
 
 describe('CreateFunctionPage custom settings', () => {
+  it('should turn on CORS for every origin when the function URL asks for it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = await openForm(user);
+    await user.click(screen.getByRole('button', { name: /Additional settings/ }));
+    await turnOn(user, 'Function URL');
+    const expanders = screen.getAllByRole('button', { name: /Additional settings/ });
+    await user.click(expanders[expanders.length - 1]!);
+
+    // Act
+    await user.click(
+      screen.getByRole('checkbox', { name: /Configure cross-origin resource sharing/ }),
+    );
+    await submit(user);
+
+    // Assert
+    await screen.findByRole('heading', { level: 1, name: FUNCTION_NAME });
+    expect(screen.queryByRole('textbox', { name: 'Allow origin' })).not.toBeInTheDocument();
+    const [body] = getRequestBodies(fetchMock, 'POST', CREATE_API) as { functionUrl: unknown }[];
+    expect(body?.functionUrl).toEqual({
+      authType: 'AWS_IAM',
+      invokeMode: 'BUFFERED',
+      cors: {
+        allowOrigins: ['*'],
+        allowMethods: ['*'],
+        allowHeaders: [],
+        exposeHeaders: [],
+        maxAge: null,
+        allowCredentials: false,
+      },
+    });
+  });
+
   it('should send the function URL, code signing, key and tags that are on', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -106,7 +139,7 @@ describe('CreateFunctionPage custom settings', () => {
         runtime: 'nodejs26.x',
         architecture: 'x86_64',
         executionRole: { type: 'create' },
-        functionUrl: { authType: 'NONE', invokeMode: 'BUFFERED' },
+        functionUrl: { authType: 'NONE', invokeMode: 'BUFFERED', cors: null },
         codeSigningConfigArn: SIGNING_ARN,
         sourceKmsKeyArn: KEY_ARN,
         tags: { team: 'web' },

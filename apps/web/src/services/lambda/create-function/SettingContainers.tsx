@@ -82,6 +82,7 @@ export function SettingContainers({ draft, errors, onChange }: SettingContainers
       title: 'Function URL',
       content: (
         <FunctionUrlFields
+          hasCorsSettings={false}
           value={draft.functionUrl}
           onChange={(functionUrl) => onChange({ functionUrl })}
         />

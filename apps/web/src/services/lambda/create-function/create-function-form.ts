@@ -78,7 +78,7 @@ export const NEW_FUNCTION: FunctionDraft = {
   roleArn: '',
   durable: DEFAULT_DURABLE,
   capacityProviderArn: '',
-  functionUrl: { authType: 'AWS_IAM', invokeMode: 'BUFFERED' },
+  functionUrl: { authType: 'AWS_IAM', invokeMode: 'BUFFERED', cors: null },
   vpc: NO_VPC,
   codeSigningConfigArn: '',
   kmsKeyArn: '',

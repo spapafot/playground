@@ -12,6 +12,7 @@ import { FunctionPageState } from '../components/FunctionPageState';
 import { lambdaPaths } from '../lambda-paths';
 import { useFunction, useFunctionUrl, usePutFunctionUrl } from '../lambda-queries';
 import type { FunctionDetail, FunctionUrlConfig, FunctionUrlInput } from '../lambda-types';
+import { hasCorsErrors, validateCors } from './function-url-cors';
 import { FunctionUrlFields } from './FunctionUrlFields';
 
 function FunctionUrlForm({
@@ -29,11 +30,16 @@ function FunctionUrlForm({
   const [value, setValue] = useState<Required<FunctionUrlInput>>({
     authType: existing?.authType === 'NONE' ? 'NONE' : 'AWS_IAM',
     invokeMode: existing?.invokeMode === 'RESPONSE_STREAM' ? 'RESPONSE_STREAM' : 'BUFFERED',
+    cors: existing?.cors ?? null,
   });
+  const [isSubmitted, setIsSubmitted] = useState(false);
+  const corsErrors = isSubmitted ? validateCors(value.cors) : {};
   const backPath = lambdaPaths.function(functionName, 'configure', 'url');
 
   function submit(event: FormEvent): void {
     event.preventDefault();
+    setIsSubmitted(true);
+    if (hasCorsErrors(validateCors(value.cors))) return;
     putUrl.mutate(value, {
       onSuccess: () => {
         notify({
@@ -67,7 +73,7 @@ function FunctionUrlForm({
             </Header>
           }
         >
-          <FunctionUrlFields value={value} onChange={setValue} />
+          <FunctionUrlFields value={value} corsErrors={corsErrors} onChange={setValue} />
         </Container>
       </Form>
     </form>
@@ -80,7 +86,7 @@ function FunctionUrlFormLoader({ functionDetail }: { functionDetail: FunctionDet
   return <FunctionUrlForm functionDetail={functionDetail} existing={data ?? null} />;
 }
 
-/** Built without a capture: create or edit the function URL. CORS settings are left out. */
+/** Built without a capture: create or edit the function URL. */
 export function EditFunctionUrlPage() {
   const { name: functionName = '' } = useParams();
   const query = useFunction(functionName);

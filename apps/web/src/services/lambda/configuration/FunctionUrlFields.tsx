@@ -1,3 +1,4 @@
+import Checkbox from '@cloudscape-design/components/checkbox';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import RadioGroup from '@cloudscape-design/components/radio-group';
@@ -5,6 +6,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { InfoLink } from '../../../components/InfoLink';
 import type { FunctionUrlAuthType, FunctionUrlInput, FunctionUrlInvokeMode } from '../lambda-types';
+import { CorsFields } from './CorsFields';
+import { type CorsErrors, DEFAULT_CORS } from './function-url-cors';
 
 const AUTH_TYPES = [
   {
@@ -36,10 +39,18 @@ const INVOKE_MODES = [
 interface FunctionUrlFieldsProps {
   value: Required<FunctionUrlInput>;
   onChange: (value: Required<FunctionUrlInput>) => void;
+  /** Create function only turns CORS on; its settings are edited once the URL exists. */
+  hasCorsSettings?: boolean;
+  corsErrors?: CorsErrors;
 }
 
-/** Auth type and invoke mode, for Configure Function URL and Create function. */
-export function FunctionUrlFields({ value, onChange }: FunctionUrlFieldsProps) {
+/** Auth type, invoke mode and CORS, for Configure Function URL and Create function. */
+export function FunctionUrlFields({
+  value,
+  onChange,
+  hasCorsSettings = true,
+  corsErrors = {},
+}: FunctionUrlFieldsProps) {
   return (
     <SpaceBetween size="l">
       <FormField label="Auth type" description="Choose the auth type for your function URL.">
@@ -63,6 +74,28 @@ export function FunctionUrlFields({ value, onChange }: FunctionUrlFieldsProps) {
             }
           />
         </FormField>
+        <SpaceBetween size="l">
+          <Checkbox
+            checked={value.cors !== null}
+            description={
+              hasCorsSettings
+                ? 'Use CORS to allow access to your function URL from any domain. You can also use CORS to control access for specific HTTP headers and methods in requests to your function URL.'
+                : 'By default, all origins and methods are allowed. You can change the CORS settings after the function is created.'
+            }
+            onChange={({ detail }) =>
+              onChange({ ...value, cors: detail.checked ? DEFAULT_CORS : null })
+            }
+          >
+            Configure cross-origin resource sharing (CORS)
+          </Checkbox>
+          {hasCorsSettings && value.cors && (
+            <CorsFields
+              value={value.cors}
+              errors={corsErrors}
+              onChange={(cors) => onChange({ ...value, cors })}
+            />
+          )}
+        </SpaceBetween>
       </ExpandableSection>
     </SpaceBetween>
   );

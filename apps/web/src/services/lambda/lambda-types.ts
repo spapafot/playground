@@ -377,6 +377,8 @@ export interface CreateAliasInput extends AliasInput {
 export interface FunctionUrlInput {
   authType: FunctionUrlAuthType;
   invokeMode?: FunctionUrlInvokeMode;
+  /** Null turns CORS off. */
+  cors?: FunctionUrlCors | null;
 }
 
 /** A role from the IAM module, used by the execution role pickers. */

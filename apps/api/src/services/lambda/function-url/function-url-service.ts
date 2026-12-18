@@ -1,5 +1,6 @@
 import {
   AddPermissionCommand,
+  type Cors,
   CreateFunctionUrlConfigCommand,
   DeleteFunctionUrlConfigCommand,
   type FunctionUrlConfig as LambdaFunctionUrlConfig,
@@ -8,9 +9,26 @@ import {
 } from '@aws-sdk/client-lambda';
 import { apiError, getConfiguration, isAwsError, normalizeLambdaDate } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
+import type { z } from 'zod';
 import { getPolicy, removePermission } from '../permissions/permissions-service.js';
+import type { functionUrlCorsSchema } from './function-url-schema.js';
 
-const FUNCTION_URL_PUBLIC_STATEMENT_ID = 'FunctionURLAllowPublicAccess';
+/**
+ * A public URL needs both statements, as in the console: one for the URL and one for the
+ * invocation it makes.
+ */
+const PUBLIC_URL_STATEMENTS = [
+  {
+    StatementId: 'FunctionURLAllowPublicAccess',
+    Action: 'lambda:InvokeFunctionUrl',
+    FunctionUrlAuthType: 'NONE',
+  },
+  {
+    StatementId: 'FunctionURLAllowInvokeAction',
+    Action: 'lambda:InvokeFunction',
+    InvokedViaFunctionUrl: true,
+  },
+] as const;
 
 export type FunctionUrlAuthType = 'NONE' | 'AWS_IAM';
 
@@ -22,19 +40,35 @@ export interface FunctionUrlConfig {
   invokeMode: string | null;
   creationTime: string | null;
   lastModifiedTime: string | null;
-  cors: {
-    allowOrigins: string[];
-    allowMethods: string[];
-    allowHeaders: string[];
-    exposeHeaders: string[];
-    allowCredentials: boolean;
-    maxAge: number | null;
-  } | null;
+  cors: FunctionUrlCors | null;
 }
+
+export type FunctionUrlCors = z.infer<typeof functionUrlCorsSchema>;
 
 export interface FunctionUrlInput {
   authType: FunctionUrlAuthType;
   invokeMode?: FunctionUrlInvokeMode;
+  cors?: FunctionUrlCors | null;
+}
+
+/** Lambda answers an empty object once CORS is turned off. */
+function isCorsEnabled(cors: Cors | undefined): cors is Cors {
+  return Object.values(cors ?? {}).some(
+    (value) => value !== undefined && !(Array.isArray(value) && value.length === 0),
+  );
+}
+
+function toLambdaCors(cors: FunctionUrlCors | null | undefined): Cors | undefined {
+  if (cors === undefined) return undefined;
+  if (cors === null) return {};
+  return {
+    AllowOrigins: cors.allowOrigins,
+    AllowMethods: cors.allowMethods,
+    AllowHeaders: cors.allowHeaders,
+    ExposeHeaders: cors.exposeHeaders,
+    MaxAge: cors.maxAge ?? undefined,
+    AllowCredentials: cors.allowCredentials,
+  };
 }
 
 export function toFunctionUrlConfig(config: LambdaFunctionUrlConfig): FunctionUrlConfig {
@@ -45,10 +79,10 @@ export function toFunctionUrlConfig(config: LambdaFunctionUrlConfig): FunctionUr
     invokeMode: config.InvokeMode ?? null,
     creationTime: normalizeLambdaDate(config.CreationTime),
     lastModifiedTime: normalizeLambdaDate(config.LastModifiedTime),
-    cors: cors
+    cors: isCorsEnabled(cors)
       ? {
           allowOrigins: cors.AllowOrigins ?? [],
-          allowMethods: cors.AllowMethods ?? [],
+          allowMethods: (cors.AllowMethods ?? []) as FunctionUrlCors['allowMethods'],
           allowHeaders: cors.AllowHeaders ?? [],
           exposeHeaders: cors.ExposeHeaders ?? [],
           allowCredentials: cors.AllowCredentials ?? false,
@@ -75,8 +109,8 @@ export async function getFunctionUrlConfig(
 }
 
 /**
- * Like the console, a URL without IAM auth also gets the resource-based policy statement
- * that lets anyone call it; the statement is removed again when IAM auth is chosen.
+ * Like the console, a URL without IAM auth also gets the resource-based policy statements
+ * that let anyone call it; they are removed again when IAM auth is chosen.
  */
 async function syncPublicUrlPermission(
   context: LambdaContext,
@@ -84,20 +118,19 @@ async function syncPublicUrlPermission(
   authType: FunctionUrlAuthType,
 ): Promise<void> {
   const { statements } = await getPolicy(context, functionName);
-  const hasStatement = statements.some((item) => item.sid === FUNCTION_URL_PUBLIC_STATEMENT_ID);
-  if (authType === 'NONE' && !hasStatement) {
-    await context.lambda().send(
-      new AddPermissionCommand({
-        FunctionName: functionName,
-        StatementId: FUNCTION_URL_PUBLIC_STATEMENT_ID,
-        Action: 'lambda:InvokeFunctionUrl',
-        Principal: '*',
-        FunctionUrlAuthType: 'NONE',
-      }),
-    );
-  }
-  if (authType === 'AWS_IAM' && hasStatement) {
-    await removePermission(context, functionName, FUNCTION_URL_PUBLIC_STATEMENT_ID);
+  const existing = new Set(statements.map(({ sid }) => sid));
+  for (const statement of PUBLIC_URL_STATEMENTS) {
+    const hasStatement = existing.has(statement.StatementId);
+    if (authType === 'NONE' && !hasStatement) {
+      await context
+        .lambda()
+        .send(
+          new AddPermissionCommand({ FunctionName: functionName, Principal: '*', ...statement }),
+        );
+    }
+    if (authType === 'AWS_IAM' && hasStatement) {
+      await removePermission(context, functionName, statement.StatementId);
+    }
   }
 }
 
@@ -111,6 +144,7 @@ export async function putFunctionUrlConfig(
     FunctionName: functionName,
     AuthType: input.authType,
     InvokeMode: input.invokeMode,
+    Cors: toLambdaCors(input.cors),
   };
   if (existing) {
     await context.lambda().send(new UpdateFunctionUrlConfigCommand(settings));
@@ -128,8 +162,5 @@ export async function deleteFunctionUrlConfig(
   functionName: string,
 ): Promise<void> {
   await context.lambda().send(new DeleteFunctionUrlConfigCommand({ FunctionName: functionName }));
-  const { statements } = await getPolicy(context, functionName);
-  if (statements.some((item) => item.sid === FUNCTION_URL_PUBLIC_STATEMENT_ID)) {
-    await removePermission(context, functionName, FUNCTION_URL_PUBLIC_STATEMENT_ID);
-  }
+  await syncPublicUrlPermission(context, functionName, 'AWS_IAM');
 }

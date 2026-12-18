@@ -206,4 +206,38 @@ describe('ConfigurationTab', () => {
     expect(screen.getByText('BUFFERED')).toBeInTheDocument();
     expect(screen.getByText('Not enabled')).toBeInTheDocument();
   });
+
+  it('should show the CORS settings of the function URL', async () => {
+    // Arrange
+    mockApi({
+      ...functionPageRoutes(detail),
+      [functionApiUrl(FUNCTION_NAME, '/url')]: {
+        body: {
+          functionUrl: {
+            functionUrl: 'https://127.0.0.1:9297/_aws/lambda-url/abc/',
+            authType: 'NONE',
+            invokeMode: 'BUFFERED',
+            creationTime: null,
+            lastModifiedTime: null,
+            cors: {
+              allowOrigins: ['https://a.example', 'https://b.example'],
+              allowMethods: ['GET'],
+              allowHeaders: [],
+              exposeHeaders: [],
+              maxAge: 600,
+              allowCredentials: false,
+            },
+          },
+        },
+      },
+    });
+
+    // Act
+    renderApp(configurationPath('url'));
+
+    // Assert
+    expect(await screen.findByText('Enabled')).toBeInTheDocument();
+    expect(screen.getByText('https://a.example, https://b.example')).toBeInTheDocument();
+    expect(screen.getByText('600 seconds')).toBeInTheDocument();
+  });
 });

@@ -224,7 +224,63 @@ describe('EditFunctionUrlPage', () => {
       await screen.findByText(`Function URL created for function ${FUNCTION_NAME}.`),
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', urlApi)).toEqual([
-      { authType: 'NONE', invokeMode: 'BUFFERED' },
+      { authType: 'NONE', invokeMode: 'BUFFERED', cors: null },
+    ]);
+  });
+
+  it('should save the CORS settings once they are valid', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const urlApi = functionApiUrl(FUNCTION_NAME, '/url');
+    const urlConfig = {
+      functionUrl: 'https://127.0.0.1:9297/_aws/lambda-url/abc/',
+      authType: 'AWS_IAM',
+      invokeMode: 'BUFFERED',
+      creationTime: null,
+      lastModifiedTime: null,
+      cors: null,
+    };
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [urlApi]: { body: { functionUrl: urlConfig } },
+      [`PUT ${urlApi}`]: { body: { functionUrl: urlConfig } },
+    });
+    renderApp(`${BASE_PATH}/edit/function-url`);
+    await user.click(await screen.findByRole('button', { name: 'Additional settings' }));
+    await user.click(
+      screen.getByRole('checkbox', { name: /Configure cross-origin resource sharing/ }),
+    );
+
+    // Act
+    const origins = screen.getByRole('textbox', { name: 'Allow origin' });
+    await user.clear(origins);
+    await user.type(origins, 'https://a.example, https://b.example');
+    await user.type(screen.getByRole('textbox', { name: 'Allow headers' }), 'x-custom');
+    await user.type(screen.getByRole('spinbutton', { name: 'Max age' }), '90000');
+    await user.click(screen.getByRole('checkbox', { name: /Allow credentials/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Enter a whole number of seconds from 0 to 86400.')).toBeVisible();
+    await user.clear(screen.getByRole('spinbutton', { name: 'Max age' }));
+    await user.type(screen.getByRole('spinbutton', { name: 'Max age' }), '600');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Function URL updated for function ${FUNCTION_NAME}.`),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', urlApi)).toEqual([
+      {
+        authType: 'AWS_IAM',
+        invokeMode: 'BUFFERED',
+        cors: {
+          allowOrigins: ['https://a.example', 'https://b.example'],
+          allowMethods: ['*'],
+          allowHeaders: ['x-custom'],
+          exposeHeaders: [],
+          maxAge: 600,
+          allowCredentials: true,
+        },
+      },
     ]);
   });
 });
