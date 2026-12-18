@@ -31,6 +31,21 @@ const EditCodeSigningConfigPage = lazy(async () => ({
   default: (await import('./code-signing/CodeSigningConfigFormPages')).EditCodeSigningConfigPage,
 }));
 
+const NetworkConnectorListPage = lazy(async () => ({
+  default: (await import('./network-connectors/NetworkConnectorListPage')).NetworkConnectorListPage,
+}));
+const NetworkConnectorDetailPage = lazy(async () => ({
+  default: (await import('./network-connectors/NetworkConnectorDetailPage'))
+    .NetworkConnectorDetailPage,
+}));
+const CreateNetworkConnectorPage = lazy(async () => ({
+  default: (await import('./network-connectors/CreateNetworkConnectorPage'))
+    .CreateNetworkConnectorPage,
+}));
+const EditNetworkConnectorPage = lazy(async () => ({
+  default: (await import('./network-connectors/EditNetworkConnectorPage')).EditNetworkConnectorPage,
+}));
+
 const LayerListPage = lazy(async () => ({
   default: (await import('./layers/LayerListPage')).LayerListPage,
 }));
@@ -98,6 +113,10 @@ const LAYERS: Breadcrumb = { text: 'Layers', href: lambdaPaths.layers };
 const EVENT_SOURCE_MAPPINGS: Breadcrumb = {
   text: 'Event source mappings',
   href: lambdaPaths.eventSourceMappings,
+};
+const NETWORK_CONNECTORS: Breadcrumb = {
+  text: 'Network connectors',
+  href: lambdaPaths.networkConnectors,
 };
 const CODE_SIGNING: Breadcrumb = {
   text: 'Code signing configurations',
@@ -179,6 +198,30 @@ export const RESOURCE_ROUTES: ServiceRoute[] = [
     lambdaPaths.editEventSourceMappingPattern,
     EditEventSourceMappingPage,
     ({ uuid = '' }) => ({ text: `Edit ${uuid}`, href: lambdaPaths.editEventSourceMapping(uuid) }),
+    true,
+  ),
+  listRoute(NETWORK_CONNECTORS, NetworkConnectorListPage),
+  childRoute(
+    NETWORK_CONNECTORS,
+    lambdaPaths.createNetworkConnector,
+    CreateNetworkConnectorPage,
+    () => ({ text: 'Create network connector', href: lambdaPaths.createNetworkConnector }),
+    true,
+  ),
+  childRoute(
+    NETWORK_CONNECTORS,
+    lambdaPaths.networkConnectorPattern,
+    NetworkConnectorDetailPage,
+    ({ connector = '' }) => ({ text: connector, href: lambdaPaths.networkConnector(connector) }),
+  ),
+  childRoute(
+    NETWORK_CONNECTORS,
+    lambdaPaths.editNetworkConnectorPattern,
+    EditNetworkConnectorPage,
+    ({ connector = '' }) => ({
+      text: `Edit ${connector}`,
+      href: lambdaPaths.editNetworkConnector(connector),
+    }),
     true,
   ),
   listRoute(CODE_SIGNING, CodeSigningConfigListPage),

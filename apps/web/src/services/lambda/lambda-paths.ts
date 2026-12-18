@@ -6,6 +6,7 @@ const LAYERS_PATH = `${LAMBDA_BASE_PATH}/layers`;
 const EVENT_SOURCE_MAPPINGS_PATH = `${LAMBDA_BASE_PATH}/event-source-mappings`;
 const CAPACITY_PROVIDERS_PATH = `${LAMBDA_BASE_PATH}/capacity-providers`;
 const CODE_SIGNING_PATH = `${LAMBDA_BASE_PATH}/code-signing-configurations`;
+const NETWORK_CONNECTORS_PATH = `${LAMBDA_BASE_PATH}/network-connectors`;
 export const TAB_SEARCH_PARAM = 'tab';
 /** Opens the functions list with its filter focused, and filled when it has a value. */
 export const SEARCH_SEARCH_PARAM = 'search';
@@ -66,6 +67,14 @@ export const lambdaPaths = {
     `${CAPACITY_PROVIDERS_PATH}/${encodeURIComponent(provider)}`,
   editCapacityProvider: (provider: string) =>
     `${CAPACITY_PROVIDERS_PATH}/${encodeURIComponent(provider)}/edit`,
+
+  networkConnectors: NETWORK_CONNECTORS_PATH,
+  createNetworkConnector: `${NETWORK_CONNECTORS_PATH}/create`,
+  networkConnectorPattern: `${NETWORK_CONNECTORS_PATH}/:connector`,
+  editNetworkConnectorPattern: `${NETWORK_CONNECTORS_PATH}/:connector/edit`,
+  networkConnector: (name: string) => `${NETWORK_CONNECTORS_PATH}/${encodeURIComponent(name)}`,
+  editNetworkConnector: (name: string) =>
+    `${NETWORK_CONNECTORS_PATH}/${encodeURIComponent(name)}/edit`,
 
   codeSigningConfigs: CODE_SIGNING_PATH,
   createCodeSigningConfig: `${CODE_SIGNING_PATH}/create`,

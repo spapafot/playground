@@ -78,6 +78,8 @@ export const lambdaService: ServiceDefinition = {
       ],
     },
     { type: 'divider' },
+    { type: 'link', text: 'Network connectors', href: lambdaPaths.networkConnectors },
+    { type: 'divider' },
     { type: 'link', text: 'Search functions by name', href: lambdaPaths.searchFunctions },
   ],
   routes: [

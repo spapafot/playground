@@ -488,6 +488,12 @@ Built without a capture.
 - "Create capacity provider": container "Capacity provider settings" ("Name", "VPC", "Subnets", "Security groups"), "Permissions" with "Capacity provider operator role" ("Create a new role", "Use an existing role"), "Instance requirements" ("Architecture", "Instance types": "Let Lambda choose", "Allow only specific instance types", "Exclude specific instance types"), "Auto scaling" ("Maximum vCPU count - optional", "Scaling mode": "Automatic", "Manual" with "Target CPU utilization (%)"), "Encryption" ("Use a customer managed key") and "Tags". A new operator role gets the AWS managed policy AWSLambdaManagedEC2ResourceOperator.
 - Detail page: "Capacity provider details", "Function versions" (Function name | Version | State) and "Tags", with "Delete" and "Edit". Edit changes the scaling only, as the API does.
 
+### Network connectors (side navigation, built without a capture)
+
+- List "Network connectors" ("A network connector sends the outbound traffic of MicroVMs and Web Functions through your VPC."): columns Name (link), ID, Type ("VPC egress"), State, Latest version, Last modified; "Delete" for the selected row and "Create network connector".
+- Create: container "Network connector settings" with "Name" (up to 64 letters, numbers, hyphens and underscores), VPC, Subnets, Security groups, "Network protocol" (IPv4, Dual-stack) and "Associated compute resource type" ("MicroVMs and Web Functions", "MicroVMs only", "Web Functions only"); container "Permissions" with "Network connector operator role" ("Create a new role" with the AWS managed policy AWSLambdaNetworkConnectorOperatorPolicy, or "Use an existing role").
+- Detail: "Network connector details" (State, State reason, ID, ARN, Type, Latest version, operator role, VPC, Subnets, Security groups, Network protocol, Associated compute resource type, Last modified) and a "Versions" table, newest first; "Edit" and "Delete". Edit changes the VPC egress settings and makes a new version.
+
 ### Code signing configurations (side navigation)
 
 Built without a capture. List "Code signing configurations" (ID | Description | Signature validation policy | Last modified) with "Delete", "Edit" and "Create configuration". The form has "Description - optional", "Signing profile version ARN" (1 to 20, typed: AWS Signer has no console here), "Signature validation policy" ("Warn", "Enforce") and, on create, "Tags". The detail page lists the profiles and the functions that use the configuration.

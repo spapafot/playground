@@ -9,6 +9,7 @@ import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balan
 import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
+import { LambdaCoreClient } from '@aws-sdk/client-lambda-core';
 import { RDSClient } from '@aws-sdk/client-rds';
 import { S3Client } from '@aws-sdk/client-s3';
 import { SchedulerClient } from '@aws-sdk/client-scheduler';
@@ -32,6 +33,7 @@ export const lambdaModule: ServiceModule = {
     // depending on their modules
     const context: LambdaContext = {
       lambda: clients.provider('lambda', (baseConfig) => new LambdaClient(baseConfig)),
+      lambdaCore: clients.provider('lambda-core', (baseConfig) => new LambdaCoreClient(baseConfig)),
       iam: clients.provider('lambda-iam', (baseConfig) => new IAMClient(baseConfig)),
       logs: clients.provider('lambda-logs', (baseConfig) => new CloudWatchLogsClient(baseConfig)),
       cloudWatch: clients.provider(

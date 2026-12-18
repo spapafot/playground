@@ -12,6 +12,7 @@ import { createInvocationsRoutes } from './invocations/routes.js';
 import type { LambdaAreaRoutes, LambdaContext } from './lambda-context.js';
 import { createLayersRoutes } from './layers/routes.js';
 import { createMonitoringRoutes } from './monitoring/routes.js';
+import { createNetworkConnectorsRoutes } from './network-connectors/routes.js';
 import { createPermissionsRoutes } from './permissions/routes.js';
 import { createPushTriggersRoutes } from './push-triggers/routes.js';
 import { createRdsDatabasesRoutes } from './rds-databases/routes.js';
@@ -41,6 +42,7 @@ const AREA_ROUTES: readonly LambdaAreaRoutes[] = [
   createCodeSigningRoutes,
   createCapacityProvidersRoutes,
   createDashboardRoutes,
+  createNetworkConnectorsRoutes,
 ];
 
 export function createLambdaRoutes(context: LambdaContext): Hono {
