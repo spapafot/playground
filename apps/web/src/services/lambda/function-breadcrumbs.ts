@@ -30,6 +30,15 @@ export function versionBreadcrumb(functionName: string, version: string): Breadc
 
 const VERSION_PATTERN = /^\d+$/;
 
+/** The "Version <n>" crumb of a form that works on a published version (?qualifier=<number>). */
+export function qualifierBreadcrumbs(
+  functionName: string,
+  searchParams: URLSearchParams,
+): Breadcrumb[] {
+  const version = searchParams.get(QUALIFIER_SEARCH_PARAM) ?? '';
+  return VERSION_PATTERN.test(version) ? [versionBreadcrumb(functionName, version)] : [];
+}
+
 /** A form page under a function, such as "Edit basic settings". */
 export function functionFormRoute(
   path: string,
@@ -44,10 +53,9 @@ export function functionFormRoute(
     // A form that works on a published version (?qualifier=<number>) sits under its page
     breadcrumbs: (params, searchParams) => {
       const name = functionNameOf(params);
-      const version = searchParams.get(QUALIFIER_SEARCH_PARAM) ?? '';
       return [
         ...functionBreadcrumbs(params),
-        ...(VERSION_PATTERN.test(version) ? [versionBreadcrumb(name, version)] : []),
+        ...qualifierBreadcrumbs(name, searchParams),
         { text: title, href: href(name) },
       ];
     },

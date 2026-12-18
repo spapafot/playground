@@ -127,6 +127,11 @@ describe('File system settings', () => {
     const fetchMock = mockApi(apiRoutes({ vpc: VPC, runtime: 'python3.13' }));
     renderApp(`${BASE_PATH}/edit/file-system`);
 
+    // The page keeps the title of its crumb and tab, also when the function has no file system
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Edit file system' }),
+    ).toBeVisible();
+
     // Act
     await user.type(await screen.findByRole('textbox', { name: 'Access point' }), ACCESS_POINT_ARN);
     const path = screen.getByRole('textbox', { name: 'Local mount path' });

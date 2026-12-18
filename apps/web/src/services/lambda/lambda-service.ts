@@ -7,6 +7,7 @@ import {
   functionBreadcrumbs,
   executionNameOf,
   functionNameOf,
+  qualifierBreadcrumbs,
   FUNCTIONS_BREADCRUMB,
   FUNCTIONS_TITLE,
   versionBreadcrumb,
@@ -148,18 +149,25 @@ export const lambdaService: ServiceDefinition = {
       path: lambdaPaths.addTriggerPattern,
       component: AddTriggerPage,
       pageTitle: (params) => `Add trigger | ${functionNameOf(params)} | ${FUNCTIONS_TITLE}`,
-      // The console shows only "Lambda > Add triggers" here, without the function
-      breadcrumbs: (params) => [
-        { text: 'Add triggers', href: lambdaPaths.addTrigger(functionNameOf(params)) },
-      ],
+      // The console shows only "Lambda > Add triggers" here, without the function. A trigger of a
+      // version needs the way back to it, so that form leads through the function and version.
+      breadcrumbs: (params, searchParams) => {
+        const name = functionNameOf(params);
+        const version = qualifierBreadcrumbs(name, searchParams);
+        return [
+          ...(version.length > 0 ? [...functionBreadcrumbs(params), ...version] : []),
+          { text: 'Add triggers', href: lambdaPaths.addTrigger(name) },
+        ];
+      },
       closesNavigation: true,
     },
     {
       path: lambdaPaths.editTriggerPattern,
       component: EditTriggerPage,
       pageTitle: (params) => `Edit trigger | ${functionNameOf(params)} | ${FUNCTIONS_TITLE}`,
-      breadcrumbs: (params) => [
+      breadcrumbs: (params, searchParams) => [
         ...functionBreadcrumbs(params),
+        ...qualifierBreadcrumbs(functionNameOf(params), searchParams),
         {
           text: 'Edit trigger',
           href: lambdaPaths.editTrigger(functionNameOf(params), params.uuid ?? ''),
@@ -171,8 +179,9 @@ export const lambdaService: ServiceDefinition = {
       path: lambdaPaths.editPermissionsPattern,
       component: EditPermissionsPage,
       pageTitle: (params) => `Edit permissions | ${functionNameOf(params)} | ${FUNCTIONS_TITLE}`,
-      breadcrumbs: (params) => [
+      breadcrumbs: (params, searchParams) => [
         ...functionBreadcrumbs(params),
+        ...qualifierBreadcrumbs(functionNameOf(params), searchParams),
         {
           text: 'Edit permissions',
           href: lambdaPaths.editPermissions(functionNameOf(params), params.sid ?? ''),

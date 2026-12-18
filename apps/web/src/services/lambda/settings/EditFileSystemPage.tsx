@@ -36,7 +36,7 @@ function FileSystemForm({ functionDetail }: { functionDetail: FunctionDetail }) 
   return (
     <EditFunctionForm
       functionName={functionName}
-      title={current ? 'Edit file system' : 'Add file system'}
+      title="Edit file system"
       backPath={lambdaPaths.function(functionName, 'configure', 'fileSystems')}
       mutation={mutation}
       getInput={getInput}

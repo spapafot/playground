@@ -13,7 +13,7 @@ import { EditFunctionForm } from '../components/EditFunctionForm';
 import { ResourceArnField } from '../components/ResourceArnField';
 import '../configuration/configuration.css';
 import { lambdaPaths } from '../lambda-paths';
-import { useQualifierParam } from '../qualifier-param';
+import { qualifiedFunctionName, useQualifierParam } from '../qualifier-param';
 import {
   useAsyncInvocation,
   useUpdateAsyncInvocation,
@@ -79,6 +79,7 @@ function AsyncInvocationForm({
       functionName={functionName}
       title="Edit asynchronous configuration"
       backPath={lambdaPaths.configuration(functionName, 'asyncInvoke', qualifier)}
+      successMessage={`Successfully updated the function ${qualifiedFunctionName(functionName, qualifier)}.`}
       mutation={mutation}
       getInput={getInput}
     >

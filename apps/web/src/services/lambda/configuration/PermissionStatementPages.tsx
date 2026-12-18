@@ -21,7 +21,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { FunctionPageState } from '../components/FunctionPageState';
 import { lambdaPaths } from '../lambda-paths';
-import { useQualifierParam } from '../qualifier-param';
+import { qualifiedFunctionName, useQualifierParam } from '../qualifier-param';
 import {
   useAddPolicyStatement,
   useFunction,
@@ -244,7 +244,7 @@ function AddPermissionsForm({ functionDetail }: { functionDetail: FunctionDetail
       onSuccess: () => {
         notify({
           type: 'success',
-          content: `The statement ${input.statementId} was added to the policy of function ${functionName}.`,
+          content: `The statement ${input.statementId} was added to the policy of function ${qualifiedFunctionName(functionName, qualifier)}.`,
         });
         navigate(lambdaPaths.configuration(functionName, 'permissions', qualifier));
       },

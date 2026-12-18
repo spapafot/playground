@@ -114,7 +114,9 @@ describe('the settings of a published version', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Assert
-    await screen.findByText(/The statement account-1 was added/);
+    await screen.findByText(
+      `The statement account-1 was added to the policy of function ${FUNCTION_NAME}:1.`,
+    );
     expect(getRequestBodies(fetchMock, 'POST', `${STATEMENTS_URL}${QUALIFIER}`)).toHaveLength(1);
     expect(
       await screen.findByRole('heading', { level: 1, name: `${FUNCTION_NAME}:1` }),
@@ -135,7 +137,7 @@ describe('the settings of a published version', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Assert
-    await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`);
+    await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}:1.`);
     expect(getRequestBodies(fetchMock, 'PUT', `${SETTINGS_URL}${QUALIFIER}`)).toEqual([
       { maximumEventAgeInSeconds: 21_600, maximumRetryAttempts: 2, deadLetterArn: FAILED_ARN },
     ]);

@@ -13,7 +13,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { EditFunctionForm } from '../components/EditFunctionForm';
 import { ResourceArnField } from '../components/ResourceArnField';
 import { lambdaPaths } from '../lambda-paths';
-import { useQualifierParam } from '../qualifier-param';
+import { qualifiedFunctionName, useQualifierParam } from '../qualifier-param';
 import { useEventSourceMappings } from '../lambda-queries';
 import { resourceName } from '../resource-links';
 import {
@@ -59,7 +59,7 @@ export function AddDestinationPage() {
       backPath={lambdaPaths.configuration(functionName, 'destinations', qualifier)}
       mutation={mutation}
       getInput={getInput}
-      successMessage={`The destination ${resourceName(form.destinationArn)} was successfully added to function ${functionName}.`}
+      successMessage={`The destination ${resourceName(form.destinationArn)} was successfully added to function ${qualifiedFunctionName(functionName, qualifier)}.`}
     >
       <Container
         header={
