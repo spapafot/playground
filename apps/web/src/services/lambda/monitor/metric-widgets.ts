@@ -128,3 +128,23 @@ export function buildMetricWidgets(metrics: readonly MetricSeries[]): MetricWidg
     },
   ];
 }
+
+/** The Dashboard's account-level widgets: the Monitor tab's plus unreserved concurrency. */
+export function buildAccountWidgets(metrics: readonly MetricSeries[]): MetricWidget[] {
+  const unreserved = pointsOf(metrics, 'unreservedConcurrentExecutions');
+  return [
+    ...buildMetricWidgets(metrics),
+    {
+      id: 'unreservedConcurrentExecutions',
+      title: 'Unreserved concurrent executions',
+      unit: 'Count',
+      series: [
+        toSeries(
+          'unreservedConcurrentExecutions',
+          `Unreserved concurrent executions [max: ${summary(unreserved, maximum)}]`,
+          unreserved,
+        ),
+      ],
+    },
+  ];
+}

@@ -472,6 +472,14 @@ Built without a capture, from console conventions. Each section is a container w
 - **Code signing** (`subtab=codeSigning`): container "Code signing configuration" ("Code signing configuration", "Description", "Signature validation policy") with "Remove" and "Edit". The page picks an existing configuration.
 - **File systems** (`subtab=fileSystems`): container "File system" ("EFS access point", "Local mount path") with "Remove" and "Add file system" or "Edit". The access point is typed as an ARN because Playground has no EFS service. A warning names the missing VPC, and an info alert says that only Python functions see the files.
 
+### Dashboard (side navigation, built without a capture)
+
+- Header h1 "Dashboard" with the primary button "Create function".
+- Container "Resources for US East (N. Virginia)": key-value pairs "Lambda function(s)" (a link to the functions list), "Code storage" (`<size> (<n>% of 75 GB)`), "Full account concurrency", "Unreserved account concurrency", read from GetAccountSettings.
+- Container "Account-level metrics" ("Lambda sends runtime metrics for your functions to Amazon CloudWatch. The metrics shown are an aggregate view of all functions in this Region."): the time range segments and refresh of the Monitor tab, and the Monitor tab's widgets plus "Unreserved concurrent executions". Invocations, Duration, Errors and Throttles exist only per function, so the graphs combine every function's series with a CloudWatch SEARCH expression; the concurrency graphs read the account-wide series.
+- The side navigation item "Search functions by name" opens the functions list with its filter focused (`?search=<text>` also fills it).
+- Functions list "Actions": "View details" and "Test" (one function selected; "Test" opens the Test tab) and "Delete".
+
 ### Capacity providers (side navigation)
 
 Built without a capture.
@@ -540,13 +548,13 @@ Built without a capture, from console conventions. "Layers" is a link of the sid
 
 ## Left out of Playground
 
-- Side nav: everything except "Event Functions" (Dashboard, Applications, Web Functions, Event Function resources except Capacity providers, Code signing configurations, Event source mappings and Layers, MicroVMs, Network connectors, Documentation, Serverless workshops, Related AWS resources, Search functions by name).
+- Side nav: "Applications" and "Related AWS resources" (Playground has no CloudFormation or Step Functions console), "Replicas" (the emulator makes no Lambda@Edge replicas), and the external links "Documentation" and "Serverless workshops".
 - Create function: "Container image".
 - Function overview: "Export to Infrastructure Composer".
 - Code tab: the VS Code shell (activity bar, Search, Run and Debug, Extensions, Amazon Q, Terminal, Code reference log), "Open in Visual Studio Code", Code storage mode / S3 location.
 - Test tab: "Shareable" events (keep Private only, or store events locally), "CloudWatch Logs Live Tail", "Generate with AWS assistant".
 - Monitor: the CloudWatch dashboard toolbar (alarm recommendations, AI investigation, Explore related), "Filter metrics by", the widgets without emulator data, the two extra log tables and X-Ray (list under "Playground Monitor tab").
-- Configuration: State machines, AWS CloudTrail data events, Application Signals, Lambda Insights, the RDS Proxy step.
+- Configuration: State machines (Playground has no Step Functions console), AWS CloudTrail data events, Application Signals, Lambda Insights, the RDS Proxy step.
 - Edit environment variables: helpers for encryption in transit. Add trigger: every source not supported by the emulator.
 - Service icons are built with the official AWS icons: Lambda icon in the function box, SQS icon in the SQS trigger box, SQS icon in the Triggers table SQS rows and in the Add trigger SQS source option.
 - The access-denied alerts, the AWS assistant and Console-to-Code drawers, the help panel.

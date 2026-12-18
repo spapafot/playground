@@ -1,11 +1,14 @@
 export const LAMBDA_BASE_PATH = '/lambda';
 
 const FUNCTIONS_PATH = `${LAMBDA_BASE_PATH}/functions`;
+const DASHBOARD_PATH = `${LAMBDA_BASE_PATH}/dashboard`;
 const LAYERS_PATH = `${LAMBDA_BASE_PATH}/layers`;
 const EVENT_SOURCE_MAPPINGS_PATH = `${LAMBDA_BASE_PATH}/event-source-mappings`;
 const CAPACITY_PROVIDERS_PATH = `${LAMBDA_BASE_PATH}/capacity-providers`;
 const CODE_SIGNING_PATH = `${LAMBDA_BASE_PATH}/code-signing-configurations`;
 export const TAB_SEARCH_PARAM = 'tab';
+/** Opens the functions list with its filter focused, and filled when it has a value. */
+export const SEARCH_SEARCH_PARAM = 'search';
 export const SUBTAB_SEARCH_PARAM = 'subtab';
 /** Preselects a version or an alias on a form. */
 export const QUALIFIER_SEARCH_PARAM = 'qualifier';
@@ -43,6 +46,9 @@ function withTab(path: string, tab?: FunctionTabId, section?: ConfigurationSecti
 }
 
 export const lambdaPaths = {
+  dashboard: DASHBOARD_PATH,
+  searchFunctions: `${FUNCTIONS_PATH}?${SEARCH_SEARCH_PARAM}=`,
+
   layers: LAYERS_PATH,
   createLayer: `${LAYERS_PATH}/create`,
   createLayerVersionPattern: `${LAYERS_PATH}/:layer/versions/create`,

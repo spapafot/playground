@@ -12,6 +12,9 @@ import { FUNCTION_FORM_ROUTES } from './function-form-routes';
 import { LAMBDA_BASE_PATH, lambdaPaths } from './lambda-paths';
 import { RESOURCE_ROUTES } from './resource-routes';
 
+const DashboardPage = lazy(async () => ({
+  default: (await import('./dashboard/DashboardPage')).DashboardPage,
+}));
 const FunctionListPage = lazy(async () => ({
   default: (await import('./functions/FunctionListPage')).FunctionListPage,
 }));
@@ -57,6 +60,8 @@ export const lambdaService: ServiceDefinition = {
   basePath: LAMBDA_BASE_PATH,
   homePath: lambdaPaths.functions,
   navItems: [
+    { type: 'link', text: 'Dashboard', href: lambdaPaths.dashboard },
+    { type: 'divider' },
     { type: 'link', text: FUNCTIONS_TITLE, href: lambdaPaths.functions },
     {
       type: 'section',
@@ -72,8 +77,16 @@ export const lambdaService: ServiceDefinition = {
         { type: 'link', text: 'Layers', href: lambdaPaths.layers },
       ],
     },
+    { type: 'divider' },
+    { type: 'link', text: 'Search functions by name', href: lambdaPaths.searchFunctions },
   ],
   routes: [
+    {
+      path: lambdaPaths.dashboard,
+      component: DashboardPage,
+      pageTitle: () => 'Dashboard',
+      breadcrumbs: () => [{ text: 'Dashboard', href: lambdaPaths.dashboard }],
+    },
     {
       path: lambdaPaths.functions,
       component: FunctionListPage,

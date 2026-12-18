@@ -6,9 +6,9 @@ import Header from '@cloudscape-design/components/header';
 import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
-import TextFilter from '@cloudscape-design/components/text-filter';
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import TextFilter, { type TextFilterProps } from '@cloudscape-design/components/text-filter';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
@@ -17,13 +17,15 @@ import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePr
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { formatRelativeTime, runtimeLabel } from '../lambda-format';
-import { lambdaPaths } from '../lambda-paths';
+import { lambdaPaths, SEARCH_SEARCH_PARAM } from '../lambda-paths';
 import { useFunctions } from '../lambda-queries';
 import type { FunctionSummary } from '../lambda-types';
 import { DeleteFunctionModal } from './DeleteFunctionModal';
 
 const RESOURCE_LABEL = 'functions';
 const DELETE_ACTION_ID = 'delete';
+const VIEW_DETAILS_ACTION_ID = 'view-details';
+const TEST_ACTION_ID = 'test';
 // Every function the emulator runs is a standard (event) function
 const FUNCTION_TYPE = 'Standard';
 
@@ -77,7 +79,10 @@ export function FunctionListPage() {
   const { data: functions, error, isPending, isFetching, refetch } = useFunctions();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // The names are kept here, because a refreshed list drops the deleted rows from the selection
+  const [namesToDelete, setNamesToDelete] = useState<string[] | null>(null);
+  const [searchParams] = useSearchParams();
+  const filterRef = useRef<TextFilterProps.Ref>(null);
   const goToCreate = () => navigate(lambdaPaths.createFunction);
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
@@ -105,6 +110,28 @@ export function FunctionListPage() {
     });
 
   const selectedFunctions = collectionProps.selectedItems ?? [];
+  const [singleSelection] = selectedFunctions.length === 1 ? selectedFunctions : [];
+  const searchText = searchParams.get(SEARCH_SEARCH_PARAM);
+
+  // "Search functions by name" in the side navigation opens this page with the filter focused
+  useEffect(() => {
+    if (searchText === null) return;
+    if (searchText) actions.setFiltering(searchText);
+    filterRef.current?.focus();
+    // Only a new search from the side navigation refocuses the filter, not every render
+  }, [searchText]);
+
+  function runAction(actionId: string): void {
+    if (actionId === DELETE_ACTION_ID) {
+      setNamesToDelete(selectedFunctions.map((item) => item.functionName));
+      return;
+    }
+    if (!singleSelection) return;
+    const { functionName } = singleSelection;
+    navigate(
+      lambdaPaths.function(functionName, actionId === TEST_ACTION_ID ? 'testing' : undefined),
+    );
+  }
   const totalCount = functions?.length ?? 0;
   const counter =
     selectedFunctions.length > 0
@@ -158,10 +185,22 @@ export function FunctionListPage() {
                 />
                 <ButtonDropdown
                   disabled={selectedFunctions.length === 0}
-                  items={[{ id: DELETE_ACTION_ID, text: 'Delete' }]}
-                  onItemClick={({ detail }) => {
-                    if (detail.id === DELETE_ACTION_ID) setIsDeleteModalOpen(true);
-                  }}
+                  items={[
+                    {
+                      id: VIEW_DETAILS_ACTION_ID,
+                      text: 'View details',
+                      disabled: !singleSelection,
+                      disabledReason: 'Select one function.',
+                    },
+                    {
+                      id: TEST_ACTION_ID,
+                      text: 'Test',
+                      disabled: !singleSelection,
+                      disabledReason: 'Select one function.',
+                    },
+                    { id: DELETE_ACTION_ID, text: 'Delete' },
+                  ]}
+                  onItemClick={({ detail }) => runAction(detail.id)}
                 >
                   Actions
                 </ButtonDropdown>
@@ -177,6 +216,7 @@ export function FunctionListPage() {
         filter={
           <TextFilter
             {...filterProps}
+            ref={filterRef}
             filteringPlaceholder="Search by attributes or search by keyword"
             filteringAriaLabel="Search functions"
             countText={`${filteredItemsCount ?? 0} matches`}
@@ -200,10 +240,10 @@ export function FunctionListPage() {
           />
         }
       />
-      {isDeleteModalOpen && selectedFunctions.length > 0 && (
+      {namesToDelete && (
         <DeleteFunctionModal
-          functionNames={selectedFunctions.map((item) => item.functionName)}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          functionNames={namesToDelete}
+          onDismiss={() => setNamesToDelete(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

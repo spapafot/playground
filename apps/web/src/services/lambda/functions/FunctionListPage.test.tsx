@@ -3,7 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
-import { createFunctionSummary, functionApiUrl } from '../lambda-test-data';
+import {
+  createFunctionDetail,
+  createFunctionSummary,
+  functionApiUrl,
+  functionPageRoutes,
+} from '../lambda-test-data';
 
 const LIST_PATH = '/lambda/functions';
 const LIST_API = '/api/lambda/functions';
@@ -106,5 +111,76 @@ describe('FunctionListPage', () => {
     expect(await screen.findByText('2 functions deleted successfully.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'DELETE', functionApiUrl('orders-api'))).toHaveLength(1);
     expect(getRequestBodies(fetchMock, 'DELETE', functionApiUrl('reports'))).toHaveLength(1);
+  });
+
+  it('should keep the success message when the refreshed list drops the deleted row', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    mockApi({
+      [LIST_API]: () => ({
+        body: { functions: isDeleted ? [pythonFunction] : [nodeFunction, pythonFunction] },
+      }),
+      [`DELETE ${functionApiUrl('orders-api')}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
+    });
+    renderApp(LIST_PATH);
+    await user.click(await screen.findByRole('checkbox', { name: 'orders-api' }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+
+    // Act
+    await user.type(screen.getByPlaceholderText('confirm'), 'confirm');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Function orders-api deleted successfully.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'orders-api' })).not.toBeInTheDocument();
+  });
+
+  it('should open the selected function and its Test tab from the Actions menu', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [LIST_API]: { body: { functions: [nodeFunction, pythonFunction] } },
+      ...functionPageRoutes(createFunctionDetail('orders-api')),
+    });
+    renderApp(LIST_PATH);
+    await user.click(await screen.findByRole('checkbox', { name: 'orders-api' }));
+    await user.click(screen.getByRole('checkbox', { name: 'reports' }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    expect(screen.getByRole('menuitem', { name: 'View details' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('checkbox', { name: 'reports' }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+    // Act
+    await user.click(screen.getByRole('menuitem', { name: 'Test' }));
+
+    // Assert
+    expect(await screen.findByRole('tab', { name: 'Test', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'orders-api' })).toBeInTheDocument();
+  });
+
+  it('should focus and fill the search filter when opened from the side navigation', async () => {
+    // Arrange
+    mockApi({ [LIST_API]: { body: { functions: [nodeFunction, pythonFunction] } } });
+
+    // Act
+    renderApp(`${LIST_PATH}?search=reports`);
+
+    // Assert
+    const filter = await screen.findByRole('searchbox', { name: 'Search functions' });
+    expect(filter).toHaveFocus();
+    expect(filter).toHaveValue('reports');
+    expect(await screen.findByRole('link', { name: 'reports' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'orders-api' })).not.toBeInTheDocument();
   });
 });
