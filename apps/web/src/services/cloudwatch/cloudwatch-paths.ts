@@ -9,6 +9,8 @@ export const FILTER_PATTERN_SEARCH_PARAM = 'filterPattern';
 export const LOG_GROUP_SEARCH_PARAM = 'logGroup';
 /** Live tail's log stream filter, repeated once per stream. */
 export const LOG_STREAM_SEARCH_PARAM = 'logStream';
+/** The log group page's open tab. */
+export const LOG_GROUP_TAB_SEARCH_PARAM = 'tab';
 /** The alarm list's state filter, which the side nav counters link to. */
 export const ALARM_STATE_SEARCH_PARAM = 'state';
 
@@ -81,10 +83,6 @@ export const cloudwatchPaths = {
   dashboards: DASHBOARDS_PATH,
   dashboardPattern: `${DASHBOARDS_PATH}/:dashboard`,
   dashboard: (dashboardName: string) => `${DASHBOARDS_PATH}/${encodeURIComponent(dashboardName)}`,
-  /** One more segment than a custom dashboard, so it never takes a dashboard's name. */
-  automaticDashboardPattern: `${DASHBOARDS_PATH}/automatic/:namespace`,
-  automaticDashboard: (namespace: string) =>
-    `${DASHBOARDS_PATH}/automatic/${encodeURIComponent(namespace)}`,
   logsInsights: LOGS_INSIGHTS_PATH,
   /** Log Analytics with its log group filter set to these groups. */
   logsInsightsFor: logsInsightsPath,
@@ -99,6 +97,13 @@ export const cloudwatchPaths = {
   searchLogGroupPattern: `${LOG_GROUPS_PATH}/:group/events`,
   createMetricFilterPattern: `${LOG_GROUPS_PATH}/:group/metric-filters/create`,
   createMetricFilter: createMetricFilterPath,
+  editMetricFilterPattern: `${LOG_GROUPS_PATH}/:group/metric-filters/:filter/edit`,
+  editMetricFilter: (logGroupName: string, filterName: string) =>
+    `${logGroupPath(logGroupName)}/metric-filters/${encodeURIComponent(filterName)}/edit`,
+  /** The log group page with one of its tabs open, for example "metric-filters". */
+  logGroupTab: (logGroupName: string, tabId: string) =>
+    `${logGroupPath(logGroupName)}?${LOG_GROUP_TAB_SEARCH_PARAM}=${encodeURIComponent(tabId)}`,
+  logAnomalies: `${CLOUDWATCH_BASE_PATH}/log-anomalies`,
   logGroup: logGroupPath,
   logStream: logStreamPath,
   searchLogGroup: searchLogGroupPath,

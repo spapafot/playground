@@ -26,9 +26,6 @@ const DashboardListPage = lazy(async () => ({
 const DashboardPage = lazy(async () => ({
   default: (await import('./dashboards/DashboardPage')).DashboardPage,
 }));
-const AutomaticDashboardPage = lazy(async () => ({
-  default: (await import('./dashboards/automatic/AutomaticDashboardPage')).AutomaticDashboardPage,
-}));
 const LogGroupListPage = lazy(async () => ({
   default: (await import('./logs/log-groups/LogGroupListPage')).LogGroupListPage,
 }));
@@ -49,6 +46,12 @@ const SearchLogGroupPage = lazy(async () => ({
 }));
 const LiveTailPage = lazy(async () => ({
   default: (await import('./logs/live-tail/LiveTailPage')).LiveTailPage,
+}));
+const MetricFilterPage = lazy(async () => ({
+  default: (await import('./logs/metric-filters/MetricFilterPage')).MetricFilterPage,
+}));
+const LogAnomaliesPage = lazy(async () => ({
+  default: (await import('./logs/anomalies/LogAnomaliesPage')).LogAnomaliesPage,
 }));
 
 // The console's browser title says "Log Groups" while its breadcrumb says "Log management".
@@ -73,11 +76,6 @@ function alarmName(params: RouteParams): string {
 
 function dashboardName(params: RouteParams): string {
   return params.dashboard ?? '';
-}
-
-/** An automatic dashboard is named after its service: "Lambda" for AWS/Lambda. */
-function automaticDashboardName(params: RouteParams): string {
-  return (params.namespace ?? '').replace(/^AWS\//, '');
 }
 
 function logStreamName(params: RouteParams): string {
@@ -117,6 +115,7 @@ export const cloudwatchService: ServiceDefinition = {
       items: [
         { type: 'link', text: 'Log Management', href: cloudwatchPaths.logGroups },
         { type: 'link', text: 'Log Analytics', href: cloudwatchPaths.logsInsights },
+        { type: 'link', text: 'Log Anomalies', href: cloudwatchPaths.logAnomalies },
       ],
     },
     {
@@ -169,18 +168,6 @@ export const cloudwatchService: ServiceDefinition = {
       component: DashboardListPage,
       pageTitle: () => 'Dashboards',
       breadcrumbs: () => [DASHBOARDS_BREADCRUMB],
-    },
-    {
-      path: cloudwatchPaths.automaticDashboardPattern,
-      component: AutomaticDashboardPage,
-      pageTitle: (params) => `${automaticDashboardName(params)} | Dashboards`,
-      breadcrumbs: (params) => [
-        DASHBOARDS_BREADCRUMB,
-        {
-          text: automaticDashboardName(params),
-          href: cloudwatchPaths.automaticDashboard(params.namespace ?? ''),
-        },
-      ],
     },
     {
       path: cloudwatchPaths.dashboardPattern,
@@ -253,6 +240,38 @@ export const cloudwatchService: ServiceDefinition = {
           href: cloudwatchPaths.logStream(logGroupName(params), logStreamName(params)),
         },
       ],
+    },
+    {
+      path: cloudwatchPaths.createMetricFilterPattern,
+      component: MetricFilterPage,
+      pageTitle: (params) => `Create metric filter | ${logGroupName(params)} | ${LOG_GROUPS_TITLE}`,
+      breadcrumbs: (params) => [
+        ...logGroupBreadcrumbs(params),
+        {
+          text: 'Create metric filter',
+          href: cloudwatchPaths.createMetricFilter(logGroupName(params)),
+        },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: cloudwatchPaths.editMetricFilterPattern,
+      component: MetricFilterPage,
+      pageTitle: (params) => `Edit metric filter | ${logGroupName(params)} | ${LOG_GROUPS_TITLE}`,
+      breadcrumbs: (params) => [
+        ...logGroupBreadcrumbs(params),
+        {
+          text: 'Edit metric filter',
+          href: cloudwatchPaths.editMetricFilter(logGroupName(params), params.filter ?? ''),
+        },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: cloudwatchPaths.logAnomalies,
+      component: LogAnomaliesPage,
+      pageTitle: () => 'Log Anomalies',
+      breadcrumbs: () => [{ text: 'Log Anomalies', href: cloudwatchPaths.logAnomalies }],
     },
   ],
 };
