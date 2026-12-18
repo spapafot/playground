@@ -13,10 +13,8 @@ import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { toTagMap, validateTags, type TagDraft } from '../../../utils/tags';
 import { cloudwatchPaths } from '../cloudwatch-paths';
+import { DASHBOARD_NAME_CONSTRAINT, dashboardNameError, takenNameError } from './dashboard-name';
 import { useCreateDashboard } from './dashboards-queries';
-
-const DASHBOARD_NAME_PATTERN = /^[0-9A-Za-z_-]{1,255}$/;
-const NAME_CONSTRAINT = 'Valid characters in dashboard names include "0-9A-Za-z-_".';
 
 interface CreateDashboardModalProps {
   initialName?: string;
@@ -32,8 +30,9 @@ export function CreateDashboardModal({ initialName = '', onDismiss }: CreateDash
   const [name, setName] = useState(initialName);
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [takenName, setTakenName] = useState<string | undefined>();
 
-  const nameError = DASHBOARD_NAME_PATTERN.test(name) ? undefined : NAME_CONSTRAINT;
+  const nameError = dashboardNameError(name);
   const tagErrors = validateTags(tags);
 
   function submit(): void {
@@ -49,7 +48,11 @@ export function CreateDashboardModal({ initialName = '', onDismiss }: CreateDash
           onDismiss();
           navigate(cloudwatchPaths.dashboard(dashboard.name));
         },
-        onError: (error) => reportError(error, `Failed to create dashboard ${name}`),
+        onError: (error) => {
+          const taken = takenNameError(error, name);
+          if (taken) setTakenName(taken);
+          else reportError(error, `Failed to create dashboard ${name}`);
+        },
       },
     );
   }
@@ -84,14 +87,17 @@ export function CreateDashboardModal({ initialName = '', onDismiss }: CreateDash
           <SpaceBetween size="l">
             <FormField
               label="Dashboard name"
-              constraintText={NAME_CONSTRAINT}
-              errorText={isSubmitted ? nameError : undefined}
+              constraintText={DASHBOARD_NAME_CONSTRAINT}
+              errorText={(isSubmitted ? nameError : undefined) ?? takenName}
             >
               <Input
                 value={name}
                 placeholder="Dashboard name"
                 ariaLabel="Dashboard name"
-                onChange={({ detail }) => setName(detail.value)}
+                onChange={({ detail }) => {
+                  setName(detail.value);
+                  setTakenName(undefined);
+                }}
               />
             </FormField>
             <SpaceBetween size="s">

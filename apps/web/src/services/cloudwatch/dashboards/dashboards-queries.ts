@@ -14,6 +14,7 @@ import {
   type DashboardDetail,
   type DashboardSummary,
   type DashboardValidationMessage,
+  type RenameDashboardInput,
 } from './dashboards-api';
 
 export const dashboardsQueryKeys = {
@@ -63,11 +64,37 @@ export function useSaveDashboard(
   const queryClient = useQueryClient();
   return useMutation<DashboardValidationMessage[], ApiError, string>({
     mutationFn: (body) => dashboardsApi.saveDashboard(name, body),
-    onSuccess: async () => {
+    onSuccess: async (_, body) => {
+      // The page shows the saved body at once instead of the old one until the refetch lands
+      queryClient.setQueryData<DashboardDetail>(dashboardsQueryKeys.dashboard(name), (current) =>
+        current ? { ...current, body } : current,
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: dashboardsQueryKeys.dashboard(name) }),
         queryClient.invalidateQueries({ queryKey: dashboardsQueryKeys.dashboards, exact: true }),
       ]);
+    },
+  });
+}
+
+/** The old name's queries go; the list refetches. Renaming keeps the dashboard count. */
+export function useRenameDashboard(): UseMutationResult<
+  DashboardDetail,
+  ApiError,
+  RenameDashboardInput
+> {
+  const queryClient = useQueryClient();
+  return useMutation<DashboardDetail, ApiError, RenameDashboardInput>({
+    mutationFn: dashboardsApi.renameDashboard,
+    onSuccess: (dashboard, { name }) => {
+      queryClient.removeQueries({ queryKey: dashboardsQueryKeys.dashboard(name) });
+      queryClient.setQueryData(dashboardsQueryKeys.dashboard(dashboard.name), dashboard);
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: dashboardsQueryKeys.dashboards,
+        exact: true,
+      });
     },
   });
 }

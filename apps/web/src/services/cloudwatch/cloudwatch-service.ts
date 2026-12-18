@@ -26,6 +26,9 @@ const DashboardListPage = lazy(async () => ({
 const DashboardPage = lazy(async () => ({
   default: (await import('./dashboards/DashboardPage')).DashboardPage,
 }));
+const AutomaticDashboardPage = lazy(async () => ({
+  default: (await import('./dashboards/automatic/AutomaticDashboardPage')).AutomaticDashboardPage,
+}));
 const LogGroupListPage = lazy(async () => ({
   default: (await import('./logs/log-groups/LogGroupListPage')).LogGroupListPage,
 }));
@@ -70,6 +73,11 @@ function alarmName(params: RouteParams): string {
 
 function dashboardName(params: RouteParams): string {
   return params.dashboard ?? '';
+}
+
+/** An automatic dashboard is named after its service: "Lambda" for AWS/Lambda. */
+function automaticDashboardName(params: RouteParams): string {
+  return (params.namespace ?? '').replace(/^AWS\//, '');
 }
 
 function logStreamName(params: RouteParams): string {
@@ -161,6 +169,18 @@ export const cloudwatchService: ServiceDefinition = {
       component: DashboardListPage,
       pageTitle: () => 'Dashboards',
       breadcrumbs: () => [DASHBOARDS_BREADCRUMB],
+    },
+    {
+      path: cloudwatchPaths.automaticDashboardPattern,
+      component: AutomaticDashboardPage,
+      pageTitle: (params) => `${automaticDashboardName(params)} | Dashboards`,
+      breadcrumbs: (params) => [
+        DASHBOARDS_BREADCRUMB,
+        {
+          text: automaticDashboardName(params),
+          href: cloudwatchPaths.automaticDashboard(params.namespace ?? ''),
+        },
+      ],
     },
     {
       path: cloudwatchPaths.dashboardPattern,
