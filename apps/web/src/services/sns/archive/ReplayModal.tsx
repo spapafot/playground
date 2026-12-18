@@ -22,6 +22,18 @@ type ReplayEnd = 'latest' | 'custom';
 
 const INCOMPLETE_DATE_TEXT = 'Enter a date and a time.';
 
+function replayEndError(
+  endMode: ReplayEnd,
+  start: DateTimeValue,
+  end: DateTimeValue,
+): string | null {
+  if (endMode === 'latest') return null;
+  if (!isDateTimeComplete(end)) return INCOMPLETE_DATE_TEXT;
+  // Both are UTC values, so their ISO texts compare in time order
+  const isAfterStart = !isDateTimeComplete(start) || utcToIso(end) > utcToIso(start);
+  return isAfterStart ? null : 'The end time must come after the start time.';
+}
+
 interface ReplayModalProps {
   subscription: SubscriptionDetail;
   onDismiss: () => void;
@@ -46,7 +58,7 @@ export function ReplayModal({ subscription, onDismiss }: ReplayModalProps) {
   // The archive's first message is the natural start; it is known once the topic has loaded
   const start = typedStart ?? fromIso(topic?.archiveBeginsAt);
   const startError = isDateTimeComplete(start) ? null : INCOMPLETE_DATE_TEXT;
-  const endError = endMode === 'latest' || isDateTimeComplete(end) ? null : INCOMPLETE_DATE_TEXT;
+  const endError = replayEndError(endMode, start, end);
 
   function startReplay(): void {
     setHasSubmitted(true);

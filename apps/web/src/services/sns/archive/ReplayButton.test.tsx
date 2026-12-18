@@ -33,6 +33,34 @@ function mockSubscription(subscription: SubscriptionDetail) {
 }
 
 describe('ReplayButton', () => {
+  it('should refuse an end before the start of the replay', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const subscription = createSubscriptionDetail({ topicArn: TOPIC_ARN });
+    const { url, fetchMock } = mockSubscription(subscription);
+    renderApp(snsPaths.subscription(subscription.arn ?? ''));
+    await user.click(await screen.findByRole('button', { name: 'Replay' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Start replay' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await dialog.findByText(/The archive starts at/);
+    await user.click(dialog.getByRole('radio', { name: 'Set an end date and time' }));
+    fireEvent.change(dialog.getByLabelText(/^End date and time: date/), {
+      target: { value: '2020/01/01' },
+    });
+    fireEvent.change(dialog.getByLabelText(/^End date and time: time/), {
+      target: { value: '00:00:00' },
+    });
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Start replay' }));
+
+    // Assert
+    expect(
+      await dialog.findByText('The end time must come after the start time.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', url)).toEqual([]);
+  });
+
   it('should replay from the start of the archive to the chosen end', async () => {
     // Arrange
     const user = userEvent.setup();

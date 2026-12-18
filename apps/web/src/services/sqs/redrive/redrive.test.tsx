@@ -142,6 +142,17 @@ describe('StartRedrivePage', () => {
 });
 
 describe('RedriveTasksTab', () => {
+  it('should say "1 message per second" for a velocity of 1', async () => {
+    // Arrange
+    mockApi(redriveRoutes([createTask({ status: 'COMPLETED', maxMessagesPerSecond: 1 })]));
+
+    // Act
+    renderApp(TASKS_TAB_PATH);
+
+    // Assert
+    expect(await screen.findByText('1 message per second')).toBeInTheDocument();
+  });
+
   it('should list the tasks with their progress, destination and velocity', async () => {
     // Arrange
     mockApi(

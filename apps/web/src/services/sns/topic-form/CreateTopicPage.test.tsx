@@ -258,7 +258,7 @@ describe('CreateTopicPage', () => {
 
     // Act
     await clickCreate(user);
-    const error = await screen.findByText(/Enter a whole number of days/);
+    const error = await screen.findByText('Keep messages from 1 to 365 days.');
     expect(error).toBeInTheDocument();
     await user.clear(retention);
     await user.type(retention, '7');

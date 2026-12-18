@@ -9,11 +9,11 @@ export const ARCHIVE_RETENTION_CONSTRAINT = `From ${MIN_RETENTION_DAYS} to ${MAX
 
 export function validateArchiveRetention(days: string): string | undefined {
   const trimmed = days.trim();
-  const isValid =
-    WHOLE_NUMBER_PATTERN.test(trimmed) &&
-    Number(trimmed) >= MIN_RETENTION_DAYS &&
-    Number(trimmed) <= MAX_RETENTION_DAYS;
-  return isValid ? undefined : `Enter a whole number of days. ${ARCHIVE_RETENTION_CONSTRAINT}`;
+  if (!WHOLE_NUMBER_PATTERN.test(trimmed)) {
+    return `Enter a whole number of days. ${ARCHIVE_RETENTION_CONSTRAINT}`;
+  }
+  const isInRange = Number(trimmed) >= MIN_RETENTION_DAYS && Number(trimmed) <= MAX_RETENTION_DAYS;
+  return isInRange ? undefined : `Keep messages ${ARCHIVE_RETENTION_CONSTRAINT.toLowerCase()}`;
 }
 
 /** The ArchivePolicy attribute; "{}" turns the archive off. */

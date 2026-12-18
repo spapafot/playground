@@ -37,6 +37,26 @@ describe('SubscriptionDetailPage', () => {
       expect(screen.getByText('Enabled')).toBeInTheDocument();
     });
 
+    it('should follow a running replay until its status changes', async () => {
+      // Arrange
+      let requestCount = 0;
+      mockApi({
+        [SUBSCRIPTION_API_PATH]: () => {
+          requestCount += 1;
+          const replayStatus = requestCount === 1 ? 'Pending' : 'Completed';
+          const replayPolicy = '{"PointType":"Timestamp","StartingPoint":"2026-12-08T09:00:00Z"}';
+          return { body: { subscription: { ...subscription, replayPolicy, replayStatus } } };
+        },
+      });
+
+      // Act
+      renderApp(SUBSCRIPTION_PATH);
+
+      // Assert
+      expect(await screen.findByText('Pending')).toBeInTheDocument();
+      expect(await screen.findByText('Completed', {}, { timeout: 5000 })).toBeInTheDocument();
+    });
+
     it('should show the filter policy with its scope on the first tab', async () => {
       // Arrange
       mockApi({ [SUBSCRIPTION_API_PATH]: { body: { subscription } } });

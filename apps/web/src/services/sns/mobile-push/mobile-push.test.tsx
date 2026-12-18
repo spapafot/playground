@@ -104,6 +104,24 @@ describe('platform applications', () => {
     ]);
   });
 
+  it('should say which characters an application name takes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({});
+    renderApp(snsPaths.createPlatformApplication);
+    await user.type(await screen.findByLabelText('Application name'), 'bad name!');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create platform application' }));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        'Use only letters, numbers, periods (.), hyphens (-) and underscores (_).',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('should send the Apple sandbox as a platform of its own', async () => {
     // Arrange
     const user = userEvent.setup();

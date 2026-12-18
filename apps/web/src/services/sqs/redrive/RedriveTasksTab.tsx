@@ -66,7 +66,7 @@ const COLUMNS: TableProps.ColumnDefinition<MessageMoveTask>[] = [
     cell: (task) =>
       task.maxMessagesPerSecond === null
         ? 'System optimized'
-        : `${task.maxMessagesPerSecond} messages per second`,
+        : `${task.maxMessagesPerSecond} ${task.maxMessagesPerSecond === 1 ? 'message' : 'messages'} per second`,
   },
 ];
 

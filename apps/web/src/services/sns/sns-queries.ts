@@ -23,6 +23,9 @@ import type {
   TopicSummary,
 } from './sns-types';
 
+const REPLAY_POLL_INTERVAL_MS = 2000;
+const ACTIVE_REPLAY_STATUSES = new Set(['Pending', 'Replaying']);
+
 export const snsQueryKeys = {
   all: ['sns'] as const,
   /** Prefix of every topic query, including details and their subscriptions. */
@@ -80,6 +83,9 @@ export function useSubscription(
   return useQuery<SubscriptionDetail, ApiError>({
     queryKey: snsQueryKeys.subscription(subscriptionArn),
     queryFn: () => snsApi.getSubscription(subscriptionArn),
+    // A replay changes the status by itself, so the page follows it until it ends
+    refetchInterval: ({ state }) =>
+      ACTIVE_REPLAY_STATUSES.has(state.data?.replayStatus ?? '') ? REPLAY_POLL_INTERVAL_MS : false,
   });
 }
 

@@ -23,13 +23,22 @@ import {
 } from './credentials-model';
 import { useCreatePlatformApplication } from './mobile-push-queries';
 
-const NAME_PATTERN = /^[\w.-]{1,256}$/;
+const MAX_NAME_LENGTH = 256;
+const NAME_PATTERN = /^[\w.-]+$/;
 const NAME_CONSTRAINT = 'Up to 256 letters, numbers, periods (.), hyphens (-) and underscores (_).';
 const DEFAULT_SERVICE: PushService = 'GCM';
 const SERVICE_OPTIONS = PUSH_SERVICES.map((service) => ({
   value: service,
   label: PUSH_SERVICE_LABELS[service],
 }));
+
+function formatNameError(name: string): string | undefined {
+  if (!name) return `Enter a name. ${NAME_CONSTRAINT}`;
+  if (name.length > MAX_NAME_LENGTH) return `Use up to ${MAX_NAME_LENGTH} characters.`;
+  return NAME_PATTERN.test(name)
+    ? undefined
+    : 'Use only letters, numbers, periods (.), hyphens (-) and underscores (_).';
+}
 
 /** Built without a capture. */
 export function CreatePlatformApplicationPage() {
@@ -43,7 +52,7 @@ export function CreatePlatformApplicationPage() {
   const [credentials, setCredentials] = useState(emptyCredentials(DEFAULT_SERVICE));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const trimmedName = name.trim();
-  const nameError = NAME_PATTERN.test(trimmedName) ? null : `Enter a name. ${NAME_CONSTRAINT}`;
+  const nameError = formatNameError(trimmedName) ?? null;
   const credentialErrors = validateCredentials(service, credentials);
 
   function chooseService(nextService: PushService): void {
