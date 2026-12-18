@@ -10,6 +10,7 @@ import { s3Paths } from '../s3-paths';
 import { useBucketPermissions } from '../s3-queries';
 import { useBucketLocation } from '../use-bucket-location';
 import { useSaveBucketSetting } from '../use-save-bucket-setting';
+import { getCorsRulesError } from './cors-rules';
 import { CORS_DESCRIPTION } from './permission-descriptions';
 import { permissionsApi } from './permissions-api';
 
@@ -26,12 +27,13 @@ function CorsForm({ bucketName, current }: { bucketName: string; current: string
     returnPath,
   });
   const parsed = parseJsonRules(corsText, 'CORS configuration');
+  const rulesError = parsed.errorText ?? getCorsRulesError(parsed.rules);
 
   return (
     <SettingForm
       cancelPath={returnPath}
       isSaving={isSaving}
-      isSaveDisabled={parsed.errorText !== null}
+      isSaveDisabled={rulesError !== null}
       errorText={errorText}
       onSave={() => save(parsed.rules)}
     >
@@ -47,7 +49,7 @@ function CorsForm({ bucketName, current }: { bucketName: string; current: string
           onChange={setCorsText}
           ariaLabel={CORS_NAME}
           height={EDITOR_HEIGHT_PX}
-          errorText={parsed.errorText ?? undefined}
+          errorText={rulesError ?? undefined}
         />
       </Container>
     </SettingForm>

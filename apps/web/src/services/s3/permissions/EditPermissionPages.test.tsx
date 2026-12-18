@@ -282,6 +282,24 @@ describe('EditCorsPage', () => {
     expect(api.requestsTo(ROUTE)[0]?.body).toEqual({ rules: [] });
   });
 
+  it('should say in plain words which rule misses AllowedOrigins', async () => {
+    // Arrange
+    const { api } = setup('cors', <EditCorsPage />, createPermissions(), { [ROUTE]: NO_CONTENT });
+    const editor = await screen.findByLabelText(EDITOR_NAME);
+
+    // Act
+    fireEvent.change(editor, { target: { value: JSON.stringify([{ AllowedMethods: ['GET'] }]) } });
+
+    // Assert
+    expect(
+      screen.getByText(
+        'Rule 1 needs "AllowedOrigins", a list such as ["https://www.example.com"].',
+      ),
+    ).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+    expect(api.requestsTo(ROUTE)).toHaveLength(0);
+  });
+
   it('should refuse JSON that is not a list of rules', async () => {
     // Arrange
     setup('cors', <EditCorsPage />, createPermissions());
