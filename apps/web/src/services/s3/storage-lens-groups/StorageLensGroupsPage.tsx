@@ -45,7 +45,7 @@ export function StorageLensGroupsPage() {
     >
       <SpaceBetween size="l">
         <Alert type="info">
-          The emulator can&apos;t list Storage Lens groups. Open a group by its name, or create one.
+          Playground can&apos;t list Storage Lens groups. Enter a group&apos;s name to open it.
         </Alert>
         <form onSubmit={open}>
           <Container header={<Header variant="h2">Open a Storage Lens group</Header>}>

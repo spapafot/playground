@@ -27,7 +27,11 @@ describe('Storage Lens groups', () => {
     mockApi({ [`${API}/logs`]: { body: { group: GROUP } } });
     renderApp(PAGE);
 
-    expect(await screen.findByText(/can't list Storage Lens groups/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "Playground can't list Storage Lens groups. Enter a group's name to open it.",
+      ),
+    ).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Storage Lens group name' }), 'logs');
     await user.click(screen.getByRole('button', { name: 'View group' }));
 
@@ -59,6 +63,8 @@ describe('Storage Lens groups', () => {
     expect(
       await screen.findByText('Successfully created Storage Lens group "logs"'),
     ).toBeInTheDocument();
+    // The new group opens right away, because the list page can't show it
+    expect(await screen.findByText('logs/, audit/')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', API)).toEqual([
       {
         name: 'logs',
