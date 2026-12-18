@@ -9,6 +9,7 @@ import { CloudWatchClient, PutMetricDataCommand } from '@aws-sdk/client-cloudwat
 import { CloudWatchLogsClient, PutLogEventsCommand } from '@aws-sdk/client-cloudwatch-logs';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
+import { cleanUpLogGroupSettings, useLogGroupSettings } from './lib/cloudwatch-log-settings.mjs';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
@@ -43,6 +44,9 @@ const metricName = 'SmokeLoad';
 const dimensionName = 'Host';
 const alarmName = `lc-cw-smoke-alarm-${suffix}`;
 const dashboardName = `lc-cw-smoke-${suffix}`;
+const dashboardCopyName = `${dashboardName}-copy`;
+const renamedDashboardName = `${dashboardName}-renamed`;
+const textWidgetHeading = 'Smoke notes';
 const topicName = `lc-cw-smoke-${suffix}`;
 const savedQueryFolder = 'lc-cw-smoke';
 const savedQueryName = `errors-${suffix}`;
@@ -638,16 +642,86 @@ async function createDashboardWithWidget(page) {
   await page.getByRole('heading', { level: 1, name: dashboardName }).waitFor();
   await expectFlash(page, `Successfully created dashboard ${dashboardName}.`);
 
-  log('Add a line widget and save');
-  await page.getByRole('button', { name: 'Add widget' }).first().click();
-  const widgetDialog = page.getByRole('dialog', { name: 'Add widget' });
-  await selectSmokeMetric(widgetDialog, 'checkbox');
-  await widgetDialog.getByRole('button', { name: 'Create widget' }).click();
+  log('Add a line widget and a text widget, then save');
+  await chooseWidgetType(page, 'Line');
+  const lineDialog = page.getByRole('dialog', { name: 'Add line widget' });
+  await selectSmokeMetric(lineDialog, 'checkbox');
+  await screenshot(page, 'dashboard-metric-widget-editor');
+  await lineDialog.getByRole('button', { name: 'Create widget' }).click();
+  await chooseWidgetType(page, 'Text');
+  const textDialog = page.getByRole('dialog', { name: 'Add text widget' });
+  await textDialog.getByRole('textbox', { name: 'Markdown' }).fill(`# ${textWidgetHeading}`);
+  await textDialog.getByRole('button', { name: 'Create widget' }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expectFlash(page, `Dashboard ${dashboardName} saved.`);
   await page.getByRole('heading', { name: metricName }).waitFor();
+  await page.getByRole('heading', { name: textWidgetHeading }).waitFor();
   await expectGraphWithData(page);
   await screenshot(page, 'dashboard-with-widget');
+
+  log('Move a widget with the keyboard and discard the change');
+  await page.getByRole('button', { name: `Move ${metricName}` }).press('ArrowRight');
+  await page.getByText('The dashboard has unsaved changes.').waitFor();
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await page.getByText('The dashboard has unsaved changes.').waitFor({ state: 'detached' });
+
+  log('Mark the dashboard as a favorite');
+  await page.getByRole('button', { name: `Add ${dashboardName} to favorites` }).click();
+  await page.getByRole('button', { name: `Remove ${dashboardName} from favorites` }).waitFor();
+}
+
+async function chooseWidgetType(page, typeLabel) {
+  await page.getByRole('button', { name: 'Add widget' }).first().click();
+  const typeDialog = page.getByRole('dialog', { name: 'Add widget' });
+  await typeDialog.getByRole('radio', { name: typeLabel, exact: true }).check();
+  await typeDialog.getByRole('button', { name: 'Next' }).click();
+}
+
+async function chooseDashboardAction(page, actionText) {
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: actionText }).click();
+}
+
+async function saveAsRenameAndDeleteDashboard(page) {
+  log(`Save ${dashboardName} as ${dashboardCopyName}`);
+  await chooseDashboardAction(page, 'Save dashboard as');
+  const saveAsDialog = page.getByRole('dialog', { name: 'Save dashboard as' });
+  await saveAsDialog.getByRole('textbox', { name: 'Dashboard name' }).fill(dashboardCopyName);
+  await saveAsDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectFlash(page, `Successfully saved dashboard ${dashboardCopyName}.`);
+  await page.getByRole('heading', { level: 1, name: dashboardCopyName }).waitFor();
+  await page.getByRole('heading', { name: textWidgetHeading }).waitFor();
+
+  log(`Rename it to ${renamedDashboardName}`);
+  await chooseDashboardAction(page, 'Rename dashboard');
+  const renameDialog = page.getByRole('dialog', { name: 'Rename dashboard' });
+  await renameDialog.getByRole('textbox', { name: 'Dashboard name' }).fill(renamedDashboardName);
+  await renameDialog.getByRole('button', { name: 'Rename', exact: true }).click();
+  await expectFlash(
+    page,
+    `Successfully renamed dashboard ${dashboardCopyName} to ${renamedDashboardName}.`,
+  );
+  await page.getByRole('heading', { level: 1, name: renamedDashboardName }).waitFor();
+
+  log('Delete it from its page');
+  await chooseDashboardAction(page, 'Delete dashboard');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Successfully deleted dashboard ${renamedDashboardName}.`);
+  await page.getByRole('heading', { level: 1, name: /Custom Dashboards/ }).waitFor();
+  await page.getByRole('button', { name: `Remove ${dashboardName} from favorites` }).waitFor();
+}
+
+async function openAutomaticDashboard(page) {
+  log(`Open the automatic dashboard of ${metricNamespace}`);
+  const filter = page.getByRole('searchbox', { name: 'Find automatic dashboards' });
+  await openPage(page, `${BASE_URL}/cloudwatch/dashboards?tab=automatic`, filter);
+  await filter.fill(suffix);
+  await page.getByRole('link', { name: metricNamespace, exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: metricNamespace }).waitFor();
+  await expectTitle(page, `${metricNamespace} | Dashboards | CloudWatch`);
+  await page.getByRole('heading', { name: `${metricName}: Average` }).waitFor();
+  await expectGraphWithData(page);
+  await screenshot(page, 'automatic-dashboard');
 }
 
 async function deleteDashboardAndAlarm(page) {
@@ -680,11 +754,12 @@ async function cleanUp() {
       await api('DELETE', `/cloudwatch/logs/query-definitions/${query.id}`).catch(() => {});
     }
   }
+  await cleanUpLogGroupSettings(api, suffix);
   await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`).catch(() => {});
   await api('DELETE', `/cloudwatch/alarms/${encodeURIComponent(alarmName)}`).catch(() => {});
-  await api('DELETE', `/cloudwatch/dashboards/${encodeURIComponent(dashboardName)}`).catch(
-    () => {},
-  );
+  for (const name of [dashboardName, dashboardCopyName, renamedDashboardName]) {
+    await api('DELETE', `/cloudwatch/dashboards/${encodeURIComponent(name)}`).catch(() => {});
+  }
   if (topicArn) {
     await api('DELETE', `/sns/topics/${encodeURIComponent(topicArn)}`).catch(() => {});
   }
@@ -707,6 +782,19 @@ async function run() {
     await runLogAnalyticsTools(page);
     await tailLogGroup(page);
     await editRetentionAndTags(page);
+    await useLogGroupSettings({
+      page,
+      baseUrl: BASE_URL,
+      logGroupName,
+      suffix,
+      errorMessage,
+      groupPath,
+      openPage,
+      expectFlash,
+      screenshot,
+      chooseSelectOption,
+      log,
+    });
     await deleteLogStream(page);
     await deleteLogGroup(page);
     await graphMetric(page);
@@ -714,6 +802,8 @@ async function run() {
     await waitForAlarmState(page);
     await overviewWithAlarm(page);
     await createDashboardWithWidget(page);
+    await saveAsRenameAndDeleteDashboard(page);
+    await openAutomaticDashboard(page);
     await deleteDashboardAndAlarm(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
