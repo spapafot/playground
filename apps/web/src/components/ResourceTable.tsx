@@ -156,8 +156,8 @@ export function ResourceTable<Item>({
           <SpaceBetween direction="horizontal" size="xs">
             <TextFilter
               {...filterProps}
-              filteringPlaceholder="Search"
-              filteringAriaLabel={`Search ${resourceLabel}`}
+              filteringPlaceholder={`Find ${resourceLabel}`}
+              filteringAriaLabel={`Find ${resourceLabel}`}
               countText={`${filteredItemsCount ?? 0} matches`}
             />
             {filters}

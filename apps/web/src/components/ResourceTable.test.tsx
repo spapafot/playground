@@ -33,6 +33,17 @@ function renderTable(data: Pipe[], renderActions: (selected: Pipe | undefined) =
 }
 
 describe('ResourceTable', () => {
+  it('should name the search box after the resources', () => {
+    // Arrange
+    const renderActions = vi.fn<(selected: Pipe | undefined) => null>(() => null);
+
+    // Act
+    renderTable([{ name: 'orders', state: 'RUNNING' }], renderActions);
+
+    // Assert
+    expect(screen.getByPlaceholderText('Find pipes')).toHaveAccessibleName('Find pipes');
+  });
+
   describe('when the list refetches after a row was selected', () => {
     it('should give the actions the current data of the selected row', async () => {
       // Arrange
