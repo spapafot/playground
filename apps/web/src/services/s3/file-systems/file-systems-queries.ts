@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import { resolveServiceRoleArn, type ServiceRoleChoice } from '../../../components/service-role';
+import type { ServiceRoleChoice } from '../../../components/service-role';
+import { s3Api } from '../s3-api';
+import { createWithServiceRole } from '../shared/new-service-role';
 import type { TagMap } from '../s3-types';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { isSettling } from './file-system-text';
@@ -53,6 +55,17 @@ export function useFileSystem(id: string) {
   });
 }
 
+export const VERSIONING_REQUIRED_MESSAGE =
+  'Your bucket must have versioning enabled to create a file system.';
+
+/** S3 Files refuses a bucket without versioning; the form says so before it makes a role. */
+async function checkBucketVersioning(bucketName: string): Promise<void> {
+  const { versioning } = await s3Api.getBucketProperties(bucketName);
+  if (versioning.status === 'ok' && versioning.value.status !== 'Enabled') {
+    throw new Error(VERSIONING_REQUIRED_MESSAGE);
+  }
+}
+
 type CreateFileSystemRequest = Omit<CreateFileSystemInput, 'roleArn'> & {
   role: ServiceRoleChoice;
 };
@@ -60,10 +73,12 @@ type CreateFileSystemRequest = Omit<CreateFileSystemInput, 'roleArn'> & {
 export function useCreateFileSystem() {
   return useInvalidatingMutation(
     async ({ role, ...input }: CreateFileSystemRequest) =>
-      fileSystemsApi.create({
-        ...input,
-        roleArn: await resolveServiceRoleArn(role, FILES_ROLE_SERVICE_ID),
-      }),
+      createWithServiceRole(
+        role,
+        FILES_ROLE_SERVICE_ID,
+        (roleArn) => fileSystemsApi.create({ ...input, roleArn }),
+        () => checkBucketVersioning(input.bucketName),
+      ),
     [keys.lists],
   );
 }

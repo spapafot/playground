@@ -1,12 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 
-import type { ApiError } from '../../../api/client';
-import { resolveServiceRoleArn, type ServiceRoleChoice } from '../../../components/service-role';
+import { type ApiError, isNotFound } from '../../../api/client';
+import type { ServiceRoleChoice } from '../../../components/service-role';
+import { s3Api } from '../s3-api';
+import { createWithServiceRole } from '../shared/new-service-role';
 import type { TagMap } from '../s3-types';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { isFinished } from './batch-job-format';
 import { batchJobsApi } from './batch-jobs-api';
-import type { BatchJobDetail, BatchJobSummary, CreateBatchJobInput } from './batch-jobs-types';
+import type {
+  BatchJobDetail,
+  BatchJobSummary,
+  BatchManifestInput,
+  CreateBatchJobInput,
+} from './batch-jobs-types';
 
 /** The API module part that lists and creates the roles of this area. */
 export const BATCH_ROLE_SERVICE_ID = 's3/batch-operations';
@@ -39,6 +46,18 @@ export function useBatchJob(id: string) {
   });
 }
 
+/** A CSV manifest that isn't there stops the create before a new role is made. */
+async function checkManifest(manifest: BatchManifestInput): Promise<void> {
+  if (manifest.source !== 'csv') return;
+  try {
+    await s3Api.getObject(manifest.bucket, { key: manifest.key });
+  } catch (error) {
+    if (!isNotFound(error)) throw error;
+    const uri = `s3://${manifest.bucket}/${manifest.key}`;
+    throw new Error(`The manifest object ${uri} doesn't exist.`, { cause: error });
+  }
+}
+
 export interface CreateBatchJobRequest extends Omit<CreateBatchJobInput, 'roleArn'> {
   role: ServiceRoleChoice;
 }
@@ -46,10 +65,12 @@ export interface CreateBatchJobRequest extends Omit<CreateBatchJobInput, 'roleAr
 export function useCreateBatchJob() {
   return useInvalidatingMutation(
     async ({ role, ...input }: CreateBatchJobRequest) =>
-      batchJobsApi.create({
-        ...input,
-        roleArn: await resolveServiceRoleArn(role, BATCH_ROLE_SERVICE_ID),
-      }),
+      createWithServiceRole(
+        role,
+        BATCH_ROLE_SERVICE_ID,
+        (roleArn) => batchJobsApi.create({ ...input, roleArn }),
+        () => checkManifest(input.manifest),
+      ),
     [batchJobKeys.list],
   );
 }

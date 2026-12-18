@@ -36,6 +36,9 @@ import type {
 
 const JOB_NOT_FOUND_MESSAGE = 'Job not found';
 
+const HTTP_FORBIDDEN = 403;
+const HTTP_NOT_FOUND = 404;
+
 /** Every job call answers an unknown job with a 400; the web expects a 404. */
 async function withJobNotFound<Value>(call: () => Promise<Value>): Promise<Value> {
   try {
@@ -68,15 +71,36 @@ export async function getBatchJob(context: S3AreaContext, id: string): Promise<B
   });
 }
 
+function manifestError(name: string, httpStatusCode: number, message: string): Error {
+  return Object.assign(new Error(message), { name, $metadata: { httpStatusCode } });
+}
+
+/** HeadObject answers have no body, so its errors carry only a status and "UnknownError". */
+async function getManifestETag(context: S3AreaContext, bucket: string, key: string) {
+  const uri = `s3://${bucket}/${key}`;
+  try {
+    const { ETag } = await context.s3().send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return (ETag ?? '').replaceAll('"', '');
+  } catch (error) {
+    const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+    if (status === HTTP_NOT_FOUND) {
+      throw manifestError('NoSuchKey', status, `The manifest object ${uri} doesn't exist.`);
+    }
+    if (status === HTTP_FORBIDDEN) {
+      const message = `The manifest object ${uri} can't be read: access is denied.`;
+      throw manifestError('AccessDenied', status, message);
+    }
+    throw error;
+  }
+}
+
 async function toManifestInput(context: S3AreaContext, manifest: BatchManifestInput) {
   if (manifest.source === 'generated') {
     return { ManifestGenerator: toManifestGenerator(manifest) };
   }
   // CreateJob takes the manifest's ETag, which makes sure that the job reads this version of it
-  const { ETag } = await context
-    .s3()
-    .send(new HeadObjectCommand({ Bucket: manifest.bucket, Key: manifest.key }));
-  return { Manifest: toCsvManifest(manifest, (ETag ?? '').replaceAll('"', '')) };
+  const eTag = await getManifestETag(context, manifest.bucket, manifest.key);
+  return { Manifest: toCsvManifest(manifest, eTag) };
 }
 
 /** Creates the job as the console does: it waits until somebody confirms it with "Run job". */

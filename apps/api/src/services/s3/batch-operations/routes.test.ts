@@ -1,7 +1,9 @@
 import {
   CreateRoleCommand,
+  DeleteRoleCommand,
   GetRoleCommand,
   IAMClient,
+  ListRolePoliciesCommand,
   ListRolesCommand,
 } from '@aws-sdk/client-iam';
 import { HeadObjectCommand, S3Client } from '@aws-sdk/client-s3';
@@ -162,6 +164,30 @@ describe('S3 Batch Operations routes', () => {
     });
   });
 
+  it.each([
+    { error: 'NotFound', status: 404 },
+    { error: 'NoSuchBucket', status: 404 },
+    { error: 'Forbidden', status: 403 },
+  ])('should name a CSV manifest that S3 answers with $error', async ({ error, status }) => {
+    // HeadObject answers have no body, so the SDK has only the status for a message
+    s3Mock.on(HeadObjectCommand).rejects(awsError(error, status, 'UnknownError'));
+
+    const response = await callRoute(routes(), '/batch-jobs', 'POST', {
+      priority: 10,
+      roleArn: ROLE_ARN,
+      operation: { type: 'replaceTags', tags: { team: 'a' } },
+      manifest: { source: 'csv', bucket: 'source', key: 'lists/nope.csv', hasVersionIds: false },
+    });
+
+    expect(response.status).toBe(status);
+    expect(response.body).toMatchObject({
+      error: {
+        message: expect.stringContaining('s3://source/lists/nope.csv') as unknown,
+      },
+    });
+    expect(controlMock.commandCalls(CreateJobCommand)).toHaveLength(0);
+  });
+
   it('should refuse an operation the emulator does not run', async () => {
     const response = await callRoute(routes(), '/batch-jobs', 'POST', {
       priority: 10,
@@ -246,6 +272,68 @@ describe('S3 Batch Operations routes', () => {
       });
 
       expect(response.status).toBe(status);
+    },
+  );
+
+  it('should say whether it created the role or found it', async () => {
+    iamMock
+      .on(CreateRoleCommand)
+      .resolvesOnce({
+        Role: {
+          Path: '/',
+          RoleId: 'AROA2',
+          RoleName: 'new-role',
+          Arn: ROLE_ARN,
+          CreateDate: new Date(),
+        },
+      })
+      .rejects(awsError('EntityAlreadyExistsException', 409));
+    iamMock.on(GetRoleCommand).resolves({
+      Role: {
+        Path: '/',
+        RoleId: 'AROA1',
+        CreateDate: new Date('2026-12-01T10:00:00Z'),
+        RoleName: 'new-role',
+        Arn: ROLE_ARN,
+        AssumeRolePolicyDocument: encodeURIComponent(
+          JSON.stringify({
+            Statement: [{ Principal: { Service: ['batchoperations.s3.amazonaws.com'] } }],
+          }),
+        ),
+      },
+    });
+    const path = '/batch-operations/service-roles';
+
+    const first = await callRoute(routes(), path, 'POST', { roleName: 'new-role' });
+    const second = await callRoute(routes(), path, 'POST', { roleName: 'new-role' });
+
+    expect([first.body, second.body]).toMatchObject([{ created: true }, { created: false }]);
+  });
+
+  it.each([
+    { description: 'Created by Playground for S3 Batch Operations', status: 204, deletes: 1 },
+    { description: 'Created by Playground for Amazon S3 Files', status: 400, deletes: 0 },
+    { description: undefined, status: 400, deletes: 0 },
+  ])(
+    'should delete a role only when Playground made it for the area ($description)',
+    async ({ description, status, deletes }) => {
+      iamMock.on(GetRoleCommand).resolves({
+        Role: {
+          Path: '/',
+          RoleId: 'AROA1',
+          CreateDate: new Date('2026-12-01T10:00:00Z'),
+          RoleName: 'batch',
+          Arn: ROLE_ARN,
+          Description: description,
+        },
+      });
+      iamMock.on(ListRolePoliciesCommand).resolves({ PolicyNames: [] });
+      iamMock.on(DeleteRoleCommand).resolves({});
+
+      const response = await callRoute(routes(), '/batch-operations/service-roles/batch', 'DELETE');
+
+      expect(response.status).toBe(status);
+      expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(deletes);
     },
   );
 });

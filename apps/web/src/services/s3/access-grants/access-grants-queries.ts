@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import { resolveServiceRoleArn, type ServiceRoleChoice } from '../../../components/service-role';
+import type { ServiceRoleChoice } from '../../../components/service-role';
+import { createWithServiceRole } from '../shared/new-service-role';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { accessGrantsApi } from './access-grants-api';
 import type { TagMap } from '../s3-types';
@@ -14,6 +15,7 @@ import type {
 
 /** The API module part that lists and creates the roles S3 Access Grants assumes. */
 export const GRANTS_ROLE_SERVICE_ID = 's3/access-grants';
+const NO_INSTANCE_MESSAGE = 'Create an S3 Access Grants instance before you register a location.';
 
 const keys = {
   all: ['s3', 'access-grants'] as const,
@@ -60,10 +62,14 @@ export function useAccessGrantsLocations() {
 export function useRegisterLocation() {
   return useInvalidatingMutation(
     async ({ scope, role }: { scope: string; role: ServiceRoleChoice }) =>
-      accessGrantsApi.registerLocation({
-        scope,
-        roleArn: await resolveServiceRoleArn(role, GRANTS_ROLE_SERVICE_ID),
-      }),
+      createWithServiceRole(
+        role,
+        GRANTS_ROLE_SERVICE_ID,
+        (roleArn) => accessGrantsApi.registerLocation({ scope, roleArn }),
+        async () => {
+          if (!(await accessGrantsApi.getInstance())) throw new Error(NO_INSTANCE_MESSAGE);
+        },
+      ),
     [keys.locations],
   );
 }
@@ -71,9 +77,8 @@ export function useRegisterLocation() {
 export function useSetLocationRole(id: string) {
   return useInvalidatingMutation(
     async (role: ServiceRoleChoice) =>
-      accessGrantsApi.setLocationRole(
-        id,
-        await resolveServiceRoleArn(role, GRANTS_ROLE_SERVICE_ID),
+      createWithServiceRole(role, GRANTS_ROLE_SERVICE_ID, (roleArn) =>
+        accessGrantsApi.setLocationRole(id, roleArn),
       ),
     [keys.locations],
   );

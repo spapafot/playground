@@ -7,6 +7,7 @@ import {
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { deletePlaygroundServiceRole } from '../../shared/service-role.js';
 import { collectPages, hasErrorName, toIso } from './s3-area-common.js';
 import type { S3AreaContext } from './s3-area-context.js';
 
@@ -27,9 +28,21 @@ export interface ServiceRoleArea {
   purpose: string;
 }
 
+const ROLE_NAME_PATTERN = /^[\w+=,.@-]{1,64}$/;
+
 const createServiceRoleSchema = z.object({
-  roleName: z.string().regex(/^[\w+=,.@-]{1,64}$/, 'Enter a valid role name'),
+  roleName: z.string().regex(ROLE_NAME_PATTERN, 'Enter a valid role name'),
 });
+
+/** POST /service-roles: created is false when a role of that name already trusted the service. */
+export interface CreatedServiceRole {
+  role: ServiceRoleDto;
+  created: boolean;
+}
+
+function roleDescription(area: ServiceRoleArea): string {
+  return `Created by Playground for ${area.purpose}`;
+}
 
 interface TrustStatement {
   Principal?: { Service?: string | string[] } | string;
@@ -88,7 +101,7 @@ async function createServiceRole(
   context: S3AreaContext,
   area: ServiceRoleArea,
   roleName: string,
-): Promise<ServiceRoleDto> {
+): Promise<CreatedServiceRole> {
   const trustPolicy = {
     Version: '2012-10-17',
     Statement: [
@@ -104,32 +117,43 @@ async function createServiceRole(
       new CreateRoleCommand({
         RoleName: roleName,
         AssumeRolePolicyDocument: JSON.stringify(trustPolicy),
-        Description: `Created by Playground for ${area.purpose}`,
+        Description: roleDescription(area),
       }),
     );
-    return {
+    const role = {
       name: response.Role?.RoleName ?? roleName,
       arn: response.Role?.Arn ?? '',
       servicePrincipals: [...area.servicePrincipals],
       createdAt: toIso(response.Role?.CreateDate),
     };
+    return { role, created: true };
   } catch (error) {
     if (!hasErrorName(error, 'EntityAlreadyExistsException')) throw error;
     const existingRole = await findTrustingRole(context, area, roleName);
     if (!existingRole) throw error;
-    return existingRole;
+    return { role: existingRole, created: false };
   }
 }
 
 /**
- * GET and POST /service-roles for an area whose forms take an IAM role. Mount it under the area's
- * own path: the web asks "s3/<area>/service-roles", and each area's new roles trust its service.
+ * GET, POST and DELETE /service-roles for an area whose forms take an IAM role. Mount it under
+ * the area's own path: the web asks "s3/<area>/service-roles", and each area's new roles trust
+ * its service.
  */
 export function createServiceRoleRoutes(context: S3AreaContext, area: ServiceRoleArea): Hono {
   return new Hono()
     .get('/service-roles', async (c) => c.json({ roles: await listServiceRoles(context) }))
-    .post('/service-roles', validate('json', createServiceRoleSchema), async (c) => {
-      const role = await createServiceRole(context, area, c.req.valid('json').roleName);
-      return c.json({ role }, 201);
-    });
+    .post('/service-roles', validate('json', createServiceRoleSchema), async (c) =>
+      c.json(await createServiceRole(context, area, c.req.valid('json').roleName), 201),
+    )
+    .delete(
+      '/service-roles/:roleName',
+      validate('param', z.object({ roleName: z.string().regex(ROLE_NAME_PATTERN) })),
+      async (c) => {
+        // Only roles that this area made: a form deletes its new role when its create fails
+        const { roleName } = c.req.valid('param');
+        await deletePlaygroundServiceRole(context.iam(), roleName, roleDescription(area));
+        return c.body(null, 204);
+      },
+    );
 }

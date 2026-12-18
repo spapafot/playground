@@ -28,6 +28,7 @@ const JOB: BatchJobDetail = {
 const LIST_PATH = '/api/s3/batch-jobs';
 const DETAIL_PATH = `${LIST_PATH}/job-1`;
 const ROLES_PATH = '/api/s3/batch-operations/service-roles';
+const MANIFEST_PATH = '/api/s3/buckets/source/object?key=manifest.csv';
 
 describe('Batch Operations list', () => {
   it('should offer "Run job" only for a job that waits for its confirmation', async () => {
@@ -158,14 +159,10 @@ describe('Create job wizard', () => {
     ]);
   });
 
-  it('should stay on a step with errors and show the refusal on the review', async () => {
+  it('should stay on a step with errors and name a missing manifest before it makes a role', async () => {
     const user = userEvent.setup();
-    mockApi({
-      [`POST ${ROLES_PATH}`]: { status: 201, body: { role: { arn: 'arn:aws:iam::0:role/new' } } },
-      [`POST ${LIST_PATH}`]: {
-        status: 404,
-        body: errorBody('NotFound', 'The manifest does not exist.'),
-      },
+    const fetchMock = mockApi({
+      [MANIFEST_PATH]: { status: 404, body: errorBody('NotFound', 'Not Found') },
     });
     renderApp('/s3/jobs/create');
 
@@ -184,6 +181,49 @@ describe('Create job wizard', () => {
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(await screen.findByRole('button', { name: 'Create job' }));
 
-    expect(await screen.findByText('The manifest does not exist.')).toBeInTheDocument();
+    expect(
+      await screen.findByText("The manifest object s3://source/manifest.csv doesn't exist."),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', ROLES_PATH)).toEqual([]);
+  });
+
+  it('should delete the new role when S3 refuses the job', async () => {
+    const user = userEvent.setup();
+    const deletePath = `${ROLES_PATH}/batch-role`;
+    const fetchMock = mockApi({
+      [MANIFEST_PATH]: { body: { object: { key: 'manifest.csv' } } },
+      [`POST ${ROLES_PATH}`]: {
+        status: 201,
+        body: {
+          role: { name: 'batch-role', arn: 'arn:aws:iam::0:role/batch-role' },
+          created: true,
+        },
+      },
+      [`POST ${LIST_PATH}`]: {
+        status: 400,
+        body: errorBody('InvalidRequest', 'The report bucket does not exist.'),
+      },
+      [`DELETE ${deletePath}`]: { status: 204 },
+    });
+    renderApp('/s3/jobs/create');
+
+    await user.click(await screen.findByRole('radio', { name: /Use an existing manifest file/ }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Manifest object' }),
+      's3://source/manifest.csv',
+    );
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('radio', { name: /Delete all object tags/ }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Generate completion report' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Create job' }));
+
+    expect(await screen.findByText('The report bucket does not exist.')).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.filter(
+        ([url, init]) => String(url).endsWith(deletePath) && init?.method === 'DELETE',
+      ),
+    ).toHaveLength(1);
   });
 });

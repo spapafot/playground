@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { createProperties } from '../properties/properties-test-data';
 import type {
   FileSystemAccessPoint,
   FileSystemAccessPointDetail,
@@ -48,6 +49,7 @@ const MOUNT_TARGET: MountTarget = {
 const LIST_PATH = '/api/s3/file-systems';
 const DETAIL_PATH = `${LIST_PATH}/${ID}`;
 const ROLES_PATH = '/api/s3/files/service-roles';
+const PROPERTIES_PATH = '/api/s3/buckets/demo/properties';
 const NETWORK_ROUTES = {
   '/api/ec2/network/vpcs': {
     body: {
@@ -99,6 +101,7 @@ describe('Create file system', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       ...NETWORK_ROUTES,
+      [PROPERTIES_PATH]: { body: createProperties() },
       [`POST ${ROLES_PATH}`]: {
         status: 201,
         body: { role: { name: 'files', arn: ROLE_ARN, servicePrincipals: [], createdAt: null } },
@@ -129,6 +132,68 @@ describe('Create file system', () => {
         tags: { Name: 'shared' },
       },
     ]);
+  });
+
+  it.each([
+    { created: true, deletes: 1 },
+    { created: false, deletes: 0 },
+  ])(
+    'should delete the new role when the create fails, if it made it ($created)',
+    async ({ created, deletes }) => {
+      const user = userEvent.setup();
+      const deletePath = `${ROLES_PATH}/files`;
+      const fetchMock = mockApi({
+        ...NETWORK_ROUTES,
+        [PROPERTIES_PATH]: { body: createProperties() },
+        [`POST ${ROLES_PATH}`]: {
+          status: 201,
+          body: {
+            role: { name: 'files', arn: ROLE_ARN, servicePrincipals: [], createdAt: null },
+            created,
+          },
+        },
+        [`POST ${LIST_PATH}`]: {
+          status: 400,
+          body: errorBody('ValidationException', 'The prefix is in use by another file system.'),
+        },
+        [`DELETE ${deletePath}`]: { status: 204 },
+      });
+      renderApp('/s3/file-systems/create?bucket=demo');
+      await user.type(await screen.findByRole('textbox', { name: /File system name/ }), 'shared');
+      await screen.findByText(/Creates 2 mount targets/);
+
+      await user.click(screen.getByRole('button', { name: 'Create file system' }));
+
+      expect(
+        await screen.findByText('The prefix is in use by another file system.'),
+      ).toBeInTheDocument();
+      expect(
+        fetchMock.mock.calls.filter(
+          ([url, init]) => String(url).endsWith(deletePath) && init?.method === 'DELETE',
+        ),
+      ).toHaveLength(deletes);
+    },
+  );
+
+  it('should say that the bucket needs versioning before it makes a role', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...NETWORK_ROUTES,
+      [PROPERTIES_PATH]: {
+        body: createProperties({
+          versioning: { status: 'ok', value: { status: 'Disabled', mfaDelete: 'Disabled' } },
+        }),
+      },
+    });
+    renderApp('/s3/file-systems/create?bucket=demo');
+    await screen.findByText(/Creates 2 mount targets/);
+
+    await user.click(screen.getByRole('button', { name: 'Create file system' }));
+
+    expect(
+      await screen.findByText('Your bucket must have versioning enabled to create a file system.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', ROLES_PATH)).toEqual([]);
   });
 
   it('should refuse text that is no S3 URI', async () => {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { describeLive } from '../../../test/live-emulator.js';
+import { describeLive, uniqueName } from '../../../test/live-emulator.js';
 import {
   createLiveBucket,
   expectLive,
@@ -107,6 +107,24 @@ describeLive('S3 Batch Operations against the emulator', () => {
     );
   });
 
+  it('should delete a role that it made, and keep one that it did not', async () => {
+    const roleName = uniqueName('lc-s3a-batch-role');
+    const otherRoleName = uniqueName('lc-s3a-files-role');
+    await expectLive(201, '/batch-operations/service-roles', 'POST', { roleName });
+    await expectLive(201, '/files/service-roles', 'POST', { roleName: otherRoleName });
+
+    await expectLive(204, `/batch-operations/service-roles/${roleName}`, 'DELETE');
+    await expectLive(400, `/batch-operations/service-roles/${otherRoleName}`, 'DELETE');
+    await expectLive(204, `/files/service-roles/${otherRoleName}`, 'DELETE');
+
+    const { roles } = await expectLive<{ roles: { name: string }[] }>(
+      200,
+      '/batch-operations/service-roles',
+    );
+    expect(roles.map(({ name }) => name)).not.toContain(roleName);
+    expect(roles.map(({ name }) => name)).not.toContain(otherRoleName);
+  });
+
   it('should change the priority, cancel the job and refuse to run it afterwards', async () => {
     const { id } = await createJob({
       operation: { type: 'deleteTags' },
@@ -127,12 +145,16 @@ describeLive('S3 Batch Operations against the emulator', () => {
   });
 
   it('should answer 404 for a missing manifest object and for an unknown job', async () => {
-    await expectLive(404, '/batch-jobs', 'POST', {
+    const missing = await expectLive<{ error: { message: string } }>(404, '/batch-jobs', 'POST', {
       priority: 1,
       roleArn: ROLE_ARN,
       operation: { type: 'deleteTags' },
       manifest: { source: 'csv', bucket: source, key: 'gone.csv', hasVersionIds: false },
     });
     await expectLive(404, '/batch-jobs/00000000-0000-0000-0000-000000000000');
+
+    expect(missing.error.message).toBe(
+      `The manifest object s3://${source}/gone.csv doesn't exist.`,
+    );
   });
 });
