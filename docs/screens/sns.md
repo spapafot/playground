@@ -165,7 +165,7 @@ Capture limitations, not features: the create topic captures show a red flash "C
 
 - Description: "This policy tells Amazon SNS how long to store your messages so that they can be resent to a subscription. By default, Amazon SNS does not retain your messages."
 - Toggle "Archive policy", off. Description "Activate archive policy and select the desired retention period." + external link "Archive policy has additional pricing" (the pricing link and the "new" mark are left out).
-- When on (built without a capture): "Retention period (days)", a number input, 30, constraint "From 1 to 365 days.". Stored as `ArchivePolicy` `{"MessageRetentionPeriod": <days>}`; Edit topic sends `{}` to turn it off.
+- When on (built without a capture): "Retention period (days)", a number input, 30, constraint "From 1 to 365 days.". Errors: "Enter a whole number of days. From 1 to 365 days." for text, "Keep messages from 1 to 365 days." for a number out of range. Stored as `ArchivePolicy` `{"MessageRetentionPeriod": <days>}`; Edit topic sends `{}` to turn it off.
 
 ### Message delivery status logging - optional (+ Info)
 
@@ -333,7 +333,7 @@ Capture limitations, not features: the create topic captures show a red flash "C
 
 - "Request confirmation" (Subscriptions tables, one pending subscription selected) subscribes the same endpoint again, which sends the confirmation message once more. Flash "Confirmation request sent to <endpoint>.".
 - "Confirm subscription" opens a dialog with one field, "Enter the subscription confirmation URL". It takes the `SubscribeURL` of the message or its `Token`.
-- Subscriptions of a FIFO topic have a "Replay" menu: "Start replay", "Edit existing replay", "Stop replay". The dialog asks for a start date and time (prefilled with the start of the archive) and an optional end, in UTC. Stored as `ReplayPolicy`. The details show Replay status and the time frame.
+- Subscriptions of a FIFO topic have a "Replay" menu: "Start replay", "Edit existing replay", "Stop replay". The dialog asks for a start date and time (prefilled with the start of the archive) and an optional end, in UTC. An end before the start gives "The end time must come after the start time." on the end field. Stored as `ReplayPolicy`. The details show Replay status and the time frame, and refresh every 2 seconds while the status is Pending or Replaying.
 
 ## Dashboard (built without a capture)
 
@@ -342,7 +342,7 @@ Capture limitations, not features: the create topic captures show a red flash "C
 ## Push notifications (built without a capture)
 
 - List "Platform applications": Name, Push notification platform, ARN. Actions "Delete" (typed "delete") and primary "Create platform application".
-- "Create platform application": Application name, Push notification platform (Amazon Device Messaging (ADM), Apple iOS/VoIP/macOS with the checkbox "Use for development in sandbox", Baidu Cloud Push, Firebase Cloud Messaging (FCM), Microsoft Push Notification Service (MPNS), Windows Push Notification Services (WNS)), then the credentials of that platform. Apple and Firebase offer two authentication methods.
+- "Create platform application": Application name (errors for an empty name, more than 256 characters, or characters other than letters, numbers, ".", "-" and "_"), Push notification platform (Amazon Device Messaging (ADM), Apple iOS/VoIP/macOS with the checkbox "Use for development in sandbox", Baidu Cloud Push, Firebase Cloud Messaging (FCM), Microsoft Push Notification Service (MPNS), Windows Push Notification Services (WNS)), then the credentials of that platform. Apple and Firebase offer two authentication methods.
 - Application page: Details, tabs "Endpoints" (Endpoint ID, Token, Status, User data; "Create application endpoint", "Edit", "Delete") and "Event notifications" (the topics for endpoint created, updated and deleted).
 - "Edit platform application": the event topics, and a checkbox "Replace the credentials", because SNS never returns the saved ones.
 

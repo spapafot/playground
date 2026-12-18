@@ -167,7 +167,7 @@ Unit select options were not captured. Use Seconds / Minutes / Hours for visibil
 
 ### Dead-letter queue redrive tasks tab (built without a capture)
 
-- Table "Dead-letter queue redrive tasks" with counter + Info. Actions: refresh icon, "Cancel DLQ redrive" (only while a task runs), "Start DLQ redrive". Columns: "Date started", "Status" (Running, Completed, Cancelling, Cancelled, Failed with its reason), "Messages moved" ("1 of 4"), "Message destination" ("Source queue(s)" or the queue ARN), "Velocity control settings" ("System optimized" or "<n> messages per second").
+- Table "Dead-letter queue redrive tasks" with counter + Info. Actions: refresh icon, "Cancel DLQ redrive" (only while a task runs), "Start DLQ redrive". Columns: "Date started", "Status" (Running, Completed, Cancelling, Cancelled, Failed with its reason), "Messages moved" ("1 of 4"), "Message destination" ("Source queue(s)" or the queue ARN), "Velocity control settings" ("System optimized", "1 message per second" or "<n> messages per second").
 - The list refreshes itself while a task runs. Cancel flash: "The redrive from queue <name> was cancelled after <n> messages."
 - Empty state: bold "No redrive tasks", "No messages have been moved out of this queue recently.".
 
