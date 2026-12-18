@@ -48,6 +48,7 @@ export const vectorBucketRoutes: ServiceRoute[] = [
       LIST_BREADCRUMB,
       { text: 'Create vector bucket', href: vectorBucketPaths.create },
     ],
+    closesNavigation: true,
   },
   {
     path: vectorBucketPaths.bucketPattern,
@@ -63,6 +64,7 @@ export const vectorBucketRoutes: ServiceRoute[] = [
       ...bucketBreadcrumbs(params),
       { text: 'Edit vector bucket policy', href: vectorBucketPaths.editPolicy(bucketOf(params)) },
     ],
+    closesNavigation: true,
   },
   {
     path: vectorBucketPaths.createIndexPattern,
@@ -72,6 +74,7 @@ export const vectorBucketRoutes: ServiceRoute[] = [
       ...bucketBreadcrumbs(params),
       { text: 'Create vector index', href: vectorBucketPaths.createIndex(bucketOf(params)) },
     ],
+    closesNavigation: true,
   },
   {
     path: vectorBucketPaths.indexPattern,

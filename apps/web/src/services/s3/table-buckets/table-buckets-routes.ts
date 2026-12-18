@@ -63,6 +63,7 @@ export const tableBucketRoutes: ServiceRoute[] = [
       LIST_BREADCRUMB,
       { text: 'Create table bucket', href: tableBucketPaths.create },
     ],
+    closesNavigation: true,
   },
   {
     path: tableBucketPaths.bucketPattern,
@@ -81,6 +82,7 @@ export const tableBucketRoutes: ServiceRoute[] = [
         href: tableBucketPaths.editBucketPolicy(bucketOf(params)),
       },
     ],
+    closesNavigation: true,
   },
   {
     path: tableBucketPaths.createTablePattern,
@@ -90,6 +92,7 @@ export const tableBucketRoutes: ServiceRoute[] = [
       ...bucketBreadcrumbs(params),
       { text: 'Create table', href: tableBucketPaths.createTable(bucketOf(params)) },
     ],
+    closesNavigation: true,
   },
   {
     path: tableBucketPaths.tablePattern,
@@ -105,5 +108,6 @@ export const tableBucketRoutes: ServiceRoute[] = [
       ...tableBreadcrumbs(params),
       { text: 'Edit table policy', href: tableBucketPaths.editTablePolicy(tableOf(params)) },
     ],
+    closesNavigation: true,
   },
 ];

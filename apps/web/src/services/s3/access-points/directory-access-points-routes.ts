@@ -67,6 +67,7 @@ export const directoryAccessPointRoutes: ServiceRoute[] = [
         href: directoryAccessPointPaths.editPolicy(nameOf(params)),
       },
     ],
+    closesNavigation: true,
   },
   {
     path: directoryAccessPointPaths.editScopePattern,
@@ -79,5 +80,6 @@ export const directoryAccessPointRoutes: ServiceRoute[] = [
         href: directoryAccessPointPaths.editScope(nameOf(params)),
       },
     ],
+    closesNavigation: true,
   },
 ];

@@ -57,6 +57,7 @@ export const directoryBucketRoutes: ServiceRoute[] = [
       LIST_BREADCRUMB,
       { text: 'Create bucket', href: directoryBucketPaths.create },
     ],
+    closesNavigation: true,
   },
   {
     path: directoryBucketPaths.detailPattern,
@@ -104,5 +105,6 @@ export const directoryBucketRoutes: ServiceRoute[] = [
       ...detailBreadcrumbs(params),
       { text: 'Edit bucket policy', href: directoryBucketPaths.editPolicy(nameOf(params)) },
     ],
+    closesNavigation: true,
   },
 ];

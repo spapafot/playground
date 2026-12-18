@@ -90,6 +90,7 @@ export const s3Service: ServiceDefinition = {
         BUCKETS_BREADCRUMB,
         { text: 'Create bucket', href: s3Paths.createBucket },
       ],
+      closesNavigation: true,
     },
     {
       path: s3Paths.bucketPattern,
@@ -103,12 +104,14 @@ export const s3Service: ServiceDefinition = {
       component: DeleteBucketPage,
       pageTitle: buildBucketTitle('Delete bucket'),
       breadcrumbs: buildActionBreadcrumbs('Delete bucket', s3Paths.deleteBucket),
+      closesNavigation: true,
     },
     {
       path: s3Paths.emptyBucketPattern,
       component: EmptyBucketPage,
       pageTitle: buildBucketTitle('Empty bucket'),
       breadcrumbs: buildActionBreadcrumbs('Empty bucket', s3Paths.emptyBucket),
+      closesNavigation: true,
     },
     ...bucketSettingRoutes,
     {
@@ -116,6 +119,7 @@ export const s3Service: ServiceDefinition = {
       component: CreateFolderPage,
       pageTitle: buildBucketTitle('Create folder'),
       breadcrumbs: buildActionBreadcrumbs('Create folder', s3Paths.createFolder),
+      closesNavigation: true,
     },
     ...objectRoutes,
     {
@@ -123,6 +127,7 @@ export const s3Service: ServiceDefinition = {
       component: UploadPage,
       pageTitle: buildBucketTitle('Upload objects'),
       breadcrumbs: buildActionBreadcrumbs('Upload', s3Paths.upload),
+      closesNavigation: true,
     },
     {
       path: s3Paths.objectPattern,

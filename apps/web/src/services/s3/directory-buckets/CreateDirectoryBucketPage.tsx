@@ -11,6 +11,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
+import { InfoLink } from '../../../components/InfoLink';
 import { DEFAULT_REGION } from '../../../config';
 import { useNotifications } from '../../../shell/notifications';
 import { formatRegion } from '../../../utils/format';
@@ -65,7 +66,11 @@ export function CreateDirectoryBucketPage() {
   return (
     <ContentLayout
       header={
-        <Header variant="h1" description="Buckets are containers for data stored in S3.">
+        <Header
+          variant="h1"
+          info={<InfoLink topic="Create bucket" />}
+          description="Buckets are containers for data stored in S3."
+        >
           Create bucket
         </Header>
       }

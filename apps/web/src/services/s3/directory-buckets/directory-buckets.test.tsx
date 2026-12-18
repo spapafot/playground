@@ -76,6 +76,7 @@ describe('Create directory bucket', () => {
 
     await user.click(await screen.findByRole('radio', { name: /Directory/ }));
     await user.click(await screen.findByRole('button', { name: /Availability Zone/ }));
+    expect(screen.getByLabelText('Info: Create bucket')).toBeInTheDocument();
     await user.click(await screen.findByRole('option', { name: 'use1-az4' }));
     await user.type(screen.getByRole('textbox', { name: 'Bucket base name' }), 'demo');
     expect(screen.getByText(`Bucket name: ${NAME}`)).toBeInTheDocument();

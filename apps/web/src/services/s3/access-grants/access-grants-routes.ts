@@ -56,5 +56,6 @@ export const accessGrantsRoutes: ServiceRoute[] = [
       OVERVIEW_BREADCRUMB,
       { text: 'Edit resource policy', href: accessGrantsPaths.editPolicy },
     ],
+    closesNavigation: true,
   },
 ];

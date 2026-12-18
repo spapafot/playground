@@ -32,5 +32,6 @@ export const accountSettingsRoutes: ServiceRoute[] = [
       SETTINGS_BREADCRUMB,
       { text: EDIT_TITLE, href: accountSettingsPaths.editPublicAccess },
     ],
+    closesNavigation: true,
   },
 ];

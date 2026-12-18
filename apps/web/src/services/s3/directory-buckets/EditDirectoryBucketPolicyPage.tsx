@@ -2,6 +2,7 @@ import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import { useParams } from 'react-router-dom';
 
+import { InfoLink } from '../../../components/InfoLink';
 import { TAB_PARAM } from '../s3-paths';
 import { PolicyForm } from '../shared/PolicyForm';
 import { ResourceGuard } from '../shared/ResourceGuard';
@@ -14,7 +15,13 @@ export function EditDirectoryBucketPolicyPage() {
   const putPolicy = usePutDirectoryBucketPolicy(name);
 
   return (
-    <ContentLayout header={<Header variant="h1">Edit bucket policy</Header>}>
+    <ContentLayout
+      header={
+        <Header variant="h1" info={<InfoLink topic="Edit bucket policy" />}>
+          Edit bucket policy
+        </Header>
+      }
+    >
       <ResourceGuard
         resourceType="bucket"
         resourceName={name}

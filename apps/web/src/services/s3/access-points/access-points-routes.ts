@@ -58,5 +58,6 @@ export const accessPointRoutes: ServiceRoute[] = [
       ...detailBreadcrumbs(params),
       { text: 'Edit access point policy', href: accessPointPaths.editPolicy(nameOf(params)) },
     ],
+    closesNavigation: true,
   },
 ];

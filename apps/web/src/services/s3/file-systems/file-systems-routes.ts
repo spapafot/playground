@@ -90,5 +90,6 @@ export const fileSystemRoutes: ServiceRoute[] = [
       ...detailBreadcrumbs(params),
       { text: 'Edit file system policy', href: fileSystemPaths.editPolicy(idOf(params)) },
     ],
+    closesNavigation: true,
   },
 ];
