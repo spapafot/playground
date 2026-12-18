@@ -12,11 +12,13 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { KeyActions } from '../keys/KeyActions';
+import { GrantsTab } from '../grants/GrantsTab';
+import { KeyMaterialTab } from '../key-material/KeyMaterialTab';
 import {
   KEY_TAB_SEARCH_PARAM,
   KEY_TAB_TITLES,
-  KEY_TABS_BY_MANAGER,
   keyManagerOfPath,
+  keyTabsFor,
   kmsPaths,
   readKeyTab,
   type KeyTabId,
@@ -29,6 +31,7 @@ import { GeneralConfiguration } from './GeneralConfiguration';
 import { KeyPolicyTab } from './KeyPolicyTab';
 import { KeyRotationTab } from './KeyRotationTab';
 import { KeyTagsTab } from './KeyTagsTab';
+import { PublicKeyTab } from './PublicKeyTab';
 
 const AWS_MANAGED_KEYS_HELP_URL =
   'https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html#aws-managed-key';
@@ -45,6 +48,10 @@ function tabContent(tab: KeyTabId, keyDetail: KeyDetail, editable: boolean) {
       );
     case 'cryptographicConfiguration':
       return <CryptographicConfigurationTab keySummary={keyDetail} />;
+    case 'publicKey':
+      return <PublicKeyTab keyId={keyDetail.keyId} />;
+    case 'keyMaterial':
+      return <KeyMaterialTab keySummary={keyDetail} editable={editable} />;
     case 'tags':
       return <KeyTagsTab keyId={keyDetail.keyId} editable={editable} />;
     case 'keyRotation':
@@ -57,6 +64,8 @@ function tabContent(tab: KeyTabId, keyDetail: KeyDetail, editable: boolean) {
       );
     case 'aliases':
       return <AliasesTab keyId={keyDetail.keyId} editable={editable} />;
+    case 'grants':
+      return <GrantsTab keySummary={keyDetail} editable={editable} />;
   }
 }
 
@@ -77,7 +86,7 @@ export function KeyPage() {
   useEffect(() => {
     if (!keyDetail) return;
     const manager = keyDetail.keyManager;
-    const tabExists = KEY_TABS_BY_MANAGER[manager].some((id) => id === requestedTab);
+    const tabExists = keyTabsFor(keyDetail).some((id) => id === requestedTab);
     if (keyManagerOfPath(pathname) === manager && (requestedTab === null || tabExists)) return;
     const tab = tabExists ? (requestedTab as KeyTabId) : undefined;
     navigate(kmsPaths.key(keyDetail.keyId, manager, tab), { replace: true });
@@ -105,8 +114,8 @@ export function KeyPage() {
     const isAwsManaged = keyDetail.keyManager === 'AWS';
     // Every change to a key pending deletion is refused by KMS
     const editable = !isAwsManaged && keyDetail.keyState !== 'PendingDeletion';
-    const tabIds = KEY_TABS_BY_MANAGER[keyDetail.keyManager];
-    const activeTab = readKeyTab(searchParams, keyDetail.keyManager);
+    const tabIds = keyTabsFor(keyDetail);
+    const activeTab = readKeyTab(searchParams, keyDetail);
     const tabs: TabsProps.Tab[] = tabIds.map((id) => ({
       id,
       label: KEY_TAB_TITLES[id],
@@ -126,7 +135,11 @@ export function KeyPage() {
             </Link>
           </Alert>
         )}
-        <GeneralConfiguration keyDetail={keyDetail} />
+        <GeneralConfiguration
+          keyDetail={keyDetail}
+          canEditDescription={!isAwsManaged}
+          editable={editable}
+        />
         <Tabs
           activeTabId={activeTab}
           onChange={({ detail }) =>

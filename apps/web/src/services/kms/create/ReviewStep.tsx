@@ -11,9 +11,10 @@ import type { ReactNode } from 'react';
 import { JsonBlock } from '../../../components/JsonBlock';
 import type { TagDraft } from '../../../utils/tags';
 import { ADMIN_STATEMENT_SID, GRANT_STATEMENT_SID, USE_STATEMENT_SID } from '../key-policy';
+import { formatKeyType, formatKeyUsage, formatOrigin, formatText } from '../kms-format';
 import { useKeyPrincipals } from '../kms-queries';
 import type { KeyPrincipal } from '../kms-types';
-import { type CreateKeyValues, policyFor, STEP_INDEX } from './create-key-model';
+import { type CreateKeyValues, keySpecOf, policyFor, STEP_INDEX } from './create-key-model';
 import { SidText } from './SidText';
 
 const TAG_COLUMNS: TableProps.ColumnDefinition<TagDraft>[] = [
@@ -88,10 +89,10 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
           <KeyValuePairs
             columns={3}
             items={[
-              { label: 'Key type', value: 'Symmetric' },
-              { label: 'Key spec', value: 'SYMMETRIC_DEFAULT' },
-              { label: 'Key usage', value: 'Encrypt and decrypt' },
-              { label: 'Origin', value: 'AWS KMS' },
+              { label: 'Key type', value: formatKeyType(keySpecOf(values) ?? '') },
+              { label: 'Key spec', value: formatText(keySpecOf(values)) },
+              { label: 'Key usage', value: formatKeyUsage(values.keyUsage ?? '') },
+              { label: 'Origin', value: formatOrigin(values.origin) },
               { label: 'Regionality', value: 'Single-Region key' },
             ]}
           />
@@ -165,7 +166,7 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
         header={
           <Header
             variant="h2"
-            description="Review the key policy for this key."
+            description="Review the key policy for this key. Select Edit to make changes."
             actions={<EditButton onClick={() => onEdit(STEP_INDEX.policy)} />}
           >
             Key policy

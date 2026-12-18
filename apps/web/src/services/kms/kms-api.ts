@@ -1,12 +1,17 @@
 import { request } from '../../api/client';
 import type {
+  CreateGrantInput,
   CreateKeyInput,
+  Grant,
+  ImportKeyMaterialInput,
   KeyAlias,
   KeyDetail,
   KeyManager,
+  KeyMaterial,
   KeyPrincipal,
   KeyRotation,
   KeySummary,
+  PublicKey,
   RotationInput,
   ScheduledDeletion,
 } from './kms-types';
@@ -48,6 +53,57 @@ export const kmsApi = {
 
   createKey: async (input: CreateKeyInput): Promise<KeySummary> =>
     (await request<{ key: KeySummary }>('/kms/keys', { method: 'POST', body: input })).key,
+
+  updateDescription: (keyId: string, description: string): Promise<void> =>
+    request<void>(keyApiPath(keyId, '/description'), { method: 'PUT', body: { description } }),
+
+  getPublicKey: async (keyId: string): Promise<PublicKey> =>
+    (await request<{ publicKey: PublicKey }>(keyApiPath(keyId, '/public-key'))).publicKey,
+
+  listGrants: async (keyId: string): Promise<Grant[]> =>
+    (await request<{ grants: Grant[] }>(keyApiPath(keyId, '/grants'))).grants,
+
+  createGrant: async (keyId: string, input: CreateGrantInput): Promise<{ grantId: string }> =>
+    (
+      await request<{ grant: { grantId: string } }>(keyApiPath(keyId, '/grants'), {
+        method: 'POST',
+        body: input,
+      })
+    ).grant,
+
+  retireGrant: (keyId: string, grantId: string): Promise<void> =>
+    request<void>(keyApiPath(keyId, `/grants/${encodeURIComponent(grantId)}/retire`), {
+      method: 'POST',
+    }),
+
+  revokeGrant: (keyId: string, grantId: string): Promise<void> =>
+    request<void>(keyApiPath(keyId, `/grants/${encodeURIComponent(grantId)}`), {
+      method: 'DELETE',
+    }),
+
+  listKeyMaterials: async (keyId: string): Promise<KeyMaterial[]> =>
+    (await request<{ keyMaterials: KeyMaterial[] }>(keyApiPath(keyId, '/key-material')))
+      .keyMaterials,
+
+  importKeyMaterial: async (
+    keyId: string,
+    input: ImportKeyMaterialInput,
+  ): Promise<{ keyMaterialId: string | null }> =>
+    request<{ keyMaterialId: string | null }>(keyApiPath(keyId, '/key-material'), {
+      method: 'POST',
+      body: input,
+    }),
+
+  deleteKeyMaterial: (keyId: string, keyMaterialId?: string): Promise<void> =>
+    request<void>(
+      keyApiPath(
+        keyId,
+        keyMaterialId
+          ? `/key-material?keyMaterialId=${encodeURIComponent(keyMaterialId)}`
+          : '/key-material',
+      ),
+      { method: 'DELETE' },
+    ),
 
   getPolicy: async (keyId: string): Promise<string> =>
     (await request<{ policy: string }>(keyApiPath(keyId, '/policy'))).policy,

@@ -11,8 +11,9 @@ import { JsonEditor } from '../../../components/JsonEditor';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
-import { indentPolicy, policyJsonError } from '../key-policy';
+import { indentPolicy, policyJsonError, readDefaultKeyPolicy } from '../key-policy';
 import { useKeyPolicy, usePutKeyPolicy } from '../kms-queries';
+import { DefaultKeyPolicyView } from './DefaultKeyPolicyView';
 
 interface EditKeyPolicyModalProps {
   keyId: string;
@@ -82,10 +83,19 @@ interface KeyPolicyTabProps {
   editable: boolean;
 }
 
-/** Captured view-only on aws/sns; Edit is built without a capture. */
+type PolicyView = 'default' | 'policy';
+
+/**
+ * Captured view-only on aws/sns. Edit and the default view of a customer managed key's policy
+ * are built without a capture: a policy the create wizard wrote opens in the default view.
+ */
 export function KeyPolicyTab({ keyId, viewOnly, editable }: KeyPolicyTabProps) {
   const { data: policy, error, isPending, refetch } = useKeyPolicy(keyId);
   const [isEditing, setIsEditing] = useState(false);
+  const [chosenView, setChosenView] = useState<PolicyView>('default');
+  const defaultPolicy = viewOnly || policy === undefined ? null : readDefaultKeyPolicy(policy);
+  // A policy edited away from the default shape can only be shown as JSON
+  const view: PolicyView = defaultPolicy === null ? 'policy' : chosenView;
 
   function renderContent() {
     if (error) {
@@ -98,26 +108,34 @@ export function KeyPolicyTab({ keyId, viewOnly, editable }: KeyPolicyTabProps) {
       );
     }
     if (isPending) return <LoadingState text="Loading key policy" />;
+    if (view === 'default' && defaultPolicy) {
+      return <DefaultKeyPolicyView keyId={keyId} policy={defaultPolicy} editable={editable} />;
+    }
     return <JsonBlock text={indentPolicy(policy)} label="Key policy" showCopyButton />;
+  }
+
+  function renderActions() {
+    if (viewOnly) return undefined;
+    if (view === 'default') {
+      return <Button onClick={() => setChosenView('policy')}>Switch to policy view</Button>;
+    }
+    return (
+      <SpaceBetween direction="horizontal" size="xs">
+        {defaultPolicy && (
+          <Button onClick={() => setChosenView('default')}>Switch to default view</Button>
+        )}
+        <Button disabled={!editable || isPending || !!error} onClick={() => setIsEditing(true)}>
+          Edit
+        </Button>
+      </SpaceBetween>
+    );
   }
 
   return (
     <>
       <Container
         header={
-          <Header
-            variant="h2"
-            actions={
-              viewOnly ? undefined : (
-                <Button
-                  disabled={!editable || isPending || !!error}
-                  onClick={() => setIsEditing(true)}
-                >
-                  Edit
-                </Button>
-              )
-            }
-          >
+          <Header variant="h2" actions={renderActions()}>
             Key policy
           </Header>
         }

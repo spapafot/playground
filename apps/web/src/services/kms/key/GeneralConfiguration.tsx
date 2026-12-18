@@ -1,9 +1,11 @@
+import Button from '@cloudscape-design/components/button';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs, {
   type KeyValuePairsProps,
 } from '@cloudscape-design/components/key-value-pairs';
+import { useState } from 'react';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import {
@@ -14,6 +16,7 @@ import {
   formatText,
 } from '../kms-format';
 import type { KeyDetail } from '../kms-types';
+import { EditDescriptionModal } from './EditDescriptionModal';
 
 function formatLastUsed(key: KeyDetail): string {
   if (!key.lastUsed) return 'No record since key creation';
@@ -21,8 +24,21 @@ function formatLastUsed(key: KeyDetail): string {
   return key.lastUsed.operation ? `${date} (${key.lastUsed.operation})` : date;
 }
 
+interface GeneralConfigurationProps {
+  keyDetail: KeyDetail;
+  /** Customer managed keys: Edit changes the description (built without a capture). */
+  canEditDescription: boolean;
+  /** False on keys pending deletion, which refuse every change. */
+  editable: boolean;
+}
+
 /** The captured "General configuration": three columns filled top to bottom. */
-export function GeneralConfiguration({ keyDetail }: { keyDetail: KeyDetail }) {
+export function GeneralConfiguration({
+  keyDetail,
+  canEditDescription,
+  editable,
+}: GeneralConfigurationProps) {
+  const [isEditing, setIsEditing] = useState(false);
   const columns: KeyValuePairsProps.Item[][] = [
     [
       { label: 'Alias', value: formatAliases(keyDetail.aliases) },
@@ -51,12 +67,38 @@ export function GeneralConfiguration({ keyDetail }: { keyDetail: KeyDetail }) {
   ];
 
   return (
-    <Container header={<Header variant="h2">General configuration</Header>}>
+    <Container
+      header={
+        <Header
+          variant="h2"
+          actions={
+            canEditDescription ? (
+              <Button
+                ariaLabel="Edit description"
+                disabled={!editable}
+                onClick={() => setIsEditing(true)}
+              >
+                Edit
+              </Button>
+            ) : undefined
+          }
+        >
+          General configuration
+        </Header>
+      }
+    >
       <ColumnLayout columns={3} variant="text-grid">
         {columns.map((items, index) => (
           <KeyValuePairs key={index} columns={1} items={items} />
         ))}
       </ColumnLayout>
+      {isEditing && (
+        <EditDescriptionModal
+          keyId={keyDetail.keyId}
+          description={keyDetail.description}
+          onDismiss={() => setIsEditing(false)}
+        />
+      )}
     </Container>
   );
 }

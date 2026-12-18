@@ -17,6 +17,14 @@ export interface KeySummary {
   deletionDate: string | null;
   multiRegion: boolean;
   currentKeyMaterialId: string | null;
+  encryptionAlgorithms: string[];
+  signingAlgorithms: string[];
+  macAlgorithms: string[];
+  keyAgreementAlgorithms: string[];
+  encapsulationAlgorithms: string[];
+  /** Imported key material only: KEY_MATERIAL_EXPIRES or KEY_MATERIAL_DOES_NOT_EXPIRE. */
+  expirationModel: string | null;
+  validTo: string | null;
 }
 
 export interface KeyLastUse {
@@ -60,6 +68,61 @@ export interface CreateKeyInput {
   description: string;
   tags: Record<string, string>;
   policy: string;
+  keySpec: string;
+  keyUsage: string;
+  /** AWS_KMS, or EXTERNAL for imported key material. */
+  origin: string;
+}
+
+export interface PublicKey {
+  pem: string;
+  keySpec: string;
+  keyUsage: string;
+}
+
+export interface Grant {
+  grantId: string;
+  /** "" when the grant has no name. */
+  name: string;
+  granteePrincipal: string;
+  retiringPrincipal: string | null;
+  operations: string[];
+  encryptionContextEquals: Record<string, string>;
+  encryptionContextSubset: Record<string, string>;
+  creationDate: string | null;
+}
+
+export interface CreateGrantInput {
+  granteePrincipal: string;
+  retiringPrincipal?: string;
+  operations: string[];
+  name?: string;
+  encryptionContextEquals?: Record<string, string>;
+  encryptionContextSubset?: Record<string, string>;
+}
+
+export interface KeyMaterial {
+  keyMaterialId: string | null;
+  description: string | null;
+  /** IMPORTED or PENDING_IMPORT. */
+  importState: string | null;
+  /** CURRENT, NON_CURRENT or PENDING_ROTATION. */
+  keyMaterialState: string | null;
+  expirationModel: string | null;
+  validTo: string | null;
+  rotationDate: string | null;
+  rotationType: string | null;
+}
+
+export type ImportType = 'EXISTING_KEY_MATERIAL' | 'NEW_KEY_MATERIAL';
+
+export interface ImportKeyMaterialInput {
+  /** The plaintext key material, base64. */
+  material: string;
+  /** Null when the key material does not expire. */
+  expiresAt: string | null;
+  importType: ImportType;
+  description?: string;
 }
 
 export interface ScheduledDeletion {

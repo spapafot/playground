@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildKeyPolicy, indentPolicy, policyJsonError } from './key-policy';
+import { buildKeyPolicy, indentPolicy, policyJsonError, readDefaultKeyPolicy } from './key-policy';
+import { ROOT_ONLY_POLICY } from './kms-test-data';
 
 const ADMIN_ARN = 'arn:aws:iam::000000000000:role/admin';
 const USER_ARN = 'arn:aws:iam::000000000000:user/app';
@@ -134,5 +135,97 @@ describe('policyJsonError', () => {
 
     // Assert
     expect(error).toBe(message);
+  });
+});
+
+describe('readDefaultKeyPolicy', () => {
+  it('should read back the choices of a policy the wizard wrote, in any key order', () => {
+    // Arrange
+    const written = buildKeyPolicy({
+      administratorArns: [ADMIN_ARN],
+      userArns: [USER_ARN, SECOND_USER_ARN],
+      allowAdministratorsToDelete: false,
+    });
+    const parsed = JSON.parse(written) as Record<string, unknown>;
+    const reordered = JSON.stringify(Object.fromEntries(Object.entries(parsed).reverse()));
+
+    // Act
+    const choices = readDefaultKeyPolicy(written);
+
+    // Assert
+    expect(choices).toEqual({
+      administratorArns: [ADMIN_ARN],
+      userArns: [USER_ARN, SECOND_USER_ARN],
+      allowAdministratorsToDelete: false,
+      policyId: 'key-consolepolicy-3',
+    });
+    expect(readDefaultKeyPolicy(reordered)).not.toBeNull();
+  });
+
+  it("should read the emulator's root-only policy with its own Id", () => {
+    // Act
+    const choices = readDefaultKeyPolicy(ROOT_ONLY_POLICY);
+
+    // Assert
+    expect(choices).toEqual({
+      administratorArns: [],
+      userArns: [],
+      allowAdministratorsToDelete: true,
+      policyId: 'key-default-1',
+    });
+  });
+
+  it.each([
+    [
+      'an extra action',
+      (policy: { Statement: Array<{ Action: unknown }> }) => {
+        policy.Statement[1] = { ...policy.Statement[1], Action: ['kms:*'] };
+      },
+    ],
+    [
+      'an extra statement',
+      (policy: { Statement: unknown[] }) => {
+        policy.Statement.push({ Sid: 'Other', Effect: 'Deny', Action: 'kms:*', Resource: '*' });
+      },
+    ],
+  ])('should refuse a policy with %s', (_change, edit) => {
+    // Arrange
+    const policy = JSON.parse(
+      buildKeyPolicy({
+        administratorArns: [ADMIN_ARN],
+        userArns: [],
+        allowAdministratorsToDelete: true,
+      }),
+    ) as { Statement: Array<{ Action: unknown }> };
+    edit(policy);
+
+    // Act
+    const choices = readDefaultKeyPolicy(JSON.stringify(policy));
+
+    // Assert
+    expect(choices).toBeNull();
+  });
+
+  it('should refuse text that is not JSON', () => {
+    // Act
+    const choices = readDefaultKeyPolicy('{');
+
+    // Assert
+    expect(choices).toBeNull();
+  });
+});
+
+describe('buildKeyPolicy with a kept Id', () => {
+  it('should write the given Id, or none', () => {
+    // Arrange
+    const choices = { administratorArns: [], userArns: [], allowAdministratorsToDelete: true };
+
+    // Act
+    const withId = JSON.parse(buildKeyPolicy(choices, 'key-default-1')) as { Id?: string };
+    const withoutId = JSON.parse(buildKeyPolicy(choices, null)) as { Id?: string };
+
+    // Assert
+    expect(withId.Id).toBe('key-default-1');
+    expect(withoutId.Id).toBeUndefined();
   });
 });

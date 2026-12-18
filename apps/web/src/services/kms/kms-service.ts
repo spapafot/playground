@@ -2,8 +2,7 @@ import { lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
-import { KEY_TAB_TITLES, KMS_BASE_PATH, kmsPaths, readKeyTab } from './kms-paths';
-import type { KeyManager } from './kms-types';
+import { KMS_BASE_PATH, keyTabTitle, kmsPaths } from './kms-paths';
 
 const CustomerManagedKeysPage = lazy(async () => ({
   default: (await import('./keys/CustomerManagedKeysPage')).CustomerManagedKeysPage,
@@ -32,13 +31,9 @@ function keyIdOf(params: RouteParams): string {
   return params.keyId ?? '';
 }
 
-/**
- * "<key id> - Key policy", as the console titles a key page with its tab. The key page moves a
- * key to its own manager's route, so the route tells which tabs exist.
- */
-function keyPageTitle(keyManager: KeyManager) {
-  return (params: RouteParams, searchParams: URLSearchParams): string =>
-    `${keyIdOf(params)} - ${KEY_TAB_TITLES[readKeyTab(searchParams, keyManager)]}`;
+/** "<key id> - Key policy", as the console titles a key page with its tab. */
+function keyPageTitle(params: RouteParams, searchParams: URLSearchParams): string {
+  return `${keyIdOf(params)} - ${keyTabTitle(searchParams)}`;
 }
 
 export const kmsService: ServiceDefinition = {
@@ -78,7 +73,7 @@ export const kmsService: ServiceDefinition = {
     {
       path: kmsPaths.customerKeyPattern,
       component: KeyPage,
-      pageTitle: keyPageTitle('CUSTOMER'),
+      pageTitle: keyPageTitle,
       breadcrumbs: (params) => [
         CUSTOMER_KEYS_BREADCRUMB,
         { text: `Key ID: ${keyIdOf(params)}`, href: kmsPaths.customerKey(keyIdOf(params)) },
@@ -93,7 +88,7 @@ export const kmsService: ServiceDefinition = {
     {
       path: kmsPaths.awsKeyPattern,
       component: KeyPage,
-      pageTitle: keyPageTitle('AWS'),
+      pageTitle: keyPageTitle,
       breadcrumbs: (params) => [
         AWS_KEYS_BREADCRUMB,
         { text: `Key ID: ${keyIdOf(params)}`, href: kmsPaths.awsKey(keyIdOf(params)) },

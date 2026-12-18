@@ -17,7 +17,7 @@ const KEY_USAGE_LABELS: Record<string, string> = {
   SIGN_VERIFY: 'Sign and verify',
   GENERATE_VERIFY_MAC: 'Generate and verify MAC',
   KEY_AGREEMENT: 'Key agreement',
-  KEM_ENCAPSULATION: 'Encapsulate and decapsulate',
+  ENCAPSULATE_DECAPSULATE: 'Encapsulate and decapsulate',
 };
 
 const ORIGIN_LABELS: Record<string, string> = {

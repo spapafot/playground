@@ -1,0 +1,168 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { buildKeyPolicy } from '../key-policy';
+import {
+  activeTabPanel,
+  createKeyDetail,
+  CUSTOMER_KEY_ID,
+  iamRoles,
+  iamUsers,
+  kmsApiUrls,
+} from '../kms-test-data';
+
+const ADMIN_ARN = 'arn:aws:iam::000000000000:role/admin';
+const USER_ARN = 'arn:aws:iam::000000000000:user/app';
+const POLICY_URL = kmsApiUrls.key(CUSTOMER_KEY_ID, '/policy');
+const consolePolicy = buildKeyPolicy({
+  administratorArns: [ADMIN_ARN],
+  userArns: [],
+  allowAdministratorsToDelete: true,
+});
+
+interface PolicyStatement {
+  Sid: string;
+  Principal: { AWS: string | string[] };
+  Action: string[];
+}
+
+function sentStatements(fetchMock: ReturnType<typeof mockApi>): PolicyStatement[] {
+  const [body] = getRequestBodies(fetchMock, 'PUT', POLICY_URL) as Array<{ policy: string }>;
+  return (JSON.parse(body?.policy ?? '{}') as { Statement: PolicyStatement[] }).Statement;
+}
+
+function keyRoutes(policy = consolePolicy) {
+  return {
+    '/api/iam/users': { body: { users: iamUsers } },
+    '/api/iam/roles': { body: { roles: iamRoles } },
+    [kmsApiUrls.key(CUSTOMER_KEY_ID)]: { body: { key: createKeyDetail(CUSTOMER_KEY_ID) } },
+    [POLICY_URL]: { body: { policy } },
+    [`PUT ${POLICY_URL}`]: { status: 204 },
+  };
+}
+
+describe('Key policy default view', () => {
+  it('should show the key administrators and key users the policy names', async () => {
+    // Arrange
+    mockApi(keyRoutes());
+
+    // Act
+    renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
+
+    // Assert
+    const administrators = within(await screen.findByRole('table', { name: 'Key administrators' }));
+    expect(administrators.getByText('admin')).toBeInTheDocument();
+    expect(administrators.getByText('Role')).toBeInTheDocument();
+    expect(
+      screen.getByRole('checkbox', { name: 'Allow key administrators to delete this key.' }),
+    ).toBeChecked();
+    expect(screen.getByText('No key users')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Switch to policy view' })).toBeInTheDocument();
+  });
+
+  it('should add key users to the policy, keeping its other statements', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(keyRoutes());
+    renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
+    await user.click(await screen.findByRole('button', { name: 'Add key users' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add key users' }));
+
+    // Act
+    await user.click(await dialog.findByRole('checkbox', { name: 'app is not selected' }));
+    await user.click(dialog.getByRole('button', { name: 'Add' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Updated the key policy of ${CUSTOMER_KEY_ID}.`),
+    ).toBeInTheDocument();
+    const statements = sentStatements(fetchMock);
+    expect(statements.map((statement) => statement.Sid)).toEqual([
+      'Enable IAM User Permissions',
+      'Allow administration of the key',
+      'Allow use of the key',
+      'Allow attachment of persistent resources',
+    ]);
+    expect(statements[2]?.Principal).toEqual({ AWS: USER_ARN });
+  });
+
+  it('should remove a key administrator and their statement', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(keyRoutes());
+    renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
+    const administrators = within(await screen.findByRole('table', { name: 'Key administrators' }));
+
+    // Act
+    await user.click(administrators.getByRole('checkbox', { name: 'Select admin' }));
+    await user.click(screen.getByRole('button', { name: 'Remove key administrators' }));
+
+    // Assert
+    await screen.findByText(`Updated the key policy of ${CUSTOMER_KEY_ID}.`);
+    expect(sentStatements(fetchMock).map((statement) => statement.Sid)).toEqual([
+      'Enable IAM User Permissions',
+    ]);
+  });
+
+  it('should take the deletion actions away when key deletion is turned off', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(keyRoutes());
+    renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
+
+    // Act
+    await user.click(
+      await screen.findByRole('checkbox', { name: 'Allow key administrators to delete this key.' }),
+    );
+
+    // Assert
+    await screen.findByText(`Updated the key policy of ${CUSTOMER_KEY_ID}.`);
+    expect(sentStatements(fetchMock)[1]?.Action).not.toContain('kms:ScheduleKeyDeletion');
+  });
+
+  it('should switch to the policy view and back', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(keyRoutes());
+    renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Switch to policy view' }));
+
+    // Assert
+    expect(activeTabPanel().getByText(/"Sid": "Allow administration of the key"/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Switch to default view' }));
+    expect(screen.getByRole('table', { name: 'Key administrators' })).toBeInTheDocument();
+  });
+
+  describe('when the policy was edited away from the default', () => {
+    it('should show the policy view only', async () => {
+      // Arrange
+      const edited = JSON.stringify({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Sid: 'Custom',
+            Effect: 'Allow',
+            Principal: { AWS: ADMIN_ARN },
+            Action: 'kms:*',
+            Resource: '*',
+          },
+        ],
+      });
+      mockApi(keyRoutes(edited));
+
+      // Act
+      renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
+
+      // Assert
+      expect(await screen.findByText(/"Sid": "Custom"/)).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Switch to default view' }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('table', { name: 'Key administrators' })).not.toBeInTheDocument();
+    });
+  });
+});

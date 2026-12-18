@@ -22,11 +22,14 @@ export function CreateKeyPage() {
     const input = buildCreateKeyInput(values);
     createKey.mutate(input, {
       onSuccess: (key) => {
+        const created = `Your AWS KMS key was created with alias ${input.alias} and key ID ${key.keyId}.`;
+        // A key with imported key material cannot be used until its material is imported
+        const isImported = input.origin === 'EXTERNAL';
         notify({
           type: 'success',
-          content: `Your AWS KMS key was created with alias ${input.alias} and key ID ${key.keyId}.`,
+          content: isImported ? `${created} Import its key material to use it.` : created,
         });
-        navigate(kmsPaths.customerKey(key.keyId));
+        navigate(kmsPaths.customerKey(key.keyId, isImported ? 'keyMaterial' : undefined));
       },
       onError: (error) => {
         // The API checks the alias before it creates the key, so no key was left behind
