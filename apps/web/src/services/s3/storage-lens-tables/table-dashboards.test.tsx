@@ -80,6 +80,9 @@ describe('S3 Storage Lens for Tables dashboards', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     expect(await screen.findByText('Successfully deleted dashboard "tables"')).toBeInTheDocument();
+    expect(
+      await screen.findByText("You don't have any S3 Storage Lens for Tables dashboards."),
+    ).toBeInTheDocument();
   });
 
   it('should show the scope, the metrics and the exports of a dashboard', async () => {

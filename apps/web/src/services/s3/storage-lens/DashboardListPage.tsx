@@ -26,6 +26,7 @@ function GeneralPurposeDashboards() {
     <DashboardTable
       query={query}
       description="A dashboard defines which buckets S3 Storage Lens analyzes and which metrics it collects."
+      emptyDescription="You don't have any Storage Lens dashboards."
       paths={storageLensPaths}
       renderDeleteModal={(dashboardName, onDismiss) => (
         <DeleteDashboardModal dashboardName={dashboardName} onDismiss={onDismiss} />
@@ -41,6 +42,7 @@ function TableDashboards() {
     <DashboardTable
       query={query}
       description="An S3 Storage Lens for Tables dashboard defines which table buckets it analyzes and which metrics it collects."
+      emptyDescription="You don't have any S3 Storage Lens for Tables dashboards."
       paths={tableDashboardPaths}
       renderDeleteModal={(dashboardName, onDismiss) => (
         <DeleteTableDashboardModal dashboardName={dashboardName} onDismiss={onDismiss} />

@@ -14,6 +14,8 @@ import type { DashboardSummary } from './storage-lens-types';
 interface DashboardTableProps {
   query: UseQueryResult<DashboardSummary[], ApiError>;
   description: string;
+  /** The empty table's text, which names the kind of dashboard. */
+  emptyDescription: string;
   paths: {
     create: string;
     dashboard: (name: string) => string;
@@ -27,6 +29,7 @@ interface DashboardTableProps {
 export function DashboardTable({
   query,
   description,
+  emptyDescription,
   paths,
   renderDeleteModal,
 }: DashboardTableProps) {
@@ -43,7 +46,7 @@ export function DashboardTable({
         query={query}
         itemKey={({ name }) => name}
         filterPlaceholder="Find dashboards"
-        emptyDescription="You don't have any Storage Lens dashboards."
+        emptyDescription={emptyDescription}
         emptyAction={<Button onClick={openCreate}>Create dashboard</Button>}
         defaultSortingField="name"
         renderActions={(selected) => (
