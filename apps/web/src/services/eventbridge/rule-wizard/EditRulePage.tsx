@@ -56,7 +56,6 @@ function EditRuleWizard({
       mode="edit"
       initialValues={initialValues}
       initialStepIndex={initialStepIndex}
-      accountId={sampleEventContext.accountId}
       isSubmitting={updateRule.isPending}
       onSubmit={submit}
       onCancel={() => navigate(rulePath)}

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSnsRoutes } from './routes.js';
 import type { SnsService } from './sns-service.js';
+import { createTestContext } from './sns-test-context.js';
 
 const TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:orders';
 const FIFO_TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:payments.fifo';
@@ -11,12 +12,14 @@ function createServiceStub() {
     updateTopicAttributes: vi.fn().mockResolvedValue(undefined),
     publish: vi.fn().mockResolvedValue({ messageId: 'message-1', sequenceNumber: null }),
     createSubscription: vi.fn().mockResolvedValue(`${TOPIC_ARN}:id`),
+    confirmSubscription: vi.fn().mockResolvedValue(`${TOPIC_ARN}:id`),
     getTopic: vi.fn().mockResolvedValue({ arn: TOPIC_ARN }),
   };
 }
 
 function createApp(service = createServiceStub()) {
-  return { service, routes: createSnsRoutes(service as unknown as SnsService) };
+  const routes = createSnsRoutes(service as unknown as SnsService, createTestContext());
+  return { service, routes };
 }
 
 const HTTP_NO_CONTENT = 204;
@@ -70,6 +73,43 @@ describe('SNS routes', () => {
       expect(response.status).toBe(400);
       expect(response.body).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
       expect(service.createTopic).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('delivery status logging', () => {
+    it('should accept the logging attributes of every protocol on create and edit', async () => {
+      // Arrange
+      const { routes, service } = createApp();
+      const attributes = {
+        SQSSuccessFeedbackRoleArn: 'arn:aws:iam::000000000000:role/SNSSuccessFeedback',
+        SQSSuccessFeedbackSampleRate: '100',
+        FirehoseFailureFeedbackRoleArn: 'arn:aws:iam::000000000000:role/SNSFailureFeedback',
+      };
+
+      // Act
+      const created = await call(routes, '/topics', 'POST', { name: 'orders', attributes });
+      const updated = await call(routes, topicPath(TOPIC_ARN), 'PATCH', { attributes });
+
+      // Assert
+      expect([created.status, updated.status]).toEqual([201, 204]);
+      expect(service.createTopic).toHaveBeenCalledWith({ name: 'orders', attributes });
+      expect(service.updateTopicAttributes).toHaveBeenCalledWith(TOPIC_ARN, attributes);
+    });
+  });
+
+  describe('POST /topics/:arn/confirm-subscription', () => {
+    it('should confirm with the token and answer the ARN', async () => {
+      // Arrange
+      const { routes, service } = createApp();
+
+      // Act
+      const response = await call(routes, `${topicPath(TOPIC_ARN)}/confirm-subscription`, 'POST', {
+        token: 'abc',
+      });
+
+      // Assert
+      expect(response).toEqual({ status: 200, body: { arn: `${TOPIC_ARN}:id` } });
+      expect(service.confirmSubscription).toHaveBeenCalledWith(TOPIC_ARN, 'abc');
     });
   });
 

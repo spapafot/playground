@@ -1,0 +1,229 @@
+import {
+  type ServiceRoleChoice,
+  serviceRoleError,
+  suggestRoleName,
+} from '../../../components/service-role';
+import { fromTagMap, type TagDraft } from '../../../utils/tags';
+import {
+  chosenLogGroupName,
+  type LoggingDraft,
+  logGroupNameError,
+  NO_LOGGING,
+} from '../components/logging-draft';
+import { hasTagErrors, validateEventBridgeTags } from '../eventbridge-tags';
+import type { RoleUsage } from '../service-roles/resolve-role';
+import {
+  buildPipeSource,
+  EMPTY_PIPE_SOURCE,
+  type PipeSourceDraft,
+  pipeSourceToDraft,
+  validatePipeSource,
+} from './pipe-source-model';
+import {
+  buildPipeEnrichment,
+  buildPipeTarget,
+  EMPTY_PIPE_ENRICHMENT,
+  EMPTY_PIPE_TARGET,
+  type PipeEnrichmentDraft,
+  pipeEnrichmentToDraft,
+  type PipeTargetDraft,
+  pipeTargetToDraft,
+  validatePipeEnrichment,
+  validatePipeTarget,
+} from './pipe-target-model';
+import type { PipeDetail, PipeInput } from './pipe-types';
+import { customKeyError } from '../components/custom-key';
+
+const NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+const MAX_DESCRIPTION_LENGTH = 512;
+const DEFAULT_LOG_GROUP_PREFIX = '/aws/vendedlogs/pipes/';
+export const PIPE_ROLE_NAME_PREFIX = 'Amazon_EventBridge_Pipe';
+export const PIPE_NAME_CONSTRAINT =
+  'Up to 64 letters, numbers, periods (.), hyphens (-) and underscores (_).';
+export const MAX_PIPE_FILTERS = 5;
+
+export const PIPE_STEP = {
+  source: 0,
+  filtering: 1,
+  enrichment: 2,
+  target: 3,
+  settings: 4,
+  review: 5,
+} as const;
+
+export interface PipeFormValues {
+  name: string;
+  description: string;
+  source: PipeSourceDraft;
+  filters: string[];
+  enrichment: PipeEnrichmentDraft;
+  target: PipeTargetDraft;
+  startsImmediately: boolean;
+  logging: LoggingDraft;
+  /** Whether "Customize encryption settings" is ticked. */
+  usesCustomKey: boolean;
+  kmsKeyArn: string;
+  role: ServiceRoleChoice;
+  tags: TagDraft[];
+}
+
+export interface PipeNameErrors {
+  name?: string;
+  description?: string;
+}
+
+export interface PipeSettingsErrors {
+  role: string | null;
+  kmsKey?: string;
+  logGroupName?: string;
+  tags: Array<string | null>;
+}
+
+export function createPipeFormValues(
+  source?: Pick<PipeSourceDraft, 'kind' | 'arn'>,
+): PipeFormValues {
+  return {
+    name: '',
+    description: '',
+    source: { ...EMPTY_PIPE_SOURCE, ...source },
+    filters: [],
+    enrichment: EMPTY_PIPE_ENRICHMENT,
+    target: EMPTY_PIPE_TARGET,
+    startsImmediately: true,
+    logging: NO_LOGGING,
+    usesCustomKey: false,
+    kmsKeyArn: '',
+    role: { mode: 'new', roleName: suggestRoleName(PIPE_ROLE_NAME_PREFIX) },
+    tags: [],
+  };
+}
+
+/** Prefills the form from an existing pipe for Edit pipe. */
+export function pipeToFormValues(pipe: PipeDetail): PipeFormValues {
+  return {
+    name: pipe.name,
+    description: pipe.description ?? '',
+    source: pipeSourceToDraft(pipe),
+    filters: pipe.filters,
+    enrichment: pipeEnrichmentToDraft(pipe),
+    target: pipeTargetToDraft(pipe),
+    startsImmediately: pipe.state !== 'STOPPED',
+    logging: {
+      level: pipe.logging?.level ?? 'OFF',
+      includesData: pipe.logging?.includesExecutionData ?? false,
+      logGroupName: pipe.logging?.logGroupName ?? '',
+    },
+    usesCustomKey: Boolean(pipe.kmsKeyArn),
+    kmsKeyArn: pipe.kmsKeyArn ?? '',
+    role: { mode: 'existing', roleArn: pipe.roleArn },
+    tags: fromTagMap(pipe.tags),
+  };
+}
+
+export function suggestedPipeLogGroup({ name }: PipeFormValues): string {
+  return `${DEFAULT_LOG_GROUP_PREFIX}${name.trim()}`;
+}
+
+export function pipeLogGroupName(values: PipeFormValues): string {
+  return chosenLogGroupName(values.logging, suggestedPipeLogGroup(values));
+}
+
+export function validatePipeName({ name, description }: PipeFormValues): PipeNameErrors {
+  const errors: PipeNameErrors = {};
+  if (!NAME_PATTERN.test(name.trim())) errors.name = `Enter a pipe name. ${PIPE_NAME_CONSTRAINT}`;
+  if (description.trim().length > MAX_DESCRIPTION_LENGTH) {
+    errors.description = `Use up to ${MAX_DESCRIPTION_LENGTH} characters.`;
+  }
+  return errors;
+}
+
+/** One entry per filter: its error, or null. */
+export function validatePipeFilters(filters: string[]): Array<string | null> {
+  return filters.map((filter) => {
+    if (!filter.trim()) return 'Enter an event pattern, or remove the filter.';
+    try {
+      const pattern: unknown = JSON.parse(filter);
+      const isObject = typeof pattern === 'object' && pattern !== null && !Array.isArray(pattern);
+      return isObject ? null : 'The event pattern must be a JSON object.';
+    } catch (error) {
+      return `Invalid JSON: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  });
+}
+
+export function validatePipeSettings(values: PipeFormValues): PipeSettingsErrors {
+  return {
+    role: serviceRoleError(values.role),
+    kmsKey: customKeyError(values.usesCustomKey, values.kmsKeyArn),
+    tags: validateEventBridgeTags(values.tags),
+    logGroupName: logGroupNameError(values.logging, suggestedPipeLogGroup(values)),
+  };
+}
+
+export function isPipeStepValid(stepIndex: number, values: PipeFormValues): boolean {
+  const hasNoErrors = (errors: object) => Object.keys(errors).length === 0;
+  switch (stepIndex) {
+    case PIPE_STEP.source:
+      return (
+        hasNoErrors(validatePipeName(values)) && hasNoErrors(validatePipeSource(values.source))
+      );
+    case PIPE_STEP.filtering:
+      return validatePipeFilters(values.filters).every((error) => error === null);
+    case PIPE_STEP.enrichment:
+      return hasNoErrors(validatePipeEnrichment(values.enrichment));
+    case PIPE_STEP.target:
+      return hasNoErrors(validatePipeTarget(values.target, values.source.batchSize));
+    case PIPE_STEP.settings: {
+      const { role, kmsKey, logGroupName, tags } = validatePipeSettings(values);
+      return (
+        role === null && kmsKey === undefined && logGroupName === undefined && !hasTagErrors(tags)
+      );
+    }
+    default:
+      return true;
+  }
+}
+
+/** Call it only with values that have no errors. */
+export function buildPipeInput(values: PipeFormValues, roleArn: string): PipeInput {
+  const description = values.description.trim();
+  const enrichment = buildPipeEnrichment(values.enrichment);
+  const kmsKeyArn = values.kmsKeyArn.trim();
+  const { level, includesData } = values.logging;
+  return {
+    ...(description ? { description } : {}),
+    source: buildPipeSource(values.source),
+    filters: values.filters,
+    ...(enrichment ? { enrichment } : {}),
+    target: buildPipeTarget(values.target),
+    roleArn,
+    ...(level === 'OFF'
+      ? {}
+      : {
+          logging: {
+            level,
+            includesExecutionData: includesData,
+            logGroupName: pipeLogGroupName(values),
+          },
+        }),
+    ...(kmsKeyArn ? { kmsKeyArn } : {}),
+  };
+}
+
+/** What a new role must reach: everything the pipe reads, calls, sends to and writes. */
+export function pipeRoleUsage(sourceArn: string, input: PipeInput): RoleUsage {
+  const [, , , region = '', accountId = ''] = sourceArn.split(':');
+  const deadLetterQueueArn = input.source.stream?.deadLetterQueueArn;
+  return {
+    sourceArns: [sourceArn],
+    targetArns: [
+      input.target.arn,
+      ...(input.enrichment ? [input.enrichment.arn] : []),
+      ...(deadLetterQueueArn ? [deadLetterQueueArn] : []),
+    ],
+    logGroupArns: input.logging
+      ? [`arn:aws:logs:${region}:${accountId}:log-group:${input.logging.logGroupName}`]
+      : [],
+    kmsKeyArns: input.kmsKeyArn ? [input.kmsKeyArn] : [],
+  };
+}

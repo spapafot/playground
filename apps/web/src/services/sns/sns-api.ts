@@ -3,11 +3,13 @@ import type {
   CreatedResource,
   CreateSubscriptionInput,
   CreateTopicInput,
+  DeliveryLoggingRoles,
   PublishedMessage,
   PublishInput,
   SubscriptionDetail,
   SubscriptionSummary,
   TopicDetail,
+  TopicIntegration,
   TopicSummary,
 } from './sns-types';
 
@@ -51,6 +53,28 @@ export const snsApi = {
     );
     return body.subscriptions;
   },
+
+  listTopicIntegrations: async (topicArn: string): Promise<TopicIntegration[]> => {
+    const body = await request<{ integrations: TopicIntegration[] }>(
+      `${topicApiPath(topicArn)}/integrations`,
+    );
+    return body.integrations;
+  },
+
+  /** Creates the roles that let SNS write delivery logs, or finds the ones made before. */
+  ensureDeliveryLoggingRoles: async (): Promise<DeliveryLoggingRoles> => {
+    const body = await request<{ roles: DeliveryLoggingRoles }>('/sns/delivery-logging-roles', {
+      method: 'POST',
+      body: {},
+    });
+    return body.roles;
+  },
+
+  confirmSubscription: (topicArn: string, token: string): Promise<CreatedResource> =>
+    request<CreatedResource>(`${topicApiPath(topicArn)}/confirm-subscription`, {
+      method: 'POST',
+      body: { token },
+    }),
 
   publish: (topicArn: string, input: PublishInput): Promise<PublishedMessage> =>
     request<PublishedMessage>(`${topicApiPath(topicArn)}/publish`, {

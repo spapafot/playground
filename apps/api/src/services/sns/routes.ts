@@ -2,6 +2,12 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../validation.js';
 import { isLambdaFunctionArn } from '../shared/lambda-permission.js';
+import { DELIVERY_LOGGING_ATTRIBUTES } from './delivery-logging/delivery-logging.js';
+import { createDeliveryLoggingRoutes } from './delivery-logging/routes.js';
+import { createIntegrationRoutes } from './integrations/routes.js';
+import { createMobilePushRoutes } from './mobile-push/routes.js';
+import { createSmsRoutes } from './sms/routes.js';
+import type { SnsAreaRoutes, SnsContext } from './sns-context.js';
 import { topicTypeFromName, topicNameFromArn, type SnsService } from './sns-service.js';
 
 const MAX_TOPIC_NAME_LENGTH = 256;
@@ -27,6 +33,11 @@ const SUBSCRIPTION_PROTOCOLS = [
 const booleanText = z.enum(['true', 'false']);
 const filterPolicyScope = z.enum(['MessageAttributes', 'MessageBody']);
 
+/** The success and failure roles and the sample rate of every protocol, all optional. */
+const deliveryLoggingFields = Object.fromEntries(
+  DELIVERY_LOGGING_ATTRIBUTES.map((attributeName) => [attributeName, z.string().optional()]),
+);
+
 const createTopicSchema = z.object({
   name: z
     .string()
@@ -44,6 +55,8 @@ const createTopicSchema = z.object({
       DeliveryPolicy: z.string().optional(),
       KmsMasterKeyId: z.string().optional(),
       TracingConfig: z.enum(['Active', 'PassThrough']).optional(),
+      ArchivePolicy: z.string().optional(),
+      ...deliveryLoggingFields,
     })
     .optional(),
   tags: z.record(z.string().min(1), z.string()).optional(),
@@ -59,6 +72,8 @@ const updateTopicSchema = z.object({
     KmsMasterKeyId: z.string().optional(),
     TracingConfig: z.enum(['Active', 'PassThrough']).optional(),
     ContentBasedDeduplication: booleanText.optional(),
+    ArchivePolicy: z.string().optional(),
+    ...deliveryLoggingFields,
   }),
 });
 
@@ -132,6 +147,7 @@ const subscriptionAttributesSchema = z.strictObject({
   RedrivePolicy: z.string().optional(),
   DeliveryPolicy: z.string().optional(),
   SubscriptionRoleArn: z.string().optional(),
+  ReplayPolicy: z.string().optional(),
 });
 
 const createSubscriptionSchema = z
@@ -154,13 +170,28 @@ const createSubscriptionSchema = z
     }
   });
 
+const confirmSubscriptionSchema = z.object({ token: z.string().min(1) });
+
 const updateSubscriptionSchema = z.object({ attributes: subscriptionAttributesSchema });
 
 function validationError(message: string) {
   return { error: { code: 'VALIDATION_ERROR', message } };
 }
 
-export function createSnsRoutes(service: SnsService) {
+const AREA_ROUTES: SnsAreaRoutes[] = [
+  createDeliveryLoggingRoutes,
+  createIntegrationRoutes,
+  createMobilePushRoutes,
+  createSmsRoutes,
+];
+
+export function createSnsRoutes(service: SnsService, snsContext: SnsContext) {
+  const routes = createTopicAndSubscriptionRoutes(service);
+  for (const createAreaRoutes of AREA_ROUTES) routes.route('/', createAreaRoutes(snsContext));
+  return routes;
+}
+
+function createTopicAndSubscriptionRoutes(service: SnsService) {
   return new Hono()
     .get('/topics', async (context) => context.json({ topics: await service.listTopics() }))
     .post('/topics', validate('json', createTopicSchema), async (context) => {
@@ -196,6 +227,17 @@ export function createSnsRoutes(service: SnsService) {
       context.json({
         subscriptions: await service.listTopicSubscriptions(context.req.param('arn')),
       }),
+    )
+    .post(
+      '/topics/:arn/confirm-subscription',
+      validate('json', confirmSubscriptionSchema),
+      async (context) => {
+        const arn = await service.confirmSubscription(
+          context.req.param('arn'),
+          context.req.valid('json').token,
+        );
+        return context.json({ arn });
+      },
     )
     .post('/topics/:arn/publish', validate('json', publishSchema), async (context) => {
       const published = await service.publish(context.req.param('arn'), context.req.valid('json'));

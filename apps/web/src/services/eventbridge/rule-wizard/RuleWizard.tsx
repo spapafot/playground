@@ -3,9 +3,13 @@ import Header from '@cloudscape-design/components/header';
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useEffect, useState } from 'react';
 
+import type { ApiError } from '../../../api/client';
 import { TagsEditor } from '../../../components/TagsEditor';
+import { useReportError } from '../../../shell/notifications';
+import { useWizardSteps, WIZARD_I18N_STRINGS } from '../components/use-wizard-steps';
 import { toKeyErrors, validateEventBridgeTags } from '../eventbridge-tags';
 import { useEventBuses } from '../eventbridge-queries';
+import { useApiDestinations } from '../integration/integration-queries';
 import { EventPatternStep } from './EventPatternStep';
 import { ReviewStep } from './ReviewStep';
 import { RuleDetailStep } from './RuleDetailStep';
@@ -16,23 +20,12 @@ import {
   validatePattern,
   validateRuleDetail,
   validateSchedule,
-  validateTarget,
 } from './rule-wizard-model';
+import { resolveTargetRoles } from './resolve-target-roles';
+import { type ApiDestinationEndpoints, validateTarget } from './rule-target-model';
 import type { RuleWizardMode } from './rule-wizard-types';
 import { ScheduleStep } from './ScheduleStep';
 import { TargetsStep } from './TargetsStep';
-
-const LAST_STEP_INDEX = STEP_INDEX.review;
-
-const I18N_STRINGS: WizardProps.I18nStrings = {
-  stepNumberLabel: (stepNumber) => `Step ${stepNumber}`,
-  collapsedStepsLabel: (stepNumber, stepsCount) => `Step ${stepNumber} of ${stepsCount}`,
-  navigationAriaLabel: 'Steps',
-  cancelButton: 'Cancel',
-  previousButton: 'Previous',
-  nextButton: 'Next',
-  optional: 'optional',
-};
 
 /** A name the API refused, shown on the Name field until the user changes it. */
 export interface RejectedName {
@@ -44,11 +37,9 @@ interface RuleWizardProps {
   mode: RuleWizardMode;
   initialValues: RuleWizardValues;
   initialStepIndex?: number;
-  /** Proposed in the execution role ARN of event bus targets. */
-  accountId: string;
   isSubmitting: boolean;
   rejectedName?: RejectedName | null;
-  /** Called with values that passed every step's validation. */
+  /** Called with values that passed every step's validation, once their roles exist. */
   onSubmit: (values: RuleWizardValues) => void;
   onCancel: () => void;
 }
@@ -67,67 +58,55 @@ export function RuleWizard({
   mode,
   initialValues,
   initialStepIndex = STEP_INDEX.ruleDetail,
-  accountId,
   isSubmitting,
   rejectedName = null,
   onSubmit,
   onCancel,
 }: RuleWizardProps) {
   const eventBuses = useEventBuses();
+  const reportError = useReportError();
   const [values, setValues] = useState(initialValues);
-  const [activeStepIndex, setActiveStepIndex] = useState(initialStepIndex);
-  // A step shows its errors once the user has tried to leave it with "Next"
-  const [validatedSteps, setValidatedSteps] = useState<ReadonlySet<number>>(new Set());
+  const [isCreatingRoles, setIsCreatingRoles] = useState(false);
+  const apiDestinations = useApiDestinations(
+    values.targets.some(({ kind }) => kind === 'api-destination'),
+  );
+  const endpoints: ApiDestinationEndpoints = new Map(
+    (apiDestinations.data ?? []).map(({ arn, endpoint }) => [arn, endpoint]),
+  );
+  const { activeStepIndex, setActiveStepIndex, showsErrors, navigate, submit } = useWizardSteps(
+    (stepIndex) => isStepValid(stepIndex, values, endpoints),
+    STEP_INDEX.review,
+    initialStepIndex,
+  );
 
   useEffect(() => {
     if (rejectedName) setActiveStepIndex(STEP_INDEX.ruleDetail);
-  }, [rejectedName]);
+  }, [rejectedName, setActiveStepIndex]);
 
   function change(changes: Partial<RuleWizardValues>): void {
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  function markValidated(stepIndexes: number[]): void {
-    setValidatedSteps((current) => new Set([...current, ...stepIndexes]));
-  }
-
-  /** Returns the first step before the target that does not validate, or undefined. */
-  function findInvalidStep(targetStepIndex: number): number | undefined {
-    for (let stepIndex = STEP_INDEX.ruleDetail; stepIndex < targetStepIndex; stepIndex += 1) {
-      if (!isStepValid(stepIndex, values)) return stepIndex;
+  async function createRolesAndSubmit(): Promise<void> {
+    setIsCreatingRoles(true);
+    try {
+      const targets = await resolveTargetRoles(values.targets, (created) =>
+        change({ targets: created }),
+      );
+      onSubmit({ ...values, targets });
+    } catch (error) {
+      reportError(error as ApiError, 'Failed to create the execution role');
+    } finally {
+      setIsCreatingRoles(false);
     }
-    return undefined;
   }
 
-  function navigate({ requestedStepIndex }: WizardProps.NavigateDetail): void {
-    if (requestedStepIndex <= activeStepIndex) {
-      setActiveStepIndex(requestedStepIndex);
-      return;
-    }
-    const stepsToCheck = Array.from(
-      { length: requestedStepIndex - activeStepIndex },
-      (_unused, offset) => activeStepIndex + offset,
-    );
-    markValidated(stepsToCheck);
-    const invalidStep = findInvalidStep(requestedStepIndex);
-    setActiveStepIndex(invalidStep ?? requestedStepIndex);
-  }
-
-  function submit(): void {
-    const invalidStep = findInvalidStep(LAST_STEP_INDEX);
-    if (invalidStep !== undefined) {
-      markValidated([invalidStep]);
-      setActiveStepIndex(invalidStep);
-      return;
-    }
-    onSubmit(values);
-  }
-
-  const showsErrors = (stepIndex: number) => validatedSteps.has(stepIndex);
   const ruleDetailErrors = showsErrors(STEP_INDEX.ruleDetail) ? validateRuleDetail(values) : {};
   const nameRejected = rejectedName !== null && rejectedName.name === values.name.trim();
   const triggerErrors = showsErrors(STEP_INDEX.trigger);
-  const targetErrors = showsErrors(STEP_INDEX.targets) ? values.targets.map(validateTarget) : [];
+  const targetErrors = showsErrors(STEP_INDEX.targets)
+    ? values.targets.map((target) => validateTarget(target, values.eventBusName, endpoints))
+    : [];
   const tagKeyErrors = showsErrors(STEP_INDEX.tags)
     ? toKeyErrors(validateEventBridgeTags(values.tags))
     : {};
@@ -173,10 +152,6 @@ export function RuleWizard({
         <TargetsStep
           targets={values.targets}
           errors={targetErrors}
-          ruleEventBusName={values.eventBusName}
-          accountId={accountId}
-          eventBuses={eventBusList}
-          isLoadingEventBuses={eventBuses.isPending}
           onChange={(targets) => change({ targets })}
         />
       ),
@@ -214,12 +189,12 @@ export function RuleWizard({
     <Wizard
       steps={steps}
       activeStepIndex={activeStepIndex}
-      i18nStrings={I18N_STRINGS}
+      i18nStrings={WIZARD_I18N_STRINGS}
       submitButtonText={mode === 'create' ? 'Create rule' : 'Update rule'}
-      isLoadingNextStep={isSubmitting}
-      onNavigate={({ detail }) => navigate(detail)}
+      isLoadingNextStep={isSubmitting || isCreatingRoles}
+      onNavigate={({ detail }) => navigate(detail.requestedStepIndex)}
       onCancel={onCancel}
-      onSubmit={submit}
+      onSubmit={() => submit(() => void createRolesAndSubmit())}
     />
   );
 }

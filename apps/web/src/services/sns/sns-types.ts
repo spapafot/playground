@@ -5,6 +5,22 @@ export type FilterPolicyScope = 'MessageAttributes' | 'MessageBody';
 export type SubscriptionProtocol =
   'firehose' | 'sqs' | 'lambda' | 'email' | 'email-json' | 'http' | 'https' | 'application' | 'sms';
 
+export type LoggingProtocol = 'Lambda' | 'SQS' | 'HTTP' | 'Application' | 'Firehose';
+
+/** The delivery status logging of one protocol of a topic. */
+export interface DeliveryLogging {
+  protocol: LoggingProtocol;
+  successRoleArn: string | null;
+  failureRoleArn: string | null;
+  /** Percentage of successful deliveries that are logged. */
+  successSampleRate: number | null;
+}
+
+export interface DeliveryLoggingRoles {
+  successRoleArn: string;
+  failureRoleArn: string;
+}
+
 export interface TopicSummary {
   name: string;
   arn: string;
@@ -29,6 +45,11 @@ export interface TopicDetail extends TopicSummary {
   policy: string | null;
   deliveryPolicy: string | null;
   effectiveDeliveryPolicy: string | null;
+  deliveryLogging: DeliveryLogging[];
+  /** How long a FIFO topic keeps its messages for replay; null without an archive policy. */
+  archiveRetentionDays: number | null;
+  /** The earliest message a replay can start from. */
+  archiveBeginsAt: string | null;
   tags: Record<string, string>;
 }
 
@@ -50,6 +71,19 @@ export interface SubscriptionDetail extends SubscriptionSummary {
   filterPolicyScope: FilterPolicyScope | null;
   rawMessageDelivery: boolean;
   redrivePolicy: string | null;
+  /** The last replay of a FIFO topic's archived messages, as the raw ReplayPolicy JSON. */
+  replayPolicy: string | null;
+  replayStatus: string | null;
+}
+
+export type IntegrationType = 'alarm' | 'bucket' | 'pipe' | 'rule' | 'schedule';
+
+/** A resource of another service that sends messages to a topic. */
+export interface TopicIntegration {
+  type: IntegrationType;
+  name: string;
+  /** The event bus of a rule or the group of a schedule; null for the other types. */
+  parent: string | null;
 }
 
 export interface CreateTopicInput {

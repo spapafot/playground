@@ -32,7 +32,6 @@ function mockWizardApi(extraRoutes: Routes = {}) {
   return mockApi({
     [BUSES_API_PATH]: { body: { eventBuses } },
     '/api/sqs/queues': { body: { queues } },
-    '/api/sns/topics': { body: { topics: [] } },
     '/api/lambda/functions': { body: { functions: lambdaFunctions } },
     [ruleApiPath('default', 'orders-created')]: {
       body: { rule: createRuleDetail({ name: 'orders-created' }) },
@@ -52,6 +51,12 @@ async function clickNext(user: UserEvent): Promise<void> {
 async function chooseOption(user: UserEvent, trigger: RegExp, optionName: string) {
   await user.click(await screen.findByRole('button', { name: trigger }));
   await user.click(await screen.findByRole('option', { name: optionName }));
+}
+
+/** Picks a resource that the field of the target offers. */
+async function chooseResource(user: UserEvent, fieldName: string, resourceName: string) {
+  await user.click(await screen.findByRole('combobox', { name: fieldName }));
+  await user.click(await screen.findByRole('option', { name: new RegExp(`^${resourceName}`) }));
 }
 
 async function goToTargetsStep(user: UserEvent, ruleName = 'orders-created'): Promise<void> {
@@ -79,7 +84,7 @@ describe('CreateRulePage', () => {
       renderApp(CREATE_RULE_PATH);
       await goToTargetsStep(user);
       await chooseOption(user, /Target type 1/, 'SQS queue');
-      await chooseOption(user, /Queue 1/, 'orders');
+      await chooseResource(user, 'SQS queue', 'orders');
       await clickNext(user);
       await clickNext(user);
 
@@ -96,7 +101,9 @@ describe('CreateRulePage', () => {
           name: 'orders-created',
           state: 'ENABLED',
           eventPattern: '{"source":["my.application"]}',
-          targets: [{ arn: QUEUE_ARN }],
+          targets: [
+            { arn: QUEUE_ARN, maximumRetryAttempts: 185, maximumEventAgeInSeconds: 86_400 },
+          ],
         },
       ]);
     });
@@ -116,7 +123,7 @@ describe('CreateRulePage', () => {
       renderApp(CREATE_RULE_PATH);
       await goToTargetsStep(user);
       await chooseOption(user, /Target type 1/, 'SQS queue');
-      await chooseOption(user, /Queue 1/, 'orders');
+      await chooseResource(user, 'SQS queue', 'orders');
       await clickNext(user);
       await clickNext(user);
 
@@ -146,11 +153,7 @@ describe('CreateRulePage', () => {
       renderApp(CREATE_RULE_PATH);
       await goToTargetsStep(user);
       await chooseOption(user, /Target type 1/, 'Lambda function');
-      expect(
-        screen.queryByText(/Playground has no Lambda pages yet/, { exact: false }),
-      ).not.toBeInTheDocument();
-      await user.type(screen.getByRole('combobox', { name: 'Function' }), 'orders');
-      await user.click(await screen.findByRole('option', { name: /^orders-handler/ }));
+      await chooseResource(user, 'Lambda function', 'orders-handler');
       await clickNext(user);
       await clickNext(user);
 
@@ -178,7 +181,7 @@ describe('CreateRulePage', () => {
       renderApp(CREATE_RULE_PATH);
       await goToTargetsStep(user);
       await chooseOption(user, /Target type 1/, 'SQS queue');
-      await chooseOption(user, /Queue 1/, 'payments.fifo');
+      await chooseResource(user, 'SQS queue', 'payments.fifo');
       await clickNext(user);
       expect(
         await screen.findByText('Message group ID is required for FIFO queues.'),
@@ -215,6 +218,27 @@ describe('CreateRulePage', () => {
       expect(screen.queryByLabelText('Event pattern')).not.toBeInTheDocument();
     });
 
+    it('should keep the pattern form from going on without an AWS service', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockWizardApi({
+        [`${EVENTBRIDGE_API_PATH}/schema-registries/aws.events/schemas`]: {
+          body: { schemas: [] },
+        },
+      });
+      renderApp(CREATE_RULE_PATH);
+      await fillRuleDetail(user, 'orders-created');
+      await clickNext(user);
+      await user.click(await screen.findByRole('radio', { name: /Use pattern form/ }));
+
+      // Act
+      await clickNext(user);
+
+      // Assert
+      expect(await screen.findByText('Choose an AWS service.')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Event pattern' })).toHaveAttribute('readonly');
+    });
+
     it('should disable the Schedule rule type on a custom event bus', async () => {
       // Arrange
       mockWizardApi();
@@ -242,7 +266,7 @@ describe('CreateRulePage', () => {
       renderApp(CREATE_RULE_PATH);
       await goToTargetsStep(user);
       await chooseOption(user, /Target type 1/, 'SQS queue');
-      await chooseOption(user, /Queue 1/, 'orders');
+      await chooseResource(user, 'SQS queue', 'orders');
       await clickNext(user);
       await clickNext(user);
 

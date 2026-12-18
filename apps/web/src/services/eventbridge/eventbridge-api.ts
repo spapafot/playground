@@ -4,13 +4,13 @@ import type {
   CreateEventBusInput,
   CreateRuleInput,
   EventBusDetail,
+  EventBusSettingsInput,
   EventBusSummary,
   EventEntryInput,
   PutEventsResult,
   RuleDetail,
   RuleInput,
   RuleSummary,
-  SnsTopicOption,
   TestEventPatternInput,
 } from './eventbridge-types';
 
@@ -22,17 +22,6 @@ function eventBusPath(eventBusName: string): string {
 
 function rulePath(eventBusName: string, ruleName: string): string {
   return `${eventBusPath(eventBusName)}/rules/${encodeURIComponent(ruleName)}`;
-}
-
-function isSnsTopicOption(value: unknown): value is SnsTopicOption {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'name' in value &&
-    typeof value.name === 'string' &&
-    'arn' in value &&
-    typeof value.arn === 'string'
-  );
 }
 
 export const eventbridgeApi = {
@@ -48,6 +37,20 @@ export const eventbridgeApi = {
 
   createEventBus: (input: CreateEventBusInput): Promise<{ arn: string }> =>
     request<{ arn: string }>(`${EVENTBRIDGE_API_PATH}/buses`, { method: 'POST', body: input }),
+
+  updateEventBus: (
+    eventBusName: string,
+    settings: EventBusSettingsInput,
+  ): Promise<{ arn: string }> =>
+    request<{ arn: string }>(eventBusPath(eventBusName), { method: 'PUT', body: settings }),
+
+  /** Null removes the policy. */
+  setEventBusPolicy: (eventBusName: string, policy: string | null): Promise<void> => {
+    const path = `${eventBusPath(eventBusName)}/policy`;
+    return policy === null
+      ? request<void>(path, { method: 'DELETE' })
+      : request<void>(path, { method: 'PUT', body: { policy } });
+  },
 
   deleteEventBus: (eventBusName: string): Promise<void> =>
     request<void>(eventBusPath(eventBusName), { method: 'DELETE' }),
@@ -105,19 +108,5 @@ export const eventbridgeApi = {
       body: input,
     });
     return body.matches;
-  },
-
-  /**
-   * The SNS module is built separately, so its response is checked here instead of trusted;
-   * a shape this picker cannot read counts as a failure and the form falls back to an ARN.
-   */
-  listSnsTopics: async (): Promise<SnsTopicOption[]> => {
-    const body = await request<unknown>('/sns/topics');
-    const topics =
-      typeof body === 'object' && body !== null && 'topics' in body ? body.topics : undefined;
-    if (!Array.isArray(topics) || !topics.every(isSnsTopicOption)) {
-      throw new Error('The SNS topic list has an unexpected shape.');
-    }
-    return topics.map((topic) => ({ name: topic.name, arn: topic.arn }));
   },
 };

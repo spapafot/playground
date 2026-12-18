@@ -200,6 +200,64 @@ describe('SubscriptionListPage', () => {
   });
 });
 
+describe('confirmation of a pending subscription', () => {
+  const confirmPath = `${topicApiUrl(pendingSubscription.topicArn)}/confirm-subscription`;
+
+  function mockPending() {
+    return mockApi({
+      [`GET ${SUBSCRIPTIONS_API_PATH}`]: { body: { subscriptions: [pendingSubscription] } },
+      [`POST ${SUBSCRIPTIONS_API_PATH}`]: { status: 201, body: { arn: 'arn' } },
+      [`POST ${confirmPath}`]: { body: { arn: 'arn' } },
+    });
+  }
+
+  it('should subscribe the endpoint again to request the confirmation', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPending();
+    renderApp(SUBSCRIPTIONS_PATH);
+    await selectRow(user, 'test@example.com (pending confirmation)');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Request confirmation' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Confirmation request sent to test@example.com.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', SUBSCRIPTIONS_API_PATH)).toEqual([
+      {
+        topicArn: pendingSubscription.topicArn,
+        protocol: 'email',
+        endpoint: 'test@example.com',
+      },
+    ]);
+  });
+
+  it('should confirm with the token of the pasted confirmation URL', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPending();
+    renderApp(SUBSCRIPTIONS_PATH);
+    await selectRow(user, 'test@example.com (pending confirmation)');
+    await user.click(screen.getByRole('button', { name: 'Confirm subscription' }));
+    const dialog = within(await screen.findByRole('dialog'));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Confirm subscription' }));
+    expect(dialog.getByText('Enter a confirmation URL or token.')).toBeInTheDocument();
+    await user.type(
+      dialog.getByRole('textbox'),
+      'https://127.0.0.1:9297/?Action=ConfirmSubscription&Token=abc123',
+    );
+    await user.click(dialog.getByRole('button', { name: 'Confirm subscription' }));
+
+    // Assert
+    expect(await screen.findByText('Subscription confirmed successfully.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', confirmPath)).toEqual([{ token: 'abc123' }]);
+  });
+});
+
 describe('SubscriptionsTable on a topic page', () => {
   it('should list the topic subscriptions without a Topic column', async () => {
     // Arrange

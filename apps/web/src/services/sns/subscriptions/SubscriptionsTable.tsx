@@ -15,7 +15,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
-import { useNotifications } from '../../../shell/notifications';
+import { useNotifications, useReportError } from '../../../shell/notifications';
 import {
   formatProtocol,
   SUBSCRIPTION_STATUS_TYPES,
@@ -23,13 +23,13 @@ import {
   topicNameFromArn,
 } from '../sns-format';
 import { snsPaths } from '../sns-paths';
-import { useSubscriptions, useTopicSubscriptions } from '../sns-queries';
-import type { SubscriptionSummary } from '../sns-types';
+import { useCreateSubscription, useSubscriptions, useTopicSubscriptions } from '../sns-queries';
+import type { SubscriptionProtocol, SubscriptionSummary } from '../sns-types';
+import { ConfirmSubscriptionModal } from './ConfirmSubscriptionModal';
 import { DeleteSubscriptionsModal } from './DeleteSubscriptionsModal';
 
 const RESOURCE_LABEL = 'subscriptions';
 const PENDING_ID_TEXT = 'Pending confirmation';
-const CONFIRMATION_UNSUPPORTED_ID = 'sns-confirmation-unsupported';
 
 export interface SubscriptionsTableProps {
   /**
@@ -124,7 +124,12 @@ function SubscriptionsTableView({ topicArn, query }: SubscriptionsTableViewProps
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const reportError = useReportError();
+  const requestConfirmation = useCreateSubscription();
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [subscriptionToConfirm, setSubscriptionToConfirm] = useState<SubscriptionSummary | null>(
+    null,
+  );
   const createPath = snsPaths.createSubscription(topicArn);
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
@@ -161,13 +166,23 @@ function SubscriptionsTableView({ topicArn, query }: SubscriptionsTableViewProps
   const canDelete = selectedSubscriptions.length > 0 && !hasPendingSelection;
   const canConfirm = singleSelection !== null && singleSelection.arn === null;
 
-  function reportConfirmationUnsupported(): void {
-    notify({
-      id: CONFIRMATION_UNSUPPORTED_ID,
-      type: 'info',
-      header: 'Not supported by Playground yet',
-      content: 'Confirming subscriptions is not available in Playground.',
-    });
+  /** Subscribing the same endpoint again makes SNS send the confirmation message once more. */
+  function sendConfirmationRequest(subscription: SubscriptionSummary): void {
+    requestConfirmation.mutate(
+      {
+        topicArn: subscription.topicArn,
+        protocol: subscription.protocol as SubscriptionProtocol,
+        endpoint: subscription.endpoint,
+      },
+      {
+        onSuccess: () =>
+          notify({
+            type: 'success',
+            content: `Confirmation request sent to ${subscription.endpoint}.`,
+          }),
+        onError: (error) => reportError(error, 'Failed to request confirmation'),
+      },
+    );
   }
 
   const headerActions = (
@@ -195,10 +210,14 @@ function SubscriptionsTableView({ topicArn, query }: SubscriptionsTableViewProps
       >
         Delete
       </Button>
-      <Button disabled={!canConfirm} onClick={reportConfirmationUnsupported}>
+      <Button
+        disabled={!canConfirm}
+        loading={requestConfirmation.isPending}
+        onClick={() => singleSelection && sendConfirmationRequest(singleSelection)}
+      >
         Request confirmation
       </Button>
-      <Button disabled={!canConfirm} onClick={reportConfirmationUnsupported}>
+      <Button disabled={!canConfirm} onClick={() => setSubscriptionToConfirm(singleSelection)}>
         Confirm subscription
       </Button>
       <Button variant="primary" onClick={() => navigate(createPath)}>
@@ -272,6 +291,12 @@ function SubscriptionsTableView({ topicArn, query }: SubscriptionsTableViewProps
           />
         }
       />
+      {subscriptionToConfirm && (
+        <ConfirmSubscriptionModal
+          subscription={subscriptionToConfirm}
+          onDismiss={() => setSubscriptionToConfirm(null)}
+        />
+      )}
       {isDeleteModalOpen && (
         <DeleteSubscriptionsModal
           subscriptionArns={selectedArns}

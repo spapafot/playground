@@ -6,7 +6,7 @@ import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
-import { useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
@@ -21,8 +21,9 @@ import {
   eventbridgePaths,
 } from '../eventbridge-paths';
 import { useEventBuses, useRules } from '../eventbridge-queries';
-import type { RuleState, RuleSummary } from '../eventbridge-types';
+import type { RuleRef, RuleState, RuleSummary } from '../eventbridge-types';
 import { DeleteRulesModal } from './DeleteRulesModal';
+import { isManagedRule, MANAGED_RULE_REASON } from './managed-rule';
 import { nextRuleState, ruleStateActionLabel, useRuleStateToggle } from './use-rule-state-toggle';
 import './rules.css';
 
@@ -50,17 +51,35 @@ function formatCounter(totalCount: number, selectedCount: number): string {
   return selectedCount > 0 ? `(${selectedCount}/${totalCount})` : `(${totalCount})`;
 }
 
-export function RuleListPage() {
+interface RuleListProps {
+  title: string;
+  eventBusName: string;
+  createHref: string;
+  /** Leaves out the rules with an event pattern. */
+  showsSchedulesOnly?: boolean;
+  /** The choice of the event bus, next to the search field. */
+  renderBusSelect?: (clearSelection: () => void) => ReactNode;
+}
+
+function RuleList({
+  title,
+  eventBusName,
+  createHref,
+  showsSchedulesOnly = false,
+  renderBusSelect,
+}: RuleListProps) {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const eventBusName = searchParams.get(BUS_QUERY_PARAMETER) || DEFAULT_EVENT_BUS_NAME;
-  const { data: rules, error, isPending, isFetching, refetch } = useRules(eventBusName);
-  const { data: eventBuses } = useEventBuses();
+  const { data: busRules, error, isPending, isFetching, refetch } = useRules(eventBusName);
+  const rules = useMemo(
+    () => busRules?.filter((rule) => !showsSchedulesOnly || rule.type === 'Scheduled'),
+    [busRules, showsSchedulesOnly],
+  );
   const ruleStateToggle = useRuleStateToggle();
   const [pageSize, setPageSize] = useState(INITIAL_PAGE_SIZE);
   const [wrapLines, setWrapLines] = useState(true);
   const [statusOption, setStatusOption] = useState<SelectProps.Option>(ANY_STATUS_OPTION);
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  // Kept apart from the selection, which loses each rule as soon as it is deleted
+  const [rulesToDelete, setRulesToDelete] = useState<RuleRef[]>([]);
   const status = (statusOption.value ?? 'any') as StatusFilter;
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
@@ -70,12 +89,12 @@ export function RuleListPage() {
         empty: (
           <EmptyState
             title="No rules"
-            description="There are no rules on this event bus."
-            action={
-              <Button onClick={() => navigate(eventbridgePaths.createRule(eventBusName))}>
-                Create rule
-              </Button>
+            description={
+              showsSchedulesOnly
+                ? 'There are no scheduled rules on the default event bus.'
+                : 'There are no rules on this event bus.'
             }
+            action={<Button onClick={() => navigate(createHref)}>Create rule</Button>}
           />
         ),
         noMatch: (
@@ -102,28 +121,10 @@ export function RuleListPage() {
 
   const selectedRules = collectionProps.selectedItems ?? [];
   const hasSelection = selectedRules.length > 0;
+  const hasManagedRule = selectedRules.some(isManagedRule);
+  const managedReason = hasManagedRule ? MANAGED_RULE_REASON : undefined;
   const [singleSelectedRule] = selectedRules;
   const toggleState = nextRuleState([...selectedRules]);
-
-  const eventBusOptions: SelectProps.Option[] = (eventBuses ?? [{ name: eventBusName }]).map(
-    (eventBus) => ({ value: eventBus.name, label: eventBus.name }),
-  );
-  const hasSelectedBusOption = eventBusOptions.some((option) => option.value === eventBusName);
-  const busOptions = hasSelectedBusOption
-    ? eventBusOptions
-    : [{ value: eventBusName, label: eventBusName }, ...eventBusOptions];
-
-  function chooseEventBus(nextEventBusName: string): void {
-    actions.setSelectedItems([]);
-    setSearchParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.set(BUS_QUERY_PARAMETER, nextEventBusName);
-        return next;
-      },
-      { replace: true },
-    );
-  }
 
   if (error && isNotFound(error)) {
     return (
@@ -161,7 +162,7 @@ export function RuleListPage() {
           selectionGroupLabel: 'Rule selection',
           allItemsSelectionLabel: () => 'Select all items',
           itemSelectionLabel: (_selection, rule) => `Select ${rule.name}`,
-          tableLabel: 'Rules',
+          tableLabel: title,
         }}
         header={
           <Header
@@ -175,18 +176,31 @@ export function RuleListPage() {
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />
-                <Button disabled={!hasSelection} onClick={() => setIsDeleteOpen(true)}>
+                <Button
+                  disabled={!hasSelection || hasManagedRule}
+                  disabledReason={managedReason}
+                  onClick={() =>
+                    setRulesToDelete(
+                      selectedRules.map(({ name, eventBusName: ruleBusName }) => ({
+                        name,
+                        eventBusName: ruleBusName,
+                      })),
+                    )
+                  }
+                >
                   Delete
                 </Button>
                 <Button
-                  disabled={!hasSelection}
+                  disabled={!hasSelection || hasManagedRule}
+                  disabledReason={managedReason}
                   loading={ruleStateToggle.isPending}
                   onClick={() => ruleStateToggle.toggle([...selectedRules])}
                 >
                   {ruleStateActionLabel(toggleState)}
                 </Button>
                 <Button
-                  disabled={selectedRules.length !== 1}
+                  disabled={selectedRules.length !== 1 || hasManagedRule}
+                  disabledReason={managedReason}
                   onClick={() => {
                     if (singleSelectedRule) {
                       navigate(
@@ -200,28 +214,22 @@ export function RuleListPage() {
                 >
                   Edit
                 </Button>
-                <Button
-                  variant="primary"
-                  onClick={() => navigate(eventbridgePaths.createRule(eventBusName))}
-                >
+                <Button variant="primary" onClick={() => navigate(createHref)}>
                   Create rule
                 </Button>
               </SpaceBetween>
             }
           >
-            Rules
+            {title}
           </Header>
         }
         filter={
           <div className="playground-eventbridge-rule-filters">
-            <div className="playground-eventbridge-rule-filters-bus">
-              <Select
-                inlineLabelText="Event bus"
-                selectedOption={{ value: eventBusName, label: eventBusName }}
-                options={busOptions}
-                onChange={({ detail }) => chooseEventBus(detail.selectedOption.value ?? '')}
-              />
-            </div>
+            {renderBusSelect && (
+              <div className="playground-eventbridge-rule-filters-bus">
+                {renderBusSelect(() => actions.setSelectedItems([]))}
+              </div>
+            )}
             <div className="playground-eventbridge-rule-filters-text">
               <TextFilter
                 {...filterProps}
@@ -262,16 +270,69 @@ export function RuleListPage() {
           />
         }
       />
-      {isDeleteOpen && (
+      {rulesToDelete.length > 0 && (
         <DeleteRulesModal
-          rules={selectedRules.map(({ name, eventBusName: ruleBusName }) => ({
-            name,
-            eventBusName: ruleBusName,
-          }))}
-          onDismiss={() => setIsDeleteOpen(false)}
+          rules={rulesToDelete}
+          onDismiss={() => setRulesToDelete([])}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}
     </SpaceBetween>
+  );
+}
+
+/** The rules of the event bus named in the URL query. */
+export function RuleListPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const eventBusName = searchParams.get(BUS_QUERY_PARAMETER) || DEFAULT_EVENT_BUS_NAME;
+  const { data: eventBuses } = useEventBuses();
+  const eventBusOptions: SelectProps.Option[] = (eventBuses ?? [{ name: eventBusName }]).map(
+    (eventBus) => ({ value: eventBus.name, label: eventBus.name }),
+  );
+  const hasSelectedBusOption = eventBusOptions.some((option) => option.value === eventBusName);
+  const busOptions = hasSelectedBusOption
+    ? eventBusOptions
+    : [{ value: eventBusName, label: eventBusName }, ...eventBusOptions];
+
+  function chooseEventBus(nextEventBusName: string): void {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.set(BUS_QUERY_PARAMETER, nextEventBusName);
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
+  return (
+    <RuleList
+      title="Rules"
+      eventBusName={eventBusName}
+      createHref={eventbridgePaths.createRule(eventBusName)}
+      renderBusSelect={(clearSelection) => (
+        <Select
+          inlineLabelText="Event bus"
+          selectedOption={{ value: eventBusName, label: eventBusName }}
+          options={busOptions}
+          onChange={({ detail }) => {
+            clearSelection();
+            chooseEventBus(detail.selectedOption.value ?? '');
+          }}
+        />
+      )}
+    />
+  );
+}
+
+/** The rules with a schedule, which only the default event bus can have. */
+export function ScheduledRulesPage() {
+  return (
+    <RuleList
+      title="Scheduled rules"
+      eventBusName={DEFAULT_EVENT_BUS_NAME}
+      createHref={eventbridgePaths.createScheduledRule}
+      showsSchedulesOnly
+    />
   );
 }

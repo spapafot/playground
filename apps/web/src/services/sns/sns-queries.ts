@@ -13,13 +13,18 @@ import type {
   CreatedResource,
   CreateSubscriptionInput,
   CreateTopicInput,
+  DeliveryLoggingRoles,
   PublishedMessage,
   PublishInput,
   SubscriptionDetail,
   SubscriptionSummary,
   TopicDetail,
+  TopicIntegration,
   TopicSummary,
 } from './sns-types';
+
+const REPLAY_POLL_INTERVAL_MS = 2000;
+const ACTIVE_REPLAY_STATUSES = new Set(['Pending', 'Replaying']);
 
 export const snsQueryKeys = {
   all: ['sns'] as const,
@@ -27,6 +32,7 @@ export const snsQueryKeys = {
   topics: ['sns', 'topics'] as const,
   topic: (topicArn: string) => ['sns', 'topics', topicArn] as const,
   topicSubscriptions: (topicArn: string) => ['sns', 'topics', topicArn, 'subscriptions'] as const,
+  topicIntegrations: (topicArn: string) => ['sns', 'topics', topicArn, 'integrations'] as const,
   /** Prefix of every subscription query, including details. */
   subscriptions: ['sns', 'subscriptions'] as const,
   subscription: (subscriptionArn: string) => ['sns', 'subscriptions', subscriptionArn] as const,
@@ -55,6 +61,15 @@ export function useTopicSubscriptions(
   });
 }
 
+export function useTopicIntegrations(
+  topicArn: string,
+): UseQueryResult<TopicIntegration[], ApiError> {
+  return useQuery<TopicIntegration[], ApiError>({
+    queryKey: snsQueryKeys.topicIntegrations(topicArn),
+    queryFn: () => snsApi.listTopicIntegrations(topicArn),
+  });
+}
+
 export function useSubscriptions(): UseQueryResult<SubscriptionSummary[], ApiError> {
   return useQuery<SubscriptionSummary[], ApiError>({
     queryKey: snsQueryKeys.subscriptions,
@@ -68,6 +83,9 @@ export function useSubscription(
   return useQuery<SubscriptionDetail, ApiError>({
     queryKey: snsQueryKeys.subscription(subscriptionArn),
     queryFn: () => snsApi.getSubscription(subscriptionArn),
+    // A replay changes the status by itself, so the page follows it until it ends
+    refetchInterval: ({ state }) =>
+      ACTIVE_REPLAY_STATUSES.has(state.data?.replayStatus ?? '') ? REPLAY_POLL_INTERVAL_MS : false,
   });
 }
 
@@ -81,6 +99,16 @@ export function useCreateTopic(): UseMutationResult<CreatedResource, ApiError, C
         queryClient.invalidateQueries({ queryKey: queryKeys.services }),
       ]);
     },
+  });
+}
+
+export function useEnsureDeliveryLoggingRoles(): UseMutationResult<
+  DeliveryLoggingRoles,
+  ApiError,
+  void
+> {
+  return useMutation<DeliveryLoggingRoles, ApiError, void>({
+    mutationFn: snsApi.ensureDeliveryLoggingRoles,
   });
 }
 
@@ -163,6 +191,23 @@ export function useCreateSubscription(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation<CreatedResource, ApiError, CreateSubscriptionInput>({
     mutationFn: snsApi.createSubscription,
+    onSuccess: () => invalidateAfterSubscriptionChange(queryClient),
+  });
+}
+
+export interface SubscriptionConfirmation {
+  topicArn: string;
+  token: string;
+}
+
+export function useConfirmSubscription(): UseMutationResult<
+  CreatedResource,
+  ApiError,
+  SubscriptionConfirmation
+> {
+  const queryClient = useQueryClient();
+  return useMutation<CreatedResource, ApiError, SubscriptionConfirmation>({
+    mutationFn: ({ topicArn, token }) => snsApi.confirmSubscription(topicArn, token),
     onSuccess: () => invalidateAfterSubscriptionChange(queryClient),
   });
 }

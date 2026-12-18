@@ -12,7 +12,12 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
+import { formatDateTime } from '../../../utils/format';
+import { cloudwatchPaths } from '../../cloudwatch/cloudwatch-paths';
+import { LOG_LEVEL_LABELS } from '../components/logging-draft';
+import { ResourceLink } from '../components/ResourceLink';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { useEventBus } from '../eventbridge-queries';
 import type { EventBusDetail } from '../eventbridge-types';
@@ -23,6 +28,7 @@ import { useEventBusDeleteState } from './use-event-bus-delete-state';
 const DETAIL_COLUMNS = 3;
 
 function EventBusDetailsContainer({ eventBus }: { eventBus: EventBusDetail }) {
+  const { logging } = eventBus;
   return (
     <Container header={<Header variant="h2">Details</Header>}>
       <KeyValuePairs
@@ -31,6 +37,25 @@ function EventBusDetailsContainer({ eventBus }: { eventBus: EventBusDetail }) {
           { label: 'Name', value: <CopyableValue label="Name" value={eventBus.name} /> },
           { label: 'ARN', value: <CopyableValue label="ARN" value={eventBus.arn} /> },
           { label: 'Description', value: eventBus.description ?? EMPTY_VALUE },
+          { label: 'AWS KMS key', value: eventBus.kmsKeyIdentifier ?? 'AWS owned key' },
+          {
+            label: 'Dead-letter queue (DLQ)',
+            value: <ResourceLink arn={eventBus.deadLetterQueueArn} />,
+          },
+          { label: 'Log level', value: LOG_LEVEL_LABELS[logging?.level ?? 'OFF'] },
+          {
+            label: 'CloudWatch log group',
+            value: logging?.logGroupName ? (
+              <RouterLink href={cloudwatchPaths.logGroup(logging.logGroupName)}>
+                {logging.logGroupName}
+              </RouterLink>
+            ) : (
+              EMPTY_VALUE
+            ),
+          },
+          { label: 'Event detail in logs', value: logging?.includesDetail ? 'On' : 'Off' },
+          { label: 'Created', value: formatDateTime(eventBus.createdAt) },
+          { label: 'Last modified', value: formatDateTime(eventBus.modifiedAt) },
         ]}
       />
     </Container>
@@ -58,6 +83,12 @@ export function EventBusDetailPage() {
                 onClick={() => setIsDeleteOpen(true)}
               >
                 Delete
+              </Button>
+              <Button
+                disabled={isMissing}
+                onClick={() => navigate(eventbridgePaths.editEventBus(eventBusName))}
+              >
+                Edit
               </Button>
               <Button
                 disabled={isMissing}

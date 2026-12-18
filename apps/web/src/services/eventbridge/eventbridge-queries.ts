@@ -16,6 +16,7 @@ import type {
   CreateEventBusInput,
   CreateRuleInput,
   EventBusDetail,
+  EventBusSettingsInput,
   EventBusSummary,
   EventEntryInput,
   PutEventsResult,
@@ -25,7 +26,6 @@ import type {
   RuleRef,
   RuleState,
   RuleSummary,
-  SnsTopicOption,
   TestEventPatternInput,
 } from './eventbridge-types';
 
@@ -37,7 +37,6 @@ export const eventbridgeKeys = {
   rules: (eventBusName: string) => ['eventbridge', 'rules', eventBusName] as const,
   rule: (eventBusName: string, ruleName: string) =>
     ['eventbridge', 'rules', eventBusName, ruleName] as const,
-  snsTopics: ['eventbridge', 'sns-topics'] as const,
 };
 
 function startsWithKey(queryKey: QueryKey, prefix: QueryKey): boolean {
@@ -49,7 +48,7 @@ function startsWithKey(queryKey: QueryKey, prefix: QueryKey): boolean {
  * Keys of deleted resources are left alone: their pages are still mounted until they navigate
  * away, and a refetch would only answer 404.
  */
-async function invalidateEventBridge(
+export async function invalidateEventBridge(
   queryClient: QueryClient,
   deletedKeys: QueryKey[] = [],
 ): Promise<void> {
@@ -115,14 +114,6 @@ export function useRule(
   });
 }
 
-/** Fails with a plain Error too, when the SNS route answers with an unknown shape. */
-export function useSnsTopicOptions(): UseQueryResult<SnsTopicOption[], Error> {
-  return useQuery<SnsTopicOption[], Error>({
-    queryKey: eventbridgeKeys.snsTopics,
-    queryFn: eventbridgeApi.listSnsTopics,
-  });
-}
-
 export function useCreateEventBus(): UseMutationResult<
   { arn: string },
   ApiError,
@@ -131,6 +122,27 @@ export function useCreateEventBus(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation<{ arn: string }, ApiError, CreateEventBusInput>({
     mutationFn: eventbridgeApi.createEventBus,
+    onSuccess: () => invalidateEventBridge(queryClient),
+  });
+}
+
+export function useUpdateEventBus(
+  eventBusName: string,
+): UseMutationResult<{ arn: string }, ApiError, EventBusSettingsInput> {
+  const queryClient = useQueryClient();
+  return useMutation<{ arn: string }, ApiError, EventBusSettingsInput>({
+    mutationFn: (settings) => eventbridgeApi.updateEventBus(eventBusName, settings),
+    // Also after a failure: the bus may have been saved before its log delivery failed
+    onSettled: () => invalidateEventBridge(queryClient),
+  });
+}
+
+export function useSetEventBusPolicy(
+  eventBusName: string,
+): UseMutationResult<void, ApiError, string | null> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string | null>({
+    mutationFn: (policy) => eventbridgeApi.setEventBusPolicy(eventBusName, policy),
     onSuccess: () => invalidateEventBridge(queryClient),
   });
 }

@@ -1,0 +1,194 @@
+import { useCollection } from '@cloudscape-design/collection-hooks';
+import Button from '@cloudscape-design/components/button';
+import Header from '@cloudscape-design/components/header';
+import Pagination from '@cloudscape-design/components/pagination';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import Table, { type TableProps } from '@cloudscape-design/components/table';
+import TextFilter from '@cloudscape-design/components/text-filter';
+import { type ReactNode, useState } from 'react';
+
+import type { ApiError } from '../api/client';
+import { formatSelectionCounter } from '../utils/table-text';
+import { EmptyState } from './EmptyState';
+import { ResourceErrorAlert } from './ResourceErrorAlert';
+import { DEFAULT_PAGE_SIZE, TablePreferences } from './TablePreferences';
+
+/** The parts of a TanStack Query result the table reads. */
+export interface ResourceQuery<Item> {
+  data: Item[] | undefined;
+  error: ApiError | null;
+  isPending: boolean;
+  isFetching: boolean;
+  refetch: () => Promise<unknown>;
+}
+
+export interface ResourceTableProps<Item> {
+  /** The plural name, for example "Pipes". Labels use it in lower case. */
+  title: string;
+  query: ResourceQuery<Item>;
+  columnDefinitions: TableProps.ColumnDefinition<Item>[];
+  /** Unique per row. */
+  getKey: (item: Item) => string;
+  /** Names the row for screen readers. */
+  getName: (item: Item) => string;
+  /** The texts the search box looks through. */
+  getSearchTexts: (item: Item) => string[];
+  emptyTitle: string;
+  emptyDescription: string;
+  /** The button of the empty table, usually the same as the primary action. */
+  emptyAction?: ReactNode;
+  /** The buttons after Refresh, given the selected row. Wrap several in a SpaceBetween. */
+  renderActions?: (selected: Item | undefined) => ReactNode;
+  /** Rows can be selected when the actions need one. */
+  isSelectable?: boolean;
+  /** "container" for a table inside a page with its own heading, such as a tab. */
+  variant?: 'full-page' | 'container';
+  description?: ReactNode;
+  info?: ReactNode;
+  /** Extra filters, shown next to the search box. */
+  filters?: ReactNode;
+}
+
+/** The title for running text: lower case, except acronyms such as "API" or "AWS". */
+function toResourceLabel(title: string): string {
+  return title
+    .split(' ')
+    .map((word) => (word.length > 1 && word === word.toUpperCase() ? word : word.toLowerCase()))
+    .join(' ');
+}
+
+/** The console's resource list: search, sorting, pages, preferences, refresh and row actions. */
+export function ResourceTable<Item>({
+  title,
+  query,
+  columnDefinitions,
+  getKey,
+  getName,
+  getSearchTexts,
+  emptyTitle,
+  emptyDescription,
+  emptyAction,
+  renderActions,
+  isSelectable = false,
+  variant = 'full-page',
+  description,
+  info,
+  filters,
+}: ResourceTableProps<Item>) {
+  const resourceLabel = toResourceLabel(title);
+  const isFullPage = variant === 'full-page';
+  const { data: resources, error, isPending, isFetching, refetch } = query;
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [firstColumn] = columnDefinitions;
+
+  const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
+    useCollection(resources ?? [], {
+      filtering: {
+        filteringFunction: (item, filteringText) => {
+          const searchText = filteringText.trim().toLowerCase();
+          return getSearchTexts(item).some((text) => text.toLowerCase().includes(searchText));
+        },
+        empty: (
+          <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />
+        ),
+        noMatch: (
+          <EmptyState
+            title="No matches"
+            description={`No ${resourceLabel} match the search.`}
+            action={<Button onClick={() => actions.setFiltering('')}>Clear filter</Button>}
+          />
+        ),
+      },
+      pagination: { pageSize },
+      sorting: firstColumn ? { defaultState: { sortingColumn: firstColumn } } : {},
+      selection: { trackBy: getKey },
+    });
+  // The collection keeps the object selected before a refetch, so the actions get the row's
+  // current data, or nothing once the row is gone
+  const selection = collectionProps.selectedItems?.[0];
+  const selectedKey = selection === undefined ? undefined : getKey(selection);
+  const selectedItem =
+    selectedKey === undefined
+      ? undefined
+      : resources?.find((resource) => getKey(resource) === selectedKey);
+
+  return (
+    <SpaceBetween size="m">
+      {error && (
+        <ResourceErrorAlert
+          error={error}
+          resourceLabel={resourceLabel}
+          onRetry={() => void refetch()}
+        />
+      )}
+      <Table
+        {...collectionProps}
+        items={items}
+        columnDefinitions={columnDefinitions}
+        variant={variant}
+        stickyHeader={isFullPage}
+        resizableColumns
+        wrapLines
+        {...(isSelectable ? { selectionType: 'single' as const } : {})}
+        trackBy={getKey}
+        loading={isPending}
+        loadingText={`Loading ${resourceLabel}`}
+        enableKeyboardNavigation
+        ariaLabels={{
+          selectionGroupLabel: `${title} selection`,
+          itemSelectionLabel: (_selection, item) => `Select ${getName(item)}`,
+          tableLabel: title,
+        }}
+        header={
+          <Header
+            variant={isFullPage ? 'awsui-h1-sticky' : 'h2'}
+            counter={formatSelectionCounter(resources?.length ?? 0, selectedItem !== undefined)}
+            description={description}
+            info={info}
+            actions={
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button
+                  iconName="refresh"
+                  ariaLabel={`Refresh ${resourceLabel}`}
+                  loading={isFetching && !isPending}
+                  onClick={() => void refetch()}
+                />
+                {renderActions?.(selectedItem)}
+              </SpaceBetween>
+            }
+          >
+            {title}
+          </Header>
+        }
+        filter={
+          <SpaceBetween direction="horizontal" size="xs">
+            <TextFilter
+              {...filterProps}
+              filteringPlaceholder={`Find ${resourceLabel}`}
+              filteringAriaLabel={`Find ${resourceLabel}`}
+              countText={`${filteredItemsCount ?? 0} matches`}
+            />
+            {filters}
+          </SpaceBetween>
+        }
+        pagination={
+          <Pagination
+            {...paginationProps}
+            ariaLabels={{
+              nextPageLabel: 'Next page',
+              previousPageLabel: 'Previous page',
+              pageLabel: (pageNumber) => `Page ${pageNumber}`,
+            }}
+          />
+        }
+        preferences={
+          <TablePreferences
+            pageSize={pageSize}
+            resourceLabel={resourceLabel}
+            onPageSizeChange={setPageSize}
+          />
+        }
+      />
+    </SpaceBetween>
+  );
+}

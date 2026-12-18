@@ -26,6 +26,9 @@ const ConfigureLambdaTriggerPage = lazy(async () => ({
   default: (await import('./lambda-triggers/ConfigureLambdaTriggerPage'))
     .ConfigureLambdaTriggerPage,
 }));
+const StartRedrivePage = lazy(async () => ({
+  default: (await import('./redrive/StartRedrivePage')).StartRedrivePage,
+}));
 
 const QUEUES_BREADCRUMB: Breadcrumb = { text: 'Queues', href: sqsPaths.queues };
 
@@ -105,6 +108,16 @@ export const sqsService: ServiceDefinition = {
           text: 'Configure Lambda function trigger',
           href: sqsPaths.configureLambdaTrigger(params.name ?? ''),
         },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: sqsPaths.startRedrivePattern,
+      component: StartRedrivePage,
+      pageTitle: () => 'Dead-letter queue redrive',
+      breadcrumbs: (params) => [
+        ...queueBreadcrumbs(params),
+        { text: 'Dead-letter queue redrive', href: sqsPaths.startRedrive(params.name ?? '') },
       ],
       closesNavigation: true,
     },

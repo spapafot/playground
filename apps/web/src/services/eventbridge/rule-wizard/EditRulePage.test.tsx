@@ -29,7 +29,6 @@ function mockEditApi(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
       },
     },
     '/api/sqs/queues': { body: { queues: [createQueueOption('orders')] } },
-    '/api/sns/topics': { body: { topics: [] } },
     [RULE_API_PATH]: { body: { rule } },
     ...extraRoutes,
   });
@@ -60,7 +59,7 @@ describe('EditRulePage', () => {
 
     // Assert
     expect(await screen.findByRole('button', { name: /Target type 1/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Queue 1/ })).toHaveTextContent('orders');
+    expect(screen.getByRole('combobox', { name: 'SQS queue' })).toHaveValue(QUEUE_ARN);
   });
 
   it('should send the whole rule with its kept target ID when updated', async () => {
@@ -83,7 +82,14 @@ describe('EditRulePage', () => {
         description: 'New orders',
         state: 'ENABLED',
         eventPattern: '{"source":["my.application"]}',
-        targets: [{ id: 'Target1', arn: QUEUE_ARN }],
+        targets: [
+          {
+            id: 'Target1',
+            arn: QUEUE_ARN,
+            maximumRetryAttempts: 185,
+            maximumEventAgeInSeconds: 86_400,
+          },
+        ],
         tags: { team: 'checkout' },
       },
     ]);

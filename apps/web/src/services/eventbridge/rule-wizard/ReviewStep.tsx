@@ -1,6 +1,4 @@
-import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
-import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
@@ -8,47 +6,20 @@ import Table from '@cloudscape-design/components/table';
 import { EmptyState } from '../../../components/EmptyState';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../config';
+import { ReviewStepHeader } from '../components/ReviewStepHeader';
 import { RuleStatus } from '../components/RuleStatus';
 import { prettyPrintJson, resourceNameFromArn, TARGET_KIND_LABELS } from '../eventbridge-format';
-import {
-  buildScheduleExpression,
-  type RuleWizardValues,
-  STEP_INDEX,
-  type TargetDraft,
-} from './rule-wizard-model';
+import { formatRoleChoice } from '../service-roles/format-role-choice';
+import { hasRole, type RuleTargetDraft } from './rule-target-model';
+import { buildScheduleExpression, type RuleWizardValues, STEP_INDEX } from './rule-wizard-model';
+import { TARGET_INPUT_LABELS } from './target-input-labels';
+
+const INPUT_COLUMN_MIN_WIDTH_PX = 130;
 
 interface ReviewStepProps {
   values: RuleWizardValues;
   stepTitles: string[];
   onEdit: (stepIndex: number) => void;
-}
-
-function StepHeader({
-  stepIndex,
-  stepTitles,
-  onEdit,
-}: {
-  stepIndex: number;
-  stepTitles: string[];
-  onEdit: (stepIndex: number) => void;
-}) {
-  const stepTitle = stepTitles[stepIndex] ?? '';
-  return (
-    <Header
-      variant="h3"
-      actions={
-        <Button
-          formAction="none"
-          ariaLabel={`Edit step ${stepIndex + 1}`}
-          onClick={() => onEdit(stepIndex)}
-        >
-          Edit
-        </Button>
-      }
-    >
-      Step {stepIndex + 1}: {stepTitle}
-    </Header>
-  );
 }
 
 export function ReviewStep({ values, stepTitles, onEdit }: ReviewStepProps) {
@@ -57,7 +28,7 @@ export function ReviewStep({ values, stepTitles, onEdit }: ReviewStepProps) {
 
   return (
     <SpaceBetween size="l">
-      <Container header={<StepHeader stepIndex={STEP_INDEX.ruleDetail} {...headerProps} />}>
+      <Container header={<ReviewStepHeader stepIndex={STEP_INDEX.ruleDetail} {...headerProps} />}>
         <KeyValuePairs
           columns={3}
           items={[
@@ -75,7 +46,7 @@ export function ReviewStep({ values, stepTitles, onEdit }: ReviewStepProps) {
           ]}
         />
       </Container>
-      <Container header={<StepHeader stepIndex={STEP_INDEX.trigger} {...headerProps} />}>
+      <Container header={<ReviewStepHeader stepIndex={STEP_INDEX.trigger} {...headerProps} />}>
         {values.ruleKind === 'pattern' ? (
           <KeyValuePairs
             items={[
@@ -93,8 +64,8 @@ export function ReviewStep({ values, stepTitles, onEdit }: ReviewStepProps) {
           />
         )}
       </Container>
-      <Container header={<StepHeader stepIndex={STEP_INDEX.targets} {...headerProps} />}>
-        <Table<TargetDraft>
+      <Container header={<ReviewStepHeader stepIndex={STEP_INDEX.targets} {...headerProps} />}>
+        <Table<RuleTargetDraft>
           variant="borderless"
           wrapLines
           items={values.targets}
@@ -104,7 +75,7 @@ export function ReviewStep({ values, stepTitles, onEdit }: ReviewStepProps) {
             {
               id: 'type',
               header: 'Target type',
-              cell: (target) => (target.type ? TARGET_KIND_LABELS[target.type] : EMPTY_VALUE),
+              cell: (target) => (target.kind ? TARGET_KIND_LABELS[target.kind] : EMPTY_VALUE),
             },
             {
               id: 'target',
@@ -113,14 +84,28 @@ export function ReviewStep({ values, stepTitles, onEdit }: ReviewStepProps) {
             },
             { id: 'arn', header: 'ARN', cell: (target) => target.arn.trim() || EMPTY_VALUE },
             {
-              id: 'messageGroupId',
-              header: 'Message group ID',
-              cell: (target) => target.messageGroupId.trim() || EMPTY_VALUE,
+              id: 'input',
+              header: 'Input',
+              minWidth: INPUT_COLUMN_MIN_WIDTH_PX,
+              cell: (target) => TARGET_INPUT_LABELS[target.inputType],
+            },
+            {
+              id: 'role',
+              header: 'Role',
+              cell: (target) => (hasRole(target) ? formatRoleChoice(target.role) : EMPTY_VALUE),
+            },
+            {
+              id: 'deadLetterQueue',
+              header: 'Dead-letter queue',
+              cell: ({ delivery }) =>
+                delivery.usesDeadLetterQueue
+                  ? resourceNameFromArn(delivery.deadLetterQueueArn.trim())
+                  : EMPTY_VALUE,
             },
           ]}
         />
       </Container>
-      <Container header={<StepHeader stepIndex={STEP_INDEX.tags} {...headerProps} />}>
+      <Container header={<ReviewStepHeader stepIndex={STEP_INDEX.tags} {...headerProps} />}>
         <Table
           variant="borderless"
           items={tagRows}

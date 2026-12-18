@@ -1,5 +1,5 @@
-// Browser smoke test for the SQS queue page tabs that reach other services: Monitoring, SNS
-// subscriptions and Lambda triggers. Needs the API (8787), the web dev server (5173) and the
+// Browser smoke test for the SQS queue page: the tabs that reach other services (Monitoring, SNS
+// subscriptions, Lambda triggers) and the dead-letter queue redrive. Needs the API (8787), the web dev server (5173) and the
 // emulator running. Usage: node scripts/smoke/sqs.mjs [screenshot directory]
 import { readFileSync, mkdirSync } from 'node:fs';
 import https from 'node:https';
@@ -52,6 +52,8 @@ mkdirSync(screenshotDirectory, { recursive: true });
 const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 const queueName = `lc-lw-a-smoke-q-${suffix}`;
 const queueArn = `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:${queueName}`;
+const deadLetterQueueName = `lc-evt-smoke-dlq-${suffix}`;
+const failingQueueName = `lc-evt-smoke-failing-${suffix}`;
 const topicName = `lc-lw-a-smoke-topic-${suffix}`;
 const topicArn = `arn:aws:sns:${REGION}:${ACCOUNT_ID}:${topicName}`;
 // A function whose default role only writes logs, and one whose role may also read the queue
@@ -176,6 +178,7 @@ async function warmUp(page) {
     `${queuePath}?tab=lambda-triggers`,
     `${queuePath}/subscribe-to-sns-topic`,
     `${queuePath}/configure-lambda-trigger`,
+    `${queuePath}/dlq-redrive`,
   ];
   log('Warming up the dev server');
   isWarmingUp = true;
@@ -292,6 +295,48 @@ async function configureLambdaTrigger(page) {
   await screenshot(page, 'lambda-triggers');
   await table.getByRole('link', { name: functionArn, exact: true }).click();
   await page.getByRole('heading', { level: 1, name: workerFunction }).waitFor();
+}
+
+/** A queue whose one message failed and moved to its dead-letter queue. */
+async function createFailedMessage() {
+  await api('POST', '/sqs/queues', { name: deadLetterQueueName });
+  await api('POST', '/sqs/queues', {
+    name: failingQueueName,
+    attributes: {
+      RedrivePolicy: JSON.stringify({
+        deadLetterTargetArn: `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:${deadLetterQueueName}`,
+        maxReceiveCount: 1,
+      }),
+    },
+  });
+  await api('POST', `/sqs/queues/${failingQueueName}/messages`, { body: '{"retry":true}' });
+  // The second receive finds the message over its maximum receives and moves it
+  for (let receive = 0; receive < 2; receive += 1) {
+    await api('POST', `/sqs/queues/${failingQueueName}/receive`, { visibilityTimeout: 0 });
+  }
+}
+
+async function redriveDeadLetterQueue(page) {
+  log('Dead-letter queue redrive: move the failed message back to its source queue');
+  await createFailedMessage();
+  await openPage(
+    page,
+    `${BASE_URL}/sqs/queues/${deadLetterQueueName}`,
+    page.getByRole('heading', { level: 1, name: deadLetterQueueName }),
+  );
+  await page.getByRole('button', { name: 'Start DLQ redrive' }).first().click();
+  await expectText(page, `Messages go back to the queue they came from: ${failingQueueName}.`);
+  await screenshot(page, 'start-redrive');
+  await page.getByRole('button', { name: 'Redrive messages', exact: true }).click();
+  await expectText(page, `Started the redrive from queue ${deadLetterQueueName}.`);
+  const table = page.getByRole('table', { name: 'Dead-letter queue redrive tasks' });
+  await table.getByText('Completed').waitFor();
+  await table.getByText('1 of 1').waitFor();
+  await screenshot(page, 'redrive-tasks');
+  const { queue } = await (await api('GET', `/sqs/queues/${failingQueueName}`)).json();
+  if (queue.messagesAvailable !== 1) {
+    throw new Error('The redriven message did not return to its source queue.');
+  }
 }
 
 async function createSqsRole(iam) {
@@ -429,7 +474,9 @@ async function cleanUp(iam) {
     await deleteRole(iam, roleName).catch(() => {});
   }
   await api('DELETE', `/sns/topics/${encodeURIComponent(topicArn)}`).catch(() => {});
-  await api('DELETE', `/sqs/queues/${queueName}`).catch(() => {});
+  for (const name of [queueName, failingQueueName, deadLetterQueueName]) {
+    await api('DELETE', `/sqs/queues/${name}`).catch(() => {});
+  }
 }
 
 async function run(iam) {
@@ -445,6 +492,7 @@ async function run(iam) {
     await checkMonitoring(page);
     await subscribeToTopic(page);
     await configureLambdaTrigger(page);
+    await redriveDeadLetterQueue(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

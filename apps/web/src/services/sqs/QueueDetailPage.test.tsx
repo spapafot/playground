@@ -186,20 +186,6 @@ describe('QueueDetailPage', () => {
         await screen.findByRole('heading', { level: 1, name: 'Send and receive messages' }),
       ).toBeInTheDocument();
     });
-
-    it('should say that DLQ redrive is not supported yet', async () => {
-      // Arrange
-      const user = userEvent.setup();
-      mockApi({ [QUEUE_API_PATH]: { body: { queue } } });
-      renderApp(QUEUE_PATH);
-      await screen.findByText(queue.arn);
-
-      // Act
-      await user.click(screen.getByRole('button', { name: 'Start DLQ redrive' }));
-
-      // Assert
-      expect(await screen.findByText('Not supported by Playground yet')).toBeInTheDocument();
-    });
   });
 
   describe('when the queue does not exist', () => {

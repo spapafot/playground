@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useDeliveryLoggingRoles } from '../delivery-logging/use-delivery-logging-roles';
 import { snsPaths } from '../sns-paths';
 import { useCreateTopic } from '../sns-queries';
 import {
@@ -20,9 +21,10 @@ export function CreateTopicPage() {
   const reportError = useReportError();
   const context = useTopicFormContext();
   const createTopic = useCreateTopic();
+  const loggingRoles = useDeliveryLoggingRoles();
   const [initialValues] = useState(createDefaultValues);
 
-  function submit(values: TopicFormValues): void {
+  function create(values: TopicFormValues): void {
     const name = fullTopicName(values);
     const attributes = buildCreateAttributes(values, context);
     const input = {
@@ -46,8 +48,8 @@ export function CreateTopicPage() {
       submitLabel="Create topic"
       initialValues={initialValues}
       context={context}
-      isSubmitting={createTopic.isPending}
-      onSubmit={submit}
+      isSubmitting={createTopic.isPending || loggingRoles.isPending}
+      onSubmit={(values) => loggingRoles.prepare(values, create)}
       onCancel={() => navigate(snsPaths.topics)}
     />
   );

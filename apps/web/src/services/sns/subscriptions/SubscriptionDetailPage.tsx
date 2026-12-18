@@ -20,12 +20,15 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
-import { formatEnabled } from '../../../utils/format';
+import { formatDateTime, formatEnabled } from '../../../utils/format';
+import { replayRangeOf } from '../archive/archive-policy';
+import { ReplayButton } from '../archive/ReplayButton';
 import {
   formatProtocol,
   SUBSCRIPTION_STATUS_TYPES,
   subscriptionIdFromArn,
   topicNameFromArn,
+  topicTypeFromArn,
 } from '../sns-format';
 import { snsPaths } from '../sns-paths';
 import { useSubscription } from '../sns-queries';
@@ -72,6 +75,15 @@ function SubscriptionDetailsContainer({ subscription }: { subscription: Subscrip
       label: 'Raw message delivery',
       value: formatEnabled(subscription.rawMessageDelivery),
     });
+  }
+
+  const replayRange = replayRangeOf(subscription);
+  if (replayRange) {
+    const end = replayRange.endingPoint ? formatDateTime(replayRange.endingPoint) : 'no end';
+    items.push(
+      { label: 'Replay status', value: subscription.replayStatus ?? EMPTY_VALUE },
+      { label: 'Replay', value: `${formatDateTime(replayRange.startingPoint)} to ${end}` },
+    );
   }
 
   return (
@@ -175,6 +187,9 @@ export function SubscriptionDetailPage() {
           variant="h1"
           actions={
             <SpaceBetween direction="horizontal" size="xs">
+              {subscription && topicTypeFromArn(subscription.topicArn) === 'FIFO' && (
+                <ReplayButton subscription={subscription} />
+              )}
               <EditButton subscriptionArn={subscriptionArn} />
               <Button onClick={() => setIsDeleteModalOpen(true)}>Delete</Button>
             </SpaceBetween>

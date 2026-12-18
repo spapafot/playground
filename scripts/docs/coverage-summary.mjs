@@ -14,7 +14,9 @@ const START_MARKER = '<!-- coverage:start -->';
 const END_MARKER = '<!-- coverage:end -->';
 const NOT_IMPLEMENTED = 'Stub (501)';
 const COLUMNS = ['Built', 'Partial', 'Missing', 'Not supported', 'Out of scope'];
-const STATUSES = ['Built', 'Partial', 'Missing', 'Out of scope'];
+// "Not supported" is also written out for areas the emulator accepts but never acts on, which
+// are not stubs
+const STATUSES = ['Built', 'Partial', 'Missing', 'Not supported', 'Out of scope'];
 const EMULATOR_VALUES = ['Works', 'Partial', NOT_IMPLEMENTED, 'Unverified', '-'];
 
 // Services in the order they are listed; a new service file has to be added here

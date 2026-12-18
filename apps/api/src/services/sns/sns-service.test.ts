@@ -101,6 +101,9 @@ describe('toTopicDetail', () => {
       policy: '{"Version":"2008-10-17"}',
       deliveryPolicy: null,
       effectiveDeliveryPolicy: null,
+      deliveryLogging: [],
+      archiveRetentionDays: null,
+      archiveBeginsAt: null,
       tags: { team: 'checkout' },
     });
   });
@@ -125,6 +128,17 @@ describe('toTopicDetail', () => {
       maximumMessageSize: 1048576,
       kmsMasterKeyId: 'alias/aws/sns',
     });
+  });
+
+  it.each([
+    ['{"MessageRetentionPeriod":"30"}', 30],
+    ['{"MessageRetentionPeriod":7}', 7],
+    ['{}', null],
+    ['not json', null],
+  ])('should read the retention of the archive policy %s as %s', (ArchivePolicy, expected) => {
+    expect(toTopicDetail(FIFO_TOPIC_ARN, { ArchivePolicy }, {}).archiveRetentionDays).toBe(
+      expected,
+    );
   });
 });
 

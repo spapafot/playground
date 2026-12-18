@@ -4,6 +4,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 
 import { FormActions } from '../../../components/FormActions';
+import { ArchivePolicySection } from '../archive/ArchivePolicySection';
+import { DeliveryLoggingSection } from '../delivery-logging/DeliveryLoggingSection';
 import { AccessPolicySection } from './AccessPolicySection';
 import { ActiveTracingSection } from './ActiveTracingSection';
 import { DeliveryPolicySection } from './DeliveryPolicySection';
@@ -19,7 +21,12 @@ import {
   type TopicFormValues,
 } from './topic-form-model';
 
-const NO_ERRORS: TopicFormErrors = { fields: {}, deliveryPolicy: {}, tagKeys: [] };
+const NO_ERRORS: TopicFormErrors = {
+  fields: {},
+  deliveryPolicy: {},
+  deliveryLogging: {},
+  tagKeys: [],
+};
 
 interface TopicFormProps {
   mode: TopicFormMode;
@@ -74,7 +81,12 @@ export function TopicForm({
           <DetailsSection {...sectionProps} />
           <EncryptionSection {...sectionProps} />
           <AccessPolicySection context={context} {...sectionProps} />
-          {values.type === 'Standard' && <DeliveryPolicySection {...sectionProps} />}
+          {values.type === 'Standard' ? (
+            <DeliveryPolicySection {...sectionProps} />
+          ) : (
+            <ArchivePolicySection {...sectionProps} />
+          )}
+          <DeliveryLoggingSection {...sectionProps} />
           <TagsSection {...sectionProps} />
           <ActiveTracingSection {...sectionProps} />
         </SpaceBetween>

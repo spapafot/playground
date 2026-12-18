@@ -104,9 +104,14 @@ describe('TopicListPage', () => {
     it('should delete the topic only after "delete me" is typed', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi({
-        [TOPICS_API_PATH]: { body: { topics: [ordersTopic] } },
-        [`DELETE ${topicApiUrl(ordersTopic.arn)}`]: { status: 204 },
+        // The refreshed list has no row any more, and the dialog must still report the success
+        [TOPICS_API_PATH]: () => ({ body: { topics: isDeleted ? [] : [ordersTopic] } }),
+        [`DELETE ${topicApiUrl(ordersTopic.arn)}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
       });
       renderApp(TOPICS_PATH);
       await user.click(await screen.findByRole('radio', { name: 'Select orders' }));

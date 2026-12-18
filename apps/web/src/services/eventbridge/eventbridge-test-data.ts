@@ -39,6 +39,10 @@ export function createEventBusDetail(changes: Partial<EventBusDetail> = {}): Eve
   return {
     ...createEventBusSummary(changes),
     policy: null,
+    kmsKeyIdentifier: null,
+    deadLetterQueueArn: null,
+    logging: null,
+    modifiedAt: null,
     tags: {},
     ...changes,
   };
@@ -68,8 +72,15 @@ export function createSqsTarget(changes: Partial<RuleTarget> = {}): RuleTarget {
     id: 'Target1',
     arn: 'arn:aws:sqs:us-east-1:000000000000:orders',
     kind: 'sqs',
-    sqsMessageGroupId: null,
     roleArn: null,
+    input: null,
+    sqsMessageGroupId: null,
+    kinesisPartitionKeyPath: null,
+    ecsTask: null,
+    http: null,
+    maximumRetryAttempts: 185,
+    maximumEventAgeInSeconds: 86_400,
+    deadLetterQueueArn: null,
     ...changes,
   };
 }

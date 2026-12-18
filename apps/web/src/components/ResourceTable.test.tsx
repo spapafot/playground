@@ -1,0 +1,98 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+
+import { type ResourceQuery, ResourceTable } from './ResourceTable';
+
+interface Pipe {
+  name: string;
+  state: string;
+}
+
+function createQuery(data: Pipe[]): ResourceQuery<Pipe> {
+  return { data, error: null, isPending: false, isFetching: false, refetch: vi.fn() };
+}
+
+function renderTable(
+  data: Pipe[],
+  renderActions: (selected: Pipe | undefined) => null,
+  title = 'Pipes',
+) {
+  const table = (rows: Pipe[]) => (
+    <ResourceTable
+      title={title}
+      query={createQuery(rows)}
+      columnDefinitions={[{ id: 'name', header: 'Name', cell: (pipe) => pipe.name }]}
+      getKey={(pipe) => pipe.name}
+      getName={(pipe) => pipe.name}
+      getSearchTexts={(pipe) => [pipe.name]}
+      emptyTitle="No pipes"
+      emptyDescription="No pipes to display."
+      renderActions={renderActions}
+      isSelectable
+    />
+  );
+  const { rerender } = render(table(data));
+  return { refetchWith: (rows: Pipe[]) => rerender(table(rows)) };
+}
+
+describe('ResourceTable', () => {
+  it('should name the search box after the resources', () => {
+    // Arrange
+    const renderActions = vi.fn<(selected: Pipe | undefined) => null>(() => null);
+
+    // Act
+    renderTable([{ name: 'orders', state: 'RUNNING' }], renderActions);
+
+    // Assert
+    expect(screen.getByPlaceholderText('Find pipes')).toHaveAccessibleName('Find pipes');
+  });
+
+  it('should keep the acronyms of the title in the search box', () => {
+    // Arrange
+    const renderActions = vi.fn<(selected: Pipe | undefined) => null>(() => null);
+
+    // Act
+    renderTable([], renderActions, 'API destinations');
+
+    // Assert
+    expect(screen.getByPlaceholderText('Find API destinations')).toBeInTheDocument();
+  });
+
+  describe('when the list refetches after a row was selected', () => {
+    it('should give the actions the current data of the selected row', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const renderActions = vi.fn<(selected: Pipe | undefined) => null>(() => null);
+      const { refetchWith } = renderTable([{ name: 'orders', state: 'CREATING' }], renderActions);
+      await user.click(screen.getByRole('radio', { name: 'Select orders' }));
+
+      // Act
+      refetchWith([{ name: 'orders', state: 'RUNNING' }]);
+
+      // Assert
+      expect(renderActions).toHaveBeenLastCalledWith({ name: 'orders', state: 'RUNNING' });
+    });
+
+    it('should give the actions undefined when the selected row is gone', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const renderActions = vi.fn<(selected: Pipe | undefined) => null>(() => null);
+      const { refetchWith } = renderTable(
+        [
+          { name: 'orders', state: 'RUNNING' },
+          { name: 'payments', state: 'RUNNING' },
+        ],
+        renderActions,
+      );
+      await user.click(screen.getByRole('radio', { name: 'Select orders' }));
+      expect(renderActions).toHaveBeenLastCalledWith({ name: 'orders', state: 'RUNNING' });
+
+      // Act
+      refetchWith([{ name: 'payments', state: 'RUNNING' }]);
+
+      // Assert
+      expect(renderActions).toHaveBeenLastCalledWith(undefined);
+    });
+  });
+});

@@ -3,7 +3,7 @@ import { useRules } from '../eventbridge-queries';
 
 export const DEFAULT_BUS_DELETE_REASON = "The default event bus can't be deleted.";
 export const BUS_HAS_RULES_DELETE_REASON =
-  'Delete the rules on this event bus before you delete it.';
+  'Delete the rules and archives of this event bus before you delete it.';
 
 export interface EventBusDeleteState {
   isDisabled: boolean;

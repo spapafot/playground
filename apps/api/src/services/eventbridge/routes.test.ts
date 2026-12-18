@@ -1,17 +1,25 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { EventBridgeService } from './eventbridge-service.js';
+import {
+  DescribeRuleCommand,
+  EventBridgeClient,
+  PutRuleCommand,
+  PutTargetsCommand,
+} from '@aws-sdk/client-eventbridge';
+import { SNSClient } from '@aws-sdk/client-sns';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createTestContext } from './eventbridge-test-context.js';
 import { createEventBridgeRoutes } from './routes.js';
 
 const QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:orders';
+const RULE_ARN = 'arn:aws:events:us-east-1:000000000000:rule/orders-bus/order-created';
 
-function createRoutes() {
-  const service = {
-    deleteEventBus: vi.fn(async () => {}),
-    createRule: vi.fn(async () => ({ arn: 'arn:rule', targetError: null })),
-    putEvents: vi.fn(async () => ({ failedEntryCount: 0, entries: [] })),
-  };
-  const routes = createEventBridgeRoutes(service as unknown as EventBridgeService);
-  return { routes, service };
+const eventBridgeMock = mockClient(EventBridgeClient);
+const routes = createEventBridgeRoutes(createTestContext());
+
+function notFoundError(): Error {
+  const error = new Error('Rule does not exist.');
+  error.name = 'ResourceNotFoundException';
+  return error;
 }
 
 function postJson(path: string, body: unknown): [string, RequestInit] {
@@ -29,10 +37,11 @@ const validRule = {
 };
 
 describe('EventBridge routes', () => {
-  it('should refuse to delete the default bus without calling the emulator', async () => {
-    // Arrange
-    const { routes, service } = createRoutes();
+  beforeEach(() => {
+    eventBridgeMock.reset();
+  });
 
+  it('should refuse to delete the default bus without calling the emulator', async () => {
     // Act
     const response = await routes.request('/buses/default', { method: 'DELETE' });
 
@@ -41,19 +50,27 @@ describe('EventBridge routes', () => {
     expect(await response.json()).toEqual({
       error: { code: 'ValidationException', message: "The default event bus can't be deleted." },
     });
-    expect(service.deleteEventBus).not.toHaveBeenCalled();
+    expect(eventBridgeMock.calls()).toHaveLength(0);
   });
 
   it('should create a valid rule on the bus from the path', async () => {
     // Arrange
-    const { routes, service } = createRoutes();
+    const topicRule = { ...validRule, targets: [{ arn: 'arn:aws:sns:us-east-1:000000000000:t' }] };
+    mockClient(SNSClient);
+    eventBridgeMock.on(DescribeRuleCommand).rejects(notFoundError());
+    eventBridgeMock.on(PutRuleCommand).resolves({ RuleArn: RULE_ARN });
+    eventBridgeMock.on(PutTargetsCommand).resolves({ FailedEntryCount: 0 });
 
     // Act
-    const response = await routes.request(...postJson('/buses/orders-bus/rules', validRule));
+    const response = await routes.request(...postJson('/buses/orders-bus/rules', topicRule));
 
     // Assert
     expect(response.status).toBe(201);
-    expect(service.createRule).toHaveBeenCalledWith('orders-bus', validRule);
+    expect(eventBridgeMock.commandCalls(PutRuleCommand)[0]?.args[0].input).toMatchObject({
+      Name: 'order-created',
+      EventBusName: 'orders-bus',
+      EventPattern: validRule.eventPattern,
+    });
   });
 
   it.each([
@@ -85,20 +102,16 @@ describe('EventBridge routes', () => {
       },
     ],
   ])('should reject a rule with %s', async (_case, body) => {
-    // Arrange
-    const { routes, service } = createRoutes();
-
     // Act
     const response = await routes.request(...postJson('/buses/default/rules', body));
 
     // Assert
     expect(response.status).toBe(400);
-    expect(service.createRule).not.toHaveBeenCalled();
+    expect(eventBridgeMock.calls()).toHaveLength(0);
   });
 
   it('should reject a schedule rule on a custom bus before calling the emulator', async () => {
     // Arrange
-    const { routes, service } = createRoutes();
     const scheduleRule = {
       ...validRule,
       eventPattern: undefined,
@@ -110,12 +123,11 @@ describe('EventBridge routes', () => {
 
     // Assert
     expect(response.status).toBe(400);
-    expect(service.createRule).not.toHaveBeenCalled();
+    expect(eventBridgeMock.calls()).toHaveLength(0);
   });
 
   it('should reject more than ten event entries', async () => {
     // Arrange
-    const { routes, service } = createRoutes();
     const entry = {
       eventBusName: 'default',
       source: 'orders',
@@ -130,13 +142,10 @@ describe('EventBridge routes', () => {
 
     // Assert
     expect(response.status).toBe(400);
-    expect(service.putEvents).not.toHaveBeenCalled();
+    expect(eventBridgeMock.calls()).toHaveLength(0);
   });
 
   it('should reject events with a reserved aws. source', async () => {
-    // Arrange
-    const { routes, service } = createRoutes();
-
     // Act
     const response = await routes.request(
       ...postJson('/events', {
@@ -146,6 +155,6 @@ describe('EventBridge routes', () => {
 
     // Assert
     expect(response.status).toBe(400);
-    expect(service.putEvents).not.toHaveBeenCalled();
+    expect(eventBridgeMock.calls()).toHaveLength(0);
   });
 });

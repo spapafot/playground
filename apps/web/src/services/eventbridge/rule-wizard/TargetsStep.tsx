@@ -1,100 +1,183 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import Select, { type SelectProps } from '@cloudscape-design/components/select';
+import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
 
-import { isUnsupported } from '../../../api/client';
-import { useQueues } from '../../../api/queries';
-import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
-import { isFifoQueueName, resourceNameFromArn, TARGET_KIND_LABELS } from '../eventbridge-format';
-import { useSnsTopicOptions } from '../eventbridge-queries';
-import type { EventBusSummary } from '../eventbridge-types';
+import { suggestRoleName } from '../../../components/service-role';
+import { ServiceRoleField } from '../../../components/ServiceRoleField';
+import { OptionalLabel } from '../components/OptionalLabel';
+import { TARGET_KIND_LABELS } from '../eventbridge-format';
+import type { TargetKind } from '../eventbridge-types';
+import { DeliverySettingsFields } from '../targets/DeliverySettingsFields';
+import { EcsTaskFields } from '../targets/EcsTaskFields';
+import { TargetResourceField } from '../targets/TargetResourceField';
+import { HttpParameterFields } from './HttpParameterFields';
 import {
   createEmptyTarget,
-  defaultRoleArn,
-  MAX_TARGETS,
+  hasAdditionalSettingsError,
+  hasRole,
+  isFifoTarget,
   MESSAGE_GROUP_ID_CONSTRAINT,
-  type TargetDraft,
-  type TargetErrors,
-  type TargetType,
-} from './rule-wizard-model';
+  needsRole,
+  ROLE_NAME_PREFIX,
+  RULE_TARGET_KINDS,
+  type RuleTargetDraft,
+  type RuleTargetErrors,
+  takesHttpParameters,
+} from './rule-target-model';
+import { MAX_TARGETS } from './rule-wizard-model';
+import { TargetInputFields } from './TargetInputFields';
 
-const TARGET_TYPES: TargetType[] = ['sqs', 'sns', 'lambda', 'events'];
-const UNSUPPORTED_REASON = 'Not supported by the emulator';
-const LAMBDA_ARN_PLACEHOLDER = 'arn:aws:lambda:us-east-1:000000000000:function:my-function';
-const TOPIC_ARN_PLACEHOLDER = 'arn:aws:sns:us-east-1:000000000000:my-topic';
+/** What Playground does when a target is reached without a role. */
+const POLICY_TEXTS: Partial<Record<TargetKind, string>> = {
+  sqs: "Without a role, Playground adds a statement to the queue's access policy so that this rule can send messages to it.",
+  sns: "Without a role, Playground adds a statement to the topic's access policy so that this rule can publish to it.",
+  lambda:
+    "Without a role, Playground adds a statement to the function's resource-based policy so that this rule can invoke it.",
+  logs: 'Without a role, Playground adds a CloudWatch Logs resource policy so that EventBridge can write to the log group.',
+  'execute-api':
+    'Without a role, the method must not need IAM authorization, or its resource policy must allow EventBridge.',
+};
 
-interface TargetSources {
-  queueOptions: SelectProps.Option[];
-  isLoadingQueues: boolean;
-  queuesUnavailableReason: string | undefined;
-  topicOptions: SelectProps.Option[];
-  isLoadingTopics: boolean;
-  /** No topic list to pick from, so the topic is entered as an ARN. */
-  enterTopicArn: boolean;
-  eventBuses: EventBusSummary[];
-  isLoadingEventBuses: boolean;
+interface TargetFieldsProps {
+  index: number;
+  target: RuleTargetDraft;
+  errors: RuleTargetErrors;
+  onChange: (changes: Partial<RuleTargetDraft>) => void;
 }
 
-function selectedArnOption(options: SelectProps.Option[], arn: string): SelectProps.Option | null {
-  if (!arn) return null;
+function ExecutionRoleFields({ target, errors, onChange }: Omit<TargetFieldsProps, 'index'>) {
+  const [defaultRoleName] = useState(() =>
+    target.role.mode === 'new' ? target.role.roleName : suggestRoleName(ROLE_NAME_PREFIX),
+  );
   return (
-    options.find((option) => option.value === arn) ?? {
-      value: arn,
-      label: resourceNameFromArn(arn),
-    }
+    <SpaceBetween size="m">
+      {!needsRole(target.kind) && (
+        <Checkbox
+          checked={target.usesRole}
+          description={target.kind ? POLICY_TEXTS[target.kind] : undefined}
+          onChange={({ detail }) => onChange({ usesRole: detail.checked })}
+        >
+          Use execution role
+        </Checkbox>
+      )}
+      {hasRole(target) && (
+        <FormField
+          label="Execution role"
+          description="EventBridge uses this role to reach the target. A new role is allowed to use this target only."
+        >
+          <ServiceRoleField
+            value={target.role}
+            defaultRoleName={defaultRoleName}
+            serviceId="eventbridge"
+            servicePrincipal="events.amazonaws.com"
+            errorText={errors.role}
+            onChange={(role) => onChange({ role })}
+          />
+        </FormField>
+      )}
+    </SpaceBetween>
   );
 }
 
-interface TargetContainerProps {
-  index: number;
-  target: TargetDraft;
-  errors: TargetErrors;
-  ruleEventBusName: string;
-  accountId: string;
-  sources: TargetSources;
+/** The settings that only one kind of target has. */
+function KindFields({ index, target, errors, onChange }: TargetFieldsProps) {
+  const number = index + 1;
+  if (isFifoTarget(target)) {
+    return (
+      <FormField
+        label="Message group ID"
+        description="The tag that specifies that a message belongs to a specific message group."
+        constraintText={MESSAGE_GROUP_ID_CONSTRAINT}
+        errorText={errors.messageGroupId}
+      >
+        <Input
+          ariaLabel={`Message group ID ${number}`}
+          value={target.messageGroupId}
+          onChange={({ detail }) => onChange({ messageGroupId: detail.value })}
+        />
+      </FormField>
+    );
+  }
+  if (target.kind === 'kinesis') {
+    return (
+      <FormField
+        label={<OptionalLabel>Partition key path</OptionalLabel>}
+        description="The JSON path of the value that decides the shard. The default is the ID of the event."
+      >
+        <Input
+          value={target.partitionKeyPath}
+          placeholder="$.detail.id"
+          onChange={({ detail }) => onChange({ partitionKeyPath: detail.value })}
+        />
+      </FormField>
+    );
+  }
+  if (target.kind === 'ecs') {
+    return (
+      <EcsTaskFields
+        value={target.ecsTask}
+        errors={errors.ecsTask ?? {}}
+        onChange={(ecsTask) => onChange({ ecsTask })}
+      />
+    );
+  }
+  if (takesHttpParameters(target.kind)) {
+    return (
+      <HttpParameterFields
+        value={target.http}
+        errors={errors}
+        onChange={(http) => onChange({ http })}
+      />
+    );
+  }
+  return null;
+}
+
+function AdditionalSettings({ target, errors, onChange }: Omit<TargetFieldsProps, 'index'>) {
+  const [isExpanded, setIsExpanded] = useState(false);
+  return (
+    <ExpandableSection
+      headerText="Additional settings"
+      expanded={isExpanded || hasAdditionalSettingsError(errors)}
+      onChange={({ detail }) => setIsExpanded(detail.expanded)}
+    >
+      <SpaceBetween size="l">
+        <TargetInputFields target={target} errors={errors} onChange={onChange} />
+        <DeliverySettingsFields
+          value={target.delivery}
+          errors={errors.delivery ?? {}}
+          deadLetterQueueDescription="Playground adds a statement to the queue's access policy so that this rule can send messages to it."
+          onChange={(delivery) => onChange({ delivery })}
+        />
+      </SpaceBetween>
+    </ExpandableSection>
+  );
+}
+
+interface TargetContainerProps extends TargetFieldsProps {
   canRemove: boolean;
-  onChange: (changes: Partial<TargetDraft>) => void;
   onRemove: () => void;
 }
 
-function TargetContainer({
-  index,
-  target,
-  errors,
-  ruleEventBusName,
-  accountId,
-  sources,
-  canRemove,
-  onChange,
-  onRemove,
-}: TargetContainerProps) {
+function TargetContainer({ canRemove, onRemove, ...fields }: TargetContainerProps) {
+  const { index, target, errors, onChange } = fields;
+  const { kind } = target;
   const number = index + 1;
-  const typeOptions: SelectProps.Option[] = TARGET_TYPES.map((type) => ({
-    value: type,
-    label: TARGET_KIND_LABELS[type],
-    disabled: type === 'sqs' && sources.queuesUnavailableReason !== undefined,
-    disabledReason: type === 'sqs' ? sources.queuesUnavailableReason : undefined,
+  // A rule made elsewhere can have a target that the list doesn't offer
+  const kinds =
+    kind && !RULE_TARGET_KINDS.includes(kind) ? [...RULE_TARGET_KINDS, kind] : RULE_TARGET_KINDS;
+  const options = kinds.map((value) => ({
+    value: value as string,
+    label: TARGET_KIND_LABELS[value],
   }));
-  const otherEventBusOptions = sources.eventBuses
-    .filter((eventBus) => eventBus.name !== ruleEventBusName)
-    .map((eventBus) => ({ value: eventBus.arn, label: eventBus.name }));
-
-  function changeType(type: TargetType): void {
-    if (type === target.type) return;
-    onChange({
-      type,
-      arn: '',
-      messageGroupId: '',
-      roleArn: type === 'events' ? defaultRoleArn(accountId) : '',
-    });
-  }
-
-  const isFifoQueue = target.type === 'sqs' && isFifoQueueName(resourceNameFromArn(target.arn));
 
   return (
     <Container
@@ -114,170 +197,47 @@ function TargetContainer({
       }
     >
       <SpaceBetween size="l">
-        <FormField label="Target type" errorText={errors.type}>
+        <FormField label="Target type" errorText={errors.kind}>
           <Select
             ariaLabel={`Target type ${number}`}
-            selectedOption={typeOptions.find((option) => option.value === target.type) ?? null}
-            options={typeOptions}
+            selectedOption={options.find(({ value }) => value === kind) ?? null}
+            options={options}
             placeholder="Choose a target type"
-            onChange={({ detail }) => changeType(detail.selectedOption.value as TargetType)}
+            filteringType="auto"
+            onChange={({ detail }) => {
+              const { key, id, role } = target;
+              const changed = detail.selectedOption.value as TargetKind;
+              if (changed !== kind) {
+                onChange({ ...createEmptyTarget(), key, id, role, kind: changed });
+              }
+            }}
           />
         </FormField>
-
-        {target.type === 'sqs' && (
-          <FormField
-            label="Queue"
-            description="Playground adds a statement to the queue's access policy so that this rule can send messages to it."
-            errorText={errors.arn}
-          >
-            <Select
-              ariaLabel={`Queue ${number}`}
-              selectedOption={selectedArnOption(sources.queueOptions, target.arn)}
-              options={sources.queueOptions}
-              statusType={sources.isLoadingQueues ? 'loading' : 'finished'}
-              loadingText="Loading queues"
-              empty="No queues"
-              filteringType="auto"
-              placeholder="Choose a queue"
-              onChange={({ detail }) =>
-                onChange({ arn: detail.selectedOption.value ?? '', messageGroupId: '' })
-              }
-            />
-          </FormField>
-        )}
-        {isFifoQueue && (
-          <FormField
-            label="Message group ID"
-            description="The tag that specifies that a message belongs to a specific message group."
-            constraintText={MESSAGE_GROUP_ID_CONSTRAINT}
-            errorText={errors.messageGroupId}
-          >
-            <Input
-              ariaLabel={`Message group ID ${number}`}
-              value={target.messageGroupId}
-              onChange={({ detail }) => onChange({ messageGroupId: detail.value })}
-            />
-          </FormField>
-        )}
-
-        {target.type === 'sns' && !sources.enterTopicArn && (
-          <FormField
-            label="Topic"
-            description="Playground adds a statement to the topic's access policy so that this rule can publish to it."
-            errorText={errors.arn}
-          >
-            <Select
-              ariaLabel={`Topic ${number}`}
-              selectedOption={selectedArnOption(sources.topicOptions, target.arn)}
-              options={sources.topicOptions}
-              statusType={sources.isLoadingTopics ? 'loading' : 'finished'}
-              loadingText="Loading topics"
-              empty="No topics"
-              filteringType="auto"
-              placeholder="Choose a topic"
-              onChange={({ detail }) => onChange({ arn: detail.selectedOption.value ?? '' })}
-            />
-          </FormField>
-        )}
-        {target.type === 'sns' && sources.enterTopicArn && (
-          <FormField
-            label="Topic ARN"
-            description="The topic list isn't available, so enter the topic's ARN. Playground adds a statement to the topic's access policy so that this rule can publish to it."
-            errorText={errors.arn}
-          >
-            <Input
-              ariaLabel={`Topic ARN ${number}`}
-              value={target.arn}
-              placeholder={TOPIC_ARN_PLACEHOLDER}
-              onChange={({ detail }) => onChange({ arn: detail.value })}
-            />
-          </FormField>
-        )}
-
-        {target.type === 'lambda' && (
-          <LambdaFunctionField
-            label="Function"
-            description="Choose a function or enter its ARN. Playground adds a statement to the function's resource-based policy so that this rule can invoke it."
-            ariaLabel={`Function ${number}`}
-            placeholder={LAMBDA_ARN_PLACEHOLDER}
-            valueAs="arn"
+        {kind && (
+          <TargetResourceField
+            kind={kind}
             value={target.arn}
             errorText={errors.arn}
             onChange={(arn) => onChange({ arn })}
           />
         )}
-
-        {target.type === 'events' && (
-          <>
-            <FormField label="Event bus" errorText={errors.arn}>
-              <Select
-                ariaLabel={`Target event bus ${number}`}
-                selectedOption={selectedArnOption(otherEventBusOptions, target.arn)}
-                options={otherEventBusOptions}
-                statusType={sources.isLoadingEventBuses ? 'loading' : 'finished'}
-                loadingText="Loading event buses"
-                empty="No other event buses"
-                placeholder="Choose an event bus"
-                onChange={({ detail }) => onChange({ arn: detail.selectedOption.value ?? '' })}
-              />
-            </FormField>
-            <FormField
-              label="Execution role ARN"
-              description="EventBridge uses this role to send events to the other event bus. The emulator doesn't check that the role exists."
-              errorText={errors.roleArn}
-            >
-              <Input
-                ariaLabel={`Execution role ARN ${number}`}
-                value={target.roleArn}
-                onChange={({ detail }) => onChange({ roleArn: detail.value })}
-              />
-            </FormField>
-          </>
-        )}
+        <KindFields {...fields} />
+        {kind && <ExecutionRoleFields target={target} errors={errors} onChange={onChange} />}
+        {kind && <AdditionalSettings target={target} errors={errors} onChange={onChange} />}
       </SpaceBetween>
     </Container>
   );
 }
 
 interface TargetsStepProps {
-  targets: TargetDraft[];
+  targets: RuleTargetDraft[];
   /** Errors per target index; empty until the step has been validated once. */
-  errors: TargetErrors[];
-  ruleEventBusName: string;
-  accountId: string;
-  eventBuses: EventBusSummary[];
-  isLoadingEventBuses: boolean;
-  onChange: (targets: TargetDraft[]) => void;
+  errors: RuleTargetErrors[];
+  onChange: (targets: RuleTargetDraft[]) => void;
 }
 
-export function TargetsStep({
-  targets,
-  errors,
-  ruleEventBusName,
-  accountId,
-  eventBuses,
-  isLoadingEventBuses,
-  onChange,
-}: TargetsStepProps) {
-  const queues = useQueues();
-  const topics = useSnsTopicOptions();
-
-  const sources: TargetSources = {
-    queueOptions: (queues.data ?? []).map((queue) => ({ value: queue.arn, label: queue.name })),
-    isLoadingQueues: queues.isPending,
-    queuesUnavailableReason: queues.error
-      ? isUnsupported(queues.error)
-        ? UNSUPPORTED_REASON
-        : `Queues couldn't be loaded: ${queues.error.message}`
-      : undefined,
-    topicOptions: (topics.data ?? []).map((topic) => ({ value: topic.arn, label: topic.name })),
-    isLoadingTopics: topics.isPending,
-    enterTopicArn: topics.isError || (topics.isSuccess && topics.data.length === 0),
-    eventBuses,
-    isLoadingEventBuses,
-  };
-
-  function changeTarget(index: number, changes: Partial<TargetDraft>): void {
+export function TargetsStep({ targets, errors, onChange }: TargetsStepProps) {
+  function changeTarget(index: number, changes: Partial<RuleTargetDraft>): void {
     onChange(
       targets.map((target, targetIndex) =>
         targetIndex === index ? { ...target, ...changes } : target,
@@ -293,9 +253,6 @@ export function TargetsStep({
           index={index}
           target={target}
           errors={errors[index] ?? {}}
-          ruleEventBusName={ruleEventBusName}
-          accountId={accountId}
-          sources={sources}
           canRemove={targets.length > 1}
           onChange={(changes) => changeTarget(index, changes)}
           onRemove={() => onChange(targets.filter((_target, targetIndex) => targetIndex !== index))}

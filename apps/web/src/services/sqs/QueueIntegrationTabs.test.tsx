@@ -57,9 +57,11 @@ describe('Queue integration tabs', () => {
       'Monitoring',
       'SNS subscriptions',
       'Lambda triggers',
+      'EventBridge Pipes',
       'Dead-letter queue',
       'Tagging',
       'Encryption',
+      'Dead-letter queue redrive tasks',
     ]);
   });
 
@@ -202,6 +204,42 @@ describe('Queue integration tabs', () => {
       expect(
         within(table).getByRole('button', { name: 'Configure Lambda function trigger' }),
       ).toBeVisible();
+    });
+  });
+
+  describe('EventBridge Pipes', () => {
+    it('should list the pipes that read from the queue and offer to create one', async () => {
+      // Arrange
+      const pipe = {
+        name: 'orders-pipe',
+        arn: 'arn:aws:pipes:us-east-1:000000000000:pipe/orders-pipe',
+        state: 'RUNNING',
+        sourceArn: queue.arn,
+        sourceKind: 'sqs',
+        enrichmentArn: null,
+        targetArn: TOPIC_ARN,
+        targetKind: 'sns',
+        modifiedAt: null,
+      };
+      mockApi({
+        [QUEUE_API_PATH]: { body: { queue } },
+        [`/api/eventbridge/pipes?source=${encodeURIComponent(queue.arn)}`]: {
+          body: { pipes: [pipe] },
+        },
+      });
+      const user = userEvent.setup();
+
+      // Act
+      renderApp(`${QUEUE_PATH}?tab=eventbridge-pipes`);
+
+      // Assert
+      expect(await screen.findByRole('link', { name: 'orders-pipe' })).toHaveAttribute(
+        'href',
+        '/eventbridge/pipes/orders-pipe',
+      );
+      expect(screen.getByRole('link', { name: 'order-events' })).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Connect to EventBridge Pipes' }));
+      expect(await screen.findByRole('combobox', { name: /SQS queue/ })).toHaveValue(queue.arn);
     });
   });
 });
