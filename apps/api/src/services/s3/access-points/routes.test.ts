@@ -8,6 +8,7 @@ import {
   GetAccessPointScopeCommand,
   GetPublicAccessBlockCommand,
   ListAccessPointsCommand,
+  ListAccessPointsForDirectoryBucketsCommand,
   ListTagsForResourceCommand,
   PutAccessPointPolicyCommand,
   PutAccessPointScopeCommand,
@@ -95,6 +96,44 @@ describe('S3 access point routes', () => {
       expect(controlMock.commandCalls(ListAccessPointsCommand)[0]?.args[0].input).toMatchObject({
         AccountId: TEST_ACCOUNT_ID,
         Bucket: 'demo',
+      });
+    });
+
+    it('should list the access points of a directory bucket with their own operation', async () => {
+      // Arrange
+      const bucket = 'logs--use1-az4--x-s3';
+      controlMock.on(ListAccessPointsForDirectoryBucketsCommand).resolves({
+        AccessPointList: [{ ...SDK_ACCESS_POINT, Name: DIRECTORY_NAME, Bucket: bucket }],
+      });
+
+      // Act
+      const response = await callRoute(routes(), `/access-points?bucket=${bucket}`);
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ accessPoints: [{ name: DIRECTORY_NAME, bucket }] });
+      expect(
+        controlMock.commandCalls(ListAccessPointsForDirectoryBucketsCommand)[0]?.args[0].input,
+      ).toMatchObject({ AccountId: TEST_ACCOUNT_ID, DirectoryBucket: bucket });
+      expect(controlMock.commandCalls(ListAccessPointsCommand)).toHaveLength(0);
+    });
+
+    it('should list the access points of both bucket types without a bucket', async () => {
+      // Arrange
+      controlMock.on(ListAccessPointsCommand).resolves({ AccessPointList: [SDK_ACCESS_POINT] });
+      controlMock.on(ListAccessPointsForDirectoryBucketsCommand).resolves({
+        AccessPointList: [
+          { ...SDK_ACCESS_POINT, Name: DIRECTORY_NAME, Bucket: 'logs--use1-az4--x-s3' },
+        ],
+      });
+
+      // Act
+      const response = await callRoute(routes(), '/access-points');
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        accessPoints: [{ name: NAME }, { name: DIRECTORY_NAME }],
       });
     });
 

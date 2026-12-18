@@ -1,6 +1,6 @@
 # Service coverage
 
-What Playground has built of each service's AWS console, and what is missing. Checked against AWS Emulator 1.0.1299. Each service links to a page that lists its console areas one by one.
+What Playground has built of each service's AWS console, and what is missing. Checked against AWS Emulator 1.0.1319. Each service links to a page that lists its console areas one by one.
 
 <!-- coverage:start -->
 

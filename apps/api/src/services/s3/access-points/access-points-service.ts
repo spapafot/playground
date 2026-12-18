@@ -6,11 +6,13 @@ import {
   GetAccessPointPolicyCommand,
   GetAccessPointPolicyStatusCommand,
   ListAccessPointsCommand,
+  ListAccessPointsForDirectoryBucketsCommand,
   PutAccessPointPolicyCommand,
   type AccessPoint,
   type GetAccessPointCommandOutput,
 } from '@aws-sdk/client-s3-control';
 import { getControlTags, setControlTags } from '../shared/control-tags.js';
+import { isDirectoryBucketName } from '../shared/directory-bucket-name.js';
 import {
   getAccessPointScope,
   hasScope,
@@ -100,14 +102,36 @@ export async function listAccessPoints(
   bucket?: string,
 ): Promise<AccessPointSummary[]> {
   const AccountId = await context.accountId();
-  try {
-    const accessPoints = await collectPages(async (NextToken) => {
-      const page = await context
-        .s3Control()
-        .send(new ListAccessPointsCommand({ AccountId, Bucket: bucket, NextToken }));
+  const client = context.s3Control();
+  // As in AWS, ListAccessPoints covers general purpose buckets only: the access points of
+  // directory buckets come from ListAccessPointsForDirectoryBuckets
+  const listGeneralPurpose = () =>
+    collectPages(async (NextToken) => {
+      const page = await client.send(
+        new ListAccessPointsCommand({ AccountId, Bucket: bucket, NextToken }),
+      );
       return { items: page.AccessPointList, nextToken: page.NextToken };
     });
-    return accessPoints.map(toAccessPointSummary);
+  const listDirectory = () =>
+    collectPages(async (NextToken) => {
+      const page = await client.send(
+        new ListAccessPointsForDirectoryBucketsCommand({
+          AccountId,
+          DirectoryBucket: bucket,
+          NextToken,
+        }),
+      );
+      return { items: page.AccessPointList, nextToken: page.NextToken };
+    });
+  try {
+    if (bucket !== undefined) {
+      const accessPoints = isDirectoryBucketName(bucket)
+        ? await listDirectory()
+        : await listGeneralPurpose();
+      return accessPoints.map(toAccessPointSummary);
+    }
+    const [generalPurpose, directory] = await Promise.all([listGeneralPurpose(), listDirectory()]);
+    return [...generalPurpose, ...directory].map(toAccessPointSummary);
   } catch (error) {
     if (error instanceof Error && error.message === UNKNOWN_BUCKET_MESSAGE) return [];
     throw error;
