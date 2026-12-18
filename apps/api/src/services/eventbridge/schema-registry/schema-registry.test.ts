@@ -4,6 +4,7 @@ import {
   ListSchemaVersionsCommand,
   ListTagsForResourceCommand,
   SchemasClient,
+  SearchSchemasCommand,
   TagResourceCommand,
   UntagResourceCommand,
   UpdateSchemaCommand,
@@ -38,6 +39,42 @@ describe('schema registry', () => {
       { name: 'a', registryName: 'aws.events', versionCount: 2 },
       { name: 'b', versionCount: 1 },
     ]);
+  });
+
+  it('should search the registry when keywords are given', async () => {
+    // Arrange
+    schemasMock.on(SearchSchemasCommand).resolves({
+      Schemas: [
+        {
+          SchemaName: 'orders@OrderPlaced',
+          SchemaVersions: [
+            { SchemaVersion: '1', CreatedDate: new Date('2026-12-01T00:00:00Z') },
+            { SchemaVersion: '2', CreatedDate: new Date('2026-12-02T00:00:00Z') },
+          ],
+        },
+      ],
+    });
+    const routes = createEventBridgeRoutes(context);
+
+    // Act
+    const response = await routes.request('/schema-registries/orders/schemas?keywords=%20order%20');
+
+    // Assert
+    expect(await response.json()).toEqual({
+      schemas: [
+        {
+          name: 'orders@OrderPlaced',
+          registryName: 'orders',
+          versionCount: 2,
+          modifiedAt: '2026-12-02T00:00:00.000Z',
+        },
+      ],
+    });
+    expect(schemasMock.commandCalls(SearchSchemasCommand)[0]?.args[0].input).toMatchObject({
+      RegistryName: 'orders',
+      Keywords: 'order',
+    });
+    expect(schemasMock.commandCalls(ListSchemasCommand)).toHaveLength(0);
   });
 
   it('should read a version of a schema with every version and no ARN for AWS schemas', async () => {

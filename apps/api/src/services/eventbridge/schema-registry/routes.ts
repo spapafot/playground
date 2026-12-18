@@ -19,6 +19,7 @@ import {
   getSchema,
   listRegistries,
   listSchemas,
+  searchSchemas,
   SCHEMA_TYPES,
   setSchemaTags,
   updateRegistry,
@@ -35,6 +36,7 @@ const MAX_DISCOVERY_EVENT_LENGTH = 100_000;
 const REGISTRY_NAME = /^[.\-_A-Za-z0-9]+$/;
 const SCHEMA_NAME = /^[.\-_A-Za-z0-9@]+$/;
 const ZIP_CONTENT_TYPE = 'application/zip';
+const MAX_KEYWORDS_LENGTH = 1000;
 
 const contentSchema = z
   .string()
@@ -65,6 +67,10 @@ const createSchemaSchema = z.object({
   type: z.enum(SCHEMA_TYPES),
   content: contentSchema,
   description: z.string().max(MAX_SCHEMA_DESCRIPTION_LENGTH).optional(),
+});
+
+const listSchemasQuerySchema = z.object({
+  keywords: z.string().max(MAX_KEYWORDS_LENGTH).optional(),
 });
 
 const updateSchemaSchema = z
@@ -134,8 +140,17 @@ export const createSchemaRegistryRoutes: EventBridgeAreaRoutes = (eventbridge) =
       await deleteRegistry(eventbridge, context.req.param('registry'));
       return context.body(null, 204);
     })
-    .get('/schema-registries/:registry/schemas', async (context) =>
-      context.json({ schemas: await listSchemas(eventbridge, context.req.param('registry')) }),
+    .get(
+      '/schema-registries/:registry/schemas',
+      validate('query', listSchemasQuerySchema),
+      async (context) => {
+        const registry = context.req.param('registry');
+        const keywords = context.req.valid('query').keywords?.trim();
+        const schemas = keywords
+          ? await searchSchemas(eventbridge, registry, keywords)
+          : await listSchemas(eventbridge, registry);
+        return context.json({ schemas });
+      },
     )
     .post(
       '/schema-registries/:registry/schemas',

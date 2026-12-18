@@ -15,6 +15,7 @@ import {
   ListSchemaVersionsCommand,
   ListTagsForResourceCommand,
   PutCodeBindingCommand,
+  SearchSchemasCommand,
   TagResourceCommand,
   UntagResourceCommand,
   UpdateRegistryCommand,
@@ -183,6 +184,42 @@ export async function listSchemas(
         registryName,
         versionCount: schema.VersionCount ?? 0,
         modifiedAt: schema.LastModified?.toISOString() ?? null,
+      })),
+    );
+    nextToken = page.NextToken;
+  } while (nextToken);
+  return schemas;
+}
+
+/** The latest creation date of the versions SearchSchemas returns with each schema. */
+function latestCreatedAt(versions: { CreatedDate?: Date }[]): string | null {
+  const times = versions.flatMap(({ CreatedDate }) => (CreatedDate ? [CreatedDate.getTime()] : []));
+  return times.length > 0 ? new Date(Math.max(...times)).toISOString() : null;
+}
+
+/** The schemas of a registry whose name or content holds the keywords. */
+export async function searchSchemas(
+  context: EventBridgeContext,
+  registryName: string,
+  keywords: string,
+): Promise<SchemaSummary[]> {
+  const schemas: SchemaSummary[] = [];
+  let nextToken: string | undefined;
+  do {
+    const page = await context.schemas().send(
+      new SearchSchemasCommand({
+        RegistryName: registryName,
+        Keywords: keywords,
+        Limit: PAGE_SIZE,
+        NextToken: nextToken,
+      }),
+    );
+    schemas.push(
+      ...(page.Schemas ?? []).map((schema) => ({
+        name: schema.SchemaName ?? '',
+        registryName,
+        versionCount: schema.SchemaVersions?.length ?? 0,
+        modifiedAt: latestCreatedAt(schema.SchemaVersions ?? []),
       })),
     );
     nextToken = page.NextToken;

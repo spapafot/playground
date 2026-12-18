@@ -62,10 +62,16 @@ export function useRegistry(
   });
 }
 
-export function useSchemas(registryName: string): UseQueryResult<SchemaSummary[], ApiError> {
+export function useSchemas(
+  registryName: string,
+  keywords = '',
+): UseQueryResult<SchemaSummary[], ApiError> {
   return useQuery<SchemaSummary[], ApiError>({
-    queryKey: schemaKeys.schemas(registryName),
-    queryFn: () => schemasApi.listSchemas(registryName),
+    // Under the key of the list, so that a change to the registry refreshes the search too
+    queryKey: keywords
+      ? [...schemaKeys.schemas(registryName), { keywords }]
+      : schemaKeys.schemas(registryName),
+    queryFn: () => schemasApi.listSchemas(registryName, keywords),
     enabled: registryName !== '',
   });
 }

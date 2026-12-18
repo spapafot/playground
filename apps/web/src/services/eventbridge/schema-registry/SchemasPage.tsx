@@ -26,6 +26,7 @@ import {
   TAB_QUERY_PARAMETER,
 } from '../eventbridge-paths';
 import { RegistryModal } from './RegistryModal';
+import { SchemaKeywordSearch } from './SchemaKeywordSearch';
 import { AWS_EVENTS_REGISTRY, type RegistryDetail, type SchemaSummary } from './schema-types';
 import {
   useDeleteRegistry,
@@ -64,8 +65,17 @@ function schemaColumns(registryName: string): TableProps.ColumnDefinition<Schema
   ];
 }
 
+/** The empty state of a keyword search that found nothing. */
+function noKeywordMatch(keywords: string) {
+  return {
+    emptyTitle: 'No matches',
+    emptyDescription: `No schema holds "${keywords}".`,
+  };
+}
+
 function AwsSchemasTable() {
-  const query = useSchemas(AWS_EVENTS_REGISTRY);
+  const [keywords, setKeywords] = useState('');
+  const query = useSchemas(AWS_EVENTS_REGISTRY, keywords);
   return (
     <ResourceTable
       title="AWS event schemas"
@@ -76,8 +86,10 @@ function AwsSchemasTable() {
       getKey={({ name }) => name}
       getName={({ name }) => name}
       getSearchTexts={({ name }) => [name]}
+      filters={<SchemaKeywordSearch onSearch={setKeywords} />}
       emptyTitle="No schemas"
       emptyDescription="The registry of AWS events is empty."
+      {...(keywords ? noKeywordMatch(keywords) : {})}
     />
   );
 }
@@ -88,7 +100,8 @@ interface CustomSchemasTableProps {
 
 function CustomSchemasTable({ registryName }: CustomSchemasTableProps) {
   const navigate = useNavigate();
-  const query = useSchemas(registryName);
+  const [keywords, setKeywords] = useState('');
+  const query = useSchemas(registryName, keywords);
   const deletion = useDeleteSchema(registryName);
   // Kept apart from the selection, which is gone as soon as the list no longer has the schema
   const [schemaToDelete, setSchemaToDelete] = useState<string | null>(null);
@@ -104,9 +117,11 @@ function CustomSchemasTable({ registryName }: CustomSchemasTableProps) {
         getKey={({ name }) => name}
         getName={({ name }) => name}
         getSearchTexts={({ name }) => [name]}
+        filters={<SchemaKeywordSearch onSearch={setKeywords} />}
         emptyTitle="No schemas"
         emptyDescription="This registry has no schemas yet."
         emptyAction={<Button onClick={openCreate}>Create schema</Button>}
+        {...(keywords ? { ...noKeywordMatch(keywords), emptyAction: undefined } : {})}
         isSelectable
         renderActions={(selected) => (
           <SpaceBetween direction="horizontal" size="xs">
@@ -230,7 +245,8 @@ function CustomRegistryTab({ registryName, onRegistryChange }: CustomRegistryTab
           )}
         </SpaceBetween>
       </Container>
-      {shownName !== '' && <CustomSchemasTable registryName={shownName} />}
+      {/* Keyed so that a search of one registry is not carried over to the next */}
+      {shownName !== '' && <CustomSchemasTable key={shownName} registryName={shownName} />}
       {modal !== null && (
         <RegistryModal
           registry={modal === 'edit' ? registry.data : undefined}

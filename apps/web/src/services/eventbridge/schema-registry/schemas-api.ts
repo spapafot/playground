@@ -56,8 +56,12 @@ export const schemasApi = {
   deleteRegistry: (registryName: string): Promise<void> =>
     request<void>(registryPath(registryName), { method: 'DELETE' }),
 
-  listSchemas: async (registryName: string): Promise<SchemaSummary[]> =>
-    (await request<{ schemas: SchemaSummary[] }>(`${registryPath(registryName)}/schemas`)).schemas,
+  /** With keywords, only the schemas whose name or content holds them. */
+  listSchemas: async (registryName: string, keywords = ''): Promise<SchemaSummary[]> => {
+    const query = keywords ? `?keywords=${encodeURIComponent(keywords)}` : '';
+    const path = `${registryPath(registryName)}/schemas${query}`;
+    return (await request<{ schemas: SchemaSummary[] }>(path)).schemas;
+  },
 
   getSchema: async (
     registryName: string,

@@ -105,6 +105,41 @@ describeLive('Schema registry against the live emulator', () => {
     expect((await getSchema('1')).content).toContain('orderId');
   });
 
+  it('should find a schema of the registry by a word of its content', async () => {
+    // Arrange
+    const refundSchemaPath = `${registryPath}/schemas/orders@Refund`;
+    const content = JSON.stringify({
+      openapi: '3.0.0',
+      info: { title: 'Refund', version: '1.0.0' },
+      paths: {},
+      components: { schemas: { Refund: { properties: { refundReason: { type: 'string' } } } } },
+    });
+    await live.sendJson(
+      'POST',
+      `${registryPath}/schemas`,
+      { name: 'orders@Refund', type: 'OpenApi3', content },
+      201,
+    );
+
+    try {
+      // Act: EventBridge indexes a new schema for the search within seconds
+      let names: string[] = [];
+      for (let attempt = 0; attempt < POLL_ATTEMPTS && names.length === 0; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+        const { schemas } = await live.sendJson<{ schemas: SchemaSummary[] }>(
+          'GET',
+          `${registryPath}/schemas?keywords=refundReason`,
+        );
+        names = schemas.map(({ name }) => name);
+      }
+
+      // Assert
+      expect(names).toEqual(['orders@Refund']);
+    } finally {
+      await live.send('DELETE', refundSchemaPath);
+    }
+  });
+
   it('should generate code bindings and hand them out as a zip archive', async () => {
     // Arrange
     await live.sendJson(

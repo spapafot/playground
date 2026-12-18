@@ -84,6 +84,36 @@ describe('Schemas page', () => {
     expect(link).toHaveAttribute('href', eventbridgePaths.schema('aws.events', EC2_SCHEMA));
   });
 
+  it('should search the schemas of a custom registry by a keyword of their content', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSchemaApi({
+      [`GET ${ORDERS_API_PATH}/schemas`]: {
+        body: { schemas: [orderSchemaSummary, { ...orderSchemaSummary, name: 'orders@Refund' }] },
+      },
+      [`GET ${ORDERS_API_PATH}/schemas?keywords=orderNumber`]: {
+        body: { schemas: [orderSchemaSummary] },
+      },
+    });
+    renderApp(eventbridgePaths.schemas('orders'));
+    await screen.findByRole('link', { name: 'orders@Refund' });
+
+    // Act
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search schemas by keyword' }),
+      'orderNumber{Enter}',
+    );
+
+    // Assert
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: 'orders@Refund' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('link', { name: 'orders@OrderPlaced' })).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith('?keywords=orderNumber')),
+    ).toBe(true);
+  });
+
   it('should keep a registry that holds schemas from being deleted', async () => {
     mockSchemaApi();
 
