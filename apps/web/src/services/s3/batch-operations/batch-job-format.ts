@@ -66,3 +66,11 @@ export function formatFailed({ totalTasks, failedTasks }: Progress): string {
   const percent = totalTasks === 0 ? 0 : Math.round((failedTasks / totalTasks) * PERCENT);
   return `${failedTasks} (${percent}%)`;
 }
+
+const OBJECT_ARN_PATTERN = /^arn:aws[\w-]*:s3:::([^/]+)\/(.+)$/;
+
+/** The bucket and key of an object ARN such as arn:aws:s3:::bucket/key, or null for others. */
+export function parseObjectArn(arn: string): { bucket: string; key: string } | null {
+  const match = OBJECT_ARN_PATTERN.exec(arn);
+  return match ? { bucket: match[1] ?? '', key: match[2] ?? '' } : null;
+}

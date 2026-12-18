@@ -23,15 +23,37 @@ import {
   formatOperation,
   formatStatus,
   isFinished,
+  parseObjectArn,
   statusType,
 } from './batch-job-format';
 import { batchJobPaths } from './batch-jobs-paths';
 import { useBatchJob, useSetBatchJobTags } from './batch-jobs-queries';
 import type { BatchJobDetail, BatchJobManifest } from './batch-jobs-types';
 import { CancelBatchJobModal, RunBatchJobModal, UpdatePriorityModal } from './BatchJobModals';
+import { STORAGE_CLASS_OPTIONS } from './create/storage-class-options';
+
+/** The label the API gives the storage class of a copy. */
+const STORAGE_CLASS_SETTING = 'Storage class';
 
 function bucketLink(bucket: string) {
   return <RouterLink href={s3Paths.bucket(bucket)}>{bucket}</RouterLink>;
+}
+
+/** The object's S3 URI, linked to its page, as the user typed it in the wizard. */
+function objectLink(arn: string) {
+  const location = parseObjectArn(arn);
+  if (!location) return arn;
+  return (
+    <RouterLink href={s3Paths.object(location.bucket, { key: location.key })}>
+      {`s3://${location.bucket}/${location.key}`}
+    </RouterLink>
+  );
+}
+
+/** The API names the storage class by its code; the wizard showed its name. */
+function formatSettingValue([label, value]: [string, string]): string {
+  if (label !== STORAGE_CLASS_SETTING) return value || EMPTY_VALUE;
+  return STORAGE_CLASS_OPTIONS.find((option) => option.value === value)?.label ?? value;
 }
 
 function JobStatusContainer({ job }: { job: BatchJobDetail }) {
@@ -71,7 +93,7 @@ function manifestItems(manifest: BatchJobManifest | null) {
     return [
       {
         label: 'Manifest object',
-        value: <CopyableValue label="Manifest object ARN" value={manifest.objectArn} />,
+        value: objectLink(manifest.objectArn),
       },
       { label: 'Manifest format', value: 'CSV' },
       { label: 'Manifest fields', value: manifest.fields.join(', ') },
@@ -83,11 +105,7 @@ function manifestItems(manifest: BatchJobManifest | null) {
     { label: 'Object filters', value: manifest.filters.join(', ') || 'None' },
     {
       label: 'Saved object list',
-      value: manifest.savedTo ? (
-        <CopyableValue label="Saved object list ARN" value={manifest.savedTo} />
-      ) : (
-        EMPTY_VALUE
-      ),
+      value: manifest.savedTo ? objectLink(manifest.savedTo) : EMPTY_VALUE,
     },
   ];
 }
@@ -103,9 +121,9 @@ function JobSettings({ job }: { job: BatchJobDetail }) {
           columns={3}
           items={[
             { label: 'Operation', value: formatOperation(job.operation) },
-            ...job.operationSettings.map(([label, value]) => ({
-              label,
-              value: value || EMPTY_VALUE,
+            ...job.operationSettings.map((setting) => ({
+              label: setting[0],
+              value: formatSettingValue(setting),
             })),
             { label: 'Description', value: job.description ?? EMPTY_VALUE },
             { label: 'Priority', value: job.priority },

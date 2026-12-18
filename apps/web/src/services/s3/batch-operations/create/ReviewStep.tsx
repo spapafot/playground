@@ -71,7 +71,10 @@ function optionItems(form: BatchJobForm): ReviewItem[] {
           ? `${form.role.roleName} (new role)`
           : (form.role.roleArn ?? EMPTY_VALUE),
     },
-    { label: 'Tags', value: String(form.tags.length) },
+    {
+      label: 'Tags',
+      value: form.tags.map(({ key, value }) => `${key}=${value}`).join(', ') || EMPTY_VALUE,
+    },
   ];
 }
 

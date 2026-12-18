@@ -120,6 +120,57 @@ describe('Batch Operations job page', () => {
     );
   });
 
+  it('should show the manifest as an S3 URI and the storage class in words', async () => {
+    mockApi({
+      [DETAIL_PATH]: {
+        body: {
+          job: {
+            ...JOB,
+            operationSettings: [['Storage class', 'STANDARD_IA']],
+            manifest: {
+              source: 'object',
+              format: 'S3BatchOperations_CSV_20180820',
+              fields: ['Bucket', 'Key'],
+              objectArn: 'arn:aws:s3:::source/lists/manifest.csv',
+              etag: 'abc',
+            },
+          },
+        },
+      },
+    });
+
+    renderApp('/s3/jobs/job-1');
+
+    expect(
+      await screen.findByRole('link', { name: 's3://source/lists/manifest.csv' }),
+    ).toHaveAttribute('href', '/s3/buckets/source/object?prefix=lists%2Fmanifest.csv');
+    expect(screen.getByText('Standard-IA')).toBeInTheDocument();
+  });
+
+  it('should link the saved object list by its S3 URI', async () => {
+    mockApi({
+      [DETAIL_PATH]: {
+        body: {
+          job: {
+            ...JOB,
+            manifest: {
+              source: 'generated',
+              bucket: 'source',
+              filters: [],
+              savedTo: 'arn:aws:s3:::lists/job-1/manifest.json',
+            },
+          },
+        },
+      },
+    });
+
+    renderApp('/s3/jobs/job-1');
+
+    expect(
+      await screen.findByRole('link', { name: 's3://lists/job-1/manifest.json' }),
+    ).toHaveAttribute('href', '/s3/buckets/lists/object?prefix=job-1%2Fmanifest.json');
+  });
+
   it('should show why a job failed', async () => {
     mockApi({
       [DETAIL_PATH]: {
@@ -169,7 +220,11 @@ describe('Create job wizard', () => {
     const roleName = screen.getByRole('textbox', { name: 'Service role name' });
     await user.clear(roleName);
     await user.type(roleName, 'new');
+    await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+    await user.type(screen.getByRole('textbox', { name: /Key/ }), 'team');
+    await user.type(screen.getByRole('textbox', { name: /Value/ }), 'logs');
     await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('team=logs')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Create job' }));
 
     expect(await screen.findByText(/Successfully created job job-1/)).toBeInTheDocument();
@@ -181,6 +236,7 @@ describe('Create job wizard', () => {
         operation: { type: 'copy', bucket: 'target', prefix: 'copied', storageClass: 'STANDARD' },
         manifest: { source: 'generated', bucket: 'source', prefix: 'logs/' },
         report: { bucket: 'reports', scope: 'FailedTasksOnly' },
+        tags: { team: 'logs' },
       },
     ]);
   });
