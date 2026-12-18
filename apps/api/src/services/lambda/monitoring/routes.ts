@@ -1,11 +1,20 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import { metricsQuerySchema, toMetricWindow } from '../../shared/metrics-query.js';
 import type { LambdaContext } from '../lambda-context.js';
 import { getFunctionMetrics } from './function-metrics.js';
+import { listLogEventsSince } from './live-tail.js';
 import { listRecentInvocations } from './recent-invocations.js';
 
-/** What the Monitor tab shows: recent invocations and CloudWatch metrics. */
+const MAX_FILTER_PATTERN_LENGTH = 1024;
+
+const logEventsQuerySchema = z.object({
+  startTime: z.coerce.number().int().min(0),
+  filterPattern: z.string().max(MAX_FILTER_PATTERN_LENGTH).optional(),
+});
+
+/** What the Monitor tab shows: recent invocations and CloudWatch metrics; and Live Tail. */
 export function createMonitoringRoutes(context: LambdaContext): Hono {
   const routes = new Hono();
 
@@ -21,6 +30,10 @@ export function createMonitoringRoutes(context: LambdaContext): Hono {
         toMetricWindow(c.req.valid('query')),
       ),
     }),
+  );
+
+  routes.get('/functions/:name/log-events', validate('query', logEventsQuerySchema), async (c) =>
+    c.json(await listLogEventsSince(context, c.req.param('name'), c.req.valid('query'))),
   );
 
   return routes;

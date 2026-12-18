@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { InfoLink } from '../../../components/InfoLink';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useSplitPanel } from '../../../shell/split-panel';
 import { getJsonErrorText } from '../../../utils/json';
 import { DEFAULT_TEST_EVENT, formatJsonText } from '../lambda-format';
 import { useInvokeFunction } from '../lambda-queries';
@@ -28,6 +29,7 @@ import {
 import { MAX_SAVED_TEST_EVENTS, validateTestEventName } from '../test-events';
 import { EVENT_TEMPLATES } from './event-templates';
 import { ExecutionResultAlert } from './ExecutionResultAlert';
+import { liveTailPanel } from './LiveTail';
 import { useDeleteShareableTestEvent, useSaveShareableTestEvent } from './shareable-events-api';
 import { needsTenantId, notInvocableReason, validateTenantId } from './test-limits';
 
@@ -121,6 +123,8 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
   const [isNameChecked, setIsNameChecked] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [executed, setExecuted] = useState<ExecutedResult | null>(null);
+  const [isLiveTailShown, setIsLiveTailShown] = useState(false);
+  const liveTail = useSplitPanel(isLiveTailShown ? liveTailPanel(functionName) : null);
   const jsonError = getJsonErrorText(eventJson);
   const nameError = isNameChecked ? validateTestEventName(newEventName) : undefined;
   const hasTenantField = needsTenantId(functionDetail);
@@ -290,6 +294,14 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
                     Delete
                   </Button>
                 )}
+                <Button
+                  onClick={() => {
+                    setIsLiveTailShown(true);
+                    liveTail.setOpen(true);
+                  }}
+                >
+                  CloudWatch Logs Live Tail
+                </Button>
                 <Button loading={saveShareable.isPending} onClick={save}>
                   Save
                 </Button>

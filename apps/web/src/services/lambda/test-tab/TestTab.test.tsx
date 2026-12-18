@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
@@ -223,5 +223,59 @@ describe('TestTab', () => {
       await screen.findByText('The test event "team-order" was successfully deleted.'),
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'DELETE', `${eventsUrl}/team-order`)).toHaveLength(1);
+  });
+
+  describe('CloudWatch Logs Live Tail', () => {
+    const START_MS = 1_797_000_000_000;
+    const eventsUrl = (filterPattern: string) =>
+      `${functionApiUrl(FUNCTION_NAME, '/log-events')}?startTime=${START_MS}&filterPattern=${filterPattern}`;
+    const logEvent = (eventId: string, message: string) => ({
+      eventId,
+      timestamp: new Date(START_MS + 1).toISOString(),
+      logStreamName: '2026/12/18/[$LATEST]abc',
+      message,
+    });
+
+    beforeEach(() => {
+      vi.spyOn(Date, 'now').mockReturnValue(START_MS);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('should show the new log events of the function in a split panel', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        ...functionPageRoutes(detail),
+        [eventsUrl('')]: {
+          body: {
+            logGroup: '/aws/lambda/orders-api',
+            events: [logEvent('1', 'START RequestId: r1')],
+          },
+        },
+        [eventsUrl('ERROR')]: {
+          body: { logGroup: '/aws/lambda/orders-api', events: [logEvent('2', 'ERROR boom')] },
+        },
+      });
+      renderApp(TEST_TAB_PATH);
+      await screen.findByLabelText('Event JSON');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'CloudWatch Logs Live Tail' }));
+
+      // Assert
+      const table = await screen.findByRole('table', { name: 'Live Tail events' });
+      expect(await within(table).findByText('START RequestId: r1')).toBeVisible();
+      expect(
+        screen.getByText(/Live Tail session started for \/aws\/lambda\/orders-api/),
+      ).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Stop' }));
+      expect(screen.getByText('Live Tail session stopped.')).toBeVisible();
+      await user.type(screen.getByRole('textbox', { name: 'Filter pattern' }), 'ERROR');
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+      expect(await within(table).findByText('ERROR boom')).toBeVisible();
+    });
   });
 });
