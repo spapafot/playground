@@ -119,7 +119,7 @@ export function BatchJobListPage() {
             header: 'Job ID',
             cell: ({ id }) => <RouterLink href={batchJobPaths.detail(id)}>{id}</RouterLink>,
             sortingField: 'id',
-            minWidth: 170,
+            minWidth: 136,
             isRowHeader: true,
           },
           {
@@ -137,7 +137,6 @@ export function BatchJobListPage() {
             id: 'description',
             header: 'Description',
             cell: ({ description }) => description ?? EMPTY_VALUE,
-            sortingField: 'description',
           },
           {
             id: 'operation',
@@ -150,7 +149,6 @@ export function BatchJobListPage() {
             header: 'Date created',
             cell: ({ creationTime }) => formatDateTime(creationTime),
             sortingField: 'creationTime',
-            minWidth: 180,
           },
           {
             id: 'totalTasks',

@@ -60,13 +60,17 @@ function JobStatusContainer({ job }: { job: BatchJobDetail }) {
   return (
     <Container header={<Header variant="h2">Status</Header>}>
       <SpaceBetween size="l">
+        {/* Three columns leave the longest status room for one line */}
         <KeyValuePairs
-          columns={4}
+          columns={3}
           items={[
             {
               label: 'Status',
               value: (
-                <StatusIndicator type={statusType(job.status)}>{formatStatus(job)}</StatusIndicator>
+                // Wrapped, the indicator would break the status inside a word
+                <StatusIndicator type={statusType(job.status)} wrapText={false}>
+                  {formatStatus(job)}
+                </StatusIndicator>
               ),
             },
             { label: 'Total objects listed in manifest', value: job.totalTasks },
