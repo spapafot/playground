@@ -2,6 +2,7 @@ import { createElement, lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
+import { ALARM_ROUTES } from './alarms/alarm-routes';
 import { AlarmStateCounters } from './alarms/AlarmStateCounters';
 import { CLOUDWATCH_BASE_PATH, cloudwatchPaths } from './cloudwatch-paths';
 
@@ -11,20 +12,14 @@ const OverviewPage = lazy(async () => ({
 const MetricsPage = lazy(async () => ({
   default: (await import('./metrics/MetricsPage')).MetricsPage,
 }));
-const AlarmListPage = lazy(async () => ({
-  default: (await import('./alarms/AlarmListPage')).AlarmListPage,
-}));
-const CreateAlarmPage = lazy(async () => ({
-  default: (await import('./alarms/create-alarm/CreateAlarmPage')).CreateAlarmPage,
-}));
-const AlarmDetailPage = lazy(async () => ({
-  default: (await import('./alarms/AlarmDetailPage')).AlarmDetailPage,
-}));
 const DashboardListPage = lazy(async () => ({
   default: (await import('./dashboards/DashboardListPage')).DashboardListPage,
 }));
 const DashboardPage = lazy(async () => ({
   default: (await import('./dashboards/DashboardPage')).DashboardPage,
+}));
+const AutomaticDashboardPage = lazy(async () => ({
+  default: (await import('./dashboards/automatic/AutomaticDashboardPage')).AutomaticDashboardPage,
 }));
 const LogGroupListPage = lazy(async () => ({
   default: (await import('./logs/log-groups/LogGroupListPage')).LogGroupListPage,
@@ -63,19 +58,19 @@ const LOG_MANAGEMENT_BREADCRUMB: Breadcrumb = {
 const SEARCH_BREADCRUMB_TEXT = 'All events';
 const LOG_ANALYTICS_TITLE = 'Log Analytics';
 const LIVE_TAIL_TITLE = 'Live tail';
-const ALARMS_BREADCRUMB: Breadcrumb = { text: 'Alarms', href: cloudwatchPaths.alarms };
 const DASHBOARDS_BREADCRUMB: Breadcrumb = { text: 'Dashboards', href: cloudwatchPaths.dashboards };
 
 function logGroupName(params: RouteParams): string {
   return params.group ?? '';
 }
 
-function alarmName(params: RouteParams): string {
-  return params.alarm ?? '';
-}
-
 function dashboardName(params: RouteParams): string {
   return params.dashboard ?? '';
+}
+
+/** An automatic dashboard is named after its service: "Lambda" for AWS/Lambda. */
+function automaticDashboardName(params: RouteParams): string {
+  return (params.namespace ?? '').replace(/^AWS\//, '');
 }
 
 function logStreamName(params: RouteParams): string {
@@ -138,36 +133,24 @@ export const cloudwatchService: ServiceDefinition = {
       pageTitle: () => 'Metrics',
       breadcrumbs: () => [{ text: 'Metrics', href: cloudwatchPaths.metrics }],
     },
-    {
-      path: cloudwatchPaths.alarms,
-      component: AlarmListPage,
-      pageTitle: () => 'Alarms',
-      breadcrumbs: () => [ALARMS_BREADCRUMB],
-    },
-    {
-      path: cloudwatchPaths.createAlarm,
-      component: CreateAlarmPage,
-      pageTitle: () => 'Create alarm | Alarms',
-      breadcrumbs: () => [
-        ALARMS_BREADCRUMB,
-        { text: 'Create alarm', href: cloudwatchPaths.createAlarm },
-      ],
-      closesNavigation: true,
-    },
-    {
-      path: cloudwatchPaths.alarmPattern,
-      component: AlarmDetailPage,
-      pageTitle: (params) => `${alarmName(params)} | Alarms`,
-      breadcrumbs: (params) => [
-        ALARMS_BREADCRUMB,
-        { text: alarmName(params), href: cloudwatchPaths.alarm(alarmName(params)) },
-      ],
-    },
+    ...ALARM_ROUTES,
     {
       path: cloudwatchPaths.dashboards,
       component: DashboardListPage,
       pageTitle: () => 'Dashboards',
       breadcrumbs: () => [DASHBOARDS_BREADCRUMB],
+    },
+    {
+      path: cloudwatchPaths.automaticDashboardPattern,
+      component: AutomaticDashboardPage,
+      pageTitle: (params) => `${automaticDashboardName(params)} | Dashboards`,
+      breadcrumbs: (params) => [
+        DASHBOARDS_BREADCRUMB,
+        {
+          text: automaticDashboardName(params),
+          href: cloudwatchPaths.automaticDashboard(params.namespace ?? ''),
+        },
+      ],
     },
     {
       path: cloudwatchPaths.dashboardPattern,

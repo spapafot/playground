@@ -83,6 +83,10 @@ export const cloudwatchPaths = {
   dashboards: DASHBOARDS_PATH,
   dashboardPattern: `${DASHBOARDS_PATH}/:dashboard`,
   dashboard: (dashboardName: string) => `${DASHBOARDS_PATH}/${encodeURIComponent(dashboardName)}`,
+  /** One more segment than a custom dashboard, so it never takes a dashboard's name. */
+  automaticDashboardPattern: `${DASHBOARDS_PATH}/automatic/:namespace`,
+  automaticDashboard: (namespace: string) =>
+    `${DASHBOARDS_PATH}/automatic/${encodeURIComponent(namespace)}`,
   logsInsights: LOGS_INSIGHTS_PATH,
   /** Log Analytics with its log group filter set to these groups. */
   logsInsightsFor: logsInsightsPath,
