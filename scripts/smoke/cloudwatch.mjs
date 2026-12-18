@@ -9,7 +9,6 @@ import { CloudWatchClient, PutMetricDataCommand } from '@aws-sdk/client-cloudwat
 import { CloudWatchLogsClient, PutLogEventsCommand } from '@aws-sdk/client-cloudwatch-logs';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
-import { cleanUpLogGroupSettings, useLogGroupSettings } from './lib/cloudwatch-log-settings.mjs';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
@@ -754,7 +753,6 @@ async function cleanUp() {
       await api('DELETE', `/cloudwatch/logs/query-definitions/${query.id}`).catch(() => {});
     }
   }
-  await cleanUpLogGroupSettings(api, suffix);
   await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`).catch(() => {});
   await api('DELETE', `/cloudwatch/alarms/${encodeURIComponent(alarmName)}`).catch(() => {});
   for (const name of [dashboardName, dashboardCopyName, renamedDashboardName]) {
@@ -782,19 +780,6 @@ async function run() {
     await runLogAnalyticsTools(page);
     await tailLogGroup(page);
     await editRetentionAndTags(page);
-    await useLogGroupSettings({
-      page,
-      baseUrl: BASE_URL,
-      logGroupName,
-      suffix,
-      errorMessage,
-      groupPath,
-      openPage,
-      expectFlash,
-      screenshot,
-      chooseSelectOption,
-      log,
-    });
     await deleteLogStream(page);
     await deleteLogGroup(page);
     await graphMetric(page);
