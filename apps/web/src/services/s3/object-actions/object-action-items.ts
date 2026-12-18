@@ -2,7 +2,7 @@ import type { ButtonDropdownProps } from '@cloudscape-design/components/button-d
 
 import { supportsObjectAction } from '../directory-buckets/directory-bucket-objects';
 import { buildDownloadUrl } from '../s3-api';
-import { toObjectRef } from '../s3-format';
+import { formatStorageClass, toObjectRef } from '../s3-format';
 import type { ObjectActionId } from '../s3-paths';
 import type { ObjectRow } from '../s3-types';
 import { isArchived } from '../storage-class/storage-classes';
@@ -15,6 +15,18 @@ export const PRESIGN_ID = 'presign';
 export const RENAME_ID = 'rename';
 
 const CURRENT_VERSIONS_ONLY = 'This action is available only for current objects, not versions.';
+
+/**
+ * Why Download and Open are off for a row: S3 refuses to read an archived object until a restore
+ * makes a temporary copy of it.
+ */
+export function unreadableObjectReason(row: ObjectRow | undefined): string | undefined {
+  if (row?.kind !== 'file' || !isArchived(row.storageClass) || row.isRestored) return undefined;
+  return (
+    `Objects in the ${formatStorageClass(row.storageClass)} storage class can't be downloaded ` +
+    'or opened until you restore them. Use "Initiate restore" first.'
+  );
+}
 
 function isRestorable(row: ObjectRow): boolean {
   return row.kind === 'folder' || isArchived(row.storageClass);
@@ -43,12 +55,14 @@ export function buildObjectActionItems(
   const singleRow = rows.length === 1 ? firstRow : undefined;
   const singleFile =
     singleRow?.kind === 'file' && !singleRow.version?.isDeleteMarker ? singleRow : undefined;
+  const unreadableReason = unreadableObjectReason(singleFile);
+  const readableFile = unreadableReason ? undefined : singleFile;
   const hasSelection = rows.length > 0;
   const hasVersions = rows.some((row) => row.kind === 'file' && row.version);
   const hasDeleteMarkers = rows.some((row) => row.kind === 'file' && row.version?.isDeleteMarker);
   const hasContent = hasSelection && !hasDeleteMarkers;
   const link = (disposition: 'attachment' | 'inline') =>
-    singleFile && buildDownloadUrl(bucketName, toObjectRef(singleFile), disposition);
+    readableFile && buildDownloadUrl(bucketName, toObjectRef(readableFile), disposition);
 
   const action = (id: ObjectActionId, text: string, isEnabled: boolean) => ({
     id,
@@ -68,14 +82,16 @@ export function buildObjectActionItems(
     {
       id: DOWNLOAD_ID,
       text: 'Download',
-      disabled: !singleFile,
+      disabled: !readableFile,
+      disabledReason: unreadableReason,
       href: link('attachment'),
       download: true,
     },
     {
       id: OPEN_ID,
       text: 'Open',
-      disabled: !singleFile,
+      disabled: !readableFile,
+      disabledReason: unreadableReason,
       href: link('inline'),
       external: true,
       externalIconAriaLabel: '(opens in a new tab)',

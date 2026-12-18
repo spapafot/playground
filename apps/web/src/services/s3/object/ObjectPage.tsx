@@ -12,6 +12,7 @@ import { useCopyText } from '../../../components/use-copy-text';
 import { BucketGuard } from '../components/BucketGuard';
 import { ObjectErrorState } from '../components/ObjectErrorState';
 import { isDirectoryBucketName } from '../directory-buckets/directory-bucket-name';
+import { unreadableObjectReason } from '../object-actions/object-action-items';
 import { ObjectActionsMenu } from '../object-actions/ObjectActionsMenu';
 import { buildDownloadUrl } from '../s3-api';
 import { buildS3Uri, getObjectName, getParentPrefix, toFileRow } from '../s3-format';
@@ -43,6 +44,9 @@ interface ObjectActionsProps {
 function ObjectActions({ bucketName, objectRef, object }: ObjectActionsProps) {
   const copyText = useCopyText();
   const isMissing = object === undefined;
+  const row = object && toFileRow(object, objectRef.versionId);
+  const unreadableReason = unreadableObjectReason(row);
+  const isUnreadable = isMissing || unreadableReason !== undefined;
   const downloadHref = buildDownloadUrl(bucketName, objectRef, 'attachment');
   const openHref = buildDownloadUrl(bucketName, objectRef, 'inline');
 
@@ -57,8 +61,9 @@ function ObjectActions({ bucketName, objectRef, object }: ObjectActionsProps) {
       </Button>
       <Button
         iconName="download"
-        disabled={isMissing}
-        href={isMissing ? undefined : downloadHref}
+        disabled={isUnreadable}
+        disabledReason={unreadableReason}
+        href={isUnreadable ? undefined : downloadHref}
         download
       >
         Download
@@ -66,8 +71,9 @@ function ObjectActions({ bucketName, objectRef, object }: ObjectActionsProps) {
       <Button
         iconName="external"
         iconAlign="right"
-        disabled={isMissing}
-        href={isMissing ? undefined : openHref}
+        disabled={isUnreadable}
+        disabledReason={unreadableReason}
+        href={isUnreadable ? undefined : openHref}
         target="_blank"
       >
         Open
@@ -75,7 +81,7 @@ function ObjectActions({ bucketName, objectRef, object }: ObjectActionsProps) {
       <ObjectActionsMenu
         bucketName={bucketName}
         prefix={getParentPrefix(objectRef.key)}
-        rows={object ? [toFileRow(object, objectRef.versionId)] : []}
+        rows={row ? [row] : []}
         label="Object actions"
         returnPath={s3Paths.object(bucketName, objectRef)}
         disabled={isMissing}

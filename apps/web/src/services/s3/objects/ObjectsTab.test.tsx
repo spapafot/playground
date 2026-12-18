@@ -160,6 +160,27 @@ describe('Objects tab', () => {
       expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
     });
 
+    it('should keep download and open off for an archived object, with the reason', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const archived = { ...rootListing.objects[0], key: 'old.txt', storageClass: 'GLACIER' };
+      mockBucket({ [ROOT_LISTING_ROUTE]: { body: { ...rootListing, objects: [archived] } } });
+      renderApp(BUCKET_PATH);
+
+      // Act
+      await user.click(await screen.findByRole('checkbox', { name: 'Select old.txt' }));
+
+      // Assert
+      for (const name of ['Download', 'Open']) {
+        const button = screen.getByRole('button', { name });
+        expect(button).toHaveAttribute('aria-disabled', 'true');
+        expect(button).toHaveAccessibleDescription(
+          /Glacier Flexible Retrieval storage class can't be downloaded or opened/,
+        );
+      }
+      expect(screen.queryByRole('link', { name: 'Download' })).not.toBeInTheDocument();
+    });
+
     it('should allow only Delete when several rows are selected', async () => {
       // Arrange
       const user = userEvent.setup();

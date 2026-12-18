@@ -294,6 +294,8 @@ export interface FileRow {
   storageClass: string | null;
   /** Set on the rows of a versions table. */
   version?: { id: string; isLatest: boolean; isDeleteMarker: boolean };
+  /** True on the object page once a restore is done; object lists can't tell. */
+  isRestored?: boolean;
 }
 
 /** A row of an objects table: a folder (common prefix) or a file (object). */

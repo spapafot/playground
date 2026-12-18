@@ -255,5 +255,6 @@ export function toFileRow(object: ObjectDetail, versionId: string | undefined): 
     lastModified: object.lastModified,
     storageClass: object.storageClass,
     version: versionId ? { id: versionId, isLatest: false, isDeleteMarker: false } : undefined,
+    isRestored: object.restore !== null && !object.restore.isOngoing,
   };
 }

@@ -121,6 +121,27 @@ describe('ObjectPage', () => {
       expect(screen.getByRole('button', { name: 'Edit legal hold' })).toBeEnabled();
     });
 
+    it.each([
+      { restore: null, isReadable: false },
+      { restore: { isOngoing: true, expiresAt: null }, isReadable: false },
+      { restore: { isOngoing: false, expiresAt: '2027-01-01T00:00:00.000Z' }, isReadable: true },
+    ])(
+      'should offer Download and Open for an archived object only once it is restored ($restore)',
+      async ({ restore, isReadable }) => {
+        // Arrange
+        mockObjectPage({ storageClass: 'DEEP_ARCHIVE', restore });
+
+        // Act
+        renderApp(OBJECT_PATH);
+        await screen.findByText('s3://demo/docs/hello.txt');
+
+        // Assert
+        for (const name of ['Download', 'Open']) {
+          expect(screen.queryAllByRole('link', { name })).toHaveLength(isReadable ? 1 : 0);
+        }
+      },
+    );
+
     it('should offer a restore for an archived object', async () => {
       // Arrange
       mockObjectPage({ storageClass: 'GLACIER' });

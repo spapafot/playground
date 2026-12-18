@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { useCopyText } from '../../../components/use-copy-text';
 import { buildDownloadUrl } from '../s3-api';
+import { unreadableObjectReason } from '../object-actions/object-action-items';
 import { ObjectActionsMenu } from '../object-actions/ObjectActionsMenu';
 import { buildObjectUrl, buildS3Uri, toObjectRef } from '../s3-format';
 import { s3Paths } from '../s3-paths';
@@ -31,10 +32,13 @@ export function ObjectsTableActions({
   const singleRow = selectedRows.length === 1 ? selectedRows[0] : undefined;
   const singleFile =
     singleRow?.kind === 'file' && !singleRow.version?.isDeleteMarker ? singleRow : undefined;
+  const unreadableReason = unreadableObjectReason(singleFile);
+  const readableFile = unreadableReason ? undefined : singleFile;
   const hasSelection = selectedRows.length > 0;
   const downloadHref =
-    singleFile && buildDownloadUrl(bucketName, toObjectRef(singleFile), 'attachment');
-  const openHref = singleFile && buildDownloadUrl(bucketName, toObjectRef(singleFile), 'inline');
+    readableFile && buildDownloadUrl(bucketName, toObjectRef(readableFile), 'attachment');
+  const openHref =
+    readableFile && buildDownloadUrl(bucketName, toObjectRef(readableFile), 'inline');
 
   function copyS3Uri(): void {
     if (singleRow) {
@@ -66,13 +70,20 @@ export function ObjectsTableActions({
       <Button iconName="copy" disabled={!singleRow} onClick={copyUrl}>
         Copy URL
       </Button>
-      <Button iconName="download" disabled={!singleFile} href={downloadHref} download>
+      <Button
+        iconName="download"
+        disabled={!readableFile}
+        disabledReason={unreadableReason}
+        href={downloadHref}
+        download
+      >
         Download
       </Button>
       <Button
         iconName="external"
         iconAlign="right"
-        disabled={!singleFile}
+        disabled={!readableFile}
+        disabledReason={unreadableReason}
         href={openHref}
         target="_blank"
       >
