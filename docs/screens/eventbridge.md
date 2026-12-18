@@ -10,7 +10,7 @@ Not captured (build from console conventions): Event buses list, Create event bu
 - Breadcrumb root "Amazon EventBridge" (link), then the page name. Captured: Amazon EventBridge > Scheduled rules; Amazon EventBridge > Schedules.
 - Console side nav, verbatim, for reference (EventBridge app; all sections expandable and expanded; badges are small bold info-coloured popover triggers after the link): title link "Amazon EventBridge", divider, "Dashboard" | **Custom event buses**: "Custom event buses" (badge "New") | **Default event bus**: "Default event bus", "Rules", "Archives" | **Pipes**: "Pipes" | **Scheduler**: "Schedules", "Schedule groups", "Scheduled rules (legacy)" (badge "Updated", active in the capture) | **Integration**: "Partner event sources", "API destinations", "Connections" | **Schema registry**: "Schemas" | **Classic event routing**: "Global endpoints" | **Developer resources**: "Learn", "Sandbox", "Quick starts" | divider | "Documentation" (external), "Free virtual workshops" (external, badge "New").
 - The Scheduler app's nav is the same except that the two bus sections are one top-level link "Event buses" (badge "New"). Its page has an info banner "You are using the new EventBridge Scheduler console. You can find your scheduled rules under Buses." Playground uses neither.
-- Playground side nav: title "Amazon EventBridge", "Dashboard", divider, expandable sections (expanded) "Buses" with "Event buses", "Default event bus", "Rules" and "Archives", "Pipes" with "Pipes", "Scheduler" with "Schedules", "Schedule groups" and "Scheduled rules (legacy)", "Integration" with "API destinations" and "Connections", and "Schema registry" with "Schemas". No badges. Bus pages make "Event buses" active (the default bus has its own link), rule pages make "Rules" active.
+- Playground side nav: title "Amazon EventBridge", "Dashboard", divider, expandable sections (expanded) "Buses" with "Event buses", "Default event bus", "Rules" and "Archives", "Pipes" with "Pipes", "Scheduler" with "Schedules", "Schedule groups" and "Scheduled rules (legacy)", "Integration" with "API destinations" and "Connections", "Schema registry" with "Schemas", and "Developer resources" with "Sandbox". No badges. Bus pages make "Event buses" active (the default bus has its own link), rule pages make "Rules" active.
 - Rule status is a StatusIndicator: success "Enabled", stopped "Disabled" (both captured).
 - ARNs have an inline copy icon before the text (captured in the rules table).
 - Missing values show "-". Delete confirmations follow the typed-confirmation pattern under "Delete confirmations".
@@ -154,7 +154,11 @@ Container "Rule detail".
 
 ### Step 2 - Build event pattern (rule with an event pattern)
 
-- Container "Sample event - optional": code editor, JSON, 14 lines, prefilled with an envelope. `id` and `time` are generated when the wizard opens; account and region come from the connection settings. The sample may be partial: the API fills in the envelope fields it leaves out before `TestEventPattern`, which rejects events without `id`, `account`, `source`, `time`, `region`, `resources`, `detail-type` and `detail`.
+Built without a capture of the pattern form; the editors and Test pattern follow the console's conventions.
+
+- Container "Sample event - optional", description "Choose an AWS event or enter your own to test it against the event pattern.": radio group "Sample event type" with "AWS events" and "Enter my own" (default), then the JSON code editor (14 lines).
+  - "Enter my own" starts from an envelope. `id` and `time` are generated when the wizard opens; account and region come from the connection settings. The sample may be partial: the API fills in the envelope fields it leaves out before `TestEventPattern`, which rejects events without `id`, `account`, `source`, `time`, `region`, `resources`, `detail-type` and `detail`.
+  - "AWS events" adds the select "Sample events" (filter "Find AWS event") of every schema in the registry of AWS events, labelled with the event name and its source. Choosing one writes into the editor an event with that source and detail type, whose detail has a placeholder value of the right type for each property of the schema ("string", 0, false).
 
 ```json
 {
@@ -170,7 +174,12 @@ Container "Rule detail".
 }
 ```
 
-- Container "Event pattern": code editor, JSON, 10 lines, default `{ "source": ["my.application"] }` (pretty-printed). Constraint text: "The pattern must be a JSON object." Validation: required, parses as a non-empty JSON object, up to 4096 characters; the API validates the pattern syntax.
+- Container "Creation method": radio group "Method" with "Use schema" ("Match properties of the events that a schema describes."), "Use pattern form" ("Match the events of an AWS service.") and "Custom pattern (JSON editor)" ("Write the event pattern in JSON.", the default). Switching back to a method rebuilds the pattern from its earlier choices.
+- Container "Event pattern":
+  - With a schema: selects "Schema registry" (every registry, the registry of AWS events included) and "Schema" (filter "Find schema"), then the attribute editor "Properties" (description "The pattern matches events whose property has the value. Several values of one property are alternatives."): rows of "Property" (the envelope fields `source`, `detail-type`, `account`, `region` and every leaf of the detail, with its type) and "Value", buttons "Add property" and "Remove". An AWS event schema starts with its source and detail type. Number and boolean properties are matched as numbers and booleans. Going on without a schema: "Choose a schema."
+  - With the pattern form: selects "AWS service" (the sources of the AWS event schemas, filter "Find AWS service") and "Event type" ("All Events" or one event of the service, filter "Find event type"). The pattern is `{"source": [<service>]}`, plus `"detail-type": [<detail type>]` for one event; the detail type is read from the schema's title. Going on without a service: "Choose an AWS service."
+  - With a schema or the pattern form, the code editor shows the pattern read-only, constraint "Made from your choices. Choose Custom pattern to edit it."
+  - With the JSON editor: code editor, JSON, 10 lines, default `{ "source": ["my.application"] }` (pretty-printed). Constraint text: "The pattern must be a JSON object." Validation: required, parses as a non-empty JSON object, up to 4096 characters; the API validates the pattern syntax.
 - Normal button "Test pattern" below the pattern editor, disabled while either editor holds invalid JSON. It calls `TestEventPattern` and shows an alert under the button:
   - success: "Sample event matched the event pattern."
   - error: "Sample event didn't match the event pattern."
@@ -268,6 +277,13 @@ Built without a capture. Side nav section "Integration" with "API destinations" 
 - **Connection details**: Delete, Deauthorize and primary Edit. Container "Connection details" (name, ARN, description, status with its reason, authorization type, the Secrets Manager secret (link), KMS key, creation, modification and last authorization times). Container "Authorization" with the type's fields and tables of the OAuth and invocation parameters (Parameter | Key | Value, where a secret value reads "Secret"). Table "API destinations" of the destinations that use the connection.
 - **Deauthorize**: typed confirmation "confirm", text "EventBridge removes the authorization and the parameters of this connection. Its API destinations can no longer send requests until you edit the connection and enter the authorization again." API: `DeauthorizeConnection`.
 - The pages refresh every second while a connection is authorizing, deauthorizing or being deleted.
+
+## Sandbox
+
+Built without a capture. Side nav section "Developer resources" with "Sandbox". Header "Sandbox", description "Try event patterns and input transformers on a sample event before you use them in a rule.", then tabs "Event pattern" and "Input transformer" (kept in the URL query as `tab=input-transformer`). Both tabs share the sample event, which starts as an EC2 instance state-change event.
+
+- **Event pattern**: the containers of step 2 of Create rule (sample event, creation method, event pattern and "Test pattern"), starting with the pattern `{"source": ["aws.ec2"], "detail-type": ["EC2 Instance State-change Notification"]}`.
+- **Input transformer**: Container "Sample event" with the JSON editor. Container "Target input transformer": "Input path" (a JSON object of names and JSON paths) and "Template" (description "JSON, or text in quotes. Also available: <aws.events.event>, <aws.events.event.json>, <aws.events.rule-name>, <aws.events.rule-arn> and <aws.events.event.ingestion-time>."), then "Generate output" and a read-only "Output" with a copy button. The output is worked out in the browser, by the emulator's rules: a placeholder outside quotes takes the value as JSON, inside quotes its text; a path that misses gives an empty value. The rule name is "example-rule". Errors (alert "Invalid template"): "The template uses <name>, which is not an input path." and "The template must be JSON once each placeholder is replaced by null: an object, or text in quotes."
 
 ## Schema registry
 
@@ -396,13 +412,15 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
   - `PutCodeBinding` answers `CREATE_IN_PROGRESS` and the code is ready within a second; a second call answers `CREATE_COMPLETE`. `GetCodeBindingSource` returns a zip file, and not found before the code is generated.
   - `SearchSchemas` finds AWS event schemas but returns nothing for the schemas of other registries, so Playground filters by name instead.
   - Discoverers can be created, started, stopped and deleted, but no schema is ever discovered: the `discovered-schemas` registry never appears.
+- **Partner event sources and global endpoints** (left out). `ListEventSources` is empty and `CreatePartnerEventSource` answers "Caller is not whitelisted for the event source partner namespace". `CreateEndpoint` needs an existing Route 53 health check ("A health check with ARN ... does not exist"), a secondary Region other than `us-east-1` and, with replication on, a role. The endpoint is `ACTIVE` after about a second, its URL is the emulator endpoint, and `PutEvents` with its `EndpointId` reaches the primary bus. The buses are not checked.
+- **Input transformers** (probed through a rule with an SQS target). A placeholder outside quotes takes the value as JSON (`"i-123"`, `3`, `{"a":"b"}`, `[1,"two"]`, `true`, `null`), inside quotes its text (`i-123`, `3`, `null`). A path that misses gives `""` outside quotes and nothing inside. `<aws.events.event>` is the event without its detail and `<aws.events.event.json>` the whole event. `PutTargets` refuses a placeholder that is not an input path ("contains invalid placeholder") and a template that is not JSON once each placeholder is replaced by null. An object inside quotes and a bare `<name>` template are accepted but nothing is delivered.
 
 ## Left out of Playground
 
-- Partner event sources, Global endpoints, Learn, Sandbox, Quick starts.
+- Partner event sources, Global endpoints, Learn, Quick starts.
 - Schema discovery on an event bus ("Start discovery"), and the "Discovered schema registry" tab: the emulator discovers no schemas.
 - Connections to private APIs through VPC Lattice resource configurations.
-- The form-based event pattern builder ("Event source", "Creation method", sample events from AWS services); only the JSON editor is kept.
+- In step 2 of Create rule: the "Event source" choice (partner and other events) and sample events of EventBridge partners. The pattern form matches AWS services only.
 - Cross-account targets, and the target types the emulator never calls (such as Batch, Redshift and SageMaker). AppSync, Run Command and OpsItem targets are kept when a rule that has them is edited.
 - Event bus log delivery to S3 and Firehose.
 - "CloudFormation Template" export, the "New" / "Updated" badges, and next-trigger-date previews for schedules.

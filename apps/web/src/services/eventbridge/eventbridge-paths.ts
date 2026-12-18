@@ -138,6 +138,8 @@ export const eventbridgePaths = {
   connection: connectionPath,
   editConnection: (name: string) => `${connectionPath(name)}/edit`,
 
+  sandbox: `${EVENTBRIDGE_BASE_PATH}/sandbox`,
+
   schemas: schemasPath,
   createSchemaPattern: `${SCHEMAS_PATH}/create`,
   schemaPattern: `${SCHEMAS_PATH}/:registry/:schema`,

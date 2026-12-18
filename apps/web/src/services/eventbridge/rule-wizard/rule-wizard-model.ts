@@ -3,6 +3,11 @@ import { prettyPrintJson } from '../eventbridge-format';
 import { DEFAULT_EVENT_BUS_NAME } from '../eventbridge-paths';
 import { hasTagErrors, validateEventBridgeTags } from '../eventbridge-tags';
 import {
+  DEFAULT_PATTERN_FORM,
+  type EventPatternDraft,
+  type EventPatternErrors,
+} from '../event-pattern/event-pattern-draft';
+import {
   buildCron,
   buildRate,
   type CronFields,
@@ -37,14 +42,12 @@ export const DEFAULT_EVENT_PATTERN = JSON.stringify(
 
 export type RuleKind = 'pattern' | 'schedule';
 export type ScheduleMode = 'rate' | 'cron';
-export interface RuleWizardValues {
+export interface RuleWizardValues extends EventPatternDraft {
   name: string;
   description: string;
   eventBusName: string;
   enabled: boolean;
   ruleKind: RuleKind;
-  eventPattern: string;
-  sampleEvent: string;
   scheduleMode: ScheduleMode;
   rateValue: string;
   rateUnit: RateUnit;
@@ -66,10 +69,7 @@ export interface RuleDetailErrors {
   eventBusName?: string;
 }
 
-export interface PatternErrors {
-  eventPattern?: string;
-  sampleEvent?: string;
-}
+export type PatternErrors = EventPatternErrors;
 
 export interface ScheduleErrors {
   rateValue?: string;
@@ -106,6 +106,7 @@ export function createDefaultValues(
     ruleKind: 'pattern',
     eventPattern: DEFAULT_EVENT_PATTERN,
     sampleEvent: buildSampleEvent(sampleEvent),
+    ...DEFAULT_PATTERN_FORM,
     scheduleMode: 'rate',
     rateValue: DEFAULT_RATE.value,
     rateUnit: DEFAULT_RATE.unit,
@@ -192,8 +193,14 @@ export function validateRuleDetail(values: RuleWizardValues): RuleDetailErrors {
   return errors;
 }
 
-export function validatePattern(values: RuleWizardValues): PatternErrors {
+export function validatePattern(values: EventPatternDraft): PatternErrors {
   const errors: PatternErrors = {};
+  if (values.creationMethod === 'form' && !values.patternSource) {
+    errors.patternSource = 'Choose an AWS service.';
+  }
+  if (values.creationMethod === 'schema' && !values.schemaForPattern) {
+    errors.schemaForPattern = 'Choose a schema.';
+  }
   const pattern = parseJsonObject(values.eventPattern);
   if (!values.eventPattern.trim()) {
     errors.eventPattern = 'Enter an event pattern.';

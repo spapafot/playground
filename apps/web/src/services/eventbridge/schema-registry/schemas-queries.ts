@@ -70,6 +70,19 @@ export function useSchemas(registryName: string): UseQueryResult<SchemaSummary[]
   });
 }
 
+/** Loads a schema through the cache that useSchema fills, for event handlers. */
+export function useFetchSchema(): (
+  registryName: string,
+  schemaName: string,
+) => Promise<SchemaDetail> {
+  const queryClient = useQueryClient();
+  return (registryName, schemaName) =>
+    queryClient.fetchQuery<SchemaDetail, ApiError>({
+      queryKey: [...schemaKeys.schema(registryName, schemaName), 'latest'],
+      queryFn: () => schemasApi.getSchema(registryName, schemaName, undefined),
+    });
+}
+
 export function useSchema(
   registryName: string,
   schemaName: string,
@@ -78,6 +91,7 @@ export function useSchema(
   return useQuery<SchemaDetail, ApiError>({
     queryKey: [...schemaKeys.schema(registryName, schemaName), version ?? 'latest'],
     queryFn: () => schemasApi.getSchema(registryName, schemaName, version),
+    enabled: registryName !== '' && schemaName !== '',
   });
 }
 

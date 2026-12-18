@@ -218,6 +218,27 @@ describe('CreateRulePage', () => {
       expect(screen.queryByLabelText('Event pattern')).not.toBeInTheDocument();
     });
 
+    it('should keep the pattern form from going on without an AWS service', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockWizardApi({
+        [`${EVENTBRIDGE_API_PATH}/schema-registries/aws.events/schemas`]: {
+          body: { schemas: [] },
+        },
+      });
+      renderApp(CREATE_RULE_PATH);
+      await fillRuleDetail(user, 'orders-created');
+      await clickNext(user);
+      await user.click(await screen.findByRole('radio', { name: /Use pattern form/ }));
+
+      // Act
+      await clickNext(user);
+
+      // Assert
+      expect(await screen.findByText('Choose an AWS service.')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Event pattern' })).toHaveAttribute('readonly');
+    });
+
     it('should disable the Schedule rule type on a custom event bus', async () => {
       // Arrange
       mockWizardApi();

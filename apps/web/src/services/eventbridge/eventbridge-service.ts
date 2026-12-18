@@ -18,6 +18,9 @@ import { schemaRoutes } from './schema-registry/schema-routes';
 const EventBridgeDashboardPage = lazy(async () => ({
   default: (await import('./dashboard/EventBridgeDashboardPage')).EventBridgeDashboardPage,
 }));
+const SandboxPage = lazy(async () => ({
+  default: (await import('./event-pattern/SandboxPage')).SandboxPage,
+}));
 const RuleListPage = lazy(async () => ({
   default: (await import('./rules/RuleListPage')).RuleListPage,
 }));
@@ -110,6 +113,12 @@ export const eventbridgeService: ServiceDefinition = {
       defaultExpanded: true,
       items: [{ type: 'link', text: 'Schemas', href: eventbridgePaths.schemas() }],
     },
+    {
+      type: 'section',
+      text: 'Developer resources',
+      defaultExpanded: true,
+      items: [{ type: 'link', text: 'Sandbox', href: eventbridgePaths.sandbox }],
+    },
   ],
   // The fixed paths come before the patterns that would also match them
   routes: [
@@ -169,6 +178,12 @@ export const eventbridgeService: ServiceDefinition = {
     ...archiveRoutes,
     ...integrationRoutes,
     ...schemaRoutes,
+    {
+      path: eventbridgePaths.sandbox,
+      component: SandboxPage,
+      pageTitle: () => 'Sandbox',
+      breadcrumbs: () => [{ text: 'Sandbox', href: eventbridgePaths.sandbox }],
+    },
     ...pipeRoutes,
     ...schedulerRoutes,
   ],
