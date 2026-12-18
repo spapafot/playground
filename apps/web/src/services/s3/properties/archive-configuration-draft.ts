@@ -78,6 +78,17 @@ export function getArchiveErrors(
     const isValid = Number.isInteger(dayCount) && dayCount >= tier.minDays && dayCount <= MAX_DAYS;
     if (isEnabled && !isValid) errors.tiers[tier.id] = `Enter ${lowerFirst(daysConstraint(tier))}`;
   }
+  const { archive, deepArchive } = draft.tiers;
+  // S3 moves objects to Deep Archive Access after Archive Access, never at the same time
+  if (
+    archive.isEnabled &&
+    deepArchive.isEnabled &&
+    !errors.tiers.archive &&
+    !errors.tiers.deepArchive &&
+    Number(deepArchive.days) <= Number(archive.days)
+  ) {
+    errors.tiers.deepArchive = `Enter more days than for the Archive Access tier (${archive.days}).`;
+  }
   const isValid =
     !errors.name &&
     !errors.noTier &&

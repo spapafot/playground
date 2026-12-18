@@ -324,6 +324,47 @@ describe('bucket property edit pages', () => {
       expect(api.requestsTo(route)).toHaveLength(0);
     });
 
+    it('should show the error of an empty tag row once, under its key', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockProperties(overrides, { [route]: { status: HTTP_NO_CONTENT } });
+      renderConfigurationPage(s3Paths.createConfiguration('demo', 'archive'));
+      await user.type(await screen.findByLabelText('Configuration name'), 'cold');
+      await user.click(screen.getByRole('radio', { name: /^Limit the scope/ }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Add tag' }));
+      await user.click(screen.getByRole('button', { name: 'Create' }));
+
+      // Assert
+      expect(await screen.findByText('Enter a tag key.')).toBeInTheDocument();
+      expect(screen.queryByText('Every tag needs a key of its own.')).not.toBeInTheDocument();
+    });
+
+    it('should ask for more Deep Archive days than Archive days', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockProperties(overrides, { [route]: { status: HTTP_NO_CONTENT } });
+      renderConfigurationPage(s3Paths.createConfiguration('demo', 'archive'));
+
+      // Act
+      await user.type(await screen.findByLabelText('Configuration name'), 'cold');
+      await user.click(screen.getByRole('checkbox', { name: 'Archive Access tier' }));
+      await user.type(screen.getByLabelText('Days until transition to Archive Access tier'), '200');
+      await user.click(screen.getByRole('checkbox', { name: 'Deep Archive Access tier' }));
+      await user.type(
+        screen.getByLabelText('Days until transition to Deep Archive Access tier'),
+        '180',
+      );
+      await user.click(screen.getByRole('button', { name: 'Create' }));
+
+      // Assert
+      expect(
+        await screen.findByText('Enter more days than for the Archive Access tier (200).'),
+      ).toBeInTheDocument();
+      expect(api.requestsTo(route)).toHaveLength(0);
+    });
+
     it('should edit the configuration named in the URL', async () => {
       // Arrange
       const user = userEvent.setup();

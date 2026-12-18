@@ -34,7 +34,10 @@ export function ObjectFilterFields({
   otherFields,
   hasOtherCondition = false,
 }: ObjectFilterFieldsProps) {
-  const filterError = getObjectFilterError(value, hasOtherCondition);
+  const tagErrors = validateTags(value.tags);
+  // A tag row shows its own error, so the scope doesn't repeat it
+  const hasTagErrors = tagErrors.some((error) => error !== null);
+  const filterError = hasTagErrors ? null : getObjectFilterError(value, hasOtherCondition);
   const errorText = showErrors ? (filterError ?? undefined) : undefined;
   return (
     <SpaceBetween size="l">
@@ -77,7 +80,7 @@ export function ObjectFilterFields({
           >
             <TagsEditor
               tags={value.tags}
-              keyErrors={showErrors ? validateTags(value.tags) : undefined}
+              keyErrors={showErrors ? tagErrors : undefined}
               empty="No tags to filter by."
               addButtonText="Add tag"
               additionalInfo={() => ''}
