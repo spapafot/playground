@@ -4,10 +4,12 @@ import type { ApiError } from '../../../api/client';
 import { resolveServiceRoleArn, type ServiceRoleChoice } from '../../../components/service-role';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { accessGrantsApi } from './access-grants-api';
+import type { TagMap } from '../s3-types';
 import type {
   AccessGrant,
   AccessGrantsInstance,
   AccessGrantsLocation,
+  GrantsResourceKind,
 } from './access-grants-types';
 
 /** The API module part that lists and creates the roles S3 Access Grants assumes. */
@@ -90,6 +92,24 @@ export function useAccessGrants() {
 
 export function useCreateAccessGrant() {
   return useInvalidatingMutation(accessGrantsApi.createGrant, [keys.grants]);
+}
+
+function resourceTagsKey(kind: GrantsResourceKind, id: string) {
+  return ['s3', 'access-grants', kind, id, 'tags'] as const;
+}
+
+export function useGrantsResourceTags(kind: GrantsResourceKind, id: string) {
+  return useQuery<TagMap, ApiError>({
+    queryKey: resourceTagsKey(kind, id),
+    queryFn: () => accessGrantsApi.getResourceTags(kind, id),
+  });
+}
+
+export function useSetGrantsResourceTags(kind: GrantsResourceKind, id: string) {
+  return useInvalidatingMutation(
+    (tags: TagMap) => accessGrantsApi.setResourceTags(kind, id, tags),
+    [resourceTagsKey(kind, id)],
+  );
 }
 
 export function useDeleteAccessGrant() {

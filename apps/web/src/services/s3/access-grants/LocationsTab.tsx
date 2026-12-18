@@ -10,8 +10,9 @@ import { accessGrantsPaths } from './access-grants-paths';
 import { useAccessGrantsLocations } from './access-grants-queries';
 import type { AccessGrantsLocation } from './access-grants-types';
 import { DeregisterLocationModal, EditLocationRoleModal } from './AccessGrantsModals';
+import { GrantsResourceTagsModal } from './GrantsResourceTagsModal';
 
-type OpenModal = { kind: 'edit' | 'deregister'; location: AccessGrantsLocation } | null;
+type OpenModal = { kind: 'edit' | 'deregister' | 'tags'; location: AccessGrantsLocation } | null;
 
 export function LocationsTab() {
   const navigate = useNavigate();
@@ -46,6 +47,12 @@ export function LocationsTab() {
             >
               Deregister
             </Button>
+            <Button
+              disabled={!selected}
+              onClick={() => selected && setOpenModal({ kind: 'tags', location: selected })}
+            >
+              Manage tags
+            </Button>
             <Button variant="primary" onClick={openRegister}>
               Register location
             </Button>
@@ -73,6 +80,13 @@ export function LocationsTab() {
           },
         ]}
       />
+      {openModal?.kind === 'tags' && (
+        <GrantsResourceTagsModal
+          kind="locations"
+          id={openModal.location.id}
+          onDismiss={() => setOpenModal(null)}
+        />
+      )}
       {openModal?.kind === 'edit' && (
         <EditLocationRoleModal location={openModal.location} onDismiss={() => setOpenModal(null)} />
       )}

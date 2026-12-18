@@ -5,6 +5,7 @@ import type {
   AccessGrantsInstance,
   AccessGrantsLocation,
   CreateAccessGrantInput,
+  GrantsResourceKind,
 } from './access-grants-types';
 
 const ACCESS_GRANTS_PATH = '/s3/access-grants';
@@ -24,6 +25,17 @@ export const accessGrantsApi = {
   putPolicy: (policy: string) =>
     request<void>(`${INSTANCE_PATH}/policy`, { method: 'PUT', body: { policy } }),
   deletePolicy: () => request<void>(`${INSTANCE_PATH}/policy`, { method: 'DELETE' }),
+  getResourceTags: async (kind: GrantsResourceKind, id: string) =>
+    (
+      await request<{ tags: TagMap }>(
+        `${ACCESS_GRANTS_PATH}/${kind}/${encodeURIComponent(id)}/tags`,
+      )
+    ).tags,
+  setResourceTags: (kind: GrantsResourceKind, id: string, tags: TagMap) =>
+    request<void>(`${ACCESS_GRANTS_PATH}/${kind}/${encodeURIComponent(id)}/tags`, {
+      method: 'PUT',
+      body: { tags },
+    }),
   setTags: (tags: TagMap) =>
     request<void>(`${INSTANCE_PATH}/tags`, { method: 'PUT', body: { tags } }),
 

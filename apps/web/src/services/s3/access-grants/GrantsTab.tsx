@@ -10,8 +10,9 @@ import { useAccessGrants } from './access-grants-queries';
 import { formatGrantee, formatPermission, GRANTEE_TYPE_LABELS } from './access-grants-text';
 import type { AccessGrant } from './access-grants-types';
 import { DeleteGrantModal } from './AccessGrantsModals';
+import { GrantsResourceTagsModal } from './GrantsResourceTagsModal';
 
-type OpenModal = { kind: 'delete'; grant: AccessGrant } | null;
+type OpenModal = { kind: 'delete' | 'tags'; grant: AccessGrant } | null;
 
 export function GrantsTab() {
   const navigate = useNavigate();
@@ -40,6 +41,12 @@ export function GrantsTab() {
               onClick={() => selected && setOpenModal({ kind: 'delete', grant: selected })}
             >
               Delete
+            </Button>
+            <Button
+              disabled={!selected}
+              onClick={() => selected && setOpenModal({ kind: 'tags', grant: selected })}
+            >
+              Manage tags
             </Button>
             <Button variant="primary" onClick={openCreate}>
               Create grant
@@ -80,8 +87,15 @@ export function GrantsTab() {
           },
         ]}
       />
-      {openModal && (
+      {openModal?.kind === 'delete' && (
         <DeleteGrantModal grant={openModal.grant} onDismiss={() => setOpenModal(null)} />
+      )}
+      {openModal?.kind === 'tags' && (
+        <GrantsResourceTagsModal
+          kind="grants"
+          id={openModal.grant.id}
+          onDismiss={() => setOpenModal(null)}
+        />
       )}
     </>
   );

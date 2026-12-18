@@ -102,6 +102,12 @@ async function checkAccessGrants(smoke) {
   await dialog.getByText(grantsRole).first().waitFor();
   await smoke.screenshot('edit-location-role');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await smoke.button('Manage tags').click();
+  await dialog.getByRole('button', { name: 'Add new tag' }).click();
+  await dialog.getByRole('textbox', { name: 'Key' }).fill('team');
+  await smoke.screenshot('location-tags');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await smoke.expectText('Successfully edited tags.');
 
   await page.getByRole('tab', { name: 'Grants', exact: true }).click();
   await smoke.button('Create grant').click();

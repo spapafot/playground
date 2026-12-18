@@ -131,6 +131,34 @@ describeLive('S3 Access Grants against the emulator', () => {
     await expectLive(204, `/access-grants/locations/${location.id}`, 'DELETE');
   });
 
+  it('should tag one location and one grant', async () => {
+    await removeTestInstance();
+    await expectLive(201, '/access-grants/instance', 'POST', { tags: TEST_TAGS });
+    const { location } = await expectLive<{ location: { id: string } }>(
+      201,
+      '/access-grants/locations',
+      'POST',
+      { scope: `s3://${bucketName}/tagged`, roleArn: ROLE_ARN },
+    );
+    const { grant } = await expectLive<{ grant: { id: string } }>(
+      201,
+      '/access-grants/grants',
+      'POST',
+      { locationId: location.id, permission: 'READ', granteeType: 'IAM', granteeId: ROLE_ARN },
+    );
+    const locationTags = `/access-grants/locations/${location.id}/tags`;
+    const grantTags = `/access-grants/grants/${grant.id}/tags`;
+
+    await expectLive(204, locationTags, 'PUT', { tags: { team: 'data', stage: 'test' } });
+    await expectLive(204, locationTags, 'PUT', { tags: { team: 'data' } });
+    await expectLive(204, grantTags, 'PUT', { tags: { reviewed: 'yes' } });
+
+    expect(await expectLive(200, locationTags)).toEqual({ tags: { team: 'data' } });
+    expect(await expectLive(200, grantTags)).toEqual({ tags: { reviewed: 'yes' } });
+    await expectLive(204, `/access-grants/grants/${grant.id}`, 'DELETE');
+    await expectLive(204, `/access-grants/locations/${location.id}`, 'DELETE');
+  });
+
   it('should create a role that S3 Access Grants can assume', async () => {
     const roleName = uniqueName('lc-s3a-grants');
 

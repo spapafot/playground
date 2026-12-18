@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -221,5 +221,52 @@ describe('Create grant', () => {
 
     expect(await screen.findByText('Enter the ARN of an IAM user or role.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', `${API}/grants`)).toEqual([]);
+  });
+});
+
+describe('Access Grants location and grant tags', () => {
+  it('should load and replace the tags of a location', async () => {
+    const user = userEvent.setup();
+    const tagsPath = `${API}/locations/location-1/tags`;
+    const fetchMock = mockApi({
+      [`${API}/instance`]: { body: { instance: INSTANCE } },
+      [`${API}/locations`]: { body: { locations: [LOCATION] } },
+      [tagsPath]: { body: { tags: { team: 'storage' } } },
+      [`PUT ${tagsPath}`]: { status: 204 },
+    });
+    renderApp(`${PAGE}?tab=locations`);
+
+    await user.click(await screen.findByRole('radio', { name: 'Select location-1' }));
+    await user.click(screen.getByRole('button', { name: 'Manage tags' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(await within(dialog).findByDisplayValue('storage'), '-2');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => {
+      expect(getRequestBodies(fetchMock, 'PUT', tagsPath)).toEqual([
+        { tags: { team: 'storage-2' } },
+      ]);
+    });
+  });
+
+  it('should show why the tags of a grant could not be loaded', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      [`${API}/instance`]: { body: { instance: INSTANCE } },
+      [`${API}/grants`]: { body: { grants: [GRANT] } },
+      [`${API}/locations`]: { body: { locations: [LOCATION] } },
+      [`${API}/grants/grant-1/tags`]: {
+        status: 404,
+        body: errorBody('AccessGrantNotFound', 'The grant does not exist'),
+      },
+    });
+    renderApp(PAGE);
+
+    await user.click(await screen.findByRole('radio', { name: 'Select grant-1' }));
+    await user.click(screen.getByRole('button', { name: 'Manage tags' }));
+
+    expect(
+      await within(await screen.findByRole('dialog')).findByText('The grant does not exist'),
+    ).toBeInTheDocument();
   });
 });

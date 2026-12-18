@@ -4,6 +4,7 @@ import { validate } from '../../../validation.js';
 import { policyBodySchema, tagMapSchema, tagsBodySchema } from '../shared/s3-area-common.js';
 import type { S3AreaRoutes } from '../shared/s3-area-context.js';
 import { createServiceRoleRoutes } from '../shared/service-roles.js';
+import { getGrantsResourceTags, setGrantsResourceTags } from './grant-tags.js';
 import {
   createAccessGrantsInstance,
   deleteAccessGrantsInstance,
@@ -66,6 +67,13 @@ const createInstanceRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     });
 
+/** The tags of one location or one grant. */
+const RESOURCE_TAGS_PATH = '/:kind{locations|grants}/:id/tags';
+const resourceParamsSchema = z.object({
+  kind: z.enum(['locations', 'grants']),
+  id: z.string().min(1),
+});
+
 const createLocationRoutes: S3AreaRoutes = (context) =>
   new Hono()
     .get('/locations', async (c) => c.json({ locations: await listLocations(context) }))
@@ -86,6 +94,20 @@ const createGrantRoutes: S3AreaRoutes = (context) =>
     .get('/grants', async (c) => c.json({ grants: await listGrants(context) }))
     .post('/grants', validate('json', createGrantSchema), async (c) =>
       c.json({ grant: await createGrant(context, c.req.valid('json')) }, 201),
+    )
+    .get(RESOURCE_TAGS_PATH, validate('param', resourceParamsSchema), async (c) => {
+      const { kind, id } = c.req.valid('param');
+      return c.json({ tags: await getGrantsResourceTags(context, kind, id) });
+    })
+    .put(
+      RESOURCE_TAGS_PATH,
+      validate('param', resourceParamsSchema),
+      validate('json', tagsBodySchema),
+      async (c) => {
+        const { kind, id } = c.req.valid('param');
+        await setGrantsResourceTags(context, kind, id, c.req.valid('json').tags);
+        return c.body(null, 204);
+      },
     )
     .delete('/grants/:id', async (c) => {
       await deleteGrant(context, c.req.param('id'));

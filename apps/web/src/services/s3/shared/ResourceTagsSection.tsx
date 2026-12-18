@@ -21,7 +21,8 @@ interface ResourceTagsSectionProps {
   mutation: UseMutationResult<void, ApiError, TagMap>;
 }
 
-function ManageTagsModal({
+/** The "Manage tags" dialog. Mount it only while it is open, with the loaded tags. */
+export function ManageTagsModal({
   tags,
   mutation,
   onDismiss,

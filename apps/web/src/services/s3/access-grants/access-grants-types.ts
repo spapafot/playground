@@ -8,6 +8,9 @@ export interface AccessGrantsInstance {
   tags: TagMap;
 }
 
+/** The resources below the instance that carry their own tags. */
+export type GrantsResourceKind = 'locations' | 'grants';
+
 export interface AccessGrantsLocation {
   id: string;
   arn: string;
