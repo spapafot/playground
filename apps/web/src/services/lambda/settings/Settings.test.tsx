@@ -244,6 +244,23 @@ describe('Tags', () => {
       { tags: { team: 'orders', stage: 'test' } },
     ]);
   });
+
+  it('should refuse a tag key that starts with aws: before sending it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...apiRoutes(), [`PUT ${TAGS_URL}`]: { status: 204 } });
+    renderApp(`${BASE_PATH}?tab=configure&subtab=tags`);
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    await user.click(await screen.findByRole('button', { name: 'Add new tag' }));
+
+    // Act
+    await user.type(screen.getAllByRole('textbox', { name: /key/i })[1]!, 'AWS:reserved');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Tag keys can\'t start with "aws:".')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', TAGS_URL)).toHaveLength(0);
+  });
 });
 
 describe('Environment variable encryption', () => {

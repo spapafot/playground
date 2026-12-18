@@ -13,7 +13,8 @@ import type { ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { toTagMap, validateTags, type TagDraft } from '../../../utils/tags';
+import { toTagMap, type TagDraft } from '../../../utils/tags';
+import { validateLambdaTags } from '../lambda-tags';
 import { QueryState } from '../components/QueryState';
 import { lambdaPaths } from '../lambda-paths';
 import {
@@ -57,7 +58,7 @@ function CodeSigningConfigForm({
   const [policy, setPolicy] = useState<UntrustedArtifactPolicy>(initial.untrustedArtifactPolicy);
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const tagErrors = validateTags(tags);
+  const tagErrors = validateLambdaTags(tags);
   const areProfilesValid =
     profiles.length > 0 && profiles.every((arn) => PROFILE_VERSION_PATTERN.test(arn));
 
