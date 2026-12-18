@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -234,6 +234,33 @@ describe('API destinations', () => {
         rateLimitPerSecond: 10,
       },
     ]);
+  });
+
+  it('should send the default rate limit when an edit empties the field', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const limited = createDestination({ rateLimitPerSecond: 10 });
+    const fetchMock = mockApi({
+      [`GET ${CONNECTIONS_API_PATH}`]: { body: { connections: [ordersConnection] } },
+      [`GET ${DESTINATIONS_API_PATH}/orders`]: { body: { apiDestination: limited } },
+      [`PUT ${DESTINATIONS_API_PATH}/orders`]: { body: { arn: limited.arn } },
+    });
+    renderApp(eventbridgePaths.editApiDestination('orders'));
+    const rateLimit = await screen.findByRole('spinbutton', {
+      name: /Invocation rate limit per second/,
+    });
+    await waitFor(() => expect(rateLimit).toHaveValue(10));
+
+    // Act
+    await user.clear(rateLimit);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PUT', `${DESTINATIONS_API_PATH}/orders`)).toEqual([
+        expect.objectContaining({ rateLimitPerSecond: 300 }),
+      ]),
+    );
   });
 
   it('should refuse an endpoint that is not https', async () => {

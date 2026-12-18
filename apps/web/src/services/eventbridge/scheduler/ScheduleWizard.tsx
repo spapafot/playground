@@ -3,8 +3,9 @@ import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
 import { useReportError } from '../../../shell/notifications';
+import { isConflict, type RejectedName, rejectedNameError } from '../components/rejected-name';
 import { useWizardSteps, WIZARD_I18N_STRINGS } from '../components/use-wizard-steps';
-import { resolveRoleArn } from '../service-roles/resolve-role';
+import { deleteCreatedRole, resolveRoleArn } from '../service-roles/resolve-role';
 import {
   buildScheduleInput,
   isScheduleStepValid,
@@ -35,8 +36,12 @@ export function ScheduleWizard({ mode, initialValues, onSave, onCancel }: Schedu
   const reportError = useReportError();
   const [values, setValues] = useState(initialValues);
   const [isSaving, setIsSaving] = useState(false);
+  const [rejectedName, setRejectedName] = useState<RejectedName | null>(null);
+  const nameError = rejectedNameError(rejectedName, values.name);
   const { activeStepIndex, setActiveStepIndex, showsErrors, navigate, submit } = useWizardSteps(
-    (stepIndex) => isScheduleStepValid(stepIndex, values),
+    (stepIndex) =>
+      isScheduleStepValid(stepIndex, values) &&
+      !(stepIndex === SCHEDULE_STEP.pattern && nameError !== undefined),
     SCHEDULE_STEP.review,
   );
   const verb = mode === 'create' ? 'create' : 'save';
@@ -51,8 +56,20 @@ export function ScheduleWizard({ mode, initialValues, onSave, onCancel }: Schedu
     setValues((current) => ({ ...current, ...changes }));
   }
 
+  async function discardRole(roleName: string): Promise<void> {
+    try {
+      await deleteCreatedRole(roleName);
+    } catch (error) {
+      reportError(
+        error as ApiError,
+        `Failed to delete the role ${roleName} made for this schedule`,
+      );
+    }
+  }
+
   async function save(): Promise<void> {
     setIsSaving(true);
+    let createdRoleName: string | null = null;
     try {
       const draft = buildScheduleInput(values, '');
       const { arn, deadLetterQueueArn, ecsTask } = draft.target;
@@ -61,14 +78,20 @@ export function ScheduleWizard({ mode, initialValues, onSave, onCancel }: Schedu
         taskDefinitionArns: ecsTask ? [ecsTask.taskDefinitionArn] : [],
         kmsKeyArns: draft.kmsKeyArn ? [draft.kmsKeyArn] : [],
       });
-      // A second try after a failure must not create the role again
-      change({ role: { mode: 'existing', roleArn } });
+      if (values.role.mode === 'new') createdRoleName = values.role.roleName;
       await onSave(
         { groupName: values.groupName, name: values.name.trim() },
         { ...draft, target: { ...draft.target, roleArn } },
       );
     } catch (error) {
-      reportError(error as ApiError, `Failed to ${verb} schedule`);
+      // The role was made for these settings; the next try makes it again for its own
+      if (createdRoleName !== null) await discardRole(createdRoleName);
+      if (mode === 'create' && isConflict(error)) {
+        setRejectedName({ name: values.name.trim(), message: error.message });
+        setActiveStepIndex(SCHEDULE_STEP.pattern);
+      } else {
+        reportError(error as ApiError, `Failed to ${verb} schedule`);
+      }
     } finally {
       setIsSaving(false);
     }
@@ -90,7 +113,10 @@ export function ScheduleWizard({ mode, initialValues, onSave, onCancel }: Schedu
             <SchedulePatternStep
               mode={mode}
               values={values}
-              errors={showsErrors(SCHEDULE_STEP.pattern) ? validateSchedulePattern(values) : {}}
+              errors={{
+                ...(showsErrors(SCHEDULE_STEP.pattern) ? validateSchedulePattern(values) : {}),
+                ...(nameError === undefined ? {} : { name: nameError }),
+              }}
               onChange={change}
             />
           ),

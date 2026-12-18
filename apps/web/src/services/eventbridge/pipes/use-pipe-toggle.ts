@@ -1,4 +1,5 @@
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { pipeToggle } from './pipe-state';
 import type { PipeSummary } from './pipe-types';
 import { useSetPipeRunning } from './pipes-queries';
 
@@ -9,7 +10,7 @@ export function usePipeToggle() {
   const setRunning = useSetPipeRunning();
 
   function toggle({ name, state }: Pick<PipeSummary, 'name' | 'state'>): void {
-    const isRunning = state !== 'RUNNING';
+    const isRunning = pipeToggle(state).label === 'Start';
     setRunning.mutate(
       { name, isRunning },
       {

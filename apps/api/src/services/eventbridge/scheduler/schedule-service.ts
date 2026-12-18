@@ -103,6 +103,26 @@ function toScheduleDetail(schedule: GetScheduleCommandOutput): ScheduleDetail {
   };
 }
 
+const ALIAS_PREFIX = 'alias/';
+
+/**
+ * Scheduler takes only key and alias ARNs (the emulator refuses an alias name or a key ID with a
+ * pattern error), while the key field offers all four, so names and IDs become ARNs here.
+ */
+async function toKmsKeyArn(context: EventBridgeContext, key: string): Promise<string> {
+  if (key.startsWith('arn:')) return key;
+  const resource = key.startsWith(ALIAS_PREFIX) ? key : `key/${key}`;
+  return `arn:aws:kms:${context.region}:${await context.getAccountId()}:${resource}`;
+}
+
+async function withKmsKeyArn(
+  context: EventBridgeContext,
+  input: ScheduleInput,
+): Promise<ScheduleInput> {
+  if (!input.kmsKeyArn) return input;
+  return { ...input, kmsKeyArn: await toKmsKeyArn(context, input.kmsKeyArn) };
+}
+
 function toSdkSchedule(
   name: string,
   groupName: string,
@@ -156,7 +176,11 @@ export async function createSchedule(
 ): Promise<string> {
   const response = await context
     .scheduler()
-    .send(new CreateScheduleCommand(toSdkSchedule(name, groupName, input)));
+    .send(
+      new CreateScheduleCommand(
+        toSdkSchedule(name, groupName, await withKmsKeyArn(context, input)),
+      ),
+    );
   return response.ScheduleArn ?? '';
 }
 
@@ -171,7 +195,7 @@ export async function updateSchedule(
     .send(new GetScheduleCommand({ GroupName: groupName, Name: name }));
   const response = await context.scheduler().send(
     new UpdateScheduleCommand({
-      ...toSdkSchedule(name, groupName, input),
+      ...toSdkSchedule(name, groupName, await withKmsKeyArn(context, input)),
       Target: mergeTarget(current.Target, toSdkScheduleTarget(input.target)),
     }),
   );

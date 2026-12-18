@@ -18,6 +18,11 @@ const HTTPS_URL = /^https:\/\/\S+$/;
 const MAX_DESCRIPTION_LENGTH = 512;
 const MAX_ENDPOINT_LENGTH = 2048;
 const MAX_RATE_LIMIT_PER_SECOND = 300;
+/**
+ * What EventBridge applies when no limit is given. UpdateApiDestination keeps a limit that is
+ * left out, so an emptied field sends this to clear it.
+ */
+const DEFAULT_RATE_LIMIT_PER_SECOND = 300;
 
 export const API_DESTINATION_NAME_CONSTRAINT =
   'Up to 64 letters, numbers, periods (.), hyphens (-) and underscores (_).';
@@ -134,7 +139,7 @@ export function buildApiDestinationSettings(
     connectionArn,
     endpoint: values.endpoint.trim(),
     httpMethod: values.httpMethod,
-    rateLimitPerSecond: rateLimit ? Number(rateLimit) : undefined,
+    rateLimitPerSecond: rateLimit ? Number(rateLimit) : DEFAULT_RATE_LIMIT_PER_SECOND,
   };
 }
 

@@ -3,6 +3,19 @@ const RATE_EXPRESSION_PATTERN = /^rate\((\d+) (minute|minutes|hour|hours|day|day
 const CRON_EXPRESSION_PATTERN = /^cron\((.+)\)$/;
 const CRON_FIELD_COUNT = 6;
 const ANY_VALUE = '?';
+const LIST_SEPARATOR = ',';
+const INCREMENT_SEPARATOR = '/';
+const NUMBER_TOKEN = /\d+/g;
+
+/** The values each cron field takes, as EventBridge documents them; names such as JAN pass. */
+const CRON_RANGES: Record<keyof CronFields, { label: string; min: number; max: number }> = {
+  minutes: { label: 'Minutes', min: 0, max: 59 },
+  hours: { label: 'Hours', min: 0, max: 23 },
+  dayOfMonth: { label: 'Day of month', min: 1, max: 31 },
+  month: { label: 'Month', min: 1, max: 12 },
+  dayOfWeek: { label: 'Day of the week', min: 1, max: 7 },
+  year: { label: 'Year', min: 1970, max: 2199 },
+};
 
 export type RateUnit = 'minutes' | 'hours' | 'days';
 
@@ -71,9 +84,29 @@ export function rateError({ value }: Rate): string | undefined {
     : 'Enter a whole number from 1.';
 }
 
+/** Whether every number of the field, before any "/" increment, lies in its range. */
+function isFieldInRange(value: string, min: number, max: number): boolean {
+  return value.split(LIST_SEPARATOR).every((part) => {
+    const [values = '', increment] = part.split(INCREMENT_SEPARATOR);
+    const numbers = (values.match(NUMBER_TOKEN) ?? []).map(Number);
+    // "#" in the day of the week names the week of the month, which is not a day
+    const days = values.includes('#') ? numbers.slice(0, 1) : numbers;
+    const isIncrementValid = increment === undefined || Number(increment) >= 1;
+    return isIncrementValid && days.every((number) => number >= min && number <= max);
+  });
+}
+
 export function cronError(cron: CronFields): string | undefined {
   if (Object.values(cron).some((field: string) => !field.trim())) {
     return 'Enter a value for every field.';
+  }
+  const outOfRange = (Object.keys(CRON_RANGES) as Array<keyof CronFields>).find((field) => {
+    const { min, max } = CRON_RANGES[field];
+    return !isFieldInRange(cron[field].trim(), min, max);
+  });
+  if (outOfRange !== undefined) {
+    const { label, min, max } = CRON_RANGES[outOfRange];
+    return `${label} takes values from ${min} to ${max}.`;
   }
   const dayOfMonthIsAny = cron.dayOfMonth.trim() === ANY_VALUE;
   const dayOfWeekIsAny = cron.dayOfWeek.trim() === ANY_VALUE;

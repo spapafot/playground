@@ -11,12 +11,22 @@ import { FormActions } from '../../../components/FormActions';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { type TagDraft, toTagMap } from '../../../utils/tags';
+import { isConflict, type RejectedName, rejectedNameError } from '../components/rejected-name';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { hasTagErrors, toKeyErrors, validateEventBridgeTags } from '../eventbridge-tags';
 import { useCreateScheduleGroup } from './scheduler-queries';
 
-const NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+const MAX_NAME_LENGTH = 64;
+const NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 const NAME_CONSTRAINT = 'Up to 64 letters, numbers, periods (.), hyphens (-) and underscores (_).';
+
+function formatNameError(name: string): string | undefined {
+  if (!name) return `Enter a name. ${NAME_CONSTRAINT}`;
+  if (name.length > MAX_NAME_LENGTH) return `Use up to ${MAX_NAME_LENGTH} characters.`;
+  return NAME_PATTERN.test(name)
+    ? undefined
+    : 'Use only letters, numbers, periods (.), hyphens (-) and underscores (_).';
+}
 
 /** Built without a capture. */
 export function CreateScheduleGroupPage() {
@@ -27,8 +37,10 @@ export function CreateScheduleGroupPage() {
   const [name, setName] = useState('');
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [rejectedName, setRejectedName] = useState<RejectedName | null>(null);
   const groupName = name.trim();
-  const nameError = NAME_PATTERN.test(groupName) ? null : `Enter a name. ${NAME_CONSTRAINT}`;
+  const nameError =
+    formatNameError(groupName) ?? rejectedNameError(rejectedName, groupName) ?? null;
   const tagErrors = validateEventBridgeTags(tags);
 
   function submit(event: FormEvent): void {
@@ -45,7 +57,10 @@ export function CreateScheduleGroupPage() {
           });
           navigate(eventbridgePaths.scheduleGroup(groupName));
         },
-        onError: (error) => reportError(error, 'Failed to create schedule group'),
+        onError: (error) => {
+          if (isConflict(error)) setRejectedName({ name: groupName, message: error.message });
+          else reportError(error, 'Failed to create schedule group');
+        },
       },
     );
   }

@@ -32,3 +32,13 @@ export async function resolveRoleArn(
   });
   return role.arn;
 }
+
+/**
+ * Deletes a role that resolveRoleArn made for a save that then failed. The next try makes the
+ * role again from the settings it has then, so the role always matches what is saved.
+ */
+export async function deleteCreatedRole(roleName: string): Promise<void> {
+  await request<void>(`/eventbridge/service-roles/${encodeURIComponent(roleName)}`, {
+    method: 'DELETE',
+  });
+}

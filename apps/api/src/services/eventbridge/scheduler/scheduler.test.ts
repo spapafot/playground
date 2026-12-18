@@ -118,6 +118,25 @@ describe('schedules', () => {
   });
 
   it.each([
+    ['an alias name', 'alias/orders', `arn:aws:kms:${REGION}:${ACCOUNT_ID}:alias/orders`],
+    ['a key ID', '1234abcd-12ab', `arn:aws:kms:${REGION}:${ACCOUNT_ID}:key/1234abcd-12ab`],
+    [
+      'a key ARN',
+      `arn:aws:kms:${REGION}:${ACCOUNT_ID}:key/1234abcd-12ab`,
+      `arn:aws:kms:${REGION}:${ACCOUNT_ID}:key/1234abcd-12ab`,
+    ],
+  ])('should send %s as the ARN Scheduler takes', async (_case, kmsKeyArn, expected) => {
+    schedulerMock.on(CreateScheduleCommand).resolves({ ScheduleArn: SCHEDULE_ARN });
+
+    const response = await send('POST', '/schedules', { ...SCHEDULE, kmsKeyArn });
+
+    expect(response.status).toBe(201);
+    expect(schedulerMock.commandCalls(CreateScheduleCommand)[0]?.args[0].input.KmsKeyArn).toBe(
+      expected,
+    );
+  });
+
+  it.each([
     ['a FIFO queue without a message group ID', { arn: `${QUEUE_ARN}.fifo` }],
     [
       'a stream without a partition key',

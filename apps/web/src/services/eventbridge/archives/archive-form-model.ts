@@ -1,5 +1,6 @@
 import { parseJsonObject } from '../rule-wizard/rule-wizard-model';
 import type { ArchiveDetail, ArchiveSettingsInput, CreateArchiveInput } from './archive-types';
+import { customKeyError } from '../components/custom-key';
 
 const NAME_PATTERN = /^[A-Za-z0-9._-]{1,48}$/;
 const MAX_DESCRIPTION_LENGTH = 512;
@@ -21,6 +22,8 @@ export interface ArchiveFormValues {
   retentionDays: string;
   filtersEvents: boolean;
   eventPattern: string;
+  /** Whether "Customize encryption settings" is ticked. */
+  usesCustomKey: boolean;
   /** Empty while AWS's own key encrypts the events. */
   kmsKeyIdentifier: string;
 }
@@ -31,6 +34,7 @@ export interface ArchiveFormErrors {
   eventBusName?: string;
   retentionDays?: string;
   eventPattern?: string;
+  kmsKey?: string;
 }
 
 export function createArchiveFormValues(eventBusName: string): ArchiveFormValues {
@@ -42,6 +46,7 @@ export function createArchiveFormValues(eventBusName: string): ArchiveFormValues
     retentionDays: '',
     filtersEvents: false,
     eventPattern: DEFAULT_ARCHIVE_PATTERN,
+    usesCustomKey: false,
     kmsKeyIdentifier: '',
   };
 }
@@ -57,6 +62,7 @@ export function archiveToFormValues(archive: ArchiveDetail): ArchiveFormValues {
     eventPattern: archive.eventPattern
       ? JSON.stringify(JSON.parse(archive.eventPattern), null, JSON_INDENT)
       : DEFAULT_ARCHIVE_PATTERN,
+    usesCustomKey: Boolean(archive.kmsKeyIdentifier),
     kmsKeyIdentifier: archive.kmsKeyIdentifier ?? '',
   };
 }
@@ -64,7 +70,7 @@ export function archiveToFormValues(archive: ArchiveDetail): ArchiveFormValues {
 function retentionError({ keepsForever, retentionDays }: ArchiveFormValues): string | undefined {
   if (keepsForever) return undefined;
   const days = Number(retentionDays);
-  return Number.isInteger(days) && days > 0 ? undefined : 'Enter a whole number of days.';
+  return Number.isInteger(days) && days > 0 ? undefined : 'Enter a whole number of days, from 1.';
 }
 
 function patternError({ filtersEvents, eventPattern }: ArchiveFormValues): string | undefined {
@@ -91,6 +97,7 @@ export function validateArchiveForm(
     eventBusName: values.eventBusName ? undefined : 'Choose the event bus to archive.',
     retentionDays: retentionError(values),
     eventPattern: patternError(values),
+    kmsKey: customKeyError(values.usesCustomKey, values.kmsKeyIdentifier),
   };
 }
 

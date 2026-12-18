@@ -119,7 +119,10 @@ export function EventBusForm({
             }
           >
             <CustomKeyField
+              usesCustomKey={values.usesCustomKey}
               value={values.kmsKeyIdentifier}
+              errorText={errors.kmsKey}
+              onUsesCustomKeyChange={(usesCustomKey) => change({ usesCustomKey })}
               onChange={(kmsKeyIdentifier) => change({ kmsKeyIdentifier })}
             />
           </Container>

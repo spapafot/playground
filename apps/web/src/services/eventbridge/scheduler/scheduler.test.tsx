@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import type { ScheduleDetail } from './scheduler-types';
 
 const QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:orders';
@@ -159,6 +159,103 @@ describe('Create schedule', () => {
     ]);
   });
 
+  async function fillScheduleWizard(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(await screen.findByLabelText('Schedule name'), 'nightly');
+    await user.click(screen.getByRole('radio', { name: /Rate-based schedule/ }));
+    await chooseOption(user, /^Flexible time window/, /^Off$/);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await chooseOption(user, /^Target API/, /SQS queue/);
+    fireEvent.change(screen.getByRole('combobox', { name: /SQS queue/ }), {
+      target: { value: QUEUE_ARN },
+    });
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    const roleName = await screen.findByRole('textbox', { name: 'Service role name' });
+    await user.clear(roleName);
+    await user.type(roleName, 'nightly-role');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+  }
+
+  it('should delete the new role when the create fails, and make it again on the next try', async () => {
+    // Arrange
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/eventbridge/service-roles': { status: 201, body: { role: { arn: ROLE_ARN } } },
+      'DELETE /api/eventbridge/service-roles/nightly-role': { status: 204 },
+      [`POST ${SCHEDULES}`]: {
+        status: 400,
+        body: errorBody('ValidationException', 'Invalid Schedule Expression'),
+      },
+    });
+    const user = userEvent.setup();
+    renderApp('/eventbridge/schedules/create?group=reports');
+    await fillScheduleWizard(user);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create schedule' }));
+    await screen.findByText('Invalid Schedule Expression');
+    await user.click(screen.getByRole('button', { name: 'Create schedule' }));
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', SCHEDULES)).toHaveLength(2));
+
+    // Assert
+    expect(getRequestBodies(fetchMock, 'POST', '/api/eventbridge/service-roles')).toHaveLength(2);
+    await waitFor(() =>
+      expect(
+        getRequestBodies(fetchMock, 'DELETE', '/api/eventbridge/service-roles/nightly-role'),
+      ).toHaveLength(2),
+    );
+  });
+
+  it('should not leave the settings with encryption customized but no key', async () => {
+    // Arrange
+    mockApi({ ...routes, '/api/kms/keys': { body: { keys: [] } } });
+    const user = userEvent.setup();
+    renderApp('/eventbridge/schedules/create?group=reports');
+    await user.type(await screen.findByLabelText('Schedule name'), 'nightly');
+    await user.click(screen.getByRole('radio', { name: /Rate-based schedule/ }));
+    await chooseOption(user, /^Flexible time window/, /^Off$/);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await chooseOption(user, /^Target API/, /SQS queue/);
+    fireEvent.change(screen.getByRole('combobox', { name: /SQS queue/ }), {
+      target: { value: QUEUE_ARN },
+    });
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(
+      await screen.findByRole('checkbox', { name: /Customize encryption settings/ }),
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Choose a key, or clear "Customize encryption settings (advanced)".'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create schedule' })).not.toBeInTheDocument();
+  });
+
+  it('should put a taken name on the Name field', async () => {
+    // Arrange
+    mockApi({
+      ...routes,
+      'POST /api/eventbridge/service-roles': { status: 201, body: { role: { arn: ROLE_ARN } } },
+      'DELETE /api/eventbridge/service-roles/nightly-role': { status: 204 },
+      [`POST ${SCHEDULES}`]: {
+        status: 409,
+        body: errorBody('ConflictException', 'Schedule nightly already exists.'),
+      },
+    });
+    const user = userEvent.setup();
+    renderApp('/eventbridge/schedules/create?group=reports');
+    await fillScheduleWizard(user);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create schedule' }));
+
+    // Assert
+    const nameField = await screen.findByLabelText('Schedule name');
+    expect(nameField).toHaveAccessibleDescription(/Schedule nightly already exists\./);
+  });
+
   it('should stay on the first step until its fields are complete', async () => {
     mockApi(routes);
     const user = userEvent.setup();
@@ -232,6 +329,48 @@ describe('Schedule groups', () => {
     await user.click(within(row).getByRole('radio'));
 
     expect(screen.getByRole('button', { name: 'Delete' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('should put a taken group name on the name field', async () => {
+    // Arrange
+    mockApi({
+      ...routes,
+      'POST /api/eventbridge/schedule-groups': {
+        status: 409,
+        body: errorBody('ConflictException', 'Schedule group reports already exists.'),
+      },
+    });
+    const user = userEvent.setup();
+    renderApp('/eventbridge/schedule-groups/create');
+
+    // Act
+    await user.type(await screen.findByLabelText('Schedule group name'), 'reports');
+    await user.click(screen.getByRole('button', { name: 'Create schedule group' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(screen.getByLabelText('Schedule group name')).toHaveAccessibleDescription(
+        /Schedule group reports already exists\./,
+      ),
+    );
+  });
+
+  it('should say which characters a group name takes', async () => {
+    // Arrange
+    mockApi(routes);
+    const user = userEvent.setup();
+    renderApp('/eventbridge/schedule-groups/create');
+
+    // Act
+    await user.type(await screen.findByLabelText('Schedule group name'), 'bad name!');
+    await user.click(screen.getByRole('button', { name: 'Create schedule group' }));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        'Use only letters, numbers, periods (.), hyphens (-) and underscores (_).',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('should create a group with its tags', async () => {

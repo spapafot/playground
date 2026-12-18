@@ -3,8 +3,9 @@ import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
 import { useReportError } from '../../../shell/notifications';
+import { isConflict, type RejectedName, rejectedNameError } from '../components/rejected-name';
 import { useWizardSteps, WIZARD_I18N_STRINGS } from '../components/use-wizard-steps';
-import { resolveRoleArn } from '../service-roles/resolve-role';
+import { deleteCreatedRole, resolveRoleArn } from '../service-roles/resolve-role';
 import {
   buildPipeInput,
   isPipeStepValid,
@@ -40,8 +41,12 @@ export function PipeWizard({ mode, initialValues, onSave, onCancel }: PipeWizard
   const reportError = useReportError();
   const [values, setValues] = useState(initialValues);
   const [isSaving, setIsSaving] = useState(false);
+  const [rejectedName, setRejectedName] = useState<RejectedName | null>(null);
+  const nameError = rejectedNameError(rejectedName, values.name);
   const { activeStepIndex, setActiveStepIndex, showsErrors, navigate, submit } = useWizardSteps(
-    (stepIndex) => isPipeStepValid(stepIndex, values),
+    (stepIndex) =>
+      isPipeStepValid(stepIndex, values) &&
+      !(stepIndex === PIPE_STEP.source && nameError !== undefined),
     PIPE_STEP.review,
   );
   const verb = mode === 'create' ? 'create' : 'save';
@@ -59,8 +64,17 @@ export function PipeWizard({ mode, initialValues, onSave, onCancel }: PipeWizard
     setValues((current) => ({ ...current, ...changes }));
   }
 
+  async function discardRole(roleName: string): Promise<void> {
+    try {
+      await deleteCreatedRole(roleName);
+    } catch (error) {
+      reportError(error as ApiError, `Failed to delete the role ${roleName} made for this pipe`);
+    }
+  }
+
   async function save(): Promise<void> {
     setIsSaving(true);
+    let createdRoleName: string | null = null;
     try {
       const draft = buildPipeInput(values, '');
       const roleArn = await resolveRoleArn(
@@ -68,11 +82,17 @@ export function PipeWizard({ mode, initialValues, onSave, onCancel }: PipeWizard
         'pipes',
         pipeRoleUsage(source.arn.trim(), draft),
       );
-      // A second try after a failure must not create the role again
-      change({ role: { mode: 'existing', roleArn } });
+      if (values.role.mode === 'new') createdRoleName = values.role.roleName;
       await onSave(values, { ...draft, roleArn });
     } catch (error) {
-      reportError(error as ApiError, `Failed to ${verb} pipe`);
+      // The role was made for these settings; the next try makes it again for its own
+      if (createdRoleName !== null) await discardRole(createdRoleName);
+      if (mode === 'create' && isConflict(error)) {
+        setRejectedName({ name: values.name.trim(), message: error.message });
+        setActiveStepIndex(PIPE_STEP.source);
+      } else {
+        reportError(error as ApiError, `Failed to ${verb} pipe`);
+      }
     } finally {
       setIsSaving(false);
     }
@@ -84,7 +104,10 @@ export function PipeWizard({ mode, initialValues, onSave, onCancel }: PipeWizard
         <PipeSourceStep
           mode={mode}
           values={values}
-          nameErrors={showsErrors(PIPE_STEP.source) ? validatePipeName(values) : {}}
+          nameErrors={{
+            ...(showsErrors(PIPE_STEP.source) ? validatePipeName(values) : {}),
+            ...(nameError === undefined ? {} : { name: nameError }),
+          }}
           sourceErrors={showsErrors(PIPE_STEP.source) ? validatePipeSource(source) : {}}
           onChange={change}
         />

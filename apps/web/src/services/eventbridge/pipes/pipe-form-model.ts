@@ -32,6 +32,7 @@ import {
   validatePipeTarget,
 } from './pipe-target-model';
 import type { PipeDetail, PipeInput } from './pipe-types';
+import { customKeyError } from '../components/custom-key';
 
 const NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const MAX_DESCRIPTION_LENGTH = 512;
@@ -59,6 +60,8 @@ export interface PipeFormValues {
   target: PipeTargetDraft;
   startsImmediately: boolean;
   logging: LoggingDraft;
+  /** Whether "Customize encryption settings" is ticked. */
+  usesCustomKey: boolean;
   kmsKeyArn: string;
   role: ServiceRoleChoice;
   tags: TagDraft[];
@@ -71,6 +74,7 @@ export interface PipeNameErrors {
 
 export interface PipeSettingsErrors {
   role: string | null;
+  kmsKey?: string;
   logGroupName?: string;
   tags: Array<string | null>;
 }
@@ -87,6 +91,7 @@ export function createPipeFormValues(
     target: EMPTY_PIPE_TARGET,
     startsImmediately: true,
     logging: NO_LOGGING,
+    usesCustomKey: false,
     kmsKeyArn: '',
     role: { mode: 'new', roleName: suggestRoleName(PIPE_ROLE_NAME_PREFIX) },
     tags: [],
@@ -108,6 +113,7 @@ export function pipeToFormValues(pipe: PipeDetail): PipeFormValues {
       includesData: pipe.logging?.includesExecutionData ?? false,
       logGroupName: pipe.logging?.logGroupName ?? '',
     },
+    usesCustomKey: Boolean(pipe.kmsKeyArn),
     kmsKeyArn: pipe.kmsKeyArn ?? '',
     role: { mode: 'existing', roleArn: pipe.roleArn },
     tags: fromTagMap(pipe.tags),
@@ -148,6 +154,7 @@ export function validatePipeFilters(filters: string[]): Array<string | null> {
 export function validatePipeSettings(values: PipeFormValues): PipeSettingsErrors {
   return {
     role: serviceRoleError(values.role),
+    kmsKey: customKeyError(values.usesCustomKey, values.kmsKeyArn),
     tags: validateEventBridgeTags(values.tags),
     logGroupName: logGroupNameError(values.logging, suggestedPipeLogGroup(values)),
   };
@@ -167,8 +174,10 @@ export function isPipeStepValid(stepIndex: number, values: PipeFormValues): bool
     case PIPE_STEP.target:
       return hasNoErrors(validatePipeTarget(values.target, values.source.batchSize));
     case PIPE_STEP.settings: {
-      const { role, logGroupName, tags } = validatePipeSettings(values);
-      return role === null && logGroupName === undefined && !hasTagErrors(tags);
+      const { role, kmsKey, logGroupName, tags } = validatePipeSettings(values);
+      return (
+        role === null && kmsKey === undefined && logGroupName === undefined && !hasTagErrors(tags)
+      );
     }
     default:
       return true;

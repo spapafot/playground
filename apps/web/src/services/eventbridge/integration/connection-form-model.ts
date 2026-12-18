@@ -9,6 +9,7 @@ import type {
   ParametersInput,
   UpdateConnectionInput,
 } from './integration-types';
+import { customKeyError } from '../components/custom-key';
 
 const NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const HTTPS_URL = /^https:\/\/\S+$/;
@@ -63,6 +64,8 @@ export interface AuthorizationValues {
 export interface ConnectionFormValues extends AuthorizationValues {
   name: string;
   description: string;
+  /** Whether "Customize encryption settings" is ticked. */
+  usesCustomKey: boolean;
   /** Empty while AWS's own key encrypts the secret. */
   kmsKeyIdentifier: string;
 }
@@ -82,6 +85,7 @@ export interface AuthorizationErrors {
 export interface ConnectionFormErrors extends AuthorizationErrors {
   name?: string;
   description?: string;
+  kmsKey?: string;
 }
 
 export const EMPTY_AUTHORIZATION: AuthorizationValues = {
@@ -99,7 +103,13 @@ export const EMPTY_AUTHORIZATION: AuthorizationValues = {
 };
 
 export function createConnectionFormValues(): ConnectionFormValues {
-  return { ...EMPTY_AUTHORIZATION, name: '', description: '', kmsKeyIdentifier: '' };
+  return {
+    ...EMPTY_AUTHORIZATION,
+    name: '',
+    description: '',
+    usesCustomKey: false,
+    kmsKeyIdentifier: '',
+  };
 }
 
 export function createParameterDraft(): ParameterDraft {
@@ -130,6 +140,7 @@ export function connectionToFormValues(connection: ConnectionDetail): Connection
   return {
     name: connection.name,
     description: connection.description ?? '',
+    usesCustomKey: Boolean(connection.kmsKeyIdentifier),
     kmsKeyIdentifier: connection.kmsKeyIdentifier ?? '',
     authorizationType: connection.authorizationType ?? EMPTY_AUTHORIZATION.authorizationType,
     apiKeyName: connection.apiKeyName ?? '',
@@ -249,6 +260,7 @@ export function validateConnectionForm(
       values.description.length > MAX_DESCRIPTION_LENGTH
         ? `Use up to ${MAX_DESCRIPTION_LENGTH} characters.`
         : undefined,
+    kmsKey: customKeyError(values.usesCustomKey, values.kmsKeyIdentifier),
     ...(checksAuthorization ? validateAuthorization(values, isEdit) : {}),
   };
 }

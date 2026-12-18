@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import type { PipeDetail } from './pipe-types';
 
 const QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:orders';
@@ -190,6 +190,44 @@ describe('Create pipe', () => {
     ]);
   });
 
+  it('should delete the new role after a taken name and show the name on its field', async () => {
+    // Arrange
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/eventbridge/service-roles': { status: 201, body: { role: { arn: ROLE_ARN } } },
+      'DELETE /api/eventbridge/service-roles/orders-pipe-role': { status: 204 },
+      [`POST ${PIPES}`]: {
+        status: 409,
+        body: errorBody('ConflictException', 'Pipe orders-pipe already exists.'),
+      },
+    });
+    const user = userEvent.setup();
+    renderApp(`/eventbridge/pipes/create?source=${encodeURIComponent(QUEUE_ARN)}`);
+    await user.type(await screen.findByLabelText('Pipe name'), 'orders-pipe');
+    await goToNextStep(user, 'Event patterns');
+    await goToNextStep(user, 'Enrichment');
+    await goToNextStep(user, 'Target');
+    await chooseOption(user, /^Target service/, /SQS queue/);
+    enterArn(/SQS queue/, TARGET_ARN);
+    await goToNextStep(user, 'Permissions');
+    const roleName = screen.getByRole('textbox', { name: 'Service role name' });
+    await user.clear(roleName);
+    await user.type(roleName, 'orders-pipe-role');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create pipe' }));
+
+    // Assert
+    const nameField = await screen.findByLabelText('Pipe name');
+    await waitFor(() =>
+      expect(nameField).toHaveAccessibleDescription(/Pipe orders-pipe already exists\./),
+    );
+    expect(
+      getRequestBodies(fetchMock, 'DELETE', '/api/eventbridge/service-roles/orders-pipe-role'),
+    ).toHaveLength(1);
+  });
+
   it('should stay on the first step until the name and the source are complete', async () => {
     mockApi(routes);
     const user = userEvent.setup();
@@ -294,5 +332,20 @@ describe('Pipe details', () => {
 
     expect(await screen.findByText('Create failed')).toBeInTheDocument();
     expect(screen.getByText('Source does not exist.')).toBeInTheDocument();
+  });
+
+  it('should not offer Start for a pipe whose creation failed', async () => {
+    // Arrange
+    const failed = { ...pipe, state: 'CREATE_FAILED', stateReason: 'Source does not exist.' };
+    mockApi({ ...routes, [`${PIPES}/orders-pipe`]: { body: { pipe: failed } } });
+
+    // Act
+    renderApp('/eventbridge/pipes/orders-pipe');
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Start' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 });

@@ -44,6 +44,7 @@ import {
   parseOneTimeExpression,
   zonedToIso,
 } from './time-zones';
+import { customKeyError } from '../components/custom-key';
 
 const NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const MAX_DESCRIPTION_LENGTH = 512;
@@ -73,6 +74,8 @@ export interface ScheduleFormValues {
   enabled: boolean;
   deletesAfterCompletion: boolean;
   delivery: DeliverySettingsDraft;
+  /** Whether "Customize encryption settings" is ticked. */
+  usesCustomKey: boolean;
   kmsKeyArn: string;
   role: ServiceRoleChoice;
 }
@@ -91,6 +94,7 @@ export interface SchedulePatternErrors {
 
 export interface ScheduleSettingsErrors {
   delivery: DeliverySettingsErrors;
+  kmsKey?: string;
   role: string | null;
 }
 
@@ -111,6 +115,7 @@ export function createScheduleFormValues(groupName = DEFAULT_GROUP_NAME): Schedu
     enabled: true,
     deletesAfterCompletion: false,
     delivery: DEFAULT_DELIVERY_SETTINGS,
+    usesCustomKey: false,
     kmsKeyArn: '',
     role: { mode: 'new', roleName: suggestRoleName(ROLE_NAME_PREFIX) },
   };
@@ -139,6 +144,7 @@ export function scheduleToFormValues(schedule: ScheduleDetail): ScheduleFormValu
     enabled: schedule.state === 'ENABLED',
     deletesAfterCompletion: schedule.actionAfterCompletion === 'DELETE',
     delivery: deliverySettingsToDraft(schedule.target),
+    usesCustomKey: Boolean(schedule.kmsKeyArn),
     kmsKeyArn: schedule.kmsKeyArn ?? '',
     role: { mode: 'existing', roleArn: schedule.target.roleArn },
   };
@@ -187,6 +193,7 @@ export function validateSchedulePattern(values: ScheduleFormValues): SchedulePat
 export function validateScheduleSettings(values: ScheduleFormValues): ScheduleSettingsErrors {
   return {
     delivery: validateDeliverySettings(values.delivery),
+    kmsKey: customKeyError(values.usesCustomKey, values.kmsKeyArn),
     role: serviceRoleError(values.role),
   };
 }
@@ -205,7 +212,7 @@ export function isScheduleStepValid(stepIndex: number, values: ScheduleFormValue
       return isFree(validateScheduleTarget(values.target));
     case SCHEDULE_STEP.settings: {
       const errors = validateScheduleSettings(values);
-      return errors.role === null && isFree(errors.delivery);
+      return errors.role === null && errors.kmsKey === undefined && isFree(errors.delivery);
     }
     default:
       return true;

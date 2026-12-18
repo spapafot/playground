@@ -24,7 +24,7 @@ import { ResourcePage } from '../components/ResourcePage';
 import { prettyPrintJson, TARGET_KIND_LABELS } from '../eventbridge-format';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { PIPE_SOURCE_LABELS, STARTING_POSITION_LABELS } from './pipe-labels';
-import { isPipeInTransition } from './pipe-state';
+import { pipeToggle } from './pipe-state';
 import { enrichmentKind } from './pipe-target-model';
 import type { PipeDetail, PipeStreamSettings } from './pipe-types';
 import { PipeStatus } from './PipeStatus';
@@ -221,19 +221,23 @@ export function PipePage() {
         query={query}
         backHref={eventbridgePaths.pipes}
         backText="Pipes"
-        renderActions={(pipe) => (
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button
-              disabled={isPipeInTransition(pipe.state)}
-              loading={isPending}
-              onClick={() => toggle(pipe)}
-            >
-              {pipe.state === 'RUNNING' ? 'Stop' : 'Start'}
-            </Button>
-            <Button onClick={() => navigate(eventbridgePaths.editPipe(name))}>Edit</Button>
-            <Button onClick={() => setIsDeleteOpen(true)}>Delete</Button>
-          </SpaceBetween>
-        )}
+        renderActions={(pipe) => {
+          const { label, disabledReason } = pipeToggle(pipe.state);
+          return (
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button
+                disabled={disabledReason !== undefined}
+                disabledReason={disabledReason}
+                loading={isPending}
+                onClick={() => toggle(pipe)}
+              >
+                {label}
+              </Button>
+              <Button onClick={() => navigate(eventbridgePaths.editPipe(name))}>Edit</Button>
+              <Button onClick={() => setIsDeleteOpen(true)}>Delete</Button>
+            </SpaceBetween>
+          );
+        }}
       >
         {(pipe) => (
           <SpaceBetween size="l">

@@ -12,7 +12,7 @@ import { formatDateTime } from '../../../utils/format';
 import { resourceNameFromArn, TARGET_KIND_LABELS } from '../eventbridge-format';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { PIPE_SOURCE_LABELS } from './pipe-labels';
-import { isPipeInTransition } from './pipe-state';
+import { pipeToggle } from './pipe-state';
 import type { PipeSummary } from './pipe-types';
 import { PipeStatus } from './PipeStatus';
 import { useDeletePipe, usePipes } from './pipes-queries';
@@ -82,29 +82,33 @@ export function PipesPage() {
         emptyDescription="A pipe moves records from one source to one target."
         emptyAction={<Button onClick={openCreate}>Create pipe</Button>}
         isSelectable
-        renderActions={(selected) => (
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button
-              disabled={!selected || isPipeInTransition(selected.state)}
-              loading={isPending}
-              onClick={() => selected && toggle(selected)}
-            >
-              {selected && selected.state !== 'RUNNING' ? 'Start' : 'Stop'}
-            </Button>
-            <Button
-              disabled={!selected}
-              onClick={() => selected && navigate(eventbridgePaths.editPipe(selected.name))}
-            >
-              Edit
-            </Button>
-            <Button disabled={!selected} onClick={() => setPipeToDelete(selected ?? null)}>
-              Delete
-            </Button>
-            <Button variant="primary" onClick={openCreate}>
-              Create pipe
-            </Button>
-          </SpaceBetween>
-        )}
+        renderActions={(selected) => {
+          const selectedToggle = selected ? pipeToggle(selected.state) : undefined;
+          return (
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button
+                disabled={!selected || selectedToggle?.disabledReason !== undefined}
+                disabledReason={selectedToggle?.disabledReason}
+                loading={isPending}
+                onClick={() => selected && toggle(selected)}
+              >
+                {selectedToggle?.label ?? 'Stop'}
+              </Button>
+              <Button
+                disabled={!selected}
+                onClick={() => selected && navigate(eventbridgePaths.editPipe(selected.name))}
+              >
+                Edit
+              </Button>
+              <Button disabled={!selected} onClick={() => setPipeToDelete(selected ?? null)}>
+                Delete
+              </Button>
+              <Button variant="primary" onClick={openCreate}>
+                Create pipe
+              </Button>
+            </SpaceBetween>
+          );
+        }}
       />
       {pipeToDelete && (
         <DeleteResourceModal

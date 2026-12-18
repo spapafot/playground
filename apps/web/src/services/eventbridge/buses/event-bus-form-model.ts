@@ -14,6 +14,7 @@ import type {
 } from '../eventbridge-types';
 import { arnError } from '../targets/arn-error';
 import type { DeadLetterQueueDraft } from '../targets/DeadLetterQueueFields';
+import { customKeyError } from '../components/custom-key';
 
 const MAX_NAME_LENGTH = 256;
 const MAX_DESCRIPTION_LENGTH = 512;
@@ -29,6 +30,8 @@ export const DESCRIPTION_CONSTRAINT_TEXT = 'Maximum 512 characters.';
 export interface EventBusFormValues {
   name: string;
   description: string;
+  /** Whether "Customize encryption settings" is ticked. */
+  usesCustomKey: boolean;
   /** Empty while AWS's own key encrypts the events. */
   kmsKeyIdentifier: string;
   deadLetterQueue: DeadLetterQueueDraft;
@@ -39,6 +42,7 @@ export interface EventBusFormValues {
 export interface EventBusFormErrors {
   name?: string;
   description?: string;
+  kmsKey?: string;
   deadLetterQueueArn?: string;
   logGroupName?: string;
   tagKeys: Record<number, string>;
@@ -48,6 +52,7 @@ export function createEventBusFormValues(): EventBusFormValues {
   return {
     name: '',
     description: '',
+    usesCustomKey: false,
     kmsKeyIdentifier: '',
     deadLetterQueue: { usesDeadLetterQueue: false, deadLetterQueueArn: '' },
     logging: NO_LOGGING,
@@ -61,6 +66,7 @@ export function eventBusToFormValues(eventBus: EventBusDetail): EventBusFormValu
   return {
     name: eventBus.name,
     description: eventBus.description ?? '',
+    usesCustomKey: Boolean(eventBus.kmsKeyIdentifier),
     kmsKeyIdentifier: eventBus.kmsKeyIdentifier ?? '',
     deadLetterQueue: {
       usesDeadLetterQueue: deadLetterQueueArn !== null,
@@ -111,6 +117,7 @@ export function validateEventBusForm(
       values.description.length > MAX_DESCRIPTION_LENGTH
         ? `The description can have up to ${MAX_DESCRIPTION_LENGTH} characters.`
         : undefined,
+    kmsKey: customKeyError(values.usesCustomKey, values.kmsKeyIdentifier),
     deadLetterQueueArn: usesDeadLetterQueue
       ? arnError(deadLetterQueueArn, 'Choose a queue or enter its ARN.')
       : undefined,

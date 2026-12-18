@@ -56,7 +56,10 @@ export function ScheduleSettingsStep({ values, errors, onChange }: ScheduleSetti
       </Container>
       <Container header={<Header variant="h2">Encryption</Header>}>
         <CustomKeyField
+          usesCustomKey={values.usesCustomKey}
           value={values.kmsKeyArn}
+          errorText={errors.kmsKey}
+          onUsesCustomKeyChange={(usesCustomKey) => onChange({ usesCustomKey })}
           onChange={(kmsKeyArn) => onChange({ kmsKeyArn })}
         />
       </Container>
