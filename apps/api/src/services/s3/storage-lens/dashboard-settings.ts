@@ -10,7 +10,7 @@ import type {
 import { z } from 'zod';
 
 const BUCKET_ARN_PREFIX = 'arn:aws:s3:::';
-const MAX_SCOPE_BUCKETS = 50;
+export const MAX_SCOPE_BUCKETS = 50;
 const MAX_PREFIX_DEPTH = 10;
 const MAX_PERCENTAGE = 100;
 const MAX_STORAGE_LENS_GROUPS = 50;
@@ -29,6 +29,9 @@ const METRIC_CATEGORIES = Object.keys(METRIC_MEMBERS) as [MetricCategory, ...Met
 
 const bucketNameSchema = z.string().min(3).max(63);
 
+/** The name rules of S3 Storage Lens and S3 Storage Lens for Tables dashboards. */
+export const dashboardNameSchema = z.string().regex(/^[A-Za-z0-9._-]{1,64}$/);
+
 /** The name rules of CreateStorageLensGroup. */
 export const storageLensGroupNameSchema = z
   .string()
@@ -44,7 +47,7 @@ function hasKeyWhenNeeded({ encryption, kmsKeyArn }: { encryption: string; kmsKe
 }
 const KEY_REQUIRED = { message: 'SSE-KMS needs a key' };
 
-const exportSchema = z
+export const exportSchema = z
   .object({
     format: z.enum(['CSV', 'Parquet']),
     bucketName: bucketNameSchema,
@@ -54,7 +57,7 @@ const exportSchema = z
   .refine(hasKeyWhenNeeded, KEY_REQUIRED);
 
 /** A table bucket destination: AWS keeps the report in its own aws-s3 table bucket. */
-const tableExportSchema = z.object(encryptionFields).refine(hasKeyWhenNeeded, KEY_REQUIRED);
+export const tableExportSchema = z.object(encryptionFields).refine(hasKeyWhenNeeded, KEY_REQUIRED);
 
 export const dashboardSettingsSchema = z.object({
   isEnabled: z.boolean(),
@@ -94,15 +97,15 @@ export const dashboardSettingsSchema = z.object({
 
 /** The part of a Storage Lens configuration that the dashboard form edits. */
 export type DashboardSettings = z.infer<typeof dashboardSettingsSchema>;
-type MetricsExport = NonNullable<DashboardSettings['metricsExport']>;
-type TableExport = NonNullable<DashboardSettings['tableExport']>;
+export type MetricsExport = NonNullable<DashboardSettings['metricsExport']>;
+export type TableExport = NonNullable<DashboardSettings['tableExport']>;
 type StorageLensGroups = NonNullable<DashboardSettings['storageLensGroups']>;
 
-function toBucketName(arn: string): string {
+export function toBucketName(arn: string): string {
   return arn.startsWith(BUCKET_ARN_PREFIX) ? arn.slice(BUCKET_ARN_PREFIX.length) : arn;
 }
 
-function toBucketArn(name: string): string {
+export function toBucketArn(name: string): string {
   return `${BUCKET_ARN_PREFIX}${name}`;
 }
 

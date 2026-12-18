@@ -8,6 +8,7 @@ import { createDirectoryBucketsRoutes } from './directory-buckets/routes.js';
 import { createFileSystemsRoutes } from './file-systems/routes.js';
 import { createStorageLensGroupsRoutes } from './storage-lens-groups/routes.js';
 import { createStorageLensRoutes } from './storage-lens/routes.js';
+import { createTableStorageLensRoutes } from './storage-lens/table-routes.js';
 import { createTableBucketsRoutes } from './table-buckets/routes.js';
 import { createVectorBucketsRoutes } from './vector-buckets/routes.js';
 import { createBucketOptionRoutes } from './shared/bucket-options.js';
@@ -26,6 +27,7 @@ const AREA_ROUTES: readonly S3AreaRoutes[] = [
   createAccessGrantsRoutes,
   createAccessAnalyzerRoutes,
   createStorageLensRoutes,
+  createTableStorageLensRoutes,
   createStorageLensGroupsRoutes,
 ];
 

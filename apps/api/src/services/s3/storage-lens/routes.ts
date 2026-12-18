@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import { tagMapSchema, tagsBodySchema } from '../shared/s3-area-common.js';
 import type { S3AreaRoutes } from '../shared/s3-area-context.js';
-import { dashboardSettingsSchema } from './dashboard-settings.js';
+import { dashboardNameSchema, dashboardSettingsSchema } from './dashboard-settings.js';
 import {
   createDashboard,
   deleteDashboard,
@@ -13,10 +13,8 @@ import {
   updateDashboard,
 } from './storage-lens-service.js';
 
-const DASHBOARD_NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
-
 const createDashboardSchema = z.object({
-  name: z.string().regex(DASHBOARD_NAME_PATTERN),
+  name: dashboardNameSchema,
   settings: dashboardSettingsSchema,
   tags: tagMapSchema.optional(),
 });
