@@ -8,6 +8,7 @@ import {
   GetKeyLastUsageCommand,
   GetKeyPolicyCommand,
   GetKeyRotationStatusCommand,
+  GetPublicKeyCommand,
   KMSClient,
   ListAliasesCommand,
   ListKeyRotationsCommand,
@@ -18,10 +19,11 @@ import {
   ScheduleKeyDeletionCommand,
   TagResourceCommand,
   UntagResourceCommand,
+  UpdateKeyDescriptionCommand,
 } from '@aws-sdk/client-kms';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createKmsService, diffTags, toKeySummary } from './kms-service.js';
+import { createKmsService, diffTags, toKeySummary, toPem } from './kms-service.js';
 
 const kmsMock = mockClient(KMSClient);
 const service = createKmsService({ getClient: () => new KMSClient({ region: 'us-east-1' }) });
@@ -79,7 +81,52 @@ describe('toKeySummary', () => {
       deletionDate: '2026-11-21T10:00:00.000Z',
       multiRegion: false,
       currentKeyMaterialId: 'a'.repeat(64),
+      encryptionAlgorithms: [],
+      signingAlgorithms: [],
+      macAlgorithms: [],
+      keyAgreementAlgorithms: [],
+      encapsulationAlgorithms: [],
+      expirationModel: null,
+      validTo: null,
     });
+  });
+
+  it('should map the algorithms and the expiration of imported key material', () => {
+    // Act
+    const summary = toKeySummary(
+      customerKey({
+        KeySpec: 'RSA_2048',
+        SigningAlgorithms: ['RSASSA_PSS_SHA_256'],
+        Origin: 'EXTERNAL',
+        ExpirationModel: 'KEY_MATERIAL_EXPIRES',
+        ValidTo: CREATED,
+      }),
+      [],
+    );
+
+    // Assert
+    expect(summary).toMatchObject({
+      signingAlgorithms: ['RSASSA_PSS_SHA_256'],
+      expirationModel: 'KEY_MATERIAL_EXPIRES',
+      validTo: '2026-11-21T10:00:00.000Z',
+    });
+  });
+});
+
+describe('toPem', () => {
+  it('should wrap the base64 body at 64 characters', () => {
+    // Arrange
+    const der = new Uint8Array(60).fill(255);
+
+    // Act
+    const pem = toPem(der);
+
+    // Assert
+    const lines = pem.trim().split('\n');
+    expect(lines[0]).toBe('-----BEGIN PUBLIC KEY-----');
+    expect(lines[1]).toHaveLength(64);
+    expect(lines[2]).toBe('/'.repeat(16));
+    expect(lines[3]).toBe('-----END PUBLIC KEY-----');
   });
 });
 
@@ -200,6 +247,9 @@ describe('createKmsService', () => {
       description: 'Orders',
       tags: { team: 'payments' },
       policy: '{"Version":"2012-10-17","Statement":[]}',
+      keySpec: 'SYMMETRIC_DEFAULT',
+      keyUsage: 'ENCRYPT_DECRYPT',
+      origin: 'AWS_KMS',
     };
 
     it('should create a default symmetric key, then its alias', async () => {
@@ -228,6 +278,28 @@ describe('createKmsService', () => {
       expect(key.aliases).toEqual(['orders']);
     });
 
+    it('should pass the chosen key spec, key usage and origin', async () => {
+      // Arrange
+      kmsMock.on(ListAliasesCommand).resolves({ Aliases: [] });
+      kmsMock.on(CreateKeyCommand).resolves({ KeyMetadata: customerKey() });
+      kmsMock.on(CreateAliasCommand).resolves({});
+
+      // Act
+      await service.createKey({
+        ...input,
+        keySpec: 'ECC_NIST_P256',
+        keyUsage: 'SIGN_VERIFY',
+        origin: 'EXTERNAL',
+      });
+
+      // Assert
+      expect(kmsMock.commandCalls(CreateKeyCommand)[0]?.args[0].input).toMatchObject({
+        KeySpec: 'ECC_NIST_P256',
+        KeyUsage: 'SIGN_VERIFY',
+        Origin: 'EXTERNAL',
+      });
+    });
+
     it('should refuse a taken alias before it creates a key', async () => {
       // Arrange
       kmsMock.on(ListAliasesCommand).resolves({
@@ -240,6 +312,41 @@ describe('createKmsService', () => {
       // Assert
       await expect(result).rejects.toMatchObject({ name: 'AlreadyExistsException' });
       expect(kmsMock.commandCalls(CreateKeyCommand)).toHaveLength(0);
+    });
+  });
+
+  describe('description and public key', () => {
+    it('should send an empty description to clear it', async () => {
+      // Arrange
+      kmsMock.on(UpdateKeyDescriptionCommand).resolves({});
+
+      // Act
+      await service.updateDescription(CUSTOMER_KEY_ID, '');
+
+      // Assert
+      expect(kmsMock.commandCalls(UpdateKeyDescriptionCommand)[0]?.args[0].input).toEqual({
+        KeyId: CUSTOMER_KEY_ID,
+        Description: '',
+      });
+    });
+
+    it('should answer the public key as PEM', async () => {
+      // Arrange
+      kmsMock.on(GetPublicKeyCommand).resolves({
+        PublicKey: new Uint8Array([1, 2, 3]),
+        KeySpec: 'RSA_2048',
+        KeyUsage: 'SIGN_VERIFY',
+      });
+
+      // Act
+      const publicKey = await service.getPublicKey(CUSTOMER_KEY_ID);
+
+      // Assert
+      expect(publicKey).toEqual({
+        pem: '-----BEGIN PUBLIC KEY-----\nAQID\n-----END PUBLIC KEY-----\n',
+        keySpec: 'RSA_2048',
+        keyUsage: 'SIGN_VERIFY',
+      });
     });
   });
 

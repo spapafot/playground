@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../validation.js';
+import { isCompatibleSpec, isImportableSpec, KEY_SPECS, KEY_USAGES, ORIGINS } from './key-specs.js';
 import type { KmsService } from './kms-service.js';
 
 // AWS's limits: an alias name of up to 256 characters including "alias/", a description of up to
@@ -63,12 +64,30 @@ const policyDocument = z
 
 const listQuerySchema = z.object({ manager: z.enum(['customer', 'aws']).default('customer') });
 
-const createKeySchema = z.object({
-  alias: aliasName,
-  description: z.string().max(MAX_DESCRIPTION_LENGTH).default(''),
-  tags: tagMap.default({}),
-  policy: policyDocument,
-});
+const description = z
+  .string()
+  .max(MAX_DESCRIPTION_LENGTH, `Use ${MAX_DESCRIPTION_LENGTH} characters or fewer.`);
+
+const createKeySchema = z
+  .object({
+    alias: aliasName,
+    description: description.default(''),
+    tags: tagMap.default({}),
+    policy: policyDocument,
+    keySpec: z.enum(KEY_SPECS).default('SYMMETRIC_DEFAULT'),
+    keyUsage: z.enum(KEY_USAGES).default('ENCRYPT_DECRYPT'),
+    origin: z.enum(ORIGINS).default('AWS_KMS'),
+  })
+  .refine((input) => isCompatibleSpec(input.keyUsage, input.keySpec), {
+    message: 'This key spec cannot be used with this key usage.',
+    path: ['keySpec'],
+  })
+  .refine((input) => input.origin === 'AWS_KMS' || isImportableSpec(input.keySpec), {
+    message: 'Key material of this key spec cannot be imported.',
+    path: ['origin'],
+  });
+
+const descriptionSchema = z.object({ description });
 
 const policySchema = z.object({ policy: policyDocument });
 const tagsSchema = z.object({ tags: tagMap });
@@ -107,6 +126,16 @@ export function createKmsRoutes(service: KmsService) {
     })
     .get('/keys/:keyId', async (context) =>
       context.json({ key: await service.getKey(context.req.param('keyId')) }),
+    )
+    .put('/keys/:keyId/description', validate('json', descriptionSchema), async (context) => {
+      await service.updateDescription(
+        context.req.param('keyId'),
+        context.req.valid('json').description,
+      );
+      return context.body(null, 204);
+    })
+    .get('/keys/:keyId/public-key', async (context) =>
+      context.json({ publicKey: await service.getPublicKey(context.req.param('keyId')) }),
     )
     .get('/keys/:keyId/policy', async (context) =>
       context.json({ policy: await service.getPolicy(context.req.param('keyId')) }),
