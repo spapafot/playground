@@ -95,7 +95,14 @@ export function ResourceTable<Item>({
       sorting: firstColumn ? { defaultState: { sortingColumn: firstColumn } } : {},
       selection: { trackBy: getKey },
     });
-  const selectedItem = collectionProps.selectedItems?.[0];
+  // The collection keeps the object selected before a refetch, so the actions get the row's
+  // current data, or nothing once the row is gone
+  const selection = collectionProps.selectedItems?.[0];
+  const selectedKey = selection === undefined ? undefined : getKey(selection);
+  const selectedItem =
+    selectedKey === undefined
+      ? undefined
+      : resources?.find((resource) => getKey(resource) === selectedKey);
 
   return (
     <SpaceBetween size="m">
