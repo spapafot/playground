@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
 import type { WireItem } from './attribute-codec.js';
-import type { ItemPage, TableDetail } from './dynamodb-service.js';
+import type { ItemPage } from './items/items-service.js';
+import type { TableDetail } from './tables/tables-service.js';
 
 const ACTIVE_POLL_INTERVAL_MS = 500;
 const ACTIVE_TIMEOUT_MS = 20_000;
