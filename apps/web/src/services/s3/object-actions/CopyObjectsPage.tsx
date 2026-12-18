@@ -58,16 +58,33 @@ function parseDestination(uri: string): { bucket: string; prefix: string } | nul
   return isFolder ? location : null;
 }
 
+/** Moving an object onto itself would delete it, so S3 refuses what the form refuses here. */
+function staysInPlace(
+  destination: { bucket: string; prefix: string },
+  { bucketName, prefix, rows }: ObjectSelection,
+): boolean {
+  if (destination.bucket !== bucketName) return false;
+  const folders = toActionTargets(rows).prefixes;
+  return (
+    destination.prefix === prefix || folders.some((folder) => destination.prefix.startsWith(folder))
+  );
+}
+
 function CopyForm({ kind, selection }: { kind: CopyKind; selection: ObjectSelection }) {
   const { bucketName, prefix, rows } = selection;
   const [destinationUri, setDestinationUri] = useState('');
   const [settings, setSettings] = useState(COPY_SETTINGS);
   const [showErrors, setShowErrors] = useState(false);
   const destination = parseDestination(destinationUri);
+  const destinationError = !destination
+    ? DESTINATION_ERROR
+    : kind === 'move' && staysInPlace(destination, selection)
+      ? 'Choose a destination outside the folder the objects are in.'
+      : undefined;
 
   function prepare() {
     setShowErrors(true);
-    if (!destination) return null;
+    if (!destination || destinationError) return null;
     return () =>
       objectActionsApi[kind](bucketName, {
         targets: toActionTargets(rows),
@@ -90,7 +107,7 @@ function CopyForm({ kind, selection }: { kind: CopyKind; selection: ObjectSelect
         <FormField
           label="Destination"
           stretch
-          errorText={showErrors && !destination ? DESTINATION_ERROR : undefined}
+          errorText={showErrors ? destinationError : undefined}
           constraintText={
             destination && isDirectoryBucketName(destination.bucket)
               ? DIRECTORY_BUCKET_TAGS_NOTE

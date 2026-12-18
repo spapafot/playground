@@ -101,6 +101,28 @@ describe('CopyObjectsPage', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/s3/buckets/demo?prefix=docs%2F');
   });
 
+  it('should refuse to move objects into the folder they are in or into themselves', async () => {
+    const { api, user } = setup('move', <MoveObjectsPage />, [FILE_ROW, FOLDER_ROW], {
+      [actionRoute('move')]: ALL_SUCCEEDED,
+    });
+    const destination = await screen.findByRole('textbox', { name: 'Destination' });
+
+    await user.type(destination, 's3://demo/docs/');
+    await user.click(screen.getByRole('button', { name: 'Move' }));
+    const sameFolderError = await screen.findByText(
+      'Choose a destination outside the folder the objects are in.',
+    );
+    await user.clear(destination);
+    await user.type(destination, 's3://demo/docs/img/archive/');
+    const insideFolderError = screen.getByText(
+      'Choose a destination outside the folder the objects are in.',
+    );
+
+    expect(sameFolderError).toBeDefined();
+    expect(insideFolderError).toBeDefined();
+    expect(api.requestsTo(actionRoute('move'))).toHaveLength(0);
+  });
+
   it('should move to the root of a bucket with the settings by default', async () => {
     const { api, user } = setup('move', <MoveObjectsPage />, [FILE_ROW], {
       [actionRoute('move')]: ALL_SUCCEEDED,
