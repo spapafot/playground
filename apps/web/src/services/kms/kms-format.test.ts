@@ -93,6 +93,6 @@ describe('kms-validation', () => {
     ]);
 
     // Assert
-    expect(errors).toEqual(["Tag keys can't start with aws:.", null, 'Enter a tag key.']);
+    expect(errors).toEqual(['Tag keys can\'t start with "aws:".', null, 'Enter a tag key.']);
   });
 });

@@ -125,6 +125,41 @@ describe('ServiceSideNavigation', () => {
     );
   });
 
+  it('should highlight the link the route navigation names over the one the path matches', () => {
+    // Arrange
+    const navItems: SideNavigationProps.Item[] = [
+      ...SERVICE_NAV_ITEMS,
+      { type: 'link', text: 'Special widgets', href: '/demo/special-widgets' },
+    ];
+    function SpecialWidgetNavigation({
+      render: renderItems,
+    }: RouteChromeProps<SideNavigationProps.Item>) {
+      return renderItems(navItems, '/demo/special-widgets');
+    }
+    const activeRoute = buildActiveRoute(
+      { sideNavigation: SpecialWidgetNavigation },
+      { widgetId: 'w-1' },
+    );
+
+    // Act
+    renderWithQueries(
+      <ServiceSideNavigation
+        activeRoute={activeRoute}
+        pathname="/demo/widgets/w-1"
+        onFollow={vi.fn()}
+      />,
+    );
+
+    // Assert
+    expect(getNavigation().getByRole('link', { name: 'Special widgets' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(getNavigation().getByRole('link', { name: 'Widgets' })).not.toHaveAttribute(
+      'aria-current',
+    );
+  });
+
   it('should keep the service title and home link in the route navigation header', () => {
     // Arrange
     const activeRoute = buildActiveRoute({ sideNavigation: WidgetNavigation }, { widgetId: 'w-1' });

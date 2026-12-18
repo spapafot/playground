@@ -104,7 +104,7 @@ describe('EmptyBucketPage', () => {
   it('should empty the bucket after the confirmation and show the deleted count', async () => {
     // Arrange
     const user = userEvent.setup();
-    const api = mockBucket({ [EMPTY_ROUTE]: { body: { deletedCount: 4 } } });
+    const api = mockBucket({ [EMPTY_ROUTE]: { body: { deletedCount: 4, failed: [] } } });
     renderApp(EMPTY_PATH);
     const emptyButton = await screen.findByRole('button', { name: 'Empty' });
     expect(emptyButton).toBeDisabled();

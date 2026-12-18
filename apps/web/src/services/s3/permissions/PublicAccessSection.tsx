@@ -1,5 +1,4 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
@@ -7,31 +6,16 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 
+import { EditSettingButton } from '../components/EditSettingButton';
 import { SettingsSection } from '../components/SettingsSection';
 import type { PublicAccessBlock, Section } from '../s3-types';
-import { BLOCK_ALL_PUBLIC_ACCESS_LABEL, PUBLIC_ACCESS_SETTINGS } from './public-access-settings';
-
-const DESCRIPTION =
-  'Public access is granted to buckets and objects through access control lists (ACLs), bucket ' +
-  'policies, access point policies, or all. In order to ensure that public access to all your ' +
-  'S3 buckets and objects is blocked, turn on Block all public access. These settings apply ' +
-  'only to this bucket and its access points. AWS recommends that you turn on Block all public ' +
-  'access, but before applying any of these settings, ensure that your applications will work ' +
-  'correctly without public access. If you require some level of public access to your buckets ' +
-  'or objects within, you can customize the individual settings below to suit your specific ' +
-  'storage use cases.';
-
-/** A bucket without a configuration blocks nothing. */
-const NOT_CONFIGURED: PublicAccessBlock = {
-  blockPublicAcls: false,
-  ignorePublicAcls: false,
-  blockPublicPolicy: false,
-  restrictPublicBuckets: false,
-};
-
-function blocksAllPublicAccess(settings: PublicAccessBlock): boolean {
-  return PUBLIC_ACCESS_SETTINGS.every((setting) => settings[setting.id]);
-}
+import { PUBLIC_ACCESS_DESCRIPTION } from './permission-descriptions';
+import {
+  BLOCK_ALL_PUBLIC_ACCESS_LABEL,
+  BLOCK_NOTHING,
+  blocksAllPublicAccess,
+  PUBLIC_ACCESS_SETTINGS,
+} from './public-access-settings';
 
 function IndividualSettings({ settings }: { settings: PublicAccessBlock }) {
   return (
@@ -50,13 +34,28 @@ function IndividualSettings({ settings }: { settings: PublicAccessBlock }) {
   );
 }
 
-export function PublicAccessSection({ section }: { section: Section<PublicAccessBlock | null> }) {
-  const settings = section.status === 'ok' ? (section.value ?? NOT_CONFIGURED) : null;
+interface PublicAccessSectionProps {
+  bucketName: string;
+  section: Section<PublicAccessBlock | null>;
+}
+
+export function PublicAccessSection({ bucketName, section }: PublicAccessSectionProps) {
+  const settings = section.status === 'ok' ? (section.value ?? BLOCK_NOTHING) : null;
 
   return (
     <Container
       header={
-        <Header variant="h2" description={DESCRIPTION} actions={<Button disabled>Edit</Button>}>
+        <Header
+          variant="h2"
+          description={PUBLIC_ACCESS_DESCRIPTION}
+          actions={
+            <EditSettingButton
+              bucketName={bucketName}
+              settingId="bpa"
+              settingName="Block public access (bucket settings)"
+            />
+          }
+        >
           Block public access (bucket settings)
         </Header>
       }
@@ -75,7 +74,7 @@ export function PublicAccessSection({ section }: { section: Section<PublicAccess
         {(value) => (
           <SpaceBetween size="xxs">
             <Box>{BLOCK_ALL_PUBLIC_ACCESS_LABEL}</Box>
-            {blocksAllPublicAccess(value ?? NOT_CONFIGURED) ? (
+            {blocksAllPublicAccess(value ?? BLOCK_NOTHING) ? (
               <StatusIndicator type="success">On</StatusIndicator>
             ) : (
               <StatusIndicator type="warning">Off</StatusIndicator>

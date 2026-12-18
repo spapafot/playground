@@ -4,7 +4,12 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useSearchParams } from 'react-router-dom';
 
 import { InfoLink } from '../../components/InfoLink';
+import { AccessPointsTable } from './access-points/AccessPointsTable';
+import { FileSystemsTable } from './file-systems/FileSystemsTable';
 import { BucketGuard } from './components/BucketGuard';
+import { BucketManagementTab } from './management/BucketManagementTab';
+import { BucketMetadataTab } from './metadata-tables/BucketMetadataTab';
+import { BucketMetricsTab } from './metrics/BucketMetricsTab';
 import { ObjectsTab } from './objects/ObjectsTab';
 import { BucketPermissionsTab } from './permissions/BucketPermissionsTab';
 import { BucketPropertiesTab } from './properties/BucketPropertiesTab';
@@ -60,6 +65,11 @@ export function BucketDetailPage() {
                 content: <ObjectsTab bucketName={bucket.name} prefix={prefix} />,
               },
               {
+                id: 'metadata',
+                label: 'Metadata',
+                content: <BucketMetadataTab bucket={bucket} />,
+              },
+              {
                 id: 'properties',
                 label: 'Properties',
                 content: <BucketPropertiesTab bucket={bucket} />,
@@ -68,6 +78,26 @@ export function BucketDetailPage() {
                 id: 'permissions',
                 label: 'Permissions',
                 content: <BucketPermissionsTab bucket={bucket} />,
+              },
+              {
+                id: 'metrics',
+                label: 'Metrics',
+                content: <BucketMetricsTab bucket={bucket} />,
+              },
+              {
+                id: 'management',
+                label: 'Management',
+                content: <BucketManagementTab bucket={bucket} />,
+              },
+              {
+                id: 'file-systems',
+                label: 'File systems',
+                content: <FileSystemsTable bucketName={bucket.name} />,
+              },
+              {
+                id: 'access-points',
+                label: 'Access Points',
+                content: <AccessPointsTable bucketName={bucket.name} />,
               },
             ]}
           />

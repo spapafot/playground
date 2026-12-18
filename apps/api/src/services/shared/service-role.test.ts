@@ -1,7 +1,10 @@
 import {
   CreateRoleCommand,
+  DeleteRoleCommand,
+  DeleteRolePolicyCommand,
   GetRoleCommand,
   IAMClient,
+  ListRolePoliciesCommand,
   ListRolesCommand,
   PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
@@ -10,6 +13,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   type CreateServiceRoleInput,
   createServiceRole,
+  deletePlaygroundServiceRole,
   ensureServiceRole,
   listServiceRoles,
   readServicePrincipals,
@@ -131,4 +135,40 @@ describe('service roles', () => {
     expect(ensured.arn).toBe(ROLE_ARN);
     expect(iamMock.commandCalls(PutRolePolicyCommand)).toHaveLength(1);
   });
+
+  it('should delete a role it made, with its inline policies', async () => {
+    // Arrange
+    iamMock
+      .on(GetRoleCommand)
+      .resolves({ Role: { ...role('sns.amazonaws.com'), Description: input.description } });
+    iamMock.on(ListRolePoliciesCommand).resolves({ PolicyNames: ['write-logs'] });
+    iamMock.on(DeleteRolePolicyCommand).resolves({});
+    iamMock.on(DeleteRoleCommand).resolves({});
+
+    // Act
+    await deletePlaygroundServiceRole(iam, input.roleName, input.description);
+
+    // Assert
+    expect(iamMock.commandCalls(DeleteRolePolicyCommand)[0]?.args[0].input.PolicyName).toBe(
+      'write-logs',
+    );
+    expect(iamMock.commandCalls(DeleteRoleCommand)[0]?.args[0].input.RoleName).toBe(input.roleName);
+  });
+
+  it.each([{ description: 'Made by hand' }, { description: undefined }])(
+    'should keep a role with another description ($description)',
+    async ({ description }) => {
+      // Arrange
+      iamMock
+        .on(GetRoleCommand)
+        .resolves({ Role: { ...role('sns.amazonaws.com'), Description: description } });
+
+      // Act
+      const deleting = deletePlaygroundServiceRole(iam, input.roleName, input.description);
+
+      // Assert
+      await expect(deleting).rejects.toThrow(/wasn't made by Playground/);
+      expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(0);
+    },
+  );
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildObjectArn,
   buildObjectUrl,
   buildS3Uri,
   compareObjectNames,
@@ -52,8 +53,12 @@ describe('formatStorageClass', () => {
     expect(formatStorageClass('STANDARD')).toBe('Standard');
   });
 
+  it('should name the storage class of directory buckets', () => {
+    expect(formatStorageClass('EXPRESS_ONEZONE')).toBe('Express One Zone');
+  });
+
   it('should keep an unknown storage class as is', () => {
-    expect(formatStorageClass('EXPRESS_ONEZONE')).toBe('EXPRESS_ONEZONE');
+    expect(formatStorageClass('FSX_OPENZFS')).toBe('FSX_OPENZFS');
   });
 });
 
@@ -79,6 +84,24 @@ describe('key helpers', () => {
     expect(buildObjectUrl('demo', 'docs/a b.txt')).toBe(
       'https://demo.s3.us-east-1.amazonaws.com/docs/a%20b.txt',
     );
+  });
+
+  it('should build the zonal object URL and the s3express ARN of a directory bucket', () => {
+    const bucket = {
+      name: 'logs--use1-az4--x-s3',
+      arn: 'arn:aws:s3express:us-east-1:000000000000:bucket/logs--use1-az4--x-s3',
+    };
+
+    expect(buildObjectUrl(bucket.name, 'docs/a b.txt')).toBe(
+      'https://logs--use1-az4--x-s3.s3express-use1-az4.us-east-1.amazonaws.com/docs/a%20b.txt',
+    );
+    expect(buildObjectArn(bucket, 'docs/a b.txt')).toBe(`${bucket.arn}/docs/a b.txt`);
+    expect(buildObjectArn({ name: 'demo', arn: '' }, 'a.txt')).toBe('arn:aws:s3:::demo/a.txt');
+  });
+
+  it('should give no URL or ARN rather than a wrong one for a directory bucket', () => {
+    expect(buildObjectUrl('broken--x-s3', 'a.txt')).toBeUndefined();
+    expect(buildObjectArn({ name: 'logs--use1-az4--x-s3', arn: '' }, 'a.txt')).toBeUndefined();
   });
 });
 

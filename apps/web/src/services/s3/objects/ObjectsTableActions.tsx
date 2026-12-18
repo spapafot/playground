@@ -1,23 +1,20 @@
 import Button from '@cloudscape-design/components/button';
-import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useNavigate } from 'react-router-dom';
 
 import { useCopyText } from '../../../components/use-copy-text';
 import { buildDownloadUrl } from '../s3-api';
-import { buildObjectUrl, buildS3Uri } from '../s3-format';
+import { unreadableObjectReason } from '../object-actions/object-action-items';
+import { ObjectActionsMenu } from '../object-actions/ObjectActionsMenu';
+import { buildObjectUrl, buildS3Uri, toObjectRef } from '../s3-format';
 import { s3Paths } from '../s3-paths';
-import type { DeleteObjectsLocationState, ObjectRow } from '../s3-types';
-
-const COPY_URI_ID = 'copy-s3-uri';
-const COPY_URL_ID = 'copy-url';
-const DOWNLOAD_ID = 'download';
-const OPEN_ID = 'open';
-const DELETE_ID = 'delete';
+import type { ObjectRow, ObjectSelectionState } from '../s3-types';
 
 interface ObjectsTableActionsProps {
   bucketName: string;
   prefix: string;
+  /** The list as it is shown, where the action pages go back to. */
+  listPath: string;
   selectedRows: ReadonlyArray<ObjectRow>;
   isRefreshing: boolean;
   onRefresh: () => void;
@@ -26,6 +23,7 @@ interface ObjectsTableActionsProps {
 export function ObjectsTableActions({
   bucketName,
   prefix,
+  listPath,
   selectedRows,
   isRefreshing,
   onRefresh,
@@ -35,10 +33,15 @@ export function ObjectsTableActions({
 
   // Copy needs exactly one row; download and open also need that row to be a file.
   const singleRow = selectedRows.length === 1 ? selectedRows[0] : undefined;
-  const singleFile = singleRow?.kind === 'file' ? singleRow : undefined;
+  const singleFile =
+    singleRow?.kind === 'file' && !singleRow.version?.isDeleteMarker ? singleRow : undefined;
+  const unreadableReason = unreadableObjectReason(singleFile);
+  const readableFile = unreadableReason ? undefined : singleFile;
   const hasSelection = selectedRows.length > 0;
-  const downloadHref = singleFile && buildDownloadUrl(bucketName, singleFile.key, 'attachment');
-  const openHref = singleFile && buildDownloadUrl(bucketName, singleFile.key, 'inline');
+  const downloadHref =
+    readableFile && buildDownloadUrl(bucketName, toObjectRef(readableFile), 'attachment');
+  const openHref =
+    readableFile && buildDownloadUrl(bucketName, toObjectRef(readableFile), 'inline');
 
   function copyS3Uri(): void {
     if (singleRow) {
@@ -47,25 +50,13 @@ export function ObjectsTableActions({
   }
 
   function copyUrl(): void {
-    if (singleRow) {
-      void copyText('URL', buildObjectUrl(bucketName, singleRow.key));
-    }
+    const url = singleRow && buildObjectUrl(bucketName, singleRow.key);
+    if (url) void copyText('URL', url);
   }
 
   function openDeletePage(): void {
-    const state: DeleteObjectsLocationState = { rows: [...selectedRows] };
-    navigate(s3Paths.deleteObjects(bucketName, prefix), { state });
-  }
-
-  function runDropdownAction(actionId: string): void {
-    // Download and Open are links, so the browser handles them without a handler.
-    if (actionId === COPY_URI_ID) {
-      copyS3Uri();
-    } else if (actionId === COPY_URL_ID) {
-      copyUrl();
-    } else if (actionId === DELETE_ID) {
-      openDeletePage();
-    }
+    const state: ObjectSelectionState = { rows: [...selectedRows], returnPath: listPath };
+    navigate(s3Paths.objectAction(bucketName, 'delete', prefix), { state });
   }
 
   return (
@@ -82,13 +73,20 @@ export function ObjectsTableActions({
       <Button iconName="copy" disabled={!singleRow} onClick={copyUrl}>
         Copy URL
       </Button>
-      <Button iconName="download" disabled={!singleFile} href={downloadHref} download>
+      <Button
+        iconName="download"
+        disabled={!readableFile}
+        disabledReason={unreadableReason}
+        href={downloadHref}
+        download
+      >
         Download
       </Button>
       <Button
         iconName="external"
         iconAlign="right"
-        disabled={!singleFile}
+        disabled={!readableFile}
+        disabledReason={unreadableReason}
         href={openHref}
         target="_blank"
       >
@@ -97,31 +95,14 @@ export function ObjectsTableActions({
       <Button disabled={!hasSelection} onClick={openDeletePage}>
         Delete
       </Button>
-      <ButtonDropdown
-        items={[
-          { id: COPY_URI_ID, text: 'Copy S3 URI', disabled: !singleRow },
-          { id: COPY_URL_ID, text: 'Copy URL', disabled: !singleRow },
-          {
-            id: DOWNLOAD_ID,
-            text: 'Download',
-            disabled: !singleFile,
-            href: downloadHref,
-            download: true,
-          },
-          {
-            id: OPEN_ID,
-            text: 'Open',
-            disabled: !singleFile,
-            href: openHref,
-            external: true,
-            externalIconAriaLabel: '(opens in a new tab)',
-          },
-          { id: DELETE_ID, text: 'Delete', disabled: !hasSelection },
-        ]}
-        onItemClick={({ detail }) => runDropdownAction(detail.id)}
-      >
-        Actions
-      </ButtonDropdown>
+      <ObjectActionsMenu
+        bucketName={bucketName}
+        prefix={prefix}
+        rows={selectedRows}
+        label="Actions"
+        returnPath={listPath}
+        removalReturnPath={listPath}
+      />
       <Button onClick={() => navigate(s3Paths.createFolder(bucketName, prefix))}>
         Create folder
       </Button>

@@ -1,59 +1,75 @@
-import Button from '@cloudscape-design/components/button';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import type { Bucket } from '../../../api/types';
-import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { LoadingState } from '../../../components/LoadingState';
+import { EditSettingButton } from '../components/EditSettingButton';
+import { QueryGate } from '../components/QueryGate';
 import { useBucketPermissions } from '../s3-queries';
+import type { BucketPermissions } from '../s3-types';
+import { AccessOverviewSection } from './AccessOverviewSection';
+import { AclSection } from './AclSection';
+import { DeletePolicyButton } from './DeletePolicyButton';
 import { JsonDocumentSection } from './JsonDocumentSection';
+import { areAclsEnabled } from './object-ownership';
 import { ObjectOwnershipSection } from './ObjectOwnershipSection';
+import { CORS_DESCRIPTION, POLICY_DESCRIPTION } from './permission-descriptions';
 import { PublicAccessSection } from './PublicAccessSection';
 
-const POLICY_DESCRIPTION =
-  'The bucket policy, written in JSON, provides access to the objects stored in the bucket. ' +
-  "Bucket policies don't apply to objects owned by other accounts.";
-const CORS_DESCRIPTION =
-  'The CORS configuration, written in JSON, defines a way for client web applications that are ' +
-  'loaded in one domain to interact with resources in a different domain.';
+const CORS_NAME = 'Cross-origin resource sharing (CORS)';
+const POLICY_NAME = 'Bucket policy';
 
-export function BucketPermissionsTab({ bucket }: { bucket: Bucket }) {
-  const { data: permissions, error, isPending, refetch } = useBucketPermissions(bucket.name);
+interface PermissionSectionsProps {
+  bucketName: string;
+  permissions: BucketPermissions;
+}
 
-  if (isPending) {
-    return <LoadingState text="Loading permissions" />;
-  }
-  if (error) {
-    return (
-      <ResourceErrorAlert
-        error={error}
-        resourceLabel="bucket permissions"
-        onRetry={() => void refetch()}
-      />
-    );
-  }
+function PermissionSections({ bucketName, permissions }: PermissionSectionsProps) {
+  const { access, publicAccessBlock, policy, ownership, acl, cors } = permissions;
   return (
     <SpaceBetween size="l">
-      <PublicAccessSection section={permissions.publicAccessBlock} />
+      <AccessOverviewSection bucketName={bucketName} access={access} />
+      <PublicAccessSection bucketName={bucketName} section={publicAccessBlock} />
       <JsonDocumentSection
-        title="Bucket policy"
+        title={POLICY_NAME}
         description={POLICY_DESCRIPTION}
         placeholder="No policy to display."
-        section={permissions.policy}
+        section={policy}
         actions={
           <SpaceBetween direction="horizontal" size="xs">
-            <Button disabled>Edit</Button>
-            <Button disabled>Delete</Button>
+            <EditSettingButton
+              bucketName={bucketName}
+              settingId="policy"
+              settingName={POLICY_NAME}
+            />
+            <DeletePolicyButton
+              bucketName={bucketName}
+              hasPolicy={policy.status === 'ok' && policy.value !== null}
+            />
           </SpaceBetween>
         }
       />
-      <ObjectOwnershipSection section={permissions.ownership} />
+      <ObjectOwnershipSection bucketName={bucketName} section={ownership} />
+      <AclSection
+        bucketName={bucketName}
+        section={acl}
+        areAclsEnabled={ownership.status === 'ok' && areAclsEnabled(ownership.value)}
+      />
       <JsonDocumentSection
-        title="Cross-origin resource sharing (CORS)"
+        title={CORS_NAME}
         description={CORS_DESCRIPTION}
         placeholder="No configurations to display"
-        section={permissions.cors}
-        actions={<Button disabled>Edit</Button>}
+        section={cors}
+        actions={
+          <EditSettingButton bucketName={bucketName} settingId="cors" settingName={CORS_NAME} />
+        }
       />
     </SpaceBetween>
+  );
+}
+
+export function BucketPermissionsTab({ bucket }: { bucket: Bucket }) {
+  return (
+    <QueryGate query={useBucketPermissions(bucket.name)} resourceLabel="bucket permissions">
+      {(permissions) => <PermissionSections bucketName={bucket.name} permissions={permissions} />}
+    </QueryGate>
   );
 }

@@ -4,7 +4,8 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Link from '@cloudscape-design/components/link';
 
 import { CopyableValue } from '../../../components/CopyableValue';
-import { EMPTY_VALUE } from '../../../config';
+import type { Bucket } from '../../../api/types';
+import { DEFAULT_REGION, EMPTY_VALUE } from '../../../config';
 import { formatDateTime, formatRegion } from '../../../utils/format';
 import {
   buildObjectArn,
@@ -23,14 +24,29 @@ function stripQuotes(etag: string): string {
 }
 
 interface ObjectOverviewSectionProps {
-  bucketName: string;
-  region: string;
+  bucket: Bucket;
   object: ObjectDetail;
 }
 
-export function ObjectOverviewSection({ bucketName, region, object }: ObjectOverviewSectionProps) {
-  const objectUrl = buildObjectUrl(bucketName, object.key);
-  const entityTag = stripQuotes(object.etag);
+function ObjectUrl({ url }: { url: string | undefined }) {
+  if (!url) return <>{EMPTY_VALUE}</>;
+  return (
+    <CopyableValue label="Object URL" value={url}>
+      <Link href={url} external variant="primary">
+        {url}
+      </Link>
+    </CopyableValue>
+  );
+}
+
+function OptionalCopyableValue({ label, value }: { label: string; value: string | undefined }) {
+  return value ? <CopyableValue label={label} value={value} /> : <>{EMPTY_VALUE}</>;
+}
+
+export function ObjectOverviewSection({ bucket, object }: ObjectOverviewSectionProps) {
+  const bucketName = bucket.name;
+  const region = bucket.region || DEFAULT_REGION;
+  const entityTag = stripQuotes(object.etag ?? '');
 
   return (
     <Container header={<Header variant="h2">Object overview</Header>}>
@@ -57,7 +73,9 @@ export function ObjectOverviewSection({ bucketName, region, object }: ObjectOver
               },
               {
                 label: 'Amazon Resource Name (ARN)',
-                value: <CopyableValue label="ARN" value={buildObjectArn(bucketName, object.key)} />,
+                value: (
+                  <OptionalCopyableValue label="ARN" value={buildObjectArn(bucket, object.key)} />
+                ),
               },
               {
                 label: 'Entity tag (Etag)',
@@ -65,13 +83,7 @@ export function ObjectOverviewSection({ bucketName, region, object }: ObjectOver
               },
               {
                 label: 'Object URL',
-                value: (
-                  <CopyableValue label="Object URL" value={objectUrl}>
-                    <Link href={objectUrl} external variant="primary">
-                      {objectUrl}
-                    </Link>
-                  </CopyableValue>
-                ),
+                value: <ObjectUrl url={buildObjectUrl(bucketName, object.key)} />,
               },
             ],
           },

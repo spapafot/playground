@@ -1,5 +1,21 @@
+import type { Bucket } from '../../api/types';
 import { DEFAULT_REGION, EMPTY_VALUE } from '../../config';
-import type { EncryptionType, ObjectListing, ObjectRow } from './s3-types';
+import { formatDateTime } from '../../utils/format';
+import {
+  directoryBucketZoneId,
+  isDirectoryBucketName,
+} from './directory-buckets/directory-bucket-name';
+import type {
+  EncryptionType,
+  FileRow,
+  ObjectDetail,
+  ObjectFolder,
+  ObjectListing,
+  ObjectRef,
+  ObjectRow,
+  ObjectVersion,
+  VersionListing,
+} from './s3-types';
 
 const BYTES_PER_UNIT = 1024;
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -18,6 +34,7 @@ const STORAGE_CLASS_NAMES: Record<string, string> = {
   GLACIER_IR: 'Glacier Instant Retrieval',
   DEEP_ARCHIVE: 'Glacier Deep Archive',
   REDUCED_REDUNDANCY: 'Reduced redundancy',
+  EXPRESS_ONEZONE: 'Express One Zone',
 };
 
 const ENCRYPTION_TYPE_NAMES: Record<EncryptionType, string> = {
@@ -86,14 +103,28 @@ export function buildS3Uri(bucketName: string, key = ''): string {
   return `s3://${bucketName}/${key}`;
 }
 
-export function buildObjectArn(bucketName: string, key: string): string {
-  return `arn:aws:s3:::${bucketName}/${key}`;
+/** Objects of a directory bucket go under their bucket's s3express ARN; undefined without it. */
+export function buildObjectArn(
+  bucket: Pick<Bucket, 'name' | 'arn'>,
+  key: string,
+): string | undefined {
+  if (!isDirectoryBucketName(bucket.name)) return `arn:aws:s3:::${bucket.name}/${key}`;
+  return bucket.arn ? `${bucket.arn}/${key}` : undefined;
 }
 
-/** Display and copy only: the emulator does not serve this host name. */
-export function buildObjectUrl(bucketName: string, key: string): string {
+/**
+ * Display and copy only: these host names lead to AWS, not to the emulator. A directory bucket
+ * answers on the zonal endpoint of its Availability Zone; undefined when its name has none.
+ */
+export function buildObjectUrl(bucketName: string, key: string): string | undefined {
   const encodedKey = key.split(FOLDER_DELIMITER).map(encodeURIComponent).join(FOLDER_DELIMITER);
-  return `https://${bucketName}.s3.${DEFAULT_REGION}.amazonaws.com/${encodedKey}`;
+  if (!isDirectoryBucketName(bucketName)) {
+    return `https://${bucketName}.s3.${DEFAULT_REGION}.amazonaws.com/${encodedKey}`;
+  }
+  const zoneId = directoryBucketZoneId(bucketName);
+  return zoneId
+    ? `https://${bucketName}.s3express-${zoneId}.${DEFAULT_REGION}.amazonaws.com/${encodedKey}`
+    : undefined;
 }
 
 export interface FolderCrumb {
@@ -129,13 +160,16 @@ export function compareObjectNames(first: { name: string }, second: { name: stri
   return first.name.localeCompare(second.name);
 }
 
-/** Turns a listing into table rows named relative to the listed folder. */
-export function toObjectRows(listing: ObjectListing, prefix: string): ObjectRow[] {
-  const folderRows: ObjectRow[] = listing.folders.map((folder) => ({
+function toFolderRows(folders: ObjectFolder[], prefix: string): ObjectRow[] {
+  return folders.map((folder) => ({
     kind: 'folder',
     key: folder.prefix,
     name: folder.prefix.slice(prefix.length),
   }));
+}
+
+/** Turns a listing into table rows named relative to the listed folder. */
+export function toObjectRows(listing: ObjectListing, prefix: string): ObjectRow[] {
   const fileRows: ObjectRow[] = listing.objects
     // The zero-byte marker object of the listed folder is the folder itself, not a file in it.
     .filter((object) => object.key !== prefix)
@@ -147,5 +181,80 @@ export function toObjectRows(listing: ObjectListing, prefix: string): ObjectRow[
       lastModified: object.lastModified,
       storageClass: object.storageClass,
     }));
-  return [...folderRows, ...fileRows];
+  return [...toFolderRows(listing.folders, prefix), ...fileRows];
+}
+
+/** Like toObjectRows, with one row per version and delete marker. */
+export function toVersionRows(listing: VersionListing, prefix: string): ObjectRow[] {
+  const versionRows = listing.versions
+    .filter((version) => version.key !== prefix)
+    .map((version) => toVersionRow(version, prefix));
+  return [...toFolderRows(listing.folders, prefix), ...versionRows];
+}
+
+export function toVersionRow(version: ObjectVersion, prefix: string): FileRow {
+  return {
+    kind: 'file',
+    key: version.key,
+    name: version.key.slice(prefix.length),
+    size: version.size,
+    lastModified: version.lastModified,
+    storageClass: version.storageClass,
+    version: {
+      id: version.versionId,
+      isLatest: version.isLatest,
+      isDeleteMarker: version.isDeleteMarker,
+    },
+  };
+}
+
+/** Versions share their key, so a versions table needs both to tell its rows apart. */
+export function getRowId(row: ObjectRow): string {
+  return row.kind === 'file' && row.version ? `${row.key}?${row.version.id}` : row.key;
+}
+
+export function toObjectRef(row: FileRow): ObjectRef {
+  return { key: row.key, versionId: row.version?.id };
+}
+
+const FOLDER_TYPE = 'Folder';
+const DELETE_MARKER_TYPE = 'Delete marker';
+
+/** The "Type" column of an objects table. */
+export function formatRowType(row: ObjectRow): string {
+  if (row.kind === 'folder') return FOLDER_TYPE;
+  return row.version?.isDeleteMarker ? DELETE_MARKER_TYPE : formatObjectType(row.key);
+}
+
+/** Folders and delete markers have no content. */
+export function formatRowSize(row: ObjectRow): string {
+  const hasSize = row.kind === 'file' && !row.version?.isDeleteMarker;
+  return hasSize ? formatBytes(row.size) : EMPTY_VALUE;
+}
+
+export function formatRowLastModified(row: ObjectRow): string {
+  return row.kind === 'folder' ? EMPTY_VALUE : formatDateTime(row.lastModified);
+}
+
+export function formatRowStorageClass(row: ObjectRow): string {
+  const hasStorageClass = row.kind === 'file' && !row.version?.isDeleteMarker;
+  return hasStorageClass ? formatStorageClass(row.storageClass) : EMPTY_VALUE;
+}
+
+export function formatObjectCount(count: number): string {
+  return `${count} ${count === 1 ? 'object' : 'objects'}`;
+}
+
+/** An opened object, or a version of it, as the row an action page works with. */
+export function toFileRow(object: ObjectDetail, versionId: string | undefined): FileRow {
+  return {
+    kind: 'file',
+    key: object.key,
+    name: getObjectName(object.key),
+    size: object.size,
+    lastModified: object.lastModified,
+    storageClass: object.storageClass,
+    version: versionId ? { id: versionId, isLatest: false, isDeleteMarker: false } : undefined,
+    isRestored: object.restore !== null && !object.restore.isOngoing,
+  };
 }

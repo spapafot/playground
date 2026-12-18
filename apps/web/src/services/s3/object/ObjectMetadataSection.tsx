@@ -1,11 +1,13 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 
+import { isDirectoryBucketName } from '../directory-buckets/directory-bucket-name';
 import type { ObjectDetail } from '../s3-types';
+import { ObjectEditButton } from './ObjectEditButton';
+import type { ObjectSectionProps } from './ObjectSettingsSections';
 
 const USER_METADATA_PREFIX = 'x-amz-meta-';
 const CONTENT_TYPE_HEADER = 'Content-Type';
@@ -48,9 +50,12 @@ function EmptyText({ children }: { children: string }) {
   );
 }
 
-export function ObjectMetadataSection({ object }: { object: ObjectDetail }) {
+export function ObjectMetadataSection(props: ObjectSectionProps) {
+  const { object } = props;
   const tagRows: TagRow[] = Object.entries(object.tags).map(([key, value]) => ({ key, value }));
   const metadataRows = toMetadataRows(object);
+  // Directory buckets have no object tags
+  const hasTags = !isDirectoryBucketName(props.bucketName);
 
   return (
     <Container
@@ -61,31 +66,31 @@ export function ObjectMetadataSection({ object }: { object: ObjectDetail }) {
       }
     >
       <SpaceBetween size="l">
-        <Table
-          variant="borderless"
-          items={tagRows}
-          trackBy="key"
-          ariaLabels={{ tableLabel: 'Tags' }}
-          columnDefinitions={[
-            { id: 'key', header: 'Key', cell: (tag) => tag.key, isRowHeader: true },
-            { id: 'value', header: 'Value', cell: (tag) => tag.value },
-          ]}
-          empty={<EmptyText>No tags associated with this resource.</EmptyText>}
-          header={
-            <Header
-              variant="h3"
-              counter={`(${tagRows.length})`}
-              description="Track storage cost of other criteria by tagging your objects."
-              actions={
-                <Button disabled ariaLabel="Edit Tags">
-                  Edit
-                </Button>
-              }
-            >
-              Tags
-            </Header>
-          }
-        />
+        {hasTags && (
+          <Table
+            variant="borderless"
+            items={tagRows}
+            trackBy="key"
+            ariaLabels={{ tableLabel: 'Tags' }}
+            columnDefinitions={[
+              { id: 'key', header: 'Key', cell: (tag) => tag.key, isRowHeader: true },
+              { id: 'value', header: 'Value', cell: (tag) => tag.value },
+            ]}
+            empty={<EmptyText>No tags associated with this resource.</EmptyText>}
+            header={
+              <Header
+                variant="h3"
+                counter={`(${tagRows.length})`}
+                description="Track storage cost of other criteria by tagging your objects."
+                actions={
+                  <ObjectEditButton {...props} actionId="tags" settingName="Tags" editsVersions />
+                }
+              >
+                Tags
+              </Header>
+            }
+          />
+        )}
         <Table
           variant="borderless"
           items={metadataRows}
@@ -105,6 +110,7 @@ export function ObjectMetadataSection({ object }: { object: ObjectDetail }) {
                 'System and user-defined metadata is optional information provided as a ' +
                 'name-value (key-value) pair.'
               }
+              actions={<ObjectEditButton {...props} actionId="metadata" settingName="metadata" />}
             >
               System and user-defined
             </Header>

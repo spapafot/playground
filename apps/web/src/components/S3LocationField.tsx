@@ -28,7 +28,8 @@ export interface S3LocationFieldProps {
   disabled?: boolean;
 }
 
-function BucketBrowser({
+/** The "Browse S3" dialog: lists the buckets and hands back the URI of the chosen one. */
+export function BucketBrowser({
   serviceId,
   onDismiss,
   onChoose,

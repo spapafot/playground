@@ -1,8 +1,11 @@
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import KeyValuePairs, {
+  type KeyValuePairsProps,
+} from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 
@@ -10,7 +13,9 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
+import { EnableVersioningButton } from '../components/EnableVersioningButton';
 import { SettingsSection } from '../components/SettingsSection';
+import { isDirectoryBucketName } from '../directory-buckets/directory-bucket-name';
 import { buildS3Uri, formatEncryptionType } from '../s3-format';
 import { s3Paths } from '../s3-paths';
 import { useBucketProperties } from '../s3-queries';
@@ -41,10 +46,20 @@ function DestinationDetails({ bucketName }: { bucketName: string }) {
       />
     );
   }
-  return (
-    <KeyValuePairs
-      columns={DETAIL_COLUMNS}
-      items={[
+  const isVersioned =
+    properties.versioning.status !== 'ok' || properties.versioning.value.status === 'Enabled';
+  const encryptionItem: KeyValuePairsProps.Item = {
+    label: 'Default encryption type',
+    value: (
+      <SettingsSection section={properties.encryption}>
+        {(encryption) => formatEncryptionType(encryption?.type)}
+      </SettingsSection>
+    ),
+  };
+  // Directory buckets have neither versioning nor Object Lock
+  const items: KeyValuePairsProps.Item[] = isDirectoryBucketName(bucketName)
+    ? [encryptionItem]
+    : [
         {
           label: 'Bucket Versioning',
           value: (
@@ -53,14 +68,7 @@ function DestinationDetails({ bucketName }: { bucketName: string }) {
             </SettingsSection>
           ),
         },
-        {
-          label: 'Default encryption type',
-          value: (
-            <SettingsSection section={properties.encryption}>
-              {(encryption) => formatEncryptionType(encryption?.type)}
-            </SettingsSection>
-          ),
-        },
+        encryptionItem,
         {
           label: 'Object Lock',
           value: (
@@ -69,8 +77,17 @@ function DestinationDetails({ bucketName }: { bucketName: string }) {
             </SettingsSection>
           ),
         },
-      ]}
-    />
+      ];
+  return (
+    <SpaceBetween size="l">
+      <KeyValuePairs columns={DETAIL_COLUMNS} items={items} />
+      {!isVersioned && (
+        <Alert type="warning" action={<EnableVersioningButton bucketName={bucketName} />}>
+          We recommend that you enable Bucket Versioning to help protect against unintentionally
+          overwriting or deleting objects.
+        </Alert>
+      )}
+    </SpaceBetween>
   );
 }
 

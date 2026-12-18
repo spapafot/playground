@@ -23,6 +23,8 @@ import { useBucketLocation } from './use-bucket-location';
 
 type VersioningChoice = 'suspend' | 'enable';
 
+const LOCKED_DESCRIPTION = "Bucket Versioning can't be suspended while Object Lock is enabled.";
+
 const SUSPEND_DESCRIPTION =
   'This suspends the creation of object versions for all operations but preserves any ' +
   'existing object versions.';
@@ -53,8 +55,10 @@ function EditBucketVersioningForm({ bucketName }: { bucketName: string }) {
     );
   }
 
-  const { versioning } = properties;
+  const { versioning, objectLock } = properties;
   const isEditable = versioning.status === 'ok';
+  // S3 keeps the versioning of an Object Lock bucket on for good
+  const isLocked = objectLock.status === 'ok' && objectLock.value.enabled;
 
   function save(): void {
     if (versioning.status !== 'ok') {
@@ -104,7 +108,12 @@ function EditBucketVersioningForm({ bucketName }: { bucketName: string }) {
                     value={chosen ?? toChoice(value)}
                     onChange={({ detail }) => setChosen(detail.value as VersioningChoice)}
                     items={[
-                      { value: 'suspend', label: 'Suspend', description: SUSPEND_DESCRIPTION },
+                      {
+                        value: 'suspend',
+                        label: 'Suspend',
+                        description: isLocked ? LOCKED_DESCRIPTION : SUSPEND_DESCRIPTION,
+                        disabled: isLocked,
+                      },
                       { value: 'enable', label: 'Enable' },
                     ]}
                   />
