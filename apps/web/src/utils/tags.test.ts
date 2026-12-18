@@ -36,6 +36,27 @@ describe('validateTags', () => {
     expect(errors).toEqual([null, null]);
   });
 
+  it('should refuse keys over 128 characters and values over 256 characters', () => {
+    // Arrange
+    const tags = [
+      { key: 'k'.repeat(128), value: 'v'.repeat(256) },
+      { key: 'k'.repeat(129), value: '' },
+      { key: 'long-value', value: 'v'.repeat(257) },
+      { key: '\u{1F600}'.repeat(128), value: '' },
+    ];
+
+    // Act
+    const errors = validateTags(tags);
+
+    // Assert
+    expect(errors).toEqual([
+      null,
+      'Tag keys can have up to 128 characters.',
+      'Tag values can have up to 256 characters.',
+      null,
+    ]);
+  });
+
   it('should report an empty key before a repeated one', () => {
     // Arrange
     const tags = [

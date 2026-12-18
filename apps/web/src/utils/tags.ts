@@ -1,4 +1,7 @@
 export const MAX_TAG_COUNT = 50;
+/** The limits of every AWS service, in Unicode characters. */
+const MAX_TAG_KEY_LENGTH = 128;
+const MAX_TAG_VALUE_LENGTH = 256;
 /** AWS keeps keys with this prefix, in any case, for its own tags in every service. */
 const RESERVED_TAG_PREFIX = 'aws:';
 
@@ -23,11 +26,22 @@ export function validateTags(tags: TagDraft[]): Array<string | null> {
     if (isReservedTagKey(key)) {
       return `Tag keys can't start with "${RESERVED_TAG_PREFIX}".`;
     }
+    if (countCharacters(key) > MAX_TAG_KEY_LENGTH) {
+      return `Tag keys can have up to ${MAX_TAG_KEY_LENGTH} characters.`;
+    }
+    if (countCharacters(tag.value) > MAX_TAG_VALUE_LENGTH) {
+      return `Tag values can have up to ${MAX_TAG_VALUE_LENGTH} characters.`;
+    }
     const isRepeated = tags.some(
       (other, otherIndex) => otherIndex < tagIndex && other.key.trim() === key,
     );
     return isRepeated ? 'Tag keys must be unique.' : null;
   });
+}
+
+/** Counts code points, as AWS does, so an emoji counts once. */
+function countCharacters(text: string): number {
+  return [...text].length;
 }
 
 export function toTagMap(tags: TagDraft[]): Record<string, string> {
