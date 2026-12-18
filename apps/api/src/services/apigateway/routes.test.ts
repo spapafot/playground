@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ApigatewayService } from './apigateway-service.js';
-import type { HttpApiService } from './http-api-service.js';
-import type { RestApiService } from './rest-api-service.js';
+import type { ApigatewayService } from './apis/apis-service.js';
+import type { HttpApiService } from './http-apis/http-api-service.js';
+import type { RestApiService } from './rest-apis/rest-api-service.js';
 import { createApigatewayRoutes } from './routes.js';
 
 const API_ID = 'a1b2c3d4e5';

@@ -1,3 +1,4 @@
+import { createTestApigatewayContext } from '../apigateway-test-context.js';
 import {
   ApiGatewayV2Client,
   CreateApiCommand,
@@ -24,7 +25,6 @@ import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  createHttpApiService,
   httpApiArn,
   integrationIdFromTarget,
   mergeRouteSettings,
@@ -36,7 +36,8 @@ import {
   toHttpRoute,
   toHttpStage,
   toRouteKey,
-} from './http-api-service.js';
+} from './http-api-mappers.js';
+import { createHttpApiService } from './http-api-service.js';
 
 const API_ID = 'a1b2c3d4e5';
 const EXECUTE_API_BASE = 'https://127.0.0.1:9297/_aws/execute-api';
@@ -49,12 +50,7 @@ const API_ARN = `arn:aws:apigateway:us-east-1::/apis/${API_ID}`;
 
 const apiGatewayMock = mockClient(ApiGatewayV2Client);
 const lambdaMock = mockClient(LambdaClient);
-const service = createHttpApiService(
-  () => new ApiGatewayV2Client({ region: 'us-east-1' }),
-  () => new LambdaClient({ region: 'us-east-1' }),
-  EXECUTE_API_BASE,
-  'us-east-1',
-);
+const service = createHttpApiService(createTestApigatewayContext());
 
 beforeEach(() => {
   apiGatewayMock.reset();

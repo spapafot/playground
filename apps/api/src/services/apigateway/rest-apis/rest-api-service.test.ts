@@ -1,3 +1,4 @@
+import { createTestApigatewayContext } from '../apigateway-test-context.js';
 import {
   APIGatewayClient,
   CreateDeploymentCommand,
@@ -17,14 +18,14 @@ import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  createRestApiService,
   functionArnFromIntegrationUri,
   restApiArn,
   toLambdaIntegrationUri,
   toRestApiSummary,
   toRestIntegrationSummary,
   toRestResource,
-} from './rest-api-service.js';
+} from './rest-api-mappers.js';
+import { createRestApiService } from './rest-api-service.js';
 
 const REST_API_ID = 'r1s2t3u4v5';
 const RESOURCE_ID = 'abc123';
@@ -36,12 +37,7 @@ const REST_API_ARN = `arn:aws:apigateway:us-east-1::/restapis/${REST_API_ID}`;
 
 const apiGatewayMock = mockClient(APIGatewayClient);
 const lambdaMock = mockClient(LambdaClient);
-const service = createRestApiService(
-  () => new APIGatewayClient({ region: 'us-east-1' }),
-  () => new LambdaClient({ region: 'us-east-1' }),
-  EXECUTE_API_BASE_URL,
-  'us-east-1',
-);
+const service = createRestApiService(createTestApigatewayContext());
 
 beforeEach(() => {
   apiGatewayMock.reset();

@@ -1,0 +1,20 @@
+import type { APIGatewayClient } from '@aws-sdk/client-api-gateway';
+import type { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
+import type { LambdaClient } from '@aws-sdk/client-lambda';
+
+/**
+ * What every API Gateway area receives. Each getter returns a client that is rebuilt after an
+ * emulator restart, so call it per request instead of keeping the result.
+ */
+export interface ApigatewayContext {
+  /** REST APIs and the account-wide REST resources (usage plans, keys, domains ...). */
+  rest: () => APIGatewayClient;
+  /** HTTP and WebSocket APIs. */
+  http: () => ApiGatewayV2Client;
+  /** Its own Lambda client, so this module never depends on the Lambda module's code. */
+  lambda: () => LambdaClient;
+  /** Where the emulator serves deployed APIs: <endpoint>/_aws/execute-api. */
+  executeApiBaseUrl: string;
+  /** The one Region the emulator serves, for example us-east-1. */
+  region: string;
+}

@@ -1,0 +1,27 @@
+import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
+import { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
+import { LambdaClient } from '@aws-sdk/client-lambda';
+import type { ApigatewayContext } from './apigateway-context.js';
+
+export const TEST_EXECUTE_API_BASE_URL = 'https://127.0.0.1:9297/_aws/execute-api';
+const TEST_CLIENT_CONFIG = {
+  region: 'us-east-1',
+  credentials: { accessKeyId: 'key', secretAccessKey: 'secret' },
+};
+
+/**
+ * Real SDK clients for unit tests; mock them with aws-sdk-client-mock's mockClient(...), which
+ * intercepts every instance.
+ */
+export function createTestApigatewayContext(): ApigatewayContext {
+  const rest = new APIGatewayClient(TEST_CLIENT_CONFIG);
+  const http = new ApiGatewayV2Client(TEST_CLIENT_CONFIG);
+  const lambda = new LambdaClient(TEST_CLIENT_CONFIG);
+  return {
+    rest: () => rest,
+    http: () => http,
+    lambda: () => lambda,
+    executeApiBaseUrl: TEST_EXECUTE_API_BASE_URL,
+    region: 'us-east-1',
+  };
+}

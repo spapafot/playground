@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createApigatewayService } from './apigateway-service.js';
-import type { HttpApiService, HttpApiSummary } from './http-api-service.js';
-import type { RestApiService, RestApiSummary } from './rest-api-service.js';
+import type { HttpApiSummary } from '../http-apis/http-api-mappers.js';
+import type { HttpApiService } from '../http-apis/http-api-service.js';
+import type { RestApiSummary } from '../rest-apis/rest-api-mappers.js';
+import type { RestApiService } from '../rest-apis/rest-api-service.js';
+import { createApigatewayService } from './apis-service.js';
 
 const httpApi: HttpApiSummary = {
   id: 'h1',
