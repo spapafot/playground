@@ -10,6 +10,7 @@ function createApp() {
     getDashboard: vi.fn().mockResolvedValue({ name: 'orders', arn: 'arn', body: '{}' }),
     createDashboard: vi.fn().mockResolvedValue({ name: 'orders', arn: 'arn', body: '{}' }),
     saveDashboard: vi.fn().mockResolvedValue([]),
+    renameDashboard: vi.fn().mockResolvedValue({ name: 'renamed', arn: 'arn', body: '{}' }),
     deleteDashboard: vi.fn().mockResolvedValue(undefined),
   };
   return { service, routes: createDashboardsRoutes(service as unknown as DashboardsService) };
@@ -59,6 +60,49 @@ describe('CloudWatch dashboards routes', () => {
 
     expect(response.status).toBe(400);
     expect(service.createDashboard).not.toHaveBeenCalled();
+  });
+
+  it('should create a copy with the given body', async () => {
+    const { routes, service } = createApp();
+
+    const response = await send(routes, '/dashboards', 'POST', {
+      name: 'copy',
+      body: '{"widgets":[]}',
+    });
+
+    expect(response.status).toBe(201);
+    expect(service.createDashboard).toHaveBeenCalledWith({ name: 'copy', body: '{"widgets":[]}' });
+  });
+
+  it.each(['[]', 'not json', ''])('should reject the body %s', async (body) => {
+    const { routes, service } = createApp();
+
+    const response = await send(routes, '/dashboards', 'POST', { name: 'copy', body });
+
+    expect(response.status).toBe(400);
+    expect(service.createDashboard).not.toHaveBeenCalled();
+  });
+
+  it('should rename a dashboard and answer the renamed one', async () => {
+    const { routes, service } = createApp();
+
+    const response = await send(routes, '/dashboards/orders/rename', 'POST', {
+      newName: 'renamed',
+    });
+
+    expect(await response.json()).toEqual({
+      dashboard: { name: 'renamed', arn: 'arn', body: '{}' },
+    });
+    expect(service.renameDashboard).toHaveBeenCalledWith('orders', 'renamed');
+  });
+
+  it('should reject a new name with invalid characters', async () => {
+    const { routes, service } = createApp();
+
+    const response = await send(routes, '/dashboards/orders/rename', 'POST', { newName: 'a b' });
+
+    expect(response.status).toBe(400);
+    expect(service.renameDashboard).not.toHaveBeenCalled();
   });
 
   it('should read, save and delete a dashboard', async () => {

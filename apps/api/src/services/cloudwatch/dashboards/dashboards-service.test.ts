@@ -3,6 +3,7 @@ import {
   DeleteDashboardsCommand,
   GetDashboardCommand,
   ListDashboardsCommand,
+  ListTagsForResourceCommand,
   PutDashboardCommand,
   TagResourceCommand,
 } from '@aws-sdk/client-cloudwatch';
@@ -112,6 +113,87 @@ describe('dashboards service', () => {
       // Assert
       await expect(creating).rejects.toMatchObject({ $metadata: { httpStatusCode: 409 } });
       expect(cloudwatchMock.commandCalls(PutDashboardCommand)).toHaveLength(0);
+    });
+  });
+
+  it('should start a dashboard saved as another with the given body', async () => {
+    // Arrange
+    const body = '{"widgets":[{"type":"text","properties":{"markdown":"x"}}]}';
+    cloudwatchMock.on(ListDashboardsCommand).resolves({ DashboardEntries: [] });
+    cloudwatchMock.on(PutDashboardCommand).resolves({});
+    cloudwatchMock
+      .on(GetDashboardCommand)
+      .resolves({ DashboardName: 'copy', DashboardArn: 'arn-copy', DashboardBody: body });
+
+    // Act
+    const dashboard = await service.createDashboard({ name: 'copy', body });
+
+    // Assert
+    expect(cloudwatchMock.commandCalls(PutDashboardCommand)[0]?.args[0].input).toEqual({
+      DashboardName: 'copy',
+      DashboardBody: body,
+    });
+    expect(cloudwatchMock.commandCalls(TagResourceCommand)).toHaveLength(0);
+    expect(dashboard.body).toBe(body);
+  });
+
+  describe('renameDashboard', () => {
+    it('should put the body and tags under the new name, then delete the old dashboard', async () => {
+      // Arrange
+      const body = '{"widgets":[]}';
+      cloudwatchMock.on(ListDashboardsCommand).resolves({ DashboardEntries: [] });
+      cloudwatchMock
+        .on(GetDashboardCommand, { DashboardName: DASHBOARD_NAME })
+        .resolves({
+          DashboardName: DASHBOARD_NAME,
+          DashboardArn: DASHBOARD_ARN,
+          DashboardBody: body,
+        })
+        .on(GetDashboardCommand, { DashboardName: 'renamed' })
+        .resolves({ DashboardName: 'renamed', DashboardArn: 'arn-renamed', DashboardBody: body });
+      cloudwatchMock
+        .on(ListTagsForResourceCommand)
+        .resolves({ Tags: [{ Key: 'team', Value: 'orders' }] });
+      cloudwatchMock.on(PutDashboardCommand).resolves({});
+      cloudwatchMock.on(TagResourceCommand).resolves({});
+      cloudwatchMock.on(DeleteDashboardsCommand).resolves({});
+
+      // Act
+      const renamed = await service.renameDashboard(DASHBOARD_NAME, 'renamed');
+
+      // Assert
+      expect(renamed.name).toBe('renamed');
+      expect(cloudwatchMock.commandCalls(PutDashboardCommand)[0]?.args[0].input).toEqual({
+        DashboardName: 'renamed',
+        DashboardBody: body,
+      });
+      expect(cloudwatchMock.commandCalls(TagResourceCommand)[0]?.args[0].input).toEqual({
+        ResourceARN: 'arn-renamed',
+        Tags: [{ Key: 'team', Value: 'orders' }],
+      });
+      expect(cloudwatchMock.commandCalls(DeleteDashboardsCommand)[0]?.args[0].input).toEqual({
+        DashboardNames: [DASHBOARD_NAME],
+      });
+    });
+
+    it('should answer 409 and change nothing when the new name is taken', async () => {
+      // Arrange
+      cloudwatchMock.on(GetDashboardCommand).resolves({
+        DashboardName: DASHBOARD_NAME,
+        DashboardArn: DASHBOARD_ARN,
+        DashboardBody: '{}',
+      });
+      cloudwatchMock
+        .on(ListDashboardsCommand)
+        .resolves({ DashboardEntries: [{ DashboardName: 'taken' }] });
+
+      // Act
+      const rename = service.renameDashboard(DASHBOARD_NAME, 'taken');
+
+      // Assert
+      await expect(rename).rejects.toMatchObject({ $metadata: { httpStatusCode: 409 } });
+      expect(cloudwatchMock.commandCalls(PutDashboardCommand)).toHaveLength(0);
+      expect(cloudwatchMock.commandCalls(DeleteDashboardsCommand)).toHaveLength(0);
     });
   });
 
