@@ -1,3 +1,4 @@
+import { DescribeSubnetsCommand, EC2Client } from '@aws-sdk/client-ec2';
 import {
   CreateDBInstanceCommand,
   DeleteDBClusterParameterGroupCommand,
@@ -30,6 +31,7 @@ const AUDIT_OPTION = 'MARIADB_AUDIT_PLUGIN';
 const config = loadConfig();
 const clients = new ClientFactory(config, new EmulatorConnection(config));
 const rds = clients.provider('rds-groups-live-test', (baseConfig) => new RDSClient(baseConfig));
+const ec2 = clients.provider('rds-groups-live-test-ec2', (baseConfig) => new EC2Client(baseConfig));
 const app = liveApp();
 
 const created = {
@@ -58,11 +60,17 @@ async function readJson<Body>(target: string): Promise<Body> {
   return (await response.json()) as Body;
 }
 
+// The subnets of the default VPC, one per Availability Zone. RDS's own "default" subnet group is
+// no source: on a fresh emulator it names a VPC that EC2 doesn't have, with no subnets.
 async function defaultSubnetIds(): Promise<string[]> {
-  const { subnetGroup } = await readJson<{ subnetGroup: SubnetGroupDto }>(
-    path('subnet-groups', 'default'),
+  const { Subnets: subnets = [] } = await ec2().send(
+    new DescribeSubnetsCommand({ Filters: [{ Name: 'default-for-az', Values: ['true'] }] }),
   );
-  return subnetGroup.subnets.map((subnet) => subnet.id);
+  return subnets
+    .toSorted((first, second) =>
+      (first.AvailabilityZone ?? '').localeCompare(second.AvailabilityZone ?? ''),
+    )
+    .flatMap((subnet) => (subnet.SubnetId ? [subnet.SubnetId] : []));
 }
 
 async function createSubnetGroup(subnetIds: string[]): Promise<string> {
@@ -180,9 +188,8 @@ describeLive('RDS groups routes (live)', () => {
     const listed = subnetGroups.find((group) => group.name === name);
     expect(listed).toMatchObject({ description: 'Changed', status: 'Complete' });
     expect(listed?.subnets).toHaveLength(subnetIds.length);
-    expect(subnetGroups.find((group) => group.name === 'default')?.subnets.length).toBe(
-      subnetIds.length,
-    );
+    // Listed, but its subnets are the emulator's: none on a fresh emulator, unlike in AWS
+    expect(subnetGroups.map((group) => group.name)).toContain('default');
     expect(deleted.status).toBe(204);
     expect(afterDelete.status).toBe(404);
   });
