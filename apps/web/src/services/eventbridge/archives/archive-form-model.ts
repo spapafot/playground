@@ -1,0 +1,120 @@
+import { parseJsonObject } from '../rule-wizard/rule-wizard-model';
+import type { ArchiveDetail, ArchiveSettingsInput, CreateArchiveInput } from './archive-types';
+
+const NAME_PATTERN = /^[A-Za-z0-9._-]{1,48}$/;
+const MAX_DESCRIPTION_LENGTH = 512;
+const MAX_EVENT_PATTERN_LENGTH = 4096;
+const JSON_INDENT = 2;
+export const ARCHIVE_NAME_CONSTRAINT =
+  'Up to 48 letters, numbers, periods (.), hyphens (-) and underscores (_).';
+export const DEFAULT_ARCHIVE_PATTERN = JSON.stringify(
+  { source: ['my.application'] },
+  null,
+  JSON_INDENT,
+);
+
+export interface ArchiveFormValues {
+  name: string;
+  description: string;
+  eventBusName: string;
+  keepsForever: boolean;
+  retentionDays: string;
+  filtersEvents: boolean;
+  eventPattern: string;
+  /** Empty while AWS's own key encrypts the events. */
+  kmsKeyIdentifier: string;
+}
+
+export interface ArchiveFormErrors {
+  name?: string;
+  description?: string;
+  eventBusName?: string;
+  retentionDays?: string;
+  eventPattern?: string;
+}
+
+export function createArchiveFormValues(eventBusName: string): ArchiveFormValues {
+  return {
+    name: '',
+    description: '',
+    eventBusName,
+    keepsForever: true,
+    retentionDays: '',
+    filtersEvents: false,
+    eventPattern: DEFAULT_ARCHIVE_PATTERN,
+    kmsKeyIdentifier: '',
+  };
+}
+
+export function archiveToFormValues(archive: ArchiveDetail): ArchiveFormValues {
+  return {
+    name: archive.name,
+    description: archive.description ?? '',
+    eventBusName: archive.eventBusName,
+    keepsForever: archive.retentionDays === null,
+    retentionDays: archive.retentionDays?.toString() ?? '',
+    filtersEvents: archive.eventPattern !== null,
+    eventPattern: archive.eventPattern
+      ? JSON.stringify(JSON.parse(archive.eventPattern), null, JSON_INDENT)
+      : DEFAULT_ARCHIVE_PATTERN,
+    kmsKeyIdentifier: archive.kmsKeyIdentifier ?? '',
+  };
+}
+
+function retentionError({ keepsForever, retentionDays }: ArchiveFormValues): string | undefined {
+  if (keepsForever) return undefined;
+  const days = Number(retentionDays);
+  return Number.isInteger(days) && days > 0 ? undefined : 'Enter a whole number of days.';
+}
+
+function patternError({ filtersEvents, eventPattern }: ArchiveFormValues): string | undefined {
+  if (!filtersEvents) return undefined;
+  if (eventPattern.length > MAX_EVENT_PATTERN_LENGTH) {
+    return `The event pattern can have up to ${MAX_EVENT_PATTERN_LENGTH} characters.`;
+  }
+  return parseJsonObject(eventPattern) ? undefined : 'Enter the event pattern as a JSON object.';
+}
+
+export function validateArchiveForm(
+  values: ArchiveFormValues,
+  mode: 'create' | 'edit',
+): ArchiveFormErrors {
+  return {
+    name:
+      mode === 'create' && !NAME_PATTERN.test(values.name.trim())
+        ? `Enter a name. ${ARCHIVE_NAME_CONSTRAINT}`
+        : undefined,
+    description:
+      values.description.length > MAX_DESCRIPTION_LENGTH
+        ? `The description can have up to ${MAX_DESCRIPTION_LENGTH} characters.`
+        : undefined,
+    eventBusName: values.eventBusName ? undefined : 'Choose the event bus to archive.',
+    retentionDays: retentionError(values),
+    eventPattern: patternError(values),
+  };
+}
+
+export function hasArchiveFormErrors(errors: ArchiveFormErrors): boolean {
+  return Object.values(errors).some((error) => error !== undefined);
+}
+
+/** Leaves out the optional settings the user did not choose, which clears them on an update. */
+export function buildArchiveSettings(values: ArchiveFormValues): ArchiveSettingsInput {
+  const description = values.description.trim();
+  const kmsKeyIdentifier = values.kmsKeyIdentifier.trim();
+  const pattern = values.filtersEvents ? parseJsonObject(values.eventPattern) : undefined;
+  return {
+    ...(description ? { description } : {}),
+    ...(pattern ? { eventPattern: JSON.stringify(pattern) } : {}),
+    ...(values.keepsForever ? {} : { retentionDays: Number(values.retentionDays) }),
+    ...(kmsKeyIdentifier ? { kmsKeyIdentifier } : {}),
+  };
+}
+
+export function buildCreateArchiveInput(values: ArchiveFormValues): CreateArchiveInput {
+  return {
+    name: values.name.trim(),
+    eventBusName: values.eventBusName,
+    ...buildArchiveSettings(values),
+  };
+}

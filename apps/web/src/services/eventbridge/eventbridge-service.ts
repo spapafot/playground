@@ -2,6 +2,7 @@ import { lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
+import { archiveRoutes } from './archives/archive-routes';
 import { eventBusRoutes } from './buses/event-bus-routes';
 import {
   BUS_QUERY_PARAMETER,
@@ -69,6 +70,7 @@ export const eventbridgeService: ServiceDefinition = {
           href: eventbridgePaths.eventBus(DEFAULT_EVENT_BUS_NAME),
         },
         { type: 'link', text: 'Rules', href: eventbridgePaths.rules },
+        { type: 'link', text: 'Archives', href: eventbridgePaths.archives },
       ],
     },
     {
@@ -147,6 +149,7 @@ export const eventbridgeService: ServiceDefinition = {
       ],
       closesNavigation: true,
     },
+    ...archiveRoutes,
     ...pipeRoutes,
     ...schedulerRoutes,
   ],

@@ -6,6 +6,10 @@ export const BUS_QUERY_PARAMETER = 'bus';
 export const GROUP_QUERY_PARAMETER = 'group';
 /** Query parameter that carries the source ARN to the Create pipe page. */
 export const SOURCE_QUERY_PARAMETER = 'source';
+/** Query parameter that carries the archive to Start new replay. */
+export const ARCHIVE_QUERY_PARAMETER = 'archive';
+/** The tab of the Archives page that lists the replays. */
+export const REPLAYS_TAB_ID = 'replays';
 /** Query parameter of the edit wizard that opens it at a given step (1-based). */
 export const STEP_QUERY_PARAMETER = 'step';
 /** Query parameter of the bus detail page that selects a tab. */
@@ -20,6 +24,8 @@ const RULES_PATH = `${EVENTBRIDGE_BASE_PATH}/rules`;
 const SCHEDULES_PATH = `${EVENTBRIDGE_BASE_PATH}/schedules`;
 const SCHEDULE_GROUPS_PATH = `${EVENTBRIDGE_BASE_PATH}/schedule-groups`;
 
+const ARCHIVES_PATH = `${EVENTBRIDGE_BASE_PATH}/archives`;
+const REPLAYS_PATH = `${EVENTBRIDGE_BASE_PATH}/replays`;
 const PIPES_PATH = `${EVENTBRIDGE_BASE_PATH}/pipes`;
 
 function withQuery(path: string, name: string, value: string | undefined): string {
@@ -74,6 +80,21 @@ export const eventbridgePaths = {
   rule: rulePath,
   editRule: (eventBusName: string, ruleName: string, step?: number) =>
     withQuery(`${rulePath(eventBusName, ruleName)}/edit`, STEP_QUERY_PARAMETER, step?.toString()),
+
+  archives: ARCHIVES_PATH,
+  replays: withQuery(ARCHIVES_PATH, TAB_QUERY_PARAMETER, REPLAYS_TAB_ID),
+  createArchivePattern: `${ARCHIVES_PATH}/create`,
+  archivePattern: `${ARCHIVES_PATH}/:name`,
+  editArchivePattern: `${ARCHIVES_PATH}/:name/edit`,
+  startReplayPattern: `${REPLAYS_PATH}/create`,
+  replayPattern: `${REPLAYS_PATH}/:name`,
+  createArchive: (eventBusName?: string) =>
+    withQuery(`${ARCHIVES_PATH}/create`, BUS_QUERY_PARAMETER, eventBusName),
+  archive: (name: string) => `${ARCHIVES_PATH}/${encodeURIComponent(name)}`,
+  editArchive: (name: string) => `${ARCHIVES_PATH}/${encodeURIComponent(name)}/edit`,
+  startReplay: (archiveName?: string) =>
+    withQuery(`${REPLAYS_PATH}/create`, ARCHIVE_QUERY_PARAMETER, archiveName),
+  replay: (name: string) => `${REPLAYS_PATH}/${encodeURIComponent(name)}`,
 
   pipes: PIPES_PATH,
   createPipe: `${PIPES_PATH}/create`,

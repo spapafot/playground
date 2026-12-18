@@ -7,6 +7,7 @@ export const RESERVED_SOURCE_PREFIX = 'aws.';
 export const MAX_DESCRIPTION_LENGTH = 512;
 export const MAX_EVENT_PATTERN_LENGTH = 4096;
 export const MAX_ARN_LENGTH = 1600;
+export const MAX_KEY_IDENTIFIER_LENGTH = 2048;
 export const NAME_CHARACTERS = /^[A-Za-z0-9._-]+$/;
 
 export function isJsonObject(text: string): boolean {

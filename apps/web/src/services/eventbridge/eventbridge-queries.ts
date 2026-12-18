@@ -48,7 +48,7 @@ function startsWithKey(queryKey: QueryKey, prefix: QueryKey): boolean {
  * Keys of deleted resources are left alone: their pages are still mounted until they navigate
  * away, and a refetch would only answer 404.
  */
-async function invalidateEventBridge(
+export async function invalidateEventBridge(
   queryClient: QueryClient,
   deletedKeys: QueryKey[] = [],
 ): Promise<void> {

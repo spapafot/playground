@@ -1,6 +1,6 @@
 # EventBridge
 
-Playground covers event buses with their settings, Send events, and rules with the create and edit wizard (event patterns or schedules, with 14 target types). It also covers EventBridge Pipes, and EventBridge Scheduler with schedules and schedule groups.
+Playground covers event buses with their settings, archives and replays, Send events, and rules with the create and edit wizard (event patterns or schedules, with 14 target types). It also covers EventBridge Pipes, and EventBridge Scheduler with schedules and schedule groups.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
@@ -10,8 +10,8 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Custom event buses                                    | Nav     | Built        | Works      | Playground "Event buses" lists default and custom buses in one table                                                                                                                                |
 | Default event bus                                     | Nav     | Built        | Works      | -                                                                                                                                                                                                   |
 | Rules                                                 | Nav     | Built        | Works      | Event bus selector kept in the URL, status filter                                                                                                                                                   |
-| Archives                                              | Nav     | Missing      | Unverified | -                                                                                                                                                                                                   |
-| Replays                                               | Page    | Missing      | Unverified | -                                                                                                                                                                                                   |
+| Archives                                              | Nav     | Built        | Works      | List, create with a pattern, retention and KMS key, details, edit and delete                                                                                                                        |
+| Replays                                               | Page    | Built        | Works      | Start a replay to all or some rules, details and cancel                                                                                                                                             |
 | Pipes                                                 | Nav     | Built        | Works      | List with status, source and target. Start, stop, edit and delete                                                                                                                                   |
 | Create and edit pipe                                  | Action  | Built        | Partial    | SQS, Kinesis and DynamoDB stream sources, filters, Lambda and Step Functions enrichment, 6 target types. The emulator runs no other sources, enrichments or targets                                 |
 | Pipe settings                                         | Setting | Built        | Partial    | Role, KMS key, tags and logs to CloudWatch. The emulator writes no logs to S3 or Firehose                                                                                                           |

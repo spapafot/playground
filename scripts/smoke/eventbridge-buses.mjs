@@ -1,5 +1,6 @@
-// Browser smoke test for the settings of an event bus, the EventBridge dashboard and the
-// scheduled rules page. Needs the API, the web dev server and the emulator running.
+// Browser smoke test for the settings of an event bus, archives and replays, the EventBridge
+// dashboard and the scheduled rules page. Needs the API, the web dev server and the emulator
+// running.
 // Usage: node scripts/smoke/eventbridge-buses.mjs [screenshot directory]
 //
 // It creates a bus with a dead-letter queue and logs, sends an event and checks that its record
@@ -10,6 +11,8 @@ const suffix = uniqueSuffix();
 const busName = `lc-evt-smoke-bus-${suffix}`;
 const queueName = `lc-evt-smoke-dlq-${suffix}`;
 const queueArn = `arn:aws:sqs:us-east-1:000000000000:${queueName}`;
+const archiveName = `lc-evt-smoke-arc-${suffix}`;
+const replayName = `lc-evt-smoke-replay-${suffix}`;
 const ruleName = `lc-evt-smoke-nightly-${suffix}`;
 const logGroupName = `/aws/vendedlogs/events/event-bus/${busName}`;
 const logGroupPath = `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`;
@@ -37,6 +40,11 @@ await runSmoke({
     '/eventbridge/event-buses/default/permissions',
     '/eventbridge/scheduled-rules',
     '/eventbridge/rules/create',
+    '/eventbridge/archives',
+    '/eventbridge/archives/create',
+    '/eventbridge/archives/lc-evt-missing',
+    '/eventbridge/replays/create',
+    '/eventbridge/replays/lc-evt-missing',
   ],
   async walk({ page, log, openPage, screenshot, expectText, chooseOption, confirmDeletion }) {
     await api('POST', '/sqs/queues', { name: queueName });
@@ -77,6 +85,33 @@ await runSmoke({
     await expectText('allow_account_to_put_events');
     await screenshot('policy-tab');
 
+    log(`Archive the events of the bus and replay them`);
+    await page.getByRole('link', { name: 'Archives', exact: true }).click();
+    await page.getByRole('button', { name: 'Create archive' }).first().click();
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(archiveName);
+    await chooseOption(/^Source/, busName);
+    await screenshot('create-archive');
+    await page.getByRole('button', { name: 'Create archive', exact: true }).click();
+    await expectText(`Archive ${archiveName} was created successfully.`);
+    await api('POST', '/eventbridge/events', {
+      entries: [{ eventBusName: busName, source: 'smoke', detailType: 'Archived', detail: '{}' }],
+    });
+    await openPage(`/eventbridge/archives/${archiveName}`);
+    await expectText('Every event of the bus is archived.');
+    await screenshot('archive-details');
+    await page.getByRole('button', { name: 'Start replay' }).first().click();
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(replayName);
+    await screenshot('start-replay');
+    await page.getByRole('button', { name: 'Start replay', exact: true }).click();
+    await expectText(`Replay ${replayName} was started.`);
+    await page.getByText('Completed', { exact: true }).waitFor();
+    await screenshot('replay-details');
+    await openPage(`/eventbridge/archives/${archiveName}`);
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await confirmDeletion();
+    await expectText(`Archive ${archiveName} was deleted.`);
+    await openPage(`/eventbridge/event-buses/${busName}`);
+
     log('Edit and delete the bus');
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.getByRole('textbox', { name: /Description/ }).fill('Edited by the smoke test');
@@ -112,6 +147,7 @@ await runSmoke({
   },
   async cleanUp() {
     await api('DELETE', `/eventbridge/buses/default/rules/${ruleName}`).catch(() => {});
+    await api('DELETE', `/eventbridge/archives/${archiveName}`).catch(() => {});
     await api('DELETE', `/eventbridge/buses/${busName}`).catch(() => {});
     await api('DELETE', `/sqs/queues/${queueName}`).catch(() => {});
     await api('DELETE', logGroupPath).catch(() => {});

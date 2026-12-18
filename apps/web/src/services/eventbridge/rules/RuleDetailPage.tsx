@@ -24,6 +24,7 @@ import type { RuleDetail } from '../eventbridge-types';
 import { DeleteRulesModal } from './DeleteRulesModal';
 import { RuleTagsTab } from './RuleTagsTab';
 import { TargetsTab } from './TargetsTab';
+import { isManagedRule, MANAGED_RULE_REASON } from './managed-rule';
 import { nextRuleState, ruleStateActionLabel, useRuleStateToggle } from './use-rule-state-toggle';
 import './rules.css';
 
@@ -113,6 +114,8 @@ export function RuleDetailPage() {
   }
 
   const toggleState = rule ? nextRuleState([rule]) : 'DISABLED';
+  const isManaged = rule !== undefined && isManagedRule(rule);
+  const managedReason = isManaged ? MANAGED_RULE_REASON : undefined;
 
   return (
     <ContentLayout
@@ -121,11 +124,16 @@ export function RuleDetailPage() {
           variant="h1"
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <Button disabled={!rule} onClick={() => setIsDeleteOpen(true)}>
+              <Button
+                disabled={!rule || isManaged}
+                disabledReason={managedReason}
+                onClick={() => setIsDeleteOpen(true)}
+              >
                 Delete
               </Button>
               <Button
-                disabled={!rule}
+                disabled={!rule || isManaged}
+                disabledReason={managedReason}
                 loading={ruleStateToggle.isPending}
                 onClick={() => {
                   if (rule) ruleStateToggle.toggle([rule]);
@@ -134,7 +142,8 @@ export function RuleDetailPage() {
                 {ruleStateActionLabel(toggleState)}
               </Button>
               <Button
-                disabled={!rule}
+                disabled={!rule || isManaged}
+                disabledReason={managedReason}
                 onClick={() => navigate(eventbridgePaths.editRule(eventBusName, ruleName))}
               >
                 Edit

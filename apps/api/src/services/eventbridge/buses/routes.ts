@@ -6,6 +6,7 @@ import {
   isJsonObject,
   MAX_ARN_LENGTH,
   MAX_DESCRIPTION_LENGTH,
+  MAX_KEY_IDENTIFIER_LENGTH,
   NAME_CHARACTERS,
   replaceTagsSchema,
   RESERVED_SOURCE_PREFIX,
@@ -26,7 +27,6 @@ import {
 } from './bus-service.js';
 
 const MAX_EVENT_BUS_NAME_LENGTH = 256;
-const MAX_KEY_IDENTIFIER_LENGTH = 2048;
 const MAX_POLICY_LENGTH = 10_240;
 
 const settingsSchema = z.object({

@@ -10,7 +10,7 @@ Not captured (build from console conventions): Event buses list, Create event bu
 - Breadcrumb root "Amazon EventBridge" (link), then the page name. Captured: Amazon EventBridge > Scheduled rules; Amazon EventBridge > Schedules.
 - Console side nav, verbatim, for reference (EventBridge app; all sections expandable and expanded; badges are small bold info-coloured popover triggers after the link): title link "Amazon EventBridge", divider, "Dashboard" | **Custom event buses**: "Custom event buses" (badge "New") | **Default event bus**: "Default event bus", "Rules", "Archives" | **Pipes**: "Pipes" | **Scheduler**: "Schedules", "Schedule groups", "Scheduled rules (legacy)" (badge "Updated", active in the capture) | **Integration**: "Partner event sources", "API destinations", "Connections" | **Schema registry**: "Schemas" | **Classic event routing**: "Global endpoints" | **Developer resources**: "Learn", "Sandbox", "Quick starts" | divider | "Documentation" (external), "Free virtual workshops" (external, badge "New").
 - The Scheduler app's nav is the same except that the two bus sections are one top-level link "Event buses" (badge "New"). Its page has an info banner "You are using the new EventBridge Scheduler console. You can find your scheduled rules under Buses." Playground uses neither.
-- Playground side nav: title "Amazon EventBridge", "Dashboard", divider, expandable sections (expanded) "Buses" with "Event buses", "Default event bus" and "Rules", "Pipes" with "Pipes", and "Scheduler" with "Schedules", "Schedule groups" and "Scheduled rules (legacy)". No badges. Bus pages make "Event buses" active (the default bus has its own link), rule pages make "Rules" active.
+- Playground side nav: title "Amazon EventBridge", "Dashboard", divider, expandable sections (expanded) "Buses" with "Event buses", "Default event bus", "Rules" and "Archives", "Pipes" with "Pipes", and "Scheduler" with "Schedules", "Schedule groups" and "Scheduled rules (legacy)". No badges. Bus pages make "Event buses" active (the default bus has its own link), rule pages make "Rules" active.
 - Rule status is a StatusIndicator: success "Enabled", stopped "Disabled" (both captured).
 - ARNs have an inline copy icon before the text (captured in the rules table).
 - Missing values show "-". Delete confirmations follow the typed-confirmation pattern under "Delete confirmations".
@@ -30,7 +30,7 @@ Built without a capture.
 - Title "Event buses | Amazon EventBridge | <region>". Breadcrumbs: Amazon EventBridge > Event buses.
 - Full-page table, single selection, header "Event buses (<n>)". Actions in order: refresh icon button, "Delete", "Send events", primary "Create event bus".
   - "Delete" is disabled without a selection, and disabled for the "default" bus with the reason "The default event bus can't be deleted."
-  - Built: also disabled while the selected bus has rules, with the reason "Delete the rules on this event bus before you delete it." The emulator refuses to delete such a bus ("EventBus can't be deleted since it has rules.").
+  - Built: also disabled while the selected bus has rules, with the reason "Delete the rules and archives of this event bus before you delete it." The emulator refuses to delete such a bus ("EventBus can't be deleted since it has rules."), and an archive adds a rule to its bus.
   - "Send events" is always enabled; it opens Send events with the selected bus (or "default") filled in.
 - Text filter placeholder "Find event buses" (matches on name). Pagination and preferences on the right (page size 50, wrap lines on), as on the captured rules table.
 - Columns, sortable, default sort Name ascending: Name (link to the bus detail) | ARN (copy) | Description. The "default" bus is always listed.
@@ -244,6 +244,17 @@ Built without a capture.
 - Save: `DescribeRule` (so a deleted rule is not recreated), `PutRule` with every field (it replaces the whole rule: a left-out description is cleared and a left-out state becomes ENABLED), then `RemoveTargets` for removed IDs and `PutTargets` for new or changed targets, then `TagResource` / `UntagResource` for the tag changes.
 - Success: back to the rule detail with a green flash "Rule <name> was updated successfully."
 
+## Archives and replays
+
+Built without a capture.
+
+- **Archives** (nav "Archives"): tabs "Archives" and "Replays", kept in the URL. The Archives table has the columns Name (link) | Status | Source (link to the bus) | Retention period ("Indefinite" or "<n> days") | Events | Size | Creation time, with the actions "Start replay", "Edit", "Delete" and primary "Create archive". The Replays table has Name (link) | Status | Archive | Replay start time | Replay end time, with "Cancel" (only while the replay is starting or running) and primary "Start replay".
+- **Create archive and Edit archive**: one form. Container "Archive detail": Name (disabled when editing), Description - optional, Source (the event bus, disabled when editing), Retention period ("Indefinite" or "Days" with a number). Container "Encryption" with "Customize encryption settings (advanced)"; the key's policy must allow `events.amazonaws.com`. Container "Build event pattern": "All events" or "Events that match an event pattern" with a JSON editor. API: `CreateArchive`, `UpdateArchive`.
+- **Archive details**: Delete, Edit and primary "Start replay". Container "Archive details" (name, ARN, description, source, status with its reason, retention period, events, size, KMS key, creation time), the event pattern ("Every event of the bus is archived." without one) and the replays of the archive.
+- **Start new replay**: Name, Description - optional, Source archive, "Replay start time" and "End time" (date and time in UTC, the last hour by default). Container "Destination": the event bus of the archive (EventBridge allows no other) and "All rules" or "Specify rules" with a multiselect of the bus's rules, without the archive's own rule. API: `StartReplay`.
+- **Replay details**: "Cancel" while the replay is starting or running. Name, ARN, description, status, source archive, destination, rules, the event times replayed, the last replayed event, and the start and end of the replay. The page refreshes until the replay ends.
+- Rules managed by AWS, such as the rule an archive adds to its bus, can't be deleted, enabled, disabled or edited: those buttons are disabled with the reason "Rules managed by an AWS service, such as the rule of an archive, can't be changed." A bus with an archive can't be deleted until the archive is.
+
 ## Pipes
 
 Built without a capture, except the menu and the page title.
@@ -321,6 +332,9 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
   - `UpdateEventBus` keeps every setting that is left out, so Playground sends empty values to clear them. `LogConfig` needs both `Level` and `IncludeDetail`.
   - The log records (`EVENT_INGEST_SUCCESS` at the level Info, `INVOCATION_FAILURE` at Error) reach a log group only through a CloudWatch Logs delivery from the bus, with the log type `INFO_LOGS` or `ERROR_LOGS`.
   - `PutPermission` stores any JSON object as the policy.
+- **Archives and replays.** An archive adds the managed rule `Events-Archive-<name>` to its bus, which `DeleteRule` and `DisableRule` refuse (`ManagedRuleException`), so the bus can't be deleted until the archive is. Event count and size follow the archived events.
+  - A replay goes from `STARTING` to `RUNNING` to `COMPLETED` within seconds; the events carry `replay-name`, and the archive's own rule ignores them. `CancelReplay` works while the replay is starting or running, then it ends `CANCELLED`. A replay to another bus gives `ValidationException` "Cross event bus replay is not permitted."
+  - `UpdateArchive` keeps what is left out, so Playground sends empty values (and retention 0) to clear them.
 - `PutRule` is an upsert that replaces the whole rule; tags given on an update are ignored. `ScheduleExpression` on a custom bus: `ValidationException` "ScheduleExpression is supported only on the default event bus." `rate(1 minutes)` is invalid (singular unit needed); the cron "?" rule is enforced; `{}` as pattern is invalid ("must name at least one field").
 - `DescribeRule` returns Name, Arn, EventPattern or ScheduleExpression, State, Description (only when set), EventBusName and CreatedBy; no RoleArn or ManagedBy.
 - `DeleteRule` with targets: `ValidationException` "Rule can't be deleted since it has targets." A missing rule is deleted silently.
@@ -344,7 +358,7 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
 
 ## Left out of Playground
 
-- Archives, Replays, Partner event sources, API destinations, Connections, Schemas and schema registry, Global endpoints, Learn, Sandbox, Quick starts.
+- Partner event sources, API destinations, Connections, Schemas and schema registry, Global endpoints, Learn, Sandbox, Quick starts.
 - The form-based event pattern builder ("Event source", "Creation method", sample events from AWS services); only the JSON editor is kept.
 - Cross-account targets, and the target types the emulator never calls (such as Batch, Redshift and SageMaker). AppSync, Run Command and OpsItem targets are kept when a rule that has them is edited.
 - Event bus log delivery to S3 and Firehose.

@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { createArchiveRoutes } from './archives/routes.js';
 import { createBusRoutes } from './buses/routes.js';
 import type { EventBridgeAreaRoutes, EventBridgeContext } from './eventbridge-context.js';
 import { createEventRoutes } from './events/routes.js';
@@ -11,6 +12,7 @@ const AREA_ROUTES: EventBridgeAreaRoutes[] = [
   createBusRoutes,
   createRuleRoutes,
   createEventRoutes,
+  createArchiveRoutes,
   createServiceRoleRoutes,
   createSchedulerRoutes,
   createPipeRoutes,

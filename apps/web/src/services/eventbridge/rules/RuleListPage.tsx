@@ -23,6 +23,7 @@ import {
 import { useEventBuses, useRules } from '../eventbridge-queries';
 import type { RuleRef, RuleState, RuleSummary } from '../eventbridge-types';
 import { DeleteRulesModal } from './DeleteRulesModal';
+import { isManagedRule, MANAGED_RULE_REASON } from './managed-rule';
 import { nextRuleState, ruleStateActionLabel, useRuleStateToggle } from './use-rule-state-toggle';
 import './rules.css';
 
@@ -120,6 +121,8 @@ function RuleList({
 
   const selectedRules = collectionProps.selectedItems ?? [];
   const hasSelection = selectedRules.length > 0;
+  const hasManagedRule = selectedRules.some(isManagedRule);
+  const managedReason = hasManagedRule ? MANAGED_RULE_REASON : undefined;
   const [singleSelectedRule] = selectedRules;
   const toggleState = nextRuleState([...selectedRules]);
 
@@ -174,7 +177,8 @@ function RuleList({
                   onClick={() => void refetch()}
                 />
                 <Button
-                  disabled={!hasSelection}
+                  disabled={!hasSelection || hasManagedRule}
+                  disabledReason={managedReason}
                   onClick={() =>
                     setRulesToDelete(
                       selectedRules.map(({ name, eventBusName: ruleBusName }) => ({
@@ -187,14 +191,16 @@ function RuleList({
                   Delete
                 </Button>
                 <Button
-                  disabled={!hasSelection}
+                  disabled={!hasSelection || hasManagedRule}
+                  disabledReason={managedReason}
                   loading={ruleStateToggle.isPending}
                   onClick={() => ruleStateToggle.toggle([...selectedRules])}
                 >
                   {ruleStateActionLabel(toggleState)}
                 </Button>
                 <Button
-                  disabled={selectedRules.length !== 1}
+                  disabled={selectedRules.length !== 1 || hasManagedRule}
+                  disabledReason={managedReason}
                   onClick={() => {
                     if (singleSelectedRule) {
                       navigate(
