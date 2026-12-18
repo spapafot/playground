@@ -6,7 +6,7 @@ export const DSSE_KMS: EncryptionType = 'aws:kms:dsse';
 
 /** The key S3 falls back to when a KMS encryption type names none. */
 export const AWS_MANAGED_KEY = 'aws/s3';
-const AWS_MANAGED_KEY_ALIAS = `alias/${AWS_MANAGED_KEY}`;
+export const AWS_MANAGED_KEY_ALIAS = `alias/${AWS_MANAGED_KEY}`;
 
 /** Encryption settings while they are edited; the key may still be empty. */
 export interface EncryptionDraft {

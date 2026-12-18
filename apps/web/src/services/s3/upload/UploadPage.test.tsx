@@ -222,6 +222,23 @@ describe('UploadPage', () => {
       expect(screen.getByText('x-amz-meta-origin')).toBeInTheDocument();
     });
 
+    it('should offer DSSE-KMS, the AWS managed key and the Bucket Key', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockS3Api(baseRoutes);
+      renderUploadPage();
+      await user.click(await screen.findByRole('button', { name: 'Properties' }));
+
+      // Act
+      await user.click(screen.getByRole('radio', { name: 'Specify an encryption key' }));
+      await user.click(screen.getByRole('radio', { name: /\(SSE-KMS\)/ }));
+
+      // Assert
+      expect(screen.getByRole('radio', { name: /\(DSSE-KMS\)/ })).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'AWS KMS key' })).toHaveValue('alias/aws/s3');
+      expect(screen.getByRole('radiogroup', { name: 'Bucket Key' })).toBeInTheDocument();
+    });
+
     it('should open the section whose settings stop the upload', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -311,6 +328,25 @@ describe('UploadPage', () => {
       expect(screen.queryByRole('button', { name: 'Permissions' })).not.toBeInTheDocument();
       expect(screen.queryByRole('radio', { name: /Standard-IA/ })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Add tag' })).not.toBeInTheDocument();
+    });
+
+    it('should offer only SSE-S3 and SSE-KMS, without the AWS managed key or a Bucket Key', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockS3Api({ ...bucketRoute(bucketName) });
+      renderUploadPage(directoryUploadPath);
+      await user.click(await screen.findByRole('button', { name: 'Properties' }));
+
+      // Act
+      await user.click(screen.getByRole('radio', { name: 'Specify an encryption key' }));
+      await user.click(screen.getByRole('radio', { name: /\(SSE-KMS\)/ }));
+
+      // Assert
+      const encryptionTypes = screen.getByRole('radiogroup', { name: 'Encryption type' });
+      expect(within(encryptionTypes).getAllByRole('radio')).toHaveLength(2);
+      expect(screen.queryByRole('radio', { name: /DSSE-KMS/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'AWS KMS key' })).toHaveValue('');
+      expect(screen.queryByRole('radiogroup', { name: 'Bucket Key' })).not.toBeInTheDocument();
     });
 
     it('should upload in the storage class of the bucket', async () => {

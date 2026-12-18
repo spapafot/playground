@@ -139,6 +139,7 @@ export function UploadPropertiesSection({
             onChange={(encryption) => onChange({ encryption })}
             purpose="upload"
             showErrors={showErrors}
+            isDirectoryBucket={isDirectoryBucket}
           />
         </Container>
         <Container

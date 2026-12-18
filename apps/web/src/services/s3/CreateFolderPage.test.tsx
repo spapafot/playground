@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -68,5 +68,23 @@ describe('CreateFolderPage', () => {
 
     expect(await screen.findByText('Successfully created folder "reports".')).toBeInTheDocument();
     expect(api.requestsTo(route)).toHaveLength(1);
+  });
+
+  it('should offer a directory bucket only SSE-S3 and SSE-KMS, without a Bucket Key', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const bucketName = 'logs--use1-az4--x-s3';
+    mockS3Api(bucketRoute(bucketName));
+    renderApp(`/s3/buckets/${bucketName}/object/create_folder`);
+    await screen.findByPlaceholderText('Enter folder name');
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Specify an encryption key' }));
+    await user.click(screen.getByRole('radio', { name: /\(SSE-KMS\)/ }));
+
+    // Assert
+    const encryptionTypes = screen.getByRole('radiogroup', { name: 'Encryption type' });
+    expect(within(encryptionTypes).getAllByRole('radio')).toHaveLength(2);
+    expect(screen.queryByRole('radiogroup', { name: 'Bucket Key' })).not.toBeInTheDocument();
   });
 });

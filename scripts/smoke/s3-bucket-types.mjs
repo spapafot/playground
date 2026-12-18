@@ -42,7 +42,15 @@ async function checkDirectoryBuckets(smoke) {
   });
   await smoke.button('Properties').click();
   await smoke.heading('Server-side encryption').waitFor();
+  await page.getByRole('radio', { name: 'Specify an encryption key', exact: true }).check();
+  await page.getByRole('radio', { name: /\(SSE-KMS\)/ }).check();
+  const encryptionTypes = page.getByRole('radiogroup', { name: 'Encryption type' });
+  const bucketKey = page.getByRole('radiogroup', { name: 'Bucket Key' });
+  if ((await encryptionTypes.getByRole('radio').count()) !== 2 || (await bucketKey.count())) {
+    throw new Error('A directory bucket upload offers DSSE-KMS or the Bucket Key');
+  }
   await smoke.screenshot('directory-bucket-upload');
+  await page.getByRole('radio', { name: "Don't specify an encryption key" }).check();
   await smoke.button('Upload').click();
   await smoke.expectText('Upload succeeded');
   await smoke.button('Close').click();

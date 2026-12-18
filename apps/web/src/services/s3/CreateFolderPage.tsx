@@ -27,6 +27,7 @@ import {
   ENCRYPTION_DESCRIPTION,
   ObjectEncryptionFields,
 } from './encryption/ObjectEncryptionFields';
+import { isDirectoryBucketName } from './directory-buckets/directory-bucket-name';
 import { s3Paths } from './s3-paths';
 import { useCreateFolder } from './s3-queries';
 import { useBucketLocation } from './use-bucket-location';
@@ -146,6 +147,7 @@ function CreateFolderForm({ bucketName, prefix }: { bucketName: string; prefix: 
                 onChange={setEncryption}
                 purpose="folder"
                 showErrors={isValidated}
+                isDirectoryBucket={isDirectoryBucketName(bucketName)}
               />
             </SpaceBetween>
           </Container>

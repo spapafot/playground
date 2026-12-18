@@ -8,6 +8,7 @@ import { formatEncryptionType } from '../s3-format';
 import type { EncryptionType } from '../s3-types';
 import {
   AWS_MANAGED_KEY,
+  AWS_MANAGED_KEY_ALIAS,
   DSSE_KMS,
   type EncryptionDraft,
   getKmsKeyError,
@@ -15,7 +16,8 @@ import {
   SSE_S3,
 } from './encryption-draft';
 
-const ENCRYPTION_TYPES: EncryptionType[] = [SSE_S3, SSE_KMS, DSSE_KMS];
+const GENERAL_PURPOSE_TYPES: EncryptionType[] = [SSE_S3, SSE_KMS, DSSE_KMS];
+const DIRECTORY_BUCKET_TYPES: EncryptionType[] = [SSE_S3, SSE_KMS];
 const ENCRYPTION_TYPE_DESCRIPTION =
   'Secure your objects with two separate layers of encryption by choosing DSSE-KMS.';
 const BUCKET_KEY_DESCRIPTION =
@@ -29,36 +31,53 @@ interface EncryptionFieldsProps {
   onChange: (value: EncryptionDraft) => void;
   /** Off until the form was submitted once. */
   showErrors: boolean;
+  /**
+   * Objects of a directory bucket: S3 takes neither DSSE-KMS nor the AWS managed key there, and
+   * sets their Bucket Key itself.
+   */
+  isDirectoryBucket?: boolean;
 }
 
 /** Encryption type, AWS KMS key and Bucket Key, for buckets and for objects. */
-export function EncryptionFields({ value, onChange, showErrors }: EncryptionFieldsProps) {
+export function EncryptionFields({
+  value,
+  onChange,
+  showErrors,
+  isDirectoryBucket = false,
+}: EncryptionFieldsProps) {
+  function changeType(type: EncryptionType) {
+    // New drafts start with the AWS managed key, which a directory bucket would refuse
+    const isManagedKey = isDirectoryBucket && value.kmsKeyId === AWS_MANAGED_KEY_ALIAS;
+    onChange({ ...value, type, kmsKeyId: isManagedKey ? '' : value.kmsKeyId });
+  }
+
+  const types = isDirectoryBucket ? DIRECTORY_BUCKET_TYPES : GENERAL_PURPOSE_TYPES;
   return (
     <SpaceBetween size="l">
       <FormField
         label="Encryption type"
         info={<InfoLink topic="Encryption type" />}
-        description={ENCRYPTION_TYPE_DESCRIPTION}
+        description={isDirectoryBucket ? undefined : ENCRYPTION_TYPE_DESCRIPTION}
       >
         <RadioGroup
           value={value.type}
           ariaLabel="Encryption type"
-          items={ENCRYPTION_TYPES.map((type) => ({
+          items={types.map((type) => ({
             value: type,
             label: formatEncryptionType(type),
           }))}
-          onChange={({ detail }) => onChange({ ...value, type: detail.value as EncryptionType })}
+          onChange={({ detail }) => changeType(detail.value as EncryptionType)}
         />
       </FormField>
       {value.type !== SSE_S3 && (
         <KmsKeyField
           value={value.kmsKeyId}
-          awsManagedKey={AWS_MANAGED_KEY}
+          awsManagedKey={isDirectoryBucket ? undefined : AWS_MANAGED_KEY}
           errorText={showErrors ? getKmsKeyError(value) : undefined}
           onChange={(kmsKeyId) => onChange({ ...value, kmsKeyId })}
         />
       )}
-      {value.type === SSE_KMS && (
+      {value.type === SSE_KMS && !isDirectoryBucket && (
         <FormField label="Bucket Key" description={BUCKET_KEY_DESCRIPTION}>
           <RadioGroup
             value={value.bucketKeyEnabled ? BUCKET_KEY_ENABLED : BUCKET_KEY_DISABLED}
