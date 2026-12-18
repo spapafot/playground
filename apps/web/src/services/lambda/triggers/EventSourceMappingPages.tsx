@@ -173,61 +173,65 @@ export function EventSourceMappingPage() {
   const { uuid = '' } = useParams();
   const navigate = useNavigate();
   const query = useEventSourceMapping(uuid);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Kept outside the query: deleting refetches the mapping into a 404, which would unmount a
+  // modal rendered with it before the modal reports success
+  const [deleting, setDeleting] = useState<EventSourceMapping | null>(null);
   return (
-    <QueryState query={query} resourceLabel="event source mapping">
-      {(mapping) => (
-        <SpaceBetween size="l">
-          <Header
-            variant="h1"
-            actions={
-              <SpaceBetween direction="horizontal" size="xs">
-                <Button onClick={() => setIsDeleting(true)}>Delete</Button>
-                <ActivationButton mapping={mapping} />
-                <Button onClick={() => navigate(lambdaPaths.editEventSourceMapping(uuid))}>
-                  Edit
-                </Button>
-              </SpaceBetween>
-            }
-          >
-            {uuid}
-          </Header>
-          <Container header={<Header variant="h2">Event source mapping details</Header>}>
-            <KeyValuePairs
-              columns={3}
-              items={[
-                { label: 'Function', value: <FunctionLink functionArn={mapping.functionArn} /> },
-                {
-                  label: 'Event source',
-                  value: <ResourceLink arn={mapping.eventSourceArn ?? EMPTY_VALUE} />,
-                },
-                { label: 'State', value: mapping.state ?? EMPTY_VALUE },
-                {
-                  label: 'Last processing result',
-                  value: mapping.lastProcessingResult ?? EMPTY_VALUE,
-                },
-                { label: 'Last modified', value: formatDateTime(mapping.lastModified) },
-                {
-                  label: 'EventCount metrics',
-                  value: mapping.metricsEnabled ? 'Enabled' : 'Disabled',
-                },
-                { label: 'Filter criteria', value: mapping.filterPatterns.join(', ') || 'None' },
-                ...describeMapping(mapping).details.filter(({ label }) => label !== 'UUID'),
-              ]}
-            />
-          </Container>
-          {mapping.eventSourceMappingArn && (
-            <ResourceTagsTable resourceArn={mapping.eventSourceMappingArn} />
-          )}
-          {isDeleting && (
-            <DeleteMappingModal
-              mapping={mapping}
-              onDismiss={() => setIsDeleting(false)}
-              onDeleted={() => navigate(lambdaPaths.eventSourceMappings)}
-            />
-          )}
-        </SpaceBetween>
+    <>
+      <QueryState query={query} resourceLabel="event source mapping">
+        {(mapping) => (
+          <SpaceBetween size="l">
+            <Header
+              variant="h1"
+              actions={
+                <SpaceBetween direction="horizontal" size="xs">
+                  <Button onClick={() => setDeleting(mapping)}>Delete</Button>
+                  <ActivationButton mapping={mapping} />
+                  <Button onClick={() => navigate(lambdaPaths.editEventSourceMapping(uuid))}>
+                    Edit
+                  </Button>
+                </SpaceBetween>
+              }
+            >
+              {uuid}
+            </Header>
+            <Container header={<Header variant="h2">Event source mapping details</Header>}>
+              <KeyValuePairs
+                columns={3}
+                items={[
+                  { label: 'Function', value: <FunctionLink functionArn={mapping.functionArn} /> },
+                  {
+                    label: 'Event source',
+                    value: <ResourceLink arn={mapping.eventSourceArn ?? EMPTY_VALUE} />,
+                  },
+                  { label: 'State', value: mapping.state ?? EMPTY_VALUE },
+                  {
+                    label: 'Last processing result',
+                    value: mapping.lastProcessingResult ?? EMPTY_VALUE,
+                  },
+                  { label: 'Last modified', value: formatDateTime(mapping.lastModified) },
+                  {
+                    label: 'EventCount metrics',
+                    value: mapping.metricsEnabled ? 'Enabled' : 'Disabled',
+                  },
+                  { label: 'Filter criteria', value: mapping.filterPatterns.join(', ') || 'None' },
+                  ...describeMapping(mapping).details.filter(({ label }) => label !== 'UUID'),
+                ]}
+              />
+            </Container>
+            {mapping.eventSourceMappingArn && (
+              <ResourceTagsTable resourceArn={mapping.eventSourceMappingArn} />
+            )}
+          </SpaceBetween>
+        )}
+      </QueryState>
+      {deleting && (
+        <DeleteMappingModal
+          mapping={deleting}
+          onDismiss={() => setDeleting(null)}
+          onDeleted={() => navigate(lambdaPaths.eventSourceMappings)}
+        />
       )}
-    </QueryState>
+    </>
   );
 }

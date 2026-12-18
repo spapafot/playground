@@ -268,6 +268,36 @@ describe('Event source mappings', () => {
     ).toBeVisible();
   });
 
+  it('should delete a mapping from its page and return to the list with the message', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = `${MAPPINGS_URL}/${mapping.uuid}`;
+    let isDeleted = false;
+    mockTriggers([], {
+      [MAPPINGS_URL]: () => ({ body: { eventSourceMappings: isDeleted ? [] : [mapping] } }),
+      // The deleted mapping's page refetches into a 404, as the API answers
+      [url]: () =>
+        isDeleted
+          ? { status: 404, body: errorBody('ResourceNotFoundException', 'Mapping not found') }
+          : { body: { eventSourceMapping: mapping } },
+      [`DELETE ${url}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
+    });
+    renderApp(`${LIST_PATH}/${mapping.uuid}`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`The event source mapping ${mapping.uuid} was deleted.`),
+    ).toBeVisible();
+    expect(await screen.findByRole('heading', { name: /Event source mappings/ })).toBeVisible();
+  });
+
   it('should create a mapping for a chosen function', async () => {
     // Arrange
     const user = userEvent.setup();
