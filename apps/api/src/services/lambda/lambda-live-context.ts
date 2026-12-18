@@ -1,8 +1,11 @@
 import {
   CreateRoleCommand,
+  DeletePolicyCommand,
   DeleteRoleCommand,
   DeleteRolePolicyCommand,
+  DetachRolePolicyCommand,
   IAMClient,
+  ListAttachedRolePoliciesCommand,
   ListRolePoliciesCommand,
   PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
@@ -25,6 +28,8 @@ interface LiveFunctionOptions {
   code?: string;
   /** Merged into the POST /functions body. */
   settings?: Record<string, unknown>;
+  /** Lets the API create a role with basic Lambda permissions, as "Create function" does. */
+  newRole?: boolean;
 }
 
 /**
@@ -102,6 +107,28 @@ export function createLambdaLiveContext() {
     return role?.Arn ?? '';
   }
 
+  /** Removes a role "Create function" made, with its own policies and the ones added later. */
+  async function deleteCreatedRole(roleArn: string): Promise<void> {
+    const roleName = roleArn.slice(roleArn.lastIndexOf('/') + 1);
+    const { PolicyNames: inline = [] } = await iam().send(
+      new ListRolePoliciesCommand({ RoleName: roleName }),
+    );
+    for (const policyName of inline) {
+      await iam().send(new DeleteRolePolicyCommand({ RoleName: roleName, PolicyName: policyName }));
+    }
+    const { AttachedPolicies: attached = [] } = await iam().send(
+      new ListAttachedRolePoliciesCommand({ RoleName: roleName }),
+    );
+    for (const { PolicyArn: policyArn } of attached) {
+      await iam().send(new DetachRolePolicyCommand({ RoleName: roleName, PolicyArn: policyArn }));
+      // AWS managed policies can't be deleted, and the role may only use one
+      if (!policyArn?.startsWith('arn:aws:iam::aws:')) {
+        await iam().send(new DeletePolicyCommand({ PolicyArn: policyArn }));
+      }
+    }
+    await iam().send(new DeleteRoleCommand({ RoleName: roleName }));
+  }
+
   function functionRole(): Promise<string> {
     rolePromise ??= createRole('lambda.amazonaws.com');
     return rolePromise;
@@ -110,19 +137,20 @@ export function createLambdaLiveContext() {
   async function createFunction(options: LiveFunctionOptions = {}): Promise<string> {
     const functionName = uniqueName(NAME_PREFIX);
     const runtime = options.runtime ?? 'nodejs22.x';
-    const roleArn = await functionRole();
+    const roleArn = options.newRole ? undefined : await functionRole();
     cleanups.push(async () => {
       await send(`/lambda/functions/${functionName}`, 'DELETE');
       const logGroup = encodeURIComponent(`/aws/lambda/${functionName}`);
       await send(`/cloudwatch/log-groups/${logGroup}`, 'DELETE');
     });
-    await expectOk('/lambda/functions', 'POST', {
+    const created = await expectOk<{ function: { role: string } }>('/lambda/functions', 'POST', {
       functionName,
       runtime,
       architecture: 'x86_64',
-      executionRole: { type: 'existing', roleArn },
+      executionRole: roleArn ? { type: 'existing', roleArn } : { type: 'create' },
       ...options.settings,
     });
+    if (!roleArn) cleanups.push(() => deleteCreatedRole(created.function.role));
     if (options.code !== undefined) {
       const path = runtime.startsWith('python') ? 'lambda_function.py' : 'index.mjs';
       await expectOk(`/lambda/functions/${functionName}/code`, 'PUT', {

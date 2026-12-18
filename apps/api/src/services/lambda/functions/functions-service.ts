@@ -6,6 +6,7 @@ import {
 } from '@aws-sdk/client-lambda';
 import { getConfiguration, isAwsError, LATEST_VERSION, waitUntilReady } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
+import { grantVpcAccess } from '../role-permissions.js';
 import {
   type FunctionDetail,
   type FunctionSummary,
@@ -70,6 +71,8 @@ export async function updateConfiguration(
   input: FunctionSettingsInput,
 ): Promise<FunctionDetail> {
   await waitUntilReady(context, functionName);
+  // Lambda refuses a VPC unless the role may manage network interfaces, so add that first
+  if (input.vpc) await grantVpcAccess(context, functionName);
   await context.lambda().send(
     new UpdateFunctionConfigurationCommand({
       FunctionName: functionName,

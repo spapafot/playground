@@ -59,6 +59,31 @@ describeLive('Lambda function settings against the emulator', () => {
   );
 
   it(
+    'should give the role of an existing function access to the VPC it joins',
+    async () => {
+      // Arrange: a role with only the basic Lambda permissions can't create network interfaces
+      const functionName = await live.createFunction({ newRole: true });
+      const { subnets } = await live.expectOk<{ subnets: { subnetId: string; vpcId: string }[] }>(
+        '/ec2/network/subnets',
+      );
+      const { securityGroups } = await live.expectOk<{
+        securityGroups: { groupId: string; vpcId: string }[];
+      }>('/ec2/network/security-groups');
+      const subnet = subnets[0];
+      const group = securityGroups.find((item) => item.vpcId === subnet?.vpcId);
+
+      // Act
+      const joined = await saveSettings(functionName, {
+        vpc: { subnetIds: [subnet?.subnetId], securityGroupIds: [group?.groupId] },
+      });
+
+      // Assert
+      expect(joined.vpc).toMatchObject({ vpcId: subnet?.vpcId, subnetIds: [subnet?.subnetId] });
+    },
+    LIVE_TEST_TIMEOUT_MS,
+  );
+
+  it(
     'should encrypt the environment variables with a customer managed key',
     async () => {
       // Arrange

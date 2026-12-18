@@ -5,6 +5,7 @@ import {
   ListFunctionsCommand,
   ResourceConflictException,
   LambdaClient,
+  UpdateFunctionConfigurationCommand,
 } from '@aws-sdk/client-lambda';
 import {
   AttachRolePolicyCommand,
@@ -15,10 +16,11 @@ import {
   DetachRolePolicyCommand,
   IAMClient,
   ListRolePoliciesCommand,
+  PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
 import { unzipSync } from 'fflate';
 import { createFunction } from './create-function.js';
-import { getFunction, listFunctions } from './functions-service.js';
+import { getFunction, listFunctions, updateConfiguration } from './functions-service.js';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -184,6 +186,36 @@ describe('createFunction', () => {
     await expect(creation).rejects.toThrow('Function already exist');
     expect(iamMock.commandCalls(DeletePolicyCommand)[0]?.args[0].input.PolicyArn).toBe(POLICY_ARN);
     expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(1);
+  });
+});
+
+describe('updateConfiguration', () => {
+  const VPC = { subnetIds: ['subnet-1'], securityGroupIds: ['sg-1'] };
+
+  beforeEach(() => {
+    lambdaMock.on(GetFunctionConfigurationCommand).resolves(activeConfiguration());
+    lambdaMock.on(GetFunctionUrlConfigCommand).rejects(lambdaNotFound());
+  });
+
+  it('should let the execution role manage network interfaces before joining a VPC', async () => {
+    // Act
+    await updateConfiguration(context, FUNCTION_NAME, { vpc: VPC });
+
+    // Assert
+    const [grant] = iamMock.commandCalls(PutRolePolicyCommand);
+    expect(grant?.args[0].input.PolicyName).toMatch(/^LambdaVpcAccess-/);
+    expect(grant?.args[0].input.PolicyDocument).toContain('ec2:CreateNetworkInterface');
+    const [update] = lambdaMock.commandCalls(UpdateFunctionConfigurationCommand);
+    expect(update && grant?.calledBefore(update)).toBe(true);
+  });
+
+  it('should leave the role alone when the function leaves its VPC', async () => {
+    // Act
+    await updateConfiguration(context, FUNCTION_NAME, { vpc: null });
+
+    // Assert
+    expect(iamMock.commandCalls(PutRolePolicyCommand)).toHaveLength(0);
+    expect(lambdaMock.commandCalls(UpdateFunctionConfigurationCommand)).toHaveLength(1);
   });
 });
 
