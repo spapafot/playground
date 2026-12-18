@@ -26,7 +26,15 @@ export function CodeSigningConfigDetailPage() {
   const deleteConfig = useDeleteCodeSigningConfig();
   const [isDeleting, setIsDeleting] = useState(false);
   return (
-    <QueryState query={query} resourceLabel="code signing configuration">
+    <QueryState
+      query={query}
+      resourceLabel="code signing configuration"
+      notFound={{
+        name: arn,
+        backHref: lambdaPaths.codeSigningConfigs,
+        backText: 'Go to Code signing configurations',
+      }}
+    >
       {(config) => (
         <SpaceBetween size="l">
           <Header

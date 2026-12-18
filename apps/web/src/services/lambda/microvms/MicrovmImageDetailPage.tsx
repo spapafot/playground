@@ -84,7 +84,15 @@ export function MicrovmImageDetailPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   return (
     <>
-      <QueryState query={query} resourceLabel="MicroVM image">
+      <QueryState
+        query={query}
+        resourceLabel="MicroVM image"
+        notFound={{
+          name: name,
+          backHref: lambdaPaths.microvmImages,
+          backText: 'Go to MicroVM images',
+        }}
+      >
         {(image) => (
           <SpaceBetween size="l">
             <Header

@@ -120,7 +120,15 @@ export function CapacityProviderDetailPage() {
   const deleteProvider = useDeleteCapacityProvider();
   const [isDeleting, setIsDeleting] = useState(false);
   return (
-    <QueryState query={query} resourceLabel="capacity provider">
+    <QueryState
+      query={query}
+      resourceLabel="capacity provider"
+      notFound={{
+        name: name,
+        backHref: lambdaPaths.capacityProviders,
+        backText: 'Go to Capacity providers',
+      }}
+    >
       {(provider) => (
         <SpaceBetween size="l">
           <Header

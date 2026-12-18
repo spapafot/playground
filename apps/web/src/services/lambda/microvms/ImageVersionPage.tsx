@@ -10,6 +10,7 @@ import { TagsTable } from '../../../components/TagsTable';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { QueryState } from '../components/QueryState';
+import { lambdaPaths } from '../lambda-paths';
 import { roleNameFromArn } from '../lambda-format';
 import { externalPaths } from '../lambda-paths';
 import { useMicrovmImageVersion, type MicrovmImageVersionDetail } from './microvms-api';
@@ -106,7 +107,15 @@ export function ImageVersionPage() {
   const { image: name = '', version: versionId = '' } = useParams();
   const query = useMicrovmImageVersion(name, versionId);
   return (
-    <QueryState query={query} resourceLabel="image version">
+    <QueryState
+      query={query}
+      resourceLabel="image version"
+      notFound={{
+        name: versionId,
+        backHref: lambdaPaths.microvmImage(name),
+        backText: 'Go to the image',
+      }}
+    >
       {(version) => (
         <SpaceBetween size="l">
           <Header variant="h1">Version {version.version}</Header>

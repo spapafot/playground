@@ -272,7 +272,11 @@ export function CreateEndpointPage() {
   const { webFunction: name = '' } = useParams();
   const query = useWebFunction(name);
   return (
-    <QueryState query={query} resourceLabel="Web Function">
+    <QueryState
+      query={query}
+      resourceLabel="Web Function"
+      notFound={{ name: name, backHref: lambdaPaths.webFunctions, backText: 'Go to Web Functions' }}
+    >
       {(webFunction) => (
         <EndpointForm
           name={name}
@@ -289,7 +293,15 @@ function EditEndpointForm({ name, endpointName }: { name: string; endpointName: 
   const endpoint = useWebEndpoint(name, endpointName);
   const webFunction = useWebFunction(name);
   return (
-    <QueryState query={endpoint} resourceLabel="endpoint">
+    <QueryState
+      query={endpoint}
+      resourceLabel="endpoint"
+      notFound={{
+        name: endpointName,
+        backHref: lambdaPaths.webFunction(name, 'endpoints'),
+        backText: `Go to ${name}`,
+      }}
+    >
       {(detail) => (
         <EndpointForm
           name={name}

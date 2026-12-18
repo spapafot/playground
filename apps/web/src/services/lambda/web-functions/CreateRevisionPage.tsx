@@ -107,7 +107,11 @@ export function CreateRevisionPage() {
   const { webFunction: name = '' } = useParams();
   const query = useWebFunction(name);
   return (
-    <QueryState query={query} resourceLabel="Web Function">
+    <QueryState
+      query={query}
+      resourceLabel="Web Function"
+      notFound={{ name: name, backHref: lambdaPaths.webFunctions, backText: 'Go to Web Functions' }}
+    >
       {(webFunction) => {
         const [latest] = webFunction.revisions;
         return latest ? (

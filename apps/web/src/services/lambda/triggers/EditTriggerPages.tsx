@@ -116,7 +116,15 @@ export function EditEventSourceMappingPage() {
   const { uuid = '' } = useParams();
   const query = useEventSourceMapping(uuid);
   return (
-    <QueryState query={query} resourceLabel="event source mapping">
+    <QueryState
+      query={query}
+      resourceLabel="event source mapping"
+      notFound={{
+        name: uuid,
+        backHref: lambdaPaths.eventSourceMappings,
+        backText: 'Go to Event source mappings',
+      }}
+    >
       {(mapping) => (
         <EditMappingForm
           mapping={mapping}

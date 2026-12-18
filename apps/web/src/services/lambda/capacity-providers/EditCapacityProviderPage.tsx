@@ -70,7 +70,15 @@ export function EditCapacityProviderPage() {
   const { provider: name = '' } = useParams();
   const query = useCapacityProvider(name);
   return (
-    <QueryState query={query} resourceLabel="capacity provider">
+    <QueryState
+      query={query}
+      resourceLabel="capacity provider"
+      notFound={{
+        name: name,
+        backHref: lambdaPaths.capacityProviders,
+        backText: 'Go to Capacity providers',
+      }}
+    >
       {(provider) => <EditScalingForm provider={provider} />}
     </QueryState>
   );

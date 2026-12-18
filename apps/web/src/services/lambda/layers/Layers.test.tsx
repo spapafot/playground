@@ -49,6 +49,31 @@ const layerRoutes = {
 };
 
 describe('Layer pages', () => {
+  it('should open the newest version from the address of the layer', async () => {
+    // Arrange
+    mockApi(layerRoutes);
+
+    // Act
+    renderApp('/lambda/layers/shared');
+
+    // Assert
+    expect(await screen.findByRole('heading', { name: 'shared', level: 1 })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Create version' })).toBeEnabled();
+  });
+
+  it('should show a missing layer version as not found, without its actions', async () => {
+    // Arrange: an unmocked route answers 404
+    mockApi({});
+
+    // Act
+    renderApp('/lambda/layers/gone/versions/3');
+
+    // Assert
+    expect(await screen.findByText('Layer version not found')).toBeVisible();
+    expect(screen.getByText(/The layer version gone:3 does not exist/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Create version' })).not.toBeInTheDocument();
+  });
+
   it('should list each layer with its latest version', async () => {
     mockApi(layerRoutes);
 

@@ -52,6 +52,9 @@ const LayerListPage = lazy(async () => ({
 const LayerVersionPage = lazy(async () => ({
   default: (await import('./layers/LayerVersionPage')).LayerVersionPage,
 }));
+const LayerPage = lazy(async () => ({
+  default: (await import('./layers/LayerPage')).LayerPage,
+}));
 const CreateLayerPage = lazy(async () => ({
   default: (await import('./layers/PublishLayerPages')).CreateLayerPage,
 }));
@@ -100,6 +103,23 @@ function childRoute(
   };
 }
 
+/** A form for one resource: its crumbs go through the resource, "list > resource > form". */
+function resourceFormRoute(
+  list: Breadcrumb,
+  path: string,
+  component: Page,
+  resource: (params: RouteParams) => Breadcrumb,
+  form: (params: RouteParams) => Breadcrumb,
+): ServiceRoute {
+  return {
+    path,
+    component,
+    pageTitle: (params) => `${form(params).text} | ${resource(params).text} | ${list.text}`,
+    breadcrumbs: (params) => [list, resource(params), form(params)],
+    closesNavigation: true,
+  };
+}
+
 /** The ID at the end of an ARN, for crumbs. */
 function idFromArn(arn = ''): string {
   return arn.split(/[:/]/).pop() ?? arn;
@@ -123,6 +143,27 @@ const CODE_SIGNING: Breadcrumb = {
   href: lambdaPaths.codeSigningConfigs,
 };
 
+const capacityProviderCrumb = ({ provider = '' }: RouteParams): Breadcrumb => ({
+  text: provider,
+  href: lambdaPaths.capacityProvider(provider),
+});
+const layerCrumb = ({ layer = '' }: RouteParams): Breadcrumb => ({
+  text: layer,
+  href: lambdaPaths.layer(layer),
+});
+const eventSourceMappingCrumb = ({ uuid = '' }: RouteParams): Breadcrumb => ({
+  text: uuid,
+  href: lambdaPaths.eventSourceMapping(uuid),
+});
+const networkConnectorCrumb = ({ connector = '' }: RouteParams): Breadcrumb => ({
+  text: connector,
+  href: lambdaPaths.networkConnector(connector),
+});
+const codeSigningCrumb = ({ arn = '' }: RouteParams): Breadcrumb => ({
+  text: idFromArn(arn),
+  href: lambdaPaths.codeSigningConfig(arn),
+});
+
 /** The resources of the side navigation next to functions. Static segments come before params. */
 export const RESOURCE_ROUTES: ServiceRoute[] = [
   listRoute(CAPACITY_PROVIDERS, CapacityProviderListPage),
@@ -137,17 +178,14 @@ export const RESOURCE_ROUTES: ServiceRoute[] = [
     CAPACITY_PROVIDERS,
     lambdaPaths.capacityProviderPattern,
     CapacityProviderDetailPage,
-    ({ provider = '' }) => ({ text: provider, href: lambdaPaths.capacityProvider(provider) }),
+    capacityProviderCrumb,
   ),
-  childRoute(
+  resourceFormRoute(
     CAPACITY_PROVIDERS,
     lambdaPaths.editCapacityProviderPattern,
     EditCapacityProviderPage,
-    ({ provider = '' }) => ({
-      text: `Edit ${provider}`,
-      href: lambdaPaths.editCapacityProvider(provider),
-    }),
-    true,
+    capacityProviderCrumb,
+    ({ provider = '' }) => ({ text: 'Edit', href: lambdaPaths.editCapacityProvider(provider) }),
   ),
   listRoute(LAYERS, LayerListPage),
   childRoute(
@@ -157,16 +195,14 @@ export const RESOURCE_ROUTES: ServiceRoute[] = [
     () => ({ text: 'Create layer', href: lambdaPaths.createLayer }),
     true,
   ),
-  childRoute(
+  resourceFormRoute(
     LAYERS,
     lambdaPaths.createLayerVersionPattern,
     CreateLayerVersionPage,
-    ({ layer = '' }) => ({
-      text: `Create version of ${layer}`,
-      href: lambdaPaths.createLayerVersion(layer),
-    }),
-    true,
+    layerCrumb,
+    ({ layer = '' }) => ({ text: 'Create version', href: lambdaPaths.createLayerVersion(layer) }),
   ),
+  childRoute(LAYERS, lambdaPaths.layerPattern, LayerPage, layerCrumb),
   childRoute(
     LAYERS,
     lambdaPaths.layerVersionPattern,
@@ -191,14 +227,14 @@ export const RESOURCE_ROUTES: ServiceRoute[] = [
     EVENT_SOURCE_MAPPINGS,
     lambdaPaths.eventSourceMappingPattern,
     EventSourceMappingPage,
-    ({ uuid = '' }) => ({ text: uuid, href: lambdaPaths.eventSourceMapping(uuid) }),
+    eventSourceMappingCrumb,
   ),
-  childRoute(
+  resourceFormRoute(
     EVENT_SOURCE_MAPPINGS,
     lambdaPaths.editEventSourceMappingPattern,
     EditEventSourceMappingPage,
-    ({ uuid = '' }) => ({ text: `Edit ${uuid}`, href: lambdaPaths.editEventSourceMapping(uuid) }),
-    true,
+    eventSourceMappingCrumb,
+    ({ uuid = '' }) => ({ text: 'Edit', href: lambdaPaths.editEventSourceMapping(uuid) }),
   ),
   listRoute(NETWORK_CONNECTORS, NetworkConnectorListPage),
   childRoute(
@@ -212,17 +248,14 @@ export const RESOURCE_ROUTES: ServiceRoute[] = [
     NETWORK_CONNECTORS,
     lambdaPaths.networkConnectorPattern,
     NetworkConnectorDetailPage,
-    ({ connector = '' }) => ({ text: connector, href: lambdaPaths.networkConnector(connector) }),
+    networkConnectorCrumb,
   ),
-  childRoute(
+  resourceFormRoute(
     NETWORK_CONNECTORS,
     lambdaPaths.editNetworkConnectorPattern,
     EditNetworkConnectorPage,
-    ({ connector = '' }) => ({
-      text: `Edit ${connector}`,
-      href: lambdaPaths.editNetworkConnector(connector),
-    }),
-    true,
+    networkConnectorCrumb,
+    ({ connector = '' }) => ({ text: 'Edit', href: lambdaPaths.editNetworkConnector(connector) }),
   ),
   listRoute(CODE_SIGNING, CodeSigningConfigListPage),
   childRoute(
@@ -239,16 +272,13 @@ export const RESOURCE_ROUTES: ServiceRoute[] = [
     CODE_SIGNING,
     lambdaPaths.codeSigningConfigPattern,
     CodeSigningConfigDetailPage,
-    ({ arn = '' }) => ({ text: idFromArn(arn), href: lambdaPaths.codeSigningConfig(arn) }),
+    codeSigningCrumb,
   ),
-  childRoute(
+  resourceFormRoute(
     CODE_SIGNING,
     lambdaPaths.editCodeSigningConfigPattern,
     EditCodeSigningConfigPage,
-    ({ arn = '' }) => ({
-      text: `Edit ${idFromArn(arn)}`,
-      href: lambdaPaths.editCodeSigningConfig(arn),
-    }),
-    true,
+    codeSigningCrumb,
+    ({ arn = '' }) => ({ text: 'Edit', href: lambdaPaths.editCodeSigningConfig(arn) }),
   ),
 ];

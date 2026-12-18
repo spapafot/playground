@@ -8,6 +8,7 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
@@ -15,7 +16,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { DeleteResourceModal } from '../components/DeleteResourceModal';
-import { QueryState } from '../components/QueryState';
+import { QueryState, ResourceNotFound } from '../components/QueryState';
 import { formatPackageSize, formatRelativeTime } from '../lambda-format';
 import { lambdaPaths } from '../lambda-paths';
 import {
@@ -131,6 +132,19 @@ export function LayerVersionPage() {
   const query = useLayerVersion(key);
   const deleteVersion = useDeleteLayerVersion();
   const [isDeleting, setIsDeleting] = useState(false);
+  // Without the header, whose actions would offer to change a layer that does not exist
+  if (isNotFound(query.error)) {
+    return (
+      <ResourceNotFound
+        resourceLabel="layer version"
+        target={{
+          name: `${layerName}:${versionParam}`,
+          backHref: lambdaPaths.layers,
+          backText: 'Go to Layers',
+        }}
+      />
+    );
+  }
   return (
     <SpaceBetween size="l">
       <Header

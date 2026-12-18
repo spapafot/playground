@@ -218,7 +218,15 @@ export function EditCodeSigningConfigPage() {
   const query = useCodeSigningConfig(arn);
   const updateConfig = useUpdateCodeSigningConfig(arn);
   return (
-    <QueryState query={query} resourceLabel="code signing configuration">
+    <QueryState
+      query={query}
+      resourceLabel="code signing configuration"
+      notFound={{
+        name: arn,
+        backHref: lambdaPaths.codeSigningConfigs,
+        backText: 'Go to Code signing configurations',
+      }}
+    >
       {(config) => (
         <CodeSigningConfigForm
           title="Edit code signing configuration"

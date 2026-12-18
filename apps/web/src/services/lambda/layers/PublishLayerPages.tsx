@@ -88,7 +88,9 @@ function PublishLayerForm({ existingLayer }: { existingLayer?: string }) {
           <FormActions
             submitLabel="Create"
             isSubmitting={publishLayer.isPending}
-            onCancel={() => navigate(lambdaPaths.layers)}
+            onCancel={() =>
+              navigate(existingLayer ? lambdaPaths.layer(existingLayer) : lambdaPaths.layers)
+            }
           />
         }
       >

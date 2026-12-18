@@ -214,7 +214,15 @@ export function UpdateMicrovmImagePage() {
   const { image: name = '' } = useParams();
   const query = useMicrovmImage(name);
   return (
-    <QueryState query={query} resourceLabel="MicroVM image">
+    <QueryState
+      query={query}
+      resourceLabel="MicroVM image"
+      notFound={{
+        name: name,
+        backHref: lambdaPaths.microvmImages,
+        backText: 'Go to MicroVM images',
+      }}
+    >
       {(image) => {
         const [latest] = image.versions;
         return latest ? <UpdateImageForm name={name} latest={latest} /> : null;

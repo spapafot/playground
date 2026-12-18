@@ -72,8 +72,10 @@ export const lambdaPaths = {
 
   layers: LAYERS_PATH,
   createLayer: `${LAYERS_PATH}/create`,
+  layerPattern: `${LAYERS_PATH}/:layer`,
   createLayerVersionPattern: `${LAYERS_PATH}/:layer/versions/create`,
   layerVersionPattern: `${LAYERS_PATH}/:layer/versions/:version`,
+  layer: (layer: string) => `${LAYERS_PATH}/${encodeURIComponent(layer)}`,
   createLayerVersion: (layer: string) =>
     `${LAYERS_PATH}/${encodeURIComponent(layer)}/versions/create`,
   layerVersion: (layer: string, version: number) =>

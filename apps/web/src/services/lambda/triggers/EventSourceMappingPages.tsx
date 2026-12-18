@@ -178,7 +178,15 @@ export function EventSourceMappingPage() {
   const [deleting, setDeleting] = useState<EventSourceMapping | null>(null);
   return (
     <>
-      <QueryState query={query} resourceLabel="event source mapping">
+      <QueryState
+        query={query}
+        resourceLabel="event source mapping"
+        notFound={{
+          name: uuid,
+          backHref: lambdaPaths.eventSourceMappings,
+          backText: 'Go to Event source mappings',
+        }}
+      >
         {(mapping) => (
           <SpaceBetween size="l">
             <Header

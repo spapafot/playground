@@ -116,7 +116,15 @@ export function NetworkConnectorDetailPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   return (
     <>
-      <QueryState query={query} resourceLabel="network connector">
+      <QueryState
+        query={query}
+        resourceLabel="network connector"
+        notFound={{
+          name: name,
+          backHref: lambdaPaths.networkConnectors,
+          backText: 'Go to Network connectors',
+        }}
+      >
         {(connector) => (
           <SpaceBetween size="l">
             <Header

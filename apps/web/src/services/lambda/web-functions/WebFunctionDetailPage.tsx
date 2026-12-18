@@ -79,7 +79,15 @@ export function WebFunctionDetailPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   return (
     <>
-      <QueryState query={query} resourceLabel="Web Function">
+      <QueryState
+        query={query}
+        resourceLabel="Web Function"
+        notFound={{
+          name: name,
+          backHref: lambdaPaths.webFunctions,
+          backText: 'Go to Web Functions',
+        }}
+      >
         {(webFunction) => (
           <SpaceBetween size="l">
             <Header

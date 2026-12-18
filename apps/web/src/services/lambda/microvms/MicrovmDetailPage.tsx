@@ -135,7 +135,11 @@ export function MicrovmDetailPage() {
   const { microvm: id = '' } = useParams();
   const query = useMicrovm(id);
   return (
-    <QueryState query={query} resourceLabel="MicroVM">
+    <QueryState
+      query={query}
+      resourceLabel="MicroVM"
+      notFound={{ name: id, backHref: lambdaPaths.microvms, backText: 'Go to MicroVMs' }}
+    >
       {(microvm) => (
         <SpaceBetween size="l">
           <Header variant="h1" actions={<MicrovmActions microvm={microvm} />}>

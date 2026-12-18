@@ -240,6 +240,24 @@ describe('MicroVM images', () => {
   });
 });
 
+describe('Missing MicroVM resources', () => {
+  it.each([
+    ['/lambda/microvm-images/gone', 'MicroVM image not found'],
+    ['/lambda/microvm-images/gone/update', 'MicroVM image not found'],
+    ['/lambda/microvm-images/gone/versions/1.0', 'Image version not found'],
+    [`/lambda/microvms/${MICROVM_ID}`, 'MicroVM not found'],
+  ])('should show %s as not found', async (path, title) => {
+    // Arrange: an unmocked route answers 404
+    mockApi(SHARED_ROUTES);
+
+    // Act
+    renderApp(path);
+
+    // Assert
+    expect(await screen.findByText(title)).toBeVisible();
+  });
+});
+
 describe('MicroVMs', () => {
   it('should run a MicroVM of the chosen image with shell access and an idle policy', async () => {
     // Arrange

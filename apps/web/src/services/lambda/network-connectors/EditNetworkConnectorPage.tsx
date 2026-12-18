@@ -82,7 +82,15 @@ export function EditNetworkConnectorPage() {
   const { connector: name = '' } = useParams();
   const query = useNetworkConnector(name);
   return (
-    <QueryState query={query} resourceLabel="network connector">
+    <QueryState
+      query={query}
+      resourceLabel="network connector"
+      notFound={{
+        name: name,
+        backHref: lambdaPaths.networkConnectors,
+        backText: 'Go to Network connectors',
+      }}
+    >
       {(connector) => <EditConnectorForm connector={connector} />}
     </QueryState>
   );

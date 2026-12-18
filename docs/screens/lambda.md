@@ -494,6 +494,8 @@ Built without a capture, from console conventions. Each section is a container w
 - The side navigation item "Search functions by name" opens the functions list with its filter focused (`?search=<text>` also fills it).
 - Functions list "Actions": "View details" and "Test" (one function selected; "Test" opens the Test tab) and "Delete".
 
+- Pages of one side navigation resource (capacity provider, network connector, code signing configuration, event source mapping, layer version, Web Function with its revisions and endpoints, MicroVM image with its versions, MicroVM) show the function pages' not-found state for a resource that does not exist: warning "<Resource> not found", "The <resource> <name> does not exist." and a link back to the list. Their edit and create-version pages lead through the resource: "Lambda > <list> > <name> > Edit" (built without a capture).
+
 ### Capacity providers (side navigation)
 
 Built without a capture.
@@ -547,7 +549,7 @@ Built without a capture, from console conventions. "Layers" is a link of the sid
 
 - **Layers** list: full-page table, columns Name | Version | Description | Compatible runtimes | Compatible architectures | Created, one row per layer with its latest version. Primary button "Create layer".
 - **Create layer** / **Create version**: container "Layer configuration" with "Name" (new layers only), "Description - optional", radios "Upload a .zip file" and "Upload a file from Amazon S3", the file or "Amazon S3 link URL", "Compatible architectures - optional", "Compatible runtimes - optional" and "License - optional". Only the runtimes the emulator runs are listed. Button "Create".
-- **Layer version** page: h1 is the layer name, actions "Delete", "Download" and the primary "Create version". Container "Version details", then tabs "Versions" ("All versions") and "Functions using this version".
+- **Layer version** page: h1 is the layer name, actions "Delete", "Download" and the primary "Create version". `/lambda/layers/<name>` opens the newest version; it is the layer crumb of "Create version", whose Cancel returns there. Container "Version details", then tabs "Versions" ("All versions") and "Functions using this version".
 - **Add layer** (from the Layers container of a function): container "Function runtime settings" (Runtime, Architecture) and container "Choose a layer" with radios "Custom layers" (selects "Custom layers" and "Version") and "Specify an ARN" ("Layer version ARN"). "AWS layers" is left out: the emulator has none. Button "Add".
 - **Edit layers**: the function's layers in merge order with move and "Remove" buttons per row. Up to 5 layers.
 

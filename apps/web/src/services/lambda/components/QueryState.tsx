@@ -1,19 +1,55 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
-import type { ApiError } from '../../../api/client';
+import { isNotFound, type ApiError } from '../../../api/client';
 import { LoadingState } from '../../../components/LoadingState';
+import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+
+/** What a page shows when its resource does not exist, as the function pages do. */
+export interface NotFoundTarget {
+  /** The name or ID that was asked for. */
+  name: string;
+  backHref: string;
+  backText: string;
+}
 
 interface QueryStateProps<Data> {
   query: UseQueryResult<Data, ApiError>;
   /** What is being loaded, for the loading text and the error, for example "tags". */
   resourceLabel: string;
+  /** Given for a page of one resource: a missing resource gets the not-found state. */
+  notFound?: NotFoundTarget;
   children: (data: Data) => ReactNode;
 }
 
+export function ResourceNotFound({
+  resourceLabel,
+  target,
+}: {
+  resourceLabel: string;
+  target: NotFoundTarget;
+}) {
+  return (
+    <NotFoundState
+      title={`${resourceLabel.charAt(0).toUpperCase()}${resourceLabel.slice(1)} not found`}
+      message={`The ${resourceLabel} ${target.name} does not exist.`}
+      backHref={target.backHref}
+      backText={target.backText}
+    />
+  );
+}
+
 /** The loading and error states of a section or form that needs its data first. */
-export function QueryState<Data>({ query, resourceLabel, children }: QueryStateProps<Data>) {
+export function QueryState<Data>({
+  query,
+  resourceLabel,
+  notFound,
+  children,
+}: QueryStateProps<Data>) {
+  if (notFound && isNotFound(query.error)) {
+    return <ResourceNotFound resourceLabel={resourceLabel} target={notFound} />;
+  }
   if (query.error) {
     return (
       <ResourceErrorAlert

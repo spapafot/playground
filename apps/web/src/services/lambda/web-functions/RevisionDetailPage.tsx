@@ -9,6 +9,7 @@ import { TagsTable } from '../../../components/TagsTable';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { QueryState } from '../components/QueryState';
+import { lambdaPaths } from '../lambda-paths';
 import { roleNameFromArn, runtimeLabel } from '../lambda-format';
 import { externalPaths } from '../lambda-paths';
 import { useWebRevision, type WebRevisionDetail } from './web-functions-api';
@@ -62,7 +63,15 @@ export function RevisionDetailPage() {
   const { webFunction: name = '', revision: revisionId = '' } = useParams();
   const query = useWebRevision(name, revisionId);
   return (
-    <QueryState query={query} resourceLabel="revision">
+    <QueryState
+      query={query}
+      resourceLabel="revision"
+      notFound={{
+        name: revisionId,
+        backHref: lambdaPaths.webFunction(name, 'revisions'),
+        backText: `Go to ${name}`,
+      }}
+    >
       {(revision) => (
         <SpaceBetween size="l">
           <Header variant="h1">Revision {revision.revisionId}</Header>
