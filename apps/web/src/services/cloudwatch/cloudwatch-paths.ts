@@ -27,6 +27,14 @@ function searchLogGroupPath(logGroupName: string, filterPattern?: string): strin
     : path;
 }
 
+/** Create metric filter, optionally with the filter pattern filled in from a log events search. */
+function createMetricFilterPath(logGroupName: string, filterPattern?: string): string {
+  const path = `${logGroupPath(logGroupName)}/metric-filters/create`;
+  return filterPattern
+    ? `${path}?${FILTER_PATTERN_SEARCH_PARAM}=${encodeURIComponent(filterPattern)}`
+    : path;
+}
+
 function logsInsightsPath(logGroupNames: readonly string[] = []): string {
   const query = logGroupNames
     .map((name) => `${LOG_GROUP_SEARCH_PARAM}=${encodeURIComponent(name)}`)
@@ -56,6 +64,8 @@ export const cloudwatchPaths = {
   logGroupPattern: `${LOG_GROUPS_PATH}/:group`,
   logStreamPattern: `${LOG_GROUPS_PATH}/:group/streams/:stream`,
   searchLogGroupPattern: `${LOG_GROUPS_PATH}/:group/events`,
+  createMetricFilterPattern: `${LOG_GROUPS_PATH}/:group/metric-filters/create`,
+  createMetricFilter: createMetricFilterPath,
   logGroup: logGroupPath,
   logStream: logStreamPath,
   searchLogGroup: searchLogGroupPath,
