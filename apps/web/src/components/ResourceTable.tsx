@@ -49,6 +49,14 @@ export interface ResourceTableProps<Item> {
   filters?: ReactNode;
 }
 
+/** The title for running text: lower case, except acronyms such as "API" or "AWS". */
+function toResourceLabel(title: string): string {
+  return title
+    .split(' ')
+    .map((word) => (word.length > 1 && word === word.toUpperCase() ? word : word.toLowerCase()))
+    .join(' ');
+}
+
 /** The console's resource list: search, sorting, pages, preferences, refresh and row actions. */
 export function ResourceTable<Item>({
   title,
@@ -67,7 +75,7 @@ export function ResourceTable<Item>({
   info,
   filters,
 }: ResourceTableProps<Item>) {
-  const resourceLabel = title.toLowerCase();
+  const resourceLabel = toResourceLabel(title);
   const isFullPage = variant === 'full-page';
   const { data: resources, error, isPending, isFetching, refetch } = query;
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);

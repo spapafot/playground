@@ -13,10 +13,14 @@ function createQuery(data: Pipe[]): ResourceQuery<Pipe> {
   return { data, error: null, isPending: false, isFetching: false, refetch: vi.fn() };
 }
 
-function renderTable(data: Pipe[], renderActions: (selected: Pipe | undefined) => null) {
+function renderTable(
+  data: Pipe[],
+  renderActions: (selected: Pipe | undefined) => null,
+  title = 'Pipes',
+) {
   const table = (rows: Pipe[]) => (
     <ResourceTable
-      title="Pipes"
+      title={title}
       query={createQuery(rows)}
       columnDefinitions={[{ id: 'name', header: 'Name', cell: (pipe) => pipe.name }]}
       getKey={(pipe) => pipe.name}
@@ -42,6 +46,17 @@ describe('ResourceTable', () => {
 
     // Assert
     expect(screen.getByPlaceholderText('Find pipes')).toHaveAccessibleName('Find pipes');
+  });
+
+  it('should keep the acronyms of the title in the search box', () => {
+    // Arrange
+    const renderActions = vi.fn<(selected: Pipe | undefined) => null>(() => null);
+
+    // Act
+    renderTable([], renderActions, 'API destinations');
+
+    // Assert
+    expect(screen.getByPlaceholderText('Find API destinations')).toBeInTheDocument();
   });
 
   describe('when the list refetches after a row was selected', () => {
