@@ -48,6 +48,29 @@ describe('EditBucketVersioningPage', () => {
       expect(screen.getByRole('radio', { name: 'Enable' })).not.toBeChecked();
     });
 
+    it('should not offer Suspend on a bucket with Object Lock', async () => {
+      // Arrange
+      mockS3Api({
+        ...bucketRoute('demo'),
+        [PROPERTIES_ROUTE]: {
+          body: createProperties({
+            versioning: { status: 'ok', value: { status: 'Enabled', mfaDelete: 'Disabled' } },
+            objectLock: { status: 'ok', value: { enabled: true, defaultRetention: null } },
+          }),
+        },
+      });
+
+      // Act
+      renderEditPage();
+
+      // Assert
+      expect(await screen.findByRole('radio', { name: /Suspend/ })).toBeDisabled();
+      expect(screen.getByRole('radio', { name: 'Enable' })).toBeChecked();
+      expect(
+        screen.getByText("Bucket Versioning can't be suspended while Object Lock is enabled."),
+      ).toBeInTheDocument();
+    });
+
     it('should send enabled true and return to the Properties tab after saving', async () => {
       // Arrange
       const user = userEvent.setup();
