@@ -25,14 +25,14 @@ Capture limitations, not features: 07 is "access denied" for `logs:GetLogEvents`
 
 ## Log groups list ("Log management", capture 05)
 
-- The console page has tabs "Log groups", "Data sources - new", "Summary" and a collapsed expandable container "Get-set-go with unified data store" above the table. Playground shows only the log groups table (no tabs: the other two are not backed by the emulator).
+- The console page has tabs "Log groups", "Data sources - new", "Summary" and a collapsed expandable container "Get-set-go with unified data store" above the table. Playground shows the three tabs, without the expandable container; the Data sources and Summary tabs are in [cloudwatch-log-settings.md](cloudwatch-log-settings.md).
 - Table header "Log groups" with counter "(15)", "(1/15)" with a selection. Description under the title: "By default, we only load up to 10,000 log groups."
 - Actions in order: refresh icon button, "Filters" (left out), "Actions" dropdown, "View in Logs Insights", "Start tailing", primary "Create log group". "View in Logs Insights" is disabled without a selection and opens Log Analytics with the selected groups in its log group filter (`/cloudwatch/logs-insights?logGroup=<group>&logGroup=<group>`). "Start tailing" is disabled without a selection too and opens live tail of the selected groups, which starts at once (more than 10 groups ask to choose fewer).
 - Actions menu (convention, not captured): "Edit retention setting(s)", "Delete log group(s)". Both need a selection.
 - Text filter placeholder "Filter log groups or try pattern search" (also its aria-label), with a checkbox "Exact match" to its right, checked by default. Playground filters the loaded groups as you type: a case-insensitive substring match, or case-sensitive with "Exact match" (DescribeLogGroups' `logGroupNamePattern` is a case-sensitive substring search). Pagination and the preferences cog on the right.
 - Multi selection (checkboxes); row label "<group> is not selected", header "No log groups selected".
 - Console columns in order: Log group | Log class | Anomaly detection | Deletion protection | Bearer token authentication | Data protection | Sensitive data count | Retention | Account retention policy | Metric filters | Contributor Insights | Subscription filters. Every header sortable except Deletion protection and Bearer token authentication.
-- Playground columns: Log group (link to the log group page) | Log class | Deletion protection | Retention | Metric filters. The others are left out (no data from DescribeLogGroups).
+- Playground shows all 12 columns; the ones beyond DescribeLogGroups are described in [cloudwatch-log-settings.md](cloudwatch-log-settings.md).
   - Log class: "Standard", "Essentials" (API `INFREQUENT_ACCESS`; the console renamed it), "Delivery".
   - Deletion protection: status "Off" (stopped icon) or "On" (success icon, convention).
   - Retention: a link-style button showing "Never expire" or the period ("1 week"); it opens the Retention setting dialog for that group.
@@ -76,8 +76,8 @@ Capture limitations, not features: 07 is "access denied" for `logs:GetLogEvents`
 - Actions in order: "Actions" dropdown, "View in Logs Insights", "Start tailing", primary "Search log group". "View in Logs Insights" opens Log Analytics with this group in the log group filter; "Start tailing" opens live tail of this group.
 - Actions menu (convention): "Edit retention setting", "Edit deletion protection", "Delete log group".
 - Container-variant expandable section "Log group details", expanded, three text-grid columns. Console order: (1) Log class + Info, ARN (copy button), Creation time ("3 months ago"), Retention ("Never expire"), Account retention policy, Stored bytes ("130.74 KB", underlined); (2) Metric filters, Subscription filters, Contributor Insights rules, KMS key ID, Deletion protection ("Off" status), Data protection; (3) Sensitive data count, Custom field indexes ("Configure"), Transformer ("Configure"), Anomaly detection, Bearer token authentication ("Off"), Syslog ingestion + Info ("Configure").
-- Playground shows the values DescribeLogGroups returns: (1) Log class, ARN, Creation time; (2) Retention, Stored bytes, Metric filters; (3) KMS key ID, Deletion protection. The ARN ends in ":*" as in the console. Creation time is relative ("a few seconds ago", "3 months ago"); the full date is in its tooltip (convention).
-- Console tabs: Log streams, Tags, Data protection, Anomaly detection, Metric filters, Subscription filters, Contributor Insights, Field indexes, Transformer. Playground: Log streams, Tags.
+- Playground shows all 18 fields (see [cloudwatch-log-settings.md](cloudwatch-log-settings.md)). The ARN ends in ":*" as in the console. Creation time is relative ("a few seconds ago", "3 months ago"); the full date is in its tooltip (convention).
+- Console tabs: Log streams, Tags, Data protection, Anomaly detection, Metric filters, Subscription filters, Contributor Insights, Field indexes, Transformer. Playground shows all of them; the settings tabs are in [cloudwatch-log-settings.md](cloudwatch-log-settings.md).
 
 ### Log streams tab
 
@@ -260,8 +260,8 @@ Playground:
 
 - Side nav: "Favorites and recents", "Ingestion", "AI Operations", "GenAI Observability", "Application Signals (APM)", "Infrastructure Monitoring", Logs > "Log Anomalies", Metrics > "Query Studio", "Explorer" and "Streams", "Network Monitoring", "Setup", "Omni", "Observability Workshops".
 - Overview, alarms, metrics and dashboards: everything the sections above list as left out, plus "Custom" time ranges everywhere, composite alarms, mute rules, anomaly detection, Logs and Alarms data sources, PromQL, alarm editing and tags, dashboard sharing.
-- List: tabs "Data sources" and "Summary", "Get-set-go with unified data store", "Filters", the columns without data.
-- Log group page: the tabs other than Log streams and Tags, the detail fields without data.
+- List: "Get-set-go with unified data store".
+- Log group page: editing bearer token authentication and syslog ingestion.
 - Log Analytics: the opt-in banner, "Top N" tabs (no capture shows what a Top N tab holds; the same ranking is a query such as `stats count(*) as events by level | sort events desc | limit 10`, which the emulator runs and Visualization draws as bars), "Help", "Feedback", "Preferences", "Undo", "Redo", "Estimated bytes scanned", "Lookup tables", custom filters ("Add filter"), stopping a running query, sharing saved queries, the console's live tail "Apply filters" while a session runs.
 - Events: preferences.
 

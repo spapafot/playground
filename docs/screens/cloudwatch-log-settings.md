@@ -1,0 +1,95 @@
+# CloudWatch log group settings
+
+The log group settings that go beyond retention, deletion protection and tags: the list's extra columns, tabs and filters, the log group page's settings tabs, Create metric filter and Log Anomalies. The log groups list and the log group page themselves are in [cloudwatch.md](cloudwatch.md).
+
+Every screen here was built without a capture. Labels follow the console's conventions and the names the AWS documentation gives these settings.
+
+## Log groups list
+
+- Tabs "Log groups", "Data sources - new" and "Summary". The table keeps its "Log groups (n)" heading inside the first tab.
+- Columns in the console's order: Log group | Log class | Anomaly detection | Deletion protection | Bearer token authentication | Data protection | Sensitive data count | Retention | Account retention policy | Metric filters | Contributor Insights | Subscription filters.
+  - Anomaly detection: "Configure" or "1 detector" / "n detectors", a link to the group's Anomaly detection tab.
+  - Bearer token authentication and Data protection: "On" / "Off" with the status icons Deletion protection uses.
+  - Sensitive data count: events with sensitive data found in the last two weeks (the AWS/Logs LogEventsWithFindings metric).
+  - Account retention policy: the name of the account retention policy that applies, or "-".
+  - Every column sorts except Deletion protection and Bearer token authentication.
+- "Filters" button after refresh. It opens a row of selects under the search: "Log class" (Any log class, Standard, Essentials, Delivery), "Deletion protection" (Any, On, Off), "Data protection" (Any, On, Off), "Anomaly detection" (Any, Configured, Not configured). The button shows "Filters (n)" while n filters are set.
+- Data sources - new: table "Data sources" with Data source | Type | Format | Log groups.
+- Summary: container "Summary" with Log groups, Stored bytes, a count per log class ("Standard log class", "Essentials log class", "Delivery log class"), Never expire, Deletion protection on, Data protection on, Metric filters, Subscription filters, Anomaly detection configured, Contributor Insights rules.
+
+## Log group details
+
+- All 18 fields in the console's order: (1) Log class, ARN, Creation time, Retention, Account retention policy, Stored bytes; (2) Metric filters, Subscription filters, Contributor Insights rules, KMS key ID, Deletion protection, Data protection; (3) Sensitive data count, Custom field indexes, Transformer, Anomaly detection, Bearer token authentication, Syslog ingestion.
+- Custom field indexes, Transformer and Anomaly detection show "Configure" (or the count, "On", "n detectors") as a link that opens their tab.
+
+## Log group tabs
+
+Tabs in the console's order: Log streams, Tags, Data protection, Anomaly detection, Metric filters, Subscription filters, Contributor Insights, Field indexes, Transformer. The open tab is kept in the address (`?tab=metric-filters`), so other pages can link to a tab.
+
+### Data protection
+
+- Container "Data protection", description "Mask sensitive data as it is ingested, and audit where it is found."
+- Without a policy: empty state "No data protection policy" with "Create data protection policy".
+- With one: Data identifiers, Audit destination (link to the log group), Last updated, and the policy document with a copy button. Actions "Delete" and "Edit".
+- Dialog "Create data protection policy" / "Edit data protection policy": multiselect "Managed data identifiers" (Email address, IP address, Credit card number), select "Audit destination - optional" ("No audit destination" or a log group). Primary button "Activate data protection" (create) or "Save".
+- Delete asks "Delete the data protection policy of <log group>?".
+
+### Anomaly detection
+
+- Table "Anomaly detectors": Detector name | Status | Evaluation frequency | Filter pattern | Anomaly visibility time | Creation time. Actions "Delete", "Edit", "Create anomaly detector". The description links to Log Anomalies.
+- Dialog "Create anomaly detector": "Detector name", "Evaluation frequency" (1 min, 5 min, 10 min, 15 min, 30 min, 1 hour; default 5 min), "Filter pattern - optional", "Anomaly visibility time" (7 to 90 days, default 7).
+- Dialog "Edit anomaly detector <name>": an "Active" toggle and the same fields without the name.
+
+### Metric filters
+
+- Table "Metric filters": Filter name | Filter pattern | Metric | Metric value | Default value | Unit | Dimensions. Actions "Edit", "Delete", "Create metric filter".
+
+### Create metric filter
+
+A three-step wizard at `/cloudwatch/log-groups/<log group>/metric-filters/create`, which reads `?filterPattern=` (the log events page's "Create metric filter" fills it in). Edit uses the same wizard at `.../metric-filters/<filter>/edit`, with the filter name disabled.
+
+1. "Define pattern": container "Create filter pattern" with "Filter pattern" ("Specify the terms or pattern to match in your log events to create metrics."). Container "Test pattern" with "Log event messages" (one per line), button "Test pattern" and a "Results (n of m matched)" table: Event number | Event message | Extracted values.
+2. "Assign metric": container "Create filter name" with "Filter name"; container "Metric details" with "Metric namespace", "Metric name", "Metric value", "Default value - optional", "Unit - optional", "Dimensions - optional" (up to 3, "Add dimension").
+3. "Review and create" (or "Review and save"): "Step 1: Define pattern" and "Step 2: Assign metric" with "Edit" buttons. Submit "Create metric filter" or "Save changes".
+
+A taken filter name is shown on the Filter name field. Dimensions and a default value can't be used together.
+
+### Subscription filters
+
+- Table "Subscription filters": Name | Filter pattern | Destination ARN | Destination type | Distribution | Creation time. Actions "Delete" and a "Create" dropdown with "Create Lambda subscription filter", "Create Kinesis subscription filter", "Create Firehose subscription filter".
+- Dialog "Create <destination> subscription filter": the Lambda function picker, or "Kinesis data stream ARN" / "Firehose stream ARN" with the service role field (new role or existing); "Distribution method" (By log stream, Random) for Kinesis; "Subscription filter pattern"; "Subscription filter name". Primary button "Start streaming".
+- For a Lambda destination Playground first lets CloudWatch Logs invoke the function, as the console does. A new role for a stream trusts CloudWatch Logs and may put records into that stream only. Both are removed again when the filter is refused.
+
+### Contributor Insights
+
+- Table "Contributor Insights rules": Rule name | State | Keys | Aggregate on | Filters | Log format. Actions "View contributors", "Enable" / "Disable", "Delete", "Create rule".
+- Dialog "Create rule": "Rule name", "Log format" (JSON, Common Log Format (CLF)), "Keys" (up to 4), "Aggregate on" (Count, Sum with "Value field"), "Filters - optional" (Match, Condition, Values; up to 4), checkbox "Create rule in enabled state".
+- "View contributors" opens "Top contributors of <rule>": the last hour's contributors with one column per key and their value.
+
+### Field indexes
+
+- Container "Field index policy" with Indexed fields, Source (Log group or Account), Last updated. Actions "Delete" and "Edit" (or "Create field index policy").
+- Table "Field indexes": Field | Type | Category | Last scan time | Last event time.
+- Dialog: "Fields to index", up to 20, "Add field".
+
+### Transformer
+
+- Table "Transformer": Order | Processor | Settings, with "Delete" and "Edit" (or "Create transformer").
+- Dialog "Create transformer" / "Edit transformer": the processors as JSON, starting from `[{ "parseJSON": {} }]`, and "Test transformer - optional" with log event messages and a results table (Event number | Original log | Transformed log).
+
+## Log Anomalies
+
+- Nav link "Log Anomalies" under Logs, after Log Analytics. Page header "Log Anomalies".
+- Table "Anomalies": Priority | Anomaly | Log group | Anomaly detector | State | First seen | Last seen. Empty state "No anomalies".
+- Table "Anomaly detectors": Detector name | Log group | Status | Evaluation frequency | Creation time, with "Delete" and "Edit". New detectors are created from a log group's Anomaly detection tab.
+
+## Emulator behaviour
+
+- Subscription filters: more than two per log group are accepted. A Lambda destination needs a resource policy statement for `logs.amazonaws.com` first. A missing Kinesis or Firehose stream is refused ("Check if the given ... stream is in ACTIVE state").
+- Data protection: the policy has exactly two statements, Audit and Deidentify, over the same data identifiers. Only EmailAddress, IpAddress and CreditCardNumber are detected; other managed identifiers and custom identifiers are stored but never match. Findings reach the audit log group as JSON, and the AWS/Logs LogEventsWithFindings metric counts them. After a delete, DescribeLogGroups reports the data protection status DELETED.
+- Field indexes: the policy needs at least one field. Deleting a missing policy answers not found.
+- Transformer: the first processor must be a parser. Deleting a missing transformer answers not found; reading one returns an empty list.
+- Anomaly detection: detectors stay in training and ListAnomalies is always empty. Visibility time defaults to 7 days.
+- Contributor Insights: rules work end to end and report real contributors.
+- Metric filters: dimensions and a default value are refused together. Deleting a missing filter answers not found.
+- Data sources: ListAggregateLogGroupSummaries puts every log group under the data source Unknown.
