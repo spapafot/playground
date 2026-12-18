@@ -237,7 +237,8 @@ Request ID: <request id>
 }
 ```
 
-- After Save: page flash (success) `The test event "<event name>" was successfully saved.`
+- After Save: page flash (success) `The test event "<event name>" was successfully saved.`, the action switches to "Edit saved event" and the sharing choice goes back to "Private" for the next new event.
+- A new event can't take the name of a saved event, private or shareable: the name field shows "An event with this name already exists." (built without a capture).
 
 ### CloudWatch Logs Live Tail (built without a capture)
 

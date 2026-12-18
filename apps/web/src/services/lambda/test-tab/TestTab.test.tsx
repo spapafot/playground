@@ -145,6 +145,64 @@ describe('TestTab', () => {
     expect(screen.getByPlaceholderText('MyEventName')).toHaveAttribute('aria-invalid', 'true');
   });
 
+  it('should refuse the name of a saved event instead of overwriting it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const eventsUrl = functionApiUrl(FUNCTION_NAME, '/shareable-test-events');
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [eventsUrl]: { body: { events: [{ name: 'team-order', event: '{}' }] } },
+    });
+    renderApp(TEST_TAB_PATH);
+    await screen.findByLabelText('Event JSON');
+    await user.type(screen.getByPlaceholderText('MyEventName'), 'order-created');
+    fireEvent.change(screen.getByLabelText('Event JSON'), { target: { value: '{"a": 1}' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('radio', { name: 'Create new event' }));
+
+    // Act
+    await user.type(screen.getByPlaceholderText('MyEventName'), 'order-created');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.clear(screen.getByPlaceholderText('MyEventName'));
+    await user.type(screen.getByPlaceholderText('MyEventName'), 'team-order');
+    await user.click(screen.getByRole('radio', { name: /^Private/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(screen.getByText('An event with this name already exists.')).toBeVisible();
+    expect(screen.getByRole('radio', { name: 'Create new event' })).toBeChecked();
+    expect(window.localStorage.getItem(`playground.lambda.test-events.${FUNCTION_NAME}`)).toContain(
+      '{\\"a\\": 1}',
+    );
+    expect(
+      window.localStorage.getItem(`playground.lambda.test-events.${FUNCTION_NAME}`),
+    ).not.toContain('team-order');
+    expect(getRequestBodies(fetchMock, 'PUT', `${eventsUrl}/order-created`)).toHaveLength(0);
+  });
+
+  it('should go back to a private event after saving a shareable one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const eventsUrl = functionApiUrl(FUNCTION_NAME, '/shareable-test-events');
+    mockApi({
+      ...functionPageRoutes(detail),
+      [eventsUrl]: { body: { events: [] } },
+      [`PUT ${eventsUrl}/team-order`]: { status: 204 },
+    });
+    renderApp(TEST_TAB_PATH);
+    await screen.findByLabelText('Event JSON');
+    await user.click(screen.getByRole('radio', { name: /^Shareable/ }));
+    await user.type(screen.getByPlaceholderText('MyEventName'), 'team-order');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('The test event "team-order" was successfully saved.');
+    await user.click(screen.getByRole('radio', { name: 'Create new event' }));
+
+    // Assert
+    expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked();
+  });
+
   it('should delete a saved event after confirming', async () => {
     // Arrange
     const user = userEvent.setup();

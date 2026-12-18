@@ -38,6 +38,7 @@ type EventAction = 'create' | 'edit';
 const NAME_CONSTRAINT =
   'Maximum of 25 characters consisting of letters, numbers, dots, hyphens and underscores.';
 const EVENT_JSON_HEIGHT_PX = 280;
+const NAME_TAKEN_ERROR = 'An event with this name already exists.';
 
 const INVOCATION_TYPES = [
   {
@@ -126,7 +127,11 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
   const [isLiveTailShown, setIsLiveTailShown] = useState(false);
   const liveTail = useSplitPanel(isLiveTailShown ? liveTailPanel(functionName) : null);
   const jsonError = getJsonErrorText(eventJson);
-  const nameError = isNameChecked ? validateTestEventName(newEventName) : undefined;
+  // A private and a shareable event with one name would be hard to tell apart in the lists
+  const isNameTaken = eventList.events.some((item) => item.name === newEventName);
+  const newNameError =
+    validateTestEventName(newEventName) ?? (isNameTaken ? NAME_TAKEN_ERROR : undefined);
+  const nameError = isNameChecked ? newNameError : undefined;
   const hasTenantField = needsTenantId(functionDetail);
   const tenantError = isTenantChecked ? validateTenantId(tenantId) : undefined;
   const blockedReason = notInvocableReason(functionDetail);
@@ -168,6 +173,7 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
       setEditedKey(entry.key);
       setNewEventName('');
       setIsNameChecked(false);
+      setSharing('private');
     };
     if (entry.sharing === 'private') {
       testEvents.saveEvent({ name: entry.name, event: entry.event });
@@ -190,9 +196,8 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
       return;
     }
     setIsNameChecked(true);
-    if (validateTestEventName(newEventName)) return;
-    const isNew = !testEvents.events.some((item) => item.name === newEventName);
-    if (sharing === 'private' && isNew && testEvents.events.length >= MAX_SAVED_TEST_EVENTS) {
+    if (newNameError) return;
+    if (sharing === 'private' && testEvents.events.length >= MAX_SAVED_TEST_EVENTS) {
       notify({
         type: 'error',
         header: 'Failed to save the test event',
