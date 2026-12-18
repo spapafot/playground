@@ -138,36 +138,13 @@ Capture limitations, not features: 07 is "access denied" for `logs:GetLogEvents`
 - With data (built without a capture): container "Alarm summary (n)" with "View all alarms", three columns "In alarm", "OK", "Insufficient data" each with a large count linking to the filtered list, then "Alarms in alarm" listing the alarms in ALARM. Then the `CloudWatch-Default` dashboard's widgets with "Open dashboard", or a "Default dashboard" container with the create text and button.
 - Left out: the "CloudWatch Omni - Observability for the AI Era" banner, "Configure the CloudWatch Agent", "Get started with Application Insights", the dashboard picker, resource group filter, Actions, refresh interval, full screen.
 
-## Alarms list (capture 02)
+## Alarms
 
-- Breadcrumbs: CloudWatch > Alarms. Console tabs "Alarms" (selected) and "Mute rules"; Playground shows the table alone (DeleteAlarmMuteRule is a stub, and the other mute rule operations were not probed).
-- Header h1 "Alarms" with counter "(0)". Actions in order: refresh icon, "Clear selection" (disabled, reason "This action requires an alarm selection."), "Create composite alarm" (left out), "Actions" (disabled until a selection, same reason), primary "Create alarm".
-- Filter placeholder and aria-label "Filter alarms" (Playground: name substring, case-insensitive). Select "Quick filters" (aria-label "Quick filters for alarms"); Playground options (convention): "All alarms", "In alarm", "OK", "Insufficient data", kept in the `state` URL parameter. Pagination, "Preferences".
-- Table aria-label "Alarms list view table", checkbox selection. Console columns: Name | State | Actions | Actions muted | Last state update (UTC) | Conditions. Playground leaves out "Actions muted".
-  - Name links to the alarm page. State (convention): "In alarm" (warning icon), "OK" (success), "Insufficient data" (in-progress), the icons of the side nav counters.
-  - Actions (convention): "No actions", "Actions enabled" or "Actions disabled".
-  - Last state update (UTC): "2026-11-15 08:29:02".
-  - Conditions (convention): "Latency > 10 for 1 datapoints within 5 minutes" (metric name, operator symbol, threshold, datapoints to alarm, period times evaluation periods).
-- Actions menu (convention): "Delete", "Enable actions", "Disable actions". Delete opens "Delete alarm"/"Delete alarms" with "Are you sure you want to delete the following alarm(s)?", a bullet list, "Cancel" and "Delete". Success: "Successfully deleted alarm <name>." / "Actions disabled for <names>."
-- Empty (convention): "No alarms", "You have not created any alarms." (or "No alarms are in the <state> state."), button "Create alarm".
+The alarms list with its Mute rules tab, Create alarm and editing alarms, Create composite alarm, the alarm page and the mute rule pages are in [cloudwatch-alarms.md](cloudwatch-alarms.md).
 
-## Create alarm (captures 03, 04, 11)
+## Select metric dialog (capture 04)
 
-- Breadcrumbs: CloudWatch > Alarms > Create alarm. Wizard steps "Step 1 Specify metric and conditions", "Step 2 Configure actions", "Step 3 Add alarm details", "Step 4 Preview and create". Footer "Cancel", "Previous", primary "Next"; the last step's primary is "Create alarm" (convention).
-- Step 1, h1 "Specify metric and conditions":
-  - Container "Data source", description "Select the type of data to monitor", tiles "Metrics" / "Monitor CloudWatch metrics", "Logs" / "Monitor CloudWatch log queries", "Alarms" / "Combine multiple alarms". Playground shows "Metrics" only (in a three-column row, as wide as in the console).
-  - Container "Type", description "Choose the metric type for this alarm.", tiles "Classic" / "Use the standard CloudWatch metric selection experience." and "PromQL" / "Use PromQL queries to define the metric for this alarm." Playground shows "Classic" only (PromQL alarms are not evaluated by the emulator).
-  - Container "Metric" with a primary "Select metric" button. Nothing else shows until a metric is picked.
-  - After picking (capture 11): header action "Edit" (aria-label "Edit metric"); a "Preview" graph with the time range, "UTC timezone", the text "This alarm will trigger when the blue line goes above the red line for 1 datapoints within 5 minutes." (the verb follows the condition, convention for the others: "goes above or is equal to", "goes below or is equal to", "goes below") and a chart aria-label "Alarm metric preview chart" with the red threshold line; beside it read-only "Namespace", "Metric name", one field per dimension (label = dimension name, value = its value), "Statistic" (autosuggest: Average, Sum, Minimum, Maximum, SampleCount, p99, p95, p90, p50, p10, or a typed percentile) and "Period" (select, "5 minutes"; Playground options 10 seconds, 20 seconds, 30 seconds, 1 minute, 5 minutes, 15 minutes, 1 hour, 6 hours, 1 day).
-  - Container "Conditions": "Threshold type" tiles "Static" / "Use a value as a threshold" (Playground) and "Anomaly detection" / "Use a band as a threshold" (left out). "Whenever <metric name> is..." with description "Define the alarm condition.": tiles "Greater" / "> threshold", "Greater/Equal" / ">= threshold", "Lower/Equal" / "<= threshold", "Lower" / "< threshold". "than..." with description "Define the threshold value.", input placeholder "10000", constraint "Must be a number.".
-  - Expandable "Additional configuration" (expanded): "Datapoints to alarm", description "Define the number of datapoints within the evaluation period that must be breaching to cause the alarm to go to ALARM state.", inputs [1] "out of" [1]; "Missing data treatment", description "How to treat missing data when evaluating the alarm.", select "Treat missing data as missing". Other options (convention): "Treat missing data as good (not breaching threshold)", "Treat missing data as bad (breaching threshold)", "Treat missing data as ignore (maintain the alarm state)". "Evaluation window" and "Enable warm-up treatment" are left out.
-  - Errors (convention): "Select a metric.", "Enter a statistic such as Average, Sum or p90.", "Must be a number.", "Enter whole numbers of 1 or more.", "Datapoints to alarm must be less than or equal to the evaluation period."
-- Step 2 "Configure actions" (built without a capture): container "Notification", description "Send a notification to an SNS topic when the alarm changes state.", rows of "Alarm state trigger" ("In alarm", "OK", "Insufficient data") and "Send a notification to the following SNS topic" (existing topics from Playground's SNS, placeholder "Select an existing SNS topic"), buttons "Add notification" and "Remove". Empty: "No notifications. The alarm changes state without notifying anyone." Up to 5 topics per state.
-- Step 3 "Add alarm details" (built without a capture): container "Name and description", "Alarm name" (constraint "Up to 255 characters. The name cannot be changed later."), "Alarm description - optional" (textarea, "Up to 1024 characters.").
-- Step 4 "Preview and create" (built without a capture): one container per step titled "Step 1: Specify metric and conditions" and so on, each with "Edit", listing the settings; notifications read "When In alarm" / "Send a notification to <topic>".
-- On success Playground returns to the alarm list with "Successfully created alarm <name>." A name that exists fails with Playground's own 409 "An alarm named <name> already exists." (the emulator would overwrite it).
-
-### Select metric dialog (capture 04)
+Opened by Create alarm's "Select metric".
 
 - Modal header "Select metric", close button. Graph block: title "Untitled graph" (rename pencil left out), time range "1h", "3h", "12h", "1d", "3d", "1w" (aria-labels "1h (1 Hour)" ... "1w (1 Week)") and "Custom", "UTC timezone", chart type "Line", refresh. Empty graph: "Your CloudWatch graph is empty." / "Select some metrics to appear here."
 - Tabs "Browse (1,036)", "Multi source query", "Graphed metrics", "Options", "Source"; buttons "Add math", "Add query", toggle "Alarm recommendations", "Graph with SQL", "Graph search". Playground: "Browse (n)" and "Graphed metrics (n)" only.
@@ -184,14 +161,6 @@ Capture limitations, not features: 07 is "access denied" for `logs:GetLogEvents`
 - Table: selection column (select all aria-label "1 of 107 visible. Show all."; Playground "<shown> of <total> visible"), one column per dimension ("FunctionName 100/107" in the console; Playground shows only the name) and "Metric name". 100 rows per page, pagination and "Preferences". Selecting a row graphs it.
 - Graphed metrics tab (built without a capture): Label | Details ("Lambda • Duration • FunctionName: orders") | Statistic (select) | Period (select, 1 minute to 1 day) | Actions (remove icon). New metrics start at "Average" and "5 minutes".
 - Left out: "Alarm recommendations", "Download alarm code", "Create alarm" (on this tab), "Graph with SQL" (Metrics Insights is not implemented), "Graph search", "Multi source query", "Options", "Source", "Add math", "Add query", "Investigate", "Explore related", "Actions", chart types, refresh interval.
-
-## Alarm detail (built without a capture)
-
-- Breadcrumbs: CloudWatch > Alarms > `<name>`. Header h1 = the name; actions "Delete" and "Actions" ("Enable actions" / "Disable actions", the current one disabled).
-- Graph container: the metric name, the conditions text as description, time range, "UTC timezone", refresh, the chart with a "Threshold <value>" line. Alarms on metric math (not created by Playground) show "This alarm watches a metric math expression, which Playground does not graph."
-- Container "Details", three columns: Name, Type ("Metric alarm"), Description, State, Threshold, Last state update (UTC), State reason, Actions, Namespace, Metric name, Dimensions ("Api = orders"), Statistic, Period, Datapoints to alarm ("1 out of 1"), Missing data treatment, ARN (copy).
-- Tabs "Actions" (Alarm state trigger | Type ("Notification" for SNS) | Target) and "History (n)" (Date (UTC) | Type ("Configuration update", "State update", "Action") | Description, newest first, with a refresh button).
-- Not built: editing an alarm, alarm tags, the console's "Parent alarms" and "Muting" sections.
 
 ## Dashboards
 
@@ -259,7 +228,7 @@ Playground:
 ## Left out of Playground
 
 - Side nav: "Favorites and recents", "Ingestion", "AI Operations", "GenAI Observability", "Application Signals (APM)", "Infrastructure Monitoring", Logs > "Log Anomalies", Metrics > "Query Studio", "Explorer" and "Streams", "Network Monitoring", "Setup", "Omni", "Observability Workshops".
-- Overview, alarms, metrics and dashboards: everything the sections above list as left out, plus "Custom" time ranges everywhere, composite alarms, mute rules, anomaly detection, Logs and Alarms data sources, PromQL, alarm editing and tags, dashboard sharing.
+- Overview, metrics and dashboards: everything the sections above list as left out, plus "Custom" time ranges everywhere, dashboard sharing. Alarms: see [cloudwatch-alarms.md](cloudwatch-alarms.md).
 - List: "Get-set-go with unified data store".
 - Log group page: editing bearer token authentication and syslog ingestion.
 - Log Analytics: the opt-in banner, "Top N" tabs (no capture shows what a Top N tab holds; the same ranking is a query such as `stats count(*) as events by level | sort events desc | limit 10`, which the emulator runs and Visualization draws as bars), "Help", "Feedback", "Preferences", "Undo", "Redo", "Estimated bytes scanned", "Lookup tables", custom filters ("Add filter"), stopping a running query, sharing saved queries, the console's live tail "Apply filters" while a session runs.

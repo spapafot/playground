@@ -9,6 +9,7 @@ import { CloudWatchClient, PutMetricDataCommand } from '@aws-sdk/client-cloudwat
 import { CloudWatchLogsClient, PutLogEventsCommand } from '@aws-sdk/client-cloudwatch-logs';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
+import { cleanUpAlarmFeatures, useAlarmFeatures } from './lib/cloudwatch-alarms.mjs';
 import { cleanUpLogGroupSettings, useLogGroupSettings } from './lib/cloudwatch-log-settings.mjs';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
@@ -756,6 +757,7 @@ async function cleanUp() {
   }
   await cleanUpLogGroupSettings(api, suffix);
   await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`).catch(() => {});
+  await cleanUpAlarmFeatures(api, suffix);
   await api('DELETE', `/cloudwatch/alarms/${encodeURIComponent(alarmName)}`).catch(() => {});
   for (const name of [dashboardName, dashboardCopyName, renamedDashboardName]) {
     await api('DELETE', `/cloudwatch/dashboards/${encodeURIComponent(name)}`).catch(() => {});
@@ -801,6 +803,16 @@ async function run() {
     await createAlarmWithWizard(page);
     await waitForAlarmState(page);
     await overviewWithAlarm(page);
+    await useAlarmFeatures({
+      page,
+      baseUrl: BASE_URL,
+      alarmName,
+      suffix,
+      openPage,
+      expectFlash,
+      screenshot,
+      log,
+    });
     await createDashboardWithWidget(page);
     await saveAsRenameAndDeleteDashboard(page);
     await openAutomaticDashboard(page);
