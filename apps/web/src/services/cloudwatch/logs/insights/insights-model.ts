@@ -1,6 +1,7 @@
 import { formatStoredBytes } from '../logs-format';
-import type { RelativeRangeOption } from '../log-events/log-events-model';
+import type { AbsoluteRange, RelativeRangeOption } from '../log-events/log-events-model';
 import type { QueryStatistics, QueryStatus } from './insights-types';
+import { DEFAULT_LOG_CLASS, type InsightsLogClass } from './query-commands';
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 60 * MS_PER_MINUTE;
@@ -80,10 +81,13 @@ export function failedStatusText(status: QueryStatus): string | null {
   return FAILED_STATUS_TEXT[status] ?? `The query ended with the status ${status}.`;
 }
 
+/** The StartQuery window: the custom range when one is set, else the quick range ending now. */
 export function toQueryWindow(
   rangeId: string,
   now: number = Date.now(),
+  customRange: AbsoluteRange | null = null,
 ): { startTime: number; endTime: number } {
+  if (customRange) return { startTime: customRange.startTime, endTime: customRange.endTime };
   const range =
     INSIGHTS_RANGES.find((candidate) => candidate.id === rangeId) ??
     INSIGHTS_RANGES.find((candidate) => candidate.id === DEFAULT_RANGE_ID);
@@ -198,8 +202,16 @@ export interface QueryTab {
   queryText: string;
   logGroupNames: string[];
   rangeId: string;
+  /** A custom absolute range; it replaces the quick range while set. */
+  customRange: AbsoluteRange | null;
+  /** The "Log class" filter: which log groups "All log groups" and the log group filter offer. */
+  logClass: InsightsLogClass;
+  /** The saved query this tab was opened from or saved as; Save updates it. */
+  savedQuery: { id: string; name: string } | null;
   /** The last query this tab started; its results are polled by ID. */
   queryId: string | null;
+  /** The text of that query, which the Visualization tab charts. */
+  ranQueryText: string;
   /** Why the last Run did not start a query. */
   runError: string | null;
 }
@@ -221,7 +233,11 @@ export function createQueryTab(
     queryText: DEFAULT_QUERY,
     logGroupNames: [],
     rangeId: DEFAULT_RANGE_ID,
+    customRange: null,
+    logClass: DEFAULT_LOG_CLASS,
+    savedQuery: null,
     queryId: null,
+    ranQueryText: '',
     runError: null,
     ...overrides,
   };

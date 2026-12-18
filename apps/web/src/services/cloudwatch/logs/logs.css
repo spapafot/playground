@@ -37,7 +37,15 @@
 
 /* Log Analytics: the log group filter does not need the full width of the query container. */
 .lc-insights-log-group-filter {
+  flex: 1 1 320px;
   max-width: 660px;
+}
+
+.lc-insights-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 20px;
 }
 
 .lc-insights-run-row {

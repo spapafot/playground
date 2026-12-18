@@ -2,20 +2,33 @@ import Button from '@cloudscape-design/components/button';
 import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
+import { DeleteResourceModal } from '../../../../components/DeleteResourceModal';
 import { LOG_GROUP_SEARCH_PARAM } from '../../cloudwatch-paths';
 import type { TimeZoneMode } from '../logs-format';
 import { createQueryTab, type QueryTab } from './insights-model';
 import { QueryHistoryModal } from './QueryHistoryModal';
 import { QueryTabPanel } from './QueryTabPanel';
+import type { SavedQuery } from './saved-queries-api';
+import { useDeleteSavedQuery } from './saved-queries-queries';
+import { SavedQueriesModal } from './SavedQueriesModal';
+import { SaveQueryModal } from './SaveQueryModal';
 
 import '../logs.css';
 
 const DUPLICATE_TAB_ACTION = 'duplicate';
 const CLOSE_TAB_ACTION = 'close';
+
+type OpenModal =
+  | { kind: 'history' }
+  | { kind: 'saved-queries' }
+  | { kind: 'save' }
+  | { kind: 'delete-saved-query'; savedQuery: SavedQuery }
+  | null;
 
 /**
  * Log Analytics (capture 14): query tabs, each with the log group filter, the quick time
@@ -28,7 +41,9 @@ export function LogsInsightsPage() {
   ]);
   const [activeTabId, setActiveTabId] = useState(() => tabs[0]?.id ?? '');
   const [timeZone, setTimeZone] = useState<TimeZoneMode>('utc');
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [openModal, setOpenModal] = useState<OpenModal>(null);
+  const deleteSavedQuery = useDeleteSavedQuery();
+  const activeTab = tabs.find((tab) => tab.id === activeTabId);
 
   function updateTab(tabId: string, changes: Partial<QueryTab>): void {
     setTabs((current) => current.map((tab) => (tab.id === tabId ? { ...tab, ...changes } : tab)));
@@ -41,10 +56,24 @@ export function LogsInsightsPage() {
           queryText: template.queryText,
           logGroupNames: template.logGroupNames,
           rangeId: template.rangeId,
+          customRange: template.customRange,
+          logClass: template.logClass,
         })
       : createQueryTab(tabs);
     setTabs((current) => [...current, tab]);
     setActiveTabId(tab.id);
+  }
+
+  /** Puts a saved query into the open tab, which takes its name. */
+  function openSavedQuery(savedQuery: SavedQuery): void {
+    updateTab(activeTabId, {
+      title: savedQuery.name,
+      queryText: savedQuery.queryString,
+      logGroupNames: savedQuery.logGroupNames,
+      savedQuery: { id: savedQuery.id, name: savedQuery.name },
+      queryId: null,
+      runError: null,
+    });
   }
 
   function closeTab(tabId: string): void {
@@ -62,7 +91,12 @@ export function LogsInsightsPage() {
       header={
         <Header
           variant="h1"
-          actions={<Button onClick={() => setIsHistoryOpen(true)}>Query history</Button>}
+          actions={
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button onClick={() => setOpenModal({ kind: 'saved-queries' })}>Saved queries</Button>
+              <Button onClick={() => setOpenModal({ kind: 'history' })}>Query history</Button>
+            </SpaceBetween>
+          }
         >
           Log Analytics
         </Header>
@@ -109,14 +143,49 @@ export function LogsInsightsPage() {
               onChange={(changes) => updateTab(tab.id, changes)}
               timeZone={timeZone}
               onTimeZoneChange={setTimeZone}
+              onSave={() => setOpenModal({ kind: 'save' })}
             />
           ),
         }))}
       />
-      {isHistoryOpen && (
+      {openModal?.kind === 'history' && (
         <QueryHistoryModal
-          onDismiss={() => setIsHistoryOpen(false)}
+          onDismiss={() => setOpenModal(null)}
           onLoad={(query) => updateTab(activeTabId, { ...query, queryId: null, runError: null })}
+        />
+      )}
+      {openModal?.kind === 'saved-queries' && (
+        <SavedQueriesModal
+          onDismiss={() => setOpenModal(null)}
+          onOpen={openSavedQuery}
+          onDelete={(savedQuery) => setOpenModal({ kind: 'delete-saved-query', savedQuery })}
+        />
+      )}
+      {openModal?.kind === 'save' && activeTab && (
+        <SaveQueryModal
+          queryText={activeTab.queryText}
+          logGroupNames={activeTab.logGroupNames}
+          savedQuery={activeTab.savedQuery}
+          onSaved={(savedQuery) => updateTab(activeTab.id, { savedQuery, title: savedQuery.name })}
+          onDismiss={() => setOpenModal(null)}
+        />
+      )}
+      {openModal?.kind === 'delete-saved-query' && (
+        <DeleteResourceModal
+          resourceType="saved query"
+          name={openModal.savedQuery.name}
+          deletion={deleteSavedQuery}
+          variables={openModal.savedQuery.id}
+          onDeleted={() => {
+            const deletedId = openModal.savedQuery.id;
+            // Tabs opened from the deleted query keep their text but no longer update it
+            setTabs((current) =>
+              current.map((tab) =>
+                tab.savedQuery?.id === deletedId ? { ...tab, savedQuery: null } : tab,
+              ),
+            );
+          }}
+          onDismiss={() => setOpenModal({ kind: 'saved-queries' })}
         />
       )}
     </ContentLayout>
