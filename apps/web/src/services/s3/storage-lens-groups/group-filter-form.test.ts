@@ -28,6 +28,28 @@ describe('group filter form', () => {
     );
   });
 
+  it('should mark only the empty and the repeated rows of a list', () => {
+    const form = {
+      ...EMPTY_GROUP_FILTER_FORM,
+      kinds: ['prefixes' as const, 'tags' as const],
+      prefixes: ['a/', '', 'a/'],
+      tags: [
+        { key: 'team', value: 'a' },
+        { key: 'team', value: 'b' },
+      ],
+    };
+
+    const errors = validateGroupFilterForm(form);
+
+    expect(errors.prefixes).toEqual([
+      undefined,
+      'Enter a prefix.',
+      'This prefix is already in the list.',
+    ]);
+    expect(errors.tags).toEqual([undefined, 'Tag keys must be unique.']);
+    expect(errors.suffixes).toBeUndefined();
+  });
+
   it('should want a minimum below the maximum', () => {
     const form = { ...EMPTY_GROUP_FILTER_FORM, kinds: ['age' as const], minAge: '9', maxAge: '9' };
 

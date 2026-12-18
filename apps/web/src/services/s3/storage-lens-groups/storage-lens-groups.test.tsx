@@ -80,6 +80,25 @@ describe('Storage Lens groups', () => {
     ]);
   });
 
+  it('should mark only the empty prefix row', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({});
+    renderApp(`${PAGE}/create`);
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Storage Lens group name' }),
+      'logs',
+    );
+    await user.click(screen.getByRole('checkbox', { name: /^Prefixes/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Prefix 1' }), 'logs/');
+    await user.click(screen.getByRole('button', { name: 'Add prefix' }));
+
+    await user.click(screen.getByRole('button', { name: 'Create Storage Lens group' }));
+
+    expect(await screen.findAllByText('Enter a prefix.')).toHaveLength(1);
+    expect(screen.getByRole('textbox', { name: 'Prefix 1' })).not.toBeInvalid();
+    expect(getRequestBodies(fetchMock, 'POST', API)).toEqual([]);
+  });
+
   it('should save an edited filter', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({

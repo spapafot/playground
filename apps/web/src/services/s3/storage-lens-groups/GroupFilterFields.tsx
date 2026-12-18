@@ -15,6 +15,7 @@ import {
   type FilterKind,
   type GroupFilterFormErrors,
   type GroupFilterFormValues,
+  type RowErrors,
 } from './group-filter-form';
 import type { GroupOperator } from './storage-lens-groups-types';
 
@@ -36,24 +37,22 @@ function removeAt<Item>(items: readonly Item[], index: number): Item[] {
 function TextListEditor({
   label,
   items,
-  errorText,
+  errors,
   onChange,
 }: {
   label: 'Prefix' | 'Suffix';
   items: string[];
-  errorText?: string;
+  errors?: RowErrors;
   onChange: (items: string[]) => void;
 }) {
   return (
-    <FormField
-      label={FILTER_KIND_LABELS[label === 'Prefix' ? 'prefixes' : 'suffixes']}
-      errorText={errorText}
-    >
+    <FormField label={FILTER_KIND_LABELS[label === 'Prefix' ? 'prefixes' : 'suffixes']}>
       <AttributeEditor
         items={items}
         definition={[
           {
             label,
+            errorText: (_, index) => errors?.[index],
             control: (item, index) => (
               <Input
                 ariaLabel={`${label} ${index + 1}`}
@@ -76,12 +75,13 @@ function TextListEditor({
 function TagFilterEditor({ form, errors, onChange }: GroupFilterFieldsProps) {
   const { tags } = form;
   return (
-    <FormField label="Object tags" errorText={errors.tags}>
+    <FormField label="Object tags">
       <AttributeEditor
         items={tags}
         definition={[
           {
             label: 'Key',
+            errorText: (_, index) => errors.tags?.[index],
             control: (tag, index) => (
               <Input
                 ariaLabel={`Tag key ${index + 1}`}
@@ -195,7 +195,7 @@ export function GroupFilterFields(props: GroupFilterFieldsProps) {
           <TextListEditor
             label="Prefix"
             items={form.prefixes}
-            errorText={errors.prefixes}
+            errors={errors.prefixes}
             onChange={(prefixes) => onChange({ prefixes })}
           />
         )}
@@ -203,7 +203,7 @@ export function GroupFilterFields(props: GroupFilterFieldsProps) {
           <TextListEditor
             label="Suffix"
             items={form.suffixes}
-            errorText={errors.suffixes}
+            errors={errors.suffixes}
             onChange={(suffixes) => onChange({ suffixes })}
           />
         )}

@@ -31,11 +31,15 @@ export interface GroupFilterFormValues {
   maxSize: string;
 }
 
+/** One message per row of a list, undefined for a valid row. */
+export type RowErrors = Array<string | undefined>;
+
+/** The list fields carry one error per row; a field without errors is left undefined. */
 export interface GroupFilterFormErrors {
   kinds?: string;
-  prefixes?: string;
-  suffixes?: string;
-  tags?: string;
+  prefixes?: RowErrors;
+  suffixes?: RowErrors;
+  tags?: RowErrors;
   age?: string;
   size?: string;
 }
@@ -95,16 +99,36 @@ function rangeError(minText: string, maxText: string, unit: string): string | un
     : undefined;
 }
 
+/** An empty or repeated row is refused: S3 would keep the repeat and show it twice. */
+function rowErrors(
+  values: string[],
+  emptyError: string,
+  repeatError: string,
+): RowErrors | undefined {
+  const errors = values.map((value, index) => {
+    if (!value) return emptyError;
+    return values.indexOf(value) < index ? repeatError : undefined;
+  });
+  return errors.some(Boolean) ? errors : undefined;
+}
+
 export function validateGroupFilterForm(form: GroupFilterFormValues): GroupFilterFormErrors {
   const has = (kind: FilterKind) => form.kinds.includes(kind);
   return {
     kinds: form.kinds.length > 0 ? undefined : 'Choose at least one filter.',
-    prefixes:
-      has('prefixes') && form.prefixes.some((prefix) => !prefix) ? 'Enter each prefix.' : undefined,
-    suffixes:
-      has('suffixes') && form.suffixes.some((suffix) => !suffix) ? 'Enter each suffix.' : undefined,
-    tags:
-      has('tags') && form.tags.some(({ key }) => !key) ? 'Enter the key of each tag.' : undefined,
+    prefixes: has('prefixes')
+      ? rowErrors(form.prefixes, 'Enter a prefix.', 'This prefix is already in the list.')
+      : undefined,
+    suffixes: has('suffixes')
+      ? rowErrors(form.suffixes, 'Enter a suffix.', 'This suffix is already in the list.')
+      : undefined,
+    tags: has('tags')
+      ? rowErrors(
+          form.tags.map(({ key }) => key),
+          'Enter a tag key.',
+          'Tag keys must be unique.',
+        )
+      : undefined,
     age: has('age') ? rangeError(form.minAge, form.maxAge, 'age') : undefined,
     size: has('size') ? rangeError(form.minSize, form.maxSize, 'size') : undefined,
   };
