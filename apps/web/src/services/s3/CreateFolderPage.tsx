@@ -29,7 +29,7 @@ import {
 } from './encryption/ObjectEncryptionFields';
 import { isDirectoryBucketName } from './directory-buckets/directory-bucket-name';
 import { s3Paths } from './s3-paths';
-import { useCreateFolder } from './s3-queries';
+import { useCreateFolder, useObjectListing } from './s3-queries';
 import { useBucketLocation } from './use-bucket-location';
 
 const FOLDER_DELIMITER = '/';
@@ -54,16 +54,22 @@ function CreateFolderForm({ bucketName, prefix }: { bucketName: string; prefix: 
   const [folderName, setFolderName] = useState('');
   const [isValidated, setIsValidated] = useState(false);
   const [encryption, setEncryption] = useState(BUCKET_DEFAULT_ENCRYPTION);
+  // S3 would overwrite the folder's marker object, so a taken name is refused first
+  const { data: listing } = useObjectListing(bucketName, prefix);
   const folderHref = s3Paths.folder(bucketName, prefix);
-  const nameError = isValidated ? validateFolderName(folderName) : null;
+  const folderKey = `${prefix}${folderName}${FOLDER_DELIMITER}`;
+  const isTaken = listing?.folders.some((folder) => folder.prefix === folderKey) ?? false;
+  const currentNameError =
+    validateFolderName(folderName) ??
+    (isTaken ? `A folder named "${folderName}" already exists here.` : null);
+  const nameError = isValidated ? currentNameError : null;
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setIsValidated(true);
-    if (validateFolderName(folderName) !== null || !isObjectEncryptionValid(encryption)) {
+    if (currentNameError !== null || !isObjectEncryptionValid(encryption)) {
       return;
     }
-    const folderKey = `${prefix}${folderName}${FOLDER_DELIMITER}`;
     createFolder.mutate(
       { folderKey, encryption: toObjectEncryption(encryption) },
       {

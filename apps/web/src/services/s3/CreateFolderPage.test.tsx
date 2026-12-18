@@ -27,15 +27,41 @@ describe('CreateFolderPage', () => {
     expect(api.requests.filter((request) => request.method === 'PUT')).toHaveLength(0);
   });
 
-  it('should create the key with a trailing slash and return to the folder', async () => {
+  it('should refuse the name of a folder that is already there', async () => {
     // Arrange
     const user = userEvent.setup();
     const api = mockS3Api({
       ...bucketRoute('demo'),
-      [PUT_FOLDER_ROUTE]: { status: 201, body: { key: 'docs/reports/' } },
       [DOCS_LISTING_ROUTE]: {
         body: { folders: [{ prefix: 'docs/reports/' }], objects: [], nextContinuationToken: null },
       },
+    });
+    renderApp(CREATE_FOLDER_PATH);
+    await user.type(await screen.findByPlaceholderText('Enter folder name'), 'reports');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create folder' }));
+
+    // Assert
+    expect(
+      await screen.findByText('A folder named "reports" already exists here.'),
+    ).toBeInTheDocument();
+    expect(api.requests.filter((request) => request.method === 'PUT')).toHaveLength(0);
+  });
+
+  it('should create the key with a trailing slash and return to the folder', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let folders: Array<{ prefix: string }> = [];
+    const api = mockS3Api({
+      ...bucketRoute('demo'),
+      [PUT_FOLDER_ROUTE]: () => {
+        folders = [{ prefix: 'docs/reports/' }];
+        return { status: 201, body: { key: 'docs/reports/' } };
+      },
+      [DOCS_LISTING_ROUTE]: () => ({
+        body: { folders, objects: [], nextContinuationToken: null },
+      }),
     });
     renderApp(CREATE_FOLDER_PATH);
     await user.type(await screen.findByPlaceholderText('Enter folder name'), 'reports');
