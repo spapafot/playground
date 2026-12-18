@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -78,7 +78,10 @@ describe('bucket management pages', () => {
       expect(
         await screen.findByText('Successfully created lifecycle rule "tidy up".'),
       ).toBeInTheDocument();
-      expect(screen.getByTestId('location')).toHaveTextContent('/s3/buckets/demo?tab=management');
+      // The flash shows before the navigation renders the next page
+      await waitFor(() =>
+        expect(screen.getByTestId('location')).toHaveTextContent('/s3/buckets/demo?tab=management'),
+      );
       expect(api.requestsTo(route)[0]?.body).toEqual({
         name: 'tidy up',
         enabled: true,

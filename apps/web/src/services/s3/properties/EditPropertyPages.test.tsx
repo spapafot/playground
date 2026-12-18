@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -54,7 +54,10 @@ describe('bucket property edit pages', () => {
       expect(
         await screen.findByText('Successfully edited Transfer acceleration.'),
       ).toBeInTheDocument();
-      expect(screen.getByTestId('location')).toHaveTextContent('/s3/buckets/demo?tab=properties');
+      // The flash shows before the navigation renders the next page
+      await waitFor(() =>
+        expect(screen.getByTestId('location')).toHaveTextContent('/s3/buckets/demo?tab=properties'),
+      );
       expect(api.requestsTo(route)[0]?.body).toEqual({ enabled: true });
     });
   });
