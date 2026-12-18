@@ -12,6 +12,12 @@ export const ARCHIVE_QUERY_PARAMETER = 'archive';
 export const REPLAYS_TAB_ID = 'replays';
 /** Query parameter of the edit wizard that opens it at a given step (1-based). */
 export const STEP_QUERY_PARAMETER = 'step';
+/** Query parameter that carries the schema registry between the schema pages. */
+export const REGISTRY_QUERY_PARAMETER = 'registry';
+/** Query parameter of a schema page that selects a version. */
+export const VERSION_QUERY_PARAMETER = 'version';
+/** The tab of the Schemas page with the registries of the account. */
+export const CUSTOM_REGISTRY_TAB_ID = 'custom';
 /** Query parameter of the bus detail page that selects a tab. */
 export const TAB_QUERY_PARAMETER = 'tab';
 
@@ -29,6 +35,7 @@ const REPLAYS_PATH = `${EVENTBRIDGE_BASE_PATH}/replays`;
 const PIPES_PATH = `${EVENTBRIDGE_BASE_PATH}/pipes`;
 const API_DESTINATIONS_PATH = `${EVENTBRIDGE_BASE_PATH}/api-destinations`;
 const CONNECTIONS_PATH = `${EVENTBRIDGE_BASE_PATH}/connections`;
+const SCHEMAS_PATH = `${EVENTBRIDGE_BASE_PATH}/schemas`;
 
 function withQuery(path: string, name: string, value: string | undefined): string {
   return value ? `${path}?${name}=${encodeURIComponent(value)}` : path;
@@ -56,6 +63,18 @@ function apiDestinationPath(name: string): string {
 
 function connectionPath(name: string): string {
   return `${CONNECTIONS_PATH}/${encodeURIComponent(name)}`;
+}
+
+function schemaPath(registryName: string, name: string): string {
+  return `${SCHEMAS_PATH}/${encodeURIComponent(registryName)}/${encodeURIComponent(name)}`;
+}
+
+/** The Schemas page, at the tab of a custom registry when one is given. */
+function schemasPath(customRegistryName?: string): string {
+  if (customRegistryName === undefined) return SCHEMAS_PATH;
+  const query = new URLSearchParams({ [TAB_QUERY_PARAMETER]: CUSTOM_REGISTRY_TAB_ID });
+  if (customRegistryName) query.set(REGISTRY_QUERY_PARAMETER, customRegistryName);
+  return `${SCHEMAS_PATH}?${query.toString()}`;
 }
 
 export const eventbridgePaths = {
@@ -118,6 +137,16 @@ export const eventbridgePaths = {
   editConnectionPattern: `${CONNECTIONS_PATH}/:name/edit`,
   connection: connectionPath,
   editConnection: (name: string) => `${connectionPath(name)}/edit`,
+
+  schemas: schemasPath,
+  createSchemaPattern: `${SCHEMAS_PATH}/create`,
+  schemaPattern: `${SCHEMAS_PATH}/:registry/:schema`,
+  editSchemaPattern: `${SCHEMAS_PATH}/:registry/:schema/edit`,
+  createSchema: (registryName?: string) =>
+    withQuery(`${SCHEMAS_PATH}/create`, REGISTRY_QUERY_PARAMETER, registryName),
+  schema: (registryName: string, name: string, version?: string) =>
+    withQuery(schemaPath(registryName, name), VERSION_QUERY_PARAMETER, version),
+  editSchema: (registryName: string, name: string) => `${schemaPath(registryName, name)}/edit`,
 
   pipes: PIPES_PATH,
   createPipe: `${PIPES_PATH}/create`,

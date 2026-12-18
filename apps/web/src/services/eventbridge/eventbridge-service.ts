@@ -13,6 +13,7 @@ import {
 import { integrationRoutes } from './integration/integration-routes';
 import { pipeRoutes } from './pipes/pipe-routes';
 import { schedulerRoutes } from './scheduler/scheduler-routes';
+import { schemaRoutes } from './schema-registry/schema-routes';
 
 const EventBridgeDashboardPage = lazy(async () => ({
   default: (await import('./dashboard/EventBridgeDashboardPage')).EventBridgeDashboardPage,
@@ -103,6 +104,12 @@ export const eventbridgeService: ServiceDefinition = {
         { type: 'link', text: 'Connections', href: eventbridgePaths.connections },
       ],
     },
+    {
+      type: 'section',
+      text: 'Schema registry',
+      defaultExpanded: true,
+      items: [{ type: 'link', text: 'Schemas', href: eventbridgePaths.schemas() }],
+    },
   ],
   // The fixed paths come before the patterns that would also match them
   routes: [
@@ -161,6 +168,7 @@ export const eventbridgeService: ServiceDefinition = {
     },
     ...archiveRoutes,
     ...integrationRoutes,
+    ...schemaRoutes,
     ...pipeRoutes,
     ...schedulerRoutes,
   ],

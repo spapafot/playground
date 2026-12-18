@@ -5,6 +5,7 @@ import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { PipesClient } from '@aws-sdk/client-pipes';
 import { SchedulerClient } from '@aws-sdk/client-scheduler';
+import { SchemasClient } from '@aws-sdk/client-schemas';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { SQSClient } from '@aws-sdk/client-sqs';
 import type { EventBridgeContext } from './eventbridge-context.js';
@@ -18,6 +19,7 @@ export function createTestContext(): EventBridgeContext {
     eventbridge: () => new EventBridgeClient({ region: REGION }),
     scheduler: () => new SchedulerClient({ region: REGION }),
     pipes: () => new PipesClient({ region: REGION }),
+    schemas: () => new SchemasClient({ region: REGION }),
     sqs: () => new SQSClient({ region: REGION }),
     sns: () => new SNSClient({ region: REGION }),
     lambda: () => new LambdaClient({ region: REGION }),

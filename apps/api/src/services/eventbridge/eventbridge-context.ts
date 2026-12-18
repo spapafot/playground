@@ -5,6 +5,7 @@ import type { IAMClient } from '@aws-sdk/client-iam';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
 import type { PipesClient } from '@aws-sdk/client-pipes';
 import type { SchedulerClient } from '@aws-sdk/client-scheduler';
+import type { SchemasClient } from '@aws-sdk/client-schemas';
 import type { SNSClient } from '@aws-sdk/client-sns';
 import type { SQSClient } from '@aws-sdk/client-sqs';
 import type { Hono } from 'hono';
@@ -17,6 +18,8 @@ export interface EventBridgeContext {
   eventbridge: () => EventBridgeClient;
   scheduler: () => SchedulerClient;
   pipes: () => PipesClient;
+  /** The schema registry. */
+  schemas: () => SchemasClient;
   /** The resource policies of rule targets live in these services. */
   sqs: () => SQSClient;
   sns: () => SNSClient;

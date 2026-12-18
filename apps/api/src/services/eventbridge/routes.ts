@@ -6,6 +6,7 @@ import { createEventRoutes } from './events/routes.js';
 import { createIntegrationRoutes } from './integration/routes.js';
 import { createPipeRoutes } from './pipes/routes.js';
 import { createRuleRoutes } from './rules/routes.js';
+import { createSchemaRegistryRoutes } from './schema-registry/routes.js';
 import { createSchedulerRoutes } from './scheduler/routes.js';
 import { createServiceRoleRoutes } from './service-roles/routes.js';
 
@@ -15,6 +16,7 @@ const AREA_ROUTES: EventBridgeAreaRoutes[] = [
   createEventRoutes,
   createArchiveRoutes,
   createIntegrationRoutes,
+  createSchemaRegistryRoutes,
   createServiceRoleRoutes,
   createSchedulerRoutes,
   createPipeRoutes,

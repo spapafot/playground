@@ -10,7 +10,7 @@ Not captured (build from console conventions): Event buses list, Create event bu
 - Breadcrumb root "Amazon EventBridge" (link), then the page name. Captured: Amazon EventBridge > Scheduled rules; Amazon EventBridge > Schedules.
 - Console side nav, verbatim, for reference (EventBridge app; all sections expandable and expanded; badges are small bold info-coloured popover triggers after the link): title link "Amazon EventBridge", divider, "Dashboard" | **Custom event buses**: "Custom event buses" (badge "New") | **Default event bus**: "Default event bus", "Rules", "Archives" | **Pipes**: "Pipes" | **Scheduler**: "Schedules", "Schedule groups", "Scheduled rules (legacy)" (badge "Updated", active in the capture) | **Integration**: "Partner event sources", "API destinations", "Connections" | **Schema registry**: "Schemas" | **Classic event routing**: "Global endpoints" | **Developer resources**: "Learn", "Sandbox", "Quick starts" | divider | "Documentation" (external), "Free virtual workshops" (external, badge "New").
 - The Scheduler app's nav is the same except that the two bus sections are one top-level link "Event buses" (badge "New"). Its page has an info banner "You are using the new EventBridge Scheduler console. You can find your scheduled rules under Buses." Playground uses neither.
-- Playground side nav: title "Amazon EventBridge", "Dashboard", divider, expandable sections (expanded) "Buses" with "Event buses", "Default event bus", "Rules" and "Archives", "Pipes" with "Pipes", "Scheduler" with "Schedules", "Schedule groups" and "Scheduled rules (legacy)", and "Integration" with "API destinations" and "Connections". No badges. Bus pages make "Event buses" active (the default bus has its own link), rule pages make "Rules" active.
+- Playground side nav: title "Amazon EventBridge", "Dashboard", divider, expandable sections (expanded) "Buses" with "Event buses", "Default event bus", "Rules" and "Archives", "Pipes" with "Pipes", "Scheduler" with "Schedules", "Schedule groups" and "Scheduled rules (legacy)", "Integration" with "API destinations" and "Connections", and "Schema registry" with "Schemas". No badges. Bus pages make "Event buses" active (the default bus has its own link), rule pages make "Rules" active.
 - Rule status is a StatusIndicator: success "Enabled", stopped "Disabled" (both captured).
 - ARNs have an inline copy icon before the text (captured in the rules table).
 - Missing values show "-". Delete confirmations follow the typed-confirmation pattern under "Delete confirmations".
@@ -269,6 +269,20 @@ Built without a capture. Side nav section "Integration" with "API destinations" 
 - **Deauthorize**: typed confirmation "confirm", text "EventBridge removes the authorization and the parameters of this connection. Its API destinations can no longer send requests until you edit the connection and enter the authorization again." API: `DeauthorizeConnection`.
 - The pages refresh every second while a connection is authorizing, deauthorizing or being deleted.
 
+## Schema registry
+
+Built without a capture. Side nav section "Schema registry" with "Schemas".
+
+- **Schemas**: header "Schemas" with a description, then tabs "AWS event schema registry" and "Custom schema registry". The open tab (`tab=custom`) and the custom registry (`registry=<name>`) are kept in the URL query.
+  - "AWS event schema registry": table "AWS event schemas" of the read-only `aws.events` registry: Schema name (link) | Versions | Last modified, with the name filter. API: `ListSchemas`, every page.
+  - "Custom schema registry": Container "Custom schema registry" with "Edit registry", "Delete registry" (disabled while the registry holds schemas: "Delete the schemas of this registry first.") and "Create registry", a "Registry" select of the account's own registries (the first is shown until one is picked) and the registry's name, ARN, description and tags. Below it the table "Schemas" of the registry with "Delete" and primary "Create schema". API: `ListRegistries`, `DescribeRegistry`.
+  - "Create registry" and "Edit registry" are dialogs: "Registry name" (create only), "Description - optional" and "Tags - optional". API: `CreateRegistry`, `UpdateRegistry`, `TagResource`, `UntagResource`.
+- **Create schema**: Container "Schema details": "Schema name", "Description - optional", "Schema registry" (the account's own registries). Container "Schema definition": "Schema type" ("OpenAPI 3.0", "JSON Schema Draft 4"), "Start from" ("Template" or "Discover from an event") and the "Schema" JSON editor. "Discover from an event" adds an "Example event" editor and a "Discover schema" button that replaces the schema with the one EventBridge infers. An untouched template follows the schema type. API: `CreateSchema`, `GetDiscoveredSchema`.
+- **Edit schema**: "Description - optional", the schema type and the definition, with the info alert "A changed definition is saved as version N. A changed description alone keeps the current version." API: `UpdateSchema`.
+- **Schema details**: one version, the latest unless `version=<n>` names one. Header buttons: "Export" (AWS event schemas only), "Delete version" (disabled for the last version: "A schema keeps at least one version. Delete the schema instead."), "Delete schema", "Edit" (custom registries only) and primary "Download code bindings". Container "Schema details" with a "Version" select in its header: schema name, registry (link), ARN, description, schema type, version, version created, last modified, version count. Tabs "Schema definition" (the formatted JSON with a copy button) and "Tags" (custom registries only). API: `DescribeSchema`, `ListSchemaVersions`, `DeleteSchemaVersion`, `DeleteSchema`.
+- **Download code bindings**: a dialog with "Code binding language" ("Java 8+", "Python 3.6+", "TypeScript 3+", "Go 1+"). "Generate" asks EventBridge for the code of the shown version; once it is ready, "Download" saves `<schema>-<language>.zip`. API: `PutCodeBinding`, `DescribeCodeBinding`, `GetCodeBindingSource`.
+- **Export schema**: a dialog with the version as JSON Schema Draft 4 and a copy button. API: `ExportSchema`.
+
 ## Pipes
 
 Built without a capture, except the menu and the page title.
@@ -375,10 +389,18 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
   - `UpdatePipe` keeps every setting that is left out, so Playground sends empty values to clear them. "Split batch on error" can't be turned off again.
   - Logs reach only a CloudWatch log group that exists and that the role may write to. S3 and Firehose log destinations receive nothing.
 - `DeleteScheduleGroup` puts the group in `DELETING` and removes its schedules shortly after.
+- **Schema registry.** The `aws.events` registry holds the schemas of AWS events (about 1,800, in pages of 100). Its schemas have no ARN, and every write to it answers `ForbiddenException` "Registry aws.events is an AWS-managed registry".
+  - `DeleteRegistry` on a registry that holds schemas gives `ConflictException` "The registry you tried to delete is not empty."
+  - `CreateSchema` checks only that the content is JSON, not that it is a valid OpenAPI or JSON Schema document. `UpdateSchema` with content makes a new version; with only a description it changes the description of the latest version. `DeleteSchemaVersion` on the last version gives `ConflictException` "Cannot delete all versions of a Schema."
+  - `ExportSchema` works only for AWS event schemas and only as `JSONSchemaDraft4`; other schemas give `ForbiddenException` "You cannot export non discovered or non aws managed schemas."
+  - `PutCodeBinding` answers `CREATE_IN_PROGRESS` and the code is ready within a second; a second call answers `CREATE_COMPLETE`. `GetCodeBindingSource` returns a zip file, and not found before the code is generated.
+  - `SearchSchemas` finds AWS event schemas but returns nothing for the schemas of other registries, so Playground filters by name instead.
+  - Discoverers can be created, started, stopped and deleted, but no schema is ever discovered: the `discovered-schemas` registry never appears.
 
 ## Left out of Playground
 
-- Partner event sources, Schemas and schema registry, Global endpoints, Learn, Sandbox, Quick starts.
+- Partner event sources, Global endpoints, Learn, Sandbox, Quick starts.
+- Schema discovery on an event bus ("Start discovery"), and the "Discovered schema registry" tab: the emulator discovers no schemas.
 - Connections to private APIs through VPC Lattice resource configurations.
 - The form-based event pattern builder ("Event source", "Creation method", sample events from AWS services); only the JSON editor is kept.
 - Cross-account targets, and the target types the emulator never calls (such as Batch, Redshift and SageMaker). AppSync, Run Command and OpsItem targets are kept when a rule that has them is edited.
