@@ -10,9 +10,16 @@ export type ComparisonOperator =
 
 export type TreatMissingData = 'missing' | 'notBreaching' | 'breaching' | 'ignore';
 
+export type AlarmType = 'MetricAlarm' | 'CompositeAlarm';
+
+/**
+ * A metric or a composite alarm. Composite alarms have null metric fields, metric alarms null
+ * composite fields.
+ */
 export interface AlarmSummary {
   name: string;
   arn: string;
+  type: AlarmType;
   description: string | null;
   /** OK | ALARM | INSUFFICIENT_DATA as the emulator returns it. */
   state: string;
@@ -29,16 +36,26 @@ export interface AlarmSummary {
   dimensions: MetricDimension[];
   statistic: string | null;
   period: number | null;
+  unit: string | null;
   evaluationPeriods: number;
   /** Null means the same as evaluationPeriods. */
   datapointsToAlarm: number | null;
   threshold: number | null;
   comparisonOperator: string;
   treatMissingData: string;
+  alarmRule: string | null;
+  actionsSuppressor: string | null;
+  /** Seconds. */
+  actionsSuppressorWaitPeriod: number | null;
+  /** Seconds. */
+  actionsSuppressorExtensionPeriod: number | null;
+  /** Alarm, WaitPeriod or ExtensionPeriod while the suppressor holds the actions back. */
+  actionsSuppressedBy: string | null;
+  actionsSuppressedReason: string | null;
 }
 
-export interface CreateAlarmInput {
-  name: string;
+/** Every setting of a metric alarm but its name and tags, as an edit sends them. */
+export interface MetricAlarmSettings {
   description?: string;
   namespace: string;
   metricName: string;
@@ -55,6 +72,29 @@ export interface CreateAlarmInput {
   insufficientDataActions: string[];
 }
 
+export interface CreateAlarmInput extends MetricAlarmSettings {
+  name: string;
+  tags?: Record<string, string>;
+}
+
+export interface CompositeAlarmSettings {
+  description?: string;
+  alarmRule: string;
+  alarmActions: string[];
+  okActions: string[];
+  insufficientDataActions: string[];
+  actionsSuppressor?: string;
+  /** Seconds. */
+  actionsSuppressorWaitPeriod?: number;
+  /** Seconds. */
+  actionsSuppressorExtensionPeriod?: number;
+}
+
+export interface CreateCompositeAlarmInput extends CompositeAlarmSettings {
+  name: string;
+  tags?: Record<string, string>;
+}
+
 export interface AlarmHistoryEntry {
   timestamp: string;
   /** ConfigurationUpdate, StateUpdate or Action. */
@@ -66,4 +106,50 @@ export interface AlarmHistoryEntry {
 export interface SnsTopicOption {
   name: string;
   arn: string;
+}
+
+/** An EC2 Auto Scaling policy an alarm can run. */
+export interface ScalingPolicyOption {
+  name: string;
+  arn: string;
+  autoScalingGroupName: string;
+  policyType: string | null;
+}
+
+export type MuteRuleStatus = 'SCHEDULED' | 'ACTIVE' | 'EXPIRED';
+
+export interface MuteRuleSummary {
+  name: string;
+  arn: string;
+  status: string | null;
+  /** recurring or one-time. */
+  muteType: string | null;
+  expireDate: string | null;
+  lastUpdatedTimestamp: string | null;
+}
+
+export interface MuteRuleDetail extends MuteRuleSummary {
+  description: string | null;
+  expression: string;
+  /** ISO 8601 duration such as PT4H. */
+  duration: string;
+  timezone: string;
+  alarmNames: string[];
+  startDate: string | null;
+}
+
+export interface CreateMuteRuleInput {
+  name: string;
+  description?: string;
+  expression: string;
+  duration: string;
+  timezone?: string;
+  alarmNames: string[];
+  startDate?: string;
+  expireDate?: string;
+}
+
+export interface MutedAlarm {
+  alarmName: string;
+  muteRuleNames: string[];
 }

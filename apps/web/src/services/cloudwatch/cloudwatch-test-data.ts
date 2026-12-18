@@ -63,6 +63,7 @@ export function createAlarm(name: string, overrides: Partial<AlarmSummary> = {})
   return {
     name,
     arn: `${ALARM_ARN_PREFIX}:${name}`,
+    type: 'MetricAlarm',
     description: null,
     state: 'OK',
     stateReason: 'Threshold Crossed: 1 out of the last 1 datapoints was not greater than 10.',
@@ -77,11 +78,18 @@ export function createAlarm(name: string, overrides: Partial<AlarmSummary> = {})
     dimensions: [{ name: 'Api', value: 'orders' }],
     statistic: 'Average',
     period: 300,
+    unit: null,
     evaluationPeriods: 1,
     datapointsToAlarm: null,
     threshold: 10,
     comparisonOperator: 'GreaterThanThreshold',
     treatMissingData: 'missing',
+    alarmRule: null,
+    actionsSuppressor: null,
+    actionsSuppressorWaitPeriod: null,
+    actionsSuppressorExtensionPeriod: null,
+    actionsSuppressedBy: null,
+    actionsSuppressedReason: null,
     ...overrides,
   };
 }

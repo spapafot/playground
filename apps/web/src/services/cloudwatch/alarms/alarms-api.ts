@@ -2,13 +2,25 @@ import { request } from '../../../api/client';
 import type {
   AlarmHistoryEntry,
   AlarmSummary,
+  CompositeAlarmSettings,
   CreateAlarmInput,
+  CreateCompositeAlarmInput,
+  CreateMuteRuleInput,
+  MetricAlarmSettings,
+  MutedAlarm,
+  MuteRuleDetail,
+  MuteRuleSummary,
+  ScalingPolicyOption,
   SnsTopicOption,
 } from './alarms-types';
 
 /** Alarm names may hold slashes and spaces, so each one is a single encoded path segment. */
 export function alarmApiPath(name: string): string {
   return `/cloudwatch/alarms/${encodeURIComponent(name)}`;
+}
+
+function muteRuleApiPath(name: string): string {
+  return `/cloudwatch/alarm-mute-rules/${encodeURIComponent(name)}`;
 }
 
 function isSnsTopicOption(value: unknown): value is SnsTopicOption {
@@ -39,6 +51,80 @@ export const alarmsApi = {
       body: input,
     });
     return body.alarm;
+  },
+
+  updateAlarm: async (name: string, settings: MetricAlarmSettings): Promise<AlarmSummary> => {
+    const body = await request<{ alarm: AlarmSummary }>(alarmApiPath(name), {
+      method: 'PUT',
+      body: settings,
+    });
+    return body.alarm;
+  },
+
+  createCompositeAlarm: async (input: CreateCompositeAlarmInput): Promise<AlarmSummary> => {
+    const body = await request<{ alarm: AlarmSummary }>('/cloudwatch/composite-alarms', {
+      method: 'POST',
+      body: input,
+    });
+    return body.alarm;
+  },
+
+  updateCompositeAlarm: async (
+    name: string,
+    settings: CompositeAlarmSettings,
+  ): Promise<AlarmSummary> => {
+    const body = await request<{ alarm: AlarmSummary }>(
+      `/cloudwatch/composite-alarms/${encodeURIComponent(name)}`,
+      { method: 'PUT', body: settings },
+    );
+    return body.alarm;
+  },
+
+  getAlarmTags: async (name: string): Promise<Record<string, string>> => {
+    const body = await request<{ tags: Record<string, string> }>(`${alarmApiPath(name)}/tags`);
+    return body.tags;
+  },
+
+  setAlarmTags: (name: string, tags: Record<string, string>): Promise<void> =>
+    request<void>(`${alarmApiPath(name)}/tags`, { method: 'PUT', body: { tags } }),
+
+  /** The alarms a composite alarm's rule names. */
+  getChildAlarms: async (name: string): Promise<AlarmSummary[]> => {
+    const body = await request<{ alarms: AlarmSummary[] }>(`${alarmApiPath(name)}/children`);
+    return body.alarms;
+  },
+
+  listScalingPolicies: async (): Promise<ScalingPolicyOption[]> => {
+    const body = await request<{ scalingPolicies: ScalingPolicyOption[] }>(
+      '/cloudwatch/alarm-scaling-policies',
+    );
+    return body.scalingPolicies;
+  },
+
+  listMuteRules: async (): Promise<MuteRuleSummary[]> => {
+    const body = await request<{ muteRules: MuteRuleSummary[] }>('/cloudwatch/alarm-mute-rules');
+    return body.muteRules;
+  },
+
+  getMuteRule: async (name: string): Promise<MuteRuleDetail> => {
+    const body = await request<{ muteRule: MuteRuleDetail }>(muteRuleApiPath(name));
+    return body.muteRule;
+  },
+
+  createMuteRule: async (input: CreateMuteRuleInput): Promise<MuteRuleDetail> => {
+    const body = await request<{ muteRule: MuteRuleDetail }>('/cloudwatch/alarm-mute-rules', {
+      method: 'POST',
+      body: input,
+    });
+    return body.muteRule;
+  },
+
+  deleteMuteRule: (name: string): Promise<void> =>
+    request<void>(muteRuleApiPath(name), { method: 'DELETE' }),
+
+  listMutedAlarms: async (): Promise<MutedAlarm[]> => {
+    const body = await request<{ mutedAlarms: MutedAlarm[] }>('/cloudwatch/muted-alarms');
+    return body.mutedAlarms;
   },
 
   deleteAlarm: (name: string): Promise<void> =>

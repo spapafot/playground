@@ -8,11 +8,27 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { formatPeriod } from '../../metrics/metrics-format';
 import { ALARM_STATE_DISPLAY, comparisonSymbol, treatMissingDataLabel } from '../alarm-format';
 import { useSnsTopics } from '../alarms-queries';
+import {
+  actionKindOf,
+  actionTypeLabel,
+  actionsByState,
+  describeActionTarget,
+  toActionArns,
+} from '../actions/alarm-actions-model';
 import { STEP_INDEX, STEP_TITLES, type AlarmWizardValues } from './create-alarm-model';
 
 interface ReviewStepProps {
   values: AlarmWizardValues;
+  isEdit: boolean;
   onEdit: (stepIndex: number) => void;
+}
+
+/** "Send a notification to alerts", or the action type and what it does. */
+export function describeAction(arn: string, topicNames: ReadonlyMap<string, string>): string {
+  const target = describeActionTarget(arn, { topics: topicNames });
+  return actionKindOf(arn) === 'notification'
+    ? `Send a notification to ${target}`
+    : `${actionTypeLabel(arn)}: ${target}`;
 }
 
 function StepHeader({ stepIndex, onEdit }: { stepIndex: number; onEdit: (index: number) => void }) {
@@ -24,10 +40,12 @@ function StepHeader({ stepIndex, onEdit }: { stepIndex: number; onEdit: (index: 
 }
 
 /** Step 4 of Create alarm (built without a capture): every setting, with an Edit per step. */
-export function ReviewStep({ values, onEdit }: ReviewStepProps) {
+export function ReviewStep({ values, isEdit, onEdit }: ReviewStepProps) {
   const topicNames = new Map((useSnsTopics().data ?? []).map((topic) => [topic.arn, topic.name]));
   const metric = values.metric;
   const dimensions = metric?.dimensions ?? [];
+  const actions = actionsByState(toActionArns(values.actions, values.keptActions));
+  const tags = values.tags.filter((tag) => tag.key.trim());
 
   return (
     <SpaceBetween size="l">
@@ -57,14 +75,14 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
         />
       </Container>
       <Container header={<StepHeader stepIndex={STEP_INDEX.actions} onEdit={onEdit} />}>
-        {values.notifications.length === 0 ? (
+        {actions.length === 0 ? (
           <Box color="text-body-secondary">No actions</Box>
         ) : (
           <KeyValuePairs
             columns={2}
-            items={values.notifications.map((notification) => ({
-              label: `When ${ALARM_STATE_DISPLAY[notification.state].triggerLabel}`,
-              value: `Send a notification to ${topicNames.get(notification.topicArn ?? '') ?? notification.topicArn ?? '-'}`,
+            items={actions.map((action) => ({
+              label: `When ${ALARM_STATE_DISPLAY[action.state].triggerLabel}`,
+              value: describeAction(action.arn, topicNames),
             }))}
           />
         )}
@@ -75,6 +93,17 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
           items={[
             { label: 'Alarm name', value: values.name.trim() || '-' },
             { label: 'Alarm description', value: values.description.trim() || '-' },
+            ...(isEdit
+              ? []
+              : [
+                  {
+                    label: 'Tags',
+                    value:
+                      tags.length > 0
+                        ? tags.map((tag) => `${tag.key.trim()}: ${tag.value || '-'}`).join(', ')
+                        : '-',
+                  },
+                ]),
           ]}
         />
       </Container>

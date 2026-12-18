@@ -151,7 +151,71 @@ describe('CreateAlarmPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Create alarm' }));
 
     // Assert
-    expect(await screen.findByText(`Failed to create alarm ${ALARM_NAME}`)).toBeInTheDocument();
-    expect(screen.getByText('An alarm named orders-latency already exists.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(`An alarm named ${ALARM_NAME} already exists. Enter another name.`),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Alarm name' })).toHaveValue(ALARM_NAME);
+  });
+
+  it('should show a name the list already has on the name field', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [cloudwatchApiUrls.metrics]: { body: { metrics: allMetrics } },
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [createAlarm(ALARM_NAME)] } },
+      [`POST ${cloudwatchApiUrls.metricData}`]: { body: { results: [createSeries('Latency')] } },
+      [cloudwatchApiUrls.snsTopics]: { body: { topics: [] } },
+    });
+    renderApp(CREATE_PATH);
+    await selectLatencyMetric(user);
+    await user.type(await screen.findByRole('textbox', { name: 'Threshold value' }), '1');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+
+    // Act
+    await user.type(await screen.findByRole('textbox', { name: 'Alarm name' }), ALARM_NAME);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`An alarm named ${ALARM_NAME} already exists. Enter another name.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', cloudwatchApiUrls.alarms)).toEqual([]);
+  });
+
+  it('should send a Systems Manager action and the tags', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWizardApi();
+    renderApp(CREATE_PATH);
+    await selectLatencyMetric(user);
+    await user.type(await screen.findByRole('textbox', { name: 'Threshold value' }), '1');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Add Systems Manager action' }));
+    await user.click(screen.getByRole('button', { name: /OpsItem category 1/ }));
+    await user.click(await screen.findByRole('option', { name: 'Performance' }));
+    expect(screen.queryByRole('button', { name: 'Add EC2 action' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Alarm name' }), ALARM_NAME);
+    await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+    await user.type(screen.getByRole('textbox', { name: /Key/ }), 'team');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(
+      await screen.findByText(
+        'Systems Manager action: Create an OpsItem with severity 2 and category Performance',
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Create alarm' }));
+
+    // Assert
+    await screen.findByText(`Successfully created alarm ${ALARM_NAME}.`);
+    expect(getRequestBodies(fetchMock, 'POST', cloudwatchApiUrls.alarms)).toMatchObject([
+      {
+        alarmActions: ['arn:aws:ssm:us-east-1:000000000000:opsitem:2#CATEGORY=Performance'],
+        tags: { team: '' },
+      },
+    ]);
   });
 });

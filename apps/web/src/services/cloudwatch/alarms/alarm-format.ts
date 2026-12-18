@@ -4,6 +4,7 @@ import { formatPeriod } from '../metrics/metrics-format';
 import type {
   AlarmState,
   AlarmSummary,
+  AlarmType,
   ComparisonOperator,
   TreatMissingData,
 } from './alarms-types';
@@ -98,8 +99,18 @@ export function treatMissingDataLabel(value: string): string {
   return TREAT_MISSING_DATA_OPTIONS.find((option) => option.value === value)?.label ?? value;
 }
 
-/** "Latency > 10 for 1 datapoints within 5 minutes", the alarm list's Conditions column. */
+export function alarmTypeLabel(type: AlarmType): string {
+  return type === 'CompositeAlarm' ? 'Composite alarm' : 'Metric alarm';
+}
+
+/**
+ * "Latency > 10 for 1 datapoints within 5 minutes", the alarm list's Conditions column; a
+ * composite alarm's rule.
+ */
 export function formatConditions(alarm: AlarmSummary): string {
+  if (alarm.type === 'CompositeAlarm') {
+    return alarm.alarmRule ?? '-';
+  }
   if (alarm.metricName === null || alarm.threshold === null || alarm.period === null) {
     return '-';
   }

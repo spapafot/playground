@@ -6,171 +6,128 @@ import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import Table from '@cloudscape-design/components/table';
 import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
-import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { cloudwatchPaths } from '../cloudwatch-paths';
 import { MetricGraphPanel } from '../metrics/MetricGraphPanel';
 import { formatPeriod, formatUtcDateTime } from '../metrics/metrics-format';
+import { relativeRange, type GraphTimeRange } from '../time-range/graph-time-range';
+import { AlarmActionsTable } from './actions/AlarmActionsTable';
 import {
-  ALARM_STATE_DISPLAY,
   alarmStateDisplay,
+  alarmTypeLabel,
   formatActionsStatus,
   formatConditions,
   treatMissingDataLabel,
 } from './alarm-format';
-import { useAlarm, useAlarmHistory, useSetAlarmActionsEnabled } from './alarms-queries';
-import type { AlarmState, AlarmSummary } from './alarms-types';
+import { alarmPaths } from './alarm-paths';
+import { ChildAlarmsTab, HistoryTab, TagsTab } from './AlarmTabs';
+import { useAlarm, useMutedAlarms, useSetAlarmActionsEnabled } from './alarms-queries';
+import type { AlarmSummary } from './alarms-types';
 import { DeleteAlarmsModal } from './DeleteAlarmsModal';
-import { relativeRange, type GraphTimeRange } from '../time-range/graph-time-range';
 
 const DEFAULT_RANGE = relativeRange('3h');
 const ENABLE_ACTIONS = 'enable-actions';
 const DISABLE_ACTIONS = 'disable-actions';
-const HISTORY_TYPE_LABELS: Readonly<Record<string, string>> = {
-  ConfigurationUpdate: 'Configuration update',
-  StateUpdate: 'State update',
-  Action: 'Action',
+const SUPPRESSED_BY_LABELS: Readonly<Record<string, string>> = {
+  Alarm: 'Suppressed while the suppressor alarm is in alarm',
+  WaitPeriod: 'Suppressed during the wait period',
+  ExtensionPeriod: 'Suppressed during the extension period',
 };
 
-interface AlarmAction {
-  state: AlarmState;
-  arn: string;
+function MutedByValue({ alarmName }: { alarmName: string }) {
+  const muted = useMutedAlarms();
+  const ruleNames = muted.data?.find((entry) => entry.alarmName === alarmName)?.muteRuleNames;
+  if (!ruleNames?.length) return <>Not muted</>;
+  return (
+    <SpaceBetween direction="horizontal" size="xs">
+      <span>Muted by</span>
+      {ruleNames.map((ruleName) => (
+        <RouterLink key={ruleName} href={alarmPaths.muteRule(ruleName)}>
+          {ruleName}
+        </RouterLink>
+      ))}
+    </SpaceBetween>
+  );
 }
 
-function listActions(alarm: AlarmSummary): AlarmAction[] {
+function metricDetails(alarm: AlarmSummary) {
+  const dimensions = alarm.dimensions.map((dimension) => `${dimension.name} = ${dimension.value}`);
   return [
-    ...alarm.alarmActions.map((arn) => ({ state: 'ALARM' as const, arn })),
-    ...alarm.okActions.map((arn) => ({ state: 'OK' as const, arn })),
-    ...alarm.insufficientDataActions.map((arn) => ({ state: 'INSUFFICIENT_DATA' as const, arn })),
+    { label: 'Threshold', value: formatConditions(alarm) },
+    { label: 'Namespace', value: alarm.namespace ?? '-' },
+    { label: 'Metric name', value: alarm.metricName ?? '-' },
+    { label: 'Dimensions', value: dimensions.length > 0 ? dimensions.join(', ') : '-' },
+    { label: 'Statistic', value: alarm.statistic ?? '-' },
+    { label: 'Period', value: alarm.period === null ? '-' : formatPeriod(alarm.period) },
+    {
+      label: 'Datapoints to alarm',
+      value: `${alarm.datapointsToAlarm ?? alarm.evaluationPeriods} out of ${alarm.evaluationPeriods}`,
+    },
+    { label: 'Missing data treatment', value: treatMissingDataLabel(alarm.treatMissingData) },
   ];
 }
 
-/** SNS topic ARNs are notifications; anything else is shown by its ARN service. */
-function actionType(arn: string): string {
-  const service = arn.split(':')[2];
-  if (service === 'sns') return 'Notification';
-  if (service === 'lambda') return 'Lambda action';
-  return service ?? '-';
-}
-
-function HistoryTab({ alarmName }: { alarmName: string }) {
-  const history = useAlarmHistory(alarmName);
-  return (
-    <Table
-      items={history.data ?? []}
-      loading={history.isPending}
-      loadingText="Loading history"
-      variant="embedded"
-      header={
-        <Header
-          counter={history.data ? `(${history.data.length})` : undefined}
-          actions={
-            <Button
-              iconName="refresh"
-              ariaLabel="Refresh history"
-              loading={history.isFetching && !history.isPending}
-              onClick={() => void history.refetch()}
-            />
-          }
-        >
-          History
-        </Header>
-      }
-      ariaLabels={{ tableLabel: 'Alarm history' }}
-      empty={
-        history.error ? (
-          <ResourceErrorAlert
-            error={history.error}
-            resourceLabel="alarm history"
-            onRetry={() => void history.refetch()}
-          />
-        ) : (
-          <EmptyState title="No history" description="This alarm has no history yet." />
-        )
-      }
-      columnDefinitions={[
-        {
-          id: 'date',
-          header: 'Date (UTC)',
-          cell: (item) => formatUtcDateTime(item.timestamp),
-          isRowHeader: true,
-        },
-        { id: 'type', header: 'Type', cell: (item) => HISTORY_TYPE_LABELS[item.type] ?? item.type },
-        { id: 'description', header: 'Description', cell: (item) => item.summary },
-      ]}
-    />
-  );
-}
-
-function ActionsTab({ alarm }: { alarm: AlarmSummary }) {
-  const actions = listActions(alarm);
-  return (
-    <Table
-      items={actions}
-      variant="embedded"
-      header={
-        <Header counter={`(${actions.length})`} description={formatActionsStatus(alarm)}>
-          Actions
-        </Header>
-      }
-      ariaLabels={{ tableLabel: 'Alarm actions' }}
-      empty={<EmptyState title="No actions" description="This alarm notifies no one." />}
-      columnDefinitions={[
-        {
-          id: 'state',
-          header: 'Alarm state trigger',
-          cell: (action) => ALARM_STATE_DISPLAY[action.state].triggerLabel,
-          isRowHeader: true,
-        },
-        { id: 'type', header: 'Type', cell: (action) => actionType(action.arn) },
-        { id: 'arn', header: 'Target', cell: (action) => action.arn },
-      ]}
-    />
-  );
+function compositeDetails(alarm: AlarmSummary) {
+  const suppressor = alarm.actionsSuppressor;
+  return [
+    {
+      label: 'Actions suppressor',
+      value: suppressor ? (
+        <RouterLink href={cloudwatchPaths.alarm(suppressor)}>{suppressor}</RouterLink>
+      ) : (
+        '-'
+      ),
+    },
+    ...(suppressor
+      ? [
+          { label: 'Wait period', value: `${alarm.actionsSuppressorWaitPeriod ?? 0} seconds` },
+          {
+            label: 'Extension period',
+            value: `${alarm.actionsSuppressorExtensionPeriod ?? 0} seconds`,
+          },
+          {
+            label: 'Actions suppression',
+            value: alarm.actionsSuppressedBy
+              ? (SUPPRESSED_BY_LABELS[alarm.actionsSuppressedBy] ?? alarm.actionsSuppressedBy)
+              : 'Not suppressed',
+          },
+        ]
+      : []),
+  ];
 }
 
 function AlarmDetails({ alarm }: { alarm: AlarmSummary }) {
   const state = alarmStateDisplay(alarm.state);
-  const dimensions = alarm.dimensions.map((dimension) => `${dimension.name} = ${dimension.value}`);
   return (
     <Container header={<Header variant="h2">Details</Header>}>
       <KeyValuePairs
         columns={3}
         items={[
           { label: 'Name', value: alarm.name },
-          { label: 'Type', value: 'Metric alarm' },
+          { label: 'Type', value: alarmTypeLabel(alarm.type) },
           { label: 'Description', value: alarm.description ?? '-' },
           {
             label: 'State',
             value: <StatusIndicator type={state.statusType}>{state.label}</StatusIndicator>,
           },
-          { label: 'Threshold', value: formatConditions(alarm) },
           {
             label: 'Last state update (UTC)',
             value: formatUtcDateTime(alarm.stateUpdatedTimestamp),
           },
           { label: 'State reason', value: alarm.stateReason ?? '-' },
           { label: 'Actions', value: formatActionsStatus(alarm) },
-          { label: 'Namespace', value: alarm.namespace ?? '-' },
-          { label: 'Metric name', value: alarm.metricName ?? '-' },
-          { label: 'Dimensions', value: dimensions.length > 0 ? dimensions.join(', ') : '-' },
-          { label: 'Statistic', value: alarm.statistic ?? '-' },
-          { label: 'Period', value: alarm.period === null ? '-' : formatPeriod(alarm.period) },
-          {
-            label: 'Datapoints to alarm',
-            value: `${alarm.datapointsToAlarm ?? alarm.evaluationPeriods} out of ${alarm.evaluationPeriods}`,
-          },
-          { label: 'Missing data treatment', value: treatMissingDataLabel(alarm.treatMissingData) },
+          { label: 'Mute rules', value: <MutedByValue alarmName={alarm.name} /> },
+          ...(alarm.type === 'CompositeAlarm' ? compositeDetails(alarm) : metricDetails(alarm)),
           { label: 'ARN', value: <CopyableValue label="ARN" value={alarm.arn} /> },
         ]}
       />
@@ -178,7 +135,18 @@ function AlarmDetails({ alarm }: { alarm: AlarmSummary }) {
   );
 }
 
-/** One alarm (built without a capture): graph with the threshold, details, actions, history. */
+function AlarmRule({ alarm }: { alarm: AlarmSummary }) {
+  return (
+    <Container header={<Header variant="h2">Alarm rule</Header>}>
+      <Box variant="code">{alarm.alarmRule ?? '-'}</Box>
+    </Container>
+  );
+}
+
+/**
+ * One alarm (built without a capture): a metric alarm's graph with the threshold or a composite
+ * alarm's rule, details, and tabs for the actions, history and tags.
+ */
 export function AlarmDetailPage() {
   const name = useParams().alarm ?? '';
   const navigate = useNavigate();
@@ -210,6 +178,7 @@ export function AlarmDetailPage() {
   }
 
   const alarm = alarmQuery.data;
+  const isComposite = alarm.type === 'CompositeAlarm';
   const graphedMetric =
     alarm.namespace && alarm.metricName && alarm.statistic && alarm.period
       ? {
@@ -247,6 +216,7 @@ export function AlarmDetailPage() {
         actions={
           <SpaceBetween direction="horizontal" size="xs">
             <Button onClick={() => setIsDeleteModalOpen(true)}>Delete</Button>
+            <Button onClick={() => navigate(alarmPaths.editAlarm(alarm.name))}>Edit</Button>
             <ButtonDropdown
               items={[
                 { id: ENABLE_ACTIONS, text: 'Enable actions', disabled: alarm.actionsEnabled },
@@ -261,7 +231,9 @@ export function AlarmDetailPage() {
       >
         {alarm.name}
       </Header>
-      {graphedMetric ? (
+      {isComposite ? (
+        <AlarmRule alarm={alarm} />
+      ) : graphedMetric ? (
         <MetricGraphPanel
           metrics={[graphedMetric]}
           range={range}
@@ -284,8 +256,22 @@ export function AlarmDetailPage() {
       <AlarmDetails alarm={alarm} />
       <Tabs
         tabs={[
-          { id: 'actions', label: 'Actions', content: <ActionsTab alarm={alarm} /> },
+          ...(isComposite
+            ? [
+                {
+                  id: 'children',
+                  label: 'Alarms in the rule',
+                  content: <ChildAlarmsTab alarmName={alarm.name} />,
+                },
+              ]
+            : []),
+          {
+            id: 'actions',
+            label: 'Actions',
+            content: <AlarmActionsTable actions={alarm} description={formatActionsStatus(alarm)} />,
+          },
           { id: 'history', label: 'History', content: <HistoryTab alarmName={alarm.name} /> },
+          { id: 'tags', label: 'Tags', content: <TagsTab alarmName={alarm.name} /> },
         ]}
       />
       {isDeleteModalOpen && (

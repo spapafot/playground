@@ -10,6 +10,7 @@ import {
   CUSTOM_NAMESPACE,
   TOPIC_ARN,
 } from '../cloudwatch-test-data';
+import { createCompositeAlarm } from './composite/composite-test-data';
 
 const ALARM_NAME = 'orders/latency high';
 const DETAIL_PATH = `/cloudwatch/alarms/${encodeURIComponent(ALARM_NAME)}`;
@@ -110,5 +111,113 @@ describe('AlarmDetailPage', () => {
     renderApp(DETAIL_PATH);
 
     expect(await screen.findByText('Alarm not found')).toBeInTheDocument();
+  });
+
+  it('should name each action type and what it does', async () => {
+    // Arrange
+    const withActions = createAlarm(ALARM_NAME, {
+      alarmActions: ['arn:aws:lambda:us-east-1:000000000000:function:on-alarm'],
+      okActions: ['arn:aws:ssm:us-east-1:000000000000:opsitem:1'],
+      insufficientDataActions: [
+        'arn:aws:autoscaling:us-east-1:000000000000:scalingPolicy:1a:autoScalingGroupName/web:policyName/scale-out',
+      ],
+    });
+    mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [withActions] } },
+      [cloudwatchApiUrls.alarm(ALARM_NAME)]: { body: { alarm: withActions } },
+      [`POST ${cloudwatchApiUrls.metricData}`]: { body: { results: [createSeries('Latency')] } },
+    });
+
+    // Act
+    renderApp(DETAIL_PATH);
+
+    // Assert
+    const actionsTable = await screen.findByRole('table', { name: 'Alarm actions' });
+    expect(within(actionsTable).getByText('Lambda action')).toBeInTheDocument();
+    expect(within(actionsTable).getByText('on-alarm')).toBeInTheDocument();
+    expect(within(actionsTable).getByText('Create an OpsItem with severity 1')).toBeInTheDocument();
+    expect(within(actionsTable).getByText('Auto Scaling action')).toBeInTheDocument();
+    expect(within(actionsTable).getByText('scale-out')).toBeInTheDocument();
+  });
+
+  it('should save the tags from Manage tags', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const tagsPath = `${cloudwatchApiUrls.alarm(ALARM_NAME)}/tags`;
+    const fetchMock = mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [alarm] } },
+      [cloudwatchApiUrls.alarm(ALARM_NAME)]: { body: { alarm } },
+      [`POST ${cloudwatchApiUrls.metricData}`]: { body: { results: [createSeries('Latency')] } },
+      [tagsPath]: { body: { tags: { team: 'orders' } } },
+      [`PUT ${tagsPath}`]: { status: 204 },
+    });
+    renderApp(DETAIL_PATH);
+    await user.click(await screen.findByRole('tab', { name: 'Tags' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    const dialog = screen.getByRole('dialog', { name: 'Manage tags' });
+    await user.click(within(dialog).getByRole('button', { name: 'Add new tag' }));
+    const keys = within(dialog).getAllByRole('textbox', { name: /Key/ });
+    await user.type(keys[1] as HTMLElement, 'tier');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Tags for alarm ${ALARM_NAME} updated successfully.`),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', tagsPath)).toEqual([
+      { tags: { team: 'orders', tier: '' } },
+    ]);
+  });
+
+  it('should show a composite alarm with its rule, suppressor and the alarms in the rule', async () => {
+    // Arrange
+    const composite = createCompositeAlarm('checkout-health', {
+      alarmRule: 'ALARM("orders-latency") AND NOT ALARM("deploying")',
+      actionsSuppressor: 'deploying',
+      actionsSuppressorWaitPeriod: 120,
+      actionsSuppressorExtensionPeriod: 60,
+      actionsSuppressedBy: 'WaitPeriod',
+    });
+    const child = createAlarm('orders-latency', { state: 'ALARM' });
+    mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [composite, child] } },
+      [cloudwatchApiUrls.alarm('checkout-health')]: { body: { alarm: composite } },
+      [`${cloudwatchApiUrls.alarm('checkout-health')}/children`]: {
+        body: { alarms: [child] },
+      },
+    });
+
+    // Act
+    renderApp('/cloudwatch/alarms/checkout-health');
+
+    // Assert
+    expect(
+      await screen.findByText('ALARM("orders-latency") AND NOT ALARM("deploying")'),
+    ).toBeVisible();
+    expect(screen.getByText('Composite alarm')).toBeInTheDocument();
+    expect(screen.getByText('Suppressed during the wait period')).toBeInTheDocument();
+    expect(screen.getByText('120 seconds')).toBeInTheDocument();
+    const children = await screen.findByRole('table', { name: 'Alarms in the rule' });
+    expect(within(children).getByRole('link', { name: 'orders-latency' })).toHaveAttribute(
+      'href',
+      '/cloudwatch/alarms/orders-latency',
+    );
+    expect(within(children).getByText('In alarm')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Alarm graph' })).not.toBeInTheDocument();
+  });
+
+  it('should open the edit page from Edit', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockDetailApi();
+    renderApp(DETAIL_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+
+    // Assert
+    expect(await screen.findByRole('textbox', { name: 'Threshold value' })).toHaveValue('10');
   });
 });

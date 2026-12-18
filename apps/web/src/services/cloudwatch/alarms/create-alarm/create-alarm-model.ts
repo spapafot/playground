@@ -4,10 +4,21 @@ import {
   isStatistic,
 } from '../../metrics/metrics-format';
 import type { GraphedMetric, MetricSummary } from '../../metrics/metrics-types';
+import { toTagMap, validateTags, type TagDraft } from '../../../../utils/tags';
+import { COMPARISON_OPERATORS, TREAT_MISSING_DATA_OPTIONS } from '../alarm-format';
+import {
+  splitAlarmActions,
+  toActionArns,
+  validateActionDrafts,
+  watchesInstance,
+  type AlarmActionDraft,
+  type KeptAction,
+} from '../actions/alarm-actions-model';
 import type {
-  AlarmState,
+  AlarmSummary,
   ComparisonOperator,
   CreateAlarmInput,
+  MetricAlarmSettings,
   TreatMissingData,
 } from '../alarms-types';
 
@@ -23,13 +34,6 @@ const MAX_NAME_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const WHOLE_NUMBER_PATTERN = /^\d+$/;
 const DEFAULT_DATAPOINTS = '1';
-/** PutMetricAlarm takes at most five actions for each alarm state. */
-export const MAX_TOPICS_PER_STATE = 5;
-
-export interface NotificationDraft {
-  state: AlarmState;
-  topicArn: string | null;
-}
 
 export interface AlarmWizardValues {
   metric: MetricSummary | null;
@@ -40,9 +44,13 @@ export interface AlarmWizardValues {
   datapointsToAlarmText: string;
   evaluationPeriodsText: string;
   treatMissingData: TreatMissingData;
-  notifications: NotificationDraft[];
+  actions: AlarmActionDraft[];
+  /** Actions of an edited alarm that the wizard can't edit; saving keeps them. */
+  keptActions: KeptAction[];
   name: string;
   description: string;
+  /** Tags are set when the alarm is created; an edit leaves them to the Tags tab. */
+  tags: TagDraft[];
 }
 
 export interface MetricStepErrors {
@@ -55,6 +63,7 @@ export interface MetricStepErrors {
 export interface DetailsStepErrors {
   name?: string;
   description?: string;
+  tags?: Array<string | null>;
 }
 
 export function createInitialValues(): AlarmWizardValues {
@@ -67,9 +76,47 @@ export function createInitialValues(): AlarmWizardValues {
     datapointsToAlarmText: DEFAULT_DATAPOINTS,
     evaluationPeriodsText: DEFAULT_DATAPOINTS,
     treatMissingData: 'missing',
-    notifications: [],
+    actions: [],
+    keptActions: [],
     name: '',
     description: '',
+    tags: [],
+  };
+}
+
+function isComparisonOperator(value: string): value is ComparisonOperator {
+  return COMPARISON_OPERATORS.some((operator) => operator.value === value);
+}
+
+function isTreatMissingData(value: string): value is TreatMissingData {
+  return TREAT_MISSING_DATA_OPTIONS.some((option) => option.value === value);
+}
+
+/** The wizard's values for an existing metric alarm, to edit it. */
+export function valuesFromAlarm(alarm: AlarmSummary): AlarmWizardValues {
+  const initial = createInitialValues();
+  const { drafts, keptActions } = splitAlarmActions(alarm);
+  return {
+    ...initial,
+    metric:
+      alarm.namespace && alarm.metricName
+        ? { namespace: alarm.namespace, metricName: alarm.metricName, dimensions: alarm.dimensions }
+        : null,
+    statistic: alarm.statistic ?? initial.statistic,
+    period: alarm.period ?? initial.period,
+    comparisonOperator: isComparisonOperator(alarm.comparisonOperator)
+      ? alarm.comparisonOperator
+      : initial.comparisonOperator,
+    thresholdText: alarm.threshold === null ? '' : String(alarm.threshold),
+    datapointsToAlarmText: String(alarm.datapointsToAlarm ?? alarm.evaluationPeriods),
+    evaluationPeriodsText: String(alarm.evaluationPeriods),
+    treatMissingData: isTreatMissingData(alarm.treatMissingData)
+      ? alarm.treatMissingData
+      : initial.treatMissingData,
+    actions: drafts,
+    keptActions,
+    name: alarm.name,
+    description: alarm.description ?? '',
   };
 }
 
@@ -108,36 +155,42 @@ export function validateMetricStep(values: AlarmWizardValues): MetricStepErrors 
   return errors;
 }
 
-/**
- * One error per notification row, or null when the row is complete. A row whose topic would be
- * a sixth different topic for the same state is an error, since PutMetricAlarm takes five.
- */
+export function metricWatchesInstance(values: AlarmWizardValues): boolean {
+  return watchesInstance(values.metric?.dimensions ?? []);
+}
+
+/** One error per action, or null when it is complete. */
 export function validateActionsStep(values: AlarmWizardValues): Array<string | null> {
-  const topicsByState = new Map<AlarmState, Set<string>>();
-  return values.notifications.map((notification) => {
-    if (!notification.topicArn) {
-      return 'Select an SNS topic.';
-    }
-    const topics = topicsByState.get(notification.state) ?? new Set<string>();
-    topicsByState.set(notification.state, topics);
-    if (!topics.has(notification.topicArn) && topics.size >= MAX_TOPICS_PER_STATE) {
-      return `An alarm can notify at most ${MAX_TOPICS_PER_STATE} topics for each state.`;
-    }
-    topics.add(notification.topicArn);
-    return null;
+  return validateActionDrafts(values.actions, {
+    watchesInstance: metricWatchesInstance(values),
+    keptActions: values.keptActions,
   });
 }
 
-export function validateDetailsStep(values: AlarmWizardValues): DetailsStepErrors {
+/** Names of the other alarms, so a taken name shows on the field before the create fails. */
+export interface NameCheck {
+  takenNames: ReadonlySet<string>;
+}
+
+export function validateDetailsStep(
+  values: AlarmWizardValues,
+  { takenNames }: NameCheck = { takenNames: new Set() },
+): DetailsStepErrors {
   const errors: DetailsStepErrors = {};
   const name = values.name.trim();
   if (!name) {
     errors.name = 'Enter an alarm name.';
   } else if (name.length > MAX_NAME_LENGTH) {
     errors.name = `Alarm names can be up to ${MAX_NAME_LENGTH} characters long.`;
+  } else if (takenNames.has(name)) {
+    errors.name = `An alarm named ${name} already exists. Enter another name.`;
   }
   if (values.description.length > MAX_DESCRIPTION_LENGTH) {
     errors.description = `Descriptions can be up to ${MAX_DESCRIPTION_LENGTH} characters long.`;
+  }
+  const tagErrors = validateTags(values.tags);
+  if (tagErrors.some(Boolean)) {
+    errors.tags = tagErrors;
   }
   return errors;
 }
@@ -146,10 +199,16 @@ function hasErrors(errors: object): boolean {
   return Object.values(errors).some(Boolean);
 }
 
-export function isStepValid(stepIndex: number, values: AlarmWizardValues): boolean {
+export function isStepValid(
+  stepIndex: number,
+  values: AlarmWizardValues,
+  nameCheck?: NameCheck,
+): boolean {
   if (stepIndex === STEP_INDEX.metric) return !hasErrors(validateMetricStep(values));
   if (stepIndex === STEP_INDEX.actions) return validateActionsStep(values).every((error) => !error);
-  if (stepIndex === STEP_INDEX.details) return !hasErrors(validateDetailsStep(values));
+  if (stepIndex === STEP_INDEX.details) {
+    return !hasErrors(validateDetailsStep(values, nameCheck));
+  }
   return true;
 }
 
@@ -166,22 +225,14 @@ export function toGraphedMetric(values: AlarmWizardValues): GraphedMetric | null
   };
 }
 
-function topicsFor(notifications: readonly NotificationDraft[], state: AlarmState): string[] {
-  const arns = notifications
-    .filter((notification) => notification.state === state && notification.topicArn)
-    .map((notification) => notification.topicArn ?? '');
-  return [...new Set(arns)];
-}
-
-/** Call after every step validated; invalid numbers fall back to safe values. */
-export function toCreateInput(values: AlarmWizardValues): CreateAlarmInput {
+/** Every setting but the name and tags. Call after every step validated. */
+export function toAlarmSettings(values: AlarmWizardValues): MetricAlarmSettings {
   const metric = values.metric;
   if (!metric) {
     throw new Error('The alarm has no metric.');
   }
   const description = values.description.trim();
   return {
-    name: values.name.trim(),
     description: description || undefined,
     namespace: metric.namespace,
     metricName: metric.metricName,
@@ -193,8 +244,16 @@ export function toCreateInput(values: AlarmWizardValues): CreateAlarmInput {
     threshold: parseThreshold(values.thresholdText) ?? 0,
     comparisonOperator: values.comparisonOperator,
     treatMissingData: values.treatMissingData,
-    alarmActions: topicsFor(values.notifications, 'ALARM'),
-    okActions: topicsFor(values.notifications, 'OK'),
-    insufficientDataActions: topicsFor(values.notifications, 'INSUFFICIENT_DATA'),
+    ...toActionArns(values.actions, values.keptActions),
+  };
+}
+
+/** Call after every step validated; invalid numbers fall back to safe values. */
+export function toCreateInput(values: AlarmWizardValues): CreateAlarmInput {
+  const tags = toTagMap(values.tags);
+  return {
+    name: values.name.trim(),
+    ...toAlarmSettings(values),
+    ...(Object.keys(tags).length > 0 ? { tags } : {}),
   };
 }
