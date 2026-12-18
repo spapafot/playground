@@ -81,9 +81,12 @@ export function DeleteTableModal({ id, onDismiss, onDeleted }: DeleteModalProps 
 export function CreateNamespaceModal({
   bucketName,
   onDismiss,
+  onCreated,
 }: {
   bucketName: string;
   onDismiss: () => void;
+  /** Lets a form choose the namespace it just made. */
+  onCreated?: (name: string) => void;
 }) {
   const { notify } = useNotifications();
   const createNamespace = useCreateNamespace(bucketName);
@@ -97,6 +100,7 @@ export function CreateNamespaceModal({
     createNamespace.mutate(name, {
       onSuccess: () => {
         notify({ type: 'success', content: `Successfully created namespace "${name}"` });
+        onCreated?.(name);
         onDismiss();
       },
     });

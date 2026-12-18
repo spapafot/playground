@@ -81,9 +81,23 @@ describe('Vector buckets', () => {
 });
 
 describe('Create vector index', () => {
+  it('should show no form for a missing vector bucket', async () => {
+    mockApi({
+      [BUCKET_PATH]: {
+        status: 404,
+        body: errorBody('NotFoundException', 'The specified vector bucket could not be found'),
+      },
+    });
+    renderApp('/s3/vector-buckets/media/create-index');
+
+    expect(await screen.findByText('Vector bucket not found')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create vector index' })).not.toBeInTheDocument();
+  });
+
   it('should check the dimension and split the metadata keys', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
+      [BUCKET_PATH]: { body: { bucket: BUCKET } },
       [`POST ${BUCKET_PATH}/indexes`]: { status: 201, body: { index: INDEX } },
       [INDEX_PATH]: { body: { index: INDEX } },
       [`${INDEX_PATH}/vectors`]: { body: { vectors: [], nextToken: null } },

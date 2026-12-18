@@ -8,6 +8,7 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { RouterLink } from '../../../components/RouterLink';
 import { useCopyText } from '../../../components/use-copy-text';
@@ -169,9 +170,11 @@ export function VectorBucketPage() {
         <Header
           variant="h1"
           actions={
-            <Button disabled={!query.data} onClick={() => setIsDeleting(true)}>
-              Delete
-            </Button>
+            isNotFound(query.error) ? undefined : (
+              <Button disabled={!query.data} onClick={() => setIsDeleting(true)}>
+                Delete
+              </Button>
+            )
           }
         >
           {name}

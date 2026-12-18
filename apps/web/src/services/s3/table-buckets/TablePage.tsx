@@ -11,6 +11,7 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
 import { EMPTY_VALUE } from '../../../config';
@@ -188,14 +189,16 @@ export function TablePage() {
         <Header
           variant="h1"
           actions={
-            <SpaceBetween direction="horizontal" size="xs">
-              <Button disabled={!query.data} onClick={() => setOpenModal('rename')}>
-                Rename
-              </Button>
-              <Button disabled={!query.data} onClick={() => setOpenModal('delete')}>
-                Delete
-              </Button>
-            </SpaceBetween>
+            isNotFound(query.error) ? undefined : (
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button disabled={!query.data} onClick={() => setOpenModal('rename')}>
+                  Rename
+                </Button>
+                <Button disabled={!query.data} onClick={() => setOpenModal('delete')}>
+                  Delete
+                </Button>
+              </SpaceBetween>
+            )
           }
         >
           {name}

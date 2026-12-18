@@ -140,7 +140,60 @@ describe('Table bucket page', () => {
   });
 });
 
+describe('Missing table buckets and tables', () => {
+  const NOT_FOUND = {
+    status: 404,
+    body: errorBody('NotFoundException', 'The specified bucket does not exist.'),
+  };
+
+  it('should offer no actions on the page of a missing table', async () => {
+    mockApi({ [TABLE_PATH]: NOT_FOUND });
+    renderApp('/s3/table-buckets/analytics/tables/sales/orders');
+
+    expect(await screen.findByText('Table not found')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+  });
+
+  it('should offer no actions on the page of a missing table bucket', async () => {
+    mockApi({ [BUCKET_PATH]: NOT_FOUND });
+    renderApp('/s3/table-buckets/analytics');
+
+    expect(await screen.findByText('Table bucket not found')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+  });
+
+  it('should show no Create table form for a missing table bucket', async () => {
+    mockApi({ [`${BUCKET_PATH}/namespaces`]: NOT_FOUND });
+    renderApp('/s3/table-buckets/analytics/create-table');
+
+    expect(await screen.findByText('Table bucket not found')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create table' })).not.toBeInTheDocument();
+  });
+});
+
 describe('Create table', () => {
+  it('should choose the namespace made with Create namespace', async () => {
+    const user = userEvent.setup();
+    let namespaces: Array<{ name: string; creationDate: null }> = [];
+    mockApi({
+      [`${BUCKET_PATH}/namespaces`]: () => ({ body: { namespaces } }),
+      [`POST ${BUCKET_PATH}/namespaces`]: () => {
+        namespaces = [{ name: 'sales', creationDate: null }];
+        return { status: 201, body: { namespace: { name: 'sales' } } };
+      },
+    });
+    renderApp('/s3/table-buckets/analytics/create-table');
+
+    await user.click(await screen.findByRole('button', { name: 'Create namespace' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Namespace name' }), 'sales');
+    await user.click(within(dialog).getByRole('button', { name: 'Create namespace' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByRole('button', { name: /Namespace.*sales/ })).toBeInTheDocument();
+  });
+
   it('should send the columns of the schema', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({

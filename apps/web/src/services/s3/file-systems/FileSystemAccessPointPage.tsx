@@ -7,6 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
@@ -97,9 +98,11 @@ export function FileSystemAccessPointPage() {
         <Header
           variant="h1"
           actions={
-            <Button disabled={!query.data} onClick={() => setIsDeleting(true)}>
-              Delete
-            </Button>
+            isNotFound(query.error) ? undefined : (
+              <Button disabled={!query.data} onClick={() => setIsDeleting(true)}>
+                Delete
+              </Button>
+            )
           }
         >
           {id}

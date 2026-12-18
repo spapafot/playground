@@ -10,7 +10,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { isNotFound } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
+import { NotFoundState } from '../../../components/NotFoundState';
 import { useNotifications } from '../../../shell/notifications';
 import { CreateTagsSection } from '../shared/CreateTagsSection';
 import { DEFAULT_ENCRYPTION, encryptionError, EncryptionFields } from '../shared/EncryptionFields';
@@ -19,7 +21,7 @@ import { wholeNumberError } from '../shared/whole-number';
 import { vectorBucketPaths } from './vector-buckets-paths';
 import { textSearchFieldErrors } from './text-search-fields';
 import { TextSearchFieldsEditor } from './TextSearchFieldsEditor';
-import { useCreateVectorIndex } from './vector-buckets-queries';
+import { useCreateVectorIndex, useVectorBucket } from './vector-buckets-queries';
 import type { DistanceMetric, TextSearchFieldInput } from './vector-buckets-types';
 import { vectorIndexNameError } from './vector-text';
 
@@ -36,6 +38,8 @@ export function CreateVectorIndexPage() {
   const { bucket: bucketName = '' } = useParams();
   const navigate = useNavigate();
   const { notify } = useNotifications();
+  // Only to say so when the bucket is missing, instead of offering a form that can't succeed
+  const bucket = useVectorBucket(bucketName);
   const createIndex = useCreateVectorIndex(bucketName);
   const [name, setName] = useState('');
   const [dimension, setDimension] = useState('');
@@ -75,6 +79,19 @@ export function CreateVectorIndexPage() {
           navigate(vectorBucketPaths.index({ bucketName, indexName: name }));
         },
       },
+    );
+  }
+
+  if (isNotFound(bucket.error)) {
+    return (
+      <ContentLayout header={<Header variant="h1">Create vector index</Header>}>
+        <NotFoundState
+          title="Vector bucket not found"
+          message={`The vector bucket "${bucketName}" does not exist in the emulator.`}
+          backHref={vectorBucketPaths.list}
+          backText="View all vector buckets"
+        />
+      </ContentLayout>
     );
   }
 

@@ -9,6 +9,7 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { RouterLink } from '../../../components/RouterLink';
@@ -161,9 +162,11 @@ export function FileSystemPage() {
         <Header
           variant="h1"
           actions={
-            <Button disabled={!query.data} onClick={() => setIsDeleting(true)}>
-              Delete
-            </Button>
+            isNotFound(query.error) ? undefined : (
+              <Button disabled={!query.data} onClick={() => setIsDeleting(true)}>
+                Delete
+              </Button>
+            )
           }
         >
           {id}

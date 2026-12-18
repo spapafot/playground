@@ -8,6 +8,7 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { formatDateTime, formatRegion } from '../../../utils/format';
 import { AccessPointsTable } from '../access-points/AccessPointsTable';
@@ -98,14 +99,16 @@ export function DirectoryBucketPage() {
         <Header
           variant="h1"
           actions={
-            <SpaceBetween direction="horizontal" size="xs">
-              <Button disabled={!query.data} onClick={() => setOpenModal('empty')}>
-                Empty
-              </Button>
-              <Button disabled={!query.data} onClick={() => setOpenModal('delete')}>
-                Delete
-              </Button>
-            </SpaceBetween>
+            isNotFound(query.error) ? undefined : (
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button disabled={!query.data} onClick={() => setOpenModal('empty')}>
+                  Empty
+                </Button>
+                <Button disabled={!query.data} onClick={() => setOpenModal('delete')}>
+                  Delete
+                </Button>
+              </SpaceBetween>
+            )
           }
         >
           {bucketName}

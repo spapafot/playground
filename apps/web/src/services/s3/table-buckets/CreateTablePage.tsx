@@ -11,7 +11,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { isNotFound } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
+import { NotFoundState } from '../../../components/NotFoundState';
 import { useNotifications } from '../../../shell/notifications';
 import { CreateTagsSection } from '../shared/CreateTagsSection';
 import { DEFAULT_ENCRYPTION, encryptionError, EncryptionFields } from '../shared/EncryptionFields';
@@ -66,6 +68,19 @@ export function CreateTablePage() {
           navigate(tableBucketPaths.table({ bucketName, namespace, name }));
         },
       },
+    );
+  }
+
+  if (isNotFound(namespaces.error)) {
+    return (
+      <ContentLayout header={<Header variant="h1">Create table</Header>}>
+        <NotFoundState
+          title="Table bucket not found"
+          message={`The table bucket "${bucketName}" does not exist in the emulator.`}
+          backHref={tableBucketPaths.list}
+          backText="View all table buckets"
+        />
+      </ContentLayout>
     );
   }
 
@@ -167,6 +182,7 @@ export function CreateTablePage() {
         <CreateNamespaceModal
           bucketName={bucketName}
           onDismiss={() => setIsCreatingNamespace(false)}
+          onCreated={setNamespace}
         />
       )}
     </ContentLayout>
