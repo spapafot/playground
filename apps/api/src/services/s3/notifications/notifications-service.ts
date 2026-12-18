@@ -137,7 +137,7 @@ export async function setEventBridgeEnabled(
 /**
  * Adds a notification, or replaces the one named previousName. S3 checks that it may deliver to
  * the destination, so the destination's policy is extended first, as the console does for
- * Lambda functions.
+ * Lambda functions, and put back when S3 still refuses the notification.
  */
 export async function saveEventNotification(
   context: S3Context,
@@ -155,8 +155,13 @@ export async function saveEventNotification(
     previousName,
     itemLabel: 'event notification',
   });
-  await allowS3Delivery(context, bucket, saved);
-  await putBucketNotifications(context, bucket, { ...current, eventNotifications });
+  const undoDelivery = await allowS3Delivery(context, bucket, saved);
+  try {
+    await putBucketNotifications(context, bucket, { ...current, eventNotifications });
+  } catch (error) {
+    await undoDelivery();
+    throw error;
+  }
 }
 
 export async function deleteEventNotifications(

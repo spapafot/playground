@@ -1,4 +1,9 @@
-import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
+import {
+  AddPermissionCommand,
+  GetPolicyCommand,
+  LambdaClient,
+  RemovePermissionCommand,
+} from '@aws-sdk/client-lambda';
 import {
   GetBucketNotificationConfigurationCommand,
   PutBucketNotificationConfigurationCommand,
@@ -116,6 +121,72 @@ describe('S3 event notification routes', () => {
     expect(storedConfigurations()[0]).toMatchObject({
       TopicConfigurations: [],
       QueueConfigurations: [{ Id: 'uploads' }],
+    });
+  });
+
+  describe('when S3 refuses the notification', () => {
+    const refusal = Object.assign(new Error('Configuration is ambiguously defined.'), {
+      name: 'InvalidArgument',
+      $metadata: { httpStatusCode: 400 },
+    });
+    const otherStatement = { Sid: 'other', Effect: 'Allow', Action: 'sqs:SendMessage' };
+    const queuePolicy = JSON.stringify({ Version: '2012-10-17', Statement: [otherStatement] });
+
+    beforeEach(() => {
+      s3Mock.on(PutBucketNotificationConfigurationCommand).rejects(refusal);
+    });
+
+    it('should put back the queue and topic policies it changed', async () => {
+      sqsMock.on(GetQueueAttributesCommand).resolves({ Attributes: { Policy: queuePolicy } });
+      snsMock.on(GetTopicAttributesCommand).resolves({ Attributes: { Policy: queuePolicy } });
+
+      const queue = await send('POST', PATH, NOTIFICATION);
+      const topic = await send('POST', PATH, { ...NOTIFICATION, destinationArn: TOPIC_ARN });
+
+      expect([queue.status, topic.status]).toEqual([400, 400]);
+      const queuePolicies = sqsMock
+        .commandCalls(SetQueueAttributesCommand)
+        .map((call) => call.args[0].input.Attributes?.Policy);
+      const topicPolicies = snsMock
+        .commandCalls(SetTopicAttributesCommand)
+        .map((call) => call.args[0].input.AttributeValue);
+      expect(queuePolicies).toHaveLength(2);
+      expect(queuePolicies[1]).toBe(queuePolicy);
+      expect(topicPolicies).toHaveLength(2);
+      expect(topicPolicies[1]).toBe(queuePolicy);
+    });
+
+    it('should remove the function permission only when this save added it', async () => {
+      lambdaMock
+        .on(GetPolicyCommand)
+        .resolvesOnce({})
+        .resolves({
+          Policy: JSON.stringify({ Statement: [{ Sid: 'playground-s3-photos' }] }),
+        });
+      lambdaMock.on(RemovePermissionCommand).resolves({});
+      const notification = { ...NOTIFICATION, destinationArn: FUNCTION_ARN };
+
+      await send('POST', PATH, notification);
+      await send('POST', PATH, notification);
+
+      expect(lambdaMock.commandCalls(AddPermissionCommand)).toHaveLength(1);
+      expect(lambdaMock.commandCalls(RemovePermissionCommand)[0]?.args[0].input).toEqual({
+        FunctionName: FUNCTION_ARN,
+        StatementId: 'playground-s3-photos',
+      });
+      expect(lambdaMock.commandCalls(RemovePermissionCommand)).toHaveLength(1);
+    });
+
+    it('should leave a queue policy alone that already allowed S3', async () => {
+      await send('POST', PATH, NOTIFICATION);
+      const added = sqsMock.commandCalls(SetQueueAttributesCommand)[0]?.args[0].input.Attributes;
+      sqsMock.resetHistory();
+      sqsMock.on(GetQueueAttributesCommand).resolves({ Attributes: { Policy: added?.Policy } });
+
+      const response = await send('POST', PATH, NOTIFICATION);
+
+      expect(response.status).toBe(400);
+      expect(sqsMock.commandCalls(SetQueueAttributesCommand)).toHaveLength(0);
     });
   });
 

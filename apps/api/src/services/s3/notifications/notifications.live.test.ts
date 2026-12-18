@@ -76,6 +76,22 @@ describeLive('S3 event notifications on the emulator', () => {
     expect(await queueReceives('queue/order.txt')).toBe(true);
   });
 
+  it('should leave the policy of a queue as it was when S3 refuses the notification', async () => {
+    const otherQueue = uniqueName('lc-s3b-queue');
+    await send('POST', '/sqs/queues', { name: otherQueue });
+
+    // Overlaps "to-queue": same events, prefix and suffix
+    const refused = await createNotification('overlap', 'queue/', arn('sqs', otherQueue));
+    const queue = await send('GET', `/sqs/queues/${otherQueue}`);
+    const { queue: detail } = (await queue.json()) as {
+      queue: { attributes: Record<string, string> };
+    };
+    await send('DELETE', `/sqs/queues/${otherQueue}`);
+
+    expect(refused.status).toBe(400);
+    expect(detail.attributes.Policy ?? '').not.toContain('playground-s3-');
+  });
+
   it('should deliver through a topic', async () => {
     const topicArn = arn('sns', topicName);
     expect((await send('POST', '/sns/topics', { name: topicName, type: 'Standard' })).status).toBe(
