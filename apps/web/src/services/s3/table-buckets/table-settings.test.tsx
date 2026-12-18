@@ -9,13 +9,19 @@ import { BUCKET, BUCKET_PATH, LIST_PATH, TABLE, TABLE_PATH } from './table-test-
 const COPY_ARN = 'arn:aws:s3tables:us-east-1:000000000000:bucket/copy';
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/replication';
 const OTHER_BUCKET = { ...BUCKET, name: 'copy', arn: COPY_ARN };
+const AWS_MANAGED_BUCKET = {
+  ...BUCKET,
+  name: 'aws-s3',
+  arn: 'arn:aws:s3tables:us-east-1:000000000000:bucket/aws-s3',
+  isAwsManaged: true,
+};
 
 describe('Table bucket replication', () => {
   it('should create a configuration with a destination and a role', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       [BUCKET_PATH]: { body: { bucket: BUCKET } },
-      [LIST_PATH]: { body: { buckets: [BUCKET, OTHER_BUCKET] } },
+      [LIST_PATH]: { body: { buckets: [BUCKET, OTHER_BUCKET, AWS_MANAGED_BUCKET] } },
       [`${BUCKET_PATH}/replication`]: { body: { replication: null } },
       [`PUT ${BUCKET_PATH}/replication`]: { status: 204 },
     });

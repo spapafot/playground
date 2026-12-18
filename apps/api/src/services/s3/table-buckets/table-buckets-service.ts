@@ -38,6 +38,8 @@ export interface TableBucketSummary {
   arn: string;
   region: string;
   creationDate: string | null;
+  /** A bucket AWS makes for its own use, such as aws-s3 for S3 Metadata. */
+  isAwsManaged: boolean;
 }
 
 /** Deletes files that no snapshot of a table refers to any more. */
@@ -92,6 +94,7 @@ function toSummary(context: S3AreaContext, bucket: SdkTableBucketSummary): Table
     arn: bucket.arn ?? '',
     region: context.region,
     creationDate: toIso(bucket.createdAt),
+    isAwsManaged: bucket.type === 'aws',
   };
 }
 

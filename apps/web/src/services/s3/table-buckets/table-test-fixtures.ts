@@ -5,6 +5,7 @@ export const BUCKET: TableBucketDetail = {
   arn: 'arn:aws:s3tables:us-east-1:000000000000:bucket/analytics',
   region: 'us-east-1',
   creationDate: '2026-12-01T10:00:00.000Z',
+  isAwsManaged: false,
   encryption: { type: 'AES256', kmsKeyId: null },
   storageClass: 'STANDARD',
   fileRemoval: { isEnabled: true, unreferencedDays: 3, nonCurrentDays: 10 },

@@ -7,6 +7,8 @@ export interface TableBucketSummary {
   arn: string;
   region: string;
   creationDate: string | null;
+  /** A bucket AWS makes for its own use, such as aws-s3 for S3 Metadata. */
+  isAwsManaged: boolean;
 }
 
 export interface FileRemovalSettings {

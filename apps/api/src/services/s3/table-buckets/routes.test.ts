@@ -13,6 +13,7 @@ import {
   GetTableMaintenanceJobStatusCommand,
   GetTablePolicyCommand,
   GetTableStorageClassCommand,
+  ListTableBucketsCommand,
   ListTagsForResourceCommand,
   S3TablesClient,
   TagResourceCommand,
@@ -86,6 +87,7 @@ describe('S3 table bucket routes', () => {
           arn: BUCKET_ARN,
           region: 'us-east-1',
           creationDate: CREATED_AT.toISOString(),
+          isAwsManaged: false,
           encryption: { type: 'AES256', kmsKeyId: null },
           storageClass: 'STANDARD',
           fileRemoval: { isEnabled: true, unreferencedDays: 3, nonCurrentDays: 10 },
@@ -93,6 +95,36 @@ describe('S3 table bucket routes', () => {
           tags: { team: 's3', old: '1' },
         },
       },
+    });
+  });
+
+  it('should mark the table buckets that AWS manages', async () => {
+    tablesMock.on(ListTableBucketsCommand).resolves({
+      tableBuckets: [
+        {
+          name: 'aws-s3',
+          arn: `${BUCKET_ARN}-aws`,
+          type: 'aws',
+          createdAt: CREATED_AT,
+          ownerAccountId: TEST_ACCOUNT_ID,
+        },
+        {
+          name: 'demo',
+          arn: BUCKET_ARN,
+          type: 'customer',
+          createdAt: CREATED_AT,
+          ownerAccountId: TEST_ACCOUNT_ID,
+        },
+      ],
+    });
+
+    const response = await callRoute(routes(), '/table-buckets');
+
+    expect(response.body).toMatchObject({
+      buckets: [
+        { name: 'aws-s3', isAwsManaged: true },
+        { name: 'demo', isAwsManaged: false },
+      ],
     });
   });
 

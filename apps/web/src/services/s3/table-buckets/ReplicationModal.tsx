@@ -48,7 +48,8 @@ export function ReplicationModal({
   const input = { roleArn: roleArn.trim(), destinations };
   const errors = replicationErrors(input);
   const bucketOptions = (buckets.data ?? [])
-    .filter((bucket) => bucket.arn !== sourceBucketArn)
+    // AWS keeps its own buckets, such as aws-s3, for its features, not as replicas
+    .filter((bucket) => bucket.arn !== sourceBucketArn && !bucket.isAwsManaged)
     .map((bucket) => ({ value: bucket.arn, label: bucket.name }));
 
   function change(position: number, update: Partial<ReplicationDestination>): void {
