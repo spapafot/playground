@@ -163,6 +163,18 @@ describe('toApiError', () => {
     expect(apiError).toMatchObject({ status: 400, code: 'QueueAlreadyExists' });
   });
 
+  it('should keep 429 for a throttled request', () => {
+    const error = awsError('TooManyRequestsException', 429, 'Rate Exceeded.');
+
+    const apiError = toApiError(error);
+
+    expect(apiError).toEqual({
+      status: 429,
+      code: 'TooManyRequestsException',
+      message: 'Rate Exceeded.',
+    });
+  });
+
   it('should fold unlisted client errors into 400', () => {
     const apiError = toApiError(awsError('InvalidRange', 416));
 
