@@ -60,6 +60,19 @@ describe('CopyObjectsPage', () => {
     expect(api.requestsTo(actionRoute('copy'))).toHaveLength(0);
   });
 
+  it('should say that copies into a directory bucket get no tags', async () => {
+    const { user } = setup('copy', <CopyObjectsPage />, [FILE_ROW], {});
+
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Destination' }),
+      's3://logs--use1-az4--x-s3/in/',
+    );
+
+    expect(
+      screen.getByText("Directory buckets don't keep object tags: the copies get none."),
+    ).toBeInTheDocument();
+  });
+
   it('should copy objects and folders, show the results and go back to the folder', async () => {
     const failure = { key: 'docs/img/a.png', message: 'The object is archived.' };
     const { api, user } = setup('copy', <CopyObjectsPage />, [FILE_ROW, FOLDER_ROW], {

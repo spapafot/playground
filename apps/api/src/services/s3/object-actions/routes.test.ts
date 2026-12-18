@@ -162,6 +162,22 @@ describe('S3 object action routes', () => {
     expect(s3Mock.commandCalls(PutObjectAclCommand)).toHaveLength(0);
   });
 
+  it('should leave the tags behind when it copies into a directory bucket', async () => {
+    const directoryBucket = 'logs--use1-az4--x-s3';
+    const copy = { ...A_TXT, destinationBucket: directoryBucket, destinationPrefix: '' };
+
+    await run('copy', { ...copy, copiesSettings: true });
+    await run('copy', { ...copy, copiesSettings: false });
+    await run('copy', { ...copy, destinationBucket: 'backup', copiesSettings: false });
+
+    expect(copies().map((input) => input.TaggingDirective)).toEqual([
+      'REPLACE',
+      'REPLACE',
+      undefined,
+    ]);
+    expect(copies().map((input) => input.Tagging)).toEqual([undefined, undefined, undefined]);
+  });
+
   it('should leave the Bucket Key to S3 when it edits the encryption in a directory bucket', async () => {
     const directoryBucket = 'logs--use1-az4--x-s3';
     const routes = withApiErrors(createObjectActionsRoutes(createTestS3Context()));

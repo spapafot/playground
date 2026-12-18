@@ -65,6 +65,14 @@ function toCopyStorageClass(
     : storageClass;
 }
 
+/**
+ * A directory bucket takes only an empty tag set from a copy, and S3 copies the source's tags
+ * unless told otherwise. Without a Tagging value, REPLACE writes no tags.
+ */
+function toTaggingParams(destinationBucket: string): Partial<CopyObjectCommandInput> {
+  return isDirectoryBucketName(destinationBucket) ? { TaggingDirective: 'REPLACE' } : {};
+}
+
 function buildMetadataParams(
   head: HeadObjectCommandOutput,
   changes: CopyChanges,
@@ -108,6 +116,7 @@ export async function copyObjectWithSettings(
       ),
       ...(encryption && toEncryptionParams(encryption, destination.bucket)),
       ...buildMetadataParams(head, changes),
+      ...toTaggingParams(destination.bucket),
     }),
   );
 
@@ -121,7 +130,7 @@ export async function copyObjectWithSettings(
   }
 }
 
-/** Copies an object the way S3 does by default: with its metadata and tags only. */
+/** Copies an object the way S3 does by default: with its metadata and tags only, where they fit. */
 export async function copyObjectPlain(
   context: S3Context,
   source: ObjectRef,
@@ -132,6 +141,7 @@ export async function copyObjectPlain(
       Bucket: destination.bucket,
       Key: destination.key,
       CopySource: toCopySource(source),
+      ...toTaggingParams(destination.bucket),
     }),
   );
 }

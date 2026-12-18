@@ -5,6 +5,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import { useState } from 'react';
 
 import { S3LocationField } from '../../../components/S3LocationField';
+import { isDirectoryBucketName } from '../directory-buckets/directory-bucket-name';
 import { parseS3Uri } from '../s3-uri';
 import { objectActionsApi, toActionTargets } from './object-actions-api';
 import { ObjectActionForm, type ObjectActionLabels } from './ObjectActionForm';
@@ -13,6 +14,7 @@ import { ObjectActionPage, type ObjectSelection } from './ObjectActionPage';
 const COPY_SETTINGS = 'copy';
 const NO_SETTINGS = 'none';
 const DESTINATION_ERROR = 'Enter a destination such as s3://bucket/folder/, ending with a slash.';
+const DIRECTORY_BUCKET_TAGS_NOTE = "Directory buckets don't keep object tags: the copies get none.";
 
 type CopyKind = 'copy' | 'move';
 
@@ -89,6 +91,11 @@ function CopyForm({ kind, selection }: { kind: CopyKind; selection: ObjectSelect
           label="Destination"
           stretch
           errorText={showErrors && !destination ? DESTINATION_ERROR : undefined}
+          constraintText={
+            destination && isDirectoryBucketName(destination.bucket)
+              ? DIRECTORY_BUCKET_TAGS_NOTE
+              : undefined
+          }
         >
           <S3LocationField
             serviceId="s3"

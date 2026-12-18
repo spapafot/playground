@@ -113,6 +113,47 @@ describeLive('S3 directory buckets against the emulator', () => {
     expect(copied.object.storageClass).toBeNull();
   });
 
+  it('should copy and move a tagged object into a directory bucket without its tags', async () => {
+    const { name } = await createDirectoryBucket();
+    const generalBucket = await createLiveBucket('dirtags');
+    generalPurposeNames.push(generalBucket);
+    await putLiveObject(generalBucket, 'a.txt', 'hello');
+    await putLiveObject(generalBucket, 'b.txt', 'hello');
+    const actions = `/buckets/${generalBucket}/object-actions`;
+    const allObjects = { objects: [{ key: 'a.txt' }, { key: 'b.txt' }], prefixes: [] };
+    await expectLive(200, `${actions}/tags`, 'POST', {
+      targets: allObjects,
+      mode: 'add',
+      tags: { team: 's3' },
+    });
+    const destination = { destinationBucket: name, destinationPrefix: 'in/' };
+
+    const withSettings = await expectLive(200, `${actions}/copy`, 'POST', {
+      targets: { objects: [{ key: 'a.txt' }], prefixes: [] },
+      ...destination,
+      copiesSettings: true,
+    });
+    const plain = await expectLive(200, `${actions}/copy`, 'POST', {
+      targets: { objects: [{ key: 'a.txt' }], prefixes: [] },
+      destinationBucket: name,
+      destinationPrefix: 'plain/',
+      copiesSettings: false,
+    });
+    const moved = await expectLive(200, `${actions}/move`, 'POST', {
+      targets: { objects: [{ key: 'b.txt' }], prefixes: [] },
+      ...destination,
+      copiesSettings: true,
+    });
+
+    for (const result of [withSettings, plain, moved]) {
+      expect(result).toEqual({ succeededCount: 1, failed: [] });
+    }
+    for (const key of ['in/a.txt', 'in/b.txt', 'plain/a.txt']) {
+      await expectLive(200, `/buckets/${name}/object?key=${encodeURIComponent(key)}`);
+    }
+    await expectLive(404, `/buckets/${generalBucket}/object?key=b.txt`);
+  });
+
   it('should change the encryption, the tags and the policy', async () => {
     const { name } = await createDirectoryBucket();
     const policy = JSON.stringify({
