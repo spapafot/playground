@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { EVENTBRIDGE_API_PATH } from '../eventbridge-test-data';
 import type { RegistryDetail, SchemaDetail, SchemaSummary } from './schema-types';
@@ -139,7 +139,7 @@ describe('Create schema', () => {
     );
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await user.click(screen.getByRole('button', { name: 'Create schema' }));
 
     // Assert
     await screen.findByText('Schema orders@OrderPlaced was created successfully.');
@@ -165,7 +165,7 @@ describe('Create schema', () => {
     await user.type(await screen.findByPlaceholderText('Enter schema name'), 'orders@Broken');
     fireEvent.change(screen.getByRole('textbox', { name: 'Schema' }), { target: { value: '[]' } });
 
-    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await user.click(screen.getByRole('button', { name: 'Create schema' }));
 
     expect(await screen.findByText('The schema must be a JSON object.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', `${ORDERS_API_PATH}/schemas`)).toEqual([]);
@@ -245,6 +245,24 @@ describe('Schema details', () => {
       'true',
     );
     expect(screen.getByRole('button', { name: 'Delete schema' })).toBeEnabled();
+  });
+
+  it('should say that a missing version does not exist', async () => {
+    // Arrange
+    mockSchemaApi({
+      [`GET ${ORDER_SCHEMA_API_PATH}?version=7`]: {
+        status: 404,
+        body: errorBody('NotFoundException', 'Schema version not found.'),
+      },
+    });
+
+    // Act
+    renderApp(eventbridgePaths.schema('orders', 'orders@OrderPlaced', '7'));
+
+    // Assert
+    expect(
+      await screen.findByText("Version 7 of the schema orders@OrderPlaced doesn't exist."),
+    ).toBeInTheDocument();
   });
 
   it('should offer only code bindings and the export for an AWS event schema', async () => {

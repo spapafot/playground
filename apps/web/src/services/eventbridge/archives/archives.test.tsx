@@ -1,8 +1,8 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { eventbridgePaths } from '../eventbridge-paths';
 import {
   createEventBusSummary,
@@ -101,6 +101,7 @@ describe('archives', () => {
     expect(cells.getByRole('link', { name: 'orders' })).toBeInTheDocument();
     expect(cells.getByText('7 days')).toBeInTheDocument();
     expect(cells.getByText('12')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Archives' })).toBeInTheDocument();
   });
 
   it('should list the replays on their own tab', async () => {
@@ -138,6 +139,23 @@ describe('archives', () => {
         retentionDays: 7,
       },
     ]);
+  });
+
+  it('should ask for at least one day of retention', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockArchivesApi();
+    renderApp(eventbridgePaths.createArchive('orders'));
+    await user.type(await screen.findByPlaceholderText('Enter archive name'), 'orders-archive');
+    await user.click(screen.getByRole('radio', { name: 'Days' }));
+    await user.type(screen.getByRole('spinbutton', { name: 'Retention period in days' }), '0');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create archive' }));
+
+    // Assert
+    expect(await screen.findByText('Enter a whole number of days, from 1.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', ARCHIVES_API_PATH)).toEqual([]);
   });
 
   it('should clear the settings the user turns off when an archive is edited', async () => {
@@ -191,6 +209,45 @@ describe('archives', () => {
       ruleArns: [orderRule.arn],
     });
     expect(await screen.findByRole('heading', { level: 1, name: 'again' })).toBeInTheDocument();
+  });
+
+  it('should put a taken replay name on the Name field', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockArchivesApi({
+      [`POST ${REPLAYS_API_PATH}`]: {
+        status: 409,
+        body: errorBody('ResourceAlreadyExistsException', 'Replay again already exists.'),
+      },
+    });
+    renderApp(eventbridgePaths.startReplay('orders-archive'));
+    await user.type(await screen.findByPlaceholderText('Enter replay name'), 'again');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Start replay' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Enter replay name')).toHaveAccessibleDescription(
+        /Replay again already exists\./,
+      ),
+    );
+  });
+
+  it('should name the rules of a replay and link to them', async () => {
+    // Arrange
+    const replay = createReplay({ name: 'again', ruleArns: [orderRule.arn] });
+    mockArchivesApi({ [`GET ${REPLAYS_API_PATH}/again`]: { body: { replay } } });
+
+    // Act
+    renderApp(eventbridgePaths.replay('again'));
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'order-created' })).toHaveAttribute(
+      'href',
+      eventbridgePaths.rule('orders', 'order-created'),
+    );
+    expect(screen.queryByText(orderRule.arn)).not.toBeInTheDocument();
   });
 
   it('should cancel a running replay', async () => {

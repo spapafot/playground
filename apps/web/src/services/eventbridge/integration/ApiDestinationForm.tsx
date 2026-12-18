@@ -140,7 +140,7 @@ export function ApiDestinationForm({
         }
         actions={
           <FormActions
-            submitLabel={isEdit ? 'Save changes' : 'Create'}
+            submitLabel={isEdit ? 'Save changes' : 'Create API destination'}
             isSubmitting={isSaving}
             onCancel={onCancel}
           />

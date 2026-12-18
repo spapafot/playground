@@ -39,7 +39,7 @@ await runSmoke({
     await page.getByRole('textbox', { name: 'Invocation Http Parameters: value 1' }).fill('t');
     await page.getByRole('checkbox', { name: 'Value is secret' }).first().check();
     await screenshot('create-connection');
-    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await page.getByRole('button', { name: 'Create connection', exact: true }).click();
     await expectText(`Connection ${keyConnection} was created successfully.`);
     await expectText('Authorized');
     await page.getByRole('cell', { name: 'Secret', exact: true }).waitFor();
@@ -65,7 +65,7 @@ await runSmoke({
     await page.getByRole('textbox', { name: 'Username' }).fill('smoke');
     await page.getByLabel('Password', { exact: true }).fill('smoke-password');
     await screenshot('create-api-destination');
-    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await page.getByRole('button', { name: 'Create API destination', exact: true }).click();
     await expectText(`API destination ${destinationName} was created successfully.`);
     await page.getByRole('link', { name: basicConnection }).waitFor();
     await screenshot('api-destination-details');

@@ -9,7 +9,6 @@ import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { DetailPairs } from '../components/DetailPairs';
-import { ResourceLink } from '../components/ResourceLink';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { isReplayCancellable } from './archive-state';
@@ -18,12 +17,26 @@ import { ArchiveStatus } from './ArchiveStatus';
 import { useCancelReplay, useReplay } from './archives-queries';
 import { useCancelReplayAction } from './use-cancel-replay-action';
 
+const DEFAULT_EVENT_BUS = 'default';
+const RESOURCE_SEGMENT = 5;
+const RULE_RESOURCE_PREFIX = 'rule/';
+
+/** A rule of the default bus has no bus in its ARN: rule/<name> or rule/<bus>/<name>. */
+function RuleLink({ arn }: { arn: string }) {
+  const resource = arn.split(':').slice(RESOURCE_SEGMENT).join(':');
+  if (!resource.startsWith(RULE_RESOURCE_PREFIX)) return arn;
+  const [first = '', second] = resource.slice(RULE_RESOURCE_PREFIX.length).split('/');
+  const name = second ?? first;
+  const eventBusName = second === undefined ? DEFAULT_EVENT_BUS : first;
+  return <RouterLink href={eventbridgePaths.rule(eventBusName, name)}>{name}</RouterLink>;
+}
+
 function ruleList(ruleArns: string[]) {
   if (ruleArns.length === 0) return 'All rules';
   return (
     <SpaceBetween size="xxs">
       {ruleArns.map((arn) => (
-        <ResourceLink key={arn} arn={arn} />
+        <RuleLink key={arn} arn={arn} />
       ))}
     </SpaceBetween>
   );

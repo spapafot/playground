@@ -105,7 +105,7 @@ describe('connections', () => {
     );
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await user.click(screen.getByRole('button', { name: 'Create connection' }));
 
     // Assert
     await screen.findByText('Connection new-key was created successfully.');
@@ -210,7 +210,7 @@ describe('API destinations', () => {
     await user.type(screen.getByLabelText('Password'), 'secret');
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await user.click(screen.getByRole('button', { name: 'Create API destination' }));
 
     // Assert
     await screen.findByText('API destination orders was created successfully.');
@@ -275,7 +275,7 @@ describe('API destinations', () => {
     );
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await user.click(screen.getByRole('button', { name: 'Create API destination' }));
 
     // Assert
     expect(await screen.findByText('Enter an https:// URL.')).toBeInTheDocument();

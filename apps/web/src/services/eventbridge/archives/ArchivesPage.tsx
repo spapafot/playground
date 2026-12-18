@@ -1,4 +1,6 @@
 import Button from '@cloudscape-design/components/button';
+import ContentLayout from '@cloudscape-design/components/content-layout';
+import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { TableProps } from '@cloudscape-design/components/table';
 import Tabs from '@cloudscape-design/components/tabs';
@@ -133,16 +135,27 @@ export function ArchivesPage() {
     searchParams.get(TAB_QUERY_PARAMETER) === REPLAYS_TAB_ID ? REPLAYS_TAB_ID : ARCHIVES_TAB_ID;
 
   return (
-    <Tabs
-      ariaLabel="Archives and replays"
-      activeTabId={activeTabId}
-      onChange={({ detail }) =>
-        setSearchParams({ [TAB_QUERY_PARAMETER]: detail.activeTabId }, { replace: true })
+    <ContentLayout
+      header={
+        <Header
+          variant="h1"
+          description="An archive keeps the events of a bus. A replay sends them to the bus again."
+        >
+          Archives
+        </Header>
       }
-      tabs={[
-        { id: ARCHIVES_TAB_ID, label: 'Archives', content: <ArchivesTable /> },
-        { id: REPLAYS_TAB_ID, label: 'Replays', content: <ReplaysTable /> },
-      ]}
-    />
+    >
+      <Tabs
+        ariaLabel="Archives and replays"
+        activeTabId={activeTabId}
+        onChange={({ detail }) =>
+          setSearchParams({ [TAB_QUERY_PARAMETER]: detail.activeTabId }, { replace: true })
+        }
+        tabs={[
+          { id: ARCHIVES_TAB_ID, label: 'Archives', content: <ArchivesTable /> },
+          { id: REPLAYS_TAB_ID, label: 'Replays', content: <ReplaysTable /> },
+        ]}
+      />
+    </ContentLayout>
   );
 }

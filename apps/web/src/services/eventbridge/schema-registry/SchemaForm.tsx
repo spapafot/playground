@@ -119,7 +119,7 @@ export function SchemaForm({
         }
         actions={
           <FormActions
-            submitLabel={isCreate ? 'Create' : 'Save changes'}
+            submitLabel={isCreate ? 'Create schema' : 'Save changes'}
             isSubmitting={isSaving}
             onCancel={onCancel}
           />

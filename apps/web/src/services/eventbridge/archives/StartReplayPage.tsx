@@ -16,6 +16,7 @@ import { FormActions } from '../../../components/FormActions';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { OptionalLabel } from '../components/OptionalLabel';
+import { isConflict, type RejectedName, rejectedNameError } from '../components/rejected-name';
 import { ARCHIVE_QUERY_PARAMETER, eventbridgePaths } from '../eventbridge-paths';
 import { useRules } from '../eventbridge-queries';
 import { useArchives, useStartReplay } from './archives-queries';
@@ -45,7 +46,9 @@ export function StartReplayPage() {
   );
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [rejectedName, setRejectedName] = useState<RejectedName | null>(null);
   const errors = hasSubmitted ? validateReplayForm(values) : NO_ERRORS;
+  const nameError = errors.name ?? rejectedNameError(rejectedName, values.name);
   const archive = archives.data?.find(({ name }) => name === values.archiveName);
   const eventBusName = archive?.eventBusName ?? '';
   const rules = useRules(eventBusName, { enabled: eventBusName !== '' });
@@ -62,13 +65,20 @@ export function StartReplayPage() {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasReplayFormErrors(validateReplayForm(values))) return;
+    if (rejectedNameError(rejectedName, values.name)) return;
     const input = buildStartReplayInput(values);
     startReplay.mutate(input, {
       onSuccess: () => {
         notify({ type: 'success', content: `Replay ${input.name} was started.` });
         navigate(eventbridgePaths.replay(input.name));
       },
-      onError: (error) => reportError(error, 'Failed to start replay'),
+      onError: (error) => {
+        if (isConflict(error)) {
+          setRejectedName({ name: input.name, message: error.message });
+          return;
+        }
+        reportError(error, 'Failed to start replay');
+      },
     });
   }
 
@@ -87,11 +97,7 @@ export function StartReplayPage() {
         <SpaceBetween size="l">
           <Container header={<Header variant="h2">Replay details</Header>}>
             <SpaceBetween size="l">
-              <FormField
-                label="Name"
-                constraintText={REPLAY_NAME_CONSTRAINT}
-                errorText={errors.name}
-              >
+              <FormField label="Name" constraintText={REPLAY_NAME_CONSTRAINT} errorText={nameError}>
                 <Input
                   value={values.name}
                   placeholder="Enter replay name"

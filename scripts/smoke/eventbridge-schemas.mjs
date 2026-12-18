@@ -76,7 +76,7 @@ await runSmoke({
     await page.getByRole('button', { name: 'Discover schema' }).click();
     await expectText('orderId');
     await screenshot('create-schema');
-    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await page.getByRole('button', { name: 'Create schema', exact: true }).click();
     await expectText(`Schema ${schemaName} was created successfully.`);
     await expectText('Version 1');
 

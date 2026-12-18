@@ -10,9 +10,11 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { JsonBlock } from '../../../components/JsonBlock';
+import { NotFoundState } from '../../../components/NotFoundState';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
@@ -118,6 +120,17 @@ export function SchemaPage() {
 
   function showVersion(version: string): void {
     setSearchParams({ [VERSION_QUERY_PARAMETER]: version }, { replace: true });
+  }
+
+  if (requestedVersion !== undefined && isNotFound(query.error)) {
+    return (
+      <NotFoundState
+        title="Schema version not found"
+        message={`Version ${requestedVersion} of the schema ${schemaName} doesn't exist.`}
+        backHref={eventbridgePaths.schema(registry, schemaName)}
+        backText="Latest version"
+      />
+    );
   }
 
   return (

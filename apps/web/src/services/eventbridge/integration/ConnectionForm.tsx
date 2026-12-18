@@ -58,7 +58,7 @@ export function ConnectionForm({
         header={<Header variant="h1">{isEdit ? 'Edit connection' : 'Create connection'}</Header>}
         actions={
           <FormActions
-            submitLabel={isEdit ? 'Save changes' : 'Create'}
+            submitLabel={isEdit ? 'Save changes' : 'Create connection'}
             isSubmitting={isSaving}
             onCancel={onCancel}
           />
