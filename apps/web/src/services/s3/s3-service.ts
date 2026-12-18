@@ -1,7 +1,8 @@
 import { lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
-import type { ServiceDefinition } from '../types';
+import type { ServiceDefinition, ServiceRoute } from '../types';
+import { BucketPagesNavigation } from './directory-buckets/BucketPagesNavigation';
 import {
   BUCKETS_BREADCRUMB,
   buildActionBreadcrumbs,
@@ -42,6 +43,15 @@ const UploadPage = lazy(async () => ({
   default: (await import('./upload/UploadPage')).UploadPage,
 }));
 
+/** Directory buckets share the pages under a bucket's path, but not its side navigation link. */
+function withBucketNavigation(routes: ServiceRoute[]): ServiceRoute[] {
+  return routes.map((route) =>
+    route.path.startsWith(s3Paths.bucketPattern)
+      ? { ...route, sideNavigation: BucketPagesNavigation }
+      : route,
+  );
+}
+
 export const s3Service: ServiceDefinition = {
   id: 's3',
   name: 'S3',
@@ -63,7 +73,7 @@ export const s3Service: ServiceDefinition = {
     },
     ...s3AreaNavItems,
   ],
-  routes: [
+  routes: withBucketNavigation([
     {
       path: s3Paths.buckets,
       component: BucketListPage,
@@ -123,5 +133,5 @@ export const s3Service: ServiceDefinition = {
         buildObjectBreadcrumbs(readBucketName(params), readObjectRef(searchParams)),
     },
     ...s3AreaRoutes,
-  ],
+  ]),
 };
