@@ -218,7 +218,14 @@ function PermissionStatementForm({
               </SpaceBetween>
             )}
             <FormField label="Action">
-              <Select selectedOption={ACTION_OPTION} options={[ACTION_OPTION]} ariaLabel="Action" />
+              {/* The only action offered, so the select is read-only and ignores changes */}
+              <Select
+                selectedOption={ACTION_OPTION}
+                options={[ACTION_OPTION]}
+                ariaLabel="Action"
+                readOnly
+                onChange={() => undefined}
+              />
             </FormField>
           </SpaceBetween>
         </Container>

@@ -102,7 +102,8 @@ export function VpcFields({
           }
         />
       </FormField>
-      {value.vpcId && (
+      {/* An empty string would reach SpaceBetween as a text child without a key */}
+      {value.vpcId !== '' && (
         <>
           <FormField
             label="Subnets"

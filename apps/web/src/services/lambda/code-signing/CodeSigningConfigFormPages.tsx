@@ -123,6 +123,7 @@ function CodeSigningConfigForm({
                   }
                   definition={[
                     {
+                      label: 'Profile version ARN',
                       control: (arn, index) => (
                         <Input
                           value={arn}
