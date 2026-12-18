@@ -106,7 +106,10 @@ function CompactionSection({ table, id }: { table: TableDetail; id: TableId }) {
                 COMPACTION_STRATEGY_OPTIONS.find(({ value }) => value === draftStrategy) ?? null
               }
               options={COMPACTION_STRATEGY_OPTIONS}
-              onChange={({ detail }) => setDraftStrategy(detail.selectedOption.value ?? 'auto')}
+              onChange={({ detail }) => {
+                setCompaction.reset();
+                setDraftStrategy(detail.selectedOption.value ?? 'auto');
+              }}
             />
           </FormField>
         </MaintenanceModal>

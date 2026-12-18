@@ -272,4 +272,35 @@ describe('Table page', () => {
       ]),
     );
   });
+
+  it('should clear a refused save once the strategy or the size changes', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      [TABLE_PATH]: { body: { table: TABLE } },
+      [`PUT ${TABLE_PATH}/compaction`]: {
+        status: 400,
+        body: errorBody('BadRequestException', 'Sort compaction needs a sort order'),
+      },
+    });
+    renderApp('/s3/table-buckets/analytics/tables/sales/orders?tab=maintenance');
+    const [editCompaction] = await screen.findAllByRole('button', { name: 'Edit' });
+    await user.click(editCompaction!);
+    const dialog = await screen.findByRole('dialog');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(
+      await within(dialog).findByText('Sort compaction needs a sort order'),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /Strategy/ }));
+    await user.click(await screen.findByRole('option', { name: /Binpack/ }));
+    const clearedByStrategy = within(dialog).queryByText('Sort compaction needs a sort order');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await within(dialog).findByText('Sort compaction needs a sort order');
+    await user.type(within(dialog).getByRole('spinbutton'), '0');
+
+    expect(clearedByStrategy).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText('Sort compaction needs a sort order'),
+    ).not.toBeInTheDocument();
+  });
 });

@@ -47,6 +47,17 @@ export function MaintenanceModal<Settings>({
     wholeNumberError(texts[index] ?? '', range),
   );
 
+  // A refused save no longer applies once the settings change
+  function changeEnabled(checked: boolean): void {
+    mutation.reset();
+    setIsOn(checked);
+  }
+
+  function changeText(index: number, value: string): void {
+    mutation.reset();
+    setTexts((current) => current.map((text, position) => (position === index ? value : text)));
+  }
+
   function save(): void {
     if (errors.some(Boolean)) return;
     mutation.mutate(toSettings(isOn, texts.map(Number)), {
@@ -66,7 +77,7 @@ export function MaintenanceModal<Settings>({
       onSubmit={save}
       onDismiss={onDismiss}
     >
-      <Checkbox checked={isOn} onChange={({ detail }) => setIsOn(detail.checked)}>
+      <Checkbox checked={isOn} onChange={({ detail }) => changeEnabled(detail.checked)}>
         Enabled
       </Checkbox>
       {numberFields.map(({ label, description }, index) => (
@@ -75,11 +86,7 @@ export function MaintenanceModal<Settings>({
             type="number"
             inputMode="numeric"
             value={texts[index] ?? ''}
-            onChange={({ detail }) =>
-              setTexts((current) =>
-                current.map((text, position) => (position === index ? detail.value : text)),
-              )
-            }
+            onChange={({ detail }) => changeText(index, detail.value)}
           />
         </FormField>
       ))}
