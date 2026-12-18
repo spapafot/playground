@@ -20,7 +20,8 @@ import { vectorBucketPaths } from './vector-buckets-paths';
 import { useSetVectorIndexTags, useVectorIndex } from './vector-buckets-queries';
 import type { VectorIndexDetail, VectorIndexId } from './vector-buckets-types';
 import { DeleteVectorIndexModal } from './VectorBucketModals';
-import { DISTANCE_METRIC_NAMES } from './vector-text';
+import { TextSearchFieldsSection } from './TextSearchFieldsSection';
+import { DISTANCE_METRIC_NAMES, INDEX_MODE_NAMES } from './vector-text';
 import { VectorsTab } from './VectorsTab';
 
 const TAB_IDS = ['vectors', 'query', 'properties'] as const;
@@ -45,6 +46,7 @@ function PropertiesTab({ index, id }: { index: VectorIndexDetail; id: VectorInde
             },
             { label: 'Creation date', value: formatDateTime(index.creationDate) },
             { label: 'Data type', value: index.dataType },
+            { label: 'Index mode', value: INDEX_MODE_NAMES[index.indexMode] ?? index.indexMode },
             {
               label: 'Non-filterable metadata keys',
               value: index.nonFilterableMetadataKeys.join(', ') || EMPTY_VALUE,
@@ -52,6 +54,7 @@ function PropertiesTab({ index, id }: { index: VectorIndexDetail; id: VectorInde
           ]}
         />
       </Container>
+      <TextSearchFieldsSection index={index} id={id} />
       <EncryptionSection
         title="Encryption"
         description="The encryption of a vector index can't be changed after it is created."

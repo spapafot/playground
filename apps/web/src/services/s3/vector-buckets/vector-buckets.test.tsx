@@ -3,33 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
-import type { VectorBucketDetail, VectorIndexDetail } from './vector-buckets-types';
-
-const BUCKET: VectorBucketDetail = {
-  name: 'media',
-  arn: 'arn:aws:s3vectors:us-east-1:000000000000:bucket/media',
-  region: 'us-east-1',
-  creationDate: '2026-12-01T10:00:00.000Z',
-  encryption: { type: 'AES256', kmsKeyId: null },
-  policy: null,
-  tags: {},
-};
-const INDEX: VectorIndexDetail = {
-  name: 'movies',
-  bucketName: 'media',
-  arn: `${BUCKET.arn}/index/movies`,
-  creationDate: '2026-12-01T10:00:00.000Z',
-  dataType: 'float32',
-  dimension: 2,
-  distanceMetric: 'cosine',
-  nonFilterableMetadataKeys: ['plot'],
-  encryption: { type: 'AES256', kmsKeyId: null },
-  tags: {},
-};
-const LIST_PATH = '/api/s3/vector-buckets';
-const BUCKET_PATH = `${LIST_PATH}/media`;
-const INDEX_PATH = `${BUCKET_PATH}/indexes/movies`;
-const INDEX_PAGE = '/s3/vector-buckets/media/indexes/movies';
+import {
+  BUCKET,
+  BUCKET_PATH,
+  INDEX,
+  INDEX_PAGE,
+  INDEX_PATH,
+  LIST_PATH,
+} from './vector-test-fixtures';
 
 describe('Vector buckets', () => {
   it('should create a vector bucket and open it', async () => {
@@ -107,6 +88,7 @@ describe('Create vector index', () => {
         dimension: 2,
         distanceMetric: 'cosine',
         nonFilterableMetadataKeys: ['plot', 'cast'],
+        textSearchFields: [],
       },
     ]);
   });

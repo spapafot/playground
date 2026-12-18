@@ -1,7 +1,13 @@
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../../test/live-emulator.js';
 import { callRoute } from '../shared/area-test-context.js';
-import { expectLive, liveS3App } from '../shared/live-test-helpers.js';
+import {
+  createLiveBucket,
+  expectLive,
+  liveS3App,
+  removeLiveBucket,
+  waitFor,
+} from '../shared/live-test-helpers.js';
 import type { VectorBucketDetail } from './vector-buckets-service.js';
 import type { VectorIndexDetail, VectorIndexSummary } from './vector-indexes-service.js';
 import type { VectorMatch, VectorPage } from './vectors-service.js';
@@ -110,6 +116,85 @@ describeLive('S3 vector buckets against the emulator', () => {
     // A vector put without metadata comes back with an empty object
     expect(vector).toEqual({ key: 'near', data: [5, 5], metadata: {} });
     await expectLive(404, `${path}/vector?key=near`);
+  });
+
+  it('should show the default index mode and turn server access logging on and off', async () => {
+    const { name, defaultIndexMode } = await createVectorBucket();
+    const logBucket = await createLiveBucket('vector-logs');
+    const path = `/vector-buckets/${name}`;
+    const logging = {
+      targetBucket: logBucket,
+      targetPrefix: 'vectors/',
+      partitionDateSource: 'DeliveryTime',
+    };
+
+    try {
+      await expectLive(204, `${path}/logging`, 'PUT', { logging });
+      const on = await expectLive<{ bucket: VectorBucketDetail }>(200, path);
+      await expectLive(204, `${path}/logging`, 'PUT', { logging: null });
+      const off = await expectLive<{ bucket: VectorBucketDetail }>(200, path);
+
+      expect(defaultIndexMode).toBe('ENHANCED');
+      expect(on.bucket.logging).toEqual(logging);
+      expect(off.bucket.logging).toBeNull();
+    } finally {
+      await removeLiveBucket(logBucket);
+    }
+  });
+
+  it('should search the text of a full-text search field, alone and with a vector', async () => {
+    const { name } = await createVectorBucket();
+    const path = `/vector-buckets/${name}/indexes/notes`;
+    await expectLive(201, `/vector-buckets/${name}/indexes`, 'POST', {
+      name: 'notes',
+      dimension: 2,
+      distanceMetric: 'cosine',
+      nonFilterableMetadataKeys: ['body'],
+      textSearchFields: [{ metadataKey: 'body', language: 'en' }],
+    });
+    for (const [key, data, body] of [
+      ['fox', [1, 0], 'the quick brown fox'],
+      ['dog', [0, 1], 'a lazy dog sleeps'],
+    ] as const) {
+      await expectLive(204, `${path}/vector`, 'PUT', { key, data, metadata: { body } });
+    }
+    // The field is BUILDING for a moment, and text queries are refused until it is ACTIVE
+    const { index } = await waitFor(
+      () => expectLive<{ index: VectorIndexDetail }>(200, path),
+      (body) => body.index.textSearchFields[0]?.status === 'ACTIVE',
+    );
+    const text = { text: 'fox', metadataKey: 'body' };
+
+    const textOnly = await expectLive<{ matches: VectorMatch[] }>(200, `${path}/query`, 'POST', {
+      text,
+      topK: 2,
+    });
+    const hybrid = await expectLive<{ matches: VectorMatch[] }>(200, `${path}/query`, 'POST', {
+      text,
+      vector: [0, 1],
+      topK: 2,
+    });
+
+    expect(index).toMatchObject({
+      indexMode: 'ENHANCED',
+      textSearchFields: [{ metadataKey: 'body', language: 'en', status: 'ACTIVE' }],
+    });
+    expect(textOnly.matches.map((match) => match.key)).toEqual(['fox']);
+    expect(hybrid.matches.map((match) => match.key).sort()).toEqual(['dog', 'fox']);
+  });
+
+  it('should add and remove a full-text search field of an index', async () => {
+    const path = await createIndexWithVectors();
+
+    await expectLive(204, `${path}/text-search-fields/genre`, 'PUT', { language: null });
+    const added = await expectLive<{ index: VectorIndexDetail }>(200, path);
+    await expectLive(204, `${path}/text-search-fields/genre`, 'DELETE');
+    const removed = await expectLive<{ index: VectorIndexDetail }>(200, path);
+
+    expect(added.index.textSearchFields).toEqual([
+      { metadataKey: 'genre', language: null, status: expect.any(String) },
+    ]);
+    expect(removed.index.textSearchFields).toEqual([]);
   });
 
   it('should describe an index and refuse to delete the bucket that has it', async () => {

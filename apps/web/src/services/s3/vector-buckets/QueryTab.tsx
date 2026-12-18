@@ -6,6 +6,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
+import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import Textarea from '@cloudscape-design/components/textarea';
@@ -22,14 +23,31 @@ const DEFAULT_TOP_K = '10';
 const TOP_K_RANGE = { min: 1, max: 10_000 };
 const TEXT_ROWS = 3;
 
-type QuerySource = 'stored' | 'data';
+type QuerySource = 'stored' | 'data' | 'none';
 
-/** Finds the vectors nearest to a stored one or to typed numbers. */
+const RESULT_ORDER: Record<QuerySource | 'hybrid', string> = {
+  stored: 'Nearest first.',
+  data: 'Nearest first.',
+  none: 'Best text match first.',
+  hybrid: 'Ranked by vector distance and text match together.',
+};
+
+/** Finds the vectors nearest to a stored one or to typed numbers, or by the text of a field. */
 export function QueryTab({ index, id }: { index: VectorIndexDetail; id: VectorIndexId }) {
   const queryVectors = useQueryVectors(id);
   const [source, setSource] = useState<QuerySource>('stored');
   const [vectorKey, setVectorKey] = useState('');
   const [dataText, setDataText] = useState('');
+  const [searchField, setSearchField] = useState('');
+  const [searchText, setSearchText] = useState('');
+  const [resultOrder, setResultOrder] = useState(RESULT_ORDER.stored);
+  const hasTextSearch = index.textSearchFields.length > 0;
+  const isTextRequired = source === 'none';
+  const isTextUsed = isTextRequired || searchText.trim() !== '';
+  const searchFieldError =
+    isTextUsed && !searchField ? 'Choose a full-text search field.' : undefined;
+  const searchTextError =
+    isTextRequired && !searchText.trim() ? 'Enter the text to search for.' : undefined;
   const [topK, setTopK] = useState(DEFAULT_TOP_K);
   const [filterText, setFilterText] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -42,10 +60,14 @@ export function QueryTab({ index, id }: { index: VectorIndexDetail; id: VectorIn
   function submit(event: FormEvent): void {
     event.preventDefault();
     setIsSubmitted(true);
-    const sourceError = source === 'stored' ? keyError : data.error;
-    if (sourceError || topKError || filter.value === undefined) return;
+    const sourceError = { stored: keyError, data: data.error, none: undefined }[source];
+    const textError = searchFieldError ?? searchTextError;
+    if (sourceError || textError || topKError || filter.value === undefined) return;
+    setResultOrder(RESULT_ORDER[isTextUsed && source !== 'none' ? 'hybrid' : source]);
     queryVectors.mutate({
-      ...(source === 'stored' ? { vectorKey } : { vector: data.value }),
+      ...(source === 'stored' ? { vectorKey } : {}),
+      ...(source === 'data' ? { vector: data.value } : {}),
+      ...(isTextUsed ? { text: { text: searchText.trim(), metadataKey: searchField } } : {}),
       topK: Number(topK),
       ...(filter.value ? { filter: filter.value } : {}),
     });
@@ -76,10 +98,13 @@ export function QueryTab({ index, id }: { index: VectorIndexDetail; id: VectorIn
                   items={[
                     { value: 'stored', label: 'A vector of this index' },
                     { value: 'data', label: 'Vector data' },
+                    ...(hasTextSearch
+                      ? [{ value: 'none', label: 'No query vector (full-text search only)' }]
+                      : []),
                   ]}
                 />
               </FormField>
-              {source === 'stored' ? (
+              {source === 'none' ? null : source === 'stored' ? (
                 <FormField label="Vector key" errorText={isSubmitted ? keyError : undefined}>
                   <Input value={vectorKey} onChange={({ detail }) => setVectorKey(detail.value)} />
                 </FormField>
@@ -96,6 +121,47 @@ export function QueryTab({ index, id }: { index: VectorIndexDetail; id: VectorIn
                     onChange={({ detail }) => setDataText(detail.value)}
                   />
                 </FormField>
+              )}
+              {hasTextSearch && (
+                <SpaceBetween size="l">
+                  <FormField
+                    label={
+                      isTextRequired ? (
+                        'Full-text search field'
+                      ) : (
+                        <>
+                          Full-text search field - <i>optional</i>
+                        </>
+                      )
+                    }
+                    description="Searches the text of one metadata key. With a query vector, the query is hybrid."
+                    errorText={isSubmitted ? searchFieldError : undefined}
+                  >
+                    <Select
+                      placeholder="Choose a field"
+                      selectedOption={
+                        searchField ? { value: searchField, label: searchField } : null
+                      }
+                      onChange={({ detail }) => setSearchField(detail.selectedOption.value ?? '')}
+                      options={index.textSearchFields.map(({ metadataKey, status }) => ({
+                        value: metadataKey,
+                        label: metadataKey,
+                        // The emulator, like S3, refuses text queries on a field it still builds
+                        disabled: status !== 'ACTIVE',
+                        tags: status === 'ACTIVE' ? undefined : ['Building'],
+                      }))}
+                    />
+                  </FormField>
+                  <FormField
+                    label="Search text"
+                    errorText={isSubmitted ? searchTextError : undefined}
+                  >
+                    <Input
+                      value={searchText}
+                      onChange={({ detail }) => setSearchText(detail.value)}
+                    />
+                  </FormField>
+                </SpaceBetween>
               )}
               <FormField
                 label="Number of results (top K)"
@@ -138,7 +204,7 @@ export function QueryTab({ index, id }: { index: VectorIndexDetail; id: VectorIn
           items={matches}
           trackBy="key"
           header={
-            <Header variant="h2" counter={`(${matches.length})`} description="Nearest first.">
+            <Header variant="h2" counter={`(${matches.length})`} description={resultOrder}>
               Results
             </Header>
           }

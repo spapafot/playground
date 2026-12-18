@@ -28,6 +28,14 @@ import {
   putVector,
   queryVectors,
 } from './vectors-service.js';
+import {
+  addTextSearchField,
+  metadataKeySchema,
+  removeTextSearchField,
+  TEXT_SEARCH_LANGUAGES,
+  textSearchFieldsSchema,
+} from './text-search-fields.js';
+import { putVectorBucketLogging, vectorLoggingBodySchema } from './vector-bucket-logging.js';
 
 const BUCKET_PATH = '/vector-buckets/:bucket';
 const INDEX_PATH = `${BUCKET_PATH}/indexes/:index`;
@@ -59,6 +67,7 @@ const createIndexSchema = z.object({
   dimension: z.number().int().min(1).max(MAX_DIMENSION),
   distanceMetric: z.enum(['cosine', 'euclidean']),
   nonFilterableMetadataKeys: z.array(z.string().min(1)).optional(),
+  textSearchFields: textSearchFieldsSchema.optional(),
   encryption: encryptionSchema.optional(),
   tags: tagMapSchema.optional(),
 });
@@ -82,12 +91,18 @@ const querySchema = z
   .object({
     vector: vectorDataSchema.optional(),
     vectorKey: vectorKeySchema.optional(),
+    text: z.object({ text: z.string().min(1), metadataKey: metadataKeySchema }).optional(),
     topK: z.number().int().min(1).max(MAX_TOP_K),
     filter: jsonObjectSchema.optional(),
   })
-  .refine(({ vector, vectorKey }) => (vector === undefined) !== (vectorKey === undefined), {
-    message: 'Send either vector or vectorKey',
-  });
+  .refine(({ vector, vectorKey }) => vector === undefined || vectorKey === undefined, {
+    message: 'Send vector or vectorKey, not both',
+  })
+  .refine(
+    ({ vector, vectorKey, text }) =>
+      vector !== undefined || vectorKey !== undefined || text !== undefined,
+    { message: 'Send a vector, a vectorKey or a text' },
+  );
 
 function readIndexId(c: Context<object, typeof INDEX_PATH>): VectorIndexId {
   return { vectorBucketName: c.req.param('bucket'), indexName: c.req.param('index') };
@@ -117,6 +132,10 @@ const createBucketRoutes: S3AreaRoutes = (context) =>
     .put(`${BUCKET_PATH}/tags`, validate('json', tagsBodySchema), async (c) => {
       await setVectorBucketTags(context, c.req.param('bucket'), c.req.valid('json').tags);
       return c.body(null, 204);
+    })
+    .put(`${BUCKET_PATH}/logging`, validate('json', vectorLoggingBodySchema), async (c) => {
+      await putVectorBucketLogging(context, c.req.param('bucket'), c.req.valid('json').logging);
+      return c.body(null, 204);
     });
 
 const createIndexRoutes: S3AreaRoutes = (context) =>
@@ -137,6 +156,19 @@ const createIndexRoutes: S3AreaRoutes = (context) =>
     })
     .put(`${INDEX_PATH}/tags`, validate('json', tagsBodySchema), async (c) => {
       await setVectorIndexTags(context, readIndexId(c), c.req.valid('json').tags);
+      return c.body(null, 204);
+    })
+    .put(
+      `${INDEX_PATH}/text-search-fields/:key`,
+      validate('json', z.object({ language: z.enum(TEXT_SEARCH_LANGUAGES).nullable() })),
+      async (c) => {
+        const field = { metadataKey: c.req.param('key'), language: c.req.valid('json').language };
+        await addTextSearchField(context, readIndexId(c), field);
+        return c.body(null, 204);
+      },
+    )
+    .delete(`${INDEX_PATH}/text-search-fields/:key`, async (c) => {
+      await removeTextSearchField(context, readIndexId(c), c.req.param('key'));
       return c.body(null, 204);
     });
 

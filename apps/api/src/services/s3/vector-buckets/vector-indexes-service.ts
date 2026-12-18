@@ -8,6 +8,12 @@ import {
 import { toEncryption, type Encryption, type EncryptionInput } from '../shared/encryption.js';
 import { collectPages, toIso, type TagMap } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import {
+  toSdkTextSearchFields,
+  toTextSearchFields,
+  type TextSearchField,
+  type TextSearchFieldInput,
+} from './text-search-fields.js';
 import { getVectorTags, setVectorTags, toSdkEncryption } from './vector-buckets-service.js';
 
 export interface VectorIndexSummary {
@@ -21,7 +27,9 @@ export interface VectorIndexDetail extends VectorIndexSummary {
   dataType: string;
   dimension: number | null;
   distanceMetric: string;
+  indexMode: string;
   nonFilterableMetadataKeys: string[];
+  textSearchFields: TextSearchField[];
   encryption: Encryption;
   tags: TagMap;
 }
@@ -36,6 +44,7 @@ export interface CreateVectorIndexInput {
   dimension: number;
   distanceMetric: DistanceMetric;
   nonFilterableMetadataKeys?: string[];
+  textSearchFields?: TextSearchFieldInput[];
   encryption?: EncryptionInput;
   tags?: TagMap;
 }
@@ -71,7 +80,9 @@ export async function getVectorIndex(
     dataType: index?.dataType ?? '',
     dimension: index?.dimension ?? null,
     distanceMetric: index?.distanceMetric ?? '',
+    indexMode: index?.indexMode ?? '',
     nonFilterableMetadataKeys: index?.metadataConfiguration?.nonFilterableMetadataKeys ?? [],
+    textSearchFields: toTextSearchFields(index?.metadataConfiguration?.textSearchConfigurations),
     encryption: toEncryption(
       index?.encryptionConfiguration?.sseType,
       index?.encryptionConfiguration?.kmsKeyArn,
@@ -87,14 +98,22 @@ export async function createVectorIndex(
 ): Promise<VectorIndexDetail> {
   const id = { vectorBucketName, indexName: input.name };
   const nonFilterableMetadataKeys = input.nonFilterableMetadataKeys ?? [];
+  const textSearchFields = input.textSearchFields ?? [];
+  const hasMetadataConfiguration = nonFilterableMetadataKeys.length + textSearchFields.length > 0;
   await context.s3Vectors().send(
     new CreateIndexCommand({
       ...id,
       dataType: 'float32',
       dimension: input.dimension,
       distanceMetric: input.distanceMetric,
-      metadataConfiguration:
-        nonFilterableMetadataKeys.length > 0 ? { nonFilterableMetadataKeys } : undefined,
+      metadataConfiguration: hasMetadataConfiguration
+        ? {
+            nonFilterableMetadataKeys:
+              nonFilterableMetadataKeys.length > 0 ? nonFilterableMetadataKeys : undefined,
+            textSearchConfigurations:
+              textSearchFields.length > 0 ? toSdkTextSearchFields(textSearchFields) : undefined,
+          }
+        : undefined,
       encryptionConfiguration: toSdkEncryption(input.encryption),
       tags: input.tags,
     }),

@@ -17,16 +17,19 @@ import { PolicySection } from '../shared/PolicySection';
 import { ResourceGuard } from '../shared/ResourceGuard';
 import { ResourceTagsSection } from '../shared/ResourceTagsSection';
 import { S3ResourceTable } from '../shared/S3ResourceTable';
+import { ServerAccessLoggingSection } from '../shared/ServerAccessLoggingSection';
 import { useTabParam } from '../shared/use-tab-param';
 import { vectorBucketPaths } from './vector-buckets-paths';
 import {
   useDeleteVectorBucketPolicy,
+  usePutVectorBucketLogging,
   useSetVectorBucketTags,
   useVectorBucket,
   useVectorIndexes,
 } from './vector-buckets-queries';
 import type { VectorBucketDetail } from './vector-buckets-types';
 import { DeleteVectorBucketModal, DeleteVectorIndexModal } from './VectorBucketModals';
+import { INDEX_MODE_NAMES } from './vector-text';
 
 const TAB_IDS = ['indexes', 'properties', 'permissions'] as const;
 
@@ -103,6 +106,7 @@ function IndexesTab({ bucketName }: { bucketName: string }) {
 
 function PropertiesTab({ bucket }: { bucket: VectorBucketDetail }) {
   const setTags = useSetVectorBucketTags(bucket.name);
+  const putLogging = usePutVectorBucketLogging(bucket.name);
 
   return (
     <SpaceBetween size="l">
@@ -116,6 +120,10 @@ function PropertiesTab({ bucket }: { bucket: VectorBucketDetail }) {
               value: <CopyableValue label="Vector bucket ARN" value={bucket.arn} />,
             },
             { label: 'Creation date', value: formatDateTime(bucket.creationDate) },
+            {
+              label: 'Default index mode',
+              value: INDEX_MODE_NAMES[bucket.defaultIndexMode] ?? bucket.defaultIndexMode,
+            },
           ]}
         />
       </Container>
@@ -123,6 +131,11 @@ function PropertiesTab({ bucket }: { bucket: VectorBucketDetail }) {
         title="Encryption"
         description="The encryption of a vector bucket can't be changed after it is created."
         encryption={bucket.encryption}
+      />
+      <ServerAccessLoggingSection
+        resourceType="vector bucket"
+        logging={bucket.logging}
+        mutation={putLogging}
       />
       <ResourceTagsSection resourceType="vector bucket" tags={bucket.tags} mutation={setTags} />
     </SpaceBetween>

@@ -41,6 +41,8 @@ export interface QueryVectorsInput {
   /** The numbers to compare with, or the key of a stored vector to take them from. */
   vector?: number[];
   vectorKey?: string;
+  /** Full-text search in one metadata field; alone, or together with a vector for hybrid. */
+  text?: { text: string; metadataKey: string };
   topK: number;
   filter?: Record<string, unknown>;
 }
@@ -102,14 +104,15 @@ export async function deleteVectors(
 export async function queryVectors(
   context: S3AreaContext,
   id: VectorIndexId,
-  { vector, vectorKey, topK, filter }: QueryVectorsInput,
+  { vector, vectorKey, text, topK, filter }: QueryVectorsInput,
 ): Promise<VectorMatch[]> {
-  const float32 = vectorKey ? (await getVector(context, id, vectorKey)).data : (vector ?? []);
+  const float32 = vectorKey ? (await getVector(context, id, vectorKey)).data : vector;
   const response = await context.s3Vectors().send(
     new QueryVectorsCommand({
       ...id,
       topK,
-      queryVector: { float32 },
+      queryVector: float32 ? { float32 } : undefined,
+      queryTexts: text ? [text] : undefined,
       filter: filter as Metadata,
       returnDistance: true,
       returnMetadata: true,

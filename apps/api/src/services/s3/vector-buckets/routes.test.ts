@@ -2,13 +2,16 @@ import {
   CreateIndexCommand,
   GetIndexCommand,
   GetVectorBucketCommand,
+  GetVectorBucketLoggingCommand,
   GetVectorBucketPolicyCommand,
   GetVectorsCommand,
   ListTagsForResourceCommand,
   ListVectorsCommand,
+  PutVectorBucketLoggingCommand,
   PutVectorsCommand,
   QueryVectorsCommand,
   S3VectorsClient,
+  UpdateMetadataConfigurationCommand,
 } from '@aws-sdk/client-s3vectors';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -33,6 +36,7 @@ describe('S3 vector bucket routes', () => {
   beforeEach(() => {
     vectorsMock.reset();
     vectorsMock.on(ListTagsForResourceCommand).resolves({ tags: {} });
+    vectorsMock.on(GetVectorBucketLoggingCommand).resolves({ vectorBucketLoggingStatus: {} });
   });
 
   it('should describe a bucket that has no policy', async () => {
@@ -55,9 +59,139 @@ describe('S3 vector bucket routes', () => {
           arn: BUCKET_ARN,
           encryption: { type: 'aws:kms', kmsKeyId: 'arn:key' },
           policy: null,
+          logging: null,
         },
       },
     });
+  });
+
+  it('should describe the default index mode and the logging target', async () => {
+    vectorsMock.on(GetVectorBucketCommand).resolves({
+      vectorBucket: {
+        vectorBucketName: 'demo',
+        vectorBucketArn: BUCKET_ARN,
+        creationTime: new Date('2026-12-01T10:00:00Z'),
+        defaultIndexMode: 'ENHANCED',
+      },
+    });
+    vectorsMock.on(GetVectorBucketPolicyCommand).rejects(awsError('NotFoundException', 404));
+    vectorsMock.on(GetVectorBucketLoggingCommand).resolves({
+      vectorBucketLoggingStatus: {
+        loggingEnabled: {
+          targetBucket: 'logs',
+          targetPrefix: 'vectors/',
+          targetObjectKeyFormat: { partitionedPrefix: { partitionDateSource: 'DeliveryTime' } },
+        },
+      },
+    });
+
+    const response = await callRoute(routes(), '/vector-buckets/demo');
+
+    expect(response.body).toMatchObject({
+      bucket: {
+        defaultIndexMode: 'ENHANCED',
+        logging: {
+          targetBucket: 'logs',
+          targetPrefix: 'vectors/',
+          partitionDateSource: 'DeliveryTime',
+        },
+      },
+    });
+  });
+
+  it('should turn logging on with a date partition and off with an empty status', async () => {
+    vectorsMock.on(PutVectorBucketLoggingCommand).resolves({});
+    const logging = { targetBucket: 'logs', targetPrefix: '', partitionDateSource: 'EventTime' };
+
+    await callRoute(routes(), '/vector-buckets/demo/logging', 'PUT', { logging });
+    await callRoute(routes(), '/vector-buckets/demo/logging', 'PUT', { logging: null });
+
+    const calls = vectorsMock.commandCalls(PutVectorBucketLoggingCommand);
+    expect(calls.map((call) => call.args[0].input.vectorBucketLoggingStatus)).toEqual([
+      {
+        loggingEnabled: {
+          targetBucket: 'logs',
+          targetPrefix: '',
+          targetObjectKeyFormat: { partitionedPrefix: { partitionDateSource: 'EventTime' } },
+        },
+      },
+      {},
+    ]);
+  });
+
+  it('should create an index with full-text search fields', async () => {
+    vectorsMock.on(CreateIndexCommand).resolves({});
+    vectorsMock.on(GetIndexCommand).resolves({});
+
+    await callRoute(routes(), '/vector-buckets/demo/indexes', 'POST', {
+      name: 'movies',
+      dimension: 3,
+      distanceMetric: 'cosine',
+      textSearchFields: [
+        { metadataKey: 'plot', language: 'en' },
+        { metadataKey: 'title', language: null },
+      ],
+    });
+
+    expect(
+      vectorsMock.commandCalls(CreateIndexCommand)[0]?.args[0].input.metadataConfiguration,
+    ).toEqual({
+      nonFilterableMetadataKeys: undefined,
+      textSearchConfigurations: [
+        { metadataKey: 'plot', language: 'en' },
+        { metadataKey: 'title', language: undefined },
+      ],
+    });
+  });
+
+  it('should refuse two full-text search fields with one metadata key', async () => {
+    const response = await callRoute(routes(), '/vector-buckets/demo/indexes', 'POST', {
+      name: 'movies',
+      dimension: 3,
+      distanceMetric: 'cosine',
+      textSearchFields: [
+        { metadataKey: 'plot', language: 'en' },
+        { metadataKey: 'plot', language: null },
+      ],
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('should add and remove one full-text search field', async () => {
+    vectorsMock.on(UpdateMetadataConfigurationCommand).resolves({});
+
+    await callRoute(routes(), `${INDEX_PATH}/text-search-fields/plot`, 'PUT', { language: 'fr' });
+    await callRoute(routes(), `${INDEX_PATH}/text-search-fields/plot`, 'DELETE');
+
+    const inputs = vectorsMock
+      .commandCalls(UpdateMetadataConfigurationCommand)
+      .map((call) => call.args[0].input);
+    expect(inputs).toEqual([
+      { ...INDEX_ID, add: { textSearchConfigurations: [{ metadataKey: 'plot', language: 'fr' }] } },
+      { ...INDEX_ID, delete: { textSearchConfigurations: [{ metadataKey: 'plot' }] } },
+    ]);
+  });
+
+  it('should send a text query without a vector', async () => {
+    vectorsMock.on(QueryVectorsCommand).resolves({ vectors: [{ key: 'a' }] });
+
+    const response = await callRoute(routes(), `${INDEX_PATH}/query`, 'POST', {
+      text: { text: 'space', metadataKey: 'plot' },
+      topK: 3,
+    });
+
+    expect(response.body).toEqual({ matches: [{ key: 'a', distance: null, metadata: null }] });
+    expect(vectorsMock.commandCalls(QueryVectorsCommand)[0]?.args[0].input).toMatchObject({
+      queryVector: undefined,
+      queryTexts: [{ text: 'space', metadataKey: 'plot' }],
+    });
+  });
+
+  it('should refuse a query with neither a vector nor a text', async () => {
+    const response = await callRoute(routes(), `${INDEX_PATH}/query`, 'POST', { topK: 3 });
+
+    expect(response.status).toBe(400);
   });
 
   it('should create an index and leave out an empty metadata configuration', async () => {

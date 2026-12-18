@@ -1,6 +1,7 @@
 import type { TagMap } from '../s3-types';
 import type { EncryptionChoice } from '../shared/EncryptionFields';
 import type { StoredEncryption } from '../shared/EncryptionSection';
+import type { ServerAccessLogging } from '../shared/server-access-logging';
 
 export interface VectorBucketSummary {
   name: string;
@@ -10,6 +11,9 @@ export interface VectorBucketSummary {
 }
 
 export interface VectorBucketDetail extends VectorBucketSummary {
+  /** ENHANCED, or CLASSIC for buckets made before enhanced mode. */
+  defaultIndexMode: string;
+  logging: ServerAccessLogging | null;
   encryption: StoredEncryption;
   policy: string | null;
   tags: TagMap;
@@ -34,9 +38,40 @@ export interface VectorIndexDetail extends VectorIndexSummary {
   dataType: string;
   dimension: number | null;
   distanceMetric: string;
+  indexMode: string;
   nonFilterableMetadataKeys: string[];
+  textSearchFields: TextSearchField[];
   encryption: StoredEncryption;
   tags: TagMap;
+}
+
+/** The languages S3 Vectors has a text analyzer for. */
+export const TEXT_SEARCH_LANGUAGES = [
+  'de',
+  'en',
+  'es',
+  'fr',
+  'it',
+  'ja',
+  'ko',
+  'nl',
+  'pt',
+  'zh',
+] as const;
+
+export type TextSearchLanguage = (typeof TEXT_SEARCH_LANGUAGES)[number];
+
+export interface TextSearchFieldInput {
+  metadataKey: string;
+  /** Null for the language-neutral analyzer. */
+  language: TextSearchLanguage | null;
+}
+
+export interface TextSearchField {
+  metadataKey: string;
+  language: string | null;
+  /** BUILDING while S3 indexes the existing values, then ACTIVE. */
+  status: string;
 }
 
 export interface VectorIndexId {
@@ -49,6 +84,7 @@ export interface CreateVectorIndexInput {
   dimension: number;
   distanceMetric: DistanceMetric;
   nonFilterableMetadataKeys: string[];
+  textSearchFields: TextSearchFieldInput[];
   /** Left out to take the vector bucket's encryption. */
   encryption?: EncryptionChoice;
   tags?: TagMap;
@@ -82,6 +118,7 @@ export interface PutVectorInput {
 export interface QueryVectorsInput {
   vector?: number[];
   vectorKey?: string;
+  text?: { text: string; metadataKey: string };
   topK: number;
   filter?: Record<string, unknown>;
 }

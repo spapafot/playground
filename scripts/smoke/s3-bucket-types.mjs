@@ -12,6 +12,9 @@ const directoryBucket = `${directoryBase}--use1-az4--x-s3`;
 const directoryAccessPoint = `lc-s3a-smoke-ap-${suffix}--use1-az4--xa-s3`;
 const tableBucket = `lc-s3a-smoke-tables-${suffix}`;
 const vectorBucket = `lc-s3a-smoke-vectors-${suffix}`;
+const logBucket = `lc-s3a-smoke-logs-${suffix}`;
+const ACTIVE_POLLS = 30;
+const POLL_MS = 1000;
 
 async function checkDirectoryBuckets(smoke) {
   const { page } = smoke;
@@ -195,17 +198,24 @@ async function checkVectorBuckets(smoke) {
   await smoke.button('Create vector index').first().click();
   await smoke.field('Vector index name').fill('movies');
   await page.getByRole('spinbutton', { name: 'Dimension' }).fill('3');
+  await smoke.button('Add full-text search field').click();
+  await smoke.field('Metadata key 1').fill('plot');
   await smoke.screenshot('create-vector-index');
   await smoke.button('Create vector index').click();
   await smoke.expectText('Successfully created vector index "movies"');
 
   const dialog = page.getByRole('dialog').filter({ visible: true });
-  const vectors = { near: '[1, 1, 1]', far: '[1, 0, 0]' };
-  for (const [key, data] of Object.entries(vectors)) {
+  const vectors = {
+    near: ['[1, 1, 1]', 'a ship lost in space'],
+    far: ['[1, 0, 0]', 'a quiet village'],
+  };
+  for (const [key, [data, plot]] of Object.entries(vectors)) {
     await smoke.button('Put vector').first().click();
     await dialog.getByRole('textbox', { name: 'Key' }).fill(key);
     await dialog.getByRole('textbox', { name: 'Vector data' }).fill(data);
-    await dialog.getByRole('textbox', { name: /Metadata/ }).fill('{"genre": "drama"}');
+    await dialog
+      .getByRole('textbox', { name: /Metadata/ })
+      .fill(JSON.stringify({ genre: 'drama', plot }));
     if (key === 'near') await smoke.screenshot('put-vector');
     await dialog.getByRole('button', { name: 'Put vector' }).click();
     await smoke.expectText(`Successfully put vector "${key}"`);
@@ -222,12 +232,58 @@ async function checkVectorBuckets(smoke) {
   await smoke.button('Run query').click();
   await smoke.heading(/^Results/).waitFor();
   await smoke.screenshot('query-vectors');
+  await checkTextQuery(smoke);
   await smoke.button('Delete index').click();
   await smoke.confirmDelete('movies', 'Successfully deleted vector index "movies"');
   await page.getByRole('tab', { name: 'Properties' }).click();
   await smoke.heading('Vector bucket overview').waitFor();
+  await checkVectorLogging(smoke);
   await smoke.button('Delete').first().click();
   await smoke.confirmDelete(vectorBucket, `Successfully deleted vector bucket "${vectorBucket}"`);
+}
+
+/** Waits until the emulator has built the full-text search field, then searches it. */
+async function checkTextQuery(smoke) {
+  const { page } = smoke;
+  const indexPath = `/vector-buckets/${vectorBucket}/indexes/movies`;
+  for (let poll = 0; poll < ACTIVE_POLLS; poll++) {
+    const { index } = await s3Api('GET', indexPath);
+    if (index.textSearchFields[0]?.status === 'ACTIVE') break;
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+  await smoke.open(
+    `/s3${indexPath}?tab=query`,
+    page.getByRole('radio', { name: 'No query vector (full-text search only)' }),
+  );
+  await page.getByText('No query vector (full-text search only)').click();
+  await smoke.choose(/Full-text search field/, 'plot');
+  await smoke.field('Search text').fill('space');
+  await smoke.button('Run query').click();
+  await smoke.expectText('Best text match first.');
+  await page.getByRole('rowheader', { name: 'near', exact: true }).waitFor();
+  await smoke.screenshot('text-query');
+  await page.getByRole('tab', { name: 'Properties' }).click();
+  await smoke.heading(/^Full-text search fields/).waitFor();
+  await smoke.expectText('Active');
+  await smoke.screenshot('vector-index-properties');
+}
+
+async function checkVectorLogging(smoke) {
+  const { page } = smoke;
+  await smoke.expectText('Enhanced');
+  await smoke.button('Edit server access logging').click();
+  const dialog = page.getByRole('dialog').filter({ visible: true });
+  await dialog.getByText('Enable', { exact: true }).click();
+  await smoke.choose(/Destination bucket/, logBucket);
+  await dialog.getByRole('textbox').fill('vectors/');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await smoke.expectText('Successfully edited server access logging');
+  await smoke.expectText(`s3://${logBucket}/vectors/`);
+  await smoke.screenshot('vector-bucket-properties');
+}
+
+async function createLogBucket() {
+  await s3Api('POST', '/buckets', { name: logBucket });
 }
 
 async function cleanUpVectorBucket() {
@@ -245,6 +301,7 @@ async function cleanUpTableBucket() {
 async function cleanUp() {
   await cleanUpTableBucket();
   await cleanUpVectorBucket();
+  await s3Api('DELETE', `/buckets/${logBucket}`);
   await s3Api('DELETE', `/access-points/${directoryAccessPoint}`);
   await s3Api('POST', `/directory-buckets/${directoryBucket}/empty`);
   await s3Api('DELETE', `/directory-buckets/${directoryBucket}`);
@@ -260,7 +317,10 @@ await runSmoke({
     'directory lifecycle': checkDirectoryLifecycle,
     'delete directory bucket': deleteDirectoryBucket,
     'table buckets': checkTableBuckets,
-    'vector buckets': checkVectorBuckets,
+    'vector buckets': async (smoke) => {
+      await createLogBucket();
+      await checkVectorBuckets(smoke);
+    },
   },
   cleanUp,
 });

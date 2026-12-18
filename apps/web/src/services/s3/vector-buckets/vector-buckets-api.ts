@@ -1,11 +1,13 @@
 import { request } from '../../../api/client';
 import type { TagMap } from '../s3-types';
+import type { ServerAccessLogging } from '../shared/server-access-logging';
 import { toEncryptionInput } from '../shared/EncryptionFields';
 import type {
   CreateVectorBucketInput,
   CreateVectorIndexInput,
   PutVectorInput,
   QueryVectorsInput,
+  TextSearchFieldInput,
   VectorBucketDetail,
   VectorBucketSummary,
   VectorDetail,
@@ -43,6 +45,8 @@ export const vectorBucketsApi = {
   deletePolicy: (name: string) => request<void>(`${bucketPath(name)}/policy`, { method: 'DELETE' }),
   setBucketTags: (name: string, tags: TagMap) =>
     request<void>(`${bucketPath(name)}/tags`, { method: 'PUT', body: { tags } }),
+  putLogging: (name: string, logging: ServerAccessLogging | null) =>
+    request<void>(`${bucketPath(name)}/logging`, { method: 'PUT', body: { logging } }),
 
   listIndexes: async (bucketName: string) =>
     (await request<{ indexes: VectorIndexSummary[] }>(`${bucketPath(bucketName)}/indexes`)).indexes,
@@ -58,6 +62,15 @@ export const vectorBucketsApi = {
   deleteIndex: (id: VectorIndexId) => request<void>(indexPath(id), { method: 'DELETE' }),
   setIndexTags: (id: VectorIndexId, tags: TagMap) =>
     request<void>(`${indexPath(id)}/tags`, { method: 'PUT', body: { tags } }),
+  addTextSearchField: (id: VectorIndexId, { metadataKey, language }: TextSearchFieldInput) =>
+    request<void>(`${indexPath(id)}/text-search-fields/${encodeURIComponent(metadataKey)}`, {
+      method: 'PUT',
+      body: { language },
+    }),
+  removeTextSearchField: (id: VectorIndexId, metadataKey: string) =>
+    request<void>(`${indexPath(id)}/text-search-fields/${encodeURIComponent(metadataKey)}`, {
+      method: 'DELETE',
+    }),
 
   listVectors: (id: VectorIndexId, nextToken: string | null) =>
     request<VectorPage>(

@@ -2,12 +2,14 @@ import { useInfiniteQuery, useMutation, useQuery, type QueryKey } from '@tanstac
 
 import type { ApiError } from '../../../api/client';
 import type { TagMap } from '../s3-types';
+import type { ServerAccessLogging } from '../shared/server-access-logging';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { vectorBucketsApi } from './vector-buckets-api';
 import type {
   CreateVectorIndexInput,
   PutVectorInput,
   QueryVectorsInput,
+  TextSearchFieldInput,
   VectorBucketDetail,
   VectorBucketSummary,
   VectorDetail,
@@ -73,6 +75,13 @@ export function useSetVectorBucketTags(name: string) {
   );
 }
 
+export function usePutVectorBucketLogging(name: string) {
+  return useInvalidatingMutation(
+    (logging: ServerAccessLogging | null) => vectorBucketsApi.putLogging(name, logging),
+    [keys.bucket(name)],
+  );
+}
+
 export function useVectorIndexes(bucketName: string) {
   return useQuery<VectorIndexSummary[], ApiError>({
     queryKey: keys.indexes(bucketName),
@@ -96,6 +105,20 @@ export function useCreateVectorIndex(bucketName: string) {
 
 export function useDeleteVectorIndex(bucketName: string) {
   return useInvalidatingMutation(vectorBucketsApi.deleteIndex, [keys.indexes(bucketName)]);
+}
+
+export function useAddTextSearchField(id: VectorIndexId) {
+  return useInvalidatingMutation(
+    (field: TextSearchFieldInput) => vectorBucketsApi.addTextSearchField(id, field),
+    [keys.index(id)],
+  );
+}
+
+export function useRemoveTextSearchField(id: VectorIndexId) {
+  return useInvalidatingMutation(
+    (metadataKey: string) => vectorBucketsApi.removeTextSearchField(id, metadataKey),
+    [keys.index(id)],
+  );
 }
 
 export function useSetVectorIndexTags(id: VectorIndexId) {

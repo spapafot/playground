@@ -8,6 +8,29 @@ export const DISTANCE_METRIC_NAMES: Record<string, string> = {
   euclidean: 'Euclidean',
 };
 
+export const INDEX_MODE_NAMES: Record<string, string> = {
+  ENHANCED: 'Enhanced',
+  CLASSIC: 'Classic',
+};
+
+export const LANGUAGE_NAMES: Record<string, string> = {
+  de: 'German',
+  en: 'English',
+  es: 'Spanish',
+  fr: 'French',
+  it: 'Italian',
+  ja: 'Japanese',
+  ko: 'Korean',
+  nl: 'Dutch',
+  pt: 'Portuguese',
+  zh: 'Chinese',
+};
+
+/** Null is the analyzer that treats text the same in every language. */
+export function formatLanguage(language: string | null): string {
+  return language === null ? 'Language neutral' : (LANGUAGE_NAMES[language] ?? language);
+}
+
 export function vectorBucketNameError(name: string): string | undefined {
   if (!name) return 'Enter a vector bucket name.';
   return BUCKET_NAME_PATTERN.test(name)

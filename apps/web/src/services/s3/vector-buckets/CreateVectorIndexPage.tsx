@@ -22,8 +22,10 @@ import {
 import { useTagDrafts } from '../shared/use-tag-drafts';
 import { wholeNumberError } from '../shared/whole-number';
 import { vectorBucketPaths } from './vector-buckets-paths';
+import { textSearchFieldErrors } from './text-search-fields';
+import { TextSearchFieldsEditor } from './TextSearchFieldsEditor';
 import { useCreateVectorIndex } from './vector-buckets-queries';
-import type { DistanceMetric } from './vector-buckets-types';
+import type { DistanceMetric, TextSearchFieldInput } from './vector-buckets-types';
 import { vectorIndexNameError } from './vector-text';
 
 const DIMENSION_RANGE = { min: 1, max: 4096 };
@@ -44,6 +46,7 @@ export function CreateVectorIndexPage() {
   const [dimension, setDimension] = useState('');
   const [distanceMetric, setDistanceMetric] = useState<DistanceMetric>('cosine');
   const [nonFilterableKeys, setNonFilterableKeys] = useState('');
+  const [textSearchFields, setTextSearchFields] = useState<TextSearchFieldInput[]>([]);
   const [hasOwnEncryption, setHasOwnEncryption] = useState(false);
   const [encryption, setEncryption] = useState(DEFAULT_ENCRYPTION);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -51,17 +54,23 @@ export function CreateVectorIndexPage() {
   const nameError = vectorIndexNameError(name);
   const dimensionError = wholeNumberError(dimension, DIMENSION_RANGE);
   const keyError = hasOwnEncryption ? encryptionError(encryption) : undefined;
+  const fieldErrors = textSearchFieldErrors(textSearchFields);
+  const hasFieldErrors = fieldErrors.some(Boolean);
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setIsSubmitted(true);
-    if (nameError || dimensionError || keyError || tagDrafts.hasErrors) return;
+    if (nameError || dimensionError || keyError || hasFieldErrors || tagDrafts.hasErrors) return;
     createIndex.mutate(
       {
         name,
         dimension: Number(dimension),
         distanceMetric,
         nonFilterableMetadataKeys: splitKeys(nonFilterableKeys),
+        textSearchFields: textSearchFields.map((field) => ({
+          ...field,
+          metadataKey: field.metadataKey.trim(),
+        })),
         ...(hasOwnEncryption ? { encryption } : {}),
         ...tagDrafts.optionalTagMap(),
       },
@@ -154,6 +163,22 @@ export function CreateVectorIndexPage() {
                   />
                 </FormField>
               </SpaceBetween>
+            </Container>
+            <Container
+              header={
+                <Header
+                  variant="h2"
+                  description="Full-text and hybrid queries search the string values of these metadata keys. You can add and remove fields later, but not change their language."
+                >
+                  Full-text search - <i>optional</i>
+                </Header>
+              }
+            >
+              <TextSearchFieldsEditor
+                fields={textSearchFields}
+                errors={isSubmitted ? fieldErrors : []}
+                onChange={setTextSearchFields}
+              />
             </Container>
             <Container header={<Header variant="h2">Encryption</Header>}>
               <SpaceBetween size="l">

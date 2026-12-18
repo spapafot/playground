@@ -20,6 +20,7 @@ import {
   type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import { getVectorBucketLogging, type VectorBucketLogging } from './vector-bucket-logging.js';
 
 export interface VectorBucketSummary {
   name: string;
@@ -29,6 +30,9 @@ export interface VectorBucketSummary {
 }
 
 export interface VectorBucketDetail extends VectorBucketSummary {
+  /** The mode of new indexes: ENHANCED, or CLASSIC for buckets made before enhanced mode. */
+  defaultIndexMode: string;
+  logging: VectorBucketLogging | null;
   encryption: Encryption;
   policy: string | null;
   tags: TagMap;
@@ -94,7 +98,7 @@ export async function getVectorBucket(
     new GetVectorBucketCommand({ vectorBucketName: name }),
   );
   const arn = vectorBucket?.vectorBucketArn ?? '';
-  const [policy, tags] = await Promise.all([
+  const [policy, tags, logging] = await Promise.all([
     nullWhenMissing(
       async () => {
         const response = await client.send(
@@ -105,12 +109,15 @@ export async function getVectorBucket(
       (error) => hasErrorName(error, 'NotFoundException'),
     ),
     getVectorTags(context, arn),
+    getVectorBucketLogging(context, name),
   ]);
   return {
     name,
     arn,
     region: context.region,
     creationDate: toIso(vectorBucket?.creationTime),
+    defaultIndexMode: vectorBucket?.defaultIndexMode ?? '',
+    logging,
     encryption: toEncryption(
       vectorBucket?.encryptionConfiguration?.sseType,
       vectorBucket?.encryptionConfiguration?.kmsKeyArn,
