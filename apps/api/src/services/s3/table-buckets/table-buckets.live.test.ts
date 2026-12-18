@@ -106,6 +106,17 @@ describeLive('S3 table buckets against the emulator', () => {
     await expectLive(404, path);
   });
 
+  it('should change the tags of a table bucket that has a tag AWS reserves', async () => {
+    const { name } = await createTableBucket({ tags: { 'aws:owner': 'x', team: 's3' } });
+    const path = `/table-buckets/${name}`;
+
+    await expectLive(204, `${path}/tags`, 'PUT', { tags: { 'aws:owner': 'x', env: 'dev' } });
+    await expectLive(204, `${path}/tags`, 'PUT', { tags: {} });
+    const { bucket } = await expectLive<{ bucket: TableBucketDetail }>(200, path);
+
+    expect(bucket.tags).toEqual({ 'aws:owner': 'x' });
+  });
+
   it('should show the columns and the maintenance of a table', async () => {
     const { bucketName, table } = await createBucketWithTable();
     const path = `/table-buckets/${bucketName}/tables/${NAMESPACE}/orders`;

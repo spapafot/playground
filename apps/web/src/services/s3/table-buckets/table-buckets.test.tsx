@@ -90,6 +90,29 @@ describe('Table bucket page', () => {
     ]);
   });
 
+  it('should keep the tags AWS reserves out of Manage tags and send them back unchanged', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [BUCKET_PATH]: { body: { bucket: { ...BUCKET, tags: { 'aws:owner': 'x', team: 's3' } } } },
+      [`PUT ${BUCKET_PATH}/tags`]: { status: 204 },
+    });
+    renderApp('/s3/table-buckets/analytics?tab=properties');
+
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    const dialog = await screen.findByRole('dialog');
+    const keys = within(dialog).getAllByRole('textbox', { name: 'Key' });
+    await user.clear(keys[0]!);
+    await user.type(keys[0]!, 'env');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    expect(keys).toHaveLength(1);
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PUT', `${BUCKET_PATH}/tags`)).toEqual([
+        { tags: { 'aws:owner': 'x', env: 's3' } },
+      ]),
+    );
+  });
+
   it('should refuse zero days for the file removal', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({

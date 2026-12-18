@@ -10,7 +10,7 @@ import type { ApiError } from '../../../api/client';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { TagsTable } from '../../../components/TagsTable';
 import { useNotifications } from '../../../shell/notifications';
-import { fromTagMap, toTagMap, validateTags } from '../../../utils/tags';
+import { fromTagMap, isReservedTagKey, toTagMap, validateTags } from '../../../utils/tags';
 import type { TagMap } from '../s3-types';
 
 interface ResourceTagsSectionProps {
@@ -28,19 +28,28 @@ export function ManageTagsModal({
   onDismiss,
 }: Omit<ResourceTagsSectionProps, 'resourceType'> & { onDismiss: () => void }) {
   const { notify } = useNotifications();
-  const [drafts, setDrafts] = useState(() => fromTagMap(tags));
+  // The tags AWS reserves can't be edited, so they go back as they are
+  const [reservedTags] = useState(() =>
+    Object.fromEntries(Object.entries(tags).filter(([key]) => isReservedTagKey(key))),
+  );
+  const [drafts, setDrafts] = useState(() =>
+    fromTagMap(tags).filter((tag) => !isReservedTagKey(tag.key)),
+  );
   const [isValidated, setIsValidated] = useState(false);
   const errors = validateTags(drafts);
 
   function save(): void {
     setIsValidated(true);
     if (errors.some((error) => error !== null)) return;
-    mutation.mutate(toTagMap(drafts), {
-      onSuccess: () => {
-        notify({ type: 'success', content: 'Successfully edited tags.' });
-        onDismiss();
+    mutation.mutate(
+      { ...reservedTags, ...toTagMap(drafts) },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: 'Successfully edited tags.' });
+          onDismiss();
+        },
       },
-    });
+    );
   }
 
   return (

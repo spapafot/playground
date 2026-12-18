@@ -135,6 +135,24 @@ describe('S3 table bucket routes', () => {
     });
   });
 
+  it('should leave the tags AWS reserves alone when the others change', async () => {
+    tablesMock.on(ListTagsForResourceCommand).resolves({ tags: { team: 's3', 'aws:owner': 'x' } });
+    tablesMock.on(UntagResourceCommand).resolves({});
+    tablesMock.on(TagResourceCommand).resolves({});
+
+    const response = await callRoute(routes(), '/table-buckets/demo/tags', 'PUT', {
+      tags: { 'aws:owner': 'x', env: 'dev' },
+    });
+
+    expect(response.status).toBe(204);
+    expect(tablesMock.commandCalls(UntagResourceCommand)[0]?.args[0].input.tagKeys).toEqual([
+      'team',
+    ]);
+    expect(tablesMock.commandCalls(TagResourceCommand)[0]?.args[0].input.tags).toEqual({
+      env: 'dev',
+    });
+  });
+
   it('should refuse a compaction file size outside the limits', async () => {
     const response = await callRoute(
       routes(),

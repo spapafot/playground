@@ -8,6 +8,11 @@ export interface TagDraft {
   value: string;
 }
 
+/** Tags AWS sets itself, which users can't add, change or remove. */
+export function isReservedTagKey(key: string): boolean {
+  return key.trim().toLowerCase().startsWith(RESERVED_TAG_PREFIX);
+}
+
 /** One entry per tag row: the message for that row, or null when the row is valid. */
 export function validateTags(tags: TagDraft[]): Array<string | null> {
   return tags.map((tag, tagIndex) => {
@@ -15,7 +20,7 @@ export function validateTags(tags: TagDraft[]): Array<string | null> {
     if (!key) {
       return 'Enter a tag key.';
     }
-    if (key.toLowerCase().startsWith(RESERVED_TAG_PREFIX)) {
+    if (isReservedTagKey(key)) {
       return `Tag keys can't start with "${RESERVED_TAG_PREFIX}".`;
     }
     const isRepeated = tags.some(

@@ -28,6 +28,7 @@ import {
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 
 const FILE_REMOVAL = 'icebergUnreferencedFileRemoval';
+const RESERVED_TAG_PREFIX = 'aws:';
 const DEFAULT_STORAGE_CLASS = 'STANDARD';
 
 export type TableStorageClass = 'STANDARD' | 'INTELLIGENT_TIERING';
@@ -110,19 +111,30 @@ export async function getTableTags(context: S3AreaContext, arn: string): Promise
 }
 
 /** Makes the tags of a table bucket or a table equal to the given ones. */
+/** AWS sets these tags itself: TagResource and UntagResource refuse them. */
+function isReservedTagKey(key: string): boolean {
+  return key.toLowerCase().startsWith(RESERVED_TAG_PREFIX);
+}
+
+/** Replaces the tags users can change; the ones AWS reserves stay as they are. */
 export async function setTableTags(
   context: S3AreaContext,
   arn: string,
   tags: TagMap,
 ): Promise<void> {
-  const removedKeys = Object.keys(await getTableTags(context, arn)).filter((key) => !(key in tags));
+  const userTags = Object.fromEntries(
+    Object.entries(tags).filter(([key]) => !isReservedTagKey(key)),
+  );
+  const removedKeys = Object.keys(await getTableTags(context, arn)).filter(
+    (key) => !(key in userTags) && !isReservedTagKey(key),
+  );
   if (removedKeys.length > 0) {
     await context
       .s3Tables()
       .send(new UntagResourceCommand({ resourceArn: arn, tagKeys: removedKeys }));
   }
-  if (Object.keys(tags).length > 0) {
-    await context.s3Tables().send(new TagResourceCommand({ resourceArn: arn, tags }));
+  if (Object.keys(userTags).length > 0) {
+    await context.s3Tables().send(new TagResourceCommand({ resourceArn: arn, tags: userTags }));
   }
 }
 
