@@ -11,6 +11,13 @@ import {
   putDirectoryLifecycleRules,
 } from './lifecycle-rules.js';
 import {
+  deleteRequestMetricsFilter,
+  filterNameSchema,
+  listRequestMetricsFilters,
+  putRequestMetricsFilter,
+  requestMetricsFilterBodySchema,
+} from './request-metrics.js';
+import {
   createDirectoryBucket,
   deleteDirectoryBucket,
   deleteDirectoryBucketPolicy,
@@ -75,6 +82,23 @@ export const createDirectoryBucketsRoutes: S3AreaRoutes = (context) =>
         return c.body(null, 204);
       },
     )
+    .get('/directory-buckets/:name/metrics', async (c) =>
+      c.json({ filters: await listRequestMetricsFilters(context, c.req.param('name')) }),
+    )
+    .put(
+      '/directory-buckets/:name/metrics/:filter',
+      validate('param', z.object({ name: z.string(), filter: filterNameSchema })),
+      validate('json', requestMetricsFilterBodySchema),
+      async (c) => {
+        const { name, filter } = c.req.valid('param');
+        await putRequestMetricsFilter(context, name, { name: filter, ...c.req.valid('json') });
+        return c.body(null, 204);
+      },
+    )
+    .delete('/directory-buckets/:name/metrics/:filter', async (c) => {
+      await deleteRequestMetricsFilter(context, c.req.param('name'), c.req.param('filter'));
+      return c.body(null, 204);
+    })
     .put('/directory-buckets/:name/tags', validate('json', tagsBodySchema), async (c) => {
       await setDirectoryBucketTags(context, c.req.param('name'), c.req.valid('json').tags);
       return c.body(null, 204);

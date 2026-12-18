@@ -122,6 +122,24 @@ describeLive('S3 directory buckets against the emulator', () => {
     expect(await expectLive(200, path)).toEqual({ rules: [] });
   });
 
+  it('should add, replace and delete request metrics filters', async () => {
+    const { name } = await createDirectoryBucket();
+    const path = `/directory-buckets/${name}/metrics`;
+
+    await expectLive(204, `${path}/all`, 'PUT', { prefix: null });
+    await expectLive(204, `${path}/logs`, 'PUT', { prefix: 'logs/' });
+    await expectLive(204, `${path}/logs`, 'PUT', { prefix: 'archive/' });
+    const stored = await expectLive<{ filters: unknown[] }>(200, path);
+    await expectLive(204, `${path}/all`, 'DELETE');
+    await expectLive(204, `${path}/logs`, 'DELETE');
+
+    expect(stored.filters).toEqual([
+      { name: 'all', prefix: null },
+      { name: 'logs', prefix: 'archive/' },
+    ]);
+    expect(await expectLive(200, path)).toEqual({ filters: [] });
+  });
+
   it('should refuse a name that is taken', async () => {
     const { name } = await createDirectoryBucket();
 

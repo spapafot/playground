@@ -1,0 +1,183 @@
+import Button from '@cloudscape-design/components/button';
+import FormField from '@cloudscape-design/components/form-field';
+import Input from '@cloudscape-design/components/input';
+import RadioGroup from '@cloudscape-design/components/radio-group';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
+
+import { useNotifications } from '../../../shell/notifications';
+import { DeleteResourceModal } from '../shared/DeleteResourceModal';
+import { FormModal } from '../shared/FormModal';
+import { S3ResourceTable } from '../shared/S3ResourceTable';
+import {
+  useDeleteRequestMetricsFilter,
+  usePutRequestMetricsFilter,
+  useRequestMetricsFilters,
+  type RequestMetricsFilter,
+} from './directory-buckets-queries';
+
+// S3's rule for metrics configuration IDs
+const FILTER_NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+
+interface FilterErrors {
+  name?: string;
+  prefix?: string;
+}
+
+function filterErrors(
+  name: string,
+  isLimited: boolean,
+  prefix: string,
+  takenNames: string[],
+): FilterErrors {
+  const errors: FilterErrors = {};
+  if (!FILTER_NAME_PATTERN.test(name)) {
+    errors.name = 'Use 1 to 64 letters, numbers, periods, hyphens and underscores.';
+  } else if (takenNames.includes(name)) {
+    errors.name = 'Another filter of this bucket has this name.';
+  }
+  if (isLimited && !prefix) errors.prefix = 'Enter a directory.';
+  return errors;
+}
+
+function CreateFilterModal({
+  bucketName,
+  takenNames,
+  onDismiss,
+}: {
+  bucketName: string;
+  takenNames: string[];
+  onDismiss: () => void;
+}) {
+  const { notify } = useNotifications();
+  const putFilter = usePutRequestMetricsFilter(bucketName);
+  const [name, setName] = useState('');
+  const [isLimited, setIsLimited] = useState(false);
+  const [prefix, setPrefix] = useState('');
+  const [isSubmitted, setIsSubmitted] = useState(false);
+  const errors = filterErrors(name, isLimited, prefix, takenNames);
+  const shown = isSubmitted ? errors : {};
+
+  function submit(): void {
+    setIsSubmitted(true);
+    if (Object.keys(errors).length > 0) return;
+    putFilter.mutate(
+      { name, prefix: isLimited ? prefix : null },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: `Successfully created filter "${name}"` });
+          onDismiss();
+        },
+      },
+    );
+  }
+
+  return (
+    <FormModal
+      title="Create filter"
+      submitLabel="Create filter"
+      errorHeader="Failed to create filter"
+      error={putFilter.error}
+      isSubmitting={putFilter.isPending}
+      onSubmit={submit}
+      onDismiss={onDismiss}
+    >
+      <FormField
+        label="Filter name"
+        constraintText="Up to 64 letters, numbers, periods, hyphens and underscores."
+        errorText={shown.name}
+      >
+        <Input value={name} onChange={({ detail }) => setName(detail.value)} />
+      </FormField>
+      <FormField label="Filter scope">
+        <RadioGroup
+          value={isLimited ? 'directory' : 'all'}
+          onChange={({ detail }) => setIsLimited(detail.value === 'directory')}
+          items={[
+            { value: 'all', label: 'This filter applies to all objects in the bucket' },
+            { value: 'directory', label: 'Limit the scope of this filter using a directory' },
+          ]}
+        />
+      </FormField>
+      {isLimited && (
+        <FormField label="Directory" errorText={shown.prefix}>
+          <Input
+            value={prefix}
+            placeholder="logs/"
+            onChange={({ detail }) => setPrefix(detail.value)}
+          />
+        </FormField>
+      )}
+    </FormModal>
+  );
+}
+
+export function RequestMetricsTab({ bucketName }: { bucketName: string }) {
+  const query = useRequestMetricsFilters(bucketName);
+  const deleteFilter = useDeleteRequestMetricsFilter(bucketName);
+  const [isCreating, setIsCreating] = useState(false);
+  const [deletedName, setDeletedName] = useState<string | null>(null);
+  const filters = query.data ?? [];
+
+  function renderActions(selected: RequestMetricsFilter | undefined) {
+    return (
+      <SpaceBetween direction="horizontal" size="xs">
+        <Button disabled={!selected} onClick={() => selected && setDeletedName(selected.name)}>
+          Delete
+        </Button>
+        <Button variant="primary" onClick={() => setIsCreating(true)}>
+          Create filter
+        </Button>
+      </SpaceBetween>
+    );
+  }
+
+  return (
+    <>
+      <S3ResourceTable
+        title="Request metrics"
+        resourceLabel="filters"
+        description="Filters choose the requests that S3 reports as CloudWatch request metrics: for the whole bucket or one directory."
+        query={query}
+        itemKey={(filter) => filter.name}
+        filterPlaceholder="Find filters by name"
+        emptyDescription="There are no request metrics filters for this bucket."
+        emptyAction={<Button onClick={() => setIsCreating(true)}>Create filter</Button>}
+        defaultSortingField="name"
+        renderActions={renderActions}
+        columnDefinitions={[
+          {
+            id: 'name',
+            header: 'Filter name',
+            cell: ({ name }) => name,
+            sortingField: 'name',
+            isRowHeader: true,
+          },
+          {
+            id: 'scope',
+            header: 'Filter scope',
+            cell: ({ prefix }) => (prefix === null ? 'Entire bucket' : `Directory ${prefix}`),
+          },
+        ]}
+      />
+      {isCreating && (
+        <CreateFilterModal
+          bucketName={bucketName}
+          takenNames={filters.map((filter) => filter.name)}
+          onDismiss={() => setIsCreating(false)}
+        />
+      )}
+      {deletedName !== null && (
+        <DeleteResourceModal
+          resourceType="filter"
+          resourceName={deletedName}
+          mutation={deleteFilter}
+          input={deletedName}
+          onDismiss={() => setDeletedName(null)}
+        >
+          S3 stops reporting request metrics for this filter.
+        </DeleteResourceModal>
+      )}
+    </>
+  );
+}

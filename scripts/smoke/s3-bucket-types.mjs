@@ -79,6 +79,23 @@ async function checkDirectoryAccessPoints(smoke) {
   );
 }
 
+async function checkDirectoryMetrics(smoke) {
+  const { page } = smoke;
+  await smoke.open(
+    `/s3/directory-buckets/${directoryBucket}?tab=metrics`,
+    page.getByText('There are no request metrics filters for this bucket.'),
+  );
+  await smoke.button('Create filter').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Filter name' }).fill('logs');
+  await dialog.getByText('Limit the scope of this filter using a directory').click();
+  await dialog.getByRole('textbox', { name: 'Directory' }).fill('logs/');
+  await dialog.getByRole('button', { name: 'Create filter' }).click();
+  await smoke.expectText('Successfully created filter "logs"');
+  await smoke.expectText('Directory logs/');
+  await smoke.screenshot('directory-request-metrics');
+}
+
 async function checkDirectoryLifecycle(smoke) {
   const { page } = smoke;
   await smoke.open(
@@ -239,6 +256,7 @@ await runSmoke({
   steps: {
     'directory buckets': checkDirectoryBuckets,
     'directory access points': checkDirectoryAccessPoints,
+    'directory metrics': checkDirectoryMetrics,
     'directory lifecycle': checkDirectoryLifecycle,
     'delete directory bucket': deleteDirectoryBucket,
     'table buckets': checkTableBuckets,

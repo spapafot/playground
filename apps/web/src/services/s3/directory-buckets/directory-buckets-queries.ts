@@ -44,6 +44,16 @@ function lifecycleKey(name: string) {
   return ['s3', 'directory-buckets', 'lifecycle', name] as const;
 }
 
+function metricsKey(name: string) {
+  return ['s3', 'directory-buckets', 'metrics', name] as const;
+}
+
+export interface RequestMetricsFilter {
+  name: string;
+  /** The directory the filter counts requests in, or null for the whole bucket. */
+  prefix: string | null;
+}
+
 export function useDirectoryBuckets() {
   return useQuery<DirectoryBucketSummary[], ApiError>({
     queryKey: LIST_KEY,
@@ -129,6 +139,36 @@ export function usePutDirectoryLifecycleRules(name: string) {
     (rules: DirectoryLifecycleRule[]) =>
       request<void>(`${bucketApiPath(name)}/lifecycle`, { method: 'PUT', body: { rules } }),
     [lifecycleKey(name)],
+  );
+}
+
+export function useRequestMetricsFilters(name: string) {
+  return useQuery<RequestMetricsFilter[], ApiError>({
+    queryKey: metricsKey(name),
+    queryFn: async () =>
+      (await request<{ filters: RequestMetricsFilter[] }>(`${bucketApiPath(name)}/metrics`))
+        .filters,
+  });
+}
+
+export function usePutRequestMetricsFilter(name: string) {
+  return useInvalidatingMutation(
+    ({ name: filterName, prefix }: RequestMetricsFilter) =>
+      request<void>(`${bucketApiPath(name)}/metrics/${encodeURIComponent(filterName)}`, {
+        method: 'PUT',
+        body: { prefix },
+      }),
+    [metricsKey(name)],
+  );
+}
+
+export function useDeleteRequestMetricsFilter(name: string) {
+  return useInvalidatingMutation(
+    (filterName: string) =>
+      request<void>(`${bucketApiPath(name)}/metrics/${encodeURIComponent(filterName)}`, {
+        method: 'DELETE',
+      }),
+    [metricsKey(name)],
   );
 }
 

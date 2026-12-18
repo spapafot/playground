@@ -28,8 +28,16 @@ import {
 } from './directory-buckets-queries';
 import { DeleteDirectoryBucketModal, EmptyDirectoryBucketModal } from './DirectoryBucketModals';
 import { LifecycleRulesTable } from './LifecycleRulesTable';
+import { RequestMetricsTab } from './RequestMetricsTab';
 
-const TAB_IDS = ['objects', 'properties', 'permissions', 'management', 'access-points'] as const;
+const TAB_IDS = [
+  'objects',
+  'properties',
+  'permissions',
+  'metrics',
+  'management',
+  'access-points',
+] as const;
 
 function PropertiesTab({ bucket }: { bucket: DirectoryBucketDetail }) {
   const setEncryption = useSetDirectoryBucketEncryption(bucket.name);
@@ -131,6 +139,11 @@ export function DirectoryBucketPage() {
                 id: 'permissions',
                 label: 'Permissions',
                 content: <PermissionsTab bucket={bucket} />,
+              },
+              {
+                id: 'metrics',
+                label: 'Metrics',
+                content: <RequestMetricsTab bucketName={bucket.name} />,
               },
               {
                 id: 'management',
