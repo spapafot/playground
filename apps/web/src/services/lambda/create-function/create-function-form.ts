@@ -1,5 +1,4 @@
-import { toTagMap, type TagDraft } from '../../../utils/tags';
-import { validateLambdaTags } from '../lambda-tags';
+import { toTagMap, type TagDraft, validateTags } from '../../../utils/tags';
 import {
   DEFAULT_RUNTIME,
   FUNCTION_NAME_PATTERN,
@@ -148,7 +147,7 @@ export function validateFunction(draft: FunctionDraft): FunctionErrors {
       'Choose a code signing configuration.',
     ),
     kmsKeyArn: requiredWhenOn('kms', draft.kmsKeyArn, 'Choose an AWS KMS key.'),
-    tags: isSettingOn(draft, 'tags') ? validateLambdaTags(draft.tags) : [],
+    tags: isSettingOn(draft, 'tags') ? validateTags(draft.tags) : [],
   };
 }
 

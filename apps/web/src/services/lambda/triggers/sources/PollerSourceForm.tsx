@@ -6,8 +6,7 @@ import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import { useState } from 'react';
 
 import { TagsEditor } from '../../../../components/TagsEditor';
-import { type TagDraft, toTagMap } from '../../../../utils/tags';
-import { validateLambdaTags } from '../../lambda-tags';
+import { type TagDraft, toTagMap, validateTags } from '../../../../utils/tags';
 import { ResourceArnField } from '../../components/ResourceArnField';
 import type { StartingPosition } from '../../lambda-types';
 import { resourceName } from '../../resource-links';
@@ -58,7 +57,7 @@ export function PollerSourceForm({ source, onSubmit }: PollerSourceFormProps) {
   const isArnValid = texts.arnPattern.test(arn);
   const nameErrors = validateSourceNames(source, names);
   const pollerErrors = validatePoller(draft, capabilities);
-  const tagErrors = validateLambdaTags(tags);
+  const tagErrors = validateTags(tags);
   const isDateMissing = position === AT_TIMESTAMP && !startingDate;
   const arnError = isSubmitted && !isArnValid ? texts.errorText : undefined;
   // DynamoDB streams keep one day of records and cannot start at a date

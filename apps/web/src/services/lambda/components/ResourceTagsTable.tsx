@@ -9,8 +9,7 @@ import { request, type ApiError } from '../../../api/client';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { TagsTable } from '../../../components/TagsTable';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { fromTagMap, toTagMap } from '../../../utils/tags';
-import { validateLambdaTags } from '../lambda-tags';
+import { fromTagMap, toTagMap, validateTags } from '../../../utils/tags';
 import { lambdaQueryKeys } from '../lambda-queries';
 import { QueryState } from './QueryState';
 
@@ -31,7 +30,7 @@ function ManageTagsModal({ resourceArn, tags, onDismiss }: ManageTagsModalProps)
   const reportError = useReportError();
   const [drafts, setDrafts] = useState(() => fromTagMap(tags));
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const keyErrors = validateLambdaTags(drafts);
+  const keyErrors = validateTags(drafts);
   const setTags = useMutation<void, ApiError, TagMap>({
     mutationFn: (newTags) =>
       request<void>(tagsPath(resourceArn), { method: 'PUT', body: { tags: newTags } }),

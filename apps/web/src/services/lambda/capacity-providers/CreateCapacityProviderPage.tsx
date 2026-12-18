@@ -14,8 +14,7 @@ import { FormActions } from '../../../components/FormActions';
 import { KmsKeyField } from '../../../components/KmsKeyField';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { toTagMap, type TagDraft } from '../../../utils/tags';
-import { validateLambdaTags } from '../lambda-tags';
+import { toTagMap, type TagDraft, validateTags } from '../../../utils/tags';
 import { ExecutionRolePicker } from '../components/ExecutionRolePicker';
 import { lambdaPaths } from '../lambda-paths';
 import { VpcFields } from '../settings/VpcFields';
@@ -167,7 +166,7 @@ export function CreateCapacityProviderPage() {
   const errors = validateProvider(draft);
   const vpcErrors = { ...validateVpcSelection(draft.vpc), vpcId: errors.vpcId };
   const scalingErrors = validateScaling(draft.scaling);
-  const tagErrors = validateLambdaTags(tags);
+  const tagErrors = validateTags(tags);
   const shownErrors = isSubmitted ? errors : {};
   const change = (changes: Partial<ProviderDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));

@@ -12,8 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { toTagMap, type TagDraft } from '../../../utils/tags';
-import { validateLambdaTags } from '../lambda-tags';
+import { toTagMap, type TagDraft, validateTags } from '../../../utils/tags';
 import { ExecutionRolePicker } from '../components/ExecutionRolePicker';
 import { lambdaPaths } from '../lambda-paths';
 import { CodeFields, ServiceFields } from './RevisionFields';
@@ -120,7 +119,7 @@ export function CreateWebFunctionPage() {
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const errors = validateWebFunction(draft);
-  const tagErrors = validateLambdaTags(tags);
+  const tagErrors = validateTags(tags);
   const shownErrors = isSubmitted ? errors : {};
   const change = (changes: Partial<WebFunctionDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));

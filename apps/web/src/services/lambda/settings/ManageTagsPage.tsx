@@ -4,8 +4,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { TagsEditor } from '../../../components/TagsEditor';
-import { fromTagMap, toTagMap } from '../../../utils/tags';
-import { validateLambdaTags } from '../lambda-tags';
+import { fromTagMap, toTagMap, validateTags } from '../../../utils/tags';
 import { EditFunctionForm } from '../components/EditFunctionForm';
 import { QueryState } from '../components/QueryState';
 import { lambdaPaths } from '../lambda-paths';
@@ -15,7 +14,7 @@ function TagsForm({ functionName, tags }: { functionName: string; tags: TagMap }
   const mutation = useSetFunctionTags(functionName);
   const [drafts, setDrafts] = useState(fromTagMap(tags));
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const keyErrors = validateLambdaTags(drafts);
+  const keyErrors = validateTags(drafts);
 
   function getInput(): TagMap | undefined {
     setIsSubmitted(true);
