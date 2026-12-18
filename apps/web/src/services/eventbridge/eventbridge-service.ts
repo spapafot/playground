@@ -10,6 +10,7 @@ import {
   EVENTBRIDGE_BASE_PATH,
   eventbridgePaths,
 } from './eventbridge-paths';
+import { integrationRoutes } from './integration/integration-routes';
 import { pipeRoutes } from './pipes/pipe-routes';
 import { schedulerRoutes } from './scheduler/scheduler-routes';
 
@@ -93,6 +94,15 @@ export const eventbridgeService: ServiceDefinition = {
         },
       ],
     },
+    {
+      type: 'section',
+      text: 'Integration',
+      defaultExpanded: true,
+      items: [
+        { type: 'link', text: 'API destinations', href: eventbridgePaths.apiDestinations },
+        { type: 'link', text: 'Connections', href: eventbridgePaths.connections },
+      ],
+    },
   ],
   // The fixed paths come before the patterns that would also match them
   routes: [
@@ -150,6 +160,7 @@ export const eventbridgeService: ServiceDefinition = {
       closesNavigation: true,
     },
     ...archiveRoutes,
+    ...integrationRoutes,
     ...pipeRoutes,
     ...schedulerRoutes,
   ],

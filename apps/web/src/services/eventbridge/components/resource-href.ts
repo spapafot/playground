@@ -29,7 +29,9 @@ export function resourceHref(arn: string): string | null {
     case 'ecs':
       return arn.includes(':cluster/') ? ecsPaths.cluster(name) : null;
     case 'events':
-      return arn.includes(':event-bus/') ? eventbridgePaths.eventBus(name) : null;
+      if (arn.includes(':event-bus/')) return eventbridgePaths.eventBus(name);
+      if (arn.includes(':api-destination/')) return eventbridgePaths.apiDestination(name);
+      return arn.includes(':connection/') ? eventbridgePaths.connection(name) : null;
     default:
       return null;
   }

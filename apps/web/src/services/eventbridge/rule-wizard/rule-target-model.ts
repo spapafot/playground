@@ -42,6 +42,7 @@ export const RULE_TARGET_KINDS: readonly TargetKind[] = [
   'codepipeline',
   'ecs',
   'events',
+  'api-destination',
   'firehose',
   'glue',
   'kinesis',

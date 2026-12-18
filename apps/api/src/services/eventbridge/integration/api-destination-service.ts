@@ -1,0 +1,146 @@
+import {
+  type ApiDestination,
+  CreateApiDestinationCommand,
+  DeleteApiDestinationCommand,
+  DescribeApiDestinationCommand,
+  ListApiDestinationsCommand,
+  UpdateApiDestinationCommand,
+} from '@aws-sdk/client-eventbridge';
+import { emptyToNull, PAGE_SIZE } from '../eventbridge-common.js';
+import type { EventBridgeContext } from '../eventbridge-context.js';
+
+export const API_DESTINATION_HTTP_METHODS = [
+  'POST',
+  'GET',
+  'HEAD',
+  'OPTIONS',
+  'PUT',
+  'PATCH',
+  'DELETE',
+] as const;
+
+const CONNECTION_RESOURCE = ':connection/';
+
+export interface ApiDestinationSummary {
+  name: string;
+  arn: string;
+  /** ACTIVE or INACTIVE. */
+  state: string;
+  connectionArn: string;
+  connectionName: string;
+  /** May end in a "*" that each target fills in with a path parameter. */
+  endpoint: string;
+  httpMethod: string;
+  /** EventBridge sets 300 when none is given. */
+  rateLimitPerSecond: number | null;
+  createdAt: string | null;
+  modifiedAt: string | null;
+}
+
+export interface ApiDestinationDetail extends ApiDestinationSummary {
+  description: string | null;
+}
+
+export interface ApiDestinationInput {
+  description?: string;
+  connectionArn: string;
+  endpoint: string;
+  httpMethod: (typeof API_DESTINATION_HTTP_METHODS)[number];
+  rateLimitPerSecond?: number;
+}
+
+export interface CreateApiDestinationInput extends ApiDestinationInput {
+  name: string;
+}
+
+/** "connection/<name>/<id>" names the connection by its middle part. */
+export function connectionNameFromArn(arn: string): string {
+  return arn.split(CONNECTION_RESOURCE)[1]?.split('/')[0] ?? '';
+}
+
+export function toApiDestinationSummary(destination: ApiDestination): ApiDestinationSummary {
+  const connectionArn = destination.ConnectionArn ?? '';
+  return {
+    name: destination.Name ?? '',
+    arn: destination.ApiDestinationArn ?? '',
+    state: destination.ApiDestinationState ?? '',
+    connectionArn,
+    connectionName: connectionNameFromArn(connectionArn),
+    endpoint: destination.InvocationEndpoint ?? '',
+    httpMethod: destination.HttpMethod ?? '',
+    rateLimitPerSecond: destination.InvocationRateLimitPerSecond ?? null,
+    createdAt: destination.CreationTime?.toISOString() ?? null,
+    modifiedAt: destination.LastModifiedTime?.toISOString() ?? null,
+  };
+}
+
+export async function listApiDestinations(
+  context: EventBridgeContext,
+): Promise<ApiDestinationSummary[]> {
+  const destinations: ApiDestinationSummary[] = [];
+  let nextToken: string | undefined;
+  do {
+    const page = await context
+      .eventbridge()
+      .send(new ListApiDestinationsCommand({ Limit: PAGE_SIZE, NextToken: nextToken }));
+    destinations.push(...(page.ApiDestinations ?? []).map(toApiDestinationSummary));
+    nextToken = page.NextToken;
+  } while (nextToken);
+  return destinations;
+}
+
+export async function getApiDestination(
+  context: EventBridgeContext,
+  name: string,
+): Promise<ApiDestinationDetail> {
+  const destination = await context
+    .eventbridge()
+    .send(new DescribeApiDestinationCommand({ Name: name }));
+  return {
+    ...toApiDestinationSummary(destination),
+    description: emptyToNull(destination.Description),
+  };
+}
+
+export async function createApiDestination(
+  context: EventBridgeContext,
+  input: CreateApiDestinationInput,
+): Promise<string> {
+  const response = await context.eventbridge().send(
+    new CreateApiDestinationCommand({
+      Name: input.name,
+      Description: input.description,
+      ConnectionArn: input.connectionArn,
+      InvocationEndpoint: input.endpoint,
+      HttpMethod: input.httpMethod,
+      InvocationRateLimitPerSecond: input.rateLimitPerSecond,
+    }),
+  );
+  return response.ApiDestinationArn ?? '';
+}
+
+export async function updateApiDestination(
+  context: EventBridgeContext,
+  name: string,
+  input: ApiDestinationInput,
+): Promise<string> {
+  // UpdateApiDestination keeps what is left out, so a cleared description is sent empty
+  const response = await context.eventbridge().send(
+    new UpdateApiDestinationCommand({
+      Name: name,
+      Description: input.description ?? '',
+      ConnectionArn: input.connectionArn,
+      InvocationEndpoint: input.endpoint,
+      HttpMethod: input.httpMethod,
+      InvocationRateLimitPerSecond: input.rateLimitPerSecond,
+    }),
+  );
+  return response.ApiDestinationArn ?? '';
+}
+
+export async function deleteApiDestination(
+  context: EventBridgeContext,
+  name: string,
+): Promise<void> {
+  await context.eventbridge().send(new DeleteApiDestinationCommand({ Name: name }));
+}

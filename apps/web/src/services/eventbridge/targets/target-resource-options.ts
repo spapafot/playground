@@ -35,6 +35,12 @@ const RESOURCE_SOURCES: Partial<Record<ResourceKind, ResourceSource>> = {
     arnKey: 'streamArn',
   },
   events: { path: '/eventbridge/buses', listKey: 'eventBuses', nameKey: 'name', arnKey: 'arn' },
+  'api-destination': {
+    path: '/eventbridge/api-destinations',
+    listKey: 'apiDestinations',
+    nameKey: 'name',
+    arnKey: 'arn',
+  },
   logs: { path: '/cloudwatch/log-groups', listKey: 'logGroups', nameKey: 'name', arnKey: 'arn' },
   ecs: {
     path: '/ecs/clusters',

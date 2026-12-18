@@ -27,6 +27,8 @@ const SCHEDULE_GROUPS_PATH = `${EVENTBRIDGE_BASE_PATH}/schedule-groups`;
 const ARCHIVES_PATH = `${EVENTBRIDGE_BASE_PATH}/archives`;
 const REPLAYS_PATH = `${EVENTBRIDGE_BASE_PATH}/replays`;
 const PIPES_PATH = `${EVENTBRIDGE_BASE_PATH}/pipes`;
+const API_DESTINATIONS_PATH = `${EVENTBRIDGE_BASE_PATH}/api-destinations`;
+const CONNECTIONS_PATH = `${EVENTBRIDGE_BASE_PATH}/connections`;
 
 function withQuery(path: string, name: string, value: string | undefined): string {
   return value ? `${path}?${name}=${encodeURIComponent(value)}` : path;
@@ -46,6 +48,14 @@ function schedulePath(groupName: string, name: string): string {
 
 function pipePath(name: string): string {
   return `${PIPES_PATH}/${encodeURIComponent(name)}`;
+}
+
+function apiDestinationPath(name: string): string {
+  return `${API_DESTINATIONS_PATH}/${encodeURIComponent(name)}`;
+}
+
+function connectionPath(name: string): string {
+  return `${CONNECTIONS_PATH}/${encodeURIComponent(name)}`;
 }
 
 export const eventbridgePaths = {
@@ -95,6 +105,19 @@ export const eventbridgePaths = {
   startReplay: (archiveName?: string) =>
     withQuery(`${REPLAYS_PATH}/create`, ARCHIVE_QUERY_PARAMETER, archiveName),
   replay: (name: string) => `${REPLAYS_PATH}/${encodeURIComponent(name)}`,
+
+  apiDestinations: API_DESTINATIONS_PATH,
+  createApiDestination: `${API_DESTINATIONS_PATH}/create`,
+  apiDestinationPattern: `${API_DESTINATIONS_PATH}/:name`,
+  editApiDestinationPattern: `${API_DESTINATIONS_PATH}/:name/edit`,
+  apiDestination: apiDestinationPath,
+  editApiDestination: (name: string) => `${apiDestinationPath(name)}/edit`,
+  connections: CONNECTIONS_PATH,
+  createConnection: `${CONNECTIONS_PATH}/create`,
+  connectionPattern: `${CONNECTIONS_PATH}/:name`,
+  editConnectionPattern: `${CONNECTIONS_PATH}/:name/edit`,
+  connection: connectionPath,
+  editConnection: (name: string) => `${connectionPath(name)}/edit`,
 
   pipes: PIPES_PATH,
   createPipe: `${PIPES_PATH}/create`,

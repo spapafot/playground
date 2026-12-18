@@ -23,6 +23,10 @@ const KIND_TEXTS: Partial<Record<ResourceKind, KindText>> = {
   sns: { label: 'SNS topic', placeholder: `sns:${PLACE}:my-topic` },
   lambda: { label: 'Lambda function', placeholder: `lambda:${PLACE}:function:my-function` },
   events: { label: 'Event bus', placeholder: `events:${PLACE}:event-bus/my-bus` },
+  'api-destination': {
+    label: 'API destination',
+    placeholder: `events:${PLACE}:api-destination/my-destination/my-id`,
+  },
   states: { label: 'State machine', placeholder: `states:${PLACE}:stateMachine:my-workflow` },
   kinesis: { label: 'Kinesis stream', placeholder: `kinesis:${PLACE}:stream/my-stream` },
   dynamodb: {

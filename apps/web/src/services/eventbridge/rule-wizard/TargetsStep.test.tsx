@@ -19,6 +19,7 @@ const ROLES_API_PATH = `${EVENTBRIDGE_API_PATH}/service-roles`;
 const QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:orders';
 const PROJECT_ARN = 'arn:aws:codebuild:us-east-1:000000000000:project/orders';
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/invoke';
+const DESTINATION_ARN = 'arn:aws:events:us-east-1:000000000000:api-destination/orders/4b5a6978';
 
 function mockTargetsApi(
   targets: RuleTarget[] = [createSqsTarget()],
@@ -115,6 +116,40 @@ describe('TargetsStep', () => {
     ]);
     const [body] = getRequestBodies(fetchMock, 'PUT', RULE_API_PATH);
     expect(body).toMatchObject({ targets: [{ arn: PROJECT_ARN, roleArn: ROLE_ARN }] });
+  });
+
+  it('should send to a chosen API destination with its path parameter and a role', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockTargetsApi(undefined, {
+      [`${EVENTBRIDGE_API_PATH}/api-destinations`]: {
+        body: { apiDestinations: [{ name: 'orders', arn: DESTINATION_ARN }] },
+      },
+    });
+    renderApp(TARGETS_STEP_PATH);
+    await chooseOption(user, /Target type 1/, 'EventBridge API destination');
+    await user.click(screen.getByRole('combobox', { name: 'API destination' }));
+    await user.click(await screen.findByRole('option', { name: /orders/ }));
+    await user.type(screen.getByRole('textbox', { name: /Path parameters/ }), 'pending');
+
+    // Act
+    await saveRule(user);
+
+    // Assert
+    await screen.findByText('Rule order-created was updated successfully.');
+    expect(getRequestBodies(fetchMock, 'POST', ROLES_API_PATH)).toMatchObject([
+      { service: 'events', targetArns: [DESTINATION_ARN] },
+    ]);
+    const [body] = getRequestBodies(fetchMock, 'PUT', RULE_API_PATH);
+    expect(body).toMatchObject({
+      targets: [
+        {
+          arn: DESTINATION_ARN,
+          roleArn: ROLE_ARN,
+          http: { pathParameters: ['pending'], headers: {}, queryStrings: {} },
+        },
+      ],
+    });
   });
 
   it('should create the role only once when the rule is saved at the second try', async () => {
