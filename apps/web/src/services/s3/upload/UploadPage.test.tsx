@@ -100,6 +100,29 @@ function findRow(name: string): HTMLElement {
 }
 
 describe('UploadPage', () => {
+  describe('when the bucket has no versioning', () => {
+    it('should enable Bucket Versioning only after a confirmation', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const versioningRoute = 'PUT /api/s3/buckets/demo/versioning';
+      const api = mockS3Api({ ...baseRoutes, [versioningRoute]: { status: 204 } });
+      renderUploadPage();
+      await user.click(await screen.findByRole('button', { name: 'Destination details' }));
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Enable Bucket Versioning' }));
+      const dialog = await screen.findByRole('dialog');
+      const requestsBeforeConfirming = api.requestsTo(versioningRoute).length;
+      await user.click(within(dialog).getByRole('button', { name: 'Enable' }));
+
+      // Assert
+      expect(requestsBeforeConfirming).toBe(0);
+      expect(api.requestsTo(versioningRoute).map((request) => request.body)).toEqual([
+        { enabled: true },
+      ]);
+    });
+  });
+
   describe('when files are added', () => {
     it('should list the files with their type and the total size in the title', async () => {
       // Arrange

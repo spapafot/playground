@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -183,6 +183,9 @@ describe('bucket management pages', () => {
 
       // Act
       await user.click(await screen.findByRole('button', { name: 'Enable Bucket Versioning' }));
+      await user.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Enable' }),
+      );
       await user.click(screen.getByRole('checkbox', { name: 'Replication Time Control (RTC)' }));
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
