@@ -1,0 +1,20 @@
+import { request } from '../../../api/client';
+import type { TagMap } from '../s3-types';
+import type { GroupFilter, StorageLensGroup } from './storage-lens-groups-types';
+
+const GROUPS_PATH = '/s3/storage-lens-groups';
+
+function groupPath(name: string): string {
+  return `${GROUPS_PATH}/${encodeURIComponent(name)}`;
+}
+
+export const storageLensGroupsApi = {
+  get: async (name: string) => (await request<{ group: StorageLensGroup }>(groupPath(name))).group,
+  create: (input: { name: string; filter: GroupFilter; tags?: TagMap }) =>
+    request<unknown>(GROUPS_PATH, { method: 'POST', body: input }),
+  update: (name: string, filter: GroupFilter) =>
+    request<void>(groupPath(name), { method: 'PUT', body: { filter } }),
+  setTags: (name: string, tags: TagMap) =>
+    request<void>(`${groupPath(name)}/tags`, { method: 'PUT', body: { tags } }),
+  delete: (name: string) => request<void>(groupPath(name), { method: 'DELETE' }),
+};

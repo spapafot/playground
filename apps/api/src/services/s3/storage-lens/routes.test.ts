@@ -25,20 +25,37 @@ const FREE_SETTINGS: DashboardSettings = {
   scope: { mode: 'all', buckets: [] },
   metricCategories: [],
   prefixAggregation: null,
+  storageLensGroups: null,
   isCloudWatchPublished: false,
   metricsExport: null,
+  tableExport: null,
+  expandedPrefixesExport: null,
 };
 const ADVANCED_SETTINGS: DashboardSettings = {
   isEnabled: true,
   scope: { mode: 'include', buckets: ['demo-bucket'] },
   metricCategories: ['activity', 'costOptimization'],
   prefixAggregation: { delimiter: '/', maxDepth: 3, minStoragePercentage: 5 },
+  storageLensGroups: null,
   isCloudWatchPublished: true,
   metricsExport: {
     format: 'Parquet',
     bucketName: 'report-bucket',
     prefix: 'lens',
     encryption: 'SSE-S3',
+  },
+  tableExport: null,
+  expandedPrefixesExport: null,
+};
+const KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/report';
+const GROUP_ARN = `arn:aws:s3:us-east-1:${TEST_ACCOUNT_ID}:storage-lens-group/finance`;
+const REPORT_SETTINGS: DashboardSettings = {
+  ...FREE_SETTINGS,
+  storageLensGroups: { mode: 'include', names: ['finance'] },
+  tableExport: { encryption: 'SSE-KMS', kmsKeyArn: KEY_ARN },
+  expandedPrefixesExport: {
+    bucket: { format: 'CSV', bucketName: 'report-bucket', encryption: 'none' },
+    table: { encryption: 'SSE-S3' },
   },
 };
 
@@ -155,7 +172,7 @@ describe('Storage Lens routes', () => {
         IsEnabled: true,
         AccountLevel: { ActivityMetrics: ENABLED, BucketLevel: { ActivityMetrics: ENABLED } },
         Include: { Regions: ['us-east-1'], Buckets: ['arn:aws:s3:::old'] },
-        DataExport: { StorageLensTableDestination: ENABLED },
+        PrefixDelimiter: '#',
       },
     });
     controlMock
@@ -176,9 +193,99 @@ describe('Storage Lens routes', () => {
         IsEnabled: false,
         AccountLevel: { BucketLevel: {} },
         Include: { Regions: ['us-east-1'] },
-        DataExport: { StorageLensTableDestination: ENABLED },
+        PrefixDelimiter: '#',
+        DataExport: {},
       },
     });
+  });
+
+  it('should send the table destinations, the expanded prefixes report and the groups', async () => {
+    const { status } = await callRoute(routes(), '/storage-lens', 'POST', {
+      name: 'reports',
+      settings: REPORT_SETTINGS,
+    });
+
+    expect(status).toBe(201);
+    expect(storedConfiguration()?.StorageLensConfiguration).toEqual({
+      Id: 'reports',
+      IsEnabled: true,
+      AccountLevel: {
+        StorageLensGroupLevel: { SelectionCriteria: { Include: [GROUP_ARN] } },
+        BucketLevel: {},
+      },
+      DataExport: {
+        StorageLensTableDestination: {
+          IsEnabled: true,
+          Encryption: { SSEKMS: { KeyId: KEY_ARN } },
+        },
+      },
+      ExpandedPrefixesDataExport: {
+        S3BucketDestination: {
+          Format: 'CSV',
+          OutputSchemaVersion: 'V_1',
+          AccountId: TEST_ACCOUNT_ID,
+          Arn: 'arn:aws:s3:::report-bucket',
+        },
+        StorageLensTableDestination: { IsEnabled: true, Encryption: { SSES3: {} } },
+      },
+    });
+  });
+
+  it('should read the table destinations, the expanded prefixes report and the groups', async () => {
+    controlMock.on(GetStorageLensConfigurationCommand).resolves({
+      StorageLensConfiguration: {
+        Id: 'reports',
+        IsEnabled: true,
+        AccountLevel: {
+          StorageLensGroupLevel: { SelectionCriteria: { Include: [GROUP_ARN] } },
+          BucketLevel: {},
+        },
+        DataExport: {
+          StorageLensTableDestination: {
+            IsEnabled: true,
+            Encryption: { SSEKMS: { KeyId: KEY_ARN } },
+          },
+        },
+        ExpandedPrefixesDataExport: {
+          S3BucketDestination: {
+            Format: 'CSV',
+            OutputSchemaVersion: 'V_1',
+            AccountId: TEST_ACCOUNT_ID,
+            Arn: 'arn:aws:s3:::report-bucket',
+          },
+          StorageLensTableDestination: { IsEnabled: true, Encryption: { SSES3: {} } },
+        },
+      },
+    });
+
+    const { body } = await callRoute(routes(), '/storage-lens/reports');
+
+    expect(body).toMatchObject({ dashboard: { settings: REPORT_SETTINGS } });
+  });
+
+  it('should read a dashboard that aggregates every Storage Lens group', async () => {
+    controlMock.on(GetStorageLensConfigurationCommand).resolves({
+      StorageLensConfiguration: {
+        Id: 'groups',
+        IsEnabled: true,
+        AccountLevel: { StorageLensGroupLevel: {}, BucketLevel: {} },
+      },
+    });
+
+    const { body } = await callRoute(routes(), '/storage-lens/groups');
+
+    expect(body).toMatchObject({
+      dashboard: { settings: { storageLensGroups: { mode: 'all', names: [] } } },
+    });
+  });
+
+  it('should refuse an expanded prefixes report without a destination', async () => {
+    const { status } = await callRoute(routes(), '/storage-lens', 'POST', {
+      name: 'no-destination',
+      settings: { ...FREE_SETTINGS, expandedPrefixesExport: { bucket: null, table: null } },
+    });
+
+    expect(status).toBe(400);
   });
 
   it('should refuse an SSE-KMS export without a key', async () => {

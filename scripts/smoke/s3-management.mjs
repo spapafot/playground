@@ -18,6 +18,7 @@ const source = `lc-s3a-smoke-src-${suffix}`;
 const target = `lc-s3a-smoke-dst-${suffix}`;
 const roleName = `lc-s3a-smoke-role-${suffix}`;
 const dashboard = `lc-s3a-smoke-lens-${suffix}`;
+const group = `lc-s3a-smoke-group-${suffix}`;
 
 async function checkBatchOperations(smoke) {
   const { page } = smoke;
@@ -70,12 +71,18 @@ async function checkStorageLens(smoke) {
   await page.keyboard.press('Escape');
   await page.getByRole('radio', { name: /^Advanced tier/ }).click();
   await page.getByRole('checkbox', { name: /^Prefix aggregation/ }).check();
+  await page.getByRole('checkbox', { name: /^Storage Lens group aggregation/ }).check();
+  await page.getByText('Include all Storage Lens groups in home Region in this account').click();
   await page.getByRole('checkbox', { name: /^Default metrics report/ }).check();
   await smoke.choose(/Destination bucket/, target);
+  await page.getByRole('checkbox', { name: /^Expanded prefixes metrics report/ }).check();
+  await page.getByRole('radio', { name: 'Table bucket' }).last().check();
   await smoke.screenshot('create-dashboard');
   await smoke.button('Create dashboard').click();
   await smoke.expectText(`Successfully created dashboard "${dashboard}"`);
   await smoke.expectText('Advanced tier');
+  await smoke.expectText('Include all Storage Lens groups in home Region in this account');
+  await smoke.expectText('Expanded prefixes metrics report');
   await smoke.screenshot('dashboard');
 
   await smoke.button('Edit').click();
@@ -92,8 +99,35 @@ async function checkStorageLens(smoke) {
   await smoke.confirmDelete(dashboard, `Successfully deleted dashboard "${dashboard}"`);
 }
 
+async function checkStorageLensGroups(smoke) {
+  const { page } = smoke;
+  await smoke.open('/s3/lens-groups', smoke.heading('Storage Lens groups'));
+  await smoke.button('Create Storage Lens group').click();
+  // The list page has a field of the same name
+  await smoke.heading('Scope').waitFor();
+  await smoke.field('Storage Lens group name').fill(group);
+  await page.getByRole('checkbox', { name: /^Prefixes/ }).check();
+  await page.getByRole('checkbox', { name: /^Size/ }).check();
+  await page.getByRole('textbox', { name: 'Prefix 1' }).fill('logs/');
+  await page.getByRole('spinbutton', { name: /Maximum object size/ }).fill('1048576');
+  await smoke.screenshot('create-storage-lens-group');
+  await smoke.button('Create Storage Lens group').click();
+  await smoke.expectText(`Successfully created Storage Lens group "${group}"`);
+  await smoke.expectText('Less than 1048576 bytes');
+  await smoke.screenshot('storage-lens-group');
+
+  await smoke.open('/s3/lens-groups', smoke.field('Storage Lens group name'));
+  await smoke.field('Storage Lens group name').fill(group);
+  await smoke.screenshot('storage-lens-groups');
+  await smoke.button('View group').click();
+  await smoke.heading('Scope').waitFor();
+  await smoke.button('Delete').click();
+  await smoke.confirmDelete(group, `Successfully deleted Storage Lens group "${group}"`);
+}
+
 async function cleanUp() {
   await s3Api('DELETE', `/storage-lens/${dashboard}`);
+  await s3Api('DELETE', `/storage-lens-groups/${group}`);
   await removeBucket(source);
   await removeBucket(target);
   await removeRole(roleName);
@@ -101,7 +135,11 @@ async function cleanUp() {
 
 await runSmoke({
   name: 'management',
-  warmUpPaths: ['/s3/jobs', '/s3/jobs/create', '/s3/lens', '/s3/lens/create'],
-  steps: { 'Batch Operations': checkBatchOperations, 'Storage Lens': checkStorageLens },
+  warmUpPaths: ['/s3/jobs', '/s3/jobs/create', '/s3/lens', '/s3/lens/create', '/s3/lens-groups'],
+  steps: {
+    'Batch Operations': checkBatchOperations,
+    'Storage Lens': checkStorageLens,
+    'Storage Lens groups': checkStorageLensGroups,
+  },
   cleanUp,
 });

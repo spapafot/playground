@@ -21,6 +21,7 @@ import {
   type StorageLensTier,
 } from './storage-lens-form';
 import type { MetricCategory, ScopeMode } from './storage-lens-types';
+import { StorageLensGroupFields } from './StorageLensGroupFields';
 
 export interface SettingsSectionProps {
   form: DashboardFormValues;
@@ -100,7 +101,7 @@ export function TierSection({ form, errors, onChange }: SettingsSectionProps) {
               value: 'advanced',
               label: TIER_LABELS.advanced,
               description:
-                'More metric categories, prefix aggregation and CloudWatch publishing. Queries cover 15 months.',
+                'More metric categories, prefix and Storage Lens group aggregation, CloudWatch publishing and the expanded prefixes report. Queries cover 15 months.',
             },
           ]}
         />
@@ -132,7 +133,7 @@ export function TierSection({ form, errors, onChange }: SettingsSectionProps) {
   );
 }
 
-/** Only dashboards of the advanced tier aggregate by prefix. */
+/** Only dashboards of the advanced tier aggregate by prefix or by Storage Lens group. */
 export function AggregationSection({ form, errors, onChange }: SettingsSectionProps) {
   return (
     <Container header={<Header variant="h2">Metrics aggregation</Header>}>
@@ -179,6 +180,16 @@ export function AggregationSection({ form, errors, onChange }: SettingsSectionPr
               />
             </FormField>
           </SpaceBetween>
+        )}
+        <Checkbox
+          checked={form.hasGroupAggregation}
+          description="Collects the metrics of the objects that match each Storage Lens group."
+          onChange={({ detail }) => onChange({ hasGroupAggregation: detail.checked })}
+        >
+          Storage Lens group aggregation
+        </Checkbox>
+        {form.hasGroupAggregation && (
+          <StorageLensGroupFields form={form} errors={errors} onChange={onChange} />
         )}
       </SpaceBetween>
     </Container>

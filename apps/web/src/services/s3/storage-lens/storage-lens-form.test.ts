@@ -13,6 +13,7 @@ const SETTINGS: DashboardSettings = {
   scope: { mode: 'exclude', buckets: ['a-bucket'] },
   metricCategories: ['activity', 'performance'],
   prefixAggregation: { delimiter: '-', maxDepth: 3, minStoragePercentage: 7 },
+  storageLensGroups: { mode: 'exclude', names: ['archive'] },
   isCloudWatchPublished: true,
   metricsExport: {
     format: 'Parquet',
@@ -21,11 +22,35 @@ const SETTINGS: DashboardSettings = {
     encryption: 'SSE-KMS',
     kmsKeyArn: 'arn:aws:kms:us-east-1:000000000000:key/1',
   },
+  tableExport: null,
+  expandedPrefixesExport: { bucket: null, table: { encryption: 'SSE-S3' } },
 };
 
 describe('toFormValues', () => {
   it('should bring stored settings back unchanged', () => {
     expect(toDashboardSettings(toFormValues(SETTINGS))).toEqual(SETTINGS);
+  });
+
+  it('should bring back a table bucket report and every Storage Lens group', () => {
+    const settings: DashboardSettings = {
+      ...SETTINGS,
+      storageLensGroups: { mode: 'all', names: [] },
+      metricsExport: null,
+      tableExport: { encryption: 'none' },
+      expandedPrefixesExport: null,
+    };
+
+    expect(toDashboardSettings(toFormValues(settings))).toEqual(settings);
+  });
+
+  it('should drop the advanced reports and groups of a free dashboard', () => {
+    const form = { ...toFormValues(SETTINGS), tier: 'free' as const };
+
+    expect(toDashboardSettings(form)).toMatchObject({
+      storageLensGroups: null,
+      expandedPrefixesExport: null,
+      metricsExport: SETTINGS.metricsExport,
+    });
   });
 
   it('should keep an advanced dashboard without metric categories', () => {
@@ -51,13 +76,43 @@ describe('validateDashboardForm', () => {
   it('should want a bucket and a key for an encrypted export', () => {
     const errors = validateDashboardForm({
       ...EMPTY_DASHBOARD_FORM,
-      hasExport: true,
-      exportEncryption: 'SSE-KMS',
+      defaultReport: {
+        ...EMPTY_DASHBOARD_FORM.defaultReport,
+        isEnabled: true,
+        encryption: 'SSE-KMS',
+      },
     });
 
     expect(errors).toMatchObject({
       exportBucket: 'Choose a destination bucket.',
       exportKeyArn: 'Choose an AWS KMS key.',
     });
+  });
+
+  it('should not want a bucket for a report to a table bucket', () => {
+    const errors = validateDashboardForm({
+      ...EMPTY_DASHBOARD_FORM,
+      defaultReport: {
+        ...EMPTY_DASHBOARD_FORM.defaultReport,
+        isEnabled: true,
+        bucketType: 'table',
+      },
+    });
+
+    expect(errors.exportBucket).toBeUndefined();
+  });
+
+  it('should want valid group names unless every group is included', () => {
+    const form = {
+      ...EMPTY_DASHBOARD_FORM,
+      tier: 'advanced' as const,
+      hasGroupAggregation: true,
+      groupNames: ['has space'],
+    };
+
+    expect(validateDashboardForm(form).groupNames).toBe(
+      'Group names have up to 64 letters, digits, hyphens and underscores.',
+    );
+    expect(validateDashboardForm({ ...form, includesAllGroups: true }).groupNames).toBeUndefined();
   });
 });

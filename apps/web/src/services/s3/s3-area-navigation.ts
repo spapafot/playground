@@ -16,6 +16,8 @@ import { directoryBucketPaths } from './directory-buckets/directory-buckets-path
 import { directoryBucketRoutes } from './directory-buckets/directory-buckets-routes';
 import { fileSystemPaths } from './file-systems/file-systems-paths';
 import { fileSystemRoutes } from './file-systems/file-systems-routes';
+import { storageLensGroupPaths } from './storage-lens-groups/storage-lens-groups-paths';
+import { storageLensGroupRoutes } from './storage-lens-groups/storage-lens-groups-routes';
 import { storageLensPaths } from './storage-lens/storage-lens-paths';
 import { storageLensRoutes } from './storage-lens/storage-lens-routes';
 import { tableBucketPaths } from './table-buckets/table-buckets-paths';
@@ -56,6 +58,7 @@ export const s3AreaNavItems: SideNavigationProps.Item[] = [
     text: 'Storage management and insights',
     items: [
       { type: 'link', text: 'Storage Lens', href: storageLensPaths.list },
+      { type: 'link', text: 'Storage Lens groups', href: storageLensGroupPaths.list },
       { type: 'link', text: 'Batch Operations', href: batchJobPaths.list },
     ],
   },
@@ -79,4 +82,5 @@ export const s3AreaRoutes: ServiceRoute[] = [
   ...accessGrantsRoutes,
   ...accessAnalyzerRoutes,
   ...storageLensRoutes,
+  ...storageLensGroupRoutes,
 ];

@@ -4,6 +4,8 @@ import type {
   S3BucketDestination,
   StorageLensConfiguration,
   StorageLensDataExportEncryption,
+  StorageLensGroupLevel,
+  StorageLensTableDestination,
 } from '@aws-sdk/client-s3-control';
 import { z } from 'zod';
 
@@ -11,6 +13,8 @@ const BUCKET_ARN_PREFIX = 'arn:aws:s3:::';
 const MAX_SCOPE_BUCKETS = 50;
 const MAX_PREFIX_DEPTH = 10;
 const MAX_PERCENTAGE = 100;
+const MAX_STORAGE_LENS_GROUPS = 50;
+const GROUP_ARN_MARKER = ':storage-lens-group/';
 
 /** The advanced metric categories by the member that turns them on, for account and bucket level. */
 const METRIC_MEMBERS = {
@@ -25,13 +29,32 @@ const METRIC_CATEGORIES = Object.keys(METRIC_MEMBERS) as [MetricCategory, ...Met
 
 const bucketNameSchema = z.string().min(3).max(63);
 
-const exportSchema = z.object({
-  format: z.enum(['CSV', 'Parquet']),
-  bucketName: bucketNameSchema,
-  prefix: z.string().optional(),
+/** The name rules of CreateStorageLensGroup. */
+export const storageLensGroupNameSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{1,64}$/, 'Use up to 64 letters, digits, hyphens and underscores.');
+
+const encryptionFields = {
   encryption: z.enum(['none', 'SSE-S3', 'SSE-KMS']),
   kmsKeyArn: z.string().min(1).optional(),
-});
+};
+
+function hasKeyWhenNeeded({ encryption, kmsKeyArn }: { encryption: string; kmsKeyArn?: string }) {
+  return encryption !== 'SSE-KMS' || Boolean(kmsKeyArn);
+}
+const KEY_REQUIRED = { message: 'SSE-KMS needs a key' };
+
+const exportSchema = z
+  .object({
+    format: z.enum(['CSV', 'Parquet']),
+    bucketName: bucketNameSchema,
+    prefix: z.string().optional(),
+    ...encryptionFields,
+  })
+  .refine(hasKeyWhenNeeded, KEY_REQUIRED);
+
+/** A table bucket destination: AWS keeps the report in its own aws-s3 table bucket. */
+const tableExportSchema = z.object(encryptionFields).refine(hasKeyWhenNeeded, KEY_REQUIRED);
 
 export const dashboardSettingsSchema = z.object({
   isEnabled: z.boolean(),
@@ -47,10 +70,24 @@ export const dashboardSettingsSchema = z.object({
       minStoragePercentage: z.number().min(1).max(MAX_PERCENTAGE),
     })
     .nullable(),
+  storageLensGroups: z
+    .object({
+      mode: z.enum(['all', 'include', 'exclude']),
+      names: z.array(storageLensGroupNameSchema).max(MAX_STORAGE_LENS_GROUPS),
+    })
+    .refine(({ mode, names }) => mode === 'all' || names.length > 0, {
+      message: 'Name at least one Storage Lens group',
+    })
+    .nullable(),
   isCloudWatchPublished: z.boolean(),
-  metricsExport: exportSchema
-    .refine(({ encryption, kmsKeyArn }) => encryption !== 'SSE-KMS' || Boolean(kmsKeyArn), {
-      message: 'SSE-KMS needs a key',
+  /** The default metrics report to a general purpose bucket. */
+  metricsExport: exportSchema.nullable(),
+  /** The default metrics report to a table bucket. */
+  tableExport: tableExportSchema.nullable(),
+  expandedPrefixesExport: z
+    .object({ bucket: exportSchema.nullable(), table: tableExportSchema.nullable() })
+    .refine(({ bucket, table }) => bucket !== null || table !== null, {
+      message: 'Choose a destination for the expanded prefixes metrics report',
     })
     .nullable(),
 });
@@ -58,6 +95,8 @@ export const dashboardSettingsSchema = z.object({
 /** The part of a Storage Lens configuration that the dashboard form edits. */
 export type DashboardSettings = z.infer<typeof dashboardSettingsSchema>;
 type MetricsExport = NonNullable<DashboardSettings['metricsExport']>;
+type TableExport = NonNullable<DashboardSettings['tableExport']>;
+type StorageLensGroups = NonNullable<DashboardSettings['storageLensGroups']>;
 
 function toBucketName(arn: string): string {
   return arn.startsWith(BUCKET_ARN_PREFIX) ? arn.slice(BUCKET_ARN_PREFIX.length) : arn;
@@ -77,23 +116,47 @@ function readScope({ Include, Exclude }: StorageLensConfiguration): DashboardSet
   return { mode: 'all', buckets: [] };
 }
 
+function readEncryption(encryption: StorageLensDataExportEncryption | undefined): TableExport {
+  const kmsKeyArn = encryption?.SSEKMS?.KeyId;
+  if (kmsKeyArn) return { encryption: 'SSE-KMS', kmsKeyArn };
+  return { encryption: encryption?.SSES3 ? 'SSE-S3' : 'none' };
+}
+
 function readExport(destination: S3BucketDestination | undefined): MetricsExport | null {
   if (!destination) return null;
-  const { Encryption, Prefix } = destination;
-  const kmsKeyArn = Encryption?.SSEKMS?.KeyId;
+  const { Prefix } = destination;
   return {
     format: destination.Format === 'Parquet' ? 'Parquet' : 'CSV',
     bucketName: toBucketName(destination.Arn ?? ''),
     ...(Prefix ? { prefix: Prefix } : {}),
-    encryption: kmsKeyArn ? 'SSE-KMS' : Encryption?.SSES3 ? 'SSE-S3' : 'none',
-    ...(kmsKeyArn ? { kmsKeyArn } : {}),
+    ...readEncryption(destination.Encryption),
   };
+}
+
+function readTableExport(destination: StorageLensTableDestination | undefined): TableExport | null {
+  return destination?.IsEnabled ? readEncryption(destination.Encryption) : null;
+}
+
+function toGroupName(arn: string): string {
+  const index = arn.indexOf(GROUP_ARN_MARKER);
+  return index < 0 ? arn : arn.slice(index + GROUP_ARN_MARKER.length);
+}
+
+function readStorageLensGroups(level: StorageLensGroupLevel | undefined): StorageLensGroups | null {
+  if (!level) return null;
+  const { Include, Exclude } = level.SelectionCriteria ?? {};
+  if (Include?.length) return { mode: 'include', names: Include.map(toGroupName) };
+  if (Exclude?.length) return { mode: 'exclude', names: Exclude.map(toGroupName) };
+  return { mode: 'all', names: [] };
 }
 
 export function readDashboardSettings(configuration: StorageLensConfiguration): DashboardSettings {
   const bucketLevel = configuration.AccountLevel?.BucketLevel;
   const prefixMetrics = bucketLevel?.PrefixLevel?.StorageMetrics;
   const criteria = prefixMetrics?.SelectionCriteria;
+  const expanded = configuration.ExpandedPrefixesDataExport;
+  const expandedBucket = readExport(expanded?.S3BucketDestination);
+  const expandedTable = readTableExport(expanded?.StorageLensTableDestination);
   return {
     isEnabled: configuration.IsEnabled ?? false,
     scope: readScope(configuration),
@@ -108,17 +171,42 @@ export function readDashboardSettings(configuration: StorageLensConfiguration): 
             minStoragePercentage: criteria.MinStorageBytesPercentage ?? 1,
           }
         : null,
+    storageLensGroups: readStorageLensGroups(configuration.AccountLevel?.StorageLensGroupLevel),
     isCloudWatchPublished: configuration.DataExport?.CloudWatchMetrics?.IsEnabled ?? false,
     metricsExport: readExport(configuration.DataExport?.S3BucketDestination),
+    tableExport: readTableExport(configuration.DataExport?.StorageLensTableDestination),
+    expandedPrefixesExport:
+      expandedBucket || expandedTable ? { bucket: expandedBucket, table: expandedTable } : null,
   };
 }
 
 function toExportEncryption({
   encryption,
   kmsKeyArn,
-}: MetricsExport): StorageLensDataExportEncryption | undefined {
+}: TableExport): StorageLensDataExportEncryption | undefined {
   if (encryption === 'SSE-KMS') return { SSEKMS: { KeyId: kmsKeyArn } };
   return encryption === 'SSE-S3' ? { SSES3: {} } : undefined;
+}
+
+function toBucketDestination(
+  metricsExport: MetricsExport | null,
+  accountId: string,
+): S3BucketDestination | undefined {
+  if (!metricsExport) return undefined;
+  return {
+    Format: metricsExport.format,
+    OutputSchemaVersion: 'V_1',
+    AccountId: accountId,
+    Arn: toBucketArn(metricsExport.bucketName),
+    Prefix: metricsExport.prefix || undefined,
+    Encryption: toExportEncryption(metricsExport),
+  };
+}
+
+function toTableDestination(
+  tableExport: TableExport | null,
+): StorageLensTableDestination | undefined {
+  return tableExport ? { IsEnabled: true, Encryption: toExportEncryption(tableExport) } : undefined;
 }
 
 function toScope(
@@ -152,16 +240,31 @@ function toMetricMembers(categories: readonly MetricCategory[]) {
 interface ConfigurationTarget {
   id: string;
   accountId: string;
+  region: string;
   /** The stored configuration. Parts the form doesn't know, such as Regions, stay as they are. */
   existing?: StorageLensConfiguration;
 }
 
+function toGroupLevel(
+  groups: StorageLensGroups | null,
+  { accountId, region }: ConfigurationTarget,
+): StorageLensGroupLevel | undefined {
+  if (!groups) return undefined;
+  const arns = groups.names.map(
+    (name) => `arn:aws:s3:${region}:${accountId}${GROUP_ARN_MARKER}${name}`,
+  );
+  if (groups.mode === 'include') return { SelectionCriteria: { Include: arns } };
+  if (groups.mode === 'exclude') return { SelectionCriteria: { Exclude: arns } };
+  return {};
+}
+
 export function toStorageLensConfiguration(
   settings: DashboardSettings,
-  { id, accountId, existing }: ConfigurationTarget,
+  target: ConfigurationTarget,
 ): StorageLensConfiguration {
+  const { id, accountId, existing } = target;
   const metrics = toMetricMembers(settings.metricCategories);
-  const { prefixAggregation, metricsExport } = settings;
+  const { prefixAggregation, metricsExport, expandedPrefixesExport } = settings;
   return {
     ...existing,
     Id: id,
@@ -170,6 +273,7 @@ export function toStorageLensConfiguration(
     AccountLevel: {
       ...existing?.AccountLevel,
       ...metrics,
+      StorageLensGroupLevel: toGroupLevel(settings.storageLensGroups, target),
       BucketLevel: {
         ...existing?.AccountLevel?.BucketLevel,
         ...metrics,
@@ -190,16 +294,14 @@ export function toStorageLensConfiguration(
     DataExport: {
       ...existing?.DataExport,
       CloudWatchMetrics: settings.isCloudWatchPublished ? { IsEnabled: true } : undefined,
-      S3BucketDestination: metricsExport
-        ? {
-            Format: metricsExport.format,
-            OutputSchemaVersion: 'V_1',
-            AccountId: accountId,
-            Arn: toBucketArn(metricsExport.bucketName),
-            Prefix: metricsExport.prefix || undefined,
-            Encryption: toExportEncryption(metricsExport),
-          }
-        : undefined,
+      S3BucketDestination: toBucketDestination(metricsExport, accountId),
+      StorageLensTableDestination: toTableDestination(settings.tableExport),
     },
+    ExpandedPrefixesDataExport: expandedPrefixesExport
+      ? {
+          S3BucketDestination: toBucketDestination(expandedPrefixesExport.bucket, accountId),
+          StorageLensTableDestination: toTableDestination(expandedPrefixesExport.table),
+        }
+      : undefined,
   };
 }

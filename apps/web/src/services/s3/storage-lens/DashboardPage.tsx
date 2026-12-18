@@ -16,18 +16,28 @@ import { formatRegion } from '../../../utils/format';
 import { s3Paths } from '../s3-paths';
 import { ResourceGuard } from '../shared/ResourceGuard';
 import { ResourceTagsSection } from '../shared/ResourceTagsSection';
+import { storageLensGroupPaths } from '../storage-lens-groups/storage-lens-groups-paths';
 import { DeleteDashboardModal } from './DeleteDashboardModal';
 import { NoMetricsAlert } from './NoMetricsAlert';
 import {
   EXPORT_ENCRYPTION_LABELS,
+  GROUP_FILTER_LABELS,
   METRIC_CATEGORY_LABELS,
+  REPORT_BUCKET_TYPE_LABELS,
   SCOPE_LABELS,
   tierOf,
   TIER_LABELS,
 } from './storage-lens-form';
 import { storageLensPaths } from './storage-lens-paths';
 import { useDashboard, useSetDashboardTags } from './storage-lens-queries';
-import type { Dashboard, DashboardSettings, MetricsExport } from './storage-lens-types';
+import type {
+  Dashboard,
+  DashboardSettings,
+  MetricsExport,
+  TableExport,
+} from './storage-lens-types';
+
+const ALL_GROUPS_TEXT = 'Include all Storage Lens groups in home Region in this account';
 
 function BucketLinks({ bucketNames }: { bucketNames: readonly string[] }) {
   return (
@@ -41,7 +51,7 @@ function BucketLinks({ bucketNames }: { bucketNames: readonly string[] }) {
   );
 }
 
-function scopeItems({ mode, buckets }: DashboardSettings['scope']): KeyValuePairsProps.Item[] {
+function scopeItems({ mode, buckets }: DashboardSettings['scope']): KeyValuePairsProps.Pair[] {
   const modeItem = { label: 'Buckets', value: SCOPE_LABELS[mode] };
   if (mode === 'all') return [modeItem];
   return [
@@ -53,7 +63,7 @@ function scopeItems({ mode, buckets }: DashboardSettings['scope']): KeyValuePair
   ];
 }
 
-function prefixItems({ prefixAggregation }: DashboardSettings): KeyValuePairsProps.Item[] {
+function prefixItems({ prefixAggregation }: DashboardSettings): KeyValuePairsProps.Pair[] {
   if (!prefixAggregation) return [{ label: 'Prefix aggregation', value: 'Disabled' }];
   return [
     { label: 'Prefix aggregation', value: 'Enabled' },
@@ -63,14 +73,32 @@ function prefixItems({ prefixAggregation }: DashboardSettings): KeyValuePairsPro
   ];
 }
 
-function exportItems(metricsExport: MetricsExport | null): KeyValuePairsProps.Item[] {
-  if (!metricsExport) return [{ label: 'Default metrics report', value: 'Disabled' }];
-  const { format, bucketName, prefix, encryption, kmsKeyArn } = metricsExport;
-  const items: KeyValuePairsProps.Item[] = [
-    { label: 'Default metrics report', value: 'Enabled' },
-    { label: 'Output format', value: format === 'Parquet' ? 'Apache Parquet' : format },
-    { label: 'Destination bucket', value: <BucketLinks bucketNames={[bucketName]} /> },
-    { label: 'Destination prefix', value: prefix ?? EMPTY_VALUE },
+function GroupLinks({ names }: { names: readonly string[] }) {
+  return (
+    <SpaceBetween size="xxs">
+      {names.map((name) => (
+        <RouterLink key={name} href={storageLensGroupPaths.group(name)}>
+          {name}
+        </RouterLink>
+      ))}
+    </SpaceBetween>
+  );
+}
+
+function groupItems({ storageLensGroups }: DashboardSettings): KeyValuePairsProps.Pair[] {
+  const label = 'Storage Lens group aggregation';
+  if (!storageLensGroups) return [{ label, value: 'Disabled' }];
+  const { mode, names } = storageLensGroups;
+  return [
+    { label, value: 'Enabled' },
+    mode === 'all'
+      ? { label: 'Storage Lens groups', value: ALL_GROUPS_TEXT }
+      : { label: GROUP_FILTER_LABELS[mode], value: <GroupLinks names={names} /> },
+  ];
+}
+
+function encryptionItems({ encryption, kmsKeyArn }: TableExport): KeyValuePairsProps.Pair[] {
+  const items: KeyValuePairsProps.Pair[] = [
     {
       label: 'Encryption of the export',
       value: encryption === 'none' ? EMPTY_VALUE : EXPORT_ENCRYPTION_LABELS[encryption],
@@ -83,6 +111,34 @@ function exportItems(metricsExport: MetricsExport | null): KeyValuePairsProps.It
     });
   }
   return items;
+}
+
+function bucketItems({ format, bucketName, prefix }: MetricsExport): KeyValuePairsProps.Pair[] {
+  return [
+    { label: 'Bucket type', value: REPORT_BUCKET_TYPE_LABELS.general },
+    { label: 'Output format', value: format === 'Parquet' ? 'Apache Parquet' : format },
+    { label: 'Destination bucket', value: <BucketLinks bucketNames={[bucketName]} /> },
+    { label: 'Destination prefix', value: prefix ?? EMPTY_VALUE },
+  ];
+}
+
+/** One group per report, listing each destination the report has. */
+function reportGroup(
+  title: string,
+  bucket: MetricsExport | null,
+  table: TableExport | null,
+): KeyValuePairsProps.Group {
+  const items: KeyValuePairsProps.Pair[] = [
+    { label: 'Status', value: bucket || table ? 'Enabled' : 'Disabled' },
+  ];
+  if (bucket) items.push(...bucketItems(bucket), ...encryptionItems(bucket));
+  if (table) {
+    items.push(
+      { label: 'Bucket type', value: REPORT_BUCKET_TYPE_LABELS.table },
+      ...encryptionItems(table),
+    );
+  }
+  return { type: 'group', title, items };
 }
 
 function DashboardSections({ dashboard }: { dashboard: Dashboard }) {
@@ -119,6 +175,7 @@ function DashboardSections({ dashboard }: { dashboard: Dashboard }) {
               value: categories.join(', ') || EMPTY_VALUE,
             },
             ...prefixItems(settings),
+            ...groupItems(settings),
           ]}
         />
       </Container>
@@ -127,10 +184,21 @@ function DashboardSections({ dashboard }: { dashboard: Dashboard }) {
           columns={3}
           items={[
             {
-              label: 'CloudWatch publishing',
-              value: settings.isCloudWatchPublished ? 'Enabled' : 'Disabled',
+              type: 'group',
+              title: 'Metrics publishing',
+              items: [
+                {
+                  label: 'CloudWatch publishing',
+                  value: settings.isCloudWatchPublished ? 'Enabled' : 'Disabled',
+                },
+              ],
             },
-            ...exportItems(settings.metricsExport),
+            reportGroup('Default metrics report', settings.metricsExport, settings.tableExport),
+            reportGroup(
+              'Expanded prefixes metrics report',
+              settings.expandedPrefixesExport?.bucket ?? null,
+              settings.expandedPrefixesExport?.table ?? null,
+            ),
           ]}
         />
       </Container>

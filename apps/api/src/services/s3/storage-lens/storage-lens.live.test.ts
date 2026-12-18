@@ -16,6 +16,7 @@ const SETTINGS: DashboardSettings = {
     'performance',
   ],
   prefixAggregation: { delimiter: '/', maxDepth: 4, minStoragePercentage: 2 },
+  storageLensGroups: { mode: 'exclude', names: ['lc-s3a-group'] },
   isCloudWatchPublished: true,
   metricsExport: {
     format: 'CSV',
@@ -23,6 +24,11 @@ const SETTINGS: DashboardSettings = {
     prefix: 'lens',
     encryption: 'SSE-KMS',
     kmsKeyArn: 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000',
+  },
+  tableExport: { encryption: 'SSE-S3' },
+  expandedPrefixesExport: {
+    bucket: null,
+    table: { encryption: 'none' },
   },
 };
 
@@ -47,8 +53,11 @@ describeLive('Storage Lens against the emulator', () => {
       scope: { mode: 'include', buckets: ['lc-s3a-included'] },
       metricCategories: [],
       prefixAggregation: null,
+      storageLensGroups: { mode: 'all', names: [] },
       isCloudWatchPublished: false,
       metricsExport: null,
+      tableExport: null,
+      expandedPrefixesExport: null,
     };
     await expectLive(204, `/storage-lens/${name}`, 'PUT', { settings: freeSettings });
     expect(await readDashboard()).toMatchObject({ settings: freeSettings, tags: { a: '1' } });

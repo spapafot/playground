@@ -7,12 +7,21 @@ export type ScopeMode = 'all' | 'include' | 'exclude';
 export type ExportFormat = 'CSV' | 'Parquet';
 export type ExportEncryption = 'none' | 'SSE-S3' | 'SSE-KMS';
 
-export interface MetricsExport {
+/** A report to a table bucket: AWS keeps it in its own aws-s3 table bucket. */
+export interface TableExport {
+  encryption: ExportEncryption;
+  kmsKeyArn?: string;
+}
+
+export interface MetricsExport extends TableExport {
   format: ExportFormat;
   bucketName: string;
   prefix?: string;
-  encryption: ExportEncryption;
-  kmsKeyArn?: string;
+}
+
+export interface StorageLensGroups {
+  mode: ScopeMode;
+  names: string[];
 }
 
 export interface DashboardSettings {
@@ -25,8 +34,13 @@ export interface DashboardSettings {
     maxDepth: number;
     minStoragePercentage: number;
   } | null;
+  storageLensGroups: StorageLensGroups | null;
   isCloudWatchPublished: boolean;
+  /** The default metrics report to a general purpose bucket. */
   metricsExport: MetricsExport | null;
+  /** The default metrics report to a table bucket. */
+  tableExport: TableExport | null;
+  expandedPrefixesExport: { bucket: MetricsExport | null; table: TableExport | null } | null;
 }
 
 export interface DashboardSummary {

@@ -10,28 +10,39 @@ import { KmsKeyField } from '../../../components/KmsKeyField';
 import { BucketSelect } from '../shared/BucketSelect';
 import { KEY_ARN_ONLY_DESCRIPTION } from '../shared/EncryptionFields';
 import type { SettingsSectionProps } from './DashboardSettingsFields';
-import { EXPORT_ENCRYPTION_LABELS } from './storage-lens-form';
+import {
+  EXPORT_ENCRYPTION_LABELS,
+  REPORT_BUCKET_TYPE_LABELS,
+  type ReportBucketType,
+  type ReportFormValues,
+} from './storage-lens-form';
 import type { ExportEncryption, ExportFormat } from './storage-lens-types';
 
-function ExportFields({ form, errors, onChange }: SettingsSectionProps) {
+interface ReportFieldsProps {
+  report: ReportFormValues;
+  errors: { bucket?: string; keyArn?: string };
+  onChange: (update: Partial<ReportFormValues>) => void;
+}
+
+function GeneralPurposeBucketFields({ report, errors, onChange }: ReportFieldsProps) {
   return (
-    <SpaceBetween size="l">
+    <>
       <FormField label="Output format">
         <RadioGroup
-          value={form.exportFormat}
+          value={report.format}
           items={[
             { value: 'CSV', label: 'CSV' },
             { value: 'Parquet', label: 'Apache Parquet' },
           ]}
-          onChange={({ detail }) => onChange({ exportFormat: detail.value as ExportFormat })}
+          onChange={({ detail }) => onChange({ format: detail.value as ExportFormat })}
         />
       </FormField>
-      <FormField label="Destination bucket" errorText={errors.exportBucket}>
+      <FormField label="Destination bucket" errorText={errors.bucket}>
         <BucketSelect
-          value={form.exportBucket}
-          onChange={(exportBucket) => onChange({ exportBucket })}
+          value={report.bucket}
+          onChange={(bucket) => onChange({ bucket })}
           ariaLabel="Destination bucket"
-          invalid={Boolean(errors.exportBucket)}
+          invalid={Boolean(errors.bucket)}
         />
       </FormField>
       <FormField
@@ -42,27 +53,51 @@ function ExportFields({ form, errors, onChange }: SettingsSectionProps) {
         }
       >
         <Input
-          value={form.exportPrefix}
-          onChange={({ detail }) => onChange({ exportPrefix: detail.value })}
+          value={report.prefix}
+          onChange={({ detail }) => onChange({ prefix: detail.value })}
         />
       </FormField>
+    </>
+  );
+}
+
+function ReportFields(props: ReportFieldsProps) {
+  const { report, errors, onChange } = props;
+  return (
+    <SpaceBetween size="l">
+      <FormField
+        label="Bucket type"
+        description={
+          report.bucketType === 'table'
+            ? 'AWS keeps the report in read-only tables of its own aws-s3 table bucket.'
+            : undefined
+        }
+      >
+        <RadioGroup
+          value={report.bucketType}
+          items={Object.entries(REPORT_BUCKET_TYPE_LABELS).map(([value, label]) => ({
+            value,
+            label,
+          }))}
+          onChange={({ detail }) => onChange({ bucketType: detail.value as ReportBucketType })}
+        />
+      </FormField>
+      {report.bucketType === 'general' && <GeneralPurposeBucketFields {...props} />}
       <FormField label="Encryption of the export">
         <RadioGroup
-          value={form.exportEncryption}
+          value={report.encryption}
           items={Object.entries(EXPORT_ENCRYPTION_LABELS).map(([value, label]) => ({
             value,
             label,
           }))}
-          onChange={({ detail }) =>
-            onChange({ exportEncryption: detail.value as ExportEncryption })
-          }
+          onChange={({ detail }) => onChange({ encryption: detail.value as ExportEncryption })}
         />
       </FormField>
-      {form.exportEncryption === 'SSE-KMS' && (
+      {report.encryption === 'SSE-KMS' && (
         <KmsKeyField
-          value={form.exportKeyArn}
-          onChange={(exportKeyArn) => onChange({ exportKeyArn })}
-          errorText={errors.exportKeyArn}
+          value={report.keyArn}
+          onChange={(keyArn) => onChange({ keyArn })}
+          errorText={errors.keyArn}
           description={KEY_ARN_ONLY_DESCRIPTION}
         />
       )}
@@ -70,12 +105,13 @@ function ExportFields({ form, errors, onChange }: SettingsSectionProps) {
   );
 }
 
-export function MetricsExportSection(props: SettingsSectionProps) {
-  const { form, onChange } = props;
+export function MetricsExportSection({ form, errors, onChange }: SettingsSectionProps) {
+  const { defaultReport, expandedReport } = form;
+  const isAdvanced = form.tier === 'advanced';
   return (
     <Container header={<Header variant="h2">Metrics publishing and export</Header>}>
       <SpaceBetween size="l">
-        {form.tier === 'advanced' && (
+        {isAdvanced && (
           <Checkbox
             checked={form.isCloudWatchPublished}
             description="Publishes the metrics of the dashboard to Amazon CloudWatch."
@@ -85,13 +121,39 @@ export function MetricsExportSection(props: SettingsSectionProps) {
           </Checkbox>
         )}
         <Checkbox
-          checked={form.hasExport}
-          description="Writes the metrics to a general purpose bucket every day."
-          onChange={({ detail }) => onChange({ hasExport: detail.checked })}
+          checked={defaultReport.isEnabled}
+          description="Writes the metrics to a bucket every day. Prefixes follow the prefix aggregation settings."
+          onChange={({ detail }) =>
+            onChange({ defaultReport: { ...defaultReport, isEnabled: detail.checked } })
+          }
         >
           Default metrics report
         </Checkbox>
-        {form.hasExport && <ExportFields {...props} />}
+        {defaultReport.isEnabled && (
+          <ReportFields
+            report={defaultReport}
+            errors={{ bucket: errors.exportBucket, keyArn: errors.exportKeyArn }}
+            onChange={(update) => onChange({ defaultReport: { ...defaultReport, ...update } })}
+          />
+        )}
+        {isAdvanced && (
+          <Checkbox
+            checked={expandedReport.isEnabled}
+            description="Writes the metrics of every prefix, up to a depth of 50, in the buckets of the dashboard every day."
+            onChange={({ detail }) =>
+              onChange({ expandedReport: { ...expandedReport, isEnabled: detail.checked } })
+            }
+          >
+            Expanded prefixes metrics report
+          </Checkbox>
+        )}
+        {isAdvanced && expandedReport.isEnabled && (
+          <ReportFields
+            report={expandedReport}
+            errors={{ bucket: errors.expandedBucket, keyArn: errors.expandedKeyArn }}
+            onChange={(update) => onChange({ expandedReport: { ...expandedReport, ...update } })}
+          />
+        )}
       </SpaceBetween>
     </Container>
   );

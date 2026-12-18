@@ -121,6 +121,7 @@ export async function createDashboard(
       StorageLensConfiguration: toStorageLensConfiguration(input.settings, {
         id: input.name,
         accountId: AccountId,
+        region: context.region,
       }),
       Tags: toOptionalS3Tags(input.tags),
     }),
@@ -144,6 +145,7 @@ export async function updateDashboard(
       StorageLensConfiguration: toStorageLensConfiguration(settings, {
         id: name,
         accountId: AccountId,
+        region: context.region,
         existing,
       }),
       // The call replaces the whole dashboard, so its tags go along

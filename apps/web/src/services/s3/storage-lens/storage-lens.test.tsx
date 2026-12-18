@@ -26,8 +26,11 @@ const FREE_SETTINGS: DashboardSettings = {
   scope: { mode: 'all', buckets: [] },
   metricCategories: [],
   prefixAggregation: null,
+  storageLensGroups: null,
   isCloudWatchPublished: false,
   metricsExport: null,
+  tableExport: null,
+  expandedPrefixesExport: null,
 };
 const DASHBOARD: Dashboard = {
   name: 'costs',
@@ -81,6 +84,32 @@ describe('Storage Lens dashboards', () => {
     expect(screen.getByRole('link', { name: 'demo-bucket' })).toBeInTheDocument();
     expect(screen.getByText('team')).toBeInTheDocument();
   });
+
+  it('should show the reports and the Storage Lens groups of a dashboard', async () => {
+    const settings: DashboardSettings = {
+      ...DASHBOARD.settings,
+      storageLensGroups: { mode: 'exclude', names: ['archive', 'logs'] },
+      tableExport: { encryption: 'SSE-S3' },
+      expandedPrefixesExport: {
+        bucket: { format: 'CSV', bucketName: 'demo-bucket', encryption: 'none' },
+        table: null,
+      },
+    };
+    mockApi({ [`${API}/costs`]: { body: { dashboard: { ...DASHBOARD, settings } } } });
+    renderApp(`${PAGE}/dashboard/costs`);
+
+    expect(await screen.findByRole('link', { name: 'archive' })).toHaveAttribute(
+      'href',
+      '/s3/lens-groups/group/archive',
+    );
+    expect(screen.getByRole('link', { name: 'logs' })).toBeInTheDocument();
+    expect(screen.getByText('Exclude Storage Lens groups')).toBeInTheDocument();
+    expect(screen.getByText('Table bucket')).toBeInTheDocument();
+    expect(screen.getByText('Amazon S3 managed keys (SSE-S3)')).toBeInTheDocument();
+    expect(screen.getByText('Expanded prefixes metrics report')).toBeInTheDocument();
+    // The bucket of the scope and the bucket of the expanded prefixes report
+    expect(screen.getAllByRole('link', { name: 'demo-bucket' })).toHaveLength(2);
+  });
 });
 
 describe('Create dashboard', () => {
@@ -127,6 +156,51 @@ describe('Create dashboard', () => {
             'dataProtection',
           ],
           prefixAggregation: { delimiter: '/', maxDepth: 4, minStoragePercentage: 1 },
+        },
+      },
+    ]);
+  });
+
+  it('should send the reports to a table bucket and the Storage Lens groups', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...BUCKETS,
+      [`POST ${API}`]: { status: 201, body: { dashboard: { name: 'costs' } } },
+      [`${API}/costs`]: { body: { dashboard: DASHBOARD } },
+    });
+    renderApp(`${PAGE}/create`);
+
+    await user.type(await screen.findByRole('textbox', { name: 'Dashboard name' }), 'costs');
+    await user.click(screen.getByRole('radio', { name: /^Advanced tier/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^Storage Lens group aggregation/ }));
+    await user.click(screen.getByRole('button', { name: 'Add Storage Lens group' }));
+    await user.type(screen.getByRole('textbox', { name: 'Storage Lens group name 1' }), 'logs');
+    await user.click(screen.getByRole('checkbox', { name: /^Default metrics report/ }));
+    await user.click(screen.getByRole('radio', { name: 'Table bucket' }));
+    await user.click(screen.getByRole('checkbox', { name: /^Expanded prefixes metrics report/ }));
+    await user.click(screen.getByRole('button', { name: /Destination bucket/ }));
+    await user.click(await screen.findByRole('option', { name: 'demo-bucket' }));
+    await user.click(screen.getByRole('button', { name: 'Create dashboard' }));
+
+    expect(await screen.findByText('Successfully created dashboard "costs"')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', API)).toEqual([
+      {
+        name: 'costs',
+        settings: {
+          ...FREE_SETTINGS,
+          metricCategories: [
+            'activity',
+            'detailedStatusCodes',
+            'costOptimization',
+            'dataProtection',
+            'performance',
+          ],
+          storageLensGroups: { mode: 'include', names: ['logs'] },
+          tableExport: { encryption: 'none' },
+          expandedPrefixesExport: {
+            bucket: { format: 'CSV', bucketName: 'demo-bucket', encryption: 'none' },
+            table: null,
+          },
         },
       },
     ]);
