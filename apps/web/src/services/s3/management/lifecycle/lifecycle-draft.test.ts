@@ -98,5 +98,8 @@ describe('lifecycle rule summaries', () => {
     const filter = { prefix: '', tags: {}, minObjectSize: 131_072, maxObjectSize: null };
 
     expect(describeLifecycleFilter(filter)).toEqual(['Larger than 128 KB']);
+    expect(describeLifecycleFilter({ ...filter, minObjectSize: 1 })).toEqual([
+      'Larger than 1 byte',
+    ]);
   });
 });

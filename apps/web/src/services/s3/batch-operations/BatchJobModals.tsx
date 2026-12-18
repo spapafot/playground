@@ -41,7 +41,7 @@ function JobModal({
         <Box float="right">
           <SpaceBetween direction="horizontal" size="xs">
             <Button variant="link" onClick={onDismiss}>
-              Close
+              Cancel
             </Button>
             <Button variant="primary" loading={isPending} onClick={onConfirm}>
               {confirmLabel}

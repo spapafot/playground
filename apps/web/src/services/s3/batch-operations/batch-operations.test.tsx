@@ -62,6 +62,19 @@ describe('Batch Operations list', () => {
     expect(screen.queryByText('Suspended')).not.toBeInTheDocument();
   });
 
+  it('should close a job dialog with Cancel', async () => {
+    const user = userEvent.setup();
+    mockApi({ [LIST_PATH]: { body: { jobs: [JOB] } } });
+    renderApp('/s3/jobs');
+
+    await user.click(await screen.findByRole('radio', { name: 'Select job-1' }));
+    await user.click(screen.getByRole('button', { name: 'Run job' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('should update the priority of the selected job', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({

@@ -141,7 +141,7 @@ export function BucketListPage() {
               <SpaceBetween direction="horizontal" size="xs">
                 <Button
                   iconName="refresh"
-                  ariaLabel="Refresh buckets"
+                  ariaLabel="Refresh Buckets"
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />

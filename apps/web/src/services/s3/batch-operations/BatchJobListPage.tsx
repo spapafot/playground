@@ -97,7 +97,7 @@ export function BatchJobListPage() {
         query={{ ...query, data: shownJobs }}
         itemKey={(job) => job.id}
         searchText={(job) => `${job.id} ${job.description ?? ''}`}
-        filterPlaceholder="Find jobs by ID or description"
+        filterPlaceholder="Find jobs"
         filterControl={
           <Select
             ariaLabel="Filter by status"

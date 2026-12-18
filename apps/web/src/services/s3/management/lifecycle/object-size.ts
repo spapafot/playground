@@ -39,7 +39,8 @@ export function getSizeError({ value }: SizeDraft): string | undefined {
   return text && !WHOLE_NUMBER.test(text) ? 'Enter a whole number.' : undefined;
 }
 
+/** "1 byte", "128 bytes", "128 KB". */
 export function formatObjectSize(bytes: number): string {
   const { value, unit } = toSizeDraft(bytes);
-  return `${value} ${unit}`;
+  return unit === 'bytes' && value === '1' ? '1 byte' : `${value} ${unit}`;
 }

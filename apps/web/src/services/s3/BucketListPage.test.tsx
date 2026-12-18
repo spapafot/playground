@@ -46,6 +46,7 @@ describe('BucketListPage', () => {
       const tab = await screen.findByRole('tab', { name: /General purpose buckets/ });
       expect(within(tab).getByText('All AWS Regions')).toBeInTheDocument();
       expect(screen.getByText('Buckets are containers for data stored in S3.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Refresh Buckets' })).toBeInTheDocument();
     });
 
     it('should show only the Amazon S3 root crumb, as the console does', async () => {

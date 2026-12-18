@@ -30,7 +30,7 @@ export function DirectoryBucketsTable() {
         description="Directory buckets use the S3 Express One Zone storage class, which stores objects in a single Availability Zone."
         query={query}
         itemKey={(bucket) => bucket.name}
-        filterPlaceholder="Find directory buckets by name"
+        filterPlaceholder="Find buckets by name"
         emptyDescription="You don't have any directory buckets."
         emptyAction={<Button onClick={openCreate}>Create bucket</Button>}
         defaultSortingField="name"

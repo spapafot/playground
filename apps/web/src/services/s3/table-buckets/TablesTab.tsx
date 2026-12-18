@@ -30,7 +30,7 @@ export function TablesTab({ bucketName }: { bucketName: string }) {
         query={query}
         // Tables of two namespaces can share a name
         itemKey={(table) => `${table.namespace}.${table.name}`}
-        filterPlaceholder="Find tables by namespace or name"
+        filterPlaceholder="Find tables"
         emptyDescription="This table bucket doesn't have any tables."
         emptyAction={<Button onClick={openCreate}>Create table</Button>}
         defaultSortingField="name"
