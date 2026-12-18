@@ -1,11 +1,11 @@
-/* Folder name input with the fixed "/" suffix the console prints after it. */
-.s3-folder-name {
+/* An input with the fixed text the console prints after it: "/" or the end of a bucket name. */
+.s3-suffixed-input {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.s3-folder-name__input {
+.s3-suffixed-input__field {
   flex: 1;
   min-width: 0;
 }

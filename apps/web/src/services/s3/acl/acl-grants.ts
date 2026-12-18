@@ -1,0 +1,129 @@
+import type { AclGrant, AclGranteeType, AclPermission } from '../s3-types';
+
+export type AclResourceType = 'bucket' | 'object';
+
+export interface AclPermissionOption {
+  permission: AclPermission;
+  label: string;
+}
+
+export interface AclColumn {
+  id: string;
+  header: string;
+  options: AclPermissionOption[];
+}
+
+export interface PredefinedGrantee {
+  grantee: AclGranteeType;
+  name: string;
+  /** Group URI, or null for the owner, who is shown with a canonical ID. */
+  groupUri: string | null;
+}
+
+/** The permission columns of the console's ACL tables. An object has no write permission. */
+export const ACL_COLUMNS: Record<AclResourceType, AclColumn[]> = {
+  bucket: [
+    {
+      id: 'objects',
+      header: 'Objects',
+      options: [
+        { permission: 'READ', label: 'List' },
+        { permission: 'WRITE', label: 'Write' },
+      ],
+    },
+    {
+      id: 'acl',
+      header: 'Bucket ACL',
+      options: [
+        { permission: 'READ_ACP', label: 'Read' },
+        { permission: 'WRITE_ACP', label: 'Write' },
+      ],
+    },
+  ],
+  object: [
+    { id: 'objects', header: 'Object', options: [{ permission: 'READ', label: 'Read' }] },
+    {
+      id: 'acl',
+      header: 'Object ACL',
+      options: [
+        { permission: 'READ_ACP', label: 'Read' },
+        { permission: 'WRITE_ACP', label: 'Write' },
+      ],
+    },
+  ],
+};
+
+const EVERYONE: PredefinedGrantee = {
+  grantee: 'everyone',
+  name: 'Everyone (public access)',
+  groupUri: 'http://acs.amazonaws.com/groups/global/AllUsers',
+};
+const AUTHENTICATED_USERS: PredefinedGrantee = {
+  grantee: 'authenticated-users',
+  name: 'Authenticated users group (anyone with an AWS account)',
+  groupUri: 'http://acs.amazonaws.com/groups/global/AuthenticatedUsers',
+};
+
+/** The grantees the console always lists, whether or not they have permissions. */
+export const PREDEFINED_GRANTEES: Record<AclResourceType, PredefinedGrantee[]> = {
+  bucket: [
+    { grantee: 'owner', name: 'Bucket owner (your AWS account)', groupUri: null },
+    EVERYONE,
+    AUTHENTICATED_USERS,
+    {
+      grantee: 'log-delivery',
+      name: 'S3 log delivery group',
+      groupUri: 'http://acs.amazonaws.com/groups/s3/LogDelivery',
+    },
+  ],
+  object: [
+    { grantee: 'owner', name: 'Object owner (your AWS account)', groupUri: null },
+    EVERYONE,
+    AUTHENTICATED_USERS,
+  ],
+};
+
+export function findPermissions(grants: AclGrant[], grantee: AclGranteeType): AclPermission[] {
+  return grants.find((grant) => grant.grantee === grantee)?.permissions ?? [];
+}
+
+export function getAccountGrants(grants: AclGrant[]): AclGrant[] {
+  return grants.filter((grant) => grant.grantee === 'account');
+}
+
+/** Replaces the permissions of a predefined grantee, adding the grantee when it had none. */
+export function withPermissions(
+  grants: AclGrant[],
+  grantee: AclGranteeType,
+  permissions: AclPermission[],
+): AclGrant[] {
+  const hasGrant = grants.some((grant) => grant.grantee === grantee);
+  if (!hasGrant) return [...grants, { grantee, canonicalId: null, permissions }];
+  return grants.map((grant) => (grant.grantee === grantee ? { ...grant, permissions } : grant));
+}
+
+export function togglePermission(
+  permissions: AclPermission[],
+  permission: AclPermission,
+  isGranted: boolean,
+): AclPermission[] {
+  const others = permissions.filter((candidate) => candidate !== permission);
+  return isGranted ? [...others, permission] : others;
+}
+
+/** Whether anyone outside the account can use a grant. */
+export function hasPublicGrant(grants: AclGrant[]): boolean {
+  return (
+    findPermissions(grants, 'everyone').length > 0 ||
+    findPermissions(grants, 'authenticated-users').length > 0
+  );
+}
+
+/** The error under each "other account" row: its ID is missing or used twice. */
+export function getAccountGrantErrors(grants: AclGrant[]): (string | null)[] {
+  const ids = getAccountGrants(grants).map((grant) => (grant.canonicalId ?? '').trim());
+  return ids.map((id, index) => {
+    if (!id) return 'Enter the canonical user ID of the account.';
+    return ids.indexOf(id) < index ? 'This account is listed already.' : null;
+  });
+}

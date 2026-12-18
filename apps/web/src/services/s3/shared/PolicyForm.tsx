@@ -13,7 +13,7 @@ import { FormActions } from '../../../components/FormActions';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { useNotifications } from '../../../shell/notifications';
 import { getJsonErrorText } from '../../../utils/json';
-import { formatJsonDocument } from '../permissions/json-document';
+import { formatJsonDocument } from '../json-document';
 
 interface PolicyFormProps {
   /** For example "Access point policy". It names the container and the editor. */

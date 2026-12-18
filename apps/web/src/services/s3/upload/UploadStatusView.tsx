@@ -29,6 +29,8 @@ import {
   type UploadStatus,
   type UploadSummary,
 } from './upload-items';
+import type { UploadSettings } from './upload-settings';
+import { UploadConfigurationTab } from './UploadConfigurationTab';
 import { PAGINATION_LABELS, UPLOAD_ITEM_COLUMNS } from './UploadFilesTable';
 import type { UploadPhase } from './use-upload-queue';
 
@@ -36,6 +38,7 @@ const PAGE_SIZE = 50;
 const SUMMARY_COLUMNS = 3;
 const PERCENT = 100;
 const FILES_TAB_ID = 'files';
+const CONFIGURATION_TAB_ID = 'configuration';
 
 const STATUS_INDICATORS: Record<UploadStatus, { type: StatusIndicatorProps.Type; text: string }> = {
   pending: { type: 'pending', text: 'Pending' },
@@ -113,7 +116,7 @@ function buildColumnDefinitions(
       // Only an uploaded file has an object page to link to.
       cell: ({ item, status }) =>
         status === 'succeeded' ? (
-          <RouterLink href={s3Paths.object(bucketName, buildObjectKey(prefix, item))}>
+          <RouterLink href={s3Paths.object(bucketName, { key: buildObjectKey(prefix, item) })}>
             {item.name}
           </RouterLink>
         ) : (
@@ -187,6 +190,8 @@ interface UploadStatusViewProps {
   prefix: string;
   entries: UploadEntry[];
   phase: UploadPhase;
+  /** What every object was uploaded with. */
+  settings: UploadSettings;
 }
 
 export function UploadStatusHeader({ onClose }: { onClose: () => void }) {
@@ -204,7 +209,13 @@ export function UploadStatusHeader({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function UploadStatusView({ bucketName, prefix, entries, phase }: UploadStatusViewProps) {
+export function UploadStatusView({
+  bucketName,
+  prefix,
+  entries,
+  phase,
+  settings,
+}: UploadStatusViewProps) {
   return (
     <SpaceBetween size="l">
       <Alert type="info">
@@ -225,6 +236,11 @@ export function UploadStatusView({ bucketName, prefix, entries, phase }: UploadS
             content: (
               <UploadStatusTable bucketName={bucketName} prefix={prefix} entries={entries} />
             ),
+          },
+          {
+            id: CONFIGURATION_TAB_ID,
+            label: 'Configuration',
+            content: <UploadConfigurationTab settings={settings} />,
           },
         ]}
       />

@@ -1,5 +1,16 @@
 import { DEFAULT_REGION, EMPTY_VALUE } from '../../config';
-import type { EncryptionType, ObjectListing, ObjectRow } from './s3-types';
+import { formatDateTime } from '../../utils/format';
+import type {
+  EncryptionType,
+  FileRow,
+  ObjectDetail,
+  ObjectFolder,
+  ObjectListing,
+  ObjectRef,
+  ObjectRow,
+  ObjectVersion,
+  VersionListing,
+} from './s3-types';
 
 const BYTES_PER_UNIT = 1024;
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -130,13 +141,16 @@ export function compareObjectNames(first: { name: string }, second: { name: stri
   return first.name.localeCompare(second.name);
 }
 
-/** Turns a listing into table rows named relative to the listed folder. */
-export function toObjectRows(listing: ObjectListing, prefix: string): ObjectRow[] {
-  const folderRows: ObjectRow[] = listing.folders.map((folder) => ({
+function toFolderRows(folders: ObjectFolder[], prefix: string): ObjectRow[] {
+  return folders.map((folder) => ({
     kind: 'folder',
     key: folder.prefix,
     name: folder.prefix.slice(prefix.length),
   }));
+}
+
+/** Turns a listing into table rows named relative to the listed folder. */
+export function toObjectRows(listing: ObjectListing, prefix: string): ObjectRow[] {
   const fileRows: ObjectRow[] = listing.objects
     // The zero-byte marker object of the listed folder is the folder itself, not a file in it.
     .filter((object) => object.key !== prefix)
@@ -148,5 +162,79 @@ export function toObjectRows(listing: ObjectListing, prefix: string): ObjectRow[
       lastModified: object.lastModified,
       storageClass: object.storageClass,
     }));
-  return [...folderRows, ...fileRows];
+  return [...toFolderRows(listing.folders, prefix), ...fileRows];
+}
+
+/** Like toObjectRows, with one row per version and delete marker. */
+export function toVersionRows(listing: VersionListing, prefix: string): ObjectRow[] {
+  const versionRows = listing.versions
+    .filter((version) => version.key !== prefix)
+    .map((version) => toVersionRow(version, prefix));
+  return [...toFolderRows(listing.folders, prefix), ...versionRows];
+}
+
+export function toVersionRow(version: ObjectVersion, prefix: string): FileRow {
+  return {
+    kind: 'file',
+    key: version.key,
+    name: version.key.slice(prefix.length),
+    size: version.size,
+    lastModified: version.lastModified,
+    storageClass: version.storageClass,
+    version: {
+      id: version.versionId,
+      isLatest: version.isLatest,
+      isDeleteMarker: version.isDeleteMarker,
+    },
+  };
+}
+
+/** Versions share their key, so a versions table needs both to tell its rows apart. */
+export function getRowId(row: ObjectRow): string {
+  return row.kind === 'file' && row.version ? `${row.key}?${row.version.id}` : row.key;
+}
+
+export function toObjectRef(row: FileRow): ObjectRef {
+  return { key: row.key, versionId: row.version?.id };
+}
+
+const FOLDER_TYPE = 'Folder';
+const DELETE_MARKER_TYPE = 'Delete marker';
+
+/** The "Type" column of an objects table. */
+export function formatRowType(row: ObjectRow): string {
+  if (row.kind === 'folder') return FOLDER_TYPE;
+  return row.version?.isDeleteMarker ? DELETE_MARKER_TYPE : formatObjectType(row.key);
+}
+
+/** Folders and delete markers have no content. */
+export function formatRowSize(row: ObjectRow): string {
+  const hasSize = row.kind === 'file' && !row.version?.isDeleteMarker;
+  return hasSize ? formatBytes(row.size) : EMPTY_VALUE;
+}
+
+export function formatRowLastModified(row: ObjectRow): string {
+  return row.kind === 'folder' ? EMPTY_VALUE : formatDateTime(row.lastModified);
+}
+
+export function formatRowStorageClass(row: ObjectRow): string {
+  const hasStorageClass = row.kind === 'file' && !row.version?.isDeleteMarker;
+  return hasStorageClass ? formatStorageClass(row.storageClass) : EMPTY_VALUE;
+}
+
+export function formatObjectCount(count: number): string {
+  return `${count} ${count === 1 ? 'object' : 'objects'}`;
+}
+
+/** An opened object, or a version of it, as the row an action page works with. */
+export function toFileRow(object: ObjectDetail, versionId: string | undefined): FileRow {
+  return {
+    kind: 'file',
+    key: object.key,
+    name: getObjectName(object.key),
+    size: object.size,
+    lastModified: object.lastModified,
+    storageClass: object.storageClass,
+    version: versionId ? { id: versionId, isLatest: false, isDeleteMarker: false } : undefined,
+  };
 }

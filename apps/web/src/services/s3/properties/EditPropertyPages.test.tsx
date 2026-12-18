@@ -1,0 +1,335 @@
+import { fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
+import { describe, expect, it } from 'vitest';
+
+import { s3Paths, type BucketSettingId } from '../s3-paths';
+import { bucketRoute, mockS3Api, type MockRoute } from '../s3-test-utils';
+import type { BucketProperties } from '../s3-types';
+import { ArchiveConfigurationPage } from './ArchiveConfigurationPage';
+import { EditAccessLoggingPage } from './EditAccessLoggingPage';
+import { EditEncryptionPage } from './EditEncryptionPage';
+import { EditObjectLockPage } from './EditObjectLockPage';
+import { EditTransferAccelerationPage } from './EditTransferAccelerationPage';
+import { EditWebsitePage } from './EditWebsitePage';
+import { createProperties, PROPERTIES_ROUTE } from './properties-test-data';
+import { LocationProbe, renderSettingsRoute } from './render-settings-route';
+
+const BUCKET_API = '/api/s3/buckets/demo';
+const HTTP_NO_CONTENT = 204;
+
+function mockProperties(
+  overrides: Partial<BucketProperties>,
+  routes: Record<string, MockRoute> = {},
+) {
+  return mockS3Api({
+    ...bucketRoute('demo'),
+    [PROPERTIES_ROUTE]: { body: createProperties(overrides) },
+    'GET /api/kms/keys': { body: { keys: [] } },
+    ...routes,
+  });
+}
+
+function renderEditPage(settingId: BucketSettingId, page: ReactElement) {
+  return renderSettingsRoute(s3Paths.editSetting('demo', settingId), [
+    { path: s3Paths.editSettingPattern(settingId), element: page },
+    { path: s3Paths.bucketPattern, element: <LocationProbe /> },
+  ]);
+}
+
+describe('bucket property edit pages', () => {
+  describe('EditTransferAccelerationPage', () => {
+    it('should save the switch and return to the Properties tab', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const route = `PUT ${BUCKET_API}/transfer-acceleration`;
+      const api = mockProperties({}, { [route]: { status: HTTP_NO_CONTENT } });
+      renderEditPage('acceleration', <EditTransferAccelerationPage />);
+
+      // Act
+      await user.click(await screen.findByRole('radio', { name: 'Enable' }));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(
+        await screen.findByText('Successfully edited Transfer acceleration.'),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('location')).toHaveTextContent('/s3/buckets/demo?tab=properties');
+      expect(api.requestsTo(route)[0]?.body).toEqual({ enabled: true });
+    });
+  });
+
+  describe('EditEncryptionPage', () => {
+    const route = `PUT ${BUCKET_API}/encryption`;
+
+    it('should ask for a key before it saves SSE-KMS', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockProperties({}, { [route]: { status: HTTP_NO_CONTENT } });
+      renderEditPage('encryption', <EditEncryptionPage />);
+      await user.click(await screen.findByRole('radio', { name: /\(SSE-KMS\)/ }));
+      const keyInput = screen.getByRole('combobox', { name: 'AWS KMS key' });
+
+      // Act
+      await user.clear(keyInput);
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const errorText = await screen.findByText('Choose an AWS KMS key.');
+      await user.type(keyInput, 'alias/photos');
+      await user.click(screen.getByRole('radio', { name: 'Enable' }));
+      await user.click(screen.getByRole('checkbox', { name: /SSE-C/ }));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(errorText).toBeDefined();
+      expect(
+        await screen.findByText('Successfully edited default encryption.'),
+      ).toBeInTheDocument();
+      expect(api.requestsTo(route).map((request) => request.body)).toEqual([
+        {
+          type: 'aws:kms',
+          kmsKeyId: 'alias/photos',
+          bucketKeyEnabled: true,
+          isSseCBlocked: false,
+        },
+      ]);
+    });
+
+    it('should leave the key and the bucket key out where they do not apply', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockProperties(
+        {
+          encryption: {
+            status: 'ok',
+            value: {
+              type: 'aws:kms',
+              kmsKeyId: 'alias/photos',
+              bucketKeyEnabled: true,
+              isSseCBlocked: true,
+            },
+          },
+        },
+        { [route]: { status: HTTP_NO_CONTENT } },
+      );
+      renderEditPage('encryption', <EditEncryptionPage />);
+
+      // Act
+      await user.click(await screen.findByRole('radio', { name: /\(DSSE-KMS\)/ }));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route)[0]?.body).toEqual({
+        type: 'aws:kms:dsse',
+        kmsKeyId: 'alias/photos',
+        bucketKeyEnabled: false,
+        isSseCBlocked: true,
+      });
+    });
+  });
+
+  describe('EditObjectLockPage', () => {
+    const route = `PUT ${BUCKET_API}/object-lock`;
+
+    it('should need the acknowledgement to enable Object Lock', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockProperties({}, { [route]: { status: HTTP_NO_CONTENT } });
+      renderEditPage('objectlock', <EditObjectLockPage />);
+      const acknowledgement = await screen.findByRole('checkbox', { name: /^I acknowledge/ });
+      const saveButton = screen.getByRole('button', { name: 'Save changes' });
+      const wasDisabled = saveButton.hasAttribute('disabled');
+
+      // Act
+      await user.click(acknowledgement);
+      await user.click(screen.getByRole('radio', { name: 'Enable' }));
+      await user.click(saveButton);
+      const errorText = await screen.findByText('Enter a whole number above 0.');
+      await user.type(screen.getByRole('spinbutton', { name: 'Default retention period' }), '30');
+      await user.click(saveButton);
+
+      // Assert
+      expect(wasDisabled).toBe(true);
+      expect(errorText).toBeDefined();
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route).map((request) => request.body)).toEqual([
+        { defaultRetention: { mode: 'GOVERNANCE', period: 30, unit: 'days' } },
+      ]);
+    });
+  });
+
+  describe('EditAccessLoggingPage', () => {
+    const route = `PUT ${BUCKET_API}/access-logging`;
+
+    it('should split the destination and save the key format', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockProperties({}, { [route]: { status: HTTP_NO_CONTENT } });
+      renderEditPage('logging', <EditAccessLoggingPage />);
+
+      // Act
+      await user.click(await screen.findByRole('radio', { name: 'Enable' }));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const errorText = await screen.findByText(/^Enter a destination such as/);
+      await user.type(screen.getByRole('textbox', { name: 'Destination' }), 's3://logs/a/b');
+      await user.click(screen.getByRole('radio', { name: /SourceAccountId/ }));
+      await user.click(screen.getByRole('radio', { name: 'Log file delivery time' }));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(errorText).toBeDefined();
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route).map((request) => request.body)).toEqual([
+        { logging: { targetBucket: 'logs', targetPrefix: 'a/b', keyFormat: 'delivery-time' } },
+      ]);
+    });
+  });
+
+  describe('EditWebsitePage', () => {
+    it('should check the documents and the rules before it saves', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const route = `PUT ${BUCKET_API}/website`;
+      const api = mockProperties({}, { [route]: { status: HTTP_NO_CONTENT } });
+      renderEditPage('website', <EditWebsitePage />);
+      await user.click(await screen.findByRole('radio', { name: 'Enable' }));
+      const rulesEditor = screen.getByLabelText('Redirection rules - optional');
+
+      // Act
+      fireEvent.change(rulesEditor, { target: { value: '{}' } });
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const errors = [
+        await screen.findByText('Enter an index document.'),
+        screen.getByText('The redirection rules must be a JSON array of rules.'),
+      ];
+      const rules = [{ Redirect: { ReplaceKeyWith: 'home.html' } }];
+      fireEvent.change(rulesEditor, { target: { value: JSON.stringify(rules) } });
+      await user.type(screen.getByPlaceholderText('index.html'), 'index.html');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(errors).toHaveLength(2);
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route).map((request) => request.body)).toEqual([
+        {
+          hostingType: 'host',
+          indexDocument: 'index.html',
+          errorDocument: null,
+          redirectionRules: rules,
+        },
+      ]);
+    });
+
+    it('should delete the configuration when hosting is disabled', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const route = `DELETE ${BUCKET_API}/website`;
+      const api = mockProperties(
+        {
+          website: {
+            status: 'ok',
+            value: {
+              hostingType: 'redirect',
+              hostName: 'example.com',
+              protocol: null,
+              endpoint: 'https://127.0.0.1:9297/_aws/s3-website/demo/',
+            },
+          },
+        },
+        { [route]: { status: HTTP_NO_CONTENT } },
+      );
+      renderEditPage('website', <EditWebsitePage />);
+
+      // Act
+      await user.click(await screen.findByRole('radio', { name: 'Disable' }));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route)).toHaveLength(1);
+    });
+  });
+
+  describe('ArchiveConfigurationPage', () => {
+    const route = `PUT ${BUCKET_API}/archive-configurations`;
+    const configuration = {
+      name: 'reports',
+      enabled: true,
+      filter: { prefix: 'reports/', tags: {} },
+      archiveAccessDays: 90,
+      deepArchiveAccessDays: null,
+    };
+    const overrides: Partial<BucketProperties> = {
+      archiveConfigurations: { status: 'ok', value: [configuration] },
+    };
+
+    function renderConfigurationPage(path: string) {
+      return renderSettingsRoute(path, [
+        {
+          path: s3Paths.createConfigurationPattern('archive'),
+          element: <ArchiveConfigurationPage />,
+        },
+        {
+          path: s3Paths.editConfigurationPattern('archive'),
+          element: <ArchiveConfigurationPage />,
+        },
+        { path: s3Paths.bucketPattern, element: <LocationProbe /> },
+      ]);
+    }
+
+    it('should reject a taken name, an empty filter and too few days', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockProperties(overrides, { [route]: { status: HTTP_NO_CONTENT } });
+      renderConfigurationPage(s3Paths.createConfiguration('demo', 'archive'));
+
+      // Act
+      await user.type(await screen.findByLabelText('Configuration name'), 'reports');
+      await user.click(screen.getByRole('radio', { name: /^Limit the scope/ }));
+      await user.click(screen.getByRole('checkbox', { name: 'Archive Access tier' }));
+      await user.type(screen.getByLabelText('Days until transition to Archive Access tier'), '89');
+      await user.click(screen.getByRole('button', { name: 'Create' }));
+
+      // Assert
+      expect(
+        await screen.findByText('A configuration named "reports" already exists.'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Enter a prefix or add at least one tag.')).toBeInTheDocument();
+      expect(screen.getByText('Enter a whole number from 90 to 730.')).toBeInTheDocument();
+      expect(api.requestsTo(route)).toHaveLength(0);
+    });
+
+    it('should edit the configuration named in the URL', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockProperties(overrides, { [route]: { status: HTTP_NO_CONTENT } });
+      renderConfigurationPage(s3Paths.editConfiguration('demo', 'archive', 'reports'));
+
+      // Act
+      await user.click(await screen.findByRole('checkbox', { name: 'Deep Archive Access tier' }));
+      await user.type(
+        screen.getByLabelText('Days until transition to Deep Archive Access tier'),
+        '180',
+      );
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route)[0]?.body).toEqual({
+        ...configuration,
+        deepArchiveAccessDays: 180,
+      });
+    });
+
+    it('should say when the configuration in the URL does not exist', async () => {
+      // Arrange
+      mockProperties(overrides);
+
+      // Act
+      renderConfigurationPage(s3Paths.editConfiguration('demo', 'archive', 'gone'));
+
+      // Assert
+      expect(await screen.findByText('Archive configuration not found')).toBeInTheDocument();
+    });
+  });
+});

@@ -178,6 +178,106 @@ describe('Objects tab', () => {
     });
   });
 
+  describe('when versions are shown', () => {
+    const versionsRoute = 'GET /api/s3/buckets/demo/object-versions?prefix=';
+    const version = { key: 'a.txt', size: 5, lastModified: null, etag: null, storageClass: null };
+
+    it('should list every version and keep edits for current objects only', async () => {
+      // Arrange
+      mockS3Api({
+        ...bucketRoute('demo'),
+        [ROOT_LISTING_ROUTE]: { body: rootListing },
+        [versionsRoute]: {
+          body: {
+            folders: [],
+            versions: [
+              { ...version, versionId: 'v2', isLatest: true, isDeleteMarker: true },
+              { ...version, versionId: 'v1', isLatest: false, isDeleteMarker: false },
+            ],
+            nextMarker: null,
+          },
+        },
+      });
+      const user = userEvent.setup();
+      renderApp('/s3/buckets/demo');
+      await screen.findByRole('link', { name: 'index.html' });
+
+      // Act
+      await user.click(screen.getByRole('checkbox', { name: 'Show versions' }));
+      await user.click(await screen.findByRole('checkbox', { name: 'Select a.txt version v1' }));
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+      // Assert
+      expect(screen.getByText('Delete marker')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'a.txt' })).toHaveAttribute(
+        'href',
+        '/s3/buckets/demo/object?prefix=a.txt&versionId=v1',
+      );
+      expect(screen.getByRole('menuitem', { name: 'Copy' })).not.toHaveAttribute('aria-disabled');
+      expect(screen.getByRole('menuitem', { name: /Edit storage class/ })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    });
+  });
+
+  describe('when the bucket is a directory bucket', () => {
+    it('should not offer to show versions', async () => {
+      // Arrange
+      const bucketName = 'demo--use1-az4--x-s3';
+      mockS3Api({
+        ...bucketRoute(bucketName),
+        [`GET /api/s3/buckets/${bucketName}/objects?prefix=`]: { body: rootListing },
+      });
+
+      // Act
+      renderApp(`/s3/buckets/${bucketName}`);
+
+      // Assert
+      expect(await screen.findByRole('link', { name: 'index.html' })).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: 'Show versions' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('when a presigned URL is shared', () => {
+    it('should create a link for the chosen time', async () => {
+      // Arrange
+      const presignRoute = 'POST /api/s3/buckets/demo/object/presigned-url?key=index.html';
+      const api = mockS3Api({
+        ...bucketRoute('demo'),
+        [ROOT_LISTING_ROUTE]: { body: rootListing },
+        [presignRoute]: {
+          status: 201,
+          body: { url: 'https://127.0.0.1/demo/index.html?sig', expiresAt: null },
+        },
+      });
+      const user = userEvent.setup();
+      renderApp('/s3/buckets/demo');
+      await user.click(await screen.findByRole('checkbox', { name: 'Select index.html' }));
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Share with a presigned URL' }));
+      const dialog = screen.getByRole('dialog');
+      await user.click(within(dialog).getByRole('radio', { name: 'Hours' }));
+      const hours = within(dialog).getByRole('spinbutton', { name: /Number of hours/ });
+
+      // Act
+      await user.type(hours, '13');
+      await user.click(within(dialog).getByRole('button', { name: 'Create presigned URL' }));
+      expect(
+        within(dialog).getByText('Enter a whole number between 1 and 12.'),
+      ).toBeInTheDocument();
+      await user.clear(hours);
+      await user.type(hours, '2');
+      await user.click(within(dialog).getByRole('button', { name: 'Create presigned URL' }));
+
+      // Assert
+      expect(
+        await within(dialog).findByText('https://127.0.0.1/demo/index.html?sig'),
+      ).toBeInTheDocument();
+      expect(api.requestsTo(presignRoute)[0]?.body).toEqual({ expiresInSeconds: 7200 });
+    });
+  });
+
   describe('when the bucket is empty', () => {
     it('should show the empty state with an Upload button', async () => {
       // Arrange

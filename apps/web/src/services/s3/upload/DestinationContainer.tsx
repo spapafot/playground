@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
@@ -10,6 +11,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
+import { EnableVersioningButton } from '../components/EnableVersioningButton';
 import { SettingsSection } from '../components/SettingsSection';
 import { buildS3Uri, formatEncryptionType } from '../s3-format';
 import { s3Paths } from '../s3-paths';
@@ -41,36 +43,46 @@ function DestinationDetails({ bucketName }: { bucketName: string }) {
       />
     );
   }
+  const isVersioned =
+    properties.versioning.status !== 'ok' || properties.versioning.value.status === 'Enabled';
   return (
-    <KeyValuePairs
-      columns={DETAIL_COLUMNS}
-      items={[
-        {
-          label: 'Bucket Versioning',
-          value: (
-            <SettingsSection section={properties.versioning}>
-              {(versioning) => <VersioningIndicator status={versioning.status} />}
-            </SettingsSection>
-          ),
-        },
-        {
-          label: 'Default encryption type',
-          value: (
-            <SettingsSection section={properties.encryption}>
-              {(encryption) => formatEncryptionType(encryption?.type)}
-            </SettingsSection>
-          ),
-        },
-        {
-          label: 'Object Lock',
-          value: (
-            <SettingsSection section={properties.objectLock}>
-              {(objectLock) => (objectLock.enabled ? 'Enabled' : 'Disabled')}
-            </SettingsSection>
-          ),
-        },
-      ]}
-    />
+    <SpaceBetween size="l">
+      <KeyValuePairs
+        columns={DETAIL_COLUMNS}
+        items={[
+          {
+            label: 'Bucket Versioning',
+            value: (
+              <SettingsSection section={properties.versioning}>
+                {(versioning) => <VersioningIndicator status={versioning.status} />}
+              </SettingsSection>
+            ),
+          },
+          {
+            label: 'Default encryption type',
+            value: (
+              <SettingsSection section={properties.encryption}>
+                {(encryption) => formatEncryptionType(encryption?.type)}
+              </SettingsSection>
+            ),
+          },
+          {
+            label: 'Object Lock',
+            value: (
+              <SettingsSection section={properties.objectLock}>
+                {(objectLock) => (objectLock.enabled ? 'Enabled' : 'Disabled')}
+              </SettingsSection>
+            ),
+          },
+        ]}
+      />
+      {!isVersioned && (
+        <Alert type="warning" action={<EnableVersioningButton bucketName={bucketName} />}>
+          We recommend that you enable Bucket Versioning to help protect against unintentionally
+          overwriting or deleting objects.
+        </Alert>
+      )}
+    </SpaceBetween>
   );
 }
 

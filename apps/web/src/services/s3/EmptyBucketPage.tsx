@@ -13,7 +13,7 @@ import { FormActions } from '../../components/FormActions';
 import { InfoLink } from '../../components/InfoLink';
 import { RouterLink } from '../../components/RouterLink';
 import { useNotifications } from '../../shell/notifications';
-import { ActionStatusView } from './components/ActionStatusView';
+import { ActionStatusView, DELETE_STATUS_LABELS } from './components/ActionStatusView';
 import { BucketGuard } from './components/BucketGuard';
 import { ConfirmationContainer, isConfirmed } from './components/ConfirmationContainer';
 import { buildS3Uri } from './s3-format';
@@ -36,8 +36,11 @@ function EmptyBucketContent({ bucketName }: { bucketName: string }) {
       return;
     }
     emptyBucket.mutate(bucketName, {
-      onSuccess: () =>
-        notify({ type: 'success', content: `Successfully emptied bucket "${bucketName}".` }),
+      onSuccess: ({ failed }) => {
+        if (failed.length === 0) {
+          notify({ type: 'success', content: `Successfully emptied bucket "${bucketName}".` });
+        }
+      },
     });
   }
 
@@ -58,11 +61,13 @@ function EmptyBucketContent({ bucketName }: { bucketName: string }) {
         }
       >
         <ActionStatusView
+          labels={DELETE_STATUS_LABELS}
           source={
             <RouterLink href={s3Paths.bucket(bucketName)}>{buildS3Uri(bucketName)}</RouterLink>
           }
           succeededCount={emptyBucket.data.deletedCount}
-          failedCount={0}
+          failedCount={emptyBucket.data.failed.length}
+          failures={emptyBucket.data.failed}
         />
       </ContentLayout>
     );

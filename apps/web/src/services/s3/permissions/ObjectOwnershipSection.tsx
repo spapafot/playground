@@ -1,15 +1,14 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 
+import { EditSettingButton } from '../components/EditSettingButton';
 import { SettingsSection } from '../components/SettingsSection';
 import { formatOwnership } from '../s3-format';
-import type { Section } from '../s3-types';
-
-/** S3 applies this rule to every bucket that has no explicit ownership controls. */
-const DEFAULT_OWNERSHIP = 'BucketOwnerEnforced';
+import type { ObjectOwnership, Section } from '../s3-types';
+import { ACLS_DISABLED_OWNERSHIP } from './object-ownership';
+import { OWNERSHIP_DESCRIPTION } from './permission-descriptions';
 
 const ACLS_DISABLED_TEXT =
   'ACLs are disabled. All objects in this bucket are owned by this account. Access to this ' +
@@ -18,18 +17,33 @@ const ACLS_ENABLED_TEXT =
   'ACLs are enabled. Objects in this bucket can be owned by other AWS accounts. Access to this ' +
   'bucket and its objects can be specified using ACLs.';
 
-export function ObjectOwnershipSection({ section }: { section: Section<string | null> }) {
+interface ObjectOwnershipSectionProps {
+  bucketName: string;
+  section: Section<ObjectOwnership | null>;
+}
+
+export function ObjectOwnershipSection({ bucketName, section }: ObjectOwnershipSectionProps) {
   return (
     <Container
       header={
-        <Header variant="h2" actions={<Button disabled>Edit</Button>}>
+        <Header
+          variant="h2"
+          description={OWNERSHIP_DESCRIPTION}
+          actions={
+            <EditSettingButton
+              bucketName={bucketName}
+              settingId="oo"
+              settingName="Object Ownership"
+            />
+          }
+        >
           Object Ownership
         </Header>
       }
     >
       <SettingsSection section={section}>
         {(value) => {
-          const ownership = value ?? DEFAULT_OWNERSHIP;
+          const ownership = value ?? ACLS_DISABLED_OWNERSHIP;
           return (
             <KeyValuePairs
               items={[
@@ -39,7 +53,9 @@ export function ObjectOwnershipSection({ section }: { section: Section<string | 
                     <>
                       <div>{formatOwnership(ownership)}</div>
                       <Box variant="small">
-                        {ownership === DEFAULT_OWNERSHIP ? ACLS_DISABLED_TEXT : ACLS_ENABLED_TEXT}
+                        {ownership === ACLS_DISABLED_OWNERSHIP
+                          ? ACLS_DISABLED_TEXT
+                          : ACLS_ENABLED_TEXT}
                       </Box>
                     </>
                   ),

@@ -1,0 +1,222 @@
+import {
+  CopyObjectCommand,
+  DeleteObjectCommand,
+  GetObjectAclCommand,
+  GetObjectTaggingCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  PutObjectAclCommand,
+  PutObjectTaggingCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { awsError, callRoute, createTestS3Context, withApiErrors } from '../s3-test-context.js';
+import { createObjectActionsRoutes } from './routes.js';
+
+const s3Mock = mockClient(S3Client);
+const EVERYONE = 'http://acs.amazonaws.com/groups/global/AllUsers';
+const A_TXT = { targets: { objects: [{ key: 'docs/a.txt' }] } };
+
+function run(action: string, body: unknown) {
+  const routes = withApiErrors(createObjectActionsRoutes(createTestS3Context()));
+  return callRoute(routes, `/buckets/photos/object-actions/${action}`, 'POST', body);
+}
+
+function copies() {
+  return s3Mock.commandCalls(CopyObjectCommand).map((call) => call.args[0].input);
+}
+
+describe('S3 object action routes', () => {
+  beforeEach(() => {
+    s3Mock.reset();
+    s3Mock.onAnyCommand().resolves({});
+    s3Mock.on(HeadObjectCommand).resolves({
+      StorageClass: 'STANDARD_IA',
+      ServerSideEncryption: 'aws:kms',
+      SSEKMSKeyId: 'key-arn',
+      BucketKeyEnabled: true,
+      ContentType: 'text/plain',
+      CacheControl: 'no-cache',
+      WebsiteRedirectLocation: '/new',
+      Metadata: { owner: 'me' },
+      ContentLength: 5,
+    });
+    s3Mock.on(GetObjectAclCommand).resolves({
+      Owner: { ID: 'owner-id' },
+      Grants: [{ Grantee: { Type: 'CanonicalUser', ID: 'owner-id' }, Permission: 'FULL_CONTROL' }],
+    });
+  });
+
+  it('should keep every other setting when the storage class is edited', async () => {
+    s3Mock.on(GetObjectAclCommand).resolves({
+      Owner: { ID: 'owner-id' },
+      Grants: [{ Grantee: { Type: 'Group', URI: EVERYONE }, Permission: 'READ' }],
+    });
+
+    const { body } = await run('storage-class', { ...A_TXT, storageClass: 'GLACIER_IR' });
+
+    expect(body).toEqual({ succeededCount: 1, failed: [] });
+    expect(copies()).toEqual([
+      {
+        Bucket: 'photos',
+        Key: 'docs/a.txt',
+        CopySource: 'photos/docs/a.txt',
+        StorageClass: 'GLACIER_IR',
+        ServerSideEncryption: 'aws:kms',
+        SSEKMSKeyId: 'key-arn',
+        BucketKeyEnabled: true,
+        WebsiteRedirectLocation: '/new',
+      },
+    ]);
+    expect(
+      s3Mock.commandCalls(PutObjectAclCommand)[0]?.args[0].input.AccessControlPolicy?.Grants,
+    ).toEqual([{ Grantee: { Type: 'Group', URI: EVERYONE }, Permission: 'READ' }]);
+  });
+
+  it('should take the bucket default when the encryption is cleared', async () => {
+    await run('encryption', { ...A_TXT, encryption: null });
+
+    expect(copies()[0]).not.toHaveProperty('ServerSideEncryption');
+  });
+
+  it('should add to or replace the metadata', async () => {
+    const metadata = { system: { 'Content-Language': 'en' }, user: { team: 'web' } };
+
+    await run('metadata', { ...A_TXT, mode: 'add', metadata });
+    await run('metadata', { ...A_TXT, mode: 'replace', metadata });
+
+    expect(copies()).toMatchObject([
+      {
+        MetadataDirective: 'REPLACE',
+        ContentType: 'text/plain',
+        CacheControl: 'no-cache',
+        ContentLanguage: 'en',
+        WebsiteRedirectLocation: '/new',
+        Metadata: { owner: 'me', team: 'web' },
+      },
+      { MetadataDirective: 'REPLACE', ContentLanguage: 'en', Metadata: { team: 'web' } },
+    ]);
+    expect(copies()[1]).not.toHaveProperty('ContentType');
+  });
+
+  it('should refuse metadata a header can not carry', async () => {
+    const { status } = await run('metadata', {
+      ...A_TXT,
+      mode: 'add',
+      metadata: { user: { name: 'Ωμέγα' } },
+    });
+
+    expect(status).toBe(400);
+  });
+
+  it('should keep the folders below the one the objects were chosen in', async () => {
+    s3Mock
+      .on(ListObjectsV2Command, { Prefix: 'docs/img/' })
+      .resolves({ Contents: [{ Key: 'docs/img/ü/b.png' }] });
+
+    const { body } = await run('copy', {
+      targets: { objects: [{ key: 'docs/a.txt', versionId: 'v1' }], prefixes: ['docs/img/'] },
+      basePrefix: 'docs/',
+      destinationBucket: 'backup',
+      destinationPrefix: 'old/',
+      copiesSettings: false,
+    });
+
+    expect(body).toEqual({ succeededCount: 2, failed: [] });
+    expect(copies()).toEqual([
+      { Bucket: 'backup', Key: 'old/a.txt', CopySource: 'photos/docs/a.txt?versionId=v1' },
+      {
+        Bucket: 'backup',
+        Key: 'old/img/ü/b.png',
+        CopySource: 'photos/docs/img/%C3%BC/b.png',
+      },
+    ]);
+  });
+
+  it('should keep the source of an object that could not be copied on a move', async () => {
+    s3Mock
+      .on(CopyObjectCommand, { Key: 'new/b.txt' })
+      .rejects(awsError('InvalidObjectState', 403, 'The object is archived.'));
+
+    const { body } = await run('move', {
+      targets: { objects: [{ key: 'a.txt' }, { key: 'b.txt' }] },
+      destinationBucket: 'photos',
+      destinationPrefix: 'new/',
+      copiesSettings: true,
+    });
+
+    expect(body).toEqual({
+      succeededCount: 1,
+      failed: [{ key: 'b.txt', message: 'The object is archived.' }],
+    });
+    const deleted = s3Mock.commandCalls(DeleteObjectCommand).map((call) => call.args[0].input.Key);
+    expect(deleted).toEqual(['a.txt']);
+  });
+
+  it('should refuse to move objects onto themselves or a folder into itself', async () => {
+    const samePlace = await run('move', {
+      ...A_TXT,
+      basePrefix: 'docs/',
+      destinationBucket: 'photos',
+      destinationPrefix: 'docs/',
+      copiesSettings: true,
+    });
+    const intoItself = await run('move', {
+      targets: { prefixes: ['docs/'] },
+      destinationBucket: 'photos',
+      destinationPrefix: 'docs/old/',
+      copiesSettings: true,
+    });
+
+    expect([samePlace.status, intoItself.status]).toEqual([400, 400]);
+    expect(s3Mock.commandCalls(DeleteObjectCommand)).toHaveLength(0);
+  });
+
+  it('should rename within the folder, unless the name is taken', async () => {
+    const taken = await run('rename', { key: 'docs/a.txt', newName: 'b.txt' });
+    s3Mock.on(HeadObjectCommand, { Key: 'docs/c.txt' }).rejects(awsError('NotFound', 404));
+    const renamed = await run('rename', { key: 'docs/a.txt', newName: 'c.txt' });
+
+    expect(taken.status).toBe(409);
+    expect(renamed.body).toEqual({ key: 'docs/c.txt' });
+    expect(s3Mock.commandCalls(DeleteObjectCommand)[0]?.args[0].input.Key).toBe('docs/a.txt');
+  });
+
+  it('should add tags to the ones a version has', async () => {
+    s3Mock.on(GetObjectTaggingCommand).resolves({ TagSet: [{ Key: 'old', Value: '1' }] });
+
+    await run('tags', {
+      targets: { objects: [{ key: 'a.txt', versionId: 'v1' }] },
+      mode: 'add',
+      tags: { new: '2' },
+    });
+
+    expect(s3Mock.commandCalls(PutObjectTaggingCommand)[0]?.args[0].input).toEqual({
+      Bucket: 'photos',
+      Key: 'a.txt',
+      VersionId: 'v1',
+      Tagging: {
+        TagSet: [
+          { Key: 'old', Value: '1' },
+          { Key: 'new', Value: '2' },
+        ],
+      },
+    });
+  });
+
+  it('should add up the sizes of objects and folders', async () => {
+    s3Mock.on(ListObjectsV2Command).resolves({
+      Contents: [
+        { Key: 'img/a', Size: 10 },
+        { Key: 'img/b', Size: 20 },
+      ],
+    });
+
+    const { body } = await run('total-size', {
+      targets: { objects: [{ key: 'a.txt' }], prefixes: ['img/'] },
+    });
+
+    expect(body).toEqual({ objectCount: 3, totalSize: 35 });
+  });
+});

@@ -6,21 +6,11 @@ import { errorBody } from '../../../test/test-utils';
 import { createTestBucket, mockS3Api, type MockRoute } from '../s3-test-utils';
 import type { BucketProperties } from '../s3-types';
 import { BucketPropertiesTab } from './BucketPropertiesTab';
+import { createProperties, PROPERTIES_ROUTE } from './properties-test-data';
 import { renderSettingsRoute } from './render-settings-route';
 
-const PROPERTIES_ROUTE = 'GET /api/s3/buckets/demo/properties';
 const TAGS_ROUTE = 'PUT /api/s3/buckets/demo/tags';
 const HTTP_NO_CONTENT = 204;
-
-function createProperties(overrides: Partial<BucketProperties> = {}): BucketProperties {
-  return {
-    versioning: { status: 'ok', value: { status: 'Enabled', mfaDelete: 'Disabled' } },
-    tags: { status: 'ok', value: { team: 'checkout', stage: 'dev' } },
-    encryption: { status: 'ok', value: null },
-    objectLock: { status: 'ok', value: { enabled: false } },
-    ...overrides,
-  };
-}
 
 function renderPropertiesTab() {
   return renderSettingsRoute('/', [
@@ -51,7 +41,7 @@ describe('BucketPropertiesTab', () => {
       expect(
         screen.getByText('Server-side encryption with Amazon S3 managed keys (SSE-S3)'),
       ).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Edit Object Lock' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Edit Object Lock' })).toBeEnabled();
     });
 
     it('should list the tags with a counter', async () => {
@@ -65,6 +55,134 @@ describe('BucketPropertiesTab', () => {
       expect(await screen.findByText('checkout')).toBeInTheDocument();
       expect(screen.getByText('stage')).toBeInTheDocument();
       expect(screen.getByText('(2)')).toBeInTheDocument();
+    });
+  });
+
+  describe('when settings were changed from their defaults', () => {
+    it('should show their details', async () => {
+      // Arrange
+      mockProperties(
+        createProperties({
+          encryption: {
+            status: 'ok',
+            value: {
+              type: 'aws:kms',
+              kmsKeyId: 'alias/photos',
+              bucketKeyEnabled: true,
+              isSseCBlocked: false,
+            },
+          },
+          accessLogging: {
+            status: 'ok',
+            value: { targetBucket: 'logs', targetPrefix: 'demo/', keyFormat: 'delivery-time' },
+          },
+          objectLock: {
+            status: 'ok',
+            value: {
+              enabled: true,
+              defaultRetention: { mode: 'COMPLIANCE', period: 1, unit: 'years' },
+            },
+          },
+          website: {
+            status: 'ok',
+            value: {
+              hostingType: 'redirect',
+              hostName: 'example.com',
+              protocol: 'https',
+              endpoint: 'https://127.0.0.1:9297/_aws/s3-website/demo/',
+            },
+          },
+        }),
+      );
+
+      // Act
+      renderPropertiesTab();
+
+      // Assert
+      expect(await screen.findByText('alias/photos')).toBeInTheDocument();
+      expect(screen.getByText('s3://logs/demo/')).toBeInTheDocument();
+      expect(screen.getByText('Log file delivery time')).toBeInTheDocument();
+      expect(screen.getByText('Compliance')).toBeInTheDocument();
+      expect(screen.getByText('1 year')).toBeInTheDocument();
+      expect(screen.getByText('https://example.com')).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: /127\.0\.0\.1:9297\/_aws\/s3-website\/demo/ }),
+      ).toBeInTheDocument();
+    });
+
+    it('should keep Object Lock closed on a bucket without versioning', async () => {
+      // Arrange
+      mockProperties(
+        createProperties({
+          versioning: { status: 'ok', value: { status: 'Suspended', mfaDelete: 'Disabled' } },
+        }),
+      );
+
+      // Act
+      renderPropertiesTab();
+
+      // Assert
+      const editButton = await screen.findByRole('button', { name: 'Edit Object Lock' });
+      expect(editButton).toHaveAttribute('aria-disabled', 'true');
+    });
+  });
+
+  describe('when deleting event notifications', () => {
+    it('should delete the selected one and keep its name in the message', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const notificationsRoute = 'DELETE /api/s3/buckets/demo/event-notifications';
+      let isDeleted = false;
+      const api = mockS3Api({
+        [PROPERTIES_ROUTE]: () => ({
+          body: createProperties({
+            notifications: {
+              status: 'ok',
+              value: {
+                eventBridgeEnabled: false,
+                eventNotifications: isDeleted
+                  ? []
+                  : [
+                      {
+                        name: 'uploads',
+                        events: ['s3:ObjectCreated:*', 's3:Replication:*'],
+                        prefix: 'in/',
+                        suffix: '.txt',
+                        destinationType: 'sqs',
+                        destinationArn: 'arn:aws:sqs:us-east-1:000000000000:orders',
+                      },
+                    ],
+              },
+            },
+          }),
+        }),
+        [notificationsRoute]: () => {
+          isDeleted = true;
+          return { status: HTTP_NO_CONTENT };
+        },
+      });
+      renderPropertiesTab();
+
+      // Act
+      await user.click(
+        await screen.findByRole('checkbox', { name: 'Select event notification uploads' }),
+      );
+      const details = [
+        screen.getByText('All object create events'),
+        screen.getByText('s3:Replication:*'),
+        screen.getByText('in/, .txt'),
+        screen.getByText('SQS queue'),
+        screen.getByText('orders'),
+      ];
+      await user.click(screen.getByRole('button', { name: 'Delete event notification' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(details).toHaveLength(5);
+      expect(await screen.findByText('Event notification deleted: uploads.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByText('No event notifications')).toBeInTheDocument();
+      expect(api.requestsTo(notificationsRoute)[0]?.body).toEqual({ names: ['uploads'] });
     });
   });
 

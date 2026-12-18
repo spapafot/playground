@@ -1,0 +1,192 @@
+import {
+  GetBucketTaggingCommand,
+  PutBucketAccelerateConfigurationCommand,
+  PutBucketEncryptionCommand,
+  PutBucketIntelligentTieringConfigurationCommand,
+  PutBucketLoggingCommand,
+  PutBucketRequestPaymentCommand,
+  PutBucketWebsiteCommand,
+  PutObjectLockConfigurationCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import {
+  S3ControlClient,
+  TagResourceCommand,
+  UntagResourceCommand,
+} from '@aws-sdk/client-s3-control';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoute, createTestS3Context, withApiErrors } from '../s3-test-context.js';
+import { createPropertiesRoutes } from './routes.js';
+
+const s3Mock = mockClient(S3Client);
+const s3ControlMock = mockClient(S3ControlClient);
+
+function put(segment: string, body: unknown) {
+  const routes = withApiErrors(createPropertiesRoutes(createTestS3Context()));
+  return callRoute(routes, `/buckets/photos/${segment}`, 'PUT', body);
+}
+
+describe('S3 properties routes', () => {
+  beforeEach(() => {
+    s3Mock.reset();
+    s3ControlMock.reset();
+    s3Mock.onAnyCommand().resolves({});
+    s3ControlMock.onAnyCommand().resolves({});
+  });
+
+  it('should tell suspended and bucket owner apart from a setting that was never made', async () => {
+    await put('transfer-acceleration', { enabled: false });
+    await put('requester-pays', { enabled: false });
+
+    const acceleration = s3Mock.commandCalls(PutBucketAccelerateConfigurationCommand)[0];
+    expect(acceleration?.args[0].input.AccelerateConfiguration).toEqual({ Status: 'Suspended' });
+    const payment = s3Mock.commandCalls(PutBucketRequestPaymentCommand)[0];
+    expect(payment?.args[0].input.RequestPaymentConfiguration).toEqual({ Payer: 'BucketOwner' });
+  });
+
+  it('should change only the tags that differ, through S3 Control', async () => {
+    s3Mock.on(GetBucketTaggingCommand).resolves({
+      TagSet: [
+        { Key: 'kept', Value: '1' },
+        { Key: 'changed', Value: 'old' },
+        { Key: 'removed', Value: '1' },
+      ],
+    });
+
+    const response = await put('tags', { tags: { kept: '1', changed: 'new', added: '' } });
+
+    expect(response.status).toBe(204);
+    const resource = { AccountId: '000000000000', ResourceArn: 'arn:aws:s3:::photos' };
+    expect(s3ControlMock.commandCalls(UntagResourceCommand)[0]?.args[0].input).toEqual({
+      ...resource,
+      TagKeys: ['removed'],
+    });
+    expect(s3ControlMock.commandCalls(TagResourceCommand)[0]?.args[0].input).toEqual({
+      ...resource,
+      Tags: [
+        { Key: 'changed', Value: 'new' },
+        { Key: 'added', Value: '' },
+      ],
+    });
+  });
+
+  it('should leave out the bucket key for DSSE-KMS and the key for SSE-S3', async () => {
+    const input = { kmsKeyId: 'alias/photos', bucketKeyEnabled: true, isSseCBlocked: false };
+
+    await put('encryption', { ...input, type: 'aws:kms:dsse' });
+    await put('encryption', { ...input, type: 'AES256', isSseCBlocked: true });
+
+    const rules = s3Mock
+      .commandCalls(PutBucketEncryptionCommand)
+      .map((call) => call.args[0].input.ServerSideEncryptionConfiguration?.Rules?.[0]);
+    expect(rules).toEqual([
+      {
+        ApplyServerSideEncryptionByDefault: {
+          SSEAlgorithm: 'aws:kms:dsse',
+          KMSMasterKeyID: 'alias/photos',
+        },
+        BucketKeyEnabled: false,
+        BlockedEncryptionTypes: { EncryptionType: ['NONE'] },
+      },
+      {
+        ApplyServerSideEncryptionByDefault: { SSEAlgorithm: 'AES256', KMSMasterKeyID: undefined },
+        BucketKeyEnabled: true,
+        BlockedEncryptionTypes: { EncryptionType: ['SSE-C'] },
+      },
+    ]);
+  });
+
+  it('should write partitioned log names and turn logging off with an empty status', async () => {
+    const logging = { targetBucket: 'logs', targetPrefix: 'photos/', keyFormat: 'delivery-time' };
+
+    await put('access-logging', { logging });
+    await put('access-logging', { logging: null });
+
+    const statuses = s3Mock
+      .commandCalls(PutBucketLoggingCommand)
+      .map((call) => call.args[0].input.BucketLoggingStatus);
+    expect(statuses).toEqual([
+      {
+        LoggingEnabled: {
+          TargetBucket: 'logs',
+          TargetPrefix: 'photos/',
+          TargetObjectKeyFormat: { PartitionedPrefix: { PartitionDateSource: 'DeliveryTime' } },
+        },
+      },
+      {},
+    ]);
+  });
+
+  it('should send the default retention in days or years, or none', async () => {
+    await put('object-lock', {
+      defaultRetention: { mode: 'COMPLIANCE', period: 30, unit: 'days' },
+    });
+    await put('object-lock', { defaultRetention: null });
+
+    const rules = s3Mock
+      .commandCalls(PutObjectLockConfigurationCommand)
+      .map((call) => call.args[0].input.ObjectLockConfiguration?.Rule);
+    expect(rules).toEqual([
+      { DefaultRetention: { Mode: 'COMPLIANCE', Days: 30, Years: undefined } },
+      undefined,
+    ]);
+  });
+
+  it('should build both kinds of static website', async () => {
+    await put('website', {
+      hostingType: 'host',
+      indexDocument: 'index.html',
+      errorDocument: null,
+      redirectionRules: [{ Redirect: { ReplaceKeyWith: 'home.html' } }],
+    });
+    await put('website', { hostingType: 'redirect', hostName: 'example.com', protocol: 'https' });
+
+    const websites = s3Mock
+      .commandCalls(PutBucketWebsiteCommand)
+      .map((call) => call.args[0].input.WebsiteConfiguration);
+    expect(websites).toEqual([
+      {
+        IndexDocument: { Suffix: 'index.html' },
+        ErrorDocument: undefined,
+        RoutingRules: [{ Redirect: { ReplaceKeyWith: 'home.html' } }],
+      },
+      { RedirectAllRequestsTo: { HostName: 'example.com', Protocol: 'https' } },
+    ]);
+  });
+
+  it('should wrap the filter in And only for more than one condition', async () => {
+    const input = {
+      name: 'old-photos',
+      enabled: true,
+      archiveAccessDays: 90,
+      deepArchiveAccessDays: null,
+    };
+
+    await put('archive-configurations', { ...input, filter: { prefix: 'a/' } });
+    await put('archive-configurations', { ...input, filter: { prefix: 'a/', tags: { k: 'v' } } });
+    await put('archive-configurations', { ...input, filter: {} });
+
+    const configurations = s3Mock
+      .commandCalls(PutBucketIntelligentTieringConfigurationCommand)
+      .map((call) => call.args[0].input.IntelligentTieringConfiguration);
+    expect(configurations.map((configuration) => configuration?.Filter)).toEqual([
+      { Prefix: 'a/' },
+      { And: { Prefix: 'a/', Tags: [{ Key: 'k', Value: 'v' }] } },
+      undefined,
+    ]);
+    expect(configurations[0]?.Tierings).toEqual([{ AccessTier: 'ARCHIVE_ACCESS', Days: 90 }]);
+  });
+
+  it('should refuse an archive configuration without a tier', async () => {
+    const response = await put('archive-configurations', {
+      name: 'nothing',
+      enabled: true,
+      filter: {},
+      archiveAccessDays: null,
+      deepArchiveAccessDays: null,
+    });
+
+    expect(response.status).toBe(400);
+  });
+});

@@ -1,11 +1,11 @@
-import Button from '@cloudscape-design/components/button';
-import Container from '@cloudscape-design/components/container';
-import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 
-import { formatEnabled } from '../../../utils/format';
 import { InfoLink } from '../../../components/InfoLink';
-import { SettingsSection } from '../components/SettingsSection';
+import { EMPTY_VALUE } from '../../../config';
+import { formatEnabled } from '../../../utils/format';
+import { EditSettingButton } from '../components/EditSettingButton';
+import { SettingContainer } from '../components/SettingContainer';
+import { SSE_C_NAME } from '../encryption/BlockedEncryptionField';
 import { formatEncryptionType } from '../s3-format';
 import type { BucketEncryption, Section } from '../s3-types';
 import { DescribedValue } from './DescribedValue';
@@ -14,26 +14,30 @@ import { DEFAULT_ENCRYPTION_DESCRIPTION } from './property-descriptions';
 const BUCKET_KEY_DESCRIPTION =
   'When KMS encryption is used to encrypt new objects in this bucket, the bucket key reduces ' +
   'encryption costs by lowering calls to AWS KMS.';
+const DEFAULT_KEY_NAME = 'aws/s3';
 
-export function EncryptionSection({ section }: { section: Section<BucketEncryption | null> }) {
+interface EncryptionSectionProps {
+  bucketName: string;
+  section: Section<BucketEncryption | null>;
+}
+
+export function EncryptionSection({ bucketName, section }: EncryptionSectionProps) {
   return (
-    <Container
-      header={
-        <Header
-          variant="h2"
-          description={DEFAULT_ENCRYPTION_DESCRIPTION}
-          actions={
-            <Button disabled ariaLabel="Edit Default encryption">
-              Edit
-            </Button>
-          }
-        >
-          Default encryption
-        </Header>
+    <SettingContainer
+      title="Default encryption"
+      description={DEFAULT_ENCRYPTION_DESCRIPTION}
+      section={section}
+      actions={
+        <EditSettingButton
+          bucketName={bucketName}
+          settingId="encryption"
+          settingName="Default encryption"
+        />
       }
     >
-      <SettingsSection section={section}>
-        {(encryption) => (
+      {(encryption) => {
+        const usesKms = encryption !== null && encryption.type !== 'AES256';
+        return (
           <KeyValuePairs
             items={[
               {
@@ -42,6 +46,14 @@ export function EncryptionSection({ section }: { section: Section<BucketEncrypti
                 // A bucket without a configuration still encrypts with SSE-S3.
                 value: formatEncryptionType(encryption?.type),
               },
+              ...(usesKms
+                ? [
+                    {
+                      label: 'Encryption key',
+                      value: encryption.kmsKeyId ?? DEFAULT_KEY_NAME,
+                    },
+                  ]
+                : []),
               {
                 label: 'Bucket Key',
                 value: (
@@ -50,10 +62,15 @@ export function EncryptionSection({ section }: { section: Section<BucketEncrypti
                   </DescribedValue>
                 ),
               },
+              {
+                label: 'Blocked encryption types',
+                info: <InfoLink topic="blocked encryption types" />,
+                value: encryption?.isSseCBlocked ? SSE_C_NAME : EMPTY_VALUE,
+              },
             ]}
           />
-        )}
-      </SettingsSection>
-    </Container>
+        );
+      }}
+    </SettingContainer>
   );
 }
