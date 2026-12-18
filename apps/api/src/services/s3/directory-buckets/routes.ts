@@ -6,6 +6,11 @@ import { policyBodySchema, tagMapSchema, tagsBodySchema } from '../shared/s3-are
 import type { S3AreaRoutes } from '../shared/s3-area-context.js';
 import { listDirectoryBuckets } from './directory-bucket-list.js';
 import {
+  getDirectoryLifecycleRules,
+  lifecycleRulesBodySchema,
+  putDirectoryLifecycleRules,
+} from './lifecycle-rules.js';
+import {
   createDirectoryBucket,
   deleteDirectoryBucket,
   deleteDirectoryBucketPolicy,
@@ -58,6 +63,18 @@ export const createDirectoryBucketsRoutes: S3AreaRoutes = (context) =>
       await deleteDirectoryBucketPolicy(context, c.req.param('name'));
       return c.body(null, 204);
     })
+    .get('/directory-buckets/:name/lifecycle', async (c) =>
+      c.json({ rules: await getDirectoryLifecycleRules(context, c.req.param('name')) }),
+    )
+    .put(
+      '/directory-buckets/:name/lifecycle',
+      validate('json', lifecycleRulesBodySchema),
+      async (c) => {
+        const { rules } = c.req.valid('json');
+        await putDirectoryLifecycleRules(context, c.req.param('name'), rules);
+        return c.body(null, 204);
+      },
+    )
     .put('/directory-buckets/:name/tags', validate('json', tagsBodySchema), async (c) => {
       await setDirectoryBucketTags(context, c.req.param('name'), c.req.valid('json').tags);
       return c.body(null, 204);

@@ -79,6 +79,27 @@ async function checkDirectoryAccessPoints(smoke) {
   );
 }
 
+async function checkDirectoryLifecycle(smoke) {
+  const { page } = smoke;
+  await smoke.open(
+    `/s3/directory-buckets/${directoryBucket}?tab=management`,
+    page.getByText('There are no lifecycle rules for this bucket.'),
+  );
+  await smoke.button('Create lifecycle rule').click();
+  await smoke.field('Lifecycle rule name').fill('expire-logs');
+  await smoke.field('Prefix').fill('logs/');
+  await page.getByRole('checkbox', { name: 'Expire current versions of objects' }).check();
+  await page.getByRole('spinbutton', { name: 'Days after object creation' }).fill('7');
+  await smoke.screenshot('create-directory-lifecycle-rule');
+  await smoke.button('Create rule').click();
+  await smoke.expectText('Successfully created lifecycle rule "expire-logs"');
+  await smoke.expectText('7 days after object creation');
+  await smoke.screenshot('directory-lifecycle-rules');
+  await smoke.selectRow('expire-logs');
+  await smoke.chooseAction('Actions', 'Disable');
+  await smoke.expectText('Successfully disabled lifecycle rule "expire-logs"');
+}
+
 async function deleteDirectoryBucket(smoke) {
   const { page } = smoke;
   await smoke.open(`/s3/directory-buckets/${directoryBucket}`, smoke.button('Empty'));
@@ -218,6 +239,7 @@ await runSmoke({
   steps: {
     'directory buckets': checkDirectoryBuckets,
     'directory access points': checkDirectoryAccessPoints,
+    'directory lifecycle': checkDirectoryLifecycle,
     'delete directory bucket': deleteDirectoryBucket,
     'table buckets': checkTableBuckets,
     'vector buckets': checkVectorBuckets,

@@ -88,6 +88,40 @@ describeLive('S3 directory buckets against the emulator', () => {
     expect((await getDirectoryBucket(name)).policy).toBeNull();
   });
 
+  it('should store lifecycle rules and remove them all again', async () => {
+    const { name } = await createDirectoryBucket();
+    const path = `/directory-buckets/${name}/lifecycle`;
+    const rules = [
+      {
+        id: 'logs',
+        isEnabled: true,
+        prefix: 'logs/',
+        objectSizeGreaterThan: 10,
+        objectSizeLessThan: 1000,
+        expirationDays: 7,
+        abortIncompleteUploadDays: null,
+      },
+      {
+        id: 'uploads',
+        isEnabled: false,
+        prefix: '',
+        objectSizeGreaterThan: null,
+        objectSizeLessThan: null,
+        expirationDays: null,
+        abortIncompleteUploadDays: 3,
+      },
+    ];
+
+    const before = await expectLive<{ rules: unknown[] }>(200, path);
+    await expectLive(204, path, 'PUT', { rules });
+    const stored = await expectLive<{ rules: unknown[] }>(200, path);
+    await expectLive(204, path, 'PUT', { rules: [] });
+
+    expect(before.rules).toEqual([]);
+    expect(stored.rules).toEqual(rules);
+    expect(await expectLive(200, path)).toEqual({ rules: [] });
+  });
+
   it('should refuse a name that is taken', async () => {
     const { name } = await createDirectoryBucket();
 

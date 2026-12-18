@@ -4,16 +4,19 @@ Built without a capture: the pages follow the console's S3 conventions (`s3.md`)
 
 ## Screens
 
-| Screen             | Playground path                              | API                                     |
-| ------------------ | -------------------------------------------- | --------------------------------------- |
-| Directory buckets  | `/s3/directory-buckets`                      | ListDirectoryBuckets                    |
-| Create bucket      | `/s3/directory-buckets/create`               | CreateBucket, PutBucketEncryption       |
-| Bucket page        | `/s3/directory-buckets/<bucket>`             | ListObjectsV2, encryption, policy, tags |
-| Edit bucket policy | `/s3/directory-buckets/<bucket>/policy/edit` | PutBucketPolicy                         |
+| Screen             | Playground path                                                             | API                                                        |
+| ------------------ | --------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Directory buckets  | `/s3/directory-buckets`                                                     | ListDirectoryBuckets                                       |
+| Create bucket      | `/s3/directory-buckets/create`                                              | CreateBucket, PutBucketEncryption                          |
+| Bucket page        | `/s3/directory-buckets/<bucket>`                                            | ListObjectsV2, encryption, policy, tags                    |
+| Edit bucket policy | `/s3/directory-buckets/<bucket>/policy/edit`                                | PutBucketPolicy                                            |
+| Lifecycle rule     | `/s3/directory-buckets/<bucket>/lifecycle/create`, `/lifecycle/<rule>/edit` | Get/PutBucketLifecycleConfiguration, DeleteBucketLifecycle |
 
 - **List:** the second tab of "Buckets", and its own side navigation item. Columns "Name", "AWS Region", "Availability Zone", "Creation date". Buttons "Copy ARN", "Empty", "Delete" and the primary "Create bucket".
 - **Create:** the "Directory" tile of "Bucket type" opens this form. "General configuration" holds "Availability Zone", "Data redundancy" with its acknowledgement and "Bucket base name"; the full name with the suffix `--<zone ID>--x-s3` shows below the field. Then "Default encryption" (SSE-S3 or SSE-KMS) and "Tags - optional".
-- **Bucket page:** tabs "Objects" (the table and the buttons of general purpose buckets), "Properties" (Bucket overview, Default encryption, Tags) and "Permissions" (Bucket policy).
+- **Bucket page:** tabs "Objects" (the table and the buttons of general purpose buckets), "Properties" (Bucket overview, Default encryption, Tags), "Permissions" (Bucket policy), "Management" (Lifecycle rules) and "Access Points" (the access points of the bucket, see the Access Points spec).
+- **Management, Lifecycle rules:** built without a capture. The AWS console has no lifecycle screen for directory buckets (the guide sets them with the CLI, SDKs and API), so the screen follows the general purpose bucket's lifecycle pages. Table columns "Lifecycle rule name", "Status", "Scope", "Expire current versions of objects", "Delete incomplete multipart uploads"; buttons "Edit", "Delete", "Actions" ("Enable", "Disable") and the primary "Create lifecycle rule".
+- **Create lifecycle rule / Edit lifecycle rule** (`/s3/directory-buckets/<bucket>/lifecycle/create`, `/lifecycle/<rule>/edit`): "Lifecycle rule configuration" with "Lifecycle rule name", "Choose a rule scope" ("Limit the scope of this rule using one or more filters" or "Apply to all objects in the bucket"), "Prefix" and "Object size" ("Specify minimum object size", "Specify maximum object size", in bytes). "Lifecycle rule actions": "Expire current versions of objects" with "Days after object creation", and "Delete incomplete multipart uploads" with "Number of days". Buttons "Create rule" or "Save changes".
 - The upload, create folder, delete objects and object pages are the ones of general purpose buckets.
 - **Empty** asks for "permanently delete", **Delete** for the bucket's name.
 
@@ -25,3 +28,4 @@ Built without a capture: the pages follow the console's S3 conventions (`s3.md`)
 - PutBucketPolicy refuses the bucket's own ARN (`arn:aws:s3express:...`) as a resource with 400 "Policy has invalid resource". It accepts `"Resource": "*"`, which the edit page says.
 - Versioning, object lock, CORS, ACLs, GetBucketTagging and GetPublicAccessBlock answer 405, as on AWS. Tags go through S3 Control with the bucket's ARN.
 - Objects report the storage class EXPRESS_ONEZONE.
+- Lifecycle: expiration in days, a prefix filter, object size filters and deleting incomplete multipart uploads are stored. Transitions, tag filters, noncurrent version rules and expiration on a date answer 501. Deleting incomplete uploads together with a size filter, two rules with one ID, 0 days and a rule without an action answer 400; the API checks the same first. An empty rule list answers 400 MalformedXML, so removing the last rule deletes the configuration. Whether the emulator really expires objects wasn't observed.

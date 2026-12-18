@@ -5,6 +5,7 @@ import type { TagMap } from '../s3-types';
 import { toEncryptionInput, type EncryptionChoice } from '../shared/EncryptionFields';
 import type { StoredEncryption } from '../shared/EncryptionSection';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
+import type { DirectoryLifecycleRule } from './lifecycle-rule-form';
 
 export interface DirectoryBucketSummary {
   name: string;
@@ -37,6 +38,10 @@ function bucketApiPath(name: string): string {
 
 function detailKey(name: string) {
   return ['s3', 'directory-buckets', 'detail', name] as const;
+}
+
+function lifecycleKey(name: string) {
+  return ['s3', 'directory-buckets', 'lifecycle', name] as const;
 }
 
 export function useDirectoryBuckets() {
@@ -106,6 +111,24 @@ export function usePutDirectoryBucketPolicy(name: string) {
     (policy: string) =>
       request<void>(`${bucketApiPath(name)}/policy`, { method: 'PUT', body: { policy } }),
     [detailKey(name)],
+  );
+}
+
+export function useDirectoryLifecycleRules(name: string) {
+  return useQuery<DirectoryLifecycleRule[], ApiError>({
+    queryKey: lifecycleKey(name),
+    queryFn: async () =>
+      (await request<{ rules: DirectoryLifecycleRule[] }>(`${bucketApiPath(name)}/lifecycle`))
+        .rules,
+  });
+}
+
+/** Replaces every rule of the bucket; the form sends the whole list with its change. */
+export function usePutDirectoryLifecycleRules(name: string) {
+  return useInvalidatingMutation(
+    (rules: DirectoryLifecycleRule[]) =>
+      request<void>(`${bucketApiPath(name)}/lifecycle`, { method: 'PUT', body: { rules } }),
+    [lifecycleKey(name)],
   );
 }
 

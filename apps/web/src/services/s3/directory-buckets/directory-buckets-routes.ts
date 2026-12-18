@@ -2,7 +2,7 @@ import { lazy } from 'react';
 
 import type { Breadcrumb, RouteParams, ServiceRoute } from '../../types';
 import { splitPrefixIntoFolders } from '../s3-format';
-import { PREFIX_PARAM, s3Paths } from '../s3-paths';
+import { PREFIX_PARAM, s3Paths, TAB_PARAM } from '../s3-paths';
 import { directoryBucketPaths } from './directory-buckets-paths';
 
 const BucketListPage = lazy(async () => ({
@@ -13,6 +13,9 @@ const CreateDirectoryBucketPage = lazy(async () => ({
 }));
 const DirectoryBucketPage = lazy(async () => ({
   default: (await import('./DirectoryBucketPage')).DirectoryBucketPage,
+}));
+const LifecycleRulePage = lazy(async () => ({
+  default: (await import('./LifecycleRulePage')).LifecycleRulePage,
 }));
 const EditDirectoryBucketPolicyPage = lazy(async () => ({
   default: (await import('./EditDirectoryBucketPolicyPage')).EditDirectoryBucketPolicyPage,
@@ -27,6 +30,16 @@ function nameOf(params: RouteParams): string {
 function detailBreadcrumbs(params: RouteParams): Breadcrumb[] {
   const name = nameOf(params);
   return [LIST_BREADCRUMB, { text: name, href: directoryBucketPaths.detail(name) }];
+}
+
+function lifecycleBreadcrumbs(params: RouteParams): Breadcrumb[] {
+  return [
+    ...detailBreadcrumbs(params),
+    {
+      text: 'Lifecycle rules',
+      href: `${directoryBucketPaths.detail(nameOf(params))}?${TAB_PARAM}=management`,
+    },
+  ];
 }
 
 export const directoryBucketRoutes: ServiceRoute[] = [
@@ -56,6 +69,32 @@ export const directoryBucketRoutes: ServiceRoute[] = [
         href: s3Paths.folder(nameOf(params), folder.prefix),
       })),
     ],
+  },
+  {
+    path: directoryBucketPaths.createLifecycleRulePattern,
+    component: LifecycleRulePage,
+    pageTitle: (params) => `Create lifecycle rule - S3 directory bucket ${nameOf(params)}`,
+    breadcrumbs: (params) => [
+      ...lifecycleBreadcrumbs(params),
+      {
+        text: 'Create lifecycle rule',
+        href: directoryBucketPaths.createLifecycleRule(nameOf(params)),
+      },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: directoryBucketPaths.editLifecycleRulePattern,
+    component: LifecycleRulePage,
+    pageTitle: (params) => `Edit lifecycle rule ${params.rule ?? ''} - S3 directory bucket`,
+    breadcrumbs: (params) => [
+      ...lifecycleBreadcrumbs(params),
+      {
+        text: 'Edit lifecycle rule',
+        href: directoryBucketPaths.editLifecycleRule(nameOf(params), params.rule ?? ''),
+      },
+    ],
+    closesNavigation: true,
   },
   {
     path: directoryBucketPaths.editPolicyPattern,
