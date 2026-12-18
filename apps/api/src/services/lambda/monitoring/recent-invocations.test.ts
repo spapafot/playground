@@ -52,6 +52,33 @@ describe('listRecentInvocations', () => {
     );
   });
 
+  it('should keep the invocations of one version by their log stream', async () => {
+    // Arrange
+    lambdaMock.on(GetFunctionConfigurationCommand).resolves(activeConfiguration());
+    logsMock.on(FilterLogEventsCommand).resolves({
+      events: [
+        {
+          timestamp: 1000,
+          logStreamName: '2026/12/18/[1]606d5989',
+          message:
+            'REPORT RequestId: a\tDuration: 1.00 ms\tBilled Duration: 1 ms\tMemory Size: 128 MB',
+        },
+        {
+          timestamp: 2000,
+          logStreamName: '2026/12/18/[$LATEST]2a793f9d',
+          message:
+            'REPORT RequestId: b\tDuration: 2.00 ms\tBilled Duration: 2 ms\tMemory Size: 128 MB',
+        },
+      ],
+    });
+
+    // Act
+    const invocations = await listRecentInvocations(context, FUNCTION_NAME, '1');
+
+    // Assert
+    expect(invocations.map((item) => item.requestId)).toEqual(['a']);
+  });
+
   it('should answer no invocations while the log group does not exist', async () => {
     // Arrange
     lambdaMock.on(GetFunctionConfigurationCommand).resolves(activeConfiguration());

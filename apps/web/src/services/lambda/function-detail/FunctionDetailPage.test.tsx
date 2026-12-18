@@ -112,7 +112,58 @@ describe('FunctionDetailPage', () => {
     expect((await screen.findAllByRole('tab')).map((tab) => tab.textContent)).toEqual([
       'Code',
       'Test',
+      'Monitor',
+      'Configuration',
     ]);
+  });
+
+  it("should show a version's settings without Edit buttons", async () => {
+    // Arrange
+    mockApi({
+      ...functionPageRoutes(detail),
+      [`${functionApiUrl(FUNCTION_NAME)}?qualifier=1`]: {
+        body: { function: { ...detail, version: '1', environment: { STAGE: 'prod' } } },
+      },
+    });
+
+    // Act
+    renderApp(`${DETAIL_PATH}/versions/1?tab=configure&subtab=envVars`);
+
+    // Assert
+    expect(await screen.findByText('STAGE')).toBeInTheDocument();
+    for (const section of ['General configuration', 'VPC', 'File systems']) {
+      expect(screen.getByRole('link', { name: section })).toBeInTheDocument();
+    }
+    for (const section of ['Triggers', 'Permissions', 'Function URL', 'Tags']) {
+      expect(screen.queryByRole('link', { name: section })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  });
+
+  it("should graph a version's metrics and list only its invocations", async () => {
+    // Arrange
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [`${functionApiUrl(FUNCTION_NAME)}?qualifier=1`]: {
+        body: { function: { ...detail, version: '1' } },
+      },
+      [`${functionApiUrl(FUNCTION_NAME, '/invocations')}?version=1`]: {
+        body: { invocations: [] },
+      },
+    });
+
+    // Act
+    renderApp(`${DETAIL_PATH}/versions/1?tab=monitoring`);
+
+    // Assert
+    const recent = await screen.findByRole('table', { name: 'Recent invocations' });
+    expect(await within(recent).findByText('No data found.')).toBeInTheDocument();
+    expect(screen.queryByText('Filter metrics by')).not.toBeInTheDocument();
+    const requested = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(requested.some((url) => url.includes(`resource=${FUNCTION_NAME}%3A1`))).toBe(true);
+    expect(
+      requested.some((url) => url.includes('expensive-invocations') && url.includes('version=1')),
+    ).toBe(true);
   });
 
   it('should delete the function from the Actions menu and return to the list', async () => {

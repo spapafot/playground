@@ -20,20 +20,37 @@ const MB_PER_GB = 1024;
 const GB_SECONDS_DECIMALS = 3;
 const REQUEST_ID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
-const MOST_EXPENSIVE_QUERY = `filter @type = "REPORT"
-| fields @timestamp, @requestId, @logStream, @billedDuration, @memorySize
-| sort @billedDuration desc
-| limit ${MAX_REPORT_ROWS}`;
+/** Keeps the log streams of one version, named "<date>/[<version>]<id>". */
+function versionFilter(version: string | undefined): string[] {
+  return version ? [`filter @logStream like /\\[${version}\\]/`] : [];
+}
+
+function mostExpensiveQuery(version: string | undefined): string {
+  return [
+    'filter @type = "REPORT"',
+    ...versionFilter(version),
+    'fields @timestamp, @requestId, @logStream, @billedDuration, @memorySize',
+    'sort @billedDuration desc',
+    `limit ${MAX_REPORT_ROWS}`,
+  ].join('\n| ');
+}
 
 /** Runtime errors (the JSON error line of every runtime) and REPORT lines of timeouts. */
-const FAILED_QUERY = `fields @timestamp, @requestId, @logStream, @message
-| filter @message like /Status: (error|timeout)|"errorType"|Task timed out/
-| sort @timestamp desc
-| limit ${MAX_REPORT_ROWS}`;
+function failedQuery(version: string | undefined): string {
+  return [
+    'fields @timestamp, @requestId, @logStream, @message',
+    ...versionFilter(version),
+    'filter @message like /Status: (error|timeout)|"errorType"|Task timed out/',
+    'sort @timestamp desc',
+    `limit ${MAX_REPORT_ROWS}`,
+  ].join('\n| ');
+}
 
 export interface InsightsWindow {
   startTime: number;
   endTime: number;
+  /** A published version: only its log streams. */
+  version?: string;
 }
 
 export interface ExpensiveInvocation {
@@ -109,7 +126,7 @@ export async function listMostExpensiveInvocations(
   functionName: string,
   window: InsightsWindow,
 ): Promise<ExpensiveInvocation[]> {
-  const rows = await runQuery(context, functionName, window, MOST_EXPENSIVE_QUERY);
+  const rows = await runQuery(context, functionName, window, mostExpensiveQuery(window.version));
   return rows
     .map((row) => {
       const billedDurationMs = Number(row['@billedDuration'] ?? 0);
@@ -134,7 +151,7 @@ export async function listFailedInvocations(
   functionName: string,
   window: InsightsWindow,
 ): Promise<FailedInvocation[]> {
-  const rows = await runQuery(context, functionName, window, FAILED_QUERY);
+  const rows = await runQuery(context, functionName, window, failedQuery(window.version));
   const seen = new Set<string>();
   const failures: FailedInvocation[] = [];
   for (const row of rows) {

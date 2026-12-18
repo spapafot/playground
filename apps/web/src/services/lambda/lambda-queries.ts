@@ -58,15 +58,19 @@ export const lambdaQueryKeys = {
   alias: (functionName: string, aliasName: string) =>
     ['lambda', 'functions', functionName, 'aliases', aliasName] as const,
   functionUrl: (functionName: string) => ['lambda', 'functions', functionName, 'url'] as const,
-  invocations: (functionName: string) =>
-    ['lambda', 'functions', functionName, 'invocations'] as const,
+  invocations: (functionName: string, version = '') =>
+    ['lambda', 'functions', functionName, 'invocations', version] as const,
   /** Prefix of the Monitor graphs of every time range. */
   metricsScope: (functionName: string) => ['lambda', 'functions', functionName, 'metrics'] as const,
   metrics: (functionName: string, range: MetricTimeRangeId, resource = '') =>
     ['lambda', 'functions', functionName, 'metrics', range, resource] as const,
   /** The Monitor tab's log tables follow its time range and refresh with the graphs. */
-  logTable: (functionName: string, table: 'expensive' | 'failed', range: MetricTimeRangeId) =>
-    ['lambda', 'functions', functionName, 'metrics', table, range] as const,
+  logTable: (
+    functionName: string,
+    table: 'expensive' | 'failed',
+    range: MetricTimeRangeId,
+    version = '',
+  ) => ['lambda', 'functions', functionName, 'metrics', table, range, version] as const,
   /** Other services' lists, cached under this service so their pickers refresh independently. */
   roleOptions: ['lambda', 'role-options'] as const,
 };
@@ -153,10 +157,11 @@ export function useFunctionUrl(
 
 export function useRecentInvocations(
   functionName: string,
+  version?: string,
 ): UseQueryResult<RecentInvocation[], ApiError> {
   return useQuery<RecentInvocation[], ApiError>({
-    queryKey: lambdaQueryKeys.invocations(functionName),
-    queryFn: () => lambdaApi.listRecentInvocations(functionName),
+    queryKey: lambdaQueryKeys.invocations(functionName, version),
+    queryFn: () => lambdaApi.listRecentInvocations(functionName, version),
   });
 }
 
@@ -178,20 +183,23 @@ export function useFunctionMetrics(
 export function useExpensiveInvocations(
   functionName: string,
   range: MetricTimeRangeId,
+  version?: string,
 ): UseQueryResult<ExpensiveInvocation[], ApiError> {
   return useQuery<ExpensiveInvocation[], ApiError>({
-    queryKey: lambdaQueryKeys.logTable(functionName, 'expensive', range),
-    queryFn: () => lambdaApi.listExpensiveInvocations(functionName, metricTimeWindow(range)),
+    queryKey: lambdaQueryKeys.logTable(functionName, 'expensive', range, version),
+    queryFn: () =>
+      lambdaApi.listExpensiveInvocations(functionName, metricTimeWindow(range), version),
   });
 }
 
 export function useFailedInvocations(
   functionName: string,
   range: MetricTimeRangeId,
+  version?: string,
 ): UseQueryResult<FailedInvocation[], ApiError> {
   return useQuery<FailedInvocation[], ApiError>({
-    queryKey: lambdaQueryKeys.logTable(functionName, 'failed', range),
-    queryFn: () => lambdaApi.listFailedInvocations(functionName, metricTimeWindow(range)),
+    queryKey: lambdaQueryKeys.logTable(functionName, 'failed', range, version),
+    queryFn: () => lambdaApi.listFailedInvocations(functionName, metricTimeWindow(range), version),
   });
 }
 
@@ -287,7 +295,10 @@ export function useInvokeFunction(
     mutationFn: (input) => lambdaApi.invoke(functionName, input),
     onSettled: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.invocations(functionName) }),
+        // Every version's list: the prefix without the version
+        queryClient.invalidateQueries({
+          queryKey: [...lambdaQueryKeys.functionScope(functionName), 'invocations'],
+        }),
         queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.metricsScope(functionName) }),
       ]);
     },

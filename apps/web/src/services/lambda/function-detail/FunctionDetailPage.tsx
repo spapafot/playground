@@ -31,8 +31,8 @@ const PUBLISH_VERSION_ACTION = 'publish-version';
 const CREATE_ALIAS_ACTION = 'create-alias';
 const DELETE_FUNCTION_ACTION = 'delete-function';
 const DEFAULT_TAB: FunctionTabId = 'code';
-// A published version is read-only, so only its code and a test invoke make sense
-const VERSION_TABS: FunctionTabId[] = ['code', 'testing'];
+// A published version has no aliases or versions of its own, and its settings are read-only
+const VERSION_TABS: FunctionTabId[] = ['code', 'testing', 'monitoring', 'configure'];
 
 type OpenModal = 'publish' | 'delete' | 'throttle' | null;
 
@@ -48,11 +48,15 @@ function buildTabs(detail: FunctionDetail, version: string | undefined): TabsPro
       label: 'Test',
       content: <TestTab functionDetail={detail} qualifier={version} />,
     },
-    { id: 'monitoring', label: 'Monitor', content: <MonitorTab functionDetail={detail} /> },
+    {
+      id: 'monitoring',
+      label: 'Monitor',
+      content: <MonitorTab functionDetail={detail} version={version} />,
+    },
     {
       id: 'configure',
       label: 'Configuration',
-      content: <ConfigurationTab functionDetail={detail} />,
+      content: <ConfigurationTab functionDetail={detail} version={version} />,
     },
     { id: 'aliases', label: 'Aliases', content: <AliasesTab functionName={detail.functionName} /> },
     {

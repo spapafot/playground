@@ -16,15 +16,22 @@ function ResourceIds({ ids }: { ids: string[] }) {
 }
 
 /** Configuration > VPC. */
-export function VpcSection({ functionDetail }: { functionDetail: FunctionDetail }) {
+export function VpcSection({
+  functionDetail,
+  readOnly = false,
+}: {
+  functionDetail: FunctionDetail;
+  readOnly?: boolean;
+}) {
   const { vpc } = functionDetail;
+  const notConnected = readOnly
+    ? "This version isn't connected to a VPC."
+    : "This function isn't connected to a VPC. Choose Edit to connect it.";
   return (
     <SettingsContainer
       title="VPC"
-      editHref={lambdaPaths.editVpc(functionDetail.functionName)}
-      description={
-        vpc ? undefined : "This function isn't connected to a VPC. Choose Edit to connect it."
-      }
+      editHref={readOnly ? undefined : lambdaPaths.editVpc(functionDetail.functionName)}
+      description={vpc ? undefined : notConnected}
       items={[
         { label: 'VPC', value: vpc?.vpcId ?? EMPTY_VALUE },
         { label: 'Subnets', value: <ResourceIds ids={vpc?.subnetIds ?? []} /> },

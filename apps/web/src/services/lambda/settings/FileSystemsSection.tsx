@@ -10,7 +10,13 @@ import { useUpdateConfiguration } from '../lambda-queries';
 import type { FunctionDetail } from '../lambda-types';
 
 /** Configuration > File systems: one EFS access point, which the function sees as a folder. */
-export function FileSystemsSection({ functionDetail }: { functionDetail: FunctionDetail }) {
+export function FileSystemsSection({
+  functionDetail,
+  readOnly = false,
+}: {
+  functionDetail: FunctionDetail;
+  readOnly?: boolean;
+}) {
   const { functionName } = functionDetail;
   const { notify } = useNotifications();
   const reportError = useReportError();
@@ -40,9 +46,9 @@ export function FileSystemsSection({ functionDetail }: { functionDetail: Functio
             : 'Connect an Amazon EFS file system. The emulator mounts it for Python functions only.'
         }
         columns={2}
-        editHref={lambdaPaths.editFileSystem(functionName)}
+        editHref={readOnly ? undefined : lambdaPaths.editFileSystem(functionName)}
         editLabel={fileSystem ? 'Edit' : 'Add file system'}
-        onRemove={fileSystem ? () => setIsRemoving(true) : undefined}
+        onRemove={fileSystem && !readOnly ? () => setIsRemoving(true) : undefined}
         items={[
           { label: 'EFS access point', value: fileSystem?.arn ?? EMPTY_VALUE },
           { label: 'Local mount path', value: fileSystem?.localMountPath ?? EMPTY_VALUE },

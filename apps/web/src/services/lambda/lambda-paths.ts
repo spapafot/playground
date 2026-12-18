@@ -211,8 +211,13 @@ export const lambdaPaths = {
     `${functionPath(functionName)}/aliases/${encodeURIComponent(aliasName)}`,
   editAlias: (functionName: string, aliasName: string) =>
     `${functionPath(functionName)}/aliases/${encodeURIComponent(aliasName)}/edit`,
-  version: (functionName: string, version: string, tab?: FunctionTabId) =>
-    withTab(`${functionPath(functionName)}/versions/${encodeURIComponent(version)}`, tab),
+  version: (
+    functionName: string,
+    version: string,
+    tab?: FunctionTabId,
+    section?: ConfigurationSectionId,
+  ) =>
+    withTab(`${functionPath(functionName)}/versions/${encodeURIComponent(version)}`, tab, section),
   durableExecution: (functionName: string, executionArn: string) =>
     `${functionPath(functionName)}/durable-executions/${encodeURIComponent(executionArn)}`,
 };

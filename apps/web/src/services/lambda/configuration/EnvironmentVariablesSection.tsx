@@ -23,8 +23,10 @@ const PAGE_SIZE = 20;
 
 export function EnvironmentVariablesSection({
   functionDetail,
+  readOnly = false,
 }: {
   functionDetail: FunctionDetail;
+  readOnly?: boolean;
 }) {
   const navigate = useNavigate();
   const goToEdit = () =>
@@ -42,7 +44,7 @@ export function EnvironmentVariablesSection({
           <EmptyState
             title="No environment variables"
             description="No environment variables associated with this function."
-            action={<Button onClick={goToEdit}>Edit environment variables</Button>}
+            action={!readOnly && <Button onClick={goToEdit}>Edit environment variables</Button>}
           />
         ),
         noMatch: <EmptyState title="No matches" description="No variables match the search." />,
@@ -67,7 +69,7 @@ export function EnvironmentVariablesSection({
               ? `The environment variables below are encrypted at rest with the key ${functionDetail.kmsKeyArn}.`
               : 'The environment variables below are encrypted at rest with the default Lambda service key.'
           }
-          actions={<Button onClick={goToEdit}>Edit</Button>}
+          actions={!readOnly && <Button onClick={goToEdit}>Edit</Button>}
         >
           Environment variables
         </Header>

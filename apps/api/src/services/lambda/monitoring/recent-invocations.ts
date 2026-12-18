@@ -35,11 +35,21 @@ export function toRecentInvocation(event: FilteredLogEvent): RecentInvocation | 
   };
 }
 
-/** Recent invocations, newest first, from the REPORT lines in the function's log group. */
+/** A version's invocations write to streams named "<date>/[<version>]<id>". */
+export function versionStreamMarker(version: string): string {
+  return `[${version}]`;
+}
+
+/**
+ * Recent invocations, newest first, from the REPORT lines in the function's log group; with a
+ * version, only the invocations of that version (aliases included, since they run a version).
+ */
 export async function listRecentInvocations(
   context: LambdaContext,
   functionName: string,
+  version?: string,
 ): Promise<RecentInvocation[]> {
+  const marker = version ? versionStreamMarker(version) : null;
   const { logGroup } = toFunctionConfiguration(await getConfiguration(context, functionName));
   const invocations: RecentInvocation[] = [];
   let nextToken: string | undefined;
@@ -54,7 +64,9 @@ export async function listRecentInvocations(
       );
       for (const event of response.events ?? []) {
         const invocation = toRecentInvocation(event);
-        if (invocation) invocations.push(invocation);
+        if (invocation && (!marker || invocation.logStreamName?.includes(marker))) {
+          invocations.push(invocation);
+        }
       }
       nextToken = response.nextToken;
       if (!nextToken || (response.events ?? []).length === 0) break;

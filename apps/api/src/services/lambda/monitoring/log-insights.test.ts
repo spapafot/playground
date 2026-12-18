@@ -130,6 +130,30 @@ describe('Monitor log tables', () => {
     expect(invocations.map((invocation) => invocation.requestId)).toEqual([REQUEST_B, REQUEST_A]);
   });
 
+  it('should narrow both tables to the log streams of one version', async () => {
+    // Arrange
+    logsMock.on(GetQueryResultsCommand).resolves({ status: 'Complete', results: [] });
+
+    // Act
+    await callRoute(
+      routes,
+      `/functions/${TEST_FUNCTION_NAME}/expensive-invocations?${WINDOW_QUERY}&version=3`,
+    );
+    await callRoute(
+      routes,
+      `/functions/${TEST_FUNCTION_NAME}/failed-invocations?${WINDOW_QUERY}&version=3`,
+    );
+
+    // Assert
+    const queries = logsMock
+      .commandCalls(StartQueryCommand)
+      .map((call) => call.args[0].input.queryString);
+    expect(queries).toHaveLength(2);
+    for (const query of queries) {
+      expect(query).toContain('| filter @logStream like /\\[3\\]/');
+    }
+  });
+
   it('should report a failed query as a server error', async () => {
     // Arrange
     logsMock.on(GetQueryResultsCommand).resolves({ status: 'Failed' });

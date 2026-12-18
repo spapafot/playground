@@ -92,12 +92,13 @@ function LogTable<Item>({ title, result, columns }: LogTableProps<Item>) {
 interface LogTablesProps {
   functionName: string;
   range: MetricTimeRangeId;
+  version?: string;
 }
 
 /** The two Logs Insights tables under "Recent invocations", for the dashboard's time range. */
-export function InsightsLogTables({ functionName, range }: LogTablesProps) {
-  const expensive = useExpensiveInvocations(functionName, range);
-  const failed = useFailedInvocations(functionName, range);
+export function InsightsLogTables({ functionName, range, version }: LogTablesProps) {
+  const expensive = useExpensiveInvocations(functionName, range, version);
+  const failed = useFailedInvocations(functionName, range, version);
   return (
     <>
       <LogTable

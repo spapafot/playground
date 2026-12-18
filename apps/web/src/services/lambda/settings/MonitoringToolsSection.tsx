@@ -7,14 +7,20 @@ import { externalPaths, lambdaPaths } from '../lambda-paths';
 import type { FunctionDetail } from '../lambda-types';
 
 /** Configuration > Monitoring and operations tools. */
-export function MonitoringToolsSection({ functionDetail }: { functionDetail: FunctionDetail }) {
+export function MonitoringToolsSection({
+  functionDetail,
+  readOnly = false,
+}: {
+  functionDetail: FunctionDetail;
+  readOnly?: boolean;
+}) {
   const { functionName, logGroup } = functionDetail;
   return (
     <SpaceBetween size="l">
       <SettingsContainer
         title="Logging configuration"
         columns={4}
-        editHref={lambdaPaths.editLogging(functionName)}
+        editHref={readOnly ? undefined : lambdaPaths.editLogging(functionName)}
         editAriaLabel="Edit logging configuration"
         items={[
           { label: 'Log format', value: functionDetail.logFormat ?? 'Text' },
@@ -32,7 +38,7 @@ export function MonitoringToolsSection({ functionDetail }: { functionDetail: Fun
       <SettingsContainer
         title="Additional monitoring tools"
         columns={1}
-        editHref={lambdaPaths.editMonitoringTools(functionName)}
+        editHref={readOnly ? undefined : lambdaPaths.editMonitoringTools(functionName)}
         editAriaLabel="Edit additional monitoring tools"
         items={[
           {

@@ -22,6 +22,8 @@ import './configuration.css';
 
 export interface ConfigurationTabProps {
   functionDetail: FunctionDetail;
+  /** A published version: its own settings, read-only. */
+  version?: string;
 }
 
 // The console's order
@@ -42,17 +44,27 @@ const SECTIONS: { id: ConfigurationSectionId; text: string }[] = [
   { id: 'fileSystems', text: 'File systems' },
 ];
 const DEFAULT_SECTION: ConfigurationSectionId = 'general';
+/** A published version's configuration is frozen, so only its read-only settings are shown. */
+const VERSION_SECTIONS: ConfigurationSectionId[] = [
+  'general',
+  'envVars',
+  'vpc',
+  'monitoringTools',
+  'fileSystems',
+];
 
-function isSectionId(value: string | null): value is ConfigurationSectionId {
-  return SECTIONS.some((section) => section.id === value);
+function sectionsFor(version: string | undefined) {
+  return version ? SECTIONS.filter((section) => VERSION_SECTIONS.includes(section.id)) : SECTIONS;
 }
 
 function SectionContent({
   section,
   functionDetail,
+  readOnly,
 }: {
   section: ConfigurationSectionId;
   functionDetail: FunctionDetail;
+  readOnly: boolean;
 }) {
   switch (section) {
     case 'triggers':
@@ -68,31 +80,34 @@ function SectionContent({
     case 'tags':
       return <TagsSection functionName={functionDetail.functionName} />;
     case 'vpc':
-      return <VpcSection functionDetail={functionDetail} />;
+      return <VpcSection functionDetail={functionDetail} readOnly={readOnly} />;
     case 'rdsDatabases':
       return <RdsDatabasesSection functionName={functionDetail.functionName} />;
     case 'monitoringTools':
-      return <MonitoringToolsSection functionDetail={functionDetail} />;
+      return <MonitoringToolsSection functionDetail={functionDetail} readOnly={readOnly} />;
     case 'codeSigning':
       return <CodeSigningSection functionName={functionDetail.functionName} />;
     case 'fileSystems':
-      return <FileSystemsSection functionDetail={functionDetail} />;
+      return <FileSystemsSection functionDetail={functionDetail} readOnly={readOnly} />;
     case 'concurrency':
       return <ConcurrencySection functionName={functionDetail.functionName} />;
     case 'envVars':
-      return <EnvironmentVariablesSection functionDetail={functionDetail} />;
+      return <EnvironmentVariablesSection functionDetail={functionDetail} readOnly={readOnly} />;
     default:
-      return <GeneralConfigurationSection functionDetail={functionDetail} />;
+      return <GeneralConfigurationSection functionDetail={functionDetail} readOnly={readOnly} />;
   }
 }
 
-export function ConfigurationTab({ functionDetail }: ConfigurationTabProps) {
+export function ConfigurationTab({ functionDetail, version }: ConfigurationTabProps) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const sections = sectionsFor(version);
   const requested = searchParams.get(SUBTAB_SEARCH_PARAM);
-  const section = isSectionId(requested) ? requested : DEFAULT_SECTION;
+  const section = sections.find((item) => item.id === requested)?.id ?? DEFAULT_SECTION;
   const hrefOf = (id: ConfigurationSectionId) =>
-    lambdaPaths.function(functionDetail.functionName, 'configure', id);
+    version
+      ? lambdaPaths.version(functionDetail.functionName, version, 'configure', id)
+      : lambdaPaths.function(functionDetail.functionName, 'configure', id);
 
   return (
     <div className="lambda-config-layout">
@@ -100,7 +115,7 @@ export function ConfigurationTab({ functionDetail }: ConfigurationTabProps) {
         <SideNavigation
           header={{ text: 'Configuration', href: hrefOf(DEFAULT_SECTION) }}
           activeHref={hrefOf(section)}
-          items={SECTIONS.map((item) => ({ type: 'link', text: item.text, href: hrefOf(item.id) }))}
+          items={sections.map((item) => ({ type: 'link', text: item.text, href: hrefOf(item.id) }))}
           onFollow={(event) => {
             event.preventDefault();
             navigate(event.detail.href, { replace: true });
@@ -108,7 +123,11 @@ export function ConfigurationTab({ functionDetail }: ConfigurationTabProps) {
         />
       </div>
       <Box>
-        <SectionContent section={section} functionDetail={functionDetail} />
+        <SectionContent
+          section={section}
+          functionDetail={functionDetail}
+          readOnly={version !== undefined}
+        />
       </Box>
     </div>
   );

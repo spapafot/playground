@@ -17,10 +17,17 @@ const functionMetricsQuerySchema = metricsQuerySchema.extend({
   resource: z.string().regex(RESOURCE_PATTERN).optional(),
 });
 
+/** Published versions are numbered; the version page narrows the logs to one of them. */
+const versionSchema = z
+  .string()
+  .regex(/^\d{1,10}$/)
+  .optional();
+
 const insightsWindowSchema = z
   .object({
     startTime: z.coerce.number().int().min(0),
     endTime: z.coerce.number().int().min(0),
+    version: versionSchema,
   })
   .refine((query) => query.endTime > query.startTime, {
     message: 'endTime must be after startTime',
@@ -36,8 +43,17 @@ const logEventsQuerySchema = z.object({
 export function createMonitoringRoutes(context: LambdaContext): Hono {
   const routes = new Hono();
 
-  routes.get('/functions/:name/invocations', async (c) =>
-    c.json({ invocations: await listRecentInvocations(context, c.req.param('name')) }),
+  routes.get(
+    '/functions/:name/invocations',
+    validate('query', z.object({ version: versionSchema })),
+    async (c) =>
+      c.json({
+        invocations: await listRecentInvocations(
+          context,
+          c.req.param('name'),
+          c.req.valid('query').version,
+        ),
+      }),
   );
 
   routes.get('/functions/:name/metrics', validate('query', functionMetricsQuerySchema), async (c) =>

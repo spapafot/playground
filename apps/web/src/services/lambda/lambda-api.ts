@@ -31,10 +31,11 @@ import type {
 
 const LAMBDA_API_PATH = '/lambda';
 
-function windowQuery(window: MetricTimeWindow): string {
+function windowQuery(window: MetricTimeWindow, version?: string): string {
   return new URLSearchParams({
     startTime: String(window.startTime.getTime()),
     endTime: String(window.endTime.getTime()),
+    ...(version ? { version } : {}),
   }).toString();
 }
 
@@ -267,9 +268,14 @@ export const lambdaApi = {
   deleteFunctionUrl: (functionName: string): Promise<void> =>
     request<void>(`${functionApiPath(functionName)}/url`, { method: 'DELETE' }),
 
-  listRecentInvocations: async (functionName: string): Promise<RecentInvocation[]> => {
+  /** With a version, only the invocations of that published version. */
+  listRecentInvocations: async (
+    functionName: string,
+    version?: string,
+  ): Promise<RecentInvocation[]> => {
+    const query = version ? `?${new URLSearchParams({ version }).toString()}` : '';
     const body = await request<{ invocations: RecentInvocation[] }>(
-      `${functionApiPath(functionName)}/invocations`,
+      `${functionApiPath(functionName)}/invocations${query}`,
     );
     return body.invocations;
   },
@@ -294,9 +300,10 @@ export const lambdaApi = {
   listExpensiveInvocations: async (
     functionName: string,
     window: MetricTimeWindow,
+    version?: string,
   ): Promise<ExpensiveInvocation[]> => {
     const body = await request<{ invocations: ExpensiveInvocation[] }>(
-      `${functionApiPath(functionName)}/expensive-invocations?${windowQuery(window)}`,
+      `${functionApiPath(functionName)}/expensive-invocations?${windowQuery(window, version)}`,
     );
     return body.invocations;
   },
@@ -304,9 +311,10 @@ export const lambdaApi = {
   listFailedInvocations: async (
     functionName: string,
     window: MetricTimeWindow,
+    version?: string,
   ): Promise<FailedInvocation[]> => {
     const body = await request<{ invocations: FailedInvocation[] }>(
-      `${functionApiPath(functionName)}/failed-invocations?${windowQuery(window)}`,
+      `${functionApiPath(functionName)}/failed-invocations?${windowQuery(window, version)}`,
     );
     return body.invocations;
   },
