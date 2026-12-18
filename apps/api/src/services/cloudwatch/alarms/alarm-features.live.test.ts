@@ -1,0 +1,289 @@
+import {
+  CloudWatchClient,
+  DeleteAlarmMuteRuleCommand,
+  DeleteAlarmsCommand,
+  SetAlarmStateCommand,
+} from '@aws-sdk/client-cloudwatch';
+import { afterAll, expect, it } from 'vitest';
+import { loadConfig } from '../../../config.js';
+import { ClientFactory } from '../../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../../emulator/connection.js';
+import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { LAMBDA_LIVE_TEST_TIMEOUT_MS, createLiveLambdaHelpers } from '../../../test/live-lambda.js';
+import { alarmStatementId } from './alarm-action-access.js';
+import type { AlarmSummary } from './alarms-service.js';
+import type { MuteRuleDetail, MuteRuleSummary } from './mute-rules/mute-rules-service.js';
+
+const HTTP_NO_CONTENT = 204;
+const HTTP_CONFLICT = 409;
+const HTTP_NOT_FOUND = 404;
+const HTTP_BAD_REQUEST = 400;
+const PREFIX = 'lc-cw-al';
+
+const app = liveApp();
+const lambda = createLiveLambdaHelpers(app);
+const config = loadConfig();
+const clients = new ClientFactory(config, new EmulatorConnection(config));
+const getCloudWatchClient = clients.provider(
+  'cloudwatch-alarm-features-live',
+  (baseConfig) => new CloudWatchClient(baseConfig),
+);
+
+const createdMetricAlarms: string[] = [];
+const createdCompositeAlarms: string[] = [];
+const createdMuteRules: string[] = [];
+const createdFunctions: string[] = [];
+
+function sendJson(path: string, method: string, body: unknown) {
+  return app.request(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+function alarmPath(name: string): string {
+  return `/api/cloudwatch/alarms/${encodeURIComponent(name)}`;
+}
+
+function metricAlarmSettings(actions: string[] = []) {
+  return {
+    namespace: `Playground/${PREFIX}`,
+    metricName: 'Load',
+    dimensions: [],
+    statistic: 'Average',
+    period: 60,
+    evaluationPeriods: 1,
+    datapointsToAlarm: 1,
+    threshold: 10,
+    comparisonOperator: 'GreaterThanThreshold',
+    treatMissingData: 'missing',
+    alarmActions: actions,
+    okActions: [],
+    insufficientDataActions: [],
+  };
+}
+
+async function createMetricAlarm(extra: Record<string, unknown> = {}): Promise<string> {
+  const name = uniqueName(PREFIX);
+  const response = await sendJson('/api/cloudwatch/alarms', 'POST', {
+    name,
+    ...metricAlarmSettings(),
+    ...extra,
+  });
+  expect(response.status).toBe(201);
+  createdMetricAlarms.push(name);
+  return name;
+}
+
+async function readJson<T>(path: string): Promise<T> {
+  const response = await app.request(path);
+  expect(response.status).toBe(200);
+  return (await response.json()) as T;
+}
+
+afterAll(async () => {
+  // A composite alarm keeps its children from being deleted, and goes one per request
+  for (const name of createdCompositeAlarms) {
+    await getCloudWatchClient().send(new DeleteAlarmsCommand({ AlarmNames: [name] }));
+  }
+  if (createdMetricAlarms.length > 0) {
+    await getCloudWatchClient().send(new DeleteAlarmsCommand({ AlarmNames: createdMetricAlarms }));
+  }
+  for (const name of createdMuteRules) {
+    await getCloudWatchClient()
+      .send(new DeleteAlarmMuteRuleCommand({ AlarmMuteRuleName: name }))
+      .catch(() => undefined);
+  }
+  for (const name of createdFunctions) {
+    await lambda.deleteLoggingFunction(name);
+  }
+});
+
+describeLive('CloudWatch alarm edits, composites, tags and mute rules against the emulator', () => {
+  it('should edit every setting, clear the description and keep the tags', async () => {
+    // Arrange
+    const name = await createMetricAlarm({ description: 'first', tags: { team: 'orders' } });
+
+    // Act
+    const edited = await sendJson(alarmPath(name), 'PUT', {
+      ...metricAlarmSettings(),
+      threshold: 20,
+      comparisonOperator: 'LessThanThreshold',
+    });
+    const tagsResponse = await readJson<{ tags: Record<string, string> }>(
+      `${alarmPath(name)}/tags`,
+    );
+
+    // Assert
+    expect(edited.status).toBe(200);
+    const { alarm } = (await edited.json()) as { alarm: AlarmSummary };
+    expect(alarm).toMatchObject({
+      threshold: 20,
+      comparisonOperator: 'LessThanThreshold',
+      description: null,
+    });
+    expect(tagsResponse.tags).toEqual({ team: 'orders' });
+  });
+
+  it('should replace the tags of an alarm', async () => {
+    // Arrange
+    const name = await createMetricAlarm({ tags: { team: 'orders', old: 'yes' } });
+
+    // Act
+    const saved = await sendJson(`${alarmPath(name)}/tags`, 'PUT', {
+      tags: { team: 'checkout', tier: 'gold' },
+    });
+
+    // Assert
+    expect(saved.status).toBe(HTTP_NO_CONTENT);
+    const { tags } = await readJson<{ tags: Record<string, string> }>(`${alarmPath(name)}/tags`);
+    expect(tags).toEqual({ team: 'checkout', tier: 'gold' });
+  });
+
+  it('should create a composite alarm, list its children and protect them', async () => {
+    // Arrange
+    const child = await createMetricAlarm();
+    const suppressor = await createMetricAlarm();
+    const name = uniqueName(PREFIX);
+
+    // Act
+    const created = await sendJson('/api/cloudwatch/composite-alarms', 'POST', {
+      name,
+      description: 'Checkout health',
+      alarmRule: `ALARM("${child}") OR ALARM("${suppressor}")`,
+      alarmActions: [],
+      okActions: [],
+      insufficientDataActions: [],
+      actionsSuppressor: suppressor,
+      actionsSuppressorWaitPeriod: 120,
+      actionsSuppressorExtensionPeriod: 60,
+      tags: { team: 'checkout' },
+    });
+    createdCompositeAlarms.push(name);
+    const deleteChild = await app.request(alarmPath(child), { method: 'DELETE' });
+
+    // Assert
+    expect(created.status).toBe(201);
+    const { alarm } = (await created.json()) as { alarm: AlarmSummary };
+    expect(alarm).toMatchObject({
+      type: 'CompositeAlarm',
+      actionsSuppressor: suppressor,
+      actionsSuppressorWaitPeriod: 120,
+    });
+    const { alarms: children } = await readJson<{ alarms: AlarmSummary[] }>(
+      `${alarmPath(name)}/children`,
+    );
+    expect(children.map((entry) => entry.name).sort()).toEqual([child, suppressor].sort());
+    const { alarms: listed } = await readJson<{ alarms: AlarmSummary[] }>('/api/cloudwatch/alarms');
+    expect(listed.find((entry) => entry.name === name)?.type).toBe('CompositeAlarm');
+    expect(deleteChild.status).toBe(HTTP_CONFLICT);
+    const { error } = (await deleteChild.json()) as { error: { message: string } };
+    expect(error.message).toContain("can't be deleted while a composite alarm's rule uses it");
+  });
+
+  it('should refuse a composite rule that names a missing alarm', async () => {
+    const response = await sendJson('/api/cloudwatch/composite-alarms', 'POST', {
+      name: uniqueName(PREFIX),
+      alarmRule: `ALARM("${uniqueName(PREFIX)}")`,
+      alarmActions: [],
+      okActions: [],
+      insufficientDataActions: [],
+    });
+
+    expect(response.status).toBe(HTTP_BAD_REQUEST);
+  });
+
+  it('should create, read, list and delete a mute rule', async () => {
+    // Arrange
+    const target = await createMetricAlarm();
+    const name = uniqueName(PREFIX);
+
+    // Act
+    const created = await sendJson('/api/cloudwatch/alarm-mute-rules', 'POST', {
+      name,
+      description: 'Nightly backup',
+      expression: 'cron(0 2 * * *)',
+      duration: 'PT2H',
+      timezone: 'Europe/Athens',
+      alarmNames: [target],
+    });
+    createdMuteRules.push(name);
+    const repeated = await sendJson('/api/cloudwatch/alarm-mute-rules', 'POST', {
+      name,
+      expression: 'cron(0 3 * * *)',
+      duration: 'PT1H',
+      alarmNames: [],
+    });
+
+    // Assert
+    expect(created.status).toBe(201);
+    const { muteRule } = (await created.json()) as { muteRule: MuteRuleDetail };
+    expect(muteRule).toMatchObject({
+      name,
+      muteType: 'recurring',
+      timezone: 'Europe/Athens',
+      alarmNames: [target],
+    });
+    expect(repeated.status).toBe(HTTP_CONFLICT);
+    const { muteRules } = await readJson<{ muteRules: MuteRuleSummary[] }>(
+      '/api/cloudwatch/alarm-mute-rules',
+    );
+    expect(muteRules.map((rule) => rule.name)).toContain(name);
+    const rulePath = `/api/cloudwatch/alarm-mute-rules/${encodeURIComponent(name)}`;
+    expect((await app.request(rulePath, { method: 'DELETE' })).status).toBe(HTTP_NO_CONTENT);
+    expect((await app.request(rulePath)).status).toBe(HTTP_NOT_FOUND);
+  });
+
+  it('should list an alarm as muted while a one-time rule is active', async () => {
+    // Arrange
+    const target = await createMetricAlarm();
+    const name = uniqueName(PREFIX);
+    const startedMinuteAgo = new Date(Date.now() - 60_000).toISOString().slice(0, 16);
+
+    // Act
+    const created = await sendJson('/api/cloudwatch/alarm-mute-rules', 'POST', {
+      name,
+      expression: `at(${startedMinuteAgo})`,
+      duration: 'PT1H',
+      alarmNames: [target],
+    });
+    createdMuteRules.push(name);
+
+    // Assert
+    expect(created.status).toBe(201);
+    const { mutedAlarms } = await readJson<{
+      mutedAlarms: { alarmName: string; muteRuleNames: string[] }[];
+    }>('/api/cloudwatch/muted-alarms');
+    expect(mutedAlarms).toContainEqual({ alarmName: target, muteRuleNames: [name] });
+  });
+
+  it(
+    'should let the alarm invoke a Lambda action and remove the grant when the put fails',
+    async () => {
+      // Arrange
+      const functionName = uniqueName(PREFIX);
+      createdFunctions.push(functionName);
+      const functionArn = await lambda.createLoggingFunction(functionName);
+
+      // Act
+      const name = await createMetricAlarm({ alarmActions: [functionArn] });
+      await getCloudWatchClient().send(
+        new SetAlarmStateCommand({ AlarmName: name, StateValue: 'ALARM', StateReason: 'test' }),
+      );
+      const failedName = uniqueName(PREFIX);
+      const failed = await sendJson('/api/cloudwatch/alarms', 'POST', {
+        name: failedName,
+        ...metricAlarmSettings([functionArn, 'arn:aws:automate:us-east-1:ec2:stop']),
+      });
+
+      // Assert
+      const statements = await lambda.functionStatementIds(functionName);
+      expect(statements).toContain(alarmStatementId(name));
+      expect(await lambda.waitForLogMessage(functionName, name)).toBe(true);
+      expect(failed.status).toBe(HTTP_BAD_REQUEST);
+      expect(statements).not.toContain(alarmStatementId(failedName));
+    },
+    LAMBDA_LIVE_TEST_TIMEOUT_MS,
+  );
+});
