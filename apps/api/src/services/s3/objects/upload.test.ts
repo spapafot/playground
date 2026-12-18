@@ -62,6 +62,26 @@ describe('PUT /buckets/:bucket/object', () => {
     expect(s3Mock.commandCalls(PutObjectAclCommand)).toHaveLength(0);
   });
 
+  it('should leave the Bucket Key of a directory bucket upload to S3', async () => {
+    const search = new URLSearchParams({
+      key: 'a.txt',
+      settings: JSON.stringify({
+        encryption: { type: 'aws:kms', kmsKeyId: 'key-arn', bucketKeyEnabled: true },
+      }),
+    });
+
+    const response = await routes.request(`/buckets/logs--use1-az4--x-s3/object?${search}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'text/plain' },
+      body: 'hello',
+    });
+
+    expect(response.status).toBe(201);
+    const input = s3Mock.commandCalls(PutObjectCommand)[0]?.args[0].input;
+    expect(input).toMatchObject({ ServerSideEncryption: 'aws:kms', SSEKMSKeyId: 'key-arn' });
+    expect(input?.BucketKeyEnabled).toBeUndefined();
+  });
+
   it('should take the storage class of a directory bucket', async () => {
     const response = await upload({ storageClass: 'EXPRESS_ONEZONE' });
 

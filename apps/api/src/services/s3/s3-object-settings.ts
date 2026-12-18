@@ -1,6 +1,7 @@
 import type { PutObjectCommandInput, ServerSideEncryption } from '@aws-sdk/client-s3';
 import { z } from 'zod';
 import { encryptionTypeSchema } from './properties/encryption.js';
+import { isDirectoryBucketName } from './shared/directory-bucket-name.js';
 
 /** The settings an object gets when it is written: at upload, and again on every edit by copy. */
 
@@ -71,13 +72,16 @@ export interface MetadataInput {
   user: Record<string, string>;
 }
 
-export function toEncryptionParams(encryption: EncryptionInput) {
+/** The encryption parameters of a write into `bucket`. */
+export function toEncryptionParams(encryption: EncryptionInput, bucket: string) {
   const usesKms = encryption.type !== 'AES256';
+  // Only SSE-KMS knows bucket keys. S3 sets them for directory buckets itself: always on for
+  // uploads, and not supported for copies.
+  const choosesBucketKey = encryption.type === 'aws:kms' && !isDirectoryBucketName(bucket);
   return {
     ServerSideEncryption: encryption.type as ServerSideEncryption,
     SSEKMSKeyId: usesKms ? (encryption.kmsKeyId ?? undefined) : undefined,
-    // Only SSE-KMS knows bucket keys
-    BucketKeyEnabled: encryption.type === 'aws:kms' ? encryption.bucketKeyEnabled : undefined,
+    BucketKeyEnabled: choosesBucketKey ? encryption.bucketKeyEnabled : undefined,
   };
 }
 

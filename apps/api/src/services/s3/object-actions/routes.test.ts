@@ -162,6 +162,23 @@ describe('S3 object action routes', () => {
     expect(s3Mock.commandCalls(PutObjectAclCommand)).toHaveLength(0);
   });
 
+  it('should leave the Bucket Key to S3 when it edits the encryption in a directory bucket', async () => {
+    const directoryBucket = 'logs--use1-az4--x-s3';
+    const routes = withApiErrors(createObjectActionsRoutes(createTestS3Context()));
+    const encryption = { type: 'aws:kms', kmsKeyId: 'key-arn', bucketKeyEnabled: true };
+
+    const { body } = await callRoute(
+      routes,
+      `/buckets/${directoryBucket}/object-actions/encryption`,
+      'POST',
+      { ...A_TXT, encryption },
+    );
+
+    expect(body).toEqual({ succeededCount: 1, failed: [] });
+    expect(copies()[0]).toMatchObject({ ServerSideEncryption: 'aws:kms', SSEKMSKeyId: 'key-arn' });
+    expect(copies()[0]?.BucketKeyEnabled).toBeUndefined();
+  });
+
   it('should keep the source of an object that could not be copied on a move', async () => {
     s3Mock
       .on(CopyObjectCommand, { Key: 'new/b.txt' })

@@ -86,11 +86,11 @@ function toChecksumParams({ algorithm, value }: z.infer<typeof checksumSchema>) 
   return params;
 }
 
-function toUploadParams(settings: UploadSettings): Partial<PutObjectCommandInput> {
+function toUploadParams(bucket: string, settings: UploadSettings): Partial<PutObjectCommandInput> {
   return {
     StorageClass: settings.storageClass,
     Tagging: toTagging(settings.tags),
-    ...(settings.encryption ? toEncryptionParams(settings.encryption) : {}),
+    ...(settings.encryption ? toEncryptionParams(settings.encryption, bucket) : {}),
     ...(settings.checksum ? toChecksumParams(settings.checksum) : {}),
     ...(settings.metadata ? toMetadataParams(settings.metadata) : {}),
   };
@@ -118,7 +118,7 @@ export async function uploadObject(
       Key: key,
       Body: body,
       ContentType: contentType,
-      ...(settings ? toUploadParams(settings) : {}),
+      ...(settings ? toUploadParams(bucket, settings) : {}),
     },
   });
   const { VersionId: versionId } = await upload.done();

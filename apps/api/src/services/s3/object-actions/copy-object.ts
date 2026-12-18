@@ -106,7 +106,7 @@ export async function copyObjectWithSettings(
         destination.bucket,
         changes.storageClass ?? head.StorageClass,
       ),
-      ...(encryption && toEncryptionParams(encryption)),
+      ...(encryption && toEncryptionParams(encryption, destination.bucket)),
       ...buildMetadataParams(head, changes),
     }),
   );
