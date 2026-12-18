@@ -8,8 +8,22 @@ import type {
 
 const NAME_PATTERN = /^[a-zA-Z0-9-_]{1,64}$/;
 const FULL_WEIGHT = 100;
+const SMALL_RATE_LIMIT_STEP = 100;
+const LARGE_RATE_LIMIT_STEP = 1000;
 const MAX_RATE_LIMIT = 10_000;
-const MAX_ENVIRONMENTS = 1000;
+const MIN_ENVIRONMENTS = 2;
+const MAX_ENVIRONMENTS = 10_000;
+
+function steps(from: number, to: number, step: number): number[] {
+  return Array.from({ length: (to - from) / step + 1 }, (_value, index) => from + index * step);
+}
+
+/** The rate limits the service takes: 0, 100 to 1000 by 100, and 1000 to 10000 by 1000. */
+export const RATE_LIMIT_VALUES = [
+  0,
+  ...steps(SMALL_RATE_LIMIT_STEP, LARGE_RATE_LIMIT_STEP, SMALL_RATE_LIMIT_STEP),
+  ...steps(LARGE_RATE_LIMIT_STEP * 2, MAX_RATE_LIMIT, LARGE_RATE_LIMIT_STEP),
+];
 
 export interface WeightRow {
   revisionId: string;
@@ -29,7 +43,6 @@ export interface EndpointDraft {
 export interface EndpointErrors {
   name?: string;
   weights?: string;
-  rateLimit?: string;
   maxEnvironments?: string;
 }
 
@@ -62,12 +75,17 @@ export function toEndpointDraft(endpoint: WebEndpointDetail): EndpointDraft {
   };
 }
 
-function validateLimit(text: string, maximum: number): string | undefined {
+function validateMaxEnvironments(text: string): string | undefined {
   if (text.trim() === '') return undefined;
   const value = Number(text);
-  return Number.isInteger(value) && value >= 1 && value <= maximum
+  return Number.isInteger(value) && value >= MIN_ENVIRONMENTS && value <= MAX_ENVIRONMENTS
     ? undefined
-    : `Enter a whole number from 1 to ${maximum}.`;
+    : `Enter a whole number from ${MIN_ENVIRONMENTS} to ${MAX_ENVIRONMENTS}.`;
+}
+
+/** An empty field removes the limit. */
+function toLimit(text: string): number | null {
+  return text.trim() ? Number(text) : null;
 }
 
 function validateWeights(rows: WeightRow[]): string | undefined {
@@ -90,8 +108,7 @@ export function validateEndpoint(draft: EndpointDraft, isNew: boolean): Endpoint
         ? 'Enter up to 64 letters, numbers, hyphens and underscores.'
         : undefined,
     weights: validateWeights(draft.weights),
-    rateLimit: validateLimit(draft.rateLimit, MAX_RATE_LIMIT),
-    maxEnvironments: validateLimit(draft.maxEnvironments, MAX_ENVIRONMENTS),
+    maxEnvironments: validateMaxEnvironments(draft.maxEnvironments),
   };
 }
 
@@ -104,11 +121,18 @@ export function toEndpointSettings(draft: EndpointDraft): EndpointSettings {
       draft.weights.length > 0
         ? draft.weights.map((row) => ({ revisionId: row.revisionId, weight: Number(row.weight) }))
         : undefined,
-    rateLimit: draft.rateLimit.trim() ? Number(draft.rateLimit) : undefined,
-    maxEnvironments: draft.maxEnvironments.trim() ? Number(draft.maxEnvironments) : undefined,
+    rateLimit: toLimit(draft.rateLimit),
+    maxEnvironments: toLimit(draft.maxEnvironments),
   };
 }
 
 export function toCreateEndpointInput(draft: EndpointDraft): CreateEndpointInput {
-  return { name: draft.name, ...toEndpointSettings(draft) };
+  const settings = toEndpointSettings(draft);
+  // A new endpoint has no limit to remove, so an empty field is left out
+  return {
+    name: draft.name,
+    ...settings,
+    rateLimit: settings.rateLimit ?? undefined,
+    maxEnvironments: settings.maxEnvironments ?? undefined,
+  };
 }

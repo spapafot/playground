@@ -8,6 +8,7 @@ import {
   ListTagsCommand,
   ListWebFunctionEndpointsCommand,
   ListWebFunctionRevisionsCommand,
+  UpdateWebFunctionEndpointCommand,
 } from '@aws-sdk/client-lambda-web';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -33,7 +34,7 @@ const ARN = `arn:aws:lambda:${TEST_REGION}:${TEST_ACCOUNT_ID}:web-function/${NAM
 const CREATED_AT = new Date('2026-12-18T07:41:54.325Z');
 const FIRST_REVISION = '00000000-0000-0000-0000-000000000001';
 const SECOND_REVISION = '00000000-0000-0000-0000-000000000002';
-const RATE_LIMIT = 50;
+const RATE_LIMIT = 500;
 const CREATE_BODY = {
   functionName: NAME,
   s3Bucket: 'code',
@@ -192,6 +193,34 @@ describe('Lambda Web Functions routes', () => {
       revisionWeights: weights,
       throttleConfig: { rateLimit: RATE_LIMIT },
     });
+  });
+
+  it('should remove the limits that an edit clears', async () => {
+    webMock.on(UpdateWebFunctionEndpointCommand).resolves({});
+
+    const response = await callRoute(routes, `/web-functions/${NAME}/endpoints/canary`, 'PUT', {
+      authType: 'ApplicationManaged',
+      autoDeploymentMode: 'LatestRevision',
+      rateLimit: null,
+      maxEnvironments: null,
+    });
+
+    expect(response.status).toBe(204);
+    const [update] = webMock.commandCalls(UpdateWebFunctionEndpointCommand);
+    expect(update?.args[0].input).toMatchObject({ throttleConfig: {}, scalingConfig: {} });
+    expect(update?.args[0].input.throttleConfig?.rateLimit).toBeUndefined();
+  });
+
+  it.each([50, 1500, 20_000])('should refuse the rate limit %d', async (rateLimit) => {
+    const response = await callRoute(routes, `/web-functions/${NAME}/endpoints`, 'POST', {
+      name: 'canary',
+      authType: 'ApplicationManaged',
+      autoDeploymentMode: 'LatestRevision',
+      rateLimit,
+    });
+
+    expect(response.status).toBe(400);
+    expect(webMock.commandCalls(CreateWebFunctionEndpointCommand)).toHaveLength(0);
   });
 
   it('should refuse revision weights that do not add up to 100', async () => {

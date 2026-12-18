@@ -18,6 +18,7 @@ import { QueryState } from '../components/QueryState';
 import { lambdaPaths } from '../lambda-paths';
 import {
   newEndpointDraft,
+  RATE_LIMIT_VALUES,
   toCreateEndpointInput,
   toEndpointDraft,
   toEndpointSettings,
@@ -36,6 +37,15 @@ import {
   type WebAuthType,
   type WebRevisionSummary,
 } from './web-functions-api';
+
+const NO_RATE_LIMIT = { value: '', label: 'No limit' };
+const RATE_LIMIT_OPTIONS = [
+  NO_RATE_LIMIT,
+  ...RATE_LIMIT_VALUES.map((value) => ({
+    value: String(value),
+    label: value.toLocaleString('en-US'),
+  })),
+];
 
 interface EndpointFieldsProps {
   draft: EndpointDraft;
@@ -161,15 +171,16 @@ function EndpointFields(props: EndpointFieldsProps) {
         <SpaceBetween size="l">
           <FormField
             label="Rate limit - optional"
-            description="The most requests per second the endpoint accepts."
-            errorText={errors.rateLimit}
+            description="The most requests per second the endpoint accepts: up to 1,000 in steps of 100, then up to 10,000 in steps of 1,000."
           >
-            <Input
-              type="number"
-              inputMode="numeric"
-              value={draft.rateLimit}
+            <Select
+              selectedOption={
+                RATE_LIMIT_OPTIONS.find((option) => option.value === draft.rateLimit) ??
+                NO_RATE_LIMIT
+              }
+              options={RATE_LIMIT_OPTIONS}
               ariaLabel="Rate limit"
-              onChange={({ detail }) => onChange({ rateLimit: detail.value })}
+              onChange={({ detail }) => onChange({ rateLimit: detail.selectedOption.value ?? '' })}
             />
           </FormField>
           <FormField

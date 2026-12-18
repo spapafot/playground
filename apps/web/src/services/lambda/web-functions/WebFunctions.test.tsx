@@ -298,6 +298,68 @@ describe('Web Function endpoints and revisions', () => {
     ]);
   });
 
+  it('should remove the limits that are cleared in Edit endpoint', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const limited = { ...endpoint, rateLimit: 100, maxEnvironments: 3 };
+    const fetchMock = mockApi({
+      ...SHARED_ROUTES,
+      [FUNCTION_URL]: { body: { webFunction: detail } },
+      [`${FUNCTION_URL}/endpoints/live`]: { body: { endpoint: limited } },
+      [`PUT ${FUNCTION_URL}/endpoints/live`]: { status: 204 },
+    });
+    renderApp('/lambda/web-functions/shop/endpoints/live/edit');
+    const maxEnvironments = await screen.findByRole('spinbutton', { name: 'Maximum environments' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /Rate limit/ }));
+    await user.click(await screen.findByRole('option', { name: 'No limit' }));
+    await user.clear(maxEnvironments);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('The endpoint live was updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${FUNCTION_URL}/endpoints/live`)).toEqual([
+      expect.objectContaining({ rateLimit: null, maxEnvironments: null }),
+    ]);
+  });
+
+  it('should offer only the rate limits the service takes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...SHARED_ROUTES,
+      [FUNCTION_URL]: { body: { webFunction: detail } },
+      [`POST ${FUNCTION_URL}/endpoints`]: { status: 201, body: { endpoint } },
+    });
+    renderApp('/lambda/web-functions/shop/endpoints/create');
+    await user.type(await screen.findByRole('textbox', { name: 'Endpoint name' }), 'canary');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /Rate limit/ }));
+    const options = await screen.findAllByRole('option');
+    const offered = ['No limit', '0', '100', '1,000', '10,000'].map((label) =>
+      screen.queryByRole('option', { name: label }),
+    );
+    const between = screen.queryByRole('option', { name: '1,500' });
+    await user.click(screen.getByRole('option', { name: '2,000' }));
+    await user.type(screen.getByRole('spinbutton', { name: 'Maximum environments' }), '1');
+    await user.click(screen.getByRole('button', { name: 'Create endpoint' }));
+    const environmentsError = await screen.findByText('Enter a whole number from 2 to 10000.');
+    await user.type(screen.getByRole('spinbutton', { name: 'Maximum environments' }), '0');
+    await user.click(screen.getByRole('button', { name: 'Create endpoint' }));
+
+    // Assert
+    expect(options).toHaveLength(21);
+    expect(offered).not.toContain(null);
+    expect(between).toBeNull();
+    expect(await screen.findByText('The endpoint canary was created.')).toBeVisible();
+    expect(environmentsError).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${FUNCTION_URL}/endpoints`)).toEqual([
+      expect.objectContaining({ rateLimit: 2000, maxEnvironments: 10 }),
+    ]);
+  });
+
   it('should start a new revision from the settings of the latest one', async () => {
     // Arrange
     const user = userEvent.setup();

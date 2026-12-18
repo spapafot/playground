@@ -102,8 +102,9 @@ export interface EndpointSettings {
   authType: WebAuthType;
   autoDeploymentMode: AutoDeploymentMode;
   revisionWeights?: RevisionWeight[];
-  rateLimit?: number;
-  maxEnvironments?: number;
+  /** Left out, an update keeps the limit; null removes it. */
+  rateLimit?: number | null;
+  maxEnvironments?: number | null;
 }
 
 export interface CreateEndpointInput extends EndpointSettings {

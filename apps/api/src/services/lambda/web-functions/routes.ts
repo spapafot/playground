@@ -32,7 +32,10 @@ const CONNECTOR_VERSION_ARN_PATTERN =
   /^arn:[\w-]+:lambda:[\w-]+:\d{12}:network-connector:[\w-]+:\d+$/;
 const MAX_TIMEOUT_SECONDS = 900;
 const MAX_RATE_LIMIT = 10_000;
-const MAX_ENVIRONMENTS = 1000;
+const SMALL_RATE_LIMIT_STEP = 100;
+const LARGE_RATE_LIMIT_STEP = 1000;
+const MIN_ENVIRONMENTS = 2;
+const MAX_ENVIRONMENTS = 10_000;
 const MAX_REVISION_WEIGHTS = 10;
 const FULL_WEIGHT = 100;
 const MAX_DESCRIPTION_LENGTH = 256;
@@ -74,6 +77,13 @@ const createFunctionSchema = revisionSettingsSchema.extend({
   tags: tagsSchema.default({}),
 });
 const createRevisionSchema = revisionSettingsSchema.extend({ executionRoleArn: roleArnSchema });
+/** The service takes 0, 100 to 1000 in steps of 100, and 1000 to 10000 in steps of 1000. */
+function isAllowedRateLimit(rateLimit: number): boolean {
+  if (rateLimit === 0) return true;
+  const step = rateLimit <= LARGE_RATE_LIMIT_STEP ? SMALL_RATE_LIMIT_STEP : LARGE_RATE_LIMIT_STEP;
+  return rateLimit % step === 0;
+}
+
 const endpointSettingsSchema = endpointModesSchema.extend({
   description: descriptionSchema,
   revisionWeights: z
@@ -86,8 +96,24 @@ const endpointSettingsSchema = endpointModesSchema.extend({
       message: 'The weights must add up to 100',
     })
     .optional(),
-  rateLimit: z.number().int().min(1).max(MAX_RATE_LIMIT).optional(),
-  maxEnvironments: z.number().int().min(1).max(MAX_ENVIRONMENTS).optional(),
+  // null removes the limit
+  rateLimit: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_RATE_LIMIT)
+    .refine(isAllowedRateLimit, {
+      message: 'Choose 0, a multiple of 100 up to 1000, or a multiple of 1000 up to 10000',
+    })
+    .nullable()
+    .optional(),
+  maxEnvironments: z
+    .number()
+    .int()
+    .min(MIN_ENVIRONMENTS)
+    .max(MAX_ENVIRONMENTS)
+    .nullable()
+    .optional(),
 });
 const policySchema = z.object({
   policy: z.string().refine((text) => {

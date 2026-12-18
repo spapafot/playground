@@ -31,6 +31,7 @@ const HTTP_NO_CONTENT = 204;
 const HTTP_CONFLICT = 409;
 const HTTP_NOT_FOUND = 404;
 const RATE_LIMIT = 100;
+const MAX_ENVIRONMENTS = 3;
 
 function serverCode(version: number): string {
   return `import http from 'node:http';
@@ -169,11 +170,28 @@ describeLive('Lambda Web Functions (live)', () => {
         autoDeploymentMode: 'Disabled',
         revisionWeights: [{ revisionId, weight: 100 }],
         rateLimit: RATE_LIMIT,
+        maxEnvironments: MAX_ENVIRONMENTS,
       });
       const { endpoint } = await live.expectOk<{ endpoint: WebEndpointDetail }>(
         `${path}/endpoints/private`,
       );
-      expect(endpoint).toMatchObject({ authType: 'IamAuth', rateLimit: RATE_LIMIT });
+      expect(endpoint).toMatchObject({
+        authType: 'IamAuth',
+        rateLimit: RATE_LIMIT,
+        maxEnvironments: MAX_ENVIRONMENTS,
+      });
+      // Clearing a limit in Edit endpoint removes it
+      await live.expectOk(`${path}/endpoints/private`, 'PUT', {
+        authType: 'IamAuth',
+        autoDeploymentMode: 'Disabled',
+        revisionWeights: [{ revisionId, weight: 100 }],
+        rateLimit: null,
+        maxEnvironments: null,
+      });
+      const { endpoint: unlimited } = await live.expectOk<{ endpoint: WebEndpointDetail }>(
+        `${path}/endpoints/private`,
+      );
+      expect(unlimited).toMatchObject({ rateLimit: null, maxEnvironments: null });
       const unsigned = await live.waitFor('the endpoint to answer', async () => {
         const answer = await getText(`${endpoint.url ?? ''}/`);
         return answer.status === HTTP_NOT_FOUND ? undefined : answer;

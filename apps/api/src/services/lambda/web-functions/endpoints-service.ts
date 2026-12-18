@@ -19,23 +19,25 @@ export interface EndpointSettings {
   autoDeploymentMode: 'Disabled' | 'LatestRevision';
   /** Left out, a new endpoint serves the latest revision. */
   revisionWeights?: RevisionWeight[];
-  /** Requests per second. */
-  rateLimit?: number;
-  maxEnvironments?: number;
+  /** Requests per second. Left out, an update keeps the limit; null removes it. */
+  rateLimit?: number | null;
+  /** Left out, an update keeps the limit; null removes it. */
+  maxEnvironments?: number | null;
 }
 
 export interface CreateEndpointInput extends EndpointSettings {
   name: string;
 }
 
+/** An empty config removes its limit, while a missing one keeps it. */
 function toLimits(settings: EndpointSettings) {
   return {
     throttleConfig:
-      settings.rateLimit === undefined ? undefined : { rateLimit: settings.rateLimit },
+      settings.rateLimit === undefined ? undefined : { rateLimit: settings.rateLimit ?? undefined },
     scalingConfig:
       settings.maxEnvironments === undefined
         ? undefined
-        : { maxEnvironments: settings.maxEnvironments },
+        : { maxEnvironments: settings.maxEnvironments ?? undefined },
   };
 }
 
