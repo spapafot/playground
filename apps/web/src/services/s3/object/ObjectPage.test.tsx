@@ -354,9 +354,18 @@ describe('ObjectPage', () => {
 
       // Assert
       expect(screen.getByRole('menuitem', { name: 'Edit metadata' })).toBeInTheDocument();
-      for (const action of ['Edit storage class', 'Edit tags', 'Make public using ACL']) {
+      const refusedActions = [
+        'Edit storage class',
+        'Edit server-side encryption',
+        'Edit tags',
+        'Make public using ACL',
+      ];
+      for (const action of refusedActions) {
         expect(screen.queryByRole('menuitem', { name: action })).not.toBeInTheDocument();
       }
+      expect(
+        screen.queryByRole('button', { name: 'Edit Server-side encryption settings' }),
+      ).not.toBeInTheDocument();
       expect(screen.queryByRole('menuitem', { name: 'Initiate restore' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Edit Storage class' })).not.toBeInTheDocument();
       expect(screen.queryByRole('table', { name: 'Tags' })).not.toBeInTheDocument();
@@ -364,6 +373,31 @@ describe('ObjectPage', () => {
       expect(
         screen.queryByRole('heading', { name: 'Object management overview' }),
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('when a page that directory buckets lack is opened by its address', () => {
+    const bucketName = 'demo--use1-az4--x-s3';
+
+    it.each([
+      { page: 'legalhold', back: 'View the object', href: `/s3/buckets/${bucketName}/object` },
+      { page: 'retention', back: 'View the object', href: `/s3/buckets/${bucketName}/object` },
+      { page: 'acl', back: 'View the object', href: `/s3/buckets/${bucketName}/object` },
+      { page: 'encryption', back: 'View the folder', href: `/s3/directory-buckets/${bucketName}` },
+      { page: 'tags', back: 'View the folder', href: `/s3/directory-buckets/${bucketName}` },
+    ])('should say that $page is not available and lead back', async ({ page, back, href }) => {
+      // Arrange
+      mockS3Api(bucketRoute(bucketName));
+
+      // Act
+      renderApp(`/s3/buckets/${bucketName}/object/${page}?prefix=docs%2Fhello.txt`);
+
+      // Assert
+      expect(await screen.findByText('Not available for directory buckets')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: back }).getAttribute('href')).toMatch(
+        new RegExp(`^${href}`),
+      );
+      expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
     });
   });
 

@@ -311,7 +311,7 @@ describe('UploadPage', () => {
     const directoryUploadPath = `/s3/buckets/${bucketName}/upload`;
     const route = putRoute('notes.txt', { storageClass: 'EXPRESS_ONEZONE' }, bucketName);
 
-    it('should leave out the permissions, the storage classes and the tags', async () => {
+    it('should offer only checksums and metadata, as the console does', async () => {
       // Arrange
       const user = userEvent.setup();
       mockS3Api({ ...bucketRoute(bucketName) });
@@ -321,32 +321,34 @@ describe('UploadPage', () => {
       await user.click(await screen.findByRole('button', { name: 'Properties' }));
 
       // Assert
-      expect(screen.getByRole('heading', { name: 'Server-side encryption' })).toBeInTheDocument();
-      expect(
-        screen.getByText('Specify encryption settings, checksums, and metadata.'),
-      ).toBeInTheDocument();
+      expect(screen.getByText('Specify checksums and metadata.')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Checksums' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add metadata' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Server-side encryption' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Permissions' })).not.toBeInTheDocument();
       expect(screen.queryByRole('radio', { name: /Standard-IA/ })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Add tag' })).not.toBeInTheDocument();
     });
 
-    it('should offer only SSE-S3 and SSE-KMS, without the AWS managed key or a Bucket Key', async () => {
+    it('should list neither a Bucket Key nor tags in the configuration of the upload', async () => {
       // Arrange
       const user = userEvent.setup();
-      mockS3Api({ ...bucketRoute(bucketName) });
+      mockS3Api({
+        ...bucketRoute(bucketName),
+        [route]: { status: HTTP_CREATED, body: { key: 'notes.txt' } },
+      });
       renderUploadPage(directoryUploadPath);
-      await user.click(await screen.findByRole('button', { name: 'Properties' }));
+      await addFiles(user, [notesFile]);
+      await user.click(screen.getByRole('button', { name: 'Upload' }));
 
       // Act
-      await user.click(screen.getByRole('radio', { name: 'Specify an encryption key' }));
-      await user.click(screen.getByRole('radio', { name: /\(SSE-KMS\)/ }));
+      await user.click(await screen.findByRole('tab', { name: 'Configuration' }));
 
       // Assert
-      const encryptionTypes = screen.getByRole('radiogroup', { name: 'Encryption type' });
-      expect(within(encryptionTypes).getAllByRole('radio')).toHaveLength(2);
-      expect(screen.queryByRole('radio', { name: /DSSE-KMS/ })).not.toBeInTheDocument();
-      expect(screen.getByRole('combobox', { name: 'AWS KMS key' })).toHaveValue('');
-      expect(screen.queryByRole('radiogroup', { name: 'Bucket Key' })).not.toBeInTheDocument();
+      expect(screen.getByText('Express One Zone')).toBeInTheDocument();
+      expect(screen.getByText('Default of the bucket')).toBeInTheDocument();
+      expect(screen.queryByText('Bucket Key')).not.toBeInTheDocument();
+      expect(screen.queryByRole('table', { name: 'Tags' })).not.toBeInTheDocument();
     });
 
     it('should upload in the storage class of the bucket', async () => {

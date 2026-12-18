@@ -126,31 +126,33 @@ function CreateFolderForm({ bucketName, prefix }: { bucketName: string; prefix: 
               </Grid>
             </FormField>
           </Container>
-          <Container
-            header={
-              <Header
-                variant="h2"
-                info={<InfoLink topic="Server-side encryption" />}
-                description={ENCRYPTION_DESCRIPTION}
-              >
-                Server-side encryption
-              </Header>
-            }
-          >
-            <SpaceBetween size="l">
-              <Alert type="info">
-                The following encryption settings apply only to the folder object and not to
-                sub-folder objects.
-              </Alert>
-              <ObjectEncryptionFields
-                value={encryption}
-                onChange={setEncryption}
-                purpose="folder"
-                showErrors={isValidated}
-                isDirectoryBucket={isDirectoryBucketName(bucketName)}
-              />
-            </SpaceBetween>
-          </Container>
+          {/* The console offers no encryption choice for the objects of directory buckets */}
+          {!isDirectoryBucketName(bucketName) && (
+            <Container
+              header={
+                <Header
+                  variant="h2"
+                  info={<InfoLink topic="Server-side encryption" />}
+                  description={ENCRYPTION_DESCRIPTION}
+                >
+                  Server-side encryption
+                </Header>
+              }
+            >
+              <SpaceBetween size="l">
+                <Alert type="info">
+                  The following encryption settings apply only to the folder object and not to
+                  sub-folder objects.
+                </Alert>
+                <ObjectEncryptionFields
+                  value={encryption}
+                  onChange={setEncryption}
+                  purpose="folder"
+                  showErrors={isValidated}
+                />
+              </SpaceBetween>
+            </Container>
+          )}
         </SpaceBetween>
       </Form>
     </form>

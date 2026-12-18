@@ -18,6 +18,7 @@ import TextFilter from '@cloudscape-design/components/text-filter';
 import { EmptyState } from '../../../components/EmptyState';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
+import { isDirectoryBucketName } from '../directory-buckets/directory-bucket-name';
 import { s3Paths } from '../s3-paths';
 import { DestinationLink } from './DestinationContainer';
 import {
@@ -240,7 +241,12 @@ export function UploadStatusView({
           {
             id: CONFIGURATION_TAB_ID,
             label: 'Configuration',
-            content: <UploadConfigurationTab settings={settings} />,
+            content: (
+              <UploadConfigurationTab
+                settings={settings}
+                isDirectoryBucket={isDirectoryBucketName(bucketName)}
+              />
+            ),
           },
         ]}
       />

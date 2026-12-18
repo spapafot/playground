@@ -41,18 +41,19 @@ async function checkDirectoryBuckets(smoke) {
     buffer: Buffer.from('hello'),
   });
   await smoke.button('Properties').click();
-  await smoke.heading('Server-side encryption').waitFor();
-  await page.getByRole('radio', { name: 'Specify an encryption key', exact: true }).check();
-  await page.getByRole('radio', { name: /\(SSE-KMS\)/ }).check();
-  const encryptionTypes = page.getByRole('radiogroup', { name: 'Encryption type' });
-  const bucketKey = page.getByRole('radiogroup', { name: 'Bucket Key' });
-  if ((await encryptionTypes.getByRole('radio').count()) !== 2 || (await bucketKey.count())) {
-    throw new Error('A directory bucket upload offers DSSE-KMS or the Bucket Key');
+  await smoke.heading('Checksums').waitFor();
+  if (await smoke.heading('Server-side encryption').count()) {
+    throw new Error('A directory bucket upload offers an encryption choice');
   }
   await smoke.screenshot('directory-bucket-upload');
-  await page.getByRole('radio', { name: "Don't specify an encryption key" }).check();
   await smoke.button('Upload').click();
   await smoke.expectText('Upload succeeded');
+  await page.getByRole('tab', { name: 'Configuration' }).click();
+  await smoke.expectText('Default of the bucket');
+  if (await page.getByRole('table', { name: 'Tags' }).count()) {
+    throw new Error('The upload configuration of a directory bucket lists tags');
+  }
+  await smoke.screenshot('directory-bucket-upload-configuration');
   await smoke.button('Close').click();
   await page.getByRole('link', { name: /hello\.txt/ }).waitFor();
   await smoke.screenshot('directory-bucket-objects');

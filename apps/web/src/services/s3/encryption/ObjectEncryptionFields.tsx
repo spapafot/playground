@@ -41,8 +41,6 @@ interface ObjectEncryptionFieldsProps {
   onChange: (value: ObjectEncryptionDraft) => void;
   purpose: keyof typeof WORDINGS;
   showErrors: boolean;
-  /** See EncryptionFields. */
-  isDirectoryBucket: boolean;
 }
 
 /** "Server-side encryption" of objects: the bucket's default or an encryption key. */
@@ -51,7 +49,6 @@ export function ObjectEncryptionFields({
   onChange,
   purpose,
   showErrors,
-  isDirectoryBucket,
 }: ObjectEncryptionFieldsProps) {
   const wording = WORDINGS[purpose];
   return (
@@ -88,7 +85,6 @@ export function ObjectEncryptionFields({
           value={value.encryption}
           onChange={(encryption) => onChange({ ...value, encryption })}
           showErrors={showErrors}
-          isDirectoryBucket={isDirectoryBucket}
         />
       )}
     </SpaceBetween>

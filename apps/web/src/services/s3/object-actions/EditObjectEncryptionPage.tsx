@@ -12,7 +12,6 @@ import {
   ENCRYPTION_DESCRIPTION,
   ObjectEncryptionFields,
 } from '../encryption/ObjectEncryptionFields';
-import { isDirectoryBucketName } from '../directory-buckets/directory-bucket-name';
 import { COPY_EDIT_NOTES, FOLDER_NOTE } from './edit-notes';
 import { objectActionsApi, toActionTargets } from './object-actions-api';
 import { ObjectActionForm, type ObjectActionLabels } from './ObjectActionForm';
@@ -66,7 +65,6 @@ function EncryptionForm({ selection }: { selection: ObjectSelection }) {
           onChange={setEncryption}
           purpose="edit"
           showErrors={showErrors}
-          isDirectoryBucket={isDirectoryBucketName(bucketName)}
         />
       </Container>
     </ObjectActionForm>

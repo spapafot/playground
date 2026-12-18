@@ -44,8 +44,17 @@ function toEncryptionItems({ encryption }: UploadSettings) {
   ];
 }
 
+interface UploadConfigurationTabProps {
+  settings: UploadSettings;
+  /** Directory buckets keep no object tags. */
+  isDirectoryBucket: boolean;
+}
+
 /** "Configuration" of "Upload: status": the settings that all uploaded objects got. */
-export function UploadConfigurationTab({ settings }: { settings: UploadSettings }) {
+export function UploadConfigurationTab({
+  settings,
+  isDirectoryBucket,
+}: UploadConfigurationTabProps) {
   const { grants, checksum, storageClass } = settings;
   const tagRows = Object.entries(settings.tags).map(([name, value]) => ({ name, value }));
   return (
@@ -66,17 +75,19 @@ export function UploadConfigurationTab({ settings }: { settings: UploadSettings 
           <AclTable resourceType="object" acl={{ ownerId: null, grants }} />
         </Container>
       )}
-      <Table
-        header={<Header variant="h2">Tags</Header>}
-        ariaLabels={{ tableLabel: 'Tags' }}
-        items={tagRows}
-        trackBy="name"
-        columnDefinitions={[
-          { id: 'key', header: 'Key', cell: (row) => row.name, isRowHeader: true },
-          { id: 'value', header: 'Value', cell: (row) => row.value || EMPTY_VALUE },
-        ]}
-        empty="No tags associated with this resource."
-      />
+      {!isDirectoryBucket && (
+        <Table
+          header={<Header variant="h2">Tags</Header>}
+          ariaLabels={{ tableLabel: 'Tags' }}
+          items={tagRows}
+          trackBy="name"
+          columnDefinitions={[
+            { id: 'key', header: 'Key', cell: (row) => row.name, isRowHeader: true },
+            { id: 'value', header: 'Value', cell: (row) => row.value || EMPTY_VALUE },
+          ]}
+          empty="No tags associated with this resource."
+        />
+      )}
       <Table
         header={<Header variant="h2">Metadata</Header>}
         ariaLabels={{ tableLabel: 'Metadata' }}

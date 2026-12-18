@@ -90,7 +90,10 @@ function ChecksumFields({ draft, onChange, valueError }: ChecksumFieldsProps) {
 
 interface UploadPropertiesSectionProps extends UploadSectionProps {
   items: UploadItem[];
-  /** Directory buckets have one storage class and no object tags. */
+  /**
+   * The console sets the properties of directory bucket objects itself: only checksums and
+   * metadata can be chosen.
+   */
   isDirectoryBucket: boolean;
 }
 
@@ -110,7 +113,7 @@ export function UploadPropertiesSection({
       headerText="Properties"
       headerDescription={
         isDirectoryBucket
-          ? 'Specify encryption settings, checksums, and metadata.'
+          ? 'Specify checksums and metadata.'
           : 'Specify storage class, encryption settings, tags, and more.'
       }
       expanded={isExpanded}
@@ -123,25 +126,26 @@ export function UploadPropertiesSection({
             onChange={(storageClass) => onChange({ storageClass })}
           />
         )}
-        <Container
-          header={
-            <Header
-              variant="h2"
-              info={<InfoLink topic="Server-side encryption" />}
-              description={ENCRYPTION_DESCRIPTION}
-            >
-              Server-side encryption
-            </Header>
-          }
-        >
-          <ObjectEncryptionFields
-            value={draft.encryption}
-            onChange={(encryption) => onChange({ encryption })}
-            purpose="upload"
-            showErrors={showErrors}
-            isDirectoryBucket={isDirectoryBucket}
-          />
-        </Container>
+        {!isDirectoryBucket && (
+          <Container
+            header={
+              <Header
+                variant="h2"
+                info={<InfoLink topic="Server-side encryption" />}
+                description={ENCRYPTION_DESCRIPTION}
+              >
+                Server-side encryption
+              </Header>
+            }
+          >
+            <ObjectEncryptionFields
+              value={draft.encryption}
+              onChange={(encryption) => onChange({ encryption })}
+              purpose="upload"
+              showErrors={showErrors}
+            />
+          </Container>
+        )}
         <Container
           header={
             <Header

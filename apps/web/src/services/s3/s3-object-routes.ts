@@ -1,4 +1,4 @@
-import { lazy, type ComponentType } from 'react';
+import { createElement, lazy, type ComponentType } from 'react';
 
 import type { ServiceRoute } from '../types';
 import {
@@ -8,6 +8,7 @@ import {
   readBucketName,
   readObjectRef,
 } from './s3-breadcrumbs';
+import { isDirectoryObjectPage } from './directory-buckets/directory-bucket-objects';
 import { type ObjectActionId, type ObjectSettingId, s3Paths } from './s3-paths';
 
 const DeleteObjectsPage = lazy(async () => ({
@@ -53,6 +54,23 @@ const EditRetentionPage = lazy(async () => ({
   default: (await import('./object-settings/EditRetentionPage')).EditRetentionPage,
 }));
 
+const DirectoryBucketPageGuard = lazy(async () => ({
+  default: (await import('./object-actions/DirectoryBucketPageGuard')).DirectoryBucketPageGuard,
+}));
+
+/** The page, or a notice for directory buckets when they don't have it. */
+function guardPage(
+  pageId: ObjectActionId | ObjectSettingId,
+  pageName: string,
+  page: ComponentType,
+  location: 'folder' | 'object',
+): ComponentType {
+  if (isDirectoryObjectPage(pageId)) return page;
+  return function GuardedObjectPage() {
+    return createElement(DirectoryBucketPageGuard, { page, pageName, location });
+  };
+}
+
 function actionRoute(
   actionId: ObjectActionId,
   pageName: string,
@@ -60,7 +78,7 @@ function actionRoute(
 ): ServiceRoute {
   return {
     path: s3Paths.objectActionPattern(actionId),
-    component,
+    component: guardPage(actionId, pageName, component, 'folder'),
     pageTitle: buildBucketTitle(pageName),
     breadcrumbs: buildActionBreadcrumbs(pageName, (bucketName, prefix) =>
       s3Paths.objectAction(bucketName, actionId, prefix),
@@ -76,7 +94,7 @@ function settingRoute(
 ): ServiceRoute {
   return {
     path: s3Paths.objectSettingPattern(settingId),
-    component,
+    component: guardPage(settingId, pageName, component, 'object'),
     pageTitle: buildBucketTitle(pageName),
     breadcrumbs: (params, searchParams) => {
       const bucketName = readBucketName(params);

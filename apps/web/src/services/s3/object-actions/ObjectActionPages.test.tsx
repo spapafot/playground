@@ -183,50 +183,6 @@ describe('EditObjectEncryptionPage', () => {
     expect(screen.getByRole('combobox', { name: 'AWS KMS key' })).toHaveValue('alias/aws/s3');
     expect(screen.getByRole('radiogroup', { name: 'Bucket Key' })).toBeInTheDocument();
   });
-
-  describe('when the bucket is a directory bucket', () => {
-    const bucketName = 'logs--use1-az4--x-s3';
-    const route = actionRoute('encryption', bucketName);
-
-    function setupDirectoryBucket() {
-      return setup(
-        'encryption',
-        <EditObjectEncryptionPage />,
-        [FILE_ROW],
-        { [route]: ALL_SUCCEEDED },
-        bucketName,
-      );
-    }
-
-    it('should offer only SSE-S3 and SSE-KMS, without the AWS managed key or a Bucket Key', async () => {
-      const { user } = setupDirectoryBucket();
-      await user.click(await screen.findByRole('radio', { name: /Specify an encryption key/ }));
-
-      await user.click(screen.getByRole('radio', { name: /\(SSE-KMS\)/ }));
-
-      const encryptionTypes = screen.getByRole('radiogroup', { name: 'Encryption type' });
-      expect(within(encryptionTypes).getAllByRole('radio')).toHaveLength(2);
-      expect(within(encryptionTypes).getByRole('radio', { name: /\(SSE-S3\)/ })).toBeVisible();
-      expect(screen.getByRole('combobox', { name: 'AWS KMS key' })).toHaveValue('');
-      expect(screen.queryByRole('radiogroup', { name: 'Bucket Key' })).not.toBeInTheDocument();
-    });
-
-    it('should send the chosen key and leave the Bucket Key to S3', async () => {
-      const { api, user } = setupDirectoryBucket();
-      await user.click(await screen.findByRole('radio', { name: /Specify an encryption key/ }));
-      await user.click(screen.getByRole('radio', { name: /\(SSE-KMS\)/ }));
-
-      await user.type(screen.getByRole('combobox', { name: 'AWS KMS key' }), 'alias/logs');
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
-
-      await waitFor(() =>
-        expect(api.requestsTo(route)[0]?.body).toEqual({
-          targets: FILE_TARGET,
-          encryption: { type: 'aws:kms', kmsKeyId: 'alias/logs', bucketKeyEnabled: true },
-        }),
-      );
-    });
-  });
 });
 
 describe('EditMetadataPage', () => {
