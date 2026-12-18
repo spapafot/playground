@@ -114,6 +114,29 @@ export async function getConfiguration(
  * and refuses invocations and further updates meanwhile with ResourceConflictException.
  * Waiting here means the next request from the console works.
  */
+/**
+ * A durable function is deleted in the background: DeleteFunction answers 202 and the function
+ * stays listed as "Deleting" for a few seconds. Waiting here keeps a list that is fetched next
+ * from showing it.
+ */
+export async function waitUntilDeleted(
+  context: LambdaContext,
+  functionName: string,
+  qualifier?: string,
+): Promise<void> {
+  const deadline = Date.now() + (context.waitTimeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS);
+  for (;;) {
+    try {
+      const configuration = await getConfiguration(context, functionName, qualifier);
+      if (configuration.State !== 'Deleting' || Date.now() >= deadline) return;
+    } catch (error) {
+      if (isAwsError(error, 'ResourceNotFoundException')) return;
+      throw error;
+    }
+    await sleep(context.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS);
+  }
+}
+
 export async function waitUntilReady(
   context: LambdaContext,
   functionName: string,

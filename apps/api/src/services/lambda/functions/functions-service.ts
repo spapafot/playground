@@ -4,7 +4,13 @@ import {
   UpdateFunctionConfigurationCommand,
   paginateListFunctions,
 } from '@aws-sdk/client-lambda';
-import { getConfiguration, isAwsError, LATEST_VERSION, waitUntilReady } from '../lambda-common.js';
+import {
+  getConfiguration,
+  isAwsError,
+  LATEST_VERSION,
+  waitUntilDeleted,
+  waitUntilReady,
+} from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import { grantVpcAccess } from '../role-permissions.js';
 import {
@@ -14,6 +20,9 @@ import {
   toFunctionSummary,
 } from './function-mappers.js';
 import { type FunctionSettingsInput, toSettingsParameters } from './function-settings.js';
+
+/** DeleteFunction's answer when the function is still being deleted. */
+const HTTP_ACCEPTED = 202;
 
 async function getFunctionUrl(
   context: LambdaContext,
@@ -60,9 +69,12 @@ export async function deleteFunction(
   functionName: string,
   qualifier?: string,
 ): Promise<void> {
-  await context
+  const { $metadata: metadata } = await context
     .lambda()
     .send(new DeleteFunctionCommand({ FunctionName: functionName, Qualifier: qualifier }));
+  if (metadata?.httpStatusCode === HTTP_ACCEPTED) {
+    await waitUntilDeleted(context, functionName, qualifier);
+  }
 }
 
 export async function updateConfiguration(

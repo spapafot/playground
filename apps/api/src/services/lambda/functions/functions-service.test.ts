@@ -2,6 +2,7 @@ import {
   CreateFunctionCommand,
   GetFunctionConfigurationCommand,
   GetFunctionUrlConfigCommand,
+  DeleteFunctionCommand,
   ListFunctionsCommand,
   ResourceConflictException,
   LambdaClient,
@@ -20,7 +21,12 @@ import {
 } from '@aws-sdk/client-iam';
 import { unzipSync } from 'fflate';
 import { createFunction } from './create-function.js';
-import { getFunction, listFunctions, updateConfiguration } from './functions-service.js';
+import {
+  deleteFunction,
+  getFunction,
+  listFunctions,
+  updateConfiguration,
+} from './functions-service.js';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -186,6 +192,34 @@ describe('createFunction', () => {
     await expect(creation).rejects.toThrow('Function already exist');
     expect(iamMock.commandCalls(DeletePolicyCommand)[0]?.args[0].input.PolicyArn).toBe(POLICY_ARN);
     expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(1);
+  });
+});
+
+describe('deleteFunction', () => {
+  it('should wait while a durable function is still being deleted', async () => {
+    // Arrange
+    lambdaMock.on(DeleteFunctionCommand).resolves({ $metadata: { httpStatusCode: 202 } });
+    lambdaMock
+      .on(GetFunctionConfigurationCommand)
+      .resolvesOnce(activeConfiguration({ State: 'Deleting' }))
+      .rejects(lambdaNotFound());
+
+    // Act
+    await deleteFunction(context, FUNCTION_NAME);
+
+    // Assert
+    expect(lambdaMock.commandCalls(GetFunctionConfigurationCommand)).toHaveLength(2);
+  });
+
+  it('should not look the function up again after a finished delete', async () => {
+    // Arrange
+    lambdaMock.on(DeleteFunctionCommand).resolves({ $metadata: { httpStatusCode: 204 } });
+
+    // Act
+    await deleteFunction(context, FUNCTION_NAME);
+
+    // Assert
+    expect(lambdaMock.commandCalls(GetFunctionConfigurationCommand)).toHaveLength(0);
   });
 });
 

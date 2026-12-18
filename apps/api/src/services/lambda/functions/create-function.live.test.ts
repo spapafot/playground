@@ -3,7 +3,7 @@ import { GetFunctionCommand, InvokeCommand, LambdaClient } from '@aws-sdk/client
 import { afterAll, expect, it } from 'vitest';
 import { describeLive } from '../../../test/live-emulator.js';
 import { createLambdaLiveContext, LIVE_TEST_TIMEOUT_MS } from '../lambda-live-context.js';
-import type { FunctionDetail } from './function-mappers.js';
+import type { FunctionDetail, FunctionSummary } from './function-mappers.js';
 
 const live = createLambdaLiveContext();
 const lambda = live.client('create-lambda', (config) => new LambdaClient(config));
@@ -103,6 +103,27 @@ describeLive('Lambda create function settings against the emulator', () => {
       expect(detail.durable).toEqual({ executionTimeout: 900, retentionPeriodInDays: 1 });
       expect(error).toBeUndefined();
       expect(JSON.stringify(result)).toContain('Hello from Durable Lambda, Ada!');
+    },
+    LIVE_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should leave the function list as soon as a durable function is deleted',
+    async () => {
+      // Arrange
+      const functionName = await live.createFunction({
+        runtime: PYTHON,
+        settings: { durable: { executionTimeout: 900, retentionPeriodInDays: 1 } },
+      });
+
+      // Act
+      await live.expectOk(`/lambda/functions/${functionName}`, 'DELETE');
+      const { functions } = await live.expectOk<{ functions: FunctionSummary[] }>(
+        '/lambda/functions',
+      );
+
+      // Assert
+      expect(functions.map((item) => item.functionName)).not.toContain(functionName);
     },
     LIVE_TEST_TIMEOUT_MS,
   );
