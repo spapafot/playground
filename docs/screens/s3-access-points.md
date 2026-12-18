@@ -39,7 +39,7 @@ Built without a capture, from the labels in the AWS user guide ("Creating access
 
 - The alias works as a bucket name for object requests.
 - A refused policy at create would leave the access point behind, so the API deletes it again and answers with the refusal.
-- A policy for everyone is refused with 403 AccessDenied while "Block public access to buckets and objects granted through new public bucket or access point policies" is on, for the access point or for the account.
+- A policy for everyone is refused with 403 AccessDenied while "Block public access to buckets and objects granted through new public bucket or access point policies" is on, for the access point or for the account. The answer says only "Access Denied", so the API reads both settings and names the one that blocks the policy.
 - ListAccessPoints answers 400 "No access point attached to this bucket" for a bucket it doesn't know. The API turns that into an empty list.
 - The VPC ID is stored without a check that the VPC exists.
 - DeleteBucket answers 400 BucketHasAccessPointsAttached while the bucket has access points.

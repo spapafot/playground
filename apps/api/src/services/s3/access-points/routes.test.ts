@@ -6,6 +6,7 @@ import {
   GetAccessPointPolicyCommand,
   GetAccessPointPolicyStatusCommand,
   GetAccessPointScopeCommand,
+  GetPublicAccessBlockCommand,
   ListAccessPointsCommand,
   ListTagsForResourceCommand,
   PutAccessPointPolicyCommand,
@@ -243,6 +244,37 @@ describe('S3 access point routes', () => {
           status: 400,
           body: { error: { code: 'VALIDATION_ERROR' } },
         });
+      },
+    );
+  });
+
+  describe('PUT /access-points/:name/policy', () => {
+    const PUBLIC_POLICY = '{"Statement":[{"Effect":"Allow","Principal":"*"}]}';
+
+    it.each([
+      { accessPointBlocks: true, accountBlocks: false, message: /This access point blocks/ },
+      { accessPointBlocks: false, accountBlocks: true, message: /settings for this account block/ },
+      { accessPointBlocks: false, accountBlocks: false, message: /^Access Denied$/ },
+    ])(
+      'should name the Block Public Access setting that refuses a public policy ($message)',
+      async ({ accessPointBlocks, accountBlocks, message }) => {
+        controlMock
+          .on(PutAccessPointPolicyCommand)
+          .rejects(awsError('AccessDenied', 403, 'Access Denied'));
+        controlMock.on(GetAccessPointCommand).resolves({
+          ...SDK_ACCESS_POINT,
+          PublicAccessBlockConfiguration: { BlockPublicPolicy: accessPointBlocks },
+        });
+        controlMock.on(GetPublicAccessBlockCommand).resolves({
+          PublicAccessBlockConfiguration: { BlockPublicPolicy: accountBlocks },
+        });
+
+        const response = await callRoute(routes(), `/access-points/${NAME}/policy`, 'PUT', {
+          policy: PUBLIC_POLICY,
+        });
+
+        expect(response.status).toBe(403);
+        expect((response.body as { error: { message: string } }).error.message).toMatch(message);
       },
     );
   });

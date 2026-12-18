@@ -106,7 +106,12 @@ describeLive('S3 access points against the emulator', () => {
   it('should store and delete a policy, and refuse a public one', async () => {
     const { name, arn } = await createAccessPoint();
 
-    await expectLive(403, `/access-points/${name}/policy`, 'PUT', { policy: policyFor(arn, '*') });
+    const refused = await expectLive<{ error: { message: string } }>(
+      403,
+      `/access-points/${name}/policy`,
+      'PUT',
+      { policy: policyFor(arn, '*') },
+    );
     await expectLive(204, `/access-points/${name}/policy`, 'PUT', {
       policy: policyFor(arn, { AWS: ACCOUNT_ROOT }),
     });
@@ -120,6 +125,7 @@ describeLive('S3 access points against the emulator', () => {
       `/access-points/${name}`,
     );
 
+    expect(refused.error.message).toMatch(/^This access point blocks public policies/);
     expect(stored.accessPoint.policy).toContain(ACCOUNT_ROOT);
     expect(stored.accessPoint.isPolicyPublic).toBe(false);
     expect(cleared.accessPoint.policy).toBeNull();
