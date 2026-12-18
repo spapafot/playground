@@ -1,4 +1,6 @@
 export const MAX_TAG_COUNT = 50;
+/** AWS keeps keys with this prefix, in any case, for its own tags in every service. */
+const RESERVED_TAG_PREFIX = 'aws:';
 
 /** A tag row while it is being edited; keys may still be empty or repeated. */
 export interface TagDraft {
@@ -12,6 +14,9 @@ export function validateTags(tags: TagDraft[]): Array<string | null> {
     const key = tag.key.trim();
     if (!key) {
       return 'Enter a tag key.';
+    }
+    if (key.toLowerCase().startsWith(RESERVED_TAG_PREFIX)) {
+      return `Tag keys can't start with "${RESERVED_TAG_PREFIX}".`;
     }
     const isRepeated = tags.some(
       (other, otherIndex) => otherIndex < tagIndex && other.key.trim() === key,
