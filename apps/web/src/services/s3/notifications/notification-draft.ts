@@ -1,3 +1,4 @@
+import { DEFAULT_ACCOUNT_ID, DEFAULT_REGION } from '../../../config';
 import type {
   EventNotification,
   EventNotificationInput,
@@ -5,6 +6,10 @@ import type {
 } from '../s3-types';
 
 const MAX_NAME_LENGTH = 255;
+const ARN_PREFIX = 'arn:';
+/** A function name with an optional version or alias, as Lambda takes it in an ARN. */
+const FUNCTION_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}(:[A-Za-z0-9$_-]{1,128})?$/;
+const LAMBDA_ARN_PREFIX = `arn:aws:lambda:${DEFAULT_REGION}:${DEFAULT_ACCOUNT_ID}:function:`;
 
 /** Each destination type keeps its own ARN, so switching between them loses nothing. */
 export interface NotificationDraft {
@@ -41,6 +46,24 @@ function getNameError(name: string, takenNames: string[]): string | undefined {
   return takenNames.includes(name) ? `An event named "${name}" already exists.` : undefined;
 }
 
+function getDestinationError(draft: NotificationDraft): string | undefined {
+  const destination = draft.arns[draft.destinationType].trim();
+  if (draft.destinationType !== 'lambda') {
+    return destination.startsWith(ARN_PREFIX)
+      ? undefined
+      : 'Choose a destination or enter its ARN.';
+  }
+  const isValid = destination.startsWith(ARN_PREFIX) || FUNCTION_NAME_PATTERN.test(destination);
+  return isValid ? undefined : 'Choose a function, or enter a function name or ARN.';
+}
+
+/** S3 takes the function by its ARN only; a name is a function of this account and Region. */
+function toDestinationArn(draft: NotificationDraft): string {
+  const destination = draft.arns[draft.destinationType].trim();
+  const isFunctionName = draft.destinationType === 'lambda' && !destination.startsWith(ARN_PREFIX);
+  return isFunctionName ? `${LAMBDA_ARN_PREFIX}${destination}` : destination;
+}
+
 export function getNotificationErrors(
   draft: NotificationDraft,
   takenNames: string[],
@@ -49,9 +72,8 @@ export function getNotificationErrors(
   const nameError = getNameError(draft.name.trim(), takenNames);
   if (nameError) errors.name = nameError;
   if (draft.events.length === 0) errors.events = 'Choose at least one event type.';
-  if (!draft.arns[draft.destinationType].trim().startsWith('arn:')) {
-    errors.destination = 'Choose a destination or enter its ARN.';
-  }
+  const destinationError = getDestinationError(draft);
+  if (destinationError) errors.destination = destinationError;
   return errors;
 }
 
@@ -61,6 +83,6 @@ export function toNotificationInput(draft: NotificationDraft): EventNotification
     events: draft.events,
     prefix: draft.prefix,
     suffix: draft.suffix,
-    destinationArn: draft.arns[draft.destinationType].trim(),
+    destinationArn: toDestinationArn(draft),
   };
 }

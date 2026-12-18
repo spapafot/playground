@@ -72,7 +72,7 @@ describe('EventNotificationPage', () => {
     const errors = [
       screen.getByText('Enter an event name.'),
       screen.getByText('Choose at least one event type.'),
-      screen.getByText('Choose a destination or enter its ARN.'),
+      screen.getByText('Choose a function, or enter a function name or ARN.'),
     ];
     await user.type(screen.getByLabelText('Event name'), 'uploads');
     await user.click(screen.getByRole('checkbox', { name: 'Put' }));
@@ -97,6 +97,48 @@ describe('EventNotificationPage', () => {
         destinationArn: QUEUE_ARN,
       },
     ]);
+  });
+
+  it('should send the ARN of a Lambda function entered by its name', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const route = `POST ${NOTIFICATIONS_PATH}`;
+    const api = mockPage([], { [route]: { status: HTTP_CREATED, body: { name: 'thumbs' } } });
+    renderPage(s3Paths.createConfiguration('demo', 'notification'));
+    await user.type(await screen.findByLabelText('Event name'), 'thumbs');
+    await user.click(screen.getByRole('checkbox', { name: 'Put' }));
+
+    // Act
+    await user.type(screen.getByRole('combobox', { name: 'Lambda function' }), 'resize');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully created event notification "thumbs".'),
+    ).toBeInTheDocument();
+    expect(api.requestsTo(route)[0]?.body).toMatchObject({
+      destinationArn: 'arn:aws:lambda:us-east-1:000000000000:function:resize',
+    });
+  });
+
+  it('should refuse a Lambda function name that no function can have', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const route = `POST ${NOTIFICATIONS_PATH}`;
+    const api = mockPage([], { [route]: { status: HTTP_CREATED, body: { name: 'thumbs' } } });
+    renderPage(s3Paths.createConfiguration('demo', 'notification'));
+    await user.type(await screen.findByLabelText('Event name'), 'thumbs');
+    await user.click(screen.getByRole('checkbox', { name: 'Put' }));
+
+    // Act
+    await user.type(screen.getByRole('combobox', { name: 'Lambda function' }), 'my function');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      screen.getByText('Choose a function, or enter a function name or ARN.'),
+    ).toBeInTheDocument();
+    expect(api.requestsTo(route)).toHaveLength(0);
   });
 
   it('should keep events the form does not offer when a notification is edited', async () => {
