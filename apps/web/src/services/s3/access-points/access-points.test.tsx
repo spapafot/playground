@@ -87,7 +87,7 @@ describe('Create access point', () => {
 
     await user.type(await screen.findByRole('textbox', { name: 'Access Point name' }), 'demo-ap');
     await user.click(screen.getByRole('radio', { name: /Virtual private cloud/ }));
-    await user.type(screen.getByRole('textbox', { name: 'VPC ID' }), 'vpc-12ab');
+    await user.type(screen.getByRole('textbox', { name: 'VPC ID' }), 'vpc-0123456789abcdef0');
     await user.click(screen.getByRole('checkbox', { name: /Block all public access/ }));
     await user.click(screen.getByRole('checkbox', { name: /new access control lists/ }));
     fireEvent.change(screen.getByLabelText('Access point policy'), {
@@ -100,7 +100,7 @@ describe('Create access point', () => {
         {
           name: 'demo-ap',
           bucket: 'demo-bucket',
-          vpcId: 'vpc-12ab',
+          vpcId: 'vpc-0123456789abcdef0',
           publicAccessBlock: {
             blockPublicAcls: true,
             ignorePublicAcls: false,
@@ -114,6 +114,23 @@ describe('Create access point', () => {
     expect(
       await screen.findByText('Successfully created access point "demo-ap"'),
     ).toBeInTheDocument();
+  });
+
+  it("should go back to the bucket's Access Points tab when opened from it", async () => {
+    const user = userEvent.setup();
+    mockApi({
+      '/api/s3/buckets': BUCKETS_ROUTE,
+      '/api/s3/buckets/demo-bucket': {
+        body: { bucket: { name: 'demo-bucket', creationDate: null, region: 'us-east-1' } },
+      },
+      [`${LIST_PATH}?bucket=demo-bucket`]: { body: { accessPoints: [ACCESS_POINT] } },
+    });
+    renderApp('/s3/ap/create?bucket=demo-bucket');
+
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    expect(await screen.findByRole('link', { name: 'demo-ap' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Access Points/, selected: true })).toBeInTheDocument();
   });
 
   it('should not send a form without a valid name and a bucket', async () => {

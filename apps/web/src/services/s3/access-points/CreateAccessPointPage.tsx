@@ -13,6 +13,7 @@ import { FormActions } from '../../../components/FormActions';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { useNotifications } from '../../../shell/notifications';
 import { getJsonErrorText } from '../../../utils/json';
+import { s3Paths } from '../s3-paths';
 import { BucketSelect } from '../shared/BucketSelect';
 import { CreateTagsSection } from '../shared/CreateTagsSection';
 import { blockAllPublicAccess, PublicAccessBlockFields } from '../shared/PublicAccessBlockFields';
@@ -28,7 +29,12 @@ export function CreateAccessPointPage() {
   const { notify } = useNotifications();
   const createAccessPoint = useCreateAccessPoint();
   const [name, setName] = useState('');
-  const [bucket, setBucket] = useState(searchParams.get(BUCKET_PARAM) ?? '');
+  const presetBucket = searchParams.get(BUCKET_PARAM);
+  const [bucket, setBucket] = useState(presetBucket ?? '');
+  // Opened from a bucket's Access Points tab, the form goes back there
+  const returnPath = presetBucket
+    ? s3Paths.bucketTab(presetBucket, 'access-points')
+    : accessPointPaths.list;
   const [networkOrigin, setNetworkOrigin] = useState<NetworkOrigin>('Internet');
   const [vpcId, setVpcId] = useState('');
   const [publicAccessBlock, setPublicAccessBlock] = useState(() => blockAllPublicAccess(true));
@@ -60,7 +66,7 @@ export function CreateAccessPointPage() {
       {
         onSuccess: () => {
           notify({ type: 'success', content: `Successfully created access point "${name}"` });
-          navigate(accessPointPaths.list);
+          navigate(returnPath);
         },
       },
     );
@@ -84,7 +90,7 @@ export function CreateAccessPointPage() {
             <FormActions
               submitLabel="Create access point"
               isSubmitting={createAccessPoint.isPending}
-              onCancel={() => navigate(accessPointPaths.list)}
+              onCancel={() => navigate(returnPath)}
             />
           }
         >

@@ -1,5 +1,6 @@
 const NAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
-const VPC_ID_PATTERN = /^vpc-[a-z0-9]+$/;
+/** "vpc-" and 8 or 17 hexadecimal characters, as EC2 makes them. */
+const VPC_ID_PATTERN = /^vpc-([0-9a-f]{8}|[0-9a-f]{17})$/;
 const RESERVED_SUFFIX = '-s3alias';
 
 /** The reason a name is refused, or undefined for a valid one. */
