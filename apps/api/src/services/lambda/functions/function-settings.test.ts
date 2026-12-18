@@ -4,6 +4,7 @@ import {
   LambdaClient,
   UpdateFunctionConfigurationCommand,
 } from '@aws-sdk/client-lambda';
+import { IAMClient, PutRolePolicyCommand } from '@aws-sdk/client-iam';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -17,6 +18,8 @@ import {
 import { createFunctionsRoutes } from './routes.js';
 
 const lambdaMock = mockClient(LambdaClient);
+// Joining a VPC first lets the execution role manage network interfaces
+const iamMock = mockClient(IAMClient);
 const PATH = `/functions/${TEST_FUNCTION_NAME}`;
 const ACCESS_POINT_ARN =
   'arn:aws:elasticfilesystem:us-east-1:000000000000:access-point/fsap-0a1b2c3d4e5f60718';
@@ -24,6 +27,8 @@ const routes = withApiErrors(createFunctionsRoutes(createTestLambdaContext()));
 
 beforeEach(() => {
   lambdaMock.reset();
+  iamMock.reset();
+  iamMock.on(PutRolePolicyCommand).resolves({});
   lambdaMock.on(GetFunctionConfigurationCommand).resolves(activeConfiguration());
   lambdaMock.on(GetFunctionUrlConfigCommand).rejects(lambdaNotFound());
   lambdaMock.on(UpdateFunctionConfigurationCommand).resolves({});
