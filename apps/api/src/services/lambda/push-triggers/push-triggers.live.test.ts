@@ -40,6 +40,10 @@ import {
 } from '@aws-sdk/client-sns';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { DeleteTopicRuleCommand, IoTClient, ListTopicRulesCommand } from '@aws-sdk/client-iot';
+import {
+  IoTDataPlaneClient,
+  PublishCommand as PublishMessageCommand,
+} from '@aws-sdk/client-iot-data-plane';
 import { describeLive } from '../../../test/live-emulator.js';
 import { createLambdaLiveContext, LIVE_TEST_TIMEOUT_MS } from '../lambda-live-context.js';
 import type { PushTrigger } from './push-triggers-service.js';
@@ -311,10 +315,11 @@ describeLive('Lambda push triggers against the live emulator', () => {
   );
 
   it(
-    'should create an AWS IoT rule for the function and delete it with the permission',
+    'should invoke the function for an AWS IoT rule and delete the rule with the permission',
     async () => {
       // Arrange
       const iot = live.client('iot', (config) => new IoTClient(config));
+      const iotData = live.client('iot-data', (config) => new IoTDataPlaneClient(config));
       const ruleName = name.replace(/-/g, '_');
       live.onCleanUp(() =>
         iot.send(new DeleteTopicRuleCommand({ ruleName })).catch(() => undefined),
@@ -325,8 +330,16 @@ describeLive('Lambda push triggers against the live emulator', () => {
         source: 'iot',
         rule: { newRule: { name: ruleName, sql: `SELECT * FROM '${name}/readings'` } },
       });
+      await iotData.send(
+        new PublishMessageCommand({
+          topic: `${name}/readings`,
+          qos: 0,
+          payload: new TextEncoder().encode('{"marker":"iot-marker"}'),
+        }),
+      );
 
       // Assert
+      await waitForEvent('iot-marker');
       const [trigger] = await listTriggers('iot');
       expect(trigger).toMatchObject({
         ruleName,
