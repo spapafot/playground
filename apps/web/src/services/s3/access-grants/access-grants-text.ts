@@ -3,6 +3,8 @@ import type { GranteeType, GrantPermission } from './access-grants-types';
 
 /** The location that covers every bucket of the account in the Region. */
 export const DEFAULT_SCOPE = 's3://';
+/** Room for a bucket and a short prefix on one line in the grants and locations tables. */
+export const SCOPE_MIN_WIDTH = 170;
 const IAM_PRINCIPAL_PATTERN = /^arn:aws[a-z-]*:iam::\d{12}:(user|role)\/\S+$/;
 const ATTRIBUTE_PREFIX = 'aws:TransactionContext/IdentityProvider/';
 const ATTRIBUTE_TEXT_PATTERN = /^[\w.:/+@-]{1,128}$/;

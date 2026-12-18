@@ -33,6 +33,9 @@ const TABLE_TEXT = {
   },
 } as const;
 
+/** Room for a typical access point or bucket name on one line. */
+const NAME_MIN_WIDTH = 180;
+
 type OpenModal = { kind: 'delete'; name: string } | null;
 
 export function AccessPointsTable({
@@ -115,6 +118,8 @@ export function AccessPointsTable({
             header: 'Name',
             cell: ({ name }) => <RouterLink href={paths.detail(name)}>{name}</RouterLink>,
             sortingField: 'name',
+            // The long alias would otherwise take the room and wrap the names
+            minWidth: NAME_MIN_WIDTH,
             isRowHeader: true,
           },
           {
@@ -134,6 +139,7 @@ export function AccessPointsTable({
                     <RouterLink href={s3Paths.bucket(bucket)}>{bucket}</RouterLink>
                   ),
                   sortingField: 'bucket',
+                  minWidth: NAME_MIN_WIDTH,
                 },
               ]),
           {

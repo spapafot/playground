@@ -7,7 +7,12 @@ import { formatDateTime } from '../../../utils/format';
 import { S3ResourceTable } from '../shared/S3ResourceTable';
 import { accessGrantsPaths } from './access-grants-paths';
 import { useAccessGrants } from './access-grants-queries';
-import { formatGrantee, formatPermission, GRANTEE_TYPE_LABELS } from './access-grants-text';
+import {
+  formatGrantee,
+  formatPermission,
+  GRANTEE_TYPE_LABELS,
+  SCOPE_MIN_WIDTH,
+} from './access-grants-text';
 import type { AccessGrant } from './access-grants-types';
 import { DeleteGrantModal } from './AccessGrantsModals';
 import { GrantsResourceTagsModal } from './GrantsResourceTagsModal';
@@ -60,6 +65,8 @@ export function GrantsTab() {
             header: 'Grant scope',
             cell: ({ scope }) => scope,
             sortingField: 'scope',
+            // An S3 path breaks badly; the ARN and identifier columns can wrap instead
+            minWidth: SCOPE_MIN_WIDTH,
           },
           {
             id: 'permission',

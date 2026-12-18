@@ -8,6 +8,7 @@ import { formatDateTime } from '../../../utils/format';
 import { S3ResourceTable } from '../shared/S3ResourceTable';
 import { accessGrantsPaths } from './access-grants-paths';
 import { useAccessGrantsLocations } from './access-grants-queries';
+import { SCOPE_MIN_WIDTH } from './access-grants-text';
 import type { AccessGrantsLocation } from './access-grants-types';
 import { DeregisterLocationModal, EditLocationRoleModal } from './AccessGrantsModals';
 import { GrantsResourceTagsModal } from './GrantsResourceTagsModal';
@@ -64,6 +65,8 @@ export function LocationsTab() {
             header: 'Location scope',
             cell: ({ scope }) => scope,
             sortingField: 'scope',
+            // An S3 path breaks badly; the ARN and identifier columns can wrap instead
+            minWidth: SCOPE_MIN_WIDTH,
             isRowHeader: true,
           },
           { id: 'id', header: 'Location ID', cell: ({ id }) => id, sortingField: 'id' },
