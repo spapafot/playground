@@ -5,6 +5,7 @@ import { createCapacityProvidersRoutes } from './capacity-providers/routes.js';
 import { createCodeSigningRoutes } from './code-signing/routes.js';
 import { createConcurrencyRoutes } from './concurrency/routes.js';
 import { createDashboardRoutes } from './dashboard/routes.js';
+import { createDurableExecutionsRoutes } from './durable-executions/routes.js';
 import { createExecutionRoleRoutes } from './execution-role/routes.js';
 import { createFunctionUrlRoutes } from './function-url/routes.js';
 import { createFunctionsRoutes } from './functions/routes.js';
@@ -49,6 +50,7 @@ const AREA_ROUTES: readonly LambdaAreaRoutes[] = [
   createWebFunctionsRoutes,
   createMicrovmsRoutes,
   createTestEventsRoutes,
+  createDurableExecutionsRoutes,
 ];
 
 export function createLambdaRoutes(context: LambdaContext): Hono {

@@ -5,6 +5,7 @@ import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
 import {
   functionBreadcrumbs,
+  executionNameOf,
   functionNameOf,
   FUNCTIONS_BREADCRUMB,
   FUNCTIONS_TITLE,
@@ -38,6 +39,9 @@ const EditPermissionsPage = lazy(async () => ({
 }));
 const EditAliasPage = lazy(async () => ({
   default: (await import('./aliases/EditAliasPage')).EditAliasPage,
+}));
+const DurableExecutionPage = lazy(async () => ({
+  default: (await import('./durable-executions/DurableExecutionPage')).DurableExecutionPage,
 }));
 const AliasDetailPage = lazy(async () => ({
   default: (await import('./aliases/AliasDetailPage')).AliasDetailPage,
@@ -206,6 +210,24 @@ export const lambdaService: ServiceDefinition = {
         {
           text: `Version ${params.version ?? ''}`,
           href: lambdaPaths.version(functionNameOf(params), params.version ?? ''),
+        },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: lambdaPaths.durableExecutionPattern,
+      component: DurableExecutionPage,
+      pageTitle: (params) =>
+        `${executionNameOf(params)} | ${functionNameOf(params)} | ${FUNCTIONS_TITLE}`,
+      breadcrumbs: (params) => [
+        ...functionBreadcrumbs(params),
+        {
+          text: 'Durable executions',
+          href: lambdaPaths.function(functionNameOf(params), 'durableExecutions'),
+        },
+        {
+          text: executionNameOf(params),
+          href: lambdaPaths.durableExecution(functionNameOf(params), params.executionArn ?? ''),
         },
       ],
       closesNavigation: true,

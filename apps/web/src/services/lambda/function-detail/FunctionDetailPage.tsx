@@ -15,6 +15,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { AliasesTab } from '../aliases/AliasesTab';
 import { ThrottleModal } from '../concurrency/ThrottleModal';
 import { CodeTab } from '../code/CodeTab';
+import { DurableExecutionsTab } from '../durable-executions/DurableExecutionsTab';
 import { ConfigurationTab } from '../configuration/ConfigurationTab';
 import { DeleteFunctionModal } from '../functions/DeleteFunctionModal';
 import { lambdaPaths, TAB_SEARCH_PARAM, type FunctionTabId } from '../lambda-paths';
@@ -59,6 +60,15 @@ function buildTabs(detail: FunctionDetail, version: string | undefined): TabsPro
       label: 'Versions',
       content: <VersionsTab functionName={detail.functionName} />,
     },
+    ...(detail.durable
+      ? [
+          {
+            id: 'durableExecutions',
+            label: 'Durable executions',
+            content: <DurableExecutionsTab functionName={detail.functionName} />,
+          },
+        ]
+      : []),
   ];
   return version ? tabs.filter((tab) => VERSION_TABS.includes(tab.id as FunctionTabId)) : tabs;
 }

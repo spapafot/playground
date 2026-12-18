@@ -19,7 +19,7 @@ export const QUALIFIER_SEARCH_PARAM = 'qualifier';
 
 /** Tab ids as in the console's URL (`?tab=`). */
 export type FunctionTabId =
-  'code' | 'testing' | 'monitoring' | 'configure' | 'aliases' | 'versions';
+  'code' | 'testing' | 'monitoring' | 'configure' | 'aliases' | 'versions' | 'durableExecutions';
 
 /** The tabs of a MicroVM image page (`?tab=`). */
 export type MicrovmImageTabId = 'versions' | 'microvms' | 'tags';
@@ -168,6 +168,8 @@ export const lambdaPaths = {
   aliasPattern: `${FUNCTIONS_PATH}/:name/aliases/:alias`,
   editAliasPattern: `${FUNCTIONS_PATH}/:name/aliases/:alias/edit`,
   versionPattern: `${FUNCTIONS_PATH}/:name/versions/:version`,
+  /** The execution ARN is one URL-encoded segment. */
+  durableExecutionPattern: `${FUNCTIONS_PATH}/:name/durable-executions/:executionArn`,
 
   /** The detail page, optionally on a tab and a Configuration section. */
   function: (functionName: string, tab?: FunctionTabId, section?: ConfigurationSectionId) =>
@@ -211,6 +213,8 @@ export const lambdaPaths = {
     `${functionPath(functionName)}/aliases/${encodeURIComponent(aliasName)}/edit`,
   version: (functionName: string, version: string, tab?: FunctionTabId) =>
     withTab(`${functionPath(functionName)}/versions/${encodeURIComponent(version)}`, tab),
+  durableExecution: (functionName: string, executionArn: string) =>
+    `${functionPath(functionName)}/durable-executions/${encodeURIComponent(executionArn)}`,
 };
 
 /** Pages of other services, linked by path only (contracts agreed for Wave 3). */

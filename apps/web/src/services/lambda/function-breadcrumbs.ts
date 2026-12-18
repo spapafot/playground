@@ -14,6 +14,11 @@ export function functionNameOf(params: RouteParams): string {
   return params.name ?? '';
 }
 
+/** The execution name from "...:function:<name>:<qualifier>/durable-execution/<execution>/<id>". */
+export function executionNameOf(params: RouteParams): string {
+  return params.executionArn?.split('/').at(-2) ?? '';
+}
+
 export function functionBreadcrumbs(params: RouteParams): Breadcrumb[] {
   const name = functionNameOf(params);
   return [FUNCTIONS_BREADCRUMB, { text: name, href: lambdaPaths.function(name) }];
