@@ -30,7 +30,8 @@ Built without a capture: the pages follow the console's S3 conventions (`s3.md`)
 - GetTable returns no schema. The API reads the columns from the metadata file that `metadataLocation` names, with a plain GetObject on the table's own storage. A table made without a schema has no metadata file.
 - KMS keys are taken as key ARNs only. An alias or a key ID answers 400, an unknown key 403.
 - The compaction strategies Sort and Z-order answer 400 while the table metadata has no sort order.
-- Maintenance settings are stored, but no job ever runs: the job status stays "Not_Yet_Run" (or "Disabled").
+- Maintenance jobs run: a new table reports compaction, snapshot management and unreferenced file removal as "Not_Yet_Run", then "Successful" with the time of the last run a few seconds later.
+- A table bucket or table policy that grants public access (`"Principal": "*"`) is accepted and stored. AWS always blocks public access for table buckets, so the page keeps the console's sentence "Table buckets always block public access.", but the emulator doesn't enforce it.
 - Deleting a bucket with namespaces, or a namespace with tables, answers 400.
 - The record expiration operations answer 405 for customer tables.
 - A policy that was never set answers NotFoundException, the same error as a missing bucket, so the API reads the bucket first.
