@@ -14,6 +14,7 @@ import {
   ResourceNotFoundException,
 } from '@aws-sdk/client-lambda';
 import { LambdaCoreClient } from '@aws-sdk/client-lambda-core';
+import { LambdaMicrovmsClient } from '@aws-sdk/client-lambda-microvms';
 import { LambdaWebClient } from '@aws-sdk/client-lambda-web';
 import { RDSClient } from '@aws-sdk/client-rds';
 import { S3Client } from '@aws-sdk/client-s3';
@@ -44,6 +45,7 @@ export function createTestLambdaContext(overrides: Partial<LambdaContext> = {}):
   const lambda = new LambdaClient(TEST_CLIENT_CONFIG);
   const lambdaCore = new LambdaCoreClient(TEST_CLIENT_CONFIG);
   const lambdaWeb = new LambdaWebClient(TEST_CLIENT_CONFIG);
+  const lambdaMicrovms = new LambdaMicrovmsClient(TEST_CLIENT_CONFIG);
   const iam = new IAMClient(TEST_CLIENT_CONFIG);
   const logs = new CloudWatchLogsClient(TEST_CLIENT_CONFIG);
   const cloudWatch = new CloudWatchClient(TEST_CLIENT_CONFIG);
@@ -63,6 +65,7 @@ export function createTestLambdaContext(overrides: Partial<LambdaContext> = {}):
     lambda: () => lambda,
     lambdaCore: () => lambdaCore,
     lambdaWeb: () => lambdaWeb,
+    lambdaMicrovms: () => lambdaMicrovms,
     iam: () => iam,
     logs: () => logs,
     cloudWatch: () => cloudWatch,

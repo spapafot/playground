@@ -1,3 +1,9 @@
+import {
+  toEnvironmentMap,
+  toEnvironmentRows,
+  validateEnvironment,
+  type EnvironmentRow,
+} from '../components/EnvironmentEditor';
 import type { ExecutionRoleInput } from '../lambda-types';
 import type {
   AutoDeploymentMode,
@@ -10,15 +16,9 @@ import type {
 
 const NAME_PATTERN = /^[a-zA-Z0-9-_]{1,64}$/;
 const S3_OBJECT_URI_PATTERN = /^s3:\/\/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\/(.+)$/;
-const ENVIRONMENT_KEY_PATTERN = /^[a-zA-Z]\w*$/;
 const ROLE_ARN_PATTERN = /^arn:aws:iam::\d{12}:role\/.+$/;
 const MAX_TIMEOUT_SECONDS = 900;
 export const DEFAULT_TIMEOUT_SECONDS = 30;
-
-export interface EnvironmentRow {
-  key: string;
-  value: string;
-}
 
 /** The fields every revision has: code, runtime and service settings. */
 export interface RevisionDraft {
@@ -79,17 +79,9 @@ export function toRevisionDraft(revision: WebRevisionDetail): RevisionDraft {
     s3Uri: revision.s3Bucket && revision.s3Key ? `s3://${revision.s3Bucket}/${revision.s3Key}` : '',
     runtime: revision.runtime ?? NEW_REVISION.runtime,
     timeoutSeconds: String(revision.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS),
-    environment: Object.entries(revision.environment).map(([key, value]) => ({ key, value })),
+    environment: toEnvironmentRows(revision.environment),
     networkConnectorArn: revision.networkConnectorArn ?? '',
   };
-}
-
-function validateEnvironment(rows: EnvironmentRow[]): string | undefined {
-  const keys = rows.map((row) => row.key);
-  if (keys.some((key) => !ENVIRONMENT_KEY_PATTERN.test(key))) {
-    return 'Keys start with a letter and use letters, numbers and underscores.';
-  }
-  return new Set(keys).size === keys.length ? undefined : 'Every key must be unique.';
 }
 
 export function validateRevision(draft: RevisionDraft): RevisionErrors {
@@ -135,7 +127,7 @@ function toRevisionSettings(draft: RevisionDraft): RevisionSettings {
     s3Key,
     runtime: draft.runtime,
     timeoutSeconds: Number(draft.timeoutSeconds),
-    environment: Object.fromEntries(draft.environment.map((row) => [row.key, row.value])),
+    environment: toEnvironmentMap(draft.environment),
     networkConnectorArn: draft.networkConnectorArn || undefined,
   };
 }

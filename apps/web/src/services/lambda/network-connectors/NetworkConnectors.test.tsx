@@ -89,7 +89,8 @@ describe('NetworkConnectorDetailPage', () => {
 
     // Assert
     expect(await screen.findByRole('heading', { level: 1, name: NAME })).toBeVisible();
-    expect(screen.getByText('MicroVMs')).toBeVisible();
+    // The side navigation has a MicroVMs section too
+    expect(within(screen.getByRole('main')).getByText('MicroVMs')).toBeVisible();
     expect(screen.getByRole('link', { name: 'egress-role' })).toBeVisible();
     const versions = screen.getByRole('table', { name: 'Versions' });
     const rows = within(versions).getAllByRole('row');

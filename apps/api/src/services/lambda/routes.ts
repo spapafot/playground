@@ -11,6 +11,7 @@ import { createFunctionsRoutes } from './functions/routes.js';
 import { createInvocationsRoutes } from './invocations/routes.js';
 import type { LambdaAreaRoutes, LambdaContext } from './lambda-context.js';
 import { createLayersRoutes } from './layers/routes.js';
+import { createMicrovmsRoutes } from './microvms/routes.js';
 import { createMonitoringRoutes } from './monitoring/routes.js';
 import { createNetworkConnectorsRoutes } from './network-connectors/routes.js';
 import { createPermissionsRoutes } from './permissions/routes.js';
@@ -45,6 +46,7 @@ const AREA_ROUTES: readonly LambdaAreaRoutes[] = [
   createDashboardRoutes,
   createNetworkConnectorsRoutes,
   createWebFunctionsRoutes,
+  createMicrovmsRoutes,
 ];
 
 export function createLambdaRoutes(context: LambdaContext): Hono {

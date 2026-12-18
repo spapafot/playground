@@ -8,6 +8,8 @@ const CAPACITY_PROVIDERS_PATH = `${LAMBDA_BASE_PATH}/capacity-providers`;
 const CODE_SIGNING_PATH = `${LAMBDA_BASE_PATH}/code-signing-configurations`;
 const NETWORK_CONNECTORS_PATH = `${LAMBDA_BASE_PATH}/network-connectors`;
 const WEB_FUNCTIONS_PATH = `${LAMBDA_BASE_PATH}/web-functions`;
+const MICROVM_IMAGES_PATH = `${LAMBDA_BASE_PATH}/microvm-images`;
+const MICROVMS_PATH = `${LAMBDA_BASE_PATH}/microvms`;
 export const TAB_SEARCH_PARAM = 'tab';
 /** Opens the functions list with its filter focused, and filled when it has a value. */
 export const SEARCH_SEARCH_PARAM = 'search';
@@ -18,6 +20,11 @@ export const QUALIFIER_SEARCH_PARAM = 'qualifier';
 /** Tab ids as in the console's URL (`?tab=`). */
 export type FunctionTabId =
   'code' | 'testing' | 'monitoring' | 'configure' | 'aliases' | 'versions';
+
+/** The tabs of a MicroVM image page (`?tab=`). */
+export type MicrovmImageTabId = 'versions' | 'microvms' | 'tags';
+/** Run MicroVM opens with this image chosen. */
+export const IMAGE_SEARCH_PARAM = 'image';
 
 /** The tabs of a Web Function page (`?tab=`). */
 export type WebFunctionTabId = 'endpoints' | 'revisions' | 'permissions' | 'tags';
@@ -89,6 +96,23 @@ export const lambdaPaths = {
     `${WEB_FUNCTIONS_PATH}/${encodeURIComponent(name)}/endpoints/create`,
   editWebEndpoint: (name: string, endpoint: string) =>
     `${WEB_FUNCTIONS_PATH}/${encodeURIComponent(name)}/endpoints/${encodeURIComponent(endpoint)}/edit`,
+
+  microvmImages: MICROVM_IMAGES_PATH,
+  createMicrovmImage: `${MICROVM_IMAGES_PATH}/create`,
+  microvmImagePattern: `${MICROVM_IMAGES_PATH}/:image`,
+  updateMicrovmImagePattern: `${MICROVM_IMAGES_PATH}/:image/update`,
+  microvmImageVersionPattern: `${MICROVM_IMAGES_PATH}/:image/versions/:version`,
+  microvmImage: (name: string, tab?: MicrovmImageTabId) =>
+    `${MICROVM_IMAGES_PATH}/${encodeURIComponent(name)}${tab ? `?${TAB_SEARCH_PARAM}=${tab}` : ''}`,
+  updateMicrovmImage: (name: string) => `${MICROVM_IMAGES_PATH}/${encodeURIComponent(name)}/update`,
+  microvmImageVersion: (name: string, version: string) =>
+    `${MICROVM_IMAGES_PATH}/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}`,
+  microvms: MICROVMS_PATH,
+  runMicrovmPattern: `${MICROVMS_PATH}/run`,
+  microvmPattern: `${MICROVMS_PATH}/:microvm`,
+  runMicrovm: (imageName?: string) =>
+    `${MICROVMS_PATH}/run${imageName ? `?${IMAGE_SEARCH_PARAM}=${encodeURIComponent(imageName)}` : ''}`,
+  microvm: (id: string) => `${MICROVMS_PATH}/${encodeURIComponent(id)}`,
 
   networkConnectors: NETWORK_CONNECTORS_PATH,
   createNetworkConnector: `${NETWORK_CONNECTORS_PATH}/create`,

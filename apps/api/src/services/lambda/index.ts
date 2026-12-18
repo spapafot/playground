@@ -10,6 +10,7 @@ import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { LambdaCoreClient } from '@aws-sdk/client-lambda-core';
+import { LambdaMicrovmsClient } from '@aws-sdk/client-lambda-microvms';
 import { RDSClient } from '@aws-sdk/client-rds';
 import { S3Client } from '@aws-sdk/client-s3';
 import { SchedulerClient } from '@aws-sdk/client-scheduler';
@@ -36,6 +37,10 @@ export const lambdaModule: ServiceModule = {
       lambda: clients.provider('lambda', (baseConfig) => new LambdaClient(baseConfig)),
       lambdaCore: clients.provider('lambda-core', (baseConfig) => new LambdaCoreClient(baseConfig)),
       lambdaWeb: clients.provider('lambda-web', (baseConfig) => createWebClient(baseConfig)),
+      lambdaMicrovms: clients.provider(
+        'lambda-microvms',
+        (baseConfig) => new LambdaMicrovmsClient(baseConfig),
+      ),
       iam: clients.provider('lambda-iam', (baseConfig) => new IAMClient(baseConfig)),
       logs: clients.provider('lambda-logs', (baseConfig) => new CloudWatchLogsClient(baseConfig)),
       cloudWatch: clients.provider(

@@ -27,6 +27,9 @@ import {
 
 const NAME_PATTERN = /^[a-zA-Z0-9-_]{1,64}$/;
 const ENVIRONMENT_KEY_PATTERN = /^[a-zA-Z]\w*$/;
+/** Web Functions take a connector version: <connector ARN>:<version>. */
+const CONNECTOR_VERSION_ARN_PATTERN =
+  /^arn:[\w-]+:lambda:[\w-]+:\d{12}:network-connector:[\w-]+:\d+$/;
 const MAX_TIMEOUT_SECONDS = 900;
 const MAX_RATE_LIMIT = 10_000;
 const MAX_ENVIRONMENTS = 1000;
@@ -55,7 +58,10 @@ const revisionSettingsSchema = z.object({
   environment: z
     .record(z.string().regex(ENVIRONMENT_KEY_PATTERN, 'Keys start with a letter'), z.string())
     .default({}),
-  networkConnectorArn: z.string().startsWith('arn:').optional(),
+  networkConnectorArn: z
+    .string()
+    .regex(CONNECTOR_VERSION_ARN_PATTERN, 'Enter the ARN of a network connector version')
+    .optional(),
 });
 const endpointModesSchema = z.object({
   authType: z.enum(['ApplicationManaged', 'IamAuth']),

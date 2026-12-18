@@ -1,13 +1,13 @@
-import AttributeEditor from '@cloudscape-design/components/attribute-editor';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { S3LocationField } from '../../../components/S3LocationField';
+import { EnvironmentEditor } from '../components/EnvironmentEditor';
 import { useNetworkConnectors } from '../network-connectors/network-connectors-api';
 import { WEB_RUNTIME_OPTIONS } from './web-format';
-import type { EnvironmentRow, RevisionDraft, RevisionErrors } from './web-function-form';
+import type { RevisionDraft, RevisionErrors } from './web-function-form';
 
 const NO_CONNECTOR: SelectProps.Option = { value: '', label: 'None' };
 
@@ -57,12 +57,22 @@ export function ServiceFields({ value, errors, onChange }: RevisionFieldsProps) 
   const connectors = useNetworkConnectors();
   const connectorOptions: SelectProps.Option[] = [
     NO_CONNECTOR,
-    ...(connectors.data ?? []).map((connector) => ({
-      value: connector.arn,
-      label: connector.name,
-      description: connector.id,
-    })),
+    // Web Functions take a connector version; a new revision gets the latest one
+    ...(connectors.data ?? [])
+      .filter((connector) => connector.state === 'ACTIVE' && connector.latestVersion !== null)
+      .map((connector) => ({
+        value: `${connector.arn}:${connector.latestVersion}`,
+        label: connector.name,
+        description: `${connector.id}, version ${connector.latestVersion}`,
+      })),
   ];
+  // The latest revision may use an older connector version, which stays until changed
+  if (
+    value.networkConnectorArn &&
+    !connectorOptions.some((option) => option.value === value.networkConnectorArn)
+  ) {
+    connectorOptions.push({ value: value.networkConnectorArn, label: value.networkConnectorArn });
+  }
   return (
     <SpaceBetween size="l">
       <FormField label="Description - optional">
@@ -86,53 +96,9 @@ export function ServiceFields({ value, errors, onChange }: RevisionFieldsProps) 
         />
       </FormField>
       <FormField label="Environment variables" errorText={errors.environment}>
-        <AttributeEditor<EnvironmentRow>
-          items={value.environment}
-          addButtonText="Add environment variable"
-          removeButtonText="Remove"
-          empty="No environment variables."
-          onAddButtonClick={() =>
-            onChange({ environment: [...value.environment, { key: '', value: '' }] })
-          }
-          onRemoveButtonClick={({ detail }) =>
-            onChange({
-              environment: value.environment.filter((_row, index) => index !== detail.itemIndex),
-            })
-          }
-          definition={[
-            {
-              label: 'Key',
-              control: (row, index) => (
-                <Input
-                  value={row.key}
-                  ariaLabel={`Key ${index + 1}`}
-                  onChange={({ detail }) =>
-                    onChange({
-                      environment: value.environment.map((item, itemIndex) =>
-                        itemIndex === index ? { ...item, key: detail.value } : item,
-                      ),
-                    })
-                  }
-                />
-              ),
-            },
-            {
-              label: 'Value',
-              control: (row, index) => (
-                <Input
-                  value={row.value}
-                  ariaLabel={`Value ${index + 1}`}
-                  onChange={({ detail }) =>
-                    onChange({
-                      environment: value.environment.map((item, itemIndex) =>
-                        itemIndex === index ? { ...item, value: detail.value } : item,
-                      ),
-                    })
-                  }
-                />
-              ),
-            },
-          ]}
+        <EnvironmentEditor
+          rows={value.environment}
+          onChange={(environment) => onChange({ environment })}
         />
       </FormField>
       <FormField

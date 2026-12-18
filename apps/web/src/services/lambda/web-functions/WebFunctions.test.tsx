@@ -328,4 +328,44 @@ describe('Web Function endpoints and revisions', () => {
       },
     ]);
   });
+
+  it('should send the latest version of the chosen network connector', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const connectorArn = `arn:aws:lambda:us-east-1:${ACCOUNT_ID}:network-connector:nc-0000000000000001`;
+    const fetchMock = mockApi({
+      ...SHARED_ROUTES,
+      '/api/lambda/network-connectors': {
+        body: {
+          networkConnectors: [
+            {
+              name: 'egress',
+              arn: connectorArn,
+              id: 'nc-0000000000000001',
+              type: 'VPC_EGRESS',
+              state: 'ACTIVE',
+              latestVersion: 3,
+              lastModified: null,
+            },
+          ],
+        },
+      },
+      [FUNCTION_URL]: { body: { webFunction: detail } },
+      [`${FUNCTION_URL}/revisions/${SECOND_REVISION}`]: { body: { revision: latestRevision } },
+      [`POST ${FUNCTION_URL}/revisions`]: { status: 201, body: { revision: latestRevision } },
+    });
+    renderApp('/lambda/web-functions/shop/revisions/create');
+    await screen.findByRole('textbox', { name: 'Code location' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /Network connector/ }));
+    await user.click(await screen.findByRole('option', { name: /egress/ }));
+    await user.click(screen.getByRole('button', { name: 'Create revision' }));
+
+    // Assert
+    expect(await screen.findByText(`A new revision of ${NAME} was created.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', `${FUNCTION_URL}/revisions`)).toEqual([
+      expect.objectContaining({ networkConnectorArn: `${connectorArn}:3` }),
+    ]);
+  });
 });

@@ -99,6 +99,18 @@ describe('Lambda Web Functions routes', () => {
     expect(webMock.commandCalls(CreateWebFunctionCommand)).toHaveLength(0);
   });
 
+  it('should refuse a network connector without its version', async () => {
+    const connectorArn = `arn:aws:lambda:${TEST_REGION}:${TEST_ACCOUNT_ID}:network-connector:nc-1`;
+
+    const unversioned = await callRoute(routes, '/web-functions', 'POST', {
+      ...CREATE_BODY,
+      networkConnectorArn: connectorArn,
+    });
+
+    expect(unversioned.status).toBe(400);
+    expect(webMock.commandCalls(CreateWebFunctionCommand)).toHaveLength(0);
+  });
+
   it('should return the function with its revisions newest first and its endpoint URLs', async () => {
     webMock.on(GetWebFunctionCommand).resolves({ functionName: NAME, functionArn: ARN });
     webMock.on(ListWebFunctionRevisionsCommand).resolves({

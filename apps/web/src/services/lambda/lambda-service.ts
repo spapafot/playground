@@ -12,6 +12,7 @@ import {
 import { FUNCTION_FORM_ROUTES } from './function-form-routes';
 import { LAMBDA_BASE_PATH, lambdaPaths } from './lambda-paths';
 import { RESOURCE_ROUTES } from './resource-routes';
+import { MICROVM_ROUTES } from './microvms/microvm-routes';
 import { WEB_FUNCTION_ROUTES } from './web-functions/web-function-routes';
 
 const DashboardPage = lazy(async () => ({
@@ -86,6 +87,20 @@ export const lambdaService: ServiceDefinition = {
       ],
     },
     { type: 'divider' },
+    {
+      type: 'section',
+      text: 'MicroVMs',
+      items: [
+        {
+          type: 'link',
+          text: 'MicroVM Images',
+          href: lambdaPaths.microvmImages,
+          info: createElement(Badge, { color: 'green' }, 'New'),
+        },
+        { type: 'link', text: 'MicroVMs', href: lambdaPaths.microvms },
+      ],
+    },
+    { type: 'divider' },
     { type: 'link', text: 'Network connectors', href: lambdaPaths.networkConnectors },
     { type: 'divider' },
     { type: 'link', text: 'Search functions by name', href: lambdaPaths.searchFunctions },
@@ -122,6 +137,7 @@ export const lambdaService: ServiceDefinition = {
     },
     ...RESOURCE_ROUTES,
     ...WEB_FUNCTION_ROUTES,
+    ...MICROVM_ROUTES,
     ...FUNCTION_FORM_ROUTES,
     {
       path: lambdaPaths.addTriggerPattern,
