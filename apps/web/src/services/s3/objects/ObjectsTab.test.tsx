@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { errorBody, renderApp } from '../../../test/test-utils';
 import { bucketRoute, mockS3Api, type MockRoute } from '../s3-test-utils';
@@ -202,6 +202,36 @@ describe('Objects tab', () => {
   describe('when versions are shown', () => {
     const versionsRoute = 'GET /api/s3/buckets/demo/object-versions?prefix=';
     const version = { key: 'a.txt', size: 5, lastModified: null, etag: null, storageClass: null };
+
+    it('should render a delete marker without a React key warning', async () => {
+      // Arrange
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockS3Api({
+        ...bucketRoute('demo'),
+        [ROOT_LISTING_ROUTE]: { body: rootListing },
+        [versionsRoute]: {
+          body: {
+            folders: [],
+            versions: [{ ...version, versionId: 'v2', isLatest: true, isDeleteMarker: true }],
+            nextMarker: null,
+          },
+        },
+      });
+      const user = userEvent.setup();
+      renderApp('/s3/buckets/demo');
+      await screen.findByRole('link', { name: 'index.html' });
+
+      // Act
+      await user.click(screen.getByRole('checkbox', { name: 'Show versions' }));
+
+      // Assert
+      expect(await screen.findByText('Delete marker')).toBeInTheDocument();
+      const keyWarnings = consoleError.mock.calls.filter((call) =>
+        String(call[0]).includes('unique "key" prop'),
+      );
+      consoleError.mockRestore();
+      expect(keyWarnings).toEqual([]);
+    });
 
     it('should list every version and keep edits for current objects only', async () => {
       // Arrange

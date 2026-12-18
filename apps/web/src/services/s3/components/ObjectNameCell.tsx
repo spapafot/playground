@@ -22,8 +22,8 @@ export function ObjectNameCell({ bucketName, row }: ObjectNameCellProps) {
   return (
     <SpaceBetween direction="horizontal" size="xs" alignItems="center">
       <Icon name={isFolder ? 'folder' : 'file'} alt={isFolder ? 'Folder' : 'File'} />
-      {/* A delete marker has no object page to open */}
-      {isDeleteMarker ? row.name : <RouterLink href={href}>{row.name}</RouterLink>}
+      {/* A delete marker has no object page to open. SpaceBetween needs an element, not text. */}
+      {isDeleteMarker ? <span>{row.name}</span> : <RouterLink href={href}>{row.name}</RouterLink>}
     </SpaceBetween>
   );
 }
