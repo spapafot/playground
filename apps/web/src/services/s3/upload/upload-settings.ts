@@ -13,6 +13,7 @@ import {
   type ObjectMetadata,
   toObjectMetadata,
 } from '../metadata/metadata-draft';
+import { DIRECTORY_STORAGE_CLASS } from '../directory-buckets/directory-bucket-objects';
 import type { AclGrant, TagMap } from '../s3-types';
 import { DEFAULT_STORAGE_CLASS } from '../storage-class/storage-classes';
 import type { UploadItem } from './upload-items';
@@ -79,6 +80,12 @@ export const DEFAULT_UPLOAD_SETTINGS: UploadSettingsDraft = {
   precalculatedValue: '',
   tags: [],
   metadata: [],
+};
+
+/** A directory bucket stores every object in its own storage class. */
+export const DIRECTORY_BUCKET_UPLOAD_SETTINGS: UploadSettingsDraft = {
+  ...DEFAULT_UPLOAD_SETTINGS,
+  storageClass: DIRECTORY_STORAGE_CLASS,
 };
 
 /** Null leaves the objects with the private ACL that S3 gives them. */

@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications } from '../../../shell/notifications';
 import { BucketGuard } from '../components/BucketGuard';
+import { isDirectoryBucketName } from '../directory-buckets/directory-bucket-name';
 import { s3Paths } from '../s3-paths';
 import { useInvalidateObjects } from '../s3-queries';
 import { useBucketLocation } from '../use-bucket-location';
@@ -24,6 +25,7 @@ import {
   arePermissionsValid,
   arePropertiesValid,
   DEFAULT_UPLOAD_SETTINGS,
+  DIRECTORY_BUCKET_UPLOAD_SETTINGS,
   toUploadSettings,
   type UploadSettingsDraft,
 } from './upload-settings';
@@ -65,7 +67,11 @@ export function UploadPage() {
   const invalidateObjects = useInvalidateObjects(bucketName);
   const queue = useUploadQueue(bucketName, prefix);
   const [items, setItems] = useState<UploadItem[]>([]);
-  const [settings, setSettings] = useState(DEFAULT_UPLOAD_SETTINGS);
+  // Directory buckets have no ACLs, so their uploads have no Permissions section
+  const isDirectoryBucket = isDirectoryBucketName(bucketName);
+  const [settings, setSettings] = useState(
+    isDirectoryBucket ? DIRECTORY_BUCKET_UPLOAD_SETTINGS : DEFAULT_UPLOAD_SETTINGS,
+  );
   const [showErrors, setShowErrors] = useState(false);
   const [isPermissionsExpanded, setIsPermissionsExpanded] = useState(false);
   const [isPropertiesExpanded, setIsPropertiesExpanded] = useState(false);
@@ -155,16 +161,19 @@ export function UploadPage() {
                   onAddFolder={filePickers.openFolderPicker}
                 />
                 <DestinationContainer bucketName={bucketName} prefix={prefix} />
-                <UploadPermissionsSection
-                  bucketName={bucketName}
-                  draft={settings}
-                  onChange={changeSettings}
-                  isExpanded={isPermissionsExpanded}
-                  onExpandedChange={setIsPermissionsExpanded}
-                  showErrors={showErrors}
-                />
+                {!isDirectoryBucket && (
+                  <UploadPermissionsSection
+                    bucketName={bucketName}
+                    draft={settings}
+                    onChange={changeSettings}
+                    isExpanded={isPermissionsExpanded}
+                    onExpandedChange={setIsPermissionsExpanded}
+                    showErrors={showErrors}
+                  />
+                )}
                 <UploadPropertiesSection
                   items={items}
+                  isDirectoryBucket={isDirectoryBucket}
                   draft={settings}
                   onChange={changeSettings}
                   isExpanded={isPropertiesExpanded}

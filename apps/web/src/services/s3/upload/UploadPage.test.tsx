@@ -30,10 +30,14 @@ const DEFAULT_SETTINGS: UploadSettings = {
   grants: null,
 };
 
-function putRoute(key: string, settings: Partial<UploadSettings> = {}): string {
+function putRoute(
+  key: string,
+  settings: Partial<UploadSettings> = {},
+  bucketName = 'demo',
+): string {
   const search = JSON.stringify({ ...DEFAULT_SETTINGS, ...settings });
   return (
-    `PUT /api/s3/buckets/demo/object?key=${encodeURIComponent(key)}` +
+    `PUT /api/s3/buckets/${bucketName}/object?key=${encodeURIComponent(key)}` +
     `&settings=${encodeURIComponent(search)}`
   );
 }
@@ -59,10 +63,10 @@ function Notifications() {
  * Mounts the page on its own route with the providers it needs, so these tests do not depend
  * on the rest of the S3 routes.
  */
-function renderUploadPage(): void {
+function renderUploadPage(path = UPLOAD_PATH): void {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <MemoryRouter initialEntries={[UPLOAD_PATH]}>
+    <MemoryRouter initialEntries={[path]}>
       <QueryClientProvider client={queryClient}>
         <NotificationsProvider>
           <Notifications />
@@ -282,6 +286,46 @@ describe('UploadPage', () => {
 
       expect(await screen.findByText(/Use bucket policies to control access/)).toBeInTheDocument();
       expect(screen.queryByRole('radiogroup', { name: 'Predefined ACLs' })).toBeNull();
+    });
+  });
+
+  describe('when the bucket is a directory bucket', () => {
+    const bucketName = 'demo--use1-az4--x-s3';
+    const directoryUploadPath = `/s3/buckets/${bucketName}/upload`;
+    const route = putRoute('notes.txt', { storageClass: 'EXPRESS_ONEZONE' }, bucketName);
+
+    it('should leave out the permissions, the storage classes and the tags', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockS3Api({ ...bucketRoute(bucketName) });
+      renderUploadPage(directoryUploadPath);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Properties' }));
+
+      // Assert
+      expect(screen.getByRole('heading', { name: 'Server-side encryption' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Permissions' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('radio', { name: /Standard-IA/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add tag' })).not.toBeInTheDocument();
+    });
+
+    it('should upload in the storage class of the bucket', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockS3Api({
+        ...bucketRoute(bucketName),
+        [route]: { status: HTTP_CREATED, body: { key: 'notes.txt' } },
+      });
+      renderUploadPage(directoryUploadPath);
+      await addFiles(user, [notesFile]);
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Upload' }));
+
+      // Assert
+      expect(await screen.findByText('Upload succeeded')).toBeInTheDocument();
+      expect(api.requestsTo(route)).toHaveLength(1);
     });
   });
 

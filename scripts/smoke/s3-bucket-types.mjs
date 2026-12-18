@@ -4,6 +4,7 @@
 // Usage: node scripts/smoke/s3-bucket-types.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
+import { Buffer } from 'node:buffer';
 import { putTextObject, runSmoke, s3Api, uniqueSuffix } from './lib/s3-smoke.mjs';
 
 const suffix = uniqueSuffix();
@@ -32,13 +33,36 @@ async function checkDirectoryBuckets(smoke) {
   await smoke.screenshot('directory-buckets');
 
   await putTextObject(directoryBucket, 'logs/1.txt', 'one');
-  await putTextObject(directoryBucket, 'hello.txt', 'hello');
   await page.getByRole('link', { name: directoryBucket, exact: true }).click();
+  await smoke.button('Upload').click();
+  await page.getByTestId('upload-file-input').setInputFiles({
+    name: 'hello.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('hello'),
+  });
+  await smoke.button('Properties').click();
+  await smoke.heading('Server-side encryption').waitFor();
+  await smoke.screenshot('directory-bucket-upload');
+  await smoke.button('Upload').click();
+  await smoke.expectText('Upload succeeded');
+  await smoke.button('Close').click();
   await page.getByRole('link', { name: /hello\.txt/ }).waitFor();
   await smoke.screenshot('directory-bucket-objects');
   await page.getByRole('link', { name: /hello\.txt/ }).click();
   await smoke.heading('Object overview').waitFor();
+  await smoke.expectText('Express One Zone');
+  if (await page.getByRole('tab', { name: 'Permissions' }).count()) {
+    throw new Error('The object of a directory bucket shows a Permissions tab');
+  }
   await smoke.screenshot('directory-bucket-object');
+  await smoke.button('Edit metadata').click();
+  await smoke.button('Add metadata').click();
+  await page.getByRole('button', { name: /Type of metadata 2/ }).click();
+  await page.getByRole('option', { name: 'User defined' }).click();
+  await smoke.field('Key of metadata 2').fill('team');
+  await smoke.field('Value of metadata 2').fill('storage');
+  await smoke.button('Save changes').click();
+  await smoke.expectText('Successfully edited metadata.');
   await smoke.open(
     `/s3/directory-buckets/${directoryBucket}?tab=properties`,
     smoke.heading('Default encryption'),

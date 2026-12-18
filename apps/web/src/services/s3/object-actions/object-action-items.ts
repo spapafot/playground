@@ -1,5 +1,6 @@
 import type { ButtonDropdownProps } from '@cloudscape-design/components/button-dropdown';
 
+import { supportsObjectAction } from '../directory-buckets/directory-bucket-objects';
 import { buildDownloadUrl } from '../s3-api';
 import { toObjectRef } from '../s3-format';
 import type { ObjectActionId } from '../s3-paths';
@@ -19,7 +20,21 @@ function isRestorable(row: ObjectRow): boolean {
   return row.kind === 'folder' || isArchived(row.storageClass);
 }
 
-/** Each entry of the "Actions" menu, off when the selection doesn't fit the action. */
+/** Leaves out the entries, also inside groups, that the bucket can't carry out. */
+function keepSupported(
+  bucketName: string,
+  items: ButtonDropdownProps.Items,
+): ButtonDropdownProps.Items {
+  return items.flatMap((item): ButtonDropdownProps.ItemOrGroup[] => {
+    if ('items' in item) return [{ ...item, items: keepSupported(bucketName, item.items) }];
+    return supportsObjectAction(bucketName, item.id) ? [item] : [];
+  });
+}
+
+/**
+ * Each entry of the "Actions" menu, off when the selection doesn't fit the action and left out
+ * when the bucket can't carry it out.
+ */
 export function buildObjectActionItems(
   bucketName: string,
   rows: readonly ObjectRow[],
@@ -47,7 +62,7 @@ export function buildObjectActionItems(
     disabledReason: hasVersions ? CURRENT_VERSIONS_ONLY : undefined,
   });
 
-  return [
+  return keepSupported(bucketName, [
     { id: COPY_URI_ID, text: 'Copy S3 URI', disabled: !singleRow },
     { id: COPY_URL_ID, text: 'Copy URL', disabled: !singleRow },
     {
@@ -82,5 +97,5 @@ export function buildObjectActionItems(
         action('public', 'Make public using ACL', hasContent),
       ],
     },
-  ];
+  ]);
 }

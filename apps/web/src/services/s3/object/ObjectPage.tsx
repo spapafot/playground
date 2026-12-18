@@ -2,7 +2,7 @@ import Button from '@cloudscape-design/components/button';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Tabs from '@cloudscape-design/components/tabs';
+import Tabs, { type TabsProps } from '@cloudscape-design/components/tabs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import type { Bucket } from '../../../api/types';
@@ -94,12 +94,31 @@ function ObjectTabs({ bucket, objectRef, object }: ObjectTabsProps) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get(TAB_PARAM);
-  // Directory buckets keep no versions: S3 refuses to list them
-  const hasVersions = !isDirectoryBucketName(bucket.name);
+  // Directory buckets keep no versions and have no ACLs: S3 refuses to list or read them
+  const tabIds: readonly ObjectTabId[] = isDirectoryBucketName(bucket.name)
+    ? [DEFAULT_OBJECT_TAB]
+    : OBJECT_TAB_IDS;
   const activeTabId =
-    isObjectTabId(requestedTab) && (hasVersions || requestedTab !== 'versions')
+    isObjectTabId(requestedTab) && tabIds.includes(requestedTab)
       ? requestedTab
       : DEFAULT_OBJECT_TAB;
+  const tabs: (TabsProps.Tab & { id: ObjectTabId })[] = [
+    {
+      id: 'properties',
+      label: 'Properties',
+      content: <ObjectPropertiesTab bucket={bucket} objectRef={objectRef} object={object} />,
+    },
+    {
+      id: 'permissions',
+      label: 'Permissions',
+      content: <ObjectPermissionsTab bucketName={bucket.name} objectRef={objectRef} />,
+    },
+    {
+      id: 'versions',
+      label: 'Versions',
+      content: <ObjectVersionsTab bucketName={bucket.name} objectKey={objectRef.key} />,
+    },
+  ];
   return (
     <Tabs
       ariaLabel="Object sections"
@@ -107,27 +126,7 @@ function ObjectTabs({ bucket, objectRef, object }: ObjectTabsProps) {
       onChange={({ detail }) =>
         navigate(s3Paths.object(bucket.name, objectRef, detail.activeTabId as ObjectTabId))
       }
-      tabs={[
-        {
-          id: 'properties',
-          label: 'Properties',
-          content: <ObjectPropertiesTab bucket={bucket} objectRef={objectRef} object={object} />,
-        },
-        {
-          id: 'permissions',
-          label: 'Permissions',
-          content: <ObjectPermissionsTab bucketName={bucket.name} objectRef={objectRef} />,
-        },
-        ...(hasVersions
-          ? [
-              {
-                id: 'versions',
-                label: 'Versions',
-                content: <ObjectVersionsTab bucketName={bucket.name} objectKey={objectRef.key} />,
-              },
-            ]
-          : []),
-      ]}
+      tabs={tabs.filter((tab) => tabIds.includes(tab.id))}
     />
   );
 }

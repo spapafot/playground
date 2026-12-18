@@ -241,26 +241,60 @@ describe('ObjectPage', () => {
   });
 
   describe('when the bucket is a directory bucket', () => {
-    it('should leave out the Versions tab and open Properties instead', async () => {
-      // Arrange
-      const bucketName = 'demo--use1-az4--x-s3';
+    const bucketName = 'demo--use1-az4--x-s3';
+    const directoryObjectPath = `/s3/buckets/${bucketName}/object?prefix=docs%2Fhello.txt`;
+
+    function mockDirectoryObjectPage() {
       mockS3Api({
         ...bucketRoute(bucketName),
         [OBJECT_ROUTE.replace('/demo/', `/${bucketName}/`)]: {
-          body: { object: createObject() },
+          body: { object: createObject({ storageClass: 'EXPRESS_ONEZONE' }) },
         },
         [PROPERTIES_ROUTE.replace('/demo/', `/${bucketName}/`)]: { body: createProperties() },
       });
+    }
+
+    it.each(['versions', 'permissions'])(
+      'should leave out the %s tab and open Properties instead',
+      async (tabId) => {
+        // Arrange
+        mockDirectoryObjectPage();
+
+        // Act
+        renderApp(`${directoryObjectPath}&tab=${tabId}`);
+
+        // Assert
+        expect(await screen.findByRole('tab', { name: 'Properties' })).toHaveAttribute(
+          'aria-selected',
+          'true',
+        );
+        expect(screen.queryByRole('tab', { name: 'Versions' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: 'Permissions' })).not.toBeInTheDocument();
+      },
+    );
+
+    it('should leave out the tags, Object Lock and the actions S3 refuses there', async () => {
+      // Arrange
+      mockDirectoryObjectPage();
+      const user = userEvent.setup();
+      renderApp(directoryObjectPath);
+      await screen.findByText('Express One Zone');
 
       // Act
-      renderApp(`/s3/buckets/${bucketName}/object?prefix=docs%2Fhello.txt&tab=versions`);
+      await user.click(screen.getByRole('button', { name: 'Object actions' }));
 
       // Assert
-      expect(await screen.findByRole('tab', { name: 'Properties' })).toHaveAttribute(
-        'aria-selected',
-        'true',
-      );
-      expect(screen.queryByRole('tab', { name: 'Versions' })).not.toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Edit metadata' })).toBeInTheDocument();
+      for (const action of ['Edit storage class', 'Edit tags', 'Make public using ACL']) {
+        expect(screen.queryByRole('menuitem', { name: action })).not.toBeInTheDocument();
+      }
+      expect(screen.queryByRole('menuitem', { name: 'Initiate restore' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Edit Storage class' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('table', { name: 'Tags' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Object Lock' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', { name: 'Object management overview' }),
+      ).not.toBeInTheDocument();
     });
   });
 

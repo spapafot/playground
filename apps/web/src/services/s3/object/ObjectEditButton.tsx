@@ -1,6 +1,7 @@
 import Button from '@cloudscape-design/components/button';
 import { useNavigate } from 'react-router-dom';
 
+import { supportsObjectAction } from '../directory-buckets/directory-bucket-objects';
 import { getParentPrefix, toFileRow } from '../s3-format';
 import { type ObjectActionId, s3Paths } from '../s3-paths';
 import type { ObjectDetail, ObjectRef, ObjectSelectionState } from '../s3-types';
@@ -17,7 +18,10 @@ interface ObjectEditButtonProps {
   text?: string;
 }
 
-/** Opens an object action page for the object of the page and comes back afterwards. */
+/**
+ * Opens an object action page for the object of the page and comes back afterwards. Nothing is
+ * shown when the bucket can't carry out the action.
+ */
 export function ObjectEditButton({
   bucketName,
   objectRef,
@@ -29,6 +33,8 @@ export function ObjectEditButton({
 }: ObjectEditButtonProps) {
   const navigate = useNavigate();
   const isBlocked = objectRef.versionId !== undefined && !editsVersions;
+
+  if (!supportsObjectAction(bucketName, actionId)) return null;
 
   function openPage(): void {
     const state: ObjectSelectionState = {

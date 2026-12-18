@@ -88,6 +88,12 @@ function ChecksumFields({ draft, onChange, valueError }: ChecksumFieldsProps) {
   );
 }
 
+interface UploadPropertiesSectionProps extends UploadSectionProps {
+  items: UploadItem[];
+  /** Directory buckets have one storage class and no object tags. */
+  isDirectoryBucket: boolean;
+}
+
 /** "Properties" of the Upload page: everything S3 stores with the objects. */
 export function UploadPropertiesSection({
   items,
@@ -96,7 +102,8 @@ export function UploadPropertiesSection({
   isExpanded,
   onExpandedChange,
   showErrors,
-}: UploadSectionProps & { items: UploadItem[] }) {
+  isDirectoryBucket,
+}: UploadPropertiesSectionProps) {
   return (
     <ExpandableSection
       variant="container"
@@ -106,10 +113,12 @@ export function UploadPropertiesSection({
       onChange={({ detail }) => onExpandedChange(detail.expanded)}
     >
       <SpaceBetween size="l">
-        <StorageClassTable
-          value={draft.storageClass}
-          onChange={(storageClass) => onChange({ storageClass })}
-        />
+        {!isDirectoryBucket && (
+          <StorageClassTable
+            value={draft.storageClass}
+            onChange={(storageClass) => onChange({ storageClass })}
+          />
+        )}
         <Container
           header={
             <Header
@@ -144,22 +153,24 @@ export function UploadPropertiesSection({
             valueError={showErrors ? getChecksumValueError(draft, items) : undefined}
           />
         </Container>
-        <Container
-          header={
-            <Header variant="h2" description={OBJECT_TAGS_DESCRIPTION}>
-              <Optional>Tags</Optional>
-            </Header>
-          }
-        >
-          <TagsEditor
-            tags={draft.tags}
-            onChange={(tags) => onChange({ tags })}
-            keyErrors={showErrors ? validateTags(draft.tags) : undefined}
-            maxTags={MAX_OBJECT_TAGS}
-            addButtonText="Add tag"
-            empty="No tags associated with this resource."
-          />
-        </Container>
+        {!isDirectoryBucket && (
+          <Container
+            header={
+              <Header variant="h2" description={OBJECT_TAGS_DESCRIPTION}>
+                <Optional>Tags</Optional>
+              </Header>
+            }
+          >
+            <TagsEditor
+              tags={draft.tags}
+              onChange={(tags) => onChange({ tags })}
+              keyErrors={showErrors ? validateTags(draft.tags) : undefined}
+              maxTags={MAX_OBJECT_TAGS}
+              addButtonText="Add tag"
+              empty="No tags associated with this resource."
+            />
+          </Container>
+        )}
         <Container
           header={
             <Header

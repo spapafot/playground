@@ -4,6 +4,7 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 
+import { isDirectoryBucketName } from '../directory-buckets/directory-bucket-name';
 import type { ObjectDetail } from '../s3-types';
 import { ObjectEditButton } from './ObjectEditButton';
 import type { ObjectSectionProps } from './ObjectSettingsSections';
@@ -53,6 +54,8 @@ export function ObjectMetadataSection(props: ObjectSectionProps) {
   const { object } = props;
   const tagRows: TagRow[] = Object.entries(object.tags).map(([key, value]) => ({ key, value }));
   const metadataRows = toMetadataRows(object);
+  // Directory buckets have no object tags
+  const hasTags = !isDirectoryBucketName(props.bucketName);
 
   return (
     <Container
@@ -63,29 +66,31 @@ export function ObjectMetadataSection(props: ObjectSectionProps) {
       }
     >
       <SpaceBetween size="l">
-        <Table
-          variant="borderless"
-          items={tagRows}
-          trackBy="key"
-          ariaLabels={{ tableLabel: 'Tags' }}
-          columnDefinitions={[
-            { id: 'key', header: 'Key', cell: (tag) => tag.key, isRowHeader: true },
-            { id: 'value', header: 'Value', cell: (tag) => tag.value },
-          ]}
-          empty={<EmptyText>No tags associated with this resource.</EmptyText>}
-          header={
-            <Header
-              variant="h3"
-              counter={`(${tagRows.length})`}
-              description="Track storage cost of other criteria by tagging your objects."
-              actions={
-                <ObjectEditButton {...props} actionId="tags" settingName="Tags" editsVersions />
-              }
-            >
-              Tags
-            </Header>
-          }
-        />
+        {hasTags && (
+          <Table
+            variant="borderless"
+            items={tagRows}
+            trackBy="key"
+            ariaLabels={{ tableLabel: 'Tags' }}
+            columnDefinitions={[
+              { id: 'key', header: 'Key', cell: (tag) => tag.key, isRowHeader: true },
+              { id: 'value', header: 'Value', cell: (tag) => tag.value },
+            ]}
+            empty={<EmptyText>No tags associated with this resource.</EmptyText>}
+            header={
+              <Header
+                variant="h3"
+                counter={`(${tagRows.length})`}
+                description="Track storage cost of other criteria by tagging your objects."
+                actions={
+                  <ObjectEditButton {...props} actionId="tags" settingName="Tags" editsVersions />
+                }
+              >
+                Tags
+              </Header>
+            }
+          />
+        )}
         <Table
           variant="borderless"
           items={metadataRows}

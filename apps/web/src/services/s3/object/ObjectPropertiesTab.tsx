@@ -3,6 +3,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { DEFAULT_REGION } from '../../../config';
 import type { Bucket } from '../../../api/types';
 import { QueryGate } from '../components/QueryGate';
+import { isDirectoryBucketName } from '../directory-buckets/directory-bucket-name';
 import { useBucketProperties } from '../s3-queries';
 import type { ObjectDetail, ObjectRef } from '../s3-types';
 import { ManagementOverviewSection } from './ManagementOverviewSection';
@@ -24,6 +25,8 @@ interface ObjectPropertiesTabProps {
 export function ObjectPropertiesTab({ bucket, objectRef, object }: ObjectPropertiesTabProps) {
   const bucketProperties = useBucketProperties(bucket.name);
   const sectionProps = { bucketName: bucket.name, objectRef, object };
+  // Directory buckets have no versioning, replication or Object Lock to show
+  const hasBucketSettings = !isDirectoryBucketName(bucket.name);
   return (
     <SpaceBetween size="l">
       <ObjectOverviewSection
@@ -31,22 +34,26 @@ export function ObjectPropertiesTab({ bucket, objectRef, object }: ObjectPropert
         region={bucket.region || DEFAULT_REGION}
         object={object}
       />
-      <QueryGate query={bucketProperties} resourceLabel="bucket properties">
-        {({ versioning }) => (
-          <ManagementOverviewSection
-            bucketName={bucket.name}
-            versioning={versioning}
-            object={object}
-          />
-        )}
-      </QueryGate>
+      {hasBucketSettings && (
+        <QueryGate query={bucketProperties} resourceLabel="bucket properties">
+          {({ versioning }) => (
+            <ManagementOverviewSection
+              bucketName={bucket.name}
+              versioning={versioning}
+              object={object}
+            />
+          )}
+        </QueryGate>
+      )}
       <StorageClassSection {...sectionProps} />
       <ObjectEncryptionSection {...sectionProps} />
       <ChecksumsSection object={object} />
       <ObjectMetadataSection {...sectionProps} />
-      <QueryGate query={bucketProperties} resourceLabel="Object Lock settings">
-        {({ objectLock }) => <ObjectLockSection {...sectionProps} objectLock={objectLock} />}
-      </QueryGate>
+      {hasBucketSettings && (
+        <QueryGate query={bucketProperties} resourceLabel="Object Lock settings">
+          {({ objectLock }) => <ObjectLockSection {...sectionProps} objectLock={objectLock} />}
+        </QueryGate>
+      )}
     </SpaceBetween>
   );
 }
