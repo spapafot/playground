@@ -1,0 +1,136 @@
+import {
+  CreateRoleCommand,
+  DeleteRoleCommand,
+  GetRoleCommand,
+  type IAMClient,
+  paginateListInstanceProfilesForRole,
+  paginateListRoles,
+  RemoveRoleFromInstanceProfileCommand,
+  TagRoleCommand,
+  UntagRoleCommand,
+  UpdateAssumeRolePolicyCommand,
+  UpdateRoleCommand,
+} from '@aws-sdk/client-iam';
+import type { PermissionsService } from '../permissions/permissions-service.js';
+import { expectEntity, hasTags } from '../iam-common.js';
+import {
+  diffTags,
+  type RoleDetail,
+  type RoleSummary,
+  toRoleDetail,
+  toRoleSummary,
+  toTagList,
+} from '../iam-mappers.js';
+import { collect } from '../principal-policies.js';
+
+export interface CreateRoleInput {
+  roleName: string;
+  trustPolicy: string;
+  description?: string;
+  path?: string;
+  maxSessionDuration?: number;
+  tags?: Record<string, string>;
+  policyArns?: string[];
+}
+
+export interface UpdateRoleInput {
+  description?: string;
+  maxSessionDuration?: number;
+}
+
+type RolesDependencies = Pick<PermissionsService, 'attachPolicies' | 'removeAllPolicies'>;
+
+export function createRolesService(getClient: () => IAMClient, dependencies: RolesDependencies) {
+  const { attachPolicies, removeAllPolicies } = dependencies;
+
+  async function listRoles(): Promise<RoleSummary[]> {
+    const roles = await collect(
+      paginateListRoles({ client: getClient() }, {}),
+      (page) => page.Roles,
+    );
+    return roles.map(toRoleSummary);
+  }
+
+  async function countRoles(): Promise<number> {
+    return (await listRoles()).length;
+  }
+
+  async function getRole(roleName: string): Promise<RoleDetail> {
+    const response = await getClient().send(new GetRoleCommand({ RoleName: roleName }));
+    return toRoleDetail(expectEntity(response.Role, 'Role'));
+  }
+
+  async function createRole(input: CreateRoleInput): Promise<RoleDetail> {
+    const response = await getClient().send(
+      new CreateRoleCommand({
+        RoleName: input.roleName,
+        AssumeRolePolicyDocument: input.trustPolicy,
+        Description: input.description || undefined,
+        Path: input.path || undefined,
+        MaxSessionDuration: input.maxSessionDuration,
+        Tags: hasTags(input.tags) ? toTagList(input.tags) : undefined,
+      }),
+    );
+    await attachPolicies('role', input.roleName, input.policyArns ?? []);
+    return toRoleDetail(expectEntity(response.Role, 'Role'));
+  }
+
+  async function updateRole(roleName: string, input: UpdateRoleInput): Promise<void> {
+    await getClient().send(
+      new UpdateRoleCommand({
+        RoleName: roleName,
+        Description: input.description,
+        MaxSessionDuration: input.maxSessionDuration,
+      }),
+    );
+  }
+
+  async function updateTrustPolicy(roleName: string, document: string): Promise<void> {
+    await getClient().send(
+      new UpdateAssumeRolePolicyCommand({ RoleName: roleName, PolicyDocument: document }),
+    );
+  }
+
+  async function setRoleTags(roleName: string, tags: Record<string, string>): Promise<void> {
+    const { removedKeys, changedTags } = diffTags((await getRole(roleName)).tags, tags);
+    if (removedKeys.length > 0) {
+      await getClient().send(new UntagRoleCommand({ RoleName: roleName, TagKeys: removedKeys }));
+    }
+    if (Object.keys(changedTags).length > 0) {
+      await getClient().send(
+        new TagRoleCommand({ RoleName: roleName, Tags: toTagList(changedTags) }),
+      );
+    }
+  }
+
+  /** Like the console: the role's policies and instance profiles go with it. */
+  async function deleteRole(roleName: string): Promise<void> {
+    await removeAllPolicies('role', roleName);
+    const instanceProfiles = await collect(
+      paginateListInstanceProfilesForRole({ client: getClient() }, { RoleName: roleName }),
+      (page) => page.InstanceProfiles,
+    );
+    for (const instanceProfile of instanceProfiles) {
+      await getClient().send(
+        new RemoveRoleFromInstanceProfileCommand({
+          RoleName: roleName,
+          InstanceProfileName: instanceProfile.InstanceProfileName,
+        }),
+      );
+    }
+    await getClient().send(new DeleteRoleCommand({ RoleName: roleName }));
+  }
+
+  return {
+    listRoles,
+    countRoles,
+    getRole,
+    createRole,
+    updateRole,
+    updateTrustPolicy,
+    setRoleTags,
+    deleteRole,
+  };
+}
+
+export type RolesService = ReturnType<typeof createRolesService>;
