@@ -1,11 +1,19 @@
+import { AutoScalingClient } from '@aws-sdk/client-auto-scaling';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import { LambdaClient } from '@aws-sdk/client-lambda';
 import { Hono } from 'hono';
 import type { ServiceModule } from '../service-module.js';
+import { createAlarmActionAccess } from './alarms/alarm-action-access.js';
 import { createAlarmsService } from './alarms/alarms-service.js';
+import { createMuteRulesRoutes } from './alarms/mute-rules/routes.js';
+import { createMuteRulesService } from './alarms/mute-rules/mute-rules-service.js';
 import { createAlarmsRoutes } from './alarms/routes.js';
+import { createScalingPoliciesRoutes } from './alarms/scaling-policies-routes.js';
+import { createScalingPoliciesService } from './alarms/scaling-policies-service.js';
 import { createDashboardsService } from './dashboards/dashboards-service.js';
 import { createDashboardsRoutes } from './dashboards/routes.js';
+import { createLogSettingsArea } from './log-settings/index.js';
 import { createInsightsRoutes } from './logs/insights-routes.js';
 import { createInsightsService } from './logs/insights-service.js';
 import { createLogsService } from './logs/logs-service.js';
@@ -30,13 +38,29 @@ export const cloudwatchModule: ServiceModule = {
       'cloudwatch',
       (baseConfig) => new CloudWatchClient(baseConfig),
     );
+    // Alarm actions: Lambda permissions for function actions, Auto Scaling policies to pick from
+    const getLambdaClient = clients.provider(
+      'cloudwatch-lambda',
+      (baseConfig) => new LambdaClient(baseConfig),
+    );
+    const getAutoScalingClient = clients.provider(
+      'cloudwatch-auto-scaling',
+      (baseConfig) => new AutoScalingClient(baseConfig),
+    );
+    const alarmsService = createAlarmsService(
+      getCloudWatchClient,
+      createAlarmActionAccess(getLambdaClient),
+    );
     const logsService = createLogsService(getLogsClient);
     const routes = new Hono()
       .route('/', createLogsRoutes(logsService))
+      .route('/', createLogSettingsArea(clients, getLogsClient, getCloudWatchClient))
       .route('/logs', createInsightsRoutes(createInsightsService(getLogsClient)))
       .route('/logs', createQueryDefinitionsRoutes(createQueryDefinitionsService(getLogsClient)))
       .route('/', createMetricsRoutes(createMetricsService(getCloudWatchClient)))
-      .route('/', createAlarmsRoutes(createAlarmsService(getCloudWatchClient)))
+      .route('/', createAlarmsRoutes(alarmsService))
+      .route('/', createMuteRulesRoutes(createMuteRulesService(getCloudWatchClient)))
+      .route('/', createScalingPoliciesRoutes(createScalingPoliciesService(getAutoScalingClient)))
       .route('/', createDashboardsRoutes(createDashboardsService(getCloudWatchClient)));
     return { routes, countResources: logsService.countLogGroups };
   },

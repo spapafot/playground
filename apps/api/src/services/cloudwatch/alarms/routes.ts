@@ -11,15 +11,19 @@ import {
 
 const MAX_NAME_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 1024;
-/** PutMetricAlarm takes at most five actions per state. */
+/** PutMetricAlarm and PutCompositeAlarm take at most five actions per state. */
 const MAX_ACTIONS = 5;
+const MAX_ALARM_RULE_LENGTH = 10_240;
+/** The longest suppressor wait or extension period CloudWatch takes, in seconds. */
+const MAX_SUPPRESSOR_PERIOD_SECONDS = 86_400;
+const MAX_TAG_COUNT = 50;
 /** Alarm periods below a minute are the high-resolution ones. */
 const HIGH_RESOLUTION_ALARM_PERIODS = [10, 20, 30];
 const SECONDS_PER_MINUTE = 60;
 // Names may hold any printable character, slashes included; the web encodes them in the path
 const ALARM_NAME_PATTERN = /^[^\p{Cc}]+$/u;
 
-const alarmName = z
+export const alarmName = z
   .string()
   .min(1)
   .max(MAX_NAME_LENGTH)
@@ -36,32 +40,80 @@ const alarmPeriod = z
 
 const actionArns = z.array(z.string().startsWith('arn:')).max(MAX_ACTIONS);
 
-const createAlarmSchema = z
+const alarmTags = z
+  .record(z.string().min(1), z.string())
+  .refine((tags) => Object.keys(tags).length <= MAX_TAG_COUNT, {
+    message: `An alarm can have at most ${MAX_TAG_COUNT} tags`,
+  });
+
+const metricAlarmSettings = z.object({
+  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+  namespace: z.string().min(1).max(MAX_NAME_LENGTH),
+  metricName: z.string().min(1).max(MAX_NAME_LENGTH),
+  dimensions: metricDimensions,
+  statistic: metricStatistic,
+  period: alarmPeriod,
+  evaluationPeriods: z.number().int().min(1),
+  datapointsToAlarm: z.number().int().min(1),
+  threshold: z.number(),
+  comparisonOperator: z.enum(STATIC_COMPARISON_OPERATORS),
+  treatMissingData: z.enum(TREAT_MISSING_DATA_VALUES),
+  actionsEnabled: z.boolean().optional(),
+  alarmActions: actionArns,
+  okActions: actionArns,
+  insufficientDataActions: actionArns,
+});
+
+const datapointsWithinPeriods = {
+  check: (input: { datapointsToAlarm: number; evaluationPeriods: number }) =>
+    input.datapointsToAlarm <= input.evaluationPeriods,
+  options: {
+    message: 'Datapoints to alarm must be less than or equal to the evaluation periods',
+    path: ['datapointsToAlarm'],
+  },
+};
+
+const createAlarmSchema = metricAlarmSettings
+  .extend({ name: alarmName, tags: alarmTags.optional() })
+  .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options);
+
+const updateAlarmSchema = metricAlarmSettings.refine(
+  datapointsWithinPeriods.check,
+  datapointsWithinPeriods.options,
+);
+
+const suppressorPeriod = z.number().int().min(0).max(MAX_SUPPRESSOR_PERIOD_SECONDS);
+
+const compositeAlarmSettings = z
   .object({
-    name: alarmName,
     description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
-    namespace: z.string().min(1).max(MAX_NAME_LENGTH),
-    metricName: z.string().min(1).max(MAX_NAME_LENGTH),
-    dimensions: metricDimensions,
-    statistic: metricStatistic,
-    period: alarmPeriod,
-    evaluationPeriods: z.number().int().min(1),
-    datapointsToAlarm: z.number().int().min(1),
-    threshold: z.number(),
-    comparisonOperator: z.enum(STATIC_COMPARISON_OPERATORS),
-    treatMissingData: z.enum(TREAT_MISSING_DATA_VALUES),
+    alarmRule: z.string().trim().min(1).max(MAX_ALARM_RULE_LENGTH),
     actionsEnabled: z.boolean().optional(),
     alarmActions: actionArns,
     okActions: actionArns,
     insufficientDataActions: actionArns,
+    actionsSuppressor: alarmName.optional(),
+    actionsSuppressorWaitPeriod: suppressorPeriod.optional(),
+    actionsSuppressorExtensionPeriod: suppressorPeriod.optional(),
   })
-  .refine((input) => input.datapointsToAlarm <= input.evaluationPeriods, {
-    message: 'Datapoints to alarm must be less than or equal to the evaluation periods',
-    path: ['datapointsToAlarm'],
-  });
+  .refine(
+    (input) =>
+      !input.actionsSuppressor ||
+      (input.actionsSuppressorWaitPeriod !== undefined &&
+        input.actionsSuppressorExtensionPeriod !== undefined),
+    {
+      message: 'An actions suppressor needs a wait period and an extension period',
+      path: ['actionsSuppressorWaitPeriod'],
+    },
+  );
+
+const createCompositeAlarmSchema = compositeAlarmSettings.and(
+  z.object({ name: alarmName, tags: alarmTags.optional() }),
+);
 
 const listAlarmsQuery = z.object({ state: z.enum(ALARM_STATES).optional() });
 const actionsEnabledSchema = z.object({ enabled: z.boolean() });
+const tagsSchema = z.object({ tags: alarmTags });
 
 export function createAlarmsRoutes(service: AlarmsService) {
   return new Hono()
@@ -71,8 +123,24 @@ export function createAlarmsRoutes(service: AlarmsService) {
     .post('/alarms', validate('json', createAlarmSchema), async (context) =>
       context.json({ alarm: await service.createAlarm(context.req.valid('json')) }, 201),
     )
+    .post('/composite-alarms', validate('json', createCompositeAlarmSchema), async (context) =>
+      context.json({ alarm: await service.createCompositeAlarm(context.req.valid('json')) }, 201),
+    )
+    .put('/composite-alarms/:name', validate('json', compositeAlarmSettings), async (context) =>
+      context.json({
+        alarm: await service.updateCompositeAlarm(
+          context.req.param('name'),
+          context.req.valid('json'),
+        ),
+      }),
+    )
     .get('/alarms/:name', async (context) =>
       context.json({ alarm: await service.getAlarm(context.req.param('name')) }),
+    )
+    .put('/alarms/:name', validate('json', updateAlarmSchema), async (context) =>
+      context.json({
+        alarm: await service.updateAlarm(context.req.param('name'), context.req.valid('json')),
+      }),
     )
     .delete('/alarms/:name', async (context) => {
       await service.deleteAlarm(context.req.param('name'));
@@ -91,5 +159,15 @@ export function createAlarmsRoutes(service: AlarmsService) {
     )
     .get('/alarms/:name/history', async (context) =>
       context.json({ items: await service.getAlarmHistory(context.req.param('name')) }),
+    )
+    .get('/alarms/:name/tags', async (context) =>
+      context.json({ tags: await service.getTags(context.req.param('name')) }),
+    )
+    .put('/alarms/:name/tags', validate('json', tagsSchema), async (context) => {
+      await service.setTags(context.req.param('name'), context.req.valid('json').tags);
+      return context.body(null, 204);
+    })
+    .get('/alarms/:name/children', async (context) =>
+      context.json({ alarms: await service.getChildren(context.req.param('name')) }),
     );
 }
