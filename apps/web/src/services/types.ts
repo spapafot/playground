@@ -20,7 +20,11 @@ export interface RouteChromeProps<Item> {
   params: RouteParams;
   /** What the shell would show without the component: the service's navItems, or breadcrumbs(). */
   defaultItems: readonly Item[];
-  render: (items: readonly Item[]) => ReactNode;
+  /**
+   * activeHref is for side navigation only: the link to highlight when the path alone picks the
+   * wrong one. Without it the shell picks the longest link the path starts with.
+   */
+  render: (items: readonly Item[], activeHref?: string) => ReactNode;
 }
 
 export interface ServiceRoute {
