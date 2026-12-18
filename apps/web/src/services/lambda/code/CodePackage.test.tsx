@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createFunctionCode,
   createFunctionDetail,
@@ -119,6 +119,35 @@ describe('Update', () => {
     expect(getRequestBodies(fetchMock, 'PUT', PACKAGE_URL)).toEqual([
       { s3Bucket: 'code-bucket', s3Key: 'builds/orders.zip' },
     ]);
+  });
+
+  it('should keep the dialog open with the S3 URI when the update fails', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...apiRoutes(),
+      [`PUT ${PACKAGE_URL}`]: {
+        status: 400,
+        body: errorBody('InvalidParameterValueException', 'The specified key does not exist.'),
+      },
+    });
+    renderApp(DETAIL_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Update' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Amazon S3 location' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Amazon S3 link URL' }),
+      's3://code-bucket/missing.zip',
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    const dialog = screen.getByRole('dialog');
+    expect(await within(dialog).findByText('The specified key does not exist.')).toBeVisible();
+    expect(within(dialog).getByRole('textbox', { name: 'Amazon S3 link URL' })).toHaveValue(
+      's3://code-bucket/missing.zip',
+    );
   });
 });
 

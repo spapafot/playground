@@ -6,7 +6,7 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { EMPTY_PACKAGE, validatePackage, type PackageOrigin } from '../components/package-source';
 import { PackageField } from '../components/PackageField';
 import { useUpdatePackage } from './package-api';
@@ -24,7 +24,6 @@ interface UpdatePackageModalProps {
 
 function UpdatePackageModal({ functionName, origin, onDismiss }: UpdatePackageModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updatePackage = useUpdatePackage(functionName);
   const [draft, setDraft] = useState({ ...EMPTY_PACKAGE, origin });
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -33,12 +32,12 @@ function UpdatePackageModal({ functionName, origin, onDismiss }: UpdatePackageMo
   function save(): void {
     setIsSubmitted(true);
     if (error) return;
+    // On failure the dialog stays open with the error, so the file or URI can be corrected
     updatePackage.mutate(draft, {
-      onSuccess: () =>
-        notify({ type: 'success', content: `Successfully updated the function ${functionName}.` }),
-      onError: (updateError) =>
-        reportError(updateError, `Failed to update the function ${functionName}`),
-      onSettled: onDismiss,
+      onSuccess: () => {
+        notify({ type: 'success', content: `Successfully updated the function ${functionName}.` });
+        onDismiss();
+      },
     });
   }
 
@@ -62,6 +61,11 @@ function UpdatePackageModal({ functionName, origin, onDismiss }: UpdatePackageMo
       }
     >
       <SpaceBetween size="l">
+        {updatePackage.error && (
+          <Alert type="error" header={`Failed to update the function ${functionName}`}>
+            {updatePackage.error.message}
+          </Alert>
+        )}
         <Alert type="warning">
           When you upload a new .zip file package, it overwrites the existing code.
         </Alert>
