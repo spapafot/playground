@@ -28,8 +28,14 @@ import type { TableDetail } from '../../dynamodb-types';
 
 const GRID_COLUMNS = 4;
 
+const ENCRYPTION_TYPE_LABELS: Record<TableDetail['encryption']['type'], string> = {
+  AWS_OWNED: 'AWS-owned key',
+  AWS_MANAGED: 'AWS managed key',
+  CUSTOMER_MANAGED: 'Customer managed key',
+};
+
 export function formatEncryptionType(table: TableDetail): string {
-  return table.encryption.type === 'KMS' ? 'AWS KMS key' : 'AWS-owned key';
+  return ENCRYPTION_TYPE_LABELS[table.encryption.type];
 }
 
 function formatAverageItemSize(sizeBytes: number, itemCount: number): string {

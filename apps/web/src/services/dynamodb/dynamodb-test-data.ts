@@ -36,7 +36,7 @@ export function createTableDetail(changes: Partial<TableDetail> = {}): TableDeta
     indexes: [],
     ttl: { status: 'DISABLED', attributeName: null },
     encryption: { type: 'AWS_OWNED', kmsKeyArn: null },
-    stream: { enabled: false, viewType: null },
+    stream: { enabled: false, viewType: null, arn: null },
     ...changes,
   };
 }

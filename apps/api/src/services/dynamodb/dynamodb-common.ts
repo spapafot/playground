@@ -91,3 +91,19 @@ export async function listTags(
   } while (nextToken);
   return toTagMap(tags);
 }
+
+/**
+ * Polls until check() is true or the timeout passes. DynamoDB shows some changes (tags,
+ * resource policies) to later reads only after a few seconds.
+ */
+export async function waitUntil(
+  check: () => Promise<boolean>,
+  timeoutMs: number,
+  pollMs: number,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    await sleep(pollMs);
+  }
+}

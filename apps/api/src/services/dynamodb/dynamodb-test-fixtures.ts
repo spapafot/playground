@@ -1,4 +1,16 @@
-import type { TableDescription } from '@aws-sdk/client-dynamodb';
+import { DynamoDBClient, type TableDescription } from '@aws-sdk/client-dynamodb';
+import { KMSClient } from '@aws-sdk/client-kms';
+import type { DynamodbContext } from './dynamodb-context.js';
+
+const REGION = 'us-east-1';
+
+/** Real clients, so aws-sdk-client-mock's mockClient(DynamoDBClient) and (KMSClient) catch them. */
+export function createTestContext(): DynamodbContext {
+  return {
+    dynamodb: () => new DynamoDBClient({ region: REGION }),
+    kms: () => new KMSClient({ region: REGION }),
+  };
+}
 
 export const TABLE_ARN = 'arn:aws:dynamodb:us-east-1:000000000000:table/orders';
 const CREATED_AT = new Date('2026-11-14T08:00:00.000Z');

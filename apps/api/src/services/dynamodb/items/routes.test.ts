@@ -9,6 +9,7 @@ function createTestApp(overrides: Partial<ItemsService> = {}) {
     scan: vi.fn().mockResolvedValue({ items: [], nextToken: null, count: 0, scannedCount: 0 }),
     putItem: vi.fn().mockResolvedValue(undefined),
     deleteItems: vi.fn().mockResolvedValue(1),
+    searchVectors: vi.fn().mockResolvedValue([]),
     ...overrides,
   } as unknown as ItemsService;
   return { app: createRouteTestApp(createItemsRoutes(service)), service };
@@ -83,5 +84,40 @@ describe('Items routes', () => {
 
     // Assert
     expect(response.status).toBe(400);
+  });
+
+  it('should search a vector index with ten results by default', async () => {
+    // Arrange
+    const { app, service } = createTestApp();
+
+    // Act
+    const response = await sendJson(app, 'POST', '/tables/orders/vector-search', {
+      indexName: 'by-embedding',
+      vector: [1, 0.5, -2],
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ results: [] });
+    expect(service.searchVectors).toHaveBeenCalledWith('orders', {
+      indexName: 'by-embedding',
+      vector: [1, 0.5, -2],
+      topK: 10,
+    });
+  });
+
+  it('should reject an empty search vector', async () => {
+    // Arrange
+    const { app, service } = createTestApp();
+
+    // Act
+    const response = await sendJson(app, 'POST', '/tables/orders/vector-search', {
+      indexName: 'by-embedding',
+      vector: [],
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(service.searchVectors).not.toHaveBeenCalled();
   });
 });

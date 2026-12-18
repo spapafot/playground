@@ -82,12 +82,14 @@ export interface TableIndex {
 
 export type TtlStatus = 'ENABLING' | 'DISABLING' | 'ENABLED' | 'DISABLED';
 
+export type EncryptionType = 'AWS_OWNED' | 'AWS_MANAGED' | 'CUSTOMER_MANAGED';
+
 export interface TableDetail extends TableSummary {
   indexes: TableIndex[];
   ttl: { status: TtlStatus; attributeName: string | null };
-  /** AWS_OWNED is the default "AWS-owned key"; KMS carries the key ARN. */
-  encryption: { type: 'AWS_OWNED' | 'KMS'; kmsKeyArn: string | null };
-  stream: { enabled: boolean; viewType: string | null };
+  /** AWS_OWNED is the default "AWS-owned key"; the KMS key types carry the key ARN. */
+  encryption: { type: EncryptionType; kmsKeyArn: string | null };
+  stream: { enabled: boolean; viewType: string | null; arn: string | null };
 }
 
 export interface CreateTableInput {

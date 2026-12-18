@@ -8,13 +8,11 @@ import {
 } from '@aws-sdk/client-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { GLOBAL_INDEX, onDemandTable } from '../dynamodb-test-fixtures.js';
+import { createTestContext, GLOBAL_INDEX, onDemandTable } from '../dynamodb-test-fixtures.js';
 import { createItemsService, decodeNextToken, encodeNextToken } from './items-service.js';
 
 const dynamodbMock = mockClient(DynamoDBClient);
-const service = createItemsService({
-  dynamodb: () => new DynamoDBClient({ region: 'us-east-1' }),
-});
+const service = createItemsService(createTestContext());
 
 describe('page tokens', () => {
   it('should round trip a last evaluated key with binary and number values', () => {

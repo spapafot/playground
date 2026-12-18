@@ -4,6 +4,7 @@ import {
   PutItemCommand,
   QueryCommand,
   ScanCommand,
+  SearchVectorsCommand,
   type WriteRequest,
 } from '@aws-sdk/client-dynamodb';
 import {
@@ -51,6 +52,19 @@ export interface ItemPage {
 }
 
 export type PutItemMode = 'create' | 'replace';
+
+export interface VectorSearchInput {
+  indexName: string;
+  /** The vector to compare with, as numbers; its length must match the index's dimensions. */
+  vector: number[];
+  topK: number;
+}
+
+export interface VectorSearchResult {
+  item: WireItem;
+  /** How close the item's vector is, by the index's distance function. */
+  score: number | null;
+}
 
 /** base64url(JSON) of the LastEvaluatedKey in wire format, so binary keys survive. */
 export function encodeNextToken(lastEvaluatedKey: SdkItem | undefined): string | null {
@@ -195,7 +209,25 @@ export function createItemsService(context: DynamodbContext) {
     return uniqueKeys.length;
   }
 
-  return { scan, query, getItem, putItem, deleteItems };
+  async function searchVectors(
+    tableName: string,
+    input: VectorSearchInput,
+  ): Promise<VectorSearchResult[]> {
+    const response = await client().send(
+      new SearchVectorsCommand({
+        TableName: tableName,
+        IndexName: input.indexName,
+        SearchVector: input.vector.map((value) => ({ N: String(value) })),
+        TopK: input.topK,
+      }),
+    );
+    return (response.SearchResults ?? []).map((result) => ({
+      item: fromSdkItem(result.Item ?? {}),
+      score: result.Score ?? null,
+    }));
+  }
+
+  return { scan, query, getItem, putItem, deleteItems, searchVectors };
 }
 
 export type ItemsService = ReturnType<typeof createItemsService>;

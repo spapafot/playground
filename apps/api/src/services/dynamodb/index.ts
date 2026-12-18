@@ -1,4 +1,5 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { KMSClient } from '@aws-sdk/client-kms';
 import type { ServiceModule } from '../service-module.js';
 import type { DynamodbContext } from './dynamodb-context.js';
 import { createDynamodbRoutes } from './routes.js';
@@ -19,6 +20,7 @@ export const dynamodbModule: ServiceModule = {
             accountIdEndpointMode: 'disabled',
           }),
       ),
+      kms: clients.provider('dynamodb-kms', (baseConfig) => new KMSClient(baseConfig)),
     };
     return {
       routes: createDynamodbRoutes(context),

@@ -1,4 +1,5 @@
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import type { KMSClient } from '@aws-sdk/client-kms';
 import type { Hono } from 'hono';
 
 /**
@@ -7,6 +8,8 @@ import type { Hono } from 'hono';
  */
 export interface DynamodbContext {
   dynamodb: () => DynamoDBClient;
+  /** Tells AWS managed keys from customer managed ones and checks a chosen key exists. */
+  kms: () => KMSClient;
 }
 
 /** The signature of every routes.ts under dynamodb/<area>/; each defines its full paths. */

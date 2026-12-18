@@ -33,6 +33,9 @@ describe('Tables routes', () => {
       tableClass: 'STANDARD',
       deletionProtection: false,
       tags: {},
+      globalIndexes: [],
+      localIndexes: [],
+      encryption: { type: 'AWS_OWNED' },
     });
   });
 
@@ -52,6 +55,40 @@ describe('Tables routes', () => {
         sortKey: { name: 'pk', type: 'N' },
       },
     ],
+    [
+      'a customer managed key without the key',
+      {
+        name: 'orders',
+        partitionKey: { name: 'pk', type: 'S' },
+        encryption: { type: 'CUSTOMER_MANAGED' },
+      },
+    ],
+    [
+      'two indexes with the same name',
+      {
+        name: 'orders',
+        partitionKey: { name: 'pk', type: 'S' },
+        sortKey: { name: 'sk', type: 'S' },
+        globalIndexes: [
+          { name: 'idx', partitionKey: { name: 'a', type: 'S' }, projectionType: 'ALL' },
+        ],
+        localIndexes: [{ name: 'idx', sortKey: { name: 'b', type: 'S' }, projectionType: 'ALL' }],
+      },
+    ],
+    [
+      'an INCLUDE projection without attributes',
+      {
+        name: 'orders',
+        partitionKey: { name: 'pk', type: 'S' },
+        globalIndexes: [
+          { name: 'idx', partitionKey: { name: 'a', type: 'S' }, projectionType: 'INCLUDE' },
+        ],
+      },
+    ],
+    [
+      'a resource policy that is not JSON',
+      { name: 'orders', partitionKey: { name: 'pk', type: 'S' }, resourcePolicy: '{nope' },
+    ],
   ])('should reject creating a table with %s', async (_description, body) => {
     // Arrange
     const { app, service } = createTestApp();
@@ -63,6 +100,18 @@ describe('Tables routes', () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
     expect(service.createTable).not.toHaveBeenCalled();
+  });
+
+  it('should reject turning on a stream without a view type', async () => {
+    // Arrange
+    const { app, service } = createTestApp();
+
+    // Act
+    const response = await sendJson(app, 'PATCH', '/tables/orders', { stream: { enabled: true } });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(service.updateTable).not.toHaveBeenCalled();
   });
 
   it('should reject an update that changes nothing', async () => {

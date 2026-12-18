@@ -14,6 +14,9 @@ const MAX_PAGE_LIMIT = 1000;
 const MAX_FILTERS = 50;
 const MAX_PROJECTED_ATTRIBUTES = 100;
 const MAX_DELETE_KEYS = 100;
+const MAX_VECTOR_DIMENSIONS = 4096;
+const MAX_TOP_K = 100;
+const DEFAULT_TOP_K = 10;
 
 const filterSchema = z.object({
   attributeName: z.string().min(1),
@@ -47,6 +50,12 @@ const nonEmptyItemSchema = itemSchema.refine((item) => Object.keys(item).length 
   message: 'An item needs at least its key attributes',
 });
 
+const vectorSearchSchema = z.object({
+  indexName: z.string().min(1),
+  vector: z.array(z.number().finite()).min(1).max(MAX_VECTOR_DIMENSIONS),
+  topK: z.number().int().min(1).max(MAX_TOP_K).default(DEFAULT_TOP_K),
+});
+
 const getItemSchema = z.object({ key: nonEmptyItemSchema });
 const putItemSchema = z.object({ item: nonEmptyItemSchema, mode: z.enum(['create', 'replace']) });
 const deleteItemsSchema = z.object({
@@ -77,5 +86,10 @@ export function createItemsRoutes(service: ItemsService): Hono {
         context.req.valid('json').keys,
       );
       return context.json({ deleted });
-    });
+    })
+    .post('/tables/:name/vector-search', validate('json', vectorSearchSchema), async (context) =>
+      context.json({
+        results: await service.searchVectors(context.req.param('name'), context.req.valid('json')),
+      }),
+    );
 }
