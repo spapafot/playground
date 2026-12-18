@@ -1,6 +1,7 @@
 import {
   CloudWatchClient,
   GetMetricDataCommand,
+  GetMetricStatisticsCommand,
   ListMetricsCommand,
 } from '@aws-sdk/client-cloudwatch';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -228,6 +229,35 @@ describe('metrics service', () => {
         { id: 's1_2', label: 'Latency users' },
       ]);
     });
+  });
+});
+
+describe('metric units', () => {
+  beforeEach(() => {
+    cloudwatchMock.reset();
+  });
+
+  it('should read each unit from one statistics bucket over the whole window', async () => {
+    // Arrange
+    cloudwatchMock
+      .on(GetMetricStatisticsCommand)
+      .resolvesOnce({ Datapoints: [{ SampleCount: 2, Unit: 'Milliseconds' }] })
+      .resolvesOnce({ Datapoints: [] })
+      .resolvesOnce({ Datapoints: [{ SampleCount: 1, Unit: 'None' }] });
+    const metric = { namespace: NAMESPACE, metricName: 'Latency', dimensions: [] };
+
+    // Act
+    const units = await service.getMetricUnits({
+      startTime: FIRST_MINUTE,
+      endTime: new Date(FIRST_MINUTE.getTime() + 90_000),
+      metrics: [metric, metric, metric],
+    });
+
+    // Assert
+    expect(units).toEqual(['Milliseconds', null, null]);
+    expect(cloudwatchMock.commandCalls(GetMetricStatisticsCommand)[0]?.args[0].input).toMatchObject(
+      { Namespace: NAMESPACE, Period: 120, Statistics: ['SampleCount'] },
+    );
   });
 });
 

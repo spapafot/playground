@@ -20,6 +20,10 @@ import { createLogsService } from './logs/logs-service.js';
 import { createLogsRoutes } from './logs/routes.js';
 import { createQueryDefinitionsRoutes } from './logs/query-definitions-routes.js';
 import { createQueryDefinitionsService } from './logs/query-definitions-service.js';
+import { createMetricQueriesService } from './metric-queries/metric-queries-service.js';
+import { createMetricQueriesRoutes } from './metric-queries/routes.js';
+import { createMetricStreamsService } from './metric-streams/metric-streams-service.js';
+import { createMetricStreamsRoutes } from './metric-streams/routes.js';
 import { createMetricsService } from './metrics/metrics-service.js';
 import { createMetricsRoutes } from './metrics/routes.js';
 
@@ -58,6 +62,8 @@ export const cloudwatchModule: ServiceModule = {
       .route('/logs', createInsightsRoutes(createInsightsService(getLogsClient)))
       .route('/logs', createQueryDefinitionsRoutes(createQueryDefinitionsService(getLogsClient)))
       .route('/', createMetricsRoutes(createMetricsService(getCloudWatchClient)))
+      .route('/', createMetricQueriesRoutes(createMetricQueriesService(getCloudWatchClient)))
+      .route('/', createMetricStreamsRoutes(createMetricStreamsService(getCloudWatchClient)))
       .route('/', createAlarmsRoutes(alarmsService))
       .route('/', createMuteRulesRoutes(createMuteRulesService(getCloudWatchClient)))
       .route('/', createScalingPoliciesRoutes(createScalingPoliciesService(getAutoScalingClient)))

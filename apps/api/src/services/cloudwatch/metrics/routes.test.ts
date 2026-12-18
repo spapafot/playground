@@ -18,6 +18,7 @@ function createApp() {
   const service = {
     listMetrics: vi.fn().mockResolvedValue([{ namespace: 'A', metricName: 'B', dimensions: [] }]),
     getMetricData: vi.fn().mockResolvedValue([{ id: 'm0', label: 'Latency', points: [] }]),
+    getMetricUnits: vi.fn().mockResolvedValue(['Milliseconds']),
   };
   return { service, routes: createMetricsRoutes(service as unknown as MetricsService) };
 }
@@ -133,5 +134,27 @@ describe('CloudWatch metrics routes', () => {
     });
 
     expect(response.status).toBe(400);
+  });
+
+  it('should answer the units of the metrics under "units"', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+    const metric = { namespace: 'Playground/orders', metricName: 'Latency', dimensions: [] };
+
+    // Act
+    const response = await routes.request('/metric-units', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ startTime: START, endTime: END, metrics: [metric] }),
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ units: ['Milliseconds'] });
+    expect(service.getMetricUnits).toHaveBeenCalledWith({
+      startTime: new Date(START),
+      endTime: new Date(END),
+      metrics: [metric],
+    });
   });
 });

@@ -87,6 +87,29 @@ const metricDataSchema = z
     path: ['queries'],
   });
 
+/** Each metric costs one GetMetricStatistics call, so a graph asks for few at a time. */
+const MAX_UNIT_METRICS = 100;
+
+const metricUnitsSchema = z
+  .object({
+    startTime: z.iso.datetime({ offset: true }).transform((text) => new Date(text)),
+    endTime: z.iso.datetime({ offset: true }).transform((text) => new Date(text)),
+    metrics: z
+      .array(
+        z.object({
+          namespace: z.string().min(1).max(MAX_NAME_LENGTH),
+          metricName: z.string().min(1).max(MAX_NAME_LENGTH),
+          dimensions: metricDimensions,
+        }),
+      )
+      .min(1)
+      .max(MAX_UNIT_METRICS),
+  })
+  .refine((input) => input.startTime < input.endTime, {
+    message: 'startTime must be before endTime',
+    path: ['startTime'],
+  });
+
 const listMetricsQuery = z.object({ namespace: z.string().min(1).optional() });
 
 export function createMetricsRoutes(service: MetricsService) {
@@ -96,5 +119,8 @@ export function createMetricsRoutes(service: MetricsService) {
     )
     .post('/metric-data', validate('json', metricDataSchema), async (context) =>
       context.json({ results: await service.getMetricData(context.req.valid('json')) }),
+    )
+    .post('/metric-units', validate('json', metricUnitsSchema), async (context) =>
+      context.json({ units: await service.getMetricUnits(context.req.valid('json')) }),
     );
 }

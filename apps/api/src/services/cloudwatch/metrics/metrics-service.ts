@@ -2,6 +2,7 @@ import {
   type CloudWatchClient,
   type Dimension,
   GetMetricDataCommand,
+  GetMetricStatisticsCommand,
   type Metric,
   type MetricDataQuery as SdkMetricDataQuery,
   type MetricDataResult,
@@ -49,6 +50,16 @@ export interface MetricExpressionQuery {
 }
 
 export type MetricDataQuery = MetricStatQuery | MetricExpressionQuery;
+
+export interface MetricUnitsInput {
+  startTime: Date;
+  endTime: Date;
+  metrics: MetricSummary[];
+}
+
+/** GetMetricStatistics takes periods of whole minutes; one bucket covers the whole window. */
+const SECONDS_PER_MINUTE = 60;
+const MS_PER_SECOND = 1000;
 
 export interface MetricDataInput {
   startTime: Date;
@@ -209,7 +220,36 @@ export function createMetricsService(getClient: () => CloudWatchClient) {
       .flatMap((query) => toQuerySeries(query, resultsById.get(query.id) ?? []));
   }
 
-  return { listMetrics, getMetricData };
+  /**
+   * The unit each metric was published with ("Milliseconds", "Count"), or null when it has no
+   * data in the window. ListMetrics and GetMetricData carry no unit; GetMetricStatistics does.
+   */
+  async function getMetricUnits(input: MetricUnitsInput): Promise<(string | null)[]> {
+    const windowSeconds = (input.endTime.getTime() - input.startTime.getTime()) / MS_PER_SECOND;
+    const period = Math.max(
+      SECONDS_PER_MINUTE,
+      Math.ceil(windowSeconds / SECONDS_PER_MINUTE) * SECONDS_PER_MINUTE,
+    );
+    return Promise.all(
+      input.metrics.map(async (metric) => {
+        const response = await getClient().send(
+          new GetMetricStatisticsCommand({
+            Namespace: metric.namespace,
+            MetricName: metric.metricName,
+            Dimensions: toSdkDimensions(metric.dimensions),
+            StartTime: input.startTime,
+            EndTime: input.endTime,
+            Period: period,
+            Statistics: ['SampleCount'],
+          }),
+        );
+        const unit = response.Datapoints?.find((datapoint) => datapoint.Unit)?.Unit;
+        return unit && unit !== 'None' ? unit : null;
+      }),
+    );
+  }
+
+  return { listMetrics, getMetricData, getMetricUnits };
 }
 
 export type MetricsService = ReturnType<typeof createMetricsService>;
