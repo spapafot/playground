@@ -123,7 +123,11 @@ export function getChecksumValueError(
 ): string | undefined {
   const value = precalculatedValue.trim();
   if (!value) return undefined;
-  if (value.length > MAX_CHECKSUM_LENGTH || !BASE64.test(value)) return CHECKSUM_VALUE_CONSTRAINT;
+  // The field's constraint text states the rule, so the errors say only what is wrong
+  if (value.length > MAX_CHECKSUM_LENGTH) {
+    return `The value has ${value.length} characters. Enter at most ${MAX_CHECKSUM_LENGTH}.`;
+  }
+  if (!BASE64.test(value)) return "The value has characters that Base64 doesn't use.";
   const [item, ...otherItems] = items;
   const isSingleRequest = item !== undefined && item.file.size < SINGLE_REQUEST_LIMIT_BYTES;
   return otherItems.length > 0 || !isSingleRequest
