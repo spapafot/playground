@@ -28,7 +28,7 @@ export function RetentionPeriodField({
   return (
     <FormField
       label={PERIOD_LABEL}
-      constraintText="Must be a positive whole number."
+      constraintText="A whole number up to 36,500 days or 100 years."
       errorText={errorText}
     >
       <SpaceBetween direction="horizontal" size="xs">

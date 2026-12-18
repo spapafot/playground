@@ -30,6 +30,15 @@ const DEFAULT_RETENTION_DESCRIPTION =
 
 type RetentionDraft = Omit<DefaultRetention, 'period'> & { period: string };
 
+/** S3 refuses a default retention over 100 years, or its 36,500 days. */
+const MAX_RETENTION_PERIODS: Record<RetentionDraft['unit'], number> = { days: 36_500, years: 100 };
+
+function retentionPeriodError({ period, unit }: RetentionDraft): string | undefined {
+  if (!POSITIVE_INTEGER.test(period)) return 'Enter a whole number above 0.';
+  const max = MAX_RETENTION_PERIODS[unit];
+  return Number(period) > max ? `Enter up to ${max.toLocaleString('en-US')} ${unit}.` : undefined;
+}
+
 function toRetentionDraft(retention: DefaultRetention | null): RetentionDraft {
   return retention ? { ...retention, period: String(retention.period) } : NEW_RETENTION;
 }
@@ -52,11 +61,11 @@ function ObjectLockForm({
     successText: 'Successfully edited Object Lock.',
     returnPath,
   });
-  const isPeriodValid = POSITIVE_INTEGER.test(retention.period);
+  const periodError = retentionPeriodError(retention);
 
   function submit(): void {
     setShowErrors(true);
-    if (hasRetention && !isPeriodValid) return;
+    if (hasRetention && periodError) return;
     save(hasRetention ? { ...retention, period: Number(retention.period) } : null);
   }
 
@@ -111,9 +120,7 @@ function ObjectLockForm({
               <RetentionPeriodField
                 period={retention.period}
                 unit={retention.unit}
-                errorText={
-                  showErrors && !isPeriodValid ? 'Enter a whole number above 0.' : undefined
-                }
+                errorText={showErrors ? periodError : undefined}
                 onPeriodChange={(period) => setRetention({ ...retention, period })}
                 onUnitChange={(unit) => setRetention({ ...retention, unit })}
               />

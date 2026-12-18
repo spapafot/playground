@@ -156,6 +156,31 @@ describe('bucket property edit pages', () => {
         { defaultRetention: { mode: 'GOVERNANCE', period: 30, unit: 'days' } },
       ]);
     });
+
+    it('should refuse a retention period over 100 years or 36,500 days', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockProperties({}, { [route]: { status: HTTP_NO_CONTENT } });
+      renderEditPage('objectlock', <EditObjectLockPage />);
+      await user.click(await screen.findByRole('checkbox', { name: /^I acknowledge/ }));
+      await user.click(screen.getByRole('radio', { name: 'Enable' }));
+      const period = screen.getByRole('spinbutton', { name: 'Default retention period' });
+
+      // Act
+      await user.type(period, '36501');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const daysError = await screen.findByText('Enter up to 36,500 days.');
+      await user.click(screen.getByRole('button', { name: /Default retention period unit/ }));
+      await user.click(await screen.findByRole('option', { name: 'Years' }));
+      await user.clear(period);
+      await user.type(period, '101');
+      const yearsError = await screen.findByText('Enter up to 100 years.');
+
+      // Assert
+      expect(daysError).toBeDefined();
+      expect(yearsError).toBeDefined();
+      expect(api.requestsTo(route)).toEqual([]);
+    });
   });
 
   describe('EditAccessLoggingPage', () => {
