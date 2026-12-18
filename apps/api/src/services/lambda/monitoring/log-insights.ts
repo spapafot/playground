@@ -5,6 +5,7 @@ import {
   type ResultField,
 } from '@aws-sdk/client-cloudwatch-logs';
 import { toFunctionConfiguration } from '../functions/function-mappers.js';
+import { JSON_REPORT_TYPE } from '../invocations/invocation-report.js';
 import { apiError, getConfiguration, isAwsError } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 
@@ -13,7 +14,7 @@ const QUERY_DEADLINE_MS = 15_000;
 const MS_PER_SECOND = 1000;
 /** How many rows each log table of the Monitor tab shows. */
 const TABLE_ROWS = 10;
-/** REPORT lines read to find the most expensive ones; Logs Insights here cannot do the math. */
+/** Reports read to find the most expensive ones; Logs Insights here cannot do the math. */
 const MAX_REPORT_ROWS = 1000;
 const BYTES_PER_MB = 1_000_000;
 const MB_PER_GB = 1024;
@@ -25,22 +26,31 @@ function versionFilter(version: string | undefined): string[] {
   return version ? [`filter @logStream like /\\[${version}\\]/`] : [];
 }
 
+/**
+ * Reports in both log formats: the Text format's REPORT line fills the @ fields, the JSON
+ * format's record the record.* fields. The newest reports are kept, since a sort on one format's
+ * field would put the other format's reports last.
+ */
 function mostExpensiveQuery(version: string | undefined): string {
   return [
-    'filter @type = "REPORT"',
+    `filter @type = "REPORT" or type = "${JSON_REPORT_TYPE}"`,
     ...versionFilter(version),
     'fields @timestamp, @requestId, @logStream, @billedDuration, @memorySize',
-    'sort @billedDuration desc',
+    'fields record.requestId, record.metrics.billedDurationMs, record.metrics.memorySizeMB',
+    'sort @timestamp desc',
     `limit ${MAX_REPORT_ROWS}`,
   ].join('\n| ');
 }
 
-/** Runtime errors (the JSON error line of every runtime) and REPORT lines of timeouts. */
+/**
+ * Runtime errors (the JSON error line of every runtime) and the reports of timeouts, which the
+ * JSON log format marks only with a "timeout" status.
+ */
 function failedQuery(version: string | undefined): string {
   return [
     'fields @timestamp, @requestId, @logStream, @message',
     ...versionFilter(version),
-    'filter @message like /Status: (error|timeout)|"errorType"|Task timed out/',
+    'filter @message like /Status: (error|timeout)|"errorType"|Task timed out|"status":"timeout"/',
     'sort @timestamp desc',
     `limit ${MAX_REPORT_ROWS}`,
   ].join('\n| ');
@@ -129,12 +139,16 @@ export async function listMostExpensiveInvocations(
   const rows = await runQuery(context, functionName, window, mostExpensiveQuery(window.version));
   return rows
     .map((row) => {
-      const billedDurationMs = Number(row['@billedDuration'] ?? 0);
-      const memorySizeMb = Number(row['@memorySize'] ?? 0) / BYTES_PER_MB;
+      const billedDurationMs = Number(
+        row['@billedDuration'] ?? row['record.metrics.billedDurationMs'] ?? 0,
+      );
+      const memorySizeMb = row['@memorySize']
+        ? Number(row['@memorySize']) / BYTES_PER_MB
+        : Number(row['record.metrics.memorySizeMB'] ?? 0);
       const gbSeconds = ((billedDurationMs / MS_PER_SECOND) * memorySizeMb) / MB_PER_GB;
       return {
         timestamp: toIsoTimestamp(row['@timestamp']),
-        requestId: row['@requestId'] ?? '',
+        requestId: row['@requestId'] ?? row['record.requestId'] ?? '',
         logStreamName: row['@logStream'] ?? null,
         billedDurationMs,
         memorySizeMb,

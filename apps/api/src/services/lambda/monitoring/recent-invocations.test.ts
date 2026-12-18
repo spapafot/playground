@@ -52,6 +52,50 @@ describe('listRecentInvocations', () => {
     );
   });
 
+  it('should read the reports of the JSON log format too', async () => {
+    // Arrange
+    lambdaMock.on(GetFunctionConfigurationCommand).resolves(activeConfiguration());
+    logsMock.on(FilterLogEventsCommand).resolves({
+      events: [
+        {
+          timestamp: 1000,
+          logStreamName: 'stream',
+          message: JSON.stringify({
+            type: 'platform.report',
+            record: {
+              requestId: 'json-a',
+              metrics: {
+                durationMs: 7.1,
+                billedDurationMs: 8,
+                memorySizeMB: 128,
+                maxMemoryUsedMB: 1,
+              },
+            },
+          }),
+        },
+      ],
+    });
+
+    // Act
+    const invocations = await listRecentInvocations(context, FUNCTION_NAME);
+
+    // Assert
+    expect(invocations).toEqual([
+      {
+        timestamp: new Date(1000).toISOString(),
+        logStreamName: 'stream',
+        requestId: 'json-a',
+        durationMs: 7.1,
+        billedDurationMs: 8,
+        memorySizeMb: 128,
+        maxMemoryUsedMb: 1,
+      },
+    ]);
+    expect(logsMock.commandCalls(FilterLogEventsCommand)[0]?.args[0].input.filterPattern).toBe(
+      '?"REPORT RequestId" ?"platform.report"',
+    );
+  });
+
   it('should keep the invocations of one version by their log stream', async () => {
     // Arrange
     lambdaMock.on(GetFunctionConfigurationCommand).resolves(activeConfiguration());

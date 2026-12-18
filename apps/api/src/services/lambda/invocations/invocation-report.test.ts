@@ -40,6 +40,47 @@ describe('parseReportLine', () => {
   });
 });
 
+describe('parseReportLine in the JSON log format', () => {
+  it('should read the metrics of a platform.report record', () => {
+    // Arrange
+    const line = JSON.stringify({
+      time: '2026-12-18T14:02:31.388Z',
+      type: 'platform.report',
+      record: {
+        requestId: REQUEST_ID,
+        metrics: {
+          durationMs: 7.1,
+          billedDurationMs: 8,
+          memorySizeMB: 128,
+          maxMemoryUsedMB: 1,
+          initDurationMs: 4.79,
+        },
+        status: 'success',
+      },
+    });
+
+    // Act
+    const report = parseReportLine(line);
+
+    // Assert
+    expect(report).toEqual({
+      requestId: REQUEST_ID,
+      durationMs: 7.1,
+      billedDurationMs: 8,
+      memorySizeMb: 128,
+      maxMemoryUsedMb: 1,
+      initDurationMs: 4.79,
+    });
+  });
+
+  it('should skip the other platform records and application lines', () => {
+    const runtimeDone = { type: 'platform.runtimeDone', record: { requestId: REQUEST_ID } };
+    expect(parseReportLine(JSON.stringify(runtimeDone))).toBeNull();
+    expect(parseReportLine('{"level":"INFO","message":"platform.report"}')).toBeNull();
+    expect(parseReportLine('{"type":"platform.report"')).toBeNull();
+  });
+});
+
 describe('findReport', () => {
   it('should find the REPORT line at the end of a log tail', () => {
     // Arrange
@@ -57,6 +98,25 @@ describe('findReport', () => {
     // Assert
     expect(report?.requestId).toBe(REQUEST_ID);
     expect(report?.memorySizeMb).toBe(256);
+  });
+
+  it('should find the platform.report record at the end of a JSON log tail', () => {
+    // Arrange
+    const tail = [
+      JSON.stringify({ type: 'platform.start', record: { requestId: REQUEST_ID } }),
+      JSON.stringify({ level: 'INFO', requestId: REQUEST_ID, message: 'hello' }),
+      JSON.stringify({
+        type: 'platform.report',
+        record: { requestId: REQUEST_ID, metrics: { durationMs: 0.34, billedDurationMs: 1 } },
+      }),
+      '',
+    ].join('\n');
+
+    // Act
+    const report = findReport(tail);
+
+    // Assert
+    expect(report).toMatchObject({ requestId: REQUEST_ID, durationMs: 0.34, billedDurationMs: 1 });
   });
 
   it('should return null when the tail was cut before the REPORT line', () => {

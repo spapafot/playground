@@ -1,6 +1,6 @@
 import { FilterLogEventsCommand, type FilteredLogEvent } from '@aws-sdk/client-cloudwatch-logs';
 import { toFunctionConfiguration } from '../functions/function-mappers.js';
-import { parseReportLine } from '../invocations/invocation-report.js';
+import { JSON_REPORT_TYPE, parseReportLine } from '../invocations/invocation-report.js';
 import { getConfiguration, isAwsError } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 
@@ -9,7 +9,8 @@ const MAX_RECENT_INVOCATIONS = 50;
 
 const MAX_REPORT_PAGES = 10;
 
-const REPORT_FILTER_PATTERN = 'REPORT RequestId';
+/** Either term matches: the Text log format's REPORT line or the JSON format's record. */
+const REPORT_FILTER_PATTERN = `?"REPORT RequestId" ?"${JSON_REPORT_TYPE}"`;
 
 export interface RecentInvocation {
   timestamp: string | null;
@@ -41,7 +42,7 @@ export function versionStreamMarker(version: string): string {
 }
 
 /**
- * Recent invocations, newest first, from the REPORT lines in the function's log group; with a
+ * Recent invocations, newest first, from the reports in the function's log group; with a
  * version, only the invocations of that version (aliases included, since they run a version).
  */
 export async function listRecentInvocations(
@@ -58,7 +59,7 @@ export async function listRecentInvocations(
       const response = await context.logs().send(
         new FilterLogEventsCommand({
           logGroupName: logGroup,
-          filterPattern: `"${REPORT_FILTER_PATTERN}"`,
+          filterPattern: REPORT_FILTER_PATTERN,
           nextToken,
         }),
       );

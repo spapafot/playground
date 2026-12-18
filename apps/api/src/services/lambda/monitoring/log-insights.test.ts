@@ -92,6 +92,45 @@ describe('Monitor log tables', () => {
     });
   });
 
+  it('should rank the reports of the JSON log format with the Text ones', async () => {
+    // Arrange
+    logsMock.on(GetQueryResultsCommand).resolves({
+      status: 'Complete',
+      results: [
+        row({
+          '@timestamp': '2026-12-18 09:25:32.278',
+          'record.requestId': REQUEST_A,
+          '@logStream': 'stream-a',
+          'record.metrics.billedDurationMs': '8',
+          'record.metrics.memorySizeMB': '128',
+        }),
+        row({
+          '@timestamp': '2026-12-18 09:25:33.292',
+          '@requestId': REQUEST_B,
+          '@logStream': 'stream-b',
+          '@billedDuration': '2000',
+          '@memorySize': '128000000',
+        }),
+      ],
+    });
+
+    // Act
+    const response = await callRoute(
+      routes,
+      `/functions/${TEST_FUNCTION_NAME}/expensive-invocations?${WINDOW_QUERY}`,
+    );
+
+    // Assert
+    expect(logsMock.commandCalls(StartQueryCommand)[0]?.args[0].input.queryString).toContain(
+      'filter @type = "REPORT" or type = "platform.report"',
+    );
+    const { invocations } = response.body as {
+      invocations: { requestId: string; billedDurationMs: number; memorySizeMb: number }[];
+    };
+    expect(invocations.map(({ requestId }) => requestId)).toEqual([REQUEST_B, REQUEST_A]);
+    expect(invocations[1]).toMatchObject({ billedDurationMs: 8, memorySizeMb: 128 });
+  });
+
   it('should list each failed request once, with the ID from the error line', async () => {
     // Arrange
     logsMock
