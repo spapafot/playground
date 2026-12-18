@@ -174,6 +174,20 @@ describeLive('Lambda MicroVMs (live)', () => {
   );
 
   it(
+    'should answer 404 for an image that does not exist',
+    async () => {
+      // Act
+      const imagePath = `/lambda/microvm-images/${live.uniqueName()}`;
+      const image = await live.send(imagePath);
+      const version = await live.send(`${imagePath}/versions/1.0`);
+
+      // Assert
+      expect([image.status, version.status]).toEqual([404, 404]);
+    },
+    LIVE_TEST_TIMEOUT_MS,
+  );
+
+  it(
     'should build a second version, deactivate the first and delete the image',
     async () => {
       const { baseImages } = await live.expectOk<{ baseImages: BaseImage[] }>(

@@ -14,6 +14,7 @@ import {
   type CreateMicrovmImageRequest,
 } from '@aws-sdk/client-lambda-microvms';
 import { type RoleChoice, withRole } from '../execution-role/new-role.js';
+import { apiError, isAwsError } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import {
   compareVersionsDescending,
@@ -30,6 +31,7 @@ import {
 } from './microvm-mappers.js';
 
 const S3_URI_PATTERN = /^s3:\/\/([^/]+)\/(.+)$/;
+const UNKNOWN_IMAGE_MESSAGE = 'Invalid ARN format: ';
 const LOGGING_ACTIONS = ['logs:CreateLogGroup', 'logs:CreateLogStream', 'logs:PutLogEvents'];
 
 /** The settings every image version has; an update makes a new version with them. */
@@ -121,14 +123,39 @@ async function listImageVersions(
   return versions.sort((first, second) => compareVersionsDescending(first.version, second.version));
 }
 
+/**
+ * The emulator looks an image up by name and answers a name it does not know as a malformed ARN
+ * (400 ValidationException), so that answer becomes the 404 of a missing image.
+ */
+async function forImage<T>(imageName: string, request: Promise<T>): Promise<T> {
+  try {
+    return await request;
+  } catch (error) {
+    if (
+      isAwsError(error, 'ValidationException') &&
+      (error as Error).message.startsWith(UNKNOWN_IMAGE_MESSAGE)
+    ) {
+      throw apiError(
+        'ResourceNotFoundException',
+        404,
+        `The MicroVM image ${imageName} does not exist.`,
+      );
+    }
+    throw error;
+  }
+}
+
 export async function getImage(
   context: LambdaContext,
   imageName: string,
 ): Promise<MicrovmImageDetail> {
-  const [image, versions] = await Promise.all([
-    context.lambdaMicrovms().send(new GetMicrovmImageCommand({ imageIdentifier: imageName })),
-    listImageVersions(context, imageName),
-  ]);
+  const [image, versions] = await forImage(
+    imageName,
+    Promise.all([
+      context.lambdaMicrovms().send(new GetMicrovmImageCommand({ imageIdentifier: imageName })),
+      listImageVersions(context, imageName),
+    ]),
+  );
   return {
     ...toImageSummary(image),
     updatedAt: image.updatedAt?.toISOString() ?? null,
@@ -163,18 +190,22 @@ export async function updateImage(
   imageName: string,
   input: UpdateImageInput,
 ): Promise<void> {
-  await context.lambdaMicrovms().send(
-    new UpdateMicrovmImageCommand({
-      ...toImageConfig(input, input.buildRoleArn),
-      imageIdentifier: imageName,
-    }),
+  await forImage(
+    imageName,
+    context.lambdaMicrovms().send(
+      new UpdateMicrovmImageCommand({
+        ...toImageConfig(input, input.buildRoleArn),
+        imageIdentifier: imageName,
+      }),
+    ),
   );
 }
 
 export async function deleteImage(context: LambdaContext, imageName: string): Promise<void> {
-  await context
-    .lambdaMicrovms()
-    .send(new DeleteMicrovmImageCommand({ imageIdentifier: imageName }));
+  await forImage(
+    imageName,
+    context.lambdaMicrovms().send(new DeleteMicrovmImageCommand({ imageIdentifier: imageName })),
+  );
 }
 
 export async function getImageVersion(
@@ -183,10 +214,17 @@ export async function getImageVersion(
   imageVersion: string,
 ): Promise<MicrovmImageVersionDetail> {
   const microvms = context.lambdaMicrovms();
-  const [version, builds] = await Promise.all([
-    microvms.send(new GetMicrovmImageVersionCommand({ imageIdentifier: imageName, imageVersion })),
-    microvms.send(new ListMicrovmImageBuildsCommand({ imageIdentifier: imageName, imageVersion })),
-  ]);
+  const [version, builds] = await forImage(
+    imageName,
+    Promise.all([
+      microvms.send(
+        new GetMicrovmImageVersionCommand({ imageIdentifier: imageName, imageVersion }),
+      ),
+      microvms.send(
+        new ListMicrovmImageBuildsCommand({ imageIdentifier: imageName, imageVersion }),
+      ),
+    ]),
+  );
   return { ...toImageVersion(version), builds: (builds.items ?? []).map(toImageBuild) };
 }
 
@@ -197,11 +235,14 @@ export async function setImageVersionStatus(
   imageVersion: string,
   status: 'ACTIVE' | 'INACTIVE',
 ): Promise<void> {
-  await context
-    .lambdaMicrovms()
-    .send(
-      new UpdateMicrovmImageVersionCommand({ imageIdentifier: imageName, imageVersion, status }),
-    );
+  await forImage(
+    imageName,
+    context
+      .lambdaMicrovms()
+      .send(
+        new UpdateMicrovmImageVersionCommand({ imageIdentifier: imageName, imageVersion, status }),
+      ),
+  );
 }
 
 export async function deleteImageVersion(
@@ -209,9 +250,12 @@ export async function deleteImageVersion(
   imageName: string,
   imageVersion: string,
 ): Promise<void> {
-  await context
-    .lambdaMicrovms()
-    .send(new DeleteMicrovmImageVersionCommand({ imageIdentifier: imageName, imageVersion }));
+  await forImage(
+    imageName,
+    context
+      .lambdaMicrovms()
+      .send(new DeleteMicrovmImageVersionCommand({ imageIdentifier: imageName, imageVersion })),
+  );
 }
 
 /** The AWS managed images an image builds on, with their versions. */

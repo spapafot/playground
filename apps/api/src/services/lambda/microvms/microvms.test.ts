@@ -10,6 +10,7 @@ import {
   TagResourceCommand,
 } from '@aws-sdk/client-lambda-microvms';
 import { mockClient } from 'aws-sdk-client-mock';
+import { apiError } from '../lambda-common.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   callRoute,
@@ -103,6 +104,20 @@ describe('Lambda MicroVM routes', () => {
 
     expect(response.status).toBe(400);
     expect(microvmsMock.commandCalls(CreateMicrovmImageCommand)).toHaveLength(0);
+  });
+
+  it('should answer 404 for an image name the emulator does not know', async () => {
+    // The emulator treats an unknown name as a malformed ARN
+    const unknownName = apiError('ValidationException', 400, 'Invalid ARN format: missing');
+    microvmsMock.on(GetMicrovmImageCommand).rejects(unknownName);
+    microvmsMock.on(ListMicrovmImageVersionsCommand).rejects(unknownName);
+
+    const response = await callRoute(routes, '/microvm-images/missing');
+
+    expect(response.status).toBe(404);
+    expect(response.body).toMatchObject({
+      error: { message: 'The MicroVM image missing does not exist.' },
+    });
   });
 
   it('should list the versions of an image newest first', async () => {
