@@ -12,7 +12,7 @@ import type {
 
 const DASHBOARD_NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 export const STORAGE_LENS_GROUP_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-const MAX_SCOPE_BUCKETS = 50;
+export const MAX_SCOPE_BUCKETS = 50;
 export const MAX_STORAGE_LENS_GROUPS = 50;
 export const PREFIX_DEPTH_RANGE = { min: 1, max: 10 };
 export const PREFIX_THRESHOLD_RANGE = { min: 1, max: 100 };
@@ -27,11 +27,33 @@ export const TIER_LABELS: Record<StorageLensTier, string> = {
   advanced: 'Advanced tier',
 };
 
-export const SCOPE_LABELS: Record<ScopeMode, string> = {
-  all: 'Include all buckets',
-  include: 'Include specific buckets',
-  exclude: 'Exclude specific buckets',
-};
+/** How the scope of a dashboard names its buckets: general purpose buckets or table buckets. */
+export interface ScopeWording {
+  /** "bucket" or "table bucket". */
+  singular: string;
+  /** "buckets" or "table buckets". */
+  plural: string;
+  /** "Buckets" or "Table buckets". */
+  title: string;
+  modes: Record<ScopeMode, string>;
+}
+
+function scopeWording(singular: string): ScopeWording {
+  const plural = `${singular}s`;
+  return {
+    singular,
+    plural,
+    title: `${plural.charAt(0).toUpperCase()}${plural.slice(1)}`,
+    modes: {
+      all: `Include all ${plural}`,
+      include: `Include specific ${plural}`,
+      exclude: `Exclude specific ${plural}`,
+    },
+  };
+}
+
+export const BUCKET_SCOPE = scopeWording('bucket');
+export const TABLE_BUCKET_SCOPE = scopeWording('table bucket');
 
 export const METRIC_CATEGORY_LABELS: Record<MetricCategory, string> = {
   activity: 'Activity metrics',
@@ -106,7 +128,7 @@ export interface DashboardFormErrors {
   expandedKeyArn?: string;
 }
 
-const EMPTY_REPORT: ReportFormValues = {
+export const EMPTY_REPORT: ReportFormValues = {
   isEnabled: false,
   bucketType: 'general',
   format: 'CSV',
@@ -155,7 +177,10 @@ export function tierOf(settings: DashboardSettings): StorageLensTier {
 }
 
 /** The form edits one destination per report, as the console does. */
-function toReportForm(bucket: MetricsExport | null, table: TableExport | null): ReportFormValues {
+export function toReportForm(
+  bucket: MetricsExport | null,
+  table: TableExport | null,
+): ReportFormValues {
   if (bucket) {
     return {
       isEnabled: true,
@@ -215,11 +240,15 @@ export function toFormValues(settings: DashboardSettings): DashboardFormValues {
   };
 }
 
-function scopeError({ scopeMode, scopeBuckets }: DashboardFormValues): string | undefined {
-  if (scopeMode === 'all') return undefined;
-  if (scopeBuckets.length === 0) return 'Choose at least one bucket.';
-  return scopeBuckets.length > MAX_SCOPE_BUCKETS
-    ? `Choose up to ${MAX_SCOPE_BUCKETS} buckets.`
+export function scopeError(
+  mode: ScopeMode,
+  bucketNames: readonly string[],
+  wording: ScopeWording,
+): string | undefined {
+  if (mode === 'all') return undefined;
+  if (bucketNames.length === 0) return `Choose at least one ${wording.singular}.`;
+  return bucketNames.length > MAX_SCOPE_BUCKETS
+    ? `Choose up to ${MAX_SCOPE_BUCKETS} ${wording.plural}.`
     : undefined;
 }
 
@@ -233,7 +262,7 @@ function groupNamesError({ groupNames }: DashboardFormValues): string | undefine
     : 'Group names have up to 64 letters, digits, hyphens and underscores.';
 }
 
-function reportErrors(report: ReportFormValues): { bucket?: string; keyArn?: string } {
+export function reportErrors(report: ReportFormValues): { bucket?: string; keyArn?: string } {
   if (!report.isEnabled) return {};
   return {
     bucket:
@@ -276,14 +305,14 @@ function advancedErrors(form: DashboardFormValues): DashboardFormErrors {
 export function validateDashboardForm(form: DashboardFormValues): DashboardFormErrors {
   const defaultReport = reportErrors(form.defaultReport);
   return {
-    scopeBuckets: scopeError(form),
+    scopeBuckets: scopeError(form.scopeMode, form.scopeBuckets, BUCKET_SCOPE),
     ...advancedErrors(form),
     exportBucket: defaultReport.bucket,
     exportKeyArn: defaultReport.keyArn,
   };
 }
 
-function toReport(report: ReportFormValues): {
+export function toReport(report: ReportFormValues): {
   bucket: MetricsExport | null;
   table: TableExport | null;
 } | null {

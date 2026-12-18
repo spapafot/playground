@@ -1,15 +1,19 @@
 import ContentLayout from '@cloudscape-design/components/content-layout';
-import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useNotifications } from '../../../shell/notifications';
 import { CreateTagsSection } from '../shared/CreateTagsSection';
 import { useTagDrafts } from '../shared/use-tag-drafts';
-import { DashboardForm } from './DashboardForm';
-import { dashboardNameError, EMPTY_DASHBOARD_FORM } from './storage-lens-form';
+import { DashboardForm, DashboardNameField } from './DashboardForm';
+import { DashboardSettingsSections } from './DashboardSettingsFields';
+import {
+  dashboardNameError,
+  EMPTY_DASHBOARD_FORM,
+  toDashboardSettings,
+  validateDashboardForm,
+} from './storage-lens-form';
 import { storageLensPaths } from './storage-lens-paths';
 import { useCreateDashboard } from './storage-lens-queries';
 import type { DashboardSettings } from './storage-lens-types';
@@ -40,15 +44,16 @@ export function CreateDashboardPage() {
     <ContentLayout header={<Header variant="h1">Create dashboard</Header>}>
       <DashboardForm
         initialValues={EMPTY_DASHBOARD_FORM}
+        validate={validateDashboardForm}
+        toSettings={toDashboardSettings}
         renderNameField={(isSubmitted) => (
-          <FormField
-            label="Dashboard name"
-            constraintText="Up to 64 letters, digits, hyphens, periods and underscores. You can't change the name after the dashboard is created."
+          <DashboardNameField
+            value={name}
             errorText={isSubmitted ? nameError : undefined}
-          >
-            <Input value={name} onChange={({ detail }) => setName(detail.value)} />
-          </FormField>
+            onChange={setName}
+          />
         )}
+        renderSections={(props) => <DashboardSettingsSections {...props} />}
         renderFooter={(isSubmitted) => (
           <CreateTagsSection
             resourceLabel="dashboards"

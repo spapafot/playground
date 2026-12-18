@@ -20,6 +20,7 @@ import { storageLensGroupPaths } from './storage-lens-groups/storage-lens-groups
 import { storageLensGroupRoutes } from './storage-lens-groups/storage-lens-groups-routes';
 import { storageLensPaths } from './storage-lens/storage-lens-paths';
 import { storageLensRoutes } from './storage-lens/storage-lens-routes';
+import { tableDashboardRoutes } from './storage-lens-tables/table-dashboards-routes';
 import { tableBucketPaths } from './table-buckets/table-buckets-paths';
 import { tableBucketRoutes } from './table-buckets/table-buckets-routes';
 import { vectorBucketPaths } from './vector-buckets/vector-buckets-paths';
@@ -82,5 +83,6 @@ export const s3AreaRoutes: ServiceRoute[] = [
   ...accessGrantsRoutes,
   ...accessAnalyzerRoutes,
   ...storageLensRoutes,
+  ...tableDashboardRoutes,
   ...storageLensGroupRoutes,
 ];

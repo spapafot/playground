@@ -1,93 +1,75 @@
-import Button from '@cloudscape-design/components/button';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import Tabs from '@cloudscape-design/components/tabs';
 
-import { RouterLink } from '../../../components/RouterLink';
-import { formatRegion } from '../../../utils/format';
-import { S3ResourceTable } from '../shared/S3ResourceTable';
+import { useTabParam } from '../shared/use-tab-param';
+import { DeleteTableDashboardModal } from '../storage-lens-tables/DeleteTableDashboardModal';
+import {
+  tableDashboardPaths,
+  TABLE_DASHBOARDS_TAB_ID,
+} from '../storage-lens-tables/table-dashboards-paths';
+import { useTableDashboards } from '../storage-lens-tables/table-dashboards-queries';
+import { DashboardTable } from './DashboardTable';
 import { DeleteDashboardModal } from './DeleteDashboardModal';
 import { NoMetricsAlert } from './NoMetricsAlert';
 import { storageLensPaths } from './storage-lens-paths';
 import { useDashboards } from './storage-lens-queries';
 
-export function DashboardListPage() {
-  const navigate = useNavigate();
+const GENERAL_PURPOSE_TAB_ID = 'general-purpose-buckets';
+const TAB_IDS = [GENERAL_PURPOSE_TAB_ID, TABLE_DASHBOARDS_TAB_ID] as const;
+
+function GeneralPurposeDashboards() {
   const query = useDashboards();
-  const [dashboardToDelete, setDashboardToDelete] = useState<string | null>(null);
-  const openCreate = () => navigate(storageLensPaths.create);
+
+  return (
+    <DashboardTable
+      query={query}
+      description="A dashboard defines which buckets S3 Storage Lens analyzes and which metrics it collects."
+      paths={storageLensPaths}
+      renderDeleteModal={(dashboardName, onDismiss) => (
+        <DeleteDashboardModal dashboardName={dashboardName} onDismiss={onDismiss} />
+      )}
+    />
+  );
+}
+
+function TableDashboards() {
+  const query = useTableDashboards();
+
+  return (
+    <DashboardTable
+      query={query}
+      description="An S3 Storage Lens for Tables dashboard defines which table buckets it analyzes and which metrics it collects."
+      paths={tableDashboardPaths}
+      renderDeleteModal={(dashboardName, onDismiss) => (
+        <DeleteTableDashboardModal dashboardName={dashboardName} onDismiss={onDismiss} />
+      )}
+    />
+  );
+}
+
+export function DashboardListPage() {
+  const { activeTabId, openTab } = useTabParam(TAB_IDS);
 
   return (
     <ContentLayout header={<Header variant="h1">S3 Storage Lens</Header>}>
       <SpaceBetween size="l">
         <NoMetricsAlert />
-        <S3ResourceTable
-          title="Dashboards"
-          resourceLabel="dashboards"
-          description="A dashboard defines which buckets S3 Storage Lens analyzes and which metrics it collects."
-          query={query}
-          itemKey={({ name }) => name}
-          filterPlaceholder="Find dashboards"
-          emptyDescription="You don't have any Storage Lens dashboards."
-          emptyAction={<Button onClick={openCreate}>Create dashboard</Button>}
-          defaultSortingField="name"
-          renderActions={(selected) => (
-            <SpaceBetween direction="horizontal" size="xs">
-              <Button
-                disabled={!selected}
-                onClick={() => selected && navigate(storageLensPaths.edit(selected.name))}
-              >
-                Edit
-              </Button>
-              <Button
-                disabled={!selected}
-                onClick={() => selected && setDashboardToDelete(selected.name)}
-              >
-                Delete
-              </Button>
-              <Button variant="primary" onClick={openCreate}>
-                Create dashboard
-              </Button>
-            </SpaceBetween>
-          )}
-          columnDefinitions={[
+        <Tabs
+          ariaLabel="Dashboards by bucket type"
+          activeTabId={activeTabId}
+          onChange={({ detail }) => openTab(detail.activeTabId)}
+          tabs={[
             {
-              id: 'name',
-              header: 'Dashboard name',
-              cell: ({ name }) => (
-                <RouterLink href={storageLensPaths.dashboard(name)}>{name}</RouterLink>
-              ),
-              sortingField: 'name',
-              isRowHeader: true,
+              id: GENERAL_PURPOSE_TAB_ID,
+              label: 'General purpose buckets',
+              content: <GeneralPurposeDashboards />,
             },
-            {
-              id: 'homeRegion',
-              header: 'Home Region',
-              cell: ({ homeRegion }) => formatRegion(homeRegion),
-              sortingField: 'homeRegion',
-            },
-            {
-              id: 'isEnabled',
-              header: 'Status',
-              cell: ({ isEnabled }) => (
-                <StatusIndicator type={isEnabled ? 'success' : 'stopped'}>
-                  {isEnabled ? 'Enabled' : 'Disabled'}
-                </StatusIndicator>
-              ),
-              sortingField: 'isEnabled',
-            },
+            { id: TABLE_DASHBOARDS_TAB_ID, label: 'Table buckets', content: <TableDashboards /> },
           ]}
         />
       </SpaceBetween>
-      {dashboardToDelete && (
-        <DeleteDashboardModal
-          dashboardName={dashboardToDelete}
-          onDismiss={() => setDashboardToDelete(null)}
-        />
-      )}
     </ContentLayout>
   );
 }

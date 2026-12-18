@@ -61,7 +61,8 @@ function GeneralPurposeBucketFields({ report, errors, onChange }: ReportFieldsPr
   );
 }
 
-function ReportFields(props: ReportFieldsProps) {
+/** One metrics report: its bucket type, the general purpose bucket's settings and encryption. */
+export function ReportFields(props: ReportFieldsProps) {
   const { report, errors, onChange } = props;
   return (
     <SpaceBetween size="l">

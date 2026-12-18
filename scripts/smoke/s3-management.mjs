@@ -18,6 +18,9 @@ const source = `lc-s3a-smoke-src-${suffix}`;
 const target = `lc-s3a-smoke-dst-${suffix}`;
 const roleName = `lc-s3a-smoke-role-${suffix}`;
 const dashboard = `lc-s3a-smoke-lens-${suffix}`;
+const tableDashboard = `lc-s3a-smoke-lens-tables-${suffix}`;
+const tableBucket = `lc-s3a-smoke-tb-${suffix}`;
+const TABLE_DASHBOARDS_PATH = '/s3/lens?tab=table-buckets';
 const group = `lc-s3a-smoke-group-${suffix}`;
 
 async function checkBatchOperations(smoke) {
@@ -99,6 +102,41 @@ async function checkStorageLens(smoke) {
   await smoke.confirmDelete(dashboard, `Successfully deleted dashboard "${dashboard}"`);
 }
 
+async function checkTableDashboards(smoke) {
+  const { page } = smoke;
+  await s3Api('POST', '/table-buckets', { name: tableBucket });
+
+  await smoke.open(TABLE_DASHBOARDS_PATH, smoke.heading('Dashboards'));
+  await smoke.button('Create dashboard').first().click();
+  await smoke.field('Dashboard name').fill(tableDashboard);
+  await page.getByRole('radio', { name: 'Include specific table buckets' }).check();
+  await smoke.choose(/Table buckets to include/, tableBucket);
+  await page.keyboard.press('Escape');
+  await page.getByRole('checkbox', { name: /^Activity metrics/ }).check();
+  await page.getByRole('checkbox', { name: /^Maintenance metrics/ }).check();
+  await page.getByRole('checkbox', { name: /^CloudWatch publishing/ }).check();
+  await page.getByRole('checkbox', { name: /^Metrics export/ }).check();
+  await page.getByRole('radio', { name: 'Table bucket', exact: true }).check();
+  await smoke.screenshot('create-table-dashboard');
+  await smoke.button('Create dashboard').click();
+  await smoke.expectText(`Successfully created dashboard "${tableDashboard}"`);
+  await smoke.expectText('Activity metrics, Maintenance metrics');
+  await page.getByRole('link', { name: tableBucket }).waitFor();
+  await smoke.screenshot('table-dashboard');
+
+  await smoke.button('Edit').click();
+  await page.getByRole('checkbox', { name: /^Activity metrics/ }).uncheck();
+  await smoke.button('Save changes').click();
+  await smoke.expectText(`Successfully edited dashboard "${tableDashboard}"`);
+  await smoke.expectText('Maintenance metrics');
+
+  await smoke.open(TABLE_DASHBOARDS_PATH, page.getByRole('link', { name: tableDashboard }));
+  await smoke.screenshot('table-dashboards');
+  await smoke.selectRow(tableDashboard);
+  await smoke.button('Delete').click();
+  await smoke.confirmDelete(tableDashboard, `Successfully deleted dashboard "${tableDashboard}"`);
+}
+
 async function checkStorageLensGroups(smoke) {
   const { page } = smoke;
   await smoke.open('/s3/lens-groups', smoke.heading('Storage Lens groups'));
@@ -127,6 +165,8 @@ async function checkStorageLensGroups(smoke) {
 
 async function cleanUp() {
   await s3Api('DELETE', `/storage-lens/${dashboard}`);
+  await s3Api('DELETE', `/storage-lens-tables/${tableDashboard}`);
+  await s3Api('DELETE', `/table-buckets/${tableBucket}`);
   await s3Api('DELETE', `/storage-lens-groups/${group}`);
   await removeBucket(source);
   await removeBucket(target);
@@ -135,10 +175,18 @@ async function cleanUp() {
 
 await runSmoke({
   name: 'management',
-  warmUpPaths: ['/s3/jobs', '/s3/jobs/create', '/s3/lens', '/s3/lens/create', '/s3/lens-groups'],
+  warmUpPaths: [
+    '/s3/jobs',
+    '/s3/jobs/create',
+    '/s3/lens',
+    '/s3/lens/create',
+    '/s3/lens/tables/create',
+    '/s3/lens-groups',
+  ],
   steps: {
     'Batch Operations': checkBatchOperations,
     'Storage Lens': checkStorageLens,
+    'S3 Storage Lens for Tables': checkTableDashboards,
     'Storage Lens groups': checkStorageLensGroups,
   },
   cleanUp,

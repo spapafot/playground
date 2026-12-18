@@ -6,7 +6,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useNotifications } from '../../../shell/notifications';
 import { ResourceGuard } from '../shared/ResourceGuard';
 import { DashboardForm } from './DashboardForm';
-import { toFormValues } from './storage-lens-form';
+import { DashboardSettingsSections } from './DashboardSettingsFields';
+import { toDashboardSettings, toFormValues, validateDashboardForm } from './storage-lens-form';
 import { storageLensPaths } from './storage-lens-paths';
 import { useDashboard, useUpdateDashboard } from './storage-lens-queries';
 
@@ -30,7 +31,10 @@ export function EditDashboardPage() {
         {({ settings }) => (
           <DashboardForm
             initialValues={toFormValues(settings)}
+            validate={validateDashboardForm}
+            toSettings={toDashboardSettings}
             renderNameField={() => <FormField label="Dashboard name">{name}</FormField>}
+            renderSections={(props) => <DashboardSettingsSections {...props} />}
             submitLabel="Save changes"
             error={updateDashboard.error}
             isSubmitting={updateDashboard.isPending}

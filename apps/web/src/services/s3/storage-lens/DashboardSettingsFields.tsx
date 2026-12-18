@@ -3,72 +3,43 @@ import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import Multiselect from '@cloudscape-design/components/multiselect';
-import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 
 import { useBuckets } from '../../../api/queries';
+import { BucketScopeFields } from './BucketScopeFields';
+import type { FormSectionProps } from './DashboardForm';
+import { MetricsExportSection } from './MetricsExportSection';
 import {
+  BUCKET_SCOPE,
   METRIC_CATEGORIES,
   METRIC_CATEGORY_LABELS,
   PREFIX_DEPTH_RANGE,
   PREFIX_THRESHOLD_RANGE,
-  SCOPE_LABELS,
   TIER_LABELS,
   type DashboardFormErrors,
   type DashboardFormValues,
   type StorageLensTier,
 } from './storage-lens-form';
-import type { MetricCategory, ScopeMode } from './storage-lens-types';
+import type { MetricCategory } from './storage-lens-types';
 import { StorageLensGroupFields } from './StorageLensGroupFields';
 
-export interface SettingsSectionProps {
-  form: DashboardFormValues;
-  /** Empty until the form was submitted. */
-  errors: DashboardFormErrors;
-  onChange: (update: Partial<DashboardFormValues>) => void;
-}
+export type SettingsSectionProps = FormSectionProps<DashboardFormValues, DashboardFormErrors>;
 
-export function ScopeSection({ form, errors, onChange }: SettingsSectionProps) {
-  const { data: buckets, error, isPending } = useBuckets();
+function ScopeSection({ form, errors, onChange }: SettingsSectionProps) {
+  const buckets = useBuckets();
 
   return (
     <Container header={<Header variant="h2">Dashboard scope</Header>}>
-      <SpaceBetween size="l">
-        <FormField label="Buckets">
-          <RadioGroup
-            value={form.scopeMode}
-            items={Object.entries(SCOPE_LABELS).map(([value, label]) => ({ value, label }))}
-            onChange={({ detail }) => onChange({ scopeMode: detail.value as ScopeMode })}
-          />
-        </FormField>
-        {form.scopeMode !== 'all' && (
-          <FormField
-            label={form.scopeMode === 'include' ? 'Buckets to include' : 'Buckets to exclude'}
-            constraintText="You can choose up to 50 buckets."
-            errorText={errors.scopeBuckets}
-          >
-            <Multiselect
-              selectedOptions={form.scopeBuckets.map((name) => ({ value: name, label: name }))}
-              options={(buckets ?? []).map(({ name }) => ({ value: name, label: name }))}
-              onChange={({ detail }) =>
-                onChange({
-                  scopeBuckets: detail.selectedOptions.map(({ value }) => value ?? ''),
-                })
-              }
-              placeholder="Choose buckets"
-              filteringType="auto"
-              filteringAriaLabel="Find buckets"
-              statusType={isPending ? 'loading' : error ? 'error' : 'finished'}
-              loadingText="Loading buckets"
-              errorText="The buckets could not be loaded."
-              empty="No buckets"
-              deselectAriaLabel={({ label }) => `Remove ${label}`}
-            />
-          </FormField>
-        )}
-      </SpaceBetween>
+      <BucketScopeFields
+        wording={BUCKET_SCOPE}
+        mode={form.scopeMode}
+        bucketNames={form.scopeBuckets}
+        bucketOptions={buckets}
+        errorText={errors.scopeBuckets}
+        onModeChange={(scopeMode) => onChange({ scopeMode })}
+        onBucketsChange={(scopeBuckets) => onChange({ scopeBuckets })}
+      />
     </Container>
   );
 }
@@ -83,7 +54,7 @@ function toggleCategory(
   );
 }
 
-export function TierSection({ form, errors, onChange }: SettingsSectionProps) {
+function TierSection({ form, errors, onChange }: SettingsSectionProps) {
   return (
     <Container header={<Header variant="h2">Storage Lens tier</Header>}>
       <SpaceBetween size="l">
@@ -134,7 +105,7 @@ export function TierSection({ form, errors, onChange }: SettingsSectionProps) {
 }
 
 /** Only dashboards of the advanced tier aggregate by prefix or by Storage Lens group. */
-export function AggregationSection({ form, errors, onChange }: SettingsSectionProps) {
+function AggregationSection({ form, errors, onChange }: SettingsSectionProps) {
   return (
     <Container header={<Header variant="h2">Metrics aggregation</Header>}>
       <SpaceBetween size="l">
@@ -193,5 +164,17 @@ export function AggregationSection({ form, errors, onChange }: SettingsSectionPr
         )}
       </SpaceBetween>
     </Container>
+  );
+}
+
+/** The settings of a dashboard for general purpose buckets, after "General". */
+export function DashboardSettingsSections(props: SettingsSectionProps) {
+  return (
+    <>
+      <ScopeSection {...props} />
+      <TierSection {...props} />
+      {props.form.tier === 'advanced' && <AggregationSection {...props} />}
+      <MetricsExportSection {...props} />
+    </>
   );
 }
