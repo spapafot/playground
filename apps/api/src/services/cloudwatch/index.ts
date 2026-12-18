@@ -10,6 +10,8 @@ import { createInsightsRoutes } from './logs/insights-routes.js';
 import { createInsightsService } from './logs/insights-service.js';
 import { createLogsService } from './logs/logs-service.js';
 import { createLogsRoutes } from './logs/routes.js';
+import { createQueryDefinitionsRoutes } from './logs/query-definitions-routes.js';
+import { createQueryDefinitionsService } from './logs/query-definitions-service.js';
 import { createMetricsService } from './metrics/metrics-service.js';
 import { createMetricsRoutes } from './metrics/routes.js';
 
@@ -32,6 +34,7 @@ export const cloudwatchModule: ServiceModule = {
     const routes = new Hono()
       .route('/', createLogsRoutes(logsService))
       .route('/logs', createInsightsRoutes(createInsightsService(getLogsClient)))
+      .route('/logs', createQueryDefinitionsRoutes(createQueryDefinitionsService(getLogsClient)))
       .route('/', createMetricsRoutes(createMetricsService(getCloudWatchClient)))
       .route('/', createAlarmsRoutes(createAlarmsService(getCloudWatchClient)))
       .route('/', createDashboardsRoutes(createDashboardsService(getCloudWatchClient)));
