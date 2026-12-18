@@ -25,6 +25,7 @@ import {
   createEmptyTarget,
   type RuleTargetDraft,
   targetToDraft,
+  type ApiDestinationEndpoints,
   validateTarget,
 } from './rule-target-model';
 
@@ -234,7 +235,11 @@ export const STEP_INDEX = {
 } as const;
 
 /** Whether the values of one wizard step pass validation, so "Next" may leave it. */
-export function isStepValid(stepIndex: number, values: RuleWizardValues): boolean {
+export function isStepValid(
+  stepIndex: number,
+  values: RuleWizardValues,
+  endpoints?: ApiDestinationEndpoints,
+): boolean {
   switch (stepIndex) {
     case STEP_INDEX.ruleDetail:
       return !hasErrors(validateRuleDetail(values));
@@ -245,7 +250,9 @@ export function isStepValid(stepIndex: number, values: RuleWizardValues): boolea
     case STEP_INDEX.targets:
       return (
         values.targets.length > 0 &&
-        values.targets.every((target) => !hasErrors(validateTarget(target, values.eventBusName)))
+        values.targets.every(
+          (target) => !hasErrors(validateTarget(target, values.eventBusName, endpoints)),
+        )
       );
     case STEP_INDEX.tags:
       return !hasTagErrors(validateEventBridgeTags(values.tags));

@@ -4,6 +4,7 @@ import {
   suggestRoleName,
 } from '../../../components/service-role';
 import { isFifoQueueName, resourceNameFromArn } from '../eventbridge-format';
+import { inputTemplateError } from '../event-pattern/input-transformer';
 import type { RuleTarget, RuleTargetInput, TargetInput, TargetKind } from '../eventbridge-types';
 import { arnError } from '../targets/arn-error';
 import {
@@ -107,6 +108,7 @@ export interface RuleTargetErrors {
   messageGroupId?: string;
   role?: string;
   ecsTask?: EcsTaskErrors;
+  pathParameters?: string;
   headers?: string;
   queryStrings?: string;
   inputPath?: string;
@@ -241,13 +243,17 @@ function validateInput(target: RuleTargetDraft): RuleTargetErrors {
   }
   if (target.inputType !== 'transformer') return {};
   const errors: RuleTargetErrors = {};
-  if (!parseInputPaths(target.inputPaths)) {
+  const inputPaths = parseInputPaths(target.inputPaths);
+  if (!inputPaths) {
     errors.inputPaths =
       'Enter a JSON object of names and paths, for example {"id": "$.detail.id"}.';
   }
   if (!target.inputTemplate.trim()) errors.inputTemplate = 'Enter a template.';
   else if (target.inputTemplate.length > MAX_INPUT_LENGTH) {
     errors.inputTemplate = `Use up to ${MAX_INPUT_LENGTH} characters.`;
+  } else if (inputPaths) {
+    // PutTargets runs after the rule is created, so a template it refuses is caught here
+    errors.inputTemplate = inputTemplateError(target.inputTemplate, Object.keys(inputPaths));
   }
   return errors;
 }
@@ -259,9 +265,56 @@ export function keyValuesError(entries: KeyValueDraft[]): string | undefined {
   return new Set(keys).size === keys.length ? undefined : 'Use each name only once.';
 }
 
-function validateHttp(target: RuleTargetDraft): RuleTargetErrors {
+/** API destination ARN to its endpoint, for the "*" parts that take path parameters. */
+export type ApiDestinationEndpoints = ReadonlyMap<string, string>;
+
+const NO_ENDPOINTS: ApiDestinationEndpoints = new Map();
+const WILDCARD = '*';
+/** arn:aws:execute-api:<region>:<account>:<api id>/<stage>/<method>/<path> */
+const EXECUTE_API_PATH_START = 3;
+
+function countWildcards(text: string): number {
+  return text.split(WILDCARD).length - 1;
+}
+
+/** The "*" parts of the path the target calls; null when the path isn't known. */
+function pathWildcardCount(
+  target: RuleTargetDraft,
+  endpoints: ApiDestinationEndpoints,
+): number | null {
+  const arn = target.arn.trim();
+  if (target.kind === 'execute-api') {
+    const resource = arn.split(':').slice(5).join(':');
+    return countWildcards(resource.split('/').slice(EXECUTE_API_PATH_START).join('/'));
+  }
+  const endpoint = endpoints.get(arn);
+  if (target.kind !== 'api-destination' || endpoint === undefined) return null;
+  try {
+    return countWildcards(decodeURI(new URL(endpoint).pathname));
+  } catch {
+    return null;
+  }
+}
+
+function pathParametersError(
+  target: RuleTargetDraft,
+  endpoints: ApiDestinationEndpoints,
+): string | undefined {
+  const wildcards = pathWildcardCount(target, endpoints);
+  const values = target.http.pathParameters.split(',').filter((value) => value.trim() !== '');
+  if (wildcards === null || values.length <= wildcards) return undefined;
+  if (wildcards === 0) return 'The path has no * part, so leave the path parameters empty.';
+  const parts = wildcards === 1 ? 'one * part' : `${wildcards} * parts`;
+  return `The path has ${parts}. Enter one value for each, at most ${wildcards}.`;
+}
+
+function validateHttp(
+  target: RuleTargetDraft,
+  endpoints: ApiDestinationEndpoints,
+): RuleTargetErrors {
   if (!takesHttpParameters(target.kind)) return {};
   return {
+    pathParameters: pathParametersError(target, endpoints),
     headers: keyValuesError(target.http.headers),
     queryStrings: keyValuesError(target.http.queryStrings),
   };
@@ -288,7 +341,11 @@ function hasEntries(errors: object): boolean {
 }
 
 /** Only the settings with an error are in the result. */
-export function validateTarget(target: RuleTargetDraft, eventBusName: string): RuleTargetErrors {
+export function validateTarget(
+  target: RuleTargetDraft,
+  eventBusName: string,
+  endpoints: ApiDestinationEndpoints = NO_ENDPOINTS,
+): RuleTargetErrors {
   if (!target.kind) return { kind: 'Choose a target type.' };
   const ecsTask = target.kind === 'ecs' ? validateEcsTask(target.ecsTask) : {};
   const delivery = validateDeliverySettings(target.delivery);
@@ -298,7 +355,7 @@ export function validateTarget(target: RuleTargetDraft, eventBusName: string): R
     role: (hasRole(target) ? serviceRoleError(target.role) : null) ?? undefined,
     ecsTask: hasEntries(ecsTask) ? ecsTask : undefined,
     delivery: hasEntries(delivery) ? delivery : undefined,
-    ...validateHttp(target),
+    ...validateHttp(target, endpoints),
     ...validateInput(target),
   };
   return Object.fromEntries(

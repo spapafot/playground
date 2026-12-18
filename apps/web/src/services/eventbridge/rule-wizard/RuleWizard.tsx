@@ -9,6 +9,7 @@ import { useReportError } from '../../../shell/notifications';
 import { useWizardSteps, WIZARD_I18N_STRINGS } from '../components/use-wizard-steps';
 import { toKeyErrors, validateEventBridgeTags } from '../eventbridge-tags';
 import { useEventBuses } from '../eventbridge-queries';
+import { useApiDestinations } from '../integration/integration-queries';
 import { EventPatternStep } from './EventPatternStep';
 import { ReviewStep } from './ReviewStep';
 import { RuleDetailStep } from './RuleDetailStep';
@@ -21,7 +22,7 @@ import {
   validateSchedule,
 } from './rule-wizard-model';
 import { resolveTargetRoles } from './resolve-target-roles';
-import { validateTarget } from './rule-target-model';
+import { type ApiDestinationEndpoints, validateTarget } from './rule-target-model';
 import type { RuleWizardMode } from './rule-wizard-types';
 import { ScheduleStep } from './ScheduleStep';
 import { TargetsStep } from './TargetsStep';
@@ -66,8 +67,14 @@ export function RuleWizard({
   const reportError = useReportError();
   const [values, setValues] = useState(initialValues);
   const [isCreatingRoles, setIsCreatingRoles] = useState(false);
+  const apiDestinations = useApiDestinations(
+    values.targets.some(({ kind }) => kind === 'api-destination'),
+  );
+  const endpoints: ApiDestinationEndpoints = new Map(
+    (apiDestinations.data ?? []).map(({ arn, endpoint }) => [arn, endpoint]),
+  );
   const { activeStepIndex, setActiveStepIndex, showsErrors, navigate, submit } = useWizardSteps(
-    (stepIndex) => isStepValid(stepIndex, values),
+    (stepIndex) => isStepValid(stepIndex, values, endpoints),
     STEP_INDEX.review,
     initialStepIndex,
   );
@@ -98,7 +105,7 @@ export function RuleWizard({
   const nameRejected = rejectedName !== null && rejectedName.name === values.name.trim();
   const triggerErrors = showsErrors(STEP_INDEX.trigger);
   const targetErrors = showsErrors(STEP_INDEX.targets)
-    ? values.targets.map((target) => validateTarget(target, values.eventBusName))
+    ? values.targets.map((target) => validateTarget(target, values.eventBusName, endpoints))
     : [];
   const tagKeyErrors = showsErrors(STEP_INDEX.tags)
     ? toKeyErrors(validateEventBridgeTags(values.tags))

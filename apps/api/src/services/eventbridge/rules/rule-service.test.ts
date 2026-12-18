@@ -243,6 +243,41 @@ describe('EventBridge rule service', () => {
     expect(created).toEqual({ arn: RULE_ARN, targetError: 'Target1: Invalid target' });
   });
 
+  it('should take back the queue statement it added when the targets fail', async () => {
+    // Arrange
+    const otherStatement = { Sid: 'KeepMe', Effect: 'Allow', Action: 'sqs:SendMessage' };
+    const addedStatement = { Sid: 'AWSEvents_orders-bus_order-created_Target1' };
+    eventBridgeMock.on(DescribeRuleCommand).rejects(notFoundError('Rule does not exist.'));
+    eventBridgeMock.on(PutRuleCommand).resolves({ RuleArn: RULE_ARN });
+    eventBridgeMock.on(PutTargetsCommand).resolves({
+      FailedEntryCount: 1,
+      FailedEntries: [{ TargetId: 'Target1', ErrorMessage: 'Invalid InputTemplate' }],
+    });
+    sqsMock.on(GetQueueUrlCommand).resolves({ QueueUrl: QUEUE_URL });
+    sqsMock
+      .on(GetQueueAttributesCommand)
+      .resolvesOnce({ Attributes: { Policy: JSON.stringify({ Statement: [otherStatement] }) } })
+      .resolves({
+        Attributes: { Policy: JSON.stringify({ Statement: [otherStatement, addedStatement] }) },
+      });
+    sqsMock.on(SetQueueAttributesCommand).resolves({});
+
+    // Act
+    const created = await createRule(context, 'orders-bus', {
+      name: 'order-created',
+      state: 'ENABLED',
+      eventPattern: '{"source":["orders"]}',
+      targets: [{ arn: QUEUE_ARN }],
+    });
+
+    // Assert
+    expect(created).toEqual({ arn: RULE_ARN, targetError: 'Target1: Invalid InputTemplate' });
+    const policies = sqsMock
+      .commandCalls(SetQueueAttributesCommand)
+      .map((call) => JSON.parse(call.args[0].input.Attributes?.Policy ?? '{}'));
+    expect(policies.at(-1)).toEqual({ Statement: [otherStatement] });
+  });
+
   it('should not create a rule when the one to update does not exist', async () => {
     // Arrange
     eventBridgeMock.on(DescribeRuleCommand).rejects(notFoundError('Rule does not exist.'));

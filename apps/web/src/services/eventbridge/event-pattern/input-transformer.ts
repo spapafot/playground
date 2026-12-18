@@ -37,6 +37,15 @@ export function resolveJsonPath(document: unknown, path: string): unknown {
   return current;
 }
 
+/** The placeholders EventBridge fills in itself, without an input path. */
+const RESERVED_NAMES = [
+  'aws.events.event',
+  'aws.events.event.json',
+  'aws.events.rule-name',
+  'aws.events.rule-arn',
+  'aws.events.event.ingestion-time',
+] as const;
+
 function reservedValues(input: TransformerInput): Map<string, unknown> {
   const envelope = Object.fromEntries(
     Object.entries(input.event).filter(([name]) => name !== 'detail'),
@@ -80,25 +89,33 @@ function stringPositions(template: string): boolean[] {
 }
 
 /**
+ * Why EventBridge would refuse the template, as PutTargets checks it: every placeholder must be
+ * an input path or one EventBridge fills in, and the template must be JSON once each placeholder
+ * is replaced by null.
+ */
+export function inputTemplateError(template: string, inputPathNames: string[]): string | undefined {
+  const names = [...template.matchAll(PLACEHOLDER)].map(([, name]) => name ?? '');
+  const known = new Set<string>([...inputPathNames, ...RESERVED_NAMES]);
+  const unknownName = names.find((name) => !known.has(name));
+  if (unknownName !== undefined) {
+    return `The template uses <${unknownName}>, which is not an input path.`;
+  }
+  try {
+    JSON.parse(template.replace(PLACEHOLDER, 'null'));
+    return undefined;
+  } catch {
+    return 'The template must be JSON once each placeholder is replaced by null: an object, or text in quotes.';
+  }
+}
+
+/**
  * Runs an input transformer the way the emulator does: a placeholder outside quotes takes the
  * value as JSON, inside quotes its text; a path that misses gives an empty value.
  */
 export function applyInputTransformer(input: TransformerInput): TransformerResult {
+  const error = inputTemplateError(input.template, Object.keys(input.inputPaths));
+  if (error !== undefined) return { error };
   const reserved = reservedValues(input);
-  const names = [...input.template.matchAll(PLACEHOLDER)].map(([, name]) => name ?? '');
-  const unknownName = names.find((name) => !(name in input.inputPaths) && !reserved.has(name));
-  if (unknownName !== undefined) {
-    return { error: `The template uses <${unknownName}>, which is not an input path.` };
-  }
-  // EventBridge checks the template with each placeholder replaced by null
-  try {
-    JSON.parse(input.template.replace(PLACEHOLDER, 'null'));
-  } catch {
-    return {
-      error:
-        'The template must be JSON once each placeholder is replaced by null: an object, or text in quotes.',
-    };
-  }
   const isInsideString = stringPositions(input.template);
   const output = input.template.replace(PLACEHOLDER, (_match, name: string, offset: number) => {
     const path = input.inputPaths[name];

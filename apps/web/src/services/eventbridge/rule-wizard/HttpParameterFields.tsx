@@ -12,7 +12,7 @@ const createEntry = (): KeyValueDraft => ({ key: '', value: '' });
 
 interface HttpParameterFieldsProps {
   value: TargetHttpDraft;
-  errors: Pick<RuleTargetErrors, 'headers' | 'queryStrings'>;
+  errors: Pick<RuleTargetErrors, 'pathParameters' | 'headers' | 'queryStrings'>;
   onChange: (value: TargetHttpDraft) => void;
 }
 
@@ -24,6 +24,7 @@ export function HttpParameterFields({ value, errors, onChange }: HttpParameterFi
         label={<OptionalLabel>Path parameters</OptionalLabel>}
         description="The values of the * parts of the path, in order."
         constraintText="Separate the values with commas."
+        errorText={errors.pathParameters}
       >
         <Input
           value={value.pathParameters}

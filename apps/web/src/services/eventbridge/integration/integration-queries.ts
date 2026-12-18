@@ -55,10 +55,13 @@ export function useConnection(name: string): UseQueryResult<ConnectionDetail, Ap
   });
 }
 
-export function useApiDestinations(): UseQueryResult<ApiDestinationSummary[], ApiError> {
+export function useApiDestinations(
+  isEnabled = true,
+): UseQueryResult<ApiDestinationSummary[], ApiError> {
   return useQuery<ApiDestinationSummary[], ApiError>({
     queryKey: integrationKeys.apiDestinations,
     queryFn: integrationApi.listApiDestinations,
+    enabled: isEnabled,
   });
 }
 

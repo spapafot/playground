@@ -66,6 +66,55 @@ describe('validateTarget', () => {
     expect(Object.keys(validateTarget(createDraft(changes), 'default'))).toEqual(fields);
   });
 
+  it.each([
+    [
+      'a placeholder that is not an input path',
+      '{"bad": <nothere>}',
+      'The template uses <nothere>, which is not an input path.',
+    ],
+    [
+      'a template that is not JSON once the placeholders are null',
+      'not json <id>',
+      'The template must be JSON once each placeholder is replaced by null: an object, or text in quotes.',
+    ],
+  ])('should refuse a transformer template with %s', (_case, inputTemplate, message) => {
+    const target = createDraft({
+      inputType: 'transformer',
+      inputPaths: '{"id": "$.detail.id"}',
+      inputTemplate,
+    });
+
+    expect(validateTarget(target, 'default')).toEqual({ inputTemplate: message });
+  });
+
+  it('should accept a template that uses its input paths and the reserved names', () => {
+    const target = createDraft({
+      inputType: 'transformer',
+      inputPaths: '{"id": "$.detail.id"}',
+      inputTemplate: '{"id": <id>, "rule": "<aws.events.rule-name>"}',
+    });
+
+    expect(validateTarget(target, 'default')).toEqual({});
+  });
+
+  it('should allow one path parameter per * of the API destination endpoint', () => {
+    const destinationArn = 'arn:aws:events:us-east-1:000000000000:api-destination/orders/abc';
+    const endpoints = new Map([[destinationArn, 'https://example.com/orders/*']]);
+    const draft = (pathParameters: string) =>
+      createDraft({
+        kind: 'api-destination',
+        arn: destinationArn,
+        usesRole: true,
+        role: { mode: 'existing', roleArn: ROLE_ARN },
+        http: { pathParameters, headers: [], queryStrings: [] },
+      });
+
+    expect(validateTarget(draft('order-1'), 'default', endpoints)).toEqual({});
+    expect(validateTarget(draft('order-1, order-2'), 'default', endpoints)).toEqual({
+      pathParameters: 'The path has one * part. Enter one value for each, at most 1.',
+    });
+  });
+
   it('should refuse two headers with the same name', () => {
     const target = createDraft({
       kind: 'execute-api',

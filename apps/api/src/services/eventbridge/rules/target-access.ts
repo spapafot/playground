@@ -3,7 +3,13 @@ import {
   PutResourcePolicyCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
 import type { Target } from '@aws-sdk/client-eventbridge';
+import { RemovePermissionCommand } from '@aws-sdk/client-lambda';
 import { GetTopicAttributesCommand, SetTopicAttributesCommand } from '@aws-sdk/client-sns';
+import {
+  GetQueueAttributesCommand,
+  GetQueueUrlCommand,
+  SetQueueAttributesCommand,
+} from '@aws-sdk/client-sqs';
 import { grantInvokePermission, lambdaStatementId } from '../../shared/lambda-permission.js';
 import {
   addQueuePolicyStatement,
@@ -23,6 +29,10 @@ const LOGS_POLICY_NAME = 'TrustEventsToStoreLogEvents';
 const LOGS_STATEMENT_ID = 'TrustEventsToStoreLogEvent';
 const EVENTS_LOG_GROUP_PREFIX = '/aws/events/';
 const DEAD_LETTER_QUEUE_SUFFIX = '_dlq';
+const ARN_SEPARATOR = ':';
+/** arn:aws:sqs:<region>:<account>:<queue name> */
+const QUEUE_ACCOUNT_ARN_INDEX = 4;
+const QUEUE_NAME_ARN_INDEX = 5;
 
 /** Matches the console's statement IDs; custom buses are named too so rules on two buses differ. */
 export function permissionStatementId(
@@ -153,4 +163,101 @@ export async function grantTargetAccess(
     if (kind === 'lambda') await grantFunctionAccess(context, arn, sid, ruleArn);
     if (kind === 'logs') await grantLogGroupAccess(context, arn, sid);
   }
+}
+
+/** The policy without the statement; null when it has no such statement. */
+export function removePolicyStatement(policyText: string | undefined, sid: string): string | null {
+  if (!policyText) return null;
+  const policy = JSON.parse(policyText) as { Statement?: PolicyStatement | PolicyStatement[] };
+  const statements = policy.Statement === undefined ? [] : [policy.Statement].flat();
+  const kept = statements.filter((statement) => statement.Sid !== sid);
+  if (kept.length === statements.length) return null;
+  return JSON.stringify({ ...policy, Statement: kept });
+}
+
+async function revokeQueueAccess(
+  context: EventBridgeContext,
+  queueArn: string,
+  sid: string,
+): Promise<void> {
+  const parts = queueArn.split(ARN_SEPARATOR);
+  const { QueueUrl: queueUrl } = await context.sqs().send(
+    new GetQueueUrlCommand({
+      QueueName: parts[QUEUE_NAME_ARN_INDEX],
+      QueueOwnerAWSAccountId: parts[QUEUE_ACCOUNT_ARN_INDEX],
+    }),
+  );
+  const attributes = await context
+    .sqs()
+    .send(new GetQueueAttributesCommand({ QueueUrl: queueUrl, AttributeNames: ['Policy'] }));
+  const policy = removePolicyStatement(attributes.Attributes?.Policy, sid);
+  if (policy === null) return;
+  await context
+    .sqs()
+    .send(new SetQueueAttributesCommand({ QueueUrl: queueUrl, Attributes: { Policy: policy } }));
+}
+
+async function revokeTopicAccess(
+  context: EventBridgeContext,
+  topicArn: string,
+  sid: string,
+): Promise<void> {
+  const attributes = await context
+    .sns()
+    .send(new GetTopicAttributesCommand({ TopicArn: topicArn }));
+  const policy = removePolicyStatement(attributes.Attributes?.Policy, sid);
+  if (policy === null) return;
+  await context.sns().send(
+    new SetTopicAttributesCommand({
+      TopicArn: topicArn,
+      AttributeName: 'Policy',
+      AttributeValue: policy,
+    }),
+  );
+}
+
+async function revokeOneTarget(
+  context: EventBridgeContext,
+  sid: string,
+  target: Target,
+): Promise<void> {
+  const arn = target.Arn ?? '';
+  const deadLetterQueueArn = target.DeadLetterConfig?.Arn;
+  if (deadLetterQueueArn) {
+    await revokeQueueAccess(context, deadLetterQueueArn, `${sid}${DEAD_LETTER_QUEUE_SUFFIX}`);
+  }
+  if (target.RoleArn) return;
+  const kind = targetKindFromArn(arn);
+  if (kind === 'sqs') await revokeQueueAccess(context, arn, sid);
+  if (kind === 'sns') await revokeTopicAccess(context, arn, sid);
+  if (kind === 'lambda') {
+    await context
+      .lambda()
+      .send(
+        new RemovePermissionCommand({ FunctionName: arn, StatementId: lambdaStatementId(sid) }),
+      );
+  }
+  // Log groups are left alone: the groups under /aws/events/ share one statement among rules
+}
+
+/**
+ * Takes back what grantTargetAccess added for targets that were not added after all, so a rule
+ * whose targets failed leaves no statements behind. Each target is tried on its own: one that
+ * fails, for example a queue that doesn't exist, doesn't keep the others.
+ */
+export async function revokeTargetAccess(
+  context: EventBridgeContext,
+  eventBusName: string,
+  ruleName: string,
+  targets: Target[],
+): Promise<void> {
+  await Promise.allSettled(
+    targets.map((target) =>
+      revokeOneTarget(
+        context,
+        permissionStatementId(eventBusName, ruleName, target.Id ?? ''),
+        target,
+      ),
+    ),
+  );
 }

@@ -22,7 +22,7 @@ import {
 } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 import { type RuleTarget, type RuleTargetInput, toRuleTarget, toSdkTarget } from './rule-target.js';
-import { grantTargetAccess } from './target-access.js';
+import { grantTargetAccess, revokeTargetAccess } from './target-access.js';
 import { assignTargetIds, diffTargets } from './target-changes.js';
 
 export type RuleState = 'ENABLED' | 'DISABLED';
@@ -258,11 +258,13 @@ export async function createRule(
   }
 
   const arn = await putRule(context, eventBusName, input.name, input, { tags: input.tags });
+  const targets = assignTargetIds(input.targets).map(toSdkTarget);
   try {
-    const targets = assignTargetIds(input.targets).map(toSdkTarget);
     await putTargets(context, eventBusName, input.name, arn, targets);
     return { arn, targetError: null };
   } catch (error) {
+    // The rule is kept, without targets, so the statements that let them in go too
+    await revokeTargetAccess(context, eventBusName, input.name, targets);
     return { arn, targetError: error instanceof Error ? error.message : String(error) };
   }
 }
