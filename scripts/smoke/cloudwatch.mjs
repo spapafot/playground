@@ -44,6 +44,9 @@ const dimensionName = 'Host';
 const alarmName = `lc-cw-smoke-alarm-${suffix}`;
 const dashboardName = `lc-cw-smoke-${suffix}`;
 const topicName = `lc-cw-smoke-${suffix}`;
+const savedQueryFolder = 'lc-cw-smoke';
+const savedQueryName = `errors-${suffix}`;
+const tailMessage = `TAIL smoke event ${suffix}`;
 let topicArn = null;
 
 const problems = [];
@@ -369,6 +372,100 @@ async function runLogsInsightsQueries(page) {
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 }
 
+async function useLogEventsTools(page) {
+  log('Log events: Display as plain text, download the events, Start tailing link');
+  await openPage(
+    page,
+    `${BASE_URL}${groupPath(logGroupName)}/streams/${encodeURIComponent(logStreamName)}`,
+    page.getByText('4 events loaded'),
+  );
+  await page.getByRole('button', { name: 'Display' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'View in plain text' }).click();
+  await page
+    .getByLabel('Log events')
+    .getByText(/END RequestId: smoke-1/)
+    .waitFor();
+  await screenshot(page, 'log-events-plain-text');
+  await page.getByRole('button', { name: 'Actions' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'Download search results (CSV)' }).click();
+  const file = await download;
+  if (!file.suggestedFilename().endsWith('.csv')) {
+    recordProblem(`unexpected download name ${file.suggestedFilename()}`);
+  }
+  const filter = page.getByRole('searchbox', { name: 'Filter events' });
+  await filter.fill('ERROR');
+  await filter.press('Enter');
+  await page.getByText('1 event loaded').waitFor();
+  await page.getByRole('link', { name: 'Create metric filter' }).waitFor();
+  await page.getByRole('link', { name: 'Start tailing' }).waitFor();
+}
+
+async function runLogAnalyticsTools(page) {
+  log('Log Analytics: Add stats to visualize, Analyze patterns, save and delete a query');
+  await openPage(
+    page,
+    `${BASE_URL}/cloudwatch/logs-insights?logGroup=${encodeURIComponent(logGroupName)}`,
+    page.getByText('Welcome to Log Analytics'),
+  );
+  await page.getByRole('button', { name: 'Add stats to visualize' }).click();
+  await page.getByRole('tab', { name: 'Visualization', selected: true }).waitFor();
+  await screenshot(page, 'logs-insights-visualization');
+  // Patterns need the events themselves, not the counts of the stats query
+  await typeIntoCodeEditor(page, 'fields @timestamp, @message');
+  await page.getByRole('button', { name: 'Analyze patterns' }).click();
+  await page.getByRole('tab', { name: 'Logs', selected: true }).waitFor();
+  await page.getByRole('columnheader', { name: '@pattern' }).waitFor();
+  await screenshot(page, 'logs-insights-patterns');
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const saveDialog = page.getByRole('dialog', { name: 'Save query' });
+  await saveDialog.getByLabel('Query name').fill(savedQueryName);
+  await saveDialog.getByLabel(/Folder/).fill(savedQueryFolder);
+  await saveDialog.getByRole('button', { name: 'Save query' }).click();
+  await expectFlash(page, `Query ${savedQueryFolder}/${savedQueryName} was saved.`);
+
+  await page.getByRole('button', { name: 'Saved queries' }).click();
+  const listDialog = page.getByRole('dialog', { name: 'Saved queries' });
+  await listDialog.getByRole('radio', { name: `${savedQueryFolder}/${savedQueryName}` }).check();
+  await screenshot(page, 'logs-insights-saved-queries');
+  await listDialog.getByRole('button', { name: 'Delete' }).click();
+  const deleteDialog = page.getByRole('dialog', { name: 'Delete saved query' });
+  await deleteDialog.getByRole('textbox').fill('delete');
+  await deleteDialog.getByRole('button', { name: 'Delete' }).click();
+  await expectFlash(page, `Saved query ${savedQueryFolder}/${savedQueryName} was deleted.`);
+  await page
+    .getByRole('dialog', { name: 'Saved queries' })
+    .getByRole('button', { name: 'Cancel' })
+    .click();
+}
+
+async function tailLogGroup(page) {
+  log('Start tailing from the log group page and see a new event arrive');
+  await openPage(
+    page,
+    `${BASE_URL}${groupPath(logGroupName)}`,
+    page.getByRole('heading', { level: 1, name: logGroupName }),
+  );
+  await page.getByRole('link', { name: 'Start tailing' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Live tail' }).waitFor();
+  await page.getByText(/^Tailing since/).waitFor();
+  await page.getByRole('textbox', { name: /Highlight terms/ }).fill('smoke');
+  await createLogsClient().send(
+    new PutLogEventsCommand({
+      logGroupName,
+      logStreamName,
+      logEvents: [{ timestamp: Date.now(), message: tailMessage }],
+    }),
+  );
+  const table = page.getByRole('table', { name: 'Live tail events' });
+  await table.getByText(tailMessage).first().waitFor({ timeout: STEP_TIMEOUT_MS });
+  await table.locator('mark').first().waitFor();
+  await screenshot(page, 'live-tail');
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await page.getByText('Stopped', { exact: true }).waitFor();
+}
+
 async function editRetentionAndTags(page) {
   log('Edit retention from the log group page');
   await openPage(
@@ -576,6 +673,13 @@ async function deleteDashboardAndAlarm(page) {
 }
 
 async function cleanUp() {
+  const response = await api('GET', '/cloudwatch/logs/query-definitions').catch(() => null);
+  const savedQueries = response ? await response.json().catch(() => null) : null;
+  for (const query of savedQueries?.queryDefinitions ?? []) {
+    if (query.name === `${savedQueryFolder}/${savedQueryName}`) {
+      await api('DELETE', `/cloudwatch/logs/query-definitions/${query.id}`).catch(() => {});
+    }
+  }
   await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`).catch(() => {});
   await api('DELETE', `/cloudwatch/alarms/${encodeURIComponent(alarmName)}`).catch(() => {});
   await api('DELETE', `/cloudwatch/dashboards/${encodeURIComponent(dashboardName)}`).catch(
@@ -599,6 +703,9 @@ async function run() {
     await viewStreamEvents(page);
     await searchLogGroup(page);
     await runLogsInsightsQueries(page);
+    await useLogEventsTools(page);
+    await runLogAnalyticsTools(page);
+    await tailLogGroup(page);
     await editRetentionAndTags(page);
     await deleteLogStream(page);
     await deleteLogGroup(page);
