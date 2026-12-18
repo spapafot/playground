@@ -257,6 +257,24 @@ export interface RecentInvocation {
   maxMemoryUsedMb: number | null;
 }
 
+/** A row of the Monitor tab's "Most expensive invocations in GB-seconds" table. */
+export interface ExpensiveInvocation {
+  timestamp: string | null;
+  requestId: string;
+  logStreamName: string | null;
+  billedDurationMs: number;
+  memorySizeMb: number;
+  billedGbSeconds: number;
+}
+
+/** A row of the Monitor tab's "Failed invocations" table: the log line of the failure. */
+export interface FailedInvocation {
+  timestamp: string | null;
+  requestId: string | null;
+  logStreamName: string | null;
+  message: string;
+}
+
 /** The Monitor graphs' data with the window it was read for, so the x axis matches it. */
 export interface FunctionMetrics {
   window: MetricTimeWindow;

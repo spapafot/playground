@@ -37,11 +37,24 @@ describe('Lambda monitoring routes', () => {
     // Assert
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ metrics: [] });
-    expect(getFunctionMetrics).toHaveBeenCalledWith(context.cloudWatch(), 'my-function', {
-      startTime: new Date(START_MS),
-      endTime: new Date(END_MS),
-      period: 60,
-    });
+    expect(getFunctionMetrics).toHaveBeenCalledWith(
+      context.cloudWatch(),
+      'my-function',
+      { startTime: new Date(START_MS), endTime: new Date(END_MS), period: 60 },
+      undefined,
+    );
+  });
+
+  it('should pass the resource that filters the metrics', async () => {
+    // Act
+    const response = await callRoute(
+      routes,
+      `${FUNCTION_PATH}/metrics?startTime=${START_MS}&endTime=${END_MS}&period=60&resource=my-function:live`,
+    );
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(vi.mocked(getFunctionMetrics).mock.calls[0]?.[3]).toBe('my-function:live');
   });
 
   it.each([

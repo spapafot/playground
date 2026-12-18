@@ -23,20 +23,43 @@ const FUNCTION_METRICS = [
     metricName: 'ConcurrentExecutions',
     stat: 'Maximum',
   },
+  { id: 'asyncEventAgeMinimum', label: 'Minimum', metricName: 'AsyncEventAge', stat: 'Minimum' },
+  { id: 'asyncEventAgeAverage', label: 'Average', metricName: 'AsyncEventAge', stat: 'Average' },
+  { id: 'asyncEventAgeMaximum', label: 'Maximum', metricName: 'AsyncEventAge', stat: 'Maximum' },
+  { id: 'asyncEventsReceived', label: 'Received', metricName: 'AsyncEventsReceived', stat: 'Sum' },
+  { id: 'asyncEventsDropped', label: 'Dropped', metricName: 'AsyncEventsDropped', stat: 'Sum' },
+  {
+    id: 'destinationDeliveryFailures',
+    label: 'Destination delivery failures',
+    metricName: 'DestinationDeliveryFailures',
+    stat: 'Sum',
+  },
+  {
+    id: 'deadLetterErrors',
+    label: 'Dead letter queue failures',
+    metricName: 'DeadLetterErrors',
+    stat: 'Sum',
+  },
+  { id: 'iteratorAge', label: 'Maximum', metricName: 'IteratorAge', stat: 'Maximum' },
 ] as const;
 
 /**
- * The function's runtime metrics for the Monitor tab. Uses only the FunctionName dimension, the
- * aggregate over all versions that the console shows under "Filter metrics by: Function".
+ * The function's runtime metrics for the Monitor tab. Without a resource they are the aggregate
+ * over all versions and aliases ("Filter metrics by: Function"); a resource narrows them to the
+ * unqualified function (its name), a version ("<name>:<version>") or an alias.
  */
 export async function getFunctionMetrics(
   client: CloudWatchClient,
   functionName: string,
   window: MetricWindow,
+  resource?: string,
 ): Promise<MetricSeries[]> {
   return getResourceMetrics(client, {
     namespace: LAMBDA_NAMESPACE,
-    dimensions: [{ Name: 'FunctionName', Value: functionName }],
+    dimensions: [
+      { Name: 'FunctionName', Value: functionName },
+      ...(resource ? [{ Name: 'Resource', Value: resource }] : []),
+    ],
     metrics: FUNCTION_METRICS,
     window,
   });

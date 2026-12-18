@@ -2,6 +2,8 @@ import { request } from '../../api/client';
 import type { MetricSeries } from '../../components/MetricChart';
 import type { MetricTimeWindow } from '../../components/metric-time-range';
 import type {
+  ExpensiveInvocation,
+  FailedInvocation,
   AddPermissionInput,
   AliasInput,
   CodeChanges,
@@ -28,6 +30,13 @@ import type {
 } from './lambda-types';
 
 const LAMBDA_API_PATH = '/lambda';
+
+function windowQuery(window: MetricTimeWindow): string {
+  return new URLSearchParams({
+    startTime: String(window.startTime.getTime()),
+    endTime: String(window.endTime.getTime()),
+  }).toString();
+}
 
 export function functionApiPath(functionName: string): string {
   return `${LAMBDA_API_PATH}/functions/${encodeURIComponent(functionName)}`;
@@ -265,16 +274,41 @@ export const lambdaApi = {
     return body.invocations;
   },
 
-  getMetrics: async (functionName: string, window: MetricTimeWindow): Promise<MetricSeries[]> => {
+  getMetrics: async (
+    functionName: string,
+    window: MetricTimeWindow,
+    resource?: string,
+  ): Promise<MetricSeries[]> => {
     const query = new URLSearchParams({
       startTime: String(window.startTime.getTime()),
       endTime: String(window.endTime.getTime()),
       period: String(window.period),
+      ...(resource ? { resource } : {}),
     });
     const body = await request<{ metrics: MetricSeries[] }>(
       `${functionApiPath(functionName)}/metrics?${query.toString()}`,
     );
     return body.metrics;
+  },
+
+  listExpensiveInvocations: async (
+    functionName: string,
+    window: MetricTimeWindow,
+  ): Promise<ExpensiveInvocation[]> => {
+    const body = await request<{ invocations: ExpensiveInvocation[] }>(
+      `${functionApiPath(functionName)}/expensive-invocations?${windowQuery(window)}`,
+    );
+    return body.invocations;
+  },
+
+  listFailedInvocations: async (
+    functionName: string,
+    window: MetricTimeWindow,
+  ): Promise<FailedInvocation[]> => {
+    const body = await request<{ invocations: FailedInvocation[] }>(
+      `${functionApiPath(functionName)}/failed-invocations?${windowQuery(window)}`,
+    );
+    return body.invocations;
   },
 
   /**

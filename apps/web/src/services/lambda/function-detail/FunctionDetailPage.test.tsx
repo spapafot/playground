@@ -180,6 +180,7 @@ describe('FunctionDetailPage', () => {
     renderApp(`${DETAIL_PATH}?tab=monitoring`);
 
     // Assert
-    expect(await screen.findByText('No data found.')).toBeInTheDocument();
+    const recent = await screen.findByRole('table', { name: 'Recent invocations' });
+    expect(await within(recent).findByText('No data found.')).toBeInTheDocument();
   });
 });

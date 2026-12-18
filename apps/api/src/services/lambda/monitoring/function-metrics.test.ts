@@ -43,6 +43,14 @@ describe('getFunctionMetrics', () => {
       ['errors', 'Errors', 'Sum'],
       ['throttles', 'Throttles', 'Sum'],
       ['concurrentExecutions', 'ConcurrentExecutions', 'Maximum'],
+      ['asyncEventAgeMinimum', 'AsyncEventAge', 'Minimum'],
+      ['asyncEventAgeAverage', 'AsyncEventAge', 'Average'],
+      ['asyncEventAgeMaximum', 'AsyncEventAge', 'Maximum'],
+      ['asyncEventsReceived', 'AsyncEventsReceived', 'Sum'],
+      ['asyncEventsDropped', 'AsyncEventsDropped', 'Sum'],
+      ['destinationDeliveryFailures', 'DestinationDeliveryFailures', 'Sum'],
+      ['deadLetterErrors', 'DeadLetterErrors', 'Sum'],
+      ['iteratorAge', 'IteratorAge', 'Maximum'],
     ]);
     expect(input?.MetricDataQueries?.[0]?.MetricStat).toMatchObject({
       Metric: {
@@ -51,6 +59,21 @@ describe('getFunctionMetrics', () => {
       },
       Period: 60,
     });
+  });
+
+  it('should narrow the metrics to a version with the Resource dimension', async () => {
+    // Arrange
+    cloudWatchMock.on(GetMetricDataCommand).resolves({ MetricDataResults: [] });
+
+    // Act
+    await getFunctionMetrics(client, FUNCTION_NAME, WINDOW, `${FUNCTION_NAME}:3`);
+
+    // Assert
+    const input = cloudWatchMock.commandCalls(GetMetricDataCommand)[0]?.args[0].input;
+    expect(input?.MetricDataQueries?.[0]?.MetricStat?.Metric?.Dimensions).toEqual([
+      { Name: 'FunctionName', Value: FUNCTION_NAME },
+      { Name: 'Resource', Value: `${FUNCTION_NAME}:3` },
+    ]);
   });
 
   it('should return every series in widget order with ascending points', async () => {
@@ -78,6 +101,14 @@ describe('getFunctionMetrics', () => {
       'errors',
       'throttles',
       'concurrentExecutions',
+      'asyncEventAgeMinimum',
+      'asyncEventAgeAverage',
+      'asyncEventAgeMaximum',
+      'asyncEventsReceived',
+      'asyncEventsDropped',
+      'destinationDeliveryFailures',
+      'deadLetterErrors',
+      'iteratorAge',
     ]);
     expect(metrics[0]).toEqual({
       id: 'invocations',

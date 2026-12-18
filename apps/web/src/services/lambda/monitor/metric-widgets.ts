@@ -60,8 +60,8 @@ function toSeries(id: string, label: string, points: MetricPoint[]): MetricSerie
   return { id, label, points };
 }
 
-/** Turns the API's metric series into the console's widgets, with its legend summaries. */
-export function buildMetricWidgets(metrics: readonly MetricSeries[]): MetricWidget[] {
+/** The widgets the Monitor tab and the Dashboard share, with the console's legend summaries. */
+function buildCoreWidgets(metrics: readonly MetricSeries[]): MetricWidget[] {
   const invocations = pointsOf(metrics, 'invocations');
   const durationMinimum = pointsOf(metrics, 'durationMinimum');
   const durationAverage = pointsOf(metrics, 'durationAverage');
@@ -129,11 +129,71 @@ export function buildMetricWidgets(metrics: readonly MetricSeries[]): MetricWidg
   ];
 }
 
-/** The Dashboard's account-level widgets: the Monitor tab's plus unreserved concurrency. */
+/**
+ * The Monitor tab's widgets. Recursive invocations is left out: the emulator does not detect
+ * recursive loops, so it never records dropped invocations.
+ */
+export function buildMetricWidgets(metrics: readonly MetricSeries[]): MetricWidget[] {
+  const ageMinimum = pointsOf(metrics, 'asyncEventAgeMinimum');
+  const ageAverage = pointsOf(metrics, 'asyncEventAgeAverage');
+  const ageMaximum = pointsOf(metrics, 'asyncEventAgeMaximum');
+  const received = pointsOf(metrics, 'asyncEventsReceived');
+  const dropped = pointsOf(metrics, 'asyncEventsDropped');
+  const destinationFailures = pointsOf(metrics, 'destinationDeliveryFailures');
+  const deadLetterFailures = pointsOf(metrics, 'deadLetterErrors');
+  const iteratorAge = pointsOf(metrics, 'iteratorAge');
+  return [
+    ...buildCoreWidgets(metrics),
+    {
+      id: 'asyncEventAge',
+      title: 'Async event age',
+      unit: 'Milliseconds',
+      series: [
+        toSeries('asyncEventAgeMinimum', `Minimum [${summary(ageMinimum, minimum)}]`, ageMinimum),
+        toSeries('asyncEventAgeAverage', `Average [${summary(ageAverage, mean)}]`, ageAverage),
+        toSeries('asyncEventAgeMaximum', `Maximum [${summary(ageMaximum, maximum)}]`, ageMaximum),
+      ],
+    },
+    {
+      id: 'asyncEvents',
+      title: 'Async events',
+      unit: 'Count',
+      series: [
+        toSeries('asyncEventsReceived', `Received [sum: ${summary(received, sum)}]`, received),
+        toSeries('asyncEventsDropped', `Dropped [sum: ${summary(dropped, sum)}]`, dropped),
+      ],
+    },
+    {
+      id: 'asyncDeliveryFailures',
+      title: 'Async delivery failures',
+      unit: 'Count',
+      series: [
+        toSeries(
+          'destinationDeliveryFailures',
+          `Destination delivery failures [sum: ${summary(destinationFailures, sum)}]`,
+          destinationFailures,
+        ),
+        toSeries(
+          'deadLetterErrors',
+          `Dead letter queue failures [sum: ${summary(deadLetterFailures, sum)}]`,
+          deadLetterFailures,
+        ),
+      ],
+    },
+    {
+      id: 'iteratorAge',
+      title: 'Iterator age',
+      unit: 'Milliseconds',
+      series: [toSeries('iteratorAge', `Maximum [${summary(iteratorAge, maximum)}]`, iteratorAge)],
+    },
+  ];
+}
+
+/** The Dashboard's account-level widgets: the shared ones plus unreserved concurrency. */
 export function buildAccountWidgets(metrics: readonly MetricSeries[]): MetricWidget[] {
   const unreserved = pointsOf(metrics, 'unreservedConcurrentExecutions');
   return [
-    ...buildMetricWidgets(metrics),
+    ...buildCoreWidgets(metrics),
     {
       id: 'unreservedConcurrentExecutions',
       title: 'Unreserved concurrent executions',

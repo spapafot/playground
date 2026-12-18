@@ -12,6 +12,8 @@ import { queryKeys } from '../../api/queries';
 import { metricTimeWindow, type MetricTimeRangeId } from '../../components/metric-time-range';
 import { lambdaApi } from './lambda-api';
 import type {
+  ExpensiveInvocation,
+  FailedInvocation,
   AddPermissionInput,
   AliasInput,
   CodeChanges,
@@ -60,8 +62,11 @@ export const lambdaQueryKeys = {
     ['lambda', 'functions', functionName, 'invocations'] as const,
   /** Prefix of the Monitor graphs of every time range. */
   metricsScope: (functionName: string) => ['lambda', 'functions', functionName, 'metrics'] as const,
-  metrics: (functionName: string, range: MetricTimeRangeId) =>
-    ['lambda', 'functions', functionName, 'metrics', range] as const,
+  metrics: (functionName: string, range: MetricTimeRangeId, resource = '') =>
+    ['lambda', 'functions', functionName, 'metrics', range, resource] as const,
+  /** The Monitor tab's log tables follow its time range and refresh with the graphs. */
+  logTable: (functionName: string, table: 'expensive' | 'failed', range: MetricTimeRangeId) =>
+    ['lambda', 'functions', functionName, 'metrics', table, range] as const,
   /** Other services' lists, cached under this service so their pickers refresh independently. */
   roleOptions: ['lambda', 'role-options'] as const,
 };
@@ -159,13 +164,34 @@ export function useRecentInvocations(
 export function useFunctionMetrics(
   functionName: string,
   range: MetricTimeRangeId,
+  resource?: string,
 ): UseQueryResult<FunctionMetrics, ApiError> {
   return useQuery<FunctionMetrics, ApiError>({
-    queryKey: lambdaQueryKeys.metrics(functionName, range),
+    queryKey: lambdaQueryKeys.metrics(functionName, range, resource),
     queryFn: async () => {
       const window = metricTimeWindow(range);
-      return { window, metrics: await lambdaApi.getMetrics(functionName, window) };
+      return { window, metrics: await lambdaApi.getMetrics(functionName, window, resource) };
     },
+  });
+}
+
+export function useExpensiveInvocations(
+  functionName: string,
+  range: MetricTimeRangeId,
+): UseQueryResult<ExpensiveInvocation[], ApiError> {
+  return useQuery<ExpensiveInvocation[], ApiError>({
+    queryKey: lambdaQueryKeys.logTable(functionName, 'expensive', range),
+    queryFn: () => lambdaApi.listExpensiveInvocations(functionName, metricTimeWindow(range)),
+  });
+}
+
+export function useFailedInvocations(
+  functionName: string,
+  range: MetricTimeRangeId,
+): UseQueryResult<FailedInvocation[], ApiError> {
+  return useQuery<FailedInvocation[], ApiError>({
+    queryKey: lambdaQueryKeys.logTable(functionName, 'failed', range),
+    queryFn: () => lambdaApi.listFailedInvocations(functionName, metricTimeWindow(range)),
   });
 }
 
