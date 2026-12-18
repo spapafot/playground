@@ -2,13 +2,15 @@ import { request } from '../../api/client';
 import type { MetricSeries } from '../../components/MetricChart';
 import type { MetricTimeWindow } from '../../components/metric-time-range';
 import type {
+  ExpensiveInvocation,
+  FailedInvocation,
   AddPermissionInput,
   AliasInput,
+  CodeChanges,
   CreateAliasInput,
   CreateEventSourceMappingInput,
   CreateFunctionInput,
   EventSourceMapping,
-  FileChange,
   FunctionAlias,
   FunctionCode,
   FunctionConfiguration,
@@ -21,7 +23,6 @@ import type {
   InvokeInput,
   PermissionFields,
   PolicyStatement,
-  QueueOption,
   RecentInvocation,
   RoleOption,
   UpdateConfigurationInput,
@@ -30,12 +31,24 @@ import type {
 
 const LAMBDA_API_PATH = '/lambda';
 
+function windowQuery(window: MetricTimeWindow, version?: string): string {
+  return new URLSearchParams({
+    startTime: String(window.startTime.getTime()),
+    endTime: String(window.endTime.getTime()),
+    ...(version ? { version } : {}),
+  }).toString();
+}
+
 export function functionApiPath(functionName: string): string {
   return `${LAMBDA_API_PATH}/functions/${encodeURIComponent(functionName)}`;
 }
 
-function qualifierQuery(qualifier: string | undefined): string {
+export function qualifierQuery(qualifier: string | undefined): string {
   return qualifier ? `?qualifier=${encodeURIComponent(qualifier)}` : '';
+}
+
+function statementApiPath(functionName: string, statementId: string): string {
+  return `${functionApiPath(functionName)}/policy/statements/${encodeURIComponent(statementId)}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -44,10 +57,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isRoleOption(value: unknown): value is RoleOption {
   return isRecord(value) && typeof value.roleName === 'string' && typeof value.arn === 'string';
-}
-
-function isQueueOption(value: unknown): value is QueueOption {
-  return isRecord(value) && typeof value.name === 'string' && typeof value.arn === 'string';
 }
 
 export const lambdaApi = {
@@ -82,10 +91,10 @@ export const lambdaApi = {
   },
 
   /** Writes the changed files into the deployed package and waits until Lambda has it. */
-  deployCode: async (functionName: string, files: FileChange[]): Promise<FunctionDetail> => {
+  deployCode: async (functionName: string, changes: CodeChanges): Promise<FunctionDetail> => {
     const body = await request<{ function: FunctionDetail }>(
       `${functionApiPath(functionName)}/code`,
-      { method: 'PUT', body: { files } },
+      { method: 'PUT', body: changes },
     );
     return body.function;
   },
@@ -119,9 +128,10 @@ export const lambdaApi = {
   addPolicyStatement: async (
     functionName: string,
     input: AddPermissionInput,
+    qualifier?: string,
   ): Promise<PolicyStatement> => {
     const body = await request<{ statement: PolicyStatement }>(
-      `${functionApiPath(functionName)}/policy/statements`,
+      `${functionApiPath(functionName)}/policy/statements${qualifierQuery(qualifier)}`,
       { method: 'POST', body: input },
     );
     return body.statement;
@@ -132,23 +142,30 @@ export const lambdaApi = {
     functionName: string,
     statementId: string,
     fields: PermissionFields,
+    qualifier?: string,
   ): Promise<PolicyStatement> => {
     const body = await request<{ statement: PolicyStatement }>(
-      `${functionApiPath(functionName)}/policy/statements/${encodeURIComponent(statementId)}`,
+      `${statementApiPath(functionName, statementId)}${qualifierQuery(qualifier)}`,
       { method: 'PUT', body: fields },
     );
     return body.statement;
   },
 
-  removePolicyStatement: (functionName: string, statementId: string): Promise<void> =>
-    request<void>(
-      `${functionApiPath(functionName)}/policy/statements/${encodeURIComponent(statementId)}`,
-      { method: 'DELETE' },
-    ),
+  removePolicyStatement: (
+    functionName: string,
+    statementId: string,
+    qualifier?: string,
+  ): Promise<void> =>
+    request<void>(`${statementApiPath(functionName, statementId)}${qualifierQuery(qualifier)}`, {
+      method: 'DELETE',
+    }),
 
-  listEventSourceMappings: async (functionName: string): Promise<EventSourceMapping[]> => {
+  listEventSourceMappings: async (
+    functionName: string,
+    qualifier?: string,
+  ): Promise<EventSourceMapping[]> => {
     const body = await request<{ eventSourceMappings: EventSourceMapping[] }>(
-      `${functionApiPath(functionName)}/event-source-mappings`,
+      `${functionApiPath(functionName)}/event-source-mappings${qualifierQuery(qualifier)}`,
     );
     return body.eventSourceMappings;
   },
@@ -156,9 +173,10 @@ export const lambdaApi = {
   createEventSourceMapping: async (
     functionName: string,
     input: CreateEventSourceMappingInput,
+    qualifier?: string,
   ): Promise<EventSourceMapping> => {
     const body = await request<{ eventSourceMapping: EventSourceMapping }>(
-      `${functionApiPath(functionName)}/event-source-mappings`,
+      `${functionApiPath(functionName)}/event-source-mappings${qualifierQuery(qualifier)}`,
       { method: 'POST', body: input },
     );
     return body.eventSourceMapping;
@@ -263,23 +281,55 @@ export const lambdaApi = {
   deleteFunctionUrl: (functionName: string): Promise<void> =>
     request<void>(`${functionApiPath(functionName)}/url`, { method: 'DELETE' }),
 
-  listRecentInvocations: async (functionName: string): Promise<RecentInvocation[]> => {
+  /** With a version, only the invocations of that published version. */
+  listRecentInvocations: async (
+    functionName: string,
+    version?: string,
+  ): Promise<RecentInvocation[]> => {
+    const query = version ? `?${new URLSearchParams({ version }).toString()}` : '';
     const body = await request<{ invocations: RecentInvocation[] }>(
-      `${functionApiPath(functionName)}/invocations`,
+      `${functionApiPath(functionName)}/invocations${query}`,
     );
     return body.invocations;
   },
 
-  getMetrics: async (functionName: string, window: MetricTimeWindow): Promise<MetricSeries[]> => {
+  getMetrics: async (
+    functionName: string,
+    window: MetricTimeWindow,
+    resource?: string,
+  ): Promise<MetricSeries[]> => {
     const query = new URLSearchParams({
       startTime: String(window.startTime.getTime()),
       endTime: String(window.endTime.getTime()),
       period: String(window.period),
+      ...(resource ? { resource } : {}),
     });
     const body = await request<{ metrics: MetricSeries[] }>(
       `${functionApiPath(functionName)}/metrics?${query.toString()}`,
     );
     return body.metrics;
+  },
+
+  listExpensiveInvocations: async (
+    functionName: string,
+    window: MetricTimeWindow,
+    version?: string,
+  ): Promise<ExpensiveInvocation[]> => {
+    const body = await request<{ invocations: ExpensiveInvocation[] }>(
+      `${functionApiPath(functionName)}/expensive-invocations?${windowQuery(window, version)}`,
+    );
+    return body.invocations;
+  },
+
+  listFailedInvocations: async (
+    functionName: string,
+    window: MetricTimeWindow,
+    version?: string,
+  ): Promise<FailedInvocation[]> => {
+    const body = await request<{ invocations: FailedInvocation[] }>(
+      `${functionApiPath(functionName)}/failed-invocations?${windowQuery(window, version)}`,
+    );
+    return body.invocations;
   },
 
   /**
@@ -293,15 +343,5 @@ export const lambdaApi = {
       throw new Error('The IAM role list has an unexpected shape.');
     }
     return roles.map((role) => ({ roleName: role.roleName, arn: role.arn }));
-  },
-
-  /** SQS queues for the Add trigger page, checked the same way as the roles. */
-  listQueues: async (): Promise<QueueOption[]> => {
-    const body = await request<unknown>('/sqs/queues');
-    const queues = isRecord(body) ? body.queues : undefined;
-    if (!Array.isArray(queues) || !queues.every(isQueueOption)) {
-      throw new Error('The SQS queue list has an unexpected shape.');
-    }
-    return queues.map((queue) => ({ name: queue.name, arn: queue.arn }));
   },
 };

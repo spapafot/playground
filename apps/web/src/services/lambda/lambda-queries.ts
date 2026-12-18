@@ -12,13 +12,14 @@ import { queryKeys } from '../../api/queries';
 import { metricTimeWindow, type MetricTimeRangeId } from '../../components/metric-time-range';
 import { lambdaApi } from './lambda-api';
 import type {
+  ExpensiveInvocation,
+  FailedInvocation,
   AddPermissionInput,
   AliasInput,
+  CodeChanges,
   CreateAliasInput,
-  CreateEventSourceMappingInput,
   CreateFunctionInput,
   EventSourceMapping,
-  FileChange,
   FunctionAlias,
   FunctionCode,
   FunctionConfiguration,
@@ -32,11 +33,9 @@ import type {
   InvokeInput,
   PermissionFields,
   PolicyStatement,
-  QueueOption,
   RecentInvocation,
   RoleOption,
   UpdateConfigurationInput,
-  UpdateEventSourceMappingInput,
 } from './lambda-types';
 
 const LATEST_VERSION = '$LATEST';
@@ -51,23 +50,31 @@ export const lambdaQueryKeys = {
     ['lambda', 'functions', functionName, 'detail', qualifier] as const,
   code: (functionName: string, qualifier = LATEST_VERSION) =>
     ['lambda', 'functions', functionName, 'code', qualifier] as const,
-  policy: (functionName: string) => ['lambda', 'functions', functionName, 'policy'] as const,
-  eventSourceMappings: (functionName: string) =>
-    ['lambda', 'functions', functionName, 'event-source-mappings'] as const,
+  policyScope: (functionName: string) => ['lambda', 'functions', functionName, 'policy'] as const,
+  policy: (functionName: string, qualifier = '') =>
+    ['lambda', 'functions', functionName, 'policy', qualifier] as const,
+  eventSourceMappings: (functionName: string, qualifier = '') =>
+    ['lambda', 'functions', functionName, 'event-source-mappings', qualifier] as const,
   versions: (functionName: string) => ['lambda', 'functions', functionName, 'versions'] as const,
   aliases: (functionName: string) => ['lambda', 'functions', functionName, 'aliases'] as const,
   alias: (functionName: string, aliasName: string) =>
     ['lambda', 'functions', functionName, 'aliases', aliasName] as const,
   functionUrl: (functionName: string) => ['lambda', 'functions', functionName, 'url'] as const,
-  invocations: (functionName: string) =>
-    ['lambda', 'functions', functionName, 'invocations'] as const,
+  invocations: (functionName: string, version = '') =>
+    ['lambda', 'functions', functionName, 'invocations', version] as const,
   /** Prefix of the Monitor graphs of every time range. */
   metricsScope: (functionName: string) => ['lambda', 'functions', functionName, 'metrics'] as const,
-  metrics: (functionName: string, range: MetricTimeRangeId) =>
-    ['lambda', 'functions', functionName, 'metrics', range] as const,
+  metrics: (functionName: string, range: MetricTimeRangeId, resource = '') =>
+    ['lambda', 'functions', functionName, 'metrics', range, resource] as const,
+  /** The Monitor tab's log tables follow its time range and refresh with the graphs. */
+  logTable: (
+    functionName: string,
+    table: 'expensive' | 'failed',
+    range: MetricTimeRangeId,
+    version = '',
+  ) => ['lambda', 'functions', functionName, 'metrics', table, range, version] as const,
   /** Other services' lists, cached under this service so their pickers refresh independently. */
   roleOptions: ['lambda', 'role-options'] as const,
-  queueOptions: ['lambda', 'queue-options'] as const,
 };
 
 export function useFunctions(): UseQueryResult<FunctionSummary[], ApiError> {
@@ -99,19 +106,23 @@ export function useFunctionCode(
   });
 }
 
-export function useFunctionPolicy(functionName: string): UseQueryResult<FunctionPolicy, ApiError> {
+export function useFunctionPolicy(
+  functionName: string,
+  qualifier?: string,
+): UseQueryResult<FunctionPolicy, ApiError> {
   return useQuery<FunctionPolicy, ApiError>({
-    queryKey: lambdaQueryKeys.policy(functionName),
-    queryFn: () => lambdaApi.getPolicy(functionName),
+    queryKey: lambdaQueryKeys.policy(functionName, qualifier),
+    queryFn: () => lambdaApi.getPolicy(functionName, qualifier),
   });
 }
 
 export function useEventSourceMappings(
   functionName: string,
+  qualifier?: string,
 ): UseQueryResult<EventSourceMapping[], ApiError> {
   return useQuery<EventSourceMapping[], ApiError>({
-    queryKey: lambdaQueryKeys.eventSourceMappings(functionName),
-    queryFn: () => lambdaApi.listEventSourceMappings(functionName),
+    queryKey: lambdaQueryKeys.eventSourceMappings(functionName, qualifier),
+    queryFn: () => lambdaApi.listEventSourceMappings(functionName, qualifier),
   });
 }
 
@@ -152,10 +163,11 @@ export function useFunctionUrl(
 
 export function useRecentInvocations(
   functionName: string,
+  version?: string,
 ): UseQueryResult<RecentInvocation[], ApiError> {
   return useQuery<RecentInvocation[], ApiError>({
-    queryKey: lambdaQueryKeys.invocations(functionName),
-    queryFn: () => lambdaApi.listRecentInvocations(functionName),
+    queryKey: lambdaQueryKeys.invocations(functionName, version),
+    queryFn: () => lambdaApi.listRecentInvocations(functionName, version),
   });
 }
 
@@ -163,13 +175,37 @@ export function useRecentInvocations(
 export function useFunctionMetrics(
   functionName: string,
   range: MetricTimeRangeId,
+  resource?: string,
 ): UseQueryResult<FunctionMetrics, ApiError> {
   return useQuery<FunctionMetrics, ApiError>({
-    queryKey: lambdaQueryKeys.metrics(functionName, range),
+    queryKey: lambdaQueryKeys.metrics(functionName, range, resource),
     queryFn: async () => {
       const window = metricTimeWindow(range);
-      return { window, metrics: await lambdaApi.getMetrics(functionName, window) };
+      return { window, metrics: await lambdaApi.getMetrics(functionName, window, resource) };
     },
+  });
+}
+
+export function useExpensiveInvocations(
+  functionName: string,
+  range: MetricTimeRangeId,
+  version?: string,
+): UseQueryResult<ExpensiveInvocation[], ApiError> {
+  return useQuery<ExpensiveInvocation[], ApiError>({
+    queryKey: lambdaQueryKeys.logTable(functionName, 'expensive', range, version),
+    queryFn: () =>
+      lambdaApi.listExpensiveInvocations(functionName, metricTimeWindow(range), version),
+  });
+}
+
+export function useFailedInvocations(
+  functionName: string,
+  range: MetricTimeRangeId,
+  version?: string,
+): UseQueryResult<FailedInvocation[], ApiError> {
+  return useQuery<FailedInvocation[], ApiError>({
+    queryKey: lambdaQueryKeys.logTable(functionName, 'failed', range, version),
+    queryFn: () => lambdaApi.listFailedInvocations(functionName, metricTimeWindow(range), version),
   });
 }
 
@@ -183,14 +219,6 @@ export function useRoleOptions(): UseQueryResult<RoleOption[], Error> {
 }
 
 /** Queues from the SQS module; fails fast so the form can fall back to a queue ARN. */
-export function useQueueOptions(): UseQueryResult<QueueOption[], Error> {
-  return useQuery<QueueOption[], Error>({
-    queryKey: lambdaQueryKeys.queueOptions,
-    queryFn: lambdaApi.listQueues,
-    retry: false,
-  });
-}
-
 async function invalidateFunction(queryClient: QueryClient, functionName: string): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.functions, exact: true }),
@@ -238,10 +266,10 @@ export function useDeleteFunction(): UseMutationResult<void, ApiError, string> {
 
 export function useDeployCode(
   functionName: string,
-): UseMutationResult<FunctionDetail, ApiError, FileChange[]> {
+): UseMutationResult<FunctionDetail, ApiError, CodeChanges> {
   const queryClient = useQueryClient();
-  return useMutation<FunctionDetail, ApiError, FileChange[]>({
-    mutationFn: (files) => lambdaApi.deployCode(functionName, files),
+  return useMutation<FunctionDetail, ApiError, CodeChanges>({
+    mutationFn: (changes) => lambdaApi.deployCode(functionName, changes),
     onSuccess: async (updated) => {
       queryClient.setQueryData(lambdaQueryKeys.function(functionName), updated);
       await Promise.all([
@@ -273,7 +301,10 @@ export function useInvokeFunction(
     mutationFn: (input) => lambdaApi.invoke(functionName, input),
     onSettled: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.invocations(functionName) }),
+        // Every version's list: the prefix without the version
+        queryClient.invalidateQueries({
+          queryKey: [...lambdaQueryKeys.functionScope(functionName), 'invocations'],
+        }),
         queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.metricsScope(functionName) }),
       ]);
     },
@@ -282,24 +313,27 @@ export function useInvokeFunction(
 
 export function useRemovePolicyStatement(
   functionName: string,
+  qualifier?: string,
 ): UseMutationResult<void, ApiError, string> {
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, string>({
-    mutationFn: (statementId) => lambdaApi.removePolicyStatement(functionName, statementId),
+    mutationFn: (statementId) =>
+      lambdaApi.removePolicyStatement(functionName, statementId, qualifier),
     onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policy(functionName) });
+      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policyScope(functionName) });
     },
   });
 }
 
 export function useAddPolicyStatement(
   functionName: string,
+  qualifier?: string,
 ): UseMutationResult<PolicyStatement, ApiError, AddPermissionInput> {
   const queryClient = useQueryClient();
   return useMutation<PolicyStatement, ApiError, AddPermissionInput>({
-    mutationFn: (input) => lambdaApi.addPolicyStatement(functionName, input),
+    mutationFn: (input) => lambdaApi.addPolicyStatement(functionName, input, qualifier),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policy(functionName) });
+      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policyScope(functionName) });
     },
   });
 }
@@ -311,83 +345,15 @@ export interface PolicyStatementUpdate {
 
 export function useReplacePolicyStatement(
   functionName: string,
+  qualifier?: string,
 ): UseMutationResult<PolicyStatement, ApiError, PolicyStatementUpdate> {
   const queryClient = useQueryClient();
   return useMutation<PolicyStatement, ApiError, PolicyStatementUpdate>({
     mutationFn: ({ statementId, fields }) =>
-      lambdaApi.replacePolicyStatement(functionName, statementId, fields),
+      lambdaApi.replacePolicyStatement(functionName, statementId, fields, qualifier),
     // A refused edit may still have changed the policy if the old statement could not go back
     onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policy(functionName) });
-    },
-  });
-}
-
-export function useCreateEventSourceMapping(
-  functionName: string,
-): UseMutationResult<EventSourceMapping, ApiError, CreateEventSourceMappingInput> {
-  const queryClient = useQueryClient();
-  return useMutation<EventSourceMapping, ApiError, CreateEventSourceMappingInput>({
-    mutationFn: (input) => lambdaApi.createEventSourceMapping(functionName, input),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: lambdaQueryKeys.eventSourceMappings(functionName),
-      });
-    },
-  });
-}
-
-export interface EventSourceMappingUpdate {
-  uuid: string;
-  input: UpdateEventSourceMappingInput;
-}
-
-export function useUpdateEventSourceMapping(
-  functionName: string,
-): UseMutationResult<EventSourceMapping, ApiError, EventSourceMappingUpdate> {
-  const queryClient = useQueryClient();
-  return useMutation<EventSourceMapping, ApiError, EventSourceMappingUpdate>({
-    mutationFn: ({ uuid, input }) => lambdaApi.updateEventSourceMapping(uuid, input),
-    onSettled: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: lambdaQueryKeys.eventSourceMappings(functionName),
-      });
-    },
-  });
-}
-
-export interface DeleteManyResult {
-  deleted: string[];
-  failures: { id: string; error: ApiError }[];
-}
-
-function toApiError(error: unknown): ApiError {
-  if (error instanceof ApiError) return error;
-  return new ApiError(0, 'UNKNOWN_ERROR', error instanceof Error ? error.message : String(error));
-}
-
-/** Deletes each trigger in turn and reports the ones that failed instead of stopping. */
-export function useDeleteEventSourceMappings(
-  functionName: string,
-): UseMutationResult<DeleteManyResult, ApiError, string[]> {
-  const queryClient = useQueryClient();
-  return useMutation<DeleteManyResult, ApiError, string[]>({
-    mutationFn: async (uuids) => {
-      const result: DeleteManyResult = { deleted: [], failures: [] };
-      for (const uuid of uuids) {
-        try {
-          await lambdaApi.deleteEventSourceMapping(uuid);
-          result.deleted.push(uuid);
-        } catch (error) {
-          result.failures.push({ id: uuid, error: toApiError(error) });
-        }
-      }
-      return result;
-    },
-    onSettled: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: lambdaQueryKeys.eventSourceMappings(functionName),
-      });
+      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.policyScope(functionName) });
     },
   });
 }

@@ -1,63 +1,48 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
+import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import Grid from '@cloudscape-design/components/grid';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Link from '@cloudscape-design/components/link';
+import SegmentedControl from '@cloudscape-design/components/segmented-control';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
 
 import { CopyableValue } from '../../../components/CopyableValue';
+import { JsonBlock } from '../../../components/JsonBlock';
 import { InfoLink } from '../../../components/InfoLink';
-import { RouterLink } from '../../../components/RouterLink';
-import { ServiceIcon } from '../../../components/ServiceIcon';
-import { SERVICE_ICONS } from '../../../components/service-icons';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
+import { packageDownloadUrl } from '../code/package-api';
 import { formatRelativeTime } from '../lambda-format';
-import { lambdaPaths } from '../lambda-paths';
-import { useEventSourceMappings } from '../lambda-queries';
 import type { FunctionDetail } from '../lambda-types';
-import './function-detail.css';
+import { downloadText, downloadUrl } from './download';
+import { FunctionDiagram } from './FunctionDiagram';
+import { toSamTemplate } from './sam-template';
 
 const DIAGRAM_COLUMNS = { left: 8, right: 4 };
-const DIAGRAM_ICON_SIZE = 32;
+const DIAGRAM_VIEW = 'diagram';
+const TEMPLATE_VIEW = 'template';
+const DOWNLOAD_CODE = 'code';
+const DOWNLOAD_TEMPLATE = 'template';
+const DOWNLOAD_BOTH = 'both';
 
 interface FunctionOverviewProps {
   functionDetail: FunctionDetail;
   isVersion: boolean;
 }
 
-/** The trigger boxes of the diagram; only event source mappings are known to Playground. */
-function TriggerColumn({ functionName }: { functionName: string }) {
-  const navigate = useNavigate();
-  const { data: mappings } = useEventSourceMappings(functionName);
-  const sqsCount = (mappings ?? []).filter((mapping) =>
-    mapping.eventSourceArn?.startsWith('arn:aws:sqs:'),
-  ).length;
-
-  return (
-    <SpaceBetween size="xs">
-      {sqsCount > 0 && (
-        <RouterLink href={lambdaPaths.function(functionName, 'configure', 'triggers')}>
-          <span className="lambda-diagram-box lambda-diagram-trigger">
-            <span className="lambda-diagram-label">
-              <ServiceIcon icon={SERVICE_ICONS.sqs} size={DIAGRAM_ICON_SIZE} />
-              <span>SQS</span>
-            </span>
-            <span>({sqsCount})</span>
-          </span>
-        </RouterLink>
-      )}
-      <Button iconName="add-plus" onClick={() => navigate(lambdaPaths.addTrigger(functionName))}>
-        Add trigger
-      </Button>
-    </SpaceBetween>
-  );
-}
-
 export function FunctionOverview({ functionDetail, isVersion }: FunctionOverviewProps) {
-  const { functionName } = functionDetail;
+  const { functionName, version } = functionDetail;
+  const [view, setView] = useState(DIAGRAM_VIEW);
+
+  function download(itemId: string): void {
+    if (itemId !== DOWNLOAD_TEMPLATE) {
+      downloadUrl(packageDownloadUrl(functionName, isVersion ? version : undefined));
+    }
+    if (itemId !== DOWNLOAD_CODE) {
+      downloadText(toSamTemplate(functionDetail), `${functionName}.yaml`, 'application/yaml');
+    }
+  }
 
   return (
     <ExpandableSection
@@ -65,6 +50,18 @@ export function FunctionOverview({ functionDetail, isVersion }: FunctionOverview
       defaultExpanded
       headerText="Function overview"
       headerInfo={<InfoLink topic="Function overview" />}
+      headerActions={
+        <ButtonDropdown
+          items={[
+            { id: DOWNLOAD_CODE, text: 'Download function code .zip' },
+            { id: DOWNLOAD_TEMPLATE, text: 'Download AWS SAM file' },
+            { id: DOWNLOAD_BOTH, text: 'Download both' },
+          ]}
+          onItemClick={({ detail }) => download(detail.id)}
+        >
+          Download
+        </ButtonDropdown>
+      }
     >
       <Grid
         gridDefinition={[
@@ -72,22 +69,26 @@ export function FunctionOverview({ functionDetail, isVersion }: FunctionOverview
           { colspan: { default: 12, m: DIAGRAM_COLUMNS.right } },
         ]}
       >
-        <div className="lambda-diagram" aria-label="Function diagram">
-          {!isVersion && <TriggerColumn functionName={functionName} />}
-          <div className="lambda-diagram-box lambda-diagram-function">
-            <ServiceIcon icon={SERVICE_ICONS.lambda} size={DIAGRAM_ICON_SIZE} />
-            <div>
-              <Box variant="h3" margin="n">
-                {functionName}
-              </Box>
-              {isVersion && (
-                <Box variant="small" color="text-body-secondary">
-                  Version {functionDetail.version}
-                </Box>
-              )}
-            </div>
-          </div>
-        </div>
+        <SpaceBetween size="s">
+          <SegmentedControl
+            selectedId={view}
+            label="Function overview view"
+            options={[
+              { id: DIAGRAM_VIEW, text: 'Diagram' },
+              { id: TEMPLATE_VIEW, text: 'Template' },
+            ]}
+            onChange={({ detail }) => setView(detail.selectedId)}
+          />
+          {view === TEMPLATE_VIEW ? (
+            <JsonBlock
+              text={toSamTemplate(functionDetail)}
+              label="AWS SAM template"
+              showCopyButton
+            />
+          ) : (
+            <FunctionDiagram functionDetail={functionDetail} isVersion={isVersion} />
+          )}
+        </SpaceBetween>
         <KeyValuePairs
           columns={1}
           items={[

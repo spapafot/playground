@@ -1,0 +1,4 @@
+/* Each part of a request ID, timestamp or log stream stays whole; the parts may break apart */
+.lambda-log-value {
+  white-space: nowrap;
+}

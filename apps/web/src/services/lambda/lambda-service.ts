@@ -1,9 +1,26 @@
-import { lazy } from 'react';
+import Badge from '@cloudscape-design/components/badge';
+import { createElement, lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
-import type { Breadcrumb, RouteParams, ServiceDefinition, ServiceRoute } from '../types';
+import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
+import {
+  functionBreadcrumbs,
+  executionNameOf,
+  functionNameOf,
+  qualifierBreadcrumbs,
+  FUNCTIONS_BREADCRUMB,
+  FUNCTIONS_TITLE,
+  versionBreadcrumb,
+} from './function-breadcrumbs';
+import { FUNCTION_FORM_ROUTES } from './function-form-routes';
 import { LAMBDA_BASE_PATH, lambdaPaths } from './lambda-paths';
+import { RESOURCE_ROUTES } from './resource-routes';
+import { MICROVM_ROUTES } from './microvms/microvm-routes';
+import { WEB_FUNCTION_ROUTES } from './web-functions/web-function-routes';
 
+const DashboardPage = lazy(async () => ({
+  default: (await import('./dashboard/DashboardPage')).DashboardPage,
+}));
 const FunctionListPage = lazy(async () => ({
   default: (await import('./functions/FunctionListPage')).FunctionListPage,
 }));
@@ -13,67 +30,27 @@ const CreateFunctionPage = lazy(async () => ({
 const FunctionDetailPage = lazy(async () => ({
   default: (await import('./function-detail/FunctionDetailPage')).FunctionDetailPage,
 }));
-const EditBasicSettingsPage = lazy(async () => ({
-  default: (await import('./configuration/EditBasicSettingsPage')).EditBasicSettingsPage,
-}));
-const EditEnvironmentVariablesPage = lazy(async () => ({
-  default: (await import('./configuration/EditEnvironmentVariablesPage'))
-    .EditEnvironmentVariablesPage,
-}));
-const EditFunctionUrlPage = lazy(async () => ({
-  default: (await import('./configuration/EditFunctionUrlPage')).EditFunctionUrlPage,
+const EditTriggerPage = lazy(async () => ({
+  default: (await import('./triggers/EditTriggerPages')).EditTriggerPage,
 }));
 const AddTriggerPage = lazy(async () => ({
-  default: (await import('./configuration/AddTriggerPage')).AddTriggerPage,
-}));
-const AddPermissionsPage = lazy(async () => ({
-  default: (await import('./configuration/PermissionStatementPages')).AddPermissionsPage,
+  default: (await import('./triggers/AddTriggerPage')).AddTriggerPage,
 }));
 const EditPermissionsPage = lazy(async () => ({
   default: (await import('./configuration/PermissionStatementPages')).EditPermissionsPage,
 }));
-const EditRuntimeSettingsPage = lazy(async () => ({
-  default: (await import('./code/EditRuntimeSettingsPage')).EditRuntimeSettingsPage,
-}));
-const CreateAliasPage = lazy(async () => ({
-  default: (await import('./aliases/CreateAliasPage')).CreateAliasPage,
-}));
 const EditAliasPage = lazy(async () => ({
   default: (await import('./aliases/EditAliasPage')).EditAliasPage,
+}));
+const DurableExecutionPage = lazy(async () => ({
+  default: (await import('./durable-executions/DurableExecutionPage')).DurableExecutionPage,
 }));
 const AliasDetailPage = lazy(async () => ({
   default: (await import('./aliases/AliasDetailPage')).AliasDetailPage,
 }));
 
-// The console now calls Lambda functions "Event Functions" in its list, nav and titles
-const FUNCTIONS_TITLE = 'Event Functions';
-const FUNCTIONS_BREADCRUMB: Breadcrumb = { text: FUNCTIONS_TITLE, href: lambdaPaths.functions };
-
-function functionName(params: RouteParams): string {
-  return params.name ?? '';
-}
-
-function functionBreadcrumbs(params: RouteParams): Breadcrumb[] {
-  const name = functionName(params);
-  return [FUNCTIONS_BREADCRUMB, { text: name, href: lambdaPaths.function(name) }];
-}
-
-/** A page under a function, such as "Edit basic settings". */
-function functionSubpage(
-  title: string,
-  href: (functionName: string) => string,
-): Pick<ServiceRoute, 'pageTitle' | 'breadcrumbs'> {
-  return {
-    pageTitle: (params) => `${title} | ${functionName(params)} | ${FUNCTIONS_TITLE}`,
-    breadcrumbs: (params) => [
-      ...functionBreadcrumbs(params),
-      { text: title, href: href(functionName(params)) },
-    ],
-  };
-}
-
 function aliasBreadcrumbs(params: RouteParams): Breadcrumb[] {
-  const name = functionName(params);
+  const name = functionNameOf(params);
   const aliasName = params.alias ?? '';
   return [
     ...functionBreadcrumbs(params),
@@ -91,8 +68,56 @@ export const lambdaService: ServiceDefinition = {
   icon: SERVICE_ICONS.lambda,
   basePath: LAMBDA_BASE_PATH,
   homePath: lambdaPaths.functions,
-  navItems: [{ type: 'link', text: FUNCTIONS_TITLE, href: lambdaPaths.functions }],
+  navItems: [
+    { type: 'link', text: 'Dashboard', href: lambdaPaths.dashboard },
+    { type: 'divider' },
+    { type: 'link', text: FUNCTIONS_TITLE, href: lambdaPaths.functions },
+    {
+      type: 'link',
+      text: 'Web Functions',
+      href: lambdaPaths.webFunctions,
+      info: createElement(Badge, { color: 'green' }, 'New'),
+    },
+    {
+      type: 'section',
+      text: 'Event Function resources',
+      items: [
+        { type: 'link', text: 'Capacity providers', href: lambdaPaths.capacityProviders },
+        {
+          type: 'link',
+          text: 'Code signing configurations',
+          href: lambdaPaths.codeSigningConfigs,
+        },
+        { type: 'link', text: 'Event source mappings', href: lambdaPaths.eventSourceMappings },
+        { type: 'link', text: 'Layers', href: lambdaPaths.layers },
+      ],
+    },
+    { type: 'divider' },
+    {
+      type: 'section',
+      text: 'MicroVMs',
+      items: [
+        {
+          type: 'link',
+          text: 'MicroVM Images',
+          href: lambdaPaths.microvmImages,
+          info: createElement(Badge, { color: 'green' }, 'New'),
+        },
+        { type: 'link', text: 'MicroVMs', href: lambdaPaths.microvms },
+      ],
+    },
+    { type: 'divider' },
+    { type: 'link', text: 'Network connectors', href: lambdaPaths.networkConnectors },
+    { type: 'divider' },
+    { type: 'link', text: 'Search functions by name', href: lambdaPaths.searchFunctions },
+  ],
   routes: [
+    {
+      path: lambdaPaths.dashboard,
+      component: DashboardPage,
+      pageTitle: () => 'Dashboard',
+      breadcrumbs: () => [{ text: 'Dashboard', href: lambdaPaths.dashboard }],
+    },
     {
       path: lambdaPaths.functions,
       component: FunctionListPage,
@@ -112,73 +137,62 @@ export const lambdaService: ServiceDefinition = {
     {
       path: lambdaPaths.functionPattern,
       component: FunctionDetailPage,
-      pageTitle: (params) => `${functionName(params)} | ${FUNCTIONS_TITLE}`,
+      pageTitle: (params) => `${functionNameOf(params)} | ${FUNCTIONS_TITLE}`,
       breadcrumbs: functionBreadcrumbs,
       closesNavigation: true,
     },
-    {
-      path: lambdaPaths.editBasicSettingsPattern,
-      component: EditBasicSettingsPage,
-      ...functionSubpage('Edit basic settings', lambdaPaths.editBasicSettings),
-      closesNavigation: true,
-    },
-    {
-      path: lambdaPaths.editEnvironmentVariablesPattern,
-      component: EditEnvironmentVariablesPage,
-      ...functionSubpage('Edit environment variables', lambdaPaths.editEnvironmentVariables),
-      closesNavigation: true,
-    },
-    {
-      path: lambdaPaths.editRuntimeSettingsPattern,
-      component: EditRuntimeSettingsPage,
-      ...functionSubpage('Edit runtime settings', lambdaPaths.editRuntimeSettings),
-      closesNavigation: true,
-    },
-    {
-      path: lambdaPaths.editFunctionUrlPattern,
-      component: EditFunctionUrlPage,
-      ...functionSubpage('Configure Function URL', lambdaPaths.editFunctionUrl),
-      closesNavigation: true,
-    },
+    ...RESOURCE_ROUTES,
+    ...WEB_FUNCTION_ROUTES,
+    ...MICROVM_ROUTES,
+    ...FUNCTION_FORM_ROUTES,
     {
       path: lambdaPaths.addTriggerPattern,
       component: AddTriggerPage,
-      pageTitle: (params) => `Add trigger | ${functionName(params)} | ${FUNCTIONS_TITLE}`,
-      // The console shows only "Lambda > Add triggers" here, without the function
-      breadcrumbs: (params) => [
-        { text: 'Add triggers', href: lambdaPaths.addTrigger(functionName(params)) },
-      ],
+      pageTitle: (params) => `Add trigger | ${functionNameOf(params)} | ${FUNCTIONS_TITLE}`,
+      // The console shows only "Lambda > Add triggers" here, without the function. A trigger of a
+      // version needs the way back to it, so that form leads through the function and version.
+      breadcrumbs: (params, searchParams) => {
+        const name = functionNameOf(params);
+        const version = qualifierBreadcrumbs(name, searchParams);
+        return [
+          ...(version.length > 0 ? [...functionBreadcrumbs(params), ...version] : []),
+          { text: 'Add triggers', href: lambdaPaths.addTrigger(name) },
+        ];
+      },
       closesNavigation: true,
     },
     {
-      path: lambdaPaths.addPermissionsPattern,
-      component: AddPermissionsPage,
-      ...functionSubpage('Add permissions', lambdaPaths.addPermissions),
-      closesNavigation: true,
-    },
-    {
-      path: lambdaPaths.editPermissionsPattern,
-      component: EditPermissionsPage,
-      pageTitle: (params) => `Edit permissions | ${functionName(params)} | ${FUNCTIONS_TITLE}`,
-      breadcrumbs: (params) => [
+      path: lambdaPaths.editTriggerPattern,
+      component: EditTriggerPage,
+      pageTitle: (params) => `Edit trigger | ${functionNameOf(params)} | ${FUNCTIONS_TITLE}`,
+      breadcrumbs: (params, searchParams) => [
         ...functionBreadcrumbs(params),
+        ...qualifierBreadcrumbs(functionNameOf(params), searchParams),
         {
-          text: 'Edit permissions',
-          href: lambdaPaths.editPermissions(functionName(params), params.sid ?? ''),
+          text: 'Edit trigger',
+          href: lambdaPaths.editTrigger(functionNameOf(params), params.uuid ?? ''),
         },
       ],
       closesNavigation: true,
     },
     {
-      path: lambdaPaths.createAliasPattern,
-      component: CreateAliasPage,
-      ...functionSubpage('Create alias', lambdaPaths.createAlias),
+      path: lambdaPaths.editPermissionsPattern,
+      component: EditPermissionsPage,
+      pageTitle: (params) => `Edit permissions | ${functionNameOf(params)} | ${FUNCTIONS_TITLE}`,
+      breadcrumbs: (params, searchParams) => [
+        ...functionBreadcrumbs(params),
+        ...qualifierBreadcrumbs(functionNameOf(params), searchParams),
+        {
+          text: 'Edit permissions',
+          href: lambdaPaths.editPermissions(functionNameOf(params), params.sid ?? ''),
+        },
+      ],
       closesNavigation: true,
     },
     {
       path: lambdaPaths.aliasPattern,
       component: AliasDetailPage,
-      pageTitle: (params) => `${functionName(params)}:${params.alias ?? ''} | ${FUNCTIONS_TITLE}`,
+      pageTitle: (params) => `${functionNameOf(params)}:${params.alias ?? ''} | ${FUNCTIONS_TITLE}`,
       breadcrumbs: aliasBreadcrumbs,
       closesNavigation: true,
     },
@@ -186,12 +200,12 @@ export const lambdaService: ServiceDefinition = {
       path: lambdaPaths.editAliasPattern,
       component: EditAliasPage,
       pageTitle: (params) =>
-        `Edit alias | ${functionName(params)}:${params.alias ?? ''} | ${FUNCTIONS_TITLE}`,
+        `Edit alias | ${functionNameOf(params)}:${params.alias ?? ''} | ${FUNCTIONS_TITLE}`,
       breadcrumbs: (params) => [
         ...aliasBreadcrumbs(params),
         {
           text: 'Edit alias',
-          href: lambdaPaths.editAlias(functionName(params), params.alias ?? ''),
+          href: lambdaPaths.editAlias(functionNameOf(params), params.alias ?? ''),
         },
       ],
       closesNavigation: true,
@@ -199,12 +213,28 @@ export const lambdaService: ServiceDefinition = {
     {
       path: lambdaPaths.versionPattern,
       component: FunctionDetailPage,
-      pageTitle: (params) => `${functionName(params)}:${params.version ?? ''} | ${FUNCTIONS_TITLE}`,
+      pageTitle: (params) =>
+        `${functionNameOf(params)}:${params.version ?? ''} | ${FUNCTIONS_TITLE}`,
+      breadcrumbs: (params) => [
+        ...functionBreadcrumbs(params),
+        versionBreadcrumb(functionNameOf(params), params.version ?? ''),
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: lambdaPaths.durableExecutionPattern,
+      component: DurableExecutionPage,
+      pageTitle: (params) =>
+        `${executionNameOf(params)} | ${functionNameOf(params)} | ${FUNCTIONS_TITLE}`,
       breadcrumbs: (params) => [
         ...functionBreadcrumbs(params),
         {
-          text: `Version ${params.version ?? ''}`,
-          href: lambdaPaths.version(functionName(params), params.version ?? ''),
+          text: 'Durable executions',
+          href: lambdaPaths.function(functionNameOf(params), 'durableExecutions'),
+        },
+        {
+          text: executionNameOf(params),
+          href: lambdaPaths.durableExecution(functionNameOf(params), params.executionArn ?? ''),
         },
       ],
       closesNavigation: true,

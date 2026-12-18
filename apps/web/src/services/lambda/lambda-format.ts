@@ -55,6 +55,14 @@ export function isPythonRuntime(runtime: string | null | undefined): boolean {
   return runtime?.startsWith('python') ?? false;
 }
 
+const SNAPSTART_MIN_PYTHON_MINOR = 12;
+
+/** SnapStart caches initialized Python 3.12 and later; Node.js has no support for it. */
+export function supportsSnapStart(runtime: string | null | undefined): boolean {
+  const minor = /^python3\.(\d+)$/.exec(runtime ?? '')?.[1];
+  return minor !== undefined && Number(minor) >= SNAPSTART_MIN_PYTHON_MINOR;
+}
+
 const LANGUAGE_BY_EXTENSION: Record<string, EditorLanguage> = {
   js: 'javascript',
   mjs: 'javascript',
@@ -89,6 +97,17 @@ export function formatMilliseconds(value: number | null | undefined): string {
 
 export function formatArchitecture(architectures: string[]): string {
   return architectures.length > 0 ? architectures.join(', ') : 'x86_64';
+}
+
+const BYTES_PER_KILOBYTE = 1024;
+const BYTES_PER_MEGABYTE = BYTES_PER_KILOBYTE * BYTES_PER_KILOBYTE;
+
+/** "263 bytes", "2.4 kB", "38.2 MB", as the console's Package size. */
+export function formatPackageSize(bytes: number): string {
+  if (bytes === 1) return '1 byte';
+  if (bytes < BYTES_PER_KILOBYTE) return `${bytes} bytes`;
+  if (bytes < BYTES_PER_MEGABYTE) return `${(bytes / BYTES_PER_KILOBYTE).toFixed(1)} kB`;
+  return `${(bytes / BYTES_PER_MEGABYTE).toFixed(1)} MB`;
 }
 
 const relativeTimeFormatter = new Intl.RelativeTimeFormat('en', { numeric: 'always' });

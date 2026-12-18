@@ -30,7 +30,9 @@ export function AliasesTab({ functionName }: AliasesTabProps) {
   const navigate = useNavigate();
   const { data: aliases, error, isPending, isFetching, refetch } = useAliases(functionName);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  // The name stays here, not in the selection: the list refetch drops the deleted alias before the
+  // modal reports success
+  const [deletingAlias, setDeletingAlias] = useState<string | null>(null);
   const goToCreate = () => navigate(lambdaPaths.createAlias(functionName));
 
   const columns: TableProps.ColumnDefinition<FunctionAlias>[] = [
@@ -115,7 +117,10 @@ export function AliasesTab({ functionName }: AliasesTabProps) {
                 >
                   Edit
                 </Button>
-                <Button disabled={!selected} onClick={() => setIsDeleteOpen(true)}>
+                <Button
+                  disabled={!selected}
+                  onClick={() => setDeletingAlias(selected?.name ?? null)}
+                >
                   Delete
                 </Button>
                 <Button onClick={goToCreate}>Create alias</Button>
@@ -142,11 +147,11 @@ export function AliasesTab({ functionName }: AliasesTabProps) {
           />
         }
       />
-      {isDeleteOpen && selected && (
+      {deletingAlias && (
         <DeleteAliasModal
           functionName={functionName}
-          aliasName={selected.name}
-          onDismiss={() => setIsDeleteOpen(false)}
+          aliasName={deletingAlias}
+          onDismiss={() => setDeletingAlias(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

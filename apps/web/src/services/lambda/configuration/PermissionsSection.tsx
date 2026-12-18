@@ -1,10 +1,8 @@
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
-import Container from '@cloudscape-design/components/container';
 import CopyToClipboard from '@cloudscape-design/components/copy-to-clipboard';
 import Header from '@cloudscape-design/components/header';
-import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
@@ -13,12 +11,12 @@ import { useNavigate } from 'react-router-dom';
 import { InfoLink } from '../../../components/InfoLink';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { formatJsonText, roleNameFromArn } from '../lambda-format';
-import { externalPaths, lambdaPaths } from '../lambda-paths';
+import { ExecutionRoleContainer } from '../execution-role/ExecutionRoleContainer';
+import { formatJsonText } from '../lambda-format';
+import { lambdaPaths } from '../lambda-paths';
 import { useFunctionPolicy, useRemovePolicyStatement } from '../lambda-queries';
 import type { FunctionDetail, PolicyStatement } from '../lambda-types';
 
@@ -52,12 +50,24 @@ function EmptyPolicy({ onAddPermissions }: { onAddPermissions: () => void }) {
   );
 }
 
-function ResourcePolicyContainer({ functionName }: { functionName: string }) {
+function ResourcePolicyContainer({
+  functionName,
+  version,
+}: {
+  functionName: string;
+  version: string | undefined;
+}) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const { data: policy, error, isPending, isFetching, refetch } = useFunctionPolicy(functionName);
-  const removeStatement = useRemovePolicyStatement(functionName);
+  const {
+    data: policy,
+    error,
+    isPending,
+    isFetching,
+    refetch,
+  } = useFunctionPolicy(functionName, version);
+  const removeStatement = useRemovePolicyStatement(functionName, version);
   const [selected, setSelected] = useState<PolicyStatement[]>([]);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDocumentOpen, setIsDocumentOpen] = useState(false);
@@ -108,12 +118,13 @@ function ResourcePolicyContainer({ functionName }: { functionName: string }) {
             disabled={!statement?.editable}
             disabledReason={statement && !statement.editable ? NOT_EDITABLE_REASON : undefined}
             onClick={() =>
-              statement && navigate(lambdaPaths.editPermissions(functionName, statement.sid))
+              statement &&
+              navigate(lambdaPaths.editPermissions(functionName, statement.sid, version))
             }
           >
             Edit
           </Button>
-          <Button onClick={() => navigate(lambdaPaths.addPermissions(functionName))}>
+          <Button onClick={() => navigate(lambdaPaths.addPermissions(functionName, version))}>
             Add permissions
           </Button>
         </SpaceBetween>
@@ -146,7 +157,7 @@ function ResourcePolicyContainer({ functionName }: { functionName: string }) {
         }}
         empty={
           <EmptyPolicy
-            onAddPermissions={() => navigate(lambdaPaths.addPermissions(functionName))}
+            onAddPermissions={() => navigate(lambdaPaths.addPermissions(functionName, version))}
           />
         }
       />
@@ -180,43 +191,18 @@ function ResourcePolicyContainer({ functionName }: { functionName: string }) {
   );
 }
 
-export function PermissionsSection({ functionDetail }: { functionDetail: FunctionDetail }) {
-  const navigate = useNavigate();
-  const roleName = roleNameFromArn(functionDetail.role);
-
+/** Configuration > Permissions; a published version has its own resource-based policy. */
+export function PermissionsSection({
+  functionDetail,
+  version,
+}: {
+  functionDetail: FunctionDetail;
+  version?: string;
+}) {
   return (
     <SpaceBetween size="l">
-      <Container
-        header={
-          <Header
-            variant="h2"
-            actions={
-              <Button
-                onClick={() => navigate(lambdaPaths.editBasicSettings(functionDetail.functionName))}
-              >
-                Edit
-              </Button>
-            }
-          >
-            Execution role
-          </Header>
-        }
-      >
-        <KeyValuePairs
-          columns={1}
-          items={[
-            {
-              label: 'Role name',
-              value: functionDetail.role ? (
-                <RouterLink href={externalPaths.iamRole(roleName)}>{roleName}</RouterLink>
-              ) : (
-                EMPTY_VALUE
-              ),
-            },
-          ]}
-        />
-      </Container>
-      <ResourcePolicyContainer functionName={functionDetail.functionName} />
+      <ExecutionRoleContainer functionDetail={functionDetail} readOnly={version !== undefined} />
+      <ResourcePolicyContainer functionName={functionDetail.functionName} version={version} />
     </SpaceBetween>
   );
 }

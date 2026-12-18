@@ -1,7 +1,7 @@
 import { EmulatorUnreachableError } from './connection.js';
 
 export interface ApiError {
-  status: 400 | 403 | 404 | 409 | 500 | 501 | 503;
+  status: 400 | 403 | 404 | 409 | 429 | 500 | 501 | 503;
   code: string;
   message: string;
 }
@@ -19,7 +19,8 @@ const NETWORK_ERROR_CODES = new Set([
 ]);
 
 const NOT_IMPLEMENTED_STATUS = 501;
-const PASS_THROUGH_STATUSES = new Set<number>([400, 403, 404, 409]);
+// 429 is a throttled request, for example an invoke of a function with no concurrency left
+const PASS_THROUGH_STATUSES = new Set<number>([400, 403, 404, 409, 429]);
 
 // Several services (SQS, DynamoDB, EventBridge) answer 400 for a missing or busy resource, so
 // the status is taken from the error name to give the web one way to detect these cases

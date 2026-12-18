@@ -111,6 +111,33 @@ describe('AliasesTab', () => {
     expect(screen.getByText('Production')).toBeInTheDocument();
   });
 
+  it('should delete the selected alias and keep the success message', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    mockApi({
+      ...versionRoutes(),
+      // The list answers without the alias once it is deleted, as the API does
+      [functionApiUrl(FUNCTION_NAME, '/aliases')]: () => ({
+        body: { aliases: isDeleted ? [] : [weightedAlias] },
+      }),
+      [`DELETE ${functionApiUrl(FUNCTION_NAME, '/aliases/live')}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
+    });
+    renderApp(`${BASE_PATH}?tab=aliases`);
+    await user.click(await screen.findByRole('radio', { name: 'Select live' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Alias live deleted successfully.')).toBeVisible();
+    expect(await screen.findByText('No aliases')).toBeInTheDocument();
+  });
+
   it('should show the empty state without aliases', async () => {
     // Arrange
     mockApi({

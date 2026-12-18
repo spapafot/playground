@@ -4,6 +4,7 @@ import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
+import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -14,7 +15,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ExecutionRolePicker } from '../components/ExecutionRolePicker';
 import { FunctionPageState } from '../components/FunctionPageState';
-import { roleNameFromArn } from '../lambda-format';
+import { roleNameFromArn, supportsSnapStart } from '../lambda-format';
 import { externalPaths, lambdaPaths } from '../lambda-paths';
 import { useFunction, useUpdateConfiguration } from '../lambda-queries';
 import type { FunctionDetail, UpdateConfigurationInput } from '../lambda-types';
@@ -36,7 +37,11 @@ interface BasicSettings {
   timeoutMinutes: string;
   timeoutSeconds: string;
   role: string;
+  snapStart: string;
 }
+
+const SNAPSTART_OFF = 'None';
+const SNAPSTART_ON = 'PublishedVersions';
 
 type SettingsErrors = Partial<Record<keyof BasicSettings | 'timeout', string>>;
 
@@ -85,6 +90,12 @@ function changedFields(detail: FunctionDetail, settings: BasicSettings): UpdateC
       ephemeralStorageSize === detail.ephemeralStorageSize ? undefined : ephemeralStorageSize,
     timeout: timeout === detail.timeout ? undefined : timeout,
     role: settings.role === detail.role ? undefined : settings.role,
+    snapStart:
+      settings.snapStart === (detail.snapStart ?? SNAPSTART_OFF)
+        ? undefined
+        : settings.snapStart === SNAPSTART_ON
+          ? SNAPSTART_ON
+          : SNAPSTART_OFF,
   };
 }
 
@@ -101,6 +112,7 @@ function BasicSettingsForm({ functionDetail }: { functionDetail: FunctionDetail 
     timeoutMinutes: String(Math.floor(functionDetail.timeout / SECONDS_PER_MINUTE)),
     timeoutSeconds: String(functionDetail.timeout % SECONDS_PER_MINUTE),
     role: functionDetail.role,
+    snapStart: functionDetail.snapStart ?? SNAPSTART_OFF,
   });
   const [isSubmitted, setIsSubmitted] = useState(false);
   const errors = isSubmitted ? validate(settings) : {};
@@ -215,6 +227,24 @@ function BasicSettingsForm({ functionDetail }: { functionDetail: FunctionDetail 
                 </div>
               </div>
             </FormField>
+            {supportsSnapStart(functionDetail.runtime) && (
+              <FormField
+                label="SnapStart"
+                info={<InfoLink topic="SnapStart" />}
+                description="Reduce startup time by having Lambda cache a snapshot of your function after the function has initialized."
+                constraintText="Lambda caches a snapshot when you publish a version. The unpublished version ($LATEST) starts as before."
+              >
+                <RadioGroup
+                  ariaLabel="SnapStart"
+                  value={settings.snapStart}
+                  onChange={({ detail }) => update('snapStart')(detail.value)}
+                  items={[
+                    { value: SNAPSTART_OFF, label: 'None' },
+                    { value: SNAPSTART_ON, label: 'Published versions' },
+                  ]}
+                />
+              </FormField>
+            )}
             <SpaceBetween size="xs">
               <ExecutionRolePicker
                 roleArn={settings.role}

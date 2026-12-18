@@ -12,8 +12,10 @@ import type { FunctionDetail } from '../lambda-types';
 
 export function GeneralConfigurationSection({
   functionDetail,
+  readOnly = false,
 }: {
   functionDetail: FunctionDetail;
+  readOnly?: boolean;
 }) {
   const navigate = useNavigate();
   return (
@@ -23,11 +25,13 @@ export function GeneralConfigurationSection({
           variant="h2"
           info={<InfoLink topic="General configuration" />}
           actions={
-            <Button
-              onClick={() => navigate(lambdaPaths.editBasicSettings(functionDetail.functionName))}
-            >
-              Edit
-            </Button>
+            !readOnly && (
+              <Button
+                onClick={() => navigate(lambdaPaths.editBasicSettings(functionDetail.functionName))}
+              >
+                Edit
+              </Button>
+            )
           }
         >
           General configuration
@@ -44,6 +48,10 @@ export function GeneralConfigurationSection({
             value: formatMegabytes(functionDetail.ephemeralStorageSize),
           },
           { label: 'Timeout', value: formatTimeout(functionDetail.timeout) },
+          {
+            label: 'SnapStart',
+            value: functionDetail.snapStart === 'PublishedVersions' ? 'Published versions' : 'None',
+          },
         ]}
       />
     </Container>

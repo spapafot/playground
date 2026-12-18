@@ -21,6 +21,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { FunctionPageState } from '../components/FunctionPageState';
 import { lambdaPaths } from '../lambda-paths';
+import { qualifiedFunctionName, useQualifierParam } from '../qualifier-param';
 import {
   useAddPolicyStatement,
   useFunction,
@@ -88,6 +89,7 @@ function PermissionStatementForm({
   onSubmit,
 }: PermissionStatementFormProps) {
   const navigate = useNavigate();
+  const qualifier = useQualifierParam();
   const [values, setValues] = useState(initialValues);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [conflictingId, setConflictingId] = useState<string | null>(null);
@@ -118,7 +120,7 @@ function PermissionStatementForm({
             submitLabel="Save"
             isSubmitting={isSubmitting}
             onCancel={() =>
-              navigate(lambdaPaths.function(functionName, 'configure', 'permissions'))
+              navigate(lambdaPaths.configuration(functionName, 'permissions', qualifier))
             }
           />
         }
@@ -216,7 +218,14 @@ function PermissionStatementForm({
               </SpaceBetween>
             )}
             <FormField label="Action">
-              <Select selectedOption={ACTION_OPTION} options={[ACTION_OPTION]} ariaLabel="Action" />
+              {/* The only action offered, so the select is read-only and ignores changes */}
+              <Select
+                selectedOption={ACTION_OPTION}
+                options={[ACTION_OPTION]}
+                ariaLabel="Action"
+                readOnly
+                onChange={() => undefined}
+              />
             </FormField>
           </SpaceBetween>
         </Container>
@@ -234,16 +243,17 @@ function AddPermissionsForm({ functionDetail }: { functionDetail: FunctionDetail
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const addStatement = useAddPolicyStatement(functionName);
+  const qualifier = useQualifierParam();
+  const addStatement = useAddPolicyStatement(functionName, qualifier);
 
   function submit(input: AddPermissionInput, onConflict: () => void): void {
     addStatement.mutate(input, {
       onSuccess: () => {
         notify({
           type: 'success',
-          content: `The statement ${input.statementId} was added to the policy of function ${functionName}.`,
+          content: `The statement ${input.statementId} was added to the policy of function ${qualifiedFunctionName(functionName, qualifier)}.`,
         });
-        navigate(lambdaPaths.function(functionName, 'configure', 'permissions'));
+        navigate(lambdaPaths.configuration(functionName, 'permissions', qualifier));
       },
       onError: (error) => {
         if (isConflict(error)) onConflict();
@@ -285,9 +295,10 @@ function EditPermissionsForm({
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const policy = useFunctionPolicy(functionName);
-  const replaceStatement = useReplacePolicyStatement(functionName);
-  const permissionsPath = lambdaPaths.function(functionName, 'configure', 'permissions');
+  const qualifier = useQualifierParam();
+  const policy = useFunctionPolicy(functionName, qualifier);
+  const replaceStatement = useReplacePolicyStatement(functionName, qualifier);
+  const permissionsPath = lambdaPaths.configuration(functionName, 'permissions', qualifier);
   const statement = policy.data?.statements.find((item) => item.sid === statementId);
 
   if (policy.error) {

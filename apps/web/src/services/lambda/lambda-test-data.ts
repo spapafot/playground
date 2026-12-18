@@ -70,7 +70,18 @@ export function createFunctionConfiguration(
     revisionId: 'e85d5ca1-f4b1-460d-a53f-17b386aa8114',
     logGroup: `/aws/lambda/${functionName}`,
     logFormat: 'Text',
+    kmsKeyArn: null,
+    applicationLogLevel: null,
+    systemLogLevel: null,
     snapStart: 'None',
+    tracingMode: 'PassThrough',
+    layers: [],
+    vpc: null,
+    fileSystems: [],
+    durable: null,
+    tenantIsolationMode: null,
+    capacityProviderArn: null,
+    runtimeVersionArn: null,
     ...overrides,
   };
 }
@@ -100,6 +111,7 @@ export function createFunctionCode(overrides: Partial<FunctionCode> = {}): Funct
     omittedFiles: [],
     editable: true,
     unavailableReason: null,
+    sourceKmsKeyArn: null,
     ...overrides,
   };
 }
@@ -151,6 +163,19 @@ export function createEventSourceMapping(
     filterPatterns: [],
     lastModified: LAST_MODIFIED,
     lastProcessingResult: null,
+    kmsKeyArn: null,
+    metricsEnabled: false,
+    provisionedPollers: null,
+    startingPosition: null,
+    maximumRetryAttempts: null,
+    maximumRecordAgeInSeconds: null,
+    bisectBatchOnFunctionError: null,
+    parallelizationFactor: null,
+    tumblingWindowInSeconds: null,
+    onFailureDestinationArn: null,
+    topic: null,
+    consumerGroupId: null,
+    queue: null,
     ...overrides,
   };
 }
@@ -196,5 +221,11 @@ export function functionPageRoutes(detail: FunctionDetail, code = createFunction
       body: { eventSourceMappings: [] },
     },
     [functionApiUrl(functionName, '/code')]: { body: { code } },
+    [functionApiUrl(functionName, '/push-triggers')]: { body: { pushTriggers: [] } },
+    [functionApiUrl(functionName, '/layers')]: { body: { layers: [] } },
+    [functionApiUrl(functionName, '/shareable-test-events')]: { body: { events: [] } },
+    [functionApiUrl(functionName, '/runtime-management')]: {
+      body: { runtimeManagement: { updateRuntimeOn: 'Auto', runtimeVersionArn: null } },
+    },
   };
 }

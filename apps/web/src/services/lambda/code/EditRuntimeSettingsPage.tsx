@@ -3,6 +3,7 @@ import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
+import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
@@ -12,10 +13,11 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { FunctionPageState } from '../components/FunctionPageState';
-import { RUNTIME_OPTIONS, runtimeLabel } from '../lambda-format';
+import { formatArchitecture, RUNTIME_OPTIONS, runtimeLabel } from '../lambda-format';
 import { lambdaPaths } from '../lambda-paths';
-import { useFunction, useUpdateConfiguration } from '../lambda-queries';
+import { useFunction } from '../lambda-queries';
 import type { FunctionDetail } from '../lambda-types';
+import { useUpdateRuntimeSettings } from './package-api';
 
 const MAX_HANDLER_LENGTH = 128;
 
@@ -24,7 +26,9 @@ function RuntimeSettingsForm({ functionDetail }: { functionDetail: FunctionDetai
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const updateConfiguration = useUpdateConfiguration(functionName);
+  const updateSettings = useUpdateRuntimeSettings(functionName);
+  const currentArchitecture = formatArchitecture(functionDetail.architectures);
+  const [architecture, setArchitecture] = useState(currentArchitecture);
   const [runtime, setRuntime] = useState(functionDetail.runtime ?? '');
   const [handler, setHandler] = useState(functionDetail.handler ?? '');
   const handlerError =
@@ -36,10 +40,11 @@ function RuntimeSettingsForm({ functionDetail }: { functionDetail: FunctionDetai
   function submit(event: FormEvent): void {
     event.preventDefault();
     if (handlerError) return;
-    updateConfiguration.mutate(
+    updateSettings.mutate(
       {
         runtime: runtime === functionDetail.runtime ? undefined : runtime,
         handler: handler === functionDetail.handler ? undefined : handler.trim(),
+        architecture: architecture === currentArchitecture ? undefined : architecture,
       },
       {
         onSuccess: () => {
@@ -61,7 +66,7 @@ function RuntimeSettingsForm({ functionDetail }: { functionDetail: FunctionDetai
         actions={
           <FormActions
             submitLabel="Save"
-            isSubmitting={updateConfiguration.isPending}
+            isSubmitting={updateSettings.isPending}
             onCancel={() => navigate(backPath)}
           />
         }
@@ -95,6 +100,21 @@ function RuntimeSettingsForm({ functionDetail }: { functionDetail: FunctionDetai
                 value={handler}
                 ariaLabel="Handler"
                 onChange={({ detail }) => setHandler(detail.value)}
+              />
+            </FormField>
+            <FormField
+              label="Architecture"
+              info={<InfoLink topic="Architecture" />}
+              description="Choose the instruction set architecture you want for your function code."
+            >
+              <RadioGroup
+                ariaLabel="Architecture"
+                value={architecture}
+                onChange={({ detail }) => setArchitecture(detail.value)}
+                items={[
+                  { value: 'arm64', label: 'arm64' },
+                  { value: 'x86_64', label: 'x86_64' },
+                ]}
               />
             </FormField>
           </SpaceBetween>

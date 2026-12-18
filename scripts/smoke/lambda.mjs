@@ -66,6 +66,11 @@ const sqsRoleArn = `arn:aws:iam::${ACCOUNT_ID}:role/${sqsRoleName}`;
 const codeMarker = `smoke-marker-${suffix}`;
 const statementId = `lc-lw-a-smoke-sns-${suffix}`;
 const topicArn = `arn:aws:sns:${REGION}:${ACCOUNT_ID}:lc-lw-a-smoke-topic-${suffix}`;
+const durableFunction = `lc-lambda-smoke-durable-${suffix}`;
+const shareableEventName = 'smoke-shared';
+// IoT rule names take letters, digits and underscores only
+const iotRuleName = `lc_lambda_smoke_${suffix.replace(/-/g, '_')}`;
+const corsOrigin = 'https://smoke.example.com';
 
 const problems = [];
 const transientProblems = [];
@@ -477,6 +482,163 @@ async function publishVersionAndAlias(page, functionName) {
   await screenshot(page, 'versions');
 }
 
+async function pollUntilVisible(page, locator, refresh, what) {
+  const deadline = Date.now() + POLL_TIMEOUT_MS;
+  await locator.waitFor({ timeout: POLL_INTERVAL_MS }).catch(() => {});
+  while (Date.now() < deadline && !(await locator.isVisible())) {
+    await refresh();
+    await page.waitForTimeout(POLL_INTERVAL_MS);
+  }
+  if (!(await locator.isVisible())) throw new Error(`${what} did not appear in time.`);
+}
+
+async function checkMonitorLogTables(page, functionName) {
+  log('Monitor: Filter metrics by, the asynchronous widgets and the Logs Insights tables');
+  await page.getByText('Filter metrics by', { exact: true }).first().waitFor();
+  await page.getByRole('region', { name: 'Async events', exact: true }).waitFor();
+  await page.getByRole('region', { name: 'Iterator age', exact: true }).waitFor();
+  const title = 'Most expensive invocations in GB-seconds (memory assigned * billed duration)';
+  const table = page.getByRole('table', { name: title });
+  await pollUntilVisible(
+    page,
+    table.getByText(/[0-9a-f]{8}-[0-9a-f]{4}-/).first(),
+    () => page.getByRole('button', { name: `Refresh ${title}` }).click(),
+    `An invocation of ${functionName} in the most expensive table`,
+  );
+  await page.getByRole('table', { name: /^Failed invocations/ }).waitFor();
+  await screenshot(page, 'monitor-log-tables');
+}
+
+async function checkShareableEventAndLiveTail(page) {
+  log('Test tab: a shareable event and CloudWatch Logs Live Tail');
+  await openTab(page, 'Test');
+  await page.getByRole('button', { name: 'CloudWatch Logs Live Tail' }).click();
+  const tailTable = page.getByRole('table', { name: 'Live Tail events' });
+  await tailTable.waitFor();
+  await page.getByText(/Live Tail session started/).waitFor();
+  await page.getByText('Create new event', { exact: true }).click();
+  await page.getByRole('radio', { name: 'Shareable' }).check();
+  await page.getByPlaceholder('MyEventName').fill(shareableEventName);
+  await replaceEditorText(page, 0, '{"source": "shareable smoke"}');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectText(page, `The test event "${shareableEventName}" was successfully saved.`);
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await expectText(page, /Executing function: succeeded/);
+  await tailTable.getByText(codeMarker).first().waitFor({ timeout: POLL_TIMEOUT_MS });
+  await screenshot(page, 'test-tab-shareable-live-tail');
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await page.getByText('Live Tail session stopped.').waitFor();
+}
+
+async function addFunctionUrlWithCors(page) {
+  log('Configuration: a public function URL with CORS');
+  await openConfigurationSection(page, 'Function URL');
+  await page.getByRole('button', { name: 'Create function URL' }).click();
+  await page.getByRole('radio', { name: 'NONE' }).check();
+  await page.getByRole('button', { name: 'Additional settings' }).click();
+  await page
+    .getByRole('checkbox', { name: 'Configure cross-origin resource sharing (CORS)' })
+    .check();
+  await page.getByRole('textbox', { name: 'Allow origin' }).fill(corsOrigin);
+  await screenshot(page, 'function-url-cors-form');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('tab', { name: 'Configuration', exact: true }).waitFor();
+  await expectText(page, corsOrigin);
+  await screenshot(page, 'function-url-cors');
+}
+
+async function addAndDeleteIotTrigger(page, functionName) {
+  log(`Configuration: add and delete an AWS IoT trigger on ${functionName}`);
+  await openConfigurationSection(page, 'Triggers');
+  await page.getByRole('button', { name: 'Add trigger' }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Add trigger' }).waitFor();
+  await selectTrigger(page, 'Trigger source').click();
+  await page.getByRole('option', { name: /^AWS IoT/ }).click();
+  await page.getByRole('textbox', { name: 'Rule name' }).fill(iotRuleName);
+  await page.getByRole('textbox', { name: 'Rule query statement' }).fill("SELECT * FROM 'smoke/#'");
+  await screenshot(page, 'add-trigger-iot');
+  await page.getByRole('button', { name: 'Add', exact: true }).last().click();
+  await expectText(page, `The trigger ${iotRuleName} was successfully added to function`);
+  await page.getByRole('checkbox', { name: `Select ${iotRuleName}` }).check();
+  await screenshot(page, 'triggers-iot');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectText(page, 'The trigger was successfully deleted.');
+}
+
+async function checkVersionPage(page, functionName) {
+  log('Version page: Monitor and the Configuration');
+  await page.goto(`${BASE_URL}/lambda/functions/${functionName}/versions/1?tab=configure`);
+  await page.getByRole('heading', { name: 'General configuration' }).waitFor();
+  if ((await page.getByRole('button', { name: 'Edit', exact: true }).count()) > 0) {
+    recordProblem('The version Configuration shows an Edit button.');
+  }
+  await screenshot(page, 'version-configuration');
+  log("Version page: the version's own asynchronous invocation settings");
+  await openConfigurationSection(page, 'Asynchronous invocation');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit asynchronous configuration' }).waitFor();
+  await page.getByRole('link', { name: 'Version 1' }).waitFor();
+  await chooseSelectOption(page, 'Retry attempts', '0');
+  await screenshot(page, 'version-edit-async');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: `${functionName}:1` }).waitFor();
+  await openConfigurationSection(page, 'Triggers');
+  await page.getByRole('button', { name: 'Add trigger' }).first().waitFor();
+  await screenshot(page, 'version-triggers');
+  await openTab(page, 'Monitor');
+  await page.getByRole('heading', { name: 'CloudWatch metrics' }).waitFor();
+  await page.getByRole('table', { name: 'Recent invocations' }).waitFor();
+  await screenshot(page, 'version-monitor');
+}
+
+async function checkDurableExecutions(page) {
+  log(`Durable executions of ${durableFunction}`);
+  const created = await api('POST', '/lambda/functions', {
+    functionName: durableFunction,
+    runtime: 'python3.14',
+    architecture: 'x86_64',
+    executionRole: { type: 'create' },
+    durable: { executionTimeout: 600, retentionPeriodInDays: 1 },
+  });
+  if (!created.ok) throw new Error(`Creating ${durableFunction} answered ${created.status}.`);
+  await rememberRoleOf(durableFunction);
+  const invoked = await api('POST', `/lambda/functions/${durableFunction}/invoke`, {
+    payload: '{"name":"smoke"}',
+  });
+  if (!invoked.ok) throw new Error(`Invoking ${durableFunction} answered ${invoked.status}.`);
+  await page.goto(`${BASE_URL}/lambda/functions/${durableFunction}?tab=durableExecutions`);
+  const table = page.getByRole('table', { name: 'Durable executions' });
+  const succeeded = table.getByText('Succeeded').first();
+  await pollUntilVisible(
+    page,
+    succeeded,
+    () => page.getByRole('button', { name: 'Refresh durable executions' }).click(),
+    'A succeeded durable execution',
+  );
+  await screenshot(page, 'durable-executions');
+  await table.getByRole('link').first().click();
+  const history = page.getByRole('table', { name: 'Event history' });
+  await history.getByText('Execution succeeded').waitFor();
+  await screenshot(page, 'durable-execution');
+}
+
+async function checkSideNavigationPages(page) {
+  log('Side navigation: Dashboard, Network connectors, Web Functions, MicroVM images, MicroVMs');
+  const pages = [
+    ['dashboard', /Dashboard/],
+    ['network-connectors', /Network connectors/],
+    ['web-functions', /Web Functions/],
+    ['microvm-images', /MicroVM images/],
+    ['microvms', /MicroVMs/],
+  ];
+  for (const [pagePath, heading] of pages) {
+    await page.goto(`${BASE_URL}/lambda/${pagePath}`);
+    await page.getByRole('heading', { level: 1, name: heading }).first().waitFor();
+    await screenshot(page, pagePath);
+  }
+}
+
 async function deleteFunctionThroughDialog(page, functionName) {
   log(`Delete function ${functionName}`);
   await page.goto(`${BASE_URL}/lambda/functions/${functionName}`);
@@ -583,7 +745,11 @@ async function deleteMappingsOf(eventSourceArn) {
 async function cleanUp(iam) {
   log('Cleaning up');
   await deleteMappingsOf(queueArn).catch((error) => problems.push(`clean-up: ${error.message}`));
-  for (const functionName of [nodeFunction, pythonFunction]) {
+  await api(
+    'DELETE',
+    `/lambda/functions/${nodeFunction}/shareable-test-events/${shareableEventName}`,
+  ).catch(() => {});
+  for (const functionName of [nodeFunction, pythonFunction, durableFunction]) {
     await rememberRoleOf(functionName).catch(() => {});
     await api('DELETE', `/lambda/functions/${functionName}`).catch(() => {});
     // Invocations create the function's log group, which DeleteFunction leaves behind
@@ -631,6 +797,7 @@ async function run(iam) {
     );
     await addSqsTrigger(page, pythonFunction, { expectPermissionError: true });
     await checkMonitor(page);
+    await checkMonitorLogTables(page, pythonFunction);
 
     await createFunction(page, nodeFunction, 'Node.js 22.x', sqsRoleArn);
     await editDeployAndTestCode(
@@ -645,12 +812,18 @@ async function run(iam) {
       codeMarker,
     );
     await saveAndRunTestEvent(page);
+    await checkShareableEventAndLiveTail(page);
     await editBasicSettings(page, nodeFunction);
     await editEnvironmentVariables(page);
     await managePermissions(page);
+    await addFunctionUrlWithCors(page);
+    await addAndDeleteIotTrigger(page, nodeFunction);
     await addSqsTrigger(page, nodeFunction, { expectPermissionError: false });
     await waitForTriggerDelivery(page, nodeFunction);
     await publishVersionAndAlias(page, nodeFunction);
+    await checkVersionPage(page, nodeFunction);
+    await checkDurableExecutions(page);
+    await checkSideNavigationPages(page);
     await deleteFunctionThroughDialog(page, nodeFunction);
     await deleteFunctionThroughDialog(page, pythonFunction);
   } catch (error) {

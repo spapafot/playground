@@ -1,3 +1,4 @@
+import Button from '@cloudscape-design/components/button';
 import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import CopyToClipboard from '@cloudscape-design/components/copy-to-clipboard';
@@ -12,7 +13,9 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { AliasesTab } from '../aliases/AliasesTab';
+import { ThrottleModal } from '../concurrency/ThrottleModal';
 import { CodeTab } from '../code/CodeTab';
+import { DurableExecutionsTab } from '../durable-executions/DurableExecutionsTab';
 import { ConfigurationTab } from '../configuration/ConfigurationTab';
 import { DeleteFunctionModal } from '../functions/DeleteFunctionModal';
 import { lambdaPaths, TAB_SEARCH_PARAM, type FunctionTabId } from '../lambda-paths';
@@ -28,10 +31,10 @@ const PUBLISH_VERSION_ACTION = 'publish-version';
 const CREATE_ALIAS_ACTION = 'create-alias';
 const DELETE_FUNCTION_ACTION = 'delete-function';
 const DEFAULT_TAB: FunctionTabId = 'code';
-// A published version is read-only, so only its code and a test invoke make sense
-const VERSION_TABS: FunctionTabId[] = ['code', 'testing'];
+// A published version has no aliases or versions of its own, and its settings are read-only
+const VERSION_TABS: FunctionTabId[] = ['code', 'testing', 'monitoring', 'configure'];
 
-type OpenModal = 'publish' | 'delete' | null;
+type OpenModal = 'publish' | 'delete' | 'throttle' | null;
 
 function buildTabs(detail: FunctionDetail, version: string | undefined): TabsProps.Tab[] {
   const tabs: TabsProps.Tab[] = [
@@ -45,11 +48,15 @@ function buildTabs(detail: FunctionDetail, version: string | undefined): TabsPro
       label: 'Test',
       content: <TestTab functionDetail={detail} qualifier={version} />,
     },
-    { id: 'monitoring', label: 'Monitor', content: <MonitorTab functionDetail={detail} /> },
+    {
+      id: 'monitoring',
+      label: 'Monitor',
+      content: <MonitorTab functionDetail={detail} version={version} />,
+    },
     {
       id: 'configure',
       label: 'Configuration',
-      content: <ConfigurationTab functionDetail={detail} />,
+      content: <ConfigurationTab functionDetail={detail} version={version} />,
     },
     { id: 'aliases', label: 'Aliases', content: <AliasesTab functionName={detail.functionName} /> },
     {
@@ -57,6 +64,15 @@ function buildTabs(detail: FunctionDetail, version: string | undefined): TabsPro
       label: 'Versions',
       content: <VersionsTab functionName={detail.functionName} />,
     },
+    ...(detail.durable
+      ? [
+          {
+            id: 'durableExecutions',
+            label: 'Durable executions',
+            content: <DurableExecutionsTab functionName={detail.functionName} />,
+          },
+        ]
+      : []),
   ];
   return version ? tabs.filter((tab) => VERSION_TABS.includes(tab.id as FunctionTabId)) : tabs;
 }
@@ -108,6 +124,7 @@ export function FunctionDetailPage() {
           actions={
             detail && (
               <SpaceBetween direction="horizontal" size="xs">
+                {!version && <Button onClick={() => setOpenModal('throttle')}>Throttle</Button>}
                 <CopyToClipboard
                   variant="button"
                   textToCopy={detail.functionArn}
@@ -157,6 +174,9 @@ export function FunctionDetailPage() {
       </SpaceBetween>
       {openModal === 'publish' && (
         <PublishVersionModal functionName={functionName} onDismiss={() => setOpenModal(null)} />
+      )}
+      {openModal === 'throttle' && (
+        <ThrottleModal functionName={functionName} onDismiss={() => setOpenModal(null)} />
       )}
       {openModal === 'delete' && (
         <DeleteFunctionModal

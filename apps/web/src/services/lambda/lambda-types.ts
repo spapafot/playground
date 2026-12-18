@@ -1,7 +1,7 @@
 import type { MetricSeries } from '../../components/MetricChart';
 import type { MetricTimeWindow } from '../../components/metric-time-range';
 
-/** Mirrors the DTOs of apps/api/src/services/lambda/lambda-service.ts. */
+/** Mirrors the DTOs of the areas in apps/api/src/services/lambda. */
 
 export type Architecture = 'x86_64' | 'arm64';
 export type InvocationType = 'RequestResponse' | 'Event';
@@ -26,12 +26,45 @@ export interface FunctionSummary {
   role: string;
 }
 
+export interface FunctionLayer {
+  /** The ARN of one layer version. */
+  arn: string;
+  codeSize: number;
+}
+
+export interface FunctionVpc {
+  vpcId: string;
+  subnetIds: string[];
+  securityGroupIds: string[];
+}
+
+export interface FunctionFileSystem {
+  /** An EFS access point. */
+  arn: string;
+  localMountPath: string;
+}
+
+export interface DurableSettings {
+  executionTimeout: number;
+  retentionPeriodInDays: number;
+}
+
+export interface LoggingSettings {
+  logFormat: 'Text' | 'JSON';
+  /** Levels only exist for JSON logs. */
+  applicationLogLevel?: string;
+  systemLogLevel?: string;
+  logGroup: string;
+}
+
 export interface FunctionConfiguration extends FunctionSummary {
   /** "$LATEST" or a published version number. */
   version: string;
   codeSha256: string;
   ephemeralStorageSize: number;
   environment: Record<string, string>;
+  /** The customer managed key for the environment variables; null for the AWS managed key. */
+  kmsKeyArn: string | null;
   state: string | null;
   stateReason: string | null;
   lastUpdateStatus: string | null;
@@ -39,7 +72,22 @@ export interface FunctionConfiguration extends FunctionSummary {
   revisionId: string | null;
   logGroup: string;
   logFormat: string | null;
+  /** Null while the log format is text, which has no levels. */
+  applicationLogLevel: string | null;
+  systemLogLevel: string | null;
   snapStart: string | null;
+  /** "Active" sends traces to X-Ray. */
+  tracingMode: string | null;
+  layers: FunctionLayer[];
+  /** Null when the function is not connected to a VPC. */
+  vpc: FunctionVpc | null;
+  fileSystems: FunctionFileSystem[];
+  /** Null when the function is not durable. */
+  durable: DurableSettings | null;
+  tenantIsolationMode: string | null;
+  /** Set when the function runs on an EC2 capacity provider. */
+  capacityProviderArn: string | null;
+  runtimeVersionArn: string | null;
 }
 
 export interface FunctionDetail extends FunctionConfiguration {
@@ -64,6 +112,8 @@ export interface FunctionCode {
   omittedFiles: OmittedFile[];
   editable: boolean;
   unavailableReason: string | null;
+  /** The customer managed key that encrypts the package; null for the AWS managed key. */
+  sourceKmsKeyArn: string | null;
 }
 
 export interface InvocationReport {
@@ -130,6 +180,12 @@ export interface FunctionPolicy {
   revisionId: string | null;
 }
 
+/** The number of event pollers of provisioned mode. */
+export interface PollerCapacity {
+  minimum: number;
+  maximum: number;
+}
+
 export interface EventSourceMapping {
   uuid: string;
   eventSourceMappingArn: string | null;
@@ -145,6 +201,22 @@ export interface EventSourceMapping {
   filterPatterns: string[];
   lastModified: string | null;
   lastProcessingResult: string | null;
+  /** Encrypts the filter criteria. */
+  kmsKeyArn: string | null;
+  metricsEnabled: boolean;
+  /** Provisioned mode. */
+  provisionedPollers: PollerCapacity | null;
+  startingPosition: string | null;
+  /** The settings below are null for a source that does not have them; -1 is "no limit". */
+  maximumRetryAttempts: number | null;
+  maximumRecordAgeInSeconds: number | null;
+  bisectBatchOnFunctionError: boolean | null;
+  parallelizationFactor: number | null;
+  tumblingWindowInSeconds: number | null;
+  onFailureDestinationArn: string | null;
+  topic: string | null;
+  consumerGroupId: string | null;
+  queue: string | null;
 }
 
 export interface FunctionAlias {
@@ -185,6 +257,24 @@ export interface RecentInvocation {
   maxMemoryUsedMb: number | null;
 }
 
+/** A row of the Monitor tab's "Most expensive invocations in GB-seconds" table. */
+export interface ExpensiveInvocation {
+  timestamp: string | null;
+  requestId: string;
+  logStreamName: string | null;
+  billedDurationMs: number;
+  memorySizeMb: number;
+  billedGbSeconds: number;
+}
+
+/** A row of the Monitor tab's "Failed invocations" table: the log line of the failure. */
+export interface FailedInvocation {
+  timestamp: string | null;
+  requestId: string | null;
+  logStreamName: string | null;
+  message: string;
+}
+
 /** The Monitor graphs' data with the window it was read for, so the x axis matches it. */
 export interface FunctionMetrics {
   window: MetricTimeWindow;
@@ -198,8 +288,19 @@ export interface CreateFunctionInput {
   runtime: string;
   architecture: Architecture;
   executionRole: ExecutionRoleInput;
+  blueprintId?: string;
+  tags?: Record<string, string>;
+  vpc?: Omit<FunctionVpc, 'vpcId'>;
+  functionUrl?: FunctionUrlInput;
+  codeSigningConfigArn?: string;
+  /** Encrypts the deployment package. */
+  sourceKmsKeyArn?: string;
+  durable?: DurableSettings;
+  isTenantIsolated?: boolean;
+  capacityProviderArn?: string;
 }
 
+/** The settings to change; null removes one, undefined leaves it as it is. */
 export interface UpdateConfigurationInput {
   description?: string;
   memorySize?: number;
@@ -207,8 +308,29 @@ export interface UpdateConfigurationInput {
   ephemeralStorageSize?: number;
   role?: string;
   environment?: Record<string, string>;
+  kmsKeyArn?: string | null;
   runtime?: string;
   handler?: string;
+  snapStart?: 'PublishedVersions' | 'None';
+  tracingMode?: 'Active' | 'PassThrough';
+  logging?: LoggingSettings;
+  /** Layer version ARNs in the order they are applied. */
+  layers?: string[];
+  vpc?: Omit<FunctionVpc, 'vpcId'> | null;
+  fileSystem?: FunctionFileSystem | null;
+  durable?: DurableSettings;
+}
+
+export interface FileRename {
+  from: string;
+  to: string;
+}
+
+/** What to change in the deployed package; parts without changes are left out. */
+export interface CodeChanges {
+  files?: FileChange[];
+  renamedPaths?: FileRename[];
+  deletedPaths?: string[];
 }
 
 export interface FileChange {
@@ -221,24 +343,42 @@ export interface InvokeInput {
   payload: string;
   invocationType: InvocationType;
   qualifier?: string;
+  /** For a function with tenant isolation. */
+  tenantId?: string;
 }
 
-export interface CreateEventSourceMappingInput {
-  eventSourceArn: string;
-  enabled: boolean;
-  batchSize?: number;
-  maximumBatchingWindowInSeconds?: number;
-  maximumConcurrency?: number;
-  reportBatchItemFailures?: boolean;
-  filterPatterns?: string[];
-}
-
+/** Null turns a setting off. */
 export interface UpdateEventSourceMappingInput {
   enabled?: boolean;
   batchSize?: number;
   maximumBatchingWindowInSeconds?: number;
-  /** Null turns the limit off. */
   maximumConcurrency?: number | null;
+  reportBatchItemFailures?: boolean;
+  filterPatterns?: string[];
+  kmsKeyArn?: string | null;
+  metricsEnabled?: boolean;
+  provisionedPollers?: PollerCapacity | null;
+  maximumRetryAttempts?: number;
+  maximumRecordAgeInSeconds?: number;
+  bisectBatchOnFunctionError?: boolean;
+  parallelizationFactor?: number;
+  tumblingWindowInSeconds?: number;
+  onFailureDestinationArn?: string | null;
+}
+
+export type StartingPosition = 'LATEST' | 'TRIM_HORIZON' | 'AT_TIMESTAMP';
+
+export interface CreateEventSourceMappingInput extends UpdateEventSourceMappingInput {
+  eventSourceArn: string;
+  enabled: boolean;
+  startingPosition?: StartingPosition;
+  startingPositionTimestamp?: string;
+  topic?: string;
+  consumerGroupId?: string;
+  queue?: string;
+  virtualHost?: string;
+  credentialsSecretArn?: string;
+  tags?: Record<string, string>;
 }
 
 export interface AliasInput {
@@ -255,16 +395,12 @@ export interface CreateAliasInput extends AliasInput {
 export interface FunctionUrlInput {
   authType: FunctionUrlAuthType;
   invokeMode?: FunctionUrlInvokeMode;
+  /** Null turns CORS off. */
+  cors?: FunctionUrlCors | null;
 }
 
 /** A role from the IAM module, used by the execution role pickers. */
 export interface RoleOption {
   roleName: string;
-  arn: string;
-}
-
-/** A queue from the SQS module, used by the Add trigger page. */
-export interface QueueOption {
-  name: string;
   arn: string;
 }

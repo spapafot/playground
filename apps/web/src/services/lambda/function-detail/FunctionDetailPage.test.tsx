@@ -12,6 +12,7 @@ import {
 } from '../lambda-test-data';
 
 const FUNCTION_NAME = 'orders-api';
+const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
 const DETAIL_PATH = `/lambda/functions/${FUNCTION_NAME}`;
 const detail = createFunctionDetail(FUNCTION_NAME, {
   description: 'Handles orders',
@@ -34,6 +35,12 @@ describe('FunctionDetailPage', () => {
       'href',
       detail.functionUrl,
     );
+    // The overview's ARN has its own copy button; the header one comes first
+    const throttle = screen.getByRole('button', { name: 'Throttle' });
+    const [copyArn] = screen.getAllByRole('button', { name: 'Copy ARN' });
+    const actions = screen.getByRole('button', { name: 'Actions' });
+    expect(throttle?.compareDocumentPosition(copyArn as Node)).toBe(FOLLOWING);
+    expect(copyArn?.compareDocumentPosition(actions as Node)).toBe(FOLLOWING);
     const tabNames = screen.getAllByRole('tab').map((tab) => tab.textContent);
     expect(tabNames).toEqual(['Code', 'Test', 'Monitor', 'Configuration', 'Aliases', 'Versions']);
   });
@@ -112,7 +119,67 @@ describe('FunctionDetailPage', () => {
     expect((await screen.findAllByRole('tab')).map((tab) => tab.textContent)).toEqual([
       'Code',
       'Test',
+      'Monitor',
+      'Configuration',
     ]);
+  });
+
+  it("should show a version's frozen settings without Edit buttons", async () => {
+    // Arrange
+    mockApi({
+      ...functionPageRoutes(detail),
+      [`${functionApiUrl(FUNCTION_NAME)}?qualifier=1`]: {
+        body: { function: { ...detail, version: '1', environment: { STAGE: 'prod' } } },
+      },
+    });
+
+    // Act
+    renderApp(`${DETAIL_PATH}/versions/1?tab=configure&subtab=envVars`);
+
+    // Assert
+    expect(await screen.findByText('STAGE')).toBeInTheDocument();
+    const versionSections = [
+      'General configuration',
+      'Triggers',
+      'Permissions',
+      'Destinations',
+      'VPC',
+      'Asynchronous invocation',
+      'File systems',
+    ];
+    for (const section of versionSections) {
+      expect(screen.getByRole('link', { name: section })).toBeInTheDocument();
+    }
+    for (const section of ['Function URL', 'Tags', 'Code signing']) {
+      expect(screen.queryByRole('link', { name: section })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  });
+
+  it("should graph a version's metrics and list only its invocations", async () => {
+    // Arrange
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [`${functionApiUrl(FUNCTION_NAME)}?qualifier=1`]: {
+        body: { function: { ...detail, version: '1' } },
+      },
+      [`${functionApiUrl(FUNCTION_NAME, '/invocations')}?version=1`]: {
+        body: { invocations: [] },
+      },
+    });
+
+    // Act
+    renderApp(`${DETAIL_PATH}/versions/1?tab=monitoring`);
+
+    // Assert
+    const recent = await screen.findByRole('table', { name: 'Recent invocations' });
+    expect(await within(recent).findByText('No data found.')).toBeInTheDocument();
+    expect(screen.queryByText('Filter metrics by')).not.toBeInTheDocument();
+    const requested = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(requested.some((url) => url.includes(`resource=${FUNCTION_NAME}%3A1`))).toBe(true);
+    expect(
+      requested.some((url) => url.includes('expensive-invocations') && url.includes('version=1')),
+    ).toBe(true);
   });
 
   it('should delete the function from the Actions menu and return to the list', async () => {
@@ -166,6 +233,10 @@ describe('FunctionDetailPage', () => {
     // Assert
     expect(await screen.findByText('request-1')).toBeInTheDocument();
     expect(screen.getByText('4.47')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '2026/11/14/[$LATEST]abc' })).toHaveAttribute(
+      'href',
+      `/cloudwatch/log-groups/${encodeURIComponent(detail.logGroup)}/streams/${encodeURIComponent('2026/11/14/[$LATEST]abc')}`,
+    );
     expect(screen.getByRole('button', { name: 'View CloudWatch logs' })).toBeInTheDocument();
   });
 
@@ -180,6 +251,7 @@ describe('FunctionDetailPage', () => {
     renderApp(`${DETAIL_PATH}?tab=monitoring`);
 
     // Assert
-    expect(await screen.findByText('No data found.')).toBeInTheDocument();
+    const recent = await screen.findByRole('table', { name: 'Recent invocations' });
+    expect(await within(recent).findByText('No data found.')).toBeInTheDocument();
   });
 });

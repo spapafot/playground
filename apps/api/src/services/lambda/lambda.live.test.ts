@@ -8,23 +8,20 @@ import {
   ListRolePoliciesCommand,
   PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
+import https from 'node:https';
 import { afterAll, expect, it } from 'vitest';
 import { loadConfig } from '../../config.js';
 import { ClientFactory } from '../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
-import type {
-  EventSourceMapping,
-  FunctionAlias,
-  FunctionCode,
-  FunctionConfiguration,
-  FunctionDetail,
-  FunctionPolicy,
-  InvocationResult,
-  PolicyStatement,
-  RecentInvocation,
-} from './lambda-service.js';
-import type { MetricSeries } from './function-metrics.js';
+import type { FunctionCode } from './code/code-service.js';
+import type { FunctionConfiguration, FunctionDetail } from './functions/function-mappers.js';
+import type { InvocationResult } from './invocations/invocations-service.js';
+import type { FunctionPolicy, PolicyStatement } from './permissions/permissions-service.js';
+import type { RecentInvocation } from './monitoring/recent-invocations.js';
+import type { EventSourceMapping } from './triggers/event-source-mappings-service.js';
+import type { FunctionAlias } from './versions/aliases-service.js';
+import type { MetricSeries } from './monitoring/function-metrics.js';
 
 const NAME_PREFIX = 'lc-lambda-live';
 const LIVE_TEST_TIMEOUT_MS = 90_000;
@@ -36,10 +33,13 @@ const METRICS_WINDOW_MS = 3_600_000;
 const MS_PER_SECOND = 1000;
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
+// The body the Node.js starter code returns
+const STARTER_BODY = JSON.stringify('Hello from Lambda!');
 
 const app = liveApp();
 const config = loadConfig();
-const getIamClient = new ClientFactory(config, new EmulatorConnection(config)).provider(
+const connection = new EmulatorConnection(config);
+const getIamClient = new ClientFactory(config, connection).provider(
   'lambda-live-iam',
   (baseConfig) => new IAMClient(baseConfig),
 );
@@ -61,6 +61,32 @@ function sendJson(path: string, method: string, body: unknown) {
 async function readJson<T>(response: Response, status = 200): Promise<T> {
   expect(response.status, await response.clone().text()).toBe(status);
   return (await response.json()) as T;
+}
+
+/** Calls a function URL the way a browser page on another site would, with its Origin. */
+function getUrl(
+  url: string,
+  headers: Record<string, string> = {},
+): Promise<{ status: number; allowOrigin: string | undefined; body: string }> {
+  return new Promise((resolve, reject) => {
+    const request = https.get(
+      url,
+      { agent: connection.getSession().httpsAgent, headers },
+      (response) => {
+        let body = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk: string) => (body += chunk));
+        response.on('end', () =>
+          resolve({
+            status: response.statusCode ?? 0,
+            allowOrigin: response.headers['access-control-allow-origin'] as string | undefined,
+            body,
+          }),
+        );
+      },
+    );
+    request.on('error', reject);
+  });
 }
 
 async function createFunction(runtime: string): Promise<FunctionDetail> {
@@ -415,14 +441,30 @@ describeLive('Lambda against the emulator', () => {
   );
 
   it(
-    'should create a public function URL and show it on the function',
+    'should create a public function URL with CORS that answers a browser of an allowed site',
     async () => {
       // Arrange
       const { functionName } = await createFunction('nodejs22.x');
+      const origin = 'https://example.com';
 
       // Act
       const response = await sendJson(functionPath(functionName, '/url'), 'PUT', {
         authType: 'NONE',
+        cors: {
+          allowOrigins: [origin],
+          allowMethods: ['GET'],
+          allowHeaders: [],
+          exposeHeaders: [],
+          maxAge: null,
+          allowCredentials: false,
+        },
+      });
+      const { functionUrl } = await readJson<{
+        functionUrl: { functionUrl: string; cors: { allowOrigins: string[] } | null };
+      }>(response);
+      const fromAllowedSite = await getUrl(functionUrl.functionUrl, { origin });
+      const fromOtherSite = await getUrl(functionUrl.functionUrl, {
+        origin: 'https://other.example',
       });
       const { function: detail } = await readJson<{ function: FunctionDetail }>(
         await app.request(functionPath(functionName)),
@@ -435,10 +477,13 @@ describeLive('Lambda against the emulator', () => {
       });
 
       // Assert
-      const { functionUrl } = await readJson<{ functionUrl: { functionUrl: string } }>(response);
       expect(detail.functionUrl).toBe(functionUrl.functionUrl);
-      expect(policy.policy.statements.map((statement) => statement.sid)).toContain(
-        'FunctionURLAllowPublicAccess',
+      expect(functionUrl.cors?.allowOrigins).toEqual([origin]);
+      // The starter code's answer proves that the URL ran the function
+      expect(fromAllowedSite).toEqual({ status: 200, allowOrigin: origin, body: STARTER_BODY });
+      expect(fromOtherSite).toEqual({ status: 200, allowOrigin: undefined, body: STARTER_BODY });
+      expect(policy.policy.statements.map((statement) => statement.sid)).toEqual(
+        expect.arrayContaining(['FunctionURLAllowPublicAccess', 'FunctionURLAllowInvokeAction']),
       );
       expect(deleteResponse.status).toBe(HTTP_NO_CONTENT);
     },

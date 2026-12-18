@@ -28,6 +28,10 @@ describe('buildMetricWidgets', () => {
       ['Error count and success rate', 'Count'],
       ['Throttles', 'Count'],
       ['Total concurrent executions', 'Count'],
+      ['Async event age', 'Milliseconds'],
+      ['Async events', 'Count'],
+      ['Async delivery failures', 'Count'],
+      ['Iterator age', 'Milliseconds'],
     ]);
   });
 
@@ -45,6 +49,37 @@ describe('buildMetricWidgets', () => {
       'Success rate [min: --%]',
       'Throttles [max: --]',
       'Concurrent executions [max: --]',
+      'Minimum [--]',
+      'Average [--]',
+      'Maximum [--]',
+      'Received [sum: --]',
+      'Dropped [sum: --]',
+      'Destination delivery failures [sum: --]',
+      'Dead letter queue failures [sum: --]',
+      'Maximum [--]',
+    ]);
+  });
+
+  it('should sum the asynchronous events and their delivery failures', () => {
+    // Arrange
+    const metrics = [
+      metric('asyncEventsReceived', [
+        [MINUTE_1, 2],
+        [MINUTE_2, 3],
+      ]),
+      metric('destinationDeliveryFailures', [[MINUTE_2, 1]]),
+    ];
+
+    // Act
+    const widgets = buildMetricWidgets(metrics);
+
+    // Assert
+    const labels = (id: string) =>
+      widgets.find((item) => item.id === id)?.series.map((line) => line.label);
+    expect(labels('asyncEvents')).toEqual(['Received [sum: 5]', 'Dropped [sum: --]']);
+    expect(labels('asyncDeliveryFailures')).toEqual([
+      'Destination delivery failures [sum: 1]',
+      'Dead letter queue failures [sum: --]',
     ]);
   });
 

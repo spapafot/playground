@@ -19,10 +19,25 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { formatRelativeTime } from '../lambda-format';
 import { lambdaPaths } from '../lambda-paths';
 import { useDeleteFunctionUrl, useFunctionUrl } from '../lambda-queries';
-import type { FunctionDetail } from '../lambda-types';
+import type { FunctionDetail, FunctionUrlCors } from '../lambda-types';
 
 function RelativeTime({ value }: { value: string | null }) {
   return <span title={formatDateTime(value)}>{formatRelativeTime(value)}</span>;
+}
+
+function listOrEmpty(values: string[]): string {
+  return values.length > 0 ? values.join(', ') : EMPTY_VALUE;
+}
+
+function corsItems(cors: FunctionUrlCors) {
+  return [
+    { label: 'Allow origin', value: listOrEmpty(cors.allowOrigins) },
+    { label: 'Allow methods', value: listOrEmpty(cors.allowMethods) },
+    { label: 'Allow headers', value: listOrEmpty(cors.allowHeaders) },
+    { label: 'Expose headers', value: listOrEmpty(cors.exposeHeaders) },
+    { label: 'Max age', value: cors.maxAge === null ? EMPTY_VALUE : `${cors.maxAge} seconds` },
+    { label: 'Allow credentials', value: cors.allowCredentials ? 'Yes' : 'No' },
+  ];
 }
 
 export function FunctionUrlSection({ functionDetail }: { functionDetail: FunctionDetail }) {
@@ -104,6 +119,7 @@ export function FunctionUrlSection({ functionDetail }: { functionDetail: Functio
                   value: <RelativeTime value={urlConfig.lastModifiedTime} />,
                 },
                 { label: 'CORS', value: urlConfig.cors ? 'Enabled' : 'Not enabled' },
+                ...(urlConfig.cors ? corsItems(urlConfig.cors) : []),
               ]}
             />
             <Alert type="info">
