@@ -93,6 +93,8 @@ async function checkTabs(smoke) {
   await smoke.screenshot('synchronization');
 
   await page.getByRole('tab', { name: 'Permissions' }).click();
+  // The tab follows the URL, so the Synchronization tab and its Edit stay a moment after the click
+  await smoke.heading('File system policy').waitFor();
   await smoke.button('Edit').click();
   await smoke.heading('Edit file system policy').waitFor();
   const arn = await page

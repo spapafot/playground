@@ -101,8 +101,12 @@ async function checkObjects(smoke) {
   const { page } = smoke;
   await putTextObject(source, 'notes.txt', 'hello again');
   await smoke.open(bucketPath, page.getByRole('link', { name: 'notes.txt' }));
-  await page.getByRole('checkbox', { name: 'Show versions' }).check();
+  // The toggle follows the URL, which the router updates a moment after the click
+  const showVersions = page.getByRole('checkbox', { name: 'Show versions' });
+  await showVersions.click();
   await page.getByRole('columnheader', { name: 'Version ID' }).first().waitFor();
+  if (!(await showVersions.isChecked())) throw new Error('Show versions stayed off');
+  if (!page.url().includes('showversions=true')) throw new Error('Show versions is not in the URL');
   await smoke.screenshot('objects-with-versions');
 
   const objectPath = `/s3/buckets/${source}/object?prefix=notes.txt`;
