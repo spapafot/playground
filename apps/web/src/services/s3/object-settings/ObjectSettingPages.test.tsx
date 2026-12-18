@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { errorBody } from '../../../test/test-utils';
 import { createObject, OBJECT_KEY, OBJECT_ROUTE } from '../object-test-data';
@@ -137,7 +137,18 @@ describe('EditLegalHoldPage', () => {
 describe('EditRetentionPage', () => {
   const ROUTE = 'PUT /api/s3/buckets/demo/object/retention?key=docs%2Fhello.txt';
 
-  it('should ask for a future date and keep the object until the end of that day', async () => {
+  const originalTimeZone = process.env.TZ;
+
+  beforeEach(() => {
+    // East of UTC, where the end of a day in UTC already falls on the next day
+    process.env.TZ = 'Asia/Tokyo';
+  });
+
+  afterEach(() => {
+    process.env.TZ = originalTimeZone;
+  });
+
+  it('should ask for a future date and keep the object until the end of that local day', async () => {
     const { api, user } = setup('retention', <EditRetentionPage />, { [ROUTE]: NO_CONTENT });
     await user.click(await screen.findByRole('radio', { name: 'Enable' }));
     const date = screen.getByRole('textbox', { name: /Retain until date/ });
@@ -151,7 +162,7 @@ describe('EditRetentionPage', () => {
 
     await expectLocation('/s3/buckets/demo/object');
     expect(api.requestsTo(ROUTE)[0]?.body).toEqual({
-      retention: { mode: 'GOVERNANCE', retainUntil: '2099-01-01T23:59:59.000Z' },
+      retention: { mode: 'GOVERNANCE', retainUntil: '2099-01-01T14:59:59.000Z' },
       bypassGovernance: false,
     });
   });

@@ -17,11 +17,24 @@ import { ObjectSettingPage } from './ObjectSettingPage';
 
 const DISABLE_VALUE = 'disable';
 const ENABLE_VALUE = 'enable';
-const ISO_DATE_LENGTH = 'YYYY-MM-DD'.length;
+const LAST_HOUR = 23;
+const LAST_MINUTE = 59;
+const LAST_SECOND = 59;
 
-/** Retention is edited by day and ends when that day does, in UTC. */
+/**
+ * Retention is edited by day and ends when that day does where the user is, so the page shows
+ * the day that was picked.
+ */
 function toRetainUntil(date: string): string {
-  return `${date}T23:59:59.000Z`;
+  const [year = 0, month = 1, day = 1] = date.split('-').map(Number);
+  return new Date(year, month - 1, day, LAST_HOUR, LAST_MINUTE, LAST_SECOND).toISOString();
+}
+
+/** "2027-01-15", the local day of a stored date, as the date picker takes it. */
+function toPickerDate(isoDate: string): string {
+  const date = new Date(isoDate);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 function getDateError(date: string): string | undefined {
@@ -39,7 +52,7 @@ interface RetentionFormProps {
 function RetentionForm({ bucketName, object, current }: RetentionFormProps) {
   const [isEnabled, setIsEnabled] = useState(current !== null);
   const [mode, setMode] = useState<RetentionMode>(current?.mode ?? 'GOVERNANCE');
-  const [date, setDate] = useState(current?.retainUntil.slice(0, ISO_DATE_LENGTH) ?? '');
+  const [date, setDate] = useState(current ? toPickerDate(current.retainUntil) : '');
   const [isSubmitted, setIsSubmitted] = useState(false);
   const returnPath = s3Paths.object(bucketName, object);
   const { save, isSaving, errorText } = useSaveBucketSetting<ObjectRetention | null>({
