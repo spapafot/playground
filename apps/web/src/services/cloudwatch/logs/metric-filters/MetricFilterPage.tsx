@@ -20,9 +20,9 @@ import {
   type MetricFilterDraft,
   type MetricFilterErrors,
   patternErrors,
+  toMetricFilterInput,
 } from './metric-filter-form';
 import { ReviewStep } from './ReviewStep';
-import { toMetricFilterInput } from './metric-filter-form';
 
 const METRIC_FILTERS_TAB = 'metric-filters';
 const PATTERN_STEP = 0;

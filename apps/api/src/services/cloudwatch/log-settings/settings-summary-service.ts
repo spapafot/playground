@@ -19,6 +19,8 @@ export const SENSITIVE_DATA_WINDOW_SECONDS = 14 * 24 * 60 * 60;
 const MS_PER_SECOND = 1000;
 const SENSITIVE_DATA_METRIC = 'LogEventsWithFindings';
 const LOGS_NAMESPACE = 'AWS/Logs';
+/** GetMetricData takes up to 500 queries per request. */
+const MAX_METRIC_QUERIES = 500;
 /** Subscription filters are read per group; this keeps a page of 50 groups to a few at a time. */
 const SUBSCRIPTION_READ_CONCURRENCY = 5;
 
@@ -111,38 +113,42 @@ export function createSettingsSummaryService(
     }
   }
 
-  /** One GetMetricData call: the Sum of LogEventsWithFindings per group over the window. */
+  /** The Sum of LogEventsWithFindings per group over the window, 500 groups per request. */
   async function sensitiveDataCounts(names: readonly string[]): Promise<Map<string, number>> {
-    if (names.length === 0) return new Map();
+    const counts = new Map<string, number>();
     const endTime = new Date();
     const startTime = new Date(endTime.getTime() - SENSITIVE_DATA_WINDOW_SECONDS * MS_PER_SECOND);
-    const response = await clients.cloudwatch().send(
-      new GetMetricDataCommand({
-        StartTime: startTime,
-        EndTime: endTime,
-        MetricDataQueries: names.map((name, index) => ({
-          Id: `g${index}`,
-          MetricStat: {
-            Metric: {
-              Namespace: LOGS_NAMESPACE,
-              MetricName: SENSITIVE_DATA_METRIC,
-              Dimensions: [
-                { Name: 'DataProtectionOperation', Value: 'Audit' },
-                { Name: 'LogGroupName', Value: name },
-              ],
+    for (let offset = 0; offset < names.length; offset += MAX_METRIC_QUERIES) {
+      const chunk = names.slice(offset, offset + MAX_METRIC_QUERIES);
+      const response = await clients.cloudwatch().send(
+        new GetMetricDataCommand({
+          StartTime: startTime,
+          EndTime: endTime,
+          MetricDataQueries: chunk.map((name, index) => ({
+            Id: `g${index}`,
+            MetricStat: {
+              Metric: {
+                Namespace: LOGS_NAMESPACE,
+                MetricName: SENSITIVE_DATA_METRIC,
+                Dimensions: [
+                  { Name: 'DataProtectionOperation', Value: 'Audit' },
+                  { Name: 'LogGroupName', Value: name },
+                ],
+              },
+              Period: SENSITIVE_DATA_WINDOW_SECONDS,
+              Stat: 'Sum',
             },
-            Period: SENSITIVE_DATA_WINDOW_SECONDS,
-            Stat: 'Sum',
-          },
-        })),
-      }),
-    );
-    const counts = new Map<string, number>();
-    for (const result of response.MetricDataResults ?? []) {
-      const name = names[Number((result.Id ?? '').slice(1))];
-      if (name === undefined) continue;
-      const total = (result.Values ?? []).reduce((sum, value) => sum + value, 0);
-      counts.set(name, total);
+          })),
+        }),
+      );
+      for (const result of response.MetricDataResults ?? []) {
+        const name = chunk[Number((result.Id ?? '').slice(1))];
+        if (name === undefined) continue;
+        counts.set(
+          name,
+          (result.Values ?? []).reduce((sum, value) => sum + value, 0),
+        );
+      }
     }
     return counts;
   }
