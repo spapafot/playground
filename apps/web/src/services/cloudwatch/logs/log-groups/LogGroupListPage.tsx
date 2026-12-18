@@ -222,6 +222,18 @@ export function LogGroupListPage() {
                 >
                   View in Logs Insights
                 </Button>
+                <Button
+                  disabled={!hasSelection}
+                  onClick={() =>
+                    navigate(
+                      cloudwatchPaths.liveTailFor({
+                        logGroupNames: selectedGroups.map((group) => group.name),
+                      }),
+                    )
+                  }
+                >
+                  Start tailing
+                </Button>
                 <Button variant="primary" onClick={() => navigate(cloudwatchPaths.createLogGroup)}>
                   Create log group
                 </Button>

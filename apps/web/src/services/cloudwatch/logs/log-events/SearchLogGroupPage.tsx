@@ -10,12 +10,12 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { cloudwatchPaths, FILTER_PATTERN_SEARCH_PARAM } from '../../cloudwatch-paths';
 import type { TimeZoneMode } from '../logs-format';
 import { logsQueryKeys, useFilteredEvents } from '../logs-queries';
-import type { TimeRange } from '../logs-types';
 import { LoadMoreNotice } from './EventNotices';
-import { toTimeRange } from './log-events-model';
+import { DEFAULT_EVENTS_DISPLAY, type EventsDisplay } from './log-events-model';
 import { LogEventsFilterBar } from './LogEventsFilterBar';
 import { LogEventsHeader } from './LogEventsHeader';
 import { LogEventsTable } from './LogEventsTable';
+import { useEventsTimeRange } from './use-events-time-range';
 
 import '../logs.css';
 
@@ -29,9 +29,10 @@ export function SearchLogGroupPage() {
   const filterPattern = searchParams.get(FILTER_PATTERN_SEARCH_PARAM) ?? '';
   const queryClient = useQueryClient();
   const [filterText, setFilterText] = useState(filterPattern);
-  const [rangeId, setRangeId] = useState<string | null>(null);
-  const [range, setRange] = useState<TimeRange>({});
+  const timeRange = useEventsTimeRange();
+  const { range } = timeRange;
   const [timeZone, setTimeZone] = useState<TimeZoneMode>('utc');
+  const [display, setDisplay] = useState<EventsDisplay>(DEFAULT_EVENTS_DISPLAY);
 
   const filterOptions = { filterPattern, ...range };
   const filteredEvents = useFilteredEvents(logGroupName, filterOptions);
@@ -46,14 +47,8 @@ export function SearchLogGroupPage() {
     if (!nextText) search('');
   }
 
-  function changeRange(nextRangeId: string | null): void {
-    setRangeId(nextRangeId);
-    setRange(toTimeRange(nextRangeId));
-  }
-
   function refresh(): void {
-    const nextRange = toTimeRange(rangeId);
-    setRange(nextRange);
+    const nextRange = timeRange.refreshRange();
     void queryClient.resetQueries({
       queryKey: logsQueryKeys.filteredEvents(logGroupName, { filterPattern, ...nextRange }),
       exact: true,
@@ -93,6 +88,7 @@ export function SearchLogGroupPage() {
         logGroupName={logGroupName}
         events={events}
         timeZone={timeZone}
+        display={display}
         showStreamColumn
         bottomNotice={bottomNotice}
         isLoading={isPending && !error}
@@ -100,6 +96,16 @@ export function SearchLogGroupPage() {
           <LogEventsHeader
             isRefreshing={filteredEvents.isRefetching && !isFetchingNextPage}
             onRefresh={refresh}
+            events={events}
+            timeZone={timeZone}
+            exportName={logGroupName}
+            startTailingHref={cloudwatchPaths.liveTailFor({
+              logGroupNames: [logGroupName],
+              filterPattern: filterPattern || undefined,
+            })}
+            createMetricFilterHref={
+              filterPattern ? cloudwatchPaths.createMetricFilter(logGroupName, filterPattern) : null
+            }
           />
         }
         filter={
@@ -107,10 +113,14 @@ export function SearchLogGroupPage() {
             filterText={filterText}
             onFilterTextChange={changeFilterText}
             onSearch={() => search(filterText.trim())}
-            rangeId={rangeId}
-            onRangeChange={changeRange}
+            rangeId={timeRange.rangeId}
+            onRangeChange={timeRange.selectQuickRange}
+            customRange={timeRange.customRange}
+            onCustomRangeChange={timeRange.selectCustomRange}
             timeZone={timeZone}
             onTimeZoneChange={setTimeZone}
+            display={display}
+            onDisplayChange={setDisplay}
           />
         }
         empty={

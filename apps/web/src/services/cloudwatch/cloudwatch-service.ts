@@ -44,6 +44,9 @@ const LogsInsightsPage = lazy(async () => ({
 const SearchLogGroupPage = lazy(async () => ({
   default: (await import('./logs/log-events/SearchLogGroupPage')).SearchLogGroupPage,
 }));
+const LiveTailPage = lazy(async () => ({
+  default: (await import('./logs/live-tail/LiveTailPage')).LiveTailPage,
+}));
 
 // The console's browser title says "Log Groups" while its breadcrumb says "Log management".
 const LOG_GROUPS_TITLE = 'Log Groups';
@@ -53,6 +56,7 @@ const LOG_MANAGEMENT_BREADCRUMB: Breadcrumb = {
 };
 const SEARCH_BREADCRUMB_TEXT = 'All events';
 const LOG_ANALYTICS_TITLE = 'Log Analytics';
+const LIVE_TAIL_TITLE = 'Live tail';
 const ALARMS_BREADCRUMB: Breadcrumb = { text: 'Alarms', href: cloudwatchPaths.alarms };
 const DASHBOARDS_BREADCRUMB: Breadcrumb = { text: 'Dashboards', href: cloudwatchPaths.dashboards };
 
@@ -165,6 +169,15 @@ export const cloudwatchService: ServiceDefinition = {
       breadcrumbs: (params) => [
         DASHBOARDS_BREADCRUMB,
         { text: dashboardName(params), href: cloudwatchPaths.dashboard(dashboardName(params)) },
+      ],
+    },
+    {
+      path: cloudwatchPaths.liveTail,
+      component: LiveTailPage,
+      pageTitle: () => LIVE_TAIL_TITLE,
+      breadcrumbs: () => [
+        { text: LOG_ANALYTICS_TITLE, href: cloudwatchPaths.logsInsights },
+        { text: LIVE_TAIL_TITLE, href: cloudwatchPaths.liveTail },
       ],
     },
     {

@@ -77,6 +77,12 @@ export function LogGroupDetailPage() {
                 View in Logs Insights
               </Button>
               <Button
+                href={cloudwatchPaths.liveTailFor({ logGroupNames: [logGroupName] })}
+                onFollow={followLink}
+              >
+                Start tailing
+              </Button>
+              <Button
                 variant="primary"
                 href={cloudwatchPaths.searchLogGroup(logGroupName)}
                 onFollow={followLink}

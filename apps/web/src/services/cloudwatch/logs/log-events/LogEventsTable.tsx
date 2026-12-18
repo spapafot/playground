@@ -1,5 +1,7 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { useState, type ReactNode } from 'react';
 
@@ -8,7 +10,15 @@ import { RouterLink } from '../../../../components/RouterLink';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
 import { formatEventTimestamp, formatMessageForDisplay, type TimeZoneMode } from '../logs-format';
 import type { FilteredLogEvent, LogEvent } from '../logs-types';
-import { formatEventsLoaded, keyLogEvents, type KeyedLogEvent } from './log-events-model';
+import {
+  DEFAULT_EVENTS_DISPLAY,
+  formatEventsLoaded,
+  keyLogEvents,
+  type EventsDisplay,
+  type KeyedLogEvent,
+} from './log-events-model';
+
+import './log-events.css';
 
 /** A table row: a log event, or one of the notices above and below the events. */
 type EventRow =
@@ -33,6 +43,8 @@ interface LogEventsTableProps {
   header: ReactNode;
   filter: ReactNode;
   empty: ReactNode;
+  /** The Display menu's choices: plain text or columns, and line wrapping. */
+  display?: EventsDisplay;
 }
 
 function streamNameOf(event: LogEvent | FilteredLogEvent): string | null {
@@ -58,16 +70,85 @@ function toRows(
   ];
 }
 
-function EventMessage({ message, isExpanded }: { message: string; isExpanded: boolean }) {
+function EventMessage({
+  message,
+  isExpanded,
+  wrapLines,
+}: {
+  message: string;
+  isExpanded: boolean;
+  wrapLines: boolean;
+}) {
+  const className = wrapLines
+    ? 'lc-logs-event-text lc-logs-event-message lc-logs-event-message-wrapped'
+    : 'lc-logs-event-text lc-logs-event-message';
   return (
     <>
-      <span className="lc-logs-event-text lc-logs-event-message">{message}</span>
+      <span className={className}>{message}</span>
       {isExpanded && (
         <div className="lc-logs-event-detail">
           <JsonBlock text={formatMessageForDisplay(message)} label="Log event" showCopyButton />
         </div>
       )}
     </>
+  );
+}
+
+interface EventsTextViewProps {
+  keyedEvents: KeyedLogEvent[];
+  timeZone: TimeZoneMode;
+  wrapLines: boolean;
+  topNotice: ReactNode;
+  bottomNotice: ReactNode;
+  isLoading: boolean;
+  header: ReactNode;
+  filter: ReactNode;
+  empty: ReactNode;
+}
+
+/** "View in plain text": the loaded events as lines of text, timestamp first. */
+function EventsTextView({
+  keyedEvents,
+  timeZone,
+  wrapLines,
+  topNotice,
+  bottomNotice,
+  isLoading,
+  header,
+  filter,
+  empty,
+}: EventsTextViewProps) {
+  const text = keyedEvents
+    .map(({ event }) => {
+      const streamName = streamNameOf(event);
+      const line = `${formatEventTimestamp(event.timestamp, timeZone)} ${event.message}`;
+      return streamName ? `${line} ${streamName}` : line;
+    })
+    .join('\n');
+  const footer = isLoading ? null : (
+    <Box color="text-body-secondary">{formatEventsLoaded(keyedEvents.length)}</Box>
+  );
+
+  return (
+    <Container header={header} footer={footer}>
+      <SpaceBetween size="s">
+        {filter}
+        {isLoading && <Box color="text-status-inactive">Loading log events</Box>}
+        {!isLoading && topNotice}
+        {!isLoading && keyedEvents.length === 0 && empty}
+        {keyedEvents.length > 0 && (
+          <pre
+            className={
+              wrapLines ? 'lc-logs-events-text lc-logs-events-text-wrapped' : 'lc-logs-events-text'
+            }
+            aria-label="Log events"
+          >
+            {text}
+          </pre>
+        )}
+        {!isLoading && bottomNotice}
+      </SpaceBetween>
+    </Container>
   );
 }
 
@@ -86,6 +167,7 @@ export function LogEventsTable({
   header,
   filter,
   empty,
+  display = DEFAULT_EVENTS_DISPLAY,
 }: LogEventsTableProps) {
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(new Set());
   const keyedEvents = keyLogEvents(events);
@@ -154,7 +236,11 @@ export function LogEventsTable({
       header: 'Message',
       cell: (row) =>
         row.kind === 'event' ? (
-          <EventMessage message={row.event.message} isExpanded={expandedKeys.has(row.key)} />
+          <EventMessage
+            message={row.event.message}
+            isExpanded={expandedKeys.has(row.key)}
+            wrapLines={display.wrapLines}
+          />
         ) : (
           row.content
         ),
@@ -179,6 +265,22 @@ export function LogEventsTable({
     });
   }
 
+  if (display.view === 'text') {
+    return (
+      <EventsTextView
+        keyedEvents={keyedEvents}
+        timeZone={timeZone}
+        wrapLines={display.wrapLines}
+        topNotice={topNotice}
+        bottomNotice={bottomNotice}
+        isLoading={isLoading}
+        header={header}
+        filter={filter}
+        empty={empty}
+      />
+    );
+  }
+
   const rows = toRows(keyedEvents, topNotice, bottomNotice);
 
   return (
@@ -190,6 +292,7 @@ export function LogEventsTable({
       contentDensity="compact"
       stripedRows
       resizableColumns
+      wrapLines={display.wrapLines}
       loading={isLoading}
       loadingText="Loading log events"
       header={header}

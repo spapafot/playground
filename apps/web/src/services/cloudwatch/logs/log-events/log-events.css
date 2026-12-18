@@ -1,0 +1,21 @@
+/* "Wrap lines" in the Display menu: whole messages instead of one cut line each. */
+.lc-logs-event-message.lc-logs-event-message-wrapped {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* "View in plain text": every loaded event as one line of monospace text. */
+.lc-logs-events-text {
+  margin: 0;
+  padding: 8px 0;
+  font-family: Monaco, Menlo, Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.lc-logs-events-text.lc-logs-events-text-wrapped {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

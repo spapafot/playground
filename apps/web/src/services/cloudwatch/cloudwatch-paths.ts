@@ -7,6 +7,8 @@ const LOGS_INSIGHTS_PATH = `${CLOUDWATCH_BASE_PATH}/logs-insights`;
 export const FILTER_PATTERN_SEARCH_PARAM = 'filterPattern';
 /** Log Analytics' log group filter, repeated once per group ("View in Logs Insights"). */
 export const LOG_GROUP_SEARCH_PARAM = 'logGroup';
+/** Live tail's log stream filter, repeated once per stream. */
+export const LOG_STREAM_SEARCH_PARAM = 'logStream';
 /** The alarm list's state filter, which the side nav counters link to. */
 export const ALARM_STATE_SEARCH_PARAM = 'state';
 
@@ -35,6 +37,30 @@ function createMetricFilterPath(logGroupName: string, filterPattern?: string): s
     : path;
 }
 
+const LIVE_TAIL_PATH = `${LOGS_INSIGHTS_PATH}/live-tail`;
+
+export interface LiveTailScope {
+  logGroupNames: readonly string[];
+  logStreamNames?: readonly string[];
+  filterPattern?: string;
+}
+
+/** Live tail with its filters set; "Start tailing" opens it and the session starts at once. */
+function liveTailPath({
+  logGroupNames,
+  logStreamNames = [],
+  filterPattern,
+}: LiveTailScope): string {
+  const query = [
+    ...logGroupNames.map((name) => `${LOG_GROUP_SEARCH_PARAM}=${encodeURIComponent(name)}`),
+    ...logStreamNames.map((name) => `${LOG_STREAM_SEARCH_PARAM}=${encodeURIComponent(name)}`),
+    ...(filterPattern
+      ? [`${FILTER_PATTERN_SEARCH_PARAM}=${encodeURIComponent(filterPattern)}`]
+      : []),
+  ].join('&');
+  return query ? `${LIVE_TAIL_PATH}?${query}` : LIVE_TAIL_PATH;
+}
+
 function logsInsightsPath(logGroupNames: readonly string[] = []): string {
   const query = logGroupNames
     .map((name) => `${LOG_GROUP_SEARCH_PARAM}=${encodeURIComponent(name)}`)
@@ -58,6 +84,9 @@ export const cloudwatchPaths = {
   logsInsights: LOGS_INSIGHTS_PATH,
   /** Log Analytics with its log group filter set to these groups. */
   logsInsightsFor: logsInsightsPath,
+  liveTail: LIVE_TAIL_PATH,
+  /** Live tail of these log groups (and streams), started at once. */
+  liveTailFor: liveTailPath,
   logGroups: LOG_GROUPS_PATH,
   // "create" is not a valid target for the :group routes; register it before them.
   createLogGroup: `${LOG_GROUPS_PATH}/create`,
