@@ -301,6 +301,54 @@ describe('Objects tab', () => {
     });
   });
 
+  describe('when the URL asks for versions', () => {
+    const versionsRoute = 'GET /api/s3/buckets/demo/object-versions?prefix=';
+    const versions = {
+      folders: [],
+      versions: [
+        {
+          key: 'a.txt',
+          versionId: 'v1',
+          isLatest: true,
+          isDeleteMarker: false,
+          size: 5,
+          lastModified: null,
+          etag: null,
+          storageClass: null,
+        },
+      ],
+      nextMarker: null,
+    };
+
+    it('should open with the versions shown', async () => {
+      // Arrange
+      mockS3Api({ ...bucketRoute('demo'), [versionsRoute]: { body: versions } });
+
+      // Act
+      renderApp('/s3/buckets/demo?showversions=true');
+
+      // Assert
+      expect(await screen.findByRole('columnheader', { name: /Version ID/ })).toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: 'Show versions' })).toBeChecked();
+    });
+
+    it('should show the versions again after an action page is cancelled', async () => {
+      // Arrange
+      mockS3Api({ ...bucketRoute('demo'), [versionsRoute]: { body: versions } });
+      const user = userEvent.setup();
+      renderApp('/s3/buckets/demo?showversions=true');
+      await user.click(await screen.findByRole('checkbox', { name: 'Select a.txt version v1' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+      // Assert
+      expect(await screen.findByRole('columnheader', { name: /Version ID/ })).toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: 'Show versions' })).toBeChecked();
+    });
+  });
+
   describe('when the bucket is a directory bucket', () => {
     it('should not offer to show versions', async () => {
       // Arrange

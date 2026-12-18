@@ -34,6 +34,11 @@ interface ObjectActionsMenuProps {
   label: string;
   /** Where the action pages go back to; the folder when it is not set. */
   returnPath?: string;
+  /**
+   * Where the actions that remove the rows (delete, move) go back to; the folder when it
+   * is not set, because an object page would be gone.
+   */
+  removalReturnPath?: string;
   disabled?: boolean;
 }
 
@@ -44,6 +49,7 @@ export function ObjectActionsMenu({
   rows,
   label,
   returnPath,
+  removalReturnPath,
   disabled,
 }: ObjectActionsMenuProps) {
   const navigate = useNavigate();
@@ -61,7 +67,7 @@ export function ObjectActionsMenu({
   function openActionPage(actionId: ObjectActionId): void {
     const state: ObjectSelectionState = {
       rows: [...rows],
-      returnPath: REMOVING_ACTIONS.includes(actionId) ? undefined : returnPath,
+      returnPath: REMOVING_ACTIONS.includes(actionId) ? removalReturnPath : returnPath,
     };
     navigate(s3Paths.objectAction(bucketName, actionId, prefix), { state });
   }

@@ -13,6 +13,8 @@ import type { ObjectRow, ObjectSelectionState } from '../s3-types';
 interface ObjectsTableActionsProps {
   bucketName: string;
   prefix: string;
+  /** The list as it is shown, where the action pages go back to. */
+  listPath: string;
   selectedRows: ReadonlyArray<ObjectRow>;
   isRefreshing: boolean;
   onRefresh: () => void;
@@ -21,6 +23,7 @@ interface ObjectsTableActionsProps {
 export function ObjectsTableActions({
   bucketName,
   prefix,
+  listPath,
   selectedRows,
   isRefreshing,
   onRefresh,
@@ -52,7 +55,7 @@ export function ObjectsTableActions({
   }
 
   function openDeletePage(): void {
-    const state: ObjectSelectionState = { rows: [...selectedRows] };
+    const state: ObjectSelectionState = { rows: [...selectedRows], returnPath: listPath };
     navigate(s3Paths.objectAction(bucketName, 'delete', prefix), { state });
   }
 
@@ -97,6 +100,8 @@ export function ObjectsTableActions({
         prefix={prefix}
         rows={selectedRows}
         label="Actions"
+        returnPath={listPath}
+        removalReturnPath={listPath}
       />
       <Button onClick={() => navigate(s3Paths.createFolder(bucketName, prefix))}>
         Create folder

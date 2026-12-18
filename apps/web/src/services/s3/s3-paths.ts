@@ -25,6 +25,8 @@ export const TAB_PARAM = 'tab';
 export const VERSION_PARAM = 'versionId';
 /** Holds the folder on bucket-level pages and the full object key on the object page. */
 export const PREFIX_PARAM = 'prefix';
+/** "true" while the Objects tab shows versions, as in the console's URLs. */
+export const SHOW_VERSIONS_PARAM = 'showversions';
 
 function encodeBucket(bucketName: string): string {
   return encodeURIComponent(bucketName);
@@ -103,8 +105,12 @@ export const s3Paths = {
   uploadPattern: `${S3_BASE_PATH}/buckets/:bucket/upload`,
 
   bucket: bucketHomePath,
-  /** The Objects tab of a bucket, opened at a folder. */
-  folder: (bucketName: string, prefix: string) => withPrefix(bucketHomePath(bucketName), prefix),
+  /** The Objects tab of a bucket, opened at a folder, with its versions when asked. */
+  folder: (bucketName: string, prefix: string, showsVersions = false) => {
+    const path = withPrefix(bucketHomePath(bucketName), prefix);
+    if (!showsVersions) return path;
+    return `${path}${path.includes('?') ? '&' : '?'}${SHOW_VERSIONS_PARAM}=true`;
+  },
   bucketTab: (bucketName: string, tabId: BucketTabId) =>
     tabId === DEFAULT_BUCKET_TAB
       ? bucketHomePath(bucketName)

@@ -9,7 +9,7 @@ import Table, { type TableProps } from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
 import Toggle from '@cloudscape-design/components/toggle';
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
@@ -26,7 +26,7 @@ import {
   toObjectRows,
   toVersionRows,
 } from '../s3-format';
-import { s3Paths } from '../s3-paths';
+import { s3Paths, SHOW_VERSIONS_PARAM } from '../s3-paths';
 import { useObjectListing, useVersionListing } from '../s3-queries';
 import type { ObjectRow } from '../s3-types';
 import { ObjectsTableActions } from './ObjectsTableActions';
@@ -68,7 +68,9 @@ function buildColumnDefinitions(
     {
       id: NAME_COLUMN_ID,
       header: 'Name',
-      cell: (row) => <ObjectNameCell bucketName={bucketName} row={row} />,
+      cell: (row) => (
+        <ObjectNameCell bucketName={bucketName} row={row} showsVersions={showsVersions} />
+      ),
       sortingField: NAME_COLUMN_ID,
       sortingComparator: compareObjectNames,
       isRowHeader: true,
@@ -122,7 +124,10 @@ interface ObjectsTabProps {
 
 function ObjectsTable({ bucketName, prefix }: ObjectsTabProps) {
   const navigate = useNavigate();
-  const [showsVersions, setShowsVersions] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Directory buckets keep no versions, whatever the URL says
+  const showsVersions =
+    !isDirectoryBucketName(bucketName) && searchParams.get(SHOW_VERSIONS_PARAM) === 'true';
   const objectListing = useObjectListing(bucketName, prefix, !showsVersions);
   const versionListing = useVersionListing(bucketName, prefix, showsVersions);
   const { error, isPending, isFetching, refetch } = showsVersions ? versionListing : objectListing;
@@ -171,7 +176,15 @@ function ObjectsTable({ bucketName, prefix }: ObjectsTabProps) {
   function toggleVersions(isOn: boolean): void {
     // Objects and versions are different rows, so a selection can't carry over
     actions.setSelectedItems([]);
-    setShowsVersions(isOn);
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (isOn) next.set(SHOW_VERSIONS_PARAM, 'true');
+        else next.delete(SHOW_VERSIONS_PARAM);
+        return next;
+      },
+      { replace: true },
+    );
   }
 
   return (
@@ -223,6 +236,7 @@ function ObjectsTable({ bucketName, prefix }: ObjectsTabProps) {
               <ObjectsTableActions
                 bucketName={bucketName}
                 prefix={prefix}
+                listPath={s3Paths.folder(bucketName, prefix, showsVersions)}
                 selectedRows={selectedRows}
                 isRefreshing={isFetching && !isPending}
                 onRefresh={() => void refetch()}
