@@ -223,6 +223,7 @@ export function functionPageRoutes(detail: FunctionDetail, code = createFunction
     [functionApiUrl(functionName, '/code')]: { body: { code } },
     [functionApiUrl(functionName, '/push-triggers')]: { body: { pushTriggers: [] } },
     [functionApiUrl(functionName, '/layers')]: { body: { layers: [] } },
+    [functionApiUrl(functionName, '/shareable-test-events')]: { body: { events: [] } },
     [functionApiUrl(functionName, '/runtime-management')]: {
       body: { runtimeManagement: { updateRuntimeOn: 'Auto', runtimeVersionArn: null } },
     },

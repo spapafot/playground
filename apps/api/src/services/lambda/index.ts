@@ -9,6 +9,7 @@ import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balan
 import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { IoTClient } from '@aws-sdk/client-iot';
+import { SchemasClient } from '@aws-sdk/client-schemas';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { LambdaCoreClient } from '@aws-sdk/client-lambda-core';
 import { LambdaMicrovmsClient } from '@aws-sdk/client-lambda-microvms';
@@ -76,6 +77,7 @@ export const lambdaModule: ServiceModule = {
         (baseConfig) => new EventBridgeClient(baseConfig),
       ),
       iot: clients.provider('lambda-iot', (baseConfig) => new IoTClient(baseConfig)),
+      schemas: clients.provider('lambda-schemas', (baseConfig) => new SchemasClient(baseConfig)),
       s3: clients.provider(
         'lambda-s3',
         (baseConfig) =>

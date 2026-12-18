@@ -20,13 +20,15 @@ import { DEFAULT_TEST_EVENT, formatJsonText } from '../lambda-format';
 import { useInvokeFunction } from '../lambda-queries';
 import type { FunctionDetail, InvocationResult, InvocationType } from '../lambda-types';
 import {
-  MAX_SAVED_TEST_EVENTS,
-  useTestEvents,
-  validateTestEventName,
-  type SavedTestEvent,
-} from '../test-events';
+  testEventKey,
+  useTestEventList,
+  type TestEventEntry,
+  type TestEventSharing,
+} from '../test-event-list';
+import { MAX_SAVED_TEST_EVENTS, validateTestEventName } from '../test-events';
 import { EVENT_TEMPLATES } from './event-templates';
 import { ExecutionResultAlert } from './ExecutionResultAlert';
+import { useDeleteShareableTestEvent, useSaveShareableTestEvent } from './shareable-events-api';
 import { needsTenantId, notInvocableReason, validateTenantId } from './test-limits';
 
 type EventAction = 'create' | 'edit';
@@ -63,10 +65,12 @@ interface ExecutedResult {
 
 function DeleteEventModal({
   eventName,
+  isDeleting,
   onConfirm,
   onDismiss,
 }: {
   eventName: string;
+  isDeleting: boolean;
   onConfirm: () => void;
   onDismiss: () => void;
 }) {
@@ -82,7 +86,7 @@ function DeleteEventModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={onConfirm}>
+            <Button variant="primary" loading={isDeleting} onClick={onConfirm}>
               Delete
             </Button>
           </SpaceBetween>
@@ -100,12 +104,16 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const invokeFunction = useInvokeFunction(functionName);
-  const testEvents = useTestEvents(functionName);
-  const initialEvent = testEvents.events.find((item) => item.name === testEvents.selectedName);
+  const eventList = useTestEventList(functionName);
+  const testEvents = eventList.privateEvents;
+  const saveShareable = useSaveShareableTestEvent(functionName);
+  const deleteShareable = useDeleteShareableTestEvent(functionName);
+  const initialEvent = eventList.selected;
   const [action, setAction] = useState<EventAction>(initialEvent ? 'edit' : 'create');
+  const [sharing, setSharing] = useState<TestEventSharing>('private');
   const [invocationType, setInvocationType] = useState<InvocationType>('RequestResponse');
   const [newEventName, setNewEventName] = useState('');
-  const [editedEventName, setEditedEventName] = useState(initialEvent?.name ?? null);
+  const [editedKey, setEditedKey] = useState(initialEvent?.key ?? null);
   const [templateId, setTemplateId] = useState(EVENT_TEMPLATES[0]?.id ?? '');
   const [eventJson, setEventJson] = useState(initialEvent?.event ?? DEFAULT_TEST_EVENT);
   const [tenantId, setTenantId] = useState('');
@@ -118,19 +126,20 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
   const hasTenantField = needsTenantId(functionDetail);
   const tenantError = isTenantChecked ? validateTenantId(tenantId) : undefined;
   const blockedReason = notInvocableReason(functionDetail);
-  const hasSavedEvents = testEvents.events.length > 0;
+  const editedEvent = eventList.events.find((item) => item.key === editedKey) ?? null;
+  const hasSavedEvents = eventList.events.length > 0;
 
-  function openSavedEvent(savedEvent: SavedTestEvent | undefined): void {
-    setEditedEventName(savedEvent?.name ?? null);
+  function openSavedEvent(savedEvent: TestEventEntry | undefined): void {
+    setEditedKey(savedEvent?.key ?? null);
     setEventJson(savedEvent?.event ?? DEFAULT_TEST_EVENT);
-    if (savedEvent) testEvents.selectEvent(savedEvent.name);
+    if (savedEvent) eventList.selectEvent(savedEvent.key);
   }
 
   function changeAction(nextAction: EventAction): void {
     setAction(nextAction);
     if (nextAction === 'edit') {
       openSavedEvent(
-        testEvents.events.find((item) => item.name === editedEventName) ?? testEvents.events[0],
+        eventList.events.find((item) => item.key === editedKey) ?? eventList.events[0],
       );
       return;
     }
@@ -144,43 +153,83 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
     if (template) setEventJson(template.event);
   }
 
+  function storeEvent(entry: TestEventEntry): void {
+    const onSaved = () => {
+      notify({
+        type: 'success',
+        content: `The test event "${entry.name}" was successfully saved.`,
+      });
+      eventList.selectEvent(entry.key);
+      setAction('edit');
+      setEditedKey(entry.key);
+      setNewEventName('');
+      setIsNameChecked(false);
+    };
+    if (entry.sharing === 'private') {
+      testEvents.saveEvent({ name: entry.name, event: entry.event });
+      onSaved();
+      return;
+    }
+    saveShareable.mutate(
+      { name: entry.name, event: entry.event },
+      {
+        onSuccess: onSaved,
+        onError: (error) => reportError(error, 'Failed to save the test event'),
+      },
+    );
+  }
+
   function save(): void {
     if (jsonError) return;
-    const name = action === 'create' ? newEventName : editedEventName;
-    if (action === 'create') {
-      setIsNameChecked(true);
-      if (validateTestEventName(newEventName)) return;
-      const isNew = !testEvents.events.some((item) => item.name === newEventName);
-      if (isNew && testEvents.events.length >= MAX_SAVED_TEST_EVENTS) {
-        notify({
-          type: 'error',
-          header: 'Failed to save the test event',
-          content: `You can save up to ${MAX_SAVED_TEST_EVENTS} test events for a function.`,
-        });
-        return;
-      }
+    if (action === 'edit') {
+      if (editedEvent) storeEvent({ ...editedEvent, event: eventJson });
+      return;
     }
-    if (!name) return;
-    testEvents.saveEvent({ name, event: eventJson });
-    notify({ type: 'success', content: `The test event "${name}" was successfully saved.` });
-    setAction('edit');
-    setEditedEventName(name);
-    setNewEventName('');
-    setIsNameChecked(false);
+    setIsNameChecked(true);
+    if (validateTestEventName(newEventName)) return;
+    const isNew = !testEvents.events.some((item) => item.name === newEventName);
+    if (sharing === 'private' && isNew && testEvents.events.length >= MAX_SAVED_TEST_EVENTS) {
+      notify({
+        type: 'error',
+        header: 'Failed to save the test event',
+        content: `You can save up to ${MAX_SAVED_TEST_EVENTS} private test events for a function.`,
+      });
+      return;
+    }
+    storeEvent({
+      name: newEventName,
+      event: eventJson,
+      sharing,
+      key: testEventKey(sharing, newEventName),
+    });
   }
 
   function deleteEditedEvent(): void {
-    if (!editedEventName) return;
-    const name = editedEventName;
-    testEvents.deleteEvent(name);
-    setIsDeleteModalOpen(false);
-    notify({ type: 'success', content: `The test event "${name}" was successfully deleted.` });
-    const remaining = testEvents.events.filter((item) => item.name !== name);
-    if (remaining.length === 0) {
-      changeAction('create');
+    if (!editedEvent) return;
+    const deleted = editedEvent;
+    const onDeleted = () => {
+      setIsDeleteModalOpen(false);
+      notify({
+        type: 'success',
+        content: `The test event "${deleted.name}" was successfully deleted.`,
+      });
+      if (eventList.selected?.key === deleted.key) eventList.selectEvent(null);
+      const remaining = eventList.events.filter((item) => item.key !== deleted.key);
+      if (remaining.length === 0) {
+        changeAction('create');
+        return;
+      }
+      openSavedEvent(remaining[0]);
+    };
+    if (deleted.sharing === 'private') {
+      testEvents.deleteEvent(deleted.name);
+      onDeleted();
       return;
     }
-    openSavedEvent(remaining[0]);
+    deleteShareable.mutate(deleted.name, {
+      onSuccess: onDeleted,
+      onError: (error) => reportError(error, 'Failed to delete the test event'),
+    });
   }
 
   function test(): void {
@@ -200,10 +249,17 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
     );
   }
 
-  const savedEventOptions = testEvents.events.map((item) => ({
-    value: item.name,
-    label: item.name,
-  }));
+  const toOption = (item: TestEventEntry) => ({ value: item.key, label: item.name });
+  const privateOptions = eventList.events
+    .filter((item) => item.sharing === 'private')
+    .map(toOption);
+  const shareableOptions = eventList.events
+    .filter((item) => item.sharing === 'shareable')
+    .map(toOption);
+  const savedEventOptions = [
+    { label: 'Private saved events', options: privateOptions },
+    { label: 'Shareable saved events', options: shareableOptions },
+  ].filter((group) => group.options.length > 0);
   const templateOptions = EVENT_TEMPLATES.map((item) => ({ value: item.id, label: item.label }));
   const selectedTemplate = templateOptions.find((option) => option.value === templateId) ?? null;
 
@@ -230,11 +286,13 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
             actions={
               <SpaceBetween direction="horizontal" size="xs">
                 {action === 'edit' && (
-                  <Button disabled={!editedEventName} onClick={() => setIsDeleteModalOpen(true)}>
+                  <Button disabled={!editedEvent} onClick={() => setIsDeleteModalOpen(true)}>
                     Delete
                   </Button>
                 )}
-                <Button onClick={save}>Save</Button>
+                <Button loading={saveShareable.isPending} onClick={save}>
+                  Save
+                </Button>
                 <Button
                   variant="primary"
                   loading={invokeFunction.isPending}
@@ -303,13 +361,15 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
             <FormField label="Event name">
               <Select
                 selectedOption={
-                  savedEventOptions.find((option) => option.value === editedEventName) ?? null
+                  [...privateOptions, ...shareableOptions].find(
+                    (option) => option.value === editedKey,
+                  ) ?? null
                 }
                 options={savedEventOptions}
                 ariaLabel="Event name"
                 onChange={({ detail }) =>
                   openSavedEvent(
-                    testEvents.events.find((item) => item.name === detail.selectedOption.value),
+                    eventList.events.find((item) => item.key === detail.selectedOption.value),
                   )
                 }
               />
@@ -319,7 +379,7 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
             <FormField label="Event sharing settings">
               <SpaceBetween size="xs">
                 <RadioGroup
-                  value="private"
+                  value={sharing}
                   ariaLabel="Event sharing settings"
                   items={[
                     {
@@ -327,10 +387,18 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
                       label: 'Private',
                       description: `This event is only available in the Lambda console and to the event creator. You can configure a total of ${MAX_SAVED_TEST_EVENTS}.`,
                     },
+                    {
+                      value: 'shareable',
+                      label: 'Shareable',
+                      description:
+                        'This event is available to IAM users within the same account who have permissions to access and use shareable events.',
+                    },
                   ]}
+                  onChange={({ detail }) => setSharing(detail.value as TestEventSharing)}
                 />
                 <Box variant="small" color="text-body-secondary">
-                  Playground keeps private test events in this browser.
+                  Playground keeps private test events in this browser, and shareable ones in
+                  EventBridge Schemas, as the console does.
                 </Box>
               </SpaceBetween>
             </FormField>
@@ -367,14 +435,20 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
               onChange={setEventJson}
             />
           </Container>
+          {eventList.shareableError && (
+            <Alert type="warning" header="Shareable test events couldn't be loaded">
+              {eventList.shareableError.message}
+            </Alert>
+          )}
           {!hasSavedEvents && action === 'edit' && (
             <Alert type="info">There are no saved test events for this function.</Alert>
           )}
         </SpaceBetween>
       </Container>
-      {isDeleteModalOpen && editedEventName && (
+      {isDeleteModalOpen && editedEvent && (
         <DeleteEventModal
-          eventName={editedEventName}
+          eventName={editedEvent.name}
+          isDeleting={deleteShareable.isPending}
           onConfirm={deleteEditedEvent}
           onDismiss={() => setIsDeleteModalOpen(false)}
         />

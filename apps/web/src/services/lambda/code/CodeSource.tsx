@@ -11,7 +11,7 @@ import { DEFAULT_TEST_EVENT } from '../lambda-format';
 import { useDeployCode, useFunctionCode, useInvokeFunction } from '../lambda-queries';
 import type { FunctionDetail } from '../lambda-types';
 import { editorTestBlockedReason } from '../test-tab/test-limits';
-import { useTestEvents } from '../test-events';
+import { useTestEventList } from '../test-event-list';
 import { CodeWorkspace, type CodeActions } from './CodeWorkspace';
 import { formatExecutionOutput } from './execution-output';
 import { UpdatePackageButton } from './UpdatePackageButton';
@@ -39,7 +39,7 @@ export function CodeSource({ functionDetail, qualifier }: CodeSourceProps) {
   // mutation's own callbacks would run
   const deployCode = useDeployCode(functionName);
   const invokeFunction = useInvokeFunction(functionName);
-  const testEvents = useTestEvents(functionName);
+  const testEvents = useTestEventList(functionName);
   const [output, setOutput] = useState<string | null>(null);
 
   const actions: CodeActions = {
@@ -55,7 +55,7 @@ export function CodeSource({ functionDetail, qualifier }: CodeSourceProps) {
       }),
     isDeploying: deployCode.isPending,
     test: () => {
-      const selectedEvent = testEvents.events.find((item) => item.name === testEvents.selectedName);
+      const selectedEvent = testEvents.selected;
       const eventName = selectedEvent?.name ?? UNSAVED_EVENT_NAME;
       invokeFunction.mutate(
         {

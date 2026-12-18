@@ -9,6 +9,7 @@ import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-
 import type { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import type { IAMClient } from '@aws-sdk/client-iam';
 import type { IoTClient } from '@aws-sdk/client-iot';
+import type { SchemasClient } from '@aws-sdk/client-schemas';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
 import type { LambdaCoreClient } from '@aws-sdk/client-lambda-core';
 import type { LambdaMicrovmsClient } from '@aws-sdk/client-lambda-microvms';
@@ -43,6 +44,8 @@ export interface LambdaContext {
   eventBridge: () => EventBridgeClient;
   /** Topic rules, which the AWS IoT trigger creates and deletes. */
   iot: () => IoTClient;
+  /** The registry where the console keeps shareable test events. */
+  schemas: () => SchemasClient;
   /** HTTP and WebSocket APIs; REST APIs have their own client. */
   httpApis: () => ApiGatewayV2Client;
   loadBalancing: () => ElasticLoadBalancingV2Client;

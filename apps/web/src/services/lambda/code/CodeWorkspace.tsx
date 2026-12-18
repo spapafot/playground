@@ -9,7 +9,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { editorLanguageFor } from '../lambda-format';
 import { lambdaPaths } from '../lambda-paths';
 import type { CodeChanges, FunctionCode, FunctionDetail } from '../lambda-types';
-import { useTestEvents } from '../test-events';
+import { useTestEventList } from '../test-event-list';
 import {
   addFile,
   deleteFile,
@@ -50,7 +50,7 @@ interface CodeWorkspaceProps {
 export function CodeWorkspace({ functionDetail, qualifier, code, actions }: CodeWorkspaceProps) {
   const { functionName } = functionDetail;
   const isReadOnly = qualifier !== undefined;
-  const testEvents = useTestEvents(functionName);
+  const testEvents = useTestEventList(functionName);
   const [draft, setDraft] = useState(() => toCodeDraft(code));
   const [openPath, setOpenPath] = useState<string | undefined>(
     findHandlerFile(
@@ -61,7 +61,7 @@ export function CodeWorkspace({ functionDetail, qualifier, code, actions }: Code
   const { output } = actions;
   const openFile = draft.files.find((file) => file.path === openPath);
   const isChanged = hasChanges(draft);
-  const selectedEvent = testEvents.events.find((item) => item.name === testEvents.selectedName);
+  const selectedEvent = testEvents.selected;
 
   function deploy(): void {
     if (isReadOnly || !isChanged || actions.isDeploying) return;
@@ -161,18 +161,18 @@ export function CodeWorkspace({ functionDetail, qualifier, code, actions }: Code
                 </RouterLink>
               </li>
               {testEvents.events.map((item) => (
-                <li key={item.name}>
+                <li key={item.key}>
                   <button
                     type="button"
                     className={
-                      item.name === testEvents.selectedName
+                      item.key === selectedEvent?.key
                         ? 'lambda-code-file lambda-code-file-open'
                         : 'lambda-code-file'
                     }
-                    aria-pressed={item.name === testEvents.selectedName}
-                    onClick={() => testEvents.selectEvent(item.name)}
+                    aria-pressed={item.key === selectedEvent?.key}
+                    onClick={() => testEvents.selectEvent(item.key)}
                   >
-                    {item.name}
+                    {item.sharing === 'shareable' ? `${item.name} (shareable)` : item.name}
                   </button>
                 </li>
               ))}

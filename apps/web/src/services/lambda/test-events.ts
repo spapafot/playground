@@ -1,10 +1,10 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 /**
- * Saved test events. The console keeps them in the EventBridge Schemas registry
- * "lambda-testevent-schemas"; Playground has no Schemas client, so they live in this
- * browser's localStorage, per function. Storage can be missing or full (private windows),
- * so every access is guarded and the editor keeps working without it.
+ * Private test events. The console keeps them for the user who made them; Playground keeps them
+ * in this browser's localStorage, per function. Storage can be missing or full (private
+ * windows), so every access is guarded and the editor keeps working without it. Shareable
+ * events live in EventBridge Schemas (see test-event-list.ts).
  */
 export interface SavedTestEvent {
   name: string;
@@ -14,11 +14,16 @@ export interface SavedTestEvent {
 
 export interface TestEventStore {
   events: SavedTestEvent[];
-  /** The event the Code tab's Test button uses; null when none is selected. */
+  /**
+   * The key of the event the Code tab's Test button uses (see testEventKey); null when none is
+   * selected.
+   */
   selectedName: string | null;
 }
 
 const STORAGE_PREFIX = 'playground.lambda.test-events.';
+/** Marks the key of a shareable event; event names cannot hold a colon. */
+export const SHAREABLE_KEY_PREFIX = 'shareable:';
 /** The console's limit for private events per function. */
 export const MAX_SAVED_TEST_EVENTS = 10;
 export const MAX_TEST_EVENT_NAME_LENGTH = 25;
@@ -59,7 +64,11 @@ function readStore(functionName: string): TestEventStore {
         : null;
     return {
       events,
-      selectedName: events.some((item) => item.name === selectedName) ? selectedName : null,
+      selectedName:
+        selectedName?.startsWith(SHAREABLE_KEY_PREFIX) ||
+        events.some((item) => item.name === selectedName)
+          ? selectedName
+          : null,
     };
   } catch {
     return EMPTY_STORE;

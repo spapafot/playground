@@ -164,4 +164,64 @@ describe('TestTab', () => {
     ).toBeVisible();
     expect(screen.getByRole('radio', { name: 'Edit saved event' })).toBeDisabled();
   });
+
+  it('should save a shareable event in EventBridge Schemas and list it with its group', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const eventsUrl = functionApiUrl(FUNCTION_NAME, '/shareable-test-events');
+    const savedEvents: { name: string; event: string }[] = [];
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [eventsUrl]: () => ({ body: { events: savedEvents } }),
+      [`PUT ${eventsUrl}/team-order`]: ({ body }) => {
+        savedEvents.push({ name: 'team-order', event: (body as { event: string }).event });
+        return { status: 204 };
+      },
+    });
+    renderApp(TEST_TAB_PATH);
+    await screen.findByLabelText('Event JSON');
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: /^Shareable/ }));
+    await user.type(screen.getByPlaceholderText('MyEventName'), 'team-order');
+    fireEvent.change(screen.getByLabelText('Event JSON'), { target: { value: '{"id": 7}' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText('The test event "team-order" was successfully saved.'),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${eventsUrl}/team-order`)).toEqual([
+      { event: '{"id": 7}' },
+    ]);
+    expect(
+      window.localStorage.getItem(`playground.lambda.test-events.${FUNCTION_NAME}`),
+    ).not.toContain('"team-order","event"');
+    await user.click(await screen.findByRole('button', { name: /^Event name/ }));
+    expect(screen.getByRole('group', { name: 'Shareable saved events' })).toBeInTheDocument();
+  });
+
+  it('should delete a shareable event through the API', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const eventsUrl = functionApiUrl(FUNCTION_NAME, '/shareable-test-events');
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [eventsUrl]: { body: { events: [{ name: 'team-order', event: '{}' }] } },
+      [`DELETE ${eventsUrl}/team-order`]: { status: 204 },
+    });
+    renderApp(TEST_TAB_PATH);
+    await screen.findByLabelText('Event JSON');
+    await user.click(screen.getByRole('radio', { name: 'Edit saved event' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(
+      await screen.findByText('The test event "team-order" was successfully deleted.'),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'DELETE', `${eventsUrl}/team-order`)).toHaveLength(1);
+  });
 });

@@ -19,6 +19,7 @@ import { createPushTriggersRoutes } from './push-triggers/routes.js';
 import { createRdsDatabasesRoutes } from './rds-databases/routes.js';
 import { createResourceOptionsRoutes } from './resource-options/routes.js';
 import { createTagsRoutes } from './tags/routes.js';
+import { createTestEventsRoutes } from './test-events/routes.js';
 import { createTriggersRoutes } from './triggers/routes.js';
 import { createVersionsRoutes } from './versions/routes.js';
 import { createWebFunctionsRoutes } from './web-functions/routes.js';
@@ -47,6 +48,7 @@ const AREA_ROUTES: readonly LambdaAreaRoutes[] = [
   createNetworkConnectorsRoutes,
   createWebFunctionsRoutes,
   createMicrovmsRoutes,
+  createTestEventsRoutes,
 ];
 
 export function createLambdaRoutes(context: LambdaContext): Hono {
