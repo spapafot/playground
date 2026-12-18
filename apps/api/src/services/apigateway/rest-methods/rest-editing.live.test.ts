@@ -282,5 +282,51 @@ describeLive('REST API method editing against the emulator', () => {
       expect(deleted.status).toBe(204);
       expect(missing.status).toBe(404);
     });
+
+    it('should check request bodies against the model and refuse to delete it while used', async () => {
+      // Arrange
+      await expectStatus(
+        await sendJson(`${apiPath()}/models`, 'POST', {
+          name: 'Order',
+          description: '',
+          contentType: 'application/json',
+          schema: JSON.stringify({ type: 'object', required: ['item'] }),
+        }),
+        201,
+      );
+      await expectStatus(
+        await sendJson(`${apiPath()}/resources/${petsId}/methods`, 'POST', {
+          httpMethod: 'POST',
+          integration: { type: 'mock' },
+        }),
+        201,
+      );
+      await expectStatus(
+        await sendJson(`${methodPath('POST')}/method-request`, 'PUT', {
+          ...OPEN_METHOD_REQUEST,
+          requestValidator: 'BODY',
+          requestParameters: {},
+          requestModels: { 'application/json': 'Order' },
+        }),
+        200,
+      );
+      const url = await deploy();
+      const post = (body: string) =>
+        invokeDeployedApi(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        });
+
+      // Act
+      const invalid = await post('{}');
+      const valid = await post('{"item": "food"}');
+      const deleteInUse = await app.request(`${apiPath()}/models/Order`, { method: 'DELETE' });
+
+      // Assert
+      expect(invalid.status, invalid.body).toBe(400);
+      expect(valid.status, valid.body).toBe(200);
+      expect(deleteInUse.status).toBe(409);
+    });
   });
 });

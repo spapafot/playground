@@ -4,7 +4,10 @@ import { SERVICE_ICONS } from '../../components/service-icons';
 import type { ServiceDefinition } from '../types';
 import { HttpApiNavigation } from './ApiNavigation';
 import { APIGATEWAY_BASE_PATH, apigatewayPaths } from './apigateway-paths';
+import { REST_AUTHORIZER_ROUTES } from './rest-authorizers/rest-authorizers-routes';
+import { REST_CORS_ROUTES } from './rest-cors/rest-cors-routes';
 import { REST_METHOD_ROUTES } from './rest-method/rest-method-routes';
+import { REST_MODEL_ROUTES } from './rest-models/rest-models-routes';
 import {
   apiId,
   APIS_BREADCRUMB,
@@ -308,6 +311,9 @@ export const apigatewayService: ServiceDefinition = {
       ...REST_API_CHROME,
     },
     ...REST_METHOD_ROUTES,
+    ...REST_CORS_ROUTES,
+    ...REST_AUTHORIZER_ROUTES,
+    ...REST_MODEL_ROUTES,
     {
       path: apigatewayPaths.restStagesPattern,
       component: RestStagesPage,

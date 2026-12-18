@@ -213,7 +213,7 @@ Only "Create REST API" is captured (a saved console page of 2026-11-14). Every o
 
 ### Shared REST API chrome (built without a capture)
 
-- The console lists the open API's pages in the side navigation. Playground does the same with the pages it has (see "Per-API side navigation"): "API: ...", "Resources" (`/apigateway/apis/rest/<id>/resources`), "Stages" (`/apigateway/apis/rest/<id>/stages`), "API settings" (`/apigateway/apis/rest/<id>/settings`).
+- The console lists the open API's pages in the side navigation. Playground does the same with the pages it has (see "Per-API side navigation"): "API: ...", "Resources" (`/apigateway/apis/rest/<id>/resources`), "Stages" (`/apigateway/apis/rest/<id>/stages`), "Authorizers" (`.../authorizers`), "Models" (`.../models`), "API settings" (`/apigateway/apis/rest/<id>/settings`).
 - Page header h1: the API name (the API ID while it loads), the API description under it. Actions: "Delete API", primary "Deploy API".
 - Breadcrumbs: API Gateway > APIs > `<api name>` (`<api id>`) > Resources (or Stages, API settings); the ID shows until the API loads.
 - Not found (convention): warning alert "API not found", "The REST API `<id>` does not exist or was deleted." with the link "Back to APIs".
@@ -236,7 +236,7 @@ Only "Create REST API" is captured (a saved console page of 2026-11-14). Every o
 
 - Two columns (4/8).
 - Left container h2 "Resources", action "Create resource" (creates under the selected resource). An indented tree: "/" for the root, "/`<path part>`" for each child, children sorted by name under their parent, and each resource's methods (GET, POST, ...) listed under it as links to the method page.
-- Right: container h2 "Resource details", action "Delete" (disabled for "/"), key-value pairs "Path", "Resource ID" (copyable).
+- Right: container h2 "Resource details", actions "Delete" (disabled for "/") and "Enable CORS", key-value pairs "Path", "Resource ID" (copyable).
 - Below it a table "Methods (n)": columns "Method type" (link to the method page), "Integration type" (Lambda, HTTP, Mock, AWS service, or "-"), "Authorization" ("None" for NONE), "API key" ("Not required" / "Required"). Single selection. Actions "Delete", primary "Create method". Empty state: "No methods", "Create a method to handle requests to this resource.", button "Create method".
 - With no resource in the URL the root is selected. An unknown resource ID shows "Resource not found", "The resource `<id>` does not exist in this API." with "Back to resources".
 - Delete resource (convention): modal "Delete resource?", "Are you sure you want to delete the resource **`<path>`**? Its methods and child resources are deleted with it. You can't undo this action.", "Cancel", "Delete". Flash "Resource `<path>` deleted successfully.", then the parent resource.
@@ -312,6 +312,43 @@ Only "Create REST API" is captured (a saved console page of 2026-11-14). Every o
 - Errors (convention): "Choose a method response status code.", "Enter a valid regular expression.", "Enter a header name.", "Enter a mapping value such as integration.response.header.name or 'text'."
 - Success: flash "Successfully created integration response `<code>`." / "Successfully updated integration response `<code>`.", then the Integration response tab.
 
+### Enable CORS (built without a capture)
+
+- Breadcrumbs: ... > Resources > Enable CORS. Side navigation closed. h1 "Enable CORS", description "Resource: `<path>`". Footer "Cancel" (back to the resource), primary "Save".
+- Container h2 "CORS settings": "Gateway responses" checkboxes "Default 4XX", "Default 5XX" ("Adds the CORS headers to API Gateway's own error answers, such as a refused authorization."); "Access-Control-Allow-Methods" checkboxes, OPTIONS checked and disabled, then the resource's other methods, all checked; "Access-Control-Allow-Headers" (default `Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token`); "Access-Control-Allow-Origin" (default `*`); expandable "Additional settings" with "Access-Control-Expose-Headers - _optional_", "Access-Control-Max-Age - _optional_" (seconds) and the checkbox "Access-Control-Allow-Credentials".
+- Behaviour, as the console: an OPTIONS method with a Mock integration answers preflight requests with the allow headers; the checked methods' 200 method and integration responses get `Access-Control-Allow-Origin` (and the expose and credentials headers when set); the checked gateway responses get the headers too. Proxy integrations are left alone: their backend sends the headers.
+- Errors (convention): "Enter the headers the browser may send.", "Enter an origin such as * or https://example.com.", "Values cannot contain single quotes.", "Enter a number of seconds from 0 to 86400.", "Browsers refuse credentials when the origin is *. Enter an origin."
+- Success: flash "Successfully enabled CORS on `<path>`." plus "`<methods>` uses a proxy integration, so the backend has to send the CORS headers itself." when it applies, then the resource.
+
+### Authorizers (built without a capture)
+
+- Inside the REST API header, with "Authorizers" active in the side nav. The console shows authorizer cards; Playground shows a table.
+- Table "Authorizers (n)", description "Authorizers control access to the API's methods. Choose one on a method's Method request tab.", single selection, search "Find authorizers". Columns "Authorizer name", "Authorizer ID", "Authorizer type" ("Lambda (Token)", "Lambda (Request)", "Cognito"), "Lambda function or user pools", "Identity source", "Authorization caching" ("`<n>` seconds" or "Caching off"). Actions: refresh, "Test authorizer", "Delete", "Edit", primary "Create authorizer". Empty: "No authorizers", "Create an authorizer to control access to the API's methods."
+- Delete: the shared typed-confirmation dialog with "Methods that use the authorizer have to be changed first."; the emulator refuses an authorizer in use with 409 and the error is shown.
+- Test authorizer (convention): modal "Test authorizer `<name>`", one input per identity source ("Header: `<name>`", "Query string: `<name>`", "Stage variable: `<name>`"; context sources cannot be set), buttons "Close", primary "Test authorizer". Results: "Response code" (200 when the authorizer allowed the call), "Latency (ms)", "Principal ID", "Policy", "Claims" and "Log".
+
+### Create authorizer / Edit authorizer (built without a capture)
+
+- Breadcrumbs: ... > Authorizers > Create authorizer. Side navigation closed. h1 "Create authorizer" or "Edit authorizer `<name>`". Footer "Cancel", primary "Create authorizer" or "Save changes".
+- Container h2 "Authorizer details": "Authorizer name"; "Authorizer type" tiles "Lambda" ("Use a Lambda function to authorize requests.") and "Cognito" ("Use a Cognito user pool to authorize requests.").
+- Lambda: "Lambda function" picker ("Without an invoke role, API Gateway gets permission to invoke the function."); "Lambda invoke role - _optional_"; "Lambda event payload" radio "Token" / "Request"; for Token "Token source" (placeholder "Authorization") and "Token validation - _optional_"; for Request "Identity sources" rows ("Identity source type": Header, Query string, Context, Stage variable; "Key"; "Add identity source"); "Authorization caching" toggle "Turn on" (on) and "TTL" (300).
+- Cognito: "Cognito user pools" multiselect of the pools Cognito lists, then "Token source" and "Token validation - _optional_".
+- Errors (convention): "Enter an authorizer name.", "An authorizer named `<name>` already exists in this API.", "Choose a Lambda function or enter its ARN.", "Enter the ARN of an IAM role, ...", "Enter the name of the header that carries the token, such as Authorization.", "Enter a valid regular expression.", "Enter a key without spaces or commas.", "Add an identity source, or turn authorization caching off.", "Enter a TTL from 1 to 3600 seconds.", "Choose at least one Cognito user pool."
+- Success: flash "Successfully created authorizer `<name>`." / "Successfully updated authorizer `<name>`.", then the list. An unknown ID shows "Authorizer not found".
+
+### Models (built without a capture)
+
+- Inside the REST API header, with "Models" active in the side nav. Table "Models (n)", description "Models describe request and response bodies with a JSON schema.", columns "Name" (a link-styled button that shows the schema), "Content type", "Description". Actions: refresh, "Delete", "Edit", primary "Create model". The default models Empty and Error are listed.
+- Choosing a name shows a container "Model schema: `<name>`" with the indented schema.
+- Delete: the shared typed-confirmation dialog with "Methods that use the model have to be changed first."; a model in use answers 409 "Cannot delete model '`<name>`', is referenced in method request: ..." and the error is shown.
+
+### Create model / Edit model (built without a capture)
+
+- h1 "Create model" or "Edit model `<name>`". Footer "Cancel", primary "Create model" or "Save changes".
+- Container h2 "Model details": "Name" ("Letters and numbers only."; read-only when editing), "Description - _optional_", "Content type" (default application/json; read-only when editing), "Model schema" code editor ("A JSON schema (draft 4) that request and response bodies are checked against."), starting with a draft-04 object schema titled MyModel.
+- Errors (convention): "Enter a model name.", "Model names can contain only letters and numbers.", "A model named `<name>` already exists in this API.", "Enter a content type such as application/json.", "Enter the model schema as a JSON object."
+- Success: flash "Successfully created model `<name>`." / "Successfully updated model `<name>`.", then the list.
+
 ### Deploy API dialog (built without a capture)
 
 - Modal "Deploy API". Text: "Create or select a stage where your API will be deployed. You can use the deployment history to revert or change the active deployment for a stage."
@@ -334,7 +371,7 @@ Only "Create REST API" is captured (a saved console page of 2026-11-14). Every o
 ## Left out of Playground
 
 - HTTP API: authorizers (Authorization), export (ExportApi works since release 1.0.1111), logging, the Metrics charts, stage variables, editing the API name or description, payload format and timeout settings, creating route settings for a route that has none (the console sends users to the CLI too), and the side nav entries "Custom domain names", "Domain name access associations", "VPC links", "Authorization", "Export" and "Logging".
-- REST API: editing the API settings, clone, import and example APIs, Enable CORS, deployment history, usage plans, API keys, models, authorizers.
+- REST API: editing the API settings, clone, import and example APIs, deployment history, usage plans, API keys.
 - WebSocket APIs: listed but not built (see below). Custom domain names, VPC links and the other side nav entries.
 
 ## Emulator behaviour (probed 2026-11-14)
@@ -369,3 +406,6 @@ Probed for method editing (REST):
 - **Responses:** PutMethodResponse on an existing status code answers 409 ConflictException; PutIntegrationResponse overwrites. UpdateMethodResponse and UpdateIntegrationResponse take patch operations on `/responseParameters/<name>`, `/responseModels/<type>`, `/responseTemplates/<type>`, `/selectionPattern` and `/contentHandling` (`~1` stands for a `/` in a key).
 - **Method request:** UpdateMethod adds and removes `/authorizationScopes` one value at a time. Switching to NONE keeps the scopes, so Playground removes them. An empty value clears `/requestValidatorId`, `/authorizerId` and `/operationName`. An unknown model answers 400, and CUSTOM without an authorizer answers 400.
 - **Deployed behaviour:** mapping templates are applied (a Mock template's `statusCode` picks the integration response). A required query string missing from a call to a method with a parameters validator answers 400. AWS_IAM methods answer 403 "Missing Authentication Token" to an unsigned call. A VPC link integration answers 500 because the emulator's load balancer has no target.
+- **Authorizers:** a Lambda authorizer needs the invoke permission like an integration. A REQUEST authorizer with no identity source and caching on answers 400; a TTL above 3600 answers 400. Duplicate authorizer names are accepted. UpdateAuthorizer adds and removes `/providerARNs` one value at a time. TestInvokeAuthorizer reports `clientStatus` 0 when the authorizer allowed the call (the client would get 200). A deployed method answers 401 without the token, 403 for a Deny policy and 200 for Allow. Deleting an authorizer that a method uses answers 409.
+- **Models:** a duplicate name answers 409 and an invalid schema 400. UpdateModel changes only `/description` and `/schema`. Every new API has the models Empty and Error. Deleting a model that a method uses answers 409. A method with a body validator answers 400 to a body that does not match the model.
+- **CORS:** gateway responses take PutGatewayResponse with `responseParameters`; a deployed Mock OPTIONS method answers the preflight with the mapped headers.

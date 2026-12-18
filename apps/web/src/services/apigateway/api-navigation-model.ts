@@ -69,6 +69,8 @@ export function buildRestApiNavItems(
     { type: 'divider' },
     link('Resources', apigatewayPaths.restResources(apiId)),
     link('Stages', apigatewayPaths.restStages(apiId)),
+    link('Authorizers', apigatewayPaths.restAuthorizers(apiId)),
+    link('Models', apigatewayPaths.restModels(apiId)),
     link('API settings', apigatewayPaths.restSettings(apiId)),
   ];
 }

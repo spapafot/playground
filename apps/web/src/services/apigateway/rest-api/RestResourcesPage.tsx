@@ -75,6 +75,7 @@ interface ResourceDetailsProps {
 }
 
 function ResourceDetails({ apiId, resource, onDeleted }: ResourceDetailsProps) {
+  const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const deleteResource = useDeleteResource(apiId);
@@ -98,9 +99,14 @@ function ResourceDetails({ apiId, resource, onDeleted }: ResourceDetailsProps) {
         <Header
           variant="h2"
           actions={
-            <Button disabled={isRoot} onClick={() => setIsDeleteOpen(true)}>
-              Delete
-            </Button>
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button disabled={isRoot} onClick={() => setIsDeleteOpen(true)}>
+                Delete
+              </Button>
+              <Button onClick={() => navigate(apigatewayPaths.restEnableCors(apiId, resource.id))}>
+                Enable CORS
+              </Button>
+            </SpaceBetween>
           }
         >
           Resource details
