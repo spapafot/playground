@@ -1,9 +1,11 @@
 import {
   CreateAccessPointCommand,
   DeleteAccessPointCommand,
+  GetAccessPointCommand,
   ListAccessPointsCommand,
+  type ListAccessPointsDescription,
 } from '@aws-sdk/client-s3files';
-import { collectPages, type TagMap } from '../shared/s3-area-common.js';
+import { collectPages, notFound, type TagMap } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import { toFileSystemTags } from './file-system-tags.js';
 
@@ -28,6 +30,14 @@ export interface FileSystemAccessPoint {
   rootDirectory: RootDirectory | null;
 }
 
+/** What GetAccessPoint adds to the list. */
+export interface FileSystemAccessPointDetail extends FileSystemAccessPoint {
+  fileSystemId: string;
+  ownerId: string | null;
+  clientToken: string | null;
+  tags: TagMap;
+}
+
 export interface CreateFileSystemAccessPointInput {
   posixUser?: PosixUser;
   rootDirectory?: RootDirectory;
@@ -44,7 +54,34 @@ export async function listFileSystemAccessPoints(
       .send(new ListAccessPointsCommand({ fileSystemId, nextToken }));
     return { items: page.accessPoints, nextToken: page.nextToken };
   });
-  return accessPoints.map(({ posixUser, rootDirectory, ...accessPoint }) => ({
+  return accessPoints.map(toAccessPoint);
+}
+
+function toRootDirectory(
+  rootDirectory: ListAccessPointsDescription['rootDirectory'],
+): RootDirectory | null {
+  if (!rootDirectory?.path) return null;
+  const creation = rootDirectory.creationPermissions;
+  return {
+    path: rootDirectory.path,
+    ...(creation
+      ? {
+          creation: {
+            ownerUid: creation.ownerUid ?? 0,
+            ownerGid: creation.ownerGid ?? 0,
+            permissions: creation.permissions ?? '',
+          },
+        }
+      : {}),
+  };
+}
+
+function toAccessPoint({
+  posixUser,
+  rootDirectory,
+  ...accessPoint
+}: ListAccessPointsDescription): FileSystemAccessPoint {
+  return {
     id: accessPoint.accessPointId ?? '',
     arn: accessPoint.accessPointArn ?? '',
     name: accessPoint.name ?? null,
@@ -56,8 +93,30 @@ export async function listFileSystemAccessPoints(
           ...(posixUser.secondaryGids ? { secondaryGids: posixUser.secondaryGids } : {}),
         }
       : null,
-    rootDirectory: rootDirectory?.path ? { path: rootDirectory.path } : null,
-  }));
+    rootDirectory: toRootDirectory(rootDirectory),
+  };
+}
+
+/** The path names the file system too, so an access point of another one is not found. */
+export async function getFileSystemAccessPoint(
+  context: S3AreaContext,
+  fileSystemId: string,
+  accessPointId: string,
+): Promise<FileSystemAccessPointDetail> {
+  const response = await context.s3Files().send(new GetAccessPointCommand({ accessPointId }));
+  if (response.fileSystemId !== fileSystemId) {
+    throw notFound(
+      'AccessPointNotFound',
+      `The file system ${fileSystemId} has no access point ${accessPointId}.`,
+    );
+  }
+  return {
+    ...toAccessPoint(response),
+    fileSystemId,
+    ownerId: response.ownerId ?? null,
+    clientToken: response.clientToken ?? null,
+    tags: Object.fromEntries((response.tags ?? []).map(({ key, value }) => [key, value ?? ''])),
+  };
 }
 
 export async function createFileSystemAccessPoint(

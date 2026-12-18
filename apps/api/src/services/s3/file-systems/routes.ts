@@ -7,6 +7,7 @@ import { createServiceRoleRoutes } from '../shared/service-roles.js';
 import {
   createFileSystemAccessPoint,
   deleteFileSystemAccessPoint,
+  getFileSystemAccessPoint,
   listFileSystemAccessPoints,
 } from './file-system-access-points.js';
 import {
@@ -140,6 +141,21 @@ const createAttachmentRoutes: S3AreaRoutes = (context) =>
         const id = c.req.param('id');
         const accessPoint = await createFileSystemAccessPoint(context, id, c.req.valid('json'));
         return c.json({ accessPoint }, 201);
+      },
+    )
+    .get(`${FILE_SYSTEM_PATH}/access-points/:accessPointId`, async (c) => {
+      const { id, accessPointId } = c.req.param();
+      return c.json({ accessPoint: await getFileSystemAccessPoint(context, id, accessPointId) });
+    })
+    .put(
+      `${FILE_SYSTEM_PATH}/access-points/:accessPointId/tags`,
+      validate('json', tagsBodySchema),
+      async (c) => {
+        const { id, accessPointId } = c.req.param();
+        // Checks that the access point belongs to this file system
+        await getFileSystemAccessPoint(context, id, accessPointId);
+        await setFileSystemTags(context, accessPointId, c.req.valid('json').tags);
+        return c.body(null, 204);
       },
     )
     .delete(`${FILE_SYSTEM_PATH}/access-points/:accessPointId`, async (c) => {

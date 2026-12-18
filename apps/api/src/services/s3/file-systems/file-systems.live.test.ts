@@ -9,7 +9,10 @@ import {
   removeLiveBucket,
   waitFor,
 } from '../shared/live-test-helpers.js';
-import type { FileSystemAccessPoint } from './file-system-access-points.js';
+import type {
+  FileSystemAccessPoint,
+  FileSystemAccessPointDetail,
+} from './file-system-access-points.js';
 import type {
   CreatedFileSystem,
   FileSystemDetail,
@@ -162,6 +165,24 @@ describeLive('S3 file systems against the emulator', () => {
       posixUser: { uid: 1000, gid: 1000, secondaryGids: [1001] },
       rootDirectory: { path: '/app' },
     });
+
+    await expectLive(204, `${path}/${accessPoint.id}/tags`, 'PUT', {
+      tags: { Name: 'app', team: 's3' },
+    });
+    const detail = await expectLive<{ accessPoint: FileSystemAccessPointDetail }>(
+      200,
+      `${path}/${accessPoint.id}`,
+    );
+    expect(detail.accessPoint).toMatchObject({
+      fileSystemId: fileSystem.id,
+      rootDirectory: {
+        path: '/app',
+        creation: { ownerUid: 1000, ownerGid: 1000, permissions: '755' },
+      },
+      tags: { Name: 'app', team: 's3' },
+    });
+    expect(detail.accessPoint.clientToken).toEqual(expect.any(String));
+
     await expectLive(204, `${path}/${accessPoint.id}`, 'DELETE');
   });
 

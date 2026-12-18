@@ -3,6 +3,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { RouterLink } from '../../../components/RouterLink';
 import { useCopyText } from '../../../components/use-copy-text';
 import { EMPTY_VALUE } from '../../../config';
 import { S3ResourceTable } from '../shared/S3ResourceTable';
@@ -66,7 +67,9 @@ export function FileSystemAccessPointsTab({ fileSystemId }: { fileSystemId: stri
           {
             id: 'id',
             header: 'Access point ID',
-            cell: ({ id }) => id,
+            cell: ({ id }) => (
+              <RouterLink href={fileSystemPaths.accessPoint(fileSystemId, id)}>{id}</RouterLink>
+            ),
             sortingField: 'id',
             isRowHeader: true,
           },

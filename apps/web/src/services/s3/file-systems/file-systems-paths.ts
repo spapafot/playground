@@ -23,6 +23,7 @@ export const fileSystemPaths = {
   create: `${FILE_SYSTEMS_PATH}/create`,
   detailPattern: `${FILE_SYSTEMS_PATH}/:fileSystem`,
   createAccessPointPattern: `${FILE_SYSTEMS_PATH}/:fileSystem/access-points/create`,
+  accessPointPattern: `${FILE_SYSTEMS_PATH}/:fileSystem/access-points/:accessPoint`,
   editPolicyPattern: `${FILE_SYSTEMS_PATH}/:fileSystem/policy/edit`,
 
   createForBucket: (bucketName: string) =>
@@ -30,5 +31,7 @@ export const fileSystemPaths = {
   detail,
   tab: (id: string, tabId: FileSystemTabId) => `${detail(id)}?${TAB_PARAM}=${tabId}`,
   createAccessPoint: (id: string) => `${detail(id)}/access-points/create`,
+  accessPoint: (id: string, accessPointId: string) =>
+    `${detail(id)}/access-points/${encodeURIComponent(accessPointId)}`,
   editPolicy: (id: string) => `${detail(id)}/policy/edit`,
 };

@@ -54,21 +54,31 @@ export interface PosixUser {
   secondaryGids?: number[];
 }
 
+export interface RootDirectory {
+  path: string;
+  /** The owner and permissions of the directory when the access point creates it. */
+  creation?: { ownerUid: number; ownerGid: number; permissions: string };
+}
+
 export interface FileSystemAccessPoint {
   id: string;
   arn: string;
   name: string | null;
   status: string;
   posixUser: PosixUser | null;
-  rootDirectory: { path: string } | null;
+  rootDirectory: RootDirectory | null;
+}
+
+export interface FileSystemAccessPointDetail extends FileSystemAccessPoint {
+  fileSystemId: string;
+  ownerId: string | null;
+  clientToken: string | null;
+  tags: TagMap;
 }
 
 export interface CreateFileSystemAccessPointInput {
   posixUser?: PosixUser;
-  rootDirectory?: {
-    path: string;
-    creation?: { ownerUid: number; ownerGid: number; permissions: string };
-  };
+  rootDirectory?: RootDirectory;
   tags?: TagMap;
 }
 

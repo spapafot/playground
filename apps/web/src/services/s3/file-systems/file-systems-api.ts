@@ -6,6 +6,7 @@ import type {
   CreateFileSystemInput,
   CreateMountTargetInput,
   FileSystemAccessPoint,
+  FileSystemAccessPointDetail,
   FileSystemDetail,
   FileSystemSummary,
   MountTarget,
@@ -53,6 +54,17 @@ export const fileSystemsApi = {
         body: input,
       })
     ).accessPoint,
+  getAccessPoint: async (id: string, accessPointId: string) =>
+    (
+      await request<{ accessPoint: FileSystemAccessPointDetail }>(
+        `${fileSystemPath(id)}/access-points/${encodeURIComponent(accessPointId)}`,
+      )
+    ).accessPoint,
+  setAccessPointTags: (id: string, accessPointId: string, tags: TagMap) =>
+    request<void>(`${fileSystemPath(id)}/access-points/${encodeURIComponent(accessPointId)}/tags`, {
+      method: 'PUT',
+      body: { tags },
+    }),
   deleteAccessPoint: (id: string, accessPointId: string) =>
     request<void>(`${fileSystemPath(id)}/access-points/${encodeURIComponent(accessPointId)}`, {
       method: 'DELETE',

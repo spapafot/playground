@@ -54,6 +54,11 @@ async function checkTabs(smoke) {
   await smoke.expectText('Successfully created access point');
   await page.getByText('/app', { exact: true }).waitFor();
   await smoke.screenshot('access-points');
+  await page.getByRole('row').filter({ hasText: '/app' }).getByRole('link').click();
+  await smoke.heading('Root directory').waitFor();
+  await smoke.expectText('755');
+  await smoke.screenshot('access-point');
+  await page.getByRole('link', { name: 'Access points', exact: true }).click();
 
   await page.getByRole('tab', { name: 'Mount targets' }).click();
   await page

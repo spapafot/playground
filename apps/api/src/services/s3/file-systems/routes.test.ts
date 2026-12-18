@@ -5,6 +5,7 @@ import {
   DeleteAccessPointCommand,
   DeleteFileSystemCommand,
   DeleteMountTargetCommand,
+  GetAccessPointCommand,
   GetFileSystemCommand,
   GetFileSystemPolicyCommand,
   GetMountTargetCommand,
@@ -263,5 +264,65 @@ describe('S3 file system routes', () => {
         creationPermissions: { ownerUid: 1000, ownerGid: 1000, permissions: '755' },
       },
     });
+  });
+
+  it('should describe an access point with its tags and client token', async () => {
+    filesMock.on(GetAccessPointCommand).resolves({
+      accessPointId: 'fsap-2',
+      accessPointArn: 'arn:fsap-2',
+      fileSystemId: FILE_SYSTEM_ID,
+      status: 'available',
+      ownerId: '000000000000',
+      clientToken: 'token-1',
+      name: 'web',
+      posixUser: { uid: 1000, gid: 1000 },
+      rootDirectory: {
+        path: '/app',
+        creationPermissions: { ownerUid: 1000, ownerGid: 1000, permissions: '755' },
+      },
+      tags: [{ key: 'Name', value: 'web' }],
+    });
+
+    const response = await callRoute(routes(), `${FILE_SYSTEM_PATH}/access-points/fsap-2`);
+
+    expect(response).toEqual({
+      status: 200,
+      body: {
+        accessPoint: {
+          id: 'fsap-2',
+          arn: 'arn:fsap-2',
+          name: 'web',
+          status: 'available',
+          posixUser: { uid: 1000, gid: 1000 },
+          rootDirectory: {
+            path: '/app',
+            creation: { ownerUid: 1000, ownerGid: 1000, permissions: '755' },
+          },
+          fileSystemId: FILE_SYSTEM_ID,
+          ownerId: '000000000000',
+          clientToken: 'token-1',
+          tags: { Name: 'web' },
+        },
+      },
+    });
+  });
+
+  it('should not find an access point of another file system or change its tags', async () => {
+    filesMock.on(GetAccessPointCommand).resolves({
+      accessPointId: 'fsap-3',
+      fileSystemId: 'fs-22222222222222222',
+    });
+
+    const read = await callRoute(routes(), `${FILE_SYSTEM_PATH}/access-points/fsap-3`);
+    const tagged = await callRoute(
+      routes(),
+      `${FILE_SYSTEM_PATH}/access-points/fsap-3/tags`,
+      'PUT',
+      { tags: { team: 's3' } },
+    );
+
+    expect(read.status).toBe(404);
+    expect(tagged.status).toBe(404);
+    expect(filesMock.commandCalls(TagResourceCommand)).toHaveLength(0);
   });
 });

@@ -15,6 +15,9 @@ const FileSystemPage = lazy(async () => ({
 const CreateFileSystemAccessPointPage = lazy(async () => ({
   default: (await import('./CreateFileSystemAccessPointPage')).CreateFileSystemAccessPointPage,
 }));
+const FileSystemAccessPointPage = lazy(async () => ({
+  default: (await import('./FileSystemAccessPointPage')).FileSystemAccessPointPage,
+}));
 const EditFileSystemPolicyPage = lazy(async () => ({
   default: (await import('./EditFileSystemPolicyPage')).EditFileSystemPolicyPage,
 }));
@@ -62,6 +65,22 @@ export const fileSystemRoutes: ServiceRoute[] = [
       { text: 'Create access point', href: fileSystemPaths.createAccessPoint(idOf(params)) },
     ],
     closesNavigation: true,
+  },
+  {
+    path: fileSystemPaths.accessPointPattern,
+    component: FileSystemAccessPointPage,
+    pageTitle: (params) => `${params.accessPoint ?? ''} - Access point of ${idOf(params)}`,
+    breadcrumbs: (params) => [
+      ...detailBreadcrumbs(params),
+      {
+        text: 'Access points',
+        href: fileSystemPaths.tab(idOf(params), 'access-points'),
+      },
+      {
+        text: params.accessPoint ?? '',
+        href: fileSystemPaths.accessPoint(idOf(params), params.accessPoint ?? ''),
+      },
+    ],
   },
   {
     path: fileSystemPaths.editPolicyPattern,

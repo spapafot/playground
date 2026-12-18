@@ -11,6 +11,7 @@ import type {
   CreateFileSystemInput,
   CreateMountTargetInput,
   FileSystemAccessPoint,
+  FileSystemAccessPointDetail,
   FileSystemDetail,
   FileSystemSummary,
   MountTarget,
@@ -26,6 +27,8 @@ const keys = {
   list: (bucketName: string) => ['s3', 'file-systems', 'list', bucketName] as const,
   detail: (id: string) => ['s3', 'file-systems', 'detail', id] as const,
   accessPoints: (id: string) => ['s3', 'file-systems', 'access-points', id] as const,
+  accessPoint: (id: string, accessPointId: string) =>
+    ['s3', 'file-systems', 'access-points', id, accessPointId] as const,
   mountTargets: (id: string) => ['s3', 'file-systems', 'mount-targets', id] as const,
 };
 
@@ -107,6 +110,22 @@ export function useCreateFileSystemAccessPoint(id: string) {
   return useInvalidatingMutation(
     (input: CreateFileSystemAccessPointInput) => fileSystemsApi.createAccessPoint(id, input),
     [keys.accessPoints(id)],
+  );
+}
+
+export function useFileSystemAccessPoint(id: string, accessPointId: string) {
+  return useQuery<FileSystemAccessPointDetail, ApiError>({
+    queryKey: keys.accessPoint(id, accessPointId),
+    queryFn: () => fileSystemsApi.getAccessPoint(id, accessPointId),
+    refetchInterval: ({ state }) => pollWhileSettling(state.data && [state.data]),
+  });
+}
+
+/** Refreshes the list too, which shows the name that the "Name" tag gave the access point. */
+export function useSetFileSystemAccessPointTags(id: string, accessPointId: string) {
+  return useInvalidatingMutation(
+    (tags: TagMap) => fileSystemsApi.setAccessPointTags(id, accessPointId, tags),
+    [keys.accessPoint(id, accessPointId), keys.accessPoints(id)],
   );
 }
 

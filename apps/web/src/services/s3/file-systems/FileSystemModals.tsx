@@ -40,12 +40,15 @@ interface AttachmentModalProps {
   /** The access point or the mount target to delete. */
   id: string;
   onDismiss: () => void;
+  /** Extra work after a successful delete, such as leaving the deleted access point's page. */
+  onDeleted?: () => void;
 }
 
 export function DeleteFileSystemAccessPointModal({
   fileSystemId,
   id,
   onDismiss,
+  onDeleted,
 }: AttachmentModalProps) {
   const deleteAccessPoint = useDeleteFileSystemAccessPoint(fileSystemId);
 
@@ -57,6 +60,7 @@ export function DeleteFileSystemAccessPointModal({
       mutation={deleteAccessPoint}
       input={id}
       onDismiss={onDismiss}
+      onDeleted={onDeleted}
     >
       Clients can no longer mount the file system through the access point {id}.
     </DeleteResourceModal>

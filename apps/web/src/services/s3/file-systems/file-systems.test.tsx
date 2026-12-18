@@ -3,7 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
-import type { FileSystemAccessPoint, FileSystemDetail, MountTarget } from './file-systems-types';
+import type {
+  FileSystemAccessPoint,
+  FileSystemAccessPointDetail,
+  FileSystemDetail,
+  MountTarget,
+} from './file-systems-types';
 
 const ID = 'fs-11111111111111111';
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/files';
@@ -291,6 +296,43 @@ describe('File system access points', () => {
 
     expect(await screen.findByText('/app')).toBeInTheDocument();
     expect(screen.getByText('1000:1001 (1002)')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'fsap-1' })).toHaveAttribute(
+      'href',
+      `/s3/file-systems/${ID}/access-points/fsap-1`,
+    );
+  });
+
+  it('should show the details that the list leaves out and change the tags', async () => {
+    const user = userEvent.setup();
+    const detail: FileSystemAccessPointDetail = {
+      ...ACCESS_POINT,
+      rootDirectory: { path: '/app', creation: { ownerUid: 0, ownerGid: 0, permissions: '750' } },
+      fileSystemId: ID,
+      ownerId: '000000000000',
+      clientToken: 'token-1',
+      tags: { Name: 'app' },
+    };
+    const path = `${DETAIL_PATH}/access-points/fsap-1`;
+    const fetchMock = mockApi({
+      [path]: { body: { accessPoint: detail } },
+      [`PUT ${path}/tags`]: { status: 204 },
+    });
+    renderApp(`/s3/file-systems/${ID}/access-points/fsap-1`);
+
+    expect(await screen.findByText('token-1')).toBeInTheDocument();
+    expect(screen.getByText('750')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Manage tags' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Add new tag' }));
+    const keys = within(dialog).getAllByRole('textbox', { name: /Key/ });
+    await user.type(keys.at(-1) as HTMLElement, 'team');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => {
+      expect(getRequestBodies(fetchMock, 'PUT', `${path}/tags`)).toEqual([
+        { tags: { Name: 'app', team: '' } },
+      ]);
+    });
   });
 
   it('should create one with a user and a new root directory', async () => {
