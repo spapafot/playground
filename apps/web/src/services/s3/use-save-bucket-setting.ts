@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { type QueryKey, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
 import type { ApiError } from '../../api/client';
@@ -11,6 +11,8 @@ interface ChangeBucketSettingOptions<Input> {
   /** The notification after a save, for example "Successfully edited bucket policy." */
   successText: string;
   onSaved: () => void;
+  /** Data of something the save removes, dropped instead of fetched again, which would fail. */
+  removedQueryKey?: QueryKey;
 }
 
 interface SaveBucketSettingOptions<Input> extends Omit<
@@ -25,6 +27,8 @@ export interface SaveBucketSetting<Input> {
   save: (input: Input) => void;
   isSaving: boolean;
   errorText: string | undefined;
+  /** Hides the error of the last save, for a form whose input changed since. */
+  clearError: () => void;
 }
 
 /** Changes one bucket setting and refreshes what is shown of the bucket. */
@@ -33,12 +37,14 @@ export function useChangeBucketSetting<Input>({
   save,
   successText,
   onSaved,
+  removedQueryKey,
 }: ChangeBucketSettingOptions<Input>): SaveBucketSetting<Input> {
   const queryClient = useQueryClient();
   const { notify } = useNotifications();
   const mutation = useMutation<unknown, ApiError, Input>({
     mutationFn: save,
     onSuccess: async () => {
+      if (removedQueryKey) queryClient.removeQueries({ queryKey: removedQueryKey });
       // Waiting for the refetch keeps the tab from showing the old value for a moment
       await queryClient.invalidateQueries({ queryKey: s3QueryKeys.bucket(bucketName) });
       notify({ type: 'success', content: successText });
@@ -49,6 +55,7 @@ export function useChangeBucketSetting<Input>({
     save: mutation.mutate,
     isSaving: mutation.isPending,
     errorText: mutation.error?.message,
+    clearError: mutation.reset,
   };
 }
 

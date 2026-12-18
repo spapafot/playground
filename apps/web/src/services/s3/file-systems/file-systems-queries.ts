@@ -29,8 +29,9 @@ const keys = {
   list: (bucketName: string) => ['s3', 'file-systems', 'list', bucketName] as const,
   detail: (id: string) => ['s3', 'file-systems', 'detail', id] as const,
   accessPoints: (id: string) => ['s3', 'file-systems', 'access-points', id] as const,
+  // Not under accessPoints, so a delete that refreshes the list doesn't fetch the deleted one
   accessPoint: (id: string, accessPointId: string) =>
-    ['s3', 'file-systems', 'access-points', id, accessPointId] as const,
+    ['s3', 'file-systems', 'access-point', id, accessPointId] as const,
   mountTargets: (id: string) => ['s3', 'file-systems', 'mount-targets', id] as const,
 };
 

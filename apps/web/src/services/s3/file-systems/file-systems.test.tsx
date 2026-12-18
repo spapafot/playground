@@ -400,6 +400,39 @@ describe('File system access points', () => {
     });
   });
 
+  it('should delete one from its page without loading it again', async () => {
+    const user = userEvent.setup();
+    const path = `${DETAIL_PATH}/access-points/fsap-1`;
+    const detail: FileSystemAccessPointDetail = {
+      ...ACCESS_POINT,
+      rootDirectory: { path: '/app' },
+      fileSystemId: ID,
+      ownerId: '000000000000',
+      clientToken: 'token-1',
+      tags: {},
+    };
+    const fetchMock = mockApi({
+      [path]: { body: { accessPoint: detail } },
+      [`DELETE ${path}`]: { status: 204 },
+      [DETAIL_PATH]: { body: { fileSystem: FILE_SYSTEM } },
+      [`${DETAIL_PATH}/access-points`]: { body: { accessPoints: [] } },
+    });
+    renderApp(`/s3/file-systems/${ID}/access-points/fsap-1`);
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), 'confirm');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(
+      await screen.findByText('Successfully deleted access point "fsap-1"'),
+    ).toBeInTheDocument();
+    const detailReads = fetchMock.mock.calls.filter(
+      ([url, init]) => String(url) === path && (init?.method ?? 'GET') === 'GET',
+    );
+    expect(detailReads).toHaveLength(1);
+  });
+
   it('should create one with a user and a new root directory', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({

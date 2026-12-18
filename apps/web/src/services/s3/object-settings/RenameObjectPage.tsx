@@ -10,6 +10,7 @@ import { SettingForm } from '../components/SettingForm';
 import { objectActionsApi } from '../object-actions/object-actions-api';
 import { getObjectName, getParentPrefix } from '../s3-format';
 import { s3Paths } from '../s3-paths';
+import { s3QueryKeys } from '../s3-queries';
 import { useSaveBucketSetting } from '../use-save-bucket-setting';
 import { ObjectSettingPage } from './ObjectSettingPage';
 
@@ -26,11 +27,12 @@ function RenameForm({ bucketName, objectKey }: { bucketName: string; objectKey: 
   const [newName, setNewName] = useState(currentName);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const returnPath = s3Paths.folder(bucketName, getParentPrefix(objectKey));
-  const { save, isSaving, errorText } = useSaveBucketSetting<string>({
+  const { save, isSaving, errorText, clearError } = useSaveBucketSetting<string>({
     bucketName,
     save: (name) => objectActionsApi.rename(bucketName, objectKey, name),
     successText: `Successfully renamed object "${currentName}" to "${newName}".`,
     returnPath,
+    removedQueryKey: s3QueryKeys.object(bucketName, { key: objectKey }),
   });
   const nameError = getNameError(newName, currentName);
 
@@ -57,7 +59,10 @@ function RenameForm({ bucketName, objectKey }: { bucketName: string; objectKey: 
               value={newName}
               spellcheck={false}
               autoComplete={false}
-              onChange={({ detail }) => setNewName(detail.value)}
+              onChange={({ detail }) => {
+                setNewName(detail.value);
+                clearError();
+              }}
             />
           </FormField>
         </SpaceBetween>

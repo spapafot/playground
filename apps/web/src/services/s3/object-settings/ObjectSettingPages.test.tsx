@@ -66,20 +66,25 @@ describe('RenameObjectPage', () => {
 
     await expectLocation('/s3/buckets/demo?prefix=docs%2F');
     expect(api.requestsTo(ROUTE)[0]?.body).toEqual({ key: OBJECT_KEY, newName: 'new.txt' });
+    // The old key is gone, so its page data must not be fetched again
+    expect(api.requestsTo(OBJECT_ROUTE)).toHaveLength(1);
   });
 
-  it('should show why the name was refused', async () => {
+  it('should show why the name was refused until the name changes', async () => {
     const { user } = setup('rename', <RenameObjectPage />, {
       [ROUTE]: {
         status: 409,
         body: errorBody('ObjectAlreadyExists', 'docs/new.txt already exists.'),
       },
     });
-    await user.type(await screen.findByRole('textbox', { name: /New object name/ }), '.bak');
+    const name = await screen.findByRole('textbox', { name: /New object name/ });
+    await user.type(name, '.bak');
 
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
-
     expect(await screen.findByText('docs/new.txt already exists.')).toBeInTheDocument();
+    await user.type(name, '2');
+
+    expect(screen.queryByText('docs/new.txt already exists.')).not.toBeInTheDocument();
   });
 });
 
