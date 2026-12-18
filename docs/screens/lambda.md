@@ -494,6 +494,20 @@ Built without a capture.
 - Create: container "Network connector settings" with "Name" (up to 64 letters, numbers, hyphens and underscores), VPC, Subnets, Security groups, "Network protocol" (IPv4, Dual-stack) and "Associated compute resource type" ("MicroVMs and Web Functions", "MicroVMs only", "Web Functions only"); container "Permissions" with "Network connector operator role" ("Create a new role" with the AWS managed policy AWSLambdaNetworkConnectorOperatorPolicy, or "Use an existing role").
 - Detail: "Network connector details" (State, State reason, ID, ARN, Type, Latest version, operator role, VPC, Subnets, Security groups, Network protocol, Associated compute resource type, Last modified) and a "Versions" table, newest first; "Edit" and "Delete". Edit changes the VPC egress settings and makes a new version.
 
+### Web Functions (side navigation, built without a capture)
+
+- Side navigation: "Web Functions" with a "New" badge, after "Event Functions".
+- List "Web Functions" ("Web Functions run your web server code and serve it on HTTPS endpoints, with revisions and traffic shifting."): Function name (link), State, Created, Last modified; "Delete" for the selected row and "Create Web Function". Delete removes the endpoints and revisions too.
+- "Create Web Function": container "Basic information" ("Function name", "Code location": the S3 URI of a .zip file with a web server that listens on the `PORT` variable, "Runtime": Node.js 18.x to 26.x), "Permissions" ("Execution role": "Create a new role", which may write the logs under `/aws/lambda/web/<name>`, or "Use an existing role"), "Configuration" ("Description - optional", "Timeout", "Environment variables", "Network connector - optional"), "Endpoint" ("Create an endpoint", "Endpoint name", "Auth type": "Application managed" or "AWS IAM", "Deploy new revisions automatically") and "Tags".
+- Function page: header with "Delete" and "Create revision"; "Function overview" (State, State reason, ARN, Created, Last modified); tabs:
+  - "Endpoints": Name | URL (an external link) | Auth type | Deployment ("Latest revision" or "Manual") | Revision weights | State, with "Delete", "Edit" and "Create endpoint".
+  - "Revisions": Revision ID (link) | Description | State | State reason | Created, with "Delete" and "Create revision". The emulator refuses to delete a revision that an endpoint serves.
+  - "Permissions": "Resource-based policy" as JSON, with "Add policy" or "Edit" (a JSON editor that starts from a statement allowing the account `lambda:InvokeWebFunction`) and "Delete".
+  - "Tags": the function's tags.
+- "Create revision" starts from the latest revision's code, runtime, role, timeout, environment variables and network connector.
+- Revision page: "Revision details" (State, State reason, Description, Code location, Runtime, Execution role, Timeout, Maximum concurrency per environment, Network connector, Log group, Created) and its environment variables.
+- "Create endpoint" and "Edit endpoint": "Endpoint settings" ("Endpoint name" on create, "Description - optional", "Auth type"), "Traffic" ("Deploy new revisions automatically", "Revision weights": rows of revision and weight that add up to 100; no rows serves the latest revision) and "Limits" ("Rate limit - optional", requests per second up to 10,000; "Maximum environments - optional", up to 1,000).
+
 ### Code signing configurations (side navigation)
 
 Built without a capture. List "Code signing configurations" (ID | Description | Signature validation policy | Last modified) with "Delete", "Edit" and "Create configuration". The form has "Description - optional", "Signing profile version ARN" (1 to 20, typed: AWS Signer has no console here), "Signature validation policy" ("Warn", "Enforce") and, on create, "Tags". The detail page lists the profiles and the functions that use the configuration.

@@ -10,6 +10,7 @@ import type { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import type { IAMClient } from '@aws-sdk/client-iam';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
 import type { LambdaCoreClient } from '@aws-sdk/client-lambda-core';
+import type { LambdaWebClient } from '@aws-sdk/client-lambda-web';
 import type { RDSClient } from '@aws-sdk/client-rds';
 import type { S3Client } from '@aws-sdk/client-s3';
 import type { SchedulerClient } from '@aws-sdk/client-scheduler';
@@ -25,6 +26,8 @@ export interface LambdaContext {
   lambda: () => LambdaClient;
   /** Network connectors, which MicroVMs and Web Functions share. */
   lambdaCore: () => LambdaCoreClient;
+  /** Web Functions; its timestamps are fixed up, see web-functions/web-client.ts. */
+  lambdaWeb: () => LambdaWebClient;
   /** Execution roles, which Create function makes as the console does. */
   iam: () => IAMClient;
   logs: () => CloudWatchLogsClient;

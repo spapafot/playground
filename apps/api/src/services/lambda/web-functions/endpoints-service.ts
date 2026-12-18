@@ -1,0 +1,101 @@
+import {
+  CreateWebFunctionEndpointCommand,
+  DeleteWebFunctionEndpointCommand,
+  GetWebFunctionEndpointCommand,
+  UpdateWebFunctionEndpointCommand,
+} from '@aws-sdk/client-lambda-web';
+import type { LambdaContext } from '../lambda-context.js';
+import {
+  toEndpointDetail,
+  toEndpointSummary,
+  type RevisionWeight,
+  type WebEndpointDetail,
+  type WebEndpointSummary,
+} from './web-mappers.js';
+
+export interface EndpointSettings {
+  description?: string;
+  authType: 'ApplicationManaged' | 'IamAuth';
+  autoDeploymentMode: 'Disabled' | 'LatestRevision';
+  /** Left out, a new endpoint serves the latest revision. */
+  revisionWeights?: RevisionWeight[];
+  /** Requests per second. */
+  rateLimit?: number;
+  maxEnvironments?: number;
+}
+
+export interface CreateEndpointInput extends EndpointSettings {
+  name: string;
+}
+
+function toLimits(settings: EndpointSettings) {
+  return {
+    throttleConfig:
+      settings.rateLimit === undefined ? undefined : { rateLimit: settings.rateLimit },
+    scalingConfig:
+      settings.maxEnvironments === undefined
+        ? undefined
+        : { maxEnvironments: settings.maxEnvironments },
+  };
+}
+
+export async function getWebEndpoint(
+  context: LambdaContext,
+  functionName: string,
+  endpointName: string,
+): Promise<WebEndpointDetail> {
+  const endpoint = await context
+    .lambdaWeb()
+    .send(new GetWebFunctionEndpointCommand({ functionName, endpointName }));
+  return toEndpointDetail(endpoint);
+}
+
+export async function createWebEndpoint(
+  context: LambdaContext,
+  functionName: string,
+  input: CreateEndpointInput,
+): Promise<WebEndpointSummary> {
+  const endpoint = await context.lambdaWeb().send(
+    new CreateWebFunctionEndpointCommand({
+      functionName,
+      endpointName: input.name,
+      description: input.description,
+      // The emulator serves one Region, so every endpoint is a home Region endpoint
+      endpointType: 'HomeRegion',
+      authType: input.authType,
+      autoDeploymentMode: input.autoDeploymentMode,
+      revisionWeights: input.revisionWeights,
+      ...toLimits(input),
+    }),
+  );
+  return toEndpointSummary(endpoint);
+}
+
+export async function updateWebEndpoint(
+  context: LambdaContext,
+  functionName: string,
+  endpointName: string,
+  settings: EndpointSettings,
+): Promise<void> {
+  await context.lambdaWeb().send(
+    new UpdateWebFunctionEndpointCommand({
+      functionName,
+      endpointName,
+      description: settings.description,
+      authType: settings.authType,
+      autoDeploymentMode: settings.autoDeploymentMode,
+      revisionWeights: settings.revisionWeights,
+      ...toLimits(settings),
+    }),
+  );
+}
+
+export async function deleteWebEndpoint(
+  context: LambdaContext,
+  functionName: string,
+  endpointName: string,
+): Promise<void> {
+  await context
+    .lambdaWeb()
+    .send(new DeleteWebFunctionEndpointCommand({ functionName, endpointName }));
+}

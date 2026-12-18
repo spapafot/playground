@@ -21,6 +21,7 @@ import { createArchiveDownloader } from './code/archive-download.js';
 import { countFunctions } from './functions/functions-service.js';
 import type { LambdaContext } from './lambda-context.js';
 import { createLambdaRoutes } from './routes.js';
+import { createWebClient } from './web-functions/web-client.js';
 
 const EXECUTE_API_PATH = '/_aws/execute-api';
 
@@ -34,6 +35,7 @@ export const lambdaModule: ServiceModule = {
     const context: LambdaContext = {
       lambda: clients.provider('lambda', (baseConfig) => new LambdaClient(baseConfig)),
       lambdaCore: clients.provider('lambda-core', (baseConfig) => new LambdaCoreClient(baseConfig)),
+      lambdaWeb: clients.provider('lambda-web', (baseConfig) => createWebClient(baseConfig)),
       iam: clients.provider('lambda-iam', (baseConfig) => new IAMClient(baseConfig)),
       logs: clients.provider('lambda-logs', (baseConfig) => new CloudWatchLogsClient(baseConfig)),
       cloudWatch: clients.provider(

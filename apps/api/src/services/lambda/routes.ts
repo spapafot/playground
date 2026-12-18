@@ -20,6 +20,7 @@ import { createResourceOptionsRoutes } from './resource-options/routes.js';
 import { createTagsRoutes } from './tags/routes.js';
 import { createTriggersRoutes } from './triggers/routes.js';
 import { createVersionsRoutes } from './versions/routes.js';
+import { createWebFunctionsRoutes } from './web-functions/routes.js';
 
 /** Each area owns one folder and defines its full paths, so they all mount at the module root. */
 const AREA_ROUTES: readonly LambdaAreaRoutes[] = [
@@ -43,6 +44,7 @@ const AREA_ROUTES: readonly LambdaAreaRoutes[] = [
   createCapacityProvidersRoutes,
   createDashboardRoutes,
   createNetworkConnectorsRoutes,
+  createWebFunctionsRoutes,
 ];
 
 export function createLambdaRoutes(context: LambdaContext): Hono {

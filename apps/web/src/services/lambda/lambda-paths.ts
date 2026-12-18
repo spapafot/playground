@@ -7,6 +7,7 @@ const EVENT_SOURCE_MAPPINGS_PATH = `${LAMBDA_BASE_PATH}/event-source-mappings`;
 const CAPACITY_PROVIDERS_PATH = `${LAMBDA_BASE_PATH}/capacity-providers`;
 const CODE_SIGNING_PATH = `${LAMBDA_BASE_PATH}/code-signing-configurations`;
 const NETWORK_CONNECTORS_PATH = `${LAMBDA_BASE_PATH}/network-connectors`;
+const WEB_FUNCTIONS_PATH = `${LAMBDA_BASE_PATH}/web-functions`;
 export const TAB_SEARCH_PARAM = 'tab';
 /** Opens the functions list with its filter focused, and filled when it has a value. */
 export const SEARCH_SEARCH_PARAM = 'search';
@@ -17,6 +18,9 @@ export const QUALIFIER_SEARCH_PARAM = 'qualifier';
 /** Tab ids as in the console's URL (`?tab=`). */
 export type FunctionTabId =
   'code' | 'testing' | 'monitoring' | 'configure' | 'aliases' | 'versions';
+
+/** The tabs of a Web Function page (`?tab=`). */
+export type WebFunctionTabId = 'endpoints' | 'revisions' | 'permissions' | 'tags';
 
 /** Configuration sections as in the console's URL (`&subtab=`). */
 export type ConfigurationSectionId =
@@ -67,6 +71,24 @@ export const lambdaPaths = {
     `${CAPACITY_PROVIDERS_PATH}/${encodeURIComponent(provider)}`,
   editCapacityProvider: (provider: string) =>
     `${CAPACITY_PROVIDERS_PATH}/${encodeURIComponent(provider)}/edit`,
+
+  webFunctions: WEB_FUNCTIONS_PATH,
+  createWebFunction: `${WEB_FUNCTIONS_PATH}/create`,
+  webFunctionPattern: `${WEB_FUNCTIONS_PATH}/:webFunction`,
+  createWebRevisionPattern: `${WEB_FUNCTIONS_PATH}/:webFunction/revisions/create`,
+  webRevisionPattern: `${WEB_FUNCTIONS_PATH}/:webFunction/revisions/:revision`,
+  createWebEndpointPattern: `${WEB_FUNCTIONS_PATH}/:webFunction/endpoints/create`,
+  editWebEndpointPattern: `${WEB_FUNCTIONS_PATH}/:webFunction/endpoints/:endpoint/edit`,
+  webFunction: (name: string, tab?: WebFunctionTabId) =>
+    `${WEB_FUNCTIONS_PATH}/${encodeURIComponent(name)}${tab ? `?${TAB_SEARCH_PARAM}=${tab}` : ''}`,
+  createWebRevision: (name: string) =>
+    `${WEB_FUNCTIONS_PATH}/${encodeURIComponent(name)}/revisions/create`,
+  webRevision: (name: string, revisionId: string) =>
+    `${WEB_FUNCTIONS_PATH}/${encodeURIComponent(name)}/revisions/${encodeURIComponent(revisionId)}`,
+  createWebEndpoint: (name: string) =>
+    `${WEB_FUNCTIONS_PATH}/${encodeURIComponent(name)}/endpoints/create`,
+  editWebEndpoint: (name: string, endpoint: string) =>
+    `${WEB_FUNCTIONS_PATH}/${encodeURIComponent(name)}/endpoints/${encodeURIComponent(endpoint)}/edit`,
 
   networkConnectors: NETWORK_CONNECTORS_PATH,
   createNetworkConnector: `${NETWORK_CONNECTORS_PATH}/create`,

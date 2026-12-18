@@ -1,4 +1,5 @@
-import { lazy } from 'react';
+import Badge from '@cloudscape-design/components/badge';
+import { createElement, lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
@@ -11,6 +12,7 @@ import {
 import { FUNCTION_FORM_ROUTES } from './function-form-routes';
 import { LAMBDA_BASE_PATH, lambdaPaths } from './lambda-paths';
 import { RESOURCE_ROUTES } from './resource-routes';
+import { WEB_FUNCTION_ROUTES } from './web-functions/web-function-routes';
 
 const DashboardPage = lazy(async () => ({
   default: (await import('./dashboard/DashboardPage')).DashboardPage,
@@ -64,6 +66,12 @@ export const lambdaService: ServiceDefinition = {
     { type: 'divider' },
     { type: 'link', text: FUNCTIONS_TITLE, href: lambdaPaths.functions },
     {
+      type: 'link',
+      text: 'Web Functions',
+      href: lambdaPaths.webFunctions,
+      info: createElement(Badge, { color: 'green' }, 'New'),
+    },
+    {
       type: 'section',
       text: 'Event Function resources',
       items: [
@@ -113,6 +121,7 @@ export const lambdaService: ServiceDefinition = {
       closesNavigation: true,
     },
     ...RESOURCE_ROUTES,
+    ...WEB_FUNCTION_ROUTES,
     ...FUNCTION_FORM_ROUTES,
     {
       path: lambdaPaths.addTriggerPattern,
