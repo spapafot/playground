@@ -196,6 +196,28 @@ describe('Create file system', () => {
     expect(getRequestBodies(fetchMock, 'POST', ROLES_PATH)).toEqual([]);
   });
 
+  it('should refuse a Name tag while the name field sets it', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...NETWORK_ROUTES,
+      [PROPERTIES_PATH]: { body: createProperties() },
+    });
+    renderApp('/s3/file-systems/create?bucket=demo');
+    await user.type(await screen.findByRole('textbox', { name: /File system name/ }), 'shared');
+    await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+    await user.type(screen.getByRole('textbox', { name: /Key/ }), 'Name');
+
+    await user.click(screen.getByRole('button', { name: 'Create file system' }));
+
+    expect(
+      await screen.findByText(
+        'The name above sets the Name tag. Remove this tag or clear the name.',
+      ),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', LIST_PATH)).toEqual([]);
+    expect(getRequestBodies(fetchMock, 'POST', ROLES_PATH)).toEqual([]);
+  });
+
   it('should refuse text that is no S3 URI', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(NETWORK_ROUTES);

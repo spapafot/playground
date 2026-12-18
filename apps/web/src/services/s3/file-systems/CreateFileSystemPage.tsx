@@ -17,7 +17,7 @@ import { useNotifications } from '../../../shell/notifications';
 import { VpcSelect } from '../../ec2/components/VpcSelect';
 import { useSubnets } from '../../ec2/shared/network-queries';
 import { CreateTagsSection } from '../shared/CreateTagsSection';
-import { NAME_TAG_KEY, withNameTag } from './file-system-name-tag';
+import { NAME_TAG_KEY, nameTagOf, withNameTag } from './file-system-name-tag';
 import { oneSubnetPerZone, parseSourceUri } from './file-system-text';
 import { BUCKET_PARAM, fileSystemPaths } from './file-systems-paths';
 import { FILES_ROLE_SERVICE_ID, useCreateFileSystem } from './file-systems-queries';
@@ -52,7 +52,7 @@ export function CreateFileSystemPage() {
     roleName: defaultRoleName,
   });
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const tagDrafts = useTagDrafts(isSubmitted);
+  const tagDrafts = useTagDrafts(isSubmitted, nameTagOf(name));
   const { subnetIds, isPending: isLoadingSubnets } = useSubnetIdsOfVpc(vpcId);
   const source = parseSourceUri(sourceUri);
   const errors = {

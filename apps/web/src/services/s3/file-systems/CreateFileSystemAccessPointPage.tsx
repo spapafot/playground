@@ -21,7 +21,7 @@ import {
   type AccessPointFormErrors,
   type AccessPointFormValues,
 } from './access-point-form';
-import { withNameTag } from './file-system-name-tag';
+import { nameTagOf, withNameTag } from './file-system-name-tag';
 import { fileSystemPaths } from './file-systems-paths';
 import { useCreateFileSystemAccessPoint } from './file-systems-queries';
 
@@ -172,7 +172,7 @@ export function CreateFileSystemAccessPointPage() {
   const createAccessPoint = useCreateFileSystemAccessPoint(fileSystemId);
   const [form, setForm] = useState(EMPTY_ACCESS_POINT_FORM);
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const tagDrafts = useTagDrafts(isSubmitted);
+  const tagDrafts = useTagDrafts(isSubmitted, nameTagOf(form.name));
   const errors = validateAccessPointForm(form);
   const returnPath = fileSystemPaths.tab(fileSystemId, 'access-points');
   const sectionProps: SectionProps = {
