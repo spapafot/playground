@@ -5,7 +5,9 @@ import { metricDimensions, metricStatistic } from '../metrics/routes.js';
 import {
   ALARM_STATES,
   type AlarmsService,
+  ANOMALY_COMPARISON_OPERATORS,
   STATIC_COMPARISON_OPERATORS,
+  isAnomalyOperator,
   TREAT_MISSING_DATA_VALUES,
 } from './alarms-service.js';
 
@@ -55,14 +57,28 @@ const metricAlarmSettings = z.object({
   period: alarmPeriod,
   evaluationPeriods: z.number().int().min(1),
   datapointsToAlarm: z.number().int().min(1),
-  threshold: z.number(),
-  comparisonOperator: z.enum(STATIC_COMPARISON_OPERATORS),
+  threshold: z.number().optional(),
+  comparisonOperator: z.enum([...STATIC_COMPARISON_OPERATORS, ...ANOMALY_COMPARISON_OPERATORS]),
+  anomalyBandWidth: z.number().positive().optional(),
   treatMissingData: z.enum(TREAT_MISSING_DATA_VALUES),
   actionsEnabled: z.boolean().optional(),
   alarmActions: actionArns,
   okActions: actionArns,
   insufficientDataActions: actionArns,
 });
+
+/** A static operator takes a threshold, a band operator a band width, and neither the other. */
+const thresholdMatchesOperator = {
+  check: (input: { comparisonOperator: string; threshold?: number; anomalyBandWidth?: number }) =>
+    isAnomalyOperator(input.comparisonOperator)
+      ? input.anomalyBandWidth !== undefined && input.threshold === undefined
+      : input.threshold !== undefined && input.anomalyBandWidth === undefined,
+  options: {
+    message:
+      'Static conditions take a threshold, anomaly detection conditions take a band width instead',
+    path: ['threshold'],
+  },
+};
 
 const datapointsWithinPeriods = {
   check: (input: { datapointsToAlarm: number; evaluationPeriods: number }) =>
@@ -75,12 +91,12 @@ const datapointsWithinPeriods = {
 
 const createAlarmSchema = metricAlarmSettings
   .extend({ name: alarmName, tags: alarmTags.optional() })
-  .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options);
+  .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options)
+  .refine(thresholdMatchesOperator.check, thresholdMatchesOperator.options);
 
-const updateAlarmSchema = metricAlarmSettings.refine(
-  datapointsWithinPeriods.check,
-  datapointsWithinPeriods.options,
-);
+const updateAlarmSchema = metricAlarmSettings
+  .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options)
+  .refine(thresholdMatchesOperator.check, thresholdMatchesOperator.options);
 
 const suppressorPeriod = z.number().int().min(0).max(MAX_SUPPRESSOR_PERIOD_SECONDS);
 

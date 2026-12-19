@@ -17,12 +17,14 @@ import {
   periodOption,
   periodOptions,
 } from '../../metrics/metrics-format';
-import { describeAlarmTrigger } from '../alarm-format';
+import { describeAlarmTrigger, describeAnomalyTrigger } from '../alarm-format';
 import { LOG_ALARM_ACTION_KINDS } from '../actions/alarm-actions-model';
 import { LogQueryStep } from '../log-alarms/LogQueryStep';
-import { EvaluationFields, StaticThresholdFields } from './ConditionFields';
+import { AnomalyThresholdFields, EvaluationFields, StaticThresholdFields } from './ConditionFields';
 import {
+  isAnomalyThreshold,
   parseThreshold,
+  type ThresholdType,
   toGraphedMetric,
   type AlarmDataSource,
   type AlarmWizardValues,
@@ -35,6 +37,7 @@ import { relativeRange, type GraphTimeRange } from '../../time-range/graph-time-
 
 const PREVIEW_RANGE = relativeRange('3h');
 const PREVIEW_HEIGHT = 220;
+const THRESHOLD_TYPE_COLUMNS = 2;
 /** The console shows three data source tiles and two type tiles; Playground keeps their widths. */
 const DATA_SOURCE_COLUMNS = 3;
 const TYPE_COLUMNS = 2;
@@ -132,6 +135,9 @@ function MetricFields({
   const graphedMetric = toGraphedMetric(values);
   const threshold = parseThreshold(values.thresholdText);
   const metricName = values.metric?.metricName ?? 'the metric';
+  const isAnomaly = isAnomalyThreshold(values);
+  const datapoints = Number(values.datapointsToAlarmText) || 1;
+  const periods = Number(values.evaluationPeriodsText) || 1;
 
   const metricContainer = values.metric ? (
     <Container
@@ -157,15 +163,16 @@ function MetricFields({
           onRangeChange={setPreviewRange}
           title="Preview"
           headerVariant="h3"
-          description={describeAlarmTrigger(
-            values.comparisonOperator,
-            Number(values.datapointsToAlarmText) || 1,
-            values.period,
-            Number(values.evaluationPeriodsText) || 1,
-          )}
+          description={
+            isAnomaly
+              ? describeAnomalyTrigger(values.anomalyOperator, datapoints, values.period, periods)
+              : describeAlarmTrigger(values.comparisonOperator, datapoints, values.period, periods)
+          }
           ariaLabel="Alarm metric preview chart"
           thresholds={
-            threshold === null ? [] : [{ label: `Threshold ${threshold}`, value: threshold }]
+            threshold === null || isAnomaly
+              ? []
+              : [{ label: `Threshold ${threshold}`, value: threshold }]
           }
           height={PREVIEW_HEIGHT}
         />
@@ -240,19 +247,37 @@ function MetricFields({
           <SpaceBetween size="l">
             <FormField label="Threshold type">
               <Tiles
-                value="static"
+                value={values.thresholdType}
                 ariaLabel="Threshold type"
+                columns={THRESHOLD_TYPE_COLUMNS}
                 items={[
                   { value: 'static', label: 'Static', description: 'Use a value as a threshold' },
+                  {
+                    value: 'anomaly',
+                    label: 'Anomaly detection',
+                    description: 'Use a band as a threshold',
+                  },
                 ]}
+                onChange={({ detail }) =>
+                  onChange({ thresholdType: detail.value as ThresholdType })
+                }
               />
             </FormField>
-            <StaticThresholdFields
-              subject={metricName}
-              values={values}
-              errors={errors}
-              onChange={onChange}
-            />
+            {isAnomaly ? (
+              <AnomalyThresholdFields
+                subject={metricName}
+                values={values}
+                errors={errors}
+                onChange={onChange}
+              />
+            ) : (
+              <StaticThresholdFields
+                subject={metricName}
+                values={values}
+                errors={errors}
+                onChange={onChange}
+              />
+            )}
             <EvaluationFields values={values} errors={errors} onChange={onChange} />
           </SpaceBetween>
         </Container>

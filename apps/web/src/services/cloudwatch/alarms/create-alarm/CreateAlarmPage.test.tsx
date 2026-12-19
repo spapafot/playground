@@ -129,6 +129,40 @@ describe('CreateAlarmPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: /Alarms/ })).toBeInTheDocument();
   });
 
+  it('should create an anomaly detection alarm with its band width', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWizardApi();
+    renderApp(CREATE_PATH);
+    await selectLatencyMetric(user);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: /Anomaly detection/ }));
+    expect(screen.queryByRole('textbox', { name: 'Threshold value' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /Greater than the band/ }));
+    const bandWidth = screen.getByRole('textbox', { name: 'Anomaly detection threshold' });
+    await user.clear(bandWidth);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Enter a number greater than 0.')).toBeVisible();
+    await user.type(bandWidth, '3');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Alarm name' }), ALARM_NAME);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Latency: greater than the band')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Create alarm' }));
+
+    // Assert
+    await screen.findByText(`Successfully created alarm ${ALARM_NAME}.`);
+    const [body] = getRequestBodies(fetchMock, 'POST', cloudwatchApiUrls.alarms);
+    expect(body).toMatchObject({
+      metricName: 'Latency',
+      comparisonOperator: 'GreaterThanUpperThreshold',
+      anomalyBandWidth: 3,
+    });
+    expect(body).not.toHaveProperty('threshold');
+  });
+
   it('should report a name that is already taken', async () => {
     // Arrange
     const user = userEvent.setup();

@@ -5,8 +5,16 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 
-import { COMPARISON_OPERATORS, TREAT_MISSING_DATA_OPTIONS } from '../alarm-format';
-import type { ComparisonOperator, TreatMissingData } from '../alarms-types';
+import {
+  ANOMALY_COMPARISON_OPERATORS,
+  COMPARISON_OPERATORS,
+  TREAT_MISSING_DATA_OPTIONS,
+} from '../alarm-format';
+import type {
+  AnomalyComparisonOperator,
+  ComparisonOperator,
+  TreatMissingData,
+} from '../alarms-types';
 import type { AlarmWizardValues, MetricStepErrors } from './create-alarm-model';
 
 import './create-alarm.css';
@@ -57,6 +65,47 @@ export function StaticThresholdFields({
             inputMode="decimal"
             ariaLabel="Threshold value"
             onChange={({ detail }) => onChange({ thresholdText: detail.value })}
+          />
+        </div>
+      </FormField>
+    </>
+  );
+}
+
+const ANOMALY_OPERATOR_COLUMNS = 3;
+
+/** "Whenever <metric> is..." outside of, greater or lower than the band, and the band width. */
+export function AnomalyThresholdFields({
+  subject,
+  values,
+  errors,
+  onChange,
+}: ConditionFieldsProps & { subject: string }) {
+  return (
+    <>
+      <FormField label={`Whenever ${subject} is...`} description="Define the alarm condition.">
+        <Tiles
+          value={values.anomalyOperator}
+          ariaLabel="Alarm condition"
+          columns={ANOMALY_OPERATOR_COLUMNS}
+          items={ANOMALY_COMPARISON_OPERATORS.map((operator) => ({ ...operator }))}
+          onChange={({ detail }) =>
+            onChange({ anomalyOperator: detail.value as AnomalyComparisonOperator })
+          }
+        />
+      </FormField>
+      <FormField
+        label="Anomaly detection threshold"
+        description="Based on a standard deviation. Higher number means thicker band, lower number means thinner band."
+        constraintText="Must be a number greater than 0."
+        errorText={errors.bandWidth}
+      >
+        <div className="lc-cw-threshold-input">
+          <Input
+            value={values.bandWidthText}
+            inputMode="decimal"
+            ariaLabel="Anomaly detection threshold"
+            onChange={({ detail }) => onChange({ bandWidthText: detail.value })}
           />
         </div>
       </FormField>

@@ -5,7 +5,11 @@ import {
 } from '../../metrics/metrics-format';
 import type { GraphedMetric, MetricSummary } from '../../metrics/metrics-types';
 import { toTagMap, validateTags, type TagDraft } from '../../../../utils/tags';
-import { COMPARISON_OPERATORS, TREAT_MISSING_DATA_OPTIONS } from '../alarm-format';
+import {
+  COMPARISON_OPERATORS,
+  TREAT_MISSING_DATA_OPTIONS,
+  isAnomalyComparisonOperator,
+} from '../alarm-format';
 import {
   splitAlarmActions,
   toActionArns,
@@ -16,6 +20,7 @@ import {
 } from '../actions/alarm-actions-model';
 import type {
   AlarmSummary,
+  AnomalyComparisonOperator,
   ComparisonOperator,
   CreateAlarmInput,
   CreateLogAlarmInput,
@@ -45,17 +50,26 @@ const MAX_NAME_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const WHOLE_NUMBER_PATTERN = /^\d+$/;
 const DEFAULT_DATAPOINTS = '1';
+/** The console's default band: 2 standard deviations. */
+const DEFAULT_BAND_WIDTH = '2';
 
 /** Metrics for a metric alarm, Logs for a log alarm on a scheduled query. */
 export type AlarmDataSource = 'metrics' | 'logs';
+
+/** A static value, or a band of expected values around the metric. */
+export type ThresholdType = 'static' | 'anomaly';
 
 export interface AlarmWizardValues {
   dataSource: AlarmDataSource;
   metric: MetricSummary | null;
   statistic: string;
   period: number;
+  thresholdType: ThresholdType;
   comparisonOperator: ComparisonOperator;
   thresholdText: string;
+  anomalyOperator: AnomalyComparisonOperator;
+  /** Standard deviations of the anomaly detection band. */
+  bandWidthText: string;
   datapointsToAlarmText: string;
   evaluationPeriodsText: string;
   treatMissingData: TreatMissingData;
@@ -74,6 +88,7 @@ export interface MetricStepErrors extends LogStepErrors {
   metric?: string;
   statistic?: string;
   threshold?: string;
+  bandWidth?: string;
   datapoints?: string;
 }
 
@@ -89,8 +104,11 @@ export function createInitialValues(): AlarmWizardValues {
     metric: null,
     statistic: DEFAULT_STATISTIC,
     period: DEFAULT_PERIOD_SECONDS,
+    thresholdType: 'static',
     comparisonOperator: 'GreaterThanThreshold',
     thresholdText: '',
+    anomalyOperator: 'LessThanLowerOrGreaterThanUpperThreshold',
+    bandWidthText: DEFAULT_BAND_WIDTH,
     datapointsToAlarmText: DEFAULT_DATAPOINTS,
     evaluationPeriodsText: DEFAULT_DATAPOINTS,
     treatMissingData: 'missing',
@@ -111,7 +129,35 @@ function isTreatMissingData(value: string): value is TreatMissingData {
   return TREAT_MISSING_DATA_OPTIONS.some((option) => option.value === value);
 }
 
-/** The wizard's values for an existing metric alarm, to edit it. */
+function thresholdValuesFrom(
+  alarm: AlarmSummary,
+  initial: AlarmWizardValues,
+): Pick<
+  AlarmWizardValues,
+  'thresholdType' | 'comparisonOperator' | 'thresholdText' | 'anomalyOperator' | 'bandWidthText'
+> {
+  const bandWidth = alarm.anomalyBandWidth;
+  if (isAnomalyComparisonOperator(alarm.comparisonOperator) && typeof bandWidth === 'number') {
+    return {
+      thresholdType: 'anomaly',
+      comparisonOperator: initial.comparisonOperator,
+      thresholdText: '',
+      anomalyOperator: alarm.comparisonOperator,
+      bandWidthText: String(bandWidth),
+    };
+  }
+  return {
+    thresholdType: 'static',
+    comparisonOperator: isComparisonOperator(alarm.comparisonOperator)
+      ? alarm.comparisonOperator
+      : initial.comparisonOperator,
+    thresholdText: alarm.threshold === null ? '' : String(alarm.threshold),
+    anomalyOperator: initial.anomalyOperator,
+    bandWidthText: initial.bandWidthText,
+  };
+}
+
+/** The wizard's values for an existing metric or log alarm, to edit it. */
 export function valuesFromAlarm(alarm: AlarmSummary): AlarmWizardValues {
   const initial = createInitialValues();
   const { drafts, keptActions } = splitAlarmActions(alarm);
@@ -125,10 +171,7 @@ export function valuesFromAlarm(alarm: AlarmSummary): AlarmWizardValues {
         : null,
     statistic: alarm.statistic ?? initial.statistic,
     period: alarm.period ?? initial.period,
-    comparisonOperator: isComparisonOperator(alarm.comparisonOperator)
-      ? alarm.comparisonOperator
-      : initial.comparisonOperator,
-    thresholdText: alarm.threshold === null ? '' : String(alarm.threshold),
+    ...thresholdValuesFrom(alarm, initial),
     datapointsToAlarmText: String(alarm.datapointsToAlarm ?? alarm.evaluationPeriods),
     evaluationPeriodsText: String(alarm.evaluationPeriods),
     treatMissingData: isTreatMissingData(alarm.treatMissingData)
@@ -139,6 +182,17 @@ export function valuesFromAlarm(alarm: AlarmSummary): AlarmWizardValues {
     name: alarm.name,
     description: alarm.description ?? '',
   };
+}
+
+/** Log alarms take static thresholds only. */
+export function isAnomalyThreshold(values: AlarmWizardValues): boolean {
+  return values.dataSource === 'metrics' && values.thresholdType === 'anomaly';
+}
+
+/** A band width greater than 0, or null. */
+export function parseBandWidth(text: string): number | null {
+  const value = parseThreshold(text);
+  return value !== null && value > 0 ? value : null;
 }
 
 /** A finite number, or null; an empty field is not 0. */
@@ -194,7 +248,11 @@ export function validateMetricStep(
       errors.statistic = 'Enter a statistic such as Average, Sum or p90.';
     }
   }
-  if (parseThreshold(values.thresholdText) === null) {
+  if (isAnomalyThreshold(values)) {
+    if (parseBandWidth(values.bandWidthText) === null) {
+      errors.bandWidth = 'Enter a number greater than 0.';
+    }
+  } else if (parseThreshold(values.thresholdText) === null) {
     errors.threshold = 'Must be a number.';
   }
   const datapoints = datapointsError(values);
@@ -294,8 +352,15 @@ export function toAlarmSettings(values: AlarmWizardValues): MetricAlarmSettings 
     period: values.period,
     evaluationPeriods: parseWholeNumber(values.evaluationPeriodsText) ?? 1,
     datapointsToAlarm: parseWholeNumber(values.datapointsToAlarmText) ?? 1,
-    threshold: parseThreshold(values.thresholdText) ?? 0,
-    comparisonOperator: values.comparisonOperator,
+    ...(isAnomalyThreshold(values)
+      ? {
+          comparisonOperator: values.anomalyOperator,
+          anomalyBandWidth: parseBandWidth(values.bandWidthText) ?? Number(DEFAULT_BAND_WIDTH),
+        }
+      : {
+          comparisonOperator: values.comparisonOperator,
+          threshold: parseThreshold(values.thresholdText) ?? 0,
+        }),
     treatMissingData: values.treatMissingData,
     ...toActionArns(values.actions, values.keptActions),
   };

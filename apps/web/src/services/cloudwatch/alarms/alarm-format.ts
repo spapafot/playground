@@ -5,6 +5,7 @@ import type {
   AlarmState,
   AlarmSummary,
   AlarmType,
+  AnomalyComparisonOperator,
   ComparisonOperator,
   TreatMissingData,
 } from './alarms-types';
@@ -82,11 +83,6 @@ export const COMPARISON_OPERATORS: readonly {
     movement: 'goes below',
   },
 ];
-
-export type AnomalyComparisonOperator =
-  | 'LessThanLowerOrGreaterThanUpperThreshold'
-  | 'GreaterThanUpperThreshold'
-  | 'LessThanLowerThreshold';
 
 /** The anomaly detection conditions, with their labels (built without a capture). */
 export const ANOMALY_COMPARISON_OPERATORS: readonly {
@@ -200,4 +196,21 @@ export function describeAlarmTrigger(
     COMPARISON_OPERATORS.find((candidate) => candidate.value === operator)?.movement ??
     'goes above';
   return `This alarm will trigger when the blue line ${movement} the red line for ${datapointsToAlarm} datapoints within ${formatPeriod(periodSeconds * evaluationPeriods)}.`;
+}
+
+const ANOMALY_BAND_MOVEMENTS: Readonly<Record<AnomalyComparisonOperator, string>> = {
+  LessThanLowerOrGreaterThanUpperThreshold: 'goes outside of',
+  GreaterThanUpperThreshold: 'goes above',
+  LessThanLowerThreshold: 'goes below',
+};
+
+/** The preview text of an anomaly detection alarm (built without a capture). */
+export function describeAnomalyTrigger(
+  operator: AnomalyComparisonOperator,
+  datapointsToAlarm: number,
+  periodSeconds: number,
+  evaluationPeriods: number,
+): string {
+  const movement = ANOMALY_BAND_MOVEMENTS[operator];
+  return `This alarm will trigger when the blue line ${movement} the band for ${datapointsToAlarm} datapoints within ${formatPeriod(periodSeconds * evaluationPeriods)}.`;
 }

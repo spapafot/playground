@@ -63,7 +63,9 @@ function MutedByValue({ alarmName }: { alarmName: string }) {
 
 function metricDetails(alarm: AlarmSummary) {
   const dimensions = alarm.dimensions.map((dimension) => `${dimension.name} = ${dimension.value}`);
+  const isAnomaly = typeof alarm.anomalyBandWidth === 'number';
   return [
+    { label: 'Threshold type', value: isAnomaly ? 'Anomaly detection' : 'Static' },
     { label: 'Threshold', value: formatConditions(alarm) },
     { label: 'Namespace', value: alarm.namespace ?? '-' },
     { label: 'Metric name', value: alarm.metricName ?? '-' },

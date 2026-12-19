@@ -116,10 +116,49 @@ describe('CloudWatch alarms routes', () => {
     expect(service.createAlarm).toHaveBeenCalledWith(createBody);
   });
 
+  it('should create an anomaly detection alarm with its band width', async () => {
+    const { routes, service } = createApp();
+    const anomalyBody = {
+      ...createBody,
+      threshold: undefined,
+      comparisonOperator: 'GreaterThanUpperThreshold',
+      anomalyBandWidth: 1.5,
+    };
+
+    const response = await call(routes, '/alarms', 'POST', anomalyBody);
+
+    expect(response.status).toBe(201);
+    expect(service.createAlarm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        comparisonOperator: 'GreaterThanUpperThreshold',
+        anomalyBandWidth: 1.5,
+      }),
+    );
+  });
+
   it.each([
     ['more datapoints than periods', { datapointsToAlarm: 2 }, 'datapointsToAlarm'],
     ['a period the emulator rejects', { period: 45 }, 'period'],
-    ['an anomaly band operator', { comparisonOperator: 'LessThanLowerThreshold' }, 'comparison'],
+    [
+      'a band operator with a threshold',
+      { comparisonOperator: 'LessThanLowerThreshold' },
+      'threshold',
+    ],
+    [
+      'a static operator with a band width',
+      { threshold: undefined, anomalyBandWidth: 2 },
+      'threshold',
+    ],
+    [
+      'a band width of 0',
+      { comparisonOperator: 'LessThanLowerThreshold', threshold: undefined, anomalyBandWidth: 0 },
+      'anomalyBandWidth',
+    ],
+    [
+      'an operator alarms do not take',
+      { comparisonOperator: 'GreaterThanUpper' },
+      'comparisonOperator',
+    ],
     ['an action that is not an ARN', { okActions: ['alerts'] }, 'okActions'],
   ])('should reject %s', async (_case, change, path) => {
     const { routes, service } = createApp();

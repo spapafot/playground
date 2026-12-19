@@ -2,6 +2,7 @@ import {
   CloudWatchClient,
   DeleteAlarmMuteRuleCommand,
   DeleteAlarmsCommand,
+  DeleteAnomalyDetectorCommand,
   SetAlarmStateCommand,
 } from '@aws-sdk/client-cloudwatch';
 import { afterAll, expect, it } from 'vitest';
@@ -33,6 +34,8 @@ const createdMetricAlarms: string[] = [];
 const createdCompositeAlarms: string[] = [];
 const createdMuteRules: string[] = [];
 const createdFunctions: string[] = [];
+/** Metric names of anomaly detection alarms: the emulator trains a detector for each. */
+const anomalyMetricNames: string[] = [];
 
 function sendJson(path: string, method: string, body: unknown) {
   return app.request(path, {
@@ -90,6 +93,20 @@ afterAll(async () => {
   if (createdMetricAlarms.length > 0) {
     await getCloudWatchClient().send(new DeleteAlarmsCommand({ AlarmNames: createdMetricAlarms }));
   }
+  for (const metricName of anomalyMetricNames) {
+    await getCloudWatchClient()
+      .send(
+        new DeleteAnomalyDetectorCommand({
+          SingleMetricAnomalyDetector: {
+            Namespace: `Playground/${PREFIX}`,
+            MetricName: metricName,
+            Dimensions: [],
+            Stat: 'Average',
+          },
+        }),
+      )
+      .catch(() => undefined);
+  }
   for (const name of createdMuteRules) {
     await getCloudWatchClient()
       .send(new DeleteAlarmMuteRuleCommand({ AlarmMuteRuleName: name }))
@@ -124,6 +141,45 @@ describeLive('CloudWatch alarm edits, composites, tags and mute rules against th
       description: null,
     });
     expect(tagsResponse.tags).toEqual({ team: 'orders' });
+  });
+
+  it('should create and edit an anomaly detection alarm with its band width', async () => {
+    // Arrange
+    const metricName = uniqueName(`${PREFIX}-band`);
+    anomalyMetricNames.push(metricName);
+    const anomaly = {
+      ...metricAlarmSettings(),
+      metricName,
+      threshold: undefined,
+      comparisonOperator: 'LessThanLowerOrGreaterThanUpperThreshold',
+      anomalyBandWidth: 1.5,
+    };
+    const name = await createMetricAlarm(anomaly);
+
+    // Act
+    const created = await readJson<{ alarm: AlarmSummary }>(alarmPath(name));
+    const edited = await sendJson(alarmPath(name), 'PUT', {
+      ...anomaly,
+      comparisonOperator: 'GreaterThanUpperThreshold',
+      anomalyBandWidth: 3,
+    });
+
+    // Assert
+    expect(created.alarm).toMatchObject({
+      metricName,
+      statistic: 'Average',
+      period: 60,
+      threshold: null,
+      comparisonOperator: 'LessThanLowerOrGreaterThanUpperThreshold',
+      anomalyBandWidth: 1.5,
+    });
+    expect(edited.status).toBe(200);
+    const { alarm } = (await edited.json()) as { alarm: AlarmSummary };
+    expect(alarm).toMatchObject({
+      metricName,
+      comparisonOperator: 'GreaterThanUpperThreshold',
+      anomalyBandWidth: 3,
+    });
   });
 
   it('should replace the tags of an alarm', async () => {

@@ -8,9 +8,11 @@ import {
   EnableAlarmActionsCommand,
   ListTagsForResourceCommand,
   type MetricAlarm,
+  type MetricDataQuery,
   PutCompositeAlarmCommand,
   PutLogAlarmCommand,
   PutMetricAlarmCommand,
+  type PutMetricAlarmCommandInput,
   type StateValue,
   TagResourceCommand,
   UntagResourceCommand,
@@ -62,13 +64,29 @@ const ALARM_TYPE_WORDS: Readonly<Record<AlarmSummary['type'], string>> = {
 };
 export type AlarmState = (typeof ALARM_STATES)[number];
 
-/** Static-threshold operators; the anomaly detection band operators are not offered. */
+/** Static-threshold operators: the only ones log alarms take. */
 export const STATIC_COMPARISON_OPERATORS = [
   'GreaterThanThreshold',
   'GreaterThanOrEqualToThreshold',
   'LessThanThreshold',
   'LessThanOrEqualToThreshold',
 ] as const satisfies readonly ComparisonOperator[];
+
+/** Operators of an alarm on an anomaly detection band. */
+export const ANOMALY_COMPARISON_OPERATORS = [
+  'LessThanLowerOrGreaterThanUpperThreshold',
+  'GreaterThanUpperThreshold',
+  'LessThanLowerThreshold',
+] as const satisfies readonly ComparisonOperator[];
+
+export type MetricAlarmComparisonOperator =
+  (typeof STATIC_COMPARISON_OPERATORS)[number] | (typeof ANOMALY_COMPARISON_OPERATORS)[number];
+
+export function isAnomalyOperator(
+  operator: string,
+): operator is (typeof ANOMALY_COMPARISON_OPERATORS)[number] {
+  return (ANOMALY_COMPARISON_OPERATORS as readonly string[]).includes(operator);
+}
 
 export const TREAT_MISSING_DATA_VALUES = [
   'missing',
@@ -93,8 +111,11 @@ export interface MetricAlarmSettings extends AlarmActionsInput {
   period: number;
   evaluationPeriods: number;
   datapointsToAlarm: number;
-  threshold: number;
-  comparisonOperator: (typeof STATIC_COMPARISON_OPERATORS)[number];
+  /** A static threshold; leave it out with a band operator. */
+  threshold?: number;
+  comparisonOperator: MetricAlarmComparisonOperator;
+  /** Standard deviations of the anomaly detection band; set with a band operator. */
+  anomalyBandWidth?: number;
   treatMissingData: (typeof TREAT_MISSING_DATA_VALUES)[number];
   actionsEnabled?: boolean;
 }
@@ -156,25 +177,77 @@ function allActions(input: AlarmActionsInput): string[] {
   return [...input.alarmActions, ...input.okActions, ...input.insufficientDataActions];
 }
 
-function metricAlarmCommand(
-  name: string,
+const ANOMALY_METRIC_ID = 'm1';
+const ANOMALY_BAND_ID = 'ad1';
+
+/**
+ * The metric and its band, as the console builds an anomaly detection alarm: the alarm compares
+ * m1 with ANOMALY_DETECTION_BAND(m1, width), and the emulator trains a detector for m1.
+ */
+function anomalyDetectionMetrics(
   settings: MetricAlarmSettings,
-  extras: { unit?: string; tags?: Record<string, string> },
-): PutMetricAlarmCommand {
+  bandWidth: number,
+  unit: string | undefined,
+): MetricDataQuery[] {
+  return [
+    {
+      Id: ANOMALY_METRIC_ID,
+      ReturnData: true,
+      MetricStat: {
+        Metric: {
+          Namespace: settings.namespace,
+          MetricName: settings.metricName,
+          Dimensions: toSdkDimensions(settings.dimensions),
+        },
+        Period: settings.period,
+        Stat: settings.statistic,
+        Unit: unit as MetricAlarm['Unit'],
+      },
+    },
+    {
+      Id: ANOMALY_BAND_ID,
+      Expression: `ANOMALY_DETECTION_BAND(${ANOMALY_METRIC_ID}, ${bandWidth})`,
+      Label: `${settings.metricName} (expected)`,
+      ReturnData: true,
+    },
+  ];
+}
+
+/** The metric fields of a static alarm, or the Metrics of an anomaly detection one. */
+function alarmMetricFields(
+  settings: MetricAlarmSettings,
+  unit: string | undefined,
+): Partial<PutMetricAlarmCommandInput> {
+  if (isAnomalyOperator(settings.comparisonOperator) && settings.anomalyBandWidth !== undefined) {
+    return {
+      Metrics: anomalyDetectionMetrics(settings, settings.anomalyBandWidth, unit),
+      ThresholdMetricId: ANOMALY_BAND_ID,
+    };
+  }
   const percentile = isPercentile(settings.statistic);
-  return new PutMetricAlarmCommand({
-    AlarmName: name,
-    AlarmDescription: settings.description || undefined,
+  return {
     Namespace: settings.namespace,
     MetricName: settings.metricName,
     Dimensions: toSdkDimensions(settings.dimensions),
     Statistic: percentile ? undefined : (settings.statistic as MetricAlarm['Statistic']),
     ExtendedStatistic: percentile ? settings.statistic : undefined,
     Period: settings.period,
-    Unit: extras.unit as MetricAlarm['Unit'],
+    Unit: unit as MetricAlarm['Unit'],
+    Threshold: settings.threshold,
+  };
+}
+
+function metricAlarmCommand(
+  name: string,
+  settings: MetricAlarmSettings,
+  extras: { unit?: string; tags?: Record<string, string> },
+): PutMetricAlarmCommand {
+  return new PutMetricAlarmCommand({
+    AlarmName: name,
+    AlarmDescription: settings.description || undefined,
+    ...alarmMetricFields(settings, extras.unit),
     EvaluationPeriods: settings.evaluationPeriods,
     DatapointsToAlarm: settings.datapointsToAlarm,
-    Threshold: settings.threshold,
     ComparisonOperator: settings.comparisonOperator,
     TreatMissingData: settings.treatMissingData,
     ActionsEnabled: settings.actionsEnabled ?? true,

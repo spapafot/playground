@@ -16,6 +16,46 @@ const EDIT_PATH = `/cloudwatch/alarms/${encodeURIComponent(ALARM_NAME)}/edit`;
 const INCIDENT_PLAN_ARN = 'arn:aws:ssm-incidents::000000000000:response-plan/outage';
 
 describe('EditAlarmPage', () => {
+  it('should edit an anomaly detection alarm with its band', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const alarm = createAlarm(ALARM_NAME, {
+      threshold: null,
+      comparisonOperator: 'LessThanLowerOrGreaterThanUpperThreshold',
+      anomalyBandWidth: 2,
+    });
+    const fetchMock = mockApi({
+      [cloudwatchApiUrls.alarm(ALARM_NAME)]: { body: { alarm } },
+      [`PUT ${cloudwatchApiUrls.alarm(ALARM_NAME)}`]: { body: { alarm } },
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [alarm] } },
+      [cloudwatchApiUrls.metrics]: { body: { metrics: allMetrics } },
+      [`POST ${cloudwatchApiUrls.metricData}`]: { body: { results: [createSeries('Latency')] } },
+      [cloudwatchApiUrls.snsTopics]: { body: { topics: [] } },
+    });
+    renderApp(EDIT_PATH);
+
+    // Act
+    const bandWidth = await screen.findByRole('textbox', { name: 'Anomaly detection threshold' });
+    expect(bandWidth).toHaveValue('2');
+    expect(screen.getByRole('radio', { name: /Outside of the band/ })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: /Lower than the band/ }));
+    await user.clear(bandWidth);
+    await user.type(bandWidth, '2.5');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Update alarm' }));
+
+    // Assert
+    expect(await screen.findByText(`Successfully updated alarm ${ALARM_NAME}.`)).toBeVisible();
+    const [body] = getRequestBodies(fetchMock, 'PUT', cloudwatchApiUrls.alarm(ALARM_NAME));
+    expect(body).toMatchObject({
+      comparisonOperator: 'LessThanLowerThreshold',
+      anomalyBandWidth: 2.5,
+    });
+    expect(body).not.toHaveProperty('threshold');
+  });
+
   it('should update a metric alarm with every setting but its name', async () => {
     // Arrange
     const user = userEvent.setup();

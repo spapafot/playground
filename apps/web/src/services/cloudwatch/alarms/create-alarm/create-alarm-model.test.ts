@@ -218,4 +218,49 @@ describe('create alarm model', () => {
     });
     expect(settings).not.toHaveProperty('tags');
   });
+
+  describe('anomaly detection', () => {
+    it('should need a band width greater than 0 instead of a threshold', () => {
+      const anomaly = completeValues({ thresholdType: 'anomaly', thresholdText: '' });
+
+      expect(validateMetricStep(anomaly)).toEqual({});
+      expect(validateMetricStep({ ...anomaly, bandWidthText: '0' })).toEqual({
+        bandWidth: 'Enter a number greater than 0.',
+      });
+      expect(validateMetricStep({ ...anomaly, bandWidthText: 'wide' }).bandWidth).toBeDefined();
+    });
+
+    it('should send the band operator and width without a threshold', () => {
+      const values = completeValues({
+        thresholdType: 'anomaly',
+        anomalyOperator: 'GreaterThanUpperThreshold',
+        bandWidthText: ' 1.5 ',
+      });
+
+      const settings = toAlarmSettings(values);
+
+      expect(settings).toMatchObject({
+        comparisonOperator: 'GreaterThanUpperThreshold',
+        anomalyBandWidth: 1.5,
+      });
+      expect(settings).not.toHaveProperty('threshold');
+    });
+
+    it('should load an anomaly detection alarm with its band', () => {
+      const alarm = createAlarm('orders-latency', {
+        threshold: null,
+        comparisonOperator: 'LessThanLowerThreshold',
+        anomalyBandWidth: 3,
+      });
+
+      const values = valuesFromAlarm(alarm);
+
+      expect(values).toMatchObject({
+        thresholdType: 'anomaly',
+        anomalyOperator: 'LessThanLowerThreshold',
+        bandWidthText: '3',
+        metric: { metricName: 'Latency' },
+      });
+    });
+  });
 });

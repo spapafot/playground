@@ -6,7 +6,12 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { formatPeriod } from '../../metrics/metrics-format';
-import { ALARM_STATE_DISPLAY, comparisonSymbol, treatMissingDataLabel } from '../alarm-format';
+import {
+  ALARM_STATE_DISPLAY,
+  ANOMALY_COMPARISON_OPERATORS,
+  comparisonSymbol,
+  treatMissingDataLabel,
+} from '../alarm-format';
 import { useSnsTopics } from '../alarms-queries';
 import {
   actionKindOf,
@@ -16,7 +21,12 @@ import {
   toActionArns,
 } from '../actions/alarm-actions-model';
 import { formatQueryTimeRange, formatSchedule, roleNameOf } from '../log-alarms/log-alarm-format';
-import { STEP_INDEX, STEP_TITLES, type AlarmWizardValues } from './create-alarm-model';
+import {
+  STEP_INDEX,
+  STEP_TITLES,
+  isAnomalyThreshold,
+  type AlarmWizardValues,
+} from './create-alarm-model';
 
 interface ReviewStepProps {
   values: AlarmWizardValues;
@@ -38,6 +48,27 @@ function StepHeader({ stepIndex, onEdit }: { stepIndex: number; onEdit: (index: 
       {`Step ${stepIndex + 1}: ${STEP_TITLES[stepIndex] ?? ''}`}
     </Header>
   );
+}
+
+function thresholdSettings(values: AlarmWizardValues) {
+  const metricName = values.metric?.metricName ?? '-';
+  if (isAnomalyThreshold(values)) {
+    const operator = ANOMALY_COMPARISON_OPERATORS.find(
+      (candidate) => candidate.value === values.anomalyOperator,
+    );
+    return [
+      { label: 'Threshold type', value: 'Anomaly detection' },
+      { label: 'Conditions', value: `${metricName}: ${operator?.label.toLowerCase() ?? '-'}` },
+      { label: 'Anomaly detection threshold', value: values.bandWidthText.trim() },
+    ];
+  }
+  return [
+    { label: 'Threshold type', value: 'Static' },
+    {
+      label: 'Conditions',
+      value: `${metricName} ${comparisonSymbol(values.comparisonOperator)} ${values.thresholdText}`,
+    },
+  ];
 }
 
 function logSettings(values: AlarmWizardValues) {
@@ -99,11 +130,7 @@ export function ReviewStep({ values, isEdit, onEdit }: ReviewStepProps) {
                   })),
                   { label: 'Statistic', value: values.statistic },
                   { label: 'Period', value: formatPeriod(values.period) },
-                  { label: 'Threshold type', value: 'Static' },
-                  {
-                    label: 'Conditions',
-                    value: `${metric?.metricName ?? '-'} ${comparisonSymbol(values.comparisonOperator)} ${values.thresholdText}`,
-                  },
+                  ...thresholdSettings(values),
                   {
                     label: 'Datapoints to alarm',
                     value: `${values.datapointsToAlarmText} out of ${values.evaluationPeriodsText}`,

@@ -8,6 +8,12 @@ export type ComparisonOperator =
   | 'LessThanThreshold'
   | 'LessThanOrEqualToThreshold';
 
+/** The conditions of an alarm on an anomaly detection band. */
+export type AnomalyComparisonOperator =
+  | 'LessThanLowerOrGreaterThanUpperThreshold'
+  | 'GreaterThanUpperThreshold'
+  | 'LessThanLowerThreshold';
+
 export type TreatMissingData = 'missing' | 'notBreaching' | 'breaching' | 'ignore';
 
 export type AlarmType = 'MetricAlarm' | 'CompositeAlarm' | 'LogAlarm';
@@ -85,8 +91,11 @@ export interface MetricAlarmSettings {
   period: number;
   evaluationPeriods: number;
   datapointsToAlarm: number;
-  threshold: number;
-  comparisonOperator: ComparisonOperator;
+  /** A static threshold; left out with an anomaly detection condition. */
+  threshold?: number;
+  comparisonOperator: ComparisonOperator | AnomalyComparisonOperator;
+  /** Standard deviations of the anomaly detection band. */
+  anomalyBandWidth?: number;
   treatMissingData: TreatMissingData;
   alarmActions: string[];
   okActions: string[];

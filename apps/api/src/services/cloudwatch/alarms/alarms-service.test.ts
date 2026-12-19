@@ -310,6 +310,54 @@ describe('alarms service', () => {
       });
     });
 
+    it('should put an anomaly detection alarm as the metric and its band', async () => {
+      // Arrange
+      cloudwatchMock
+        .on(DescribeAlarmsCommand)
+        .resolvesOnce({ MetricAlarms: [] })
+        .resolves({ MetricAlarms: [describedAlarm] });
+      cloudwatchMock.on(PutMetricAlarmCommand).resolves({});
+
+      // Act
+      await service.createAlarm({
+        ...createInput,
+        threshold: undefined,
+        comparisonOperator: 'LessThanLowerOrGreaterThanUpperThreshold',
+        anomalyBandWidth: 1.5,
+      });
+
+      // Assert
+      const input = cloudwatchMock.commandCalls(PutMetricAlarmCommand)[0]?.args[0].input;
+      expect(input).toMatchObject({
+        AlarmName: ALARM_NAME,
+        ComparisonOperator: 'LessThanLowerOrGreaterThanUpperThreshold',
+        ThresholdMetricId: 'ad1',
+        Metrics: [
+          {
+            Id: 'm1',
+            ReturnData: true,
+            MetricStat: {
+              Metric: {
+                Namespace: 'Playground/orders',
+                MetricName: 'Latency',
+                Dimensions: [{ Name: 'Api', Value: 'orders' }],
+              },
+              Period: 300,
+              Stat: 'p90',
+            },
+          },
+          {
+            Id: 'ad1',
+            Expression: 'ANOMALY_DETECTION_BAND(m1, 1.5)',
+            Label: 'Latency (expected)',
+            ReturnData: true,
+          },
+        ],
+      });
+      expect(input).not.toHaveProperty('Threshold');
+      expect(input).not.toHaveProperty('Namespace');
+    });
+
     it('should answer 409 instead of overwriting an alarm of the same name', async () => {
       // Arrange
       cloudwatchMock.on(DescribeAlarmsCommand).resolves({ MetricAlarms: [describedAlarm] });

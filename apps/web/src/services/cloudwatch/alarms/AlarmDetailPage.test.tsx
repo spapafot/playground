@@ -209,6 +209,32 @@ describe('AlarmDetailPage', () => {
     expect(screen.queryByRole('region', { name: 'Alarm graph' })).not.toBeInTheDocument();
   });
 
+  it('should show an anomaly detection alarm with its band instead of metric math', async () => {
+    // Arrange
+    const anomaly = createAlarm(ALARM_NAME, {
+      threshold: null,
+      comparisonOperator: 'GreaterThanUpperThreshold',
+      anomalyBandWidth: 2,
+    });
+    mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [anomaly] } },
+      [cloudwatchApiUrls.alarm(ALARM_NAME)]: { body: { alarm: anomaly } },
+      [`POST ${cloudwatchApiUrls.metricData}`]: { body: { results: [createSeries('Latency')] } },
+    });
+
+    // Act
+    renderApp(DETAIL_PATH);
+
+    // Assert
+    expect(await screen.findByText('Anomaly detection')).toBeInTheDocument();
+    expect(
+      screen.getAllByText(
+        'Latency greater than the band (width: 2) for 1 datapoints within 5 minutes',
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(/metric math expression/)).not.toBeInTheDocument();
+  });
+
   it('should list the composite alarms that use the alarm in Parent alarms', async () => {
     // Arrange
     const user = userEvent.setup();
