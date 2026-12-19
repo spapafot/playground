@@ -55,14 +55,20 @@ interface UserPickerTableProps {
   onSelectionChange: (userNames: string[]) => void;
   /** Members already in the group, which the table leaves out. */
   excludedNames?: readonly string[];
+  /** "single" for Create user's "Copy permissions", which copies from one user. */
+  selectionType?: 'single' | 'multi';
+  /** Replaces the users table description. */
+  description?: string;
 }
 
-/** Multi-select users table of Create user group and "Add users" (User name | Groups | ...). */
+/** Users table of Create user group, "Add users" and "Copy permissions" (User name | ...). */
 export function UserPickerTable({
   title,
   selectedNames,
   onSelectionChange,
   excludedNames = [],
+  selectionType = 'multi',
+  description = USERS_TABLE_DESCRIPTION,
 }: UserPickerTableProps) {
   const { data: users, error, isPending, isFetching, refetch } = useUsers();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -104,7 +110,7 @@ export function UserPickerTable({
         {...collectionProps}
         items={items}
         columnDefinitions={COLUMN_DEFINITIONS}
-        selectionType="multi"
+        selectionType={selectionType}
         selectedItems={selectedItems}
         onSelectionChange={({ detail }) =>
           onSelectionChange(detail.selectedItems.map((user) => user.userName))
@@ -124,7 +130,7 @@ export function UserPickerTable({
           <Header
             counter={counter}
             info={<InfoLink topic="Users" />}
-            description={USERS_TABLE_DESCRIPTION}
+            description={description}
             actions={
               <Button
                 iconName="refresh"

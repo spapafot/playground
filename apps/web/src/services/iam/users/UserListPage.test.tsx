@@ -47,6 +47,27 @@ describe('UserListPage', () => {
   });
 
   describe('when deleting users', () => {
+    it('should show console access, MFA and signing certificates per user', async () => {
+      // Arrange
+      const signedInUser = createUserSummary('console-user', {
+        consoleAccess: true,
+        mfaDeviceTypes: ['Virtual'],
+        signingCertificateStatuses: ['Active', 'Inactive'],
+      });
+      mockApi({ [iamApiUrls.users]: { body: { users: [signedInUser, emulatorUser] } } });
+
+      // Act
+      renderApp(USERS_PATH);
+
+      // Assert
+      await screen.findByRole('link', { name: 'console-user' });
+      const row = within(getRowOf('console-user'));
+      expect(row.getByText('Enabled')).toBeInTheDocument();
+      expect(row.getByText('Virtual (1)')).toBeInTheDocument();
+      expect(row.getByText('Active (1), Inactive (1)')).toBeInTheDocument();
+      expect(within(getRowOf('emulator')).getByText('Disabled')).toBeInTheDocument();
+    });
+
     it('should require the word "confirm" before deleting the selected user', async () => {
       // Arrange
       const user = userEvent.setup();

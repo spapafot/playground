@@ -9,7 +9,7 @@ import { createGroupsService } from './groups/groups-service.js';
 
 export type { CreateRoleInput, UpdateRoleInput } from './roles/roles-service.js';
 export type { CreatePolicyInput } from './policies/policies-service.js';
-export type { CreateUserInput } from './users/users-service.js';
+export type { CreateUserInput, CreateUserResult } from './users/users-service.js';
 export type { CreateGroupInput, UpdateGroupInput } from './groups/groups-service.js';
 export type { InlinePolicy } from './permissions/permissions-service.js';
 

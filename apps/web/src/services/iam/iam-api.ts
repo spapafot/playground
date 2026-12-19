@@ -9,6 +9,7 @@ import type {
   CreatePolicyInput,
   CreateRoleInput,
   CreateUserInput,
+  CreateUserResult,
   GroupSummary,
   InlinePolicy,
   PolicyDetail,
@@ -197,8 +198,8 @@ export const iamApi = {
   getUser: async (userName: string): Promise<UserDetail> =>
     (await request<{ user: UserDetail }>(userApiPath(userName))).user,
 
-  createUser: async (input: CreateUserInput): Promise<UserSummary> =>
-    (await request<{ user: UserSummary }>('/iam/users', { method: 'POST', body: input })).user,
+  createUser: (input: CreateUserInput): Promise<CreateUserResult> =>
+    request<CreateUserResult>('/iam/users', { method: 'POST', body: input }),
 
   /** Deletes the user's access keys, group memberships and policies first, like the console. */
   deleteUser: (userName: string): Promise<void> =>

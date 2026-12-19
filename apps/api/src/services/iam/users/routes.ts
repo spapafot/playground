@@ -12,6 +12,7 @@ import {
 } from '../iam-schemas.js';
 import type { IamService } from '../iam-service.js';
 import { addPrincipalPolicyRoutes } from '../principal-policy-routes.js';
+import { consoleAccessSchema } from '../user-credentials/routes.js';
 
 const createUserSchema = z.object({
   userName: entityName(MAX_ENTITY_NAME_LENGTH),
@@ -20,6 +21,8 @@ const createUserSchema = z.object({
   groupNames: z.array(z.string().min(1)).optional(),
   policyArns: policyArns.optional(),
   permissionsBoundaryArn: policyArn.optional(),
+  consoleAccess: consoleAccessSchema.optional(),
+  copyPermissionsFrom: z.string().min(1).optional(),
 });
 
 const groupNamesBodySchema = z.object({ groupNames: z.array(z.string().min(1)).min(1) });
@@ -28,7 +31,7 @@ export function createUserRoutes(service: IamService): Hono {
   const routes = new Hono();
   routes.get('/users', async (context) => context.json({ users: await service.listUsers() }));
   routes.post('/users', validate('json', createUserSchema), async (context) =>
-    context.json({ user: await service.createUser(context.req.valid('json')) }, 201),
+    context.json(await service.createUser(context.req.valid('json')), 201),
   );
   routes.get('/users/:name', async (context) =>
     context.json({ user: await service.getUser(context.req.param('name')) }),

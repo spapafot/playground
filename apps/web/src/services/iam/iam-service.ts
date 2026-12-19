@@ -41,6 +41,9 @@ const CreateUserInlinePolicyPage = lazy(async () => ({
 const CreateGroupInlinePolicyPage = lazy(async () => ({
   default: (await import('./inline-policies/CreateInlinePolicyPage')).CreateGroupInlinePolicyPage,
 }));
+const AssignMfaDevicePage = lazy(async () => ({
+  default: (await import('./user-credentials/AssignMfaDevicePage')).AssignMfaDevicePage,
+}));
 const SetRoleBoundaryPage = lazy(async () => ({
   default: (await import('./permissions-boundary/SetPermissionsBoundaryPage')).SetRoleBoundaryPage,
 }));
@@ -100,6 +103,7 @@ const USERS_TITLE = 'IAM users';
 const GROUPS_TITLE = 'IAM user groups';
 const SET_BOUNDARY_TITLE = 'Set permissions boundary';
 const CREATE_INLINE_POLICY_TITLE = 'Create inline policy';
+const ASSIGN_MFA_TITLE = 'Assign MFA device';
 const ATTACH_POLICIES_TITLE = 'Attach policies';
 
 const DASHBOARD_BREADCRUMB: Breadcrumb = { text: DASHBOARD_TITLE, href: iamPaths.dashboard };
@@ -328,6 +332,16 @@ export const iamService: ServiceDefinition = {
           text: CREATE_INLINE_POLICY_TITLE,
           href: iamPaths.createInlinePolicy('user', routeName(params)),
         },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: iamPaths.assignMfaDevicePattern,
+      component: AssignMfaDevicePage,
+      pageTitle: () => ASSIGN_MFA_TITLE,
+      breadcrumbs: (params) => [
+        ...userBreadcrumbs(params),
+        { text: ASSIGN_MFA_TITLE, href: iamPaths.assignMfaDevice(routeName(params)) },
       ],
       closesNavigation: true,
     },

@@ -26,7 +26,7 @@ import { formatIamDate } from '../iam-format';
 import { iamPaths } from '../iam-paths';
 import { useSetUserTags, useUser } from '../iam-queries';
 import type { UserDetail } from '../iam-types';
-import { AccessKeysContainer } from './AccessKeysContainer';
+import { SecurityCredentialsTab } from '../user-credentials/SecurityCredentialsTab';
 import { DeleteUsersModal } from './DeleteUsersModal';
 import { UserGroupsTab } from './UserGroupsTab';
 
@@ -67,7 +67,7 @@ function UserSummary({ user }: { user: UserDetail }) {
           {
             type: 'group',
             items: [
-              { label: 'Console access', value: 'Disabled' },
+              { label: 'Console access', value: user.consoleAccess ? 'Enabled' : 'Disabled' },
               { label: 'Last console sign-in', value: EMPTY_VALUE },
             ],
           },
@@ -106,7 +106,7 @@ function UserTabs({ user }: { user: UserDetail }) {
     {
       id: 'security-credentials',
       label: 'Security credentials',
-      content: <AccessKeysContainer userName={user.userName} />,
+      content: <SecurityCredentialsTab userName={user.userName} />,
     },
   ];
 

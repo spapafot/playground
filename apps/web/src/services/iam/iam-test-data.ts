@@ -179,6 +179,9 @@ export function createUserSummary(
     passwordLastUsed: null,
     groupNames: [],
     accessKeys: [],
+    consoleAccess: false,
+    mfaDeviceTypes: [],
+    signingCertificateStatuses: [],
     ...overrides,
   };
 }

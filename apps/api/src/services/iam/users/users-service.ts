@@ -19,6 +19,7 @@ import { expectEntity, getSdkUser, hasTags } from '../iam-common.js';
 import {
   type AttachedPolicy,
   diffTags,
+  NO_USER_CREDENTIALS,
   toTagList,
   toTagMap,
   toUserSummary,
@@ -26,6 +27,14 @@ import {
   type UserSummary,
 } from '../iam-mappers.js';
 import { collect } from '../principal-policies.js';
+import {
+  type ConsoleAccessInput,
+  setConsoleAccess,
+} from '../user-credentials/console-access-service.js';
+import {
+  removeUserCredentials,
+  summarizeUserCredentials,
+} from '../user-credentials/user-credentials-service.js';
 
 export interface CreateUserInput {
   userName: string;
@@ -34,21 +43,41 @@ export interface CreateUserInput {
   groupNames?: string[];
   policyArns?: string[];
   permissionsBoundaryArn?: string;
+  /** Gives the user a console password. */
+  consoleAccess?: ConsoleAccessInput;
+  /** Copies the group memberships, managed and inline policies of this existing user. */
+  copyPermissionsFrom?: string;
+}
+
+export interface CreateUserResult {
+  user: UserSummary;
+  /** The console password, which IAM never shows again; null without console access. */
+  consolePassword: string | null;
 }
 
 type UsersDependencies = Pick<AccessKeysService, 'callerAccessKeyId' | 'listAccessKeySummaries'> &
-  Pick<PermissionsService, 'listPoliciesOf' | 'attachPolicies' | 'removeAllPolicies'> &
+  Pick<
+    PermissionsService,
+    | 'listPoliciesOf'
+    | 'attachPolicies'
+    | 'removeAllPolicies'
+    | 'getInlinePolicy'
+    | 'putInlinePolicy'
+  > &
   Pick<PoliciesService, 'getPoliciesByArn'>;
 
 export function createUsersService(getClient: () => IAMClient, dependencies: UsersDependencies) {
   const {
     attachPolicies,
     callerAccessKeyId,
+    getInlinePolicy,
     getPoliciesByArn,
     listAccessKeySummaries,
     listPoliciesOf,
+    putInlinePolicy,
     removeAllPolicies,
   } = dependencies;
+  const clients = { iam: getClient };
 
   async function listUserGroupNames(userName: string): Promise<string[]> {
     const groups = await collect(
@@ -60,11 +89,12 @@ export function createUsersService(getClient: () => IAMClient, dependencies: Use
 
   async function summarizeUser(user: User): Promise<UserSummary> {
     const userName = user.UserName ?? '';
-    const [groupNames, accessKeys] = await Promise.all([
+    const [groupNames, accessKeys, credentials] = await Promise.all([
       listUserGroupNames(userName),
       listAccessKeySummaries(userName),
+      summarizeUserCredentials(clients, userName),
     ]);
-    return toUserSummary(user, groupNames, accessKeys);
+    return toUserSummary(user, groupNames, accessKeys, credentials);
   }
 
   async function listUsers(): Promise<UserSummary[]> {
@@ -98,7 +128,28 @@ export function createUsersService(getClient: () => IAMClient, dependencies: Use
     );
   }
 
-  async function createUser(input: CreateUserInput): Promise<UserSummary> {
+  /** "Copy permissions": the source user's groups and its own managed and inline policies. */
+  async function copyPermissions(sourceUserName: string, userName: string): Promise<void> {
+    const [groupNames, policies] = await Promise.all([
+      listUserGroupNames(sourceUserName),
+      listPoliciesOf('user', sourceUserName, await getPoliciesByArn()),
+    ]);
+    await addUserToGroups(userName, groupNames);
+    const managedPolicyArns = policies.flatMap((policy) =>
+      policy.policyArn === null ? [] : [policy.policyArn],
+    );
+    await attachPolicies('user', userName, managedPolicyArns);
+    for (const policy of policies.filter((candidate) => candidate.policyArn === null)) {
+      const { document } = await getInlinePolicy('user', sourceUserName, policy.policyName);
+      await putInlinePolicy('user', userName, policy.policyName, document);
+    }
+  }
+
+  /**
+   * Creates the user, then its groups, policies and console password. If one of those fails the
+   * user is deleted again, so a failed create leaves nothing behind.
+   */
+  async function createUser(input: CreateUserInput): Promise<CreateUserResult> {
     const response = await getClient().send(
       new CreateUserCommand({
         UserName: input.userName,
@@ -107,9 +158,28 @@ export function createUsersService(getClient: () => IAMClient, dependencies: Use
         Tags: hasTags(input.tags) ? toTagList(input.tags) : undefined,
       }),
     );
-    await addUserToGroups(input.userName, input.groupNames ?? []);
-    await attachPolicies('user', input.userName, input.policyArns ?? []);
-    return toUserSummary(expectEntity(response.User, 'User'), input.groupNames ?? [], []);
+    let consolePassword: string | null = null;
+    try {
+      await addUserToGroups(input.userName, input.groupNames ?? []);
+      await attachPolicies('user', input.userName, input.policyArns ?? []);
+      if (input.copyPermissionsFrom) {
+        await copyPermissions(input.copyPermissionsFrom, input.userName);
+      }
+      if (input.consoleAccess) {
+        consolePassword = await setConsoleAccess(clients, input.userName, input.consoleAccess);
+      }
+    } catch (error) {
+      await deleteUser(input.userName).catch(() => undefined);
+      throw error;
+    }
+    const groupNames = await listUserGroupNames(input.userName);
+    return {
+      user: toUserSummary(expectEntity(response.User, 'User'), groupNames, [], {
+        ...NO_USER_CREDENTIALS,
+        consoleAccess: input.consoleAccess !== undefined,
+      }),
+      consolePassword,
+    };
   }
 
   async function setUserTags(userName: string, tags: Record<string, string>): Promise<void> {
@@ -142,7 +212,7 @@ export function createUsersService(getClient: () => IAMClient, dependencies: Use
     return policyLists.flat();
   }
 
-  /** Like the console: keys, group memberships and policies are removed before the user. */
+  /** Like the console: credentials, group memberships and policies are removed first. */
   async function deleteUser(userName: string): Promise<void> {
     const accessKeys = await listAccessKeySummaries(userName);
     const callerKeyId = await callerAccessKeyId();
@@ -157,6 +227,7 @@ export function createUsersService(getClient: () => IAMClient, dependencies: Use
     for (const groupName of await listUserGroupNames(userName)) {
       await removeUserFromGroup(userName, groupName);
     }
+    await removeUserCredentials(clients, userName);
     await removeAllPolicies('user', userName);
     await getClient().send(new DeleteUserCommand({ UserName: userName }));
   }

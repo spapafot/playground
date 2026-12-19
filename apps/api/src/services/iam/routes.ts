@@ -9,6 +9,7 @@ import type { IamService } from './iam-service.js';
 import { createPermissionsBoundaryRoutes } from './permissions-boundaries/routes.js';
 import { createPolicyRoutes } from './policies/routes.js';
 import { createRoleRoutes } from './roles/routes.js';
+import { createUserCredentialRoutes } from './user-credentials/routes.js';
 import { createUserRoutes } from './users/routes.js';
 
 /** Each area owns one folder and defines its full paths, so all are mounted at the root. */
@@ -26,6 +27,7 @@ const CONTEXT_AREA_ROUTES: readonly IamAreaRoutes[] = [
   createAccountSettingsRoutes,
   createIdentityProviderRoutes,
   createPermissionsBoundaryRoutes,
+  createUserCredentialRoutes,
 ];
 
 export function createIamRoutes(service: IamService, context: IamContext): Hono {

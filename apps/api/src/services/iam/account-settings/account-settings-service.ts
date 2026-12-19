@@ -70,7 +70,9 @@ export async function deleteAccountAlias(context: IamContext): Promise<void> {
 }
 
 /** Null while the account uses the IAM default password policy. */
-export async function getPasswordPolicy(context: IamContext): Promise<PasswordPolicy | null> {
+export async function getPasswordPolicy(
+  context: Pick<IamContext, 'iam'>,
+): Promise<PasswordPolicy | null> {
   try {
     const response = await context.iam().send(new GetAccountPasswordPolicyCommand({}));
     return response.PasswordPolicy ? toPasswordPolicy(response.PasswordPolicy) : null;

@@ -131,7 +131,12 @@ const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<UserSummary>[] = [
     header: 'Last activity',
     cell: (user) => formatTimeAgo(user.passwordLastUsed),
   },
-  { id: 'mfa', width: COLUMN_WIDTHS.mfa, header: 'MFA', cell: () => EMPTY_VALUE },
+  {
+    id: 'mfa',
+    width: COLUMN_WIDTHS.mfa,
+    header: 'MFA',
+    cell: (user) => formatCounts(user.mfaDeviceTypes),
+  },
   {
     id: 'passwordAge',
     width: COLUMN_WIDTHS.passwordAge,
@@ -174,15 +179,23 @@ const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<UserSummary>[] = [
     id: 'consoleAccess',
     width: COLUMN_WIDTHS.consoleAccess,
     header: 'Console access',
-    cell: () => 'Disabled',
+    cell: (user) => (user.consoleAccess ? 'Enabled' : 'Disabled'),
   },
   {
     id: 'signingCerts',
     width: COLUMN_WIDTHS.signingCerts,
     header: 'Signing certs',
-    cell: () => EMPTY_VALUE,
+    cell: (user) => formatCounts(user.signingCertificateStatuses),
   },
 ];
+
+/** "Virtual (1)", "Active (1), Inactive (1)" and the like; "-" when the user has none. */
+function formatCounts(values: string[]): string {
+  if (values.length === 0) return EMPTY_VALUE;
+  return [...new Set(values)]
+    .map((value) => `${value} (${values.filter((candidate) => candidate === value).length})`)
+    .join(', ');
+}
 
 function matchesUser(user: UserSummary, filteringText: string): boolean {
   const searchText = filteringText.trim().toLowerCase();

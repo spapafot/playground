@@ -33,6 +33,23 @@ import {
   TagUserCommand,
   UntagUserCommand,
   UpdateAccessKeyCommand,
+  DeleteLoginProfileCommand,
+  ListMFADevicesCommand,
+  ListSSHPublicKeysCommand,
+  ListServiceSpecificCredentialsCommand,
+  ListSigningCertificatesCommand,
+  DeactivateMFADeviceCommand,
+  DeleteVirtualMFADeviceCommand,
+  DeleteSSHPublicKeyCommand,
+  DeleteServiceSpecificCredentialCommand,
+  DeleteSigningCertificateCommand,
+  CreateUserCommand,
+  AddUserToGroupCommand,
+  AttachUserPolicyCommand,
+  PutUserPolicyCommand,
+  GetUserPolicyCommand,
+  GetLoginProfileCommand,
+  CreateLoginProfileCommand,
 } from '@aws-sdk/client-iam';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -395,9 +412,138 @@ describe('access keys', () => {
   });
 });
 
-describe('deleteUser', () => {
-  it('should remove keys, memberships and policies before deleting the user', async () => {
+describe('createUser', () => {
+  const createdUser = {
+    UserName: USER_NAME,
+    UserId: 'AIDA1',
+    Arn: `arn:aws:iam::000000000000:user/${USER_NAME}`,
+    Path: '/',
+    CreateDate: CREATED,
+  };
+
+  function mockEmptyUser(userName: string) {
+    iamMock.on(ListAccessKeysCommand, { UserName: userName }).resolves({ AccessKeyMetadata: [] });
+    iamMock.on(ListMFADevicesCommand, { UserName: userName }).resolves({ MFADevices: [] });
+    iamMock.on(ListSSHPublicKeysCommand, { UserName: userName }).resolves({ SSHPublicKeys: [] });
+    iamMock
+      .on(ListServiceSpecificCredentialsCommand, { UserName: userName })
+      .resolves({ ServiceSpecificCredentials: [] });
+    iamMock
+      .on(ListSigningCertificatesCommand, { UserName: userName })
+      .resolves({ Certificates: [] });
+    iamMock.on(ListUserPoliciesCommand, { UserName: userName }).resolves({ PolicyNames: [] });
+    iamMock
+      .on(ListAttachedUserPoliciesCommand, { UserName: userName })
+      .resolves({ AttachedPolicies: [] });
+    iamMock.on(ListGroupsForUserCommand, { UserName: userName }).resolves({ Groups: [] });
+  }
+
+  it('should copy the groups, managed and inline policies of another user', async () => {
     // Arrange
+    iamMock.on(CreateUserCommand).resolves({ User: createdUser });
+    mockEmptyUser(USER_NAME);
+    iamMock.on(ListGroupsForUserCommand, { UserName: 'template' }).resolves({
+      Groups: [
+        { GroupName: 'readers', GroupId: 'AGPA1', Arn: 'arn', Path: '/', CreateDate: CREATED },
+      ],
+    });
+    iamMock.on(ListPoliciesCommand).resolves({ Policies: [] });
+    iamMock.on(ListAttachedUserPoliciesCommand, { UserName: 'template' }).resolves({
+      AttachedPolicies: [{ PolicyName: 'orders', PolicyArn: POLICY_ARN }],
+    });
+    iamMock
+      .on(ListUserPoliciesCommand, { UserName: 'template' })
+      .resolves({ PolicyNames: ['logs'] });
+    iamMock.on(GetUserPolicyCommand).resolves({
+      UserName: 'template',
+      PolicyName: 'logs',
+      PolicyDocument: encodeURIComponent('{"Version":"2012-10-17"}'),
+    });
+    iamMock.on(AddUserToGroupCommand).resolves({});
+    iamMock.on(AttachUserPolicyCommand).resolves({});
+    iamMock.on(PutUserPolicyCommand).resolves({});
+
+    // Act
+    await service.createUser({ userName: USER_NAME, copyPermissionsFrom: 'template' });
+
+    // Assert
+    expect(iamMock.commandCalls(AddUserToGroupCommand)[0]?.args[0].input).toEqual({
+      GroupName: 'readers',
+      UserName: USER_NAME,
+    });
+    expect(iamMock.commandCalls(AttachUserPolicyCommand)[0]?.args[0].input).toEqual({
+      UserName: USER_NAME,
+      PolicyArn: POLICY_ARN,
+    });
+    expect(iamMock.commandCalls(PutUserPolicyCommand)[0]?.args[0].input).toEqual({
+      UserName: USER_NAME,
+      PolicyName: 'logs',
+      PolicyDocument: '{"Version":"2012-10-17"}',
+    });
+  });
+
+  it('should delete the new user again when its console password is refused', async () => {
+    // Arrange
+    iamMock.on(CreateUserCommand).resolves({ User: createdUser });
+    mockEmptyUser(USER_NAME);
+    iamMock
+      .on(GetLoginProfileCommand)
+      .rejects(Object.assign(new Error('No login profile'), { name: 'NoSuchEntityException' }));
+    iamMock.on(GetUserCommand).resolves({ User: createdUser });
+    iamMock.on(DeleteLoginProfileCommand).resolves({});
+    iamMock.on(CreateLoginProfileCommand).rejects(
+      Object.assign(new Error('Password should have a minimum length of 12'), {
+        name: 'PasswordPolicyViolationException',
+      }),
+    );
+    iamMock.on(DeleteUserCommand).resolves({});
+
+    // Act
+    const creation = service.createUser({
+      userName: USER_NAME,
+      consoleAccess: { passwordType: 'custom', password: 'short', passwordResetRequired: false },
+    });
+
+    // Assert
+    await expect(creation).rejects.toThrow('Password should have a minimum length of 12');
+    expect(iamMock.commandCalls(DeleteUserCommand)[0]?.args[0].input).toEqual({
+      UserName: USER_NAME,
+    });
+  });
+});
+
+describe('deleteUser', () => {
+  it('should remove credentials, memberships and policies before deleting the user', async () => {
+    // Arrange
+    const mfaSerial = `arn:aws:iam::000000000000:mfa/${USER_NAME}-phone`;
+    iamMock.on(DeleteLoginProfileCommand).resolves({});
+    iamMock.on(ListMFADevicesCommand).resolves({
+      MFADevices: [{ SerialNumber: mfaSerial, UserName: USER_NAME, EnableDate: CREATED }],
+    });
+    iamMock.on(ListSSHPublicKeysCommand).resolves({
+      SSHPublicKeys: [
+        { SSHPublicKeyId: 'APKA1', Status: 'Active', UserName: USER_NAME, UploadDate: CREATED },
+      ],
+    });
+    iamMock.on(ListServiceSpecificCredentialsCommand).resolves({ ServiceSpecificCredentials: [] });
+    iamMock
+      .on(ListServiceSpecificCredentialsCommand, { ServiceName: 'codecommit.amazonaws.com' })
+      .resolves({
+        ServiceSpecificCredentials: [
+          {
+            ServiceSpecificCredentialId: 'ACCA1',
+            UserName: USER_NAME,
+            Status: 'Active',
+            CreateDate: CREATED,
+            ServiceName: 'codecommit.amazonaws.com',
+          },
+        ],
+      });
+    iamMock.on(ListSigningCertificatesCommand).resolves({
+      Certificates: [
+        { CertificateId: 'CERT1', Status: 'Active', UserName: USER_NAME, CertificateBody: 'pem' },
+      ],
+    });
     iamMock.on(ListAccessKeysCommand).resolves({
       AccessKeyMetadata: [{ AccessKeyId: 'EMULATORUSERKEY', Status: 'Active' }],
     });
@@ -418,6 +564,15 @@ describe('deleteUser', () => {
     expect(iamMock.commandCalls(DeleteAccessKeyCommand)).toHaveLength(1);
     expect(iamMock.commandCalls(RemoveUserFromGroupCommand)).toHaveLength(1);
     expect(iamMock.commandCalls(DetachUserPolicyCommand)).toHaveLength(1);
+    expect(iamMock.commandCalls(DeleteLoginProfileCommand)).toHaveLength(1);
+    expect(iamMock.commandCalls(DeactivateMFADeviceCommand)[0]?.args[0].input).toEqual({
+      UserName: USER_NAME,
+      SerialNumber: mfaSerial,
+    });
+    expect(iamMock.commandCalls(DeleteVirtualMFADeviceCommand)).toHaveLength(1);
+    expect(iamMock.commandCalls(DeleteSSHPublicKeyCommand)).toHaveLength(1);
+    expect(iamMock.commandCalls(DeleteServiceSpecificCredentialCommand)).toHaveLength(1);
+    expect(iamMock.commandCalls(DeleteSigningCertificateCommand)).toHaveLength(1);
     expect(iamMock.commandCalls(DeleteUserCommand)).toHaveLength(1);
   });
 

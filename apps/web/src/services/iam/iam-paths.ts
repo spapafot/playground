@@ -53,6 +53,7 @@ export const iamPaths = {
   addUserToGroupsPattern: `${USERS_PATH}/:name/groups`,
   attachUserPoliciesPattern: `${USERS_PATH}/:name/attach`,
   createUserInlinePolicyPattern: `${USERS_PATH}/:name/inline-policy`,
+  assignMfaDevicePattern: `${USERS_PATH}/:name/mfa/assign`,
   setUserBoundaryPattern: `${USERS_PATH}/:name/permissions-boundary`,
   groups: GROUPS_PATH,
   createGroup: `${GROUPS_PATH}/create`,
@@ -84,6 +85,7 @@ export const iamPaths = {
   /** "Set permissions boundary" of a role or user. */
   setPermissionsBoundary: (kind: 'role' | 'user', name: string) =>
     `${kind === 'role' ? rolePath(name) : userPath(name)}/permissions-boundary`,
+  assignMfaDevice: (userName: string) => `${userPath(userName)}/mfa/assign`,
   /** "Add permissions" > "Create inline policy" for a role, user or group. */
   createInlinePolicy: (kind: PrincipalKind, name: string) => {
     if (kind === 'role') return `${rolePath(name)}/inline-policy`;

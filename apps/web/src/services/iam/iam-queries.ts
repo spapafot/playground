@@ -21,6 +21,7 @@ import type {
   CreatePolicyInput,
   CreateRoleInput,
   CreateUserInput,
+  CreateUserResult,
   GroupSummary,
   InlinePolicy,
   PolicyDetail,
@@ -366,7 +367,7 @@ export function useAttachPolicyToEntities(policyArn: string) {
 // Users
 
 export function useCreateUser() {
-  return useIamMutation<UserSummary, CreateUserInput>(iamApi.createUser);
+  return useIamMutation<CreateUserResult, CreateUserInput>(iamApi.createUser);
 }
 
 export function useDeleteUsers() {

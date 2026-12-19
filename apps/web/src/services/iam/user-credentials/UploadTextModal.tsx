@@ -1,0 +1,89 @@
+import FormField from '@cloudscape-design/components/form-field';
+import Textarea from '@cloudscape-design/components/textarea';
+import { useState } from 'react';
+
+import type { ApiError } from '../../../api/client';
+import { useNotifications, useReportError } from '../../../shell/notifications';
+import { ConfirmModal } from '../components/ConfirmModal';
+
+const HTTP_BAD_REQUEST = 400;
+const TEXTAREA_ROWS = 8;
+
+interface UploadTextModalProps<Created> {
+  title: string;
+  label: string;
+  description: string;
+  confirmLabel: string;
+  emptyMessage: string;
+  isUploading: boolean;
+  upload: (
+    text: string,
+    callbacks: { onSuccess: (created: Created) => void; onError: (error: ApiError) => void },
+  ) => void;
+  successMessage: (created: Created) => string;
+  failureMessage: string;
+  onDismiss: () => void;
+}
+
+/** Upload SSH public key and Upload X.509 certificate: one text area that IAM checks. */
+export function UploadTextModal<Created>({
+  title,
+  label,
+  description,
+  confirmLabel,
+  emptyMessage,
+  isUploading,
+  upload,
+  successMessage,
+  failureMessage,
+  onDismiss,
+}: UploadTextModalProps<Created>) {
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const [text, setText] = useState('');
+  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [rejection, setRejection] = useState<{ text: string; message: string } | null>(null);
+  const errorText =
+    rejection?.text === text
+      ? rejection.message
+      : isSubmitted && !text.trim()
+        ? emptyMessage
+        : undefined;
+
+  function submit(): void {
+    setIsSubmitted(true);
+    if (!text.trim()) return;
+    upload(text.trim(), {
+      onSuccess: (created) => {
+        notify({ type: 'success', content: successMessage(created) });
+        onDismiss();
+      },
+      onError: (error) => {
+        if (error.status === HTTP_BAD_REQUEST) {
+          setRejection({ text, message: error.message });
+          return;
+        }
+        reportError(error, failureMessage);
+      },
+    });
+  }
+
+  return (
+    <ConfirmModal
+      title={title}
+      confirmLabel={confirmLabel}
+      loading={isUploading}
+      onConfirm={submit}
+      onDismiss={onDismiss}
+    >
+      <FormField label={label} description={description} errorText={errorText}>
+        <Textarea
+          value={text}
+          rows={TEXTAREA_ROWS}
+          ariaLabel={label}
+          onChange={({ detail }) => setText(detail.value)}
+        />
+      </FormField>
+    </ConfirmModal>
+  );
+}

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { usePasswordPolicy } from '../account-settings/account-settings-queries';
 import { iamPaths } from '../iam-paths';
 import { useCreateUser } from '../iam-queries';
 import { toKeyErrors, validateIamTags } from '../iam-tags';
@@ -15,11 +16,14 @@ import {
   STEP_INDEX,
   STEP_TITLES,
   type UserWizardValues,
+  validatePermissionsStep,
   validateUserDetails,
 } from './user-wizard-model';
+import { RetrievePassword } from './RetrievePassword';
 import { PermissionsStep, ReviewStep, UserDetailsStep } from './UserWizardSteps';
 
 const HTTP_CONFLICT = 409;
+const HTTP_BAD_REQUEST = 400;
 const LAST_STEP_INDEX = STEP_INDEX.review;
 const GROUPS_DOCUMENTATION_URL = 'https://docs.aws.amazon.com/IAM/latest/UserGuide/id_groups.html';
 
@@ -43,6 +47,14 @@ export function CreateUserPage() {
   // A step shows its errors once the user has tried to leave it with "Next"
   const [validatedSteps, setValidatedSteps] = useState<ReadonlySet<number>>(new Set());
   const [rejectedName, setRejectedName] = useState<{ name: string; message: string } | null>(null);
+  const [rejectedPassword, setRejectedPassword] = useState<{
+    password: string;
+    message: string;
+  } | null>(null);
+  const [createdUser, setCreatedUser] = useState<{ userName: string; password: string } | null>(
+    null,
+  );
+  const { data: passwordPolicy = null } = usePasswordPolicy();
 
   function change(changes: Partial<UserWizardValues>): void {
     setValues((current) => ({ ...current, ...changes }));
@@ -50,7 +62,7 @@ export function CreateUserPage() {
 
   function findInvalidStep(beforeStepIndex: number): number | undefined {
     for (let stepIndex = 0; stepIndex < beforeStepIndex; stepIndex += 1) {
-      if (!isStepValid(stepIndex, values)) return stepIndex;
+      if (!isStepValid(stepIndex, values, passwordPolicy)) return stepIndex;
     }
     return undefined;
   }
@@ -73,13 +85,23 @@ export function CreateUserPage() {
     }
     const input = buildCreateUserInput(values);
     createUser.mutate(input, {
-      onSuccess: () => {
+      onSuccess: ({ consolePassword }) => {
         notify({ type: 'success', content: `User ${input.userName} created.` });
-        navigate(iamPaths.user(input.userName));
+        if (consolePassword === null) {
+          navigate(iamPaths.user(input.userName));
+          return;
+        }
+        setCreatedUser({ userName: input.userName, password: consolePassword });
       },
       onError: (error) => {
         if (error.status === HTTP_CONFLICT) {
           setRejectedName({ name: input.userName, message: error.message });
+          setActiveStepIndex(STEP_INDEX.details);
+          return;
+        }
+        // IAM refuses a custom password that breaks the account's password policy
+        if (error.status === HTTP_BAD_REQUEST && input.consoleAccess?.password) {
+          setRejectedPassword({ password: input.consoleAccess.password, message: error.message });
           setActiveStepIndex(STEP_INDEX.details);
           return;
         }
@@ -89,8 +111,22 @@ export function CreateUserPage() {
   }
 
   const showsErrors = (stepIndex: number) => validatedSteps.has(stepIndex);
-  const detailErrors = showsErrors(STEP_INDEX.details) ? validateUserDetails(values) : {};
+  const detailErrors = showsErrors(STEP_INDEX.details)
+    ? validateUserDetails(values, passwordPolicy)
+    : {};
   const nameRejected = rejectedName !== null && rejectedName.name === values.userName.trim();
+  const passwordRejected =
+    rejectedPassword !== null && rejectedPassword.password === values.password;
+
+  if (createdUser) {
+    return (
+      <RetrievePassword
+        userName={createdUser.userName}
+        password={createdUser.password}
+        onDone={() => navigate(iamPaths.users)}
+      />
+    );
+  }
 
   const steps: WizardProps.Step[] = [
     {
@@ -98,7 +134,11 @@ export function CreateUserPage() {
       content: (
         <UserDetailsStep
           values={values}
-          errors={nameRejected ? { userName: rejectedName.message } : detailErrors}
+          errors={{
+            ...detailErrors,
+            ...(nameRejected ? { userName: rejectedName.message } : {}),
+            ...(passwordRejected ? { password: rejectedPassword.message } : {}),
+          }}
           onChange={change}
         />
       ),
@@ -119,6 +159,9 @@ export function CreateUserPage() {
           values={values}
           boundaryError={
             showsErrors(STEP_INDEX.permissions) ? validateBoundaryChoice(values) : undefined
+          }
+          copyError={
+            showsErrors(STEP_INDEX.permissions) ? validatePermissionsStep(values) : undefined
           }
           onChange={change}
         />
