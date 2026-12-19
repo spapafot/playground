@@ -59,8 +59,11 @@ A taken filter name is shown on the Filter name field. Dimensions and a default 
 
 ### Subscription filters
 
-- Table "Subscription filters": Name | Filter pattern | Destination ARN | Destination type | Distribution | Creation time. Actions "Delete" and a "Create" dropdown with "Create Lambda subscription filter", "Create Kinesis subscription filter", "Create Firehose subscription filter".
+- Table "Subscription filters": Name | Filter pattern | Destination ARN | Destination type | Distribution | Creation time. Actions "Delete", "Edit" and a "Create" dropdown with "Create Lambda subscription filter", "Create Kinesis subscription filter", "Create Firehose subscription filter".
 - Dialog "Create <destination> subscription filter": the Lambda function picker, or "Kinesis data stream ARN" / "Firehose stream ARN" with the service role field (new role or existing); "Distribution method" (By log stream, Random) for Kinesis; "Subscription filter pattern"; "Subscription filter name". Primary button "Start streaming".
+- Each ARN is checked for its shape before anything is sent, with a message naming the expected form: `arn:aws:lambda:<region>:<account id>:function:<name>`, `arn:aws:kinesis:<region>:<account id>:stream/<name>` or `arn:aws:firehose:<region>:<account id>:deliverystream/<name>`.
+- "Edit" opens "Edit <destination> subscription filter" with the stored values: the name can't be changed and the destination type stays; the primary button is "Save changes". A filter to another kind of destination can't be edited.
+- No OpenSearch Service destination: the console creates a Lambda function that forwards to the domain, which Playground does not build. Playground doesn't create Kinesis data streams or Firehose streams, so their ARNs are typed.
 - For a Lambda destination Playground first lets CloudWatch Logs invoke the function, as the console does. A new role for a stream trusts CloudWatch Logs and may put records into that stream only. Both are removed again when the filter is refused.
 
 ### Contributor Insights
@@ -88,7 +91,7 @@ A taken filter name is shown on the Filter name field. Dimensions and a default 
 
 ## Emulator behaviour
 
-- Subscription filters: more than two per log group are accepted. A Lambda destination needs a resource policy statement for `logs.amazonaws.com` first. A missing Kinesis or Firehose stream is refused ("Check if the given ... stream is in ACTIVE state").
+- Subscription filters: more than two per log group are accepted. A Lambda destination needs a resource policy statement for `logs.amazonaws.com` first. A missing Kinesis or Firehose stream is refused ("Could not deliver test message to specified Kinesis stream"). A put with an existing name replaces the filter and keeps its creation time; delivery follows the new pattern at once. A log group is refused as a destination.
 - Data protection: the policy has exactly two statements, Audit and Deidentify, over the same data identifiers. Only EmailAddress, IpAddress and CreditCardNumber are detected; other managed identifiers and custom identifiers are stored but never match. Findings reach the audit log group as JSON, and the AWS/Logs LogEventsWithFindings metric counts them. After a delete, DescribeLogGroups reports the data protection status DELETED.
 - Field indexes: the policy needs at least one field. Deleting a missing policy answers not found.
 - Transformer: the first processor must be a parser. Deleting a missing transformer answers not found; reading one returns an empty list.

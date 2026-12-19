@@ -182,4 +182,44 @@ describe('subscription filters service', () => {
 
     await expect(creating).rejects.toMatchObject({ $metadata: { httpStatusCode: 409 } });
   });
+  it('should replace an existing filter in place when it is edited', async () => {
+    // Arrange
+    logsMock
+      .on(DescribeSubscriptionFiltersCommand)
+      .resolves({ subscriptionFilters: [savedFilter(STREAM_ARN)] });
+
+    // Act
+    const filter = await service.updateSubscriptionFilter(GROUP_NAME, 'ship', {
+      filterPattern: 'ERROR',
+      destination: { type: 'kinesis', streamArn: STREAM_ARN, role: { roleArn: ROLE_ARN } },
+      distribution: 'Random',
+    });
+
+    // Assert
+    expect(logsMock.commandCalls(PutSubscriptionFilterCommand)[0]?.args[0].input).toMatchObject({
+      logGroupName: GROUP_NAME,
+      filterName: 'ship',
+      filterPattern: 'ERROR',
+      destinationArn: STREAM_ARN,
+      roleArn: ROLE_ARN,
+      distribution: 'Random',
+    });
+    expect(filter.name).toBe('ship');
+  });
+
+  it('should answer 404 when the edited filter does not exist', async () => {
+    // Arrange
+    logsMock.on(DescribeSubscriptionFiltersCommand).resolves({ subscriptionFilters: [] });
+
+    // Act
+    const updating = service.updateSubscriptionFilter(GROUP_NAME, 'ship', {
+      filterPattern: '',
+      destination: { type: 'lambda', functionArn: FUNCTION_ARN },
+    });
+
+    // Assert
+    await expect(updating).rejects.toMatchObject({ $metadata: { httpStatusCode: 404 } });
+    expect(lambdaMock.commandCalls(AddPermissionCommand)).toHaveLength(0);
+    expect(logsMock.commandCalls(PutSubscriptionFilterCommand)).toHaveLength(0);
+  });
 });

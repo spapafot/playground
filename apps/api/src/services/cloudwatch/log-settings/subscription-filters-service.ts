@@ -1,6 +1,7 @@
 import {
   type Distribution,
   DeleteSubscriptionFilterCommand,
+  type LogGroup,
   PutSubscriptionFilterCommand,
   type SubscriptionFilter as SdkSubscriptionFilter,
   paginateDescribeSubscriptionFilters,
@@ -8,7 +9,7 @@ import {
 import { AddPermissionCommand, RemovePermissionCommand } from '@aws-sdk/client-lambda';
 import { lambdaStatementId } from '../../shared/lambda-permission.js';
 import { createServiceRole, deletePlaygroundServiceRole } from '../../shared/service-role.js';
-import { alreadyExistsError } from '../cloudwatch-errors.js';
+import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 import {
   type LogSettingsClients,
   bareLogGroupArn,
@@ -181,19 +182,14 @@ export function createSubscriptionFiltersService(clients: LogSettingsClients) {
   }
 
   /**
-   * PutSubscriptionFilter overwrites a filter of the same name, so creating checks first. A
-   * Lambda destination gets the invoke permission the service tests for, and a stream
-   * destination can get a new role; both are removed again when the filter is refused.
+   * Puts the filter. A Lambda destination gets the invoke permission the service tests for, and
+   * a stream destination can get a new role; both are removed again when the filter is refused.
    */
-  async function createSubscriptionFilter(
-    logGroupName: string,
+  async function putSubscriptionFilter(
+    group: LogGroup,
     input: CreateSubscriptionFilterInput,
   ): Promise<SubscriptionFilter> {
-    const group = await describeLogGroup(clients.logs(), logGroupName);
-    const existing = await listSubscriptionFilters(logGroupName);
-    if (existing.some((filter) => filter.name === input.name)) {
-      throw alreadyExistsError(`A subscription filter named ${input.name} already exists.`);
-    }
+    const logGroupName = group.logGroupName ?? '';
     const created: CreatedHelpers = {};
     try {
       let destinationArn: string;
@@ -230,13 +226,49 @@ export function createSubscriptionFiltersService(clients: LogSettingsClients) {
     return filter;
   }
 
+  /** PutSubscriptionFilter overwrites a filter of the same name, so creating checks first. */
+  async function createSubscriptionFilter(
+    logGroupName: string,
+    input: CreateSubscriptionFilterInput,
+  ): Promise<SubscriptionFilter> {
+    const group = await describeLogGroup(clients.logs(), logGroupName);
+    const existing = await listSubscriptionFilters(logGroupName);
+    if (existing.some((filter) => filter.name === input.name)) {
+      throw alreadyExistsError(`A subscription filter named ${input.name} already exists.`);
+    }
+    return putSubscriptionFilter(group, input);
+  }
+
+  /**
+   * A put with the same name replaces the filter in place (its creation time stays), so editing
+   * is a put of a filter that must exist. A permission or role made for the old destination is
+   * left as it is, as the console does.
+   */
+  async function updateSubscriptionFilter(
+    logGroupName: string,
+    name: string,
+    input: Omit<CreateSubscriptionFilterInput, 'name'>,
+  ): Promise<SubscriptionFilter> {
+    const group = await describeLogGroup(clients.logs(), logGroupName);
+    const existing = await listSubscriptionFilters(logGroupName);
+    if (!existing.some((filter) => filter.name === name)) {
+      throw notFoundError(`The subscription filter ${name} does not exist.`);
+    }
+    return putSubscriptionFilter(group, { ...input, name });
+  }
+
   async function deleteSubscriptionFilter(logGroupName: string, name: string): Promise<void> {
     await clients
       .logs()
       .send(new DeleteSubscriptionFilterCommand({ logGroupName, filterName: name }));
   }
 
-  return { listSubscriptionFilters, createSubscriptionFilter, deleteSubscriptionFilter };
+  return {
+    listSubscriptionFilters,
+    createSubscriptionFilter,
+    updateSubscriptionFilter,
+    deleteSubscriptionFilter,
+  };
 }
 
 export type SubscriptionFiltersService = ReturnType<typeof createSubscriptionFiltersService>;

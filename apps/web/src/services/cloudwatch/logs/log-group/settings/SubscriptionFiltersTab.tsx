@@ -10,7 +10,11 @@ import { formatDateTime } from '../../../../../utils/format';
 import { CreateSubscriptionFilterModal } from './CreateSubscriptionFilterModal';
 import { useDeleteSubscriptionFilter, useSubscriptionFilters } from './log-settings-queries';
 import type { SubscriptionFilter } from './log-settings-types';
-import { DESTINATION_LABELS, type SubscriptionDestinationKind } from './subscription-filter-form';
+import {
+  DESTINATION_LABELS,
+  destinationKindOf,
+  type SubscriptionDestinationKind,
+} from './subscription-filter-form';
 
 const CREATE_ITEMS = (Object.keys(DESTINATION_LABELS) as SubscriptionDestinationKind[]).map(
   (kind) => ({ id: kind, text: `Create ${DESTINATION_LABELS[kind]} subscription filter` }),
@@ -25,6 +29,10 @@ export function SubscriptionFiltersTab({ logGroupName }: { logGroupName: string 
   const query = useSubscriptionFilters(logGroupName);
   const deletion = useDeleteSubscriptionFilter(logGroupName);
   const [creating, setCreating] = useState<SubscriptionDestinationKind | null>(null);
+  // Held by name and read from the current list, so a refetch never edits a stale filter
+  const [editingName, setEditingName] = useState<string | null>(null);
+  const editing = query.data?.find((filter) => filter.name === editingName);
+  const editingKind = editing ? destinationKindOf(editing.destinationType) : null;
   const [deleting, setDeleting] = useState<string | null>(null);
   const createDropdown = (
     <ButtonDropdown
@@ -76,6 +84,12 @@ export function SubscriptionFiltersTab({ logGroupName }: { logGroupName: string 
             <Button disabled={!selected} onClick={() => selected && setDeleting(selected.name)}>
               Delete
             </Button>
+            <Button
+              disabled={!selected || destinationKindOf(selected.destinationType) === null}
+              onClick={() => selected && setEditingName(selected.name)}
+            >
+              Edit
+            </Button>
             {createDropdown}
           </SpaceBetween>
         )}
@@ -85,6 +99,15 @@ export function SubscriptionFiltersTab({ logGroupName }: { logGroupName: string 
           logGroupName={logGroupName}
           kind={creating}
           onDismiss={() => setCreating(null)}
+        />
+      )}
+      {editing && editingKind && (
+        <CreateSubscriptionFilterModal
+          key={editing.name}
+          logGroupName={logGroupName}
+          kind={editingKind}
+          filter={editing}
+          onDismiss={() => setEditingName(null)}
         />
       )}
       {deleting && (

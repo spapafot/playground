@@ -61,6 +61,52 @@ describe('log settings routes', () => {
     );
   });
 
+  it.each([
+    ['lambda', 'functionArn', 'arn:aws:lambda:us-east-1:000000000000:shipper'],
+    ['kinesis', 'streamArn', 'arn:aws:kinesis:us-east-1:000000000000:orders'],
+    ['firehose', 'streamArn', 'arn:aws:firehose:us-east-1:000000000000:stream/orders'],
+  ])(
+    'should refuse a %s ARN of the wrong shape when a filter is edited',
+    async (type, key, arn) => {
+      // Arrange
+      const service = { updateSubscriptionFilter: vi.fn() };
+      const routes = createSubscriptionFilterRoutes(
+        service as unknown as SubscriptionFiltersService,
+      );
+      const role = { roleArn: 'arn:aws:iam::000000000000:role/ship' };
+
+      // Act
+      const response = await call(routes, `${GROUP_PATH}/subscription-filters/ship`, 'PUT', {
+        filterPattern: '',
+        destination: { type, [key]: arn, ...(type === 'lambda' ? {} : { role }) },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(service.updateSubscriptionFilter).not.toHaveBeenCalled();
+    },
+  );
+
+  it('should edit a subscription filter named by the path', async () => {
+    // Arrange
+    const service = { updateSubscriptionFilter: vi.fn().mockResolvedValue({ name: 'ship' }) };
+    const routes = createSubscriptionFilterRoutes(service as unknown as SubscriptionFiltersService);
+    const functionArn = 'arn:aws:lambda:us-east-1:000000000000:function:shipper';
+
+    // Act
+    const response = await call(routes, `${GROUP_PATH}/subscription-filters/ship`, 'PUT', {
+      filterPattern: 'ERROR',
+      destination: { type: 'lambda', functionArn },
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(service.updateSubscriptionFilter).toHaveBeenCalledWith('/aws/lambda/orders', 'ship', {
+      filterPattern: 'ERROR',
+      destination: { type: 'lambda', functionArn },
+    });
+  });
+
   it('should refuse a subscription destination of the wrong service', async () => {
     const service = { createSubscriptionFilter: vi.fn() };
     const routes = createSubscriptionFilterRoutes(service as unknown as SubscriptionFiltersService);

@@ -12,9 +12,12 @@ import { LambdaFunctionField } from '../../../../../components/LambdaFunctionFie
 import { ServiceRoleField } from '../../../../../components/ServiceRoleField';
 import { suggestRoleName } from '../../../../../components/service-role';
 import { useNotifications } from '../../../../../shell/notifications';
-import { useCreateSubscriptionFilter } from './log-settings-queries';
+import { useSaveSubscriptionFilter } from './log-settings-queries';
+import type { SubscriptionFilter } from './log-settings-types';
 import {
+  ARN_PLACEHOLDERS,
   DESTINATION_LABELS,
+  draftFromFilter,
   type SubscriptionDestinationKind,
   type SubscriptionFilterDraft,
   type SubscriptionFilterErrors,
@@ -29,24 +32,34 @@ const ROLE_EXISTS_CODE = 'EntityAlreadyExistsException';
 interface CreateSubscriptionFilterModalProps {
   logGroupName: string;
   kind: SubscriptionDestinationKind;
+  /** The filter to edit; without it the dialog creates one. */
+  filter?: SubscriptionFilter;
   onDismiss: () => void;
 }
 
-/** Built without a capture: the console's create pages for each destination, as one dialog. */
+/**
+ * Built without a capture: the console's create and edit pages for each destination, as one
+ * dialog. Editing keeps the name and the destination type, as the console does.
+ */
 export function CreateSubscriptionFilterModal({
   logGroupName,
   kind,
+  filter,
   onDismiss,
 }: CreateSubscriptionFilterModalProps) {
   const { notify } = useNotifications();
-  const create = useCreateSubscriptionFilter(logGroupName);
+  const save = useSaveSubscriptionFilter(logGroupName, filter?.name);
   const [defaultRoleName] = useState(() => suggestRoleName('CWLtoKinesisRole'));
-  const [draft, setDraft] = useState<SubscriptionFilterDraft>({
-    name: '',
-    filterPattern: '',
-    destinationArn: '',
-    role: { mode: 'new', roleName: defaultRoleName },
-    distribution: 'ByLogStream',
+  const [draft, setDraft] = useState<SubscriptionFilterDraft>(() => {
+    const defaultRole = { mode: 'new' as const, roleName: defaultRoleName };
+    if (filter) return draftFromFilter(filter, defaultRole);
+    return {
+      name: '',
+      filterPattern: '',
+      destinationArn: '',
+      role: defaultRole,
+      distribution: 'ByLogStream',
+    };
   });
   const [errors, setErrors] = useState<SubscriptionFilterErrors>({});
   const [formError, setFormError] = useState<string | undefined>();
@@ -61,9 +74,10 @@ export function CreateSubscriptionFilterModal({
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     setFormError(undefined);
-    create.mutate(toCreateSubscriptionFilterInput(kind, draft), {
-      onSuccess: (filter) => {
-        notify({ type: 'success', content: `Subscription filter ${filter.name} was created.` });
+    save.mutate(toCreateSubscriptionFilterInput(kind, draft), {
+      onSuccess: (saved) => {
+        const action = filter ? 'saved' : 'created';
+        notify({ type: 'success', content: `Subscription filter ${saved.name} was ${action}.` });
         onDismiss();
       },
       onError: (error) => {
@@ -82,15 +96,15 @@ export function CreateSubscriptionFilterModal({
     <Modal
       visible
       size="large"
-      header={`Create ${label} subscription filter`}
+      header={`${filter ? 'Edit' : 'Create'} ${label} subscription filter`}
       closeAriaLabel="Close modal"
       onDismiss={onDismiss}
       footer={
         <Box float="right">
           <SpaceBetween direction="horizontal" size="xs">
             <Button onClick={onDismiss}>Cancel</Button>
-            <Button variant="primary" loading={create.isPending} onClick={submit}>
-              Start streaming
+            <Button variant="primary" loading={save.isPending} onClick={submit}>
+              {filter ? 'Save changes' : 'Start streaming'}
             </Button>
           </SpaceBetween>
         </Box>
@@ -114,11 +128,7 @@ export function CreateSubscriptionFilterModal({
             >
               <Input
                 value={draft.destinationArn}
-                placeholder={
-                  kind === 'kinesis'
-                    ? 'arn:aws:kinesis:<region>:<account id>:stream/<name>'
-                    : 'arn:aws:firehose:<region>:<account id>:deliverystream/<name>'
-                }
+                placeholder={ARN_PLACEHOLDERS[kind]}
                 onChange={({ detail }) => change({ destinationArn: detail.value })}
               />
             </FormField>
@@ -157,7 +167,11 @@ export function CreateSubscriptionFilterModal({
             />
           </FormField>
           <FormField label="Subscription filter name" errorText={errors.name}>
-            <Input value={draft.name} onChange={({ detail }) => change({ name: detail.value })} />
+            <Input
+              value={draft.name}
+              disabled={filter !== undefined}
+              onChange={({ detail }) => change({ name: detail.value })}
+            />
           </FormField>
         </SpaceBetween>
       </Form>

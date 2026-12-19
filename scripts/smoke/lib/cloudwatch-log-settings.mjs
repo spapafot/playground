@@ -110,6 +110,24 @@ async function changeIngestionSettings(context) {
 }
 
 /** @param {SmokeContext} context */
+async function checkSubscriptionArn(context) {
+  const { page } = context;
+  context.log('Subscription filter ARN check');
+  await page.getByRole('tab', { name: 'Subscription filters' }).click();
+  await page.getByRole('tabpanel').getByRole('button', { name: 'Create' }).first().click();
+  await page.getByRole('menuitem', { name: 'Create Kinesis subscription filter' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog
+    .getByRole('textbox', { name: 'Kinesis data stream ARN' })
+    .fill('arn:aws:kinesis:us-east-1:000000000000:orders');
+  await dialog.getByRole('textbox', { name: 'Subscription filter name' }).fill('lc-cw-smoke-ship');
+  await dialog.getByRole('button', { name: 'Start streaming' }).click();
+  await dialog.getByText(/Enter a Kinesis data stream ARN such as/).waitFor();
+  await context.screenshot(page, 'subscription-filter-arn-check');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+}
+
+/** @param {SmokeContext} context */
 async function addDetectorAndRule(context, names) {
   const { page } = context;
   context.log('Anomaly detector and Contributor Insights rule');
@@ -175,6 +193,7 @@ export async function useLogGroupSettings(context) {
   await createMetricFilter(context, names);
   await changeIngestionSettings(context);
   await addPolicies(context);
+  await checkSubscriptionArn(context);
   await addDetectorAndRule(context, names);
   await useLogAnomaliesAndList(context, names);
   // Back on the log group page with its Log streams tab, where the next steps start

@@ -99,6 +99,17 @@ export const logSettingsApi = {
         { method: 'POST', body: input },
       )
     ).subscriptionFilter,
+  updateSubscriptionFilter: async (
+    logGroupName: string,
+    filterName: string,
+    input: Omit<CreateSubscriptionFilterInput, 'name'>,
+  ) =>
+    (
+      await request<{ subscriptionFilter: SubscriptionFilter }>(
+        `${logGroupApiPath(logGroupName)}/subscription-filters/${encodeURIComponent(filterName)}`,
+        { method: 'PUT', body: input },
+      )
+    ).subscriptionFilter,
   deleteSubscriptionFilter: (logGroupName: string, filterName: string) =>
     request<void>(
       `${logGroupApiPath(logGroupName)}/subscription-filters/${encodeURIComponent(filterName)}`,

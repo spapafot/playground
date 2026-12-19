@@ -128,11 +128,20 @@ export function useSubscriptionFilters(logGroupName: string) {
   });
 }
 
-export function useCreateSubscriptionFilter(logGroupName: string) {
+/** Creates a filter, or replaces the one named editedName. */
+export function useSaveSubscriptionFilter(logGroupName: string, editedName?: string) {
   const queryClient = useQueryClient();
   return useMutation<SubscriptionFilter, ApiError, CreateSubscriptionFilterInput>({
-    mutationFn: (input: CreateSubscriptionFilterInput) =>
-      logSettingsApi.createSubscriptionFilter(logGroupName, input),
+    mutationFn: (input: CreateSubscriptionFilterInput) => {
+      if (editedName === undefined)
+        return logSettingsApi.createSubscriptionFilter(logGroupName, input);
+      const { filterPattern, destination, distribution } = input;
+      return logSettingsApi.updateSubscriptionFilter(logGroupName, editedName, {
+        filterPattern,
+        destination,
+        distribution,
+      });
+    },
     // A failed create may have made and removed a role, which the role picker lists
     onSettled: () =>
       Promise.all([
