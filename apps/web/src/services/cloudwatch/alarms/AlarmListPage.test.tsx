@@ -11,6 +11,7 @@ import {
 } from '../../../test/test-utils';
 import { cloudwatchApiUrls, createAlarm, TOPIC_ARN } from '../cloudwatch-test-data';
 import { createCompositeAlarm } from './composite/composite-test-data';
+import { createLogAlarm } from './log-alarms/log-alarm-test-data';
 
 const LIST_PATH = '/cloudwatch/alarms';
 
@@ -198,6 +199,22 @@ describe('AlarmListPage', () => {
     const breachingRow = within(getRowOf('orders-latency'));
     expect(breachingRow.getByText('Metric alarm')).toBeInTheDocument();
     expect(breachingRow.getByText('Muted by nightly')).toBeInTheDocument();
+  });
+
+  it('should list log alarms with their query condition', async () => {
+    // Arrange
+    mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [createLogAlarm('orders-errors')] } },
+    });
+
+    // Act
+    renderApp(LIST_PATH);
+
+    // Assert
+    await screen.findByRole('link', { name: 'orders-errors' });
+    const row = within(getRowOf('orders-errors'));
+    expect(row.getByText('Log alarm')).toBeInTheDocument();
+    expect(row.getByText('count(*) > 1 for 1 out of 2 query results')).toBeInTheDocument();
   });
 
   it('should delete a composite alarm before the alarm its rule uses', async () => {

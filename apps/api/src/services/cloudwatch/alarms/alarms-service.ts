@@ -28,6 +28,7 @@ import {
   toAlarmHistoryEntry,
   toAlarmSummary,
   toCompositeAlarmSummary,
+  toLogAlarmSummary,
 } from './alarm-summary.js';
 
 export {
@@ -36,6 +37,7 @@ export {
   toAlarmHistoryEntry,
   toAlarmSummary,
   toCompositeAlarmSummary,
+  toLogAlarmSummary,
 } from './alarm-summary.js';
 
 /** Bounds the alarm list and the history of one alarm. */
@@ -46,6 +48,12 @@ const HTTP_CONFLICT = 409;
 const DEPENDED_ON_PATTERN = /composite alarm\(s\) depending on it/;
 
 export const ALARM_STATES = ['OK', 'ALARM', 'INSUFFICIENT_DATA'] as const;
+
+const ALARM_TYPE_WORDS: Readonly<Record<AlarmSummary['type'], string>> = {
+  MetricAlarm: 'metric',
+  CompositeAlarm: 'composite',
+  LogAlarm: 'log',
+};
 export type AlarmState = (typeof ALARM_STATES)[number];
 
 /** Static-threshold operators; the anomaly detection band operators are not offered. */
@@ -177,13 +185,14 @@ export function createAlarmsService(
   getClient: () => CloudWatchClient,
   actionAccess: AlarmActionAccess = NO_ACTION_ACCESS,
 ) {
-  /** Metric and composite alarms; log alarms are not shown by Playground. */
+  /** Metric, composite and log alarms; each kind is listed only when AlarmTypes names it. */
   async function describeAlarms(input: DescribeAlarmsCommandInput): Promise<AlarmSummary[]> {
     const alarms: AlarmSummary[] = [];
     const pages = paginateDescribeAlarms({ client: getClient(), stopOnSameToken: true }, input);
     for await (const page of pages) {
       alarms.push(...(page.MetricAlarms ?? []).map(toAlarmSummary));
       alarms.push(...(page.CompositeAlarms ?? []).map(toCompositeAlarmSummary));
+      alarms.push(...(page.LogAlarms ?? []).map(toLogAlarmSummary));
       if (alarms.length >= MAX_LISTED_ALARMS) break;
     }
     return alarms.slice(0, MAX_LISTED_ALARMS);
@@ -205,7 +214,9 @@ export function createAlarmsService(
     const metricAlarm = response.MetricAlarms?.[0];
     if (metricAlarm) return toAlarmSummary(metricAlarm);
     const compositeAlarm = response.CompositeAlarms?.[0];
-    return compositeAlarm ? toCompositeAlarmSummary(compositeAlarm) : null;
+    if (compositeAlarm) return toCompositeAlarmSummary(compositeAlarm);
+    const logAlarm = response.LogAlarms?.[0];
+    return logAlarm ? toLogAlarmSummary(logAlarm) : null;
   }
 
   async function getAlarm(name: string): Promise<AlarmSummary> {
@@ -217,9 +228,7 @@ export function createAlarmsService(
   async function getAlarmOfType(name: string, type: AlarmSummary['type']): Promise<AlarmSummary> {
     const alarm = await getAlarm(name);
     if (alarm.type !== type) {
-      throw notFoundError(
-        `The alarm ${name} is a ${type === 'MetricAlarm' ? 'composite' : 'metric'} alarm.`,
-      );
+      throw notFoundError(`The alarm ${name} is a ${ALARM_TYPE_WORDS[alarm.type]} alarm.`);
     }
     return alarm;
   }
@@ -323,13 +332,13 @@ export function createAlarmsService(
     await getClient().send(command);
   }
 
-  /** Newest first, as DescribeAlarmHistory returns it. */
+  /** Newest first, as DescribeAlarmHistory returns it; a log alarm's only with AlarmTypes. */
   async function getAlarmHistory(name: string): Promise<AlarmHistoryEntry[]> {
     await getAlarm(name);
     const items: AlarmHistoryEntry[] = [];
     const pages = paginateDescribeAlarmHistory(
       { client: getClient(), stopOnSameToken: true },
-      { AlarmName: name },
+      { AlarmName: name, AlarmTypes: [...ALARM_TYPES] },
     );
     for await (const page of pages) {
       items.push(...(page.AlarmHistoryItems ?? []).map(toAlarmHistoryEntry));

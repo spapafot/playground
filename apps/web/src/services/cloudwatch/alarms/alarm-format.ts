@@ -83,6 +83,37 @@ export const COMPARISON_OPERATORS: readonly {
   },
 ];
 
+export type AnomalyComparisonOperator =
+  | 'LessThanLowerOrGreaterThanUpperThreshold'
+  | 'GreaterThanUpperThreshold'
+  | 'LessThanLowerThreshold';
+
+/** The anomaly detection conditions, with their labels (built without a capture). */
+export const ANOMALY_COMPARISON_OPERATORS: readonly {
+  value: AnomalyComparisonOperator;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: 'LessThanLowerOrGreaterThanUpperThreshold',
+    label: 'Outside of the band',
+    description: '> band or < band',
+  },
+  { value: 'GreaterThanUpperThreshold', label: 'Greater than the band', description: '> band' },
+  { value: 'LessThanLowerThreshold', label: 'Lower than the band', description: '< band' },
+];
+
+/** "Latency outside of the band", the Conditions text of an anomaly detection alarm. */
+const ANOMALY_BAND_POSITIONS: Readonly<Record<string, string>> = {
+  LessThanLowerOrGreaterThanUpperThreshold: 'outside of',
+  GreaterThanUpperThreshold: 'greater than',
+  LessThanLowerThreshold: 'lower than',
+};
+
+export function isAnomalyComparisonOperator(value: string): value is AnomalyComparisonOperator {
+  return ANOMALY_COMPARISON_OPERATORS.some((operator) => operator.value === value);
+}
+
 export function comparisonSymbol(operator: string): string {
   return COMPARISON_OPERATORS.find((candidate) => candidate.value === operator)?.symbol ?? operator;
 }
@@ -99,23 +130,48 @@ export function treatMissingDataLabel(value: string): string {
   return TREAT_MISSING_DATA_OPTIONS.find((option) => option.value === value)?.label ?? value;
 }
 
+const ALARM_TYPE_LABELS: Readonly<Record<AlarmType, string>> = {
+  MetricAlarm: 'Metric alarm',
+  CompositeAlarm: 'Composite alarm',
+  LogAlarm: 'Log alarm',
+};
+
 export function alarmTypeLabel(type: AlarmType): string {
-  return type === 'CompositeAlarm' ? 'Composite alarm' : 'Metric alarm';
+  return ALARM_TYPE_LABELS[type] ?? type;
+}
+
+function formatLogConditions(alarm: AlarmSummary): string {
+  const aggregation = alarm.logQuery?.aggregationExpression;
+  if (!aggregation || alarm.threshold === null) return '-';
+  const results = alarm.datapointsToAlarm ?? alarm.evaluationPeriods;
+  const noun = alarm.evaluationPeriods === 1 ? 'query result' : 'query results';
+  return `${aggregation} ${comparisonSymbol(alarm.comparisonOperator)} ${alarm.threshold} for ${results} out of ${alarm.evaluationPeriods} ${noun}`;
 }
 
 /**
  * "Latency > 10 for 1 datapoints within 5 minutes", the alarm list's Conditions column; a
- * composite alarm's rule.
+ * composite alarm's rule; "count(*) > 5 for 1 out of 1 query result" for a log alarm.
  */
 export function formatConditions(alarm: AlarmSummary): string {
   if (alarm.type === 'CompositeAlarm') {
     return alarm.alarmRule ?? '-';
   }
-  if (alarm.metricName === null || alarm.threshold === null || alarm.period === null) {
+  if (alarm.type === 'LogAlarm') {
+    return formatLogConditions(alarm);
+  }
+  if (alarm.metricName === null || alarm.period === null) {
     return '-';
   }
   const datapoints = alarm.datapointsToAlarm ?? alarm.evaluationPeriods;
   const window = formatPeriod(alarm.period * alarm.evaluationPeriods);
+  const bandWidth = alarm.anomalyBandWidth;
+  if (bandWidth !== null && bandWidth !== undefined) {
+    const position = ANOMALY_BAND_POSITIONS[alarm.comparisonOperator] ?? 'outside of';
+    return `${alarm.metricName} ${position} the band (width: ${bandWidth}) for ${datapoints} datapoints within ${window}`;
+  }
+  if (alarm.threshold === null) {
+    return '-';
+  }
   return `${alarm.metricName} ${comparisonSymbol(alarm.comparisonOperator)} ${alarm.threshold} for ${datapoints} datapoints within ${window}`;
 }
 

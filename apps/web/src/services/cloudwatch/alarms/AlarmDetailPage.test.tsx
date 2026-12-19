@@ -11,6 +11,7 @@ import {
   TOPIC_ARN,
 } from '../cloudwatch-test-data';
 import { createCompositeAlarm } from './composite/composite-test-data';
+import { createLogAlarm, LOG_ALARM_ROLE_ARN } from './log-alarms/log-alarm-test-data';
 
 const ALARM_NAME = 'orders/latency high';
 const DETAIL_PATH = `/cloudwatch/alarms/${encodeURIComponent(ALARM_NAME)}`;
@@ -206,6 +207,49 @@ describe('AlarmDetailPage', () => {
     );
     expect(within(children).getByText('In alarm')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Alarm graph' })).not.toBeInTheDocument();
+  });
+
+  it('should show a log alarm with its query, schedule and history', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const logAlarm = createLogAlarm('orders-errors', { state: 'ALARM' });
+    mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [logAlarm] } },
+      [cloudwatchApiUrls.alarm('orders-errors')]: { body: { alarm: logAlarm } },
+      [`${cloudwatchApiUrls.alarm('orders-errors')}/history`]: {
+        body: {
+          items: [
+            {
+              timestamp: '2026-11-15T08:29:02.475Z',
+              type: 'StateUpdate',
+              summary: 'Alarm updated from INSUFFICIENT_DATA to ALARM',
+              data: '{}',
+            },
+          ],
+        },
+      },
+    });
+
+    renderApp('/cloudwatch/alarms/orders-errors');
+    expect(
+      await screen.findByText('fields @timestamp, @message | filter @message like /ERROR/'),
+    ).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('tab', { name: 'History' }));
+
+    // Assert
+    expect(screen.getByText('Log alarm')).toBeInTheDocument();
+    expect(screen.getByText('Every 5 minutes')).toBeInTheDocument();
+    expect(screen.getByText('Last 5 minutes before each run')).toBeInTheDocument();
+    expect(screen.getByText('1 out of 2')).toBeInTheDocument();
+    expect(screen.getByText(LOG_ALARM_ROLE_ARN)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '/orders/api' })).toHaveAttribute(
+      'href',
+      '/cloudwatch/log-groups/%2Forders%2Fapi',
+    );
+    expect(screen.queryByRole('region', { name: 'Alarm graph' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Alarm updated from INSUFFICIENT_DATA to ALARM')).toBeVisible();
   });
 
   it('should open the edit page from Edit', async () => {

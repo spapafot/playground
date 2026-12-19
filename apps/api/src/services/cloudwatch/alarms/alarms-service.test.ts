@@ -19,6 +19,7 @@ import {
   type MetricAlarmSettings,
   createAlarmsService,
   toAlarmSummary,
+  toLogAlarmSummary,
 } from './alarms-service.js';
 
 const ALARM_NAME = 'orders-latency';
@@ -62,6 +63,29 @@ const describedComposite = {
   ActionsSuppressor: ALARM_NAME,
   ActionsSuppressorWaitPeriod: 120,
   ActionsSuppressorExtensionPeriod: 60,
+};
+
+const LOG_ALARM_NAME = 'orders-errors';
+const ROLE_ARN = 'arn:aws:iam::000000000000:role/log-alarms';
+const describedLogAlarm = {
+  AlarmName: LOG_ALARM_NAME,
+  AlarmArn: `arn:aws:cloudwatch:us-east-1:000000000000:alarm:${LOG_ALARM_NAME}`,
+  StateValue: 'OK' as const,
+  ActionsEnabled: true,
+  AlarmActions: [TOPIC_ARN],
+  OKActions: [],
+  InsufficientDataActions: [],
+  ScheduledQueryConfiguration: {
+    QueryString: 'fields @message | filter @message like /ERROR/',
+    LogGroupIdentifiers: ['/orders'],
+    ScheduledQueryRoleARN: ROLE_ARN,
+    ScheduleConfiguration: { ScheduleExpression: 'rate(5 minutes)', StartTimeOffset: 300 },
+    AggregationExpression: 'count(*)',
+  },
+  QueryResultsToEvaluate: 3,
+  QueryResultsToAlarm: 2,
+  Threshold: 5,
+  ComparisonOperator: 'GreaterThanThreshold' as const,
 };
 
 const createInput: CreateAlarmInput = {
@@ -119,6 +143,8 @@ describe('alarms service', () => {
         actionsSuppressorExtensionPeriod: null,
         actionsSuppressedBy: null,
         actionsSuppressedReason: null,
+        anomalyBandWidth: null,
+        logQuery: null,
       });
     });
 
@@ -131,14 +157,91 @@ describe('alarms service', () => {
 
       expect(alarm.statistic).toBe('p90');
     });
+
+    it('should read the metric and band width of an anomaly detection alarm', () => {
+      const alarm = toAlarmSummary({
+        ...describedAlarm,
+        Namespace: undefined,
+        MetricName: undefined,
+        Dimensions: [],
+        Statistic: undefined,
+        Period: undefined,
+        Threshold: undefined,
+        ComparisonOperator: 'LessThanLowerOrGreaterThanUpperThreshold',
+        ThresholdMetricId: 'ad1',
+        Metrics: [
+          {
+            Id: 'm1',
+            ReturnData: true,
+            MetricStat: {
+              Metric: {
+                Namespace: 'Playground/orders',
+                MetricName: 'Latency',
+                Dimensions: [{ Name: 'Api', Value: 'orders' }],
+              },
+              Period: 60,
+              Stat: 'p90',
+            },
+          },
+          { Id: 'ad1', Expression: 'ANOMALY_DETECTION_BAND(m1, 1.5)', ReturnData: true },
+        ],
+      });
+
+      expect(alarm).toMatchObject({
+        namespace: 'Playground/orders',
+        metricName: 'Latency',
+        dimensions: [{ name: 'Api', value: 'orders' }],
+        statistic: 'p90',
+        period: 60,
+        threshold: null,
+        anomalyBandWidth: 1.5,
+      });
+    });
+
+    it('should leave the metric of other metric math empty', () => {
+      const alarm = toAlarmSummary({
+        ...describedAlarm,
+        Namespace: undefined,
+        MetricName: undefined,
+        ThresholdMetricId: undefined,
+        Metrics: [{ Id: 'e1', Expression: 'SUM(METRICS())', ReturnData: true }],
+      });
+
+      expect(alarm).toMatchObject({ namespace: null, metricName: null, anomalyBandWidth: null });
+    });
+
+    it('should map a log alarm with its query and M out of N query results', () => {
+      expect(toLogAlarmSummary(describedLogAlarm)).toMatchObject({
+        name: LOG_ALARM_NAME,
+        type: 'LogAlarm',
+        state: 'OK',
+        namespace: null,
+        metricName: null,
+        evaluationPeriods: 3,
+        datapointsToAlarm: 2,
+        threshold: 5,
+        comparisonOperator: 'GreaterThanThreshold',
+        treatMissingData: 'missing',
+        logQuery: {
+          queryString: 'fields @message | filter @message like /ERROR/',
+          logGroupNames: ['/orders'],
+          roleArn: ROLE_ARN,
+          scheduleExpression: 'rate(5 minutes)',
+          startTimeOffset: 300,
+          endTimeOffset: 0,
+          aggregationExpression: 'count(*)',
+        },
+      });
+    });
   });
 
   describe('listAlarms', () => {
-    it('should ask for metric and composite alarms in the given state, sorted by name', async () => {
+    it('should ask for every type of alarm in the given state, sorted by name', async () => {
       // Arrange
       cloudwatchMock.on(DescribeAlarmsCommand).resolves({
         MetricAlarms: [describedAlarm],
         CompositeAlarms: [describedComposite],
+        LogAlarms: [describedLogAlarm],
       });
 
       // Act
@@ -147,10 +250,11 @@ describe('alarms service', () => {
       // Assert
       expect(alarms.map((alarm) => [alarm.name, alarm.type])).toEqual([
         [COMPOSITE_NAME, 'CompositeAlarm'],
+        [LOG_ALARM_NAME, 'LogAlarm'],
         [ALARM_NAME, 'MetricAlarm'],
       ]);
       expect(cloudwatchMock.commandCalls(DescribeAlarmsCommand)[0]?.args[0].input).toMatchObject({
-        AlarmTypes: ['MetricAlarm', 'CompositeAlarm'],
+        AlarmTypes: ['MetricAlarm', 'CompositeAlarm', 'LogAlarm'],
         StateValue: 'ALARM',
       });
     });
@@ -277,6 +381,13 @@ describe('alarms service', () => {
           data: '{}',
         },
       ]);
+      expect(
+        cloudwatchMock.commandCalls(DescribeAlarmHistoryCommand)[0]?.args[0].input,
+      ).toMatchObject({
+        AlarmName: ALARM_NAME,
+        // A log alarm's history is listed only when AlarmTypes names log alarms
+        AlarmTypes: ['MetricAlarm', 'CompositeAlarm', 'LogAlarm'],
+      });
     });
   });
 

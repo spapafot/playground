@@ -11,11 +11,11 @@ Code: `apps/web/src/services/cloudwatch/alarms/` and `apps/api/src/services/clou
 - Filter placeholder and aria-label "Filter alarms" (Playground: name substring, case-insensitive). Select "Quick filters" (aria-label "Quick filters for alarms"); Playground options (convention): "All alarms", "In alarm", "OK", "Insufficient data", kept in the `state` URL parameter. Pagination, "Preferences".
 - Table aria-label "Alarms list view table", checkbox selection. Console columns: Name | State | Actions | Actions muted | Last state update (UTC) | Conditions. Playground adds "Type" after Name.
   - Name links to the alarm page. State (convention): "In alarm" (warning icon), "OK" (success), "Insufficient data" (in-progress), the icons of the side nav counters.
-  - Type (convention): "Metric alarm" or "Composite alarm".
+  - Type (convention): "Metric alarm", "Composite alarm" or "Log alarm".
   - Actions (convention): "No actions", "Actions enabled" or "Actions disabled".
   - Actions muted (convention): "Muted by <rule>, <rule>" while an active mute rule targets the alarm, else "-".
   - Last state update (UTC): "2026-11-15 08:29:02".
-  - Conditions (convention): "Latency > 10 for 1 datapoints within 5 minutes" (metric name, operator symbol, threshold, datapoints to alarm, period times evaluation periods); a composite alarm shows its rule.
+  - Conditions (convention): "Latency > 10 for 1 datapoints within 5 minutes" (metric name, operator symbol, threshold, datapoints to alarm, period times evaluation periods); a composite alarm shows its rule; a log alarm "count(*) > 1 for 1 out of 2 query results" (aggregation, operator symbol, threshold, query results to alarm out of the results evaluated).
 - Actions menu (convention): "Delete", "Enable actions", "Disable actions". Delete opens "Delete alarm"/"Delete alarms" with "Are you sure you want to delete the following alarm(s)?", a bullet list, "Cancel" and "Delete". Composite alarms are deleted first, one at a time, and an alarm a deleted composite alarm used is tried again, so a composite alarm and its alarms go in one confirmation. Success: "Successfully deleted alarm <name>." / "Successfully deleted <n> alarms." / "Actions disabled for <names>." An alarm that another composite alarm still uses fails with "The alarm <name> can't be deleted while a composite alarm's rule uses it. Remove it from the rule or delete the composite alarm first."
 - Empty (convention): "No alarms", "You have not created any alarms." (or "No alarms are in the <state> state."), button "Create alarm".
 

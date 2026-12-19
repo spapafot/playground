@@ -10,11 +10,26 @@ export type ComparisonOperator =
 
 export type TreatMissingData = 'missing' | 'notBreaching' | 'breaching' | 'ignore';
 
-export type AlarmType = 'MetricAlarm' | 'CompositeAlarm';
+export type AlarmType = 'MetricAlarm' | 'CompositeAlarm' | 'LogAlarm';
+
+/** A log alarm's scheduled CloudWatch Logs query. */
+export interface LogAlarmQuery {
+  queryString: string;
+  logGroupNames: string[];
+  roleArn: string;
+  /** rate(5 minutes), or a cron() expression. */
+  scheduleExpression: string;
+  /** Seconds before each run that the queried time range starts. */
+  startTimeOffset: number;
+  /** Seconds before each run that the queried time range ends. */
+  endTimeOffset: number;
+  aggregationExpression: string;
+}
 
 /**
- * A metric or a composite alarm. Composite alarms have null metric fields, metric alarms null
- * composite fields.
+ * A metric, composite or log alarm. Composite and log alarms have null metric fields, metric
+ * alarms null composite fields. A log alarm keeps its M out of N query results in
+ * datapointsToAlarm and evaluationPeriods.
  */
 export interface AlarmSummary {
   name: string;
@@ -30,7 +45,7 @@ export interface AlarmSummary {
   alarmActions: string[];
   okActions: string[];
   insufficientDataActions: string[];
-  /** Null for alarms on metric math, which Playground does not create. */
+  /** Null for alarms on metric math other than an anomaly detection band. */
   namespace: string | null;
   metricName: string | null;
   dimensions: MetricDimension[];
@@ -52,6 +67,12 @@ export interface AlarmSummary {
   /** Alarm, WaitPeriod or ExtensionPeriod while the suppressor holds the actions back. */
   actionsSuppressedBy: string | null;
   actionsSuppressedReason: string | null;
+  /**
+   * The standard deviations of the anomaly detection band the alarm compares with. Optional, as
+   * is logQuery, so summaries built elsewhere (dashboards, tests) need not set them.
+   */
+  anomalyBandWidth?: number | null;
+  logQuery?: LogAlarmQuery | null;
 }
 
 /** Every setting of a metric alarm but its name and tags, as an edit sends them. */

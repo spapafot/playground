@@ -34,6 +34,7 @@ import { ChildAlarmsTab, HistoryTab, TagsTab } from './AlarmTabs';
 import { useAlarm, useMutedAlarms, useSetAlarmActionsEnabled } from './alarms-queries';
 import type { AlarmSummary } from './alarms-types';
 import { DeleteAlarmsModal } from './DeleteAlarmsModal';
+import { formatQueryTimeRange, formatSchedule, roleNameOf } from './log-alarms/log-alarm-format';
 
 const DEFAULT_RANGE = relativeRange('3h');
 const ENABLE_ACTIONS = 'enable-actions';
@@ -75,6 +76,47 @@ function metricDetails(alarm: AlarmSummary) {
     },
     { label: 'Missing data treatment', value: treatMissingDataLabel(alarm.treatMissingData) },
   ];
+}
+
+function logDetails(alarm: AlarmSummary) {
+  const query = alarm.logQuery;
+  return [
+    { label: 'Conditions', value: formatConditions(alarm) },
+    {
+      label: 'Log groups',
+      value: query?.logGroupNames.length ? (
+        <SpaceBetween direction="horizontal" size="xs">
+          {query.logGroupNames.map((logGroupName) => (
+            <RouterLink key={logGroupName} href={cloudwatchPaths.logGroup(logGroupName)}>
+              {logGroupName}
+            </RouterLink>
+          ))}
+        </SpaceBetween>
+      ) : (
+        '-'
+      ),
+    },
+    { label: 'Aggregation', value: query?.aggregationExpression || '-' },
+    { label: 'Schedule', value: formatSchedule(query?.scheduleExpression ?? '') },
+    {
+      label: 'Query time range',
+      value: query ? formatQueryTimeRange(query.startTimeOffset, query.endTimeOffset) : '-',
+    },
+    {
+      label: 'Query results to alarm',
+      value: `${alarm.datapointsToAlarm ?? alarm.evaluationPeriods} out of ${alarm.evaluationPeriods}`,
+    },
+    { label: 'Missing data treatment', value: treatMissingDataLabel(alarm.treatMissingData) },
+    {
+      label: 'Service role',
+      value: query?.roleArn ? <CopyableValue label="Role ARN" value={query.roleArn} /> : '-',
+    },
+  ];
+}
+
+function typeDetails(alarm: AlarmSummary) {
+  if (alarm.type === 'CompositeAlarm') return compositeDetails(alarm);
+  return alarm.type === 'LogAlarm' ? logDetails(alarm) : metricDetails(alarm);
 }
 
 function compositeDetails(alarm: AlarmSummary) {
@@ -127,10 +169,28 @@ function AlarmDetails({ alarm }: { alarm: AlarmSummary }) {
           { label: 'State reason', value: alarm.stateReason ?? '-' },
           { label: 'Actions', value: formatActionsStatus(alarm) },
           { label: 'Mute rules', value: <MutedByValue alarmName={alarm.name} /> },
-          ...(alarm.type === 'CompositeAlarm' ? compositeDetails(alarm) : metricDetails(alarm)),
+          ...typeDetails(alarm),
           { label: 'ARN', value: <CopyableValue label="ARN" value={alarm.arn} /> },
         ]}
       />
+    </Container>
+  );
+}
+
+function LogAlarmQuery({ alarm }: { alarm: AlarmSummary }) {
+  const roleArn = alarm.logQuery?.roleArn;
+  return (
+    <Container
+      header={
+        <Header
+          variant="h2"
+          description={roleArn ? `Runs as the role ${roleNameOf(roleArn)}.` : undefined}
+        >
+          Query
+        </Header>
+      }
+    >
+      <Box variant="code">{alarm.logQuery?.queryString || '-'}</Box>
     </Container>
   );
 }
@@ -179,6 +239,7 @@ export function AlarmDetailPage() {
 
   const alarm = alarmQuery.data;
   const isComposite = alarm.type === 'CompositeAlarm';
+  const isLogAlarm = alarm.type === 'LogAlarm';
   const graphedMetric =
     alarm.namespace && alarm.metricName && alarm.statistic && alarm.period
       ? {
@@ -216,7 +277,9 @@ export function AlarmDetailPage() {
         actions={
           <SpaceBetween direction="horizontal" size="xs">
             <Button onClick={() => setIsDeleteModalOpen(true)}>Delete</Button>
-            <Button onClick={() => navigate(alarmPaths.editAlarm(alarm.name))}>Edit</Button>
+            {!isLogAlarm && (
+              <Button onClick={() => navigate(alarmPaths.editAlarm(alarm.name))}>Edit</Button>
+            )}
             <ButtonDropdown
               items={[
                 { id: ENABLE_ACTIONS, text: 'Enable actions', disabled: alarm.actionsEnabled },
@@ -233,6 +296,8 @@ export function AlarmDetailPage() {
       </Header>
       {isComposite ? (
         <AlarmRule alarm={alarm} />
+      ) : isLogAlarm ? (
+        <LogAlarmQuery alarm={alarm} />
       ) : graphedMetric ? (
         <MetricGraphPanel
           metrics={[graphedMetric]}
