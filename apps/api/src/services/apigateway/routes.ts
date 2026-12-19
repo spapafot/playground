@@ -3,6 +3,15 @@ import type { AccountService } from './account/account-service.js';
 import { createAccountRoutes } from './account/routes.js';
 import type { ApigatewayService } from './apis/apis-service.js';
 import { createHttpApiRoutes } from './http-apis/routes.js';
+import type { HttpAuthorizersService } from './http-authorizers/http-authorizers-service.js';
+import {
+  createHttpAuthorizerRoutes,
+  createRouteAuthorizationRoutes,
+  HTTP_AUTHORIZERS_BASE_PATH,
+  HTTP_ROUTE_AUTHORIZATION_PATH,
+} from './http-authorizers/routes.js';
+import type { HttpLoggingService } from './http-logging/http-logging-service.js';
+import { createHttpLoggingRoutes, HTTP_ACCESS_LOG_PATH } from './http-logging/routes.js';
 import type { HttpApiService } from './http-apis/http-api-service.js';
 import { createRestApiRoutes } from './rest-apis/routes.js';
 import type { RestApiService } from './rest-apis/rest-api-service.js';
@@ -31,6 +40,8 @@ export interface ApigatewayServices {
   account: AccountService;
   apis: ApigatewayService;
   httpApis: HttpApiService;
+  httpAuthorizers: HttpAuthorizersService;
+  httpLogging: HttpLoggingService;
   restApis: RestApiService;
   restMethods: RestMethodsService;
   restAuthorizers: RestAuthorizersService;
@@ -44,6 +55,9 @@ export function createApigatewayRoutes(services: ApigatewayServices) {
   return new Hono()
     .get('/apis', async (context) => context.json({ apis: await services.apis.listApis() }))
     .route('/', createAccountRoutes(services.account))
+    .route(HTTP_AUTHORIZERS_BASE_PATH, createHttpAuthorizerRoutes(services.httpAuthorizers))
+    .route(HTTP_ROUTE_AUTHORIZATION_PATH, createRouteAuthorizationRoutes(services.httpAuthorizers))
+    .route(HTTP_ACCESS_LOG_PATH, createHttpLoggingRoutes(services.httpLogging))
     .route('/http-apis', createHttpApiRoutes(services.httpApis))
     .route('/vpc-links', createVpcLinkRoutes(services.vpcLinks))
     .route(REST_METHOD_BASE_PATH, createRestMethodRoutes(services.restMethods))

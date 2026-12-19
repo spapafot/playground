@@ -12,6 +12,15 @@ import {
   FilterLogEventsCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
 import {
+  AdminCreateUserCommand,
+  AdminSetUserPasswordCommand,
+  CognitoIdentityProviderClient,
+  CreateUserPoolClientCommand,
+  CreateUserPoolCommand,
+  DeleteUserPoolCommand,
+  InitiateAuthCommand,
+} from '@aws-sdk/client-cognito-identity-provider';
+import {
   CreateRoleCommand,
   DeleteRoleCommand,
   DeleteRolePolicyCommand,
@@ -198,4 +207,63 @@ export async function readLogMessages(logGroupName: string): Promise<string[]> {
     await wait(LOG_POLL_INTERVAL_MS);
   }
   return [];
+}
+
+const TEST_USER = 'lc-apigw-user';
+const TEST_PASSWORD = 'Lc-apigw-Passw0rd!';
+
+export interface CognitoLogin {
+  /** The JWT issuer URL of the pool, as API Gateway expects it. */
+  issuer: string;
+  clientId: string;
+  accessToken: string;
+  remove: () => Promise<void>;
+}
+
+/** A user pool with one app client and one signed-in user; delete the pool afterwards. */
+export async function createCognitoLogin(poolName: string): Promise<CognitoLogin> {
+  const cognito = new CognitoIdentityProviderClient(clientConfig());
+  const { UserPool } = await cognito.send(new CreateUserPoolCommand({ PoolName: poolName }));
+  const userPoolId = UserPool?.Id ?? '';
+  const { UserPoolClient } = await cognito.send(
+    new CreateUserPoolClientCommand({
+      UserPoolId: userPoolId,
+      ClientName: poolName,
+      ExplicitAuthFlows: ['ALLOW_USER_PASSWORD_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
+    }),
+  );
+  const clientId = UserPoolClient?.ClientId ?? '';
+  await cognito.send(
+    new AdminCreateUserCommand({
+      UserPoolId: userPoolId,
+      Username: TEST_USER,
+      TemporaryPassword: TEST_PASSWORD,
+      MessageAction: 'SUPPRESS',
+    }),
+  );
+  await cognito.send(
+    new AdminSetUserPasswordCommand({
+      UserPoolId: userPoolId,
+      Username: TEST_USER,
+      Password: TEST_PASSWORD,
+      Permanent: true,
+    }),
+  );
+  const { AuthenticationResult } = await cognito.send(
+    new InitiateAuthCommand({
+      AuthFlow: 'USER_PASSWORD_AUTH',
+      ClientId: clientId,
+      AuthParameters: { USERNAME: TEST_USER, PASSWORD: TEST_PASSWORD },
+    }),
+  );
+  return {
+    issuer: `https://cognito-idp.${config.region}.amazonaws.com/${userPoolId}`,
+    clientId,
+    accessToken: AuthenticationResult?.AccessToken ?? '',
+    remove: async () => {
+      await cognito
+        .send(new DeleteUserPoolCommand({ UserPoolId: userPoolId }))
+        .catch(() => undefined);
+    },
+  };
 }

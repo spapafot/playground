@@ -37,10 +37,28 @@ function mockRoutesApi(routes: () => HttpRoute[]) {
       body: { integrations: [createLambdaIntegration(), createHttpUrlIntegration()] },
     },
     [`${API_PATH}/stages`]: { body: { stages: [] } },
+    [`${API_PATH}/authorizers`]: {
+      body: {
+        authorizers: [
+          { id: 'auth01', name: 'cognito', type: 'JWT', identitySources: [], audiences: [] },
+        ],
+      },
+    },
   });
 }
 
 describe('HttpRoutesPage', () => {
+  it('should name the authorizer of a protected route', async () => {
+    // Arrange
+    mockRoutesApi(() => [createHttpRoute({ authorizationType: 'JWT', authorizerId: 'auth01' })]);
+
+    // Act
+    renderApp(ROUTES_PATH);
+
+    // Assert
+    expect(await screen.findByText('JWT (cognito)')).toBeInTheDocument();
+  });
+
   it('should list the routes with their integration targets', async () => {
     // Arrange
     mockRoutesApi(() => [lambdaRoute, httpRoute, catchAllRoute]);

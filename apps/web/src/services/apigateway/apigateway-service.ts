@@ -5,6 +5,8 @@ import type { ServiceDefinition } from '../types';
 import { HttpApiNavigation } from './ApiNavigation';
 import { APIGATEWAY_BASE_PATH, apigatewayPaths } from './apigateway-paths';
 import { ACCOUNT_ROUTES, SETTINGS_TITLE } from './account/account-routes';
+import { HTTP_AUTHORIZATION_ROUTES } from './http-authorizers/http-authorizers-routes';
+import { HTTP_LOGGING_ROUTES } from './http-logging/http-logging-routes';
 import { REST_AUTHORIZER_ROUTES } from './rest-authorizers/rest-authorizers-routes';
 import { REST_CORS_ROUTES } from './rest-cors/rest-cors-routes';
 import { REST_METHOD_ROUTES } from './rest-method/rest-method-routes';
@@ -322,6 +324,8 @@ export const apigatewayService: ServiceDefinition = {
     ...VPC_LINK_ROUTES,
     ...ACCOUNT_ROUTES,
     ...REST_STAGE_ROUTES,
+    ...HTTP_AUTHORIZATION_ROUTES,
+    ...HTTP_LOGGING_ROUTES,
     {
       path: apigatewayPaths.restSettingsPattern,
       component: RestApiSettingsPage,

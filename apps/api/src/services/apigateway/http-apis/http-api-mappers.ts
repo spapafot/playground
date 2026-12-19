@@ -65,6 +65,10 @@ export interface HttpRoute {
   path: string;
   integrationId: string | null;
   authorizationType: string;
+  /** The JWT or Lambda authorizer of the route. */
+  authorizerId: string | null;
+  /** Scopes a JWT must hold to call the route. */
+  authorizationScopes: string[];
 }
 
 export interface HttpIntegration {
@@ -95,6 +99,8 @@ export interface HttpStage {
   defaultRouteSettings: HttpRouteSettings;
   /** Routes with their own settings, sorted by route key. */
   routeSettings: HttpRouteSettingsEntry[];
+  /** Where and how the stage writes one log line per request; null when it writes none. */
+  accessLog: { destinationArn: string; format: string } | null;
 }
 
 export type IntegrationInput =
@@ -236,6 +242,8 @@ export function toHttpRoute(route: Partial<Route>): HttpRoute {
     ...splitRouteKey(routeKey),
     integrationId: integrationIdFromTarget(route.Target),
     authorizationType: route.AuthorizationType ?? 'NONE',
+    authorizerId: emptyToNull(route.AuthorizerId),
+    authorizationScopes: route.AuthorizationScopes ?? [],
   };
 }
 
@@ -279,6 +287,12 @@ export function toHttpStage(stage: Partial<Stage>, apiEndpoint: string | null): 
     routeSettings: Object.entries(stage.RouteSettings ?? {})
       .map(([routeKey, settings]) => ({ routeKey, ...toHttpRouteSettings(settings) }))
       .sort((first, second) => first.routeKey.localeCompare(second.routeKey)),
+    accessLog: stage.AccessLogSettings?.DestinationArn
+      ? {
+          destinationArn: stage.AccessLogSettings.DestinationArn,
+          format: stage.AccessLogSettings.Format ?? '',
+        }
+      : null,
   };
 }
 

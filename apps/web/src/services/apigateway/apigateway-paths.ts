@@ -44,6 +44,10 @@ export const apigatewayPaths = {
   httpReimportPattern: `${HTTP_APIS_PATH}/:apiId/reimport`,
   httpMetricsPattern: `${HTTP_APIS_PATH}/:apiId/metrics`,
   httpThrottlingPattern: `${HTTP_APIS_PATH}/:apiId/throttling`,
+  httpAuthorizationPattern: `${HTTP_APIS_PATH}/:apiId/authorization`,
+  httpCreateAuthorizerPattern: `${HTTP_APIS_PATH}/:apiId/authorization/create`,
+  httpEditAuthorizerPattern: `${HTTP_APIS_PATH}/:apiId/authorization/:authorizerId/edit`,
+  httpLoggingPattern: `${HTTP_APIS_PATH}/:apiId/logging`,
   restApiPattern: `${REST_APIS_PATH}/:apiId`,
   restResourcesPattern: `${REST_APIS_PATH}/:apiId/resources`,
   restResourcePattern: `${REST_APIS_PATH}/:apiId/resources/:resourceId`,
@@ -87,6 +91,13 @@ export const apigatewayPaths = {
   httpReimport: (apiId: string) => `${httpApiPath(apiId)}/reimport`,
   httpMetrics: (apiId: string) => `${httpApiPath(apiId)}/metrics`,
   httpThrottling: (apiId: string) => `${httpApiPath(apiId)}/throttling`,
+  /** The tab is "attach" (the default) or "manage". */
+  httpAuthorization: (apiId: string, tab?: 'manage') =>
+    `${httpApiPath(apiId)}/authorization${tab ? `?tab=${tab}` : ''}`,
+  httpCreateAuthorizer: (apiId: string) => `${httpApiPath(apiId)}/authorization/create`,
+  httpEditAuthorizer: (apiId: string, authorizerId: string) =>
+    `${httpApiPath(apiId)}/authorization/${encodeURIComponent(authorizerId)}/edit`,
+  httpLogging: (apiId: string) => `${httpApiPath(apiId)}/logging`,
   /** Redirects to Resources; the REST API nav link points here so no two links share an href. */
   restApi: restApiPath,
   restResources: (apiId: string) => `${restApiPath(apiId)}/resources`,

@@ -59,11 +59,13 @@ describe('buildHttpApiNavItems', () => {
       { text: 'VPC links', href: '/apigateway/vpc-links' },
       { text: `API: orders-api(${API_ID})`, href: HTTP_API_PATH },
       { text: 'Routes', href: `${HTTP_API_PATH}/routes` },
+      { text: 'Authorization', href: `${HTTP_API_PATH}/authorization` },
       { text: 'Integrations', href: `${HTTP_API_PATH}/integrations` },
       { text: 'CORS', href: `${HTTP_API_PATH}/cors` },
       { text: 'Reimport', href: `${HTTP_API_PATH}/reimport` },
       { text: 'Stages', href: `${HTTP_API_PATH}/stages` },
       { text: 'Metrics', href: `${HTTP_API_PATH}/metrics` },
+      { text: 'Logging', href: `${HTTP_API_PATH}/logging` },
       { text: 'Throttling', href: `${HTTP_API_PATH}/throttling` },
     ]);
   });

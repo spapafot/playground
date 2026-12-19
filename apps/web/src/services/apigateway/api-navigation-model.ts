@@ -39,6 +39,7 @@ export function buildHttpApiNavItems(
       text: 'Develop',
       items: [
         link('Routes', apigatewayPaths.httpRoutes(apiId)),
+        link('Authorization', apigatewayPaths.httpAuthorization(apiId)),
         link('Integrations', apigatewayPaths.httpIntegrations(apiId)),
         link('CORS', apigatewayPaths.httpCors(apiId)),
         link('Reimport', apigatewayPaths.httpReimport(apiId)),
@@ -48,7 +49,10 @@ export function buildHttpApiNavItems(
     {
       type: 'section',
       text: 'Monitor',
-      items: [link('Metrics', apigatewayPaths.httpMetrics(apiId))],
+      items: [
+        link('Metrics', apigatewayPaths.httpMetrics(apiId)),
+        link('Logging', apigatewayPaths.httpLogging(apiId)),
+      ],
     },
     {
       type: 'section',

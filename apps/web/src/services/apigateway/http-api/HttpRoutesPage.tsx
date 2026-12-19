@@ -22,10 +22,11 @@ import {
   useUpdateRoute,
 } from '../apigateway-queries';
 import type { HttpIntegration, HttpRoute } from '../apigateway-types';
+import { formatRouteAuthorization } from '../http-authorizers/http-authorizer-form-model';
+import { useHttpAuthorizers } from '../http-authorizers/http-authorizers-queries';
+import type { HttpAuthorizer } from '../http-authorizers/http-authorizers-types';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
 import { HttpApiLayout } from './HttpApiLayout';
-
-const NO_AUTHORIZATION = 'NONE';
 
 function IntegrationCell({ integration }: { integration: HttpIntegration | undefined }) {
   if (!integration) return <>{EMPTY_VALUE}</>;
@@ -41,6 +42,7 @@ function IntegrationCell({ integration }: { integration: HttpIntegration | undef
 
 function buildColumns(
   integrationsById: Map<string, HttpIntegration>,
+  authorizers: readonly HttpAuthorizer[],
 ): TableProps.ColumnDefinition<HttpRoute>[] {
   return [
     {
@@ -62,8 +64,7 @@ function buildColumns(
     {
       id: 'authorization',
       header: 'Authorization',
-      cell: (route) =>
-        route.authorizationType === NO_AUTHORIZATION ? 'None' : route.authorizationType,
+      cell: (route) => formatRouteAuthorization(route, authorizers),
     },
     { id: 'id', header: 'Route ID', cell: (route) => route.id, sortingField: 'id' },
   ];
@@ -79,6 +80,7 @@ function RoutesTable({ apiId }: { apiId: string }) {
   const reportError = useReportError();
   const routes = useHttpRoutes(apiId);
   const integrations = useHttpIntegrations(apiId);
+  const authorizers = useHttpAuthorizers(apiId);
   const deleteRoute = useDeleteRoute(apiId);
   const updateRoute = useUpdateRoute(apiId);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -157,7 +159,7 @@ function RoutesTable({ apiId }: { apiId: string }) {
       <Table
         {...collectionProps}
         items={items}
-        columnDefinitions={buildColumns(integrationsById)}
+        columnDefinitions={buildColumns(integrationsById, authorizers.data ?? [])}
         variant="container"
         selectionType="single"
         trackBy="id"

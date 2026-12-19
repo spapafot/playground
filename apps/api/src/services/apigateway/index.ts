@@ -9,6 +9,8 @@ import type { ApigatewayContext } from './apigateway-context.js';
 import { createAccountService } from './account/account-service.js';
 import { createApigatewayService } from './apis/apis-service.js';
 import { createHttpApiService } from './http-apis/http-api-service.js';
+import { createHttpAuthorizersService } from './http-authorizers/http-authorizers-service.js';
+import { createHttpLoggingService } from './http-logging/http-logging-service.js';
 import { createRestApiService } from './rest-apis/rest-api-service.js';
 import { createRestAuthorizersService } from './rest-authorizers/rest-authorizers-service.js';
 import { createRestCorsService } from './rest-cors/rest-cors-service.js';
@@ -47,6 +49,8 @@ export const apigatewayModule: ServiceModule = {
         account: createAccountService(context),
         apis,
         httpApis,
+        httpAuthorizers: createHttpAuthorizersService(context),
+        httpLogging: createHttpLoggingService(context, httpApis),
         restApis,
         restMethods: createRestMethodsService(context),
         restAuthorizers: createRestAuthorizersService(context),

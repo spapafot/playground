@@ -93,7 +93,11 @@ export interface HttpRoute {
   method: string | null;
   path: string;
   integrationId: string | null;
+  /** NONE, AWS_IAM, JWT or CUSTOM (a Lambda authorizer). */
   authorizationType: string;
+  authorizerId: string | null;
+  /** Scopes a JWT must hold to call the route. */
+  authorizationScopes: string[];
 }
 
 export type IntegrationKind = 'lambda' | 'http' | 'other';
@@ -122,6 +126,8 @@ export interface HttpStage {
   defaultRouteSettings: HttpRouteSettings;
   /** Routes with their own settings, sorted by route key. */
   routeSettings: HttpRouteSettingsEntry[];
+  /** Where and how the stage writes one log line per request; null when it writes none. */
+  accessLog: { destinationArn: string; format: string } | null;
 }
 
 export type IntegrationInput =

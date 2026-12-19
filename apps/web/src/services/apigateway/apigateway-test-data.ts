@@ -72,6 +72,8 @@ export function createHttpRoute(overrides: Partial<HttpRoute> = {}): HttpRoute {
     path,
     integrationId: 'integ01',
     authorizationType: 'NONE',
+    authorizerId: null,
+    authorizationScopes: [],
     ...overrides,
   };
 }
@@ -128,6 +130,7 @@ export function createHttpStage(overrides: Partial<HttpStage> = {}): HttpStage {
       detailedMetricsEnabled: false,
     },
     routeSettings: [],
+    accessLog: null,
     ...overrides,
   };
 }

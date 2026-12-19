@@ -99,6 +99,26 @@ describe('toHttpRoute', () => {
       path: '/hello',
       integrationId: 'i1',
       authorizationType: 'NONE',
+      authorizerId: null,
+      authorizationScopes: [],
+    });
+  });
+
+  it('should map the authorizer and scopes of a JWT route', () => {
+    // Act
+    const mapped = toHttpRoute({
+      RouteId: 'r3',
+      RouteKey: 'GET /orders',
+      AuthorizationType: 'JWT',
+      AuthorizerId: 'a1',
+      AuthorizationScopes: ['orders.read'],
+    });
+
+    // Assert
+    expect(mapped).toMatchObject({
+      authorizationType: 'JWT',
+      authorizerId: 'a1',
+      authorizationScopes: ['orders.read'],
     });
   });
 
@@ -201,6 +221,27 @@ describe('stage invoke URLs', () => {
         detailedMetricsEnabled: false,
       },
       routeSettings: [],
+      accessLog: null,
+    });
+  });
+
+  it('should map the access log settings of a stage', () => {
+    // Act
+    const mapped = toHttpStage(
+      {
+        StageName: 'dev',
+        AccessLogSettings: {
+          DestinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:access',
+          Format: '$context.requestId',
+        },
+      },
+      API_ENDPOINT,
+    );
+
+    // Assert
+    expect(mapped.accessLog).toEqual({
+      destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:access',
+      format: '$context.requestId',
     });
   });
 });
@@ -388,6 +429,28 @@ describe('updateRoute', () => {
     });
     expect(apiGatewayMock.commandCalls(UpdateRouteCommand)).toHaveLength(0);
     expect(route).toMatchObject({ id: 'r9', integrationId: null });
+  });
+
+  it('should keep the authorizer of a route it creates again to detach it', async () => {
+    // Arrange
+    apiGatewayMock.on(GetRouteCommand).resolves({
+      ...currentRoute,
+      AuthorizationType: 'JWT',
+      AuthorizerId: 'a1',
+      AuthorizationScopes: ['orders.read'],
+    });
+    apiGatewayMock.on(DeleteRouteCommand).resolves({});
+    apiGatewayMock.on(CreateRouteCommand).resolves({ RouteId: 'r9', RouteKey: 'GET /hello' });
+
+    // Act
+    await service.updateRoute(API_ID, 'r1', { integrationId: null });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(CreateRouteCommand)[0]?.args[0].input).toMatchObject({
+      AuthorizationType: 'JWT',
+      AuthorizerId: 'a1',
+      AuthorizationScopes: ['orders.read'],
+    });
   });
 
   it('should keep the target when only the method and path change', async () => {

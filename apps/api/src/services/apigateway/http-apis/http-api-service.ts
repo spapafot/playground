@@ -264,7 +264,7 @@ export function createHttpApiService(context: ApigatewayContext) {
 
   /**
    * The emulator refuses an empty Target, so a route loses its integration by being created
-   * again under the same key. The route gets a new ID.
+   * again under the same key, with its authorization. The route gets a new ID.
    */
   async function recreateRouteWithoutTarget(
     apiId: string,
@@ -276,6 +276,8 @@ export function createHttpApiService(context: ApigatewayContext) {
         ApiId: apiId,
         RouteKey: route.RouteKey,
         AuthorizationType: route.AuthorizationType,
+        AuthorizerId: route.AuthorizerId,
+        AuthorizationScopes: route.AuthorizationScopes,
       }),
     );
     return toHttpRoute(created);
