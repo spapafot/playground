@@ -1,10 +1,12 @@
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../../api/client';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
+import type { MetricSummary } from '../../metrics/metrics-types';
+import { METRIC_NAME_SEARCH_PARAM, METRIC_NAMESPACE_SEARCH_PARAM } from '../alarm-paths';
 import {
   useAlarms,
   useCreateAlarm,
@@ -55,13 +57,15 @@ export const WIZARD_I18N_STRINGS: WizardProps.I18nStrings = {
 interface AlarmWizardProps {
   /** The metric or log alarm to edit; without one the wizard creates an alarm. */
   alarm?: AlarmSummary;
+  /** The metric a new alarm starts with, for example a metric filter's. */
+  initialMetric?: MetricSummary;
 }
 
 /**
  * Create alarm, a four-step wizard (captures 03 and 11 for step 1, the rest by convention). With
  * an alarm it edits that alarm: every setting but the name, which CloudWatch can't change.
  */
-export function AlarmWizard({ alarm }: AlarmWizardProps) {
+export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
@@ -72,7 +76,7 @@ export function AlarmWizard({ alarm }: AlarmWizardProps) {
   const updateLogAlarm = useUpdateLogAlarm(alarm?.name ?? '');
   const alarms = useAlarms();
   const [values, setValues] = useState<AlarmWizardValues>(() =>
-    alarm ? valuesFromAlarm(alarm) : createInitialValues(),
+    alarm ? valuesFromAlarm(alarm) : { ...createInitialValues(), metric: initialMetric ?? null },
   );
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.metric);
   // A step shows its errors once the user has tried to leave it
@@ -252,5 +256,10 @@ export function AlarmWizard({ alarm }: AlarmWizardProps) {
 }
 
 export function CreateAlarmPage() {
-  return <AlarmWizard />;
+  const [searchParams] = useSearchParams();
+  const namespace = searchParams.get(METRIC_NAMESPACE_SEARCH_PARAM) ?? '';
+  const metricName = searchParams.get(METRIC_NAME_SEARCH_PARAM) ?? '';
+  const initialMetric =
+    namespace !== '' && metricName !== '' ? { namespace, metricName, dimensions: [] } : undefined;
+  return <AlarmWizard initialMetric={initialMetric} />;
 }

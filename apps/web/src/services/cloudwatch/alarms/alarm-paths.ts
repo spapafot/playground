@@ -5,6 +5,9 @@ export const COMPOSITE_ALARM_SEARCH_PARAM = 'alarm';
 /** The alarm list's tab: alarms, or mute rules. */
 export const ALARM_LIST_TAB_SEARCH_PARAM = 'tab';
 export const MUTE_RULES_TAB = 'mute-rules';
+/** Create alarm's starting metric, for links from a metric filter. */
+export const METRIC_NAMESPACE_SEARCH_PARAM = 'namespace';
+export const METRIC_NAME_SEARCH_PARAM = 'metricName';
 
 // Mute rules have their own base path, so a rule named "edit" can't meet an alarm's edit page
 const MUTE_RULES_PATH = `${CLOUDWATCH_BASE_PATH}/alarm-mute-rules`;
@@ -23,6 +26,12 @@ export const alarmPaths = {
   createCompositeAlarm: createCompositeAlarmPath(),
   /** Create composite alarm with one condition per alarm. */
   createCompositeAlarmFrom: createCompositeAlarmPath,
+  /** Create alarm with a metric without dimensions already selected. */
+  createAlarmForMetric: (namespace: string, metricName: string) =>
+    `${cloudwatchPaths.createAlarm}?${new URLSearchParams({
+      [METRIC_NAMESPACE_SEARCH_PARAM]: namespace,
+      [METRIC_NAME_SEARCH_PARAM]: metricName,
+    }).toString()}`,
   editAlarmPattern: `${cloudwatchPaths.alarmPattern}/edit`,
   editAlarm: (alarmName: string) => `${cloudwatchPaths.alarm(alarmName)}/edit`,
   muteRules: `${cloudwatchPaths.alarms}?${ALARM_LIST_TAB_SEARCH_PARAM}=${MUTE_RULES_TAB}`,

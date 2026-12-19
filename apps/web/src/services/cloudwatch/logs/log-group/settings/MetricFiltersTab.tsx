@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { DeleteResourceModal } from '../../../../../components/DeleteResourceModal';
 import { ResourceTable } from '../../../../../components/ResourceTable';
 import { EMPTY_VALUE } from '../../../../../config';
+import { alarmPaths } from '../../../alarms/alarm-paths';
 import { cloudwatchPaths } from '../../../cloudwatch-paths';
 import { useDeleteMetricFilter, useMetricFilters } from './log-settings-queries';
 import type { MetricFilter } from './log-settings-types';
@@ -15,6 +16,16 @@ function formatDimensions(dimensions: Record<string, string>): string {
   return entries.length > 0
     ? entries.map(([name, value]) => `${name} = ${value}`).join(', ')
     : EMPTY_VALUE;
+}
+
+/**
+ * Create alarm with the filter's metric. A filter with dimensions publishes one metric per
+ * dimension value, so its alarm starts with choosing that metric.
+ */
+function createAlarmPath(filter: MetricFilter): string {
+  return Object.keys(filter.dimensions).length > 0
+    ? cloudwatchPaths.createAlarm
+    : alarmPaths.createAlarmForMetric(filter.metricNamespace, filter.metricName);
 }
 
 export function MetricFiltersTab({ logGroupName }: { logGroupName: string }) {
@@ -83,6 +94,12 @@ export function MetricFiltersTab({ logGroupName }: { logGroupName: string }) {
             </Button>
             <Button disabled={!selected} onClick={() => selected && setDeleting(selected.name)}>
               Delete
+            </Button>
+            <Button
+              disabled={!selected}
+              onClick={() => selected && navigate(createAlarmPath(selected))}
+            >
+              Create alarm
             </Button>
             {createButton}
           </SpaceBetween>

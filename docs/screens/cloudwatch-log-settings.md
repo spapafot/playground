@@ -45,13 +45,14 @@ Tabs in the console's order: Log streams, Tags, Data protection, Anomaly detecti
 
 ### Metric filters
 
-- Table "Metric filters": Filter name | Filter pattern | Metric | Metric value | Default value | Unit | Dimensions. Actions "Edit", "Delete", "Create metric filter".
+- Table "Metric filters": Filter name | Filter pattern | Metric | Metric value | Default value | Unit | Dimensions. Actions "Edit", "Delete", "Create alarm", "Create metric filter".
+- "Create alarm" opens Create alarm with the filter's metric (namespace and name) selected, through `?namespace=&metricName=` on the wizard's address. A filter with dimensions publishes one metric per dimension value, so for it the wizard opens without a metric.
 
 ### Create metric filter
 
 A three-step wizard at `/cloudwatch/log-groups/<log group>/metric-filters/create`, which reads `?filterPattern=` (the log events page's "Create metric filter" fills it in). Edit uses the same wizard at `.../metric-filters/<filter>/edit`, with the filter name disabled.
 
-1. "Define pattern": container "Create filter pattern" with "Filter pattern" ("Specify the terms or pattern to match in your log events to create metrics."). Container "Test pattern" with "Log event messages" (one per line), button "Test pattern" and a "Results (n of m matched)" table: Event number | Event message | Extracted values.
+1. "Define pattern": container "Create filter pattern" with "Filter pattern" ("Specify the terms or pattern to match in your log events to create metrics."). Container "Test pattern" with "Select log data to test" ("Custom log data" or one of the group's newest 50 log streams; a stream copies its newest 50 events into the box), "Log event messages" (one per line), button "Test pattern" and a "Results (n of m matched)" table: Event number | Event message | Extracted values.
 2. "Assign metric": container "Create filter name" with "Filter name"; container "Metric details" with "Metric namespace", "Metric name", "Metric value", "Default value - optional", "Unit - optional", "Dimensions - optional" (up to 3, "Add dimension").
 3. "Review and create" (or "Review and save"): "Step 1: Define pattern" and "Step 2: Assign metric" with "Edit" buttons. Submit "Create metric filter" or "Save changes".
 

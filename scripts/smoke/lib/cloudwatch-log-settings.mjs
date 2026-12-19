@@ -58,6 +58,19 @@ async function createMetricFilter(context, names) {
   await page.getByRole('button', { name: 'Create metric filter' }).click();
   await context.expectFlash(page, `Metric filter ${names.metricFilterName} was created.`);
   await page.getByRole('tabpanel').getByText(names.metricFilterName).waitFor();
+
+  context.log('Create alarm from the metric filter');
+  await page.getByRole('radio', { name: new RegExp(names.metricFilterName) }).check();
+  await page.getByRole('button', { name: 'Create alarm', exact: true }).click();
+  await page.waitForURL(/\/cloudwatch\/alarms\/create\?/);
+  await page.getByText('Use a value as a threshold').waitFor();
+  await page.getByText('SmokeErrors', { exact: true }).first().waitFor();
+  await context.screenshot(page, 'metric-filter-create-alarm');
+  await context.openPage(
+    page,
+    `${baseUrl}${groupPath(logGroupName)}`,
+    page.getByRole('heading', { level: 1, name: logGroupName }),
+  );
 }
 
 /** @param {SmokeContext} context */

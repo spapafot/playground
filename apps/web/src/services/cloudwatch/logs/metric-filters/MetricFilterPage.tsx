@@ -129,6 +129,7 @@ function MetricFilterWizard({ logGroupName, initialDraft, editedName }: MetricFi
           description: `Metric filters turn the log events of ${logGroupName} that match a pattern into metric data points.`,
           content: (
             <DefinePatternStep
+              logGroupName={logGroupName}
               filterPattern={draft.filterPattern}
               errorText={errors.filterPattern}
               onChange={(filterPattern) => change({ filterPattern })}
