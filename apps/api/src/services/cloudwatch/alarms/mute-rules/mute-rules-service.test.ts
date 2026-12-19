@@ -111,6 +111,49 @@ describe('mute rules service', () => {
     expect(cloudwatchMock.commandCalls(PutAlarmMuteRuleCommand)).toHaveLength(0);
   });
 
+  it('should edit a rule by sending every setting, which clears the ones left out', async () => {
+    // Arrange
+    cloudwatchMock.on(GetAlarmMuteRuleCommand).resolves(storedRule);
+    cloudwatchMock.on(PutAlarmMuteRuleCommand).resolves({});
+
+    // Act
+    await service.updateMuteRule(RULE_NAME, {
+      expression: 'at(2026-12-24T18:00)',
+      duration: 'P1D',
+      timezone: 'Europe/Athens',
+      alarmNames: ['orders-errors'],
+    });
+
+    // Assert
+    expect(cloudwatchMock.commandCalls(PutAlarmMuteRuleCommand)[0]?.args[0].input).toEqual({
+      Name: RULE_NAME,
+      Rule: {
+        Schedule: {
+          Expression: 'at(2026-12-24T18:00)',
+          Duration: 'P1D',
+          Timezone: 'Europe/Athens',
+        },
+      },
+      MuteTargets: { AlarmNames: ['orders-errors'] },
+    });
+  });
+
+  it('should not create a rule when editing one that does not exist', async () => {
+    // Arrange
+    cloudwatchMock.on(GetAlarmMuteRuleCommand).rejects(notFound());
+
+    // Act
+    const editing = service.updateMuteRule('missing', {
+      expression: 'cron(0 2 * * *)',
+      duration: 'PT1H',
+      alarmNames: [],
+    });
+
+    // Assert
+    await expect(editing).rejects.toMatchObject({ $metadata: { httpStatusCode: 404 } });
+    expect(cloudwatchMock.commandCalls(PutAlarmMuteRuleCommand)).toHaveLength(0);
+  });
+
   it('should delete an existing rule and refuse a missing one', async () => {
     // Arrange
     cloudwatchMock

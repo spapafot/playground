@@ -56,7 +56,15 @@ export function MuteRuleDetailPage() {
 
   return (
     <SpaceBetween size="l">
-      <Header variant="h1" actions={<Button onClick={() => setIsDeleting(true)}>Delete</Button>}>
+      <Header
+        variant="h1"
+        actions={
+          <SpaceBetween direction="horizontal" size="xs">
+            <Button onClick={() => setIsDeleting(true)}>Delete</Button>
+            <Button onClick={() => navigate(alarmPaths.editMuteRule(muteRule.name))}>Edit</Button>
+          </SpaceBetween>
+        }
+      >
         {muteRule.name}
       </Header>
       <Container header={<Header variant="h2">Details</Header>}>

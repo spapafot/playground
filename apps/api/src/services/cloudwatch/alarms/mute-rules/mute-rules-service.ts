@@ -40,8 +40,8 @@ export interface MuteRuleDetail extends MuteRuleSummary {
   startDate: string | null;
 }
 
-export interface CreateMuteRuleInput {
-  name: string;
+/** Every setting of a mute rule but its name, as the form sends it to create or edit. */
+export interface MuteRuleSettings {
   description?: string;
   expression: string;
   duration: string;
@@ -50,6 +50,10 @@ export interface CreateMuteRuleInput {
   /** ISO 8601 instants, minute precision; only recurring rules take them. */
   startDate?: string;
   expireDate?: string;
+}
+
+export interface CreateMuteRuleInput extends MuteRuleSettings {
+  name: string;
 }
 
 /** An alarm whose actions an active mute rule holds back right now. */
@@ -140,28 +144,40 @@ export function createMuteRulesService(getClient: () => CloudWatchClient) {
     return rule;
   }
 
+  /** Every setting is sent, so a setting left out (a description, a date) is cleared. */
+  async function putMuteRule(name: string, settings: MuteRuleSettings): Promise<void> {
+    await getClient().send(
+      new PutAlarmMuteRuleCommand({
+        Name: name,
+        Description: settings.description || undefined,
+        Rule: {
+          Schedule: {
+            Expression: settings.expression,
+            Duration: settings.duration,
+            Timezone: settings.timezone || undefined,
+          },
+        },
+        MuteTargets: { AlarmNames: settings.alarmNames },
+        StartDate: toDate(settings.startDate),
+        ExpireDate: toDate(settings.expireDate),
+      }),
+    );
+  }
+
   /** PutAlarmMuteRule overwrites a rule of the same name, so creating checks first. */
   async function createMuteRule(input: CreateMuteRuleInput): Promise<MuteRuleDetail> {
     if (await findMuteRule(input.name)) {
       throw alreadyExistsError(`A mute rule named ${input.name} already exists.`);
     }
-    await getClient().send(
-      new PutAlarmMuteRuleCommand({
-        Name: input.name,
-        Description: input.description || undefined,
-        Rule: {
-          Schedule: {
-            Expression: input.expression,
-            Duration: input.duration,
-            Timezone: input.timezone || undefined,
-          },
-        },
-        MuteTargets: { AlarmNames: input.alarmNames },
-        StartDate: toDate(input.startDate),
-        ExpireDate: toDate(input.expireDate),
-      }),
-    );
+    await putMuteRule(input.name, input);
     return getMuteRule(input.name);
+  }
+
+  /** PutAlarmMuteRule would create a missing rule, so editing checks that it exists. */
+  async function updateMuteRule(name: string, settings: MuteRuleSettings): Promise<MuteRuleDetail> {
+    await getMuteRule(name);
+    await putMuteRule(name, settings);
+    return getMuteRule(name);
   }
 
   async function deleteMuteRule(name: string): Promise<void> {
@@ -185,7 +201,14 @@ export function createMuteRulesService(getClient: () => CloudWatchClient) {
     return [...rulesByAlarm].map(([alarmName, muteRuleNames]) => ({ alarmName, muteRuleNames }));
   }
 
-  return { listMuteRules, getMuteRule, createMuteRule, deleteMuteRule, listMutedAlarms };
+  return {
+    listMuteRules,
+    getMuteRule,
+    createMuteRule,
+    updateMuteRule,
+    deleteMuteRule,
+    listMutedAlarms,
+  };
 }
 
 export type MuteRulesService = ReturnType<typeof createMuteRulesService>;

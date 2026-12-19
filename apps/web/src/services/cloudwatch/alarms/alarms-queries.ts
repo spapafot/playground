@@ -20,6 +20,7 @@ import type {
   MetricAlarmSettings,
   MutedAlarm,
   MuteRuleDetail,
+  MuteRuleSettings,
   MuteRuleSummary,
   ScalingPolicyOption,
   SnsTopicOption,
@@ -291,6 +292,26 @@ export function useCreateMuteRule(): UseMutationResult<
   return useMutation<MuteRuleDetail, ApiError, CreateMuteRuleInput>({
     mutationFn: alarmsApi.createMuteRule,
     onSuccess: () => invalidateMuteRules(queryClient),
+  });
+}
+
+export interface UpdateMuteRuleVariables {
+  name: string;
+  settings: MuteRuleSettings;
+}
+
+export function useUpdateMuteRule(): UseMutationResult<
+  MuteRuleDetail,
+  ApiError,
+  UpdateMuteRuleVariables
+> {
+  const queryClient = useQueryClient();
+  return useMutation<MuteRuleDetail, ApiError, UpdateMuteRuleVariables>({
+    mutationFn: ({ name, settings }) => alarmsApi.updateMuteRule(name, settings),
+    onSuccess: async (rule) => {
+      queryClient.setQueryData(alarmsQueryKeys.muteRule(rule.name), rule);
+      await invalidateMuteRules(queryClient);
+    },
   });
 }
 

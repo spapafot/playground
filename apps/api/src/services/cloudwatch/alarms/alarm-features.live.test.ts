@@ -235,6 +235,50 @@ describeLive('CloudWatch alarm edits, composites, tags and mute rules against th
     expect((await app.request(rulePath)).status).toBe(HTTP_NOT_FOUND);
   });
 
+  it('should edit a mute rule, clearing the settings the edit leaves out', async () => {
+    // Arrange
+    const target = await createMetricAlarm();
+    const name = uniqueName(PREFIX);
+    const rulePath = `/api/cloudwatch/alarm-mute-rules/${encodeURIComponent(name)}`;
+    await sendJson('/api/cloudwatch/alarm-mute-rules', 'POST', {
+      name,
+      description: 'Nightly backup',
+      expression: 'cron(0 2 * * *)',
+      duration: 'PT2H',
+      alarmNames: [target],
+      startDate: '2030-01-01T00:00:00Z',
+    });
+    createdMuteRules.push(name);
+
+    // Act
+    const edited = await sendJson(rulePath, 'PUT', {
+      expression: 'at(2030-06-01T18:30)',
+      duration: 'P1D',
+      timezone: 'Europe/Athens',
+      alarmNames: [target],
+    });
+    const editedMissing = await sendJson(`${rulePath}-missing`, 'PUT', {
+      expression: 'cron(0 2 * * *)',
+      duration: 'PT1H',
+      alarmNames: [],
+    });
+
+    // Assert
+    expect(edited.status).toBe(200);
+    const { muteRule } = (await edited.json()) as { muteRule: MuteRuleDetail };
+    expect(muteRule).toMatchObject({
+      name,
+      description: null,
+      expression: 'at(2030-06-01T18:30)',
+      muteType: 'one-time',
+      duration: 'P1D',
+      timezone: 'Europe/Athens',
+      startDate: null,
+    });
+    expect(editedMissing.status).toBe(HTTP_NOT_FOUND);
+    expect((await app.request(`${rulePath}-missing`)).status).toBe(HTTP_NOT_FOUND);
+  });
+
   it('should list an alarm as muted while a one-time rule is active', async () => {
     // Arrange
     const target = await createMetricAlarm();

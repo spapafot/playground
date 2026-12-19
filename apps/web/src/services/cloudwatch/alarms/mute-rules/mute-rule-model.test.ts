@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   createMuteRuleValues,
   formatDuration,
+  muteRuleValuesFrom,
   toCreateMuteRuleInput,
+  toMuteRuleSettings,
   validateMuteRule,
   type MuteRuleValues,
 } from './mute-rule-model';
@@ -98,6 +100,71 @@ describe('mute rule model', () => {
     );
 
     expect(errors).toEqual({ expireDate: 'The expire date must be after the start date.' });
+  });
+
+  it('should read a saved recurring rule back into the form', () => {
+    const values = muteRuleValuesFrom({
+      name: 'nightly',
+      arn: '',
+      status: 'SCHEDULED',
+      muteType: 'recurring',
+      expireDate: '2027-01-10T06:30:00.000Z',
+      lastUpdatedTimestamp: null,
+      description: null,
+      expression: 'cron(0 2 * * MON-FRI)',
+      duration: 'PT90M',
+      timezone: 'Europe/Athens',
+      alarmNames: ['orders-latency'],
+      startDate: '2026-12-20T00:00:00.000Z',
+    });
+
+    expect(values).toMatchObject({
+      description: '',
+      scheduleType: 'recurring',
+      cronFields: '0 2 * * MON-FRI',
+      durationText: '90',
+      durationUnit: 'minutes',
+      startDate: { date: '2026-12-20', time: '00:00:00' },
+      expireDate: { date: '2027-01-10', time: '06:30:00' },
+    });
+    expect(toMuteRuleSettings(values)).toEqual({
+      expression: 'cron(0 2 * * MON-FRI)',
+      duration: 'PT90M',
+      timezone: 'Europe/Athens',
+      alarmNames: ['orders-latency'],
+      startDate: '2026-12-20T00:00:00Z',
+      expireDate: '2027-01-10T06:30:00Z',
+    });
+  });
+
+  it.each([
+    ['PT2H', '2', 'hours'],
+    ['P1D', '1', 'days'],
+    ['PT1H30M', '90', 'minutes'],
+    ['PT30S', '', 'hours'],
+  ])('should read the duration %s as %s %s', (duration, durationText, durationUnit) => {
+    const values = muteRuleValuesFrom({
+      name: 'once',
+      arn: '',
+      status: null,
+      muteType: 'one-time',
+      expireDate: null,
+      lastUpdatedTimestamp: null,
+      description: 'Release',
+      expression: 'at(2026-12-24T18:00)',
+      duration,
+      timezone: '',
+      alarmNames: [],
+      startDate: null,
+    });
+
+    expect(values).toMatchObject({
+      scheduleType: 'one-time',
+      startsAt: { date: '2026-12-24', time: '18:00:00' },
+      timezone: 'UTC',
+      durationText,
+      durationUnit,
+    });
   });
 
   it.each([

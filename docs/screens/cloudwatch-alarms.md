@@ -93,11 +93,16 @@ Code: `apps/web/src/services/cloudwatch/alarms/` and `apps/api/src/services/clou
 - Container "Target alarms" ("The alarms whose actions this rule mutes."): multiselect "Alarms" (placeholder "Choose alarms", up to 100).
 - Errors: "Enter a mute rule name.", "A mute rule named <name> already exists. Enter another name.", "Enter five fields: minute, hour, day of month, month and day of the week.", "Enter both a date and a time for the <start/expire> date.", "Mute rules take whole minutes. Set the seconds to 00.", "The expire date must be after the start date.", "Enter the date and time the mute starts.", "Enter a duration from 1 minute to 15 days.", "Choose at least one alarm."
 - Success opens the mute rule page with "Successfully created mute rule <name>."
-- Mute rules cannot be edited or tagged in Playground (see "Emulator behaviour").
+- Mute rules cannot be tagged in Playground (see "Emulator behaviour").
+
+### Edit mute rule (built without a capture)
+
+- The mute rule page's "Edit" opens the same form at `/cloudwatch/alarm-mute-rules/<name>/edit` with every setting filled in. Breadcrumbs: CloudWatch > Alarms > Mute rules > `<name>` > Edit; title "Edit <name> | Mute rules". Header h1 "Edit <name>".
+- "Name" is disabled ("The name of a mute rule cannot be changed."). Saving sends every setting, so a cleared description or date is removed. Footer "Cancel" (back to the rule) and primary "Save changes"; success returns to the rule page with "Successfully updated mute rule <name>."
 
 ## Mute rule page (built without a capture)
 
-- Breadcrumbs: CloudWatch > Alarms > Mute rules > `<name>`; title "<name> | Mute rules". Header h1 = the name, action "Delete" (shared delete dialog; success returns to the Mute rules tab with "Mute rule <name> was deleted.").
+- Breadcrumbs: CloudWatch > Alarms > Mute rules > `<name>`; title "<name> | Mute rules". Header h1 = the name, actions "Delete" (shared delete dialog; success returns to the Mute rules tab with "Mute rule <name> was deleted.") and "Edit".
 - Container "Details": Name, Description, Status, Last updated (UTC), ARN (copy); "Schedule": Schedule type, Schedule (the expression), Duration ("2 hours", "2 days 12 hours"), Time zone, Start date (UTC), Expire date (UTC).
 - Table "Target alarms (n)": Alarm name (link), or "<name> (deleted)" for a target that no longer exists. Empty: "This rule mutes no alarm."
 - Not found: "Mute rule not found" with a link back to the Mute rules tab.
@@ -105,7 +110,7 @@ Code: `apps/web/src/services/cloudwatch/alarms/` and `apps/api/src/services/clou
 ## Left out of Playground
 
 - The "Logs" and "Alarms" data sources and the "Anomaly detection" threshold type of Create alarm, PromQL, "Evaluation window" and "Enable warm-up treatment".
-- Editing alarms on metric math, the "Parent alarms" section of the alarm page, editing and tagging mute rules.
+- Editing alarms on metric math, the "Parent alarms" section of the alarm page, tagging mute rules.
 
 ## Emulator behaviour
 

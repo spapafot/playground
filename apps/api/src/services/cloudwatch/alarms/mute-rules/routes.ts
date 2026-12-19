@@ -23,29 +23,39 @@ const wholeMinuteDate = z.iso
     { message: 'Mute rule dates take whole minutes, without seconds' },
   );
 
-const createMuteRuleSchema = z
-  .object({
+const muteRuleSettings = z.object({
+  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+  expression: z.string().regex(SCHEDULE_EXPRESSION_PATTERN, {
+    message: 'The schedule must be cron() with five fields or at(yyyy-MM-ddThh:mm)',
+  }),
+  duration: z.string().min(1).max(MAX_SCHEDULE_FIELD_LENGTH),
+  timezone: z.string().min(1).max(MAX_SCHEDULE_FIELD_LENGTH).optional(),
+  alarmNames: z.array(alarmName).max(MAX_TARGET_ALARMS),
+  startDate: wholeMinuteDate.optional(),
+  expireDate: wholeMinuteDate.optional(),
+});
+
+const oneTimeHasNoDates = {
+  check: (input: { expression: string; startDate?: string; expireDate?: string }) =>
+    !input.expression.startsWith('at(') ||
+    (input.startDate === undefined && input.expireDate === undefined),
+  options: { message: 'One-time schedules take no start or expire date', path: ['startDate'] },
+};
+
+const createMuteRuleSchema = muteRuleSettings
+  .extend({
     name: z
       .string()
       .min(1)
       .max(MAX_NAME_LENGTH)
       .regex(MUTE_RULE_NAME_PATTERN, 'Mute rule names cannot contain control characters'),
-    description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
-    expression: z.string().regex(SCHEDULE_EXPRESSION_PATTERN, {
-      message: 'The schedule must be cron() with five fields or at(yyyy-MM-ddThh:mm)',
-    }),
-    duration: z.string().min(1).max(MAX_SCHEDULE_FIELD_LENGTH),
-    timezone: z.string().min(1).max(MAX_SCHEDULE_FIELD_LENGTH).optional(),
-    alarmNames: z.array(alarmName).max(MAX_TARGET_ALARMS),
-    startDate: wholeMinuteDate.optional(),
-    expireDate: wholeMinuteDate.optional(),
   })
-  .refine(
-    (input) =>
-      !input.expression.startsWith('at(') ||
-      (input.startDate === undefined && input.expireDate === undefined),
-    { message: 'One-time schedules take no start or expire date', path: ['startDate'] },
-  );
+  .refine(oneTimeHasNoDates.check, oneTimeHasNoDates.options);
+
+const updateMuteRuleSchema = muteRuleSettings.refine(
+  oneTimeHasNoDates.check,
+  oneTimeHasNoDates.options,
+);
 
 export function createMuteRulesRoutes(service: MuteRulesService) {
   return new Hono()
@@ -57,6 +67,14 @@ export function createMuteRulesRoutes(service: MuteRulesService) {
     )
     .get('/alarm-mute-rules/:name', async (context) =>
       context.json({ muteRule: await service.getMuteRule(context.req.param('name')) }),
+    )
+    .put('/alarm-mute-rules/:name', validate('json', updateMuteRuleSchema), async (context) =>
+      context.json({
+        muteRule: await service.updateMuteRule(
+          context.req.param('name'),
+          context.req.valid('json'),
+        ),
+      }),
     )
     .delete('/alarm-mute-rules/:name', async (context) => {
       await service.deleteMuteRule(context.req.param('name'));

@@ -9,6 +9,7 @@ import type {
   MetricAlarmSettings,
   MutedAlarm,
   MuteRuleDetail,
+  MuteRuleSettings,
   MuteRuleSummary,
   ScalingPolicyOption,
   SnsTopicOption,
@@ -115,6 +116,14 @@ export const alarmsApi = {
     const body = await request<{ muteRule: MuteRuleDetail }>('/cloudwatch/alarm-mute-rules', {
       method: 'POST',
       body: input,
+    });
+    return body.muteRule;
+  },
+
+  updateMuteRule: async (name: string, settings: MuteRuleSettings): Promise<MuteRuleDetail> => {
+    const body = await request<{ muteRule: MuteRuleDetail }>(muteRuleApiPath(name), {
+      method: 'PUT',
+      body: settings,
     });
     return body.muteRule;
   },

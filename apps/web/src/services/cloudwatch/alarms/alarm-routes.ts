@@ -22,6 +22,9 @@ const EditAlarmPage = lazy(async () => ({
 const CreateMuteRulePage = lazy(async () => ({
   default: (await import('./mute-rules/CreateMuteRulePage')).CreateMuteRulePage,
 }));
+const EditMuteRulePage = lazy(async () => ({
+  default: (await import('./mute-rules/EditMuteRulePage')).EditMuteRulePage,
+}));
 const MuteRuleDetailPage = lazy(async () => ({
   default: (await import('./mute-rules/MuteRuleDetailPage')).MuteRuleDetailPage,
 }));
@@ -108,5 +111,17 @@ export const ALARM_ROUTES: ServiceRoute[] = [
       MUTE_RULES_BREADCRUMB,
       { text: muteRuleName(params), href: alarmPaths.muteRule(muteRuleName(params)) },
     ],
+  },
+  {
+    path: alarmPaths.editMuteRulePattern,
+    component: EditMuteRulePage,
+    pageTitle: (params) => `Edit ${muteRuleName(params)} | Mute rules`,
+    breadcrumbs: (params) => [
+      ALARMS_BREADCRUMB,
+      MUTE_RULES_BREADCRUMB,
+      { text: muteRuleName(params), href: alarmPaths.muteRule(muteRuleName(params)) },
+      { text: 'Edit', href: alarmPaths.editMuteRule(muteRuleName(params)) },
+    ],
+    closesNavigation: true,
   },
 ];

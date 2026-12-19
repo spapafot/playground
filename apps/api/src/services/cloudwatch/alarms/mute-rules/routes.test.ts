@@ -5,8 +5,7 @@ import { createMuteRulesRoutes } from './routes.js';
 const RULE_NAME = 'nightly backup';
 const HTTP_NO_CONTENT = 204;
 
-const createBody = {
-  name: RULE_NAME,
+const ruleSettings = {
   expression: 'cron(0 2 * * MON-FRI)',
   duration: 'PT2H',
   timezone: 'Europe/Athens',
@@ -14,11 +13,14 @@ const createBody = {
   startDate: '2026-12-20T00:00:00Z',
 };
 
+const createBody = { name: RULE_NAME, ...ruleSettings };
+
 function createApp() {
   const service = {
     listMuteRules: vi.fn().mockResolvedValue([{ name: RULE_NAME }]),
     getMuteRule: vi.fn().mockResolvedValue({ name: RULE_NAME }),
     createMuteRule: vi.fn().mockResolvedValue({ name: RULE_NAME }),
+    updateMuteRule: vi.fn().mockResolvedValue({ name: RULE_NAME }),
     deleteMuteRule: vi.fn().mockResolvedValue(undefined),
     listMutedAlarms: vi.fn().mockResolvedValue([]),
   };
@@ -88,5 +90,23 @@ describe('CloudWatch alarm mute rule routes', () => {
     expect(muted).toEqual({ status: 200, body: { mutedAlarms: [] } });
     expect(service.getMuteRule).toHaveBeenCalledWith(RULE_NAME);
     expect(service.deleteMuteRule).toHaveBeenCalledWith(RULE_NAME);
+  });
+
+  it('should edit a rule by the name in the path and refuse dates on a one-time schedule', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+    const settings = ruleSettings;
+
+    // Act
+    const response = await call(routes, rulePath, 'PUT', settings);
+    const withDates = await call(routes, rulePath, 'PUT', {
+      ...settings,
+      expression: 'at(2026-12-24T18:00)',
+    });
+
+    // Assert
+    expect(response).toEqual({ status: 200, body: { muteRule: { name: RULE_NAME } } });
+    expect(service.updateMuteRule).toHaveBeenCalledWith(RULE_NAME, settings);
+    expect(withDates.status).toBe(400);
   });
 });

@@ -29,4 +29,6 @@ export const alarmPaths = {
   createMuteRule: `${MUTE_RULES_PATH}/create`,
   muteRulePattern: `${MUTE_RULES_PATH}/:rule`,
   muteRule: (ruleName: string) => `${MUTE_RULES_PATH}/${encodeURIComponent(ruleName)}`,
+  editMuteRulePattern: `${MUTE_RULES_PATH}/:rule/edit`,
+  editMuteRule: (ruleName: string) => `${MUTE_RULES_PATH}/${encodeURIComponent(ruleName)}/edit`,
 };

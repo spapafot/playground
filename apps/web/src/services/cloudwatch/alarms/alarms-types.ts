@@ -138,8 +138,8 @@ export interface MuteRuleDetail extends MuteRuleSummary {
   startDate: string | null;
 }
 
-export interface CreateMuteRuleInput {
-  name: string;
+/** Every setting of a mute rule but its name; an edit sends them all. */
+export interface MuteRuleSettings {
   description?: string;
   expression: string;
   duration: string;
@@ -147,6 +147,10 @@ export interface CreateMuteRuleInput {
   alarmNames: string[];
   startDate?: string;
   expireDate?: string;
+}
+
+export interface CreateMuteRuleInput extends MuteRuleSettings {
+  name: string;
 }
 
 export interface MutedAlarm {

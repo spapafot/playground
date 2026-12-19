@@ -1,10 +1,16 @@
 import {
   EMPTY_DATE_TIME,
+  fromIso,
   isDateTimeComplete,
   isDateTimeEmpty,
   type DateTimeValue,
 } from '../../../../components/date-time-value';
-import type { CreateMuteRuleInput, MuteRuleSummary } from '../alarms-types';
+import type {
+  CreateMuteRuleInput,
+  MuteRuleDetail,
+  MuteRuleSettings,
+  MuteRuleSummary,
+} from '../alarms-types';
 
 const MAX_NAME_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 1024;
@@ -168,14 +174,13 @@ function toUtcInstant(value: DateTimeValue): string | undefined {
   return isDateTimeComplete(value) ? `${toMinute(value)}:00Z` : undefined;
 }
 
-/** Call once validated. */
-export function toCreateMuteRuleInput(values: MuteRuleValues): CreateMuteRuleInput {
+/** Every setting but the name, as an edit sends them. Call once validated. */
+export function toMuteRuleSettings(values: MuteRuleValues): MuteRuleSettings {
   const description = values.description.trim();
   const isRecurring = values.scheduleType === 'recurring';
   const startDate = isRecurring ? toUtcInstant(values.startDate) : undefined;
   const expireDate = isRecurring ? toUtcInstant(values.expireDate) : undefined;
   return {
-    name: values.name.trim(),
     ...(description ? { description } : {}),
     expression: isRecurring
       ? `cron(${values.cronFields.trim().split(/\s+/).join(' ')})`
@@ -188,7 +193,48 @@ export function toCreateMuteRuleInput(values: MuteRuleValues): CreateMuteRuleInp
   };
 }
 
+/** Call once validated. */
+export function toCreateMuteRuleInput(values: MuteRuleValues): CreateMuteRuleInput {
+  return { name: values.name.trim(), ...toMuteRuleSettings(values) };
+}
+
 const ISO_DURATION_PATTERN = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/;
+const CRON_EXPRESSION_PATTERN = /^cron\((.*)\)$/;
+const AT_EXPRESSION_PATTERN = /^at\((\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})\)$/;
+
+/** The duration in the largest unit that holds it whole; empty for one with seconds. */
+function durationValues(
+  isoDuration: string,
+): Pick<MuteRuleValues, 'durationText' | 'durationUnit'> {
+  const match = ISO_DURATION_PATTERN.exec(isoDuration);
+  const [, days = '0', hours = '0', minutes = '0', seconds = '0'] = match ?? [];
+  if (!match || Number(seconds) > 0) return { durationText: '', durationUnit: 'hours' };
+  const total = Number(days) * MINUTES_PER_DAY + Number(hours) * MINUTES_PER_HOUR + Number(minutes);
+  const unit: DurationUnit =
+    total % MINUTES_PER_DAY === 0 ? 'days' : total % MINUTES_PER_HOUR === 0 ? 'hours' : 'minutes';
+  return { durationText: String(total / MINUTES_PER_UNIT[unit]), durationUnit: unit };
+}
+
+/** The form values of a saved rule, for editing it. */
+export function muteRuleValuesFrom(rule: MuteRuleDetail): MuteRuleValues {
+  const oneTime = AT_EXPRESSION_PATTERN.exec(rule.expression);
+  const cron = CRON_EXPRESSION_PATTERN.exec(rule.expression);
+  return {
+    name: rule.name,
+    description: rule.description ?? '',
+    scheduleType: oneTime ? 'one-time' : 'recurring',
+    cronFields: cron?.[1]?.trim() ?? '',
+    startsAt: oneTime
+      ? { date: oneTime[1] ?? '', time: `${oneTime[2] ?? ''}${ZERO_SECONDS}` }
+      : EMPTY_DATE_TIME,
+    ...durationValues(rule.duration),
+    timezone: rule.timezone || DEFAULT_TIMEZONE,
+    startDate: fromIso(rule.startDate),
+    expireDate: fromIso(rule.expireDate),
+    alarmNames: rule.alarmNames,
+  };
+}
+
 const DURATION_PARTS = ['day', 'hour', 'minute', 'second'] as const;
 
 /** "2 hours 30 minutes" for PT2H30M; the ISO text for a form this does not read. */
