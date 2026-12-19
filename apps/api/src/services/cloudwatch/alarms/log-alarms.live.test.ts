@@ -8,6 +8,13 @@ import {
   CreateLogGroupCommand,
   DeleteLogGroupCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
+import {
+  DeleteRoleCommand,
+  DeleteRolePolicyCommand,
+  GetRoleCommand,
+  IAMClient,
+  ListRolePoliciesCommand,
+} from '@aws-sdk/client-iam';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
@@ -16,6 +23,7 @@ import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.j
 import type { AlarmHistoryEntry, AlarmSummary } from './alarms-service.js';
 
 const HTTP_NO_CONTENT = 204;
+const HTTP_BAD_REQUEST = 400;
 const PREFIX = 'lc-cw-ax';
 const QUERY = 'fields @timestamp, @message | filter @message like /ERROR/';
 
@@ -31,8 +39,66 @@ const getLogsClient = clients.provider(
   (baseConfig) => new CloudWatchLogsClient(baseConfig),
 );
 
+const getIamClient = clients.provider(
+  'cloudwatch-log-alarms-live-iam',
+  (baseConfig) => new IAMClient(baseConfig),
+);
+
 const logGroupName = `/${uniqueName(PREFIX)}`;
 const createdLogAlarms: string[] = [];
+const createdRoles: string[] = [];
+
+function sendJson(path: string, method: string, body: unknown) {
+  return app.request(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+function logAlarmSettings(roleName: string) {
+  return {
+    description: 'Errors in the orders API',
+    queryString: QUERY,
+    logGroupNames: [logGroupName],
+    role: { newRoleName: roleName },
+    scheduleExpression: 'rate(1 minute)',
+    startTimeOffset: 300,
+    endTimeOffset: 0,
+    aggregationExpression: 'count(*)',
+    queryResultsToEvaluate: 1,
+    queryResultsToAlarm: 1,
+    threshold: 1,
+    comparisonOperator: 'GreaterThanOrEqualToThreshold',
+    treatMissingData: 'missing',
+    alarmActions: [],
+    okActions: [],
+    insufficientDataActions: [],
+  };
+}
+
+async function roleExists(roleName: string): Promise<boolean> {
+  try {
+    await getIamClient().send(new GetRoleCommand({ RoleName: roleName }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function deleteRole(roleName: string): Promise<void> {
+  const { PolicyNames = [] } = await getIamClient()
+    .send(new ListRolePoliciesCommand({ RoleName: roleName }))
+    .catch(() => ({ PolicyNames: [] }));
+  for (const policyName of PolicyNames) {
+    await getIamClient().send(
+      new DeleteRolePolicyCommand({ RoleName: roleName, PolicyName: policyName }),
+    );
+  }
+  await getIamClient()
+    .send(new DeleteRoleCommand({ RoleName: roleName }))
+    .catch(() => undefined);
+}
 
 function alarmPath(name: string): string {
   return `/api/cloudwatch/alarms/${encodeURIComponent(name)}`;
@@ -54,6 +120,9 @@ afterAll(async () => {
     await getCloudWatchClient()
       .send(new DeleteAlarmsCommand({ AlarmNames: [name] }))
       .catch(() => undefined);
+  }
+  for (const roleName of createdRoles) {
+    await deleteRole(roleName);
   }
   await getLogsClient().send(new DeleteLogGroupCommand({ logGroupName }));
 });
@@ -103,6 +172,66 @@ describeLive('CloudWatch log alarms against the emulator', () => {
     });
     expect(items.map((item) => item.type)).toContain('ConfigurationUpdate');
     expect(deleted.status).toBe(HTTP_NO_CONTENT);
+    expect((await app.request(alarmPath(name))).status).toBe(404);
+  });
+
+  it('should create a log alarm with a new role, edit it and keep its tags', async () => {
+    // Arrange
+    const name = uniqueName(PREFIX);
+    const roleName = uniqueName(PREFIX);
+    createdLogAlarms.push(name);
+    createdRoles.push(roleName);
+
+    // Act
+    const created = await sendJson('/api/cloudwatch/log-alarms', 'POST', {
+      name,
+      ...logAlarmSettings(roleName),
+      tags: { team: 'orders' },
+    });
+    const { alarm: createdAlarm } = (await created.json()) as { alarm: AlarmSummary };
+    const edited = await sendJson(`/api/cloudwatch/log-alarms/${encodeURIComponent(name)}`, 'PUT', {
+      ...logAlarmSettings(roleName),
+      description: undefined,
+      role: { roleArn: createdAlarm.logQuery?.roleArn },
+      aggregationExpression: 'sum(bytes)',
+      queryResultsToEvaluate: 3,
+      queryResultsToAlarm: 2,
+    });
+    const { tags } = await readJson<{ tags: Record<string, string> }>(`${alarmPath(name)}/tags`);
+
+    // Assert
+    expect(created.status).toBe(201);
+    expect(createdAlarm.logQuery?.roleArn).toMatch(new RegExp(`:role/${roleName}$`));
+    expect(await roleExists(roleName)).toBe(true);
+    expect(edited.status).toBe(200);
+    const { alarm } = (await edited.json()) as { alarm: AlarmSummary };
+    expect(alarm).toMatchObject({
+      description: null,
+      evaluationPeriods: 3,
+      datapointsToAlarm: 2,
+      logQuery: { aggregationExpression: 'sum(bytes)' },
+    });
+    expect(tags).toEqual({ team: 'orders' });
+  });
+
+  it('should leave no role behind when the alarm is refused', async () => {
+    // Arrange
+    const name = uniqueName(PREFIX);
+    const roleName = uniqueName(PREFIX);
+    createdLogAlarms.push(name);
+    createdRoles.push(roleName);
+
+    // Act
+    const refused = await sendJson('/api/cloudwatch/log-alarms', 'POST', {
+      name,
+      ...logAlarmSettings(roleName),
+      // The emulator refuses an action in another Region
+      alarmActions: ['arn:aws:sns:eu-west-1:000000000000:alerts'],
+    });
+
+    // Assert
+    expect(refused.status).toBe(HTTP_BAD_REQUEST);
+    expect(await roleExists(roleName)).toBe(false);
     expect((await app.request(alarmPath(name))).status).toBe(404);
   });
 });

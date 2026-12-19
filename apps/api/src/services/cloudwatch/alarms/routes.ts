@@ -111,6 +111,78 @@ const createCompositeAlarmSchema = compositeAlarmSettings.and(
   z.object({ name: alarmName, tags: alarmTags.optional() }),
 );
 
+const MAX_QUERY_LENGTH = 10_000;
+const MAX_AGGREGATION_LENGTH = 2048;
+const MAX_LOG_GROUPS = 50;
+const MAX_LOG_GROUP_NAME_LENGTH = 512;
+const MAX_QUERY_RESULTS = 100;
+/** 30 days, the longest offset a scheduled query takes. */
+const MAX_TIME_OFFSET_SECONDS = 2_592_000;
+const ROLE_NAME_PATTERN = /^[\w+=,.@-]{1,64}$/;
+const ROLE_ARN_PATTERN = /^arn:aws[\w-]*:iam::\d{12}:role\/.+$/;
+// rate() with a whole number of minutes, hours or days, or cron() with five or six fields
+const SCHEDULE_PATTERN =
+  /^(rate\([1-9]\d* (minute|minutes|hour|hours|day|days)\)|cron\(\S+( \S+){4,5}\))$/;
+/** A query that runs its own stats fails every run: the alarm aggregates the results itself. */
+export const STATS_COMMAND_PATTERN = /(^|\|)\s*stats\b/i;
+
+const logAlarmRole = z.union([
+  z.object({ roleArn: z.string().regex(ROLE_ARN_PATTERN, 'Choose an IAM role') }),
+  z.object({
+    newRoleName: z
+      .string()
+      .regex(ROLE_NAME_PATTERN, 'Role names use up to 64 letters, numbers and +=,.@_-'),
+  }),
+]);
+
+const queryResults = z.number().int().min(1).max(MAX_QUERY_RESULTS);
+
+const logAlarmSettings = z
+  .object({
+    description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+    queryString: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_QUERY_LENGTH)
+      .refine((query) => !STATS_COMMAND_PATTERN.test(query), {
+        message: 'Leave out the stats command: the alarm aggregates the results itself',
+      }),
+    logGroupNames: z
+      .array(z.string().min(1).max(MAX_LOG_GROUP_NAME_LENGTH))
+      .min(1)
+      .max(MAX_LOG_GROUPS),
+    role: logAlarmRole,
+    scheduleExpression: z.string().trim().regex(SCHEDULE_PATTERN, {
+      message:
+        'The schedule must be rate(<number> minutes|hours|days) or cron() with 5 or 6 fields',
+    }),
+    startTimeOffset: z.number().int().min(1).max(MAX_TIME_OFFSET_SECONDS),
+    endTimeOffset: z.number().int().min(0).max(MAX_TIME_OFFSET_SECONDS),
+    aggregationExpression: z.string().trim().min(1).max(MAX_AGGREGATION_LENGTH),
+    queryResultsToEvaluate: queryResults,
+    queryResultsToAlarm: queryResults,
+    threshold: z.number(),
+    comparisonOperator: z.enum(STATIC_COMPARISON_OPERATORS),
+    treatMissingData: z.enum(TREAT_MISSING_DATA_VALUES),
+    actionsEnabled: z.boolean().optional(),
+    alarmActions: actionArns,
+    okActions: actionArns,
+    insufficientDataActions: actionArns,
+  })
+  .refine((input) => input.queryResultsToAlarm <= input.queryResultsToEvaluate, {
+    message: 'Query results to alarm must be less than or equal to the results evaluated',
+    path: ['queryResultsToAlarm'],
+  })
+  .refine((input) => input.endTimeOffset < input.startTimeOffset, {
+    message: 'The query time range must end after it starts',
+    path: ['endTimeOffset'],
+  });
+
+const createLogAlarmSchema = logAlarmSettings.and(
+  z.object({ name: alarmName, tags: alarmTags.optional() }),
+);
+
 const listAlarmsQuery = z.object({ state: z.enum(ALARM_STATES).optional() });
 const actionsEnabledSchema = z.object({ enabled: z.boolean() });
 const tagsSchema = z.object({ tags: alarmTags });
@@ -125,6 +197,14 @@ export function createAlarmsRoutes(service: AlarmsService) {
     )
     .post('/composite-alarms', validate('json', createCompositeAlarmSchema), async (context) =>
       context.json({ alarm: await service.createCompositeAlarm(context.req.valid('json')) }, 201),
+    )
+    .post('/log-alarms', validate('json', createLogAlarmSchema), async (context) =>
+      context.json({ alarm: await service.createLogAlarm(context.req.valid('json')) }, 201),
+    )
+    .put('/log-alarms/:name', validate('json', logAlarmSettings), async (context) =>
+      context.json({
+        alarm: await service.updateLogAlarm(context.req.param('name'), context.req.valid('json')),
+      }),
     )
     .put('/composite-alarms/:name', validate('json', compositeAlarmSettings), async (context) =>
       context.json({
@@ -169,5 +249,8 @@ export function createAlarmsRoutes(service: AlarmsService) {
     })
     .get('/alarms/:name/children', async (context) =>
       context.json({ alarms: await service.getChildren(context.req.param('name')) }),
+    )
+    .get('/alarms/:name/parents', async (context) =>
+      context.json({ alarms: await service.getParents(context.req.param('name')) }),
     );
 }

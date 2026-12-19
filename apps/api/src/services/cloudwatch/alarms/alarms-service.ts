@@ -9,6 +9,7 @@ import {
   ListTagsForResourceCommand,
   type MetricAlarm,
   PutCompositeAlarmCommand,
+  PutLogAlarmCommand,
   PutMetricAlarmCommand,
   type StateValue,
   TagResourceCommand,
@@ -21,6 +22,11 @@ import { CloudwatchRequestError, alreadyExistsError, notFoundError } from '../cl
 import { isPercentile } from '../metrics/metric-statistics.js';
 import { type MetricDimension, toSdkDimensions } from '../metrics/metrics-service.js';
 import { type AlarmActionAccess, NO_ACTION_ACCESS, type Undo } from './alarm-action-access.js';
+import {
+  EXISTING_LOG_ALARM_ROLES_ONLY,
+  type LogAlarmRoleChoice,
+  type LogAlarmRoles,
+} from './log-alarm-roles.js';
 import {
   ALARM_TYPES,
   type AlarmHistoryEntry,
@@ -115,6 +121,32 @@ export interface CreateCompositeAlarmInput extends CompositeAlarmSettings {
   tags?: Record<string, string>;
 }
 
+/** Every setting of a log alarm but its name, as the wizard sends it to create or edit. */
+export interface LogAlarmSettings extends AlarmActionsInput {
+  description?: string;
+  queryString: string;
+  logGroupNames: string[];
+  role: LogAlarmRoleChoice;
+  /** rate(5 minutes), or a cron() expression. */
+  scheduleExpression: string;
+  /** Seconds before each run that the queried time range starts. */
+  startTimeOffset: number;
+  /** Seconds before each run that the queried time range ends. */
+  endTimeOffset: number;
+  aggregationExpression: string;
+  queryResultsToEvaluate: number;
+  queryResultsToAlarm: number;
+  threshold: number;
+  comparisonOperator: (typeof STATIC_COMPARISON_OPERATORS)[number];
+  treatMissingData: (typeof TREAT_MISSING_DATA_VALUES)[number];
+  actionsEnabled?: boolean;
+}
+
+export interface CreateLogAlarmInput extends LogAlarmSettings {
+  name: string;
+  tags?: Record<string, string>;
+}
+
 function toSdkTags(tags: Record<string, string> | undefined) {
   const entries = Object.entries(tags ?? {});
   return entries.length > 0 ? entries.map(([Key, Value]) => ({ Key, Value })) : undefined;
@@ -177,6 +209,39 @@ function compositeAlarmCommand(
   });
 }
 
+function logAlarmCommand(
+  name: string,
+  settings: LogAlarmSettings,
+  roleArn: string,
+  tags?: Record<string, string>,
+): PutLogAlarmCommand {
+  return new PutLogAlarmCommand({
+    AlarmName: name,
+    AlarmDescription: settings.description || undefined,
+    ScheduledQueryConfiguration: {
+      QueryString: settings.queryString,
+      LogGroupIdentifiers: settings.logGroupNames,
+      ScheduledQueryRoleARN: roleArn,
+      ScheduleConfiguration: {
+        ScheduleExpression: settings.scheduleExpression,
+        StartTimeOffset: settings.startTimeOffset,
+        EndTimeOffset: settings.endTimeOffset,
+      },
+      AggregationExpression: settings.aggregationExpression,
+    },
+    QueryResultsToEvaluate: settings.queryResultsToEvaluate,
+    QueryResultsToAlarm: settings.queryResultsToAlarm,
+    Threshold: settings.threshold,
+    ComparisonOperator: settings.comparisonOperator,
+    TreatMissingData: settings.treatMissingData,
+    ActionsEnabled: settings.actionsEnabled ?? true,
+    AlarmActions: settings.alarmActions,
+    OKActions: settings.okActions,
+    InsufficientDataActions: settings.insufficientDataActions,
+    Tags: toSdkTags(tags),
+  });
+}
+
 function isDependedOnError(error: unknown): boolean {
   return error instanceof Error && DEPENDED_ON_PATTERN.test(error.message);
 }
@@ -184,6 +249,7 @@ function isDependedOnError(error: unknown): boolean {
 export function createAlarmsService(
   getClient: () => CloudWatchClient,
   actionAccess: AlarmActionAccess = NO_ACTION_ACCESS,
+  logAlarmRoles: LogAlarmRoles = EXISTING_LOG_ALARM_ROLES_ONLY,
 ) {
   /** Metric, composite and log alarms; each kind is listed only when AlarmTypes names it. */
   async function describeAlarms(input: DescribeAlarmsCommandInput): Promise<AlarmSummary[]> {
@@ -308,6 +374,43 @@ export function createAlarmsService(
     return getAlarm(name);
   }
 
+  /**
+   * Makes a new role first, if one was asked for, and deletes it again when the put fails, so a
+   * refused alarm leaves no role behind.
+   */
+  async function putLogAlarm(
+    name: string,
+    settings: LogAlarmSettings,
+    tags?: Record<string, string>,
+  ): Promise<void> {
+    const role = await logAlarmRoles.resolve(settings.role);
+    try {
+      await putWithAccess(name, settings, () =>
+        getClient().send(logAlarmCommand(name, settings, role.roleArn, tags)),
+      );
+    } catch (error) {
+      await role.undo();
+      throw error;
+    }
+  }
+
+  /** PutLogAlarm overwrites a log alarm of the same name, so creating checks first. */
+  async function createLogAlarm(input: CreateLogAlarmInput): Promise<AlarmSummary> {
+    await assertNameIsFree(input.name);
+    await putLogAlarm(input.name, input, input.tags);
+    return getAlarm(input.name);
+  }
+
+  /** A new PutLogAlarm with every setting; tags stay as they are. */
+  async function updateLogAlarm(name: string, settings: LogAlarmSettings): Promise<AlarmSummary> {
+    const current = await getAlarmOfType(name, 'LogAlarm');
+    await putLogAlarm(name, {
+      ...settings,
+      actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled,
+    });
+    return getAlarm(name);
+  }
+
   /** The emulator refuses to delete an alarm a composite alarm uses; that becomes a 409. */
   async function deleteAlarm(name: string): Promise<void> {
     await getAlarm(name);
@@ -389,6 +492,8 @@ export function createAlarmsService(
     updateAlarm,
     createCompositeAlarm,
     updateCompositeAlarm,
+    createLogAlarm,
+    updateLogAlarm,
     deleteAlarm,
     setActionsEnabled,
     getAlarmHistory,

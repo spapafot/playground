@@ -34,6 +34,25 @@ const createBody = {
   insufficientDataActions: [],
 };
 
+const LOG_ALARM_NAME = 'orders errors';
+const logAlarmSettings = {
+  queryString: 'fields @message | filter @message like /ERROR/',
+  logGroupNames: ['/orders/api'],
+  role: { newRoleName: 'CloudWatchLogAlarmRole_ab12' },
+  scheduleExpression: 'rate(5 minutes)',
+  startTimeOffset: 300,
+  endTimeOffset: 0,
+  aggregationExpression: 'count(*)',
+  queryResultsToEvaluate: 2,
+  queryResultsToAlarm: 1,
+  threshold: 1,
+  comparisonOperator: 'GreaterThanThreshold',
+  treatMissingData: 'missing',
+  alarmActions: [],
+  okActions: [],
+  insufficientDataActions: [],
+};
+
 function createApp() {
   const service = {
     listAlarms: vi.fn().mockResolvedValue([{ name: ALARM_NAME }]),
@@ -48,6 +67,9 @@ function createApp() {
     getTags: vi.fn().mockResolvedValue({ team: 'orders' }),
     setTags: vi.fn().mockResolvedValue(undefined),
     getChildren: vi.fn().mockResolvedValue([{ name: ALARM_NAME }]),
+    getParents: vi.fn().mockResolvedValue([{ name: COMPOSITE_NAME }]),
+    createLogAlarm: vi.fn().mockResolvedValue({ name: LOG_ALARM_NAME }),
+    updateLogAlarm: vi.fn().mockResolvedValue({ name: LOG_ALARM_NAME }),
   };
   return { service, routes: createAlarmsRoutes(service as unknown as AlarmsService) };
 }
@@ -192,5 +214,66 @@ describe('CloudWatch alarms routes', () => {
     expect(saved.status).toBe(HTTP_NO_CONTENT);
     expect(service.setTags).toHaveBeenCalledWith(ALARM_NAME, { team: 'checkout' });
     expect(children).toEqual({ status: 200, body: { alarms: [{ name: ALARM_NAME }] } });
+  });
+
+  it('should list the composite alarms whose rules use the alarm', async () => {
+    const { routes, service } = createApp();
+
+    const parents = await call(routes, `${alarmPath}/parents`);
+
+    expect(parents).toEqual({ status: 200, body: { alarms: [{ name: COMPOSITE_NAME }] } });
+    expect(service.getParents).toHaveBeenCalledWith(ALARM_NAME);
+  });
+
+  it('should create and edit a log alarm', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+    const logAlarmPath = `/log-alarms/${encodeURIComponent(LOG_ALARM_NAME)}`;
+
+    // Act
+    const created = await call(routes, '/log-alarms', 'POST', {
+      name: LOG_ALARM_NAME,
+      ...logAlarmSettings,
+      tags: { team: 'orders' },
+    });
+    const edited = await call(routes, logAlarmPath, 'PUT', {
+      ...logAlarmSettings,
+      role: { roleArn: 'arn:aws:iam::000000000000:role/log-alarms' },
+      scheduleExpression: 'cron(0/5 * * * ?)',
+    });
+
+    // Assert
+    expect(created).toEqual({ status: 201, body: { alarm: { name: LOG_ALARM_NAME } } });
+    expect(service.createLogAlarm).toHaveBeenCalledWith({
+      name: LOG_ALARM_NAME,
+      ...logAlarmSettings,
+      tags: { team: 'orders' },
+    });
+    expect(edited.status).toBe(200);
+    expect(service.updateLogAlarm).toHaveBeenCalledWith(
+      LOG_ALARM_NAME,
+      expect.objectContaining({ scheduleExpression: 'cron(0/5 * * * ?)' }),
+    );
+  });
+
+  it.each([
+    ['a query with its own stats', { queryString: 'fields x | stats count(*) as errors' }],
+    ['no log group', { logGroupNames: [] }],
+    ['a schedule that is no rate', { scheduleExpression: 'every 5 minutes' }],
+    ['more results to alarm than evaluated', { queryResultsToAlarm: 3 }],
+    ['a time range that ends before it starts', { endTimeOffset: 300 }],
+    ['a role name with spaces', { role: { newRoleName: 'my role' } }],
+    ['an operator for anomaly bands', { comparisonOperator: 'GreaterThanUpperThreshold' }],
+  ])('should refuse a log alarm with %s', async (_case, change) => {
+    const { routes, service } = createApp();
+
+    const response = await call(routes, '/log-alarms', 'POST', {
+      name: LOG_ALARM_NAME,
+      ...logAlarmSettings,
+      ...change,
+    });
+
+    expect(response.status).toBe(400);
+    expect(service.createLogAlarm).not.toHaveBeenCalled();
   });
 });

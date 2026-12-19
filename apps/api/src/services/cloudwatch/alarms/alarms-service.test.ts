@@ -7,6 +7,7 @@ import {
   EnableAlarmActionsCommand,
   ListTagsForResourceCommand,
   PutCompositeAlarmCommand,
+  PutLogAlarmCommand,
   PutMetricAlarmCommand,
   TagResourceCommand,
   UntagResourceCommand,
@@ -14,8 +15,11 @@ import {
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AlarmActionAccess } from './alarm-action-access.js';
+import type { LogAlarmRoles } from './log-alarm-roles.js';
 import {
   type CreateAlarmInput,
+  type CreateLogAlarmInput,
+  type LogAlarmSettings,
   type MetricAlarmSettings,
   createAlarmsService,
   toAlarmSummary,
@@ -319,6 +323,144 @@ describe('alarms service', () => {
         $metadata: { httpStatusCode: 409 },
       });
       expect(cloudwatchMock.commandCalls(PutMetricAlarmCommand)).toHaveLength(0);
+    });
+  });
+
+  describe('log alarms', () => {
+    const NEW_ROLE_ARN = 'arn:aws:iam::000000000000:role/CloudWatchLogAlarmRole_ab12';
+    const logAlarmSettings: LogAlarmSettings = {
+      description: 'Errors in the orders API',
+      queryString: 'fields @message | filter @message like /ERROR/',
+      logGroupNames: ['/orders'],
+      role: { newRoleName: 'CloudWatchLogAlarmRole_ab12' },
+      scheduleExpression: 'rate(5 minutes)',
+      startTimeOffset: 600,
+      endTimeOffset: 60,
+      aggregationExpression: 'count(*)',
+      queryResultsToEvaluate: 3,
+      queryResultsToAlarm: 2,
+      threshold: 5,
+      comparisonOperator: 'GreaterThanThreshold',
+      treatMissingData: 'notBreaching',
+      alarmActions: [TOPIC_ARN],
+      okActions: [],
+      insufficientDataActions: [],
+    };
+    const logAlarmInput: CreateLogAlarmInput = {
+      name: LOG_ALARM_NAME,
+      ...logAlarmSettings,
+      tags: { team: 'orders' },
+    };
+
+    function createRoles() {
+      const undo = vi.fn().mockResolvedValue(undefined);
+      const roles: LogAlarmRoles = {
+        resolve: vi.fn().mockResolvedValue({ roleArn: NEW_ROLE_ARN, undo }),
+      };
+      return {
+        roles,
+        undo,
+        logService: createAlarmsService(
+          () => new CloudWatchClient({ region: 'us-east-1' }),
+          undefined,
+          roles,
+        ),
+      };
+    }
+
+    it('should create the role and send every setting of the alarm', async () => {
+      // Arrange
+      const { logService, roles, undo } = createRoles();
+      cloudwatchMock
+        .on(DescribeAlarmsCommand)
+        .resolvesOnce({})
+        .resolves({ LogAlarms: [describedLogAlarm] });
+      cloudwatchMock.on(PutLogAlarmCommand).resolves({});
+
+      // Act
+      const alarm = await logService.createLogAlarm(logAlarmInput);
+
+      // Assert
+      expect(alarm.type).toBe('LogAlarm');
+      expect(roles.resolve).toHaveBeenCalledWith({ newRoleName: 'CloudWatchLogAlarmRole_ab12' });
+      expect(undo).not.toHaveBeenCalled();
+      expect(cloudwatchMock.commandCalls(PutLogAlarmCommand)[0]?.args[0].input).toEqual({
+        AlarmName: LOG_ALARM_NAME,
+        AlarmDescription: 'Errors in the orders API',
+        ScheduledQueryConfiguration: {
+          QueryString: 'fields @message | filter @message like /ERROR/',
+          LogGroupIdentifiers: ['/orders'],
+          ScheduledQueryRoleARN: NEW_ROLE_ARN,
+          ScheduleConfiguration: {
+            ScheduleExpression: 'rate(5 minutes)',
+            StartTimeOffset: 600,
+            EndTimeOffset: 60,
+          },
+          AggregationExpression: 'count(*)',
+        },
+        QueryResultsToEvaluate: 3,
+        QueryResultsToAlarm: 2,
+        Threshold: 5,
+        ComparisonOperator: 'GreaterThanThreshold',
+        TreatMissingData: 'notBreaching',
+        ActionsEnabled: true,
+        AlarmActions: [TOPIC_ARN],
+        OKActions: [],
+        InsufficientDataActions: [],
+        Tags: [{ Key: 'team', Value: 'orders' }],
+      });
+    });
+
+    it('should delete the new role when the alarm is refused', async () => {
+      // Arrange
+      const { logService, undo } = createRoles();
+      cloudwatchMock.on(DescribeAlarmsCommand).resolves({});
+      cloudwatchMock
+        .on(PutLogAlarmCommand)
+        .rejects(Object.assign(new Error('refused'), { name: 'ValidationException' }));
+
+      // Act
+      const creating = logService.createLogAlarm(logAlarmInput);
+
+      // Assert
+      await expect(creating).rejects.toThrow('refused');
+      expect(undo).toHaveBeenCalledOnce();
+    });
+
+    it('should make no role when the name is taken', async () => {
+      // Arrange
+      const { logService, roles } = createRoles();
+      cloudwatchMock.on(DescribeAlarmsCommand).resolves({ MetricAlarms: [describedAlarm] });
+
+      // Act
+      const creating = logService.createLogAlarm(logAlarmInput);
+
+      // Assert
+      await expect(creating).rejects.toMatchObject({ $metadata: { httpStatusCode: 409 } });
+      expect(roles.resolve).not.toHaveBeenCalled();
+    });
+
+    it('should edit only a log alarm, keeping its actions setting', async () => {
+      // Arrange
+      const { logService } = createRoles();
+      cloudwatchMock
+        .on(DescribeAlarmsCommand)
+        .resolves({ LogAlarms: [{ ...describedLogAlarm, ActionsEnabled: false }] });
+      cloudwatchMock.on(PutLogAlarmCommand).resolves({});
+
+      // Act
+      await logService.updateLogAlarm(LOG_ALARM_NAME, logAlarmSettings);
+      cloudwatchMock.on(DescribeAlarmsCommand).resolves({ MetricAlarms: [describedAlarm] });
+      const editingMetricAlarm = logService.updateLogAlarm(ALARM_NAME, logAlarmSettings);
+
+      // Assert
+      expect(cloudwatchMock.commandCalls(PutLogAlarmCommand)[0]?.args[0].input).toMatchObject({
+        ActionsEnabled: false,
+        Tags: undefined,
+      });
+      await expect(editingMetricAlarm).rejects.toThrow(
+        `The alarm ${ALARM_NAME} is a metric alarm.`,
+      );
     });
   });
 
