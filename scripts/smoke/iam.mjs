@@ -1,5 +1,7 @@
 // Browser smoke test for the IAM screens. Needs the API (8787), the web dev server (5173) and
 // the emulator running. Usage: node scripts/smoke/iam.mjs [screenshot directory]
+import { Buffer } from 'node:buffer';
+import { generateKeyPairSync } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,6 +29,20 @@ const roleName = `lc-iam-smoke-role-${suffix}`;
 const groupName = `lc-iam-smoke-group-${suffix}`;
 const userName = `lc-iam-smoke-user-${suffix}`;
 const accountAlias = `lc-iam-smoke-${suffix}`;
+const samlProviderName = `lc-iam-smoke-saml-${suffix}`;
+const oidcHost = `lc-iam-smoke-oidc-${suffix}.example.com`;
+const samlProviderArn = `arn:aws:iam::${ACCOUNT_ID}:saml-provider/${samlProviderName}`;
+const oidcProviderArn = `arn:aws:iam::${ACCOUNT_ID}:oidc-provider/${oidcHost}`;
+const webIdentityRoleName = `lc-iam-smoke-web-${suffix}`;
+// IAM refuses SAML metadata under 1000 characters, so the certificate is padded
+const samlMetadata =
+  '<?xml version="1.0" encoding="UTF-8"?><md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://idp.example.com/smoke">' +
+  '<md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">' +
+  '<md:KeyDescriptor use="signing"><ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:X509Data><ds:X509Certificate>' +
+  'MIIC'.padEnd(1200, 'A') +
+  '</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>' +
+  '<md:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="https://idp.example.com/sso"/>' +
+  '</md:IDPSSODescriptor></md:EntityDescriptor>';
 const policyArn = `arn:aws:iam::${ACCOUNT_ID}:policy/${policyName}`;
 const policyDocument = JSON.stringify({
   Version: '2012-10-17',
@@ -245,6 +261,105 @@ async function editAccountSettings(page) {
   }
 }
 
+async function addIdentityProviders(page) {
+  log(`Identity providers: add SAML provider ${samlProviderName}`);
+  await openPage(
+    page,
+    `${BASE_URL}/iam/identity-providers`,
+    page.getByRole('heading', { level: 1, name: /Identity providers/ }),
+  );
+  await expectTitle(page, 'Identity providers | IAM');
+  await page.getByRole('button', { name: 'Add provider' }).first().click();
+  await page.getByRole('textbox', { name: /Provider name/ }).fill(samlProviderName);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'metadata.xml',
+    mimeType: 'text/xml',
+    buffer: Buffer.from(samlMetadata),
+  });
+  await screenshot(page, 'add-saml-provider');
+  await page.getByRole('button', { name: 'Add provider' }).click();
+  await expectFlash(page, `Identity provider ${samlProviderName} added.`);
+  await page.getByRole('heading', { level: 1, name: samlProviderName }).waitFor();
+
+  log('SAML provider: add a private key, then require encrypted assertions');
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  await page.getByRole('button', { name: 'Add private key' }).click();
+  await page
+    .getByRole('dialog')
+    .locator('input[type="file"]')
+    .setInputFiles({
+      name: 'key.pem',
+      mimeType: 'application/x-pem-file',
+      buffer: Buffer.from(privateKey.export({ type: 'pkcs8', format: 'pem' })),
+    });
+  await page.getByRole('dialog').getByRole('button', { name: 'Add private key' }).click();
+  await expectFlash(page, 'Private key added.');
+  await page.getByRole('button', { name: 'Edit assertion encryption' }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('radio', { name: /^Required/ })
+    .check();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, 'Assertion encryption updated.');
+  await screenshot(page, 'saml-provider');
+
+  log(`Identity providers: add OpenID Connect provider ${oidcHost}`);
+  await openPage(
+    page,
+    `${BASE_URL}/iam/identity-providers/create`,
+    page.getByRole('heading', { level: 1, name: 'Add an Identity provider' }),
+  );
+  await page.getByRole('radio', { name: /OpenID Connect/ }).check();
+  await page.getByRole('textbox', { name: /Provider URL/ }).fill(`https://${oidcHost}`);
+  await page.getByRole('textbox', { name: /Audience/ }).fill('smoke-app');
+  await page.getByRole('button', { name: 'Add provider' }).click();
+  await expectFlash(page, `Identity provider ${oidcHost} added.`);
+  await page.getByRole('button', { name: 'Add audience' }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('textbox', { name: /Audience/ })
+    .fill('smoke-app-2');
+  await page.getByRole('dialog').getByRole('button', { name: 'Add audience' }).click();
+  await expectFlash(page, 'Audience smoke-app-2 added.');
+  await page.getByRole('cell', { name: 'smoke-app-2' }).waitFor();
+  await screenshot(page, 'oidc-provider');
+}
+
+async function createWebIdentityRole(page) {
+  log(`Create role ${webIdentityRoleName} that trusts the OpenID Connect provider`);
+  await openPage(
+    page,
+    `${BASE_URL}/iam/roles/create`,
+    page.getByRole('radio', { name: /Web identity/ }),
+  );
+  await page.getByRole('radio', { name: /Web identity/ }).check();
+  await page.getByRole('button', { name: /Identity provider/ }).click();
+  await page.getByRole('option', { name: oidcHost }).click();
+  await page.getByRole('button', { name: /Audience/ }).click();
+  await page.getByRole('option', { name: 'smoke-app-2' }).click();
+  await screenshot(page, 'create-role-web-identity');
+  await clickNext(page);
+  await clickNext(page);
+  await page.getByRole('textbox', { name: 'Role name' }).fill(webIdentityRoleName);
+  await page.getByText('sts:AssumeRoleWithWebIdentity').first().waitFor();
+  await page.getByRole('button', { name: 'Create role', exact: true }).click();
+  await expectFlash(page, `Role ${webIdentityRoleName} created.`);
+}
+
+async function deleteIdentityProviders(page) {
+  log('Delete both identity providers from the list');
+  for (const name of [samlProviderName, oidcHost]) {
+    const radio = page.getByRole('radio', { name: `Select ${name}` });
+    await openPage(page, `${BASE_URL}/iam/identity-providers`, radio);
+    await radio.check();
+    await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox').fill('delete');
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expectFlash(page, `Identity provider ${name} was deleted.`);
+  }
+}
+
 async function createPolicy(page) {
   log(`Create policy ${policyName}`);
   await openPage(
@@ -442,6 +557,10 @@ async function deletePolicy(page) {
 async function cleanUp() {
   await api('DELETE', '/iam/account-alias').catch(() => {});
   await api('DELETE', '/iam/password-policy').catch(() => {});
+  await api('DELETE', `/iam/roles/${webIdentityRoleName}`).catch(() => {});
+  for (const arn of [samlProviderArn, oidcProviderArn]) {
+    await api('DELETE', `/iam/identity-providers/${encodeURIComponent(arn)}`).catch(() => {});
+  }
   await api('DELETE', `/iam/users/${userName}`).catch(() => {});
   await api('DELETE', `/iam/groups/${groupName}`).catch(() => {});
   await api('DELETE', `/iam/roles/${roleName}`).catch(() => {});
@@ -459,6 +578,9 @@ async function run() {
     await showDashboard(page);
     await editAccountAlias(page);
     await editAccountSettings(page);
+    await addIdentityProviders(page);
+    await createWebIdentityRole(page);
+    await deleteIdentityProviders(page);
     await createPolicy(page);
     await createRole(page);
     await editTrustPolicy(page);

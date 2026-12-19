@@ -39,6 +39,11 @@ const RESOURCE_COUNTERS: ResourceCounter[] = [
   { label: 'Users', href: iamPaths.users, count: (summary) => summary.users },
   { label: 'Roles', href: iamPaths.roles, count: (summary) => summary.roles },
   { label: 'Policies', href: iamPaths.policies, count: (summary) => summary.policies },
+  {
+    label: 'Identity providers',
+    href: iamPaths.identityProviders,
+    count: (summary) => summary.identityProviders,
+  },
 ];
 
 function ResourceCounters({ summary }: { summary: AccountSummary }) {

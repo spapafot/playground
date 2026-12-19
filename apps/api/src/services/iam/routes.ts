@@ -3,6 +3,7 @@ import { createAccessKeyRoutes } from './access-keys/routes.js';
 import { createAccountSettingsRoutes } from './account-settings/routes.js';
 import { createAccountRoutes } from './account/routes.js';
 import { createGroupRoutes } from './groups/routes.js';
+import { createIdentityProviderRoutes } from './identity-providers/routes.js';
 import type { IamAreaRoutes, IamContext } from './iam-context.js';
 import type { IamService } from './iam-service.js';
 import { createPolicyRoutes } from './policies/routes.js';
@@ -20,7 +21,10 @@ const SERVICE_AREA_ROUTES: readonly ((service: IamService) => Hono)[] = [
 ];
 
 /** The areas added after the split take the clients instead of the combined service. */
-const CONTEXT_AREA_ROUTES: readonly IamAreaRoutes[] = [createAccountSettingsRoutes];
+const CONTEXT_AREA_ROUTES: readonly IamAreaRoutes[] = [
+  createAccountSettingsRoutes,
+  createIdentityProviderRoutes,
+];
 
 export function createIamRoutes(service: IamService, context: IamContext): Hono {
   const routes = new Hono();

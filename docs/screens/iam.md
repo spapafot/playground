@@ -56,6 +56,9 @@ Capture limitations, not features: the first set shows "Access denied" (flash on
 | User group               | `/iam/groups/<encoded group name>`            |
 | Add users (group)        | `/iam/groups/<encoded group name>/users`      |
 | Attach policies (group)  | `/iam/groups/<encoded group name>/attach`     |
+| Identity providers       | `/iam/identity-providers`                     |
+| Add an Identity provider | `/iam/identity-providers/create`              |
+| Identity provider        | `/iam/identity-providers/<encoded ARN>`       |
 | Account settings         | `/iam/account-settings`                       |
 | Edit password policy     | `/iam/account-settings/password-policy`       |
 
@@ -70,8 +73,18 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - Right, container h2 "AWS Account": "Account ID" (copy icon, aria "Copy Account ID") `<account id>`; "Account Alias" with link "Create"; "Sign-in URL for IAM users in this account" (copy icon, aria "Copy Sign-in URL") `https://<account id>.signin.aws.amazon.com/console`.
 - Right, container h2 "Tools" (external icon): link "Policy simulator" + "The simulator evaluates the policies that you choose and determines the effective permissions for each of the actions that you specify."
 - Right, container h2 "Additional information" (external icon): links "Security best practices in IAM", "IAM documentation", "Videos, blog posts, and additional resources".
-- Playground keeps: the "IAM resources" counters (five list calls, cheap; Identity providers can be left out) and "AWS Account" with Account ID and Account Alias. Leaves out What's new, Tools, Additional information, Sign-in URL (it points at the AWS sign-in page, which does not reach the emulator).
+- Playground keeps: the "IAM resources" counters (from GetAccountSummary) and "AWS Account" with Account ID and Account Alias. Leaves out What's new, Tools, Additional information, Sign-in URL (it points at the AWS sign-in page, which does not reach the emulator).
 - Account Alias (built without a capture): the alias with inline links "Edit" and "Delete" (aria "Edit account alias", "Delete account alias"), or "Create" (aria "Create account alias"). Create and Edit open a modal "Create alias for AWS account `<account id>`" / "Edit alias for AWS account `<account id>`" with "Preferred alias" (constraint "Use 3 to 63 lowercase letters, numbers and hyphens.") and primary "Create alias" / "Save changes"; flash "Account alias `<alias>` saved.". Delete asks "Delete account alias?" (primary "Delete"), flash "Account alias `<alias>` deleted.". The alias is checked before sending: length, characters, a hyphen at either end, two hyphens in a row.
+
+## Identity providers (built without a capture)
+
+- Side nav "Identity providers" under "Access Management", after "IAM user groups". Breadcrumbs IAM > Identity providers [> `<provider>`] [> Add provider]. Dashboard counter "Identity providers" (GetAccountSummary `Providers`).
+- List: h1 "Identity providers (`<n>`)" + Info, description "Use an identity provider (IdP) to manage your user identities outside of AWS, and give them permissions to use AWS resources in your account.", search "Find identity providers", columns "Provider" (link; SAML name or OIDC URL without https://) | "Type" ("SAML" / "OpenID Connect") | "Creation time". Single selection; "Delete" (shared typed-confirmation dialog, flash "Identity provider `<name>` was deleted.") and primary "Add provider". Empty: "No identity providers".
+- Add provider (page, side nav closed): h1 "Add an Identity provider", container "Configure provider" with tiles "Provider type": "SAML" / "OpenID Connect" (descriptions from the console's tiles). SAML: "Provider name" ("Enter a meaningful name to identify this provider.", "Maximum 128 characters. Use alphanumeric or '.\_-' characters."), "Metadata document" ("This document is issued by your IdP.", file upload "Choose file"). OpenID Connect: "Provider URL" (placeholder "https://"), "Audience". Container "Add tags - optional" with the tag editor. Primary "Add provider", flash "Identity provider `<name>` added.", then the provider page. A taken name or a refused URL shows on its field.
+- Provider page: h1 name, "Delete". "Summary": Provider, Provider type, Creation time, ARN (copy).
+  - SAML: "Metadata" (Valid until, Size; "Download metadata" saves `<name>-metadata.xml`, "Replace metadata" opens a file upload modal). "SAML encryption": "Assertion encryption mode" with "Edit" (radios "Allowed" / "Required"; Required is disabled until the provider has a private key), table "Private keys (`<n>`)" (Key ID | Added) with "Remove" (disabled for the last key while Required) and "Add private key" (PEM file, at most 2).
+  - OpenID Connect: table "Audiences (`<n>`)" with "Remove audience" (not the last one) and "Add audience"; table "Thumbprints (`<n>`)" with "Manage" (up to 5 rows of 40 hexadecimal characters).
+  - "Tags (`<n>`)" with "Manage tags", as on roles.
 
 ## Account settings (built without a capture)
 
@@ -121,7 +134,9 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - After a service is chosen (convention): a radio group of use cases appears under the Select; for Lambda the single use case is "Lambda" with "Allows Lambda functions to call AWS services on your behalf." (that text is verbatim: step 3 prefills the role Description with it).
 - AWS account (convention): radios "This account (`<account id>`)" / "Another AWS account" (with "Account ID" input), checkboxes "Require external ID", "Require MFA".
 - Custom trust policy (convention): container "Custom trust policy" with the policy editor (as in Edit trust policy) prefilled with `{"Version": "2012-10-17", "Statement": [{"Sid": "Statement1", "Effect": "Allow", "Principal": {}, "Action": "sts:AssumeRole"}]}`.
-- Playground keeps: AWS service (a short Select of the services the emulator runs, such as Lambda and API Gateway), AWS account, Custom trust policy. Leaves out Web identity and SAML 2.0 federation (no identity providers).
+- Playground keeps all five tiles. AWS service offers the services Playground covers that assume roles (Amplify, API Gateway, Bedrock, Bedrock AgentCore, EC2, Elastic Container Service (use case "Elastic Container Service Task"), EventBridge, Lambda, RDS ("RDS - Enhanced Monitoring"), S3 ("S3 Batch Operations"), SNS); Custom trust policy covers any other principal.
+- Web identity (built without a capture): container h2 "Web identity" with the tile's description. "Identity provider" Select (link "Add an identity provider" next to it) with the groups "Built-in providers" ("Amazon Cognito", "Login with Amazon", "Facebook", "Google") and "OpenID Connect providers in this account". A built-in provider asks for "Identity pool ID" (Cognito), "Application ID" (Amazon, Facebook) or "Audience" (Google) in an input; an OpenID Connect provider offers its audiences in an "Audience" Select. The trust policy allows `sts:AssumeRoleWithWebIdentity` for the Federated principal (the provider ARN, or `cognito-identity.amazonaws.com`, `www.amazon.com`, `graph.facebook.com`, `accounts.google.com`) with `StringEquals` on `<provider>:aud` (`:app_id` for Amazon and Facebook).
+- SAML 2.0 federation (built without a capture): container h2 "SAML 2.0 federation". "SAML 2.0-based provider" Select of the account's SAML providers (with "Add an identity provider"), "Access to AWS" radios "Allow programmatic access only" / "Allow programmatic and AWS Management Console access" (default). Console access adds `StringEquals` `SAML:aud` = `https://signin.aws.amazon.com/saml`; programmatic access asks for "Attribute" (SAML:aud, SAML:edupersonaffiliation, SAML:edupersonorgdn, SAML:edupersonprincipalname, SAML:iss, SAML:namequalifier, SAML:sub, SAML:sub_type) and "Value". The action is `sts:AssumeRoleWithSAML`.
 
 ### Step 2: Add permissions (+ Info)
 
@@ -612,11 +627,11 @@ Containers in order. Only "Access keys" is kept.
 
 ## Left out of Playground
 
-- Side nav: the search box, "Identity providers", "Root access management", "Temporary delegation requests", "Access reports", "Multi-account access", "Related consoles".
-- Dashboard: What's new, Tools, Additional information, Sign-in URL, the Identity providers counter.
+- Side nav: the search box, "Root access management", "Temporary delegation requests", "Access reports", "Multi-account access", "Related consoles".
+- Dashboard: What's new, Tools, Additional information, Sign-in URL.
 - Account settings: the Regional STS endpoints table.
 - Roles: "Roles Anywhere". Role: Last Accessed and Revoke sessions tabs, Simulate, Permissions boundary, Generate policy based on CloudTrail events, Edit role summary.
-- Create role: Web identity, SAML 2.0 federation, Create inline policy, Set permissions boundary.
+- Create role: Create inline policy, Set permissions boundary.
 - Policy editor: Visual mode, the statement side panel, "Add new statement", Security / Warnings / Suggestions, "Check for new access", "Preview external access", the expand-to-viewport button.
 - Policy: Last Accessed tab, the Summary view, "Attached as a permissions boundary", the Policies "Actions" menu.
 - Create user: console access checkbox, "Copy permissions", permissions boundary.
@@ -648,3 +663,6 @@ Checked against the running emulator with the SDK; Playground is built around th
 - Account alias: `CreateAccountAlias` replaces the alias the account had (an account has one). A name outside 3 to 63 lowercase letters, digits and hyphens fails ValidationError 400; deleting a missing alias fails NoSuchEntity 404.
 - Password policy: `GetAccountPasswordPolicy` answers NoSuchEntity 404 without a policy. `UpdateAccountPasswordPolicy` resets every setting it is not given (an empty call leaves a minimum length of 6 and everything off). Limits: minimum length 6 to 128, MaxPasswordAge up to 1095, PasswordReusePrevention up to 24 (ValidationError 400). `ExpirePasswords` is true when MaxPasswordAge is set.
 - STS: `SetSecurityTokenServicePreferences` works; `GetAccountSummary` reports the choice as GlobalEndpointTokenVersion 1 or 2.
+- SAML providers: `CreateSAMLProvider` refuses metadata under 1000 characters or that is not SAML metadata (InvalidInput 400 "Invalid SAML metadata document"); a taken name fails EntityAlreadyExists 409. `UpdateSAMLProvider` replaces the metadata, sets AssertionEncryptionMode and adds or removes private keys (at most 2, LimitExceeded 409). Required fails InvalidInput 400 ("no private key is present") until a key exists. The emulator does not check that a private key is a key, and it lets the last key go while Required.
+- OpenID Connect providers: the emulator works out a thumbprint itself when none is given. An http URL fails InvalidInput 400; a taken URL fails EntityAlreadyExists 409. Audiences (client IDs) and thumbprints can be changed; `UpdateOpenIDConnectProvider` is a stub (501). `ListOpenIDConnectProviders` answers ARNs only.
+- `GetAccountSummary` counts SAML and OpenID Connect providers under `Providers`.

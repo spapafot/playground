@@ -177,4 +177,61 @@ describe('CreateRolePage', () => {
       ).toBeInTheDocument();
     });
   });
+
+  describe('when the role trusts an identity provider', () => {
+    const OIDC_ARN = 'arn:aws:iam::000000000000:oidc-provider/token.example.com';
+    const PROVIDERS_URL = '/api/iam/identity-providers';
+
+    it('should trust the chosen OpenID Connect provider and audience', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockWizardApi({
+        [PROVIDERS_URL]: {
+          body: {
+            identityProviders: [
+              { arn: OIDC_ARN, name: 'token.example.com', type: 'OIDC', createDate: null },
+            ],
+          },
+        },
+        [`${PROVIDERS_URL}/${encodeURIComponent(OIDC_ARN)}`]: {
+          body: {
+            identityProvider: {
+              arn: OIDC_ARN,
+              name: 'token.example.com',
+              type: 'OIDC',
+              createDate: null,
+              url: 'https://token.example.com',
+              audiences: ['app-1'],
+              thumbprints: [],
+              tags: {},
+            },
+          },
+        },
+        [`POST ${iamApiUrls.roles}`]: { status: 201, body: { role: createRoleDetail(ROLE_NAME) } },
+      });
+      renderApp(CREATE_ROLE_PATH);
+
+      await user.click(await screen.findByRole('radio', { name: /Web identity/ }));
+      await user.click(await screen.findByRole('button', { name: /Identity provider/ }));
+      await user.click(await screen.findByRole('option', { name: 'token.example.com' }));
+      await user.click(await screen.findByRole('button', { name: /Audience/ }));
+      await user.click(await screen.findByRole('option', { name: 'app-1' }));
+      await clickNext(user);
+      await clickNext(user);
+      await user.type(await screen.findByLabelText('Role name'), ROLE_NAME);
+      await user.click(screen.getByRole('button', { name: 'Create role' }));
+
+      expect(await screen.findByText(`Role ${ROLE_NAME} created.`)).toBeInTheDocument();
+      const [body] = getRequestBodies(fetchMock, 'POST', iamApiUrls.roles) as {
+        trustPolicy: string;
+      }[];
+      expect(JSON.parse(body?.trustPolicy ?? '')).toMatchObject({
+        Statement: [
+          {
+            Principal: { Federated: OIDC_ARN },
+            Condition: { StringEquals: { 'token.example.com:aud': 'app-1' } },
+          },
+        ],
+      });
+    });
+  });
 });

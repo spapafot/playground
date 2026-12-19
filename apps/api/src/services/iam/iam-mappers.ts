@@ -151,6 +151,8 @@ export interface AccountSummary {
   groups: number;
   roles: number;
   policies: number;
+  /** SAML and OIDC identity providers. */
+  identityProviders: number;
 }
 
 function toIsoDate(date: Date | undefined): string | null {
@@ -376,6 +378,7 @@ export function toAccountSummary(summaryMap: Record<string, number> | undefined)
     groups: summaryMap?.Groups ?? 0,
     roles: summaryMap?.Roles ?? 0,
     policies: summaryMap?.Policies ?? 0,
+    identityProviders: summaryMap?.Providers ?? 0,
   };
 }
 

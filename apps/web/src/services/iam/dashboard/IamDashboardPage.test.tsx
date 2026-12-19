@@ -6,13 +6,17 @@ import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/t
 import { iamApiUrls } from '../iam-test-data';
 
 const ALIAS_URL = '/api/iam/account-alias';
-const EMPTY_SUMMARY = { summary: { users: 0, groups: 0, roles: 0, policies: 0 } };
+const EMPTY_SUMMARY = {
+  summary: { users: 0, groups: 0, roles: 0, policies: 0, identityProviders: 0 },
+};
 
 describe('IamDashboardPage', () => {
   it('should link each resource count to its list', async () => {
     // Arrange
     mockApi({
-      [iamApiUrls.summary]: { body: { summary: { users: 2, groups: 1, roles: 3, policies: 4 } } },
+      [iamApiUrls.summary]: {
+        body: { summary: { users: 2, groups: 1, roles: 3, policies: 4, identityProviders: 5 } },
+      },
       [ALIAS_URL]: { body: { alias: null } },
     });
 
@@ -32,6 +36,10 @@ describe('IamDashboardPage', () => {
     expect(screen.getByRole('link', { name: 'Policies (4)' })).toHaveAttribute(
       'href',
       '/iam/policies',
+    );
+    expect(screen.getByRole('link', { name: 'Identity providers (5)' })).toHaveAttribute(
+      'href',
+      '/iam/identity-providers',
     );
     expect(screen.getByRole('button', { name: 'Copy Account ID' })).toBeInTheDocument();
   });

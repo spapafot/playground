@@ -7,6 +7,10 @@ import {
   ACCOUNT_SETTINGS_TITLE,
 } from './account-settings/account-settings-routes';
 import { policyNameFromArn } from './iam-names';
+import {
+  IDENTITY_PROVIDER_ROUTES,
+  IDENTITY_PROVIDERS_TITLE,
+} from './identity-providers/identity-providers-routes';
 import { IAM_BASE_PATH, iamPaths } from './iam-paths';
 
 const IamDashboardPage = lazy(async () => ({
@@ -140,6 +144,7 @@ export const iamService: ServiceDefinition = {
         { type: 'link', text: POLICIES_TITLE, href: iamPaths.policies },
         { type: 'link', text: USERS_TITLE, href: iamPaths.users },
         { type: 'link', text: GROUPS_TITLE, href: iamPaths.groups },
+        { type: 'link', text: IDENTITY_PROVIDERS_TITLE, href: iamPaths.identityProviders },
         { type: 'link', text: ACCOUNT_SETTINGS_TITLE, href: iamPaths.accountSettings },
       ],
     },
@@ -310,6 +315,7 @@ export const iamService: ServiceDefinition = {
         },
       ],
     },
+    ...IDENTITY_PROVIDER_ROUTES,
     ...ACCOUNT_SETTINGS_ROUTES,
   ],
 };

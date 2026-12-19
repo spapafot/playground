@@ -130,6 +130,8 @@ export interface AccountSummary {
   groups: number;
   roles: number;
   policies: number;
+  /** SAML and OpenID Connect identity providers. */
+  identityProviders: number;
 }
 
 export interface CreateRoleInput {
