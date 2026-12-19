@@ -28,7 +28,8 @@ Capture limitations, not features: the first set shows "Access denied" (flash on
   - Expandable section "Access reports" (expanded): "Access Analyzer" with indented children "Resource analysis", "Unused access", "Analyzer settings"; then "Policy simulator", "Credential report".
   - Expandable section "Multi-account access" (expanded): "Account access manager", "Organization activity", "Service control policies", "Resource control policies".
   - Divider, small italic h4 "Related consoles": "IAM Identity Center", "AWS Organizations" (external).
-- Playground side nav: "Dashboard", then the expandable section "Access Management" (expanded) with "Roles", "Policies", "IAM users", "IAM user groups", "Account settings". The shell uses the service's `fullName` both as the side nav title and as the breadcrumb root, so the title reads "IAM" (the console's "Identity and Access Management (IAM)" needs a separate side nav title in the shell, requested from the lead).
+- Playground side nav: the title "Identity and Access Management (IAM)", the "Search IAM" box, "Dashboard", then the expandable section "Access Management" (expanded) with "Roles", "Policies", "IAM users", "IAM user groups", "Identity providers", "Account settings".
+- Search IAM (built without a capture): an autosuggest under the side nav title on every IAM page, aria-label and placeholder "Search IAM". It loads the roles, policies (AWS managed ones too), users, user groups and identity providers once something is typed, and lists the ones whose names contain the text, case ignored, names that start with it first. Groups "Roles", "Policies", "Users", "User groups", "Identity providers", each with its count, "(`<n>`)", or "(first 5 of `<n>`)" when it shows only the first 5. Choosing one opens its page and clears the box. "Loading IAM resources" while loading, "No matching IAM resources" when nothing matches. The console also finds policy actions and account tasks: left out.
 - Active item in blue bold: "Dashboard", "Roles", "Policies", "IAM users" or "IAM user groups", following the page.
 - The side nav is open on the dashboard, list and detail pages and on Create user group; closed on the wizards (Create role, Create policy, Create user, Create access key) and on Edit trust policy.
 - Page header pattern: h1 + "Info" link on list and detail pages and most wizard steps. Lists: h1 with grey counter "(n)" and the description under it. Detail pages: h1 = resource name, actions on the right, no description.
@@ -627,7 +628,7 @@ Containers in order. Only "Access keys" is kept.
 
 ## Left out of Playground
 
-- Side nav: the search box, "Root access management", "Temporary delegation requests", "Access reports", "Multi-account access", "Related consoles".
+- Side nav: the search results for policy actions and account tasks, "Root access management", "Temporary delegation requests", "Access reports", "Multi-account access", "Related consoles".
 - Dashboard: What's new, Tools, Additional information, Sign-in URL.
 - Account settings: the Regional STS endpoints table.
 - Roles: "Roles Anywhere". Role: Last Accessed and Revoke sessions tabs, Simulate, Permissions boundary, Generate policy based on CloudTrail events, Edit role summary.

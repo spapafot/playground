@@ -12,6 +12,7 @@ import {
   IDENTITY_PROVIDERS_TITLE,
 } from './identity-providers/identity-providers-routes';
 import { IAM_BASE_PATH, iamPaths } from './iam-paths';
+import { IamSearchSlot } from './search/IamSearchSlot';
 
 const IamDashboardPage = lazy(async () => ({
   default: (await import('./dashboard/IamDashboardPage')).IamDashboardPage,
@@ -133,6 +134,7 @@ export const iamService: ServiceDefinition = {
   icon: SERVICE_ICONS.iam,
   basePath: IAM_BASE_PATH,
   homePath: iamPaths.dashboard,
+  navigationItemsControl: IamSearchSlot,
   navItems: [
     { type: 'link', text: DASHBOARD_TITLE, href: iamPaths.dashboard },
     {

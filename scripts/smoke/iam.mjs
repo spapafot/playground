@@ -384,6 +384,18 @@ async function createPolicy(page) {
   await screenshot(page, 'policy-detail');
 }
 
+async function searchIam(page) {
+  log(`Search IAM for ${roleName} and open it`);
+  const search = page.getByRole('combobox', { name: 'Search IAM' });
+  await openPage(page, `${BASE_URL}/iam/dashboard`, search);
+  await search.fill(roleName);
+  const option = page.getByRole('option', { name: roleName });
+  await option.waitFor();
+  await screenshot(page, 'search-iam');
+  await option.click();
+  await page.getByRole('heading', { level: 1, name: roleName }).waitFor();
+}
+
 async function createRole(page) {
   log(`Create role ${roleName} for Lambda with the policy`);
   await openPage(
@@ -583,6 +595,7 @@ async function run() {
     await deleteIdentityProviders(page);
     await createPolicy(page);
     await createRole(page);
+    await searchIam(page);
     await editTrustPolicy(page);
     await createGroup(page);
     await createUser(page);
