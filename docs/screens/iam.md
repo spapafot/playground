@@ -141,7 +141,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 
 ### Step 2: Add permissions (+ Info)
 
-- Tiles, 2 columns: "Use existing policy" (selected) - "Attach an existing managed policy to the role." / "Create inline policy" - "Create a new policy that will be attached directly to the role." Playground keeps "Use existing policy" only (convention for the inline branch: the policy editor of Create policy).
+- Tiles, 2 columns: "Use existing policy" (selected) - "Attach an existing managed policy to the role." / "Create inline policy" - "Create a new policy that will be attached directly to the role." The inline branch (built without a capture) shows the "Policy editor" container of Create policy and a container "Inline policy details" with "Policy name" ("Enter a meaningful name to identify this policy.", "Maximum 128 characters. Use alphanumeric and '+=,.@-_' characters."). The review lists it as Type "Customer inline", Attached as "Permissions policy". If IAM refuses the policy, Playground deletes the new role again.
 - Container table h2 "Permissions policies" with counter "(1244)" + Info, refresh icon button (aria "Refresh policies"), no other actions. Description "Choose one or more policies to attach to your new role."
 - Text filter "Search", FormField "Filter by Type" Select, default "All types" (options not captured; convention: "All types", "AWS managed", "Customer managed", "AWS managed - job function"). Pagination, preferences.
 - Multi-selection (checkboxes). Columns: Policy name (default sort, ascending; header has an external-link icon, the link opens the policy in a new tab) | Type | Description.
@@ -205,6 +205,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - Container table h2 "Permissions policies" with counter "(1)" + Info. Description "You can attach up to 20 managed policies."
 - Actions in order: refresh icon button (aria "Refresh policies"), "Simulate" (external icon, opens the Policy simulator), "Remove" (disabled without a selection), "Add permissions" (dropdown button, normal).
 - "Add permissions" items (convention): "Attach policies", "Create inline policy".
+- "Create inline policy" (built without a capture, the same for users and user groups): a page with the side nav closed and the breadcrumb "Create inline policy", the two steps of Create policy: "Specify permissions" (the policy editor) and "Review and create" ("Policy details" with "Policy name" only, and "Permissions defined in this policy" with "Edit"). Primary "Create policy", flash "Policy `<policy name>` created.", back to the Permissions tab. A name the role, user or group already uses fails on the name field ("`<name>` already has an inline policy named `<policy>`."), since IAM would replace that policy without asking.
 - Text filter "Search", FormField "Filter by Type", Select "All types". Pagination, preferences. Multi-selection (checkboxes).
 - Columns: Policy name (default sort, ascending; external-link icon in the header) | Type | Attached entities.
   - Policy name: expand toggle, policy icon, link.
@@ -460,7 +461,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - Container table "Permissions policies" with counter "(1)", no Info.
 - Description: "Permissions are defined by policies attached to the user directly or through groups."
 - Actions in order: refresh (aria "Refresh policies"), "Simulate" (normal, external-link icon), "Remove" (normal, disabled without a selection), "Add permissions" (normal button dropdown).
-- "Add permissions" items (convention): "Add permissions", "Create inline policy".
+- "Add permissions" items (convention): "Attach policies", "Create inline policy".
 - Filter "Search", then FormField "Filter by Type" Select, default "All types". Options (convention): "All types", "AWS managed", "AWS managed - job function", "Customer managed", "Inline".
 - Columns: Policy name (default sort, ascending, external-link icon) | Type | Attached via.
   - Policy name: expand toggle + link. Type: "Customer managed", "AWS managed", "AWS managed - job function", "Inline" (convention for the last).
@@ -635,7 +636,6 @@ Containers in order. Only "Access keys" is kept.
 - Dashboard: What's new, Tools, Additional information, Sign-in URL.
 - Account settings: the Regional STS endpoints table.
 - Roles: "Roles Anywhere". Role: Last Accessed tab, Simulate, Generate policy based on CloudTrail events.
-- Create role: Create inline policy.
 - Policy editor: Visual mode, the statement side panel, "Add new statement", Security / Warnings / Suggestions, "Check for new access", "Preview external access", the expand-to-viewport button.
 - Policy: Last Accessed tab, the Summary view.
 - Create user: console access checkbox, "Copy permissions".

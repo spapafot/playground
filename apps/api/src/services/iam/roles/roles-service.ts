@@ -33,6 +33,8 @@ export interface CreateRoleInput {
   tags?: Record<string, string>;
   policyArns?: string[];
   permissionsBoundaryArn?: string;
+  /** A policy embedded in the role, as Create role step 2 "Create inline policy" makes. */
+  inlinePolicy?: { policyName: string; document: string };
 }
 
 /** The inline policy name the console uses to revoke a role's sessions. */
@@ -79,6 +81,10 @@ export function createRolesService(getClient: () => IAMClient, dependencies: Rol
     return toRoleDetail(expectEntity(response.Role, 'Role'));
   }
 
+  /**
+   * Creates the role, then attaches and embeds its policies. If one of those fails the role is
+   * deleted again, so a failed create leaves nothing behind.
+   */
   async function createRole(input: CreateRoleInput): Promise<RoleDetail> {
     const response = await getClient().send(
       new CreateRoleCommand({
@@ -91,7 +97,21 @@ export function createRolesService(getClient: () => IAMClient, dependencies: Rol
         Tags: hasTags(input.tags) ? toTagList(input.tags) : undefined,
       }),
     );
-    await attachPolicies('role', input.roleName, input.policyArns ?? []);
+    try {
+      await attachPolicies('role', input.roleName, input.policyArns ?? []);
+      if (input.inlinePolicy) {
+        await getClient().send(
+          new PutRolePolicyCommand({
+            RoleName: input.roleName,
+            PolicyName: input.inlinePolicy.policyName,
+            PolicyDocument: input.inlinePolicy.document,
+          }),
+        );
+      }
+    } catch (error) {
+      await deleteRole(input.roleName).catch(() => undefined);
+      throw error;
+    }
     return toRoleDetail(expectEntity(response.Role, 'Role'));
   }
 

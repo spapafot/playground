@@ -287,6 +287,12 @@ export function useAttachPolicies(kind: PrincipalKind, name: string) {
 }
 
 /** "Remove" on a Permissions tab: detaches managed policies and deletes inline ones. */
+export function usePutInlinePolicy(kind: PrincipalKind, name: string) {
+  return useIamMutation<void, { policyName: string; document: string }>(
+    ({ policyName, document }) => iamApi.putInlinePolicy(kind, name, policyName, document),
+  );
+}
+
 export function useRemovePrincipalPolicies(kind: PrincipalKind, name: string) {
   return useIamMutation<BatchResult<AttachedPolicy>, AttachedPolicy[]>((policies) =>
     runEach(policies, (policy) =>

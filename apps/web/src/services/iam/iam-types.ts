@@ -146,6 +146,7 @@ export interface CreateRoleInput {
   tags?: Record<string, string>;
   policyArns?: string[];
   permissionsBoundaryArn?: string;
+  inlinePolicy?: { policyName: string; document: string };
 }
 
 export interface UpdateRoleInput {

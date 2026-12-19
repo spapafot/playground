@@ -3,11 +3,15 @@ import { getJsonErrorText } from '../../../utils/json';
 import { toTagMap, type TagDraft } from '../../../utils/tags';
 import { hasTagErrors, validateIamTags } from '../iam-tags';
 import type { CreateRoleInput } from '../iam-types';
+import { validateInlinePolicyName } from '../inline-policies/inline-policy-model';
 import { chosenBoundaryArn, validateBoundaryChoice } from '../permissions-boundary/boundary-choice';
+import { DEFAULT_POLICY_DOCUMENT, validateDocument } from '../policy-form/policy-form-model';
 
 export type TrustedEntityType =
   'AWS_SERVICE' | 'AWS_ACCOUNT' | 'WEB_IDENTITY' | 'SAML' | 'CUSTOM_TRUST_POLICY';
 export type SamlAccess = 'programmatic' | 'console';
+/** Create role step 2: attach managed policies, or embed a new inline policy. */
+export type PermissionsChoice = 'existing' | 'inline';
 export type AccountScope = 'this' | 'other';
 
 export const STEP_INDEX = { trustedEntity: 0, permissions: 1, review: 2 } as const;
@@ -209,7 +213,10 @@ export interface RoleWizardValues {
   samlAccess: SamlAccess;
   samlAttribute: string;
   samlAttributeValue: string;
+  permissionsChoice: PermissionsChoice;
   policyArns: string[];
+  inlinePolicyName: string;
+  inlinePolicyDocument: string;
   usesBoundary: boolean;
   boundaryArn: string | null;
   roleName: string;
@@ -247,7 +254,10 @@ export function createDefaultValues(): RoleWizardValues {
     samlAccess: 'console',
     samlAttribute: 'SAML:aud',
     samlAttributeValue: '',
+    permissionsChoice: 'existing',
     policyArns: [],
+    inlinePolicyName: '',
+    inlinePolicyDocument: DEFAULT_POLICY_DOCUMENT,
     usesBoundary: false,
     boundaryArn: null,
     roleName: '',
@@ -372,12 +382,31 @@ export function validateRoleDetails(values: RoleWizardValues): RoleDetailsErrors
   return errors;
 }
 
+export interface PermissionsErrors {
+  inlinePolicyName?: string;
+  inlinePolicyDocument?: string;
+  boundaryArn?: string;
+}
+
+export function validatePermissions(values: RoleWizardValues): PermissionsErrors {
+  const errors: PermissionsErrors = {};
+  if (values.permissionsChoice === 'inline') {
+    const documentError = validateDocument(values.inlinePolicyDocument);
+    if (documentError) errors.inlinePolicyDocument = documentError;
+    const nameError = validateInlinePolicyName(values.inlinePolicyName, [], '');
+    if (nameError) errors.inlinePolicyName = nameError;
+  }
+  const boundaryError = validateBoundaryChoice(values);
+  if (boundaryError) errors.boundaryArn = boundaryError;
+  return errors;
+}
+
 export function isStepValid(stepIndex: number, values: RoleWizardValues): boolean {
   if (stepIndex === STEP_INDEX.trustedEntity) {
     return Object.keys(validateTrustedEntity(values)).length === 0;
   }
   if (stepIndex === STEP_INDEX.permissions) {
-    return validateBoundaryChoice(values) === undefined;
+    return Object.keys(validatePermissions(values)).length === 0;
   }
   if (stepIndex === STEP_INDEX.review) {
     return (
@@ -396,7 +425,14 @@ export function buildCreateRoleInput(values: RoleWizardValues): CreateRoleInput 
     trustPolicy: buildTrustPolicy(values),
     description: description || undefined,
     tags: Object.keys(tags).length > 0 ? tags : undefined,
-    policyArns: values.policyArns.length > 0 ? values.policyArns : undefined,
+    policyArns:
+      values.permissionsChoice === 'existing' && values.policyArns.length > 0
+        ? values.policyArns
+        : undefined,
+    inlinePolicy:
+      values.permissionsChoice === 'inline'
+        ? { policyName: values.inlinePolicyName.trim(), document: values.inlinePolicyDocument }
+        : undefined,
     permissionsBoundaryArn: chosenBoundaryArn(values),
   };
 }

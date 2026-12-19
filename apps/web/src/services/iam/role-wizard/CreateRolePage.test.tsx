@@ -74,6 +74,43 @@ describe('CreateRolePage', () => {
     });
   });
 
+  describe('when the user creates an inline policy in step 2', () => {
+    it('should send the inline policy instead of managed policies', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const document = JSON.stringify({
+        Version: '2012-10-17',
+        Statement: [{ Effect: 'Allow', Action: 'logs:*', Resource: '*' }],
+      });
+      const fetchMock = mockWizardApi({
+        [`POST ${iamApiUrls.roles}`]: { status: 201, body: { role: createRoleDetail(ROLE_NAME) } },
+      });
+      renderApp(CREATE_ROLE_PATH);
+      await chooseLambda(user);
+      await clickNext(user);
+      await user.click(await screen.findByRole('checkbox', { name: 'Select AdministratorAccess' }));
+      await user.click(screen.getByRole('radio', { name: /Create inline policy/ }));
+      fireEvent.change(await screen.findByLabelText('Policy editor'), {
+        target: { value: document },
+      });
+      await clickNext(user);
+      expect(await screen.findByText('Enter a policy name.')).toBeVisible();
+      await user.type(screen.getByLabelText('Policy name'), 'logs-access');
+      await clickNext(user);
+      await user.type(await screen.findByLabelText('Role name'), ROLE_NAME);
+      expect(screen.getByText('Customer inline')).toBeInTheDocument();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create role' }));
+
+      // Assert
+      expect(await screen.findByText(`Role ${ROLE_NAME} created.`)).toBeInTheDocument();
+      const [body] = getRequestBodies(fetchMock, 'POST', iamApiUrls.roles);
+      expect(body).toMatchObject({ inlinePolicy: { policyName: 'logs-access', document } });
+      expect(body).not.toHaveProperty('policyArns');
+    });
+  });
+
   describe('when the user sets a permissions boundary', () => {
     it('should send the boundary and list it in the review', async () => {
       // Arrange

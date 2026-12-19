@@ -45,12 +45,17 @@ interface RoleReviewStepProps {
 
 interface PermissionsSummaryProps {
   policyArns: string[];
+  inlinePolicyName: string | undefined;
   boundaryArn: string | undefined;
 }
 
-function PermissionsSummary({ policyArns, boundaryArn }: PermissionsSummaryProps) {
+function PermissionsSummary({
+  policyArns,
+  inlinePolicyName,
+  boundaryArn,
+}: PermissionsSummaryProps) {
   const { data: policies } = usePolicies();
-  if (policyArns.length === 0 && !boundaryArn) {
+  if (policyArns.length === 0 && !inlinePolicyName && !boundaryArn) {
     return (
       <Box textAlign="center" fontWeight="bold">
         No permissions added
@@ -67,6 +72,15 @@ function PermissionsSummary({ policyArns, boundaryArn }: PermissionsSummaryProps
   };
   const rows = [
     ...policyArns.map((policyArn) => toRow(policyArn, 'Permissions policy')),
+    ...(inlinePolicyName
+      ? [
+          {
+            policyName: inlinePolicyName,
+            type: 'Customer inline',
+            attachedAs: 'Permissions policy',
+          },
+        ]
+      : []),
     ...(boundaryArn ? [toRow(boundaryArn, 'Permissions boundary')] : []),
   ];
 
@@ -157,7 +171,10 @@ export function RoleReviewStep({
       </Header>
       <Container>
         <PermissionsSummary
-          policyArns={values.policyArns}
+          policyArns={values.permissionsChoice === 'existing' ? values.policyArns : []}
+          inlinePolicyName={
+            values.permissionsChoice === 'inline' ? values.inlinePolicyName.trim() : undefined
+          }
           boundaryArn={chosenBoundaryArn(values)}
         />
       </Container>

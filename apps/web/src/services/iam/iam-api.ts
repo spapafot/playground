@@ -115,6 +115,18 @@ export const iamApi = {
       )
     ).policy,
 
+  /** Creates the inline policy, or replaces the one with the same name. */
+  putInlinePolicy: (
+    kind: PrincipalKind,
+    name: string,
+    policyName: string,
+    document: string,
+  ): Promise<void> =>
+    request<void>(
+      `${principalApiPath(kind, name)}/inline-policies/${encodeURIComponent(policyName)}`,
+      { method: 'PUT', body: { document } },
+    ),
+
   deleteInlinePolicy: (kind: PrincipalKind, name: string, policyName: string): Promise<void> =>
     request<void>(
       `${principalApiPath(kind, name)}/inline-policies/${encodeURIComponent(policyName)}`,

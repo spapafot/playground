@@ -58,6 +58,14 @@ beforeEach(() => {
   iamMock.reset();
 });
 
+const CREATED_ROLE = {
+  RoleName: ROLE_NAME,
+  RoleId: 'AROA1',
+  Arn: `arn:aws:iam::000000000000:role/${ROLE_NAME}`,
+  Path: '/',
+  CreateDate: CREATED,
+};
+
 describe('createRole', () => {
   it('should create the role and then attach each policy', async () => {
     // Arrange
@@ -89,11 +97,59 @@ describe('createRole', () => {
       Description: undefined,
       Path: undefined,
       MaxSessionDuration: undefined,
+      PermissionsBoundary: undefined,
       Tags: [{ Key: 'team', Value: 'payments' }],
     });
     expect(
       iamMock.commandCalls(AttachRolePolicyCommand).map((call) => call.args[0].input.PolicyArn),
     ).toEqual([POLICY_ARN, AWS_POLICY_ARN]);
+  });
+
+  it('should embed the inline policy chosen in the wizard', async () => {
+    // Arrange
+    iamMock.on(CreateRoleCommand).resolves({ Role: CREATED_ROLE });
+    iamMock.on(PutRolePolicyCommand).resolves({});
+
+    // Act
+    await service.createRole({
+      roleName: ROLE_NAME,
+      trustPolicy: '{}',
+      inlinePolicy: { policyName: 'logs', document: '{"Version":"2012-10-17"}' },
+    });
+
+    // Assert
+    expect(iamMock.commandCalls(PutRolePolicyCommand)[0]?.args[0].input).toEqual({
+      RoleName: ROLE_NAME,
+      PolicyName: 'logs',
+      PolicyDocument: '{"Version":"2012-10-17"}',
+    });
+  });
+
+  it('should delete the new role again when its inline policy is refused', async () => {
+    // Arrange
+    iamMock.on(CreateRoleCommand).resolves({ Role: CREATED_ROLE });
+    iamMock
+      .on(PutRolePolicyCommand)
+      .rejects(
+        Object.assign(new Error('Syntax errors in policy.'), { name: 'MalformedPolicyDocument' }),
+      );
+    iamMock.on(ListAttachedRolePoliciesCommand).resolves({ AttachedPolicies: [] });
+    iamMock.on(ListRolePoliciesCommand).resolves({ PolicyNames: [] });
+    iamMock.on(ListInstanceProfilesForRoleCommand).resolves({ InstanceProfiles: [] });
+    iamMock.on(DeleteRoleCommand).resolves({});
+
+    // Act
+    const creation = service.createRole({
+      roleName: ROLE_NAME,
+      trustPolicy: '{}',
+      inlinePolicy: { policyName: 'logs', document: '{}' },
+    });
+
+    // Assert
+    await expect(creation).rejects.toThrow('Syntax errors in policy.');
+    expect(iamMock.commandCalls(DeleteRoleCommand)[0]?.args[0].input).toEqual({
+      RoleName: ROLE_NAME,
+    });
   });
 });
 

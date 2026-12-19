@@ -12,6 +12,7 @@ import {
   policyArns,
   sessionDuration,
   documentSchema,
+  inlinePolicySchema,
   tagsBodySchema,
 } from '../iam-schemas.js';
 import type { IamService } from '../iam-service.js';
@@ -26,6 +27,7 @@ const createRoleSchema = z.object({
   tags: tagsSchema.optional(),
   policyArns: policyArns.optional(),
   permissionsBoundaryArn: policyArn.optional(),
+  inlinePolicy: inlinePolicySchema.optional(),
 });
 
 const updateRoleSchema = z.object({

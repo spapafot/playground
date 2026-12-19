@@ -27,6 +27,7 @@ import { TableFilterRow } from './TableFilterRow';
 
 const RESOURCE_LABEL = 'policies';
 const ATTACH_POLICIES_ITEM_ID = 'attach-policies';
+const CREATE_INLINE_POLICY_ITEM_ID = 'create-inline-policy';
 
 /** The third column: "Attached entities" on roles and groups, "Attached via" on users. */
 export type PermissionsThirdColumn = 'attachedEntities' | 'attachedVia';
@@ -158,7 +159,7 @@ function RemovePoliciesModal({
 
 /**
  * The "Permissions policies" table of the role, user and group Permissions tabs: managed and
- * inline policies, "Remove", and "Add permissions" > "Attach policies".
+ * inline policies, "Remove", and "Add permissions" > "Attach policies" or "Create inline policy".
  */
 export function PermissionsPoliciesTable({
   kind,
@@ -262,9 +263,15 @@ export function PermissionsPoliciesTable({
                   Remove
                 </Button>
                 <ButtonDropdown
-                  items={[{ id: ATTACH_POLICIES_ITEM_ID, text: 'Attach policies' }]}
+                  items={[
+                    { id: ATTACH_POLICIES_ITEM_ID, text: 'Attach policies' },
+                    { id: CREATE_INLINE_POLICY_ITEM_ID, text: 'Create inline policy' },
+                  ]}
                   onItemClick={({ detail }) => {
                     if (detail.id === ATTACH_POLICIES_ITEM_ID) navigate(attachPoliciesPath);
+                    if (detail.id === CREATE_INLINE_POLICY_ITEM_ID) {
+                      navigate(iamPaths.createInlinePolicy(kind, name));
+                    }
                   }}
                 >
                   Add permissions

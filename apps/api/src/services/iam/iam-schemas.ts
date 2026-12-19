@@ -44,5 +44,9 @@ export const sessionDuration = z
   .max(MAX_SESSION_DURATION_SECONDS);
 
 export const documentSchema = z.object({ document: policyDocument });
+export const inlinePolicySchema = z.object({
+  policyName: entityName(MAX_POLICY_NAME_LENGTH),
+  document: policyDocument,
+});
 export const tagsBodySchema = z.object({ tags: tagsSchema });
 export const policyArnsBodySchema = z.object({ policyArns: policyArns.min(1) });

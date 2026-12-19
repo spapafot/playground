@@ -32,6 +32,15 @@ const EditTrustPolicyPage = lazy(async () => ({
 const AttachRolePoliciesPage = lazy(async () => ({
   default: (await import('./components/AttachPoliciesPage')).AttachRolePoliciesPage,
 }));
+const CreateRoleInlinePolicyPage = lazy(async () => ({
+  default: (await import('./inline-policies/CreateInlinePolicyPage')).CreateRoleInlinePolicyPage,
+}));
+const CreateUserInlinePolicyPage = lazy(async () => ({
+  default: (await import('./inline-policies/CreateInlinePolicyPage')).CreateUserInlinePolicyPage,
+}));
+const CreateGroupInlinePolicyPage = lazy(async () => ({
+  default: (await import('./inline-policies/CreateInlinePolicyPage')).CreateGroupInlinePolicyPage,
+}));
 const SetRoleBoundaryPage = lazy(async () => ({
   default: (await import('./permissions-boundary/SetPermissionsBoundaryPage')).SetRoleBoundaryPage,
 }));
@@ -90,6 +99,7 @@ const POLICIES_TITLE = 'Policies';
 const USERS_TITLE = 'IAM users';
 const GROUPS_TITLE = 'IAM user groups';
 const SET_BOUNDARY_TITLE = 'Set permissions boundary';
+const CREATE_INLINE_POLICY_TITLE = 'Create inline policy';
 const ATTACH_POLICIES_TITLE = 'Attach policies';
 
 const DASHBOARD_BREADCRUMB: Breadcrumb = { text: DASHBOARD_TITLE, href: iamPaths.dashboard };
@@ -204,6 +214,19 @@ export const iamService: ServiceDefinition = {
       ],
     },
     {
+      path: iamPaths.createRoleInlinePolicyPattern,
+      component: CreateRoleInlinePolicyPage,
+      pageTitle: () => CREATE_INLINE_POLICY_TITLE,
+      breadcrumbs: (params) => [
+        ...roleBreadcrumbs(params),
+        {
+          text: CREATE_INLINE_POLICY_TITLE,
+          href: iamPaths.createInlinePolicy('role', routeName(params)),
+        },
+      ],
+      closesNavigation: true,
+    },
+    {
       path: iamPaths.setRoleBoundaryPattern,
       component: SetRoleBoundaryPage,
       pageTitle: () => SET_BOUNDARY_TITLE,
@@ -296,6 +319,19 @@ export const iamService: ServiceDefinition = {
       ],
     },
     {
+      path: iamPaths.createUserInlinePolicyPattern,
+      component: CreateUserInlinePolicyPage,
+      pageTitle: () => CREATE_INLINE_POLICY_TITLE,
+      breadcrumbs: (params) => [
+        ...userBreadcrumbs(params),
+        {
+          text: CREATE_INLINE_POLICY_TITLE,
+          href: iamPaths.createInlinePolicy('user', routeName(params)),
+        },
+      ],
+      closesNavigation: true,
+    },
+    {
       path: iamPaths.setUserBoundaryPattern,
       component: SetUserBoundaryPage,
       pageTitle: () => SET_BOUNDARY_TITLE,
@@ -349,6 +385,19 @@ export const iamService: ServiceDefinition = {
           href: iamPaths.attachPolicies('group', routeName(params)),
         },
       ],
+    },
+    {
+      path: iamPaths.createGroupInlinePolicyPattern,
+      component: CreateGroupInlinePolicyPage,
+      pageTitle: () => CREATE_INLINE_POLICY_TITLE,
+      breadcrumbs: (params) => [
+        ...groupBreadcrumbs(params),
+        {
+          text: CREATE_INLINE_POLICY_TITLE,
+          href: iamPaths.createInlinePolicy('group', routeName(params)),
+        },
+      ],
+      closesNavigation: true,
     },
     ...IDENTITY_PROVIDER_ROUTES,
     ...ACCOUNT_SETTINGS_ROUTES,

@@ -499,6 +499,18 @@ async function createGroup(page) {
   await page.getByRole('tab', { name: 'Permissions' }).click();
   await page.getByRole('link', { name: policyName }).waitFor();
   await screenshot(page, 'group-permissions');
+
+  log(`User group ${groupName}: create an inline policy`);
+  await page.getByRole('button', { name: 'Add permissions' }).click();
+  await page.getByRole('menuitem', { name: 'Create inline policy' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Specify permissions' }).waitFor();
+  await typeIntoCodeEditor(page, policyDocument);
+  await clickNext(page);
+  await page.getByRole('textbox', { name: 'Policy name' }).fill('smoke-inline');
+  await screenshot(page, 'create-inline-policy');
+  await page.getByRole('button', { name: 'Create policy', exact: true }).click();
+  await expectFlash(page, 'Policy smoke-inline created.');
+  await page.getByText('Customer inline').first().waitFor();
 }
 
 async function createUser(page) {
