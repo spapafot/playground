@@ -74,6 +74,57 @@ describe('CreateRolePage', () => {
     });
   });
 
+  describe('when the user sets a permissions boundary', () => {
+    it('should send the boundary and list it in the review', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockWizardApi({
+        [`POST ${iamApiUrls.roles}`]: { status: 201, body: { role: createRoleDetail(ROLE_NAME) } },
+      });
+      renderApp(CREATE_ROLE_PATH);
+      await chooseLambda(user);
+      await clickNext(user);
+      await user.click(await screen.findByRole('button', { name: /Set permissions boundary/ }));
+      await user.click(
+        screen.getByRole('checkbox', { name: /Use a permissions boundary to control/ }),
+      );
+      await user.click(await screen.findByRole('radio', { name: 'Select orders-policy' }));
+      await clickNext(user);
+      await user.type(await screen.findByLabelText('Role name'), ROLE_NAME);
+      expect(screen.getByText('Permissions boundary')).toBeInTheDocument();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create role' }));
+
+      // Assert
+      expect(await screen.findByText(`Role ${ROLE_NAME} created.`)).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', iamApiUrls.roles)[0]).toMatchObject({
+        permissionsBoundaryArn: ordersPolicy.arn,
+      });
+    });
+
+    it('should ask for a policy when the boundary is turned on without one', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockWizardApi();
+      renderApp(CREATE_ROLE_PATH);
+      await chooseLambda(user);
+      await clickNext(user);
+      await user.click(await screen.findByRole('button', { name: /Set permissions boundary/ }));
+      await user.click(
+        screen.getByRole('checkbox', { name: /Use a permissions boundary to control/ }),
+      );
+
+      // Act
+      await clickNext(user);
+
+      // Assert
+      expect(
+        await screen.findByText('Choose a policy to use as the permissions boundary.'),
+      ).toBeInTheDocument();
+    });
+  });
+
   describe('when the user moves through the steps', () => {
     it('should require a service before leaving step 1', async () => {
       // Arrange

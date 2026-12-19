@@ -33,6 +33,7 @@ export interface CreateUserInput {
   tags?: Record<string, string>;
   groupNames?: string[];
   policyArns?: string[];
+  permissionsBoundaryArn?: string;
 }
 
 type UsersDependencies = Pick<AccessKeysService, 'callerAccessKeyId' | 'listAccessKeySummaries'> &
@@ -76,7 +77,11 @@ export function createUsersService(getClient: () => IAMClient, dependencies: Use
 
   async function getUser(userName: string): Promise<UserDetail> {
     const user = await getSdkUser(getClient(), userName);
-    return { ...(await summarizeUser(user)), tags: toTagMap(user.Tags) };
+    return {
+      ...(await summarizeUser(user)),
+      tags: toTagMap(user.Tags),
+      permissionsBoundaryArn: user.PermissionsBoundary?.PermissionsBoundaryArn ?? null,
+    };
   }
 
   async function addUserToGroups(userName: string, groupNames: string[]): Promise<void> {
@@ -98,6 +103,7 @@ export function createUsersService(getClient: () => IAMClient, dependencies: Use
       new CreateUserCommand({
         UserName: input.userName,
         Path: input.path || undefined,
+        PermissionsBoundary: input.permissionsBoundaryArn,
         Tags: hasTags(input.tags) ? toTagList(input.tags) : undefined,
       }),
     );

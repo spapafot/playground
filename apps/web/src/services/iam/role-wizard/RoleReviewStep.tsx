@@ -13,6 +13,7 @@ import { TagsEditor } from '../../../components/TagsEditor';
 import { PolicyDocumentView } from '../components/PolicyDocumentView';
 import { policyNameFromArn } from '../iam-names';
 import { usePolicies } from '../iam-queries';
+import { chosenBoundaryArn } from '../permissions-boundary/boundary-choice';
 import {
   buildTrustPolicy,
   type RoleDetailsErrors,
@@ -31,6 +32,7 @@ const TAGS_DESCRIPTION =
 interface PolicySummaryRow {
   policyName: string;
   type: string;
+  attachedAs: string;
 }
 
 interface RoleReviewStepProps {
@@ -41,28 +43,38 @@ interface RoleReviewStepProps {
   onEdit: (stepIndex: number) => void;
 }
 
-function PermissionsSummary({ policyArns }: { policyArns: string[] }) {
+interface PermissionsSummaryProps {
+  policyArns: string[];
+  boundaryArn: string | undefined;
+}
+
+function PermissionsSummary({ policyArns, boundaryArn }: PermissionsSummaryProps) {
   const { data: policies } = usePolicies();
-  if (policyArns.length === 0) {
+  if (policyArns.length === 0 && !boundaryArn) {
     return (
       <Box textAlign="center" fontWeight="bold">
         No permissions added
       </Box>
     );
   }
-  const rows: PolicySummaryRow[] = policyArns.map((policyArn) => {
+  const toRow = (policyArn: string, attachedAs: string): PolicySummaryRow => {
     const policy = policies?.find((candidate) => candidate.arn === policyArn);
     return {
       policyName: policy?.policyName ?? policyNameFromArn(policyArn),
       type: policy?.type ?? '-',
+      attachedAs,
     };
-  });
+  };
+  const rows = [
+    ...policyArns.map((policyArn) => toRow(policyArn, 'Permissions policy')),
+    ...(boundaryArn ? [toRow(boundaryArn, 'Permissions boundary')] : []),
+  ];
 
   return (
     <Table
       variant="embedded"
       items={rows}
-      trackBy="policyName"
+      trackBy={(row) => `${row.attachedAs}:${row.policyName}`}
       header={<Header variant="h3">Permissions policy summary</Header>}
       columnDefinitions={[
         {
@@ -72,7 +84,7 @@ function PermissionsSummary({ policyArns }: { policyArns: string[] }) {
           isRowHeader: true,
         },
         { id: 'type', header: 'Type', cell: (row) => row.type },
-        { id: 'attachedAs', header: 'Attached as', cell: () => 'Permissions policy' },
+        { id: 'attachedAs', header: 'Attached as', cell: (row) => row.attachedAs },
       ]}
     />
   );
@@ -144,7 +156,10 @@ export function RoleReviewStep({
         Step 2: Add permissions
       </Header>
       <Container>
-        <PermissionsSummary policyArns={values.policyArns} />
+        <PermissionsSummary
+          policyArns={values.policyArns}
+          boundaryArn={chosenBoundaryArn(values)}
+        />
       </Container>
 
       <Header variant="h2">Step 3: Add tags</Header>

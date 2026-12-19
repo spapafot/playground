@@ -423,6 +423,49 @@ async function createRole(page) {
   await screenshot(page, 'role-permissions');
 }
 
+async function editRoleSummaryAndBoundary(page) {
+  log(`Role ${roleName}: edit the summary, set and remove a permissions boundary`);
+  await openPage(
+    page,
+    `${BASE_URL}/iam/roles/${roleName}`,
+    page.getByRole('heading', { level: 1, name: roleName }),
+  );
+  await page.getByRole('button', { name: `Edit role summary for ${roleName}` }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Description' }).fill('Smoke test role');
+  await dialog.getByRole('button', { name: /Maximum session duration/ }).click();
+  await dialog.getByRole('option', { name: '2 hours', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, `Role ${roleName} updated.`);
+  await page.getByText('Smoke test role').waitFor();
+
+  await page.getByRole('button', { name: /Permissions boundary/ }).click();
+  await page.getByRole('button', { name: 'Set permissions boundary' }).click();
+  await page
+    .getByRole('heading', { level: 1, name: `Set permissions boundary for ${roleName}` })
+    .waitFor();
+  await page.getByRole('searchbox', { name: 'Search policies' }).fill(policyName);
+  await page.getByRole('radio', { name: `Select ${policyName}` }).check();
+  await screenshot(page, 'set-permissions-boundary');
+  await page.getByRole('button', { name: 'Set boundary' }).click();
+  await expectFlash(page, `Permissions boundary set for ${roleName}.`);
+  await page.getByText('(set)').waitFor();
+  await screenshot(page, 'role-permissions-boundary');
+  await page.getByRole('button', { name: 'Remove boundary' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove boundary' }).click();
+  await expectFlash(page, `Permissions boundary removed from ${roleName}.`);
+
+  log(`Role ${roleName}: revoke active sessions`);
+  await page.getByRole('tab', { name: 'Revoke sessions' }).click();
+  await page.getByRole('button', { name: 'Revoke active sessions' }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('checkbox', { name: /I acknowledge/ })
+    .check();
+  await page.getByRole('dialog').getByRole('button', { name: 'Revoke active sessions' }).click();
+  await expectFlash(page, `Active sessions of ${roleName} revoked.`);
+}
+
 async function editTrustPolicy(page) {
   log('Edit the trust policy');
   await page.getByRole('tab', { name: 'Trust relationships' }).click();
@@ -596,6 +639,7 @@ async function run() {
     await createPolicy(page);
     await createRole(page);
     await searchIam(page);
+    await editRoleSummaryAndBoundary(page);
     await editTrustPolicy(page);
     await createGroup(page);
     await createUser(page);

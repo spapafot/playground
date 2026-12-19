@@ -19,6 +19,8 @@ function createServiceStub() {
     updateAccessKeyStatus: vi.fn().mockResolvedValue(undefined),
     createPolicyVersion: vi.fn().mockResolvedValue({ versionId: 'v2' }),
     removeUserFromGroup: vi.fn().mockResolvedValue(undefined),
+    listPolicyEntities: vi.fn().mockResolvedValue([]),
+    revokeSessions: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -108,6 +110,44 @@ describe('IAM routes', () => {
     // Assert
     expect(response.status).toBe(200);
     expect(service.getPolicy).toHaveBeenCalledWith(POLICY_ARN);
+  });
+
+  it('should list the entities a policy bounds when asked for boundary usage', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+
+    // Act
+    const response = await call(
+      routes,
+      `/policies/${encodeURIComponent(POLICY_ARN)}/entities?usage=PermissionsBoundary`,
+    );
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(service.listPolicyEntities).toHaveBeenCalledWith(POLICY_ARN, 'PermissionsBoundary');
+  });
+
+  it('should list the entities a policy is attached to by default', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+
+    // Act
+    await call(routes, `/policies/${encodeURIComponent(POLICY_ARN)}/entities`);
+
+    // Assert
+    expect(service.listPolicyEntities).toHaveBeenCalledWith(POLICY_ARN, 'PermissionsPolicy');
+  });
+
+  it('should revoke a role sessions', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+
+    // Act
+    const response = await call(routes, '/roles/lambda-role/revoke-sessions', 'POST');
+
+    // Assert
+    expect(response.status).toBe(HTTP_NO_CONTENT);
+    expect(service.revokeSessions).toHaveBeenCalledWith('lambda-role');
   });
 
   it('should detach a managed policy from a role by its encoded ARN', async () => {

@@ -1,6 +1,7 @@
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs, { type TabsProps } from '@cloudscape-design/components/tabs';
 import { useNavigate } from 'react-router-dom';
 
@@ -10,9 +11,11 @@ import { PolicyDocumentView } from '../components/PolicyDocumentView';
 import { useTabParam } from '../components/use-tab-param';
 import { iamPaths } from '../iam-paths';
 import { useSetRoleTags } from '../iam-queries';
+import { PermissionsBoundarySection } from '../permissions-boundary/PermissionsBoundarySection';
 import type { RoleDetail } from '../iam-types';
+import { RevokeSessionsTab } from './RevokeSessionsTab';
 
-const ROLE_TAB_IDS = ['permissions', 'trust-relationships', 'tags'];
+const ROLE_TAB_IDS = ['permissions', 'trust-relationships', 'tags', 'revoke-sessions'];
 
 interface RoleTabProps {
   role: RoleDetail;
@@ -53,12 +56,19 @@ export function RoleTabs({ role }: RoleTabProps) {
       id: 'permissions',
       label: 'Permissions',
       content: (
-        <PermissionsPoliciesTable
-          kind="role"
-          name={role.roleName}
-          description="You can attach up to 20 managed policies."
-          thirdColumn="attachedEntities"
-        />
+        <SpaceBetween size="l">
+          <PermissionsPoliciesTable
+            kind="role"
+            name={role.roleName}
+            description="You can attach up to 20 managed policies."
+            thirdColumn="attachedEntities"
+          />
+          <PermissionsBoundarySection
+            kind="role"
+            name={role.roleName}
+            boundaryArn={role.permissionsBoundaryArn}
+          />
+        </SpaceBetween>
       ),
     },
     {
@@ -70,6 +80,11 @@ export function RoleTabs({ role }: RoleTabProps) {
       id: 'tags',
       label: `Tags (${Object.keys(role.tags).length})`,
       content: <TagsTab role={role} />,
+    },
+    {
+      id: 'revoke-sessions',
+      label: 'Revoke sessions',
+      content: <RevokeSessionsTab roleName={role.roleName} />,
     },
   ];
 

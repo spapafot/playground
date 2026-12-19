@@ -1,9 +1,12 @@
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useEffect, useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { PolicyPickerTable } from '../components/PolicyPickerTable';
 import { toKeyErrors, validateIamTags } from '../iam-tags';
+import { validateBoundaryChoice } from '../permissions-boundary/boundary-choice';
+import { BoundaryChooser } from '../permissions-boundary/BoundaryChooser';
 import {
   isStepValid,
   type RoleWizardValues,
@@ -115,13 +118,24 @@ export function RoleWizard({
       title: STEP_TITLES[STEP_INDEX.permissions] ?? '',
       info: <InfoLink topic="Add permissions" />,
       content: (
-        <PolicyPickerTable
-          title="Permissions policies"
-          description="Choose one or more policies to attach to your new role."
-          columns={['type', 'description']}
-          selectedArns={values.policyArns}
-          onSelectionChange={(policyArns) => change({ policyArns })}
-        />
+        <SpaceBetween size="l">
+          <PolicyPickerTable
+            title="Permissions policies"
+            description="Choose one or more policies to attach to your new role."
+            columns={['type', 'description']}
+            selectedArns={values.policyArns}
+            onSelectionChange={(policyArns) => change({ policyArns })}
+          />
+          <BoundaryChooser
+            principalLabel="role"
+            usesBoundary={values.usesBoundary}
+            boundaryArn={values.boundaryArn}
+            errorText={
+              showsErrors(STEP_INDEX.permissions) ? validateBoundaryChoice(values) : undefined
+            }
+            onChange={change}
+          />
+        </SpaceBetween>
       ),
     },
     {

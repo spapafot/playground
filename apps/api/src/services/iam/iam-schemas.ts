@@ -35,7 +35,8 @@ export const tagsSchema = z
   .record(z.string().min(1).max(MAX_TAG_KEY_LENGTH), z.string().max(MAX_TAG_VALUE_LENGTH))
   .refine((tags) => Object.keys(tags).length <= MAX_TAGS, `At most ${MAX_TAGS} tags`);
 export const iamPath = z.string().regex(PATH_PATTERN, 'A path starts and ends with /');
-export const policyArns = z.array(z.string().startsWith('arn:', 'Enter a policy ARN'));
+export const policyArn = z.string().startsWith('arn:', 'Enter a policy ARN');
+export const policyArns = z.array(policyArn);
 export const sessionDuration = z
   .number()
   .int()

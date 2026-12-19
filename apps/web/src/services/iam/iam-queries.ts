@@ -31,6 +31,7 @@ import type {
   PrincipalKind,
   RoleDetail,
   RoleSummary,
+  UpdateRoleInput,
   UserDetail,
   UserSummary,
 } from './iam-types';
@@ -256,6 +257,14 @@ export function useCreateRole() {
 
 export function useUpdateTrustPolicy(roleName: string) {
   return useIamMutation<void, string>((document) => iamApi.updateTrustPolicy(roleName, document));
+}
+
+export function useUpdateRole(roleName: string) {
+  return useIamMutation<void, UpdateRoleInput>((input) => iamApi.updateRole(roleName, input));
+}
+
+export function useRevokeRoleSessions(roleName: string) {
+  return useIamMutation<void, void>(() => iamApi.revokeRoleSessions(roleName));
 }
 
 export function useSetRoleTags(roleName: string) {

@@ -7,6 +7,7 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { iamPaths } from '../iam-paths';
 import { useCreateUser } from '../iam-queries';
 import { toKeyErrors, validateIamTags } from '../iam-tags';
+import { validateBoundaryChoice } from '../permissions-boundary/boundary-choice';
 import {
   buildCreateUserInput,
   createDefaultValues,
@@ -113,7 +114,15 @@ export function CreateUserPage() {
           </Link>
         </>
       ),
-      content: <PermissionsStep values={values} onChange={change} />,
+      content: (
+        <PermissionsStep
+          values={values}
+          boundaryError={
+            showsErrors(STEP_INDEX.permissions) ? validateBoundaryChoice(values) : undefined
+          }
+          onChange={change}
+        />
+      ),
     },
     {
       title: STEP_TITLES[STEP_INDEX.review] ?? '',

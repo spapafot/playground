@@ -27,6 +27,11 @@ const createPolicyVersionSchema = z.object({
 
 const defaultVersionSchema = z.object({ versionId: z.string().min(1) });
 
+/** Which entities to list: those the policy is attached to, or those it bounds. */
+const entitiesQuerySchema = z.object({
+  usage: z.enum(['PermissionsPolicy', 'PermissionsBoundary']).default('PermissionsPolicy'),
+});
+
 export function createPolicyRoutes(service: IamService): Hono {
   const routes = new Hono();
   routes.get('/policies', async (context) =>
@@ -46,8 +51,13 @@ export function createPolicyRoutes(service: IamService): Hono {
     await service.setPolicyTags(context.req.param('arn'), context.req.valid('json').tags);
     return context.body(null, 204);
   });
-  routes.get('/policies/:arn/entities', async (context) =>
-    context.json({ entities: await service.listPolicyEntities(context.req.param('arn')) }),
+  routes.get('/policies/:arn/entities', validate('query', entitiesQuerySchema), async (context) =>
+    context.json({
+      entities: await service.listPolicyEntities(
+        context.req.param('arn'),
+        context.req.valid('query').usage,
+      ),
+    }),
   );
   routes.get('/policies/:arn/versions', async (context) =>
     context.json({ versions: await service.listPolicyVersions(context.req.param('arn')) }),

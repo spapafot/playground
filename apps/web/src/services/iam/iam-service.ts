@@ -32,6 +32,12 @@ const EditTrustPolicyPage = lazy(async () => ({
 const AttachRolePoliciesPage = lazy(async () => ({
   default: (await import('./components/AttachPoliciesPage')).AttachRolePoliciesPage,
 }));
+const SetRoleBoundaryPage = lazy(async () => ({
+  default: (await import('./permissions-boundary/SetPermissionsBoundaryPage')).SetRoleBoundaryPage,
+}));
+const SetUserBoundaryPage = lazy(async () => ({
+  default: (await import('./permissions-boundary/SetPermissionsBoundaryPage')).SetUserBoundaryPage,
+}));
 const PolicyListPage = lazy(async () => ({
   default: (await import('./policies/PolicyListPage')).PolicyListPage,
 }));
@@ -83,6 +89,7 @@ const ROLES_TITLE = 'Roles';
 const POLICIES_TITLE = 'Policies';
 const USERS_TITLE = 'IAM users';
 const GROUPS_TITLE = 'IAM user groups';
+const SET_BOUNDARY_TITLE = 'Set permissions boundary';
 const ATTACH_POLICIES_TITLE = 'Attach policies';
 
 const DASHBOARD_BREADCRUMB: Breadcrumb = { text: DASHBOARD_TITLE, href: iamPaths.dashboard };
@@ -197,6 +204,19 @@ export const iamService: ServiceDefinition = {
       ],
     },
     {
+      path: iamPaths.setRoleBoundaryPattern,
+      component: SetRoleBoundaryPage,
+      pageTitle: () => SET_BOUNDARY_TITLE,
+      breadcrumbs: (params) => [
+        ...roleBreadcrumbs(params),
+        {
+          text: SET_BOUNDARY_TITLE,
+          href: iamPaths.setPermissionsBoundary('role', routeName(params)),
+        },
+      ],
+      closesNavigation: true,
+    },
+    {
       path: iamPaths.policies,
       component: PolicyListPage,
       pageTitle: () => POLICIES_TITLE,
@@ -274,6 +294,19 @@ export const iamService: ServiceDefinition = {
         ...userBreadcrumbs(params),
         { text: ATTACH_POLICIES_TITLE, href: iamPaths.attachPolicies('user', routeName(params)) },
       ],
+    },
+    {
+      path: iamPaths.setUserBoundaryPattern,
+      component: SetUserBoundaryPage,
+      pageTitle: () => SET_BOUNDARY_TITLE,
+      breadcrumbs: (params) => [
+        ...userBreadcrumbs(params),
+        {
+          text: SET_BOUNDARY_TITLE,
+          href: iamPaths.setPermissionsBoundary('user', routeName(params)),
+        },
+      ],
+      closesNavigation: true,
     },
     {
       path: iamPaths.groups,

@@ -196,8 +196,9 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 | Last activity            | green success icon + "3 months ago" as a popover trigger (dotted underline); "-" when never used (convention) |
 | Maximum session duration | "1 hour"                                                                                                      |
 
-- Edit role summary (convention, not captured): edits Description and Maximum session duration.
-- Tabs in order: "Permissions", "Trust relationships", "Tags (2)" (counter), "Last Accessed", "Revoke sessions". Playground keeps Permissions, Trust relationships, Tags; drops Last Accessed and Revoke sessions.
+- Edit role summary (built without a capture): a dialog "Edit role summary" with "Description" (textarea, "Add a short explanation for this role.", "Maximum 1000 characters."; empty clears it) and "Maximum session duration" (Select "1 hour", "2 hours", "4 hours", "8 hours", "12 hours", "Custom duration"; custom asks for "Duration in seconds", "From 3600 to 43200 seconds (1 to 12 hours)."). Primary "Save changes", flash "Role `<role name>` updated.".
+- Tabs in order: "Permissions", "Trust relationships", "Tags (2)" (counter), "Last Accessed", "Revoke sessions".
+- Revoke sessions tab (built without a capture): container "Revoke active sessions" with the action "Revoke active sessions" and two paragraphs (what revoking does; that Playground adds the inline policy `AWSRevokeOlderSessions`, as the console does). The dialog "Revoke active sessions?" needs the checkbox "I acknowledge that I am revoking all active sessions for this role." before its primary "Revoke active sessions"; flash "Active sessions of `<role name>` revoked.". The policy denies `*` on `*` with `DateLessThan` `aws:TokenIssueTime` = the time of the request.
 
 ### Permissions tab
 
@@ -209,9 +210,11 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
   - Policy name: expand toggle, policy icon, link.
   - Type: "AWS managed" (seen); "Customer managed", "Customer inline" (convention).
   - Attached entities: a number as a popover trigger ("8").
-- Container-variant expandable section "Permissions boundary (not set)", collapsed ("(not set)" in grey). Contents: "Set a permissions boundary to control the maximum permissions this role can have. This is not a common setting but can be used to delegate permission management to others." + "Learn more about permission boundaries" + "Set permissions boundary". Note only, left out.
+- Container-variant expandable section "Permissions boundary (not set)", collapsed ("(not set)" in grey). Contents: "Set a permissions boundary to control the maximum permissions this role can have. This is not a common setting but can be used to delegate permission management to others." + "Learn more about permission boundaries" + "Set permissions boundary".
+- With a boundary (built without a capture): "Permissions boundary (set)" with "Policy name" (link) and "Type", and the actions "Remove boundary" (dialog "Remove permissions boundary?", flash "Permissions boundary removed from `<name>`.") and "Change boundary". The same section sits on the user Permissions tab.
+- "Set permissions boundary" / "Change boundary" open a page (built without a capture, side nav closed, breadcrumb "Set permissions boundary"): h1 "Set permissions boundary for `<name>`", a single-selection "Permissions policies" table, primary "Set boundary" (disabled until another policy is chosen), flash "Permissions boundary set for `<name>`.", back to the Permissions tab.
 - Expandable section "Generate policy based on CloudTrail events" (expanded) with "Generate policy" and "No requests to generate a policy in the past 7 days." Left out.
-- Playground keeps the table with "Remove" and "Add permissions" > "Attach policies"; leaves out Simulate, the boundary and CloudTrail sections.
+- Playground keeps the table with "Remove" and "Add permissions" > "Attach policies", and the boundary section; leaves out Simulate and the CloudTrail section.
 
 ### Trust relationships tab
 
@@ -277,7 +280,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
   - Used as: "None" or "Permissions policy (4)" (count of attachments). Convention: "Permissions boundary (n)", or both comma-separated.
   - Description: policy description, truncated (empty in the captures).
 - Empty state (convention, a filter with no match): bold "No matches", "We can't find a match.", "Clear filters".
-- Playground keeps the table with "Delete" and "Create policy"; "Actions" can be left out (attach from the role page).
+- Playground keeps the table with "Actions", "Delete" and "Create policy". "Actions" (built without a capture) opens a dialog for the selected policy: "Attach" (header "Attach `<policy>`", the roles, users and groups it is not attached to, primary "Attach policy"), "Detach" ("Detach `<policy>`", the entities it is attached to, primary "Detach policy") and "Set as permissions boundary" ("Set `<policy>` as a permissions boundary", the roles and users it does not bound yet, primary "Set boundary"). Flashes: "Attached `<policy>` to `<names>`.", "Detached `<policy>` from `<names>`.", "Set `<policy>` as the permissions boundary of `<names>`."; each failure gets its own error flash.
 
 ## Create policy
 
@@ -351,7 +354,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - Description: "To grant permissions to an entity, attach a permissions policy to it."
 - Text filter "Search", FormField "Filter by Entity type", Select "All types". Pagination, preferences. Multi-selection (checkboxes).
 - Columns: Entity name (default sort, ascending) | Entity type. Entity name is plain text in the capture (no link). Entity type values: "IAM Users", "Roles" (seen); "IAM user groups" (convention).
-- Second container table h2 "Attached as a permissions boundary (0)", actions "Remove boundary" (disabled), "Set boundary", "Change" (disabled), description "Use this policy as a permissions boundary to control the maximum permissions that an entity can have. This is an advanced feature used to delegate permissions management to others.", same filter and columns, empty state "Policy not set as a permissions boundary for any entity." + normal button "Set this policy as a permissions boundary". Left out.
+- Second container table h2 "Attached as a permissions boundary (0)", actions "Remove boundary" (disabled), "Set boundary", "Change" (disabled), description "Use this policy as a permissions boundary to control the maximum permissions that an entity can have. This is an advanced feature used to delegate permissions management to others.", same filter and columns, empty state "Policy not set as a permissions boundary for any entity." + normal button "Set this policy as a permissions boundary". Playground (built without a capture for the dialogs): "Set boundary" and the empty-state button open the "Set as permissions boundary" dialog of the Policies list; "Remove boundary" confirms with "Remove permissions boundary?" (flash "Removed the permissions boundary of `<names>`."); "Change" opens "Change permissions boundary" with a single-selection policy table and primary "Change boundary" (flash "Changed the permissions boundary of `<names>` to `<policy>`.").
 - Empty state of the first table (convention): "No entities attached." Hint: "Attach" opens a picker of roles, users and groups (convention).
 
 ### Tags tab (not captured)
@@ -424,7 +427,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
   - Empty state (convention): "No resources", "No user groups to display.", "Create group".
 - "Attach policies directly" (convention, not captured): container table "Permissions policies" with counter, description "Choose one or more policies to attach to your new user.", refresh, normal "Create policy" (external). Filter "Search" + "Filter by Type" Select "All types". Columns: Policy name | Type | Attached entities. Reuse the Create user group policies table.
 - "Copy permissions" (convention): a "Users" table of existing users (User name | Groups | Last activity | Creation time), single selection.
-- Container-variant expandable section "Set permissions boundary - _optional_", collapsed. Content: "Set a permissions boundary to control the maximum permissions for this user. Use this advanced feature used to delegate permission management to others." + "Learn more", checkbox "Use a permissions boundary to control the maximum permissions", description "You can select one of the existing permissions policies to define the boundary."
+- Container-variant expandable section "Set permissions boundary - _optional_", collapsed. Content: "Set a permissions boundary to control the maximum permissions for this user. Use this advanced feature used to delegate permission management to others." + "Learn more", checkbox "Use a permissions boundary to control the maximum permissions", description "You can select one of the existing permissions policies to define the boundary." Playground shows a single-selection "Permissions policies" table once the box is checked; "Next" asks "Choose a policy to use as the permissions boundary." until one is chosen. The review lists it with Used as "Permissions boundary". Create role step 2 has the same section (convention) under its policies table, and its review lists the boundary with Attached as "Permissions boundary".
 - Playground keeps "Add user to group" and "Attach policies directly"; leaves out "Copy permissions" (or keeps it if cheap) and the permissions boundary section.
 
 ### Step 3: Review and create
@@ -631,12 +634,12 @@ Containers in order. Only "Access keys" is kept.
 - Side nav: the search results for policy actions and account tasks, "Root access management", "Temporary delegation requests", "Access reports", "Multi-account access", "Related consoles".
 - Dashboard: What's new, Tools, Additional information, Sign-in URL.
 - Account settings: the Regional STS endpoints table.
-- Roles: "Roles Anywhere". Role: Last Accessed and Revoke sessions tabs, Simulate, Permissions boundary, Generate policy based on CloudTrail events, Edit role summary.
-- Create role: Create inline policy, Set permissions boundary.
+- Roles: "Roles Anywhere". Role: Last Accessed tab, Simulate, Generate policy based on CloudTrail events.
+- Create role: Create inline policy.
 - Policy editor: Visual mode, the statement side panel, "Add new statement", Security / Warnings / Suggestions, "Check for new access", "Preview external access", the expand-to-viewport button.
-- Policy: Last Accessed tab, the Summary view, "Attached as a permissions boundary", the Policies "Actions" menu.
-- Create user: console access checkbox, "Copy permissions", permissions boundary.
-- User details: Last Accessed tab; Simulate, Permissions boundary and Generate policy on Permissions; every Security credentials container but Access keys (MFA, SSH public keys, HTTPS Git and Keyspaces credentials, API keys, X.509 certificates, console sign-in).
+- Policy: Last Accessed tab, the Summary view.
+- Create user: console access checkbox, "Copy permissions".
+- User details: Last Accessed tab; Simulate and Generate policy on Permissions; every Security credentials container but Access keys (MFA, SSH public keys, HTTPS Git and Keyspaces credentials, API keys, X.509 certificates, console sign-in).
 - User group details: Access Advisor tab, Simulate, Edit group summary.
 - Policy icons (not in the official AWS icon package), the help panel, the AWS assistant drawer, CloudShell, the "Access denied" cells of the first capture set.
 
@@ -671,3 +674,6 @@ Checked against the running emulator with the SDK; Playground is built around th
 - Temporary delegation requests: `CreateDelegationRequest` (RequestorWorkflowId of at least 5 characters), `GetDelegationRequest`, `AssociateDelegationRequest`, `AcceptDelegationRequest`, `RejectDelegationRequest` and `UpdateDelegationRequest` work, but a request never gets an owner, so `ListDelegationRequests` always answers an empty list. The page is left out.
 - Generate policy based on CloudTrail events: Access Analyzer `StartPolicyGeneration` needs an existing trail and the job stays IN_PROGRESS, so the action is left out.
 - Organizations `ListPolicies` (service and resource control policies) is a stub (501).
+- Permissions boundaries: `PutRolePermissionsBoundary`, `PutUserPermissionsBoundary` and their deletes work, as does `PermissionsBoundary` on `CreateRole` and `CreateUser`; a missing policy fails NoSuchEntity 404. The emulator enforces them: a user with an allow-all inline policy and a boundary that allows only SQS is denied IAM calls. `ListEntitiesForPolicy` lists both kinds of use without `PolicyUsageFilter`; Playground asks for `PermissionsPolicy` or `PermissionsBoundary`. `DeletePolicy` refuses a policy still used as a boundary, so Playground removes the boundaries first.
+- `UpdateRole` changes the description (an empty one clears it) and the maximum session duration.
+- Revoke sessions: the `AWSRevokeOlderSessions` inline policy denies the role's sessions, but the emulator also denies sessions started after the cut-off (even with a cut-off in the year 2000), until the policy is deleted.

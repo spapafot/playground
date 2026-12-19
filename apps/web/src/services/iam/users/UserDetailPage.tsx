@@ -20,6 +20,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { IamTagsTab } from '../components/IamTagsTab';
 import { PermissionsPoliciesTable } from '../components/PermissionsPoliciesTable';
+import { PermissionsBoundarySection } from '../permissions-boundary/PermissionsBoundarySection';
 import { useTabParam } from '../components/use-tab-param';
 import { formatIamDate } from '../iam-format';
 import { iamPaths } from '../iam-paths';
@@ -85,12 +86,19 @@ function UserTabs({ user }: { user: UserDetail }) {
       id: 'permissions',
       label: 'Permissions',
       content: (
-        <PermissionsPoliciesTable
-          kind="user"
-          name={user.userName}
-          description="Permissions are defined by policies attached to the user directly or through groups."
-          thirdColumn="attachedVia"
-        />
+        <SpaceBetween size="l">
+          <PermissionsPoliciesTable
+            kind="user"
+            name={user.userName}
+            description="Permissions are defined by policies attached to the user directly or through groups."
+            thirdColumn="attachedVia"
+          />
+          <PermissionsBoundarySection
+            kind="user"
+            name={user.userName}
+            boundaryArn={user.permissionsBoundaryArn}
+          />
+        </SpaceBetween>
       ),
     },
     { id: 'groups', label: 'Groups', content: <UserGroupsTab user={user} /> },

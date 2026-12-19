@@ -15,6 +15,8 @@ import { GroupPickerTable } from '../components/GroupPickerTable';
 import { PolicyPickerTable } from '../components/PolicyPickerTable';
 import { policyNameFromArn } from '../iam-names';
 import { usePolicies } from '../iam-queries';
+import { chosenBoundaryArn } from '../permissions-boundary/boundary-choice';
+import { BoundaryChooser } from '../permissions-boundary/BoundaryChooser';
 import type { PermissionsOption, UserDetailsErrors, UserWizardValues } from './user-wizard-model';
 
 const USER_NAME_CONSTRAINT =
@@ -81,7 +83,11 @@ export function UserDetailsStep({
   );
 }
 
-export function PermissionsStep({ values, onChange }: StepProps) {
+export function PermissionsStep({
+  values,
+  boundaryError,
+  onChange,
+}: StepProps & { boundaryError?: string }) {
   return (
     <SpaceBetween size="l">
       <Container header={<Header variant="h2">Permissions options</Header>}>
@@ -110,6 +116,13 @@ export function PermissionsStep({ values, onChange }: StepProps) {
           onSelectionChange={(policyArns) => onChange({ policyArns })}
         />
       )}
+      <BoundaryChooser
+        principalLabel="user"
+        usesBoundary={values.usesBoundary}
+        boundaryArn={values.boundaryArn}
+        errorText={boundaryError}
+        onChange={onChange}
+      />
     </SpaceBetween>
   );
 }
@@ -122,17 +135,26 @@ interface SummaryRow {
 
 function usePermissionsSummary(values: UserWizardValues): SummaryRow[] {
   const { data: policies } = usePolicies();
-  if (values.permissionsOption === 'addUserToGroup') {
-    return values.groupNames.map((name) => ({ name, type: 'Group', usedAs: 'Permissions group' }));
-  }
-  return values.policyArns.map((policyArn) => {
+  const toPolicyRow = (policyArn: string, usedAs: string): SummaryRow => {
     const policy = policies?.find((candidate) => candidate.arn === policyArn);
     return {
       name: policy?.policyName ?? policyNameFromArn(policyArn),
       type: policy?.type ?? '-',
-      usedAs: 'Permissions policy',
+      usedAs,
     };
-  });
+  };
+  const boundaryArn = chosenBoundaryArn(values);
+  const boundaryRows = boundaryArn ? [toPolicyRow(boundaryArn, 'Permissions boundary')] : [];
+  if (values.permissionsOption === 'addUserToGroup') {
+    return [
+      ...values.groupNames.map((name) => ({ name, type: 'Group', usedAs: 'Permissions group' })),
+      ...boundaryRows,
+    ];
+  }
+  return [
+    ...values.policyArns.map((policyArn) => toPolicyRow(policyArn, 'Permissions policy')),
+    ...boundaryRows,
+  ];
 }
 
 export function ReviewStep({
@@ -156,7 +178,7 @@ export function ReviewStep({
       <Table
         variant="container"
         items={summaryRows}
-        trackBy="name"
+        trackBy={(row) => `${row.usedAs}:${row.name}`}
         header={<Header>Permissions summary</Header>}
         columnDefinitions={[
           { id: 'name', header: 'Name', cell: (row) => row.name, isRowHeader: true },

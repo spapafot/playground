@@ -1,6 +1,7 @@
 import { toTagMap, type TagDraft } from '../../../utils/tags';
 import { hasTagErrors, validateIamTags } from '../iam-tags';
 import type { CreateUserInput } from '../iam-types';
+import { chosenBoundaryArn, validateBoundaryChoice } from '../permissions-boundary/boundary-choice';
 
 export type PermissionsOption = 'addUserToGroup' | 'attachPoliciesDirectly';
 
@@ -15,6 +16,8 @@ export interface UserWizardValues {
   permissionsOption: PermissionsOption;
   groupNames: string[];
   policyArns: string[];
+  usesBoundary: boolean;
+  boundaryArn: string | null;
   tags: TagDraft[];
 }
 
@@ -28,6 +31,8 @@ export function createDefaultValues(): UserWizardValues {
     permissionsOption: 'addUserToGroup',
     groupNames: [],
     policyArns: [],
+    usesBoundary: false,
+    boundaryArn: null,
     tags: [],
   };
 }
@@ -48,6 +53,7 @@ export function isStepValid(stepIndex: number, values: UserWizardValues): boolea
   if (stepIndex === STEP_INDEX.details) {
     return Object.keys(validateUserDetails(values)).length === 0;
   }
+  if (stepIndex === STEP_INDEX.permissions) return validateBoundaryChoice(values) === undefined;
   if (stepIndex === STEP_INDEX.review) return !hasTagErrors(validateIamTags(values.tags));
   return true;
 }
@@ -62,5 +68,6 @@ export function buildCreateUserInput(values: UserWizardValues): CreateUserInput 
     tags: Object.keys(tags).length > 0 ? tags : undefined,
     groupNames: groupNames.length > 0 ? groupNames : undefined,
     policyArns: policyArns.length > 0 ? policyArns : undefined,
+    permissionsBoundaryArn: chosenBoundaryArn(values),
   };
 }

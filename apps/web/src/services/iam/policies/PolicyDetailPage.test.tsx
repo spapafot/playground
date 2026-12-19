@@ -98,6 +98,77 @@ describe('PolicyDetailPage', () => {
       ]);
     });
 
+    it('should list the roles and users the policy bounds and remove a boundary', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const boundaryPath = `${iamApiUrls.user('developer')}/permissions-boundary`;
+      const fetchMock = mockPolicyApi({
+        [`${POLICY_API_PATH}/entities?usage=PermissionsBoundary`]: {
+          body: { entities: [{ name: 'developer', id: 'AIDA1', type: 'User' }] },
+        },
+        [`DELETE ${boundaryPath}`]: { status: 204 },
+      });
+      renderApp(`${POLICY_PATH}?tab=entities`);
+      const table = await screen.findByRole('table', {
+        name: 'Attached as a permissions boundary',
+      });
+
+      // Act
+      await user.click(
+        await within(table).findByRole('checkbox', { name: 'Select developer boundary' }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Remove boundary' }));
+      await user.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove boundary' }),
+      );
+
+      // Assert
+      expect(
+        await screen.findByText('Removed the permissions boundary of developer.'),
+      ).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'DELETE', boundaryPath)).toHaveLength(1);
+    });
+
+    it('should change the boundary of the selected entity to another policy', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const otherPolicy = createCustomerPolicy('other-boundary');
+      const boundaryPath = `${iamApiUrls.role('lambda-role')}/permissions-boundary`;
+      const fetchMock = mockPolicyApi({
+        [`${POLICY_API_PATH}/entities?usage=PermissionsBoundary`]: {
+          body: { entities: [{ name: 'lambda-role', id: 'AROA1', type: 'Role' }] },
+        },
+        [iamApiUrls.policies]: { body: { policies: [ordersPolicy, otherPolicy] } },
+        [`PUT ${boundaryPath}`]: { status: 204 },
+      });
+      renderApp(`${POLICY_PATH}?tab=entities`);
+      const table = await screen.findByRole('table', {
+        name: 'Attached as a permissions boundary',
+      });
+      await user.click(
+        await within(table).findByRole('checkbox', { name: 'Select lambda-role boundary' }),
+      );
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Change' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Change permissions boundary' });
+      await user.click(await within(dialog).findByRole('radio', { name: 'Select other-boundary' }));
+      expect(
+        within(dialog).queryByRole('radio', { name: 'Select orders-policy' }),
+      ).not.toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Change boundary' }));
+
+      // Assert
+      expect(
+        await screen.findByText(
+          'Changed the permissions boundary of lambda-role to other-boundary.',
+        ),
+      ).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', boundaryPath)).toEqual([
+        { policyArn: otherPolicy.arn },
+      ]);
+    });
+
     it('should make the selected version the default', async () => {
       // Arrange
       const user = userEvent.setup();

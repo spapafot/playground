@@ -10,6 +10,7 @@ import {
   UntagRoleCommand,
   UpdateAssumeRolePolicyCommand,
   UpdateRoleCommand,
+  PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
 import type { PermissionsService } from '../permissions/permissions-service.js';
 import { expectEntity, hasTags } from '../iam-common.js';
@@ -31,6 +32,24 @@ export interface CreateRoleInput {
   maxSessionDuration?: number;
   tags?: Record<string, string>;
   policyArns?: string[];
+  permissionsBoundaryArn?: string;
+}
+
+/** The inline policy name the console uses to revoke a role's sessions. */
+export const REVOKE_SESSIONS_POLICY_NAME = 'AWSRevokeOlderSessions';
+
+export function revokeSessionsPolicy(issuedBefore: Date) {
+  return {
+    Version: '2012-10-17',
+    Statement: [
+      {
+        Effect: 'Deny',
+        Action: ['*'],
+        Resource: ['*'],
+        Condition: { DateLessThan: { 'aws:TokenIssueTime': issuedBefore.toISOString() } },
+      },
+    ],
+  };
 }
 
 export interface UpdateRoleInput {
@@ -68,6 +87,7 @@ export function createRolesService(getClient: () => IAMClient, dependencies: Rol
         Description: input.description || undefined,
         Path: input.path || undefined,
         MaxSessionDuration: input.maxSessionDuration,
+        PermissionsBoundary: input.permissionsBoundaryArn,
         Tags: hasTags(input.tags) ? toTagList(input.tags) : undefined,
       }),
     );
@@ -103,6 +123,20 @@ export function createRolesService(getClient: () => IAMClient, dependencies: Rol
     }
   }
 
+  /**
+   * The console's "Revoke active sessions": an inline policy that denies everything to sessions
+   * issued before now. Doing it again moves the cut-off to the new time.
+   */
+  async function revokeSessions(roleName: string, now = new Date()): Promise<void> {
+    await getClient().send(
+      new PutRolePolicyCommand({
+        RoleName: roleName,
+        PolicyName: REVOKE_SESSIONS_POLICY_NAME,
+        PolicyDocument: JSON.stringify(revokeSessionsPolicy(now)),
+      }),
+    );
+  }
+
   /** Like the console: the role's policies and instance profiles go with it. */
   async function deleteRole(roleName: string): Promise<void> {
     await removeAllPolicies('role', roleName);
@@ -129,6 +163,7 @@ export function createRolesService(getClient: () => IAMClient, dependencies: Rol
     updateRole,
     updateTrustPolicy,
     setRoleTags,
+    revokeSessions,
     deleteRole,
   };
 }

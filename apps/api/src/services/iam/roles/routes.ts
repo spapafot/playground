@@ -8,6 +8,7 @@ import {
   policyDocument,
   tagsSchema,
   iamPath,
+  policyArn,
   policyArns,
   sessionDuration,
   documentSchema,
@@ -24,6 +25,7 @@ const createRoleSchema = z.object({
   maxSessionDuration: sessionDuration.optional(),
   tags: tagsSchema.optional(),
   policyArns: policyArns.optional(),
+  permissionsBoundaryArn: policyArn.optional(),
 });
 
 const updateRoleSchema = z.object({
@@ -50,6 +52,10 @@ export function createRoleRoutes(service: IamService): Hono {
   });
   routes.put('/roles/:name/tags', validate('json', tagsBodySchema), async (context) => {
     await service.setRoleTags(context.req.param('name'), context.req.valid('json').tags);
+    return context.body(null, 204);
+  });
+  routes.post('/roles/:name/revoke-sessions', async (context) => {
+    await service.revokeSessions(context.req.param('name'));
     return context.body(null, 204);
   });
   routes.delete('/roles/:name', async (context) => {

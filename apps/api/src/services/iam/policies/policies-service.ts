@@ -7,6 +7,7 @@ import {
   GetPolicyVersionCommand,
   type IAMClient,
   paginateListEntitiesForPolicy,
+  type PolicyUsageType,
   paginateListPolicies,
   paginateListPolicyVersions,
   type Policy,
@@ -15,6 +16,7 @@ import {
   UntagPolicyCommand,
 } from '@aws-sdk/client-iam';
 import { hasTags } from '../iam-common.js';
+import { removePermissionsBoundary } from '../permissions-boundaries/permissions-boundaries-service.js';
 import {
   diffTags,
   type PolicyDetail,
@@ -95,9 +97,19 @@ export function createPoliciesService(getClient: () => IAMClient) {
     return toPolicySummary(response.Policy ?? {});
   }
 
-  async function listPolicyEntities(policyArn: string): Promise<PolicyEntity[]> {
+  /**
+   * The roles, users and groups the policy is attached to, or with PermissionsBoundary the roles
+   * and users it bounds. IAM lists both kinds when no usage is given.
+   */
+  async function listPolicyEntities(
+    policyArn: string,
+    usage: PolicyUsageType = 'PermissionsPolicy',
+  ): Promise<PolicyEntity[]> {
     const entities: PolicyEntity[] = [];
-    const pages = paginateListEntitiesForPolicy({ client: getClient() }, { PolicyArn: policyArn });
+    const pages = paginateListEntitiesForPolicy(
+      { client: getClient() },
+      { PolicyArn: policyArn, PolicyUsageFilter: usage },
+    );
     for await (const page of pages) {
       for (const role of page.PolicyRoles ?? []) {
         entities.push({ name: role.RoleName ?? '', id: role.RoleId ?? '', type: 'Role' });
@@ -174,12 +186,23 @@ export function createPoliciesService(getClient: () => IAMClient) {
     }
   }
 
-  /** Like the console: detaches the policy everywhere and removes its other versions first. */
+  async function removePermissionsBoundaries(policyArn: string): Promise<void> {
+    for (const entity of await listPolicyEntities(policyArn, 'PermissionsBoundary')) {
+      const kind = entity.type === 'Role' ? 'role' : 'user';
+      await removePermissionsBoundary(getClient(), kind, entity.name);
+    }
+  }
+
+  /**
+   * Like the console: detaches the policy everywhere, removes it as a permissions boundary and
+   * deletes its other versions first, since IAM refuses to delete a policy still in use.
+   */
   async function deletePolicy(policyArn: string): Promise<void> {
     for (const entity of await listPolicyEntities(policyArn)) {
       const kind = entity.type.toLowerCase() as PrincipalKind;
       await principalPolicies[kind].detach(entity.name, policyArn);
     }
+    await removePermissionsBoundaries(policyArn);
     for (const version of await listPolicyVersions(policyArn)) {
       if (!version.isDefaultVersion) await deletePolicyVersion(policyArn, version.versionId);
     }

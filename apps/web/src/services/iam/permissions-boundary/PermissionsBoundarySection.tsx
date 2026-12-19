@@ -1,0 +1,108 @@
+import Box from '@cloudscape-design/components/box';
+import Button from '@cloudscape-design/components/button';
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+import { RouterLink } from '../../../components/RouterLink';
+import { useNotifications, useReportError } from '../../../shell/notifications';
+import { ConfirmModal } from '../components/ConfirmModal';
+import { isAwsManagedPolicyArn, policyNameFromArn } from '../iam-names';
+import { iamPaths } from '../iam-paths';
+import type { BoundedPrincipalKind } from './permissions-boundary-api';
+import { useRemovePermissionsBoundary } from './permissions-boundary-queries';
+
+const KIND_LABELS: Record<BoundedPrincipalKind, string> = { role: 'role', user: 'user' };
+
+interface PermissionsBoundarySectionProps {
+  kind: BoundedPrincipalKind;
+  name: string;
+  boundaryArn: string | null;
+}
+
+/**
+ * The "Permissions boundary" section under the Permissions policies table of a role or user,
+ * collapsed as in the console.
+ */
+export function PermissionsBoundarySection({
+  kind,
+  name,
+  boundaryArn,
+}: PermissionsBoundarySectionProps) {
+  const navigate = useNavigate();
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const removeBoundary = useRemovePermissionsBoundary(kind, name);
+  const [isRemoveModalOpen, setIsRemoveModalOpen] = useState(false);
+  const setBoundaryPath = iamPaths.setPermissionsBoundary(kind, name);
+
+  function remove(): void {
+    removeBoundary.mutate(undefined, {
+      onSuccess: () =>
+        notify({ type: 'success', content: `Permissions boundary removed from ${name}.` }),
+      onError: (error) => reportError(error, 'Failed to remove the permissions boundary'),
+      onSettled: () => setIsRemoveModalOpen(false),
+    });
+  }
+
+  return (
+    <>
+      <ExpandableSection
+        variant="container"
+        headerText="Permissions boundary"
+        headerCounter={boundaryArn ? '(set)' : '(not set)'}
+        headerActions={
+          boundaryArn && (
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button onClick={() => setIsRemoveModalOpen(true)}>Remove boundary</Button>
+              <Button onClick={() => navigate(setBoundaryPath)}>Change boundary</Button>
+            </SpaceBetween>
+          )
+        }
+      >
+        {boundaryArn ? (
+          <KeyValuePairs
+            columns={2}
+            items={[
+              {
+                label: 'Policy name',
+                value: (
+                  <RouterLink href={iamPaths.policy(boundaryArn)}>
+                    {policyNameFromArn(boundaryArn)}
+                  </RouterLink>
+                ),
+              },
+              {
+                label: 'Type',
+                value: isAwsManagedPolicyArn(boundaryArn) ? 'AWS managed' : 'Customer managed',
+              },
+            ]}
+          />
+        ) : (
+          <SpaceBetween size="s">
+            <Box>
+              Set a permissions boundary to control the maximum permissions this {KIND_LABELS[kind]}{' '}
+              can have. This is not a common setting but can be used to delegate permission
+              management to others.
+            </Box>
+            <Button onClick={() => navigate(setBoundaryPath)}>Set permissions boundary</Button>
+          </SpaceBetween>
+        )}
+      </ExpandableSection>
+      {isRemoveModalOpen && boundaryArn && (
+        <ConfirmModal
+          title="Remove permissions boundary?"
+          confirmLabel="Remove boundary"
+          loading={removeBoundary.isPending}
+          onConfirm={remove}
+          onDismiss={() => setIsRemoveModalOpen(false)}
+        >
+          Remove <b>{policyNameFromArn(boundaryArn)}</b> as the permissions boundary of {name}? Its
+          permissions policies then apply in full.
+        </ConfirmModal>
+      )}
+    </>
+  );
+}

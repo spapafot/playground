@@ -6,6 +6,7 @@ import {
   entityName,
   tagsSchema,
   iamPath,
+  policyArn,
   policyArns,
   tagsBodySchema,
 } from '../iam-schemas.js';
@@ -18,6 +19,7 @@ const createUserSchema = z.object({
   tags: tagsSchema.optional(),
   groupNames: z.array(z.string().min(1)).optional(),
   policyArns: policyArns.optional(),
+  permissionsBoundaryArn: policyArn.optional(),
 });
 
 const groupNamesBodySchema = z.object({ groupNames: z.array(z.string().min(1)).min(1) });

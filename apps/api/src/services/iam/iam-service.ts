@@ -52,6 +52,7 @@ export function createIamService(getClient: () => IAMClient) {
     updateRole: roles.updateRole,
     updateTrustPolicy: roles.updateTrustPolicy,
     setRoleTags: roles.setRoleTags,
+    revokeSessions: roles.revokeSessions,
     deleteRole: roles.deleteRole,
     listUsers: users.listUsers,
     getUser: users.getUser,

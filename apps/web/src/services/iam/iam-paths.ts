@@ -40,6 +40,7 @@ export const iamPaths = {
   rolePattern: `${ROLES_PATH}/:name`,
   editTrustPolicyPattern: `${ROLES_PATH}/:name/trust-policy`,
   attachRolePoliciesPattern: `${ROLES_PATH}/:name/attach`,
+  setRoleBoundaryPattern: `${ROLES_PATH}/:name/permissions-boundary`,
   policies: POLICIES_PATH,
   createPolicy: `${POLICIES_PATH}/create`,
   policyPattern: `${POLICIES_PATH}/:arn`,
@@ -50,6 +51,7 @@ export const iamPaths = {
   createAccessKeyPattern: `${USERS_PATH}/:name/access-key`,
   addUserToGroupsPattern: `${USERS_PATH}/:name/groups`,
   attachUserPoliciesPattern: `${USERS_PATH}/:name/attach`,
+  setUserBoundaryPattern: `${USERS_PATH}/:name/permissions-boundary`,
   groups: GROUPS_PATH,
   createGroup: `${GROUPS_PATH}/create`,
   groupPattern: `${GROUPS_PATH}/:name`,
@@ -76,6 +78,9 @@ export const iamPaths = {
     if (kind === 'user') return withTab(userPath(name), tabId);
     return withTab(groupPath(name), tabId);
   },
+  /** "Set permissions boundary" of a role or user. */
+  setPermissionsBoundary: (kind: 'role' | 'user', name: string) =>
+    `${kind === 'role' ? rolePath(name) : userPath(name)}/permissions-boundary`,
   /** "Add permissions" > "Attach policies" for a role, user or group. */
   attachPolicies: (kind: PrincipalKind, name: string) => {
     if (kind === 'role') return `${rolePath(name)}/attach`;

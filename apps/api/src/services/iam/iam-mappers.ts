@@ -45,6 +45,8 @@ export interface RoleDetail extends RoleSummary {
   /** The stored trust policy JSON, decoded but otherwise as stored. */
   trustPolicy: string;
   tags: Record<string, string>;
+  /** The managed policy that sets the role's maximum permissions, or null. */
+  permissionsBoundaryArn: string | null;
 }
 
 export interface PolicySummary {
@@ -133,6 +135,8 @@ export interface UserSummary {
 
 export interface UserDetail extends UserSummary {
   tags: Record<string, string>;
+  /** The managed policy that sets the user's maximum permissions, or null. */
+  permissionsBoundaryArn: string | null;
 }
 
 export interface GroupSummary {
@@ -263,6 +267,7 @@ export function toRoleDetail(role: Role): RoleDetail {
     ...toRoleSummary(role),
     trustPolicy: decodePolicyDocument(role.AssumeRolePolicyDocument),
     tags: toTagMap(role.Tags),
+    permissionsBoundaryArn: role.PermissionsBoundary?.PermissionsBoundaryArn ?? null,
   };
 }
 

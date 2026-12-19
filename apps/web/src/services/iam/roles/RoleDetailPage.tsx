@@ -20,6 +20,7 @@ import { iamPaths } from '../iam-paths';
 import { useRole } from '../iam-queries';
 import type { RoleDetail } from '../iam-types';
 import { DeleteRolesModal } from './DeleteRolesModal';
+import { EditRoleSummaryModal } from './EditRoleSummaryModal';
 import { RoleTabs } from './RoleTabs';
 
 const SUMMARY_COLUMNS = 2;
@@ -31,12 +32,31 @@ function RoleSummary({ role }: { role: RoleDetail }) {
     { label: 'Last activity', value: formatTimeAgo(role.lastUsedDate) },
     { label: 'Maximum session duration', value: formatSessionDuration(role.maxSessionDuration) },
   ];
-  // The console edits the description from the Summary "Edit" page, which Playground leaves out
   if (role.description) items.push({ label: 'Description', value: role.description });
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
   return (
-    <Container header={<Header variant="h2">Summary</Header>}>
+    <Container
+      header={
+        <Header
+          variant="h2"
+          actions={
+            <Button
+              ariaLabel={`Edit role summary for ${role.roleName}`}
+              onClick={() => setIsEditModalOpen(true)}
+            >
+              Edit
+            </Button>
+          }
+        >
+          Summary
+        </Header>
+      }
+    >
       <KeyValuePairs columns={SUMMARY_COLUMNS} items={items} />
+      {isEditModalOpen && (
+        <EditRoleSummaryModal role={role} onDismiss={() => setIsEditModalOpen(false)} />
+      )}
     </Container>
   );
 }

@@ -23,6 +23,8 @@ export interface RoleSummary {
 export interface RoleDetail extends RoleSummary {
   trustPolicy: string;
   tags: Record<string, string>;
+  /** The managed policy that sets the role's maximum permissions, or null. */
+  permissionsBoundaryArn: string | null;
 }
 
 export interface PolicySummary {
@@ -112,6 +114,8 @@ export interface UserSummary {
 
 export interface UserDetail extends UserSummary {
   tags: Record<string, string>;
+  /** The managed policy that sets the user's maximum permissions, or null. */
+  permissionsBoundaryArn: string | null;
 }
 
 export interface GroupSummary {
@@ -141,6 +145,12 @@ export interface CreateRoleInput {
   maxSessionDuration?: number;
   tags?: Record<string, string>;
   policyArns?: string[];
+  permissionsBoundaryArn?: string;
+}
+
+export interface UpdateRoleInput {
+  description?: string;
+  maxSessionDuration?: number;
 }
 
 export interface CreatePolicyInput {
@@ -155,6 +165,7 @@ export interface CreateUserInput {
   tags?: Record<string, string>;
   groupNames?: string[];
   policyArns?: string[];
+  permissionsBoundaryArn?: string;
 }
 
 export interface CreateGroupInput {

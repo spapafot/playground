@@ -1,5 +1,6 @@
 import { useCollection } from '@cloudscape-design/collection-hooks';
 import Button from '@cloudscape-design/components/button';
+import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 import Header from '@cloudscape-design/components/header';
 import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
@@ -22,6 +23,11 @@ import { iamPaths } from '../iam-paths';
 import { usePolicies } from '../iam-queries';
 import type { PolicySummary } from '../iam-types';
 import { DeletePolicyModal } from './DeletePolicyModal';
+import {
+  AttachEntitiesModal,
+  DetachEntitiesPickerModal,
+  SetBoundaryEntitiesModal,
+} from './PolicyEntityModals';
 
 const RESOURCE_LABEL = 'policies';
 /** Wide enough for long AWS managed policy names, as in the console. */
@@ -54,12 +60,20 @@ function matchesPolicy(policy: PolicySummary, filteringText: string): boolean {
   );
 }
 
+type PolicyActionKind = 'attach' | 'detach' | 'boundary';
+
+/** Held by policy, so a dialog stays open while the list refreshes underneath it. */
+type OpenModal = {
+  kind: PolicyActionKind | 'delete';
+  policy: Pick<PolicySummary, 'policyName' | 'arn'>;
+} | null;
+
 export function PolicyListPage() {
   const { data: policies, error, isPending, isFetching, refetch } = usePolicies();
   const navigate = useNavigate();
   const [typeFilter, setTypeFilter] = useState<string>(ALL_TYPES_OPTION.value);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [openModal, setOpenModal] = useState<OpenModal>(null);
   const typedPolicies = (policies ?? []).filter((policy) =>
     matchesTypeFilter(policy.type, typeFilter),
   );
@@ -141,7 +155,33 @@ export function PolicyListPage() {
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />
-                <Button disabled={!canDelete} onClick={() => setIsDeleteModalOpen(true)}>
+                <ButtonDropdown
+                  disabled={!selectedPolicy}
+                  items={[
+                    { id: 'attach', text: 'Attach' },
+                    { id: 'detach', text: 'Detach' },
+                    { id: 'boundary', text: 'Set as permissions boundary' },
+                  ]}
+                  onItemClick={({ detail }) =>
+                    selectedPolicy &&
+                    setOpenModal({
+                      kind: detail.id as PolicyActionKind,
+                      policy: { policyName: selectedPolicy.policyName, arn: selectedPolicy.arn },
+                    })
+                  }
+                >
+                  Actions
+                </ButtonDropdown>
+                <Button
+                  disabled={!canDelete}
+                  onClick={() =>
+                    selectedPolicy &&
+                    setOpenModal({
+                      kind: 'delete',
+                      policy: { policyName: selectedPolicy.policyName, arn: selectedPolicy.arn },
+                    })
+                  }
+                >
                   Delete
                 </Button>
                 <Button variant="primary" onClick={() => navigate(iamPaths.createPolicy)}>
@@ -175,12 +215,21 @@ export function PolicyListPage() {
           />
         }
       />
-      {isDeleteModalOpen && selectedPolicy && (
+      {openModal?.kind === 'delete' && (
         <DeletePolicyModal
-          policy={selectedPolicy}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          policy={openModal.policy}
+          onDismiss={() => setOpenModal(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
+      )}
+      {openModal?.kind === 'attach' && (
+        <AttachEntitiesModal policy={openModal.policy} onDismiss={() => setOpenModal(null)} />
+      )}
+      {openModal?.kind === 'detach' && (
+        <DetachEntitiesPickerModal policy={openModal.policy} onDismiss={() => setOpenModal(null)} />
+      )}
+      {openModal?.kind === 'boundary' && (
+        <SetBoundaryEntitiesModal policy={openModal.policy} onDismiss={() => setOpenModal(null)} />
       )}
     </SpaceBetween>
   );

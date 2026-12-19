@@ -3,6 +3,7 @@ import { getJsonErrorText } from '../../../utils/json';
 import { toTagMap, type TagDraft } from '../../../utils/tags';
 import { hasTagErrors, validateIamTags } from '../iam-tags';
 import type { CreateRoleInput } from '../iam-types';
+import { chosenBoundaryArn, validateBoundaryChoice } from '../permissions-boundary/boundary-choice';
 
 export type TrustedEntityType =
   'AWS_SERVICE' | 'AWS_ACCOUNT' | 'WEB_IDENTITY' | 'SAML' | 'CUSTOM_TRUST_POLICY';
@@ -209,6 +210,8 @@ export interface RoleWizardValues {
   samlAttribute: string;
   samlAttributeValue: string;
   policyArns: string[];
+  usesBoundary: boolean;
+  boundaryArn: string | null;
   roleName: string;
   description: string;
   /** Until the user edits it, the description follows the chosen use case. */
@@ -245,6 +248,8 @@ export function createDefaultValues(): RoleWizardValues {
     samlAttribute: 'SAML:aud',
     samlAttributeValue: '',
     policyArns: [],
+    usesBoundary: false,
+    boundaryArn: null,
     roleName: '',
     description: '',
     isDescriptionEdited: false,
@@ -371,6 +376,9 @@ export function isStepValid(stepIndex: number, values: RoleWizardValues): boolea
   if (stepIndex === STEP_INDEX.trustedEntity) {
     return Object.keys(validateTrustedEntity(values)).length === 0;
   }
+  if (stepIndex === STEP_INDEX.permissions) {
+    return validateBoundaryChoice(values) === undefined;
+  }
   if (stepIndex === STEP_INDEX.review) {
     return (
       Object.keys(validateRoleDetails(values)).length === 0 &&
@@ -389,5 +397,6 @@ export function buildCreateRoleInput(values: RoleWizardValues): CreateRoleInput 
     description: description || undefined,
     tags: Object.keys(tags).length > 0 ? tags : undefined,
     policyArns: values.policyArns.length > 0 ? values.policyArns : undefined,
+    permissionsBoundaryArn: chosenBoundaryArn(values),
   };
 }

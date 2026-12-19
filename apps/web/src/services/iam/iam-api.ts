@@ -19,6 +19,7 @@ import type {
   PrincipalKind,
   RoleDetail,
   RoleSummary,
+  UpdateRoleInput,
   UserDetail,
   UserSummary,
 } from './iam-types';
@@ -70,6 +71,14 @@ export const iamApi = {
       method: 'PUT',
       body: { document },
     }),
+
+  /** An empty description clears it. */
+  updateRole: (roleName: string, input: UpdateRoleInput): Promise<void> =>
+    request<void>(roleApiPath(roleName), { method: 'PATCH', body: input }),
+
+  /** Denies everything to the role's sessions issued before now, as the console does. */
+  revokeRoleSessions: (roleName: string): Promise<void> =>
+    request<void>(`${roleApiPath(roleName)}/revoke-sessions`, { method: 'POST' }),
 
   setRoleTags: (roleName: string, tags: Record<string, string>): Promise<void> =>
     request<void>(`${roleApiPath(roleName)}/tags`, { method: 'PUT', body: { tags } }),

@@ -5,6 +5,7 @@ import {
   DeleteAccessKeyCommand,
   DeletePolicyCommand,
   DeletePolicyVersionCommand,
+  DeleteUserPermissionsBoundaryCommand,
   DeleteRoleCommand,
   DeleteRolePolicyCommand,
   DeleteUserCommand,
@@ -19,6 +20,7 @@ import {
   ListAttachedRolePoliciesCommand,
   ListAttachedUserPoliciesCommand,
   ListEntitiesForPolicyCommand,
+  PutRolePolicyCommand,
   ListGroupPoliciesCommand,
   ListGroupsForUserCommand,
   ListInstanceProfilesForRoleCommand,
@@ -131,6 +133,32 @@ describe('deleteRole', () => {
   });
 });
 
+describe('revokeSessions', () => {
+  it('should deny everything to sessions issued before now with the console policy name', async () => {
+    // Arrange
+    const now = new Date('2026-12-19T09:00:00.000Z');
+    iamMock.on(PutRolePolicyCommand).resolves({});
+
+    // Act
+    await service.revokeSessions(ROLE_NAME, now);
+
+    // Assert
+    const input = iamMock.commandCalls(PutRolePolicyCommand)[0]?.args[0].input;
+    expect(input?.PolicyName).toBe('AWSRevokeOlderSessions');
+    expect(JSON.parse(input?.PolicyDocument ?? '{}')).toEqual({
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Deny',
+          Action: ['*'],
+          Resource: ['*'],
+          Condition: { DateLessThan: { 'aws:TokenIssueTime': '2026-12-19T09:00:00.000Z' } },
+        },
+      ],
+    });
+  });
+});
+
 describe('listPolicies', () => {
   it('should fetch descriptions for customer managed policies only', async () => {
     // Arrange
@@ -157,13 +185,16 @@ describe('listPolicies', () => {
 });
 
 describe('deletePolicy', () => {
-  it('should detach the policy everywhere and delete its other versions first', async () => {
+  it('should detach the policy everywhere, remove it as a boundary and delete other versions first', async () => {
     // Arrange
-    iamMock.on(ListEntitiesForPolicyCommand).resolves({
+    iamMock.on(ListEntitiesForPolicyCommand, { PolicyUsageFilter: 'PermissionsPolicy' }).resolves({
       PolicyRoles: [{ RoleName: ROLE_NAME, RoleId: 'AROA1' }],
       PolicyUsers: [{ UserName: USER_NAME, UserId: 'AIDA1' }],
       PolicyGroups: [{ GroupName: 'readers', GroupId: 'AGPA1' }],
     });
+    iamMock
+      .on(ListEntitiesForPolicyCommand, { PolicyUsageFilter: 'PermissionsBoundary' })
+      .resolves({ PolicyUsers: [{ UserName: 'bounded-user', UserId: 'AIDA2' }] });
     iamMock.on(ListPolicyVersionsCommand).resolves({
       Versions: [
         { VersionId: 'v2', IsDefaultVersion: true },
@@ -178,6 +209,9 @@ describe('deletePolicy', () => {
     expect(iamMock.commandCalls(DetachRolePolicyCommand)).toHaveLength(1);
     expect(iamMock.commandCalls(DetachUserPolicyCommand)).toHaveLength(1);
     expect(iamMock.commandCalls(DetachGroupPolicyCommand)).toHaveLength(1);
+    expect(
+      iamMock.commandCalls(DeleteUserPermissionsBoundaryCommand).map((call) => call.args[0].input),
+    ).toEqual([{ UserName: 'bounded-user' }]);
     expect(
       iamMock.commandCalls(DeletePolicyVersionCommand).map((call) => call.args[0].input.VersionId),
     ).toEqual(['v1']);
