@@ -19,7 +19,6 @@ export const FIRST_PROCESSORS = [
 ] as const;
 
 export const MAX_PROCESSORS = 20;
-export const STARTER_PROCESSORS = '[\n  { "parseJSON": {} }\n]';
 
 export type ParsedProcessors =
   | { processors: TransformerProcessor[]; error?: undefined }

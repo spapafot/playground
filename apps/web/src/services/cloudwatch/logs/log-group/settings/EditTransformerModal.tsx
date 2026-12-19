@@ -3,6 +3,7 @@ import Button from '@cloudscape-design/components/button';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Modal from '@cloudscape-design/components/modal';
+import SegmentedControl from '@cloudscape-design/components/segmented-control';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import Textarea from '@cloudscape-design/components/textarea';
@@ -15,10 +16,26 @@ import { useNotifications } from '../../../../../shell/notifications';
 import { logSettingsApi } from './log-settings-api';
 import { useSaveTransformer } from './log-settings-queries';
 import type { TransformedEvent, TransformerProcessor } from './log-settings-types';
-import { FIRST_PROCESSORS, parseProcessors, STARTER_PROCESSORS } from './transformer-form';
+import { ProcessorFormEditor } from './ProcessorFormEditor';
+import { FIRST_PROCESSORS, parseProcessors } from './transformer-form';
+import {
+  draftsFromProcessors,
+  emptyProcessorDraft,
+  PROCESSOR_DEFINITIONS,
+  processorErrors,
+  processorsFormError,
+  type ProcessorDraft,
+  toProcessor,
+} from './transformer-processors';
 
 const EDITOR_HEIGHT = 240;
 const TEST_ROWS = 4;
+const FORM_LABELS = Object.values(PROCESSOR_DEFINITIONS)
+  .map((definition) => definition.label)
+  .join(', ');
+const NOT_IN_FORM = `The form covers ${FORM_LABELS}. Edit other processors as JSON.`;
+
+type EditMode = 'form' | 'json';
 
 interface EditTransformerModalProps {
   logGroupName: string;
@@ -31,8 +48,8 @@ function messagesOf(text: string): string[] {
 }
 
 /**
- * Built without a capture. The console builds the processor list with a form per processor;
- * here the list is edited as the JSON PutTransformer takes, and can be tested before saving.
+ * Built without a capture. The processors are edited with a form per processor, as in the
+ * console, or as the JSON PutTransformer takes; processors the form doesn't cover need JSON.
  */
 export function EditTransformerModal({
   logGroupName,
@@ -41,10 +58,16 @@ export function EditTransformerModal({
 }: EditTransformerModalProps) {
   const { notify } = useNotifications();
   const save = useSaveTransformer(logGroupName);
-  const [text, setText] = useState(
-    processors ? JSON.stringify(processors, null, 2) : STARTER_PROCESSORS,
+  const [initialDrafts] = useState(() =>
+    processors ? draftsFromProcessors(processors) : [emptyProcessorDraft('parseJSON')],
   );
-  const [editorError, setEditorError] = useState<string | undefined>();
+  const [mode, setMode] = useState<EditMode>(initialDrafts ? 'form' : 'json');
+  const [drafts, setDrafts] = useState<ProcessorDraft[]>(initialDrafts ?? []);
+  const [draftErrors, setDraftErrors] = useState<Record<number, string>>({});
+  const [text, setText] = useState(() => JSON.stringify(processors ?? [], null, 2));
+  const [editorError, setEditorError] = useState<string | undefined>(
+    initialDrafts ? undefined : NOT_IN_FORM,
+  );
   const [formError, setFormError] = useState<string | undefined>();
   const [testMessages, setTestMessages] = useState('');
   const [testError, setTestError] = useState<string | undefined>();
@@ -53,9 +76,40 @@ export function EditTransformerModal({
   });
 
   function parsedOrError(): TransformerProcessor[] | undefined {
+    if (mode === 'form') {
+      const errors = processorErrors(drafts);
+      const listError = processorsFormError(drafts);
+      setDraftErrors(errors);
+      setEditorError(listError);
+      if (listError || Object.keys(errors).length > 0) return undefined;
+      return drafts.map(toProcessor);
+    }
     const parsed = parseProcessors(text);
     setEditorError(parsed.error);
     return parsed.processors;
+  }
+
+  function changeMode(next: EditMode): void {
+    if (next === 'json') {
+      setText(JSON.stringify(drafts.map(toProcessor), null, 2));
+      setEditorError(undefined);
+      setMode('json');
+      return;
+    }
+    const parsed = parseProcessors(text);
+    if (!parsed.processors) {
+      setEditorError(parsed.error);
+      return;
+    }
+    const fromJson = draftsFromProcessors(parsed.processors);
+    if (!fromJson) {
+      setEditorError(NOT_IN_FORM);
+      return;
+    }
+    setDrafts(fromJson);
+    setDraftErrors({});
+    setEditorError(undefined);
+    setMode('form');
   }
 
   function runTest(): void {
@@ -102,17 +156,30 @@ export function EditTransformerModal({
     >
       <Form errorText={formError}>
         <SpaceBetween size="l">
+          <SegmentedControl
+            label="Edit processors with"
+            selectedId={mode}
+            options={[
+              { id: 'form', text: 'Form' },
+              { id: 'json', text: 'JSON' },
+            ]}
+            onChange={({ detail }) => changeMode(detail.selectedId as EditMode)}
+          />
           <FormField
             label="Processors"
             description={`The processors run in order on each ingested event. The first one is a parser: ${FIRST_PROCESSORS.join(', ')}.`}
             errorText={editorError}
           >
-            <JsonEditor
-              value={text}
-              ariaLabel="Processors"
-              height={EDITOR_HEIGHT}
-              onChange={setText}
-            />
+            {mode === 'form' ? (
+              <ProcessorFormEditor drafts={drafts} errors={draftErrors} onChange={setDrafts} />
+            ) : (
+              <JsonEditor
+                value={text}
+                ariaLabel="Processors"
+                height={EDITOR_HEIGHT}
+                onChange={setText}
+              />
+            )}
           </FormField>
           <FormField
             label="Test transformer - optional"

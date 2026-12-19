@@ -98,6 +98,15 @@ async function addPolicies(context) {
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   await context.expectFlash(page, `The transformer of ${logGroupName} was saved.`);
   await page.getByRole('tabpanel').getByText('parseJSON').waitFor();
+  await page.getByRole('tabpanel').getByRole('button', { name: 'Edit', exact: true }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Add processor' }).click();
+  await dialog.getByRole('textbox', { name: 'Key 1 of processor 2' }).fill('env');
+  await dialog.getByRole('textbox', { name: 'Value 1 of processor 2' }).fill('smoke');
+  await context.screenshot(page, 'transformer-form');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await context.expectFlash(page, `The transformer of ${logGroupName} was saved.`);
+  await page.getByRole('tabpanel').getByText('addKeys').waitFor();
 }
 
 /** @param {SmokeContext} context */

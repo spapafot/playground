@@ -208,6 +208,7 @@ describe('log group settings tabs', () => {
     renderApp(`${GROUP_PATH}?tab=transformer`);
     await user.click(await screen.findByRole('button', { name: 'Create transformer' }));
     const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'JSON' }));
     fireEvent.change(within(dialog).getByLabelText('Processors'), {
       target: { value: '{"parseJSON": {}}' },
     });
