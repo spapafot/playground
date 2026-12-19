@@ -48,6 +48,7 @@
     "@aws-sdk/client-lambda-microvms": "^3.1192.0",
     "@aws-sdk/client-lambda-web": "^3.1192.0",
     "@aws-sdk/client-lightsail": "^3.1192.0",
+    "@aws-sdk/client-observabilityadmin": "^3.1192.0",
     "@aws-sdk/client-pi": "^3.1192.0",
     "@aws-sdk/client-pipes": "^3.1192.0",
     "@aws-sdk/client-rbin": "^3.1192.0",
