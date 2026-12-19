@@ -1,6 +1,7 @@
 // Smoke steps for the alarm features beyond create: editing, tags, other action types, composite
-// alarms and mute rules. cloudwatch.mjs runs them on its smoke alarm once it is in ALARM, before
-// the alarm is deleted.
+// alarms with the parent alarms tab, mute rules and log alarms. cloudwatch.mjs runs them on its
+// smoke alarm once it is in ALARM, before the alarm is deleted. Anomaly detection has no step: its
+// alarm leaves a metric anomaly detector that Playground can't delete.
 
 /**
  * @typedef {object} AlarmSmokeContext
@@ -16,10 +17,15 @@
 
 const EDITED_THRESHOLD = '20';
 
+const LOG_ALARM_QUERY = 'fields @message | filter @message like /ERROR/';
+
 export function alarmFeatureNames(suffix) {
   return {
     compositeAlarmName: `lc-cw-smoke-composite-${suffix}`,
     muteRuleName: `lc-cw-smoke-mute-${suffix}`,
+    logAlarmName: `lc-cw-smoke-log-alarm-${suffix}`,
+    logAlarmGroupName: `/lc-cw-smoke/log-alarm-${suffix}`,
+    logAlarmRoleName: `lc-cw-smoke-log-alarm-role-${suffix}`,
   };
 }
 
@@ -99,6 +105,14 @@ async function createCompositeAlarm(context) {
   const children = page.getByRole('table', { name: 'Alarms in the rule' });
   await children.getByRole('link', { name: alarmName }).waitFor();
   await context.screenshot(page, 'composite-alarm-detail');
+
+  context.log('Open the smoke alarm from the rule and find the composite in its parent alarms');
+  await children.getByRole('link', { name: alarmName }).click();
+  await page.getByRole('heading', { level: 1, name: alarmName }).waitFor();
+  await page.getByRole('tab', { name: 'Parent alarms' }).click();
+  const parents = page.getByRole('table', { name: 'Parent alarms' });
+  await parents.getByRole('link', { name: compositeAlarmName }).waitFor();
+  await context.screenshot(page, 'parent-alarms');
 }
 
 /** @param {AlarmSmokeContext} context */
@@ -119,6 +133,17 @@ async function createAndDeleteMuteRule(context) {
   await page.getByText('cron(0 2 * * *)').waitFor();
   await page.getByRole('link', { name: alarmName }).waitFor();
   await context.screenshot(page, 'mute-rule-detail');
+
+  context.log('Edit the mute rule description');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: `Edit ${muteRuleName}` }).waitFor();
+  await page
+    .getByRole('textbox', { name: 'Description', exact: true })
+    .fill('Edited by the smoke test');
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await context.expectFlash(page, `Successfully updated mute rule ${muteRuleName}.`);
+  await page.getByRole('heading', { level: 1, name: muteRuleName }).waitFor();
+  await page.getByText('Edited by the smoke test').waitFor();
 
   context.log('Mute rules tab, then delete the rule from its page');
   await page.getByRole('link', { name: 'Mute rules' }).first().click();
@@ -142,6 +167,95 @@ async function deleteCompositeAlarm(context) {
   await context.expectFlash(page, `Successfully deleted alarm ${compositeAlarmName}.`);
 }
 
+/** The API through the web server, which proxies /api in development and serves it when packaged. */
+async function requestApi(context, method, apiPath, body) {
+  const response = await context.page.request.fetch(`${context.baseUrl}/api${apiPath}`, {
+    method,
+    data: body,
+  });
+  if (!response.ok() && response.status() !== 404) {
+    throw new Error(`${method} ${apiPath} answered ${response.status()}: ${await response.text()}`);
+  }
+}
+
+/** @param {AlarmSmokeContext} context */
+async function createEditAndDeleteLogAlarm(context) {
+  const { page, baseUrl, suffix } = context;
+  const { logAlarmName, logAlarmGroupName, logAlarmRoleName } = alarmFeatureNames(suffix);
+  // The smoke log group is gone by now, so the log alarm gets its own
+  await requestApi(context, 'POST', '/cloudwatch/log-groups', { name: logAlarmGroupName });
+  try {
+    context.log(`Create log alarm ${logAlarmName} with a new query role`);
+    const logsSource = page.getByRole('radio', { name: /^Logs/ });
+    await context.openPage(page, `${baseUrl}/cloudwatch/alarms/create`, logsSource);
+    await logsSource.click();
+    await page.getByRole('button', { name: /Log groups/ }).click();
+    await page.getByRole('option', { name: logAlarmGroupName, exact: true }).click();
+    await page.keyboard.press('Escape');
+    await page
+      .getByRole('textbox', { name: 'Query', exact: true })
+      .fill(`${LOG_ALARM_QUERY} | stats count(*)`);
+    await page.getByRole('textbox', { name: 'Threshold value' }).fill('0');
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByText(/^Remove the stats command/).waitFor();
+    await page.getByRole('textbox', { name: 'Query', exact: true }).fill(LOG_ALARM_QUERY);
+    await page.getByRole('textbox', { name: 'Service role name' }).fill(logAlarmRoleName);
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByRole('button', { name: 'Add notification' }).waitFor();
+    if ((await page.getByRole('button', { name: 'Add Auto Scaling action' }).count()) > 0) {
+      throw new Error('A log alarm offers Auto Scaling actions');
+    }
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Alarm name' }).fill(logAlarmName);
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByText('Every 5 minutes').waitFor();
+    await context.screenshot(page, 'create-log-alarm-review');
+    await page.getByRole('button', { name: 'Create alarm', exact: true }).click();
+    await context.expectFlash(page, `Successfully created alarm ${logAlarmName}.`);
+
+    context.log('Open the log alarm, its history, and edit its threshold');
+    await page.getByRole('link', { name: logAlarmName }).click();
+    await page.getByRole('heading', { level: 1, name: logAlarmName }).waitFor();
+    await page.getByText('Log alarm', { exact: true }).waitFor();
+    await page.getByText(LOG_ALARM_QUERY).first().waitFor();
+    await page.getByRole('link', { name: logAlarmGroupName }).waitFor();
+    await page.getByRole('tab', { name: 'History' }).click();
+    await page.getByText('Configuration update').first().waitFor();
+    await context.screenshot(page, 'log-alarm-detail');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const threshold = page.getByRole('textbox', { name: 'Threshold value' });
+    await threshold.waitFor();
+    if (!(await page.getByRole('radio', { name: /^Logs/ }).isDisabled())) {
+      throw new Error('The data source of a log alarm can be changed');
+    }
+    await threshold.fill('1');
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByRole('button', { name: 'Add notification' }).waitFor();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Alarm name' }).waitFor();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByRole('button', { name: 'Update alarm', exact: true }).click();
+    await context.expectFlash(page, `Successfully updated alarm ${logAlarmName}.`);
+    await page.getByRole('heading', { level: 1, name: logAlarmName }).waitFor();
+    await page
+      .getByText(/^count\(\*\) > 1 for 1 out of 1 query result/)
+      .first()
+      .waitFor();
+
+    context.log('Delete the log alarm');
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+    await context.expectFlash(page, `Successfully deleted alarm ${logAlarmName}.`);
+  } finally {
+    await requestApi(context, 'DELETE', `/iam/roles/${encodeURIComponent(logAlarmRoleName)}`);
+    await requestApi(
+      context,
+      'DELETE',
+      `/cloudwatch/log-groups/${encodeURIComponent(logAlarmGroupName)}`,
+    );
+  }
+}
+
 /** @param {AlarmSmokeContext} context */
 export async function useAlarmFeatures(context) {
   await editAlarm(context);
@@ -149,13 +263,20 @@ export async function useAlarmFeatures(context) {
   await createCompositeAlarm(context);
   await createAndDeleteMuteRule(context);
   await deleteCompositeAlarm(context);
+  await createEditAndDeleteLogAlarm(context);
 }
 
 /** Removes what a failed run left: the composite alarm before the alarm it uses. */
 export async function cleanUpAlarmFeatures(api, suffix) {
-  const { compositeAlarmName, muteRuleName } = alarmFeatureNames(suffix);
+  const { compositeAlarmName, muteRuleName, logAlarmName, logAlarmGroupName, logAlarmRoleName } =
+    alarmFeatureNames(suffix);
   await api('DELETE', `/cloudwatch/alarm-mute-rules/${encodeURIComponent(muteRuleName)}`).catch(
     () => {},
   );
   await api('DELETE', alarmPath(compositeAlarmName)).catch(() => {});
+  await api('DELETE', alarmPath(logAlarmName)).catch(() => {});
+  await api('DELETE', `/iam/roles/${encodeURIComponent(logAlarmRoleName)}`).catch(() => {});
+  await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logAlarmGroupName)}`).catch(
+    () => {},
+  );
 }
