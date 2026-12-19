@@ -73,6 +73,11 @@ export interface ServiceDefinition {
   /** Page that the service name links to. */
   homePath: string;
   navItems: SideNavigationProps.Item[];
+  /**
+   * A control the side navigation shows between its title and its items on every page of the
+   * service, such as IAM's search box. Without it the navigation has only the title and items.
+   */
+  navigationItemsControl?: ComponentType;
   routes: ServiceRoute[];
   /**
    * "standalone": the service draws its own page chrome below the top bar, because its console

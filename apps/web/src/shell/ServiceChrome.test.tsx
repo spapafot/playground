@@ -1,5 +1,6 @@
 import type { SideNavigationProps } from '@cloudscape-design/components/side-navigation';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import createWrapper from '@cloudscape-design/components/test-utils/dom';
 import { render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -21,7 +22,11 @@ function DemoPage() {
   return null;
 }
 
-function buildActiveRoute(route: Partial<ServiceRoute>, params = {}): ActiveRoute {
+function buildActiveRoute(
+  route: Partial<ServiceRoute>,
+  params = {},
+  serviceOverrides: Partial<ServiceDefinition> = {},
+): ActiveRoute {
   const service: ServiceDefinition = {
     id: 'demo',
     name: 'Demo',
@@ -34,6 +39,7 @@ function buildActiveRoute(route: Partial<ServiceRoute>, params = {}): ActiveRout
     homePath: '/demo/widgets',
     navItems: SERVICE_NAV_ITEMS,
     routes: [],
+    ...serviceOverrides,
   };
   return {
     service,
@@ -71,6 +77,10 @@ function WidgetNavigation({
     { type: 'link', text: `Widget: ${name ?? params.widgetId}`, href: widgetHref },
     { type: 'link', text: 'Parts', href: `${widgetHref}/parts` },
   ]);
+}
+
+function WidgetSearch() {
+  return <input type="search" aria-label="Search widgets" />;
 }
 
 function WidgetBreadcrumbs({ defaultItems, render: renderItems }: RouteChromeProps<Breadcrumb>) {
@@ -178,6 +188,51 @@ describe('ServiceSideNavigation', () => {
       'href',
       '/demo/widgets',
     );
+  });
+
+  it('should show no control above the items when the service has none', () => {
+    // Arrange
+    const activeRoute = buildActiveRoute({}, { widgetId: 'w-1' });
+
+    // Act
+    const { container } = renderWithQueries(
+      <ServiceSideNavigation
+        activeRoute={activeRoute}
+        pathname="/demo/widgets/w-1"
+        onFollow={vi.fn()}
+      />,
+    );
+
+    // Assert
+    const sideNavigation = createWrapper(container).findSideNavigation();
+    expect(sideNavigation?.findItemsControl()).toBeNull();
+    expect(sideNavigation?.findHeaderLink()?.getElement()).toHaveTextContent('Demo Service');
+    expect(getNavigation().getByRole('link', { name: 'Widgets' })).toBeInTheDocument();
+  });
+
+  it('should show the service control between the title and the items', () => {
+    // Arrange
+    const activeRoute = buildActiveRoute(
+      {},
+      { widgetId: 'w-1' },
+      { navigationItemsControl: WidgetSearch },
+    );
+
+    // Act
+    const { container } = renderWithQueries(
+      <ServiceSideNavigation
+        activeRoute={activeRoute}
+        pathname="/demo/widgets/w-1"
+        onFollow={vi.fn()}
+      />,
+    );
+
+    // Assert
+    const itemsControl = createWrapper(container).findSideNavigation()?.findItemsControl();
+    expect(itemsControl?.getElement()).toContainElement(
+      screen.getByRole('searchbox', { name: 'Search widgets' }),
+    );
+    expect(getNavigation().getByRole('link', { name: 'Widgets' })).toBeInTheDocument();
   });
 });
 
