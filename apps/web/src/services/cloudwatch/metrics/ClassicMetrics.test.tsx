@@ -229,6 +229,33 @@ describe('Classic metrics', () => {
     expect(screen.getByRole('tab', { name: 'Graphed metrics (1)' })).toBeInTheDocument();
   });
 
+  it('should graph a custom absolute range in UTC', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockMetricsApi();
+    renderApp(METRICS_PATH);
+    await graphLatency(user);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^Custom time range/ }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByLabelText('Start date'), '2026/12/18');
+    await user.type(dialog.getByLabelText('Start time'), '10:00:00');
+    await user.type(dialog.getByLabelText('End date'), '2026/12/18');
+    await user.type(dialog.getByLabelText('End time'), '11:30:00');
+    await user.click(dialog.getByRole('button', { name: 'Apply' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(
+        getRequestBodies(fetchMock, 'POST', cloudwatchApiUrls.metricData).at(-1),
+      ).toMatchObject({
+        startTime: '2026-12-18T10:00:00.000Z',
+        endTime: '2026-12-18T11:30:00.000Z',
+      }),
+    );
+  });
+
   it('should let CloudWatch invoke a Lambda data source and graph its query', async () => {
     // Arrange
     const user = userEvent.setup();
