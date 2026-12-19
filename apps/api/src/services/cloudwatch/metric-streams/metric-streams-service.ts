@@ -15,7 +15,9 @@ import {
   UntagResourceCommand,
   paginateListMetricStreams,
 } from '@aws-sdk/client-cloudwatch';
-import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
+import type { IAMClient } from '@aws-sdk/client-iam';
+import { createServiceRole, deletePlaygroundServiceRole } from '../../shared/service-role.js';
+import { alreadyExistsError, CloudwatchRequestError, notFoundError } from '../cloudwatch-errors.js';
 
 export const METRIC_STREAM_OUTPUT_FORMATS = [
   'json',
@@ -60,6 +62,18 @@ export interface MetricStreamDetail extends MetricStreamSummary {
   tags: Record<string, string>;
 }
 
+/** The service that a metric stream's role must trust. */
+export const METRIC_STREAMS_PRINCIPAL = 'streams.metrics.cloudwatch.amazonaws.com';
+/** Marks the roles Playground makes, so only those are removed when a create fails. */
+export const METRIC_STREAM_ROLE_DESCRIPTION =
+  'Created by Playground for CloudWatch metric streams to write to Firehose';
+const METRIC_STREAM_ROLE_POLICY = 'PlaygroundMetricStreamPolicy';
+const ROLE_EXISTS_ERROR = 'EntityAlreadyExistsException';
+const HTTP_NOT_IMPLEMENTED = 501;
+
+/** An existing role, or the name of a new one that Playground creates first. */
+export type MetricStreamRole = { roleArn: string } | { newRoleName: string };
+
 export interface MetricStreamInput {
   name: string;
   firehoseArn: string;
@@ -70,8 +84,13 @@ export interface MetricStreamInput {
   additionalStatistics: StreamAdditionalStatistics[];
 }
 
-export interface CreateMetricStreamInput extends MetricStreamInput {
+export interface CreateMetricStreamInput extends Omit<MetricStreamInput, 'roleArn'> {
+  role: MetricStreamRole;
   tags?: Record<string, string>;
+}
+
+export interface UpdateMetricStreamInput extends Omit<MetricStreamInput, 'roleArn'> {
+  role: MetricStreamRole;
 }
 
 /** Bounds the stream list. */
@@ -144,7 +163,18 @@ function isNotFound(error: unknown): boolean {
   return error instanceof Error && error.name === 'ResourceNotFoundException';
 }
 
-export function createMetricStreamsService(getClient: () => CloudWatchClient) {
+function isErrorNamed(error: unknown, name: string): boolean {
+  return error instanceof Error && error.name === name;
+}
+
+/**
+ * Metric streams. `getIamClient` creates the role a new stream writes to Firehose with; without
+ * it, only existing roles can be used.
+ */
+export function createMetricStreamsService(
+  getClient: () => CloudWatchClient,
+  getIamClient?: () => IAMClient,
+) {
   async function listStreams(): Promise<MetricStreamSummary[]> {
     const streams: MetricStreamSummary[] = [];
     const pages = paginateListMetricStreams({ client: getClient(), stopOnSameToken: true }, {});
@@ -197,18 +227,87 @@ export function createMetricStreamsService(getClient: () => CloudWatchClient) {
     );
   }
 
+  function requireIam(): IAMClient {
+    if (!getIamClient) {
+      throw new CloudwatchRequestError(
+        'UNSUPPORTED',
+        'Playground cannot create a role for metric streams. Choose an existing role.',
+        HTTP_NOT_IMPLEMENTED,
+      );
+    }
+    return getIamClient();
+  }
+
+  /**
+   * The role to send: an existing one, or a new role that trusts metric streams and may write to
+   * the stream's Firehose stream. `createdRoles` collects the roles to remove if the put fails.
+   */
+  async function resolveRole(
+    role: MetricStreamRole,
+    firehoseArn: string,
+    createdRoles: string[],
+  ): Promise<string> {
+    if ('roleArn' in role) return role.roleArn;
+    try {
+      const created = await createServiceRole(requireIam(), {
+        roleName: role.newRoleName,
+        servicePrincipal: METRIC_STREAMS_PRINCIPAL,
+        description: METRIC_STREAM_ROLE_DESCRIPTION,
+        policyName: METRIC_STREAM_ROLE_POLICY,
+        statements: [
+          {
+            Effect: 'Allow',
+            Action: ['firehose:PutRecord', 'firehose:PutRecordBatch'],
+            Resource: firehoseArn,
+          },
+        ],
+      });
+      createdRoles.push(role.newRoleName);
+      return created.arn;
+    } catch (error) {
+      // The role exists when only its policy failed; a taken name belongs to another role
+      if (!isErrorNamed(error, ROLE_EXISTS_ERROR)) createdRoles.push(role.newRoleName);
+      throw error;
+    }
+  }
+
+  async function removeCreatedRoles(roleNames: readonly string[]): Promise<void> {
+    // Clean-up is best effort: the create's own error is the one to report
+    for (const roleName of roleNames) {
+      await deletePlaygroundServiceRole(
+        requireIam(),
+        roleName,
+        METRIC_STREAM_ROLE_DESCRIPTION,
+      ).catch(() => undefined);
+    }
+  }
+
+  async function putWithRole(
+    input: CreateMetricStreamInput | UpdateMetricStreamInput,
+    tags?: Record<string, string>,
+  ): Promise<void> {
+    const createdRoles: string[] = [];
+    try {
+      const roleArn = await resolveRole(input.role, input.firehoseArn, createdRoles);
+      await putStream({ ...input, roleArn }, tags);
+    } catch (error) {
+      await removeCreatedRoles(createdRoles);
+      throw error;
+    }
+  }
+
   /** PutMetricStream overwrites a stream of the same name, so creating checks first. */
   async function createStream(input: CreateMetricStreamInput): Promise<MetricStreamDetail> {
     if (await findStream(input.name)) {
       throw alreadyExistsError(`A metric stream named ${input.name} already exists.`);
     }
-    await putStream(input, input.tags);
+    await putWithRole(input, input.tags);
     return getStream(input.name);
   }
 
-  async function updateStream(input: MetricStreamInput): Promise<MetricStreamDetail> {
+  async function updateStream(input: UpdateMetricStreamInput): Promise<MetricStreamDetail> {
     await getStream(input.name);
-    await putStream(input);
+    await putWithRole(input);
     return getStream(input.name);
   }
 

@@ -11,6 +11,7 @@ const ACCOUNT = '000000000000';
 
 const app = liveApp();
 const createdNames: string[] = [];
+const createdRoleNames: string[] = [];
 
 function sendJson(path: string, method: string, body: unknown) {
   return app.request(path, {
@@ -29,6 +30,9 @@ afterAll(async () => {
   await Promise.all(
     createdNames.map((name) => app.request(`${BASE_PATH}/${name}`, { method: 'DELETE' })),
   );
+  await Promise.all(
+    createdRoleNames.map((name) => app.request(`/api/iam/roles/${name}`, { method: 'DELETE' })),
+  );
 });
 
 describeLive('Metric streams against the emulator', () => {
@@ -37,7 +41,7 @@ describeLive('Metric streams against the emulator', () => {
     const name = uniqueName('lc-cw-ms');
     const settings = {
       firehoseArn: `arn:aws:firehose:us-east-1:${ACCOUNT}:deliverystream/${name}`,
-      roleArn: `arn:aws:iam::${ACCOUNT}:role/${name}`,
+      role: { roleArn: `arn:aws:iam::${ACCOUNT}:role/${name}` },
       outputFormat: 'json',
       filterMode: 'include',
       filters: [{ namespace: 'AWS/Lambda', metricNames: ['Errors'] }],
@@ -50,6 +54,8 @@ describeLive('Metric streams against the emulator', () => {
     const created = await sendJson(BASE_PATH, 'POST', { ...settings, name, tags: { team: 'a' } });
     createdNames.push(name);
     const duplicate = await sendJson(BASE_PATH, 'POST', { ...settings, name });
+    const listResponse = await app.request(BASE_PATH);
+    const { streams } = (await listResponse.json()) as { streams: MetricStreamDetail[] };
     const stopped = await sendJson(`${BASE_PATH}/${name}/state`, 'PUT', { running: false });
     const afterStop = await readStream(name);
     await sendJson(`${BASE_PATH}/${name}/state`, 'PUT', { running: true });
@@ -68,6 +74,12 @@ describeLive('Metric streams against the emulator', () => {
     // Assert
     expect(created.status).toBe(HTTP_CREATED);
     expect(duplicate.status).toBe(HTTP_CONFLICT);
+    expect(streams.find((stream) => stream.name === name)).toMatchObject({
+      arn: `arn:aws:cloudwatch:us-east-1:${ACCOUNT}:metric-stream/${name}`,
+      firehoseArn: settings.firehoseArn,
+      state: 'running',
+      outputFormat: 'json',
+    });
     expect(stopped.status).toBe(HTTP_NO_CONTENT);
     expect(afterStop.state).toBe('stopped');
     expect(updated.status).toBe(200);
@@ -81,5 +93,35 @@ describeLive('Metric streams against the emulator', () => {
     });
     expect(deleted.status).toBe(HTTP_NO_CONTENT);
     expect(readAfterDelete.status).toBe(HTTP_NOT_FOUND);
+  });
+
+  it('should create a new role that metric streams can assume', async () => {
+    // Arrange
+    const name = uniqueName('lc-cw-ms');
+    const roleName = `${name}-role`;
+
+    // Act
+    const created = await sendJson(BASE_PATH, 'POST', {
+      name,
+      firehoseArn: `arn:aws:firehose:us-east-1:${ACCOUNT}:deliverystream/${name}`,
+      role: { newRoleName: roleName },
+      outputFormat: 'opentelemetry1.0',
+      filterMode: 'all',
+      filters: [],
+      additionalStatistics: [],
+    });
+    createdNames.push(name);
+    createdRoleNames.push(roleName);
+    const roleResponse = await app.request(`/api/iam/roles/${roleName}`);
+
+    // Assert
+    expect(created.status).toBe(HTTP_CREATED);
+    expect(((await created.json()) as { stream: MetricStreamDetail }).stream.roleArn).toBe(
+      `arn:aws:iam::${ACCOUNT}:role/${roleName}`,
+    );
+    expect(roleResponse.status).toBe(200);
+    expect(JSON.stringify(await roleResponse.json())).toContain(
+      'streams.metrics.cloudwatch.amazonaws.com',
+    );
   });
 });

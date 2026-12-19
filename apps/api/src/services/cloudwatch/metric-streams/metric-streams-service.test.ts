@@ -6,16 +6,44 @@ import {
   TagResourceCommand,
   UntagResourceCommand,
 } from '@aws-sdk/client-cloudwatch';
+import {
+  CreateRoleCommand,
+  DeleteRoleCommand,
+  DeleteRolePolicyCommand,
+  GetRoleCommand,
+  IAMClient,
+  ListRolePoliciesCommand,
+  PutRolePolicyCommand,
+} from '@aws-sdk/client-iam';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createMetricStreamsService, toMetricStreamDetail } from './metric-streams-service.js';
+import {
+  createMetricStreamsService,
+  METRIC_STREAM_ROLE_DESCRIPTION,
+  toMetricStreamDetail,
+} from './metric-streams-service.js';
 
 const ARN = 'arn:aws:cloudwatch:us-east-1:000000000000:metric-stream/all-metrics';
 const FIREHOSE_ARN = 'arn:aws:firehose:us-east-1:000000000000:deliverystream/metrics';
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/metric-stream';
 
+const NEW_ROLE_NAME = 'MetricStreams-all-metrics';
+const NEW_ROLE_ARN = `arn:aws:iam::000000000000:role/${NEW_ROLE_NAME}`;
+const NEW_ROLE = {
+  RoleName: NEW_ROLE_NAME,
+  Arn: NEW_ROLE_ARN,
+  Path: '/',
+  RoleId: 'AROAEXAMPLE',
+  CreateDate: new Date('2026-12-18T08:00:00Z'),
+  Description: METRIC_STREAM_ROLE_DESCRIPTION,
+};
+
 const cloudwatchMock = mockClient(CloudWatchClient);
-const service = createMetricStreamsService(() => new CloudWatchClient({ region: 'us-east-1' }));
+const iamMock = mockClient(IAMClient);
+const service = createMetricStreamsService(
+  () => new CloudWatchClient({ region: 'us-east-1' }),
+  () => new IAMClient({ region: 'us-east-1' }),
+);
 
 function notFound(): Error {
   const error = new Error('UnknownError');
@@ -26,7 +54,7 @@ function notFound(): Error {
 const input = {
   name: 'all-metrics',
   firehoseArn: FIREHOSE_ARN,
-  roleArn: ROLE_ARN,
+  role: { roleArn: ROLE_ARN },
   outputFormat: 'json' as const,
   filterMode: 'include' as const,
   filters: [{ namespace: 'AWS/Lambda', metricNames: [] }],
@@ -36,6 +64,7 @@ const input = {
 describe('metric streams service', () => {
   beforeEach(() => {
     cloudwatchMock.reset();
+    iamMock.reset();
   });
 
   it('should read the filter mode from the include or exclude filters', () => {
@@ -80,6 +109,69 @@ describe('metric streams service', () => {
       Tags: undefined,
     });
     await expect(duplicate).rejects.toMatchObject({ $metadata: { httpStatusCode: 409 } });
+  });
+
+  it('should create a new role that trusts metric streams and may write to the stream', async () => {
+    // Arrange
+    cloudwatchMock
+      .on(GetMetricStreamCommand)
+      .rejectsOnce(notFound())
+      .resolves({ Name: 'all-metrics', Arn: ARN });
+    cloudwatchMock.on(ListTagsForResourceCommand).resolves({ Tags: [] });
+    iamMock.on(CreateRoleCommand).resolves({ Role: NEW_ROLE });
+
+    // Act
+    await service.createStream({ ...input, role: { newRoleName: NEW_ROLE_NAME } });
+
+    // Assert
+    const roleInput = iamMock.commandCalls(CreateRoleCommand)[0]?.args[0].input;
+    expect(JSON.parse(roleInput?.AssumeRolePolicyDocument ?? '{}')).toMatchObject({
+      Statement: [{ Principal: { Service: 'streams.metrics.cloudwatch.amazonaws.com' } }],
+    });
+    const policyInput = iamMock.commandCalls(PutRolePolicyCommand)[0]?.args[0].input;
+    expect(JSON.parse(policyInput?.PolicyDocument ?? '{}')).toMatchObject({
+      Statement: [
+        { Action: ['firehose:PutRecord', 'firehose:PutRecordBatch'], Resource: FIREHOSE_ARN },
+      ],
+    });
+    expect(cloudwatchMock.commandCalls(PutMetricStreamCommand)[0]?.args[0].input.RoleArn).toBe(
+      NEW_ROLE_ARN,
+    );
+  });
+
+  it('should remove the role it made when the stream is refused', async () => {
+    // Arrange
+    cloudwatchMock.on(GetMetricStreamCommand).rejects(notFound());
+    cloudwatchMock.on(PutMetricStreamCommand).rejects(new Error('Invalid Role ARN'));
+    iamMock.on(CreateRoleCommand).resolves({ Role: NEW_ROLE });
+    iamMock.on(GetRoleCommand).resolves({ Role: NEW_ROLE });
+    iamMock.on(ListRolePoliciesCommand).resolves({ PolicyNames: ['PlaygroundMetricStreamPolicy'] });
+
+    // Act
+    const result = service.createStream({ ...input, role: { newRoleName: NEW_ROLE_NAME } });
+
+    // Assert
+    await expect(result).rejects.toThrow('Invalid Role ARN');
+    expect(iamMock.commandCalls(DeleteRolePolicyCommand)).toHaveLength(1);
+    expect(iamMock.commandCalls(DeleteRoleCommand)[0]?.args[0].input).toEqual({
+      RoleName: NEW_ROLE_NAME,
+    });
+  });
+
+  it('should keep a role of the same name that it did not make', async () => {
+    // Arrange
+    cloudwatchMock.on(GetMetricStreamCommand).rejects(notFound());
+    const taken = new Error('Role with name MetricStreams-all-metrics already exists.');
+    taken.name = 'EntityAlreadyExistsException';
+    iamMock.on(CreateRoleCommand).rejects(taken);
+
+    // Act
+    const result = service.createStream({ ...input, role: { newRoleName: NEW_ROLE_NAME } });
+
+    // Assert
+    await expect(result).rejects.toThrow('already exists');
+    expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(0);
+    expect(cloudwatchMock.commandCalls(PutMetricStreamCommand)).toHaveLength(0);
   });
 
   it('should answer 404 in its own words for a missing stream', async () => {

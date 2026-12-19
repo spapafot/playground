@@ -12,8 +12,13 @@ const MAX_NAME_LENGTH = 255;
 const STREAM_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 const FIREHOSE_ARN_PATTERN = /^arn:aws[a-z-]*:firehose:[a-z0-9-]+:\d{12}:deliverystream\/.+$/;
 const ROLE_ARN_PATTERN = /^arn:aws[a-z-]*:iam::\d{12}:role\/.+$/;
-/** Extended statistics a stream can add: percentiles and trimmed or windsorized statistics. */
-const EXTENDED_STATISTIC_PATTERN = /^(p|tm|tc|ts|wm|pr)\(?[\d.:%]+\)?$/i;
+// IAM's own rule for role names
+const ROLE_NAME_PATTERN = /^[\w+=,.@-]{1,64}$/;
+/**
+ * Extended statistics a stream can add: percentiles, trimmed and winsorized statistics, percentile
+ * ranks and the interquartile mean.
+ */
+const EXTENDED_STATISTIC_PATTERN = /^(iqm|(p|tm|tc|ts|wm|pr)\(?[\d.:%]+\)?)$/i;
 const MAX_FILTERS = 1000;
 const MAX_STATISTICS = 20;
 const MAX_TAG_KEY_LENGTH = 128;
@@ -35,7 +40,17 @@ const tagsSchema = z.record(
 const streamSettings = z
   .object({
     firehoseArn: z.string().regex(FIREHOSE_ARN_PATTERN, 'Enter the ARN of a Firehose stream.'),
-    roleArn: z.string().regex(ROLE_ARN_PATTERN, 'Enter the ARN of an IAM role.'),
+    role: z.union([
+      z.object({ roleArn: z.string().regex(ROLE_ARN_PATTERN, 'Enter the ARN of an IAM role.') }),
+      z.object({
+        newRoleName: z
+          .string()
+          .regex(
+            ROLE_NAME_PATTERN,
+            'Use up to 64 letters, numbers and the characters + = , . @ _ -',
+          ),
+      }),
+    ]),
     outputFormat: z.enum(METRIC_STREAM_OUTPUT_FORMATS),
     filterMode: z.enum(METRIC_STREAM_FILTER_MODES),
     filters: z

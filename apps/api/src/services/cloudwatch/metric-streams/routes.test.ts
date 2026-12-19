@@ -5,7 +5,7 @@ import { createMetricStreamsRoutes } from './routes.js';
 const ACCOUNT = '000000000000';
 const settings = {
   firehoseArn: `arn:aws:firehose:us-east-1:${ACCOUNT}:deliverystream/metrics`,
-  roleArn: `arn:aws:iam::${ACCOUNT}:role/metric-stream`,
+  role: { roleArn: `arn:aws:iam::${ACCOUNT}:role/metric-stream` },
   outputFormat: 'json',
   filterMode: 'all',
   filters: [],
@@ -73,7 +73,8 @@ describe('metric stream routes', () => {
   it.each([
     ['a name with a space', { name: 'all metrics' }],
     ['a destination that is not a Firehose stream', { firehoseArn: 'arn:aws:kinesis:x' }],
-    ['a role that is not an IAM role ARN', { roleArn: 'metric-stream' }],
+    ['a role that is not an IAM role ARN', { role: { roleArn: 'metric-stream' } }],
+    ['a new role name with a space', { role: { newRoleName: 'metric stream' } }],
     ['an unknown output format', { outputFormat: 'csv' }],
     ['namespace filters without a namespace', { filterMode: 'include', filters: [] }],
     [
@@ -98,6 +99,24 @@ describe('metric stream routes', () => {
     // Assert
     expect(response.status).toBe(400);
     expect(service.createStream).not.toHaveBeenCalled();
+  });
+
+  it('should create a stream with a new role by its name', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+
+    // Act
+    const response = await send(routes, '/metric-streams', 'POST', {
+      ...settings,
+      role: { newRoleName: 'MetricStreams-all-metrics' },
+      name: 'all-metrics',
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(service.createStream).toHaveBeenCalledWith(
+      expect.objectContaining({ role: { newRoleName: 'MetricStreams-all-metrics' } }),
+    );
   });
 
   it('should update a stream by the name in the path', async () => {
