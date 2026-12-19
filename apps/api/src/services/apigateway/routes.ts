@@ -40,6 +40,8 @@ import {
 import { createVpcLinkRoutes } from './vpc-links/routes.js';
 import type { ApiKeysService } from './api-keys/api-keys-service.js';
 import { createApiKeyRoutes } from './api-keys/routes.js';
+import type { ClientCertificatesService } from './client-certificates/client-certificates-service.js';
+import { createClientCertificateRoutes } from './client-certificates/routes.js';
 import { createKeyUsagePlanRoutes, createUsagePlanRoutes } from './usage-plans/routes.js';
 import type { UsagePlansService } from './usage-plans/usage-plans-service.js';
 import type { VpcLinksService } from './vpc-links/vpc-links-service.js';
@@ -61,6 +63,7 @@ export interface ApigatewayServices {
   vpcLinks: VpcLinksService;
   apiKeys: ApiKeysService;
   usagePlans: UsagePlansService;
+  clientCertificates: ClientCertificatesService;
 }
 
 export function createApigatewayRoutes(services: ApigatewayServices) {
@@ -77,6 +80,7 @@ export function createApigatewayRoutes(services: ApigatewayServices) {
     .route('/api-keys/:keyId/usage-plans', createKeyUsagePlanRoutes(services.usagePlans))
     .route('/api-keys', createApiKeyRoutes(services.apiKeys))
     .route('/usage-plans', createUsagePlanRoutes(services.usagePlans))
+    .route('/client-certificates', createClientCertificateRoutes(services.clientCertificates))
     .route(REST_METHOD_BASE_PATH, createRestMethodRoutes(services.restMethods))
     .route(REST_AUTHORIZERS_BASE_PATH, createRestAuthorizerRoutes(services.restAuthorizers))
     .route(REST_MODELS_BASE_PATH, createRestModelRoutes(services.restModels))

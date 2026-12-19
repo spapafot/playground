@@ -87,10 +87,14 @@ describe('stage settings form', () => {
     const stage = createRestStageDetail({
       accessLog: { destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:a', format: 'x' },
     });
-    const values = { ...toStageFormValues(stage, createAccount()), accessLogEnabled: false };
+    const values = {
+      ...toStageFormValues(stage, createAccount()),
+      accessLogEnabled: false,
+      clientCertificateId: 'cert1',
+    };
 
     // Act
-    const input = buildStageSettings(values, 'cert1');
+    const input = buildStageSettings(values);
 
     // Assert
     expect(input.accessLog).toBeNull();

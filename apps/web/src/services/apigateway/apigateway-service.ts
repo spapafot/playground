@@ -7,6 +7,10 @@ import { APIGATEWAY_BASE_PATH, apigatewayPaths } from './apigateway-paths';
 import { ACCOUNT_ROUTES, SETTINGS_TITLE } from './account/account-routes';
 import { API_KEY_ROUTES, API_KEYS_TITLE } from './api-keys/api-keys-routes';
 import { API_SETTINGS_ROUTES } from './api-settings/api-settings-routes';
+import {
+  CLIENT_CERTIFICATE_ROUTES,
+  CLIENT_CERTIFICATES_TITLE,
+} from './client-certificates/client-certificates-routes';
 import { HTTP_AUTHORIZATION_ROUTES } from './http-authorizers/http-authorizers-routes';
 import { HTTP_LOGGING_ROUTES } from './http-logging/http-logging-routes';
 import { REST_AUTHORIZER_ROUTES } from './rest-authorizers/rest-authorizers-routes';
@@ -112,6 +116,7 @@ export const apigatewayService: ServiceDefinition = {
     { type: 'divider' },
     { type: 'link', text: USAGE_PLANS_TITLE, href: apigatewayPaths.usagePlans },
     { type: 'link', text: API_KEYS_TITLE, href: apigatewayPaths.apiKeys },
+    { type: 'link', text: CLIENT_CERTIFICATES_TITLE, href: apigatewayPaths.clientCertificates },
     { type: 'link', text: SETTINGS_TITLE, href: apigatewayPaths.settings },
   ],
   routes: [
@@ -329,6 +334,7 @@ export const apigatewayService: ServiceDefinition = {
     ...VPC_LINK_ROUTES,
     ...API_KEY_ROUTES,
     ...USAGE_PLAN_ROUTES,
+    ...CLIENT_CERTIFICATE_ROUTES,
     ...ACCOUNT_ROUTES,
     ...REST_STAGE_ROUTES,
     ...HTTP_AUTHORIZATION_ROUTES,

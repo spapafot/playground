@@ -116,6 +116,8 @@ export interface StageFormValues {
   dataTrace: boolean;
   detailedMetrics: boolean;
   tracingEnabled: boolean;
+  /** Null for none. */
+  clientCertificateId: string | null;
   accessLogEnabled: boolean;
   accessLogDestinationArn: string;
   accessLogFormat: string;
@@ -141,6 +143,7 @@ export function toStageFormValues(
     dataTrace: stage.logging.dataTrace,
     detailedMetrics: stage.logging.detailedMetrics,
     tracingEnabled: stage.tracingEnabled,
+    clientCertificateId: stage.clientCertificateId,
     accessLogEnabled: stage.accessLog !== null,
     accessLogDestinationArn: stage.accessLog?.destinationArn ?? '',
     accessLogFormat: stage.accessLog?.format ?? '',
@@ -193,14 +196,11 @@ export function validateStageForm(values: StageFormValues, hasLogsRole: boolean)
   return errors;
 }
 
-export function buildStageSettings(
-  values: StageFormValues,
-  clientCertificateId: string | null,
-): StageSettingsInput {
+export function buildStageSettings(values: StageFormValues): StageSettingsInput {
   return {
     description: values.description.trim(),
     tracingEnabled: values.tracingEnabled,
-    clientCertificateId,
+    clientCertificateId: values.clientCertificateId,
     logging: {
       level: values.loggingLevel,
       dataTrace: values.dataTrace,

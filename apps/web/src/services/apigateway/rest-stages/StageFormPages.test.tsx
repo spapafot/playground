@@ -34,6 +34,19 @@ function mockStageApi(
     [`PUT ${STAGE_API_PATH}/variables`]: { body: { stage: detail } },
     [`PUT ${STAGE_API_PATH}/canary`]: { body: { stage: detail } },
     [`POST ${API_PATH}/stages`]: { status: 201, body: { stage: detail } },
+    '/api/apigateway/client-certificates': {
+      body: {
+        clientCertificates: [
+          {
+            id: 'cert01',
+            description: 'Backend trust',
+            createdDate: '2026-12-19T08:00:00.000Z',
+            expirationDate: '2027-12-19T08:00:00.000Z',
+            tags: {},
+          },
+        ],
+      },
+    },
   });
 }
 
@@ -69,6 +82,24 @@ describe('EditStagePage', () => {
     expect((body as { accessLog: { format: string } }).accessLog.format).toContain(
       '$context.requestId',
     );
+  });
+
+  it('should attach a client certificate to the stage', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockStageApi();
+    renderApp(`${STAGES_PATH}/prod/edit`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Edit stage prod' })).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^Client certificate/ }));
+    await user.click(await screen.findByRole('option', { name: /cert01/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated stage prod.')).toBeInTheDocument();
+    const [body] = getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/settings`);
+    expect(body).toMatchObject({ clientCertificateId: 'cert01' });
   });
 
   it('should refuse CloudWatch logs while the account has no log role', async () => {

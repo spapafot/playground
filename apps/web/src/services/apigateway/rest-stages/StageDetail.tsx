@@ -159,6 +159,16 @@ export function StageDetail({ apiId, stageName, onDelete }: StageDetailProps) {
             { label: 'Description', value: stage.description ?? EMPTY_VALUE },
             ...throttlingItems(stage, account.data),
             { label: 'X-Ray tracing', value: formatOnOff(stage.tracingEnabled) },
+            {
+              label: 'Client certificate',
+              value: stage.clientCertificateId ? (
+                <RouterLink href={apigatewayPaths.clientCertificate(stage.clientCertificateId)}>
+                  {stage.clientCertificateId}
+                </RouterLink>
+              ) : (
+                EMPTY_VALUE
+              ),
+            },
             { label: 'Canary', value: stage.canary ? 'On' : 'Off' },
             { label: 'Created', value: formatDateTime(stage.createdDate) },
             { label: 'Last updated', value: formatDateTime(stage.lastUpdatedDate) },

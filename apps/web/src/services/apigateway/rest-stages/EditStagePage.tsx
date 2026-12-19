@@ -17,6 +17,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useApigatewayAccount } from '../apigateway-queries';
+import { ClientCertificateSelect } from '../client-certificates/ClientCertificateSelect';
 import type { AccountSettings } from '../apigateway-types';
 import { useUpdateStageSettings } from './rest-stages-queries';
 import {
@@ -55,7 +56,7 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.keys(errors).length > 0) return;
-    update.mutate(buildStageSettings(values, stage.clientCertificateId), {
+    update.mutate(buildStageSettings(values), {
       onSuccess: () => {
         notify({ type: 'success', content: `Successfully updated stage ${stage.name}.` });
         navigate(backHref);
@@ -78,20 +79,31 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
       >
         <SpaceBetween size="l">
           <Container header={<Header variant="h2">Stage details</Header>}>
-            <FormField
-              label={
-                <>
-                  Stage description - <i>optional</i>
-                </>
-              }
-              errorText={shown.description}
-            >
-              <Textarea
-                value={values.description}
-                ariaLabel="Stage description"
-                onChange={({ detail }) => change({ description: detail.value })}
-              />
-            </FormField>
+            <SpaceBetween size="l">
+              <FormField
+                label={
+                  <>
+                    Stage description - <i>optional</i>
+                  </>
+                }
+                errorText={shown.description}
+              >
+                <Textarea
+                  value={values.description}
+                  ariaLabel="Stage description"
+                  onChange={({ detail }) => change({ description: detail.value })}
+                />
+              </FormField>
+              <FormField
+                label="Client certificate"
+                description="The stage presents it to HTTP backends, which can check that calls come from API Gateway."
+              >
+                <ClientCertificateSelect
+                  value={values.clientCertificateId}
+                  onChange={(clientCertificateId) => change({ clientCertificateId })}
+                />
+              </FormField>
+            </SpaceBetween>
           </Container>
           <Container
             header={
