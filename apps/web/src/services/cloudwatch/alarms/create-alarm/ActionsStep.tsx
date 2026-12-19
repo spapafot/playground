@@ -1,4 +1,5 @@
 import {
+  LOG_ALARM_ACTION_KINDS,
   METRIC_ALARM_ACTION_KINDS,
   type AlarmActionDraft,
   type KeptAction,
@@ -10,6 +11,8 @@ interface ActionsStepProps {
   keptActions: KeptAction[];
   errors: Array<string | null>;
   watchesInstance: boolean;
+  /** Log alarms take notifications, Lambda functions and OpsItems only. */
+  isLogAlarm: boolean;
   onChange: (actions: AlarmActionDraft[]) => void;
 }
 
@@ -22,12 +25,13 @@ export function ActionsStep({
   keptActions,
   errors,
   watchesInstance,
+  isLogAlarm,
   onChange,
 }: ActionsStepProps) {
   return (
     <AlarmActionsEditor
       drafts={actions}
-      kinds={METRIC_ALARM_ACTION_KINDS}
+      kinds={isLogAlarm ? LOG_ALARM_ACTION_KINDS : METRIC_ALARM_ACTION_KINDS}
       errors={errors}
       watchesInstance={watchesInstance}
       keptActions={keptActions}

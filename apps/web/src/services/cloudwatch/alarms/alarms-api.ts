@@ -5,6 +5,8 @@ import type {
   CompositeAlarmSettings,
   CreateAlarmInput,
   CreateCompositeAlarmInput,
+  CreateLogAlarmInput,
+  LogAlarmSettings,
   CreateMuteRuleInput,
   MetricAlarmSettings,
   MutedAlarm,
@@ -60,6 +62,27 @@ export const alarmsApi = {
       body: settings,
     });
     return body.alarm;
+  },
+
+  createLogAlarm: async (input: CreateLogAlarmInput): Promise<AlarmSummary> => {
+    const body = await request<{ alarm: AlarmSummary }>('/cloudwatch/log-alarms', {
+      method: 'POST',
+      body: input,
+    });
+    return body.alarm;
+  },
+
+  updateLogAlarm: async (name: string, settings: LogAlarmSettings): Promise<AlarmSummary> => {
+    const body = await request<{ alarm: AlarmSummary }>(
+      `/cloudwatch/log-alarms/${encodeURIComponent(name)}`,
+      { method: 'PUT', body: settings },
+    );
+    return body.alarm;
+  },
+
+  getParentAlarms: async (name: string): Promise<AlarmSummary[]> => {
+    const body = await request<{ alarms: AlarmSummary[] }>(`${alarmApiPath(name)}/parents`);
+    return body.alarms;
   },
 
   createCompositeAlarm: async (input: CreateCompositeAlarmInput): Promise<AlarmSummary> => {

@@ -277,9 +277,7 @@ export function AlarmDetailPage() {
         actions={
           <SpaceBetween direction="horizontal" size="xs">
             <Button onClick={() => setIsDeleteModalOpen(true)}>Delete</Button>
-            {!isLogAlarm && (
-              <Button onClick={() => navigate(alarmPaths.editAlarm(alarm.name))}>Edit</Button>
-            )}
+            <Button onClick={() => navigate(alarmPaths.editAlarm(alarm.name))}>Edit</Button>
             <ButtonDropdown
               items={[
                 { id: ENABLE_ACTIONS, text: 'Enable actions', disabled: alarm.actionsEnabled },

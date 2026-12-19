@@ -18,9 +18,20 @@ import type {
   AlarmSummary,
   ComparisonOperator,
   CreateAlarmInput,
+  CreateLogAlarmInput,
+  LogAlarmSettings,
   MetricAlarmSettings,
   TreatMissingData,
 } from '../alarms-types';
+import {
+  MAX_QUERY_RESULTS,
+  createLogAlarmValues,
+  logAlarmValuesFrom,
+  toRoleChoice,
+  validateLogStep,
+  type LogAlarmValues,
+  type LogStepErrors,
+} from '../log-alarms/log-alarm-model';
 
 export const STEP_INDEX = { metric: 0, actions: 1, details: 2, review: 3 } as const;
 export const STEP_TITLES = [
@@ -35,7 +46,11 @@ const MAX_DESCRIPTION_LENGTH = 1024;
 const WHOLE_NUMBER_PATTERN = /^\d+$/;
 const DEFAULT_DATAPOINTS = '1';
 
+/** Metrics for a metric alarm, Logs for a log alarm on a scheduled query. */
+export type AlarmDataSource = 'metrics' | 'logs';
+
 export interface AlarmWizardValues {
+  dataSource: AlarmDataSource;
   metric: MetricSummary | null;
   statistic: string;
   period: number;
@@ -44,6 +59,8 @@ export interface AlarmWizardValues {
   datapointsToAlarmText: string;
   evaluationPeriodsText: string;
   treatMissingData: TreatMissingData;
+  /** The scheduled query of a log alarm; datapoints hold its M out of N query results. */
+  log: LogAlarmValues;
   actions: AlarmActionDraft[];
   /** Actions of an edited alarm that the wizard can't edit; saving keeps them. */
   keptActions: KeptAction[];
@@ -53,7 +70,7 @@ export interface AlarmWizardValues {
   tags: TagDraft[];
 }
 
-export interface MetricStepErrors {
+export interface MetricStepErrors extends LogStepErrors {
   metric?: string;
   statistic?: string;
   threshold?: string;
@@ -68,6 +85,7 @@ export interface DetailsStepErrors {
 
 export function createInitialValues(): AlarmWizardValues {
   return {
+    dataSource: 'metrics',
     metric: null,
     statistic: DEFAULT_STATISTIC,
     period: DEFAULT_PERIOD_SECONDS,
@@ -76,6 +94,7 @@ export function createInitialValues(): AlarmWizardValues {
     datapointsToAlarmText: DEFAULT_DATAPOINTS,
     evaluationPeriodsText: DEFAULT_DATAPOINTS,
     treatMissingData: 'missing',
+    log: createLogAlarmValues(),
     actions: [],
     keptActions: [],
     name: '',
@@ -98,6 +117,8 @@ export function valuesFromAlarm(alarm: AlarmSummary): AlarmWizardValues {
   const { drafts, keptActions } = splitAlarmActions(alarm);
   return {
     ...initial,
+    dataSource: alarm.type === 'LogAlarm' ? 'logs' : 'metrics',
+    log: alarm.type === 'LogAlarm' ? logAlarmValuesFrom(alarm) : initial.log,
     metric:
       alarm.namespace && alarm.metricName
         ? { namespace: alarm.namespace, metricName: alarm.metricName, dimensions: alarm.dimensions }
@@ -134,23 +155,51 @@ function parseWholeNumber(text: string): number | null {
   return WHOLE_NUMBER_PATTERN.test(trimmed) && Number(trimmed) > 0 ? Number(trimmed) : null;
 }
 
-export function validateMetricStep(values: AlarmWizardValues): MetricStepErrors {
-  const errors: MetricStepErrors = {};
-  if (!values.metric) {
-    errors.metric = 'Select a metric.';
+function datapointsError(values: AlarmWizardValues): string | undefined {
+  const datapoints = parseWholeNumber(values.datapointsToAlarmText);
+  const evaluationPeriods = parseWholeNumber(values.evaluationPeriodsText);
+  if (values.dataSource === 'logs') {
+    if (
+      datapoints === null ||
+      evaluationPeriods === null ||
+      evaluationPeriods > MAX_QUERY_RESULTS
+    ) {
+      return `Enter whole numbers from 1 to ${MAX_QUERY_RESULTS}.`;
+    }
+    return datapoints > evaluationPeriods
+      ? 'Query results to alarm must be less than or equal to the query results evaluated.'
+      : undefined;
   }
-  if (!isStatistic(values.statistic.trim())) {
-    errors.statistic = 'Enter a statistic such as Average, Sum or p90.';
+  if (datapoints === null || evaluationPeriods === null) {
+    return 'Enter whole numbers of 1 or more.';
+  }
+  return datapoints > evaluationPeriods
+    ? 'Datapoints to alarm must be less than or equal to the evaluation period.'
+    : undefined;
+}
+
+export function validateMetricStep(
+  values: AlarmWizardValues,
+  check?: Pick<NameCheck, 'refusedRoleNames'>,
+): MetricStepErrors {
+  const errors: MetricStepErrors =
+    values.dataSource === 'logs'
+      ? validateLogStep(values.log, { refusedRoleNames: check?.refusedRoleNames ?? new Set() })
+      : {};
+  if (values.dataSource === 'metrics') {
+    if (!values.metric) {
+      errors.metric = 'Select a metric.';
+    }
+    if (!isStatistic(values.statistic.trim())) {
+      errors.statistic = 'Enter a statistic such as Average, Sum or p90.';
+    }
   }
   if (parseThreshold(values.thresholdText) === null) {
     errors.threshold = 'Must be a number.';
   }
-  const datapoints = parseWholeNumber(values.datapointsToAlarmText);
-  const evaluationPeriods = parseWholeNumber(values.evaluationPeriodsText);
-  if (datapoints === null || evaluationPeriods === null) {
-    errors.datapoints = 'Enter whole numbers of 1 or more.';
-  } else if (datapoints > evaluationPeriods) {
-    errors.datapoints = 'Datapoints to alarm must be less than or equal to the evaluation period.';
+  const datapoints = datapointsError(values);
+  if (datapoints) {
+    errors.datapoints = datapoints;
   }
   return errors;
 }
@@ -167,9 +216,13 @@ export function validateActionsStep(values: AlarmWizardValues): Array<string | n
   });
 }
 
-/** Names of the other alarms, so a taken name shows on the field before the create fails. */
+/**
+ * Names of the other alarms, so a taken name shows on the field before the create fails, and
+ * new role names the API refused as taken.
+ */
 export interface NameCheck {
   takenNames: ReadonlySet<string>;
+  refusedRoleNames?: ReadonlySet<string>;
 }
 
 export function validateDetailsStep(
@@ -204,7 +257,7 @@ export function isStepValid(
   values: AlarmWizardValues,
   nameCheck?: NameCheck,
 ): boolean {
-  if (stepIndex === STEP_INDEX.metric) return !hasErrors(validateMetricStep(values));
+  if (stepIndex === STEP_INDEX.metric) return !hasErrors(validateMetricStep(values, nameCheck));
   if (stepIndex === STEP_INDEX.actions) return validateActionsStep(values).every((error) => !error);
   if (stepIndex === STEP_INDEX.details) {
     return !hasErrors(validateDetailsStep(values, nameCheck));
@@ -245,6 +298,37 @@ export function toAlarmSettings(values: AlarmWizardValues): MetricAlarmSettings 
     comparisonOperator: values.comparisonOperator,
     treatMissingData: values.treatMissingData,
     ...toActionArns(values.actions, values.keptActions),
+  };
+}
+
+/** Every setting of a log alarm but the name and tags. Call after every step validated. */
+export function toLogAlarmSettings(values: AlarmWizardValues): LogAlarmSettings {
+  const description = values.description.trim();
+  const { log } = values;
+  return {
+    description: description || undefined,
+    queryString: log.queryString.trim(),
+    logGroupNames: log.logGroupNames,
+    role: toRoleChoice(log.role),
+    scheduleExpression: log.scheduleExpression,
+    startTimeOffset: log.startTimeOffset,
+    endTimeOffset: log.endTimeOffset,
+    aggregationExpression: log.aggregationExpression.trim(),
+    queryResultsToEvaluate: parseWholeNumber(values.evaluationPeriodsText) ?? 1,
+    queryResultsToAlarm: parseWholeNumber(values.datapointsToAlarmText) ?? 1,
+    threshold: parseThreshold(values.thresholdText) ?? 0,
+    comparisonOperator: values.comparisonOperator,
+    treatMissingData: values.treatMissingData,
+    ...toActionArns(values.actions, values.keptActions),
+  };
+}
+
+export function toCreateLogAlarmInput(values: AlarmWizardValues): CreateLogAlarmInput {
+  const tags = toTagMap(values.tags);
+  return {
+    name: values.name.trim(),
+    ...toLogAlarmSettings(values),
+    ...(Object.keys(tags).length > 0 ? { tags } : {}),
   };
 }
 

@@ -87,6 +87,9 @@ export const COMPOSITE_ALARM_ACTION_KINDS: readonly AlarmActionKind[] = [
   'opsItem',
 ];
 
+/** Log alarms take notifications, Lambda functions and OpsItems, as PutLogAlarm lists them. */
+export const LOG_ALARM_ACTION_KINDS: readonly AlarmActionKind[] = COMPOSITE_ALARM_ACTION_KINDS;
+
 export const EC2_ACTION_OPTIONS: readonly { value: Ec2ActionType; label: string }[] = [
   { value: 'recover', label: 'Recover this instance' },
   { value: 'stop', label: 'Stop this instance' },

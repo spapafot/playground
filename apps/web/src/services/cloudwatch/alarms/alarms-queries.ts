@@ -16,6 +16,8 @@ import type {
   CompositeAlarmSettings,
   CreateAlarmInput,
   CreateCompositeAlarmInput,
+  CreateLogAlarmInput,
+  LogAlarmSettings,
   CreateMuteRuleInput,
   MetricAlarmSettings,
   MutedAlarm,
@@ -38,6 +40,7 @@ export const alarmsQueryKeys = {
   history: (name: string) => ['cloudwatch', 'alarms', name, 'history'] as const,
   tags: (name: string) => ['cloudwatch', 'alarms', name, 'tags'] as const,
   children: (name: string) => ['cloudwatch', 'alarms', name, 'children'] as const,
+  parents: (name: string) => ['cloudwatch', 'alarms', name, 'parents'] as const,
   snsTopics: ['cloudwatch', 'sns-topics'] as const,
   scalingPolicies: ['cloudwatch', 'alarm-scaling-policies'] as const,
   muteRules: ['cloudwatch', 'alarm-mute-rules'] as const,
@@ -189,6 +192,36 @@ export function useUpdateAlarm(
   return useMutation<AlarmSummary, ApiError, MetricAlarmSettings>({
     mutationFn: (settings) => alarmsApi.updateAlarm(name, settings),
     onSuccess: () => invalidateAfterSave(queryClient),
+  });
+}
+
+export function useCreateLogAlarm(): UseMutationResult<
+  AlarmSummary,
+  ApiError,
+  CreateLogAlarmInput
+> {
+  const queryClient = useQueryClient();
+  return useMutation<AlarmSummary, ApiError, CreateLogAlarmInput>({
+    mutationFn: alarmsApi.createLogAlarm,
+    onSuccess: () => invalidateAfterSave(queryClient),
+  });
+}
+
+export function useUpdateLogAlarm(
+  name: string,
+): UseMutationResult<AlarmSummary, ApiError, LogAlarmSettings> {
+  const queryClient = useQueryClient();
+  return useMutation<AlarmSummary, ApiError, LogAlarmSettings>({
+    mutationFn: (settings) => alarmsApi.updateLogAlarm(name, settings),
+    onSuccess: () => invalidateAfterSave(queryClient),
+  });
+}
+
+/** The composite alarms whose rules use the alarm. */
+export function useParentAlarms(name: string): UseQueryResult<AlarmSummary[], ApiError> {
+  return useQuery<AlarmSummary[], ApiError>({
+    queryKey: alarmsQueryKeys.parents(name),
+    queryFn: () => alarmsApi.getParentAlarms(name),
   });
 }
 

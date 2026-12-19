@@ -2,11 +2,9 @@ import Autosuggest from '@cloudscape-design/components/autosuggest';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Grid from '@cloudscape-design/components/grid';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
@@ -19,15 +17,14 @@ import {
   periodOption,
   periodOptions,
 } from '../../metrics/metrics-format';
-import {
-  COMPARISON_OPERATORS,
-  TREAT_MISSING_DATA_OPTIONS,
-  describeAlarmTrigger,
-} from '../alarm-format';
-import type { ComparisonOperator, TreatMissingData } from '../alarms-types';
+import { describeAlarmTrigger } from '../alarm-format';
+import { LOG_ALARM_ACTION_KINDS } from '../actions/alarm-actions-model';
+import { LogQueryStep } from '../log-alarms/LogQueryStep';
+import { EvaluationFields, StaticThresholdFields } from './ConditionFields';
 import {
   parseThreshold,
   toGraphedMetric,
+  type AlarmDataSource,
   type AlarmWizardValues,
   type MetricStepErrors,
 } from './create-alarm-model';
@@ -38,7 +35,6 @@ import { relativeRange, type GraphTimeRange } from '../../time-range/graph-time-
 
 const PREVIEW_RANGE = relativeRange('3h');
 const PREVIEW_HEIGHT = 220;
-const THRESHOLD_PLACEHOLDER = '10000';
 /** The console shows three data source tiles and two type tiles; Playground keeps their widths. */
 const DATA_SOURCE_COLUMNS = 3;
 const TYPE_COLUMNS = 2;
@@ -46,12 +42,92 @@ const TYPE_COLUMNS = 2;
 interface MetricStepProps {
   values: AlarmWizardValues;
   errors: MetricStepErrors;
+  /** An alarm keeps its data source. */
+  isEdit: boolean;
   onChange: (changes: Partial<AlarmWizardValues>) => void;
 }
 
-/** Step 1 of Create alarm: data source, metric and conditions (captures 03 and 11). */
-export function MetricStep({ values, errors, onChange }: MetricStepProps) {
+/**
+ * Step 1 of Create alarm: data source, metric and conditions (captures 03 and 11), or the
+ * scheduled query of a log alarm.
+ */
+export function MetricStep({ values, errors, isEdit, onChange }: MetricStepProps) {
   const [isSelectingMetric, setIsSelectingMetric] = useState(false);
+  const graphedMetric = toGraphedMetric(values);
+
+  /** Log alarms take fewer kinds of actions, so the others are dropped. */
+  function changeDataSource(dataSource: AlarmDataSource): void {
+    onChange({
+      dataSource,
+      actions:
+        dataSource === 'logs'
+          ? values.actions.filter((action) => LOG_ALARM_ACTION_KINDS.includes(action.kind))
+          : values.actions,
+    });
+  }
+
+  return (
+    <SpaceBetween size="l">
+      <Container
+        header={
+          <Header variant="h2" description="Select the type of data to monitor">
+            Data source
+          </Header>
+        }
+      >
+        <Tiles
+          value={values.dataSource}
+          ariaLabel="Data source"
+          columns={DATA_SOURCE_COLUMNS}
+          items={[
+            {
+              value: 'metrics',
+              label: 'Metrics',
+              description: 'Monitor CloudWatch metrics',
+              disabled: isEdit,
+            },
+            {
+              value: 'logs',
+              label: 'Logs',
+              description: 'Monitor CloudWatch log queries',
+              disabled: isEdit,
+            },
+          ]}
+          onChange={({ detail }) => changeDataSource(detail.value as AlarmDataSource)}
+        />
+      </Container>
+      {values.dataSource === 'logs' ? (
+        <LogQueryStep values={values} errors={errors} onChange={onChange} />
+      ) : (
+        <MetricFields
+          values={values}
+          errors={errors}
+          onChange={onChange}
+          onSelectMetric={() => setIsSelectingMetric(true)}
+        />
+      )}
+      {isSelectingMetric && (
+        <SelectMetricModal
+          initialMetric={graphedMetric}
+          onDismiss={() => setIsSelectingMetric(false)}
+          onSelect={(metric) => {
+            const { stat, period, ...summary } = metric;
+            onChange({ metric: summary, statistic: stat, period });
+            setIsSelectingMetric(false);
+          }}
+        />
+      )}
+    </SpaceBetween>
+  );
+}
+
+/** The Type, Metric and Conditions containers of a metric alarm. */
+function MetricFields({
+  values,
+  errors,
+  onChange,
+  onSelectMetric,
+}: Omit<MetricStepProps, 'isEdit'> & { onSelectMetric: () => void }) {
   const [previewRange, setPreviewRange] = useState<GraphTimeRange>(PREVIEW_RANGE);
   const graphedMetric = toGraphedMetric(values);
   const threshold = parseThreshold(values.thresholdText);
@@ -63,7 +139,7 @@ export function MetricStep({ values, errors, onChange }: MetricStepProps) {
         <Header
           variant="h2"
           actions={
-            <Button ariaLabel="Edit metric" onClick={() => setIsSelectingMetric(true)}>
+            <Button ariaLabel="Edit metric" onClick={onSelectMetric}>
               Edit
             </Button>
           }
@@ -128,7 +204,7 @@ export function MetricStep({ values, errors, onChange }: MetricStepProps) {
   ) : (
     <Container header={<Header variant="h2">Metric</Header>}>
       <FormField errorText={errors.metric}>
-        <Button variant="primary" onClick={() => setIsSelectingMetric(true)}>
+        <Button variant="primary" onClick={onSelectMetric}>
           Select metric
         </Button>
       </FormField>
@@ -136,23 +212,7 @@ export function MetricStep({ values, errors, onChange }: MetricStepProps) {
   );
 
   return (
-    <SpaceBetween size="l">
-      <Container
-        header={
-          <Header variant="h2" description="Select the type of data to monitor">
-            Data source
-          </Header>
-        }
-      >
-        <Tiles
-          value="metrics"
-          ariaLabel="Data source"
-          columns={DATA_SOURCE_COLUMNS}
-          items={[
-            { value: 'metrics', label: 'Metrics', description: 'Monitor CloudWatch metrics' },
-          ]}
-        />
-      </Container>
+    <>
       <Container
         header={
           <Header variant="h2" description="Choose the metric type for this alarm.">
@@ -187,98 +247,16 @@ export function MetricStep({ values, errors, onChange }: MetricStepProps) {
                 ]}
               />
             </FormField>
-            <FormField
-              label={`Whenever ${metricName} is...`}
-              description="Define the alarm condition."
-            >
-              <Tiles
-                value={values.comparisonOperator}
-                ariaLabel="Alarm condition"
-                columns={4}
-                items={COMPARISON_OPERATORS.map((operator) => ({
-                  value: operator.value,
-                  label: operator.label,
-                  description: `${operator.symbol} threshold`,
-                }))}
-                onChange={({ detail }) =>
-                  onChange({ comparisonOperator: detail.value as ComparisonOperator })
-                }
-              />
-            </FormField>
-            <FormField
-              label="than..."
-              description="Define the threshold value."
-              constraintText="Must be a number."
-              errorText={errors.threshold}
-            >
-              <div className="lc-cw-threshold-input">
-                <Input
-                  value={values.thresholdText}
-                  placeholder={THRESHOLD_PLACEHOLDER}
-                  inputMode="decimal"
-                  ariaLabel="Threshold value"
-                  onChange={({ detail }) => onChange({ thresholdText: detail.value })}
-                />
-              </div>
-            </FormField>
-            <ExpandableSection headerText="Additional configuration" defaultExpanded>
-              <SpaceBetween size="l">
-                <FormField
-                  label="Datapoints to alarm"
-                  description="Define the number of datapoints within the evaluation period that must be breaching to cause the alarm to go to ALARM state."
-                  errorText={errors.datapoints}
-                >
-                  <div className="lc-cw-datapoints">
-                    <Input
-                      value={values.datapointsToAlarmText}
-                      inputMode="numeric"
-                      ariaLabel="Datapoints to alarm"
-                      onChange={({ detail }) => onChange({ datapointsToAlarmText: detail.value })}
-                    />
-                    <span>out of</span>
-                    <Input
-                      value={values.evaluationPeriodsText}
-                      inputMode="numeric"
-                      ariaLabel="Evaluation periods"
-                      onChange={({ detail }) => onChange({ evaluationPeriodsText: detail.value })}
-                    />
-                  </div>
-                </FormField>
-                <FormField
-                  label="Missing data treatment"
-                  description="How to treat missing data when evaluating the alarm."
-                >
-                  <Select
-                    selectedOption={
-                      TREAT_MISSING_DATA_OPTIONS.find(
-                        (option) => option.value === values.treatMissingData,
-                      ) ?? null
-                    }
-                    options={TREAT_MISSING_DATA_OPTIONS.map((option) => ({ ...option }))}
-                    ariaLabel="Missing data treatment"
-                    onChange={({ detail }) =>
-                      onChange({
-                        treatMissingData: detail.selectedOption.value as TreatMissingData,
-                      })
-                    }
-                  />
-                </FormField>
-              </SpaceBetween>
-            </ExpandableSection>
+            <StaticThresholdFields
+              subject={metricName}
+              values={values}
+              errors={errors}
+              onChange={onChange}
+            />
+            <EvaluationFields values={values} errors={errors} onChange={onChange} />
           </SpaceBetween>
         </Container>
       )}
-      {isSelectingMetric && (
-        <SelectMetricModal
-          initialMetric={graphedMetric}
-          onDismiss={() => setIsSelectingMetric(false)}
-          onSelect={(metric) => {
-            const { stat, period, ...summary } = metric;
-            onChange({ metric: summary, statistic: stat, period });
-            setIsSelectingMetric(false);
-          }}
-        />
-      )}
-    </SpaceBetween>
+    </>
   );
 }

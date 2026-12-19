@@ -9,7 +9,7 @@ import { useAlarm } from './alarms-queries';
 import { CompositeAlarmForm } from './composite/CompositeAlarmForm';
 import { AlarmWizard } from './create-alarm/CreateAlarmPage';
 
-/** Edit opens the create wizard of the alarm's type with its settings. */
+/** Edit opens the alarm's form: the composite alarm form, or Create alarm for the others. */
 export function EditAlarmPage() {
   const { alarm: alarmName = '' } = useParams();
   const alarm = useAlarm(alarmName);

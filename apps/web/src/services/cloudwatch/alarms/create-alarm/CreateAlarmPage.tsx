@@ -5,7 +5,13 @@ import { useNavigate } from 'react-router-dom';
 import type { ApiError } from '../../../../api/client';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
-import { useAlarms, useCreateAlarm, useUpdateAlarm } from '../alarms-queries';
+import {
+  useAlarms,
+  useCreateAlarm,
+  useCreateLogAlarm,
+  useUpdateAlarm,
+  useUpdateLogAlarm,
+} from '../alarms-queries';
 import type { AlarmSummary } from '../alarms-types';
 import { ActionsStep } from './ActionsStep';
 import {
@@ -16,6 +22,8 @@ import {
   metricWatchesInstance,
   toAlarmSettings,
   toCreateInput,
+  toCreateLogAlarmInput,
+  toLogAlarmSettings,
   validateActionsStep,
   validateDetailsStep,
   validateMetricStep,
@@ -29,6 +37,9 @@ import { ReviewStep } from './ReviewStep';
 
 const LAST_STEP_INDEX = STEP_INDEX.review;
 const HTTP_CONFLICT = 409;
+const HTTP_BAD_REQUEST = 400;
+/** The API's refusal of a new role name another role has. */
+const ROLE_TAKEN_PATTERN = /^A role named /;
 
 export const WIZARD_I18N_STRINGS: WizardProps.I18nStrings = {
   stepNumberLabel: (stepNumber) => `Step ${stepNumber}`,
@@ -42,7 +53,7 @@ export const WIZARD_I18N_STRINGS: WizardProps.I18nStrings = {
 };
 
 interface AlarmWizardProps {
-  /** The metric alarm to edit; without one the wizard creates an alarm. */
+  /** The metric or log alarm to edit; without one the wizard creates an alarm. */
   alarm?: AlarmSummary;
 }
 
@@ -57,6 +68,8 @@ export function AlarmWizard({ alarm }: AlarmWizardProps) {
   const isEdit = alarm !== undefined;
   const createAlarm = useCreateAlarm();
   const updateAlarm = useUpdateAlarm(alarm?.name ?? '');
+  const createLogAlarm = useCreateLogAlarm();
+  const updateLogAlarm = useUpdateLogAlarm(alarm?.name ?? '');
   const alarms = useAlarms();
   const [values, setValues] = useState<AlarmWizardValues>(() =>
     alarm ? valuesFromAlarm(alarm) : createInitialValues(),
@@ -66,14 +79,17 @@ export function AlarmWizard({ alarm }: AlarmWizardProps) {
   const [validatedSteps, setValidatedSteps] = useState<ReadonlySet<number>>(new Set());
   // Names the API refused as taken, in case the list was out of date
   const [refusedNames, setRefusedNames] = useState<ReadonlySet<string>>(new Set());
+  const [refusedRoleNames, setRefusedRoleNames] = useState<ReadonlySet<string>>(new Set());
   const nameCheck: NameCheck = useMemo(
     () => ({
       takenNames: isEdit
         ? new Set()
         : new Set([...(alarms.data ?? []).map((existing) => existing.name), ...refusedNames]),
+      refusedRoleNames,
     }),
-    [alarms.data, isEdit, refusedNames],
+    [alarms.data, isEdit, refusedNames, refusedRoleNames],
   );
+  const isLogAlarm = values.dataSource === 'logs';
   const exitPath = alarm ? cloudwatchPaths.alarm(alarm.name) : cloudwatchPaths.alarms;
 
   function change(changes: Partial<AlarmWizardValues>): void {
@@ -106,6 +122,58 @@ export function AlarmWizard({ alarm }: AlarmWizardProps) {
     setActiveStepIndex(STEP_INDEX.details);
   }
 
+  /** A new role whose name another role has goes back to the role field. */
+  function showRoleNameTaken(error: ApiError): boolean {
+    const role = values.log.role;
+    if (role.mode !== 'new' || error.status !== HTTP_BAD_REQUEST) return false;
+    if (!ROLE_TAKEN_PATTERN.test(error.message)) return false;
+    setRefusedRoleNames((current) => new Set([...current, role.roleName]));
+    setValidatedSteps((current) => new Set([...current, STEP_INDEX.metric]));
+    setActiveStepIndex(STEP_INDEX.metric);
+    return true;
+  }
+
+  function update(name: string): void {
+    const handlers = {
+      onSuccess: () => {
+        notify({ type: 'success', content: `Successfully updated alarm ${name}.` });
+        navigate(cloudwatchPaths.alarm(name));
+      },
+      onError: (error: ApiError) => {
+        if (showRoleNameTaken(error)) return;
+        reportError(error, `Failed to update alarm ${name}`);
+      },
+    };
+    if (isLogAlarm) {
+      updateLogAlarm.mutate(toLogAlarmSettings(values), handlers);
+    } else {
+      updateAlarm.mutate(toAlarmSettings(values), handlers);
+    }
+  }
+
+  function create(): void {
+    const name = values.name.trim();
+    const handlers = {
+      onSuccess: (created: AlarmSummary) => {
+        notify({ type: 'success', content: `Successfully created alarm ${created.name}.` });
+        navigate(cloudwatchPaths.alarms);
+      },
+      onError: (error: ApiError) => {
+        if (error.status === HTTP_CONFLICT) {
+          showNameTaken(name);
+          return;
+        }
+        if (showRoleNameTaken(error)) return;
+        reportError(error, `Failed to create alarm ${name}`);
+      },
+    };
+    if (isLogAlarm) {
+      createLogAlarm.mutate(toCreateLogAlarmInput(values), handlers);
+    } else {
+      createAlarm.mutate(toCreateInput(values), handlers);
+    }
+  }
+
   function submit(): void {
     const invalidStep = findInvalidStep(LAST_STEP_INDEX);
     if (invalidStep !== undefined) {
@@ -114,29 +182,10 @@ export function AlarmWizard({ alarm }: AlarmWizardProps) {
       return;
     }
     if (alarm) {
-      updateAlarm.mutate(toAlarmSettings(values), {
-        onSuccess: () => {
-          notify({ type: 'success', content: `Successfully updated alarm ${alarm.name}.` });
-          navigate(cloudwatchPaths.alarm(alarm.name));
-        },
-        onError: (error) => reportError(error, `Failed to update alarm ${alarm.name}`),
-      });
-      return;
+      update(alarm.name);
+    } else {
+      create();
     }
-    const input = toCreateInput(values);
-    createAlarm.mutate(input, {
-      onSuccess: (created) => {
-        notify({ type: 'success', content: `Successfully created alarm ${created.name}.` });
-        navigate(cloudwatchPaths.alarms);
-      },
-      onError: (error: ApiError) => {
-        if (error.status === HTTP_CONFLICT) {
-          showNameTaken(input.name);
-          return;
-        }
-        reportError(error, `Failed to create alarm ${input.name}`);
-      },
-    });
   }
 
   const showsErrors = (stepIndex: number) => validatedSteps.has(stepIndex);
@@ -147,7 +196,8 @@ export function AlarmWizard({ alarm }: AlarmWizardProps) {
       content: (
         <MetricStep
           values={values}
-          errors={showsErrors(STEP_INDEX.metric) ? validateMetricStep(values) : {}}
+          errors={showsErrors(STEP_INDEX.metric) ? validateMetricStep(values, nameCheck) : {}}
+          isEdit={isEdit}
           onChange={change}
         />
       ),
@@ -160,6 +210,7 @@ export function AlarmWizard({ alarm }: AlarmWizardProps) {
           keptActions={values.keptActions}
           errors={showsErrors(STEP_INDEX.actions) ? validateActionsStep(values) : []}
           watchesInstance={metricWatchesInstance(values)}
+          isLogAlarm={isLogAlarm}
           onChange={(actions) => change({ actions })}
         />
       ),
@@ -187,7 +238,12 @@ export function AlarmWizard({ alarm }: AlarmWizardProps) {
       activeStepIndex={activeStepIndex}
       i18nStrings={WIZARD_I18N_STRINGS}
       submitButtonText={isEdit ? 'Update alarm' : 'Create alarm'}
-      isLoadingNextStep={createAlarm.isPending || updateAlarm.isPending}
+      isLoadingNextStep={
+        createAlarm.isPending ||
+        updateAlarm.isPending ||
+        createLogAlarm.isPending ||
+        updateLogAlarm.isPending
+      }
       onNavigate={({ detail }) => goToStep(detail)}
       onCancel={() => navigate(exitPath)}
       onSubmit={submit}

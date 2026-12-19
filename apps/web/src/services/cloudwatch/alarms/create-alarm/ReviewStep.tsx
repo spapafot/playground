@@ -15,6 +15,7 @@ import {
   describeActionTarget,
   toActionArns,
 } from '../actions/alarm-actions-model';
+import { formatQueryTimeRange, formatSchedule, roleNameOf } from '../log-alarms/log-alarm-format';
 import { STEP_INDEX, STEP_TITLES, type AlarmWizardValues } from './create-alarm-model';
 
 interface ReviewStepProps {
@@ -39,6 +40,40 @@ function StepHeader({ stepIndex, onEdit }: { stepIndex: number; onEdit: (index: 
   );
 }
 
+function logSettings(values: AlarmWizardValues) {
+  const { log } = values;
+  const role = log.role;
+  return [
+    { label: 'Data source', value: 'Logs' },
+    { label: 'Log groups', value: log.logGroupNames.join(', ') || '-' },
+    { label: 'Query', value: <Box variant="code">{log.queryString.trim() || '-'}</Box> },
+    { label: 'Aggregation', value: log.aggregationExpression.trim() || '-' },
+    { label: 'Schedule', value: formatSchedule(log.scheduleExpression) },
+    {
+      label: 'Query time range',
+      value: formatQueryTimeRange(log.startTimeOffset, log.endTimeOffset),
+    },
+    {
+      label: 'Service role',
+      value:
+        role.mode === 'new'
+          ? `New role ${role.roleName}`
+          : role.roleArn
+            ? roleNameOf(role.roleArn)
+            : '-',
+    },
+    {
+      label: 'Conditions',
+      value: `${log.aggregationExpression.trim()} ${comparisonSymbol(values.comparisonOperator)} ${values.thresholdText}`,
+    },
+    {
+      label: 'Query results to alarm',
+      value: `${values.datapointsToAlarmText} out of ${values.evaluationPeriodsText}`,
+    },
+    { label: 'Missing data treatment', value: treatMissingDataLabel(values.treatMissingData) },
+  ];
+}
+
 /** Step 4 of Create alarm (built without a capture): every setting, with an Edit per step. */
 export function ReviewStep({ values, isEdit, onEdit }: ReviewStepProps) {
   const topicNames = new Map((useSnsTopics().data ?? []).map((topic) => [topic.arn, topic.name]));
@@ -52,26 +87,33 @@ export function ReviewStep({ values, isEdit, onEdit }: ReviewStepProps) {
       <Container header={<StepHeader stepIndex={STEP_INDEX.metric} onEdit={onEdit} />}>
         <KeyValuePairs
           columns={3}
-          items={[
-            { label: 'Namespace', value: metric?.namespace ?? '-' },
-            { label: 'Metric name', value: metric?.metricName ?? '-' },
-            ...dimensions.map((dimension) => ({ label: dimension.name, value: dimension.value })),
-            { label: 'Statistic', value: values.statistic },
-            { label: 'Period', value: formatPeriod(values.period) },
-            { label: 'Threshold type', value: 'Static' },
-            {
-              label: 'Conditions',
-              value: `${metric?.metricName ?? '-'} ${comparisonSymbol(values.comparisonOperator)} ${values.thresholdText}`,
-            },
-            {
-              label: 'Datapoints to alarm',
-              value: `${values.datapointsToAlarmText} out of ${values.evaluationPeriodsText}`,
-            },
-            {
-              label: 'Missing data treatment',
-              value: treatMissingDataLabel(values.treatMissingData),
-            },
-          ]}
+          items={
+            values.dataSource === 'logs'
+              ? logSettings(values)
+              : [
+                  { label: 'Namespace', value: metric?.namespace ?? '-' },
+                  { label: 'Metric name', value: metric?.metricName ?? '-' },
+                  ...dimensions.map((dimension) => ({
+                    label: dimension.name,
+                    value: dimension.value,
+                  })),
+                  { label: 'Statistic', value: values.statistic },
+                  { label: 'Period', value: formatPeriod(values.period) },
+                  { label: 'Threshold type', value: 'Static' },
+                  {
+                    label: 'Conditions',
+                    value: `${metric?.metricName ?? '-'} ${comparisonSymbol(values.comparisonOperator)} ${values.thresholdText}`,
+                  },
+                  {
+                    label: 'Datapoints to alarm',
+                    value: `${values.datapointsToAlarmText} out of ${values.evaluationPeriodsText}`,
+                  },
+                  {
+                    label: 'Missing data treatment',
+                    value: treatMissingDataLabel(values.treatMissingData),
+                  },
+                ]
+          }
         />
       </Container>
       <Container header={<StepHeader stepIndex={STEP_INDEX.actions} onEdit={onEdit} />}>

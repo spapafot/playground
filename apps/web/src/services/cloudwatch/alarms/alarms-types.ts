@@ -116,6 +116,34 @@ export interface CreateCompositeAlarmInput extends CompositeAlarmSettings {
   tags?: Record<string, string>;
 }
 
+/** An existing role, or the name of a new role Playground creates for the alarm. */
+export type LogAlarmRoleChoice = { roleArn: string } | { newRoleName: string };
+
+/** Every setting of a log alarm but its name and tags, as an edit sends them. */
+export interface LogAlarmSettings {
+  description?: string;
+  queryString: string;
+  logGroupNames: string[];
+  role: LogAlarmRoleChoice;
+  scheduleExpression: string;
+  startTimeOffset: number;
+  endTimeOffset: number;
+  aggregationExpression: string;
+  queryResultsToEvaluate: number;
+  queryResultsToAlarm: number;
+  threshold: number;
+  comparisonOperator: ComparisonOperator;
+  treatMissingData: TreatMissingData;
+  alarmActions: string[];
+  okActions: string[];
+  insufficientDataActions: string[];
+}
+
+export interface CreateLogAlarmInput extends LogAlarmSettings {
+  name: string;
+  tags?: Record<string, string>;
+}
+
 export interface AlarmHistoryEntry {
   timestamp: string;
   /** ConfigurationUpdate, StateUpdate or Action. */
