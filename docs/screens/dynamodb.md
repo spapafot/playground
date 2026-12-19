@@ -238,7 +238,7 @@ With Customize settings, the containers are, in order: Table class, Read/write c
 #### Warm throughput (+ Info)
 
 - Header action: normal "Edit". Description: "Prepare your table for planned peak events, without impacting your application performance or availability." (the captured text continues with a pricing link, left out).
-- A container-variant table, columns: Name, Status, Type, Read units per second, Write units per second. Playground shows one row for the table (Type "Table"); index rows are left out. Status: success "Active" or in-progress "Updating".
+- A container-variant table, columns: Name, Status, Type, Read units per second, Write units per second. Playground shows the table's row (Type "Table") first, then one row per global index (Type "Global secondary index"; rows for index Type and order built without a capture). Local indexes share the table's warm throughput and get no row. Status: success "Active" or in-progress "Updating".
 
 #### Tags (+ Info)
 
@@ -466,7 +466,7 @@ With Customize settings, the containers are, in order: Table class, Read/write c
 - **Edit point-in-time recovery settings** (Edit PITR): full-page form, one container. Checkbox "Turn on point-in-time recovery"; when on, "Backup recovery period" (days, 1 to 35, default 35, description "The number of days DynamoDB keeps the continuous backups."). Footer "Cancel", primary "Save changes".
 - **Manage encryption**: full-page form with the Encryption at rest tiles of Create table (description "All user data stored in Amazon DynamoDB is fully encrypted at rest. Choose the key that encrypts this table."). Owned by Amazon DynamoDB, AWS managed key, or a customer managed key with the KMS key field.
 - **Update table class**: full-page form with the Table class tiles of Create table.
-- **Edit warm throughput**: full-page form with "Read units per second" and "Write units per second". Values can only be increased (the form refuses lower values with "Warm throughput can only be increased. Enter <n> or more.").
+- **Edit warm throughput**: full-page form. The "Warm throughput" container holds the table's "Read units per second" and "Write units per second"; below it, one container per global index (header: the index name, description "Global secondary index") with the same two fields. Saving sends only the values that changed, the table's and the indexes' in one update. Values can only be increased (the form refuses lower values with "Warm throughput can only be increased. Enter <n> or more.").
 - **Resource-based policy** (Edit, or Create table policy): full-page form "Resource-based policy" with the JSON editor "Policy document" (description "The policy must name the table's ARN as its resource."). A new policy starts from a template that allows the account root to read the table. Primary "Create policy" or "Save changes"; it returns to the Permissions tab.
 - **Create global secondary index** (Create index): full-page form. Container "Index details": "Partition key" and "Sort key - optional" (name and type), "Index name", "Attribute projections" tiles All / Only keys / Include (Include asks for "Projected attributes", comma separated). Provisioned tables give the index the table's capacity. Primary "Create index".
 - **Create vector index**: full-page form. "Vector attribute", "Dimensions" (1 to 4096), "Distance function" (Cosine, Euclidean, Dot product), "Index name", the projection tiles. Description "Items without the vector attribute, or with a vector of another size, are left out of the index.". Primary "Create vector index".
@@ -493,7 +493,6 @@ With Customize settings, the containers are, in order: Table class, Read/write c
 - Side nav: Integrations (zero-ETL integrations target Amazon Redshift, which Playground doesn't have), Reserved capacity (billing), Settings (its account settings have no API in the AWS SDK), and the DAX section (a separate service).
 - The "Replication Regions" column, the Global tables tab, and the Replication Regions, Multi-Region consistency and Integrations values.
 - Create table: auto scaling and the cost estimate.
-- Warm throughput rows for global indexes.
 - Monitor tab throttling charts (the emulator publishes no throttle metrics).
 - The help panel and Console-to-Code drawers, and every "Diagnose with AWS assistant" button.
 
@@ -525,7 +524,7 @@ What the emulator does that shapes these screens:
 
 - **Indexes:** index names need at least 3 characters. A new global index keeps the table UPDATING for about 2 seconds and the index CREATING for about 6. Only one index change runs at a time; a second one fails with `LimitExceededException`. Vector indexes need on-demand capacity and 1 to 4096 dimensions. Vector search returns each item with a score.
 - **Encryption:** "AWS managed key" is the `aws/dynamodb` KMS key.
-- **Warm throughput:** defaults to 12,000 reads and 4,000 writes per second. The emulator also accepts lower values; the form only offers increases, as on AWS.
+- **Warm throughput:** defaults to 12,000 reads and 4,000 writes per second, for the table and for each global index (set at create, on a new index, or later). The table's and several indexes' values can change in one `UpdateTable`; an index update keeps the table UPDATING for about 2 seconds. The emulator also accepts lower values; the form only offers increases, as on AWS.
 - **Streams:** turning a stream off keeps `LatestStreamArn`. A Lambda trigger needs a role with `dynamodb:DescribeStream`, `GetRecords`, `GetShardIterator` and `ListStreams`.
 - **Kinesis destinations:** Enable answers ENABLING. With a stream ARN that doesn't exist, the destination turns ENABLE_FAILED about a second later, with the description "Failed to enable Kinesis streaming destination: there is no Kinesis data stream with ARN <arn>". Update and Disable on a failed destination fail with `ValidationException` (the destination must be ACTIVE).
 - **Resource-based policies:** a saved policy shows in `GetResourcePolicy` after about 2 seconds. Invalid policies fail with a readable `ValidationException`.

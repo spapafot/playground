@@ -10,6 +10,9 @@ import { formatCount } from '../../dynamodb-format';
 import { dynamodbPaths } from '../../dynamodb-paths';
 import type { TableDetail, WarmThroughput } from '../../dynamodb-types';
 
+// Wide enough that "Updating" with its icon stays on one line when the other cells wrap
+const STATUS_COLUMN_MIN_WIDTH_PX = 120;
+
 interface WarmThroughputRow {
   name: string;
   type: string;
@@ -23,18 +26,31 @@ function WarmThroughputStatus({ status }: { status: string | null }) {
   return <StatusLabel display={{ type: 'success', text: 'Active' }} />;
 }
 
+/** The table first, then each global index; local indexes share the table's warm throughput. */
+function warmThroughputRows(table: TableDetail): WarmThroughputRow[] {
+  const tableRow: WarmThroughputRow[] = table.warmThroughput
+    ? [{ name: table.name, type: 'Table', warmThroughput: table.warmThroughput }]
+    : [];
+  const indexRows = table.indexes.flatMap((index) =>
+    index.kind === 'GSI' && index.warmThroughput
+      ? [{ name: index.name, type: 'Global secondary index', warmThroughput: index.warmThroughput }]
+      : [],
+  );
+  return [...tableRow, ...indexRows];
+}
+
 /** Built from the captured description and columns; the values come from DescribeTable. */
 export function WarmThroughputContainer({ table }: { table: TableDetail }) {
   const followLink = useFollowLink();
-  const rows: WarmThroughputRow[] = table.warmThroughput
-    ? [{ name: table.name, type: 'Table', warmThroughput: table.warmThroughput }]
-    : [];
+  const rows = warmThroughputRows(table);
 
   return (
     <Table
       variant="container"
+      // Index names and "Global secondary index" are long; wrapping keeps every column visible
+      wrapLines
       items={rows}
-      trackBy="name"
+      trackBy={(row) => `${row.type}:${row.name}`}
       header={
         <Header
           variant="h2"
@@ -58,6 +74,7 @@ export function WarmThroughputContainer({ table }: { table: TableDetail }) {
         {
           id: 'status',
           header: 'Status',
+          minWidth: STATUS_COLUMN_MIN_WIDTH_PX,
           cell: (row) => <WarmThroughputStatus status={row.warmThroughput.status} />,
         },
         { id: 'type', header: 'Type', cell: (row) => row.type },

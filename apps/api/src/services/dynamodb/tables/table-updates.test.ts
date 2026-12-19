@@ -161,6 +161,56 @@ describe('buildTableUpdate for settings pages', () => {
     });
   });
 
+  it('should update the warm throughput of the global indexes that change', () => {
+    // Arrange
+    const description = onDemandTable({
+      GlobalSecondaryIndexes: [
+        {
+          ...GLOBAL_INDEX,
+          WarmThroughput: { ReadUnitsPerSecond: 12000, WriteUnitsPerSecond: 4000 },
+        },
+        {
+          ...GLOBAL_INDEX,
+          IndexName: 'by-other',
+          WarmThroughput: { ReadUnitsPerSecond: 12000, WriteUnitsPerSecond: 4000 },
+        },
+      ],
+    });
+
+    // Act
+    const update = buildTableUpdate(description, {
+      indexWarmThroughput: [
+        { indexName: 'by-gpk', readUnitsPerSecond: 13000, writeUnitsPerSecond: 4000 },
+        { indexName: 'by-other', readUnitsPerSecond: 12000, writeUnitsPerSecond: 4000 },
+      ],
+    });
+
+    // Assert
+    expect(update).toEqual({
+      GlobalSecondaryIndexUpdates: [
+        {
+          Update: {
+            IndexName: 'by-gpk',
+            WarmThroughput: { ReadUnitsPerSecond: 13000, WriteUnitsPerSecond: 4000 },
+          },
+        },
+      ],
+    });
+  });
+
+  it('should refuse warm throughput for an index the table does not have', () => {
+    // Act
+    const update = () =>
+      buildTableUpdate(onDemandTable(), {
+        indexWarmThroughput: [
+          { indexName: 'missing', readUnitsPerSecond: 13000, writeUnitsPerSecond: 4000 },
+        ],
+      });
+
+    // Assert
+    expect(update).toThrow('The table has no global index named missing.');
+  });
+
   it('should turn a stream on and off, and refuse another view type while it is on', () => {
     // Arrange
     const withStream = onDemandTable({

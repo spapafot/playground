@@ -2,8 +2,10 @@ import type {
   BillingMode,
   ContinuousBackupsDescription,
   GlobalSecondaryIndexDescription,
+  GlobalSecondaryIndexWarmThroughputDescription,
   LocalSecondaryIndexDescription,
   TableDescription,
+  TableWarmThroughputDescription,
   TimeToLiveDescription,
   VectorIndexDescription,
 } from '@aws-sdk/client-dynamodb';
@@ -45,6 +47,8 @@ export interface TableIndex {
   writeCapacity: number | null;
   sizeBytes: number;
   itemCount: number;
+  /** Global indexes only; local indexes share the table's. */
+  warmThroughput: WarmThroughput | null;
 }
 
 export interface VectorIndex {
@@ -120,6 +124,18 @@ export function toTableSummary(
   };
 }
 
+function toWarmThroughput(
+  warm: TableWarmThroughputDescription | GlobalSecondaryIndexWarmThroughputDescription | undefined,
+): WarmThroughput | null {
+  return warm
+    ? {
+        readUnitsPerSecond: warm.ReadUnitsPerSecond ?? 0,
+        writeUnitsPerSecond: warm.WriteUnitsPerSecond ?? 0,
+        status: warm.Status ?? null,
+      }
+    : null;
+}
+
 function toGlobalIndex(
   index: GlobalSecondaryIndexDescription,
   description: TableDescription,
@@ -136,6 +152,7 @@ function toGlobalIndex(
     writeCapacity: isProvisioned ? (index.ProvisionedThroughput?.WriteCapacityUnits ?? 0) : null,
     sizeBytes: index.IndexSizeBytes ?? 0,
     itemCount: index.ItemCount ?? 0,
+    warmThroughput: toWarmThroughput(index.WarmThroughput),
   };
 }
 
@@ -154,6 +171,7 @@ function toLocalIndex(
     writeCapacity: null,
     sizeBytes: index.IndexSizeBytes ?? 0,
     itemCount: index.ItemCount ?? 0,
+    warmThroughput: null,
   };
 }
 
@@ -195,7 +213,6 @@ export function toTableDetail(
   extras: TableDetailExtras,
 ): TableDetail {
   const { timeToLive } = extras;
-  const warm = description.WarmThroughput;
   return {
     ...toTableSummary(description, extras.tags),
     tableId: description.TableId ?? null,
@@ -221,13 +238,7 @@ export function toTableDetail(
       viewType: description.StreamSpecification?.StreamViewType ?? null,
       arn: description.LatestStreamArn ?? null,
     },
-    warmThroughput: warm
-      ? {
-          readUnitsPerSecond: warm.ReadUnitsPerSecond ?? 0,
-          writeUnitsPerSecond: warm.WriteUnitsPerSecond ?? 0,
-          status: warm.Status ?? null,
-        }
-      : null,
+    warmThroughput: toWarmThroughput(description.WarmThroughput),
     pointInTimeRecovery: toPointInTimeRecovery(extras.continuousBackups),
     hasResourcePolicy: extras.hasResourcePolicy,
   };

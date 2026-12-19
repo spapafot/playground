@@ -32,6 +32,7 @@ const COLOR_INDEX: TableIndex = {
   writeCapacity: null,
   sizeBytes: 0,
   itemCount: 0,
+  warmThroughput: null,
 };
 
 const ORDERS_SCAN_PATH = `${tableApiPath('orders')}/scan`;

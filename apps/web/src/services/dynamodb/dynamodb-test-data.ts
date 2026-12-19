@@ -5,6 +5,7 @@ import type {
   ItemPage,
   TableDetail,
   TableExport,
+  TableIndex,
   TableImport,
   TableSummary,
 } from './dynamodb-types';
@@ -56,6 +57,25 @@ export function createTableDetail(changes: Partial<TableDetail> = {}): TableDeta
       latestRestorableTime: null,
     },
     hasResourcePolicy: false,
+    ...changes,
+  };
+}
+
+/** An on-demand global index with the default warm throughput of a new index. */
+export function createGlobalIndex(changes: Partial<TableIndex> = {}): TableIndex {
+  return {
+    name: 'by-customer',
+    kind: 'GSI',
+    status: 'ACTIVE',
+    partitionKey: { name: 'customerId', type: 'S' },
+    sortKey: null,
+    projectionType: 'ALL',
+    nonKeyAttributes: [],
+    readCapacity: null,
+    writeCapacity: null,
+    sizeBytes: 0,
+    itemCount: 0,
+    warmThroughput: { readUnitsPerSecond: 12000, writeUnitsPerSecond: 4000, status: 'ACTIVE' },
     ...changes,
   };
 }

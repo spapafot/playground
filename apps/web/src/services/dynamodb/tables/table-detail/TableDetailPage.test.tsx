@@ -38,6 +38,7 @@ const ordersTable = createTableDetail({
       writeCapacity: null,
       sizeBytes: 0,
       itemCount: 0,
+      warmThroughput: null,
     },
   ],
 });

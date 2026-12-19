@@ -29,7 +29,8 @@ describeLive('DynamoDB table settings against the live emulator', () => {
   const prefix = uniqueName('lc-ddb-set');
   const plainTable = `${prefix}-plain`;
   const fullTable = `${prefix}-full`;
-  const createdTables = [plainTable, fullTable];
+  const indexedTable = `${prefix}-gsi`;
+  const createdTables = [plainTable, fullTable, indexedTable];
   let accountId = '';
   let keyArn = '';
   let keyId = '';
@@ -156,6 +157,30 @@ describeLive('DynamoDB table settings against the live emulator', () => {
     });
     expect(table.stream).toMatchObject({ enabled: true, viewType: 'NEW_AND_OLD_IMAGES' });
     expect(table.stream.arn).toContain(`table/${plainTable}/stream/`);
+  });
+
+  it('should show and raise the warm throughput of a global index', async () => {
+    // Arrange
+    await createTable({
+      name: indexedTable,
+      partitionKey: { name: 'pk', type: 'S' },
+      globalIndexes: [{ name: 'by-status', partitionKey: { name: 'status', type: 'S' } }],
+    });
+
+    // Act
+    const response = await sendDynamodb(`/tables/${indexedTable}`, 'PATCH', {
+      indexWarmThroughput: [
+        { indexName: 'by-status', readUnitsPerSecond: 15000, writeUnitsPerSecond: 6000 },
+      ],
+    });
+    const table = await waitForTableActive(indexedTable);
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(table.indexes[0]?.warmThroughput).toMatchObject({
+      readUnitsPerSecond: 15000,
+      writeUnitsPerSecond: 6000,
+    });
   });
 
   it('should save, read and delete a resource-based policy', async () => {

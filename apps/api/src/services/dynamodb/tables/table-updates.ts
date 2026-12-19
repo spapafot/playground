@@ -21,6 +21,10 @@ export interface WarmThroughputInput {
   writeUnitsPerSecond: number;
 }
 
+export interface IndexWarmThroughputInput extends WarmThroughputInput {
+  indexName: string;
+}
+
 export interface UpdateTableInput {
   billingMode?: BillingMode;
   readCapacity?: number;
@@ -29,6 +33,8 @@ export interface UpdateTableInput {
   tableClass?: TableClass;
   encryption?: EncryptionInput;
   warmThroughput?: WarmThroughputInput;
+  /** Warm throughput of global indexes, sent in the same UpdateTable as the table's. */
+  indexWarmThroughput?: IndexWarmThroughputInput[];
   stream?: { enabled: boolean; viewType?: StreamViewType };
 }
 
@@ -130,6 +136,39 @@ function addStreamUpdate(
   update.StreamSpecification = { StreamEnabled: true, StreamViewType: wanted.viewType };
 }
 
+function differsFrom(
+  wanted: WarmThroughputInput,
+  current: { ReadUnitsPerSecond?: number; WriteUnitsPerSecond?: number } | undefined,
+): boolean {
+  return (
+    wanted.readUnitsPerSecond !== current?.ReadUnitsPerSecond ||
+    wanted.writeUnitsPerSecond !== current.WriteUnitsPerSecond
+  );
+}
+
+function addIndexWarmThroughputUpdates(
+  update: TableUpdate,
+  description: TableDescription,
+  input: UpdateTableInput,
+): void {
+  const indexes = description.GlobalSecondaryIndexes ?? [];
+  const changed = (input.indexWarmThroughput ?? []).filter((wanted) => {
+    const index = indexes.find((candidate) => candidate.IndexName === wanted.indexName);
+    if (!index) throw invalidInput(`The table has no global index named ${wanted.indexName}.`);
+    return differsFrom(wanted, index.WarmThroughput);
+  });
+  if (changed.length === 0) return;
+  update.GlobalSecondaryIndexUpdates = changed.map((wanted) => ({
+    Update: {
+      IndexName: wanted.indexName,
+      WarmThroughput: {
+        ReadUnitsPerSecond: wanted.readUnitsPerSecond,
+        WriteUnitsPerSecond: wanted.writeUnitsPerSecond,
+      },
+    },
+  }));
+}
+
 /**
  * The UpdateTable parameters that change something, or null; DynamoDB rejects no-op throughput
  * updates. currentEncryption is the table's key type, which only KMS can tell.
@@ -157,17 +196,13 @@ export function buildTableUpdate(
     if (sse) update.SSESpecification = sse;
   }
   const warm = input.warmThroughput;
-  const currentWarm = description.WarmThroughput;
-  if (
-    warm &&
-    (warm.readUnitsPerSecond !== currentWarm?.ReadUnitsPerSecond ||
-      warm.writeUnitsPerSecond !== currentWarm.WriteUnitsPerSecond)
-  ) {
+  if (warm && differsFrom(warm, description.WarmThroughput)) {
     update.WarmThroughput = {
       ReadUnitsPerSecond: warm.readUnitsPerSecond,
       WriteUnitsPerSecond: warm.writeUnitsPerSecond,
     };
   }
+  if (input.indexWarmThroughput) addIndexWarmThroughputUpdates(update, description, input);
   if (input.stream) addStreamUpdate(update, description, input.stream);
   return Object.keys(update).length > 0 ? update : null;
 }

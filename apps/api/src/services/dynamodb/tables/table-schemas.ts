@@ -131,6 +131,10 @@ export const updateTableSchema = z
     tableClass: z.enum(['STANDARD', 'STANDARD_INFREQUENT_ACCESS']).optional(),
     encryption: encryptionSchema.optional(),
     warmThroughput: warmThroughputSchema.optional(),
+    indexWarmThroughput: z
+      .array(warmThroughputSchema.extend({ indexName: resourceNameSchema }))
+      .max(MAX_GLOBAL_INDEXES)
+      .optional(),
     stream: z
       .object({
         enabled: z.boolean(),

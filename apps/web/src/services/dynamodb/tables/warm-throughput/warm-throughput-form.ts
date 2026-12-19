@@ -1,4 +1,4 @@
-import type { TableDetail, WarmThroughputInput } from '../../dynamodb-types';
+import type { WarmThroughput, WarmThroughputInput } from '../../dynamodb-types';
 
 /** DynamoDB's warm throughput for a new on-demand table. */
 export const DEFAULT_WARM_READ_UNITS = 12000;
@@ -20,12 +20,11 @@ export const DEFAULT_WARM_THROUGHPUT_DRAFT: WarmThroughputDraft = {
   writeUnitsPerSecond: String(DEFAULT_WARM_WRITE_UNITS),
 };
 
-export function warmThroughputDraftFromTable(table: TableDetail): WarmThroughputDraft {
+/** The draft for the current warm throughput of a table or a global index. */
+export function warmThroughputDraftOf(warm: WarmThroughput | null): WarmThroughputDraft {
   return {
-    readUnitsPerSecond: String(table.warmThroughput?.readUnitsPerSecond ?? DEFAULT_WARM_READ_UNITS),
-    writeUnitsPerSecond: String(
-      table.warmThroughput?.writeUnitsPerSecond ?? DEFAULT_WARM_WRITE_UNITS,
-    ),
+    readUnitsPerSecond: String(warm?.readUnitsPerSecond ?? DEFAULT_WARM_READ_UNITS),
+    writeUnitsPerSecond: String(warm?.writeUnitsPerSecond ?? DEFAULT_WARM_WRITE_UNITS),
   };
 }
 
@@ -56,6 +55,16 @@ export function validateWarmThroughput(
 
 export function hasWarmThroughputErrors(errors: WarmThroughputErrors): boolean {
   return errors.readUnitsPerSecond !== undefined || errors.writeUnitsPerSecond !== undefined;
+}
+
+export function isSameWarmThroughput(
+  first: WarmThroughputInput,
+  second: WarmThroughputInput,
+): boolean {
+  return (
+    first.readUnitsPerSecond === second.readUnitsPerSecond &&
+    first.writeUnitsPerSecond === second.writeUnitsPerSecond
+  );
 }
 
 export function toWarmThroughputInput(draft: WarmThroughputDraft): WarmThroughputInput {

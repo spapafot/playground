@@ -62,7 +62,16 @@ describe('toTableDetail', () => {
   it('should list global and local indexes with their keys and projections', () => {
     // Arrange
     const description = onDemandTable({
-      GlobalSecondaryIndexes: [GLOBAL_INDEX],
+      GlobalSecondaryIndexes: [
+        {
+          ...GLOBAL_INDEX,
+          WarmThroughput: {
+            ReadUnitsPerSecond: 13000,
+            WriteUnitsPerSecond: 5000,
+            Status: 'ACTIVE',
+          },
+        },
+      ],
       LocalSecondaryIndexes: [
         {
           IndexName: 'by-sk',
@@ -93,6 +102,7 @@ describe('toTableDetail', () => {
         writeCapacity: null,
         sizeBytes: 10,
         itemCount: 2,
+        warmThroughput: { readUnitsPerSecond: 13000, writeUnitsPerSecond: 5000, status: 'ACTIVE' },
       },
       {
         name: 'by-sk',
@@ -106,6 +116,7 @@ describe('toTableDetail', () => {
         writeCapacity: null,
         sizeBytes: 0,
         itemCount: 0,
+        warmThroughput: null,
       },
     ]);
   });

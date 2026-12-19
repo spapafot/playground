@@ -78,6 +78,8 @@ export interface TableIndex {
   writeCapacity: number | null;
   sizeBytes: number;
   itemCount: number;
+  /** GSIs only; local indexes share the table's. */
+  warmThroughput: WarmThroughput | null;
 }
 
 export type TtlStatus = 'ENABLING' | 'DISABLING' | 'ENABLED' | 'DISABLED';
@@ -164,6 +166,10 @@ export interface WarmThroughputInput {
   writeUnitsPerSecond: number;
 }
 
+export interface IndexWarmThroughputInput extends WarmThroughputInput {
+  indexName: string;
+}
+
 export interface CreateTableInput {
   name: string;
   partitionKey: KeyAttribute;
@@ -191,6 +197,7 @@ export interface UpdateTableInput {
   tableClass?: TableClass;
   encryption?: EncryptionInput;
   warmThroughput?: WarmThroughputInput;
+  indexWarmThroughput?: IndexWarmThroughputInput[];
   stream?: { enabled: boolean; viewType?: StreamViewType };
 }
 

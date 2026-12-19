@@ -1,6 +1,7 @@
 // Browser smoke test for the DynamoDB pages beyond tables and items: the dashboard, favorites,
-// table settings pages and tabs, indexes, streams, backups, exports, imports, bulk put, the
-// PartiQL editor and CSV downloads. Needs the API, the web dev server and the emulator running.
+// table settings pages and tabs, indexes and their warm throughput, streams, backups, exports,
+// imports, bulk put, the PartiQL editor and CSV downloads. Needs the API, the web dev server and
+// the emulator running.
 // Usage: node scripts/smoke/dynamodb-features.mjs [screenshot directory]
 import { mkdirSync } from 'node:fs';
 import os from 'node:os';
@@ -180,6 +181,18 @@ const steps = {
     await smoke.screenshot('indexes-tab');
   },
 
+  async globalIndexWarmThroughput(smoke, page) {
+    const readUnits = page.getByRole('spinbutton', { name: 'Read units per second of by-status' });
+    await smoke.open(`/dynamodb/tables/${tableName}/edit-warm-throughput`, readUnits);
+    await readUnits.fill('15000');
+    await smoke.screenshot('edit-warm-throughput');
+    await smoke.button('Save changes').click();
+    await smoke.expectText(`The warm throughput of ${tableName} is being increased.`);
+    const indexRow = page.getByRole('row').filter({ hasText: 'Global secondary index' });
+    await indexRow.getByText('15,000', { exact: true }).waitFor();
+    await smoke.screenshot('warm-throughput');
+  },
+
   async permissions(smoke, page) {
     await smoke.openTable('permissions', /Resource-based policy for table/);
     await page.getByRole('link', { name: 'Create table policy' }).click();
@@ -330,6 +343,7 @@ async function main() {
       '/dynamodb/dashboard',
       `/dynamodb/tables/${tableName}?tab=monitor`,
       `/dynamodb/tables/${tableName}/edit-pitr`,
+      `/dynamodb/tables/${tableName}/edit-warm-throughput`,
       '/dynamodb/partiql',
       '/dynamodb/backups',
       '/dynamodb/exports/create',

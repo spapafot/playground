@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
+  createGlobalIndex,
   createTableDetail,
   createTableSummary,
   TABLES_API_PATH,
@@ -171,6 +172,58 @@ describe('Table settings pages', () => {
       expect(getRequestBodies(fetchMock, 'PATCH', TABLE_API_PATH)).toEqual([
         { warmThroughput: { readUnitsPerSecond: 12000, writeUnitsPerSecond: 5000 } },
       ]);
+    });
+
+    it('should send only the global index whose warm throughput was increased', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockTable(
+        createTableDetail({
+          indexes: [createGlobalIndex(), createGlobalIndex({ name: 'by-status' })],
+        }),
+      );
+      renderApp('/dynamodb/tables/orders/edit-warm-throughput');
+      const read = await screen.findByRole('spinbutton', {
+        name: 'Read units per second of by-status',
+      });
+      await user.clear(read);
+      await user.type(read, '15000');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(
+        await screen.findByText('The warm throughput of orders is being increased.'),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', TABLE_API_PATH)).toEqual([
+        {
+          indexWarmThroughput: [
+            { indexName: 'by-status', readUnitsPerSecond: 15000, writeUnitsPerSecond: 4000 },
+          ],
+        },
+      ]);
+    });
+
+    it('should refuse a global index value below its current warm throughput', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockTable(createTableDetail({ indexes: [createGlobalIndex()] }));
+      renderApp('/dynamodb/tables/orders/edit-warm-throughput');
+      const write = await screen.findByRole('spinbutton', {
+        name: 'Write units per second of by-customer',
+      });
+      await user.clear(write);
+      await user.type(write, '10');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(
+        await screen.findByText('Warm throughput can only be increased. Enter 4,000 or more.'),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', TABLE_API_PATH)).toEqual([]);
     });
   });
 

@@ -12,6 +12,7 @@ import { createAlarm, createSeries } from '../../../cloudwatch/cloudwatch-test-d
 import { createEventSourceMapping } from '../../../lambda/lambda-test-data';
 import {
   createBackup,
+  createGlobalIndex,
   createTableDetail,
   createTableSummary,
   TABLES_API_PATH,
@@ -105,6 +106,35 @@ describe('Table page tabs', () => {
       expect(within(warmThroughput).getByText('12,000')).toBeInTheDocument();
       expect(within(warmThroughput).getByText('4,000')).toBeInTheDocument();
     });
+
+    it('should list the warm throughput of each global index after the table', async () => {
+      // Arrange
+      mockTable(
+        createTableDetail({
+          indexes: [
+            createGlobalIndex({
+              warmThroughput: {
+                readUnitsPerSecond: 15000,
+                writeUnitsPerSecond: 6000,
+                status: 'UPDATING',
+              },
+            }),
+          ],
+        }),
+      );
+
+      // Act
+      renderApp('/dynamodb/tables/orders');
+
+      // Assert
+      const warmThroughput = await screen.findByRole('table', { name: /Warm throughput/ });
+      const [, tableRow, indexRow] = within(warmThroughput).getAllByRole('row');
+      expect(within(tableRow!).getByText('Table')).toBeInTheDocument();
+      expect(within(indexRow!).getByText('by-customer')).toBeInTheDocument();
+      expect(within(indexRow!).getByText('Global secondary index')).toBeInTheDocument();
+      expect(within(indexRow!).getByText('15,000')).toBeInTheDocument();
+      expect(within(indexRow!).getByText('Updating')).toBeInTheDocument();
+    });
   });
 
   describe('Indexes tab', () => {
@@ -122,6 +152,7 @@ describe('Table page tabs', () => {
           writeCapacity: null,
           sizeBytes: 0,
           itemCount: 0,
+          warmThroughput: null,
         },
       ],
     });
