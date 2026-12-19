@@ -229,6 +229,62 @@ describe('metrics service', () => {
         { id: 's1_2', label: 'Latency users' },
       ]);
     });
+
+    it('should keep apart the series of one page that a labelled query gives the same label', async () => {
+      // Arrange
+      cloudwatchMock.on(GetMetricDataCommand).resolves({
+        MetricDataResults: [
+          { Id: 'q1', Label: 'Mine', Timestamps: [FIRST_MINUTE], Values: [1] },
+          { Id: 'q1', Label: 'Mine', Timestamps: [FIRST_MINUTE], Values: [2] },
+        ],
+      });
+
+      // Act
+      const results = await service.getMetricData({
+        startTime: FIRST_MINUTE,
+        endTime: THIRD_MINUTE,
+        queries: [{ id: 'q1', expression: 'SELECT AVG(Latency) FROM "x" GROUP BY Api' }],
+      });
+
+      // Assert
+      expect(results.map(({ id, points }) => ({ id, values: points.map((p) => p.value) }))).toEqual(
+        [
+          { id: 'q1', values: [1] },
+          { id: 'q1_2', values: [2] },
+        ],
+      );
+    });
+
+    it('should pass on the messages CloudWatch returns with a series', async () => {
+      // Arrange
+      const denied = 'Access denied when getting data.';
+      cloudwatchMock.on(GetMetricDataCommand).resolves({
+        MetricDataResults: [
+          {
+            Id: 'q1',
+            Timestamps: [],
+            Values: [],
+            StatusCode: 'Forbidden',
+            Messages: [{ Code: 'Forbidden', Value: denied }],
+          },
+          { Id: 'm1', Label: 'Latency', Timestamps: [FIRST_MINUTE], Values: [1], Messages: [] },
+        ],
+      });
+
+      // Act
+      const results = await service.getMetricData({
+        startTime: FIRST_MINUTE,
+        endTime: THIRD_MINUTE,
+        queries: [
+          { id: 'q1', expression: "LAMBDA('orders-source')" },
+          { ...query, id: 'm1' },
+        ],
+      });
+
+      // Assert
+      expect(results[0]).toEqual({ id: 'q1', label: 'q1', points: [], messages: [denied] });
+      expect(results[1]).not.toHaveProperty('messages');
+    });
   });
 });
 

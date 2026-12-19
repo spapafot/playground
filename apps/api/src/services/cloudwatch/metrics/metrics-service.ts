@@ -12,6 +12,14 @@ import type { MetricPoint, MetricSeries } from '../../shared/metric-data.js';
 
 export type { MetricPoint, MetricSeries } from '../../shared/metric-data.js';
 
+/**
+ * A graphed series with the notes CloudWatch returned for it, such as "Access denied" from a
+ * Lambda data source or the points it dropped. Left out when there are none.
+ */
+export interface MetricDataSeries extends MetricSeries {
+  messages?: string[];
+}
+
 /** The browser lists every metric at once; this keeps one request bounded. */
 export const MAX_LISTED_METRICS = 10_000;
 
@@ -129,27 +137,44 @@ function byTimestamp(first: MetricPoint, second: MetricPoint): number {
 interface CollectedResult {
   label: string | undefined;
   points: MetricPoint[];
+  messages: string[];
+}
+
+function resultMessages(result: MetricDataResult): string[] {
+  return (result.Messages ?? []).flatMap((message) => (message.Value ? [message.Value] : []));
 }
 
 /**
- * Groups the results by query id. One id can have several results (SEARCH, Metrics Insights), each
- * with its own label; a later page continues the result of the same id and label, and a result
- * without a label continues the first one.
+ * Groups the results by query id. One id can have several results (SEARCH, Metrics Insights, a
+ * data source), each with its own label; a later page continues the result of the same id and
+ * label, and a result without a label continues the first one. Results of one page never
+ * continue each other: a labelled query gives every series it finds the same label.
  */
 function collectResults(
   resultsById: Map<string, CollectedResult[]>,
   results: readonly MetricDataResult[],
 ): void {
+  const fromThisPage = new Set<CollectedResult>();
   for (const result of results) {
     const id = result.Id ?? '';
     const collected = resultsById.get(id) ?? [];
     const existing = collected.find(
-      (candidate) => result.Label === undefined || candidate.label === result.Label,
+      (candidate) =>
+        !fromThisPage.has(candidate) &&
+        (result.Label === undefined || candidate.label === result.Label),
     );
     if (existing) {
       existing.points.push(...toMetricPoints(result));
+      existing.messages.push(...resultMessages(result));
+      fromThisPage.add(existing);
     } else {
-      collected.push({ label: result.Label, points: toMetricPoints(result) });
+      const added = {
+        label: result.Label,
+        points: toMetricPoints(result),
+        messages: resultMessages(result),
+      };
+      collected.push(added);
+      fromThisPage.add(added);
     }
     resultsById.set(id, collected);
   }
@@ -162,18 +187,22 @@ function defaultLabel(query: MetricDataQuery): string {
 function toQuerySeries(
   query: MetricDataQuery,
   results: readonly CollectedResult[],
-): MetricSeries[] {
+): MetricDataSeries[] {
   if (results.length === 0) {
     return [{ id: query.id, label: query.label ?? defaultLabel(query), points: [] }];
   }
   const isSingle = results.length === 1;
-  return results.map((result, index) => ({
-    id: index === 0 ? query.id : `${query.id}_${index + 1}`,
-    // A search names each metric it found; a single metric keeps the label it was asked with
-    label: (isSingle ? query.label : undefined) ?? result.label ?? defaultLabel(query),
-    // Sorted again because pages are merged, and ScanBy is only a request to the server
-    points: [...result.points].sort(byTimestamp),
-  }));
+  return results.map((result, index) => {
+    const series: MetricDataSeries = {
+      id: index === 0 ? query.id : `${query.id}_${index + 1}`,
+      // A search names each metric it found; a single metric keeps the label it was asked with
+      label: (isSingle ? query.label : undefined) ?? result.label ?? defaultLabel(query),
+      // Sorted again because pages are merged, and ScanBy is only a request to the server
+      points: [...result.points].sort(byTimestamp),
+    };
+    const messages = [...new Set(result.messages)];
+    return messages.length > 0 ? { ...series, messages } : series;
+  });
 }
 
 export function createMetricsService(getClient: () => CloudWatchClient) {
@@ -195,7 +224,7 @@ export function createMetricsService(getClient: () => CloudWatchClient) {
    * gives one series, even without datapoints; SEARCH and Metrics Insights queries give one per
    * metric they match, so their series get the ids "<id>", "<id>_2" and so on.
    */
-  async function getMetricData(input: MetricDataInput): Promise<MetricSeries[]> {
+  async function getMetricData(input: MetricDataInput): Promise<MetricDataSeries[]> {
     const resultsById = new Map<string, CollectedResult[]>();
     let nextToken: string | undefined;
     let sentToken: string | undefined;

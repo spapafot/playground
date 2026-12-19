@@ -1,15 +1,19 @@
 import { CloudWatchClient, PutMetricDataCommand } from '@aws-sdk/client-cloudwatch';
-import { expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
-import type { MetricSeries, MetricSummary } from './metrics-service.js';
+import { createLiveLambdaHelpers, LAMBDA_LIVE_TEST_TIMEOUT_MS } from '../../../test/live-lambda.js';
+import type { MetricDataSeries, MetricSeries, MetricSummary } from './metrics-service.js';
 
 const MS_PER_MINUTE = 60_000;
 const HOUR_MS = 3_600_000;
 
 const app = liveApp();
+const lambda = createLiveLambdaHelpers(app);
+/** The service CloudWatch invokes Lambda data sources as. */
+const DATA_SOURCE_PRINCIPAL = 'lambda.datasource.cloudwatch.amazonaws.com';
 
 // Datapoints are written straight to the emulator, as an application would; Playground only reads
 const config = loadConfig();
@@ -81,4 +85,60 @@ describeLive('CloudWatch metrics against the emulator', () => {
 
     expect(response.status).toBe(400);
   });
+
+  const createdFunctions: string[] = [];
+  afterAll(async () => {
+    for (const name of createdFunctions) await lambda.deleteLoggingFunction(name);
+  });
+
+  async function queryDataSource(functionName: string): Promise<MetricDataSeries[]> {
+    const response = await app.request('/api/cloudwatch/metric-data', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        startTime: new Date(Date.now() - HOUR_MS).toISOString(),
+        endTime: new Date().toISOString(),
+        queries: [{ id: 'q1', expression: `LAMBDA('${functionName}', 'orders', 5)`, period: 300 }],
+      }),
+    });
+    expect(response.status).toBe(200);
+    return ((await response.json()) as { results: MetricDataSeries[] }).results;
+  }
+
+  it(
+    'should graph a Lambda data source once its policy lets CloudWatch invoke it',
+    async () => {
+      // Arrange
+      const functionName = uniqueName('lc-cw-cm');
+      createdFunctions.push(functionName);
+      await lambda.createLoggingFunction(functionName);
+      const denied = await queryDataSource(functionName);
+
+      // Act: the statement the Multi source query tab adds through the Lambda routes
+      const allowResponse = await app.request(
+        `/api/lambda/functions/${encodeURIComponent(functionName)}/policy/statements`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            statementId: 'playground-cloudwatch-data-source',
+            principal: DATA_SOURCE_PRINCIPAL,
+            action: 'lambda:InvokeFunction',
+          }),
+        },
+      );
+      const allowed = await queryDataSource(functionName);
+
+      // Assert
+      expect(denied).toHaveLength(1);
+      expect(denied[0]?.messages?.[0]).toMatch(/Access denied/);
+      expect(allowResponse.status).toBe(201);
+      expect(allowed[0]).toMatchObject({ id: 'q1', points: [] });
+      expect(allowed[0]?.messages).toBeUndefined();
+      const event = '"EventType":"GetMetricData"';
+      expect(await lambda.waitForLogMessage(functionName, event)).toBe(true);
+      expect(await lambda.waitForLogMessage(functionName, '"Arguments":["orders",5]')).toBe(true);
+    },
+    LAMBDA_LIVE_TEST_TIMEOUT_MS,
+  );
 });
