@@ -35,6 +35,8 @@ export type PermissionsThirdColumn = 'attachedEntities' | 'attachedVia';
 interface PermissionsPoliciesTableProps {
   kind: PrincipalKind;
   name: string;
+  /** The identity's ARN, which "Simulate" hands to the Policy simulator. */
+  arn: string;
   /** For example "You can attach up to 20 managed policies." */
   description: string;
   thirdColumn: PermissionsThirdColumn;
@@ -164,6 +166,7 @@ function RemovePoliciesModal({
 export function PermissionsPoliciesTable({
   kind,
   name,
+  arn,
   description,
   thirdColumn,
 }: PermissionsPoliciesTableProps) {
@@ -259,6 +262,7 @@ export function PermissionsPoliciesTable({
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />
+                <Button onClick={() => navigate(iamPaths.simulateIdentity(arn))}>Simulate</Button>
                 <Button disabled={!canRemove} onClick={() => setIsRemoveModalOpen(true)}>
                   Remove
                 </Button>

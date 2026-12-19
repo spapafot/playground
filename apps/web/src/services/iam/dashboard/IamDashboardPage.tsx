@@ -6,6 +6,7 @@ import ContentLayout from '@cloudscape-design/components/content-layout';
 import Grid, { type GridProps } from '@cloudscape-design/components/grid';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { CopyableValue } from '../../../components/CopyableValue';
@@ -20,6 +21,17 @@ import { AccountAliasValue } from './AccountAliasValue';
 import type { AccountSummary } from '../iam-types';
 
 const REFRESH_LABEL = 'Refresh IAM resources data';
+const ADDITIONAL_INFORMATION_LINKS = [
+  {
+    text: 'Security best practices in IAM',
+    href: 'https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html',
+  },
+  { text: 'IAM documentation', href: 'https://docs.aws.amazon.com/iam/' },
+  {
+    text: 'Videos, blog posts, and additional resources',
+    href: 'https://aws.amazon.com/iam/resources/',
+  },
+];
 
 // About two thirds and one third of the page, stacked on narrow screens
 const COLUMNS: GridProps.ElementDefinition[] = [
@@ -112,17 +124,37 @@ export function IamDashboardPage() {
             {summary && <ResourceCounters summary={summary} />}
           </SpaceBetween>
         </Container>
-        <Container header={<Header variant="h2">AWS Account</Header>}>
-          <KeyValuePairs
-            items={[
-              {
-                label: 'Account ID',
-                value: <CopyableValue label="Account ID" value={DEFAULT_ACCOUNT_ID} />,
-              },
-              { label: 'Account Alias', value: <AccountAliasValue /> },
-            ]}
-          />
-        </Container>
+        <SpaceBetween size="l">
+          <Container header={<Header variant="h2">AWS Account</Header>}>
+            <KeyValuePairs
+              items={[
+                {
+                  label: 'Account ID',
+                  value: <CopyableValue label="Account ID" value={DEFAULT_ACCOUNT_ID} />,
+                },
+                { label: 'Account Alias', value: <AccountAliasValue /> },
+              ]}
+            />
+          </Container>
+          <Container header={<Header variant="h2">Tools</Header>}>
+            <SpaceBetween size="xxs">
+              <RouterLink href={iamPaths.policySimulator}>Policy simulator</RouterLink>
+              <Box variant="p" color="text-body-secondary">
+                The simulator evaluates the policies that you choose and determines the effective
+                permissions for each of the actions that you specify.
+              </Box>
+            </SpaceBetween>
+          </Container>
+          <Container header={<Header variant="h2">Additional information</Header>}>
+            <SpaceBetween size="xs">
+              {ADDITIONAL_INFORMATION_LINKS.map((link) => (
+                <Link key={link.href} href={link.href} external>
+                  {link.text}
+                </Link>
+              ))}
+            </SpaceBetween>
+          </Container>
+        </SpaceBetween>
       </Grid>
     </ContentLayout>
   );

@@ -82,6 +82,7 @@ function GroupTabs({ group }: { group: GroupSummary }) {
             <PermissionsPoliciesTable
               kind="group"
               name={group.groupName}
+              arn={group.arn}
               description="You can attach up to 10 managed policies."
               thirdColumn="attachedEntities"
             />

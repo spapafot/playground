@@ -12,6 +12,10 @@ import {
   IDENTITY_PROVIDERS_TITLE,
 } from './identity-providers/identity-providers-routes';
 import { IAM_BASE_PATH, iamPaths } from './iam-paths';
+import {
+  POLICY_SIMULATOR_ROUTES,
+  POLICY_SIMULATOR_TITLE,
+} from './policy-simulator/policy-simulator-routes';
 import { IamSearchSlot } from './search/IamSearchSlot';
 
 const IamDashboardPage = lazy(async () => ({
@@ -170,6 +174,12 @@ export const iamService: ServiceDefinition = {
         { type: 'link', text: IDENTITY_PROVIDERS_TITLE, href: iamPaths.identityProviders },
         { type: 'link', text: ACCOUNT_SETTINGS_TITLE, href: iamPaths.accountSettings },
       ],
+    },
+    {
+      type: 'section',
+      text: 'Access reports',
+      defaultExpanded: true,
+      items: [{ type: 'link', text: POLICY_SIMULATOR_TITLE, href: iamPaths.policySimulator }],
     },
   ],
   routes: [
@@ -415,5 +425,6 @@ export const iamService: ServiceDefinition = {
     },
     ...IDENTITY_PROVIDER_ROUTES,
     ...ACCOUNT_SETTINGS_ROUTES,
+    ...POLICY_SIMULATOR_ROUTES,
   ],
 };

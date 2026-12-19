@@ -90,6 +90,7 @@ function UserTabs({ user }: { user: UserDetail }) {
           <PermissionsPoliciesTable
             kind="user"
             name={user.userName}
+            arn={user.arn}
             description="Permissions are defined by policies attached to the user directly or through groups."
             thirdColumn="attachedVia"
           />

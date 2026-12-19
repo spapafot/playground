@@ -60,6 +60,7 @@ export function RoleTabs({ role }: RoleTabProps) {
           <PermissionsPoliciesTable
             kind="role"
             name={role.roleName}
+            arn={role.arn}
             description="You can attach up to 20 managed policies."
             thirdColumn="attachedEntities"
           />

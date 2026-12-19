@@ -8,6 +8,7 @@ const USERS_PATH = `${IAM_BASE_PATH}/users`;
 const GROUPS_PATH = `${IAM_BASE_PATH}/groups`;
 const ACCOUNT_SETTINGS_PATH = `${IAM_BASE_PATH}/account-settings`;
 const IDENTITY_PROVIDERS_PATH = `${IAM_BASE_PATH}/identity-providers`;
+const POLICY_SIMULATOR_PATH = `${IAM_BASE_PATH}/policy-simulator`;
 /** Opens a detail page on one of its tabs, for example "?tab=security-credentials". */
 export const TAB_SEARCH_PARAM = 'tab';
 
@@ -67,6 +68,9 @@ export const iamPaths = {
   identityProvider: (arn: string) => `${IDENTITY_PROVIDERS_PATH}/${encodeURIComponent(arn)}`,
   accountSettings: ACCOUNT_SETTINGS_PATH,
   editPasswordPolicy: `${ACCOUNT_SETTINGS_PATH}/password-policy`,
+  policySimulator: POLICY_SIMULATOR_PATH,
+  /** The Policy simulator with an identity chosen, from the Simulate buttons. */
+  simulateIdentity: (arn: string) => `${POLICY_SIMULATOR_PATH}?identity=${encodeURIComponent(arn)}`,
   role: (roleName: string, tabId?: string) => withTab(rolePath(roleName), tabId),
   editTrustPolicy: (roleName: string) => `${rolePath(roleName)}/trust-policy`,
   policy: (policyArn: string, tabId?: string) => withTab(policyPath(policyArn), tabId),

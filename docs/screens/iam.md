@@ -28,7 +28,7 @@ Capture limitations, not features: the first set shows "Access denied" (flash on
   - Expandable section "Access reports" (expanded): "Access Analyzer" with indented children "Resource analysis", "Unused access", "Analyzer settings"; then "Policy simulator", "Credential report".
   - Expandable section "Multi-account access" (expanded): "Account access manager", "Organization activity", "Service control policies", "Resource control policies".
   - Divider, small italic h4 "Related consoles": "IAM Identity Center", "AWS Organizations" (external).
-- Playground side nav: the title "Identity and Access Management (IAM)", the "Search IAM" box, "Dashboard", then the expandable section "Access Management" (expanded) with "Roles", "Policies", "IAM users", "IAM user groups", "Identity providers", "Account settings".
+- Playground side nav: the title "Identity and Access Management (IAM)", the "Search IAM" box, "Dashboard", then the expandable section "Access Management" (expanded) with "Roles", "Policies", "IAM users", "IAM user groups", "Identity providers", "Account settings", then "Access reports" (expanded) with "Policy simulator".
 - Search IAM (built without a capture): an autosuggest under the side nav title on every IAM page, aria-label and placeholder "Search IAM". It loads the roles, policies (AWS managed ones too), users, user groups and identity providers once something is typed, and lists the ones whose names contain the text, case ignored, names that start with it first. Groups "Roles", "Policies", "Users", "User groups", "Identity providers", each with its count, "(`<n>`)", or "(first 5 of `<n>`)" when it shows only the first 5. Choosing one opens its page and clears the box. "Loading IAM resources" while loading, "No matching IAM resources" when nothing matches. The console also finds policy actions and account tasks: left out.
 - Active item in blue bold: "Dashboard", "Roles", "Policies", "IAM users" or "IAM user groups", following the page.
 - The side nav is open on the dashboard, list and detail pages and on Create user group; closed on the wizards (Create role, Create policy, Create user, Create access key) and on Edit trust policy.
@@ -74,7 +74,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - Right, container h2 "AWS Account": "Account ID" (copy icon, aria "Copy Account ID") `<account id>`; "Account Alias" with link "Create"; "Sign-in URL for IAM users in this account" (copy icon, aria "Copy Sign-in URL") `https://<account id>.signin.aws.amazon.com/console`.
 - Right, container h2 "Tools" (external icon): link "Policy simulator" + "The simulator evaluates the policies that you choose and determines the effective permissions for each of the actions that you specify."
 - Right, container h2 "Additional information" (external icon): links "Security best practices in IAM", "IAM documentation", "Videos, blog posts, and additional resources".
-- Playground keeps: the "IAM resources" counters (from GetAccountSummary) and "AWS Account" with Account ID and Account Alias. Leaves out What's new, Tools, Additional information, Sign-in URL (it points at the AWS sign-in page, which does not reach the emulator).
+- Playground keeps: the "IAM resources" counters (from GetAccountSummary), "AWS Account" with Account ID and Account Alias, "Tools" (the link opens Playground's Policy simulator, without the external icon) and "Additional information" (external links to the AWS documentation). Leaves out What's new (AWS's news feed) and the Sign-in URL (it points at the AWS sign-in page, which does not reach the emulator).
 - Account Alias (built without a capture): the alias with inline links "Edit" and "Delete" (aria "Edit account alias", "Delete account alias"), or "Create" (aria "Create account alias"). Create and Edit open a modal "Create alias for AWS account `<account id>`" / "Edit alias for AWS account `<account id>`" with "Preferred alias" (constraint "Use 3 to 63 lowercase letters, numbers and hyphens.") and primary "Create alias" / "Save changes"; flash "Account alias `<alias>` saved.". Delete asks "Delete account alias?" (primary "Delete"), flash "Account alias `<alias>` deleted.". The alias is checked before sending: length, characters, a hyphen at either end, two hyphens in a row.
 
 ## Identity providers (built without a capture)
@@ -215,7 +215,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - With a boundary (built without a capture): "Permissions boundary (set)" with "Policy name" (link) and "Type", and the actions "Remove boundary" (dialog "Remove permissions boundary?", flash "Permissions boundary removed from `<name>`.") and "Change boundary". The same section sits on the user Permissions tab.
 - "Set permissions boundary" / "Change boundary" open a page (built without a capture, side nav closed, breadcrumb "Set permissions boundary"): h1 "Set permissions boundary for `<name>`", a single-selection "Permissions policies" table, primary "Set boundary" (disabled until another policy is chosen), flash "Permissions boundary set for `<name>`.", back to the Permissions tab.
 - Expandable section "Generate policy based on CloudTrail events" (expanded) with "Generate policy" and "No requests to generate a policy in the past 7 days." Left out.
-- Playground keeps the table with "Remove" and "Add permissions" > "Attach policies", and the boundary section; leaves out Simulate and the CloudTrail section.
+- Playground keeps the table with "Simulate", "Remove" and "Add permissions", and the boundary section; leaves out the CloudTrail section. "Simulate" opens the Policy simulator in the same tab with the role chosen, so it has no external icon.
 
 ### Trust relationships tab
 
@@ -475,7 +475,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - Below, two container-variant expandable sections:
   - "Permissions boundary (not set)" ("(not set)" grey), collapsed. Content: "Set a permissions boundary to control the maximum permissions for this user. Use this advanced feature used to delegate permission management to others." + link "Learn more about permission boundaries" + normal "Set permissions boundary".
   - "Generate policy based on CloudTrail events", expanded. Content: "You can generate a new policy based on the access activity for this user, then customize, create, and attach it to this role. AWS uses your CloudTrail events to identify the services and actions used and generate a policy." + "Learn more", normal "Generate policy", small text "No requests to generate a policy in the past 7 days."
-- Playground keeps the table, Remove and Add permissions; leaves out Simulate, Permissions boundary and Generate policy.
+- Playground keeps the table, Simulate (opens the Policy simulator with the user chosen), Remove, Add permissions and Permissions boundary; leaves out Generate policy.
 
 ### Groups tab
 
@@ -634,7 +634,21 @@ Containers in order. Playground keeps all eight (built without a capture except 
 - Columns: Policy name (default sort, ascending, external-link icon) | Type | Attached entities. Policy name: expand toggle + link. Type: "Customer managed" etc. Attached entities: count as a popover trigger.
 - Empty state (convention): "No resources", "No permissions policies attached.", "Add permissions".
 - "Attach policies" page (convention): h1 "Attach permission policies to `<group name>`", table "Other permissions policies (`<n>`)" with the Create user group policies columns, footer "Cancel" / primary "Attach policies".
-- Playground keeps the table, Remove and Add permissions; leaves out Simulate.
+- Playground keeps the table, Simulate (opens the Policy simulator with the group chosen), Remove and Add permissions.
+
+## Policy simulator (built without a capture)
+
+The console opens the simulator as a separate application in a new tab. Playground builds it as an IAM page in Cloudscape.
+
+- Breadcrumbs: IAM > Policy simulator. h1 "Policy simulator", description "The simulator evaluates the policies that you choose and determines the effective permissions for each of the actions that you specify."
+- Container h2 "Policies": radios "Policy source" "Existing user, user group, or role" ("Simulate the policies that apply to an identity.", default) / "Custom policy" ("Simulate a policy document that is not attached to anything.").
+  - Existing: Select "Identity" ("The simulation uses every policy that applies to the identity: its own policies, the policies of its groups, and its permissions boundary.") with option groups "Users", "User groups", "Roles" (name, ARN as description), filter "Find identities", placeholder "Choose a user, user group, or role". "Simulate" on a role, user or group opens the page with it chosen (`?identity=<arn>`).
+  - Custom: JSON editors "Identity-based policy" and "Permissions boundary - optional".
+- Container h2 "Actions and resources": Textarea "Actions" ("One action per line, in the form service:action."), Textarea "Resources - optional" ("One ARN per line. Without resources, each action is simulated for all resources (*).").
+- Container h2 "Context keys - optional" (description "Values for the condition keys the policies use, such as aws:SourceIp. A condition whose key has no value does not match."), header button "Find context keys" adds a row for each condition key the policies use. Rows: "Key", "Type" (string, stringList, numeric, numericList, boolean, booleanList, date, dateList, ip, ipList, binary, binaryList), "Values" (list types: "Separate values with commas."); "Add context key", "Remove".
+- Form actions: "Clear", primary "Run simulation". Errors: "Choose a user, user group, or role.", "Enter at least one action.", "`<entry>` is not an action. Use the form service:action, for example s3:GetObject.", "Enter a context key.", "Enter a value.", the JSON syntax message on an editor.
+- Table h2 "Results (`<n>`)", description of the three decisions, filter "Find results". Columns: Action | Resource | Decision (success "Allowed", error "Explicitly denied", stopped "Implicitly denied") | Matched policies | Permissions boundary ("Allows" / "Does not allow" / "-") | Missing context values. One row per action and resource. Empty: "No results", "Run a simulation to see whether each action is allowed.".
+- Resource-based policies, the resource owner and caller ARN, and service control policies are left out.
 
 ## Playground build notes (deviations and screens built without a capture)
 
@@ -658,11 +672,11 @@ Containers in order. Playground keeps all eight (built without a capture except 
 - Side nav: the search results for policy actions and account tasks, "Root access management", "Temporary delegation requests", "Access reports", "Multi-account access", "Related consoles".
 - Dashboard: What's new, Tools, Additional information, Sign-in URL.
 - Account settings: the Regional STS endpoints table.
-- Roles: "Roles Anywhere". Role: Last Accessed tab, Simulate, Generate policy based on CloudTrail events.
+- Roles: "Roles Anywhere". Role: Last Accessed tab, Generate policy based on CloudTrail events.
 - Policy editor: Visual mode, the statement side panel, "Add new statement", Security / Warnings / Suggestions, "Check for new access", "Preview external access", the expand-to-viewport button.
 - Policy: Last Accessed tab, the Summary view.
-- User details: Last Accessed tab; Simulate and Generate policy on Permissions; the console sign-in link, "Create X.509 certificate", passkeys and hardware MFA devices.
-- User group details: Access Advisor tab, Simulate.
+- User details: Last Accessed tab; Generate policy on Permissions; the console sign-in link, "Create X.509 certificate", passkeys and hardware MFA devices.
+- User group details: Access Advisor tab.
 - Policy icons (not in the official AWS icon package), the help panel, the AWS assistant drawer, CloudShell, the "Access denied" cells of the first capture set.
 
 ## Emulator behaviour (probed 2026-11-14)
@@ -707,3 +721,4 @@ Checked against the running emulator with the SDK; Playground is built around th
 - `UploadSigningCertificate` with a truncated PEM body makes the emulator spin at full CPU and stop answering, so Playground parses the certificate before sending it. Uploading the same certificate twice answers the existing certificate.
 - `GetSSHPublicKey` answers the key without its trailing comment. An invalid key fails UnrecognizedPublicKeyEncoding 400, a duplicate DuplicateSSHPublicKey 400.
 - Service-specific credentials: CodeCommit, Keyspaces and Bedrock work (two per service, LimitExceeded 409 for a third); other services fail. Bedrock credentials take `CredentialAgeDays` and answer an `ExpirationDate`, an alias and a secret instead of a user name and password.
+- Policy simulator: `SimulatePrincipalPolicy` and `SimulateCustomPolicy` evaluate identity policies (a user's group policies too), permissions boundaries and conditions with context values, and list the missing context values. An action with a wildcard, such as `sqs:*`, comes back implicitly denied. Matched statements name the policy (`AmazonSQSFullAccess`, or `user_<name>_<policy>` for an inline policy) with the source type "IAM Policy" instead of AWS's values. With several resources, the action's own decision and resource name are placeholders; the per-resource results hold the decisions. A missing identity fails NoSuchEntity 404, a malformed custom policy InvalidInput 400.

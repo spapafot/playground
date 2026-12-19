@@ -435,6 +435,26 @@ async function createRole(page) {
   await screenshot(page, 'role-permissions');
 }
 
+async function simulateRole(page) {
+  log(`Simulate ${roleName} in the Policy simulator`);
+  await openPage(
+    page,
+    `${BASE_URL}/iam/roles/${roleName}?tab=permissions`,
+    page.getByRole('link', { name: policyName }),
+  );
+  await page.getByRole('button', { name: 'Simulate', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Policy simulator' }).waitFor();
+  await expectTitle(page, 'Policy simulator | IAM');
+  await page.getByText(roleName, { exact: true }).waitFor();
+  await page.getByRole('textbox', { name: 'Actions' }).fill('logs:CreateLogGroup\nsqs:SendMessage');
+  await page.getByRole('button', { name: 'Run simulation' }).click();
+  const results = page.getByRole('table');
+  await results.getByText('Allowed', { exact: true }).waitFor();
+  await results.getByText('Implicitly denied', { exact: true }).waitFor();
+  await results.getByText(policyName).waitFor();
+  await screenshot(page, 'policy-simulator');
+}
+
 async function editRoleSummaryAndBoundary(page) {
   log(`Role ${roleName}: edit the summary, set and remove a permissions boundary`);
   await openPage(
@@ -785,6 +805,7 @@ async function run() {
     await searchIam(page);
     await editRoleSummaryAndBoundary(page);
     await editTrustPolicy(page);
+    await simulateRole(page);
     await createGroup(page);
     await createUser(page);
     await createAccessKey(page);

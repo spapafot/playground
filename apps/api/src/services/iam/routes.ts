@@ -8,6 +8,7 @@ import type { IamAreaRoutes, IamContext } from './iam-context.js';
 import type { IamService } from './iam-service.js';
 import { createPermissionsBoundaryRoutes } from './permissions-boundaries/routes.js';
 import { createPolicyRoutes } from './policies/routes.js';
+import { createPolicySimulatorRoutes } from './policy-simulator/routes.js';
 import { createRoleRoutes } from './roles/routes.js';
 import { createUserCredentialRoutes } from './user-credentials/routes.js';
 import { createUserRoutes } from './users/routes.js';
@@ -28,6 +29,7 @@ const CONTEXT_AREA_ROUTES: readonly IamAreaRoutes[] = [
   createIdentityProviderRoutes,
   createPermissionsBoundaryRoutes,
   createUserCredentialRoutes,
+  createPolicySimulatorRoutes,
 ];
 
 export function createIamRoutes(service: IamService, context: IamContext): Hono {

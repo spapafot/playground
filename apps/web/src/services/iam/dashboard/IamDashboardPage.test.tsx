@@ -44,6 +44,23 @@ describe('IamDashboardPage', () => {
     expect(screen.getByRole('button', { name: 'Copy Account ID' })).toBeInTheDocument();
   });
 
+  it('should link the Policy simulator under Tools', async () => {
+    // Arrange
+    mockApi({
+      [iamApiUrls.summary]: { body: EMPTY_SUMMARY },
+      [ALIAS_URL]: { body: { alias: null } },
+    });
+
+    // Act
+    renderApp('/iam/dashboard');
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 2, name: 'Tools' })).toBeVisible();
+    expect(
+      within(screen.getByRole('main')).getByRole('link', { name: 'Policy simulator' }),
+    ).toHaveAttribute('href', '/iam/policy-simulator');
+  });
+
   it('should open from the service root', async () => {
     // Arrange
     mockApi({
