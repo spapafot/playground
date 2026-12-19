@@ -11,6 +11,7 @@ import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useFollowLink } from '../../../../components/RouterLink';
+import { StarredTableName } from '../../components/FavoriteStar';
 import { LastUpdated } from '../../components/LastUpdated';
 import { TablePickerLayout } from '../../components/TablePickerLayout';
 import { dynamodbPaths, readTableTab, type TableTabId } from '../../dynamodb-paths';
@@ -18,16 +19,38 @@ import { useTable } from '../../dynamodb-queries';
 import type { TableDetail } from '../../dynamodb-types';
 import { DeleteTablesModal } from '../DeleteTablesModal';
 import { ManageTagsModal } from '../ManageTagsModal';
+import { MonitorTab } from '../monitor/MonitorTab';
+import { PermissionsTab } from '../permissions/PermissionsTab';
+import { ExportsAndStreamsTab } from '../streams/ExportsAndStreamsTab';
+import { BackupsTab } from './BackupsTab';
 import { CapacityContainer } from './CapacityContainer';
 import { DeletionProtectionContainer } from './DeletionProtectionContainer';
 import { EncryptionContainer } from './EncryptionContainer';
 import { GeneralInformationContainer } from './GeneralInformationContainer';
 import { IndexesTab } from './IndexesTab';
+import { PitrAlert } from './PitrAlert';
 import type { TableRefresh } from './table-refresh';
 import { TableTagsContainer } from './TableTagsContainer';
 import { TtlContainer } from './TtlContainer';
+import { WarmThroughputContainer } from './WarmThroughputContainer';
 
-type TableAction = 'edit-capacity' | 'manage-tags' | 'delete-table';
+type TableAction =
+  | 'edit-capacity'
+  | 'update-table-class'
+  | 'create-index'
+  | 'create-backup'
+  | 'export-to-s3'
+  | 'manage-tags'
+  | 'delete-table';
+
+/** Actions that open a page, by the path they open. */
+const PAGE_ACTIONS: Partial<Record<TableAction, (tableName: string) => string>> = {
+  'edit-capacity': dynamodbPaths.editCapacity,
+  'update-table-class': dynamodbPaths.updateTableClass,
+  'create-index': dynamodbPaths.createIndex,
+  'create-backup': dynamodbPaths.createBackup,
+  'export-to-s3': dynamodbPaths.exportTable,
+};
 type OpenModal = 'none' | 'manage-tags' | 'delete';
 
 interface SettingsTabProps {
@@ -38,8 +61,10 @@ interface SettingsTabProps {
 function SettingsTab({ table, refresh }: SettingsTabProps) {
   return (
     <SpaceBetween size="l">
+      <PitrAlert table={table} />
       <GeneralInformationContainer table={table} />
       <CapacityContainer table={table} />
+      <WarmThroughputContainer table={table} />
       <DeletionProtectionContainer table={table} />
       <TtlContainer table={table} refresh={refresh} />
       <EncryptionContainer table={table} />
@@ -64,8 +89,9 @@ export function TableDetailPage() {
   };
 
   function runAction(action: TableAction): void {
-    if (action === 'edit-capacity') {
-      navigate(dynamodbPaths.editCapacity(tableName));
+    const pagePath = PAGE_ACTIONS[action];
+    if (pagePath) {
+      navigate(pagePath(tableName));
       return;
     }
     setOpenModal(action === 'manage-tags' ? 'manage-tags' : 'delete');
@@ -106,6 +132,14 @@ export function TableDetailPage() {
             content: <SettingsTab key={table.name} table={table} refresh={refresh} />,
           },
           { id: 'indexes', label: 'Indexes', content: <IndexesTab table={table} /> },
+          { id: 'monitor', label: 'Monitor', content: <MonitorTab table={table} /> },
+          { id: 'backups', label: 'Backups', content: <BackupsTab table={table} /> },
+          {
+            id: 'exports',
+            label: 'Exports and streams',
+            content: <ExportsAndStreamsTab table={table} />,
+          },
+          { id: 'permissions', label: 'Permissions', content: <PermissionsTab table={table} /> },
         ]}
       />
     );
@@ -126,6 +160,10 @@ export function TableDetailPage() {
                 disabled={!table}
                 items={[
                   { id: 'edit-capacity', text: 'Edit capacity' },
+                  { id: 'update-table-class', text: 'Update table class' },
+                  { id: 'create-index', text: 'Create index' },
+                  { id: 'create-backup', text: 'Create backup' },
+                  { id: 'export-to-s3', text: 'Export to S3' },
                   { id: 'manage-tags', text: 'Manage tags' },
                   { id: 'delete-table', text: 'Delete table' },
                 ]}
@@ -143,7 +181,7 @@ export function TableDetailPage() {
             </SpaceBetween>
           }
         >
-          {tableName}
+          <StarredTableName tableName={tableName}>{tableName}</StarredTableName>
         </Header>
         {renderContent()}
       </SpaceBetween>

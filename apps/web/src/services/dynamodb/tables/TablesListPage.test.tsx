@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { FAVORITE_TABLES_STORAGE_KEY } from '../components/favorite-tables';
 import { createTableSummary, TABLES_API_PATH, tableApiPath } from '../dynamodb-test-data';
 
 const TABLES_PATH = '/dynamodb/tables';
@@ -194,6 +195,59 @@ describe('TablesListPage', () => {
       // Assert
       expect(
         await screen.findByRole('heading', { level: 1, name: 'Create table' }),
+      ).toBeInTheDocument();
+    });
+
+    it('should open Import from S3 from the create menu', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [TABLES_API_PATH]: { body: { tables: [ordersTable] } },
+        'GET /api/kms/keys?manager=customer': { body: { keys: [] } },
+        'GET /api/dynamodb/s3-buckets': { body: { buckets: [] } },
+      });
+      renderApp(TABLES_PATH);
+      await screen.findByRole('link', { name: 'orders' });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'More create options' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Import from S3' }));
+
+      // Assert
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Import from S3' }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('favorites', () => {
+    it('should star a table and keep the star in this browser', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({ [TABLES_API_PATH]: { body: { tables: [ordersTable, usersTable] } } });
+      renderApp(TABLES_PATH);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Add orders to favorites' }));
+
+      // Assert
+      expect(
+        await screen.findByRole('button', { name: 'Remove orders from favorites' }),
+      ).toBeInTheDocument();
+      expect(window.localStorage.getItem(FAVORITE_TABLES_STORAGE_KEY)).toBe('["orders"]');
+    });
+
+    it('should ignore a stored value that is not a list of names', async () => {
+      // Arrange
+      window.localStorage.setItem(FAVORITE_TABLES_STORAGE_KEY, '{"orders": true}');
+      mockApi({ [TABLES_API_PATH]: { body: { tables: [ordersTable] } } });
+
+      // Act
+      renderApp(TABLES_PATH);
+
+      // Assert
+      expect(
+        await screen.findByRole('button', { name: 'Add orders to favorites' }),
       ).toBeInTheDocument();
     });
   });

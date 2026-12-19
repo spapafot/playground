@@ -3,6 +3,7 @@ import type { CollectionPreferencesProps } from '@cloudscape-design/components/c
 import type { TableProps } from '@cloudscape-design/components/table';
 
 import { RouterLink } from '../../../components/RouterLink';
+import { StarredTableName } from '../components/FavoriteStar';
 import { StatusLabel } from '../components/LastUpdated';
 import {
   formatCapacityMode,
@@ -23,7 +24,11 @@ export const TABLE_COLUMN_DEFINITIONS: TableProps.ColumnDefinition<TableSummary>
   {
     id: 'name',
     header: 'Name',
-    cell: (table) => <RouterLink href={dynamodbPaths.table(table.name)}>{table.name}</RouterLink>,
+    cell: (table) => (
+      <StarredTableName tableName={table.name}>
+        <RouterLink href={dynamodbPaths.table(table.name)}>{table.name}</RouterLink>
+      </StarredTableName>
+    ),
     sortingField: 'name',
     isRowHeader: true,
   },

@@ -85,7 +85,9 @@ describe('TableDetailPage', () => {
       expect(screen.getByText('806 bytes')).toBeInTheDocument();
       expect(screen.getByText('403 bytes')).toBeInTheDocument();
       expect(screen.getByText(ordersTable.arn)).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: '1 globals, 0 locals' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: '1 globals, 0 locals, 0 vectors' }),
+      ).toBeInTheDocument();
       expect(screen.getAllByText('AWS-owned key').length).toBeGreaterThan(0);
     });
 
@@ -93,7 +95,7 @@ describe('TableDetailPage', () => {
       // Arrange
       const user = userEvent.setup();
       mockTableApi(ordersTable, {
-        [`POST ${TABLE_API_PATH}/item-count`]: { body: { count: 12000 } },
+        [`POST ${TABLE_API_PATH}/item-count`]: { body: { count: 12345 } },
       });
       renderApp(TABLE_PATH);
 
@@ -101,7 +103,7 @@ describe('TableDetailPage', () => {
       await user.click(await screen.findByRole('button', { name: 'Get live item count' }));
 
       // Assert
-      expect(await screen.findByText('12,000')).toBeInTheDocument();
+      expect(await screen.findByText('12,345')).toBeInTheDocument();
     });
 
     it('should turn on TTL with the attribute name from the modal', async () => {

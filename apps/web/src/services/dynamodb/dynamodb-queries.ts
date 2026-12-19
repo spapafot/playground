@@ -12,10 +12,14 @@ import { queryKeys } from '../../api/queries';
 import { dynamodbApi } from './dynamodb-api';
 import type {
   CreateTableInput,
+  CreationTimePrecision,
+  GlobalIndexInput,
   Item,
   ItemPage,
+  KinesisDestination,
   PutItemMode,
   QueryInput,
+  ResourcePolicy,
   ScanInput,
   TableDetail,
   TableStatus,
@@ -23,6 +27,7 @@ import type {
   TtlStatus,
   UpdateTableInput,
   UpdateTtlInput,
+  VectorIndexInput,
 } from './dynamodb-types';
 
 /** Short enough to follow a table through CREATING and DELETING, which take seconds. */
@@ -40,7 +45,29 @@ export const dynamodbKeys = {
     ['dynamodb', 'items', tableName, operation, pageToken ?? null] as const,
   itemsByKey: (tableName: string) => ['dynamodb', 'item', tableName] as const,
   item: (tableName: string, key: Item) => ['dynamodb', 'item', tableName, key] as const,
+  policy: (tableName: string) => ['dynamodb', 'tables', tableName, 'policy'] as const,
+  kinesisDestinations: (tableName: string) =>
+    ['dynamodb', 'tables', tableName, 'kinesis-destinations'] as const,
 };
+
+const TRANSITIONAL_DESTINATION_STATUSES = new Set(['ENABLING', 'DISABLING', 'UPDATING']);
+
+/** True while an index, the warm throughput or TTL is still changing, so the page polls. */
+export function isTableBusy(table: TableDetail): boolean {
+  const isIndexBusy = [...table.indexes, ...table.vectorIndexes].some(
+    (index) => index.status !== null && index.status !== 'ACTIVE',
+  );
+  const isWarmThroughputBusy =
+    table.warmThroughput !== null &&
+    table.warmThroughput.status !== null &&
+    table.warmThroughput.status !== 'ACTIVE';
+  return (
+    isTransitional(table.status) ||
+    isIndexBusy ||
+    isWarmThroughputBusy ||
+    TRANSITIONAL_TTL_STATUSES.has(table.ttl.status)
+  );
+}
 
 export function isTransitional(status: TableStatus): boolean {
   return TRANSITIONAL_STATUSES.has(status);
@@ -64,22 +91,13 @@ export function useTable(tableName: string): UseQueryResult<TableDetail, ApiErro
     enabled: tableName !== '',
     refetchInterval: (query) => {
       const table = query.state.data;
-      if (!table) {
-        return false;
-      }
-      const isIndexBusy = table.indexes.some(
-        (index) => index.status !== null && index.status !== 'ACTIVE',
-      );
-      const isTtlBusy = TRANSITIONAL_TTL_STATUSES.has(table.ttl.status);
-      return isTransitional(table.status) || isIndexBusy || isTtlBusy
-        ? TRANSITION_POLL_INTERVAL_MS
-        : false;
+      return table && isTableBusy(table) ? TRANSITION_POLL_INTERVAL_MS : false;
     },
   });
 }
 
 /** Table lists, table details and the dashboard count all change after a table mutation. */
-function useInvalidateTables(): (tableName?: string) => Promise<void> {
+export function useInvalidateTables(): (tableName?: string) => Promise<void> {
   const queryClient = useQueryClient();
   return async (tableName) => {
     await Promise.all([
@@ -222,5 +240,109 @@ export function useDeleteItems(tableName: string): UseMutationResult<number, Api
   return useMutation<number, ApiError, Item[]>({
     mutationFn: (keys) => dynamodbApi.deleteItems(tableName, keys),
     onSuccess: invalidateItems,
+  });
+}
+
+/** A table mutation that refreshes the table, the list and the dashboard count on success. */
+function useTableMutation<Variables>(
+  tableName: string,
+  mutationFn: (variables: Variables) => Promise<void>,
+): UseMutationResult<void, ApiError, Variables> {
+  const invalidateTables = useInvalidateTables();
+  return useMutation<void, ApiError, Variables>({
+    mutationFn,
+    onSuccess: () => invalidateTables(tableName),
+  });
+}
+
+export function useTablePolicy(tableName: string): UseQueryResult<ResourcePolicy, ApiError> {
+  return useQuery<ResourcePolicy, ApiError>({
+    queryKey: dynamodbKeys.policy(tableName),
+    queryFn: () => dynamodbApi.getPolicy(tableName),
+    enabled: tableName !== '',
+  });
+}
+
+export function usePutTablePolicy(tableName: string): UseMutationResult<void, ApiError, string> {
+  return useTableMutation(tableName, (policy: string) => dynamodbApi.putPolicy(tableName, policy));
+}
+
+export function useDeleteTablePolicy(tableName: string): UseMutationResult<void, ApiError, void> {
+  return useTableMutation(tableName, () => dynamodbApi.deletePolicy(tableName));
+}
+
+export function useCreateGlobalIndex(
+  tableName: string,
+): UseMutationResult<void, ApiError, GlobalIndexInput> {
+  return useTableMutation(tableName, (index: GlobalIndexInput) =>
+    dynamodbApi.createGlobalIndex(tableName, index),
+  );
+}
+
+export function useDeleteGlobalIndex(tableName: string): UseMutationResult<void, ApiError, string> {
+  return useTableMutation(tableName, (indexName: string) =>
+    dynamodbApi.deleteGlobalIndex(tableName, indexName),
+  );
+}
+
+export function useCreateVectorIndex(
+  tableName: string,
+): UseMutationResult<void, ApiError, VectorIndexInput> {
+  return useTableMutation(tableName, (index: VectorIndexInput) =>
+    dynamodbApi.createVectorIndex(tableName, index),
+  );
+}
+
+export function useDeleteVectorIndex(tableName: string): UseMutationResult<void, ApiError, string> {
+  return useTableMutation(tableName, (indexName: string) =>
+    dynamodbApi.deleteVectorIndex(tableName, indexName),
+  );
+}
+
+export function useUpdatePointInTimeRecovery(
+  tableName: string,
+): UseMutationResult<void, ApiError, { enabled: boolean; recoveryPeriodInDays?: number }> {
+  return useTableMutation(tableName, (input: { enabled: boolean; recoveryPeriodInDays?: number }) =>
+    dynamodbApi.updatePointInTimeRecovery(tableName, input),
+  );
+}
+
+export function useKinesisDestinations(
+  tableName: string,
+): UseQueryResult<KinesisDestination[], ApiError> {
+  return useQuery<KinesisDestination[], ApiError>({
+    queryKey: dynamodbKeys.kinesisDestinations(tableName),
+    queryFn: () => dynamodbApi.listKinesisDestinations(tableName),
+    enabled: tableName !== '',
+    refetchInterval: (query) =>
+      query.state.data?.some((destination) =>
+        TRANSITIONAL_DESTINATION_STATUSES.has(destination.status),
+      )
+        ? TRANSITION_POLL_INTERVAL_MS
+        : false,
+  });
+}
+
+export interface KinesisDestinationChange {
+  action: 'enable' | 'update' | 'disable';
+  streamArn: string;
+  precision: CreationTimePrecision;
+}
+
+export function useChangeKinesisDestination(
+  tableName: string,
+): UseMutationResult<void, ApiError, KinesisDestinationChange> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, KinesisDestinationChange>({
+    mutationFn: ({ action, streamArn, precision }) => {
+      if (action === 'disable') {
+        return dynamodbApi.disableKinesisDestination(tableName, streamArn);
+      }
+      return action === 'enable'
+        ? dynamodbApi.enableKinesisDestination(tableName, streamArn, precision)
+        : dynamodbApi.updateKinesisDestination(tableName, streamArn, precision);
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: dynamodbKeys.kinesisDestinations(tableName) }),
   });
 }

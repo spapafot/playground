@@ -9,9 +9,10 @@ Not captured (build from console conventions): Tables list empty state and prefe
 ## Shared chrome
 
 - Browser titles: `<page> | Amazon DynamoDB Management Console | DynamoDB | <region>`, with page = "List tables", "Create table", "View table", "Items", "Create item". Playground drops the "Amazon DynamoDB Management Console" part, like S3 and SQS: `List tables | DynamoDB | <region>`.
-- Breadcrumb root "DynamoDB" (it links to the console's Dashboard; in Playground it links to Tables).
+- Breadcrumb root "DynamoDB" (it links to the Dashboard).
 - Console side nav, verbatim: title "DynamoDB" (link), divider, Dashboard, Tables, Explore items, PartiQL editor, Backups, Exports to S3, Imports from S3, Bulk put items (blue bold "New" badge), Integrations, Reserved capacity, Settings, divider, expandable section "DAX" (expanded): Clusters, Subnet groups, Parameter groups, Events.
-- Playground side nav: title "DynamoDB", divider, "Tables", "Explore items". "Tables" is active on the list and table pages, "Explore items" on Explore items. While a table is open, "Explore items" links to that table (`#item-explorer?table=<table name>` in the console).
+- Playground side nav: title "DynamoDB", divider, Dashboard, Tables, Explore items, PartiQL editor, Backups, Exports to S3, Imports from S3, Bulk put items (no "New" badge). "Tables" is active on the list and table pages, "Explore items" on Explore items. While a table is open (table pages, Explore items and the item editor), "Explore items" links to that table (`#item-explorer?table=<table name>` in the console).
+- Favorites stars are kept in this browser only (local storage), not in the account.
 - The side nav is open on Tables, View table and Explore items. It is closed on Create table and Create item.
 - Every "Info" is an info-variant link next to a heading or a key label.
 - "Last updated" pattern: small grey text "Last updated", a line break, then a time like "November 14, 2026, 11:58 (UTC+2:00)" (no seconds), followed by an icon-only refresh button. It sits on the left of a header's actions.
@@ -31,7 +32,7 @@ Not captured (build from console conventions): Tables list empty state and prefe
   - ButtonDropdown "Actions" (disabled without a selection)
   - normal "Delete" (disabled without a selection)
   - primary split button "Create table" with a dropdown arrow
-- The split button's items were not captured. Playground uses a plain primary "Create table" button.
+- The split button's items were not captured. Playground: main action "Create table", one item "Import from S3" (aria of the arrow "More create options").
 - "Actions" items were not captured. Playground: "Explore items", "Edit capacity", "Manage tags", each enabled only with exactly one selection.
 - Filter row, a 3-column grid:
   - text filter, placeholder "Find tables"
@@ -49,7 +50,7 @@ Not captured (build from console conventions): Tables list empty state and prefe
 | Indexes             | "0", "5" (right-aligned)                                                        | shown             |
 | Replication Regions | "0"                                                                             | omitted           |
 | Deletion protection | stopped "Off" with icon (popover trigger); "On" when on                         | shown, no popover |
-| Favorite            | star toggle, aria "Add table: <table name> to favorites"                        | omitted           |
+| Favorite            | star toggle, aria "Add table: <table name> to favorites"                        | star before Name  |
 | Read capacity mode  | "On-demand"; "Provisioned (<units>)" (built without a capture)                  | shown             |
 | Write capacity mode | same as read                                                                    | shown             |
 | Total size          | "403 bytes", "440.8 kilobytes"                                                  | shown             |
@@ -117,6 +118,17 @@ When "Customize settings" is selected, the default-settings table is hidden and 
 3. **Deletion protection** + Info.
    - Checkbox "Turn on deletion protection", unchecked, with the description "Protects the table from being deleted unintentionally. When this setting is on, you can't delete the table." (that sentence is the captured description from the table page).
 
+### Customize settings containers added by Playground (built without a capture)
+
+With Customize settings, the containers are, in order: Table class, Read/write capacity settings, Warm throughput, Secondary indexes, Encryption at rest, Deletion protection, Resource-based policy.
+
+- **Warm throughput** + Info, description "Prepare your table for planned peak events, without impacting your application performance or availability.". Checkbox "Increase warm throughput" (description "Without it, the table starts with DynamoDB's default warm throughput."); when checked, "Read units per second" and "Write units per second".
+- **Secondary indexes** + Info. A table with columns Name, Type, Partition key, Sort key, Projected attributes; actions "Delete", "Create local index", "Create global index". Empty state "No secondary indexes". Each create button opens a modal with the fields of the Create index page (local indexes use the table's partition key). Local indexes can only be added here, when the table is created.
+- **Encryption at rest** + Info, description "All user data stored in Amazon DynamoDB is fully encrypted at rest. When creating a new table, you can choose the key that encrypts it.". Tiles "Owned by Amazon DynamoDB" (default), "AWS managed key", "Stored in your account, and owned and managed by you"; the last shows the shared AWS KMS key field.
+- **Resource-based policy** + Info. FormField "Policy - optional" with the JSON editor. Empty creates the table without a policy.
+
+- A taken table name shows on the Table name field. If the create fails, nothing is left behind.
+
 ### Tags (+ Info)
 
 - Container header "Tags" + Info (no "- optional" suffix). Description: "Tags are pairs of keys and optional values, that you can assign to AWS resources. You can use tags to control access to your resources or track your AWS spending."
@@ -136,7 +148,7 @@ When "Customize settings" is selected, the default-settings table is hidden and 
   - Header h2 "Tables", counter "(n)". No actions.
   - Tools, stacked: select "Filter by tag" ("Any tag key"), select "Filter by tag value" ("Any tag value", disabled), search input placeholder "Find tables". Pagination and the preferences cog on the right.
   - Single selection (radio, aria "Table: <table name>"). The open table's row is selected. Column headers are hidden.
-  - Each row: the table name (row header), then a favorites star (omitted in Playground).
+  - Each row: the table name (row header), then a favorites star. Playground puts the star before the name, with the aria "Add <table name> to favorites" / "Remove <table name> from favorites".
   - Choosing a row opens that table.
 - Explore items uses the same picker.
 
@@ -145,23 +157,23 @@ When "Customize settings" is selected, the default-settings table is hidden and 
 - h1 = table name. Actions, in order:
   - "Last updated" + time
   - icon-only refresh (aria "Refresh table details")
-  - favorites star toggle (omitted)
+  - favorites star toggle (Playground puts it before the name in the h1)
   - ButtonDropdown "Actions"
   - primary link button "Explore table items" (opens Explore items for this table)
-- "Actions" items were not captured. Playground: "Edit capacity", "Manage tags", "Delete table".
+- "Actions" items were not captured. Playground: "Edit capacity", "Update table class", "Create index", "Create backup", "Export to S3", "Manage tags", "Delete table".
 
 ### Tabs
 
 - Tabs in the console, in order: Settings, Indexes, Monitor, Global tables, Backups, Exports and streams, Permissions.
-- Playground shows Settings and Indexes.
+- Playground shows every tab except Global tables. The tab is kept in the URL (`?tab=<id>`, ids overview, indexes, monitor, backups, exports, permissions).
 
 ### Settings tab
 
-- The tab opens with a dismissible info alert, which Playground leaves out (no PITR):
+- The tab opens with a dismissible info alert while PITR is off:
   - Header "Protect your DynamoDB table from accidental writes and deletes".
   - Text "When you turn on point-in-time recovery (PITR), DynamoDB backs up your table data automatically so that you can restore to any given second in the preceding 1 to 35 days. Additional charges apply." + external "Learn more".
-  - Action "Edit PITR".
-- Containers follow in this order.
+  - Action "Edit PITR" (opens Edit point-in-time recovery settings).
+- Containers follow in this order. Playground adds "Warm throughput" after Encryption (its place in the console was not captured).
 
 #### General information (+ Info)
 
@@ -172,30 +184,33 @@ When "Customize settings" is selected, the default-settings table is hidden and 
 | ------------------------------------ | ----------------------------- | ----------------- |
 | Partition key                        | `<name> (String)`             | shown             |
 | Sort key                             | `<name> (String)` or "-"      | shown             |
-| Capacity mode                        | "On-demand" (popover trigger) | shown, plain text |
+| Capacity mode                        | "On-demand" (popover trigger) | shown, popover    |
 | Table status                         | success "Active"              | shown             |
-| Alarms                               | grey error "Unavailable"      | omitted           |
-| Point-in-time recovery (PITR) + Info | stopped "Off"                 | omitted           |
-| Item count                           | "1" (popover trigger)         | shown, plain text |
-| Table size                           | "403 bytes" (popover trigger) | shown, plain text |
-| Average item size                    | "403 bytes" (popover trigger) | shown, plain text |
-| Resource-based policy + Info         | stopped "Not active"          | omitted           |
+| Alarms                               | grey error "Unavailable"      | shown (see below) |
+| Point-in-time recovery (PITR) + Info | stopped "Off"                 | shown             |
+| Item count                           | "1" (popover trigger)         | shown, popover    |
+| Table size                           | "403 bytes" (popover trigger) | shown, popover    |
+| Average item size                    | "403 bytes" (popover trigger) | shown, popover    |
+| Resource-based policy + Info         | stopped "Not active"          | shown, link       |
 
+- Alarms (built without a capture, the capture role couldn't read alarms): success "No active alarms", or a warning "<n> in alarm" counting the CloudWatch alarms on this table's AWS/DynamoDB metrics.
+- Resource-based policy: success "Active" or stopped "Not active"; Playground links it to the Permissions tab.
+- Popover texts (built without a capture): Capacity mode explains on-demand or provisioned billing; Item count, Table size and Average item size say DynamoDB updates them about every six hours; TTL and Deletion protection repeat their containers' descriptions.
 - Below the grid, full width: "Amazon Resource Name (ARN)" with an inline copy icon before the value (aria "Copy ARN"), value `arn:aws:dynamodb:<region>:<account id>:table/<table name>`.
 - Footer expandable section "Additional info", collapsed, 4-column grid with dividers:
 
-| Label                     | Value                                                      | Playground                                    |
-| ------------------------- | ---------------------------------------------------------- | --------------------------------------------- |
-| Table class               | link "DynamoDB Standard" (to Update table class)           | shown, plain text                             |
-| Indexes                   | link "0 globals, 0 locals, 0 vectors" (to the Indexes tab) | shown as "<n> globals, <n> locals", link kept |
-| Replication Regions       | "0"                                                        | omitted                                       |
-| Multi-Region consistency  | "-"                                                        | omitted                                       |
-| DynamoDB stream           | stopped "Off"                                              | shown, read-only                              |
-| Time to Live (TTL) + Info | stopped "Off" (popover trigger)                            | shown, no popover                             |
-| Encryption                | link "AWS-owned key" (to Manage encryption)                | shown, plain text                             |
-| Date created              | "May 29, 2026, 11:49:48 (UTC+03:00)"                       | shown                                         |
-| Deletion protection       | stopped "Off" (popover trigger)                            | shown, no popover                             |
-| Integrations + Info       | "0"                                                        | omitted                                       |
+| Label                     | Value                                                      | Playground       |
+| ------------------------- | ---------------------------------------------------------- | ---------------- |
+| Table class               | link "DynamoDB Standard" (to Update table class)           | shown, link      |
+| Indexes                   | link "0 globals, 0 locals, 0 vectors" (to the Indexes tab) | shown, link      |
+| Replication Regions       | "0"                                                        | omitted          |
+| Multi-Region consistency  | "-"                                                        | omitted          |
+| DynamoDB stream           | stopped "Off"                                              | shown, read-only |
+| Time to Live (TTL) + Info | stopped "Off" (popover trigger)                            | shown, popover   |
+| Encryption                | link "AWS-owned key" (to Manage encryption)                | shown, link      |
+| Date created              | "May 29, 2026, 11:49:48 (UTC+03:00)"                       | shown            |
+| Deletion protection       | stopped "Off" (popover trigger)                            | shown, popover   |
+| Integrations + Info       | "0"                                                        | omitted          |
 
 #### Read/write capacity (+ Info)
 
@@ -211,14 +226,19 @@ When "Customize settings" is selected, the default-settings table is hidden and 
 
 #### Time to Live (TTL) (+ Info)
 
-- Header actions, in order: "Last updated" + time, icon-only refresh (aria "Refresh table TTL"), normal "Run preview" (left out), normal "Turn on" (opens the Turn on TTL modal in Playground). Description: "Automatically delete expired items from a table."
+- Header actions, in order: "Last updated" + time, icon-only refresh (aria "Refresh table TTL"), normal "Run preview", normal "Turn on" (opens the Turn on TTL modal in Playground). Description: "Automatically delete expired items from a table."
 - KeyValuePairs: "TTL status" = stopped "Off" with icon.
 - When on (built without a capture): "TTL status" = success "On", a second pair "TTL attribute" = <attribute name>, and the button "Turn off".
 
 #### Encryption (+ Info)
 
-- Header action: normal link button "Manage encryption" (left out: the emulator only has the AWS-owned key). Description: "Provides enhanced security by encrypting all your data at rest using encryption keys stored in AWS Key Management Service."
-- 2-column grid: "Key management" = "AWS-owned key". The second column is empty.
+- Header action: normal link button "Manage encryption". Description: "Provides enhanced security by encrypting all your data at rest using encryption keys stored in AWS Key Management Service."
+- 2-column grid: "Key management" = "AWS-owned key", "AWS managed key" or "Customer managed key". With a KMS key the second column shows "Key ARN" (built without a capture).
+
+#### Warm throughput (+ Info)
+
+- Header action: normal "Edit". Description: "Prepare your table for planned peak events, without impacting your application performance or availability." (the captured text continues with a pricing link, left out).
+- A container-variant table, columns: Name, Status, Type, Read units per second, Write units per second. Playground shows one row for the table (Type "Table"); index rows are left out. Status: success "Active" or in-progress "Updating".
 
 #### Tags (+ Info)
 
@@ -238,7 +258,43 @@ When "Customize settings" is selected, the default-settings table is hidden and 
   - Columns: Name, Partition key, Sort key, Projected attributes, Size, Item count.
   - Empty state: bold "No local secondary indexes", "No local secondary indexes to display.".
 - Keys use the `<name> (String)` format. Projected attributes is "All", "Keys only", or "Include" + the attribute names.
-- Read-only in Playground: no selection, no "Create index" or "Delete".
+- Global secondary indexes: single selection; header actions normal "Delete" and primary "Create index". Both are disabled while the table or an index is changing, because DynamoDB runs one index change at a time.
+- Third container-variant table "Vector indexes (n)" + Info, description "Vector indexes find the items whose vectors are most similar to a search vector.":
+  - Columns: Name, Status, Vector attribute, Dimensions, Distance function, Projected attributes, Item count.
+  - Header actions: "Delete", "Create vector index". Vector indexes need on-demand capacity, so "Create vector index" is disabled for provisioned tables.
+  - Empty state: bold "No vector indexes", "No vector indexes to display.".
+- Delete uses the shared typed confirmation modal "Delete index" (type "delete").
+
+### Monitor tab (built without a capture)
+
+- Container-variant table "CloudWatch alarms (n)", description "CloudWatch alarms on the metrics of this table.", columns Name (link to the alarm), State, Metric name, Conditions; header action "Create alarm" (to CloudWatch). Empty state "No alarms".
+- Container "CloudWatch metrics" with the shared time range control, an icon-only refresh (aria "Refresh metrics") and a 3-column grid of line charts on AWS/DynamoDB with the TableName dimension:
+  - "Read usage (units)" and "Write usage (units)": Consumed (Sum), plus Provisioned for provisioned tables.
+  - "Get latency", "Put latency", "Query latency", "Scan latency" (milliseconds, Average of SuccessfulRequestLatency by Operation).
+  - "Returned item count" (Query and Scan).
+  - "Conditional check failed requests".
+- The console's throttling charts are left out: the emulator publishes no throttle metrics.
+
+### Backups tab (built without a capture)
+
+- Container "Point-in-time recovery (PITR)" + Info, actions "Edit" and "Restore to point in time" (disabled while PITR is off). Key-value pairs: Status, Backup recovery period ("<n> days"), Earliest restore date, Latest restore date.
+- The Backups table of the Backups page, filtered to this table (container variant).
+
+### Exports and streams tab (built without a capture)
+
+- The Exports table of the Exports to S3 page, filtered to this table, with "Export to S3".
+- Container "DynamoDB stream details" + Info, description "Capture item-level changes in your table, and push the changes to a DynamoDB stream. You then can access the change information through the DynamoDB Streams API.":
+  - Key-value pairs: Stream status, View type, Latest stream ARN (copyable).
+  - Action "Turn on" opens a modal "Turn on DynamoDB stream" with the radio "View type": Key attributes only, New image, Old image, New and old images (each with a description). "Turn off" asks "Turn off DynamoDB stream?".
+- Container-variant table "Triggers": Lambda event source mappings on this table's stream. Columns Function name (link), State, Batch size, Last processing result. Actions "Delete" and "Create trigger" (disabled while the stream is off). Empty state "No triggers".
+- Container-variant table for Amazon Kinesis data stream destinations, description "Send the table's item changes to a Kinesis data stream.". Columns: Destination Kinesis data stream, Status, Approximate creation date time precision. Status "Enable failed" also shows the reason DynamoDB gives. Actions "Turn on", "Edit", "Turn off". Empty state "Streaming to Kinesis is off".
+  - Turn on modal: "Destination Kinesis data stream" (typed ARN, description "Playground can't create Kinesis data streams. Enter the ARN of an existing stream.", placeholder `arn:aws:kinesis:<region>:<account>:stream/<name>`), "Approximate creation date time precision" (Millisecond, Microsecond).
+
+### Permissions tab (built without a capture)
+
+- Container "Resource-based policy for table" + Info, description "A resource-based policy controls which principals can access the table and what they can do.", actions "Delete" and "Edit". The policy shows as formatted JSON.
+- Without a policy: empty state "No resource-based policy", "This table has no resource-based policy. Access depends on identity-based policies only.", button "Create table policy".
+- "Delete" asks "Delete resource-based policy?".
 
 ## Explore items
 
@@ -256,7 +312,8 @@ When "Customize settings" is selected, the default-settings table is hidden and 
 ### Scan, query or search items (+ Info)
 
 - A container-variant expandable section, expanded, header h2 "Scan, query or search items" + Info.
-- Tiles, 3 columns, 8 of 12 wide, radio group aria "Operation type: scan or query items": "Scan" (selected), "Query", "Search" (disabled; left out).
+- Tiles, 3 columns, 8 of 12 wide, radio group aria "Operation type: scan or query items": "Scan" (selected), "Query", "Search". Search is disabled with "Needs an active vector index." until the table has an ACTIVE vector index.
+- Search (built without a capture): FormField "Vector index" (select), "Search vector" (textarea, placeholder `[0.1, 0.2, 0.3]`, constraint "A JSON array of numbers, such as [0.1, 0.2, 0.3]."), "Number of results" (default 10, 1-100), then "Run". Results: a table "Search results" with the item attributes and a Score column; empty "No items matched the search vector.".
 - FormField "Select a table or index": select, value "Table - <table name>". Options (built without a capture): "Table - <table name>", then one "Index - <index name>" per index.
 - FormField "Select attribute projection": select, value "All attributes". Options (built without a capture):
   - "All attributes"
@@ -294,6 +351,9 @@ When "Customize settings" is selected, the default-settings table is hidden and 
   - "Edit item" (exactly one selected)
   - "Duplicate item" (exactly one selected)
   - "Delete items" (one or more selected)
+  - "Download selected items to CSV" (one or more selected)
+  - "Download results to CSV" (the loaded items)
+- CSV files have one header row with the attribute names in column order. Strings, numbers and binary values are written as text, booleans as true/false, null as empty, and sets, lists and maps as DynamoDB JSON.
 - Pagination on the right, then an icon-only "Preferences" button.
 - Multi selection, header checkbox "Select all items" (disabled while the table is empty).
 - Columns as captured with no items: one sortable, resizable column per key attribute, header `<name>` _(String)_.
@@ -402,23 +462,39 @@ When "Customize settings" is selected, the default-settings table is hidden and 
     - Add button "Add new tag"; info "You can add <n> more tags." (50 max).
   - Footer: link "Cancel", primary "Save changes".
 
+- **Turn on TTL preview** ("Run preview" on TTL): a modal "Preview Time to Live (TTL)". FormFields "TTL attribute name" (prefilled when TTL is on) and "Simulated date and time" (date and time, "In UTC."), then "Run preview". It scans for up to 25 items whose attribute is a number of epoch seconds before that time, and lists them with an "Expires" column. Empty: "No items would be expired by then."
+- **Edit point-in-time recovery settings** (Edit PITR): full-page form, one container. Checkbox "Turn on point-in-time recovery"; when on, "Backup recovery period" (days, 1 to 35, default 35, description "The number of days DynamoDB keeps the continuous backups."). Footer "Cancel", primary "Save changes".
+- **Manage encryption**: full-page form with the Encryption at rest tiles of Create table (description "All user data stored in Amazon DynamoDB is fully encrypted at rest. Choose the key that encrypts this table."). Owned by Amazon DynamoDB, AWS managed key, or a customer managed key with the KMS key field.
+- **Update table class**: full-page form with the Table class tiles of Create table.
+- **Edit warm throughput**: full-page form with "Read units per second" and "Write units per second". Values can only be increased (the form refuses lower values with "Warm throughput can only be increased. Enter <n> or more.").
+- **Resource-based policy** (Edit, or Create table policy): full-page form "Resource-based policy" with the JSON editor "Policy document" (description "The policy must name the table's ARN as its resource."). A new policy starts from a template that allows the account root to read the table. Primary "Create policy" or "Save changes"; it returns to the Permissions tab.
+- **Create global secondary index** (Create index): full-page form. Container "Index details": "Partition key" and "Sort key - optional" (name and type), "Index name", "Attribute projections" tiles All / Only keys / Include (Include asks for "Projected attributes", comma separated). Provisioned tables give the index the table's capacity. Primary "Create index".
+- **Create vector index**: full-page form. "Vector attribute", "Dimensions" (1 to 4096), "Distance function" (Cosine, Euclidean, Dot product), "Index name", the projection tiles. Description "Items without the vector attribute, or with a vector of another size, are left out of the index.". Primary "Create vector index".
+- **Create a trigger** (from the Triggers container): full-page form. "Lambda function" (shared function field), "Batch size" (1 to 10000, default 100), checkbox "Turn on trigger". Description "The function's execution role needs dynamodb:DescribeStream, GetRecords, GetShardIterator and ListStreams on the stream.". Primary "Create trigger". With the stream off the page shows "The DynamoDB stream is off".
+- **Restore table** (from a backup, or "Restore to point in time"): full-page form, description "DynamoDB restores the data to a new table. Tags, TTL, streams and deletion protection aren't restored.". FormFields "Name of restored table", "Secondary indexes" (Restore the entire table / Restore the table without secondary indexes), the Encryption at rest tiles. Point-in-time only: "Restore point" (Latest restorable time / Specify date and time) and "Date and time to restore", checked against the restore window. A taken name shows on the name field. Primary "Restore".
+- **Dashboard**: h1 "Dashboard". Containers:
+  - "Resources" (description "The DynamoDB resources in this Region."): counts linking to Tables, Backups, Exports to S3, Imports from S3 and Bulk operations.
+  - "Alarms" + Info (description "CloudWatch alarms on DynamoDB metrics.", action "View alarms"): counts by state (In alarm, OK, Insufficient data) of the alarms on AWS/DynamoDB metrics.
+  - "Create resources": primary "Create table", normal "Import from S3".
+- **PartiQL editor**: the table picker, then h1 "PartiQL editor" + Info. A container with FormField "Query" (textarea, aria "PartiQL statement", placeholder `SELECT * FROM "table-name"`, constraint "Press Ctrl+Enter to run."), primary "Run", normal "Clear". Choosing a table writes `SELECT * FROM "<table name>"`.
+  - Results: a container "Items returned" with a "Result view" segmented control (Table / JSON) and "Retrieve next page" while DynamoDB returns a NextToken.
+  - A write statement that returns nothing shows a success alert "The statement ran successfully."; an error shows an error alert "The statement failed" with DynamoDB's message.
+- **Backups**: full-page table "Backups (n)" + Info, description "An on-demand backup keeps a full copy of a table until you delete it. Restore it to a new table.". Single selection; actions "Delete", "Restore", primary "Create backup". Columns: Backup name, Status, Source table (link), Backup type, Size, Creation time, Expiration time. Empty state "No backups".
+  - **Create backup**: h1 "Create backup", container "Backup settings" with "Source table" (select) and "Backup name" (3 to 255 letters, numbers, underscores, hyphens and periods). Primary "Create backup".
+- **Exports to S3**: full-page table, columns Export ID (link), Status, Source table (link), Destination S3 bucket, Export type, Export job start time. Primary "Export to S3". The export page ("Export details") lists Status, Source table, Destination S3 bucket, Export type, Output format, Encryption, Export time, Start time, End time, Item count, Billed size, Manifest file, Failure message and the Export ARN.
+  - **Export table to Amazon S3**: container "Source and destination" with "Source table" (description "The table needs point-in-time recovery.") and "Destination S3 bucket" (shared S3 location field). Container "Export settings": "Export type" tiles Full export / Incremental export. Full export: "Export from a specific point in time" (Current time / Specify date and time). Incremental export: "Export period start", "Export period end" (15 minutes to 24 hours), "Exported view type" (New and old images / New images). "Output format" (DynamoDB JSON / Amazon Ion), "Encryption key type" (Amazon S3 key (SSE-S3) / AWS KMS key (SSE-KMS) with the KMS key field). Primary "Export".
+- **Imports from S3**: full-page table, columns Import ID (link), Status, Destination table (link), Source S3 URL, Import file format, Start time. Primary "Import from S3". The import page ("Import details") lists Status, Destination table, Source S3 URL, format, compression, times, Processed items, Imported items, Processed size, Errors, Failure message and the Import ARN.
+  - **Import from S3**: container "Import options" with "Source S3 URL", "Import file compression" (No compression / GZIP / ZSTD), "Import file format" (DynamoDB JSON / Amazon Ion / CSV). CSV adds "CSV header" (Use the first line of the files as the header / Customize the header with "Column names") and "CSV delimiter character". Then the Table details, capacity, global secondary indexes (no local ones) and Encryption at rest of Create table. A taken table name shows on the Table name field. Primary "Import".
+- **Bulk put items**: full-page table "Bulk operations", description "Write the items of DynamoDB JSON or Amazon Ion files in S3 into an existing table.". Columns: Operation ID (link), Status, Destination table, Source S3 URL, Processed items, Start time. Actions "Cancel operation" (in-progress only, confirm modal "Cancel bulk operation?" with "Keep running" / "Cancel operation") and primary "Bulk put items". The operation page ("Operation details") lists Status, Destination table, Source and Report S3 URLs, Reported records, Performance tier, Maximum write request units, times, Processed items, Failed items, Processed input, Failure message and the Operation ARN.
+  - **Start bulk put**: "Source S3 URL", "Input file format" (DynamoDB JSON / Amazon Ion), "Input file compression", "Destination table", "Report S3 URL", "Reported records" (Items that failed with an error / Items that failed a condition check), "Performance tier" (Standard / Accelerated), "Maximum write request units - optional" (at least 1024). Primary "Start bulk put".
+
 ## Left out of Playground
 
-- Side nav: Dashboard, PartiQL editor, Backups, Exports to S3, Imports from S3, Bulk put items, Integrations, Reserved capacity, Settings, and the DAX section.
-- Every favorites star (Tables list column, picker rows, table page header). The "Replication Regions" column.
-- The "Create table" split-button menu.
-- Create table containers: Warm throughput, Secondary indexes, Encryption at rest, Resource-based policy, auto scaling and the cost estimate.
-- Table page tabs: Monitor, Global tables, Backups, Exports and streams, Permissions.
-- Settings tab:
-  - The "Warm throughput" container (description "Prepare your table for planned peak events, without impacting your application performance or availability. Learn more about Amazon DynamoDB pricing", table Name / Status / Type / Read units per second / Write units per second, "Edit").
-  - The PITR alert and "Edit PITR".
-  - The Alarms, PITR, Resource-based policy, Replication Regions, Multi-Region consistency and Integrations values.
-  - "Run preview" in TTL.
-  - "Manage encryption".
-  - The Update table class page (Table class is plain text).
-- Indexes: "Create index" and deleting indexes.
-- Explore items: the "Search" tile, CSV downloads, popovers.
-- Popovers on Capacity mode, Item count, Table size, Average item size, TTL and Deletion protection.
+- Side nav: Integrations (zero-ETL integrations target Amazon Redshift, which Playground doesn't have), Reserved capacity (billing), Settings (its account settings have no API in the AWS SDK), and the DAX section (a separate service).
+- The "Replication Regions" column, the Global tables tab, and the Replication Regions, Multi-Region consistency and Integrations values.
+- Create table: auto scaling and the cost estimate.
+- Warm throughput rows for global indexes.
+- Monitor tab throttling charts (the emulator publishes no throttle metrics).
 - The help panel and Console-to-Code drawers, and every "Diagnose with AWS assistant" button.
 
 ## Emulator behaviour (probed 2026-11-14)
@@ -444,3 +520,20 @@ What the emulator does that shapes these screens:
   - Empty sets, repeated set members and non-numeric `N` values, with `ValidationException`.
 - **Error statuses:** a failed `ConditionExpression` returns `ConditionalCheckFailedException` with status 400. The API maps it to 409 for item create (key exists) and replace (key missing).
 - **Supported operations:** `DeleteTable` keeps the table DELETING for about 3 seconds. Nothing Playground uses returned 501: GSIs, LSIs, streams, SSE-KMS, binary keys, Query/Scan on indexes, `Select: COUNT` and `ExclusiveStartKey` paging all work.
+
+## Emulator behaviour (probed 2026-12-18)
+
+- **Indexes:** index names need at least 3 characters. A new global index keeps the table UPDATING for about 2 seconds and the index CREATING for about 6. Only one index change runs at a time; a second one fails with `LimitExceededException`. Vector indexes need on-demand capacity and 1 to 4096 dimensions. Vector search returns each item with a score.
+- **Encryption:** "AWS managed key" is the `aws/dynamodb` KMS key.
+- **Warm throughput:** defaults to 12,000 reads and 4,000 writes per second. The emulator also accepts lower values; the form only offers increases, as on AWS.
+- **Streams:** turning a stream off keeps `LatestStreamArn`. A Lambda trigger needs a role with `dynamodb:DescribeStream`, `GetRecords`, `GetShardIterator` and `ListStreams`.
+- **Kinesis destinations:** Enable answers ENABLING. With a stream ARN that doesn't exist, the destination turns ENABLE_FAILED about a second later, with the description "Failed to enable Kinesis streaming destination: there is no Kinesis data stream with ARN <arn>". Update and Disable on a failed destination fail with `ValidationException` (the destination must be ACTIVE).
+- **Resource-based policies:** a saved policy shows in `GetResourcePolicy` after about 2 seconds. Invalid policies fail with a readable `ValidationException`.
+- **Backups:** a backup is CREATING for about 2 seconds. Restoring it meanwhile fails with `BackupInUseException`; restoring over an existing table fails as already exists. A restored table has no tags and deletion protection off.
+- **PITR:** `RecoveryPeriodInDays` works. Right after PITR is turned on, the earliest and latest restorable times are both the time it was turned on.
+- **Exports:** need PITR. An S3 prefix shorter than 3 characters fails with `ValidationException`. A bucket that doesn't exist makes the export FAILED with "The specified bucket does not exist". An export time in the future or within the last second fails with "Export Time is invalid". Incremental exports need a period of at least 15 minutes that starts after the table was created and ends before now.
+- **Imports:** CSV and DynamoDB JSON work; a taken table name fails as already exists.
+- **Bulk put:** `MaxWriteRequestUnits` must be at least 1024. Cancelling moves the operation through CANCELLING to CANCELLED; items already written stay.
+- **PartiQL:** a syntax error answers 400, a missing table 404.
+- **Metrics:** AWS/DynamoDB has ConsumedRead/WriteCapacityUnits, ConditionalCheckFailedRequests (by TableName), ReturnedItemCount and SuccessfulRequestLatency (by Operation and TableName), UserErrors (no table dimension) and the provisioned and on-demand maximum metrics. There are no throttle metrics.
+- **DAX:** the emulator answers DAX calls (clusters, subnet groups, parameter groups, events).

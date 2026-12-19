@@ -13,6 +13,7 @@ import { KEY_TYPE_LABELS } from '../dynamodb-format';
 import type { AttributeValue, Item } from '../dynamodb-types';
 import { buildItemColumns, formatCellValue, type ItemColumn } from './item-display';
 import { describeKey, extractKey, getItemId, type KeySchema } from './item-keys';
+import { downloadCsv, itemsToCsv } from './items-csv';
 
 export const ITEM_PAGE_SIZES = [50, 100, 200, 300];
 export const DEFAULT_ITEM_PAGE_SIZE = 50;
@@ -20,6 +21,8 @@ export const DEFAULT_ITEM_PAGE_SIZE = 50;
 const EDIT_ACTION_ID = 'edit';
 const DUPLICATE_ACTION_ID = 'duplicate';
 const DELETE_ACTION_ID = 'delete';
+const DOWNLOAD_SELECTED_ACTION_ID = 'download-selected';
+const DOWNLOAD_RESULTS_ACTION_ID = 'download-results';
 
 export interface ItemsTablePreferences {
   pageSize: number;
@@ -48,6 +51,8 @@ interface ItemsResultsTableProps {
   onDuplicate: (key: Item) => void;
   onDelete: () => void;
   onCreate: () => void;
+  /** The name of downloaded CSV files, for example "orders.csv". */
+  csvFileName: string;
 }
 
 function compareAttributeValues(
@@ -104,7 +109,22 @@ export function ItemsResultsTable(props: ItemsResultsTableProps) {
   const { items, collectionProps } = useCollection(pageItems, { sorting: {} });
   const selectedKey = selectedItems.length === 1 && selectedItems[0];
 
+  function download(downloadedItems: readonly Item[]): void {
+    downloadCsv(
+      props.csvFileName,
+      itemsToCsv(downloadedItems, buildItemColumns(downloadedItems, keySchemas)),
+    );
+  }
+
   function handleAction(actionId: string): void {
+    if (actionId === DOWNLOAD_SELECTED_ACTION_ID) {
+      download(selectedItems);
+      return;
+    }
+    if (actionId === DOWNLOAD_RESULTS_ACTION_ID) {
+      download(pageItems);
+      return;
+    }
     if (actionId === DELETE_ACTION_ID) {
       props.onDelete();
       return;
@@ -165,6 +185,16 @@ export function ItemsResultsTable(props: ItemsResultsTableProps) {
                     id: DELETE_ACTION_ID,
                     text: 'Delete items',
                     disabled: selectedItems.length === 0,
+                  },
+                  {
+                    id: DOWNLOAD_SELECTED_ACTION_ID,
+                    text: 'Download selected items to CSV',
+                    disabled: selectedItems.length === 0,
+                  },
+                  {
+                    id: DOWNLOAD_RESULTS_ACTION_ID,
+                    text: 'Download results to CSV',
+                    disabled: pageItems.length === 0,
                   },
                 ]}
                 onItemClick={({ detail }) => handleAction(detail.id)}

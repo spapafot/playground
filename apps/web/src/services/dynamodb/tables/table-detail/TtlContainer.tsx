@@ -16,6 +16,7 @@ import { getTtlStatusDisplay } from '../../dynamodb-format';
 import { useUpdateTtl } from '../../dynamodb-queries';
 import type { TableDetail } from '../../dynamodb-types';
 import type { TableRefresh } from './table-refresh';
+import { TtlPreviewModal } from './TtlPreviewModal';
 
 const MAX_ATTRIBUTE_NAME_LENGTH = 255;
 
@@ -149,7 +150,7 @@ interface TtlContainerProps {
   refresh: TableRefresh;
 }
 
-type OpenModal = 'none' | 'turn-on' | 'turn-off';
+type OpenModal = 'none' | 'turn-on' | 'turn-off' | 'preview';
 
 export function TtlContainer({ table, refresh }: TtlContainerProps) {
   const [openModal, setOpenModal] = useState<OpenModal>('none');
@@ -167,6 +168,7 @@ export function TtlContainer({ table, refresh }: TtlContainerProps) {
           actions={
             <SpaceBetween direction="horizontal" size="xs" alignItems="center">
               <LastUpdated {...refresh} refreshAriaLabel="Refresh table TTL" />
+              <Button onClick={() => setOpenModal('preview')}>Run preview</Button>
               <Button
                 disabled={isChanging}
                 onClick={() => setOpenModal(isOn ? 'turn-off' : 'turn-on')}
@@ -189,6 +191,9 @@ export function TtlContainer({ table, refresh }: TtlContainerProps) {
       />
       {openModal === 'turn-on' && (
         <TurnOnTtlModal table={table} onDismiss={() => setOpenModal('none')} />
+      )}
+      {openModal === 'preview' && (
+        <TtlPreviewModal table={table} onDismiss={() => setOpenModal('none')} />
       )}
       {openModal === 'turn-off' && (
         <TurnOffTtlModal table={table} onDismiss={() => setOpenModal('none')} />

@@ -169,9 +169,20 @@ export function TablesListPage() {
                 >
                   Delete
                 </Button>
-                <Button variant="primary" onClick={() => navigate(dynamodbPaths.createTable)}>
-                  Create table
-                </Button>
+                <ButtonDropdown
+                  variant="primary"
+                  ariaLabel="More create options"
+                  mainAction={{
+                    text: 'Create table',
+                    onClick: () => navigate(dynamodbPaths.createTable),
+                  }}
+                  items={[{ id: 'import', text: 'Import from S3' }]}
+                  onItemClick={({ detail }) => {
+                    if (detail.id === 'import') {
+                      navigate(dynamodbPaths.importTable);
+                    }
+                  }}
+                />
               </SpaceBetween>
             }
           >

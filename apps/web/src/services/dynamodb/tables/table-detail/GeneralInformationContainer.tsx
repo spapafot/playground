@@ -13,6 +13,14 @@ import { useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
 import { StatusLabel } from '../../components/LastUpdated';
 import {
+  CAPACITY_MODE_POPOVERS,
+  deletionProtectionPopover,
+  ITEM_COUNT_POPOVER,
+  PERIODIC_VALUE_POPOVER,
+  ttlPopover,
+  ValuePopover,
+} from '../../components/ValuePopover';
+import {
   formatBillingMode,
   formatCount,
   formatKeyLong,
@@ -25,6 +33,7 @@ import {
 import { dynamodbPaths } from '../../dynamodb-paths';
 import { useCountItems } from '../../dynamodb-queries';
 import type { TableDetail } from '../../dynamodb-types';
+import { TableAlarmsStatus } from './TableAlarmsStatus';
 
 const GRID_COLUMNS = 4;
 
@@ -45,7 +54,7 @@ function formatAverageItemSize(sizeBytes: number, itemCount: number): string {
 function formatIndexCounts(table: TableDetail): string {
   const globalCount = table.indexes.filter((index) => index.kind === 'GSI').length;
   const localCount = table.indexes.length - globalCount;
-  return `${globalCount} globals, ${localCount} locals`;
+  return `${globalCount} globals, ${localCount} locals, ${table.vectorIndexes.length} vectors`;
 }
 
 export function GeneralInformationContainer({ table }: { table: TableDetail }) {
@@ -82,7 +91,14 @@ export function GeneralInformationContainer({ table }: { table: TableDetail }) {
           <KeyValuePairs
             columns={GRID_COLUMNS}
             items={[
-              { label: 'Table class', value: formatTableClass(table.tableClass) },
+              {
+                label: 'Table class',
+                value: (
+                  <RouterLink href={dynamodbPaths.updateTableClass(table.name)}>
+                    {formatTableClass(table.tableClass)}
+                  </RouterLink>
+                ),
+              },
               {
                 label: 'Indexes',
                 value: (
@@ -98,13 +114,28 @@ export function GeneralInformationContainer({ table }: { table: TableDetail }) {
               {
                 label: 'Time to Live (TTL)',
                 info: <InfoLink topic="Time to Live (TTL)" />,
-                value: <StatusLabel display={getTtlStatusDisplay(table.ttl.status)} />,
+                value: (
+                  <ValuePopover content={ttlPopover(table.ttl.status === 'ENABLED')}>
+                    <StatusLabel display={getTtlStatusDisplay(table.ttl.status)} />
+                  </ValuePopover>
+                ),
               },
-              { label: 'Encryption', value: formatEncryptionType(table) },
+              {
+                label: 'Encryption',
+                value: (
+                  <RouterLink href={dynamodbPaths.manageEncryption(table.name)}>
+                    {formatEncryptionType(table)}
+                  </RouterLink>
+                ),
+              },
               { label: 'Date created', value: formatDateTime(table.createdAt) },
               {
                 label: 'Deletion protection',
-                value: <StatusLabel display={getOnOffDisplay(table.deletionProtection)} />,
+                value: (
+                  <ValuePopover content={deletionProtectionPopover(table.deletionProtection)}>
+                    <StatusLabel display={getOnOffDisplay(table.deletionProtection)} />
+                  </ValuePopover>
+                ),
               },
             ]}
           />
@@ -117,16 +148,60 @@ export function GeneralInformationContainer({ table }: { table: TableDetail }) {
           items={[
             { label: 'Partition key', value: formatKeyLong(table.partitionKey) },
             { label: 'Sort key', value: formatKeyLong(table.sortKey) },
-            { label: 'Capacity mode', value: formatBillingMode(table.billingMode) },
+            {
+              label: 'Capacity mode',
+              value: (
+                <ValuePopover content={CAPACITY_MODE_POPOVERS[table.billingMode]}>
+                  {formatBillingMode(table.billingMode)}
+                </ValuePopover>
+              ),
+            },
             {
               label: 'Table status',
               value: <StatusLabel display={getTableStatusDisplay(table.status)} />,
             },
-            { label: 'Item count', value: formatCount(itemCount) },
-            { label: 'Table size', value: formatSize(table.sizeBytes) },
+            { label: 'Alarms', value: <TableAlarmsStatus tableName={table.name} /> },
+            {
+              label: 'Point-in-time recovery (PITR)',
+              info: <InfoLink topic="Point-in-time recovery" />,
+              value: <StatusLabel display={getOnOffDisplay(table.pointInTimeRecovery.enabled)} />,
+            },
+            {
+              label: 'Item count',
+              value: (
+                <ValuePopover content={ITEM_COUNT_POPOVER}>{formatCount(itemCount)}</ValuePopover>
+              ),
+            },
+            {
+              label: 'Table size',
+              value: (
+                <ValuePopover content={PERIODIC_VALUE_POPOVER}>
+                  {formatSize(table.sizeBytes)}
+                </ValuePopover>
+              ),
+            },
             {
               label: 'Average item size',
-              value: formatAverageItemSize(table.sizeBytes, table.itemCount),
+              value: (
+                <ValuePopover content={PERIODIC_VALUE_POPOVER}>
+                  {formatAverageItemSize(table.sizeBytes, table.itemCount)}
+                </ValuePopover>
+              ),
+            },
+            {
+              label: 'Resource-based policy',
+              info: <InfoLink topic="Resource-based policy" />,
+              value: (
+                <RouterLink href={dynamodbPaths.table(table.name, 'permissions')}>
+                  <StatusLabel
+                    display={
+                      table.hasResourcePolicy
+                        ? { type: 'success', text: 'Active' }
+                        : { type: 'stopped', text: 'Not active' }
+                    }
+                  />
+                </RouterLink>
+              ),
             },
           ]}
         />

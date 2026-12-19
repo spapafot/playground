@@ -20,13 +20,13 @@ import {
 import '../tables.css';
 
 const KEY_TYPES: KeyType[] = ['S', 'N', 'B'];
-const KEY_TYPE_OPTIONS: SelectProps.Option[] = KEY_TYPES.map((type) => ({
+export const KEY_TYPE_OPTIONS: SelectProps.Option[] = KEY_TYPES.map((type) => ({
   value: type,
   label: KEY_TYPE_LABELS[type],
 }));
 const KEY_FIELD_GRID = [{ colspan: { default: 8, s: 6 } }, { colspan: { default: 4, s: 2 } }];
 
-interface KeyFieldProps {
+export interface KeyFieldProps {
   label: ReactNode;
   ariaLabel: string;
   description: string;
@@ -37,7 +37,8 @@ interface KeyFieldProps {
   onChange: (changes: { keyName?: string; keyType?: KeyType }) => void;
 }
 
-function KeyField({
+/** A key name with its type, as Create table and the index forms show it. */
+export function KeyField({
   label,
   ariaLabel,
   description,
