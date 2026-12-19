@@ -435,6 +435,19 @@ async function createRole(page) {
   await screenshot(page, 'role-permissions');
 }
 
+async function downloadCredentialReport(page) {
+  log('Download the credential report');
+  const button = page.getByRole('button', { name: 'Download credentials report' });
+  await openPage(page, `${BASE_URL}/iam/credential-report`, button);
+  await expectTitle(page, 'Credential report | IAM');
+  const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+  if (!/^status_reports_.+\.csv$/.test(download.suggestedFilename())) {
+    problems.push(`unexpected credential report file name ${download.suggestedFilename()}`);
+  }
+  await page.getByText(/^Report generated /).waitFor();
+  await screenshot(page, 'credential-report');
+}
+
 async function simulateRole(page) {
   log(`Simulate ${roleName} in the Policy simulator`);
   await openPage(
@@ -806,6 +819,7 @@ async function run() {
     await editRoleSummaryAndBoundary(page);
     await editTrustPolicy(page);
     await simulateRole(page);
+    await downloadCredentialReport(page);
     await createGroup(page);
     await createUser(page);
     await createAccessKey(page);

@@ -69,6 +69,7 @@ export const iamPaths = {
   accountSettings: ACCOUNT_SETTINGS_PATH,
   editPasswordPolicy: `${ACCOUNT_SETTINGS_PATH}/password-policy`,
   policySimulator: POLICY_SIMULATOR_PATH,
+  credentialReport: `${IAM_BASE_PATH}/credential-report`,
   /** The Policy simulator with an identity chosen, from the Simulate buttons. */
   simulateIdentity: (arn: string) => `${POLICY_SIMULATOR_PATH}?identity=${encodeURIComponent(arn)}`,
   role: (roleName: string, tabId?: string) => withTab(rolePath(roleName), tabId),

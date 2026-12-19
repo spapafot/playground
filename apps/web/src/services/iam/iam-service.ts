@@ -6,6 +6,10 @@ import {
   ACCOUNT_SETTINGS_ROUTES,
   ACCOUNT_SETTINGS_TITLE,
 } from './account-settings/account-settings-routes';
+import {
+  CREDENTIAL_REPORT_ROUTES,
+  CREDENTIAL_REPORT_TITLE,
+} from './credential-report/credential-report-routes';
 import { policyNameFromArn } from './iam-names';
 import {
   IDENTITY_PROVIDER_ROUTES,
@@ -179,7 +183,10 @@ export const iamService: ServiceDefinition = {
       type: 'section',
       text: 'Access reports',
       defaultExpanded: true,
-      items: [{ type: 'link', text: POLICY_SIMULATOR_TITLE, href: iamPaths.policySimulator }],
+      items: [
+        { type: 'link', text: POLICY_SIMULATOR_TITLE, href: iamPaths.policySimulator },
+        { type: 'link', text: CREDENTIAL_REPORT_TITLE, href: iamPaths.credentialReport },
+      ],
     },
   ],
   routes: [
@@ -426,5 +433,6 @@ export const iamService: ServiceDefinition = {
     ...IDENTITY_PROVIDER_ROUTES,
     ...ACCOUNT_SETTINGS_ROUTES,
     ...POLICY_SIMULATOR_ROUTES,
+    ...CREDENTIAL_REPORT_ROUTES,
   ],
 };
