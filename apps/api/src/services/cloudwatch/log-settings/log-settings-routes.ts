@@ -9,6 +9,8 @@ import { createContributorInsightsRoutes } from './contributor-insights-routes.j
 import { createContributorInsightsService } from './contributor-insights-service.js';
 import { createDataProtectionService } from './data-protection-service.js';
 import { createFieldIndexesService } from './field-indexes-service.js';
+import { createIngestionRoutes } from './ingestion-routes.js';
+import { createIngestionService } from './ingestion-service.js';
 import type { LogSettingsClients } from './log-settings-clients.js';
 import { createMetricFilterRoutes } from './metric-filter-routes.js';
 import { createMetricFiltersService } from './metric-filters-service.js';
@@ -29,8 +31,9 @@ const dataSourcesQuery = z.object({
 
 /**
  * The settings of a log group beyond retention, protection and tags: metric and subscription
- * filters, data protection, field indexes, transformer, anomaly detection and Contributor
- * Insights, plus the summaries the log groups list shows for them.
+ * filters, data protection, field indexes, transformer, anomaly detection, Contributor
+ * Insights, bearer token authentication and syslog ingestion, plus the summaries the log groups
+ * list shows for them.
  */
 export function createLogSettingsRoutes(clients: LogSettingsClients) {
   const contributorInsights = createContributorInsightsService(clients);
@@ -48,6 +51,7 @@ export function createLogSettingsRoutes(clients: LogSettingsClients) {
     )
     .route('/', createAnomalyRoutes(createAnomalyDetectorsService(clients)))
     .route('/', createContributorInsightsRoutes(contributorInsights))
+    .route('/', createIngestionRoutes(createIngestionService(clients)))
     .get('/log-group-settings', async (context) =>
       context.json({ logGroupSettings: await summaries.listAllSummaries() }),
     )

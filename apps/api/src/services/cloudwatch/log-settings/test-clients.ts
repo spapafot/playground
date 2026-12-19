@@ -1,5 +1,6 @@
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import { EC2Client } from '@aws-sdk/client-ec2';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import type { LogSettingsClients } from './log-settings-clients.js';
@@ -15,6 +16,7 @@ export function createTestClients(): LogSettingsClients {
     cloudwatch: () => new CloudWatchClient(REGION),
     lambda: () => new LambdaClient(REGION),
     iam: () => new IAMClient(REGION),
+    ec2: () => new EC2Client(REGION),
   };
 }
 

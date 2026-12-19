@@ -21,6 +21,9 @@ Every screen here was built without a capture. Labels follow the console's conve
 
 - All 18 fields in the console's order: (1) Log class, ARN, Creation time, Retention, Account retention policy, Stored bytes; (2) Metric filters, Subscription filters, Contributor Insights rules, KMS key ID, Deletion protection, Data protection; (3) Sensitive data count, Custom field indexes, Transformer, Anomaly detection, Bearer token authentication, Syslog ingestion.
 - Custom field indexes, Transformer and Anomaly detection show "Configure" (or the count, "On", "n detectors") as a link that opens their tab.
+- Actions adds "Edit bearer token authentication" and "Manage syslog ingestion" after "Edit deletion protection".
+- Dialog "Edit bearer token authentication": a toggle "Bearer token authentication" ("Lets clients send log events to this log group over HTTP with a bearer token instead of signing each request."), primary button "Save".
+- Dialog "Syslog ingestion": table "VPC endpoints (n)" with VPC endpoint ID | Name | VPC | Added and a "Remove" action; empty state "No VPC endpoints" / "Syslog ingestion is off for this log group." Below it "Add a VPC endpoint", a select of the account's VPC endpoints not used yet (name, ID and service name, VPC and state), with the button "Add VPC endpoint". Footer "Close".
 
 ## Log group tabs
 
@@ -93,3 +96,4 @@ A taken filter name is shown on the Filter name field. Dimensions and a default 
 - Contributor Insights: rules work end to end and report real contributors.
 - Metric filters: dimensions and a default value are refused together. Deleting a missing filter answers not found.
 - Data sources: ListAggregateLogGroupSummaries puts every log group under the data source Unknown.
+- Syslog ingestion: an unknown VPC endpoint is refused ("failed validation"). A log group takes several endpoints, and one endpoint can serve several log groups. Removing an endpoint the group doesn't use is refused. Interface endpoints stay in the state pending. A VPC takes only one CloudWatch Logs endpoint with private DNS.

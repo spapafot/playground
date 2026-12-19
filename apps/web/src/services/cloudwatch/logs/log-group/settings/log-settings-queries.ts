@@ -56,7 +56,7 @@ export const logSettingsQueryKeys = {
  * A changed setting can change the group's details (metric filter count, data protection), the
  * list's columns and the dashboard count, so all of them are refreshed.
  */
-function refreshGroup(queryClient: QueryClient, logGroupName: string): Promise<unknown> {
+export function refreshGroup(queryClient: QueryClient, logGroupName: string): Promise<unknown> {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: logsQueryKeys.logGroup(logGroupName) }),
     queryClient.invalidateQueries({ queryKey: logsQueryKeys.logGroups, exact: true }),

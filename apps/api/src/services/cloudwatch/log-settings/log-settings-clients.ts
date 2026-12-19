@@ -5,6 +5,7 @@ import {
   paginateDescribeLogGroups,
 } from '@aws-sdk/client-cloudwatch-logs';
 import { notFoundError } from '../cloudwatch-errors.js';
+import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { IAMClient } from '@aws-sdk/client-iam';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
 
@@ -14,6 +15,8 @@ export interface LogSettingsClients {
   cloudwatch: () => CloudWatchClient;
   lambda: () => LambdaClient;
   iam: () => IAMClient;
+  /** VPC endpoints, for syslog ingestion. */
+  ec2: () => EC2Client;
 }
 
 export function toIsoTime(epochMilliseconds: number | undefined): string | null {

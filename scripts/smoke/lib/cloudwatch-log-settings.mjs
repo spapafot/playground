@@ -88,6 +88,28 @@ async function addPolicies(context) {
 }
 
 /** @param {SmokeContext} context */
+async function changeIngestionSettings(context) {
+  const { page, logGroupName } = context;
+  context.log('Bearer token authentication and syslog ingestion');
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Edit bearer token authentication' }).click();
+  let dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox', { name: /Bearer token authentication/ }).check();
+  await context.screenshot(page, 'bearer-token-authentication');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await context.expectFlash(
+    page,
+    `Bearer token authentication turned on for log group ${logGroupName}.`,
+  );
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Manage syslog ingestion' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByText('Syslog ingestion is off for this log group.').waitFor();
+  await context.screenshot(page, 'syslog-ingestion');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+}
+
+/** @param {SmokeContext} context */
 async function addDetectorAndRule(context, names) {
   const { page } = context;
   context.log('Anomaly detector and Contributor Insights rule');
@@ -151,6 +173,7 @@ async function useLogAnomaliesAndList(context, names) {
 export async function useLogGroupSettings(context) {
   const names = logSettingsNames(context.suffix);
   await createMetricFilter(context, names);
+  await changeIngestionSettings(context);
   await addPolicies(context);
   await addDetectorAndRule(context, names);
   await useLogAnomaliesAndList(context, names);

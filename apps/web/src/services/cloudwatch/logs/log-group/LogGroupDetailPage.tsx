@@ -18,6 +18,8 @@ import { DeleteLogGroupsModal } from '../log-groups/DeleteLogGroupsModal';
 import { EditRetentionModal } from '../log-groups/EditRetentionModal';
 import { useLogGroup } from '../logs-queries';
 import { EditDeletionProtectionModal } from './EditDeletionProtectionModal';
+import { BearerTokenModal } from './ingestion/BearerTokenModal';
+import { SyslogIngestionModal } from './ingestion/SyslogIngestionModal';
 import { LogGroupDetailsSection } from './LogGroupDetailsSection';
 import { LogStreamsTab } from './LogStreamsTab';
 import { ManageLogGroupTagsModal } from './ManageLogGroupTagsModal';
@@ -26,10 +28,13 @@ import { logGroupSettingsTabs } from './settings/LogGroupSettingsTabs';
 
 import '../logs.css';
 
-type OpenModal = 'retention' | 'deletion-protection' | 'delete' | 'tags' | null;
+type OpenModal =
+  'retention' | 'deletion-protection' | 'bearer-token' | 'syslog' | 'delete' | 'tags' | null;
 
 const EDIT_RETENTION_ACTION = 'edit-retention';
 const EDIT_DELETION_PROTECTION_ACTION = 'edit-deletion-protection';
+const EDIT_BEARER_TOKEN_ACTION = 'edit-bearer-token';
+const SYSLOG_ACTION = 'syslog-ingestion';
 const DELETE_ACTION = 'delete';
 const DEFAULT_TAB = 'log-streams';
 
@@ -78,6 +83,12 @@ export function LogGroupDetailPage() {
                 items={[
                   { id: EDIT_RETENTION_ACTION, text: 'Edit retention setting' },
                   { id: EDIT_DELETION_PROTECTION_ACTION, text: 'Edit deletion protection' },
+                  {
+                    id: EDIT_BEARER_TOKEN_ACTION,
+                    text: 'Edit bearer token authentication',
+                    disabled: !settings,
+                  },
+                  { id: SYSLOG_ACTION, text: 'Manage syslog ingestion' },
                   { id: DELETE_ACTION, text: 'Delete log group' },
                 ]}
                 onItemClick={({ detail }) => {
@@ -85,6 +96,8 @@ export function LogGroupDetailPage() {
                   if (detail.id === EDIT_DELETION_PROTECTION_ACTION) {
                     setOpenModal('deletion-protection');
                   }
+                  if (detail.id === EDIT_BEARER_TOKEN_ACTION) setOpenModal('bearer-token');
+                  if (detail.id === SYSLOG_ACTION) setOpenModal('syslog');
                   if (detail.id === DELETE_ACTION) setOpenModal('delete');
                 }}
               >
@@ -165,6 +178,16 @@ export function LogGroupDetailPage() {
           isEnabled={logGroup.deletionProtection}
           onDismiss={closeModal}
         />
+      )}
+      {settings && openModal === 'bearer-token' && (
+        <BearerTokenModal
+          logGroupName={logGroupName}
+          isEnabled={settings.bearerTokenAuthentication}
+          onDismiss={closeModal}
+        />
+      )}
+      {logGroup && openModal === 'syslog' && (
+        <SyslogIngestionModal logGroupName={logGroupName} onDismiss={closeModal} />
       )}
       {openModal === 'delete' && (
         <DeleteLogGroupsModal
