@@ -47,6 +47,20 @@ export function useQueryResults(queryId: string | null): UseQueryResult<QueryRes
   });
 }
 
+/** Stops a running query; its results then report it Cancelled. */
+export function useStopQuery(): UseMutationResult<void, ApiError, string> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string>({
+    mutationFn: insightsApi.stopQuery,
+    onSettled: async (_data, _error, queryId) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: insightsQueryKeys.results(queryId) }),
+        queryClient.invalidateQueries({ queryKey: insightsQueryKeys.history }),
+      ]);
+    },
+  });
+}
+
 export function useQueryHistory(): UseQueryResult<QuerySummary[], ApiError> {
   return useQuery<QuerySummary[], ApiError>({
     queryKey: insightsQueryKeys.history,

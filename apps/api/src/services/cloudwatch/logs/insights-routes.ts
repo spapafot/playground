@@ -22,7 +22,10 @@ const startQuerySchema = z
     message: 'The end time must be after the start time',
   });
 
-/** Logs Insights queries, mounted under /logs: start one, poll its results, list recent ones. */
+/**
+ * Logs Insights queries, mounted under /logs: start one, poll its results, stop it, list recent
+ * ones.
+ */
 export function createInsightsRoutes(service: InsightsService) {
   return new Hono()
     .get('/queries', async (context) => context.json({ queries: await service.listQueries() }))
@@ -32,5 +35,9 @@ export function createInsightsRoutes(service: InsightsService) {
     })
     .get('/queries/:id', async (context) =>
       context.json({ query: await service.getQueryResults(context.req.param('id')) }),
-    );
+    )
+    .post('/queries/:id/stop', async (context) => {
+      await service.stopQuery(context.req.param('id'));
+      return context.body(null, 204);
+    });
 }

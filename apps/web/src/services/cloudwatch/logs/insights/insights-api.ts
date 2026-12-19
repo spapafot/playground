@@ -17,6 +17,9 @@ export const insightsApi = {
     return body.query;
   },
 
+  stopQuery: (queryId: string): Promise<void> =>
+    request<void>(`${QUERIES_PATH}/${encodeURIComponent(queryId)}/stop`, { method: 'POST' }),
+
   listQueries: async (): Promise<QuerySummary[]> => {
     const body = await request<{ queries: QuerySummary[] }>(QUERIES_PATH);
     return body.queries;

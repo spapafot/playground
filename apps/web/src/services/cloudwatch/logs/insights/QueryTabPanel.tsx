@@ -25,7 +25,7 @@ import {
   SAMPLE_QUERIES,
   toQueryWindow,
 } from './insights-model';
-import { useQueryResults, useStartQuery } from './insights-queries';
+import { useQueryResults, useStartQuery, useStopQuery } from './insights-queries';
 import type { QueryResult } from './insights-types';
 import { InsightsResults } from './InsightsResults';
 import { logGroupsOfClass, withPatternCommand, withStatsCommand } from './query-commands';
@@ -91,6 +91,7 @@ export function QueryTabPanel({
   const logGroups = useLogGroups();
   const followLink = useFollowLink();
   const startQuery = useStartQuery();
+  const stopQuery = useStopQuery();
   const results = useQueryResults(tab.queryId);
   const result = results.data;
   const isRunning =
@@ -199,6 +200,14 @@ export function QueryTabPanel({
               Live tail
             </Button>
             <Button onClick={onSave}>Save</Button>
+            {isRunning && tab.queryId !== null && (
+              <Button
+                loading={stopQuery.isPending}
+                onClick={() => tab.queryId !== null && stopQuery.mutate(tab.queryId)}
+              >
+                Cancel
+              </Button>
+            )}
             <Button
               variant="primary"
               loading={isRunning}

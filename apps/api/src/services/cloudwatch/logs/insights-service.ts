@@ -6,6 +6,7 @@ import {
   type QueryStatistics,
   type ResultField,
   StartQueryCommand,
+  StopQueryCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
 
 const MS_PER_SECOND = 1000;
@@ -117,7 +118,12 @@ export function createInsightsService(getClient: () => CloudWatchLogsClient) {
       .sort((first, second) => (second.createTime ?? '').localeCompare(first.createTime ?? ''));
   }
 
-  return { startQuery, getQueryResults, listQueries };
+  /** A query that already ended is refused by the service with its final status. */
+  async function stopQuery(queryId: string): Promise<void> {
+    await getClient().send(new StopQueryCommand({ queryId }));
+  }
+
+  return { startQuery, getQueryResults, listQueries, stopQuery };
 }
 
 export type InsightsService = ReturnType<typeof createInsightsService>;

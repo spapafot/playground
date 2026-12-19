@@ -264,4 +264,34 @@ describe('LogsInsightsPage', () => {
       'true',
     );
   });
+
+  it('should cancel a running query', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let status: QueryResult['status'] = 'Running';
+    const fetchMock = mockApi(
+      pageRoutes({
+        [RESULTS_URL]: () => ({
+          body: { query: { ...completeResult, status, records: [], statistics: null } },
+        }),
+        [`POST ${RESULTS_URL}/stop`]: () => {
+          status = 'Cancelled';
+          return { status: 204 };
+        },
+      }),
+    );
+    renderApp(PAGE_PATH);
+    await user.click(await waitForRunButton());
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    // Assert
+    expect(await screen.findByText('The query was cancelled.')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${RESULTS_URL}/stop`,
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+  });
 });
