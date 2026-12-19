@@ -6,19 +6,27 @@ import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Modal from '@cloudscape-design/components/modal';
+import Multiselect from '@cloudscape-design/components/multiselect';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { useNotifications } from '../../../../../shell/notifications';
-import { useCreateContributorInsightsRule } from './log-settings-queries';
-import { RULE_FILTER_OPERATORS, type RuleFilterOperator } from './log-settings-types';
+import { useLogGroups } from '../../logs-queries';
+import { useSaveContributorInsightsRule } from './log-settings-queries';
 import {
+  type ContributorInsightsRule,
+  RULE_FILTER_OPERATORS,
+  type RuleFilterOperator,
+} from './log-settings-types';
+import {
+  draftFromRule,
   emptyRuleDraft,
   type FilterDraft,
   MAX_RULE_FILTERS,
   MAX_RULE_KEYS,
+  MAX_RULE_LOG_GROUPS,
   type RuleDraft,
   type RuleErrors,
   ruleErrors,
@@ -33,14 +41,25 @@ const OPERATOR_OPTIONS = RULE_FILTER_OPERATORS.map((operator) => ({
 
 interface CreateRuleModalProps {
   logGroupName: string;
+  /** The rule to edit; without it the dialog creates one for this log group. */
+  rule?: ContributorInsightsRule;
   onDismiss: () => void;
 }
 
-/** Built without a capture: the console's rule wizard for one log group, as one dialog. */
-export function CreateRuleModal({ logGroupName, onDismiss }: CreateRuleModalProps) {
+/**
+ * Built without a capture: the console's rule wizard as one dialog. A rule can cover up to 20
+ * log groups; editing keeps the name and the rule's state.
+ */
+export function CreateRuleModal({ logGroupName, rule, onDismiss }: CreateRuleModalProps) {
   const { notify } = useNotifications();
-  const create = useCreateContributorInsightsRule();
-  const [draft, setDraft] = useState<RuleDraft>(emptyRuleDraft);
+  const save = useSaveContributorInsightsRule(rule);
+  const logGroups = useLogGroups();
+  const [draft, setDraft] = useState<RuleDraft>(() =>
+    rule ? draftFromRule(rule) : emptyRuleDraft(logGroupName),
+  );
+  const groupOptions = [
+    ...new Set([...draft.logGroupNames, ...(logGroups.data ?? []).map((group) => group.name)]),
+  ].map((name) => ({ value: name, label: name }));
   const [errors, setErrors] = useState<RuleErrors>({});
   const [formError, setFormError] = useState<string | undefined>();
 
@@ -61,9 +80,13 @@ export function CreateRuleModal({ logGroupName, onDismiss }: CreateRuleModalProp
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     setFormError(undefined);
-    create.mutate(toRuleInput(draft, logGroupName), {
-      onSuccess: (rule) => {
-        notify({ type: 'success', content: `Contributor Insights rule ${rule.name} was created.` });
+    save.mutate(toRuleInput(draft), {
+      onSuccess: (saved) => {
+        const action = rule ? 'saved' : 'created';
+        notify({
+          type: 'success',
+          content: `Contributor Insights rule ${saved.name} was ${action}.`,
+        });
         onDismiss();
       },
       onError: (error) => {
@@ -80,15 +103,15 @@ export function CreateRuleModal({ logGroupName, onDismiss }: CreateRuleModalProp
     <Modal
       visible
       size="large"
-      header="Create rule"
+      header={rule ? `Edit rule ${rule.name}` : 'Create rule'}
       closeAriaLabel="Close modal"
       onDismiss={onDismiss}
       footer={
         <Box float="right">
           <SpaceBetween direction="horizontal" size="xs">
             <Button onClick={onDismiss}>Cancel</Button>
-            <Button variant="primary" loading={create.isPending} onClick={submit}>
-              Create rule
+            <Button variant="primary" loading={save.isPending} onClick={submit}>
+              {rule ? 'Save changes' : 'Create rule'}
             </Button>
           </SpaceBetween>
         </Box>
@@ -97,7 +120,32 @@ export function CreateRuleModal({ logGroupName, onDismiss }: CreateRuleModalProp
       <Form errorText={formError}>
         <SpaceBetween size="l">
           <FormField label="Rule name" errorText={errors.name}>
-            <Input value={draft.name} onChange={({ detail }) => change({ name: detail.value })} />
+            <Input
+              value={draft.name}
+              disabled={rule !== undefined}
+              onChange={({ detail }) => change({ name: detail.value })}
+            />
+          </FormField>
+          <FormField
+            label="Log groups"
+            description={`The log groups the rule evaluates, up to ${MAX_RULE_LOG_GROUPS}.`}
+            errorText={errors.logGroupNames}
+          >
+            <Multiselect
+              selectedOptions={groupOptions.filter((option) =>
+                draft.logGroupNames.includes(option.value),
+              )}
+              options={groupOptions}
+              filteringType="auto"
+              placeholder="Choose log groups"
+              statusType={logGroups.isPending ? 'loading' : 'finished'}
+              loadingText="Loading log groups"
+              onChange={({ detail }) =>
+                change({
+                  logGroupNames: detail.selectedOptions.map((option) => option.value ?? ''),
+                })
+              }
+            />
           </FormField>
           <FormField label="Log format">
             <RadioGroup
@@ -238,12 +286,14 @@ export function CreateRuleModal({ logGroupName, onDismiss }: CreateRuleModalProp
               ]}
             />
           </FormField>
-          <Checkbox
-            checked={draft.enabled}
-            onChange={({ detail }) => change({ enabled: detail.checked })}
-          >
-            Create rule in enabled state
-          </Checkbox>
+          {rule === undefined && (
+            <Checkbox
+              checked={draft.enabled}
+              onChange={({ detail }) => change({ enabled: detail.checked })}
+            >
+              Create rule in enabled state
+            </Checkbox>
+          )}
         </SpaceBetween>
       </Form>
     </Modal>

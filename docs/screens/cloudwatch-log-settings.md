@@ -69,9 +69,10 @@ A taken filter name is shown on the Filter name field. Dimensions and a default 
 
 ### Contributor Insights
 
-- Table "Contributor Insights rules": Rule name | State | Keys | Aggregate on | Filters | Log format. Actions "View contributors", "Enable" / "Disable", "Delete", "Create rule".
-- Dialog "Create rule": "Rule name", "Log format" (JSON, Common Log Format (CLF)), "Keys" (up to 4), "Aggregate on" (Count, Sum with "Value field"), "Filters - optional" (Match, Condition, Values; up to 4), checkbox "Create rule in enabled state".
-- "View contributors" opens "Top contributors of <rule>": the last hour's contributors with one column per key and their value.
+- Table "Contributor Insights rules": Rule name | State | Keys | Aggregate on | Filters | Log format. Actions "View contributors", "Enable" / "Disable", "Edit", "Delete", "Create rule".
+- Dialog "Create rule": "Rule name", "Log groups" (up to 20, starting with this log group), "Log format" (JSON, Common Log Format (CLF)), "Keys" (up to 4), "Aggregate on" (Count, Sum with "Value field"), "Filters - optional" (Match, Condition, Values; up to 4), checkbox "Create rule in enabled state".
+- "Edit" opens "Edit rule <name>" with the stored values: the name can't be changed, the state stays as it is (no checkbox), and the primary button is "Save changes".
+- "View contributors" opens "Top contributors of <rule>": a graph with one line per contributor over the last hour in five-minute periods, then the contributors with one column per key and their value.
 
 ### Field indexes
 
@@ -97,7 +98,7 @@ A taken filter name is shown on the Filter name field. Dimensions and a default 
 - Field indexes: the policy needs at least one field. Deleting a missing policy answers not found.
 - Transformer: the first processor must be a parser. Deleting a missing transformer answers not found; reading one returns an empty list.
 - Anomaly detection: detectors stay in training and ListAnomalies is always empty. Visibility time defaults to 7 days.
-- Contributor Insights: rules work end to end and report real contributors.
+- Contributor Insights: rules work end to end and report real contributors. A put with an existing name replaces the rule, and rules over several log groups work. The report gives each contributor's value per period only for periods with data.
 - Metric filters: dimensions and a default value are refused together. Deleting a missing filter answers not found.
 - Data sources: ListAggregateLogGroupSummaries puts every log group under the data source Unknown.
 - Syslog ingestion: an unknown VPC endpoint is refused ("failed validation"). A log group takes several endpoints, and one endpoint can serve several log groups. Removing an endpoint the group doesn't use is refused. Interface endpoints stay in the state pending. A VPC takes only one CloudWatch Logs endpoint with private DNS.

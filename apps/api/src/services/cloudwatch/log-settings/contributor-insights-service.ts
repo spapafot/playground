@@ -177,6 +177,22 @@ export function createContributorInsightsService(clients: LogSettingsClients) {
     return getRule(input.name);
   }
 
+  /** PutInsightRule with an existing name replaces the rule's definition and state. */
+  async function updateRule(
+    name: string,
+    input: Omit<ContributorInsightsRuleInput, 'name'>,
+  ): Promise<ContributorInsightsRule> {
+    await getRule(name);
+    await clients.cloudwatch().send(
+      new PutInsightRuleCommand({
+        RuleName: name,
+        RuleState: input.enabled ? 'ENABLED' : 'DISABLED',
+        RuleDefinition: buildRuleBody({ ...input, name }),
+      }),
+    );
+    return getRule(name);
+  }
+
   async function setRuleEnabled(name: string, enabled: boolean): Promise<void> {
     await getRule(name);
     const command = enabled
@@ -218,7 +234,15 @@ export function createContributorInsightsService(clients: LogSettingsClients) {
     };
   }
 
-  return { listRules, listRulesOfLogGroup, createRule, setRuleEnabled, deleteRule, getReport };
+  return {
+    listRules,
+    listRulesOfLogGroup,
+    createRule,
+    updateRule,
+    setRuleEnabled,
+    deleteRule,
+    getReport,
+  };
 }
 
 export type ContributorInsightsService = ReturnType<typeof createContributorInsightsService>;

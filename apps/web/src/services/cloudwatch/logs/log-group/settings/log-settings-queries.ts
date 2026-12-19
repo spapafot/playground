@@ -296,12 +296,28 @@ function refreshRules(queryClient: QueryClient, logGroupNames: readonly string[]
   ]);
 }
 
-export function useCreateContributorInsightsRule() {
+/**
+ * Creates a rule, or replaces the edited one. The groups the edited rule covered are refreshed
+ * too, as a group taken out of the rule no longer lists it.
+ */
+export function useSaveContributorInsightsRule(edited?: ContributorInsightsRule) {
   const queryClient = useQueryClient();
   return useMutation<ContributorInsightsRule, ApiError, ContributorInsightsRuleInput>({
-    mutationFn: (input: ContributorInsightsRuleInput) =>
-      logSettingsApi.createContributorInsightsRule(input),
-    onSuccess: (_rule, input) => refreshRules(queryClient, input.logGroupNames),
+    mutationFn: (input: ContributorInsightsRuleInput) => {
+      if (!edited) return logSettingsApi.createContributorInsightsRule(input);
+      const { logGroupNames, logFormat, keys, aggregateOn, valueField, filters, enabled } = input;
+      return logSettingsApi.updateContributorInsightsRule(edited.name, {
+        logGroupNames,
+        logFormat,
+        keys,
+        aggregateOn,
+        valueField,
+        filters,
+        enabled,
+      });
+    },
+    onSuccess: (_rule, input) =>
+      refreshRules(queryClient, [...input.logGroupNames, ...(edited?.logGroupNames ?? [])]),
   });
 }
 

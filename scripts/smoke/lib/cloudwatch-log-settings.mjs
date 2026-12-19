@@ -159,6 +159,14 @@ async function addDetectorAndRule(context, names) {
   await dialog.getByRole('button', { name: 'Create rule' }).click();
   await context.expectFlash(page, `Contributor Insights rule ${names.ruleName} was created.`);
   await page.getByRole('radio', { name: new RegExp(names.ruleName) }).check();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Add key' }).click();
+  await dialog.getByRole('textbox', { name: 'Key 2' }).fill('$.requestId');
+  await context.screenshot(page, 'contributor-insights-edit');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await context.expectFlash(page, `Contributor Insights rule ${names.ruleName} was saved.`);
+  await page.getByRole('tabpanel').getByText('$.level, $.requestId').waitFor();
   await page.getByRole('button', { name: 'View contributors' }).click();
   await page.getByRole('heading', { name: `Top contributors of ${names.ruleName}` }).waitFor();
   await context.screenshot(page, 'contributor-insights-report');

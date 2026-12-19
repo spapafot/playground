@@ -1,4 +1,5 @@
 import type {
+  ContributorInsightsRule,
   ContributorInsightsRuleInput,
   RuleFilter,
   RuleFilterOperator,
@@ -6,6 +7,7 @@ import type {
 
 export const MAX_RULE_KEYS = 4;
 export const MAX_RULE_FILTERS = 4;
+export const MAX_RULE_LOG_GROUPS = 20;
 const MAX_RULE_NAME_LENGTH = 128;
 const PRINTABLE_ASCII = /^[\x20-\x7E]+$/;
 const COMPARISONS: readonly RuleFilterOperator[] = [
@@ -24,6 +26,7 @@ export interface FilterDraft {
 
 export interface RuleDraft {
   name: string;
+  logGroupNames: string[];
   logFormat: 'JSON' | 'CLF';
   keys: string[];
   aggregateOn: 'Count' | 'Sum';
@@ -32,11 +35,14 @@ export interface RuleDraft {
   enabled: boolean;
 }
 
-export type RuleErrors = Partial<Record<'name' | 'keys' | 'valueField' | 'filters', string>>;
+export type RuleErrors = Partial<
+  Record<'name' | 'logGroupNames' | 'keys' | 'valueField' | 'filters', string>
+>;
 
-export function emptyRuleDraft(): RuleDraft {
+export function emptyRuleDraft(logGroupName: string): RuleDraft {
   return {
     name: '',
+    logGroupNames: [logGroupName],
     logFormat: 'JSON',
     keys: [''],
     aggregateOn: 'Count',
@@ -77,6 +83,10 @@ export function ruleErrors(draft: RuleDraft): RuleErrors {
   const errors: RuleErrors = {};
   const name = nameError(draft.name);
   if (name) errors.name = name;
+  if (draft.logGroupNames.length === 0) errors.logGroupNames = 'Choose at least one log group.';
+  else if (draft.logGroupNames.length > MAX_RULE_LOG_GROUPS) {
+    errors.logGroupNames = `A rule can cover up to ${MAX_RULE_LOG_GROUPS} log groups.`;
+  }
   const keys = draft.keys.map((key) => key.trim());
   if (keys.length === 0 || keys.some((key) => !key)) errors.keys = 'Enter each key field.';
   if (draft.aggregateOn === 'Sum' && !draft.valueField.trim()) {
@@ -88,10 +98,29 @@ export function ruleErrors(draft: RuleDraft): RuleErrors {
   return errors;
 }
 
-export function toRuleInput(draft: RuleDraft, logGroupName: string): ContributorInsightsRuleInput {
+function filterDraftOf(filter: RuleFilter): FilterDraft {
+  const values = Array.isArray(filter.values) ? filter.values.join(', ') : String(filter.values);
+  return { match: filter.match, operator: filter.operator, values };
+}
+
+/** The form's values for a saved rule, so editing starts from what is stored. */
+export function draftFromRule(rule: ContributorInsightsRule): RuleDraft {
+  return {
+    name: rule.name,
+    logGroupNames: rule.logGroupNames,
+    logFormat: rule.logFormat,
+    keys: rule.keys.length > 0 ? rule.keys : [''],
+    aggregateOn: rule.aggregateOn,
+    valueField: rule.valueField ?? '',
+    filters: rule.filters.map(filterDraftOf),
+    enabled: rule.enabled,
+  };
+}
+
+export function toRuleInput(draft: RuleDraft): ContributorInsightsRuleInput {
   return {
     name: draft.name.trim(),
-    logGroupNames: [logGroupName],
+    logGroupNames: draft.logGroupNames,
     logFormat: draft.logFormat,
     keys: draft.keys.map((key) => key.trim()),
     aggregateOn: draft.aggregateOn,

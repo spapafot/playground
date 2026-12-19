@@ -194,4 +194,26 @@ describe('log settings routes', () => {
     expect(response.status).toBe(400);
     expect(JSON.stringify(response.body)).toContain('Enter the field to sum');
   });
+  it('should edit the rule named by the path with its new settings', async () => {
+    // Arrange
+    const service = { updateRule: vi.fn().mockResolvedValue({ name: 'top' }) };
+    const routes = createContributorInsightsRoutes(
+      service as unknown as ContributorInsightsService,
+    );
+    const settings = {
+      logGroupNames: ['/aws/lambda/orders', '/aws/lambda/billing'],
+      logFormat: 'JSON',
+      keys: ['$.user', '$.level'],
+      aggregateOn: 'Count',
+      filters: [],
+      enabled: false,
+    };
+
+    // Act
+    const response = await call(routes, '/contributor-insights-rules/top', 'PUT', settings);
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(service.updateRule).toHaveBeenCalledWith('top', settings);
+  });
 });

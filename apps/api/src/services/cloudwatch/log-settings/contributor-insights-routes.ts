@@ -23,29 +23,35 @@ const ruleFilter = z.object({
   values: z.union([z.array(z.union([z.string(), z.number()])).min(1), z.boolean()]),
 });
 
-const createRuleSchema = z
-  .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, 'Enter a rule name')
-      .max(MAX_RULE_NAME_LENGTH, `Rule names can be up to ${MAX_RULE_NAME_LENGTH} characters`)
-      .regex(RULE_NAME_PATTERN, 'Rule names use printable ASCII characters'),
-    logGroupNames: z.array(logGroupName).min(1, 'Choose a log group').max(MAX_LOG_GROUPS),
-    logFormat: z.enum(['JSON', 'CLF']),
-    keys: z
-      .array(fieldName)
-      .min(1, 'Add at least one key')
-      .max(MAX_KEYS, `A rule can have up to ${MAX_KEYS} keys`),
-    aggregateOn: z.enum(['Count', 'Sum']),
-    valueField: fieldName.optional(),
-    filters: z.array(ruleFilter).max(MAX_FILTERS, `A rule can have up to ${MAX_FILTERS} filters`),
-    enabled: z.boolean(),
-  })
-  .refine((input) => input.aggregateOn === 'Count' || input.valueField !== undefined, {
-    path: ['valueField'],
-    message: 'Enter the field to sum',
-  });
+const ruleName = z
+  .string()
+  .trim()
+  .min(1, 'Enter a rule name')
+  .max(MAX_RULE_NAME_LENGTH, `Rule names can be up to ${MAX_RULE_NAME_LENGTH} characters`)
+  .regex(RULE_NAME_PATTERN, 'Rule names use printable ASCII characters');
+
+const ruleSettings = z.object({
+  logGroupNames: z.array(logGroupName).min(1, 'Choose a log group').max(MAX_LOG_GROUPS),
+  logFormat: z.enum(['JSON', 'CLF']),
+  keys: z
+    .array(fieldName)
+    .min(1, 'Add at least one key')
+    .max(MAX_KEYS, `A rule can have up to ${MAX_KEYS} keys`),
+  aggregateOn: z.enum(['Count', 'Sum']),
+  valueField: fieldName.optional(),
+  filters: z.array(ruleFilter).max(MAX_FILTERS, `A rule can have up to ${MAX_FILTERS} filters`),
+  enabled: z.boolean(),
+});
+
+function sumNeedsValueField<T extends { aggregateOn: string; valueField?: string }>(input: T) {
+  return input.aggregateOn === 'Count' || input.valueField !== undefined;
+}
+const VALUE_FIELD_ISSUE = { path: ['valueField'], message: 'Enter the field to sum' };
+
+const createRuleSchema = ruleSettings
+  .extend({ name: ruleName })
+  .refine(sumNeedsValueField, VALUE_FIELD_ISSUE);
+const updateRuleSchema = ruleSettings.refine(sumNeedsValueField, VALUE_FIELD_ISSUE);
 
 const ruleStateSchema = z.object({ enabled: z.boolean() });
 
@@ -72,6 +78,14 @@ export function createContributorInsightsRoutes(service: ContributorInsightsServ
       const rule = await service.createRule(context.req.valid('json'));
       return context.json({ rule }, 201);
     })
+    .put(
+      '/contributor-insights-rules/:rule',
+      validate('json', updateRuleSchema),
+      async (context) => {
+        const rule = await service.updateRule(context.req.param('rule'), context.req.valid('json'));
+        return context.json({ rule });
+      },
+    )
     .put(
       '/contributor-insights-rules/:rule/state',
       validate('json', ruleStateSchema),

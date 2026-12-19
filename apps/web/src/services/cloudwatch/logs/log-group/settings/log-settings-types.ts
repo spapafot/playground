@@ -195,7 +195,12 @@ export interface ContributorReport {
   keyLabels: string[];
   aggregateValue: number;
   uniqueContributors: number;
-  contributors: Array<{ keys: string[]; value: number }>;
+  /** Each contributor's value per report period, for the periods it has data in. */
+  contributors: Array<{
+    keys: string[];
+    value: number;
+    points: Array<{ timestamp: string; value: number }>;
+  }>;
 }
 
 export interface LogGroupSettingsSummary {

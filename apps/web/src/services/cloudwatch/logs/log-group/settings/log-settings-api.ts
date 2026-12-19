@@ -197,6 +197,16 @@ export const logSettingsApi = {
         body: input,
       })
     ).rule,
+  updateContributorInsightsRule: async (
+    name: string,
+    input: Omit<ContributorInsightsRuleInput, 'name'>,
+  ) =>
+    (
+      await request<{ rule: ContributorInsightsRule }>(rulePath(name), {
+        method: 'PUT',
+        body: input,
+      })
+    ).rule,
   setContributorInsightsRuleEnabled: (name: string, enabled: boolean) =>
     request<void>(`${rulePath(name)}/state`, { method: 'PUT', body: { enabled } }),
   deleteContributorInsightsRule: (name: string) =>
