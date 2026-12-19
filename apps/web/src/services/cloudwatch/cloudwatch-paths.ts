@@ -73,6 +73,9 @@ function logsInsightsPath(logGroupNames: readonly string[] = []): string {
 export const cloudwatchPaths = {
   overview: `${CLOUDWATCH_BASE_PATH}/overview`,
   metrics: `${CLOUDWATCH_BASE_PATH}/metrics`,
+  queryStudio: `${CLOUDWATCH_BASE_PATH}/metrics/query-studio`,
+  metricsExplorer: `${CLOUDWATCH_BASE_PATH}/metrics/explorer`,
+  metricStreams: `${CLOUDWATCH_BASE_PATH}/metric-streams`,
   alarms: ALARMS_PATH,
   alarmsInState: (state: string) =>
     `${ALARMS_PATH}?${ALARM_STATE_SEARCH_PARAM}=${encodeURIComponent(state)}`,

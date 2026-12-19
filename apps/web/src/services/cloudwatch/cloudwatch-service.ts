@@ -5,6 +5,9 @@ import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
 import { ALARM_ROUTES } from './alarms/alarm-routes';
 import { AlarmStateCounters } from './alarms/AlarmStateCounters';
 import { CLOUDWATCH_BASE_PATH, cloudwatchPaths } from './cloudwatch-paths';
+import { METRIC_STREAM_ROUTES } from './metric-streams/metric-stream-routes';
+import { EXPLORER_ROUTES } from './metrics/explorer/explorer-routes';
+import { QUERY_STUDIO_ROUTES } from './metrics/query-studio/query-studio-routes';
 
 const OverviewPage = lazy(async () => ({
   default: (await import('./overview/OverviewPage')).OverviewPage,
@@ -117,7 +120,12 @@ export const cloudwatchService: ServiceDefinition = {
       type: 'section',
       text: 'Metrics',
       defaultExpanded: true,
-      items: [{ type: 'link', text: 'Classic metrics', href: cloudwatchPaths.metrics }],
+      items: [
+        { type: 'link', text: 'Query Studio', href: cloudwatchPaths.queryStudio },
+        { type: 'link', text: 'Classic metrics', href: cloudwatchPaths.metrics },
+        { type: 'link', text: 'Explorer', href: cloudwatchPaths.metricsExplorer },
+        { type: 'link', text: 'Streams', href: cloudwatchPaths.metricStreams },
+      ],
     },
   ],
   routes: [
@@ -133,6 +141,9 @@ export const cloudwatchService: ServiceDefinition = {
       pageTitle: () => 'Metrics',
       breadcrumbs: () => [{ text: 'Metrics', href: cloudwatchPaths.metrics }],
     },
+    ...QUERY_STUDIO_ROUTES,
+    ...EXPLORER_ROUTES,
+    ...METRIC_STREAM_ROUTES,
     ...ALARM_ROUTES,
     {
       path: cloudwatchPaths.dashboards,
