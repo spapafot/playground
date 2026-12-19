@@ -5,11 +5,20 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import { CloudWatchClient, PutMetricDataCommand } from '@aws-sdk/client-cloudwatch';
+import {
+  CloudWatchClient,
+  DeleteAnomalyDetectorCommand,
+  DescribeAnomalyDetectorsCommand,
+  PutMetricDataCommand,
+} from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient, PutLogEventsCommand } from '@aws-sdk/client-cloudwatch-logs';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
-import { cleanUpAlarmFeatures, useAlarmFeatures } from './lib/cloudwatch-alarms.mjs';
+import {
+  cleanUpAlarmFeatures,
+  useAlarmFeatures,
+  useAnomalyDetection,
+} from './lib/cloudwatch-alarms.mjs';
 import { cleanUpLogGroupSettings, useLogGroupSettings } from './lib/cloudwatch-log-settings.mjs';
 import { cleanUpMetricPages, useMetricPages } from './lib/cloudwatch-metric-pages.mjs';
 
@@ -60,6 +69,8 @@ const transientProblems = [];
 let isWarmingUp = false;
 let transientErrorCount = 0;
 let screenshotIndex = 0;
+// The step that was running, so a console error says where it came from
+let currentStep = 'start';
 
 function recordProblem(problem) {
   if (TRANSIENT_DEV_SERVER_ERROR.test(problem)) {
@@ -67,10 +78,11 @@ function recordProblem(problem) {
     if (!isWarmingUp) transientProblems.push(problem);
     return;
   }
-  if (!isWarmingUp) problems.push(problem);
+  if (!isWarmingUp) problems.push(`${problem} (during: ${currentStep})`);
 }
 
 function log(message) {
+  currentStep = message;
   console.log(`[cloudwatch smoke] ${message}`);
 }
 
@@ -748,6 +760,25 @@ async function deleteDashboardAndAlarm(page) {
   await page.getByRole('heading', { level: 1, name: /Alarms/ }).waitFor();
 }
 
+/**
+ * The anomaly detection alarm step leaves the detector of the smoke metric, which Playground has
+ * no page for; deleting an alarm keeps its detector, as in CloudWatch.
+ */
+async function deleteSmokeAnomalyDetectors() {
+  const client = new CloudWatchClient(emulatorClientConfig());
+  const { AnomalyDetectors = [] } = await client.send(
+    new DescribeAnomalyDetectorsCommand({ Namespace: metricNamespace }),
+  );
+  for (const detector of AnomalyDetectors) {
+    if (!detector.SingleMetricAnomalyDetector) continue;
+    await client.send(
+      new DeleteAnomalyDetectorCommand({
+        SingleMetricAnomalyDetector: detector.SingleMetricAnomalyDetector,
+      }),
+    );
+  }
+}
+
 async function cleanUp() {
   const response = await api('GET', '/cloudwatch/logs/query-definitions').catch(() => null);
   const savedQueries = response ? await response.json().catch(() => null) : null;
@@ -761,6 +792,11 @@ async function cleanUp() {
   await cleanUpAlarmFeatures(api, suffix);
   await cleanUpMetricPages(api, suffix);
   await api('DELETE', `/cloudwatch/alarms/${encodeURIComponent(alarmName)}`).catch(() => {});
+  await deleteSmokeAnomalyDetectors().catch((error) => {
+    problems.push(
+      `anomaly detector clean-up failed: ${error instanceof Error ? error.message : error}`,
+    );
+  });
   for (const name of [dashboardName, dashboardCopyName, renamedDashboardName]) {
     await api('DELETE', `/cloudwatch/dashboards/${encodeURIComponent(name)}`).catch(() => {});
   }
@@ -831,6 +867,16 @@ async function run() {
     await createDashboardWithWidget(page);
     await saveAsRenameAndDeleteDashboard(page);
     await openAutomaticDashboard(page);
+    await useAnomalyDetection({
+      page,
+      baseUrl: BASE_URL,
+      alarmName,
+      suffix,
+      openPage,
+      expectFlash,
+      screenshot,
+      log,
+    });
     await deleteDashboardAndAlarm(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});

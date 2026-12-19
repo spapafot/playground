@@ -50,7 +50,7 @@ async function createMetricFilter(context, names) {
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByRole('textbox', { name: 'Filter name' }).fill(names.metricFilterName);
   await page.getByRole('textbox', { name: 'Metric namespace' }).fill('Playground/lc-cw-smoke');
-  await page.getByRole('textbox', { name: 'Metric name' }).fill('SmokeErrors');
+  await page.getByRole('textbox', { name: 'Metric name', exact: true }).fill('SmokeErrors');
   await page.getByRole('textbox', { name: 'Metric value' }).fill('1');
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByText('Step 2: Assign metric').waitFor();
@@ -137,9 +137,9 @@ async function useLogAnomaliesAndList(context, names) {
     `${baseUrl}/cloudwatch/log-groups`,
     page.getByRole('heading', { level: 1, name: /Log groups/ }),
   );
-  await page.getByRole('button', { name: 'Filters' }).click();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await context.chooseSelectOption(page, /Data protection filter/, 'On');
-  await page.getByRole('link', { name: logGroupName }).waitFor();
+  await page.getByRole('link', { name: logGroupName, exact: true }).waitFor();
   await context.screenshot(page, 'log-groups-filtered');
   await page.getByRole('tab', { name: 'Summary' }).click();
   await page.getByText('Data protection on').waitFor();

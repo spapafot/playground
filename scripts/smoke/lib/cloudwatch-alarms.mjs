@@ -1,7 +1,8 @@
 // Smoke steps for the alarm features beyond create: editing, tags, other action types, composite
 // alarms with the parent alarms tab, mute rules and log alarms. cloudwatch.mjs runs them on its
-// smoke alarm once it is in ALARM, before the alarm is deleted. Anomaly detection has no step: its
-// alarm leaves a metric anomaly detector that Playground can't delete.
+// smoke alarm once it is in ALARM, and switches the alarm to anomaly detection last, before the
+// alarm is deleted. The anomaly detector that switch creates stays after the alarm is deleted,
+// as in CloudWatch, so cloudwatch.mjs removes it through the emulator SDK.
 
 /**
  * @typedef {object} AlarmSmokeContext
@@ -16,6 +17,7 @@
  */
 
 const EDITED_THRESHOLD = '20';
+const ANOMALY_BAND_WIDTH = '3';
 
 const LOG_ALARM_QUERY = 'fields @message | filter @message like /ERROR/';
 
@@ -92,7 +94,7 @@ async function createCompositeAlarm(context) {
   await page.getByRole('heading', { level: 1, name: 'Create composite alarm' }).waitFor();
   await page.getByRole('textbox', { name: 'Alarm name' }).fill(compositeAlarmName);
   await page.getByRole('button', { name: 'Rule editor' }).click();
-  const rule = page.getByRole('textbox', { name: 'Alarm rule' });
+  const rule = page.getByRole('textbox', { name: 'Rule', exact: true });
   if ((await rule.inputValue()) !== `ALARM("${alarmName}")`) {
     throw new Error(`Unexpected composite rule: ${await rule.inputValue()}`);
   }
@@ -103,15 +105,15 @@ async function createCompositeAlarm(context) {
   await page.getByText('Composite alarm', { exact: true }).waitFor();
   await page.getByRole('tab', { name: 'Alarms in the rule' }).click();
   const children = page.getByRole('table', { name: 'Alarms in the rule' });
-  await children.getByRole('link', { name: alarmName }).waitFor();
+  await children.getByRole('link', { name: alarmName, exact: true }).waitFor();
   await context.screenshot(page, 'composite-alarm-detail');
 
   context.log('Open the smoke alarm from the rule and find the composite in its parent alarms');
-  await children.getByRole('link', { name: alarmName }).click();
+  await children.getByRole('link', { name: alarmName, exact: true }).click();
   await page.getByRole('heading', { level: 1, name: alarmName }).waitFor();
   await page.getByRole('tab', { name: 'Parent alarms' }).click();
   const parents = page.getByRole('table', { name: 'Parent alarms' });
-  await parents.getByRole('link', { name: compositeAlarmName }).waitFor();
+  await parents.getByRole('link', { name: compositeAlarmName, exact: true }).waitFor();
   await context.screenshot(page, 'parent-alarms');
 }
 
@@ -131,15 +133,13 @@ async function createAndDeleteMuteRule(context) {
   await context.expectFlash(page, `Successfully created mute rule ${muteRuleName}.`);
   await page.getByRole('heading', { level: 1, name: muteRuleName }).waitFor();
   await page.getByText('cron(0 2 * * *)').waitFor();
-  await page.getByRole('link', { name: alarmName }).waitFor();
+  await page.getByRole('link', { name: alarmName, exact: true }).waitFor();
   await context.screenshot(page, 'mute-rule-detail');
 
   context.log('Edit the mute rule description');
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: `Edit ${muteRuleName}` }).waitFor();
-  await page
-    .getByRole('textbox', { name: 'Description', exact: true })
-    .fill('Edited by the smoke test');
+  await page.getByRole('textbox', { name: /^Description/ }).fill('Edited by the smoke test');
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await context.expectFlash(page, `Successfully updated mute rule ${muteRuleName}.`);
   await page.getByRole('heading', { level: 1, name: muteRuleName }).waitFor();
@@ -147,12 +147,12 @@ async function createAndDeleteMuteRule(context) {
 
   context.log('Mute rules tab, then delete the rule from its page');
   await page.getByRole('link', { name: 'Mute rules' }).first().click();
-  await page.getByRole('link', { name: muteRuleName }).click();
+  await page.getByRole('link', { name: muteRuleName, exact: true }).click();
   await page.getByRole('heading', { level: 1, name: muteRuleName }).waitFor();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await confirmTypedDelete(page);
   await context.expectFlash(page, `Mute rule ${muteRuleName} was deleted.`);
-  await page.getByRole('link', { name: muteRuleName }).waitFor({ state: 'detached' });
+  await page.getByRole('link', { name: muteRuleName, exact: true }).waitFor({ state: 'detached' });
 }
 
 /** @param {AlarmSmokeContext} context */
@@ -214,11 +214,11 @@ async function createEditAndDeleteLogAlarm(context) {
     await context.expectFlash(page, `Successfully created alarm ${logAlarmName}.`);
 
     context.log('Open the log alarm, its history, and edit its threshold');
-    await page.getByRole('link', { name: logAlarmName }).click();
+    await page.getByRole('link', { name: logAlarmName, exact: true }).click();
     await page.getByRole('heading', { level: 1, name: logAlarmName }).waitFor();
     await page.getByText('Log alarm', { exact: true }).waitFor();
     await page.getByText(LOG_ALARM_QUERY).first().waitFor();
-    await page.getByRole('link', { name: logAlarmGroupName }).waitFor();
+    await page.getByRole('link', { name: logAlarmGroupName, exact: true }).waitFor();
     await page.getByRole('tab', { name: 'History' }).click();
     await page.getByText('Configuration update').first().waitFor();
     await context.screenshot(page, 'log-alarm-detail');
@@ -264,6 +264,30 @@ export async function useAlarmFeatures(context) {
   await createAndDeleteMuteRule(context);
   await deleteCompositeAlarm(context);
   await createEditAndDeleteLogAlarm(context);
+}
+
+/**
+ * Turns the smoke alarm into an anomaly detection alarm. It runs after the dashboard steps,
+ * which show the alarm in ALARM, because the alarm's state starts over.
+ * @param {AlarmSmokeContext} context
+ */
+export async function useAnomalyDetection(context) {
+  const { page, baseUrl, alarmName } = context;
+  context.log('Edit the alarm to use an anomaly detection band');
+  const anomalyTile = page.getByRole('radio', { name: /^Anomaly detection/ });
+  await context.openPage(page, `${baseUrl}${alarmPath(alarmName)}/edit`, anomalyTile);
+  await anomalyTile.check();
+  await page.getByRole('textbox', { name: 'Anomaly detection threshold' }).fill(ANOMALY_BAND_WIDTH);
+  await context.screenshot(page, 'edit-alarm-anomaly-detection');
+  for (let step = 0; step < 3; step += 1) {
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+  }
+  await page.getByText('Anomaly detection threshold').waitFor();
+  await page.getByRole('button', { name: 'Update alarm', exact: true }).click();
+  await context.expectFlash(page, `Successfully updated alarm ${alarmName}.`);
+  await page.getByRole('heading', { level: 1, name: alarmName }).waitFor();
+  await page.getByText('Anomaly detection', { exact: true }).first().waitFor();
+  await context.screenshot(page, 'anomaly-detection-alarm');
 }
 
 /** Removes what a failed run left: the composite alarm before the alarm it uses. */
