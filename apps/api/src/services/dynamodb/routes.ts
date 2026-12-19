@@ -16,6 +16,7 @@ import { createPartiqlRoutes } from './partiql/routes.js';
 import { createPartiqlService } from './partiql/partiql-service.js';
 import { createPoliciesRoutes } from './policies/routes.js';
 import { createPoliciesService } from './policies/policies-service.js';
+import { createSharedRoutes } from './shared/routes.js';
 import { createStreamsRoutes } from './streams/routes.js';
 import { createStreamsService } from './streams/streams-service.js';
 import { createTablesRoutes } from './tables/routes.js';
@@ -36,5 +37,6 @@ export function createDynamodbRoutes(context: DynamodbContext): Hono {
     .route('/', createExportsRoutes(createExportsService(context)))
     .route('/', createImportsRoutes(createImportsService(context)))
     .route('/', createBulkOperationsRoutes(createBulkOperationsService(context)))
-    .route('/', createPartiqlRoutes(createPartiqlService(context)));
+    .route('/', createPartiqlRoutes(createPartiqlService(context)))
+    .route('/', createSharedRoutes(context));
 }

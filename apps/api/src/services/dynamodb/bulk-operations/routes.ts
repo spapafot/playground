@@ -5,6 +5,9 @@ import { s3BucketNameSchema, s3PrefixSchema } from '../s3-locations.js';
 import { resourceNameSchema } from '../tables/table-schemas.js';
 import type { BulkOperationsService } from './bulk-operations-service.js';
 
+// DynamoDB refuses a lower write limit for a bulk operation
+const MIN_WRITE_REQUEST_UNITS = 1024;
+
 const bulkPutSchema = z.object({
   tableName: resourceNameSchema,
   inputBucket: s3BucketNameSchema,
@@ -14,7 +17,7 @@ const bulkPutSchema = z.object({
   outputBucket: s3BucketNameSchema,
   outputPrefix: s3PrefixSchema.optional(),
   outputTypes: z.array(z.enum(['ERROR', 'CONDITION_CHECK_FAILURE'])).min(1),
-  maxWriteRequestUnits: z.number().int().min(1).optional(),
+  maxWriteRequestUnits: z.number().int().min(MIN_WRITE_REQUEST_UNITS).optional(),
   performanceTier: z.enum(['STANDARD', 'ACCELERATED']).default('STANDARD'),
 });
 

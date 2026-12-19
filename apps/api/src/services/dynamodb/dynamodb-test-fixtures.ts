@@ -1,5 +1,6 @@
 import { DynamoDBClient, type TableDescription } from '@aws-sdk/client-dynamodb';
 import { KMSClient } from '@aws-sdk/client-kms';
+import { S3Client } from '@aws-sdk/client-s3';
 import type { DynamodbContext } from './dynamodb-context.js';
 
 const REGION = 'us-east-1';
@@ -9,6 +10,7 @@ export function createTestContext(): DynamodbContext {
   return {
     dynamodb: () => new DynamoDBClient({ region: REGION }),
     kms: () => new KMSClient({ region: REGION }),
+    s3: () => new S3Client({ region: REGION }),
   };
 }
 

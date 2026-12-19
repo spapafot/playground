@@ -21,6 +21,7 @@ export const dynamodbModule: ServiceModule = {
           }),
       ),
       kms: clients.provider('dynamodb-kms', (baseConfig) => new KMSClient(baseConfig)),
+      s3: clients.s3,
     };
     return {
       routes: createDynamodbRoutes(context),
