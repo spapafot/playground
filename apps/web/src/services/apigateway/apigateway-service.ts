@@ -5,6 +5,7 @@ import type { ServiceDefinition } from '../types';
 import { HttpApiNavigation } from './ApiNavigation';
 import { APIGATEWAY_BASE_PATH, apigatewayPaths } from './apigateway-paths';
 import { ACCOUNT_ROUTES, SETTINGS_TITLE } from './account/account-routes';
+import { API_KEY_ROUTES, API_KEYS_TITLE } from './api-keys/api-keys-routes';
 import { API_SETTINGS_ROUTES } from './api-settings/api-settings-routes';
 import { HTTP_AUTHORIZATION_ROUTES } from './http-authorizers/http-authorizers-routes';
 import { HTTP_LOGGING_ROUTES } from './http-logging/http-logging-routes';
@@ -13,6 +14,7 @@ import { REST_CORS_ROUTES } from './rest-cors/rest-cors-routes';
 import { REST_METHOD_ROUTES } from './rest-method/rest-method-routes';
 import { REST_MODEL_ROUTES } from './rest-models/rest-models-routes';
 import { REST_STAGE_ROUTES } from './rest-stages/rest-stages-routes';
+import { USAGE_PLAN_ROUTES, USAGE_PLANS_TITLE } from './usage-plans/usage-plans-routes';
 import { VPC_LINK_ROUTES, VPC_LINKS_TITLE } from './vpc-links/vpc-links-routes';
 import {
   apiId,
@@ -108,6 +110,8 @@ export const apigatewayService: ServiceDefinition = {
     { type: 'link', text: APIS_TITLE, href: apigatewayPaths.apis },
     { type: 'link', text: VPC_LINKS_TITLE, href: apigatewayPaths.vpcLinks },
     { type: 'divider' },
+    { type: 'link', text: USAGE_PLANS_TITLE, href: apigatewayPaths.usagePlans },
+    { type: 'link', text: API_KEYS_TITLE, href: apigatewayPaths.apiKeys },
     { type: 'link', text: SETTINGS_TITLE, href: apigatewayPaths.settings },
   ],
   routes: [
@@ -323,6 +327,8 @@ export const apigatewayService: ServiceDefinition = {
     ...REST_AUTHORIZER_ROUTES,
     ...REST_MODEL_ROUTES,
     ...VPC_LINK_ROUTES,
+    ...API_KEY_ROUTES,
+    ...USAGE_PLAN_ROUTES,
     ...ACCOUNT_ROUTES,
     ...REST_STAGE_ROUTES,
     ...HTTP_AUTHORIZATION_ROUTES,

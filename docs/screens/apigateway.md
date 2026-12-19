@@ -17,9 +17,9 @@ Capture limitations, not features: the captures show account values (account ID,
 - Breadcrumb root "API Gateway", then "APIs". Create pages: API Gateway > APIs > Create API (> Create HTTP API / Create REST API).
 - Browser title in the console: "API Gateway - APIs". Playground follows its own scheme: `APIs | API Gateway | <region>`, `Create HTTP API | APIs | API Gateway | <region>`, ...
 - Console side nav, verbatim: title "API Gateway", "APIs", "Custom domain names", "Domain name access associations", "VPC links", "AgentCore targets", divider, "Usage plans", "API keys", "Client certificates", "Settings", divider, section "Developer portals" with "Portals", "Portal products".
-- Playground side nav outside an API: title "API Gateway", then the console items Playground has built, in the console's order: "APIs", "VPC links", divider, "Settings".
+- Playground side nav outside an API: title "API Gateway", then the console items Playground has built, in the console's order: "APIs", "VPC links", divider, "Usage plans", "API keys", "Settings".
 - The side nav is open on the APIs list and API pages, closed on Choose an API type, the wizard and every create or edit page.
-- Routes: `/apigateway/apis`, `/apigateway/apis/create`, `/apigateway/apis/create/http`, `/apigateway/apis/create/rest`, `/apigateway/apis/http/<id>[/routes|/integrations|/stages][/create]`, `/apigateway/apis/http/<id>/routes/<route id>/edit`, `/apigateway/apis/http/<id>/cors[/configure]`, `/apigateway/apis/http/<id>/reimport`, `/apigateway/apis/http/<id>/edit`, `/apigateway/apis/http/<id>/export`, `/apigateway/apis/http/<id>/throttling`, `/apigateway/apis/http/<id>/metrics`, `/apigateway/apis/http/<id>/logging`, `/apigateway/apis/http/<id>/authorization[?tab=manage|/create|/<authorizer id>/edit]`, `/apigateway/apis/rest/<id>` (redirects to Resources), `/apigateway/apis/rest/<id>/resources[/<resource id>[/create-resource|/create-method|/methods/<METHOD>]]`, `/apigateway/apis/rest/<id>/stages[/create|/<stage>/edit|/<stage>/variables|/<stage>/canary]`, `/apigateway/apis/rest/<id>/settings[/edit]`, `/apigateway/apis/rest/<id>/authorizers[/create|/<authorizer id>/edit]`, `/apigateway/apis/rest/<id>/models[/create|/<name>/edit]`, `/apigateway/vpc-links[/create]`, `/apigateway/settings[/edit]`. Stages, Throttling, Metrics and Logging keep the chosen stage in `?stage=<name>` (REST Stages also the open tab in `&tab=logs|variables|deployments|canary`), Throttling and Metrics the chosen route in `&route=<route key>`. The console uses `#/apis/<id>/...` for both kinds and tells them apart by loading the API; Playground links to the right kind from the list.
+- Routes: `/apigateway/apis`, `/apigateway/apis/create`, `/apigateway/apis/create/http`, `/apigateway/apis/create/rest`, `/apigateway/apis/http/<id>[/routes|/integrations|/stages][/create]`, `/apigateway/apis/http/<id>/routes/<route id>/edit`, `/apigateway/apis/http/<id>/cors[/configure]`, `/apigateway/apis/http/<id>/reimport`, `/apigateway/apis/http/<id>/edit`, `/apigateway/apis/http/<id>/export`, `/apigateway/apis/http/<id>/throttling`, `/apigateway/apis/http/<id>/metrics`, `/apigateway/apis/http/<id>/logging`, `/apigateway/apis/http/<id>/authorization[?tab=manage|/create|/<authorizer id>/edit]`, `/apigateway/apis/rest/<id>` (redirects to Resources), `/apigateway/apis/rest/<id>/resources[/<resource id>[/create-resource|/create-method|/methods/<METHOD>]]`, `/apigateway/apis/rest/<id>/stages[/create|/<stage>/edit|/<stage>/variables|/<stage>/canary]`, `/apigateway/apis/rest/<id>/settings[/edit]`, `/apigateway/apis/rest/<id>/authorizers[/create|/<authorizer id>/edit]`, `/apigateway/apis/rest/<id>/models[/create|/<name>/edit]`, `/apigateway/vpc-links[/create]`, `/apigateway/usage-plans[/create|/<id>[/edit]]`, `/apigateway/api-keys[/create|/import|/<id>]`, `/apigateway/settings[/edit]`. Stages, Throttling, Metrics and Logging keep the chosen stage in `?stage=<name>` (REST Stages also the open tab in `&tab=logs|variables|deployments|canary`), Throttling and Metrics the chosen route in `&route=<route key>`. The console uses `#/apis/<id>/...` for both kinds and tells them apart by loading the API; Playground links to the right kind from the list.
 
 ### Per-API side navigation (captured, HTTP API)
 
@@ -459,10 +459,54 @@ Only "Create REST API" is captured (a saved console page of 2026-11-14). Every o
 - Errors (convention): "Enter a name.", "A VPC link named `<name>` already exists.", "Choose a network load balancer.", "Choose at least one subnet.", and the shared tag messages.
 - Success: flash "Successfully created VPC link `<name>`.", then the list.
 
+## Usage plans (built without a capture)
+
+- Breadcrumbs: API Gateway > Usage plans. Full-page table "Usage plans (n)", description "A usage plan sets who can call which REST API stages, and how often: its API keys get the plan's throttling and quota on its stages." Columns "Name" (link), "ID", "Description", "Throttling" ("`<rate>` requests per second, burst `<burst>`"), "Quota" ("`<n>` requests per day|week|month"), "API stages" (count); "-" without a limit. Search "Find usage plans". Actions "Delete" (aria-label "Delete usage plan"), primary "Create usage plan".
+- Delete: the shared typed-confirmation dialog with "Its API stages and API keys are removed from it, so the keys no longer reach those stages." Playground removes the stages first, because API Gateway refuses to delete a plan that has any.
+
+### Create usage plan / Edit usage plan (built without a capture)
+
+- Form pages, side nav closed. The console's three-step wizard (details, stages, keys) is one page; keys are added from the plan's page. h1 "Create usage plan" or "Edit usage plan `<name>`"; footer "Cancel", primary "Create usage plan" or "Save changes".
+- Container h2 "Usage plan details": "Name", "Description - _optional_".
+- Container h2 "Throttling" ("Limits each API key of the plan to a steady rate with short bursts. Callers over the limit get 429 Too Many Requests."): toggle "Enable throttling", then "Rate" ("Requests per second.") and "Burst" ("Requests.").
+- Container h2 "Quota" ("Limits the requests of each API key in a day, week or month."): toggle "Enable quota", then "Requests" and "Period" select "Requests per day|week|month" (month by default).
+- Create only: container h2 "API stages - _optional_" ("The REST API stages the plan's keys can call. You can add more later.") with rows "API" (REST APIs only) and "Stage" (disabled until an API is chosen, "No stages. Deploy the API first."), "Add API stage", "Remove". Container h2 "Tags".
+- Errors: "Enter a name.", "Enter a rate above 0 and up to 10000 requests per second.", "Enter a whole number from 1 to 5000." (burst), "Enter a whole number from 1 to 2147483647." (quota), "Choose an API.", "Choose a stage.", "This API stage is in the list already.", and the shared tag messages.
+- Flash "Successfully created usage plan `<name>`." (then the plan's page) or "Successfully updated usage plan `<name>`.".
+
+### Usage plan details (built without a capture)
+
+- h1 plan name, actions "Delete", "Edit". Container h2 "Usage plan details", 3 columns: "Name", "ID", "Description", "Throttling", "Quota".
+- Tabs "API stages", "API keys", "Tags".
+- API stages: table "API stages (n)": "API" (link to the API's stages), "API ID", "Stage"; "Remove" (aria-label "Remove API stage", dialog "Remove API stage": "Remove `<api>` (`<stage>`) from usage plan `<plan>`? The plan's API keys no longer reach this stage."), "Add API stage" (dialog with "API" and "Stage"; "The plan has this API stage already.").
+- API keys: table "API keys (n)" ("Usage counts the requests of today (UTC) that reached the plan's stages."): "Name" (link), "API key ID", "Used today", "Remaining quota" ("-" without calls or a quota); "Remove" (aria-label "Remove API key"), "Add API key" (select of the keys not in the plan).
+
+## API keys (built without a capture)
+
+- Breadcrumbs: API Gateway > API keys. Full-page table "API keys (n)", description "Callers send an API key in the X-API-Key header to methods that require one. A key works only on the stages of its usage plans." Columns "Name" (link), "API key ID", "Status" (Enabled/Disabled), "Description", "Created". Actions "Delete" (aria-label "Delete API key"), "Import", primary "Create API key".
+- Delete: the shared typed-confirmation dialog with "Callers that send the key are refused, and it leaves its usage plans."
+
+### Create API key (built without a capture)
+
+- h1 "Create API key". Container h2 "API key details": "Name", "Description - _optional_", radio "API key": "Auto generate" ("API Gateway generates a 40-character key.") / "Custom" ("Enter your own key."), then "Custom API key" ("20 to 128 printable characters, no spaces."). Container h2 "Tags". New keys are enabled.
+- Errors: "Enter a name.", "Enter at least 20 characters.", "The API key can have up to 128 characters.", "Use printable characters without spaces." A value another key has already fails with the emulator's message.
+- Flash "Successfully created API key `<name>`.", then the key's page.
+
+### Import API keys (built without a capture)
+
+- h1 "Import API keys". Container h2 "API keys" ("One key per row. The header row names the columns: name and key are required, description, enabled and usageplanIds are optional."): file input "Choose a CSV file", textarea "CSV", toggle "Fail on warnings". Footer primary "Import API keys".
+- Errors "Enter the API keys as CSV.", "The file `<name>` could not be read." Flash "Successfully imported `<n>` API keys.", plus a warning flash "The keys were imported with warnings" when the emulator reports any; then the list.
+
+### API key details (built without a capture)
+
+- h1 key name, actions "Delete", "Edit". Container h2 "API key details", 3 columns: "Name", "API key ID", "Description", "Status", "API key" (hidden, with "Show"/"Hide"), "Created", "Last updated".
+- Table "Usage plans (n)": "Name" (link), "ID", "Throttling", "Quota"; "Remove from usage plan", "Add to usage plan" (select of the other plans). Then "Tags" with "Manage tags".
+- Edit (convention): modal "Edit API key" with "Name", "Description - _optional_" and "Status" toggle "Enabled" ("A disabled key is refused on every stage, but stays in its usage plans."); flash "Successfully updated API key `<name>`."
+
 ## Left out of Playground
 
 - HTTP API: the IntegrationLatency graph, stage variables, payload format and timeout settings, creating route settings for a route that has none (the console sends users to the CLI too), and the side nav entries "Custom domain names" and "Domain name access associations".
-- REST API: changing the endpoint type or security policy, clone, import and example APIs, usage plans, API keys, stage cache and client certificate settings.
+- REST API: changing the endpoint type or security policy, clone, import and example APIs, stage cache and client certificate settings, per-method throttling inside a usage plan and extending a key's quota.
 - WebSocket APIs: listed but not built (see below). Custom domain names and the other side nav entries.
 
 ## Emulator behaviour (probed 2026-11-14)
@@ -505,6 +549,7 @@ Probed for method editing (REST):
 - **HTTP API authorizers:** a JWT authorizer needs `JwtConfiguration` and an identity source; CreateAuthorizer checks the issuer's discovery endpoint, which works for the emulator's own Cognito user pools and fails for others (400 "Issuer must have a valid discovery endpoint"). A deployed route answers 401 without a token, 403 for a token without the route's scope and passes an access token of the pool's app client. Lambda REQUEST authorizers (payload 2.0, simple responses) answer 401 without the identity source, 403 when the function says no, and pass the function's context to the integration; they need the invoke permission. A TTL above 0 without an identity source answers 400. Duplicate names are accepted. UpdateAuthorizer can change the type but keeps the old type's fields. JWT routes need a JWT authorizer (400 "Setting the authorization type to JWT requires a valid JWT authorizer"). UpdateRoute to NONE keeps `AuthorizerId` and the scopes unless they are sent empty. AWS_IAM routes answer 403 to unsigned calls. Deleting an authorizer that a route uses answers 409.
 - **API settings:** HTTP UpdateApi changes the name (an empty one answers 400), description (empty removes it), IP address type and `DisableExecuteApiEndpoint`; with it on, calls answer 404. REST UpdateRestApi takes `/name`, `/description`, `/apiKeySource`, `/minimumCompressionSize` (empty turns it off; deployed stages then gzip larger answers), `/binaryMediaTypes/<type>` (add and remove, `~1` for "/"), `/disableExecuteApiEndpoint` (deployed stages then answer 403), `/endpointConfiguration/ipAddressType` and `/policy`; changing `/endpointConfiguration/types/...` answers 400 and `/securityPolicy` TLS_1_2 answers 400 "Specified security policy is not supported".
 - **Export (HTTP):** ExportApi answers OpenAPI 3.0.1 as JSON or YAML, with or without extensions, for the latest changes or a stage (an unknown stage answers 404).
+- **Usage plans and API keys:** a method with "API key required" answers 403 without a key, 200 with a key of a plan that has the stage, and 429 "Limit Exceeded" over the plan's quota; GetUsage reports `[used, remaining]` per key and day. CreateUsagePlan refuses a stage that does not exist (404), DeleteUsagePlan refuses a plan with stages (400), and adding a key twice answers 409. Patching only the rate of a throttle sets the burst to 0, so both go together; a quota without a period is accepted. Plan and key names can repeat; key values are 20 to 128 characters, unique (409), and cannot be changed. Deleting a key removes it from its plans.
 - **Metrics (HTTP):** Count, 4xx, 5xx, Latency and DataProcessed arrive by ApiId and by ApiId and Stage within seconds, but only for calls that reach a route: a call to a stage without a matching route adds nothing.
 - **HTTP API access logs:** UpdateStage `AccessLogSettings` needs an existing log group (404 "Cannot enable logging. LogDestination: <name> does not exist") and a format with `$context.requestId` or `$context.extendedRequestId` (400; an empty format is refused too). `DeleteAccessLogSettings` turns them off. Calls to the stage write one line each to the group.
 - **VPC links:** CreateVpcLink (REST) takes one network load balancer ARN and the link becomes AVAILABLE shortly after; the HTTP API CreateVpcLink takes subnets and security groups. Rename works on both, and REST links take a new description. Nothing answers behind the load balancer, so calls through a VPC link integration answer 500.

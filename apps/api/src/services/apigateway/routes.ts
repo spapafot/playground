@@ -38,6 +38,10 @@ import {
   REST_STAGES_BASE_PATH,
 } from './rest-stages/routes.js';
 import { createVpcLinkRoutes } from './vpc-links/routes.js';
+import type { ApiKeysService } from './api-keys/api-keys-service.js';
+import { createApiKeyRoutes } from './api-keys/routes.js';
+import { createKeyUsagePlanRoutes, createUsagePlanRoutes } from './usage-plans/routes.js';
+import type { UsagePlansService } from './usage-plans/usage-plans-service.js';
 import type { VpcLinksService } from './vpc-links/vpc-links-service.js';
 
 export interface ApigatewayServices {
@@ -55,6 +59,8 @@ export interface ApigatewayServices {
   restCors: RestCorsService;
   restStages: RestStagesService;
   vpcLinks: VpcLinksService;
+  apiKeys: ApiKeysService;
+  usagePlans: UsagePlansService;
 }
 
 export function createApigatewayRoutes(services: ApigatewayServices) {
@@ -68,6 +74,9 @@ export function createApigatewayRoutes(services: ApigatewayServices) {
     .route(HTTP_STAGE_METRICS_PATH, createHttpMetricsRoutes(services.httpMetrics))
     .route('/http-apis', createHttpApiRoutes(services.httpApis))
     .route('/vpc-links', createVpcLinkRoutes(services.vpcLinks))
+    .route('/api-keys/:keyId/usage-plans', createKeyUsagePlanRoutes(services.usagePlans))
+    .route('/api-keys', createApiKeyRoutes(services.apiKeys))
+    .route('/usage-plans', createUsagePlanRoutes(services.usagePlans))
     .route(REST_METHOD_BASE_PATH, createRestMethodRoutes(services.restMethods))
     .route(REST_AUTHORIZERS_BASE_PATH, createRestAuthorizerRoutes(services.restAuthorizers))
     .route(REST_MODELS_BASE_PATH, createRestModelRoutes(services.restModels))

@@ -21,6 +21,8 @@ import { createRestMethodsService } from './rest-methods/rest-methods-service.js
 import { createRestModelsService } from './rest-models/rest-models-service.js';
 import { createRestStagesService } from './rest-stages/rest-stages-service.js';
 import { createVpcLinksService } from './vpc-links/vpc-links-service.js';
+import { createApiKeysService } from './api-keys/api-keys-service.js';
+import { createUsagePlansService } from './usage-plans/usage-plans-service.js';
 import { createApigatewayRoutes } from './routes.js';
 
 /** Where the emulator serves deployed APIs: <endpoint>/_aws/execute-api/<api id>/... */
@@ -67,6 +69,8 @@ export const apigatewayModule: ServiceModule = {
         restCors: createRestCorsService(context),
         restStages: createRestStagesService(context),
         vpcLinks: createVpcLinksService(context),
+        apiKeys: createApiKeysService(context),
+        usagePlans: createUsagePlansService(context),
       }),
       countResources: apis.countApis,
     };
