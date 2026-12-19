@@ -30,7 +30,7 @@ import {
   treatMissingDataLabel,
 } from './alarm-format';
 import { alarmPaths } from './alarm-paths';
-import { ChildAlarmsTab, HistoryTab, TagsTab } from './AlarmTabs';
+import { ChildAlarmsTab, HistoryTab, ParentAlarmsTab, TagsTab } from './AlarmTabs';
 import { useAlarm, useMutedAlarms, useSetAlarmActionsEnabled } from './alarms-queries';
 import type { AlarmSummary } from './alarms-types';
 import { DeleteAlarmsModal } from './DeleteAlarmsModal';
@@ -334,6 +334,11 @@ export function AlarmDetailPage() {
             content: <AlarmActionsTable actions={alarm} description={formatActionsStatus(alarm)} />,
           },
           { id: 'history', label: 'History', content: <HistoryTab alarmName={alarm.name} /> },
+          {
+            id: 'parents',
+            label: 'Parent alarms',
+            content: <ParentAlarmsTab alarmName={alarm.name} />,
+          },
           { id: 'tags', label: 'Tags', content: <TagsTab alarmName={alarm.name} /> },
         ]}
       />

@@ -209,6 +209,54 @@ describe('AlarmDetailPage', () => {
     expect(screen.queryByRole('region', { name: 'Alarm graph' })).not.toBeInTheDocument();
   });
 
+  it('should list the composite alarms that use the alarm in Parent alarms', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const parent = createCompositeAlarm('checkout-health', {
+      state: 'ALARM',
+      stateUpdatedTimestamp: '2026-11-15T08:30:00.000Z',
+    });
+    mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [alarm, parent] } },
+      [cloudwatchApiUrls.alarm(ALARM_NAME)]: { body: { alarm } },
+      [`${cloudwatchApiUrls.alarm(ALARM_NAME)}/parents`]: { body: { alarms: [parent] } },
+      [`POST ${cloudwatchApiUrls.metricData}`]: { body: { results: [createSeries('Latency')] } },
+    });
+    renderApp(DETAIL_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Parent alarms' }));
+
+    // Assert
+    const parents = await screen.findByRole('table', { name: 'Parent alarms' });
+    expect(within(parents).getByRole('link', { name: 'checkout-health' })).toHaveAttribute(
+      'href',
+      '/cloudwatch/alarms/checkout-health',
+    );
+    expect(within(parents).getByText('In alarm')).toBeInTheDocument();
+    expect(within(parents).getByText('2026-11-15 08:30:00')).toBeInTheDocument();
+  });
+
+  it('should say when no composite alarm uses the alarm', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [alarm] } },
+      [cloudwatchApiUrls.alarm(ALARM_NAME)]: { body: { alarm } },
+      [`${cloudwatchApiUrls.alarm(ALARM_NAME)}/parents`]: { body: { alarms: [] } },
+      [`POST ${cloudwatchApiUrls.metricData}`]: { body: { results: [createSeries('Latency')] } },
+    });
+    renderApp(DETAIL_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Parent alarms' }));
+
+    // Assert
+    expect(
+      await screen.findByText('No composite alarm uses this alarm in its rule.'),
+    ).toBeVisible();
+  });
+
   it('should show a log alarm with its query, schedule and history', async () => {
     // Arrange
     const user = userEvent.setup();

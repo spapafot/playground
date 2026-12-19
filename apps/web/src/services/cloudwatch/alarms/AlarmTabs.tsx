@@ -12,7 +12,7 @@ import { TagsTable } from '../../../components/TagsTable';
 import { cloudwatchPaths } from '../cloudwatch-paths';
 import { formatUtcDateTime } from '../metrics/metrics-format';
 import { alarmStateDisplay, alarmTypeLabel } from './alarm-format';
-import { useAlarmHistory, useAlarmTags, useChildAlarms } from './alarms-queries';
+import { useAlarmHistory, useAlarmTags, useChildAlarms, useParentAlarms } from './alarms-queries';
 import { ManageAlarmTagsModal } from './ManageAlarmTagsModal';
 
 const HISTORY_TYPE_LABELS: Readonly<Record<string, string>> = {
@@ -118,6 +118,66 @@ export function ChildAlarmsTab({ alarmName }: { alarmName: string }) {
           },
         },
         { id: 'type', header: 'Type', cell: (child) => alarmTypeLabel(child.type) },
+      ]}
+    />
+  );
+}
+
+/** The composite alarms whose rules name this alarm (built without a capture). */
+export function ParentAlarmsTab({ alarmName }: { alarmName: string }) {
+  const parents = useParentAlarms(alarmName);
+  return (
+    <Table
+      items={parents.data ?? []}
+      loading={parents.isPending}
+      loadingText="Loading parent alarms"
+      variant="embedded"
+      trackBy="name"
+      header={
+        <Header
+          counter={parents.data ? `(${parents.data.length})` : undefined}
+          description="The composite alarms whose rules use this alarm."
+        >
+          Parent alarms
+        </Header>
+      }
+      ariaLabels={{ tableLabel: 'Parent alarms' }}
+      empty={
+        parents.error ? (
+          <ResourceErrorAlert
+            error={parents.error}
+            resourceLabel="parent alarms"
+            onRetry={() => void parents.refetch()}
+          />
+        ) : (
+          <EmptyState
+            title="No parent alarms"
+            description="No composite alarm uses this alarm in its rule."
+          />
+        )
+      }
+      columnDefinitions={[
+        {
+          id: 'name',
+          header: 'Name',
+          cell: (parent) => (
+            <RouterLink href={cloudwatchPaths.alarm(parent.name)}>{parent.name}</RouterLink>
+          ),
+          isRowHeader: true,
+        },
+        {
+          id: 'state',
+          header: 'State',
+          cell: (parent) => {
+            const state = alarmStateDisplay(parent.state);
+            return <StatusIndicator type={state.statusType}>{state.label}</StatusIndicator>;
+          },
+        },
+        {
+          id: 'stateUpdated',
+          header: 'Last state update (UTC)',
+          cell: (parent) => formatUtcDateTime(parent.stateUpdatedTimestamp),
+        },
       ]}
     />
   );

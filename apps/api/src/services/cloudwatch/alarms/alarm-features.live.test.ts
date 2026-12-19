@@ -141,7 +141,7 @@ describeLive('CloudWatch alarm edits, composites, tags and mute rules against th
     expect(tags).toEqual({ team: 'checkout', tier: 'gold' });
   });
 
-  it('should create a composite alarm, list its children and protect them', async () => {
+  it('should create a composite alarm, list its children and parents and protect them', async () => {
     // Arrange
     const child = await createMetricAlarm();
     const suppressor = await createMetricAlarm();
@@ -175,6 +175,10 @@ describeLive('CloudWatch alarm edits, composites, tags and mute rules against th
       `${alarmPath(name)}/children`,
     );
     expect(children.map((entry) => entry.name).sort()).toEqual([child, suppressor].sort());
+    const { alarms: parents } = await readJson<{ alarms: AlarmSummary[] }>(
+      `${alarmPath(child)}/parents`,
+    );
+    expect(parents.map((entry) => entry.name)).toEqual([name]);
     const { alarms: listed } = await readJson<{ alarms: AlarmSummary[] }>('/api/cloudwatch/alarms');
     expect(listed.find((entry) => entry.name === name)?.type).toBe('CompositeAlarm');
     expect(deleteChild.status).toBe(HTTP_CONFLICT);
