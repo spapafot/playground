@@ -11,3 +11,15 @@
   font-size: 14px;
   font-weight: 400;
 }
+
+/* The search with the Metrics page's "Graph with SQL" and "Graph search" beside it. */
+.lc-cw-metrics-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lc-cw-metrics-search-row > .lc-cw-metrics-search {
+  flex: 1 1 320px;
+}

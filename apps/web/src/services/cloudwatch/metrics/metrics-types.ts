@@ -38,14 +38,25 @@ export interface MetricExpressionQuery {
 
 export type MetricDataQuery = MetricStatQuery | MetricExpressionQuery;
 
+export interface MetricUnitsRequest {
+  startTime: string;
+  endTime: string;
+  metrics: MetricSummary[];
+}
+
 export interface MetricDataRequest {
   startTime: string;
   endTime: string;
   queries: MetricDataQuery[];
 }
 
+/** A series with the notes CloudWatch returned for it, such as a data source's error. */
+export interface GraphSeries extends MetricSeries {
+  messages?: string[];
+}
+
 export interface MetricDataResult {
-  series: MetricSeries[];
+  series: GraphSeries[];
   startTime: Date;
   endTime: Date;
 }

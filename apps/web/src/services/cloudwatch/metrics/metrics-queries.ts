@@ -17,7 +17,42 @@ export const metricsQueryKeys = {
     ['cloudwatch', 'metric-data', range, metrics] as const,
   metricQueries: (range: GraphTimeRange, queries: readonly MetricDataQuery[]) =>
     ['cloudwatch', 'metric-data', 'queries', range, queries] as const,
+  metricUnits: (range: GraphTimeRange, metrics: readonly MetricSummary[]) =>
+    ['cloudwatch', 'metric-units', range, metrics] as const,
 };
+
+/** GetMetricStatistics is asked once per metric, so a graph of more metrics shows no unit. */
+const MAX_UNIT_METRICS = 100;
+
+/**
+ * The unit the metrics share ("Milliseconds"), or null when they have none or differ. Metrics
+ * without data in the range don't count; ListMetrics and GetMetricData return no units.
+ */
+export function useSharedMetricUnit(
+  range: GraphTimeRange,
+  metrics: readonly MetricSummary[],
+): string | null {
+  const units = useQuery<(string | null)[], ApiError>({
+    queryKey: metricsQueryKeys.metricUnits(range, metrics),
+    queryFn: () => {
+      const { startTime, endTime } = graphTimeWindow(range);
+      return metricsApi.getMetricUnits({
+        startTime: startTime.toISOString(),
+        endTime: endTime.toISOString(),
+        metrics: metrics.map(({ namespace, metricName, dimensions }) => ({
+          namespace,
+          metricName,
+          dimensions,
+        })),
+      });
+    },
+    enabled: metrics.length > 0 && metrics.length <= MAX_UNIT_METRICS,
+    placeholderData: keepPreviousData,
+  });
+  if (metrics.length === 0) return null;
+  const known = new Set((units.data ?? []).filter((unit): unit is string => unit !== null));
+  return known.size === 1 ? ([...known][0] ?? null) : null;
+}
 
 export function useMetrics(): UseQueryResult<MetricSummary[], ApiError> {
   return useQuery<MetricSummary[], ApiError>({

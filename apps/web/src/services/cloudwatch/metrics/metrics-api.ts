@@ -1,6 +1,10 @@
 import { request } from '../../../api/client';
-import type { MetricSeries } from '../../../components/MetricChart';
-import type { MetricDataRequest, MetricSummary } from './metrics-types';
+import type {
+  GraphSeries,
+  MetricDataRequest,
+  MetricSummary,
+  MetricUnitsRequest,
+} from './metrics-types';
 
 export const metricsApi = {
   listMetrics: async (): Promise<MetricSummary[]> => {
@@ -8,11 +12,20 @@ export const metricsApi = {
     return body.metrics;
   },
 
-  getMetricData: async (input: MetricDataRequest): Promise<MetricSeries[]> => {
-    const body = await request<{ results: MetricSeries[] }>('/cloudwatch/metric-data', {
+  getMetricData: async (input: MetricDataRequest): Promise<GraphSeries[]> => {
+    const body = await request<{ results: GraphSeries[] }>('/cloudwatch/metric-data', {
       method: 'POST',
       body: input,
     });
     return body.results;
+  },
+
+  /** Each metric's unit ("Milliseconds"), or null when it has no data in the window. */
+  getMetricUnits: async (input: MetricUnitsRequest): Promise<(string | null)[]> => {
+    const body = await request<{ units: (string | null)[] }>('/cloudwatch/metric-units', {
+      method: 'POST',
+      body: input,
+    });
+    return body.units;
   },
 };

@@ -51,6 +51,8 @@ interface MetricsBrowserProps {
   selectionType: 'multi' | 'single';
   selectedMetrics: readonly MetricSummary[];
   onSelectionChange: (metrics: MetricSummary[]) => void;
+  /** Buttons beside the search, such as "Graph with SQL" and "Graph search". */
+  actions?: ReactNode;
 }
 
 interface CountCard {
@@ -114,6 +116,7 @@ export function MetricsBrowser({
   selectionType,
   selectedMetrics,
   onSelectionChange,
+  actions,
 }: MetricsBrowserProps) {
   const [pageSize, setPageSize] = useState(METRICS_PAGE_SIZE);
   const visibleMetrics = metricsAtLocation(metrics, location, searchText);
@@ -284,13 +287,16 @@ export function MetricsBrowser({
           }}
         />
       )}
-      <div className="lc-cw-metrics-search">
-        <TextFilter
-          filteringText={searchText}
-          filteringPlaceholder={searchPlaceholder}
-          filteringAriaLabel={searchLabel}
-          onChange={({ detail }) => onSearchTextChange(detail.filteringText)}
-        />
+      <div className="lc-cw-metrics-search-row">
+        <div className="lc-cw-metrics-search">
+          <TextFilter
+            filteringText={searchText}
+            filteringPlaceholder={searchPlaceholder}
+            filteringAriaLabel={searchLabel}
+            onChange={({ detail }) => onSearchTextChange(detail.filteringText)}
+          />
+        </div>
+        {actions}
       </div>
       {isLoading ? <LoadingState text="Loading metrics" /> : renderLevel()}
     </SpaceBetween>

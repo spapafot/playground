@@ -13,6 +13,10 @@ export interface ExpressionDraft {
   id: string;
   expression: string;
   label: string;
+  /** Seconds, for Metrics Insights and data source queries; left out of the row when unset. */
+  period?: number;
+  /** False keeps the row off the graph ("visible": false); unset means shown. */
+  visible?: boolean;
 }
 
 export interface MetricWidgetDraft {
@@ -98,6 +102,8 @@ function metricRowJson(row: MetricRow, withId: boolean): unknown[] {
 function expressionRowJson(expression: ExpressionDraft): unknown[] {
   const options: JsonObject = { expression: expression.expression.trim(), id: expression.id };
   if (expression.label.trim()) options.label = expression.label.trim();
+  if (expression.period !== undefined) options.period = expression.period;
+  if (expression.visible === false) options.visible = false;
   return [options];
 }
 

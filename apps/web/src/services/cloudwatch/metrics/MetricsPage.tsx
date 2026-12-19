@@ -4,14 +4,17 @@ import { useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { relativeRange, type GraphTimeRange } from '../time-range/graph-time-range';
-import { MetricsWorkspace } from './MetricsWorkspace';
-import type { GraphedMetric } from './metrics-types';
+import { EMPTY_GRAPH, type ClassicGraph } from './classic-graph';
+import { ClassicMetricsWorkspace } from './ClassicMetricsWorkspace';
 
 const DEFAULT_RANGE = relativeRange('3h');
 
-/** Metrics > Classic metrics: browse namespaces and graph the selected metrics. */
+/**
+ * Metrics > Classic metrics: browse namespaces and graph metrics, math, SEARCH, Metrics Insights
+ * and Lambda data source queries.
+ */
 export function MetricsPage() {
-  const [graphedMetrics, setGraphedMetrics] = useState<GraphedMetric[]>([]);
+  const [graph, setGraph] = useState<ClassicGraph>(EMPTY_GRAPH);
   const [range, setRange] = useState<GraphTimeRange>(DEFAULT_RANGE);
 
   return (
@@ -19,13 +22,11 @@ export function MetricsPage() {
       <Header variant="h1" info={<InfoLink topic="Metrics" />}>
         Metrics
       </Header>
-      <MetricsWorkspace
-        graphedMetrics={graphedMetrics}
-        onGraphedMetricsChange={setGraphedMetrics}
-        selectionType="multi"
+      <ClassicMetricsWorkspace
+        graph={graph}
+        onGraphChange={setGraph}
         range={range}
         onRangeChange={setRange}
-        graphAriaLabel="Metrics graph"
       />
     </SpaceBetween>
   );

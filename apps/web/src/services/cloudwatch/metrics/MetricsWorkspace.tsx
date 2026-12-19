@@ -8,7 +8,6 @@ import { useState } from 'react';
 import { EmptyState } from '../../../components/EmptyState';
 import type { GraphTimeRange } from '../time-range/graph-time-range';
 import { MetricGraphPanel } from './MetricGraphPanel';
-import { MetricsBrowser } from './MetricsBrowser';
 import {
   DEFAULT_PERIOD_SECONDS,
   DEFAULT_STATISTIC,
@@ -17,18 +16,10 @@ import {
   periodOption,
   periodOptions,
 } from './metrics-format';
-import {
-  BROWSE_ROOT,
-  describeMetric,
-  metricKey,
-  metricLabels,
-  metricsAtLocation,
-  type BrowseLocation,
-} from './metrics-model';
-import { useMetrics } from './metrics-queries';
+import { describeMetric, metricKey, metricLabels } from './metrics-model';
 import type { GraphedMetric, MetricSummary } from './metrics-types';
+import { BROWSE_TAB, useBrowseTab } from './use-browse-tab';
 
-const BROWSE_TAB = 'browse';
 const GRAPHED_TAB = 'graphed';
 
 interface MetricsWorkspaceProps {
@@ -61,8 +52,9 @@ function statisticOption(stat: string) {
 }
 
 /**
- * The graph with its "Browse" and "Graphed metrics" tabs, shared by the Metrics page and the
- * alarm wizard's Select metric dialog.
+ * The graph with its "Browse" and "Graphed metrics" tabs, shared by the alarm wizard's Select
+ * metric dialog and the dashboard widget editor. The Metrics page adds math, queries, options and
+ * source in ClassicMetricsWorkspace.
  */
 export function MetricsWorkspace({
   graphedMetrics,
@@ -72,12 +64,13 @@ export function MetricsWorkspace({
   onRangeChange,
   graphAriaLabel,
 }: MetricsWorkspaceProps) {
-  const metricsQuery = useMetrics();
   const [activeTab, setActiveTab] = useState(BROWSE_TAB);
-  const [location, setLocation] = useState<BrowseLocation>(BROWSE_ROOT);
-  const [searchText, setSearchText] = useState('');
-  const metrics = metricsQuery.data ?? [];
-  const browseCount = metricsAtLocation(metrics, location, searchText).length;
+  const browseTab = useBrowseTab({
+    selectionType,
+    selectedMetrics: graphedMetrics,
+    onSelectionChange: (selected) =>
+      onGraphedMetricsChange(toGraphedMetrics(selected, graphedMetrics)),
+  });
   const labels = metricLabels(graphedMetrics);
 
   function updateMetric(index: number, changes: Partial<GraphedMetric>): void {
@@ -165,27 +158,7 @@ export function MetricsWorkspace({
         activeTabId={activeTab}
         onChange={({ detail }) => setActiveTab(detail.activeTabId)}
         tabs={[
-          {
-            id: BROWSE_TAB,
-            label: `Browse (${browseCount.toLocaleString('en-US')})`,
-            content: (
-              <MetricsBrowser
-                metrics={metrics}
-                isLoading={metricsQuery.isPending}
-                error={metricsQuery.error}
-                onRetry={() => void metricsQuery.refetch()}
-                location={location}
-                onLocationChange={setLocation}
-                searchText={searchText}
-                onSearchTextChange={setSearchText}
-                selectionType={selectionType}
-                selectedMetrics={graphedMetrics}
-                onSelectionChange={(selected) =>
-                  onGraphedMetricsChange(toGraphedMetrics(selected, graphedMetrics))
-                }
-              />
-            ),
-          },
+          browseTab,
           {
             id: GRAPHED_TAB,
             label:
