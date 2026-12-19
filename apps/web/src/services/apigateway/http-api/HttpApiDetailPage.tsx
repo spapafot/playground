@@ -57,11 +57,14 @@ function ApiDetailsContainer({ api }: { api: HttpApiDetail | undefined }) {
         <KeyValue label="Protocol">{api ? formatProtocol(api.protocol) : EMPTY_VALUE}</KeyValue>
         <KeyValue label="Created">{formatDateTime(api?.createdDate)}</KeyValue>
         <KeyValue label="Default endpoint">
-          {api?.apiEndpoint ? (
+          {api?.apiEndpoint && !api.disableExecuteApiEndpoint ? (
             <CopyableValue label="Default endpoint" value={api.apiEndpoint} />
           ) : (
             EMPTY_VALUE
           )}
+        </KeyValue>
+        <KeyValue label="Default endpoint status">
+          {api ? (api.disableExecuteApiEndpoint ? 'Inactive' : 'Active') : EMPTY_VALUE}
         </KeyValue>
         <KeyValue label="IP address type">
           {formatIpAddressType(api?.ipAddressType ?? null)}
@@ -114,9 +117,17 @@ export function HttpApiDetailPage() {
       <HttpApiLayout
         apiId={apiId}
         extraActions={
-          <Button ariaLabel="Delete API" onClick={() => setIsDeleteOpen(true)}>
-            Delete
-          </Button>
+          <>
+            <Button ariaLabel="Delete API" onClick={() => setIsDeleteOpen(true)}>
+              Delete
+            </Button>
+            <Button
+              ariaLabel="Edit API"
+              onClick={() => navigate(apigatewayPaths.httpEditApi(apiId))}
+            >
+              Edit
+            </Button>
+          </>
         }
       >
         {(loadedApi) => (

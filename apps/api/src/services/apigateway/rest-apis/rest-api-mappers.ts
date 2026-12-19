@@ -43,6 +43,10 @@ export interface RestApiDetail extends RestApiSummary {
   rootResourceId: string | null;
   ipAddressType: string | null;
   apiKeySource: string | null;
+  disableExecuteApiEndpoint: boolean;
+  /** Smallest answer body in bytes that API Gateway compresses; null when compression is off. */
+  minimumCompressionSize: number | null;
+  binaryMediaTypes: string[];
 }
 
 export interface RestIntegrationSummary {
@@ -355,6 +359,9 @@ export function toRestApiDetail(api: RestApi): RestApiDetail {
     rootResourceId: emptyToNull(api.rootResourceId),
     ipAddressType: emptyToNull(api.endpointConfiguration?.ipAddressType),
     apiKeySource: emptyToNull(api.apiKeySource),
+    disableExecuteApiEndpoint: api.disableExecuteApiEndpoint ?? false,
+    minimumCompressionSize: api.minimumCompressionSize ?? null,
+    binaryMediaTypes: api.binaryMediaTypes ?? [],
   };
 }
 

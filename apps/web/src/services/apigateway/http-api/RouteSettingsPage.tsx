@@ -28,6 +28,7 @@ import {
   useUpdateRouteSettings,
 } from '../apigateway-queries';
 import type { HttpRouteSettings, HttpStage } from '../apigateway-types';
+import { StageMetricsCharts } from '../http-metrics/StageMetricsCharts';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
 import { HttpApiLayout } from './HttpApiLayout';
 import {
@@ -467,7 +468,7 @@ function RouteSettingsPage({ kind }: { kind: SettingsKind }) {
         </Container>
       );
     }
-    return (
+    const settings = (
       <Grid gridDefinition={[TREE_COLUMNS, DETAIL_COLUMNS]}>
         <RouteSettingsTree
           apiName={apiName}
@@ -484,6 +485,13 @@ function RouteSettingsPage({ kind }: { kind: SettingsKind }) {
           onRouteDeleted={() => selection.selectRoute(null)}
         />
       </Grid>
+    );
+    if (kind === 'throttling') return settings;
+    return (
+      <SpaceBetween size="l">
+        {settings}
+        <StageMetricsCharts key={stage.name} apiId={apiId} stageName={stage.name} />
+      </SpaceBetween>
     );
   }
 

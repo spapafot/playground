@@ -63,6 +63,7 @@ describe('buildHttpApiNavItems', () => {
       { text: 'Integrations', href: `${HTTP_API_PATH}/integrations` },
       { text: 'CORS', href: `${HTTP_API_PATH}/cors` },
       { text: 'Reimport', href: `${HTTP_API_PATH}/reimport` },
+      { text: 'Export', href: `${HTTP_API_PATH}/export` },
       { text: 'Stages', href: `${HTTP_API_PATH}/stages` },
       { text: 'Metrics', href: `${HTTP_API_PATH}/metrics` },
       { text: 'Logging', href: `${HTTP_API_PATH}/logging` },

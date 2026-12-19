@@ -5,6 +5,7 @@ import type { ServiceDefinition } from '../types';
 import { HttpApiNavigation } from './ApiNavigation';
 import { APIGATEWAY_BASE_PATH, apigatewayPaths } from './apigateway-paths';
 import { ACCOUNT_ROUTES, SETTINGS_TITLE } from './account/account-routes';
+import { API_SETTINGS_ROUTES } from './api-settings/api-settings-routes';
 import { HTTP_AUTHORIZATION_ROUTES } from './http-authorizers/http-authorizers-routes';
 import { HTTP_LOGGING_ROUTES } from './http-logging/http-logging-routes';
 import { REST_AUTHORIZER_ROUTES } from './rest-authorizers/rest-authorizers-routes';
@@ -326,6 +327,7 @@ export const apigatewayService: ServiceDefinition = {
     ...REST_STAGE_ROUTES,
     ...HTTP_AUTHORIZATION_ROUTES,
     ...HTTP_LOGGING_ROUTES,
+    ...API_SETTINGS_ROUTES,
     {
       path: apigatewayPaths.restSettingsPattern,
       component: RestApiSettingsPage,

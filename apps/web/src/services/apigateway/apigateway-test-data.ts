@@ -147,6 +147,9 @@ export function createRestApiDetail(overrides: Partial<RestApiDetail> = {}): Res
     rootResourceId: 'root01',
     ipAddressType: 'ipv4',
     apiKeySource: 'HEADER',
+    disableExecuteApiEndpoint: false,
+    minimumCompressionSize: null,
+    binaryMediaTypes: [],
     ...overrides,
   };
 }

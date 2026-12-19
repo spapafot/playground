@@ -172,6 +172,10 @@ export interface RestApiDetail {
   rootResourceId: string | null;
   ipAddressType: string | null;
   apiKeySource: string | null;
+  disableExecuteApiEndpoint: boolean;
+  /** Smallest answer body in bytes that API Gateway compresses; null when compression is off. */
+  minimumCompressionSize: number | null;
+  binaryMediaTypes: string[];
 }
 
 export type RestIntegrationKind = 'lambda' | 'http' | 'vpc-link' | 'mock' | 'aws' | 'other';

@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import type { AccountService } from './account/account-service.js';
 import { createAccountRoutes } from './account/routes.js';
 import type { ApigatewayService } from './apis/apis-service.js';
+import type { ApiSettingsService } from './api-settings/api-settings-service.js';
+import { createApiSettingsRoutes } from './api-settings/routes.js';
 import { createHttpApiRoutes } from './http-apis/routes.js';
 import type { HttpAuthorizersService } from './http-authorizers/http-authorizers-service.js';
 import {
@@ -11,6 +13,8 @@ import {
   HTTP_ROUTE_AUTHORIZATION_PATH,
 } from './http-authorizers/routes.js';
 import type { HttpLoggingService } from './http-logging/http-logging-service.js';
+import type { HttpMetricsService } from './http-metrics/http-metrics-service.js';
+import { createHttpMetricsRoutes, HTTP_STAGE_METRICS_PATH } from './http-metrics/routes.js';
 import { createHttpLoggingRoutes, HTTP_ACCESS_LOG_PATH } from './http-logging/routes.js';
 import type { HttpApiService } from './http-apis/http-api-service.js';
 import { createRestApiRoutes } from './rest-apis/routes.js';
@@ -40,8 +44,10 @@ export interface ApigatewayServices {
   account: AccountService;
   apis: ApigatewayService;
   httpApis: HttpApiService;
+  apiSettings: ApiSettingsService;
   httpAuthorizers: HttpAuthorizersService;
   httpLogging: HttpLoggingService;
+  httpMetrics: HttpMetricsService;
   restApis: RestApiService;
   restMethods: RestMethodsService;
   restAuthorizers: RestAuthorizersService;
@@ -55,9 +61,11 @@ export function createApigatewayRoutes(services: ApigatewayServices) {
   return new Hono()
     .get('/apis', async (context) => context.json({ apis: await services.apis.listApis() }))
     .route('/', createAccountRoutes(services.account))
+    .route('/', createApiSettingsRoutes(services.apiSettings))
     .route(HTTP_AUTHORIZERS_BASE_PATH, createHttpAuthorizerRoutes(services.httpAuthorizers))
     .route(HTTP_ROUTE_AUTHORIZATION_PATH, createRouteAuthorizationRoutes(services.httpAuthorizers))
     .route(HTTP_ACCESS_LOG_PATH, createHttpLoggingRoutes(services.httpLogging))
+    .route(HTTP_STAGE_METRICS_PATH, createHttpMetricsRoutes(services.httpMetrics))
     .route('/http-apis', createHttpApiRoutes(services.httpApis))
     .route('/vpc-links', createVpcLinkRoutes(services.vpcLinks))
     .route(REST_METHOD_BASE_PATH, createRestMethodRoutes(services.restMethods))

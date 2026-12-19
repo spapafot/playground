@@ -2,15 +2,18 @@ import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
 import { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
 import { EC2Client } from '@aws-sdk/client-ec2';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import type { ServiceModule } from '../service-module.js';
 import type { ApigatewayContext } from './apigateway-context.js';
 import { createAccountService } from './account/account-service.js';
 import { createApigatewayService } from './apis/apis-service.js';
+import { createApiSettingsService } from './api-settings/api-settings-service.js';
 import { createHttpApiService } from './http-apis/http-api-service.js';
 import { createHttpAuthorizersService } from './http-authorizers/http-authorizers-service.js';
 import { createHttpLoggingService } from './http-logging/http-logging-service.js';
+import { createHttpMetricsService } from './http-metrics/http-metrics-service.js';
 import { createRestApiService } from './rest-apis/rest-api-service.js';
 import { createRestAuthorizersService } from './rest-authorizers/rest-authorizers-service.js';
 import { createRestCorsService } from './rest-cors/rest-cors-service.js';
@@ -38,6 +41,10 @@ export const apigatewayModule: ServiceModule = {
         (baseConfig) => new ElasticLoadBalancingV2Client(baseConfig),
       ),
       iam: clients.provider('apigateway-iam', (baseConfig) => new IAMClient(baseConfig)),
+      cloudwatch: clients.provider(
+        'apigateway-cloudwatch',
+        (baseConfig) => new CloudWatchClient(baseConfig),
+      ),
       executeApiBaseUrl: new URL(EXECUTE_API_PATH, config.emulatorEndpoint).toString(),
       region: config.region,
     };
@@ -49,8 +56,10 @@ export const apigatewayModule: ServiceModule = {
         account: createAccountService(context),
         apis,
         httpApis,
+        apiSettings: createApiSettingsService(context),
         httpAuthorizers: createHttpAuthorizersService(context),
         httpLogging: createHttpLoggingService(context, httpApis),
+        httpMetrics: createHttpMetricsService(context),
         restApis,
         restMethods: createRestMethodsService(context),
         restAuthorizers: createRestAuthorizersService(context),

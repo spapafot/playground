@@ -1,5 +1,6 @@
 import type { APIGatewayClient } from '@aws-sdk/client-api-gateway';
 import type { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
+import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { IAMClient } from '@aws-sdk/client-iam';
@@ -22,6 +23,8 @@ export interface ApigatewayContext {
   elb: () => ElasticLoadBalancingV2Client;
   /** Roles API Gateway assumes, such as the account's CloudWatch Logs role. */
   iam: () => IAMClient;
+  /** The AWS/ApiGateway metrics of deployed APIs. */
+  cloudwatch: () => CloudWatchClient;
   /** Where the emulator serves deployed APIs: <endpoint>/_aws/execute-api. */
   executeApiBaseUrl: string;
   /** The one Region the emulator serves, for example us-east-1. */

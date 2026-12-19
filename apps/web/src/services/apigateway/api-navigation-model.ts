@@ -43,6 +43,7 @@ export function buildHttpApiNavItems(
         link('Integrations', apigatewayPaths.httpIntegrations(apiId)),
         link('CORS', apigatewayPaths.httpCors(apiId)),
         link('Reimport', apigatewayPaths.httpReimport(apiId)),
+        link('Export', apigatewayPaths.httpExport(apiId)),
       ],
     },
     { type: 'section', text: 'Deploy', items: [link('Stages', apigatewayPaths.httpStages(apiId))] },

@@ -41,7 +41,10 @@ describe('API navigation', () => {
       'page',
     );
     expect(sideNavigation.getByRole('link', { name: 'Throttling' })).toBeInTheDocument();
-    expect(sideNavigation.queryByRole('link', { name: 'Export' })).not.toBeInTheDocument();
+    expect(sideNavigation.getByRole('link', { name: 'Export' })).toHaveAttribute(
+      'href',
+      `/apigateway/apis/http/${httpApi.id}/export`,
+    );
   });
 
   it('should name the API crumb "<name> (<id>)" and link it to Routes', async () => {

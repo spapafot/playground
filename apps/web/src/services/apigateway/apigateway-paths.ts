@@ -48,6 +48,9 @@ export const apigatewayPaths = {
   httpCreateAuthorizerPattern: `${HTTP_APIS_PATH}/:apiId/authorization/create`,
   httpEditAuthorizerPattern: `${HTTP_APIS_PATH}/:apiId/authorization/:authorizerId/edit`,
   httpLoggingPattern: `${HTTP_APIS_PATH}/:apiId/logging`,
+  httpEditApiPattern: `${HTTP_APIS_PATH}/:apiId/edit`,
+  httpExportPattern: `${HTTP_APIS_PATH}/:apiId/export`,
+  restEditSettingsPattern: `${REST_APIS_PATH}/:apiId/settings/edit`,
   restApiPattern: `${REST_APIS_PATH}/:apiId`,
   restResourcesPattern: `${REST_APIS_PATH}/:apiId/resources`,
   restResourcePattern: `${REST_APIS_PATH}/:apiId/resources/:resourceId`,
@@ -98,6 +101,9 @@ export const apigatewayPaths = {
   httpEditAuthorizer: (apiId: string, authorizerId: string) =>
     `${httpApiPath(apiId)}/authorization/${encodeURIComponent(authorizerId)}/edit`,
   httpLogging: (apiId: string) => `${httpApiPath(apiId)}/logging`,
+  httpEditApi: (apiId: string) => `${httpApiPath(apiId)}/edit`,
+  httpExport: (apiId: string) => `${httpApiPath(apiId)}/export`,
+  restEditSettings: (apiId: string) => `${restApiPath(apiId)}/settings/edit`,
   /** Redirects to Resources; the REST API nav link points here so no two links share an href. */
   restApi: restApiPath,
   restResources: (apiId: string) => `${restApiPath(apiId)}/resources`,

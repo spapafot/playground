@@ -29,6 +29,8 @@ interface HttpApiLayoutProps {
   stageControl?: StageControl;
   /** Actions before the stage control, such as "Delete" on API details. */
   extraActions?: ReactNode;
+  /** False for pages without header actions, such as Export. */
+  hasHeaderActions?: boolean;
   /** Renders the page with the loaded API, which is undefined while it loads. */
   children: (api: HttpApiDetail | undefined) => ReactNode;
 }
@@ -75,6 +77,7 @@ export function HttpApiLayout({
   info,
   stageControl = NO_STAGE_CONTROL,
   extraActions,
+  hasHeaderActions = true,
   children,
 }: HttpApiLayoutProps) {
   const { data: api, error, refetch } = useHttpApi(apiId);
@@ -90,19 +93,21 @@ export function HttpApiLayout({
           info={info}
           description={title ? undefined : (api?.description ?? undefined)}
           actions={
-            <SpaceBetween direction="horizontal" size="xs">
-              {extraActions}
-              {stageControl.kind === 'select' ? (
-                <StageMenu apiId={apiId} control={stageControl} />
-              ) : (
-                <ButtonDropdown items={[]} disabled>
-                  Stage: -
-                </ButtonDropdown>
-              )}
-              <Button variant="primary" onClick={() => setIsDeployOpen(true)}>
-                Deploy
-              </Button>
-            </SpaceBetween>
+            hasHeaderActions && (
+              <SpaceBetween direction="horizontal" size="xs">
+                {extraActions}
+                {stageControl.kind === 'select' ? (
+                  <StageMenu apiId={apiId} control={stageControl} />
+                ) : (
+                  <ButtonDropdown items={[]} disabled>
+                    Stage: -
+                  </ButtonDropdown>
+                )}
+                <Button variant="primary" onClick={() => setIsDeployOpen(true)}>
+                  Deploy
+                </Button>
+              </SpaceBetween>
+            )
           }
         >
           {title ?? api?.name ?? apiId}
