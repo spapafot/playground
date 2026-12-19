@@ -11,6 +11,7 @@ import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 import { cleanUpAlarmFeatures, useAlarmFeatures } from './lib/cloudwatch-alarms.mjs';
 import { cleanUpLogGroupSettings, useLogGroupSettings } from './lib/cloudwatch-log-settings.mjs';
+import { cleanUpMetricPages, useMetricPages } from './lib/cloudwatch-metric-pages.mjs';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
@@ -758,6 +759,7 @@ async function cleanUp() {
   await cleanUpLogGroupSettings(api, suffix);
   await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`).catch(() => {});
   await cleanUpAlarmFeatures(api, suffix);
+  await cleanUpMetricPages(api, suffix);
   await api('DELETE', `/cloudwatch/alarms/${encodeURIComponent(alarmName)}`).catch(() => {});
   for (const name of [dashboardName, dashboardCopyName, renamedDashboardName]) {
     await api('DELETE', `/cloudwatch/dashboards/${encodeURIComponent(name)}`).catch(() => {});
@@ -800,6 +802,19 @@ async function run() {
     await deleteLogStream(page);
     await deleteLogGroup(page);
     await graphMetric(page);
+    await useMetricPages({
+      page,
+      baseUrl: BASE_URL,
+      suffix,
+      metricNamespace,
+      metricName,
+      dimensionName,
+      openPage,
+      expectFlash,
+      screenshot,
+      chooseSelectOption,
+      log,
+    });
     await createAlarmWithWizard(page);
     await waitForAlarmState(page);
     await overviewWithAlarm(page);
