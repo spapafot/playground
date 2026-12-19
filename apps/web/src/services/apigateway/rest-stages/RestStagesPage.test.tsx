@@ -232,6 +232,26 @@ describe('RestStagesPage', () => {
 });
 
 describe('RestStagesPage tabs', () => {
+  it('should link to the execution log group once CloudWatch logs are on', async () => {
+    // Arrange
+    const logged = createRestStageDetail({
+      name: 'prod',
+      logging: { level: 'INFO', dataTrace: false, detailedMetrics: true },
+    });
+    mockStagesApi([prodStage], { detail: logged });
+
+    // Act
+    renderApp(`${STAGES_PATH}?stage=prod`);
+
+    // Assert
+    const logGroupName = `API-Gateway-Execution-Logs_${restApi.id}/prod`;
+    expect(await screen.findByRole('link', { name: logGroupName })).toHaveAttribute(
+      'href',
+      `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`,
+    );
+    expect(screen.getByText('Errors and info logs')).toBeInTheDocument();
+  });
+
   it('should list the stage variables', async () => {
     // Arrange
     mockStagesApi([prodStage]);

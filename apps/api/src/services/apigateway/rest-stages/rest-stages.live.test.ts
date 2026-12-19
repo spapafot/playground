@@ -7,6 +7,8 @@ import {
   invokeDeployedApi,
   LIVE_NAME_PREFIX,
   readJson,
+  readLogMessages,
+  removeLogGroup,
   removeRole,
   sendJson,
 } from '../apigateway-live-helpers.js';
@@ -237,7 +239,11 @@ describeLive('API Gateway account settings against the emulator', () => {
       'PUT',
       previousRoleArn ? { mode: 'existing', roleArn: previousRoleArn } : { mode: 'none' },
     );
-    if (apiId) await app.request(`/api/apigateway/rest-apis/${apiId}`, { method: 'DELETE' });
+    if (apiId) {
+      await app.request(`/api/apigateway/rest-apis/${apiId}`, { method: 'DELETE' });
+      // Turning on execution logging makes API Gateway create the stage's log group
+      await removeLogGroup(`API-Gateway-Execution-Logs_${apiId}/${STAGE_NAME}`);
+    }
     await removeLogsRole();
   });
 
@@ -289,10 +295,16 @@ describeLive('API Gateway account settings against the emulator', () => {
       200,
     );
 
+    await invokeDeployedApi(stage.invokeUrl);
+    const messages = await readLogMessages(`API-Gateway-Execution-Logs_${apiId}/${STAGE_NAME}`);
+
     // Assert
     expect(withoutRole.status, await withoutRole.text()).toBe(400);
     expect(account.cloudwatchRoleArn).toBe(role.roleArn);
     expect(stage.logging).toEqual({ level: 'INFO', dataTrace: true, detailedMetrics: true });
+    expect(messages.some((message) => message.includes('Starting execution for request'))).toBe(
+      true,
+    );
   });
 
   it('should make a new role that API Gateway can assume and set it', async () => {

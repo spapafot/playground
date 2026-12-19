@@ -140,6 +140,8 @@ export const apigatewayPaths = {
   restStageCanary: (apiId: string, stageName: string) =>
     `${restApiPath(apiId)}/stages/${encodeURIComponent(stageName)}/canary`,
   restSettings: (apiId: string) => `${restApiPath(apiId)}/settings`,
+  /** The CloudWatch page of a log group, owned by the CloudWatch service. */
+  logGroup: (logGroupName: string) => `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`,
   /** The Lambda console page of a function, owned by the Lambda service. */
   lambdaFunction: (functionName: string) =>
     `${LAMBDA_FUNCTIONS_PATH}/${encodeURIComponent(functionName)}`,

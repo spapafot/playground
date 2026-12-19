@@ -7,6 +7,11 @@ import {
   LambdaClient,
 } from '@aws-sdk/client-lambda';
 import {
+  CloudWatchLogsClient,
+  DeleteLogGroupCommand,
+  FilterLogEventsCommand,
+} from '@aws-sdk/client-cloudwatch-logs';
+import {
   CreateRoleCommand,
   DeleteRoleCommand,
   DeleteRolePolicyCommand,
@@ -171,4 +176,26 @@ export async function removeRole(name: string): Promise<void> {
   } catch {
     // Already deleted, or never made because the test failed earlier
   }
+}
+
+/** Deletes a log group that a test made API Gateway write; a missing group is fine. */
+export async function removeLogGroup(logGroupName: string): Promise<void> {
+  const logs = new CloudWatchLogsClient(clientConfig());
+  await logs.send(new DeleteLogGroupCommand({ logGroupName })).catch(() => undefined);
+}
+
+const LOG_POLL_ATTEMPTS = 20;
+const LOG_POLL_INTERVAL_MS = 250;
+
+/** The messages of a log group, waiting a little for the first ones to arrive. */
+export async function readLogMessages(logGroupName: string): Promise<string[]> {
+  const logs = new CloudWatchLogsClient(clientConfig());
+  for (let attempt = 0; attempt < LOG_POLL_ATTEMPTS; attempt += 1) {
+    const { events = [] } = await logs
+      .send(new FilterLogEventsCommand({ logGroupName }))
+      .catch(() => ({ events: [] }));
+    if (events.length > 0) return events.map((event) => event.message ?? '');
+    await wait(LOG_POLL_INTERVAL_MS);
+  }
+  return [];
 }

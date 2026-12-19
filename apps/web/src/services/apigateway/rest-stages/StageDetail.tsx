@@ -7,6 +7,7 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
+import { RouterLink } from '../../../components/RouterLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
@@ -42,7 +43,19 @@ function throttlingItems(stage: RestStageDetail, account: AccountSettings | unde
   ];
 }
 
-function LogsAndTracingTab({ stage, onEdit }: { stage: RestStageDetail; onEdit: () => void }) {
+/** Where API Gateway writes a stage's execution logs. */
+export function executionLogGroupName(apiId: string, stageName: string): string {
+  return `API-Gateway-Execution-Logs_${apiId}/${stageName}`;
+}
+
+interface LogsAndTracingTabProps {
+  apiId: string;
+  stage: RestStageDetail;
+  onEdit: () => void;
+}
+
+function LogsAndTracingTab({ apiId, stage, onEdit }: LogsAndTracingTabProps) {
+  const logGroupName = executionLogGroupName(apiId, stage.name);
   return (
     <Container
       header={
@@ -55,6 +68,17 @@ function LogsAndTracingTab({ stage, onEdit }: { stage: RestStageDetail; onEdit: 
         columns={LOG_COLUMNS}
         items={[
           { label: 'CloudWatch logs', value: formatLoggingLevel(stage.logging.level) },
+          {
+            label: 'Execution log group',
+            value:
+              stage.logging.level === 'OFF' ? (
+                EMPTY_VALUE
+              ) : (
+                <RouterLink href={apigatewayPaths.logGroup(logGroupName)}>
+                  {logGroupName}
+                </RouterLink>
+              ),
+          },
           { label: 'Data tracing', value: formatOnOff(stage.logging.dataTrace) },
           { label: 'Detailed metrics', value: formatOnOff(stage.logging.detailedMetrics) },
           { label: 'X-Ray tracing', value: formatOnOff(stage.tracingEnabled) },
@@ -148,7 +172,9 @@ export function StageDetail({ apiId, stageName, onDelete }: StageDetailProps) {
           {
             id: STAGE_TABS.logs,
             label: 'Logs and tracing',
-            content: <LogsAndTracingTab stage={stage} onEdit={() => navigate(editHref)} />,
+            content: (
+              <LogsAndTracingTab apiId={apiId} stage={stage} onEdit={() => navigate(editHref)} />
+            ),
           },
           {
             id: STAGE_TABS.variables,
