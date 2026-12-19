@@ -115,4 +115,27 @@ describe('MetricStreamDetailPage', () => {
       },
     ]);
   });
+
+  it('should delete the stream, open the list and not ask for the deleted stream again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [streamUrl(STREAM_NAME)]: { body: { stream: createStream() } },
+      [`DELETE ${streamUrl(STREAM_NAME)}`]: { status: 204 },
+      [STREAMS_URL]: { body: { streams: [] } },
+    });
+    renderApp(DETAIL_PATH);
+    await screen.findByRole('heading', { level: 1, name: STREAM_NAME });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText(`Metric stream ${STREAM_NAME} was deleted.`)).toBeVisible();
+    expect(await screen.findByRole('heading', { name: /Metric streams/ })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'GET', streamUrl(STREAM_NAME))).toHaveLength(1);
+  });
 });

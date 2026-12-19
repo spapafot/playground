@@ -77,7 +77,11 @@ export function useSaveDashboard(
   });
 }
 
-/** The old name's queries go; the list refetches. Renaming keeps the dashboard count. */
+/**
+ * The new name's query gets the renamed dashboard; the list refetches. The old name's query is
+ * left alone: its page re-renders once before it navigates away, and a removed query would
+ * refetch into a 404 there. Renaming keeps the dashboard count.
+ */
 export function useRenameDashboard(): UseMutationResult<
   DashboardDetail,
   ApiError,
@@ -86,8 +90,7 @@ export function useRenameDashboard(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation<DashboardDetail, ApiError, RenameDashboardInput>({
     mutationFn: dashboardsApi.renameDashboard,
-    onSuccess: (dashboard, { name }) => {
-      queryClient.removeQueries({ queryKey: dashboardsQueryKeys.dashboard(name) });
+    onSuccess: (dashboard) => {
       queryClient.setQueryData(dashboardsQueryKeys.dashboard(dashboard.name), dashboard);
     },
     onSettled: async () => {
@@ -128,10 +131,9 @@ export function useDeleteDashboards(): UseMutationResult<
       }
       return result;
     },
-    onSettled: async (result) => {
-      for (const name of result?.succeededNames ?? []) {
-        queryClient.removeQueries({ queryKey: dashboardsQueryKeys.dashboard(name) });
-      }
+    // Only the list is refreshed: a deleted dashboard's own page re-renders once before it
+    // navigates away, and a removed dashboard query would refetch into a 404 there
+    onSettled: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: dashboardsQueryKeys.dashboards, exact: true }),
         queryClient.invalidateQueries({ queryKey: queryKeys.services }),

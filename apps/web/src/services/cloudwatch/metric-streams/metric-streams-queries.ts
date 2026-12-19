@@ -70,12 +70,15 @@ export function useUpdateMetricStream(
 
 export function useDeleteMetricStream(): UseMutationResult<void, ApiError, string> {
   const queryClient = useQueryClient();
-  const invalidate = useInvalidateStreams();
   return useMutation<void, ApiError, string>({
     mutationFn: metricStreamsApi.deleteStream,
-    onSuccess: async (_result, name) => {
-      queryClient.removeQueries({ queryKey: metricStreamsQueryKeys.stream(name), exact: true });
-      await invalidate();
+    // Only the list is refreshed: the deleted stream's own page re-renders once before it
+    // navigates away, and a removed or invalidated stream query would refetch into a 404 there
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: metricStreamsQueryKeys.streams, exact: true }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.services }),
+      ]);
     },
   });
 }

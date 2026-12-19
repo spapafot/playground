@@ -69,6 +69,8 @@ describe('Dashboard actions', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'orders-v2' })).toBeVisible();
     expect(getRequestBodies(fetchMock, 'POST', RENAME_URL)).toEqual([{ newName: 'orders-v2' }]);
     expect(window.localStorage.getItem(FAVORITE_DASHBOARDS_KEY)).toBe('["orders-v2"]');
+    // The old name no longer exists, so its page must not ask for it again on the way out
+    expect(getRequestBodies(fetchMock, 'GET', cloudwatchApiUrls.dashboard(NAME))).toHaveLength(1);
   });
 
   it('should show a taken name on the Name field when renaming', async () => {
@@ -173,6 +175,7 @@ describe('Dashboard actions', () => {
     expect(getRequestBodies(fetchMock, 'DELETE', cloudwatchApiUrls.dashboard(NAME))).toHaveLength(
       1,
     );
+    expect(getRequestBodies(fetchMock, 'GET', cloudwatchApiUrls.dashboard(NAME))).toHaveLength(1);
   });
 
   it('should star the dashboard from its page', async () => {
