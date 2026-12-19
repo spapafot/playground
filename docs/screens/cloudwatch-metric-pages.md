@@ -4,6 +4,18 @@ The Metrics section's pages beyond Classic metrics: Query Studio, Explorer and S
 
 Every screen here was built without a capture. Labels follow the console's conventions and the names the AWS documentation gives these settings.
 
+## Query Studio
+
+- Side nav "Metrics" > "Query Studio". Description "Query your metrics with Metrics Insights SQL, graph the results and save queries to run again."
+- Container "Metrics Insights query" with a segmented control "Builder" / "Editor" and the actions "Save as new query" (only while a saved query is open), "Save", "Run" (primary). While a saved query is open, the header says "Saved query: <name>".
+- Builder: "Namespace", "Metric name" and "Statistic" (Average (AVG), Sum (SUM), Minimum (MIN), Maximum (MAX), Sample count (COUNT)) in three columns; "Filter by - optional" rows Dimension | Operator (=, !=) | Value with "Add filter"; then "Group by - optional" (dimensions of the metric), "Order by - optional" (None or a statistic, then Descending / Ascending) and "Limit - optional" (1 to 500). The SQL it writes shows under "SQL", for example `SELECT AVG(Latency) FROM "lc-shop" GROUP BY Api ORDER BY AVG() DESC LIMIT 10`. Names that are not plain identifiers are double-quoted; quotes in values are doubled.
+- Switching to "Editor" copies the builder's SQL into the editor ("SQL query", the code editor in SQL mode). The editor's text does not go back to the builder.
+- Run checks the builder ("Choose a namespace.", "Choose a metric.", the limit) or the editor ("Enter a query.", at most 2,048 characters). A refused query shows the error alert "The query could not be run" with the emulator's reason.
+- Container "Query results" with the graph time range control (1h to 1w, Custom) in its header: the graph, then the table "Results (n)": Label | Data points | Minimum | Maximum | Latest value. Empty: "The query returned no data in this time range." Before the first run: "Run a query to see its results."
+- Table "Saved queries (n)" with "Find saved queries": Name (the path with its folders, a link that opens the query in the editor and runs it) | Last updated. Actions "Delete" (typed confirmation; "Saved query <name> was deleted.") and "Rename".
+- "Save" updates the open query ("Query <name> was saved."); without one, and with "Save as new query", it opens the dialog "Save query": "Query name" with the description 'Put the query in folders with slashes, for example "team/latency".' "Rename query" uses the same field with "Rename" ("Query <old> was renamed to <new>."). The name can't be empty, start or end with a slash, contain "//" or be taken.
+- PromQL is left out: Playground has no way to run a PromQL query against the emulator, so the language choice is not shown, and saved PromQL and metric math queries are not listed.
+
 ## Metric streams list
 
 - Side nav "Metrics" > "Streams". Page title "Metric streams", breadcrumb "Streams".
@@ -43,6 +55,9 @@ Every screen here was built without a capture. Labels follow the console's conve
 - The stream keeps its state: a stopped stream stays stopped after an edit.
 
 ## Emulator behaviour
+
+- Metrics Insights SQL runs: SELECT with AVG, SUM, MIN, MAX and COUNT, FROM a namespace or SCHEMA(), WHERE with =, !=, LIKE, IN and AND, GROUP BY, ORDER BY a statistic and LIMIT. A grouped query answers one series per group, labelled with the metric name and the group values; an ungrouped one is labelled with the query id. A syntax error answers 400 "Error in expression '<id>': Invalid syntax".
+- Saved queries (metric data query definitions) keep any path; a taken path answers 409.
 
 - A running stream delivers: new metric data in its namespaces reaches the Firehose stream as JSON records, and the stream publishes `PublishErrorRate` under `AWS/CloudWatch/MetricStreams`.
 - The emulator accepts a Firehose stream that does not exist and a Firehose ARN of any shape, so the form checks the ARN's shape itself. It refuses a role ARN that is not an IAM role ARN and a name with other characters.
