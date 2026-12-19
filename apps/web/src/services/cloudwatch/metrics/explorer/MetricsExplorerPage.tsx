@@ -249,7 +249,7 @@ export function MetricsExplorerPage() {
                   {result.error.message}
                 </Alert>
               )}
-              {settings.splitBy && values.length > MAX_SPLIT_GRAPHS && (
+              {settings.splitBy !== '' && values.length > MAX_SPLIT_GRAPHS && (
                 <Alert type="info">
                   Showing the first {MAX_SPLIT_GRAPHS} of {values.length} values of{' '}
                   {settings.splitBy}. Add a filter under From to see the others.

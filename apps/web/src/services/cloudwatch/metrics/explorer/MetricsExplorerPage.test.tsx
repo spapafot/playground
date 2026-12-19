@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { cloudwatchApiUrls } from '../../cloudwatch-test-data';
@@ -91,5 +91,28 @@ describe('MetricsExplorerPage', () => {
         expression: `SELECT AVG(Latency) FROM "${NAMESPACE}" GROUP BY Stage`,
       }),
     ]);
+  });
+
+  it('should graph a metric without a split and without list key warnings', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockApi({
+      [cloudwatchApiUrls.metrics]: { body: { metrics } },
+      [`POST ${cloudwatchApiUrls.metricData}`]: { body: { results: [] } },
+    });
+    renderApp(PAGE_PATH);
+
+    // Act
+    await choose(user, /^Namespace/, NAMESPACE);
+    await choose(user, /^Metric name/, 'Latency');
+
+    // Assert
+    expect(await screen.findByText('Latency (Average)')).toBeVisible();
+    const keyWarnings = consoleError.mock.calls.filter((call) =>
+      String(call[0]).includes('unique "key" prop'),
+    );
+    consoleError.mockRestore();
+    expect(keyWarnings).toEqual([]);
   });
 });

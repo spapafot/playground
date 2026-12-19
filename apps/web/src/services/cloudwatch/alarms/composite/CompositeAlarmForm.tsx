@@ -166,7 +166,7 @@ export function CompositeAlarmForm({ alarm }: CompositeAlarmFormProps) {
                   }
                 />
               </FormField>
-              {values.actionsSuppressor && (
+              {values.actionsSuppressor !== NO_SUPPRESSOR && (
                 <>
                   <FormField
                     label="Wait period (seconds)"

@@ -288,7 +288,7 @@ export function QueryStudioPage() {
                   catalog={catalog}
                   isLoadingMetrics={metrics.isPending}
                 />
-                {builder.namespace && builder.metricName && (
+                {builder.namespace !== '' && builder.metricName !== '' && (
                   <FormField label="SQL">
                     <Box variant="code">{buildInsightsSql(builder)}</Box>
                   </FormField>

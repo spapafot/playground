@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { cloudwatchApiUrls } from '../../cloudwatch-test-data';
@@ -210,5 +210,22 @@ describe('QueryStudioPage', () => {
     ]);
     expect(await screen.findByText('Saved query team/latency was deleted.')).toBeVisible();
     expect(await screen.findByText('No saved queries')).toBeVisible();
+  });
+
+  it('should render the empty builder without list key warnings', async () => {
+    // Arrange
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockApi(baseRoutes());
+
+    // Act
+    renderApp(PAGE_PATH);
+    await screen.findByRole('heading', { level: 1, name: 'Query Studio' });
+
+    // Assert
+    const keyWarnings = consoleError.mock.calls.filter((call) =>
+      String(call[0]).includes('unique "key" prop'),
+    );
+    consoleError.mockRestore();
+    expect(keyWarnings).toEqual([]);
   });
 });

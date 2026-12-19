@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { cloudwatchApiUrls, createAlarm, TOPIC_ARN } from '../../cloudwatch-test-data';
@@ -170,5 +170,25 @@ describe('CompositeAlarmForm', () => {
     expect(
       screen.queryByRole('button', { name: 'Add Auto Scaling action' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('should open without a suppressor and without list key warnings', async () => {
+    // Arrange
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockFormApi();
+
+    // Act
+    renderApp('/cloudwatch/alarms/create-composite?alarm=orders-latency');
+
+    // Assert
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Create composite alarm' }),
+    ).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: 'Wait period' })).not.toBeInTheDocument();
+    const keyWarnings = consoleError.mock.calls.filter((call) =>
+      String(call[0]).includes('unique "key" prop'),
+    );
+    consoleError.mockRestore();
+    expect(keyWarnings).toEqual([]);
   });
 });
