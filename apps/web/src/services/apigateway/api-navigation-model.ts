@@ -30,6 +30,7 @@ export function buildHttpApiNavItems(
 ): SideNavigationProps.Item[] {
   return [
     link('APIs', apigatewayPaths.apis),
+    link('VPC links', apigatewayPaths.vpcLinks),
     { type: 'divider' },
     link(formatApiNavText(apiId, apiName), apigatewayPaths.httpApi(apiId)),
     { type: 'divider' },
@@ -64,6 +65,7 @@ export function buildRestApiNavItems(
 ): SideNavigationProps.Item[] {
   return [
     link('APIs', apigatewayPaths.apis),
+    link('VPC links', apigatewayPaths.vpcLinks),
     { type: 'divider' },
     link(formatApiNavText(apiId, apiName), apigatewayPaths.restApi(apiId)),
     { type: 'divider' },

@@ -80,6 +80,10 @@ export interface RouteSettingsInput {
 
 export interface AccountSettings {
   throttling: { burstLimit: number | null; rateLimit: number | null };
+  /** The role API Gateway assumes to write CloudWatch logs. */
+  cloudwatchRoleArn: string | null;
+  features: string[];
+  apiKeyVersion: string | null;
 }
 
 export interface HttpRoute {

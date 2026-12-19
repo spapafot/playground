@@ -2,7 +2,6 @@ import {
   APIGatewayClient,
   CreateDeploymentCommand,
   DeleteMethodCommand,
-  GetAccountCommand,
   GetMethodCommand,
   GetStagesCommand,
   GetTagsCommand,
@@ -305,21 +304,6 @@ describe('stages and deployments', () => {
       stageDescription: undefined,
       description: 'First release',
     });
-  });
-});
-
-describe('getAccount', () => {
-  it('should answer the account throttling limits', async () => {
-    // Arrange
-    apiGatewayMock.on(GetAccountCommand).resolves({
-      throttleSettings: { burstLimit: 5000, rateLimit: 10000 },
-    });
-
-    // Act
-    const account = await service.getAccount();
-
-    // Assert
-    expect(account).toEqual({ throttling: { burstLimit: 5000, rateLimit: 10000 } });
   });
 });
 

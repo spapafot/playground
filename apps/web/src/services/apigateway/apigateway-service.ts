@@ -4,10 +4,12 @@ import { SERVICE_ICONS } from '../../components/service-icons';
 import type { ServiceDefinition } from '../types';
 import { HttpApiNavigation } from './ApiNavigation';
 import { APIGATEWAY_BASE_PATH, apigatewayPaths } from './apigateway-paths';
+import { ACCOUNT_ROUTES, SETTINGS_TITLE } from './account/account-routes';
 import { REST_AUTHORIZER_ROUTES } from './rest-authorizers/rest-authorizers-routes';
 import { REST_CORS_ROUTES } from './rest-cors/rest-cors-routes';
 import { REST_METHOD_ROUTES } from './rest-method/rest-method-routes';
 import { REST_MODEL_ROUTES } from './rest-models/rest-models-routes';
+import { REST_STAGE_ROUTES } from './rest-stages/rest-stages-routes';
 import { VPC_LINK_ROUTES, VPC_LINKS_TITLE } from './vpc-links/vpc-links-routes';
 import {
   apiId,
@@ -67,9 +69,6 @@ const CreateResourcePage = lazy(async () => ({
 const CreateMethodPage = lazy(async () => ({
   default: (await import('./rest-api/CreateMethodPage')).CreateMethodPage,
 }));
-const RestStagesPage = lazy(async () => ({
-  default: (await import('./rest-api/RestStagesPage')).RestStagesPage,
-}));
 const RestApiSettingsPage = lazy(async () => ({
   default: (await import('./rest-api/RestApiSettingsPage')).RestApiSettingsPage,
 }));
@@ -105,6 +104,8 @@ export const apigatewayService: ServiceDefinition = {
   navItems: [
     { type: 'link', text: APIS_TITLE, href: apigatewayPaths.apis },
     { type: 'link', text: VPC_LINKS_TITLE, href: apigatewayPaths.vpcLinks },
+    { type: 'divider' },
+    { type: 'link', text: SETTINGS_TITLE, href: apigatewayPaths.settings },
   ],
   routes: [
     {
@@ -319,16 +320,8 @@ export const apigatewayService: ServiceDefinition = {
     ...REST_AUTHORIZER_ROUTES,
     ...REST_MODEL_ROUTES,
     ...VPC_LINK_ROUTES,
-    {
-      path: apigatewayPaths.restStagesPattern,
-      component: RestStagesPage,
-      pageTitle: (params) => `Stages | ${apiId(params)}`,
-      breadcrumbs: (params) => [
-        ...restApiBreadcrumbs(params),
-        { text: 'Stages', href: apigatewayPaths.restStages(apiId(params)) },
-      ],
-      ...REST_API_CHROME,
-    },
+    ...ACCOUNT_ROUTES,
+    ...REST_STAGE_ROUTES,
     {
       path: apigatewayPaths.restSettingsPattern,
       component: RestApiSettingsPage,

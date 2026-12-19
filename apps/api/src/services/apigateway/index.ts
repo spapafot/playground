@@ -2,9 +2,11 @@ import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
 import { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
 import { EC2Client } from '@aws-sdk/client-ec2';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import type { ServiceModule } from '../service-module.js';
 import type { ApigatewayContext } from './apigateway-context.js';
+import { createAccountService } from './account/account-service.js';
 import { createApigatewayService } from './apis/apis-service.js';
 import { createHttpApiService } from './http-apis/http-api-service.js';
 import { createRestApiService } from './rest-apis/rest-api-service.js';
@@ -12,6 +14,7 @@ import { createRestAuthorizersService } from './rest-authorizers/rest-authorizer
 import { createRestCorsService } from './rest-cors/rest-cors-service.js';
 import { createRestMethodsService } from './rest-methods/rest-methods-service.js';
 import { createRestModelsService } from './rest-models/rest-models-service.js';
+import { createRestStagesService } from './rest-stages/rest-stages-service.js';
 import { createVpcLinksService } from './vpc-links/vpc-links-service.js';
 import { createApigatewayRoutes } from './routes.js';
 
@@ -32,6 +35,7 @@ export const apigatewayModule: ServiceModule = {
         'apigateway-elbv2',
         (baseConfig) => new ElasticLoadBalancingV2Client(baseConfig),
       ),
+      iam: clients.provider('apigateway-iam', (baseConfig) => new IAMClient(baseConfig)),
       executeApiBaseUrl: new URL(EXECUTE_API_PATH, config.emulatorEndpoint).toString(),
       region: config.region,
     };
@@ -40,6 +44,7 @@ export const apigatewayModule: ServiceModule = {
     const apis = createApigatewayService(httpApis, restApis);
     return {
       routes: createApigatewayRoutes({
+        account: createAccountService(context),
         apis,
         httpApis,
         restApis,
@@ -47,6 +52,7 @@ export const apigatewayModule: ServiceModule = {
         restAuthorizers: createRestAuthorizersService(context),
         restModels: createRestModelsService(context),
         restCors: createRestCorsService(context),
+        restStages: createRestStagesService(context),
         vpcLinks: createVpcLinksService(context),
       }),
       countResources: apis.countApis,

@@ -45,6 +45,7 @@ describe('buildHttpApiNavItems', () => {
     // Assert
     expect(items.map((item) => ('text' in item ? item.text : '---'))).toEqual([
       'APIs',
+      'VPC links',
       '---',
       `API: orders-api(${API_ID})`,
       '---',
@@ -55,6 +56,7 @@ describe('buildHttpApiNavItems', () => {
     ]);
     expect(collectLinks(items)).toEqual([
       { text: 'APIs', href: '/apigateway/apis' },
+      { text: 'VPC links', href: '/apigateway/vpc-links' },
       { text: `API: orders-api(${API_ID})`, href: HTTP_API_PATH },
       { text: 'Routes', href: `${HTTP_API_PATH}/routes` },
       { text: 'Integrations', href: `${HTTP_API_PATH}/integrations` },
@@ -75,6 +77,7 @@ describe('buildRestApiNavItems', () => {
     // Assert
     expect(links).toEqual([
       { text: 'APIs', href: '/apigateway/apis' },
+      { text: 'VPC links', href: '/apigateway/vpc-links' },
       { text: `API: pets-api(${API_ID})`, href: REST_API_PATH },
       { text: 'Resources', href: `${REST_API_PATH}/resources` },
       { text: 'Stages', href: `${REST_API_PATH}/stages` },

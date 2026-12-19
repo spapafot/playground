@@ -6,7 +6,13 @@ import {
   GetFunctionConfigurationCommand,
   LambdaClient,
 } from '@aws-sdk/client-lambda';
-import { CreateRoleCommand, DeleteRoleCommand, IAMClient } from '@aws-sdk/client-iam';
+import {
+  CreateRoleCommand,
+  DeleteRoleCommand,
+  DeleteRolePolicyCommand,
+  IAMClient,
+  ListRolePoliciesCommand,
+} from '@aws-sdk/client-iam';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { strToU8, zipSync } from 'fflate';
 import { expect } from 'vitest';
@@ -20,6 +26,16 @@ const LAMBDA_TRUST_POLICY = JSON.stringify({
   Version: '2012-10-17',
   Statement: [
     { Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' }, Action: 'sts:AssumeRole' },
+  ],
+});
+const API_GATEWAY_TRUST_POLICY = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [
+    {
+      Effect: 'Allow',
+      Principal: { Service: 'apigateway.amazonaws.com' },
+      Action: 'sts:AssumeRole',
+    },
   ],
 });
 const RUNTIME = 'nodejs22.x';
@@ -130,4 +146,29 @@ export async function createTestFunction(
       await iam.send(new DeleteRoleCommand({ RoleName: roleName })).catch(() => undefined);
     },
   };
+}
+
+/** A role API Gateway may assume, as the account's CloudWatch Logs role needs; delete it afterwards. */
+export async function createApigatewayRole(
+  name: string,
+): Promise<{ roleArn: string; remove: () => Promise<void> }> {
+  const iam = new IAMClient(clientConfig());
+  const { Role } = await iam.send(
+    new CreateRoleCommand({ RoleName: name, AssumeRolePolicyDocument: API_GATEWAY_TRUST_POLICY }),
+  );
+  return { roleArn: Role?.Arn ?? '', remove: () => removeRole(name) };
+}
+
+/** Deletes a role with its inline policies; a role that is gone already is fine. */
+export async function removeRole(name: string): Promise<void> {
+  const iam = new IAMClient(clientConfig());
+  try {
+    const { PolicyNames = [] } = await iam.send(new ListRolePoliciesCommand({ RoleName: name }));
+    for (const policyName of PolicyNames) {
+      await iam.send(new DeleteRolePolicyCommand({ RoleName: name, PolicyName: policyName }));
+    }
+    await iam.send(new DeleteRoleCommand({ RoleName: name }));
+  } catch {
+    // Already deleted, or never made because the test failed earlier
+  }
 }

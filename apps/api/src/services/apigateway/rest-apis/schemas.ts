@@ -18,7 +18,7 @@ const ROLE_ARN_PATTERN = /^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@/-]+$/;
 /** A literal path part, a {parameter} or a greedy {proxy+} parameter. */
 const PATH_PART_PATTERN = /^(\{[A-Za-z0-9._-]+\+?\}|[A-Za-z0-9._~:@!$&'()*,;=-]+)$/;
 
-const restStageName = z
+export const restStageName = z
   .string()
   .max(MAX_STAGE_NAME_LENGTH)
   .regex(REST_STAGE_NAME_PATTERN, 'Stage names use letters, numbers, - and _');

@@ -6,7 +6,6 @@ import {
   DeleteResourceCommand,
   DeleteRestApiCommand,
   DeleteStageCommand,
-  GetAccountCommand,
   GetMethodCommand,
   GetRestApiCommand,
   GetStagesCommand,
@@ -26,7 +25,6 @@ import type { ApigatewayContext } from '../apigateway-context.js';
 import { grantApiInvokePermission } from '../lambda-permission.js';
 import { withRequestValidator } from './request-validators.js';
 import {
-  type AccountSettings,
   type CreateMethodInput,
   type CreateRestApiInput,
   type DeployInput,
@@ -43,7 +41,6 @@ import {
   SUCCESS_STATUS_CODE,
   type TestInvokeInput,
   type TestInvokeResult,
-  toAccountSettings,
   toPutIntegrationInput,
   toRestApiDetail,
   toRestApiSummary,
@@ -253,11 +250,6 @@ export function createRestApiService(context: ApigatewayContext) {
     }
   }
 
-  /** Account throttling covers HTTP APIs too, but only the REST API (v1) has GetAccount. */
-  async function getAccount(): Promise<AccountSettings> {
-    return toAccountSettings(await getClient().send(new GetAccountCommand({})));
-  }
-
   return {
     listRestApis,
     getRestApi,
@@ -275,7 +267,6 @@ export function createRestApiService(context: ApigatewayContext) {
     deleteStage,
     getTags,
     setTags,
-    getAccount,
   };
 }
 

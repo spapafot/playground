@@ -28,7 +28,6 @@ function createStubs() {
     createResource: vi.fn().mockResolvedValue({ id: 'res1' }),
     getMethod: vi.fn().mockResolvedValue({ httpMethod: 'GET' }),
     deploy: vi.fn().mockResolvedValue({ deploymentId: 'dep1' }),
-    getAccount: vi.fn().mockResolvedValue({ throttling: { burstLimit: 5000, rateLimit: 10000 } }),
     getTags: vi.fn().mockResolvedValue({ team: 'core' }),
     setTags: vi.fn().mockResolvedValue(undefined),
   };
@@ -390,22 +389,6 @@ describe('API Gateway routes', () => {
         'dev',
         'GET /orders/{id}',
       );
-    });
-  });
-
-  describe('GET /account', () => {
-    it('should answer the account throttling under the account key', async () => {
-      // Arrange
-      const { routes } = createApp();
-
-      // Act
-      const response = await call(routes, '/account');
-
-      // Assert
-      expect(response).toEqual({
-        status: 200,
-        body: { account: { throttling: { burstLimit: 5000, rateLimit: 10000 } } },
-      });
     });
   });
 

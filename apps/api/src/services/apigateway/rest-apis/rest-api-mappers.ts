@@ -181,18 +181,25 @@ export interface DeployInput {
 
 export interface AccountSettings {
   throttling: { burstLimit: number | null; rateLimit: number | null };
+  /** The role API Gateway assumes to write CloudWatch logs. */
+  cloudwatchRoleArn: string | null;
+  features: string[];
+  apiKeyVersion: string | null;
 }
 
-export function toAccountSettings(account: Pick<Account, 'throttleSettings'>): AccountSettings {
+export function toAccountSettings(account: Account): AccountSettings {
   return {
     throttling: {
       burstLimit: account.throttleSettings?.burstLimit ?? null,
       rateLimit: account.throttleSettings?.rateLimit ?? null,
     },
+    cloudwatchRoleArn: account.cloudwatchRoleArn || null,
+    features: account.features ?? [],
+    apiKeyVersion: account.apiKeyVersion ?? null,
   };
 }
 
-function toIsoDate(date: Date | undefined): string | null {
+export function toIsoDate(date: Date | undefined): string | null {
   return date ? date.toISOString() : null;
 }
 

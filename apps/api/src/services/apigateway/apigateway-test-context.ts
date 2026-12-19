@@ -2,6 +2,7 @@ import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
 import { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
 import { EC2Client } from '@aws-sdk/client-ec2';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import type { ApigatewayContext } from './apigateway-context.js';
 
@@ -21,12 +22,14 @@ export function createTestApigatewayContext(): ApigatewayContext {
   const lambda = new LambdaClient(TEST_CLIENT_CONFIG);
   const ec2 = new EC2Client(TEST_CLIENT_CONFIG);
   const elb = new ElasticLoadBalancingV2Client(TEST_CLIENT_CONFIG);
+  const iam = new IAMClient(TEST_CLIENT_CONFIG);
   return {
     rest: () => rest,
     http: () => http,
     lambda: () => lambda,
     ec2: () => ec2,
     elb: () => elb,
+    iam: () => iam,
     executeApiBaseUrl: TEST_EXECUTE_API_BASE_URL,
     region: 'us-east-1',
   };

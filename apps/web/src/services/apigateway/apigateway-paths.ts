@@ -66,6 +66,12 @@ export const apigatewayPaths = {
   vpcLinks: `${APIGATEWAY_BASE_PATH}/vpc-links`,
   createVpcLink: `${APIGATEWAY_BASE_PATH}/vpc-links/create`,
   restStagesPattern: `${REST_APIS_PATH}/:apiId/stages`,
+  restCreateStagePattern: `${REST_APIS_PATH}/:apiId/stages/create`,
+  restEditStagePattern: `${REST_APIS_PATH}/:apiId/stages/:stageName/edit`,
+  restStageVariablesPattern: `${REST_APIS_PATH}/:apiId/stages/:stageName/variables`,
+  restStageCanaryPattern: `${REST_APIS_PATH}/:apiId/stages/:stageName/canary`,
+  settings: `${APIGATEWAY_BASE_PATH}/settings`,
+  editSettings: `${APIGATEWAY_BASE_PATH}/settings/edit`,
   restSettingsPattern: `${REST_APIS_PATH}/:apiId/settings`,
   httpApi: httpApiPath,
   httpRoutes: (apiId: string) => `${httpApiPath(apiId)}/routes`,
@@ -123,6 +129,16 @@ export const apigatewayPaths = {
   restEditModel: (apiId: string, modelName: string) =>
     `${restApiPath(apiId)}/models/${encodeURIComponent(modelName)}/edit`,
   restStages: (apiId: string) => `${restApiPath(apiId)}/stages`,
+  /** The Stages page with the stage open, on one of its tabs when given. */
+  restStage: (apiId: string, stageName: string, tab?: string) =>
+    `${restApiPath(apiId)}/stages?${new URLSearchParams({ stage: stageName, ...(tab ? { tab } : {}) }).toString()}`,
+  restCreateStage: (apiId: string) => `${restApiPath(apiId)}/stages/create`,
+  restEditStage: (apiId: string, stageName: string) =>
+    `${restApiPath(apiId)}/stages/${encodeURIComponent(stageName)}/edit`,
+  restStageVariables: (apiId: string, stageName: string) =>
+    `${restApiPath(apiId)}/stages/${encodeURIComponent(stageName)}/variables`,
+  restStageCanary: (apiId: string, stageName: string) =>
+    `${restApiPath(apiId)}/stages/${encodeURIComponent(stageName)}/canary`,
   restSettings: (apiId: string) => `${restApiPath(apiId)}/settings`,
   /** The Lambda console page of a function, owned by the Lambda service. */
   lambdaFunction: (functionName: string) =>

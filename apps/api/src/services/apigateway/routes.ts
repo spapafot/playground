@@ -1,4 +1,6 @@
 import { Hono } from 'hono';
+import type { AccountService } from './account/account-service.js';
+import { createAccountRoutes } from './account/routes.js';
 import type { ApigatewayService } from './apis/apis-service.js';
 import { createHttpApiRoutes } from './http-apis/routes.js';
 import type { HttpApiService } from './http-apis/http-api-service.js';
@@ -15,10 +17,18 @@ import type { RestMethodsService } from './rest-methods/rest-methods-service.js'
 import { createRestMethodRoutes, REST_METHOD_BASE_PATH } from './rest-methods/routes.js';
 import type { RestModelsService } from './rest-models/rest-models-service.js';
 import { createRestModelRoutes, REST_MODELS_BASE_PATH } from './rest-models/routes.js';
+import type { RestStagesService } from './rest-stages/rest-stages-service.js';
+import {
+  createRestDeploymentRoutes,
+  createRestStageRoutes,
+  REST_DEPLOYMENTS_BASE_PATH,
+  REST_STAGES_BASE_PATH,
+} from './rest-stages/routes.js';
 import { createVpcLinkRoutes } from './vpc-links/routes.js';
 import type { VpcLinksService } from './vpc-links/vpc-links-service.js';
 
 export interface ApigatewayServices {
+  account: AccountService;
   apis: ApigatewayService;
   httpApis: HttpApiService;
   restApis: RestApiService;
@@ -26,20 +36,21 @@ export interface ApigatewayServices {
   restAuthorizers: RestAuthorizersService;
   restModels: RestModelsService;
   restCors: RestCorsService;
+  restStages: RestStagesService;
   vpcLinks: VpcLinksService;
 }
 
 export function createApigatewayRoutes(services: ApigatewayServices) {
   return new Hono()
     .get('/apis', async (context) => context.json({ apis: await services.apis.listApis() }))
-    .get('/account', async (context) =>
-      context.json({ account: await services.restApis.getAccount() }),
-    )
+    .route('/', createAccountRoutes(services.account))
     .route('/http-apis', createHttpApiRoutes(services.httpApis))
     .route('/vpc-links', createVpcLinkRoutes(services.vpcLinks))
     .route(REST_METHOD_BASE_PATH, createRestMethodRoutes(services.restMethods))
     .route(REST_AUTHORIZERS_BASE_PATH, createRestAuthorizerRoutes(services.restAuthorizers))
     .route(REST_MODELS_BASE_PATH, createRestModelRoutes(services.restModels))
     .route(REST_CORS_PATH, createRestCorsRoutes(services.restCors))
+    .route(REST_STAGES_BASE_PATH, createRestStageRoutes(services.restStages))
+    .route(REST_DEPLOYMENTS_BASE_PATH, createRestDeploymentRoutes(services.restStages))
     .route('/rest-apis', createRestApiRoutes(services.restApis));
 }
