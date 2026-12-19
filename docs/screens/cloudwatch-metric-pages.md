@@ -16,6 +16,14 @@ Every screen here was built without a capture. Labels follow the console's conve
 - "Save" updates the open query ("Query <name> was saved."); without one, and with "Save as new query", it opens the dialog "Save query": "Query name" with the description 'Put the query in folders with slashes, for example "team/latency".' "Rename query" uses the same field with "Rename" ("Query <old> was renamed to <new>."). The name can't be empty, start or end with a slash, contain "//" or be taken.
 - PromQL is left out: Playground has no way to run a PromQL query against the emulator, so the language choice is not shown, and saved PromQL and metric math queries are not listed.
 
+## Explorer
+
+- Side nav "Metrics" > "Explorer". Description "Graph one metric across its dimensions: filter it, aggregate it and split it into several graphs."
+- Container "Metric": "Namespace", "Metric name" and "Statistic" (Average, Sum, Minimum, Maximum, Sample count) in three columns; "From" rows Dimension | Value with "Add filter" (empty: "All metrics with this name."); "Aggregate by" ("Across all metrics" or a dimension: one line per value) and "Split by" ("No split" or a dimension: one graph per value, up to 12).
+- Container "Graphs (n)" with the graph time range control. Each graph has its title above it: "<metric> (<statistic>)", or "<dimension>: <value>" when split. Before a metric is chosen: "Choose a namespace and a metric to graph it." More than 12 values show an info alert "Showing the first 12 of n values of <dimension>. Add a filter under From to see the others."
+- The graphs update as the settings change; there is no Run button. Each graph is one Metrics Insights query: `SELECT <statistic>(<metric>) FROM "<namespace>" WHERE <From filters> [AND <split dimension> = '<value>'] [GROUP BY <aggregate dimension>]`.
+- The console's resource tag and property filters are left out: the emulator's metrics carry no resource tags, so tag filters and groups find nothing.
+
 ## Metric streams list
 
 - Side nav "Metrics" > "Streams". Page title "Metric streams", breadcrumb "Streams".
@@ -58,6 +66,7 @@ Every screen here was built without a capture. Labels follow the console's conve
 
 - Metrics Insights SQL runs: SELECT with AVG, SUM, MIN, MAX and COUNT, FROM a namespace or SCHEMA(), WHERE with =, !=, LIKE, IN and AND, GROUP BY, ORDER BY a statistic and LIMIT. A grouped query answers one series per group, labelled with the metric name and the group values; an ungrouped one is labelled with the query id. A syntax error answers 400 "Error in expression '<id>': Invalid syntax".
 - Saved queries (metric data query definitions) keep any path; a taken path answers 409.
+- Metrics Insights filters and groups on resource tags (`tag.<key>`) answer no data: the emulator's metrics carry no resource tags.
 
 - A running stream delivers: new metric data in its namespaces reaches the Firehose stream as JSON records, and the stream publishes `PublishErrorRate` under `AWS/CloudWatch/MetricStreams`.
 - The emulator accepts a Firehose stream that does not exist and a Firehose ARN of any shape, so the form checks the ARN's shape itself. It refuses a role ARN that is not an IAM role ARN and a name with other characters.
