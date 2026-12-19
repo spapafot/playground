@@ -1,0 +1,95 @@
+import Box from '@cloudscape-design/components/box';
+import Button from '@cloudscape-design/components/button';
+import FormField from '@cloudscape-design/components/form-field';
+import Modal from '@cloudscape-design/components/modal';
+import RadioGroup from '@cloudscape-design/components/radio-group';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
+
+import { useNotifications, useReportError } from '../../../shell/notifications';
+import { CertificateSelect } from './CertificateSelect';
+import { useUpdateDomainName } from './domain-names-queries';
+import type { DomainNameDetail, SecurityPolicy } from './domain-names-types';
+
+const TLS_ITEMS = [
+  { value: 'TLS_1_2', label: 'TLS 1.2 (recommended)' },
+  { value: 'TLS_1_0', label: 'TLS 1.0' },
+];
+
+/** Built without a capture: the certificate and minimum TLS version. Mount it only while open. */
+export function EditDomainNameModal({
+  domain,
+  onDismiss,
+}: {
+  domain: DomainNameDetail;
+  onDismiss: () => void;
+}) {
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const update = useUpdateDomainName({ kind: domain.kind, domainKey: domain.key });
+  const [certificateArn, setCertificateArn] = useState(domain.certificateArn);
+  const [securityPolicy, setSecurityPolicy] = useState<SecurityPolicy>(
+    domain.securityPolicy === 'TLS_1_0' ? 'TLS_1_0' : 'TLS_1_2',
+  );
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const certificateError = certificateArn ? undefined : 'Choose an ACM certificate.';
+
+  function save(): void {
+    setHasSubmitted(true);
+    if (!certificateArn) return;
+    update.mutate(
+      { certificateArn, securityPolicy },
+      {
+        onSuccess: () => {
+          notify({
+            type: 'success',
+            content: `Successfully updated domain name ${domain.domainName}.`,
+          });
+          onDismiss();
+        },
+        onError: (error) => reportError(error, `Failed to update domain name ${domain.domainName}`),
+      },
+    );
+  }
+
+  return (
+    <Modal
+      visible
+      header="Edit domain name"
+      closeAriaLabel="Close dialog"
+      onDismiss={onDismiss}
+      footer={
+        <Box float="right">
+          <SpaceBetween direction="horizontal" size="xs">
+            <Button variant="link" onClick={onDismiss}>
+              Cancel
+            </Button>
+            <Button variant="primary" loading={update.isPending} onClick={save}>
+              Save changes
+            </Button>
+          </SpaceBetween>
+        </Box>
+      }
+    >
+      <SpaceBetween size="l">
+        <FormField label="ACM certificate" errorText={hasSubmitted ? certificateError : undefined}>
+          <CertificateSelect
+            certificateArn={certificateArn}
+            invalid={hasSubmitted && certificateError !== undefined}
+            onChange={setCertificateArn}
+          />
+        </FormField>
+        {domain.kind === 'rest' && (
+          <FormField label="Minimum TLS version">
+            <RadioGroup
+              value={securityPolicy}
+              items={TLS_ITEMS}
+              ariaLabel="Minimum TLS version"
+              onChange={({ detail }) => setSecurityPolicy(detail.value as SecurityPolicy)}
+            />
+          </FormField>
+        )}
+      </SpaceBetween>
+    </Modal>
+  );
+}

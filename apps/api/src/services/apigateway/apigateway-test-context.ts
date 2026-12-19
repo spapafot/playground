@@ -1,3 +1,4 @@
+import { ACMClient } from '@aws-sdk/client-acm';
 import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
 import { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
@@ -25,6 +26,7 @@ export function createTestApigatewayContext(): ApigatewayContext {
   const elb = new ElasticLoadBalancingV2Client(TEST_CLIENT_CONFIG);
   const iam = new IAMClient(TEST_CLIENT_CONFIG);
   const cloudwatch = new CloudWatchClient(TEST_CLIENT_CONFIG);
+  const acm = new ACMClient(TEST_CLIENT_CONFIG);
   return {
     rest: () => rest,
     http: () => http,
@@ -33,6 +35,7 @@ export function createTestApigatewayContext(): ApigatewayContext {
     elb: () => elb,
     iam: () => iam,
     cloudwatch: () => cloudwatch,
+    acm: () => acm,
     executeApiBaseUrl: TEST_EXECUTE_API_BASE_URL,
     region: 'us-east-1',
   };

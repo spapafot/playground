@@ -1,5 +1,6 @@
 import type { IncomingHttpHeaders } from 'node:http';
 import https from 'node:https';
+import { ACMClient, DeleteCertificateCommand, ImportCertificateCommand } from '@aws-sdk/client-acm';
 import {
   CreateFunctionCommand,
   DeleteFunctionCommand,
@@ -33,6 +34,7 @@ import { expect } from 'vitest';
 import { loadConfig } from '../../config.js';
 import { EmulatorConnection } from '../../emulator/connection.js';
 import { liveApp } from '../../test/live-emulator.js';
+import { createTestDomainCertificate } from './domain-names/test-domain-certificate.js';
 
 /** Live and smoke resources of this service start with this prefix. */
 export const LIVE_NAME_PREFIX = 'lc-apigw';
@@ -95,17 +97,32 @@ export async function expectStatus(response: Response, expectedStatus: number): 
   expect(response.status, await response.text()).toBe(expectedStatus);
 }
 
+/** A server certificate to trust instead of the emulator's CA, and the name it is for. */
+export interface TrustedServer {
+  certificate: string;
+  serverName: string;
+}
+
 /** A real call to a deployed API, from this machine, trusting the emulator's CA. */
 export function invokeDeployedApi(
   url: string,
-  options: { method?: string; headers?: Record<string, string>; body?: string } = {},
+  options: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string;
+    trustedServer?: TrustedServer;
+  } = {},
 ): Promise<InvokeResponse> {
+  const { trustedServer } = options;
+  const agent = trustedServer
+    ? new https.Agent({ ca: trustedServer.certificate, servername: trustedServer.serverName })
+    : connection.getSession().httpsAgent;
   return new Promise((resolve, reject) => {
     const request = https.request(
       url,
       {
         method: options.method ?? 'GET',
-        agent: connection.getSession().httpsAgent,
+        agent,
         headers: options.headers,
       },
       (response) => {
@@ -191,6 +208,40 @@ export async function removeRole(name: string): Promise<void> {
 export async function removeLogGroup(logGroupName: string): Promise<void> {
   const logs = new CloudWatchLogsClient(clientConfig());
   await logs.send(new DeleteLogGroupCommand({ logGroupName })).catch(() => undefined);
+}
+
+const CERTIFICATE_DELETE_ATTEMPTS = 20;
+const CERTIFICATE_DELETE_INTERVAL_MS = 250;
+
+export interface TestCertificate extends TrustedServer {
+  arn: string;
+  /** Deletes the certificate once the domain names that used it are gone. */
+  remove: () => Promise<void>;
+}
+
+/** A self-signed certificate for serverName, imported into ACM, where it is issued at once. */
+export async function importTestCertificate(serverName: string): Promise<TestCertificate> {
+  const acm = new ACMClient(clientConfig());
+  const { certificate, privateKey } = createTestDomainCertificate(serverName);
+  const { CertificateArn: arn = '' } = await acm.send(
+    new ImportCertificateCommand({
+      Certificate: Buffer.from(certificate),
+      PrivateKey: Buffer.from(privateKey),
+    }),
+  );
+  async function remove(): Promise<void> {
+    // ACM still counts a deleted domain name as a user for a moment
+    for (let attempt = 0; attempt < CERTIFICATE_DELETE_ATTEMPTS; attempt += 1) {
+      try {
+        await acm.send(new DeleteCertificateCommand({ CertificateArn: arn }));
+        return;
+      } catch (error) {
+        if ((error as Error).name !== 'ResourceInUseException') return;
+        await wait(CERTIFICATE_DELETE_INTERVAL_MS);
+      }
+    }
+  }
+  return { arn, certificate, serverName, remove };
 }
 
 const LOG_POLL_ATTEMPTS = 20;

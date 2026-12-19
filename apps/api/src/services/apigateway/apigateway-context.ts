@@ -1,3 +1,4 @@
+import type { ACMClient } from '@aws-sdk/client-acm';
 import type { APIGatewayClient } from '@aws-sdk/client-api-gateway';
 import type { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
 import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
@@ -23,6 +24,8 @@ export interface ApigatewayContext {
   elb: () => ElasticLoadBalancingV2Client;
   /** Roles API Gateway assumes, such as the account's CloudWatch Logs role. */
   iam: () => IAMClient;
+  /** Certificates for custom domain names. */
+  acm: () => ACMClient;
   /** The AWS/ApiGateway metrics of deployed APIs. */
   cloudwatch: () => CloudWatchClient;
   /** Where the emulator serves deployed APIs: <endpoint>/_aws/execute-api. */

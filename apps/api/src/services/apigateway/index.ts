@@ -2,6 +2,7 @@ import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
 import { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
 import { EC2Client } from '@aws-sdk/client-ec2';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { ACMClient } from '@aws-sdk/client-acm';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
@@ -23,6 +24,8 @@ import { createRestStagesService } from './rest-stages/rest-stages-service.js';
 import { createVpcLinksService } from './vpc-links/vpc-links-service.js';
 import { createApiKeysService } from './api-keys/api-keys-service.js';
 import { createClientCertificatesService } from './client-certificates/client-certificates-service.js';
+import { createApiMappingsService } from './domain-names/api-mappings-service.js';
+import { createDomainNamesService } from './domain-names/domain-names-service.js';
 import { createUsagePlansService } from './usage-plans/usage-plans-service.js';
 import { createApigatewayRoutes } from './routes.js';
 
@@ -44,6 +47,7 @@ export const apigatewayModule: ServiceModule = {
         (baseConfig) => new ElasticLoadBalancingV2Client(baseConfig),
       ),
       iam: clients.provider('apigateway-iam', (baseConfig) => new IAMClient(baseConfig)),
+      acm: clients.provider('apigateway-acm', (baseConfig) => new ACMClient(baseConfig)),
       cloudwatch: clients.provider(
         'apigateway-cloudwatch',
         (baseConfig) => new CloudWatchClient(baseConfig),
@@ -54,6 +58,7 @@ export const apigatewayModule: ServiceModule = {
     const httpApis = createHttpApiService(context);
     const restApis = createRestApiService(context);
     const apis = createApigatewayService(httpApis, restApis);
+    const apiMappings = createApiMappingsService(context);
     return {
       routes: createApigatewayRoutes({
         account: createAccountService(context),
@@ -73,6 +78,8 @@ export const apigatewayModule: ServiceModule = {
         apiKeys: createApiKeysService(context),
         usagePlans: createUsagePlansService(context),
         clientCertificates: createClientCertificatesService(context),
+        domainNames: createDomainNamesService(context, apiMappings),
+        apiMappings,
       }),
       countResources: apis.countApis,
     };

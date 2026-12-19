@@ -90,6 +90,11 @@ export const apigatewayPaths = {
     `${APIGATEWAY_BASE_PATH}/usage-plans/${encodeURIComponent(usagePlanId)}`,
   editUsagePlan: (usagePlanId: string) =>
     `${APIGATEWAY_BASE_PATH}/usage-plans/${encodeURIComponent(usagePlanId)}/edit`,
+  domainNames: `${APIGATEWAY_BASE_PATH}/domain-names`,
+  createDomainName: `${APIGATEWAY_BASE_PATH}/domain-names/create`,
+  domainNamePattern: `${APIGATEWAY_BASE_PATH}/domain-names/:kind/:domainKey`,
+  domainName: (kind: 'http' | 'rest', domainKey: string) =>
+    `${APIGATEWAY_BASE_PATH}/domain-names/${kind}/${encodeURIComponent(domainKey)}`,
   clientCertificates: `${APIGATEWAY_BASE_PATH}/client-certificates`,
   clientCertificatePattern: `${APIGATEWAY_BASE_PATH}/client-certificates/:certificateId`,
   clientCertificate: (certificateId: string) =>

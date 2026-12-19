@@ -1,0 +1,281 @@
+import { type CertificateStatus, paginateListCertificates } from '@aws-sdk/client-acm';
+import {
+  CreateDomainNameCommand as CreateRestDomainNameCommand,
+  DeleteDomainNameCommand as DeleteRestDomainNameCommand,
+  GetDomainNameCommand as GetRestDomainNameCommand,
+  paginateGetDomainNames,
+  type PatchOperation,
+  UpdateDomainNameCommand as UpdateRestDomainNameCommand,
+} from '@aws-sdk/client-api-gateway';
+import {
+  CreateDomainNameCommand as CreateHttpDomainNameCommand,
+  DeleteDomainNameCommand as DeleteHttpDomainNameCommand,
+  GetDomainNameCommand as GetHttpDomainNameCommand,
+  GetDomainNamesCommand as GetHttpDomainNamesCommand,
+  GetTagsCommand as GetHttpTagsCommand,
+  TagResourceCommand as TagHttpResourceCommand,
+  UntagResourceCommand as UntagHttpResourceCommand,
+  UpdateDomainNameCommand as UpdateHttpDomainNameCommand,
+} from '@aws-sdk/client-apigatewayv2';
+import { diffTags } from '../../shared/tags.js';
+import type { ApigatewayContext } from '../apigateway-context.js';
+import { setRestResourceTags } from '../rest-resource-tags.js';
+import type { ApiMappingsService } from './api-mappings-service.js';
+import {
+  type DomainKind,
+  type DomainNameDetail,
+  type DomainNameSummary,
+  parseDomainKey,
+  toHttpDomainName,
+  toRestDomainName,
+} from './domain-name-mappers.js';
+
+export type SecurityPolicy = 'TLS_1_0' | 'TLS_1_2';
+
+export interface CreateDomainNameInput {
+  kind: DomainKind;
+  domainName: string;
+  /** PRIVATE only for REST APIs, which then need a resource policy. */
+  endpointType: 'REGIONAL' | 'PRIVATE';
+  certificateArn: string;
+  securityPolicy: SecurityPolicy;
+  policy?: string;
+  tags: Record<string, string>;
+}
+
+export interface UpdateDomainNameInput {
+  certificateArn: string;
+  securityPolicy: SecurityPolicy;
+}
+
+export interface CertificateOption {
+  arn: string;
+  domainName: string;
+  status: string | null;
+}
+
+const CERTIFICATE_STATUSES: CertificateStatus[] = [
+  'ISSUED',
+  'PENDING_VALIDATION',
+  'FAILED',
+  'INACTIVE',
+  'EXPIRED',
+  'VALIDATION_TIMED_OUT',
+  'REVOKED',
+];
+
+/** Only the settings that changed; private domains keep their certificate in another field. */
+export function restDomainPatches(
+  current: DomainNameSummary,
+  input: UpdateDomainNameInput,
+): PatchOperation[] {
+  const patches: PatchOperation[] = [];
+  if (input.certificateArn !== current.certificateArn) {
+    const path = current.endpointType === 'PRIVATE' ? '/certificateArn' : '/regionalCertificateArn';
+    patches.push({ op: 'replace', path, value: input.certificateArn });
+  }
+  if (input.securityPolicy !== current.securityPolicy) {
+    patches.push({ op: 'replace', path: '/securityPolicy', value: input.securityPolicy });
+  }
+  return patches;
+}
+
+export function createDomainNamesService(context: ApigatewayContext, mappings: ApiMappingsService) {
+  async function listHttpDomainNames(): Promise<DomainNameSummary[]> {
+    const domains: DomainNameSummary[] = [];
+    let nextToken: string | undefined;
+    do {
+      const page = await context
+        .http()
+        .send(new GetHttpDomainNamesCommand({ NextToken: nextToken }));
+      domains.push(...(page.Items ?? []).map(toHttpDomainName));
+      nextToken = page.NextToken;
+    } while (nextToken);
+    return domains;
+  }
+
+  async function listRestDomainNames(): Promise<DomainNameSummary[]> {
+    const domains: DomainNameSummary[] = [];
+    for await (const page of paginateGetDomainNames({ client: context.rest() }, {})) {
+      domains.push(...(page.items ?? []).map(toRestDomainName));
+    }
+    return domains;
+  }
+
+  async function listDomainNames(): Promise<DomainNameSummary[]> {
+    const [httpDomains, restDomains] = await Promise.all([
+      listHttpDomainNames(),
+      listRestDomainNames(),
+    ]);
+    return [...httpDomains, ...restDomains].sort((left, right) =>
+      left.domainName.localeCompare(right.domainName),
+    );
+  }
+
+  async function getSummary(kind: DomainKind, key: string): Promise<DomainNameSummary> {
+    const { domainName, domainNameId } = parseDomainKey(key);
+    if (kind === 'http') {
+      return toHttpDomainName(
+        await context.http().send(new GetHttpDomainNameCommand({ DomainName: domainName })),
+      );
+    }
+    return toRestDomainName(
+      await context.rest().send(new GetRestDomainNameCommand({ domainName, domainNameId })),
+    );
+  }
+
+  async function getDomainName(kind: DomainKind, key: string): Promise<DomainNameDetail> {
+    const { domainName, domainNameId } = parseDomainKey(key);
+    if (kind === 'http') {
+      const domain = await context
+        .http()
+        .send(new GetHttpDomainNameCommand({ DomainName: domainName }));
+      return {
+        ...toHttpDomainName(domain),
+        policy: null,
+        tags: domain.Tags ?? {},
+        mappings: await mappings.listMappings(kind, key),
+      };
+    }
+    const domain = await context
+      .rest()
+      .send(new GetRestDomainNameCommand({ domainName, domainNameId }));
+    return {
+      ...toRestDomainName(domain),
+      policy: domain.policy ?? null,
+      tags: domain.tags ?? {},
+      mappings: await mappings.listMappings(kind, key),
+    };
+  }
+
+  async function createDomainName(input: CreateDomainNameInput): Promise<DomainNameSummary> {
+    const tags = Object.keys(input.tags).length > 0 ? input.tags : undefined;
+    if (input.kind === 'http') {
+      return toHttpDomainName(
+        await context.http().send(
+          new CreateHttpDomainNameCommand({
+            DomainName: input.domainName,
+            DomainNameConfigurations: [
+              {
+                CertificateArn: input.certificateArn,
+                EndpointType: 'REGIONAL',
+                SecurityPolicy: input.securityPolicy,
+              },
+            ],
+            Tags: tags,
+          }),
+        ),
+      );
+    }
+    const isPrivate = input.endpointType === 'PRIVATE';
+    return toRestDomainName(
+      await context.rest().send(
+        new CreateRestDomainNameCommand({
+          domainName: input.domainName,
+          // Private domain names take the certificate in the edge field, as API Gateway does
+          certificateArn: isPrivate ? input.certificateArn : undefined,
+          regionalCertificateArn: isPrivate ? undefined : input.certificateArn,
+          endpointConfiguration: { types: [input.endpointType] },
+          securityPolicy: input.securityPolicy,
+          policy: isPrivate ? input.policy : undefined,
+          tags,
+        }),
+      ),
+    );
+  }
+
+  async function updateDomainName(
+    kind: DomainKind,
+    key: string,
+    input: UpdateDomainNameInput,
+  ): Promise<DomainNameDetail> {
+    const { domainName, domainNameId } = parseDomainKey(key);
+    if (kind === 'http') {
+      await context.http().send(
+        new UpdateHttpDomainNameCommand({
+          DomainName: domainName,
+          DomainNameConfigurations: [
+            {
+              CertificateArn: input.certificateArn,
+              EndpointType: 'REGIONAL',
+              SecurityPolicy: input.securityPolicy,
+            },
+          ],
+        }),
+      );
+      return getDomainName(kind, key);
+    }
+    const patchOperations = restDomainPatches(await getSummary(kind, key), input);
+    if (patchOperations.length > 0) {
+      await context
+        .rest()
+        .send(new UpdateRestDomainNameCommand({ domainName, domainNameId, patchOperations }));
+    }
+    return getDomainName(kind, key);
+  }
+
+  async function deleteDomainName(kind: DomainKind, key: string): Promise<void> {
+    const { domainName, domainNameId } = parseDomainKey(key);
+    if (kind === 'http') {
+      await context.http().send(new DeleteHttpDomainNameCommand({ DomainName: domainName }));
+      return;
+    }
+    await context.rest().send(new DeleteRestDomainNameCommand({ domainName, domainNameId }));
+  }
+
+  async function setTags(
+    kind: DomainKind,
+    key: string,
+    tags: Record<string, string>,
+  ): Promise<void> {
+    const { arn } = await getSummary(kind, key);
+    if (!arn) return;
+    if (kind === 'rest') {
+      await setRestResourceTags(context.rest(), arn, tags);
+      return;
+    }
+    const current = (await context.http().send(new GetHttpTagsCommand({ ResourceArn: arn }))).Tags;
+    const { removedKeys, changedTags } = diffTags(current ?? {}, tags);
+    if (removedKeys.length > 0) {
+      await context
+        .http()
+        .send(new UntagHttpResourceCommand({ ResourceArn: arn, TagKeys: removedKeys }));
+    }
+    if (Object.keys(changedTags).length > 0) {
+      await context
+        .http()
+        .send(new TagHttpResourceCommand({ ResourceArn: arn, Tags: changedTags }));
+    }
+  }
+
+  /** The ACM certificates a domain can use; REST APIs need an issued one. */
+  async function listCertificates(): Promise<CertificateOption[]> {
+    const certificates: CertificateOption[] = [];
+    const pages = paginateListCertificates(
+      { client: context.acm() },
+      { CertificateStatuses: CERTIFICATE_STATUSES },
+    );
+    for await (const page of pages) {
+      for (const certificate of page.CertificateSummaryList ?? []) {
+        certificates.push({
+          arn: certificate.CertificateArn ?? '',
+          domainName: certificate.DomainName ?? '',
+          status: certificate.Status ?? null,
+        });
+      }
+    }
+    return certificates.sort((left, right) => left.domainName.localeCompare(right.domainName));
+  }
+
+  return {
+    listDomainNames,
+    getDomainName,
+    createDomainName,
+    updateDomainName,
+    deleteDomainName,
+    setTags,
+    listCertificates,
+  };
+}
+
+export type DomainNamesService = ReturnType<typeof createDomainNamesService>;
