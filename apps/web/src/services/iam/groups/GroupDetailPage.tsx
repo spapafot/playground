@@ -21,14 +21,32 @@ import { iamPaths } from '../iam-paths';
 import { useGroup } from '../iam-queries';
 import type { GroupSummary } from '../iam-types';
 import { DeleteGroupsModal } from './DeleteGroupsModal';
+import { EditGroupModal } from './EditGroupModal';
 import { GroupUsersTab } from './GroupUsersTab';
 
 const GROUP_TAB_IDS = ['users', 'permissions'];
 const SUMMARY_COLUMNS = 3;
 
 function GroupSummaryContainer({ group }: { group: GroupSummary }) {
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   return (
-    <Container header={<Header variant="h2">Summary</Header>}>
+    <Container
+      header={
+        <Header
+          variant="h2"
+          actions={
+            <Button
+              ariaLabel={`Edit group summary for ${group.groupName}`}
+              onClick={() => setIsEditModalOpen(true)}
+            >
+              Edit
+            </Button>
+          }
+        >
+          Summary
+        </Header>
+      }
+    >
       <KeyValuePairs
         columns={SUMMARY_COLUMNS}
         items={[
@@ -37,6 +55,9 @@ function GroupSummaryContainer({ group }: { group: GroupSummary }) {
           { label: 'ARN', value: <CopyableValue label="ARN" value={group.arn} /> },
         ]}
       />
+      {isEditModalOpen && (
+        <EditGroupModal groupName={group.groupName} onDismiss={() => setIsEditModalOpen(false)} />
+      )}
     </Container>
   );
 }

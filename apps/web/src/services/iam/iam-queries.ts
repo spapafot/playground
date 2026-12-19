@@ -421,6 +421,13 @@ export function useCreateGroup() {
   return useIamMutation<GroupSummary, CreateGroupInput>(iamApi.createGroup);
 }
 
+export function useRenameGroup(groupName: string) {
+  return useIamMutation<void, string>(
+    (newGroupName) => iamApi.renameGroup(groupName, newGroupName),
+    () => [iamQueryKeys.group(groupName)],
+  );
+}
+
 export function useDeleteGroups() {
   return useIamMutation<BatchResult<string>, string[]>(
     (groupNames) => runEach(groupNames, iamApi.deleteGroup),

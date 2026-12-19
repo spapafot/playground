@@ -511,6 +511,19 @@ async function createGroup(page) {
   await page.getByRole('button', { name: 'Create policy', exact: true }).click();
   await expectFlash(page, 'Policy smoke-inline created.');
   await page.getByText('Customer inline').first().waitFor();
+
+  log(`User group ${groupName}: rename it and back`);
+  for (const [from, to] of [
+    [groupName, `${groupName}-renamed`],
+    [`${groupName}-renamed`, groupName],
+  ]) {
+    await page.getByRole('button', { name: `Edit group summary for ${from}` }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit user group' });
+    await dialog.getByRole('textbox', { name: 'User group name' }).fill(to);
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expectFlash(page, `User group ${to} updated.`);
+    await page.getByRole('heading', { level: 1, name: to, exact: true }).waitFor();
+  }
 }
 
 async function createUser(page) {

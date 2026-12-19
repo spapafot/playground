@@ -588,7 +588,8 @@ Containers in order. Only "Access keys" is kept.
 - Breadcrumbs: IAM > IAM user groups > `<group name>`.
 - Header h1 = group name + Info. Actions: one normal button "Delete".
 - Container "Summary" with a normal "Edit" button in its header (aria "Edit group summary for `<group name>`"). KeyValuePairs, 3 columns: "User group name" = `<group name>` | "Creation time" = detail date | "ARN" = `arn:aws:iam::<account id>:group/<group name>` with inline copy icon (aria "Copy ARN").
-- Tabs in order: "Users (1)" (counter in the tab label, grey), "Permissions", "Access Advisor". Playground keeps Users and Permissions; leaves out Access Advisor. "Edit" (rename, convention) is kept only if the emulator supports UpdateGroup.
+- Tabs in order: "Users (1)" (counter in the tab label, grey), "Permissions", "Access Advisor". Playground keeps Users and Permissions; leaves out Access Advisor.
+- Edit user group (built without a capture): "Edit" opens a modal "Edit user group" with "User group name" (description "Members and policies stay with the group under its new name.", the Create user group constraint) and primary "Save changes", disabled while the name is unchanged. Flash "User group `<new name>` updated.", then the page of the renamed group. A taken name shows the IAM message on the field.
 - Delete user group (convention): modal "Delete `<group name>`?", text saying the group's users are removed from it and its policies detached, a confirmation input (type the group name), "Cancel" / primary "Delete".
 
 ### Users tab
@@ -640,7 +641,7 @@ Containers in order. Only "Access keys" is kept.
 - Policy: Last Accessed tab, the Summary view.
 - Create user: console access checkbox, "Copy permissions".
 - User details: Last Accessed tab; Simulate and Generate policy on Permissions; every Security credentials container but Access keys (MFA, SSH public keys, HTTPS Git and Keyspaces credentials, API keys, X.509 certificates, console sign-in).
-- User group details: Access Advisor tab, Simulate, Edit group summary.
+- User group details: Access Advisor tab, Simulate.
 - Policy icons (not in the official AWS icon package), the help panel, the AWS assistant drawer, CloudShell, the "Access denied" cells of the first capture set.
 
 ## Emulator behaviour (probed 2026-11-14)
@@ -677,3 +678,5 @@ Checked against the running emulator with the SDK; Playground is built around th
 - Permissions boundaries: `PutRolePermissionsBoundary`, `PutUserPermissionsBoundary` and their deletes work, as does `PermissionsBoundary` on `CreateRole` and `CreateUser`; a missing policy fails NoSuchEntity 404. The emulator enforces them: a user with an allow-all inline policy and a boundary that allows only SQS is denied IAM calls. `ListEntitiesForPolicy` lists both kinds of use without `PolicyUsageFilter`; Playground asks for `PermissionsPolicy` or `PermissionsBoundary`. `DeletePolicy` refuses a policy still used as a boundary, so Playground removes the boundaries first.
 - `UpdateRole` changes the description (an empty one clears it) and the maximum session duration.
 - Revoke sessions: the `AWSRevokeOlderSessions` inline policy denies the role's sessions, but the emulator also denies sessions started after the cut-off (even with a cut-off in the year 2000), until the policy is deleted.
+- `UpdateGroup` renames a group (members and policies move with it) and changes its path; a taken name fails EntityAlreadyExists 409.
+- `PutRolePolicy` with a malformed document fails MalformedPolicyDocument 400 after `CreateRole` has made the role, so Playground deletes the role again.

@@ -21,6 +21,7 @@ function createServiceStub() {
     removeUserFromGroup: vi.fn().mockResolvedValue(undefined),
     listPolicyEntities: vi.fn().mockResolvedValue([]),
     revokeSessions: vi.fn().mockResolvedValue(undefined),
+    updateGroup: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -136,6 +137,30 @@ describe('IAM routes', () => {
 
     // Assert
     expect(service.listPolicyEntities).toHaveBeenCalledWith(POLICY_ARN, 'PermissionsPolicy');
+  });
+
+  it('should rename a group', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+
+    // Act
+    const response = await call(routes, '/groups/readers', 'PATCH', { newGroupName: 'auditors' });
+
+    // Assert
+    expect(response.status).toBe(HTTP_NO_CONTENT);
+    expect(service.updateGroup).toHaveBeenCalledWith('readers', { newGroupName: 'auditors' });
+  });
+
+  it('should refuse a group update that changes nothing', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+
+    // Act
+    const response = await call(routes, '/groups/readers', 'PATCH', {});
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(service.updateGroup).not.toHaveBeenCalled();
   });
 
   it('should revoke a role sessions', async () => {

@@ -12,6 +12,15 @@ const createGroupSchema = z.object({
   policyArns: policyArns.optional(),
 });
 
+const updateGroupSchema = z
+  .object({
+    newGroupName: entityName(MAX_GROUP_NAME_LENGTH).optional(),
+    newPath: iamPath.optional(),
+  })
+  .refine((body) => body.newGroupName !== undefined || body.newPath !== undefined, {
+    message: 'Give a new name or a new path',
+  });
+
 const userNamesBodySchema = z.object({ userNames: z.array(z.string().min(1)).min(1) });
 
 export function createGroupRoutes(service: IamService): Hono {
@@ -23,6 +32,10 @@ export function createGroupRoutes(service: IamService): Hono {
   routes.get('/groups/:name', async (context) =>
     context.json({ group: await service.getGroup(context.req.param('name')) }),
   );
+  routes.patch('/groups/:name', validate('json', updateGroupSchema), async (context) => {
+    await service.updateGroup(context.req.param('name'), context.req.valid('json'));
+    return context.body(null, 204);
+  });
   routes.delete('/groups/:name', async (context) => {
     await service.deleteGroup(context.req.param('name'));
     return context.body(null, 204);

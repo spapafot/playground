@@ -253,6 +253,9 @@ export const iamApi = {
   createGroup: async (input: CreateGroupInput): Promise<GroupSummary> =>
     (await request<{ group: GroupSummary }>('/iam/groups', { method: 'POST', body: input })).group,
 
+  renameGroup: (groupName: string, newGroupName: string): Promise<void> =>
+    request<void>(groupApiPath(groupName), { method: 'PATCH', body: { newGroupName } }),
+
   /** Removes the members and detaches the policies first, like the console. */
   deleteGroup: (groupName: string): Promise<void> =>
     request<void>(groupApiPath(groupName), { method: 'DELETE' }),

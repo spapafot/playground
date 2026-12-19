@@ -233,3 +233,59 @@ describe('AddGroupUsersPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', usersPath)).toEqual([{ userNames: ['tester'] }]);
   });
 });
+
+describe('Edit user group', () => {
+  it('should rename the group and open it under its new name', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const groupPath = iamApiUrls.group('auditors');
+    const fetchMock = mockApi({
+      [groupPath]: { body: { group: createGroupSummary('auditors') } },
+      [iamApiUrls.group('reviewers')]: { body: { group: createGroupSummary('reviewers') } },
+      [`PATCH ${groupPath}`]: { status: 204 },
+    });
+    renderApp('/iam/groups/auditors');
+    await user.click(
+      await screen.findByRole('button', { name: 'Edit group summary for auditors' }),
+    );
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit user group' }));
+    await user.clear(dialog.getByRole('textbox', { name: 'User group name' }));
+    await user.type(dialog.getByRole('textbox', { name: 'User group name' }), 'reviewers');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('User group reviewers updated.')).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: /reviewers/ })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', groupPath)).toEqual([
+      { newGroupName: 'reviewers' },
+    ]);
+  });
+
+  it('should show a taken name on the name field', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const groupPath = iamApiUrls.group('auditors');
+    mockApi({
+      [groupPath]: { body: { group: createGroupSummary('auditors') } },
+      [`PATCH ${groupPath}`]: {
+        status: 409,
+        body: errorBody('EntityAlreadyExists', 'Group with name readers already exists.'),
+      },
+    });
+    renderApp('/iam/groups/auditors');
+    await user.click(
+      await screen.findByRole('button', { name: 'Edit group summary for auditors' }),
+    );
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit user group' }));
+    await user.clear(dialog.getByRole('textbox', { name: 'User group name' }));
+    await user.type(dialog.getByRole('textbox', { name: 'User group name' }), 'readers');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await dialog.findByText('Group with name readers already exists.')).toBeVisible();
+  });
+});

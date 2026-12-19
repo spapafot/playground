@@ -7,6 +7,7 @@ import {
   type IAMClient,
   paginateGetGroup,
   paginateListGroups,
+  UpdateGroupCommand,
 } from '@aws-sdk/client-iam';
 import type { PermissionsService } from '../permissions/permissions-service.js';
 import type { UsersService } from '../users/users-service.js';
@@ -19,6 +20,11 @@ export interface CreateGroupInput {
   path?: string;
   userNames?: string[];
   policyArns?: string[];
+}
+
+export interface UpdateGroupInput {
+  newGroupName?: string;
+  newPath?: string;
 }
 
 type GroupsDependencies = Pick<PermissionsService, 'attachPolicies' | 'removeAllPolicies'> &
@@ -73,6 +79,17 @@ export function createGroupsService(getClient: () => IAMClient, dependencies: Gr
     return toGroupSummary(expectEntity(response.Group, 'Group'), input.userNames ?? [], [], []);
   }
 
+  /** Renames the group or moves it to another path; members and policies stay with it. */
+  async function updateGroup(groupName: string, input: UpdateGroupInput): Promise<void> {
+    await getClient().send(
+      new UpdateGroupCommand({
+        GroupName: groupName,
+        NewGroupName: input.newGroupName,
+        NewPath: input.newPath,
+      }),
+    );
+  }
+
   /** Like the console: members are removed and policies detached before the group. */
   async function deleteGroup(groupName: string): Promise<void> {
     const group = await getGroup(groupName);
@@ -89,6 +106,7 @@ export function createGroupsService(getClient: () => IAMClient, dependencies: Gr
     getGroup,
     addUsersToGroup,
     createGroup,
+    updateGroup,
     deleteGroup,
   };
 }
