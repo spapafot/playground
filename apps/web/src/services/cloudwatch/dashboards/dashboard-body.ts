@@ -1,3 +1,4 @@
+import { readCustomWidget, type CustomWidgetSettings } from './custom/custom-widget';
 import { readExplorerWidget, type ExplorerWidgetSettings } from './explorer/explorer-widget';
 import { isObject, numberOr, stringOr, type JsonObject } from './json-values';
 import { readMetricWidget, type MetricWidgetSettings } from './metric-widget';
@@ -47,6 +48,11 @@ export interface ExplorerWidget extends WidgetBase {
   settings: ExplorerWidgetSettings;
 }
 
+export interface CustomWidget extends WidgetBase {
+  kind: 'custom';
+  settings: CustomWidgetSettings;
+}
+
 /** Widgets of other types: kept on save, shown as a placeholder. */
 export interface UnsupportedWidget extends WidgetBase {
   kind: 'unsupported';
@@ -55,7 +61,13 @@ export interface UnsupportedWidget extends WidgetBase {
 }
 
 export type DashboardWidget =
-  MetricWidget | TextWidget | AlarmWidget | LogWidget | ExplorerWidget | UnsupportedWidget;
+  | MetricWidget
+  | TextWidget
+  | AlarmWidget
+  | LogWidget
+  | ExplorerWidget
+  | CustomWidget
+  | UnsupportedWidget;
 
 export interface ParsedDashboard {
   widgets: DashboardWidget[];
@@ -98,6 +110,9 @@ function parseWidget(raw: unknown, index: number, position: WidgetPosition): Das
   }
   if (type === 'explorer') {
     return { ...base, kind: 'explorer', settings: readExplorerWidget(properties) };
+  }
+  if (type === 'custom') {
+    return { ...base, kind: 'custom', settings: readCustomWidget(properties) };
   }
   return { ...base, kind: 'unsupported', type, title: stringOr(properties.title, null) };
 }

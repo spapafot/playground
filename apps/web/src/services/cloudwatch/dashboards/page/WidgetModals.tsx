@@ -1,6 +1,13 @@
 import type { GraphTimeRange } from '../../time-range/graph-time-range';
 import { parseWidgets } from '../dashboard-body';
 import { appendWidget, nextWidgetRow, replaceWidget } from '../dashboard-edits';
+import {
+  buildCustomProperties,
+  createCustomWidgetJson,
+  customDraftFromProperties,
+  emptyCustomDraft,
+} from '../custom/custom-widget';
+import { CustomWidgetEditor } from '../custom/CustomWidgetEditor';
 import { AddWidgetModal } from '../editors/AddWidgetModal';
 import {
   buildExplorerProperties,
@@ -165,6 +172,29 @@ export function WidgetModals({
             // The properties are replaced, not merged, so a split that was turned off goes away
             const stored = rawWidgets[index];
             const properties = buildExplorerProperties(draft, previous);
+            onApply(
+              replaceWidget(rawWidgets, index, { ...(isObject(stored) ? stored : {}), properties }),
+            );
+            close();
+          }}
+        />
+      );
+    }
+    case 'custom': {
+      const previous = index === null ? {} : widgetProperties(rawWidgets[index]);
+      return (
+        <CustomWidgetEditor
+          isNew={isNew}
+          initial={index === null ? emptyCustomDraft() : customDraftFromProperties(previous)}
+          range={range}
+          onDismiss={close}
+          onSubmit={(draft) => {
+            if (index === null) {
+              apply(createCustomWidgetJson(draft, newRow), {});
+              return;
+            }
+            const stored = rawWidgets[index];
+            const properties = buildCustomProperties(draft, previous);
             onApply(
               replaceWidget(rawWidgets, index, { ...(isObject(stored) ? stored : {}), properties }),
             );

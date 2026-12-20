@@ -29,6 +29,11 @@ const OTHER_WIDGET_TYPES: readonly WidgetTypeOption[] = [
   { value: 'alarm', label: 'Alarm status', description: 'The states of the alarms you choose.' },
   { value: 'log', label: 'Logs table', description: 'The results of a Logs Insights query.' },
   { value: 'explorer', label: 'Explorer', description: 'Graph a metric across your resources.' },
+  {
+    value: 'custom',
+    label: 'Custom widget',
+    description: 'Show the HTML or Markdown a Lambda function returns.',
+  },
 ];
 
 const ALL_WIDGET_TYPES = [...METRIC_WIDGET_TYPES, ...OTHER_WIDGET_TYPES];

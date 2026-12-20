@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 
 import { alarmsQueryKeys } from '../../alarms/alarms-queries';
+import { customWidgetQueryKeys } from '../custom/CustomWidgetBody';
 import { logWidgetQueryKey } from '../widgets/use-log-widget-results';
 
 const METRIC_DATA_QUERY_PREFIX = ['cloudwatch', 'metric-data'] as const;
@@ -28,6 +29,8 @@ export function useDashboardRefresh() {
     void queryClient.invalidateQueries({ queryKey: METRIC_DATA_QUERY_PREFIX });
     void queryClient.invalidateQueries({ queryKey: logWidgetQueryKey });
     void queryClient.invalidateQueries({ queryKey: alarmsQueryKeys.alarms, exact: true });
+    // Custom widgets that don't update on refresh keep their answer
+    void queryClient.invalidateQueries({ queryKey: customWidgetQueryKeys.refreshed });
   }, [queryClient]);
 
   useEffect(() => {

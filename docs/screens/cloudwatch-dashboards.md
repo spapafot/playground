@@ -67,7 +67,8 @@ Code: `apps/web/src/services/cloudwatch/dashboards/` and `apps/api/src/services/
   - `labels` with the resource dimension keep only those resources; several values of the key draw a line for each on one graph ("One line for each <dimension> chosen, rather than one line across them." when the widget aggregates across). `splitBy` draws one graph per resource, up to 12 per metric ("Showing the first 12 of <n> values of <dimension>.").
   - `period` (default 300), `title` (default "Explorer"), `widgetOptions.view` (timeSeries, bar, pie), `stacked` and `widgetsPerRow` (1 to 4 graphs to a row) are used; `legend` and `rowsPerPage` are kept.
   - Any other key in `labels`, `aggregateBy` or `splitBy` is a tag or a resource property, which the emulator's metrics don't carry: "No metrics match <keys>. The emulator's metrics carry no tags or resource properties, so an explorer widget for <resources> can filter, group and split only by <dimension>." Other resource types: "Playground graphs explorer widgets for <types>, not for <type>.". Statistics other than Average, Sum, Minimum, Maximum and Sample count (percentiles, STDDEV): "Playground can't graph <statistic> in an explorer widget. Use Average, Sum, Minimum, Maximum or Sample count."
-- Any other type (chart, custom): "Playground does not show <type> widgets. Saving the dashboard keeps it."
+- `custom`: the API calls the `endpoint` Lambda function (an ARN or a name) with the console's event: the widget's `params` at the top level and a `widgetContext` (dashboardName, widgetId "widget-<n>", accountId, locale "en", UTC time zone, period, isAutoPeriod, timeRange with mode, start, end and relativeStart, theme "light", linkCharts, title, forms, params, width and height in pixels). What it returns shows in the widget: a string is HTML, shown in a sandboxed frame that runs no scripts and can't reach the console (the dashboard's font and table styles are added unless the HTML has an element of class `cwdb-no-default-styles`); `{"markdown": ...}` uses the text widget's renderer; other JSON shows as JSON text. A function error shows "The function returned an error." with its type and message; a function that can't be called shows "The widget's function could not be called." with the reason and "Retry". `updateOn` (`refresh`, `resize`, `timeRange`, each true when missing) decides whether Refresh and auto refresh, a resize, or a new time range call the function again. Title default "Custom widget".
+- Any other type (chart): "Playground does not show <type> widgets. Saving the dashboard keeps it."
 
 ### Variables (built without a capture, from the console's documented steps)
 
@@ -83,8 +84,8 @@ Code: `apps/web/src/services/cloudwatch/dashboards/` and `apps/api/src/services/
 ### Add widget dialog
 
 - Modal "Add widget" with tiles. "Metrics" ("Graph the metrics you choose."): Line, Number, Gauge, Stacked area, Bar, Pie, Table. "Other content": Text, Alarm status, Logs table. "Cancel", primary "Next".
-- "Other content" also has "Explorer" ("Graph a metric across your resources.").
-- New widgets go below the others: line, stacked area, bar and table 12 by 6, number 12 by 3, gauge and pie 6 by 6, text and alarm status 12 by 3, logs table 24 by 6, explorer 24 by 8.
+- "Other content" also has "Explorer" ("Graph a metric across your resources.") and "Custom widget" ("Show the HTML or Markdown a Lambda function returns.").
+- New widgets go below the others: line, stacked area, bar and table 12 by 6, number 12 by 3, gauge and pie 6 by 6, text and alarm status 12 by 3, logs table 24 by 6, explorer 24 by 8, custom widget 12 by 6.
 
 ### Widget editors
 
@@ -93,6 +94,7 @@ Code: `apps/web/src/services/cloudwatch/dashboards/` and `apps/api/src/services/
 - Alarm status ("Add alarm status widget" / "Edit alarm status widget"): "Widget title - optional" (default "Alarm status"), an "Alarms" table with "Find alarms", Name and State. Error "Choose at least one alarm.".
 - Logs table ("Add logs table widget" / "Edit logs table widget"): "Widget title - optional" (default "Logs table"), "Log groups" (up to 50), "Query" (default `fields @timestamp, @message, @logStream, @log | sort @timestamp desc | limit 20`). Saved as `SOURCE '<group>' | ...`, as the console stores it. Errors "Choose at least one log group.", "Enter a query.".
 - Explorer ("Add explorer widget" / "Edit explorer widget", size max): "Widget title - optional" (placeholder "Explorer"), "Resource type" (only the types whose resources have metrics; "No resources publish metrics yet"), "Statistic" (Average, Sum, Minimum, Maximum, Sample count), "Metrics" (the metric names of that resource type), "From: <dimension>" ("Only the resources you choose. Without a choice, all of them."), "Split by" ("No split" or the dimension), "Graph type" (Line, Stacked area, Bar, Pie), "Graphs per row" and "Widget preview". Errors "Choose a resource type.", "Choose at least one metric.". Saved with `labels`, `widgetOptions` (legend at the bottom, 8 rows per page), period 300 and region; editing keeps an `aggregateBy` and the other fields it doesn't show.
+- Custom widget ("Add custom widget" / "Edit custom widget"): "Lambda function" ("The function the widget calls. Choose one of your functions or enter its ARN.", the functions in a list, placeholder "Enter function ARN"), "Parameters" (a JSON object, "A JSON object the function gets with each call, next to the widget's context."), "Widget title - optional", "Update on" (checkboxes "Refresh", "Resize", "Time range", all on for a new widget), and "Preview widget", which calls the function and shows its answer. Errors "Choose a function or enter its ARN.", "Enter a function name or ARN, such as arn:aws:lambda:<region>:<account>:function:<name>.", "Enter the parameters as a JSON object, such as {"name": "value"}.". Editing keeps the fields it doesn't show.
 - "Edit source" ("Edit widget source"): the widget's JSON; "Update widget". It must be an object with a `type`.
 
 ### Dashboard actions
@@ -114,13 +116,15 @@ Code: `apps/web/src/services/cloudwatch/dashboards/` and `apps/api/src/services/
 ## Left out
 
 - "Share dashboard" and the Sharing column. Sharing creates a public link to the AWS console, signed in through Amazon Cognito; a console on your own machine has no public address to share.
-- Custom widgets (kept, not shown), explorer widget aggregations in the editor (kept, and edited as source), the logs widget's bar, line and pie views, widget-level time ranges, "Period override", the time zone setting, "View in metrics" and the full-screen and "Enlarge" widget views.
+- Explorer widget aggregations in the editor (kept, and edited as source); custom widgets' "Get documentation" (the `describe` call), their samples (CloudFormation stacks), `cwdb-action` buttons and JavaScript, which the sandboxed frame does not run; the logs widget's bar, line and pie views, widget-level time ranges, "Period override", the time zone setting, "View in metrics" and the full-screen and "Enlarge" widget views.
 - A warning when you leave a dashboard with unsaved changes.
 
 ## Emulator behaviour
 
 Probed against the running emulator on 2026-12-18; see also "Metrics, alarms and dashboards" in [cloudwatch.md](cloudwatch.md).
 
+- A `custom` widget without `endpoint` fails ("Should have required property 'endpoint'"); any other text is accepted as the endpoint. An `explorer` widget without `metrics`, or with an empty array, is accepted.
+- Lambda Invoke answers a function error with status 200 and `FunctionError: "Unhandled"`, the payload holding `errorMessage` and `errorType`; a missing function is ResourceNotFoundException (404). A custom widget's function needs no resource policy: the API calls it with the console's own credentials.
 - PutDashboard keeps any top-level fields (`start`, `periodOverride`) and returns them unchanged. It accepts any `variables` content without a validation message (unknown types, missing ids, entries that are not objects).
 - Validation: an `alarm` widget without `alarms` fails ("Should have required property 'alarms'"); a `metric` widget without `metrics` fails ("Should have required property 'metrics'", "The metric widget should have specified a region and a data source or an alarm annotation"). An alarm ARN that does not exist, a `log` widget without a region, an unknown `view`, a gauge without a range, an invalid row id, a position off the grid (`x` 20 with `width` 10) and an empty `markdown` are all accepted.
 - A body over 1 MB fails with LimitExceededException ("this emulator holds a dashboard document of at most 1048576 bytes"); a name over 255 characters with InvalidParameterValueException. Playground checks the size before creating or saving a dashboard.

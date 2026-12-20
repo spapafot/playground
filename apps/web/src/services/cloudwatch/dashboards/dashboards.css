@@ -104,3 +104,16 @@
   display: grid;
   gap: 8px;
 }
+
+/* A custom widget's HTML fills the widget; the frame is sandboxed and has no border */
+.lc-cw-custom-widget-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+}
+
+.lc-cw-custom-widget-json {
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+}
