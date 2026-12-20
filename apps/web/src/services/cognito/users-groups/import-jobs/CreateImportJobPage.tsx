@@ -17,7 +17,7 @@ import { RoleSelect } from '../components/RoleSelect';
 import { usersGroupsApi } from '../users-groups-api';
 import { usersGroupsPaths } from '../users-groups-paths';
 import { useCreateImportJob, useCreateImportRole } from '../users-groups-queries';
-import { downloadTextFile } from '../../components/download-text-file';
+import { downloadTextFile } from '../../../../utils/download-text-file';
 import {
   defaultRoleName,
   hasImportJobErrors,

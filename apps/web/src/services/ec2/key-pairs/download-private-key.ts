@@ -1,4 +1,4 @@
-import { downloadTextFile } from '../security-groups/download-file';
+import { downloadTextFile } from '../../../utils/download-text-file';
 import type { KeyFormat } from './key-pair-types';
 
 const MIME_TYPES: Record<KeyFormat, string> = {

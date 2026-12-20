@@ -15,7 +15,7 @@ import { useHttpStages } from '../apigateway-queries';
 import { HttpApiLayout } from '../http-api/HttpApiLayout';
 import { useFormFlash } from '../use-form-flash';
 import { useExportHttpApi } from './api-settings-queries';
-import { downloadTextFile } from './download-text-file';
+import { downloadTextFile } from '../../../utils/download-text-file';
 
 type OutputType = 'JSON' | 'YAML';
 

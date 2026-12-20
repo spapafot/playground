@@ -6,7 +6,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { JsonBlock } from '../../../../components/JsonBlock';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { downloadTextFile } from '../../components/download-text-file';
+import { downloadTextFile } from '../../../../utils/download-text-file';
 import { useSigningCertificate } from '../providers-queries';
 
 const CERTIFICATE_MIME_TYPE = 'application/x-x509-ca-cert';

@@ -25,7 +25,7 @@ import {
 } from '../ui';
 import { AMPLIFY_DOCS } from './amplify-docs';
 import { AppPage, type AppPageContentProps } from './AppPage';
-import { downloadTextFile } from './download-text-file';
+import { downloadTextFile } from '../../../utils/download-text-file';
 import { useCustomHeaders, useUpdateCache, useUpdateCustomHeaders } from './hosting-queries';
 
 const FILE_NAME = 'customHttp.yml';

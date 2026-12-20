@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { downloadTextFile } from '../shared/download-text-file';
+import { downloadTextFile } from '../../../utils/download-text-file';
 import { useAccountAnalyzer, useBucketFindings } from './access-analyzer-queries';
 import { countExternalAccess, toFindingsCsv } from './access-analyzer-text';
 import { CreateAnalyzerModal, DeleteAnalyzerModal } from './AccessAnalyzerModals';

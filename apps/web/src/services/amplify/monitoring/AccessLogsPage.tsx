@@ -12,7 +12,7 @@ import { useState } from 'react';
 
 import { AMPLIFY_DOCS } from '../hosting/amplify-docs';
 import { AppPage, type AppPageContentProps } from '../hosting/AppPage';
-import { downloadTextFile } from '../hosting/download-text-file';
+import { downloadTextFile } from '../../../utils/download-text-file';
 import { useCustomDomains } from '../hosting/hosting-queries';
 import {
   AmplifyDialog,
