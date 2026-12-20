@@ -51,6 +51,34 @@ describe('custom widget routes', () => {
     });
   });
 
+  it("should pass on the form field values of a cwdb-action's call", async () => {
+    // Arrange
+    const { service, routes } = createApp();
+
+    // Act
+    const response = await post(routes, {
+      endpoint: 'nextPage',
+      params: { page: 2 },
+      widgetContext,
+      forms: { region: 'us-east-1' },
+    });
+
+    // Assert
+    expect(response.status).toBe(HTTP_OK);
+    expect(service.callCustomWidget).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { page: 2 }, forms: { region: 'us-east-1' } }),
+    );
+  });
+
+  it('should refuse form field values that are not text', async () => {
+    const { service, routes } = createApp();
+
+    const response = await post(routes, { endpoint: 'f', widgetContext, forms: { count: 1 } });
+
+    expect(response.status).toBe(HTTP_BAD_REQUEST);
+    expect(service.callCustomWidget).not.toHaveBeenCalled();
+  });
+
   it('should refuse a function that is not a name or an ARN, and parameters that are not an object', async () => {
     const { service, routes } = createApp();
 

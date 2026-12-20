@@ -11,6 +11,9 @@ const MAX_TITLE_LENGTH = 1024;
 const MAX_WIDGET_ID_LENGTH = 64;
 /** Pixels; a widget is never larger than a very wide screen. */
 const MAX_SIZE_PX = 100_000;
+const MAX_FORM_FIELD_NAME_LENGTH = 256;
+/** Characters; Lambda takes events up to 6 MB, so a form field is kept well under that. */
+const MAX_FORM_FIELD_VALUE_LENGTH = 100_000;
 
 const timestamp = z.number().int().nonnegative();
 
@@ -37,9 +40,19 @@ const callCustomWidgetSchema = z.object({
     width: z.number().int().nonnegative().max(MAX_SIZE_PX),
     height: z.number().int().nonnegative().max(MAX_SIZE_PX),
   }),
+  forms: z
+    .record(
+      z.string().min(1).max(MAX_FORM_FIELD_NAME_LENGTH),
+      z.string().max(MAX_FORM_FIELD_VALUE_LENGTH),
+    )
+    .optional(),
 });
 
-/** Custom dashboard widgets: the dashboard asks the API to call the widget's function. */
+/**
+ * Custom dashboard widgets: the dashboard asks the API to call the widget's function, or the
+ * function a cwdb-action element in the widget's HTML names. Get documentation is a call with
+ * the parameters `{ "describe": true }`.
+ */
 export function createCustomWidgetsRoutes(service: CustomWidgetsService) {
   return new Hono().post(
     '/custom-widgets/call',

@@ -25,6 +25,8 @@ const TRUST_POLICY = JSON.stringify({
 });
 // Answers as the console's samples do: HTML, Markdown in JSON, or an error
 const HANDLER_SOURCE = `export const handler = async (event) => {
+  if (event.describe) return '## Hello from ' + event.widgetContext.widgetId;
+  if (event.mode === 'echo') return { form: event.widgetContext.forms.all, page: event.page };
   if (event.mode === 'markdown') return { markdown: '# Hello ' + event.name };
   if (event.mode === 'fail') throw new Error('No data for ' + event.name);
   return '<p>' + event.widgetContext.dashboardName + ' ' + event.name + ' ' + event.widgetContext.width + '</p>';
@@ -83,11 +85,15 @@ describeLive('custom widgets (live)', () => {
       .catch(() => undefined);
   });
 
-  async function callWidget(endpoint: string, params: Record<string, unknown>) {
+  async function callWidget(
+    endpoint: string,
+    params: Record<string, unknown>,
+    forms?: Record<string, string>,
+  ) {
     return app.request('/api/cloudwatch/custom-widgets/call', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ endpoint, params, widgetContext }),
+      body: JSON.stringify({ endpoint, params, widgetContext, forms }),
     });
   }
 
@@ -109,6 +115,27 @@ describeLive('custom widgets (live)', () => {
       });
       expect(await failed.json()).toEqual({
         result: { kind: 'error', errorType: 'Error', message: 'No data for orders' },
+      });
+    },
+    LAMBDA_LIVE_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "should ask for the function's documentation and send a cwdb-action's form values",
+    async () => {
+      // Act
+      const described = await callWidget(functionArn, { describe: true });
+      const echoed = await callWidget(functionArn, { mode: 'echo', page: 2 }, { region: 'eu' });
+
+      // Assert
+      expect(await described.json()).toEqual({
+        result: { kind: 'html', content: '## Hello from widget-1' },
+      });
+      expect(await echoed.json()).toEqual({
+        result: {
+          kind: 'json',
+          content: '{\n  "form": {\n    "region": "eu"\n  },\n  "page": 2\n}',
+        },
       });
     },
     LAMBDA_LIVE_TEST_TIMEOUT_MS,

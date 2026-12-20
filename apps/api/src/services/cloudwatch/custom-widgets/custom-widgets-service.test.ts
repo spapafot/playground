@@ -60,6 +60,14 @@ describe('custom widgets service', () => {
     });
   });
 
+  it("should send a cwdb-action's form field values as widgetContext.forms.all", () => {
+    // Act
+    const event = buildCustomWidgetEvent({ ...call, forms: { region: 'us-east-1' } });
+
+    // Assert
+    expect(event.widgetContext).toMatchObject({ forms: { all: { region: 'us-east-1' } } });
+  });
+
   it('should keep the widget context when a parameter has the same name', () => {
     const event = buildCustomWidgetEvent({ ...call, params: { widgetContext: 'mine' } });
 

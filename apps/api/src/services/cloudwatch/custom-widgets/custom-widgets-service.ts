@@ -31,6 +31,11 @@ export interface CustomWidgetCall {
   endpoint: string;
   params: Record<string, unknown>;
   widgetContext: CustomWidgetContextInput;
+  /**
+   * The values of the form fields in the widget's HTML, by field name, when a cwdb-action
+   * calls a function; the console sends them as widgetContext.forms.all.
+   */
+  forms?: Record<string, string>;
 }
 
 export type CustomWidgetResult =
@@ -50,7 +55,7 @@ function accountOf(endpoint: string): string {
  * samples read them, and a widgetContext that also holds them.
  */
 export function buildCustomWidgetEvent(call: CustomWidgetCall): Record<string, unknown> {
-  const { widgetContext, params, endpoint } = call;
+  const { widgetContext, params, endpoint, forms } = call;
   return {
     ...params,
     widgetContext: {
@@ -65,7 +70,7 @@ export function buildCustomWidgetEvent(call: CustomWidgetCall): Record<string, u
       theme: 'light',
       linkCharts: true,
       title: widgetContext.title,
-      forms: { all: {} },
+      forms: { all: forms ?? {} },
       params,
       width: widgetContext.width,
       height: widgetContext.height,
