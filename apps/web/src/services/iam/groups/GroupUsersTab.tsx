@@ -18,6 +18,7 @@ import { USERS_TABLE_DESCRIPTION } from '../components/UserPickerTable';
 import { formatTimeAgo } from '../iam-format';
 import { iamPaths } from '../iam-paths';
 import { useRemoveUsersFromGroup, useUsers } from '../iam-queries';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 import type { GroupSummary } from '../iam-types';
 
 const RESOURCE_LABEL = 'users';
@@ -113,6 +114,7 @@ function RemoveUsersModal({ groupName, userNames, onDismiss, onRemoved }: Remove
 export function GroupUsersTab({ group }: { group: GroupSummary }) {
   const navigate = useNavigate();
   const users = useUsers();
+  const protectedReasons = useProtectedReasons();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [isRemoveModalOpen, setIsRemoveModalOpen] = useState(false);
   const rows: MemberRow[] = group.userNames.map((userName) => {
@@ -148,6 +150,7 @@ export function GroupUsersTab({ group }: { group: GroupSummary }) {
       selection: { trackBy: 'userName' },
     });
   const selected = collectionProps.selectedItems ?? [];
+  const removeLockedReason = protectedReasons.users(selected.map((row) => row.userName));
 
   return (
     <>
@@ -177,7 +180,11 @@ export function GroupUsersTab({ group }: { group: GroupSummary }) {
                   loading={users.isFetching && !users.isPending}
                   onClick={() => void users.refetch()}
                 />
-                <Button disabled={selected.length === 0} onClick={() => setIsRemoveModalOpen(true)}>
+                <Button
+                  disabled={selected.length === 0 || removeLockedReason !== undefined}
+                  disabledReason={removeLockedReason}
+                  onClick={() => setIsRemoveModalOpen(true)}
+                >
                   Remove
                 </Button>
                 <Button onClick={() => navigate(iamPaths.addGroupUsers(group.groupName))}>

@@ -1,12 +1,15 @@
 // Browser smoke test for the KMS pages. Needs the API, the web dev server and the emulator.
-// It creates a key in the create key wizard, then drives the key page: the key policy edit, the
-// cryptographic configuration, tags, key rotation (with an on-demand rotation), aliases, disable
-// and enable, and schedule key deletion. Then it opens the customer managed list and an AWS
-// managed key. KMS cannot delete a key at once: the test key stays listed as Pending deletion
-// for 7 days, or until the emulator restarts. Its aliases are deleted.
+// It creates a key in the create key wizard, then drives the key page: the default key policy
+// view and the policy edit, the description, the cryptographic configuration, tags, key rotation
+// (with an on-demand rotation), aliases, grants, disable and enable, and schedule key deletion.
+// It creates a signing key (public key tab) and a key with imported key material (import, new
+// key material and rotation). Then it opens the customer managed list and an AWS managed key.
+// KMS cannot delete a key at once: the test keys stay listed as Pending deletion for 7 days, or
+// until the emulator restarts. Their aliases are deleted.
 // Usage: node scripts/smoke/kms.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
+import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,6 +21,9 @@ const STEP_TIMEOUT_MS = 20_000;
 const ROTATION_TIMEOUT_MS = 15_000;
 const SETTLE_MS = 1500;
 const MIN_DELETION_WINDOW_DAYS = 7;
+const SYMMETRIC_KEY_MATERIAL_BYTES = 32;
+// Grants name principals by ARN; KMS does not check that they exist
+const GRANTEE_ARN = 'arn:aws:iam::000000000000:role/lc-kms-smoke-grantee';
 const VIEWPORT = { width: 1440, height: 1000 };
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
@@ -29,12 +35,15 @@ mkdirSync(screenshotDirectory, { recursive: true });
 const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 const alias = `lc-kms-smoke-${suffix}`;
 const secondAlias = `${alias}/second`;
+const signingAlias = `${alias}-signing`;
+const importedAlias = `${alias}-imported`;
 
 const problems = [];
 let isWarmingUp = false;
 let transientErrorCount = 0;
 let screenshotIndex = 0;
 let keyId = null;
+const createdKeyIds = [];
 
 function log(message) {
   console.log(`[kms smoke] ${message}`);
@@ -65,6 +74,11 @@ async function screenshot(page, label) {
 
 function watchForProblems(page) {
   page.on('console', (message) => {
+    // Cloudscape reports misused props as warnings, such as a repeated side nav link
+    if (message.type() === 'warning' && message.text().includes('[AwsUi]')) {
+      recordProblem(`Cloudscape warning: ${message.text()}`);
+      return;
+    }
     if (message.type() !== 'error') return;
     if (message.text().startsWith('Failed to load resource')) return;
     recordProblem(`console error: ${message.text()}`);
@@ -151,6 +165,10 @@ async function createKeyInWizard(page) {
     .getByText(/key-consolepolicy-3/)
     .waitFor();
   await screenshot(page, 'create-step5');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByText('Changing the key administrators or key users').waitFor();
+  await screenshot(page, 'create-step5-edit');
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
 
   await page.getByRole('heading', { name: 'Alias and description' }).waitFor();
@@ -160,13 +178,99 @@ async function createKeyInWizard(page) {
   await expectFlash(page, `Your AWS KMS key was created with alias ${alias}`);
   await page.waitForURL(/\/kms\/keys\/[0-9a-f-]{36}$/);
   keyId = new URL(page.url()).pathname.split('/').at(-1);
+  createdKeyIds.push(keyId);
   log(`Created key ${keyId}`);
+}
+
+/** Step 1 is filled by the caller; this names the key and finishes from the review. */
+async function finishWizard(page, keyAlias) {
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Alias' }).fill(keyAlias);
+  await page.getByRole('button', { name: 'Skip to Review' }).click();
+  await page.getByRole('heading', { name: 'Key configuration' }).waitFor();
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await expectFlash(page, `Your AWS KMS key was created with alias ${keyAlias}`);
+  await page.waitForURL(/\/kms\/keys\/[0-9a-f-]{36}/);
+  const createdId = new URL(page.url()).pathname.split('/').at(-1);
+  createdKeyIds.push(createdId);
+  return createdId;
+}
+
+async function checkSigningKey(page) {
+  await openPage(
+    page,
+    `${BASE_URL}/kms/keys/create`,
+    page.getByRole('heading', { level: 1, name: 'Configure key' }),
+  );
+  await page.getByText('Asymmetric', { exact: true }).click();
+  await page.getByText('Sign and verify', { exact: true }).click();
+  await page.getByRole('radio', { name: 'ECC_NIST_P256' }).check();
+  await screenshot(page, 'create-signing-key');
+  const signingKeyId = await finishWizard(page, signingAlias);
+
+  await page.getByRole('tab', { name: 'Public key' }).click();
+  await page.getByText(/BEGIN PUBLIC KEY/).waitFor();
+  await screenshot(page, 'public-key');
+  if ((await page.getByRole('tab', { name: 'Key rotation' }).count()) > 0) {
+    problems.push('A signing key shows a Key rotation tab');
+  }
+  await page.getByRole('tab', { name: 'Cryptographic configuration' }).click();
+  await page.getByText('Signing Algorithms').waitFor();
+  await page.getByText('ECDSA_SHA_256').waitFor();
+  log(`Signing key ${signingKeyId} and its public key work`);
+}
+
+async function checkImportedKey(page) {
+  await openPage(
+    page,
+    `${BASE_URL}/kms/keys/create`,
+    page.getByRole('heading', { level: 1, name: 'Configure key' }),
+  );
+  await page.getByRole('button', { name: 'Advanced options' }).click();
+  await page.getByText('External (Import Key material)').click();
+  await page.getByRole('checkbox', { name: /I understand the security/ }).check();
+  await screenshot(page, 'create-imported-key');
+  const importedKeyId = await finishWizard(page, importedAlias);
+  await page.getByText('This key cannot be used until you import its key material.').waitFor();
+
+  const importMaterial = async (isNew) => {
+    await page.getByRole('button', { name: 'Import key material' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Import key material' });
+    if (isNew) await dialog.getByText('New key material', { exact: true }).click();
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: 'PlaintextKeyMaterial.bin',
+      mimeType: 'application/octet-stream',
+      buffer: randomBytes(SYMMETRIC_KEY_MATERIAL_BYTES),
+    });
+    await dialog.getByRole('button', { name: 'Import key material' }).click();
+  };
+  await importMaterial(false);
+  await expectFlash(page, `Imported the key material of ${importedKeyId}.`);
+  await page.getByRole('cell', { name: 'Current' }).waitFor();
+
+  await importMaterial(true);
+  await expectFlash(page, 'Imported new key material. Rotate the key to make it current.');
+  await page.getByRole('cell', { name: 'Pending rotation' }).waitFor();
+  await screenshot(page, 'key-material');
+  await page.getByRole('button', { name: 'Rotate now' }).click();
+  await page
+    .getByRole('dialog', { name: 'Rotate key material now' })
+    .getByRole('button', { name: 'Rotate now' })
+    .click();
+  // The emulator makes the new key material current about a second later
+  await page
+    .getByRole('cell', { name: 'Pending rotation' })
+    .waitFor({ state: 'detached', timeout: ROTATION_TIMEOUT_MS });
+  await screenshot(page, 'key-material-rotated');
+  log(`Imported key ${importedKeyId}: import, new key material and rotation work`);
 }
 
 async function checkPolicyAndConfiguration(page) {
   await openPage(page, keyPagePath(), page.getByRole('heading', { name: 'General configuration' }));
   await page.getByText(alias, { exact: true }).first().waitFor();
   await page.getByText('No record since key creation').waitFor();
+  // The policy the wizard wrote opens in the default view
+  await page.getByRole('button', { name: 'Switch to policy view' }).click();
   await page
     .getByLabel('Key policy', { exact: true })
     .getByText(/Enable IAM User Permissions/)
@@ -176,6 +280,20 @@ async function checkPolicyAndConfiguration(page) {
   const policyDialog = page.getByRole('dialog', { name: 'Edit key policy' });
   await policyDialog.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `Updated the key policy of ${keyId}.`);
+
+  await page.getByRole('button', { name: 'Switch to default view' }).click();
+  await page.getByRole('table', { name: 'Key administrators' }).waitFor();
+  await page
+    .getByRole('checkbox', { name: 'Allow key administrators to delete this key.' })
+    .waitFor({ state: 'detached' });
+  await screenshot(page, 'key-policy-default-view');
+
+  await page.getByRole('button', { name: 'Edit description' }).click();
+  const descriptionDialog = page.getByRole('dialog', { name: 'Edit description' });
+  await descriptionDialog.getByRole('textbox').fill('Playground smoke test, edited');
+  await descriptionDialog.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, `Updated the description of ${keyId}.`);
+  await page.getByText('Playground smoke test, edited').waitFor();
 
   await page.getByRole('tab', { name: 'Cryptographic configuration' }).click();
   await page.getByText('Key Spec').waitFor();
@@ -247,6 +365,39 @@ async function checkAliases(page) {
   log('Create alias and delete alias work');
 }
 
+async function checkGrants(page) {
+  await openPage(page, keyPagePath('grants'), page.getByText('This key has no grants.'));
+  await page.getByRole('button', { name: 'Create grant' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create grant' });
+  await dialog.getByRole('combobox', { name: 'Grantee principal' }).fill(GRANTEE_ARN);
+  await dialog.getByRole('button', { name: /Operations/ }).click();
+  await dialog.getByRole('option', { name: 'Decrypt' }).click();
+  await dialog.getByRole('option', { name: 'Encrypt', exact: true }).click();
+  await dialog.getByRole('button', { name: /Operations/ }).click();
+  await dialog.getByRole('textbox', { name: 'Grant name' }).fill('lc-kms-smoke');
+  await dialog.getByText('Encryption context subset', { exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'Encryption context key 1' }).fill('team');
+  await dialog.getByRole('textbox', { name: 'Encryption context value 1' }).fill('smoke');
+  await screenshot(page, 'create-grant');
+  await dialog.getByRole('button', { name: 'Create grant' }).click();
+  await expectFlash(page, 'Created the grant');
+  await page.getByText('Encryption context subset: team=smoke').waitFor();
+  await screenshot(page, 'grants');
+
+  await page
+    .getByRole('radio', { name: /^Select / })
+    .first()
+    .check();
+  await page.getByRole('button', { name: 'Retire', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Retire grant' })
+    .getByRole('button', { name: 'Retire', exact: true })
+    .click();
+  await expectFlash(page, 'Retired the grant');
+  await page.getByText('This key has no grants.').waitFor();
+  log('Create grant and retire grant work');
+}
+
 async function checkKeyActions(page) {
   await openPage(page, keyPagePath(), page.getByRole('heading', { name: 'General configuration' }));
   await chooseKeyAction(page, 'Disable');
@@ -272,6 +423,8 @@ async function checkKeyActions(page) {
   await page.getByText('Scheduled deletion date').waitFor();
   await page.getByRole('tab', { name: 'Tags' }).click();
   const editTags = page.getByRole('button', { name: 'Edit', exact: true });
+  if (!(await page.getByRole('button', { name: 'Edit description' }).isDisabled()))
+    problems.push('Edit description stayed enabled on a key pending deletion');
   if (!(await editTags.isDisabled()))
     problems.push('Edit tags stayed enabled on a key pending deletion');
   await screenshot(page, 'pending-deletion');
@@ -319,12 +472,12 @@ async function checkLists(page) {
 }
 
 async function cleanUp() {
-  for (const name of [secondAlias, alias]) {
+  for (const name of [secondAlias, alias, signingAlias, importedAlias]) {
     await api('DELETE', `/kms/aliases/${encodeURIComponent(name)}`).catch(() => {});
   }
-  if (keyId) {
+  for (const createdId of createdKeyIds) {
     // Answers 409 when the test already scheduled the deletion
-    await api('POST', `/kms/keys/${keyId}/deletion`, {
+    await api('POST', `/kms/keys/${createdId}/deletion`, {
       pendingWindowInDays: MIN_DELETION_WINDOW_DAYS,
     }).catch(() => {});
   }
@@ -342,7 +495,10 @@ async function main() {
     await checkTags(page);
     await checkRotation(page);
     await checkAliases(page);
+    await checkGrants(page);
     await checkKeyActions(page);
+    await checkSigningKey(page);
+    await checkImportedKey(page);
     await checkLists(page);
   } catch (error) {
     problems.push(`step failed: ${error instanceof Error ? error.message : String(error)}`);

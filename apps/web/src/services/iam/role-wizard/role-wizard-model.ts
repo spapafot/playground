@@ -3,8 +3,19 @@ import { getJsonErrorText } from '../../../utils/json';
 import { toTagMap, type TagDraft } from '../../../utils/tags';
 import { hasTagErrors, validateIamTags } from '../iam-tags';
 import type { CreateRoleInput } from '../iam-types';
+import { validateInlinePolicyName } from '../inline-policies/inline-policy-model';
+import { chosenBoundaryArn, validateBoundaryChoice } from '../permissions-boundary/boundary-choice';
+import {
+  DEFAULT_POLICY_DOCUMENT,
+  type EditorMode,
+  validateDocument,
+} from '../policy-form/policy-form-model';
 
-export type TrustedEntityType = 'AWS_SERVICE' | 'AWS_ACCOUNT' | 'CUSTOM_TRUST_POLICY';
+export type TrustedEntityType =
+  'AWS_SERVICE' | 'AWS_ACCOUNT' | 'WEB_IDENTITY' | 'SAML' | 'CUSTOM_TRUST_POLICY';
+export type SamlAccess = 'programmatic' | 'console';
+/** Create role step 2: attach managed policies, or embed a new inline policy. */
+export type PermissionsChoice = 'existing' | 'inline';
 export type AccountScope = 'this' | 'other';
 
 export const STEP_INDEX = { trustedEntity: 0, permissions: 1, review: 2 } as const;
@@ -30,8 +41,8 @@ export interface ServiceUseCase {
 }
 
 /**
- * Services the emulator runs that assume roles. Only the Lambda description is verbatim from
- * the console; the others follow its wording (convention).
+ * Services Playground covers that assume roles. Only the Lambda description is verbatim from
+ * the console; the others follow its wording (convention). Custom trust policy takes any other.
  */
 export const SERVICE_USE_CASES: ServiceUseCase[] = [
   {
@@ -42,11 +53,39 @@ export const SERVICE_USE_CASES: ServiceUseCase[] = [
     principal: 'apigateway.amazonaws.com',
   },
   {
+    value: 'amplify',
+    serviceLabel: 'Amplify',
+    useCaseLabel: 'Amplify',
+    description: 'Allows Amplify to call AWS services on your behalf.',
+    principal: 'amplify.amazonaws.com',
+  },
+  {
+    value: 'bedrock',
+    serviceLabel: 'Bedrock',
+    useCaseLabel: 'Bedrock',
+    description: 'Allows Amazon Bedrock to call AWS services on your behalf.',
+    principal: 'bedrock.amazonaws.com',
+  },
+  {
+    value: 'bedrock-agentcore',
+    serviceLabel: 'Bedrock AgentCore',
+    useCaseLabel: 'Bedrock AgentCore',
+    description: 'Allows Amazon Bedrock AgentCore to call AWS services on your behalf.',
+    principal: 'bedrock-agentcore.amazonaws.com',
+  },
+  {
     value: 'ec2',
     serviceLabel: 'EC2',
     useCaseLabel: 'EC2',
     description: 'Allows EC2 instances to call AWS services on your behalf.',
     principal: 'ec2.amazonaws.com',
+  },
+  {
+    value: 'ecs-tasks',
+    serviceLabel: 'Elastic Container Service',
+    useCaseLabel: 'Elastic Container Service Task',
+    description: 'Allows ECS tasks to call AWS services on your behalf.',
+    principal: 'ecs-tasks.amazonaws.com',
   },
   {
     value: 'events',
@@ -62,7 +101,97 @@ export const SERVICE_USE_CASES: ServiceUseCase[] = [
     description: 'Allows Lambda functions to call AWS services on your behalf.',
     principal: 'lambda.amazonaws.com',
   },
+  {
+    value: 'rds-monitoring',
+    serviceLabel: 'RDS',
+    useCaseLabel: 'RDS - Enhanced Monitoring',
+    description: 'Allows RDS to send Enhanced Monitoring metrics to CloudWatch Logs.',
+    principal: 'monitoring.rds.amazonaws.com',
+  },
+  {
+    value: 's3-batch-operations',
+    serviceLabel: 'S3',
+    useCaseLabel: 'S3 Batch Operations',
+    description: 'Allows S3 Batch Operations to call AWS services on your behalf.',
+    principal: 'batchoperations.s3.amazonaws.com',
+  },
+  {
+    value: 'sns',
+    serviceLabel: 'SNS',
+    useCaseLabel: 'SNS',
+    description: 'Allows SNS to call CloudWatch Logs on your behalf.',
+    principal: 'sns.amazonaws.com',
+  },
 ];
+
+export interface WebIdentityProvider {
+  /** The Select value: a built-in provider's key, or an OpenID Connect provider's ARN. */
+  value: string;
+  label: string;
+  /** The Federated principal of the trust policy. */
+  principal: string;
+  /** The condition key that names the audience, for example "accounts.google.com:aud". */
+  audienceKey: string;
+  /** Label of the audience field. */
+  audienceLabel: string;
+}
+
+/** The web identity providers the console offers in every account. */
+export const BUILT_IN_WEB_IDENTITY_PROVIDERS: WebIdentityProvider[] = [
+  {
+    value: 'cognito',
+    label: 'Amazon Cognito',
+    principal: 'cognito-identity.amazonaws.com',
+    audienceKey: 'cognito-identity.amazonaws.com:aud',
+    audienceLabel: 'Identity pool ID',
+  },
+  {
+    value: 'amazon',
+    label: 'Login with Amazon',
+    principal: 'www.amazon.com',
+    audienceKey: 'www.amazon.com:app_id',
+    audienceLabel: 'Application ID',
+  },
+  {
+    value: 'facebook',
+    label: 'Facebook',
+    principal: 'graph.facebook.com',
+    audienceKey: 'graph.facebook.com:app_id',
+    audienceLabel: 'Application ID',
+  },
+  {
+    value: 'google',
+    label: 'Google',
+    principal: 'accounts.google.com',
+    audienceKey: 'accounts.google.com:aud',
+    audienceLabel: 'Audience',
+  },
+];
+
+/** An account's OpenID Connect provider as a web identity choice. */
+export function toOidcWebIdentityProvider(arn: string, name: string): WebIdentityProvider {
+  return {
+    value: arn,
+    label: name,
+    principal: arn,
+    audienceKey: `${name}:aud`,
+    audienceLabel: 'Audience',
+  };
+}
+
+/** The keys "Allow programmatic access only" can check, as the console lists them. */
+export const SAML_ATTRIBUTES = [
+  'SAML:aud',
+  'SAML:edupersonaffiliation',
+  'SAML:edupersonorgdn',
+  'SAML:edupersonprincipalname',
+  'SAML:iss',
+  'SAML:namequalifier',
+  'SAML:sub',
+  'SAML:sub_type',
+];
+
+export const SAML_CONSOLE_AUDIENCE = 'https://signin.aws.amazon.com/saml';
 
 /** The console's starting point for "Custom trust policy", indented with tabs as it is. */
 export const DEFAULT_CUSTOM_TRUST_POLICY = JSON.stringify(
@@ -80,7 +209,21 @@ export interface RoleWizardValues {
   accountScope: AccountScope;
   otherAccountId: string;
   customTrustPolicy: string;
+  /** Web identity: the chosen provider and its audience. */
+  webIdentityProvider: WebIdentityProvider | null;
+  webIdentityAudience: string;
+  /** SAML 2.0 federation: the provider ARN, the access kind and the programmatic condition. */
+  samlProviderArn: string | null;
+  samlAccess: SamlAccess;
+  samlAttribute: string;
+  samlAttributeValue: string;
+  permissionsChoice: PermissionsChoice;
   policyArns: string[];
+  inlinePolicyName: string;
+  inlinePolicyDocument: string;
+  inlinePolicyEditorMode: EditorMode;
+  usesBoundary: boolean;
+  boundaryArn: string | null;
   roleName: string;
   description: string;
   /** Until the user edits it, the description follows the chosen use case. */
@@ -92,6 +235,10 @@ export interface TrustedEntityErrors {
   serviceValue?: string;
   otherAccountId?: string;
   customTrustPolicy?: string;
+  webIdentityProvider?: string;
+  webIdentityAudience?: string;
+  samlProviderArn?: string;
+  samlAttributeValue?: string;
 }
 
 export interface RoleDetailsErrors {
@@ -106,7 +253,19 @@ export function createDefaultValues(): RoleWizardValues {
     accountScope: 'this',
     otherAccountId: '',
     customTrustPolicy: DEFAULT_CUSTOM_TRUST_POLICY,
+    webIdentityProvider: null,
+    webIdentityAudience: '',
+    samlProviderArn: null,
+    samlAccess: 'console',
+    samlAttribute: 'SAML:aud',
+    samlAttributeValue: '',
+    permissionsChoice: 'existing',
     policyArns: [],
+    inlinePolicyName: '',
+    inlinePolicyDocument: DEFAULT_POLICY_DOCUMENT,
+    inlinePolicyEditorMode: 'visual',
+    usesBoundary: false,
+    boundaryArn: null,
     roleName: '',
     description: '',
     isDescriptionEdited: false,
@@ -128,20 +287,52 @@ export function selectService(values: RoleWizardValues, serviceValue: string): R
   };
 }
 
-function generatedPolicy(principal: Record<string, string[]>): string {
+function generatedPolicy(
+  principal: Record<string, string | string[]>,
+  action = 'sts:AssumeRole',
+  condition?: Record<string, Record<string, string>>,
+): string {
   return JSON.stringify(
     {
       Version: POLICY_VERSION,
-      Statement: [{ Effect: 'Allow', Action: ['sts:AssumeRole'], Principal: principal }],
+      Statement: [
+        {
+          Effect: 'Allow',
+          Action: [action],
+          Principal: principal,
+          ...(condition ? { Condition: condition } : {}),
+        },
+      ],
     },
     null,
     GENERATED_POLICY_INDENT,
   );
 }
 
+function samlTrustPolicy(values: RoleWizardValues): string {
+  const [key, value] =
+    values.samlAccess === 'console'
+      ? ['SAML:aud', SAML_CONSOLE_AUDIENCE]
+      : [values.samlAttribute, values.samlAttributeValue.trim()];
+  return generatedPolicy({ Federated: values.samlProviderArn ?? '' }, 'sts:AssumeRoleWithSAML', {
+    StringEquals: { [key]: value },
+  });
+}
+
 /** The trust policy step 1 describes, as step 3 shows it and the API receives it. */
 export function buildTrustPolicy(values: RoleWizardValues): string {
   if (values.entityType === 'CUSTOM_TRUST_POLICY') return values.customTrustPolicy;
+  if (values.entityType === 'WEB_IDENTITY') {
+    const provider = values.webIdentityProvider;
+    return generatedPolicy(
+      { Federated: provider?.principal ?? '' },
+      'sts:AssumeRoleWithWebIdentity',
+      provider
+        ? { StringEquals: { [provider.audienceKey]: values.webIdentityAudience.trim() } }
+        : undefined,
+    );
+  }
+  if (values.entityType === 'SAML') return samlTrustPolicy(values);
   if (values.entityType === 'AWS_ACCOUNT') {
     const accountId =
       values.accountScope === 'this' ? DEFAULT_ACCOUNT_ID : values.otherAccountId.trim();
@@ -161,6 +352,20 @@ export function validateTrustedEntity(values: RoleWizardValues): TrustedEntityEr
     const isValid =
       values.accountScope === 'this' || ACCOUNT_ID_PATTERN.test(values.otherAccountId.trim());
     return isValid ? {} : { otherAccountId: 'Enter a 12-digit account ID.' };
+  }
+  if (values.entityType === 'WEB_IDENTITY') {
+    if (!values.webIdentityProvider) return { webIdentityProvider: 'Choose an identity provider.' };
+    return values.webIdentityAudience.trim()
+      ? {}
+      : {
+          webIdentityAudience: `Enter the ${values.webIdentityProvider.audienceLabel.toLowerCase()}.`,
+        };
+  }
+  if (values.entityType === 'SAML') {
+    if (!values.samlProviderArn) return { samlProviderArn: 'Choose a SAML 2.0 provider.' };
+    return values.samlAccess === 'console' || values.samlAttributeValue.trim()
+      ? {}
+      : { samlAttributeValue: 'Enter the value the attribute must have.' };
   }
   if (!values.customTrustPolicy.trim()) return { customTrustPolicy: 'Enter a trust policy.' };
   const syntaxError = getJsonErrorText(values.customTrustPolicy);
@@ -183,9 +388,34 @@ export function validateRoleDetails(values: RoleWizardValues): RoleDetailsErrors
   return errors;
 }
 
+export interface PermissionsErrors {
+  inlinePolicyName?: string;
+  inlinePolicyDocument?: string;
+  boundaryArn?: string;
+}
+
+export function validatePermissions(values: RoleWizardValues): PermissionsErrors {
+  const errors: PermissionsErrors = {};
+  if (values.permissionsChoice === 'inline') {
+    const documentError = validateDocument(
+      values.inlinePolicyDocument,
+      values.inlinePolicyEditorMode,
+    );
+    if (documentError) errors.inlinePolicyDocument = documentError;
+    const nameError = validateInlinePolicyName(values.inlinePolicyName, [], '');
+    if (nameError) errors.inlinePolicyName = nameError;
+  }
+  const boundaryError = validateBoundaryChoice(values);
+  if (boundaryError) errors.boundaryArn = boundaryError;
+  return errors;
+}
+
 export function isStepValid(stepIndex: number, values: RoleWizardValues): boolean {
   if (stepIndex === STEP_INDEX.trustedEntity) {
     return Object.keys(validateTrustedEntity(values)).length === 0;
+  }
+  if (stepIndex === STEP_INDEX.permissions) {
+    return Object.keys(validatePermissions(values)).length === 0;
   }
   if (stepIndex === STEP_INDEX.review) {
     return (
@@ -204,6 +434,14 @@ export function buildCreateRoleInput(values: RoleWizardValues): CreateRoleInput 
     trustPolicy: buildTrustPolicy(values),
     description: description || undefined,
     tags: Object.keys(tags).length > 0 ? tags : undefined,
-    policyArns: values.policyArns.length > 0 ? values.policyArns : undefined,
+    policyArns:
+      values.permissionsChoice === 'existing' && values.policyArns.length > 0
+        ? values.policyArns
+        : undefined,
+    inlinePolicy:
+      values.permissionsChoice === 'inline'
+        ? { policyName: values.inlinePolicyName.trim(), document: values.inlinePolicyDocument }
+        : undefined,
+    permissionsBoundaryArn: chosenBoundaryArn(values),
   };
 }

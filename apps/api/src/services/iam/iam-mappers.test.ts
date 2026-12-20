@@ -169,9 +169,15 @@ describe('small helpers', () => {
   });
 
   it('should read the account summary counters', () => {
-    expect(toAccountSummary({ Users: 2, Groups: 1, Roles: 3, Policies: 4, MFADevices: 0 })).toEqual(
-      { users: 2, groups: 1, roles: 3, policies: 4 },
-    );
-    expect(toAccountSummary(undefined)).toEqual({ users: 0, groups: 0, roles: 0, policies: 0 });
+    expect(
+      toAccountSummary({ Users: 2, Groups: 1, Roles: 3, Policies: 4, Providers: 5, MFADevices: 0 }),
+    ).toEqual({ users: 2, groups: 1, roles: 3, policies: 4, identityProviders: 5 });
+    expect(toAccountSummary(undefined)).toEqual({
+      users: 0,
+      groups: 0,
+      roles: 0,
+      policies: 0,
+      identityProviders: 0,
+    });
   });
 });

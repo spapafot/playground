@@ -10,6 +10,7 @@ import {
 
 import { ApiError } from '../../api/client';
 import { queryKeys } from '../../api/queries';
+import { isPolicyArn } from './iam-names';
 import { iamApi } from './iam-api';
 import type {
   AccessKeyDetail,
@@ -21,6 +22,7 @@ import type {
   CreatePolicyInput,
   CreateRoleInput,
   CreateUserInput,
+  CreateUserResult,
   GroupSummary,
   InlinePolicy,
   PolicyDetail,
@@ -31,6 +33,7 @@ import type {
   PrincipalKind,
   RoleDetail,
   RoleSummary,
+  UpdateRoleInput,
   UserDetail,
   UserSummary,
 } from './iam-types';
@@ -96,7 +99,7 @@ export interface BatchResult<Item> {
 }
 
 /** Runs the action for each item in turn and reports which ones failed instead of stopping. */
-async function runEach<Item>(
+export async function runEach<Item>(
   items: Item[],
   action: (item: Item) => Promise<void>,
 ): Promise<BatchResult<Item>> {
@@ -113,7 +116,7 @@ async function runEach<Item>(
 }
 
 /** A mutation that refreshes the IAM queries once it settles, whatever the outcome. */
-function useIamMutation<Result, Variables>(
+export function useIamMutation<Result, Variables>(
   mutationFn: (variables: Variables) => Promise<Result>,
   deletedKeys?: (variables: Variables) => QueryKey[],
 ): UseMutationResult<Result, ApiError, Variables> {
@@ -182,6 +185,7 @@ export function usePolicy(policyArn: string): UseQueryResult<PolicyDetail, ApiEr
   return useQuery<PolicyDetail, ApiError>({
     queryKey: iamQueryKeys.policy(policyArn),
     queryFn: () => iamApi.getPolicy(policyArn),
+    enabled: isPolicyArn(policyArn),
   });
 }
 
@@ -258,6 +262,14 @@ export function useUpdateTrustPolicy(roleName: string) {
   return useIamMutation<void, string>((document) => iamApi.updateTrustPolicy(roleName, document));
 }
 
+export function useUpdateRole(roleName: string) {
+  return useIamMutation<void, UpdateRoleInput>((input) => iamApi.updateRole(roleName, input));
+}
+
+export function useRevokeRoleSessions(roleName: string) {
+  return useIamMutation<void, void>(() => iamApi.revokeRoleSessions(roleName));
+}
+
 export function useSetRoleTags(roleName: string) {
   return useIamMutation<void, Record<string, string>>((tags) => iamApi.setRoleTags(roleName, tags));
 }
@@ -278,6 +290,12 @@ export function useAttachPolicies(kind: PrincipalKind, name: string) {
 }
 
 /** "Remove" on a Permissions tab: detaches managed policies and deletes inline ones. */
+export function usePutInlinePolicy(kind: PrincipalKind, name: string) {
+  return useIamMutation<void, { policyName: string; document: string }>(
+    ({ policyName, document }) => iamApi.putInlinePolicy(kind, name, policyName, document),
+  );
+}
+
 export function useRemovePrincipalPolicies(kind: PrincipalKind, name: string) {
   return useIamMutation<BatchResult<AttachedPolicy>, AttachedPolicy[]>((policies) =>
     runEach(policies, (policy) =>
@@ -351,7 +369,7 @@ export function useAttachPolicyToEntities(policyArn: string) {
 // Users
 
 export function useCreateUser() {
-  return useIamMutation<UserSummary, CreateUserInput>(iamApi.createUser);
+  return useIamMutation<CreateUserResult, CreateUserInput>(iamApi.createUser);
 }
 
 export function useDeleteUsers() {
@@ -404,6 +422,13 @@ export function useDeleteAccessKey(userName: string) {
 
 export function useCreateGroup() {
   return useIamMutation<GroupSummary, CreateGroupInput>(iamApi.createGroup);
+}
+
+export function useRenameGroup(groupName: string) {
+  return useIamMutation<void, string>(
+    (newGroupName) => iamApi.renameGroup(groupName, newGroupName),
+    () => [iamQueryKeys.group(groupName)],
+  );
 }
 
 export function useDeleteGroups() {

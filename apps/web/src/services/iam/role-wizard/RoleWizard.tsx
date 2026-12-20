@@ -2,7 +2,6 @@ import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useEffect, useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
-import { PolicyPickerTable } from '../components/PolicyPickerTable';
 import { toKeyErrors, validateIamTags } from '../iam-tags';
 import {
   isStepValid,
@@ -10,9 +9,11 @@ import {
   selectService,
   STEP_INDEX,
   STEP_TITLES,
+  validatePermissions,
   validateRoleDetails,
   validateTrustedEntity,
 } from './role-wizard-model';
+import { RolePermissionsStep } from './RolePermissionsStep';
 import { RoleReviewStep } from './RoleReviewStep';
 import { TrustedEntityStep } from './TrustedEntityStep';
 
@@ -115,12 +116,10 @@ export function RoleWizard({
       title: STEP_TITLES[STEP_INDEX.permissions] ?? '',
       info: <InfoLink topic="Add permissions" />,
       content: (
-        <PolicyPickerTable
-          title="Permissions policies"
-          description="Choose one or more policies to attach to your new role."
-          columns={['type', 'description']}
-          selectedArns={values.policyArns}
-          onSelectionChange={(policyArns) => change({ policyArns })}
+        <RolePermissionsStep
+          values={values}
+          errors={showsErrors(STEP_INDEX.permissions) ? validatePermissions(values) : {}}
+          onChange={change}
         />
       ),
     },

@@ -64,7 +64,9 @@ export function DeleteUsersModal({ users, onDismiss, onDeleted }: DeleteUsersMod
           ) : (
             'Delete the selected users permanently?'
           )}{' '}
-          This will also delete all its user data, security credentials and inline policies.
+          {/* The console's text for one user; several users get "their" */}
+          This will also delete all {isSingle ? 'its' : 'their'} user data, security credentials and
+          inline policies.
         </Box>
         <LastActivityTable
           nameHeader="User name"

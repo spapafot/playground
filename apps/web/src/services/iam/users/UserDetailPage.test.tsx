@@ -66,6 +66,26 @@ describe('UserDetailPage', () => {
       expect(screen.getByText('Disabled')).toBeInTheDocument();
     });
 
+    it('should open Set permissions boundary for the user from the Permissions tab', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockUserApi({ [iamApiUrls.policies]: { body: { policies: [readersPolicy] } } });
+      renderApp(USER_PATH);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: /Permissions boundary/ }));
+      await user.click(screen.getByRole('button', { name: 'Set permissions boundary' }));
+
+      // Assert
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: `Set permissions boundary for ${USER_NAME}`,
+        }),
+      ).toBeVisible();
+      expect(await screen.findByRole('radio', { name: 'Select readers-policy' })).toBeVisible();
+    });
+
     it('should show how each policy is attached on the Permissions tab', async () => {
       // Arrange
       mockUserApi();

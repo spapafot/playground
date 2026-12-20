@@ -12,6 +12,7 @@ import {
   createUserSummary,
   iamApiUrls,
 } from '../iam-test-data';
+import { CATALOG_ROUTE } from '../policy-visual/policy-actions-test-data';
 
 const ordersPolicy = createCustomerPolicy('orders-policy', { defaultVersionId: 'v2' });
 const POLICY_API_PATH = iamApiUrls.policy(ordersPolicy.arn);
@@ -32,9 +33,9 @@ function mockPolicyApi(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
 
 describe('PolicyDetailPage', () => {
   describe('when the policy is customer managed', () => {
-    it('should show the details and the JSON of the default version', async () => {
+    it('should show the details and the summary of the default version', async () => {
       // Arrange
-      mockPolicyApi();
+      mockPolicyApi(CATALOG_ROUTE);
 
       // Act
       renderApp(POLICY_PATH);
@@ -42,9 +43,26 @@ describe('PolicyDetailPage', () => {
       // Assert
       expect(await screen.findByText('Customer managed')).toBeInTheDocument();
       expect(screen.getByText(ordersPolicy.arn)).toBeInTheDocument();
-      expect(screen.getByLabelText('Policy JSON (Version 2)')).toHaveTextContent('"logs:*"');
+      const summary = await screen.findByRole('table', { name: 'Allow (1 of 2 services)' });
+      const logsRow = within(summary).getByText('CloudWatch Logs').closest('tr');
+      expect(within(logsRow as HTMLElement).getByText('Full access')).toBeVisible();
+      expect(within(logsRow as HTMLElement).getByText('All resources')).toBeVisible();
       expect(screen.getAllByRole('button', { name: 'Edit policy permissions' })).toHaveLength(2);
       expect(await screen.findByRole('tab', { name: 'Policy versions (2)' })).toBeInTheDocument();
+    });
+
+    it('should show the JSON of the default version on JSON', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockPolicyApi(CATALOG_ROUTE);
+      renderApp(POLICY_PATH);
+      await screen.findByRole('table', { name: 'Allow (1 of 2 services)' });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'JSON' }));
+
+      // Assert
+      expect(screen.getByLabelText('Policy JSON (Version 2)')).toHaveTextContent('"logs:*"');
     });
 
     it('should detach the policy from the selected entity', async () => {
@@ -95,6 +113,77 @@ describe('PolicyDetailPage', () => {
       expect(await screen.findByText('Attached orders-policy to developer.')).toBeVisible();
       expect(getRequestBodies(fetchMock, 'POST', attachPath)).toEqual([
         { policyArns: [ordersPolicy.arn] },
+      ]);
+    });
+
+    it('should list the roles and users the policy bounds and remove a boundary', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const boundaryPath = `${iamApiUrls.user('developer')}/permissions-boundary`;
+      const fetchMock = mockPolicyApi({
+        [`${POLICY_API_PATH}/entities?usage=PermissionsBoundary`]: {
+          body: { entities: [{ name: 'developer', id: 'AIDA1', type: 'User' }] },
+        },
+        [`DELETE ${boundaryPath}`]: { status: 204 },
+      });
+      renderApp(`${POLICY_PATH}?tab=entities`);
+      const table = await screen.findByRole('table', {
+        name: 'Attached as a permissions boundary',
+      });
+
+      // Act
+      await user.click(
+        await within(table).findByRole('checkbox', { name: 'Select developer boundary' }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Remove boundary' }));
+      await user.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove boundary' }),
+      );
+
+      // Assert
+      expect(
+        await screen.findByText('Removed the permissions boundary of developer.'),
+      ).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'DELETE', boundaryPath)).toHaveLength(1);
+    });
+
+    it('should change the boundary of the selected entity to another policy', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const otherPolicy = createCustomerPolicy('other-boundary');
+      const boundaryPath = `${iamApiUrls.role('lambda-role')}/permissions-boundary`;
+      const fetchMock = mockPolicyApi({
+        [`${POLICY_API_PATH}/entities?usage=PermissionsBoundary`]: {
+          body: { entities: [{ name: 'lambda-role', id: 'AROA1', type: 'Role' }] },
+        },
+        [iamApiUrls.policies]: { body: { policies: [ordersPolicy, otherPolicy] } },
+        [`PUT ${boundaryPath}`]: { status: 204 },
+      });
+      renderApp(`${POLICY_PATH}?tab=entities`);
+      const table = await screen.findByRole('table', {
+        name: 'Attached as a permissions boundary',
+      });
+      await user.click(
+        await within(table).findByRole('checkbox', { name: 'Select lambda-role boundary' }),
+      );
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Change' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Change permissions boundary' });
+      await user.click(await within(dialog).findByRole('radio', { name: 'Select other-boundary' }));
+      expect(
+        within(dialog).queryByRole('radio', { name: 'Select orders-policy' }),
+      ).not.toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Change boundary' }));
+
+      // Assert
+      expect(
+        await screen.findByText(
+          'Changed the permissions boundary of lambda-role to other-boundary.',
+        ),
+      ).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', boundaryPath)).toEqual([
+        { policyArn: otherPolicy.arn },
       ]);
     });
 
@@ -159,6 +248,21 @@ describe('PolicyDetailPage', () => {
         'href',
         '/iam/policies',
       );
+    });
+  });
+
+  describe('when the URL holds no policy ARN', () => {
+    it('should show the not-found state without asking for the policy', async () => {
+      // Arrange
+      const fetchMock = mockApi({});
+
+      // Act
+      renderApp('/iam/policies/not-an-arn');
+
+      // Assert
+      expect(await screen.findByText('Policy not found')).toBeInTheDocument();
+      const requestedPaths = fetchMock.mock.calls.map(([input]) => String(input));
+      expect(requestedPaths.some((path) => path.includes('not-an-arn'))).toBe(false);
     });
   });
 });

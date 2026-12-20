@@ -12,6 +12,8 @@ function createStubService() {
     countCustomerManagedKeys: vi.fn(async () => 1),
     getKey: vi.fn(async () => ({ ...KEY, lastUsed: null })),
     createKey: vi.fn(async () => KEY),
+    updateDescription: vi.fn(async () => undefined),
+    getPublicKey: vi.fn(async () => ({ pem: 'PEM', keySpec: 'RSA_2048', keyUsage: 'SIGN_VERIFY' })),
     getPolicy: vi.fn(async () => POLICY),
     putPolicy: vi.fn(async () => undefined),
     getTags: vi.fn(async () => ({ team: 'a' })),
@@ -86,12 +88,52 @@ describe('KMS routes', () => {
         description: '',
         tags: {},
         policy: POLICY,
+        keySpec: 'SYMMETRIC_DEFAULT',
+        keyUsage: 'ENCRYPT_DECRYPT',
+        origin: 'AWS_KMS',
       });
+    });
+
+    it('should pass an asymmetric key spec with a usage that allows it', async () => {
+      // Act
+      const response = await routes.request(
+        '/keys',
+        json('POST', {
+          alias: 'orders',
+          policy: POLICY,
+          keySpec: 'ECC_NIST_P384',
+          keyUsage: 'KEY_AGREEMENT',
+        }),
+      );
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(service.createKey).toHaveBeenCalledWith(
+        expect.objectContaining({ keySpec: 'ECC_NIST_P384', keyUsage: 'KEY_AGREEMENT' }),
+      );
+    });
+
+    it.each([
+      ['HMAC_256', 'ENCRYPT_DECRYPT', 'AWS_KMS'],
+      ['RSA_2048', 'KEY_AGREEMENT', 'AWS_KMS'],
+      ['ML_DSA_44', 'SIGN_VERIFY', 'AWS_KMS'],
+      ['ML_KEM_768', 'ENCAPSULATE_DECAPSULATE', 'EXTERNAL'],
+    ])('should refuse %s for %s with origin %s', async (keySpec, keyUsage, origin) => {
+      // Act
+      const response = await routes.request(
+        '/keys',
+        json('POST', { alias: 'orders', policy: POLICY, keySpec, keyUsage, origin }),
+      );
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(service.createKey).not.toHaveBeenCalled();
     });
 
     it.each([
       ['', 'an empty alias'],
       ['aws/orders', 'the reserved aws/ prefix'],
+      ['alias/orders', 'the alias/ prefix, which the API adds'],
       ['my key', 'a space'],
       ['a'.repeat(251), 'more than 250 characters'],
     ])('should refuse the alias %j (%s)', async (alias) => {
@@ -123,6 +165,41 @@ describe('KMS routes', () => {
 
       // Assert
       expect(response.status).toBe(400);
+    });
+  });
+
+  describe('description and public key', () => {
+    it('should update the description, empty included', async () => {
+      // Act
+      const response = await routes.request(
+        `/keys/${KEY_ID}/description`,
+        json('PUT', { description: '' }),
+      );
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(service.updateDescription).toHaveBeenCalledWith(KEY_ID, '');
+    });
+
+    it('should refuse a description over 8,192 characters', async () => {
+      // Act
+      const response = await routes.request(
+        `/keys/${KEY_ID}/description`,
+        json('PUT', { description: 'x'.repeat(8193) }),
+      );
+
+      // Assert
+      expect(response.status).toBe(400);
+    });
+
+    it('should answer the public key under a singular key', async () => {
+      // Act
+      const response = await routes.request(`/keys/${KEY_ID}/public-key`);
+
+      // Assert
+      expect(await response.json()).toEqual({
+        publicKey: { pem: 'PEM', keySpec: 'RSA_2048', keyUsage: 'SIGN_VERIFY' },
+      });
     });
   });
 

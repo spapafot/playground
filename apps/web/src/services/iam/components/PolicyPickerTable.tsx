@@ -66,6 +66,8 @@ interface PolicyPickerTableProps {
   columns: PolicyPickerColumn[];
   /** Policies already attached, which the table leaves out. */
   excludedArns?: readonly string[];
+  /** "single" for choosing one policy, such as a permissions boundary. */
+  selectionType?: 'single' | 'multi';
 }
 
 function matchesSearch(policy: PolicySummary, filteringText: string): boolean {
@@ -86,6 +88,7 @@ export function PolicyPickerTable({
   description,
   columns,
   excludedArns = [],
+  selectionType = 'multi',
 }: PolicyPickerTableProps) {
   const { data: policies, error, isPending, isFetching, refetch } = usePolicies();
   const [typeFilter, setTypeFilter] = useState<string>(ALL_TYPES_OPTION.value);
@@ -130,7 +133,7 @@ export function PolicyPickerTable({
 
   const selectedItems = offeredPolicies.filter((policy) => selectedArns.includes(policy.arn));
   const counter =
-    selectedItems.length > 0
+    selectionType === 'multi' && selectedItems.length > 0
       ? `(${selectedItems.length}/${offeredPolicies.length})`
       : `(${offeredPolicies.length})`;
 
@@ -147,7 +150,7 @@ export function PolicyPickerTable({
         {...collectionProps}
         items={items}
         columnDefinitions={[NAME_COLUMN, ...columns.map((column) => COLUMN_DEFINITIONS[column])]}
-        selectionType="multi"
+        selectionType={selectionType}
         selectedItems={selectedItems}
         onSelectionChange={({ detail }) =>
           onSelectionChange(detail.selectedItems.map((policy) => policy.arn))

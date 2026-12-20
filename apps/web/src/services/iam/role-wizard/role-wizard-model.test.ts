@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  BUILT_IN_WEB_IDENTITY_PROVIDERS,
   buildCreateRoleInput,
   buildTrustPolicy,
   createDefaultValues,
@@ -8,6 +9,7 @@ import {
   type RoleWizardValues,
   selectService,
   STEP_INDEX,
+  toOidcWebIdentityProvider,
   validateRoleDetails,
   validateTrustedEntity,
 } from './role-wizard-model';
@@ -159,6 +161,93 @@ describe('role wizard model', () => {
       expect(input.description).toBeUndefined();
       expect(input.tags).toBeUndefined();
       expect(input.policyArns).toBeUndefined();
+    });
+  });
+
+  describe('federated trusted entities', () => {
+    const SAML_ARN = 'arn:aws:iam::000000000000:saml-provider/corp-idp';
+    const OIDC_ARN = 'arn:aws:iam::000000000000:oidc-provider/token.example.com';
+
+    it('should trust an OpenID Connect provider for its audience', () => {
+      const values = valuesWith({
+        entityType: 'WEB_IDENTITY',
+        webIdentityProvider: toOidcWebIdentityProvider(OIDC_ARN, 'token.example.com'),
+        webIdentityAudience: 'app-1',
+      });
+
+      expect(JSON.parse(buildTrustPolicy(values))).toEqual({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Allow',
+            Action: ['sts:AssumeRoleWithWebIdentity'],
+            Principal: { Federated: OIDC_ARN },
+            Condition: { StringEquals: { 'token.example.com:aud': 'app-1' } },
+          },
+        ],
+      });
+    });
+
+    it('should name the application ID key of Login with Amazon', () => {
+      const amazon = BUILT_IN_WEB_IDENTITY_PROVIDERS.find(({ value }) => value === 'amazon');
+      const values = valuesWith({
+        entityType: 'WEB_IDENTITY',
+        webIdentityProvider: amazon ?? null,
+        webIdentityAudience: 'amzn1.application.1',
+      });
+
+      expect(JSON.parse(buildTrustPolicy(values))).toMatchObject({
+        Statement: [
+          {
+            Principal: { Federated: 'www.amazon.com' },
+            Condition: { StringEquals: { 'www.amazon.com:app_id': 'amzn1.application.1' } },
+          },
+        ],
+      });
+    });
+
+    it('should require a provider and then its audience', () => {
+      const google = BUILT_IN_WEB_IDENTITY_PROVIDERS.find(({ value }) => value === 'google');
+
+      expect(validateTrustedEntity(valuesWith({ entityType: 'WEB_IDENTITY' }))).toEqual({
+        webIdentityProvider: 'Choose an identity provider.',
+      });
+      expect(
+        validateTrustedEntity(
+          valuesWith({ entityType: 'WEB_IDENTITY', webIdentityProvider: google ?? null }),
+        ),
+      ).toEqual({ webIdentityAudience: 'Enter the audience.' });
+    });
+
+    it('should limit console SAML access to the AWS sign-in audience', () => {
+      const values = valuesWith({ entityType: 'SAML', samlProviderArn: SAML_ARN });
+
+      expect(JSON.parse(buildTrustPolicy(values))).toMatchObject({
+        Statement: [
+          {
+            Action: ['sts:AssumeRoleWithSAML'],
+            Principal: { Federated: SAML_ARN },
+            Condition: { StringEquals: { 'SAML:aud': 'https://signin.aws.amazon.com/saml' } },
+          },
+        ],
+      });
+    });
+
+    it('should check the chosen attribute for programmatic SAML access', () => {
+      const values = valuesWith({
+        entityType: 'SAML',
+        samlProviderArn: SAML_ARN,
+        samlAccess: 'programmatic',
+        samlAttribute: 'SAML:sub_type',
+        samlAttributeValue: 'persistent',
+      });
+
+      expect(JSON.parse(buildTrustPolicy(values))).toMatchObject({
+        Statement: [{ Condition: { StringEquals: { 'SAML:sub_type': 'persistent' } } }],
+      });
+      expect(validateTrustedEntity({ ...values, samlAttributeValue: ' ' })).toEqual({
+        samlAttributeValue: 'Enter the value the attribute must have.',
+      });
     });
   });
 });

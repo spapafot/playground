@@ -9,6 +9,7 @@ import Tiles from '@cloudscape-design/components/tiles';
 
 import { DEFAULT_ACCOUNT_ID } from '../../../config';
 import { PolicyEditor } from '../components/PolicyEditor';
+import { SamlContainer, WebIdentityContainer } from './FederatedEntityContainers';
 import {
   type AccountScope,
   findUseCase,
@@ -32,6 +33,18 @@ const ENTITY_TYPE_TILES: { value: TrustedEntityType; label: string; description:
     label: 'AWS account',
     description:
       'Allow entities in other AWS accounts belonging to you or a 3rd party to perform actions in this account.',
+  },
+  {
+    value: 'WEB_IDENTITY',
+    label: 'Web identity',
+    description:
+      'Allows users federated by the specified external web identity provider to assume this role to perform actions in this account.',
+  },
+  {
+    value: 'SAML',
+    label: 'SAML 2.0 federation',
+    description:
+      'Allow users federated with SAML 2.0 from a corporate directory to perform actions in this account.',
   },
   {
     value: 'CUSTOM_TRUST_POLICY',
@@ -157,6 +170,8 @@ export function TrustedEntityStep(props: TrustedEntityStepProps) {
       </Container>
       {values.entityType === 'AWS_SERVICE' && <UseCaseContainer {...props} />}
       {values.entityType === 'AWS_ACCOUNT' && <AccountContainer {...props} />}
+      {values.entityType === 'WEB_IDENTITY' && <WebIdentityContainer {...props} />}
+      {values.entityType === 'SAML' && <SamlContainer {...props} />}
       {values.entityType === 'CUSTOM_TRUST_POLICY' && <CustomTrustPolicyContainer {...props} />}
     </SpaceBetween>
   );

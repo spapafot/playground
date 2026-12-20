@@ -9,6 +9,7 @@ import type {
   CreatePolicyInput,
   CreateRoleInput,
   CreateUserInput,
+  CreateUserResult,
   GroupSummary,
   InlinePolicy,
   PolicyDetail,
@@ -19,6 +20,7 @@ import type {
   PrincipalKind,
   RoleDetail,
   RoleSummary,
+  UpdateRoleInput,
   UserDetail,
   UserSummary,
 } from './iam-types';
@@ -71,6 +73,14 @@ export const iamApi = {
       body: { document },
     }),
 
+  /** An empty description clears it. */
+  updateRole: (roleName: string, input: UpdateRoleInput): Promise<void> =>
+    request<void>(roleApiPath(roleName), { method: 'PATCH', body: input }),
+
+  /** Denies everything to the role's sessions issued before now, as the console does. */
+  revokeRoleSessions: (roleName: string): Promise<void> =>
+    request<void>(`${roleApiPath(roleName)}/revoke-sessions`, { method: 'POST' }),
+
   setRoleTags: (roleName: string, tags: Record<string, string>): Promise<void> =>
     request<void>(`${roleApiPath(roleName)}/tags`, { method: 'PUT', body: { tags } }),
 
@@ -105,6 +115,18 @@ export const iamApi = {
         `${principalApiPath(kind, name)}/inline-policies/${encodeURIComponent(policyName)}`,
       )
     ).policy,
+
+  /** Creates the inline policy, or replaces the one with the same name. */
+  putInlinePolicy: (
+    kind: PrincipalKind,
+    name: string,
+    policyName: string,
+    document: string,
+  ): Promise<void> =>
+    request<void>(
+      `${principalApiPath(kind, name)}/inline-policies/${encodeURIComponent(policyName)}`,
+      { method: 'PUT', body: { document } },
+    ),
 
   deleteInlinePolicy: (kind: PrincipalKind, name: string, policyName: string): Promise<void> =>
     request<void>(
@@ -176,8 +198,8 @@ export const iamApi = {
   getUser: async (userName: string): Promise<UserDetail> =>
     (await request<{ user: UserDetail }>(userApiPath(userName))).user,
 
-  createUser: async (input: CreateUserInput): Promise<UserSummary> =>
-    (await request<{ user: UserSummary }>('/iam/users', { method: 'POST', body: input })).user,
+  createUser: (input: CreateUserInput): Promise<CreateUserResult> =>
+    request<CreateUserResult>('/iam/users', { method: 'POST', body: input }),
 
   /** Deletes the user's access keys, group memberships and policies first, like the console. */
   deleteUser: (userName: string): Promise<void> =>
@@ -231,6 +253,9 @@ export const iamApi = {
 
   createGroup: async (input: CreateGroupInput): Promise<GroupSummary> =>
     (await request<{ group: GroupSummary }>('/iam/groups', { method: 'POST', body: input })).group,
+
+  renameGroup: (groupName: string, newGroupName: string): Promise<void> =>
+    request<void>(groupApiPath(groupName), { method: 'PATCH', body: { newGroupName } }),
 
   /** Removes the members and detaches the policies first, like the console. */
   deleteGroup: (groupName: string): Promise<void> =>

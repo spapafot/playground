@@ -45,6 +45,8 @@ export interface RoleDetail extends RoleSummary {
   /** The stored trust policy JSON, decoded but otherwise as stored. */
   trustPolicy: string;
   tags: Record<string, string>;
+  /** The managed policy that sets the role's maximum permissions, or null. */
+  permissionsBoundaryArn: string | null;
 }
 
 export interface PolicySummary {
@@ -129,10 +131,31 @@ export interface UserSummary {
   passwordLastUsed: string | null;
   groupNames: string[];
   accessKeys: AccessKeySummary[];
+  /** Whether the user has a console password. */
+  consoleAccess: boolean;
+  /** "Virtual" or "Other" per assigned MFA device. */
+  mfaDeviceTypes: string[];
+  /** The status of each X.509 signing certificate. */
+  signingCertificateStatuses: string[];
 }
+
+/** The credentials the Users list shows besides access keys. */
+export interface UserCredentialSummary {
+  consoleAccess: boolean;
+  mfaDeviceTypes: string[];
+  signingCertificateStatuses: string[];
+}
+
+export const NO_USER_CREDENTIALS: UserCredentialSummary = {
+  consoleAccess: false,
+  mfaDeviceTypes: [],
+  signingCertificateStatuses: [],
+};
 
 export interface UserDetail extends UserSummary {
   tags: Record<string, string>;
+  /** The managed policy that sets the user's maximum permissions, or null. */
+  permissionsBoundaryArn: string | null;
 }
 
 export interface GroupSummary {
@@ -151,6 +174,8 @@ export interface AccountSummary {
   groups: number;
   roles: number;
   policies: number;
+  /** SAML and OIDC identity providers. */
+  identityProviders: number;
 }
 
 function toIsoDate(date: Date | undefined): string | null {
@@ -261,6 +286,7 @@ export function toRoleDetail(role: Role): RoleDetail {
     ...toRoleSummary(role),
     trustPolicy: decodePolicyDocument(role.AssumeRolePolicyDocument),
     tags: toTagMap(role.Tags),
+    permissionsBoundaryArn: role.PermissionsBoundary?.PermissionsBoundaryArn ?? null,
   };
 }
 
@@ -339,6 +365,7 @@ export function toUserSummary(
   user: User,
   groupNames: string[],
   accessKeys: AccessKeySummary[],
+  credentials: UserCredentialSummary = NO_USER_CREDENTIALS,
 ): UserSummary {
   return {
     userName: user.UserName ?? '',
@@ -349,6 +376,7 @@ export function toUserSummary(
     passwordLastUsed: toIsoDate(user.PasswordLastUsed),
     groupNames,
     accessKeys,
+    ...credentials,
   };
 }
 
@@ -376,6 +404,7 @@ export function toAccountSummary(summaryMap: Record<string, number> | undefined)
     groups: summaryMap?.Groups ?? 0,
     roles: summaryMap?.Roles ?? 0,
     policies: summaryMap?.Policies ?? 0,
+    identityProviders: summaryMap?.Providers ?? 0,
   };
 }
 

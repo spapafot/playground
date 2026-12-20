@@ -5,6 +5,7 @@ import {
   DeleteAccessKeyCommand,
   DeletePolicyCommand,
   DeletePolicyVersionCommand,
+  DeleteUserPermissionsBoundaryCommand,
   DeleteRoleCommand,
   DeleteRolePolicyCommand,
   DeleteUserCommand,
@@ -19,6 +20,7 @@ import {
   ListAttachedRolePoliciesCommand,
   ListAttachedUserPoliciesCommand,
   ListEntitiesForPolicyCommand,
+  PutRolePolicyCommand,
   ListGroupPoliciesCommand,
   ListGroupsForUserCommand,
   ListInstanceProfilesForRoleCommand,
@@ -31,10 +33,29 @@ import {
   TagUserCommand,
   UntagUserCommand,
   UpdateAccessKeyCommand,
+  DeleteLoginProfileCommand,
+  ListMFADevicesCommand,
+  ListSSHPublicKeysCommand,
+  ListServiceSpecificCredentialsCommand,
+  ListSigningCertificatesCommand,
+  DeactivateMFADeviceCommand,
+  DeleteVirtualMFADeviceCommand,
+  DeleteSSHPublicKeyCommand,
+  DeleteServiceSpecificCredentialCommand,
+  DeleteSigningCertificateCommand,
+  CreateUserCommand,
+  AddUserToGroupCommand,
+  AttachUserPolicyCommand,
+  PutUserPolicyCommand,
+  GetUserPolicyCommand,
+  GetLoginProfileCommand,
+  CreateLoginProfileCommand,
 } from '@aws-sdk/client-iam';
+import { GetCallerIdentityCommand, STSClient } from '@aws-sdk/client-sts';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createIamService } from './iam-service.js';
+import { iamError } from './iam-test-context.js';
 
 const CALLER_KEY_ID = 'EMULATORCALLERKEY';
 const ROLE_NAME = 'lambda-role';
@@ -44,17 +65,46 @@ const AWS_POLICY_ARN = 'arn:aws:iam::aws:policy/ReadOnlyAccess';
 const CREATED = new Date('2026-11-14T10:00:00.000Z');
 
 const iamMock = mockClient(IAMClient);
+const stsMock = mockClient(STSClient);
+const SIGNING_USER_NAME = 'emulator';
 const service = createIamService(
   () =>
     new IAMClient({
       region: 'us-east-1',
       credentials: { accessKeyId: CALLER_KEY_ID, secretAccessKey: 'secret' },
     }),
+  () => new STSClient({ region: 'us-east-1' }),
 );
 
 beforeEach(() => {
   iamMock.reset();
+  stsMock.reset();
+  stsMock.on(GetCallerIdentityCommand).resolves({
+    Arn: `arn:aws:iam::000000000000:user/${SIGNING_USER_NAME}`,
+  });
+  // The signing user is in no group and has no policies unless a test says otherwise
+  iamMock.on(ListGroupsForUserCommand, { UserName: SIGNING_USER_NAME }).resolves({ Groups: [] });
+  iamMock
+    .on(ListAttachedUserPoliciesCommand, { UserName: SIGNING_USER_NAME })
+    .resolves({ AttachedPolicies: [] });
+  iamMock.on(GetUserCommand, { UserName: SIGNING_USER_NAME }).resolves({
+    User: {
+      UserName: SIGNING_USER_NAME,
+      Path: '/',
+      UserId: 'AIDA0',
+      Arn: 'arn:aws:iam::000000000000:user/emulator',
+      CreateDate: CREATED,
+    },
+  });
 });
+
+const CREATED_ROLE = {
+  RoleName: ROLE_NAME,
+  RoleId: 'AROA1',
+  Arn: `arn:aws:iam::000000000000:role/${ROLE_NAME}`,
+  Path: '/',
+  CreateDate: CREATED,
+};
 
 describe('createRole', () => {
   it('should create the role and then attach each policy', async () => {
@@ -87,11 +137,59 @@ describe('createRole', () => {
       Description: undefined,
       Path: undefined,
       MaxSessionDuration: undefined,
+      PermissionsBoundary: undefined,
       Tags: [{ Key: 'team', Value: 'payments' }],
     });
     expect(
       iamMock.commandCalls(AttachRolePolicyCommand).map((call) => call.args[0].input.PolicyArn),
     ).toEqual([POLICY_ARN, AWS_POLICY_ARN]);
+  });
+
+  it('should embed the inline policy chosen in the wizard', async () => {
+    // Arrange
+    iamMock.on(CreateRoleCommand).resolves({ Role: CREATED_ROLE });
+    iamMock.on(PutRolePolicyCommand).resolves({});
+
+    // Act
+    await service.createRole({
+      roleName: ROLE_NAME,
+      trustPolicy: '{}',
+      inlinePolicy: { policyName: 'logs', document: '{"Version":"2012-10-17"}' },
+    });
+
+    // Assert
+    expect(iamMock.commandCalls(PutRolePolicyCommand)[0]?.args[0].input).toEqual({
+      RoleName: ROLE_NAME,
+      PolicyName: 'logs',
+      PolicyDocument: '{"Version":"2012-10-17"}',
+    });
+  });
+
+  it('should delete the new role again when its inline policy is refused', async () => {
+    // Arrange
+    iamMock.on(CreateRoleCommand).resolves({ Role: CREATED_ROLE });
+    iamMock
+      .on(PutRolePolicyCommand)
+      .rejects(
+        Object.assign(new Error('Syntax errors in policy.'), { name: 'MalformedPolicyDocument' }),
+      );
+    iamMock.on(ListAttachedRolePoliciesCommand).resolves({ AttachedPolicies: [] });
+    iamMock.on(ListRolePoliciesCommand).resolves({ PolicyNames: [] });
+    iamMock.on(ListInstanceProfilesForRoleCommand).resolves({ InstanceProfiles: [] });
+    iamMock.on(DeleteRoleCommand).resolves({});
+
+    // Act
+    const creation = service.createRole({
+      roleName: ROLE_NAME,
+      trustPolicy: '{}',
+      inlinePolicy: { policyName: 'logs', document: '{}' },
+    });
+
+    // Assert
+    await expect(creation).rejects.toThrow('Syntax errors in policy.');
+    expect(iamMock.commandCalls(DeleteRoleCommand)[0]?.args[0].input).toEqual({
+      RoleName: ROLE_NAME,
+    });
   });
 });
 
@@ -131,6 +229,32 @@ describe('deleteRole', () => {
   });
 });
 
+describe('revokeSessions', () => {
+  it('should deny everything to sessions issued before now with the console policy name', async () => {
+    // Arrange
+    const now = new Date('2026-12-19T09:00:00.000Z');
+    iamMock.on(PutRolePolicyCommand).resolves({});
+
+    // Act
+    await service.revokeSessions(ROLE_NAME, now);
+
+    // Assert
+    const input = iamMock.commandCalls(PutRolePolicyCommand)[0]?.args[0].input;
+    expect(input?.PolicyName).toBe('AWSRevokeOlderSessions');
+    expect(JSON.parse(input?.PolicyDocument ?? '{}')).toEqual({
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Deny',
+          Action: ['*'],
+          Resource: ['*'],
+          Condition: { DateLessThan: { 'aws:TokenIssueTime': '2026-12-19T09:00:00.000Z' } },
+        },
+      ],
+    });
+  });
+});
+
 describe('listPolicies', () => {
   it('should fetch descriptions for customer managed policies only', async () => {
     // Arrange
@@ -157,13 +281,16 @@ describe('listPolicies', () => {
 });
 
 describe('deletePolicy', () => {
-  it('should detach the policy everywhere and delete its other versions first', async () => {
+  it('should detach the policy everywhere, remove it as a boundary and delete other versions first', async () => {
     // Arrange
-    iamMock.on(ListEntitiesForPolicyCommand).resolves({
+    iamMock.on(ListEntitiesForPolicyCommand, { PolicyUsageFilter: 'PermissionsPolicy' }).resolves({
       PolicyRoles: [{ RoleName: ROLE_NAME, RoleId: 'AROA1' }],
       PolicyUsers: [{ UserName: USER_NAME, UserId: 'AIDA1' }],
       PolicyGroups: [{ GroupName: 'readers', GroupId: 'AGPA1' }],
     });
+    iamMock
+      .on(ListEntitiesForPolicyCommand, { PolicyUsageFilter: 'PermissionsBoundary' })
+      .resolves({ PolicyUsers: [{ UserName: 'bounded-user', UserId: 'AIDA2' }] });
     iamMock.on(ListPolicyVersionsCommand).resolves({
       Versions: [
         { VersionId: 'v2', IsDefaultVersion: true },
@@ -178,6 +305,9 @@ describe('deletePolicy', () => {
     expect(iamMock.commandCalls(DetachRolePolicyCommand)).toHaveLength(1);
     expect(iamMock.commandCalls(DetachUserPolicyCommand)).toHaveLength(1);
     expect(iamMock.commandCalls(DetachGroupPolicyCommand)).toHaveLength(1);
+    expect(
+      iamMock.commandCalls(DeleteUserPermissionsBoundaryCommand).map((call) => call.args[0].input),
+    ).toEqual([{ UserName: 'bounded-user' }]);
     expect(
       iamMock.commandCalls(DeletePolicyVersionCommand).map((call) => call.args[0].input.VersionId),
     ).toEqual(['v1']);
@@ -305,9 +435,176 @@ describe('access keys', () => {
   });
 });
 
-describe('deleteUser', () => {
-  it('should remove keys, memberships and policies before deleting the user', async () => {
+describe('createUser', () => {
+  const createdUser = {
+    UserName: USER_NAME,
+    UserId: 'AIDA1',
+    Arn: `arn:aws:iam::000000000000:user/${USER_NAME}`,
+    Path: '/',
+    CreateDate: CREATED,
+  };
+
+  function mockEmptyUser(userName: string) {
+    iamMock.on(ListAccessKeysCommand, { UserName: userName }).resolves({ AccessKeyMetadata: [] });
+    iamMock.on(ListMFADevicesCommand, { UserName: userName }).resolves({ MFADevices: [] });
+    iamMock.on(ListSSHPublicKeysCommand, { UserName: userName }).resolves({ SSHPublicKeys: [] });
+    iamMock
+      .on(ListServiceSpecificCredentialsCommand, { UserName: userName })
+      .resolves({ ServiceSpecificCredentials: [] });
+    iamMock
+      .on(ListSigningCertificatesCommand, { UserName: userName })
+      .resolves({ Certificates: [] });
+    iamMock.on(ListUserPoliciesCommand, { UserName: userName }).resolves({ PolicyNames: [] });
+    iamMock
+      .on(ListAttachedUserPoliciesCommand, { UserName: userName })
+      .resolves({ AttachedPolicies: [] });
+    iamMock.on(ListGroupsForUserCommand, { UserName: userName }).resolves({ Groups: [] });
+  }
+
+  it('should copy the groups, managed and inline policies of another user', async () => {
     // Arrange
+    iamMock.on(CreateUserCommand).resolves({ User: createdUser });
+    mockEmptyUser(USER_NAME);
+    iamMock.on(ListGroupsForUserCommand, { UserName: 'template' }).resolves({
+      Groups: [
+        { GroupName: 'readers', GroupId: 'AGPA1', Arn: 'arn', Path: '/', CreateDate: CREATED },
+      ],
+    });
+    iamMock.on(ListPoliciesCommand).resolves({ Policies: [] });
+    iamMock.on(ListAttachedUserPoliciesCommand, { UserName: 'template' }).resolves({
+      AttachedPolicies: [{ PolicyName: 'orders', PolicyArn: POLICY_ARN }],
+    });
+    iamMock
+      .on(ListUserPoliciesCommand, { UserName: 'template' })
+      .resolves({ PolicyNames: ['logs'] });
+    iamMock.on(GetUserPolicyCommand).resolves({
+      UserName: 'template',
+      PolicyName: 'logs',
+      PolicyDocument: encodeURIComponent('{"Version":"2012-10-17"}'),
+    });
+    iamMock.on(AddUserToGroupCommand).resolves({});
+    iamMock.on(AttachUserPolicyCommand).resolves({});
+    iamMock.on(PutUserPolicyCommand).resolves({});
+
+    // Act
+    await service.createUser({ userName: USER_NAME, copyPermissionsFrom: 'template' });
+
+    // Assert
+    expect(iamMock.commandCalls(AddUserToGroupCommand)[0]?.args[0].input).toEqual({
+      GroupName: 'readers',
+      UserName: USER_NAME,
+    });
+    expect(iamMock.commandCalls(AttachUserPolicyCommand)[0]?.args[0].input).toEqual({
+      UserName: USER_NAME,
+      PolicyArn: POLICY_ARN,
+    });
+    expect(iamMock.commandCalls(PutUserPolicyCommand)[0]?.args[0].input).toEqual({
+      UserName: USER_NAME,
+      PolicyName: 'logs',
+      PolicyDocument: '{"Version":"2012-10-17"}',
+    });
+  });
+
+  it('should delete the new user without an unhandled rejection when the user to copy is missing', async () => {
+    // Arrange
+    const POLICY_LIST_DELAY_MS = 20;
+    const unhandled: unknown[] = [];
+    const recordUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', recordUnhandled);
+    iamMock.on(CreateUserCommand).resolves({ User: createdUser });
+    iamMock.on(DeleteUserCommand).resolves({});
+    mockEmptyUser(USER_NAME);
+    iamMock
+      .on(ListGroupsForUserCommand, { UserName: 'missing' })
+      .rejects(iamError('NoSuchEntityException', 404));
+    iamMock
+      .on(ListAttachedUserPoliciesCommand, { UserName: 'missing' })
+      .rejects(iamError('NoSuchEntityException', 404));
+    iamMock
+      .on(ListUserPoliciesCommand, { UserName: 'missing' })
+      .rejects(iamError('NoSuchEntityException', 404));
+    iamMock
+      .on(ListPoliciesCommand)
+      .callsFake(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ Policies: [] }), POLICY_LIST_DELAY_MS),
+          ),
+      );
+
+    // Act
+    const result = service.createUser({ userName: USER_NAME, copyPermissionsFrom: 'missing' });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ name: 'NoSuchEntityException' });
+    await new Promise((resolve) => setTimeout(resolve, POLICY_LIST_DELAY_MS));
+    process.off('unhandledRejection', recordUnhandled);
+    expect(unhandled).toEqual([]);
+    expect(iamMock.commandCalls(DeleteUserCommand)).toHaveLength(1);
+  });
+
+  it('should delete the new user again when its console password is refused', async () => {
+    // Arrange
+    iamMock.on(CreateUserCommand).resolves({ User: createdUser });
+    mockEmptyUser(USER_NAME);
+    iamMock
+      .on(GetLoginProfileCommand)
+      .rejects(Object.assign(new Error('No login profile'), { name: 'NoSuchEntityException' }));
+    iamMock.on(GetUserCommand).resolves({ User: createdUser });
+    iamMock.on(DeleteLoginProfileCommand).resolves({});
+    iamMock.on(CreateLoginProfileCommand).rejects(
+      Object.assign(new Error('Password should have a minimum length of 12'), {
+        name: 'PasswordPolicyViolationException',
+      }),
+    );
+    iamMock.on(DeleteUserCommand).resolves({});
+
+    // Act
+    const creation = service.createUser({
+      userName: USER_NAME,
+      consoleAccess: { passwordType: 'custom', password: 'short', passwordResetRequired: false },
+    });
+
+    // Assert
+    await expect(creation).rejects.toThrow('Password should have a minimum length of 12');
+    expect(iamMock.commandCalls(DeleteUserCommand)[0]?.args[0].input).toEqual({
+      UserName: USER_NAME,
+    });
+  });
+});
+
+describe('deleteUser', () => {
+  it('should remove credentials, memberships and policies before deleting the user', async () => {
+    // Arrange
+    const mfaSerial = `arn:aws:iam::000000000000:mfa/${USER_NAME}-phone`;
+    iamMock.on(DeleteLoginProfileCommand).resolves({});
+    iamMock.on(ListMFADevicesCommand).resolves({
+      MFADevices: [{ SerialNumber: mfaSerial, UserName: USER_NAME, EnableDate: CREATED }],
+    });
+    iamMock.on(ListSSHPublicKeysCommand).resolves({
+      SSHPublicKeys: [
+        { SSHPublicKeyId: 'APKA1', Status: 'Active', UserName: USER_NAME, UploadDate: CREATED },
+      ],
+    });
+    iamMock.on(ListServiceSpecificCredentialsCommand).resolves({ ServiceSpecificCredentials: [] });
+    iamMock
+      .on(ListServiceSpecificCredentialsCommand, { ServiceName: 'codecommit.amazonaws.com' })
+      .resolves({
+        ServiceSpecificCredentials: [
+          {
+            ServiceSpecificCredentialId: 'ACCA1',
+            UserName: USER_NAME,
+            Status: 'Active',
+            CreateDate: CREATED,
+            ServiceName: 'codecommit.amazonaws.com',
+          },
+        ],
+      });
+    iamMock.on(ListSigningCertificatesCommand).resolves({
+      Certificates: [
+        { CertificateId: 'CERT1', Status: 'Active', UserName: USER_NAME, CertificateBody: 'pem' },
+      ],
+    });
     iamMock.on(ListAccessKeysCommand).resolves({
       AccessKeyMetadata: [{ AccessKeyId: 'EMULATORUSERKEY', Status: 'Active' }],
     });
@@ -328,6 +625,15 @@ describe('deleteUser', () => {
     expect(iamMock.commandCalls(DeleteAccessKeyCommand)).toHaveLength(1);
     expect(iamMock.commandCalls(RemoveUserFromGroupCommand)).toHaveLength(1);
     expect(iamMock.commandCalls(DetachUserPolicyCommand)).toHaveLength(1);
+    expect(iamMock.commandCalls(DeleteLoginProfileCommand)).toHaveLength(1);
+    expect(iamMock.commandCalls(DeactivateMFADeviceCommand)[0]?.args[0].input).toEqual({
+      UserName: USER_NAME,
+      SerialNumber: mfaSerial,
+    });
+    expect(iamMock.commandCalls(DeleteVirtualMFADeviceCommand)).toHaveLength(1);
+    expect(iamMock.commandCalls(DeleteSSHPublicKeyCommand)).toHaveLength(1);
+    expect(iamMock.commandCalls(DeleteServiceSpecificCredentialCommand)).toHaveLength(1);
+    expect(iamMock.commandCalls(DeleteSigningCertificateCommand)).toHaveLength(1);
     expect(iamMock.commandCalls(DeleteUserCommand)).toHaveLength(1);
   });
 
@@ -338,10 +644,13 @@ describe('deleteUser', () => {
     });
 
     // Act
-    const result = service.deleteUser('emulator');
+    const result = service.deleteUser(SIGNING_USER_NAME);
 
     // Assert
-    await expect(result).rejects.toMatchObject({ name: 'ProtectedCredentialsException' });
+    await expect(result).rejects.toMatchObject({
+      name: 'ProtectedIdentityException',
+      $metadata: { httpStatusCode: 409 },
+    });
     expect(iamMock.commandCalls(DeleteAccessKeyCommand)).toHaveLength(0);
     expect(iamMock.commandCalls(DeleteUserCommand)).toHaveLength(0);
   });

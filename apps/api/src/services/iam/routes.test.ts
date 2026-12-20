@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IamService } from './iam-service.js';
+import { createTestIamContext } from './iam-test-context.js';
 import { createIamRoutes } from './routes.js';
 
 const HTTP_NO_CONTENT = 204;
@@ -18,12 +19,18 @@ function createServiceStub() {
     updateAccessKeyStatus: vi.fn().mockResolvedValue(undefined),
     createPolicyVersion: vi.fn().mockResolvedValue({ versionId: 'v2' }),
     removeUserFromGroup: vi.fn().mockResolvedValue(undefined),
+    listPolicyEntities: vi.fn().mockResolvedValue([]),
+    revokeSessions: vi.fn().mockResolvedValue(undefined),
+    updateGroup: vi.fn().mockResolvedValue(undefined),
   };
 }
 
 function createApp() {
   const service = createServiceStub();
-  return { service, routes: createIamRoutes(service as unknown as IamService) };
+  return {
+    service,
+    routes: createIamRoutes(service as unknown as IamService, createTestIamContext()),
+  };
 }
 
 async function call(
@@ -104,6 +111,68 @@ describe('IAM routes', () => {
     // Assert
     expect(response.status).toBe(200);
     expect(service.getPolicy).toHaveBeenCalledWith(POLICY_ARN);
+  });
+
+  it('should list the entities a policy bounds when asked for boundary usage', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+
+    // Act
+    const response = await call(
+      routes,
+      `/policies/${encodeURIComponent(POLICY_ARN)}/entities?usage=PermissionsBoundary`,
+    );
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(service.listPolicyEntities).toHaveBeenCalledWith(POLICY_ARN, 'PermissionsBoundary');
+  });
+
+  it('should list the entities a policy is attached to by default', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+
+    // Act
+    await call(routes, `/policies/${encodeURIComponent(POLICY_ARN)}/entities`);
+
+    // Assert
+    expect(service.listPolicyEntities).toHaveBeenCalledWith(POLICY_ARN, 'PermissionsPolicy');
+  });
+
+  it('should rename a group', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+
+    // Act
+    const response = await call(routes, '/groups/readers', 'PATCH', { newGroupName: 'auditors' });
+
+    // Assert
+    expect(response.status).toBe(HTTP_NO_CONTENT);
+    expect(service.updateGroup).toHaveBeenCalledWith('readers', { newGroupName: 'auditors' });
+  });
+
+  it('should refuse a group update that changes nothing', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+
+    // Act
+    const response = await call(routes, '/groups/readers', 'PATCH', {});
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(service.updateGroup).not.toHaveBeenCalled();
+  });
+
+  it('should revoke a role sessions', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+
+    // Act
+    const response = await call(routes, '/roles/lambda-role/revoke-sessions', 'POST');
+
+    // Assert
+    expect(response.status).toBe(HTTP_NO_CONTENT);
+    expect(service.revokeSessions).toHaveBeenCalledWith('lambda-role');
   });
 
   it('should detach a managed policy from a role by its encoded ARN', async () => {

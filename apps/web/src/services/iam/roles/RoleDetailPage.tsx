@@ -18,8 +18,10 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { formatIamDate, formatSessionDuration, formatTimeAgo } from '../iam-format';
 import { iamPaths } from '../iam-paths';
 import { useRole } from '../iam-queries';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 import type { RoleDetail } from '../iam-types';
 import { DeleteRolesModal } from './DeleteRolesModal';
+import { EditRoleSummaryModal } from './EditRoleSummaryModal';
 import { RoleTabs } from './RoleTabs';
 
 const SUMMARY_COLUMNS = 2;
@@ -31,12 +33,31 @@ function RoleSummary({ role }: { role: RoleDetail }) {
     { label: 'Last activity', value: formatTimeAgo(role.lastUsedDate) },
     { label: 'Maximum session duration', value: formatSessionDuration(role.maxSessionDuration) },
   ];
-  // The console edits the description from the Summary "Edit" page, which Playground leaves out
   if (role.description) items.push({ label: 'Description', value: role.description });
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
   return (
-    <Container header={<Header variant="h2">Summary</Header>}>
+    <Container
+      header={
+        <Header
+          variant="h2"
+          actions={
+            <Button
+              ariaLabel={`Edit role summary for ${role.roleName}`}
+              onClick={() => setIsEditModalOpen(true)}
+            >
+              Edit
+            </Button>
+          }
+        >
+          Summary
+        </Header>
+      }
+    >
       <KeyValuePairs columns={SUMMARY_COLUMNS} items={items} />
+      {isEditModalOpen && (
+        <EditRoleSummaryModal role={role} onDismiss={() => setIsEditModalOpen(false)} />
+      )}
     </Container>
   );
 }
@@ -46,6 +67,9 @@ export function RoleDetailPage() {
   const navigate = useNavigate();
   const { data: role, error, isPending, refetch } = useRole(roleName);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const lockedReason = useProtectedReasons().role({
+    isServiceLinked: role?.isServiceLinked ?? false,
+  });
 
   if (isNotFound(error)) {
     return (
@@ -64,7 +88,15 @@ export function RoleDetailPage() {
         <Header
           variant="h1"
           info={<InfoLink topic={roleName} />}
-          actions={<Button onClick={() => setIsDeleteModalOpen(true)}>Delete</Button>}
+          actions={
+            <Button
+              disabled={lockedReason !== undefined}
+              disabledReason={lockedReason}
+              onClick={() => setIsDeleteModalOpen(true)}
+            >
+              Delete
+            </Button>
+          }
         >
           {roleName}
         </Header>

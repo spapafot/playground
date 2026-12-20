@@ -27,6 +27,7 @@ import { TableFilterRow } from './TableFilterRow';
 
 const RESOURCE_LABEL = 'policies';
 const ATTACH_POLICIES_ITEM_ID = 'attach-policies';
+const CREATE_INLINE_POLICY_ITEM_ID = 'create-inline-policy';
 
 /** The third column: "Attached entities" on roles and groups, "Attached via" on users. */
 export type PermissionsThirdColumn = 'attachedEntities' | 'attachedVia';
@@ -34,9 +35,13 @@ export type PermissionsThirdColumn = 'attachedEntities' | 'attachedVia';
 interface PermissionsPoliciesTableProps {
   kind: PrincipalKind;
   name: string;
+  /** The identity's ARN, which "Simulate" hands to the Policy simulator. */
+  arn: string;
   /** For example "You can attach up to 20 managed policies." */
   description: string;
   thirdColumn: PermissionsThirdColumn;
+  /** Why the identity's policies can't be changed (protected-entities.ts), if they can't. */
+  lockedReason?: string;
 }
 
 /** Identifies a row: inline policies have no ARN, and users list group policies too. */
@@ -158,13 +163,15 @@ function RemovePoliciesModal({
 
 /**
  * The "Permissions policies" table of the role, user and group Permissions tabs: managed and
- * inline policies, "Remove", and "Add permissions" > "Attach policies".
+ * inline policies, "Remove", and "Add permissions" > "Attach policies" or "Create inline policy".
  */
 export function PermissionsPoliciesTable({
   kind,
   name,
+  arn,
   description,
   thirdColumn,
+  lockedReason,
 }: PermissionsPoliciesTableProps) {
   const navigate = useNavigate();
   const {
@@ -190,7 +197,15 @@ export function PermissionsPoliciesTable({
           <EmptyState
             title="No resources"
             description="No permissions policies attached."
-            action={<Button onClick={() => navigate(attachPoliciesPath)}>Add permissions</Button>}
+            action={
+              <Button
+                disabled={lockedReason !== undefined}
+                disabledReason={lockedReason}
+                onClick={() => navigate(attachPoliciesPath)}
+              >
+                Add permissions
+              </Button>
+            }
           />
         ),
         noMatch: (
@@ -258,13 +273,26 @@ export function PermissionsPoliciesTable({
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />
-                <Button disabled={!canRemove} onClick={() => setIsRemoveModalOpen(true)}>
+                <Button onClick={() => navigate(iamPaths.simulateIdentity(arn))}>Simulate</Button>
+                <Button
+                  disabled={!canRemove || lockedReason !== undefined}
+                  disabledReason={lockedReason}
+                  onClick={() => setIsRemoveModalOpen(true)}
+                >
                   Remove
                 </Button>
                 <ButtonDropdown
-                  items={[{ id: ATTACH_POLICIES_ITEM_ID, text: 'Attach policies' }]}
+                  disabled={lockedReason !== undefined}
+                  disabledReason={lockedReason}
+                  items={[
+                    { id: ATTACH_POLICIES_ITEM_ID, text: 'Attach policies' },
+                    { id: CREATE_INLINE_POLICY_ITEM_ID, text: 'Create inline policy' },
+                  ]}
                   onItemClick={({ detail }) => {
                     if (detail.id === ATTACH_POLICIES_ITEM_ID) navigate(attachPoliciesPath);
+                    if (detail.id === CREATE_INLINE_POLICY_ITEM_ID) {
+                      navigate(iamPaths.createInlinePolicy(kind, name));
+                    }
                   }}
                 >
                   Add permissions

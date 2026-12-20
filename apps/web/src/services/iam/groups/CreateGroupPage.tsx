@@ -8,11 +8,12 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../components/use-form-flash';
 import { PolicyPickerTable } from '../components/PolicyPickerTable';
 import { UserPickerTable } from '../components/UserPickerTable';
 import { iamPaths } from '../iam-paths';
 import { useCreateGroup } from '../iam-queries';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 
 const HTTP_CONFLICT = 409;
 const MAX_GROUP_NAME_LENGTH = 128;
@@ -34,9 +35,9 @@ export function validateGroupName(groupName: string): string | undefined {
 
 export function CreateGroupPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('iam-create-group');
   const createGroup = useCreateGroup();
+  const protectedReasons = useProtectedReasons();
   const [groupName, setGroupName] = useState('');
   const [userNames, setUserNames] = useState<string[]>([]);
   const [policyArns, setPolicyArns] = useState<string[]>([]);
@@ -62,7 +63,7 @@ export function CreateGroupPage() {
       },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `User group ${name} created.` });
+          flash.reportSuccess(`User group ${name} created.`);
           navigate(iamPaths.group(name));
         },
         onError: (error) => {
@@ -70,7 +71,7 @@ export function CreateGroupPage() {
             setRejectedName({ name, message: error.message });
             return;
           }
-          reportError(error, 'Failed to create user group');
+          flash.reportFailure(error, 'Failed to create user group');
         },
       },
     );
@@ -114,6 +115,7 @@ export function CreateGroupPage() {
             }
             selectedNames={userNames}
             onSelectionChange={setUserNames}
+            disabledReasonOf={protectedReasons.user}
           />
           <PolicyPickerTable
             title="Attach permissions policies - Optional"

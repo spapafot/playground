@@ -2,8 +2,30 @@ import { lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
+import {
+  ACCESS_ANALYZER_ROUTES,
+  ANALYZER_SETTINGS_TITLE,
+  RESOURCE_ANALYSIS_TITLE,
+} from './access-analyzer/access-analyzer-routes';
+import {
+  ACCOUNT_SETTINGS_ROUTES,
+  ACCOUNT_SETTINGS_TITLE,
+} from './account-settings/account-settings-routes';
+import {
+  CREDENTIAL_REPORT_ROUTES,
+  CREDENTIAL_REPORT_TITLE,
+} from './credential-report/credential-report-routes';
 import { policyNameFromArn } from './iam-names';
+import {
+  IDENTITY_PROVIDER_ROUTES,
+  IDENTITY_PROVIDERS_TITLE,
+} from './identity-providers/identity-providers-routes';
 import { IAM_BASE_PATH, iamPaths } from './iam-paths';
+import {
+  POLICY_SIMULATOR_ROUTES,
+  POLICY_SIMULATOR_TITLE,
+} from './policy-simulator/policy-simulator-routes';
+import { IamSearchSlot } from './search/IamSearchSlot';
 
 const IamDashboardPage = lazy(async () => ({
   default: (await import('./dashboard/IamDashboardPage')).IamDashboardPage,
@@ -22,6 +44,24 @@ const EditTrustPolicyPage = lazy(async () => ({
 }));
 const AttachRolePoliciesPage = lazy(async () => ({
   default: (await import('./components/AttachPoliciesPage')).AttachRolePoliciesPage,
+}));
+const CreateRoleInlinePolicyPage = lazy(async () => ({
+  default: (await import('./inline-policies/CreateInlinePolicyPage')).CreateRoleInlinePolicyPage,
+}));
+const CreateUserInlinePolicyPage = lazy(async () => ({
+  default: (await import('./inline-policies/CreateInlinePolicyPage')).CreateUserInlinePolicyPage,
+}));
+const CreateGroupInlinePolicyPage = lazy(async () => ({
+  default: (await import('./inline-policies/CreateInlinePolicyPage')).CreateGroupInlinePolicyPage,
+}));
+const AssignMfaDevicePage = lazy(async () => ({
+  default: (await import('./user-credentials/AssignMfaDevicePage')).AssignMfaDevicePage,
+}));
+const SetRoleBoundaryPage = lazy(async () => ({
+  default: (await import('./permissions-boundary/SetPermissionsBoundaryPage')).SetRoleBoundaryPage,
+}));
+const SetUserBoundaryPage = lazy(async () => ({
+  default: (await import('./permissions-boundary/SetPermissionsBoundaryPage')).SetUserBoundaryPage,
 }));
 const PolicyListPage = lazy(async () => ({
   default: (await import('./policies/PolicyListPage')).PolicyListPage,
@@ -74,6 +114,9 @@ const ROLES_TITLE = 'Roles';
 const POLICIES_TITLE = 'Policies';
 const USERS_TITLE = 'IAM users';
 const GROUPS_TITLE = 'IAM user groups';
+const SET_BOUNDARY_TITLE = 'Set permissions boundary';
+const CREATE_INLINE_POLICY_TITLE = 'Create inline policy';
+const ASSIGN_MFA_TITLE = 'Assign MFA device';
 const ATTACH_POLICIES_TITLE = 'Attach policies';
 
 const DASHBOARD_BREADCRUMB: Breadcrumb = { text: DASHBOARD_TITLE, href: iamPaths.dashboard };
@@ -125,6 +168,7 @@ export const iamService: ServiceDefinition = {
   icon: SERVICE_ICONS.iam,
   basePath: IAM_BASE_PATH,
   homePath: iamPaths.dashboard,
+  navigationItemsControl: IamSearchSlot,
   navItems: [
     { type: 'link', text: DASHBOARD_TITLE, href: iamPaths.dashboard },
     {
@@ -136,6 +180,26 @@ export const iamService: ServiceDefinition = {
         { type: 'link', text: POLICIES_TITLE, href: iamPaths.policies },
         { type: 'link', text: USERS_TITLE, href: iamPaths.users },
         { type: 'link', text: GROUPS_TITLE, href: iamPaths.groups },
+        { type: 'link', text: IDENTITY_PROVIDERS_TITLE, href: iamPaths.identityProviders },
+        { type: 'link', text: ACCOUNT_SETTINGS_TITLE, href: iamPaths.accountSettings },
+      ],
+    },
+    {
+      type: 'section',
+      text: 'Access reports',
+      defaultExpanded: true,
+      items: [
+        {
+          type: 'expandable-link-group',
+          text: 'Access Analyzer',
+          href: iamPaths.accessAnalyzer,
+          items: [
+            { type: 'link', text: RESOURCE_ANALYSIS_TITLE, href: iamPaths.resourceAnalysis },
+            { type: 'link', text: ANALYZER_SETTINGS_TITLE, href: iamPaths.analyzers },
+          ],
+        },
+        { type: 'link', text: POLICY_SIMULATOR_TITLE, href: iamPaths.policySimulator },
+        { type: 'link', text: CREDENTIAL_REPORT_TITLE, href: iamPaths.credentialReport },
       ],
     },
   ],
@@ -183,6 +247,32 @@ export const iamService: ServiceDefinition = {
         ...roleBreadcrumbs(params),
         { text: ATTACH_POLICIES_TITLE, href: iamPaths.attachPolicies('role', routeName(params)) },
       ],
+    },
+    {
+      path: iamPaths.createRoleInlinePolicyPattern,
+      component: CreateRoleInlinePolicyPage,
+      pageTitle: () => CREATE_INLINE_POLICY_TITLE,
+      breadcrumbs: (params) => [
+        ...roleBreadcrumbs(params),
+        {
+          text: CREATE_INLINE_POLICY_TITLE,
+          href: iamPaths.createInlinePolicy('role', routeName(params)),
+        },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: iamPaths.setRoleBoundaryPattern,
+      component: SetRoleBoundaryPage,
+      pageTitle: () => SET_BOUNDARY_TITLE,
+      breadcrumbs: (params) => [
+        ...roleBreadcrumbs(params),
+        {
+          text: SET_BOUNDARY_TITLE,
+          href: iamPaths.setPermissionsBoundary('role', routeName(params)),
+        },
+      ],
+      closesNavigation: true,
     },
     {
       path: iamPaths.policies,
@@ -264,6 +354,42 @@ export const iamService: ServiceDefinition = {
       ],
     },
     {
+      path: iamPaths.createUserInlinePolicyPattern,
+      component: CreateUserInlinePolicyPage,
+      pageTitle: () => CREATE_INLINE_POLICY_TITLE,
+      breadcrumbs: (params) => [
+        ...userBreadcrumbs(params),
+        {
+          text: CREATE_INLINE_POLICY_TITLE,
+          href: iamPaths.createInlinePolicy('user', routeName(params)),
+        },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: iamPaths.assignMfaDevicePattern,
+      component: AssignMfaDevicePage,
+      pageTitle: () => ASSIGN_MFA_TITLE,
+      breadcrumbs: (params) => [
+        ...userBreadcrumbs(params),
+        { text: ASSIGN_MFA_TITLE, href: iamPaths.assignMfaDevice(routeName(params)) },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: iamPaths.setUserBoundaryPattern,
+      component: SetUserBoundaryPage,
+      pageTitle: () => SET_BOUNDARY_TITLE,
+      breadcrumbs: (params) => [
+        ...userBreadcrumbs(params),
+        {
+          text: SET_BOUNDARY_TITLE,
+          href: iamPaths.setPermissionsBoundary('user', routeName(params)),
+        },
+      ],
+      closesNavigation: true,
+    },
+    {
       path: iamPaths.groups,
       component: GroupListPage,
       pageTitle: () => GROUPS_TITLE,
@@ -305,5 +431,23 @@ export const iamService: ServiceDefinition = {
         },
       ],
     },
+    {
+      path: iamPaths.createGroupInlinePolicyPattern,
+      component: CreateGroupInlinePolicyPage,
+      pageTitle: () => CREATE_INLINE_POLICY_TITLE,
+      breadcrumbs: (params) => [
+        ...groupBreadcrumbs(params),
+        {
+          text: CREATE_INLINE_POLICY_TITLE,
+          href: iamPaths.createInlinePolicy('group', routeName(params)),
+        },
+      ],
+      closesNavigation: true,
+    },
+    ...IDENTITY_PROVIDER_ROUTES,
+    ...ACCOUNT_SETTINGS_ROUTES,
+    ...POLICY_SIMULATOR_ROUTES,
+    ...CREDENTIAL_REPORT_ROUTES,
+    ...ACCESS_ANALYZER_ROUTES,
   ],
 };

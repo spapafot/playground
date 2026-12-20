@@ -6,7 +6,7 @@ export type AccessLevel = (typeof ACCESS_LEVELS)[number];
  * The bucket and object actions of the S3 service authorization reference by access level.
  * ListFindings returns actions only, and they may hold wildcards, so the levels need the full list.
  */
-const ACTIONS_BY_LEVEL: Record<AccessLevel, readonly string[]> = {
+export const ACTIONS_BY_LEVEL: Record<AccessLevel, readonly string[]> = {
   List: [
     'ListBucket',
     'ListBucketMultipartUploads',

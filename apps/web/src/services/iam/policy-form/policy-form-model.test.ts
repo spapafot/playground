@@ -24,6 +24,42 @@ describe('policy form model', () => {
       expect(validateDocument('{')).toMatch(/^Invalid JSON/);
     });
 
+    it.each([
+      [
+        'a statement without actions in JSON',
+        { Effect: 'Allow', Action: [], Resource: '*' },
+        'json',
+        'Statement 1 has no actions. Add an Action or NotAction element.',
+      ],
+      [
+        'a statement without a service in Visual',
+        { Effect: 'Allow', Action: [], Resource: [] },
+        'visual',
+        'Statement 1: choose a service.',
+      ],
+      [
+        'a statement with all actions of a service in Visual',
+        { Effect: 'Allow', Action: 'sqs:*', Resource: '*' },
+        'visual',
+        undefined,
+      ],
+      [
+        'a statement with NotAction',
+        { Effect: 'Allow', NotAction: 'iam:*', Resource: '*' },
+        'json',
+        undefined,
+      ],
+    ] as const)('should check %s', (_case, statement, mode, message) => {
+      // Arrange
+      const document = JSON.stringify({ Version: '2012-10-17', Statement: [statement] });
+
+      // Act
+      const error = validateDocument(document, mode);
+
+      // Assert
+      expect(error).toBe(message);
+    });
+
     it('should not count whitespace towards the limit', () => {
       // Arrange
       const document = `{${' '.repeat(7000)}}`;

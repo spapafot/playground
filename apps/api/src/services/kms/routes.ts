@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../validation.js';
+import { isCompatibleSpec, isImportableSpec, KEY_SPECS, KEY_USAGES, ORIGINS } from './key-specs.js';
 import type { KmsService } from './kms-service.js';
 
 // AWS's limits: an alias name of up to 256 characters including "alias/", a description of up to
@@ -8,6 +9,7 @@ import type { KmsService } from './kms-service.js';
 const MAX_ALIAS_LENGTH = 250;
 const ALIAS_PATTERN = /^[a-zA-Z0-9/_-]+$/;
 const RESERVED_ALIAS_PREFIX = 'aws/';
+const ALIAS_PREFIX = 'alias/';
 const MAX_DESCRIPTION_LENGTH = 8192;
 const MAX_POLICY_LENGTH = 32768;
 const MAX_TAGS = 50;
@@ -21,7 +23,7 @@ const DEFAULT_ROTATION_DAYS = 365;
 const MIN_DELETION_WINDOW_DAYS = 7;
 const MAX_DELETION_WINDOW_DAYS = 30;
 
-const aliasName = z
+const existingAliasName = z
   .string()
   .min(1, 'Enter an alias.')
   .max(MAX_ALIAS_LENGTH)
@@ -29,6 +31,12 @@ const aliasName = z
   .refine((alias) => !alias.startsWith(RESERVED_ALIAS_PREFIX), {
     message: 'Alias names that begin with aws/ are reserved for AWS managed keys.',
   });
+
+// The API adds "alias/", so a typed one would become alias/alias/<name>. An existing alias of
+// that shape can still be deleted, so only new aliases refuse it.
+const newAliasName = existingAliasName.refine((alias) => !alias.startsWith(ALIAS_PREFIX), {
+  message: 'Enter the alias without "alias/". KMS adds it.',
+});
 
 const tagMap = z
   .record(
@@ -63,12 +71,30 @@ const policyDocument = z
 
 const listQuerySchema = z.object({ manager: z.enum(['customer', 'aws']).default('customer') });
 
-const createKeySchema = z.object({
-  alias: aliasName,
-  description: z.string().max(MAX_DESCRIPTION_LENGTH).default(''),
-  tags: tagMap.default({}),
-  policy: policyDocument,
-});
+const description = z
+  .string()
+  .max(MAX_DESCRIPTION_LENGTH, `Use ${MAX_DESCRIPTION_LENGTH} characters or fewer.`);
+
+const createKeySchema = z
+  .object({
+    alias: newAliasName,
+    description: description.default(''),
+    tags: tagMap.default({}),
+    policy: policyDocument,
+    keySpec: z.enum(KEY_SPECS).default('SYMMETRIC_DEFAULT'),
+    keyUsage: z.enum(KEY_USAGES).default('ENCRYPT_DECRYPT'),
+    origin: z.enum(ORIGINS).default('AWS_KMS'),
+  })
+  .refine((input) => isCompatibleSpec(input.keyUsage, input.keySpec), {
+    message: 'This key spec cannot be used with this key usage.',
+    path: ['keySpec'],
+  })
+  .refine((input) => input.origin === 'AWS_KMS' || isImportableSpec(input.keySpec), {
+    message: 'Key material of this key spec cannot be imported.',
+    path: ['origin'],
+  });
+
+const descriptionSchema = z.object({ description });
 
 const policySchema = z.object({ policy: policyDocument });
 const tagsSchema = z.object({ tags: tagMap });
@@ -92,8 +118,8 @@ const deletionSchema = z.object({
     .default(MAX_DELETION_WINDOW_DAYS),
 });
 
-const createAliasSchema = z.object({ alias: aliasName });
-const aliasParamSchema = z.object({ alias: aliasName });
+const createAliasSchema = z.object({ alias: newAliasName });
+const aliasParamSchema = z.object({ alias: existingAliasName });
 
 export function createKmsRoutes(service: KmsService) {
   return new Hono()
@@ -107,6 +133,16 @@ export function createKmsRoutes(service: KmsService) {
     })
     .get('/keys/:keyId', async (context) =>
       context.json({ key: await service.getKey(context.req.param('keyId')) }),
+    )
+    .put('/keys/:keyId/description', validate('json', descriptionSchema), async (context) => {
+      await service.updateDescription(
+        context.req.param('keyId'),
+        context.req.valid('json').description,
+      );
+      return context.body(null, 204);
+    })
+    .get('/keys/:keyId/public-key', async (context) =>
+      context.json({ publicKey: await service.getPublicKey(context.req.param('keyId')) }),
     )
     .get('/keys/:keyId/policy', async (context) =>
       context.json({ policy: await service.getPolicy(context.req.param('keyId')) }),

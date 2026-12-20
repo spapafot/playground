@@ -20,16 +20,19 @@ import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { IamTagsTab } from '../components/IamTagsTab';
 import { PermissionsPoliciesTable } from '../components/PermissionsPoliciesTable';
+import { PermissionsBoundarySection } from '../permissions-boundary/PermissionsBoundarySection';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 import { useTabParam } from '../components/use-tab-param';
 import { formatIamDate } from '../iam-format';
 import { iamPaths } from '../iam-paths';
 import { useSetUserTags, useUser } from '../iam-queries';
 import type { UserDetail } from '../iam-types';
-import { AccessKeysContainer } from './AccessKeysContainer';
+import { SecurityCredentialsTab } from '../user-credentials/SecurityCredentialsTab';
 import { DeleteUsersModal } from './DeleteUsersModal';
 import { UserGroupsTab } from './UserGroupsTab';
+import { LastAccessedTab } from '../last-accessed/LastAccessedTab';
 
-const USER_TAB_IDS = ['permissions', 'groups', 'tags', 'security-credentials'];
+const USER_TAB_IDS = ['permissions', 'groups', 'tags', 'security-credentials', 'last-accessed'];
 const SUMMARY_COLUMNS = 3;
 
 function accessKeyItems(user: UserDetail): KeyValuePairsProps.Pair[] {
@@ -66,7 +69,7 @@ function UserSummary({ user }: { user: UserDetail }) {
           {
             type: 'group',
             items: [
-              { label: 'Console access', value: 'Disabled' },
+              { label: 'Console access', value: user.consoleAccess ? 'Enabled' : 'Disabled' },
               { label: 'Last console sign-in', value: EMPTY_VALUE },
             ],
           },
@@ -80,25 +83,45 @@ function UserSummary({ user }: { user: UserDetail }) {
 function UserTabs({ user }: { user: UserDetail }) {
   const [activeTabId, setActiveTabId] = useTabParam(USER_TAB_IDS);
   const setUserTags = useSetUserTags(user.userName);
+  const lockedReason = useProtectedReasons().user(user.userName);
   const tabs: TabsProps.Tab[] = [
     {
       id: 'permissions',
       label: 'Permissions',
       content: (
-        <PermissionsPoliciesTable
-          kind="user"
-          name={user.userName}
-          description="Permissions are defined by policies attached to the user directly or through groups."
-          thirdColumn="attachedVia"
-        />
+        <SpaceBetween size="l">
+          <PermissionsPoliciesTable
+            kind="user"
+            name={user.userName}
+            arn={user.arn}
+            description="Permissions are defined by policies attached to the user directly or through groups."
+            thirdColumn="attachedVia"
+            lockedReason={lockedReason}
+          />
+          <PermissionsBoundarySection
+            kind="user"
+            name={user.userName}
+            boundaryArn={user.permissionsBoundaryArn}
+            lockedReason={lockedReason}
+          />
+        </SpaceBetween>
       ),
     },
-    { id: 'groups', label: 'Groups', content: <UserGroupsTab user={user} /> },
+    {
+      id: 'groups',
+      label: 'Groups',
+      content: <UserGroupsTab user={user} lockedReason={lockedReason} />,
+    },
     { id: 'tags', label: 'Tags', content: <IamTagsTab tags={user.tags} saveTags={setUserTags} /> },
     {
       id: 'security-credentials',
       label: 'Security credentials',
-      content: <AccessKeysContainer userName={user.userName} />,
+      content: <SecurityCredentialsTab userName={user.userName} />,
+    },
+    {
+      id: 'last-accessed',
+      label: 'Last Accessed',
+      content: <LastAccessedTab arn={user.arn} entity="user" />,
     },
   ];
 
@@ -117,6 +140,7 @@ export function UserDetailPage() {
   const navigate = useNavigate();
   const { data: user, error, isPending, refetch } = useUser(userName);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const deleteLockedReason = useProtectedReasons().user(userName);
 
   if (isNotFound(error)) {
     return (
@@ -135,7 +159,15 @@ export function UserDetailPage() {
         <Header
           variant="h1"
           info={<InfoLink topic={userName} />}
-          actions={<Button onClick={() => setIsDeleteModalOpen(true)}>Delete</Button>}
+          actions={
+            <Button
+              disabled={deleteLockedReason !== undefined}
+              disabledReason={deleteLockedReason}
+              onClick={() => setIsDeleteModalOpen(true)}
+            >
+              Delete
+            </Button>
+          }
         >
           {userName}
         </Header>

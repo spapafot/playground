@@ -11,28 +11,36 @@ import {
   GetKeyLastUsageCommand,
   GetKeyPolicyCommand,
   GetKeyRotationStatusCommand,
+  GetPublicKeyCommand,
   type KeyMetadata,
-  type KMSClient,
+  type KeySpec,
+  type KeyUsageType,
+  type OriginType,
   PutKeyPolicyCommand,
   type RotationsListEntry,
   RotateKeyOnDemandCommand,
   ScheduleKeyDeletionCommand,
   TagResourceCommand,
   UntagResourceCommand,
+  UpdateKeyDescriptionCommand,
   paginateListAliases,
   paginateListKeyRotations,
   paginateListKeys,
   paginateListResourceTags,
 } from '@aws-sdk/client-kms';
+import {
+  awsError,
+  describeKeyMetadata,
+  isNotFound,
+  type KmsServiceOptions,
+  toIso,
+} from './kms-common.js';
 
 const ALIAS_PREFIX = 'alias/';
 const DEFAULT_POLICY_NAME = 'default';
-const NOT_FOUND = 'NotFoundException';
 const NOT_IMPLEMENTED_STATUS = 501;
-// The default create path: the console's step 1 choices that Playground offers
-const DEFAULT_KEY_SPEC = 'SYMMETRIC_DEFAULT';
-const DEFAULT_KEY_USAGE = 'ENCRYPT_DECRYPT';
-const DEFAULT_ORIGIN = 'AWS_KMS';
+// PEM bodies are base64 in lines of 64 characters
+const PEM_LINE_LENGTH = 64;
 
 export type KeyManager = 'CUSTOMER' | 'AWS';
 
@@ -51,6 +59,14 @@ export interface KeySummary {
   deletionDate: string | null;
   multiRegion: boolean;
   currentKeyMaterialId: string | null;
+  encryptionAlgorithms: string[];
+  signingAlgorithms: string[];
+  macAlgorithms: string[];
+  keyAgreementAlgorithms: string[];
+  encapsulationAlgorithms: string[];
+  /** Imported key material only: KEY_MATERIAL_EXPIRES or KEY_MATERIAL_DOES_NOT_EXPIRE. */
+  expirationModel: string | null;
+  validTo: string | null;
 }
 
 export interface KeyLastUse {
@@ -96,6 +112,17 @@ export interface CreateKeyInput {
   description: string;
   tags: Record<string, string>;
   policy: string;
+  keySpec: string;
+  keyUsage: string;
+  /** AWS_KMS, or EXTERNAL for a key whose material the user imports. */
+  origin: string;
+}
+
+export interface PublicKey {
+  /** The DER public key (SubjectPublicKeyInfo) as PEM, as the console shows and downloads it. */
+  pem: string;
+  keySpec: string;
+  keyUsage: string;
 }
 
 export interface ScheduledDeletion {
@@ -103,20 +130,8 @@ export interface ScheduledDeletion {
   pendingWindowInDays: number | null;
 }
 
-export interface KmsServiceOptions {
-  getClient: () => KMSClient;
-}
-
-function toIso(date: Date | undefined): string | null {
-  return date ? date.toISOString() : null;
-}
-
 function withoutAliasPrefix(aliasName: string): string {
   return aliasName.startsWith(ALIAS_PREFIX) ? aliasName.slice(ALIAS_PREFIX.length) : aliasName;
-}
-
-function isNotFound(error: unknown): boolean {
-  return error instanceof Error && error.name === NOT_FOUND;
 }
 
 function isNotImplemented(error: unknown): boolean {
@@ -124,9 +139,13 @@ function isNotImplemented(error: unknown): boolean {
   return status === NOT_IMPLEMENTED_STATUS;
 }
 
-/** A 400 with an AWS error name, so the global error handler maps it like the emulator's own. */
-function awsError(name: string, message: string): Error {
-  return Object.assign(new Error(message), { name, $metadata: { httpStatusCode: 400 } });
+export function toPem(der: Uint8Array): string {
+  const base64 = Buffer.from(der).toString('base64');
+  const lines: string[] = [];
+  for (let start = 0; start < base64.length; start += PEM_LINE_LENGTH) {
+    lines.push(base64.slice(start, start + PEM_LINE_LENGTH));
+  }
+  return ['-----BEGIN PUBLIC KEY-----', ...lines, '-----END PUBLIC KEY-----', ''].join('\n');
 }
 
 export function toKeySummary(metadata: KeyMetadata, aliases: string[]): KeySummary {
@@ -144,6 +163,13 @@ export function toKeySummary(metadata: KeyMetadata, aliases: string[]): KeySumma
     deletionDate: toIso(metadata.DeletionDate),
     multiRegion: metadata.MultiRegion ?? false,
     currentKeyMaterialId: metadata.CurrentKeyMaterialId ?? null,
+    encryptionAlgorithms: metadata.EncryptionAlgorithms ?? [],
+    signingAlgorithms: metadata.SigningAlgorithms ?? [],
+    macAlgorithms: metadata.MacAlgorithms ?? [],
+    keyAgreementAlgorithms: metadata.KeyAgreementAlgorithms ?? [],
+    encapsulationAlgorithms: metadata.EncapsulationAlgorithms ?? [],
+    expirationModel: metadata.ExpirationModel ?? null,
+    validTo: toIso(metadata.ValidTo),
   };
 }
 
@@ -230,9 +256,7 @@ export function createKmsService({ getClient }: KmsServiceOptions) {
   }
 
   async function describeKey(keyId: string): Promise<KeyMetadata> {
-    const response = await getClient().send(new DescribeKeyCommand({ KeyId: keyId }));
-    if (!response.KeyMetadata) throw awsError(NOT_FOUND, `Key '${keyId}' does not exist`);
-    return response.KeyMetadata;
+    return describeKeyMetadata(getClient(), keyId);
   }
 
   async function getLastUse(keyId: string): Promise<KeyLastUse | null> {
@@ -269,8 +293,8 @@ export function createKmsService({ getClient }: KmsServiceOptions) {
   }
 
   /**
-   * The console's default create path. The alias is checked first, so a taken name fails before
-   * a key exists that could only be scheduled for deletion.
+   * The console's create wizard, Single-Region only. The alias is checked first, so a taken name
+   * fails before a key exists that could only be scheduled for deletion.
    */
   async function createKey(input: CreateKeyInput): Promise<KeySummary> {
     await assertAliasFree(input.alias);
@@ -278,9 +302,9 @@ export function createKmsService({ getClient }: KmsServiceOptions) {
       new CreateKeyCommand({
         Description: input.description,
         Policy: input.policy,
-        KeySpec: DEFAULT_KEY_SPEC,
-        KeyUsage: DEFAULT_KEY_USAGE,
-        Origin: DEFAULT_ORIGIN,
+        KeySpec: input.keySpec as KeySpec,
+        KeyUsage: input.keyUsage as KeyUsageType,
+        Origin: input.origin as OriginType,
         MultiRegion: false,
         Tags: Object.entries(input.tags).map(([TagKey, TagValue]) => ({ TagKey, TagValue })),
       }),
@@ -294,6 +318,22 @@ export function createKmsService({ getClient }: KmsServiceOptions) {
       }),
     );
     return toKeySummary(metadata, [input.alias]);
+  }
+
+  async function updateDescription(keyId: string, description: string): Promise<void> {
+    // An empty string clears the description
+    await getClient().send(
+      new UpdateKeyDescriptionCommand({ KeyId: keyId, Description: description }),
+    );
+  }
+
+  async function getPublicKey(keyId: string): Promise<PublicKey> {
+    const response = await getClient().send(new GetPublicKeyCommand({ KeyId: keyId }));
+    return {
+      pem: response.PublicKey ? toPem(response.PublicKey) : '',
+      keySpec: response.KeySpec ?? '',
+      keyUsage: response.KeyUsage ?? '',
+    };
   }
 
   async function getPolicy(keyId: string): Promise<string> {
@@ -410,6 +450,8 @@ export function createKmsService({ getClient }: KmsServiceOptions) {
     countCustomerManagedKeys,
     getKey,
     createKey,
+    updateDescription,
+    getPublicKey,
     getPolicy,
     putPolicy,
     getTags,

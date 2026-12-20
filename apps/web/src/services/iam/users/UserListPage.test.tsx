@@ -47,6 +47,27 @@ describe('UserListPage', () => {
   });
 
   describe('when deleting users', () => {
+    it('should show console access, MFA and signing certificates per user', async () => {
+      // Arrange
+      const signedInUser = createUserSummary('console-user', {
+        consoleAccess: true,
+        mfaDeviceTypes: ['Virtual'],
+        signingCertificateStatuses: ['Active', 'Inactive'],
+      });
+      mockApi({ [iamApiUrls.users]: { body: { users: [signedInUser, emulatorUser] } } });
+
+      // Act
+      renderApp(USERS_PATH);
+
+      // Assert
+      await screen.findByRole('link', { name: 'console-user' });
+      const row = within(getRowOf('console-user'));
+      expect(row.getByText('Enabled')).toBeInTheDocument();
+      expect(row.getByText('Virtual (1)')).toBeInTheDocument();
+      expect(row.getByText('Active (1), Inactive (1)')).toBeInTheDocument();
+      expect(within(getRowOf('emulator')).getByText('Disabled')).toBeInTheDocument();
+    });
+
     it('should require the word "confirm" before deleting the selected user', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -67,6 +88,24 @@ describe('UserListPage', () => {
 
       // Assert
       expect(await screen.findByText('User developer deleted.')).toBeInTheDocument();
+    });
+
+    it('should speak of several users in the plural', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [iamApiUrls.users]: { body: { users: [developer, createUserSummary('tester')] } },
+      });
+      renderApp(USERS_PATH);
+      await user.click(await screen.findByRole('checkbox', { name: 'Select developer' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Select tester' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Delete user' }));
+
+      // Assert
+      const dialog = await screen.findByRole('dialog', { name: 'Delete 2 users?' });
+      expect(within(dialog).getByText(/also delete all their user data/)).toBeVisible();
     });
 
     it('should report the protected emulator user as an error', async () => {

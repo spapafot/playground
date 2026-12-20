@@ -6,6 +6,10 @@
 
 const ACCOUNT_ROOT = 'arn:aws:iam::000000000000:root';
 const POLICY_INDENT = 2;
+const POLICY_VERSION = '2012-10-17';
+/** The Id of the policies the console's create wizard writes. */
+export const CONSOLE_POLICY_ID = 'key-consolepolicy-3';
+const ROOT_STATEMENT_SID = 'Enable IAM User Permissions';
 
 export const ADMIN_STATEMENT_SID = 'Allow administration of the key';
 export const USE_STATEMENT_SID = 'Allow use of the key';
@@ -50,10 +54,14 @@ function principalOf(arns: readonly string[]): { AWS: string | string[] } {
   return { AWS: arns.length === 1 ? (arns[0] ?? '') : [...arns] };
 }
 
-export function buildKeyPolicy(choices: KeyPolicyChoices): string {
+/** The policy's Id is kept when the key page rewrites a policy; null leaves it out. */
+export function buildKeyPolicy(
+  choices: KeyPolicyChoices,
+  policyId: string | null = CONSOLE_POLICY_ID,
+): string {
   const statements: Record<string, unknown>[] = [
     {
-      Sid: 'Enable IAM User Permissions',
+      Sid: ROOT_STATEMENT_SID,
       Effect: 'Allow',
       Principal: { AWS: ACCOUNT_ROOT },
       Action: 'kms:*',
@@ -91,10 +99,72 @@ export function buildKeyPolicy(choices: KeyPolicyChoices): string {
     );
   }
   return JSON.stringify(
-    { Id: 'key-consolepolicy-3', Version: '2012-10-17', Statement: statements },
+    {
+      ...(policyId === null ? {} : { Id: policyId }),
+      Version: POLICY_VERSION,
+      Statement: statements,
+    },
     null,
     POLICY_INDENT,
   );
+}
+
+/** The key page's default view of a policy: the choices and the Id to write it back with. */
+export interface DefaultKeyPolicy extends KeyPolicyChoices {
+  policyId: string | null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** JSON with sorted object keys, so two policies compare whatever order KMS keeps. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (isRecord(value)) {
+    const entries = Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
+    return `{${entries.join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function principalArns(statement: Record<string, unknown> | undefined): string[] {
+  const principal = statement?.Principal;
+  if (!isRecord(principal)) return [];
+  const arns = principal.AWS;
+  if (typeof arns === 'string') return [arns];
+  return Array.isArray(arns) ? arns.filter((arn): arn is string => typeof arn === 'string') : [];
+}
+
+/**
+ * The choices behind a policy that the console's default view can show, or null when the policy
+ * has anything the wizard would not write, such as an edited statement or another principal type.
+ */
+export function readDefaultKeyPolicy(policy: string): DefaultKeyPolicy | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(policy);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed) || !Array.isArray(parsed.Statement)) return null;
+  const statements = parsed.Statement.filter(isRecord);
+  const bySid = (sid: string) => statements.find((statement) => statement.Sid === sid);
+  const adminStatement = bySid(ADMIN_STATEMENT_SID);
+  const adminActions = Array.isArray(adminStatement?.Action) ? adminStatement.Action : [];
+  const policyId = typeof parsed.Id === 'string' ? parsed.Id : null;
+  const choices: DefaultKeyPolicy = {
+    administratorArns: principalArns(adminStatement),
+    userArns: principalArns(bySid(USE_STATEMENT_SID)),
+    // With no administrators the console's default, checked, applies to the next ones added
+    allowAdministratorsToDelete:
+      adminStatement === undefined || adminActions.includes('kms:ScheduleKeyDeletion'),
+    policyId,
+  };
+  const rebuilt: unknown = JSON.parse(buildKeyPolicy(choices, policyId));
+  return canonicalJson(rebuilt) === canonicalJson(parsed) ? choices : null;
 }
 
 /** Policies come back re-formatted by the emulator; show them with the console's 2-space indent. */

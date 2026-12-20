@@ -1,24 +1,35 @@
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs, { type TabsProps } from '@cloudscape-design/components/tabs';
 import { useNavigate } from 'react-router-dom';
 
 import { IamTagsTab } from '../components/IamTagsTab';
 import { PermissionsPoliciesTable } from '../components/PermissionsPoliciesTable';
 import { PolicyDocumentView } from '../components/PolicyDocumentView';
+import { LastAccessedTab } from '../last-accessed/LastAccessedTab';
 import { useTabParam } from '../components/use-tab-param';
 import { iamPaths } from '../iam-paths';
 import { useSetRoleTags } from '../iam-queries';
+import { PermissionsBoundarySection } from '../permissions-boundary/PermissionsBoundarySection';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 import type { RoleDetail } from '../iam-types';
+import { RevokeSessionsTab } from './RevokeSessionsTab';
 
-const ROLE_TAB_IDS = ['permissions', 'trust-relationships', 'tags'];
+const ROLE_TAB_IDS = [
+  'permissions',
+  'trust-relationships',
+  'tags',
+  'last-accessed',
+  'revoke-sessions',
+];
 
 interface RoleTabProps {
   role: RoleDetail;
 }
 
-function TrustRelationshipsTab({ role }: RoleTabProps) {
+function TrustRelationshipsTab({ role, lockedReason }: RoleTabProps & { lockedReason?: string }) {
   const navigate = useNavigate();
   return (
     <Container
@@ -27,7 +38,11 @@ function TrustRelationshipsTab({ role }: RoleTabProps) {
           variant="h2"
           description="Entities that can assume this role under specified conditions."
           actions={
-            <Button onClick={() => navigate(iamPaths.editTrustPolicy(role.roleName))}>
+            <Button
+              disabled={lockedReason !== undefined}
+              disabledReason={lockedReason}
+              onClick={() => navigate(iamPaths.editTrustPolicy(role.roleName))}
+            >
               Edit trust policy
             </Button>
           }
@@ -48,28 +63,49 @@ function TagsTab({ role }: RoleTabProps) {
 
 export function RoleTabs({ role }: RoleTabProps) {
   const [activeTabId, setActiveTabId] = useTabParam(ROLE_TAB_IDS);
+  const lockedReason = useProtectedReasons().role(role);
   const tabs: TabsProps.Tab[] = [
     {
       id: 'permissions',
       label: 'Permissions',
       content: (
-        <PermissionsPoliciesTable
-          kind="role"
-          name={role.roleName}
-          description="You can attach up to 20 managed policies."
-          thirdColumn="attachedEntities"
-        />
+        <SpaceBetween size="l">
+          <PermissionsPoliciesTable
+            kind="role"
+            name={role.roleName}
+            arn={role.arn}
+            description="You can attach up to 20 managed policies."
+            thirdColumn="attachedEntities"
+            lockedReason={lockedReason}
+          />
+          <PermissionsBoundarySection
+            kind="role"
+            name={role.roleName}
+            boundaryArn={role.permissionsBoundaryArn}
+            lockedReason={lockedReason}
+          />
+        </SpaceBetween>
       ),
     },
     {
       id: 'trust-relationships',
       label: 'Trust relationships',
-      content: <TrustRelationshipsTab role={role} />,
+      content: <TrustRelationshipsTab role={role} lockedReason={lockedReason} />,
     },
     {
       id: 'tags',
       label: `Tags (${Object.keys(role.tags).length})`,
       content: <TagsTab role={role} />,
+    },
+    {
+      id: 'last-accessed',
+      label: 'Last Accessed',
+      content: <LastAccessedTab arn={role.arn} entity="role" />,
+    },
+    {
+      id: 'revoke-sessions',
+      label: 'Revoke sessions',
+      content: <RevokeSessionsTab roleName={role.roleName} lockedReason={lockedReason} />,
     },
   ];
 

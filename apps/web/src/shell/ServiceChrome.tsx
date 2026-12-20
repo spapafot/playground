@@ -29,9 +29,11 @@ export function ServiceSideNavigation({
   onFollow,
 }: ServiceSideNavigationProps) {
   const { service, route, params } = activeRoute;
+  const ItemsControl = service.navigationItemsControl;
   const render = (items: readonly SideNavigationProps.Item[], activeHref?: string) => (
     <SideNavigation
       header={{ text: service.navigationTitle ?? service.fullName, href: service.homePath }}
+      itemsControl={ItemsControl ? <ItemsControl /> : undefined}
       items={items}
       activeHref={activeHref ?? findActiveNavigationHref(items, pathname)}
       onFollow={onFollow}

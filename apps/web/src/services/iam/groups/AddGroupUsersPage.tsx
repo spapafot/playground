@@ -8,6 +8,7 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { UserPickerTable } from '../components/UserPickerTable';
 import { iamPaths } from '../iam-paths';
 import { useAddUsersToGroup, useGroup } from '../iam-queries';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 
 const USERS_TAB_ID = 'users';
 
@@ -19,6 +20,7 @@ export function AddGroupUsersPage() {
   const reportError = useReportError();
   const group = useGroup(groupName);
   const addUsers = useAddUsersToGroup(groupName);
+  const protectedReasons = useProtectedReasons();
   const [selectedNames, setSelectedNames] = useState<string[]>([]);
   const groupPath = iamPaths.group(groupName, USERS_TAB_ID);
 
@@ -54,6 +56,7 @@ export function AddGroupUsersPage() {
           selectedNames={selectedNames}
           onSelectionChange={setSelectedNames}
           excludedNames={group.data?.userNames ?? []}
+          disabledReasonOf={protectedReasons.user}
         />
       </Form>
     </form>

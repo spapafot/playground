@@ -6,17 +6,18 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useEffect, useState } from 'react';
 
-import { JsonBlock } from '../../../components/JsonBlock';
 import { ADMIN_STATEMENT_SID, GRANT_STATEMENT_SID, USE_STATEMENT_SID } from '../key-policy';
 import { ConfigureKeyStep } from './ConfigureKeyStep';
 import {
   type CreateKeyValues,
   isStepValid,
-  policyFor,
   STEP_INDEX,
   STEP_TITLES,
+  validateConfigure,
   validateLabels,
+  validatePolicy,
 } from './create-key-model';
+import { KeyPolicyStep } from './KeyPolicyStep';
 import { LabelsStep } from './LabelsStep';
 import { PrincipalsTable } from './PrincipalsTable';
 import { ReviewStep } from './ReviewStep';
@@ -62,8 +63,8 @@ export function CreateKeyWizard({
 }: CreateKeyWizardProps) {
   const [values, setValues] = useState(initialValues);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.configure);
-  // Step 2 shows its errors once the user has tried to leave it
-  const [labelsValidated, setLabelsValidated] = useState(false);
+  // A step shows its errors once the user has tried to leave it
+  const [validatedSteps, setValidatedSteps] = useState<ReadonlySet<number>>(new Set());
 
   useEffect(() => {
     if (rejectedAlias) setActiveStepIndex(STEP_INDEX.labels);
@@ -71,6 +72,19 @@ export function CreateKeyWizard({
 
   function change(changes: Partial<CreateKeyValues>): void {
     setValues((current) => ({ ...current, ...changes }));
+  }
+
+  /** Steps 3 and 4 regenerate the policy, replacing an edit made in step 5. */
+  function changePrincipals(changes: Partial<CreateKeyValues>): void {
+    change({ ...changes, customPolicy: null });
+  }
+
+  function markValidatedBefore(targetStepIndex: number): void {
+    setValidatedSteps((current) => {
+      const next = new Set(current);
+      for (let stepIndex = 0; stepIndex < targetStepIndex; stepIndex += 1) next.add(stepIndex);
+      return next;
+    });
   }
 
   function firstInvalidStepBefore(targetStepIndex: number): number | undefined {
@@ -85,25 +99,36 @@ export function CreateKeyWizard({
       setActiveStepIndex(requestedStepIndex);
       return;
     }
-    if (requestedStepIndex > STEP_INDEX.labels) setLabelsValidated(true);
+    markValidatedBefore(requestedStepIndex);
     setActiveStepIndex(firstInvalidStepBefore(requestedStepIndex) ?? requestedStepIndex);
   }
 
   function submit(): void {
     const invalidStep = firstInvalidStepBefore(LAST_STEP_INDEX + 1);
     if (invalidStep !== undefined) {
-      setLabelsValidated(true);
+      markValidatedBefore(LAST_STEP_INDEX + 1);
       setActiveStepIndex(invalidStep);
       return;
     }
     onSubmit(values);
   }
 
-  const labelErrors = labelsValidated ? validateLabels(values) : { alias: null, tags: [] };
+  const labelErrors = validatedSteps.has(STEP_INDEX.labels)
+    ? validateLabels(values)
+    : { alias: null, tags: [] };
   const aliasRejected = rejectedAlias !== null && rejectedAlias.alias === values.alias.trim();
 
   const steps: WizardProps.Step[] = [
-    { title: STEP_TITLES[STEP_INDEX.configure], content: <ConfigureKeyStep /> },
+    {
+      title: STEP_TITLES[STEP_INDEX.configure],
+      content: (
+        <ConfigureKeyStep
+          values={values}
+          errors={validatedSteps.has(STEP_INDEX.configure) ? validateConfigure(values) : null}
+          onChange={change}
+        />
+      ),
+    },
     {
       title: STEP_TITLES[STEP_INDEX.labels],
       content: (
@@ -135,13 +160,15 @@ export function CreateKeyWizard({
             helpUrl={ADMINISTRATORS_HELP_URL}
             helpAriaLabel="Learn more about allowing key administrators to administer the KMS key, opens in a new tab"
             selectedArns={values.administratorArns}
-            onChange={(administratorArns) => change({ administratorArns })}
+            onChange={(administratorArns) => changePrincipals({ administratorArns })}
           />
           <Container header={<Header variant="h2">Key deletion</Header>}>
             <FormField>
               <Checkbox
                 checked={values.allowAdministratorsToDelete}
-                onChange={({ detail }) => change({ allowAdministratorsToDelete: detail.checked })}
+                onChange={({ detail }) =>
+                  changePrincipals({ allowAdministratorsToDelete: detail.checked })
+                }
               >
                 Allow key administrators to delete this key.
               </Checkbox>
@@ -168,7 +195,7 @@ export function CreateKeyWizard({
           helpUrl={USERS_HELP_URL}
           helpAriaLabel="Learn more about allowing key users to use the KMS key, opens in a new tab"
           selectedArns={values.userArns}
-          onChange={(userArns) => change({ userArns })}
+          onChange={(userArns) => changePrincipals({ userArns })}
         />
       ),
     },
@@ -176,15 +203,11 @@ export function CreateKeyWizard({
       title: STEP_TITLES[STEP_INDEX.policy],
       isOptional: true,
       content: (
-        <Container
-          header={
-            <Header variant="h2" description="Review the key policy statements for this key.">
-              Key policy
-            </Header>
-          }
-        >
-          <JsonBlock text={policyFor(values)} label="Key policy" showCopyButton />
-        </Container>
+        <KeyPolicyStep
+          values={values}
+          errorText={validatedSteps.has(STEP_INDEX.policy) ? validatePolicy(values) : null}
+          onChange={change}
+        />
       ),
     },
     {

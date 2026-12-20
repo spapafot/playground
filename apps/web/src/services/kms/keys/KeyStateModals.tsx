@@ -105,6 +105,8 @@ export function DisableKeysModal({
   );
 }
 
+const WINDOW_RULE = 'Enter a whole number of days from 7 to 30.';
+
 function windowError(text: string): string | null {
   const days = Number(text);
   if (
@@ -112,7 +114,7 @@ function windowError(text: string): string | null {
     days < MIN_DELETION_WINDOW_DAYS ||
     days > MAX_DELETION_WINDOW_DAYS
   ) {
-    return 'Enter a whole number of days from 7 to 30.';
+    return WINDOW_RULE;
   }
   return null;
 }
@@ -154,7 +156,8 @@ export function ScheduleKeyDeletionModal({
         <KeyIdList keyIds={keyIds} />
         <FormField
           label="Waiting period (in days)"
-          constraintText="Enter a whole number of days from 7 to 30."
+          // The error repeats the rule, so the rule shows once: as the error when it is broken
+          constraintText={error === null ? WINDOW_RULE : undefined}
           errorText={error ?? undefined}
         >
           <Input

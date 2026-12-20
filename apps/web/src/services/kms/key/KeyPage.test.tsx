@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
+  activeTabPanel,
   AWS_KEY_ID,
   createKeyDetail,
   createRotation,
@@ -17,6 +18,13 @@ const customerKey = createKeyDetail(CUSTOMER_KEY_ID, {
   aliases: ['orders'],
   description: 'Orders',
 });
+
+async function openPolicyEditor(user: ReturnType<typeof userEvent.setup>) {
+  // The root-only policy opens in the default view
+  await user.click(await screen.findByRole('button', { name: 'Switch to policy view' }));
+  await user.click(activeTabPanel().getByRole('button', { name: 'Edit' }));
+  return within(await screen.findByRole('dialog'));
+}
 
 function customerRoutes(overrides: Parameters<typeof mockApi>[0] = {}) {
   return {
@@ -85,7 +93,7 @@ describe('KeyPage', () => {
   });
 
   describe('when the key is customer managed', () => {
-    it('should show Key actions and the five tabs', async () => {
+    it('should show Key actions and the six tabs of a symmetric encryption key', async () => {
       // Arrange
       mockApi(customerRoutes());
 
@@ -101,6 +109,7 @@ describe('KeyPage', () => {
         'Tags',
         'Key rotation',
         'Aliases',
+        'Grants',
       ]);
     });
 
@@ -113,9 +122,7 @@ describe('KeyPage', () => {
         }),
       );
       renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
-      await screen.findByLabelText('Key policy');
-      await user.click(screen.getByRole('button', { name: 'Edit' }));
-      const dialog = within(await screen.findByRole('dialog'));
+      const dialog = await openPolicyEditor(user);
       const policy = '{"Version":"2012-10-17","Statement":[]}';
 
       // Act
@@ -146,9 +153,7 @@ describe('KeyPage', () => {
         }),
       );
       renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
-      await screen.findByLabelText('Key policy');
-      await user.click(screen.getByRole('button', { name: 'Edit' }));
-      const dialog = within(await screen.findByRole('dialog'));
+      const dialog = await openPolicyEditor(user);
 
       // Act
       await user.click(dialog.getByRole('button', { name: 'Save changes' }));
@@ -170,7 +175,7 @@ describe('KeyPage', () => {
       );
       renderApp(`/kms/keys/${CUSTOMER_KEY_ID}?tab=keyRotation`);
       await screen.findByText('Automatic key rotation');
-      await user.click(screen.getByRole('button', { name: 'Edit' }));
+      await user.click(activeTabPanel().getByRole('button', { name: 'Edit' }));
       const dialog = within(await screen.findByRole('dialog'));
 
       // Act
@@ -256,7 +261,7 @@ describe('KeyPage', () => {
       // Assert
       expect(await screen.findByText('Pending deletion')).toBeInTheDocument();
       expect(screen.getByText('Scheduled deletion date')).toBeInTheDocument();
-      expect(await screen.findByRole('button', { name: 'Edit' })).toBeDisabled();
+      expect(await activeTabPanel().findByRole('button', { name: 'Edit' })).toBeDisabled();
     });
   });
 
@@ -276,7 +281,7 @@ describe('KeyPage', () => {
 
       // Assert
       expect(await screen.findByText(/Enable the key to change its rotation/)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+      expect(activeTabPanel().getByRole('button', { name: 'Edit' })).toBeDisabled();
       expect(screen.getByRole('button', { name: 'Rotate now' })).toBeDisabled();
     });
   });
@@ -328,8 +333,9 @@ describe('KeyPage', () => {
   });
 
   describe('when the key is pending deletion', () => {
-    it('should keep the key policy Edit visible but disabled', async () => {
+    it('should keep the key policy and description Edit visible but disabled', async () => {
       // Arrange
+      const user = userEvent.setup();
       mockApi(
         customerRoutes({
           [kmsApiUrls.key(CUSTOMER_KEY_ID)]: {
@@ -338,12 +344,14 @@ describe('KeyPage', () => {
         }),
       );
 
-      // Act
       renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
 
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Switch to policy view' }));
+
       // Assert
-      await screen.findByLabelText('Key policy');
-      expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+      expect(activeTabPanel().getByRole('button', { name: 'Edit' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Edit description' })).toBeDisabled();
     });
   });
 

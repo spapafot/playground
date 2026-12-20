@@ -1,12 +1,14 @@
 import {
-  CreateAnalyzerCommand,
-  DeleteAnalyzerCommand,
-  ListAnalyzersCommand,
   ListFindingsCommand,
   type AnalyzerSummary,
   type FindingSummary,
 } from '@aws-sdk/client-accessanalyzer';
 import { GetPublicAccessBlockCommand, PutPublicAccessBlockCommand } from '@aws-sdk/client-s3';
+import {
+  createAnalyzer,
+  deleteAnalyzer as deleteSharedAnalyzer,
+  listAnalyzers,
+} from '../../shared/access-analyzer.js';
 import { getAccountPublicAccessBlock } from '../account-settings/account-settings-service.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import {
@@ -68,23 +70,16 @@ function toAnalyzer(analyzer: AnalyzerSummary): Analyzer {
 
 /** The analyzer with the account as zone of trust, the only kind IAM Access Analyzer for S3 uses. */
 export async function getAccountAnalyzer(context: S3AreaContext): Promise<Analyzer | null> {
-  const analyzers = await collectPages(async (nextToken) => {
-    const page = await context
-      .accessAnalyzer()
-      .send(new ListAnalyzersCommand({ type: 'ACCOUNT', nextToken }));
-    return { items: page.analyzers, nextToken: page.nextToken };
-  });
+  const analyzers = await listAnalyzers(context.accessAnalyzer(), 'ACCOUNT');
   return analyzers[0] ? toAnalyzer(analyzers[0]) : null;
 }
 
 export async function createAccountAnalyzer(context: S3AreaContext, name: string): Promise<void> {
-  await context
-    .accessAnalyzer()
-    .send(new CreateAnalyzerCommand({ analyzerName: name, type: 'ACCOUNT' }));
+  await createAnalyzer(context.accessAnalyzer(), { analyzerName: name, type: 'ACCOUNT' });
 }
 
 export async function deleteAnalyzer(context: S3AreaContext, name: string): Promise<void> {
-  await context.accessAnalyzer().send(new DeleteAnalyzerCommand({ analyzerName: name }));
+  await deleteSharedAnalyzer(context.accessAnalyzer(), name);
 }
 
 function isEverySettingOn(settings: PublicAccessBlock): boolean {

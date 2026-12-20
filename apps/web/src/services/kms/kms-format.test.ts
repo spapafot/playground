@@ -79,6 +79,7 @@ describe('kms-validation', () => {
     ['a'.repeat(251), 'Use 250 characters or fewer.'],
     ['my key', 'Use only letters, numbers, slashes (/), underscores (_) and dashes (-).'],
     ['aws/orders', 'Alias names that begin with aws/ are reserved for AWS managed keys.'],
+    ['alias/orders', 'Enter the alias without "alias/". KMS adds it.'],
     ['team/orders_key-1', null],
   ])('should answer the alias %j with %j', (alias, message) => {
     expect(validateAlias(alias)).toBe(message);

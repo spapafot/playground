@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -37,6 +37,16 @@ interface CreateKeyBody {
   description: string;
   tags: Record<string, string>;
   policy: string;
+  keySpec: string;
+  keyUsage: string;
+  origin: string;
+}
+
+async function finishWithAlias(user: UserEvent): Promise<void> {
+  await clickNext(user);
+  await user.type(await screen.findByRole('textbox', { name: 'Alias' }), 'orders');
+  await user.click(screen.getByRole('button', { name: 'Skip to Review' }));
+  await user.click(await screen.findByRole('button', { name: 'Finish' }));
 }
 
 describe('CreateKeyPage', () => {
@@ -193,6 +203,178 @@ describe('CreateKeyPage', () => {
           'Alias names that begin with aws/ are reserved for AWS managed keys.',
         ),
       ).toBeInTheDocument();
+    });
+
+    it('should refuse a typed alias/ prefix rather than double it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockWizardApi();
+      renderApp(CREATE_PATH);
+      await screen.findByText('Symmetric');
+      await clickNext(user);
+      await user.type(await screen.findByRole('textbox', { name: 'Alias' }), 'alias/orders');
+
+      // Act
+      await clickNext(user);
+
+      // Assert
+      expect(
+        await screen.findByText('Enter the alias without "alias/". KMS adds it.'),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', kmsApiUrls.keys)).toEqual([]);
+    });
+  });
+
+  describe('when the user creates an asymmetric key', () => {
+    it('should ask for a key usage, then send the chosen spec and usage', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockWizardApi({
+        [`POST ${kmsApiUrls.keys}`]: { status: 201, body: { key: created } },
+      });
+      renderApp(CREATE_PATH);
+      await user.click(await screen.findByRole('radio', { name: /^Asymmetric/ }));
+      await clickNext(user);
+      expect(await screen.findByText('Choose a key usage.')).toBeInTheDocument();
+
+      // Act
+      await user.click(screen.getByRole('radio', { name: /^Sign and verify/ }));
+      await user.click(screen.getByRole('radio', { name: 'ECC_NIST_P256' }));
+      await finishWithAlias(user);
+
+      // Assert
+      await screen.findByText(/Your AWS KMS key was created/);
+      const [body] = getRequestBodies(fetchMock, 'POST', kmsApiUrls.keys) as CreateKeyBody[];
+      expect(body).toMatchObject({
+        keySpec: 'ECC_NIST_P256',
+        keyUsage: 'SIGN_VERIFY',
+        origin: 'AWS_KMS',
+      });
+    });
+
+    it('should not offer External for key specs whose material cannot be imported', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockWizardApi();
+      renderApp(CREATE_PATH);
+      await user.click(await screen.findByRole('radio', { name: /^Asymmetric/ }));
+
+      // Act
+      await user.click(screen.getByRole('radio', { name: /^Encapsulate and decapsulate/ }));
+      await user.click(screen.getByRole('button', { name: 'Advanced options' }));
+
+      // Assert
+      expect(screen.getByRole('radio', { name: /^External/ })).toBeDisabled();
+    });
+  });
+
+  describe('when the user creates an HMAC key', () => {
+    it('should send the HMAC spec with the MAC usage', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockWizardApi({
+        [`POST ${kmsApiUrls.keys}`]: { status: 201, body: { key: created } },
+      });
+      renderApp(CREATE_PATH);
+      await user.click(await screen.findByRole('radio', { name: /^Generate and verify MAC/ }));
+
+      // Act
+      await user.click(screen.getByRole('radio', { name: 'HMAC_384' }));
+      await finishWithAlias(user);
+
+      // Assert
+      await screen.findByText(/Your AWS KMS key was created/);
+      const [body] = getRequestBodies(fetchMock, 'POST', kmsApiUrls.keys) as CreateKeyBody[];
+      expect(body).toMatchObject({ keySpec: 'HMAC_384', keyUsage: 'GENERATE_VERIFY_MAC' });
+    });
+  });
+
+  describe('when the user imports the key material', () => {
+    it('should ask for the acknowledgement, then open the Key material tab', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const importedKey = createKeyDetail(CUSTOMER_KEY_ID, {
+        origin: 'EXTERNAL',
+        keyState: 'PendingImport',
+      });
+      const fetchMock = mockWizardApi({
+        [`POST ${kmsApiUrls.keys}`]: { status: 201, body: { key: created } },
+        [kmsApiUrls.key(CUSTOMER_KEY_ID)]: { body: { key: importedKey } },
+        [kmsApiUrls.key(CUSTOMER_KEY_ID, '/key-material')]: { body: { keyMaterials: [] } },
+      });
+      renderApp(CREATE_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Advanced options' }));
+      await user.click(screen.getByRole('radio', { name: /^External/ }));
+      await clickNext(user);
+      expect(
+        await screen.findByText(
+          'Confirm that you understand the implications of using imported key material.',
+        ),
+      ).toBeInTheDocument();
+
+      // Act
+      await user.click(screen.getByRole('checkbox', { name: /I understand the security/ }));
+      await finishWithAlias(user);
+
+      // Assert
+      expect(await screen.findByText(/Import its key material to use it\./)).toBeInTheDocument();
+      expect(await screen.findByRole('tab', { name: 'Key material' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      const [body] = getRequestBodies(fetchMock, 'POST', kmsApiUrls.keys) as CreateKeyBody[];
+      expect(body).toMatchObject({ keySpec: 'SYMMETRIC_DEFAULT', origin: 'EXTERNAL' });
+    });
+  });
+
+  describe('when the user edits the key policy in step 5', () => {
+    it('should send the edited policy', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockWizardApi({
+        [`POST ${kmsApiUrls.keys}`]: { status: 201, body: { key: created } },
+      });
+      const policy = '{"Version":"2012-10-17","Statement":[]}';
+      renderApp(CREATE_PATH);
+      await screen.findByText('Symmetric');
+      await clickNext(user);
+      await user.type(await screen.findByRole('textbox', { name: 'Alias' }), 'orders');
+      await clickNext(user);
+      await clickNext(user);
+      await clickNext(user);
+      await user.click(await screen.findByRole('button', { name: 'Edit' }));
+
+      // Act
+      fireEvent.change(screen.getByLabelText('Key policy'), { target: { value: policy } });
+      await clickNext(user);
+      await user.click(await screen.findByRole('button', { name: 'Finish' }));
+
+      // Assert
+      await screen.findByText(/Your AWS KMS key was created/);
+      const [body] = getRequestBodies(fetchMock, 'POST', kmsApiUrls.keys) as CreateKeyBody[];
+      expect(body?.policy).toBe(policy);
+    });
+
+    it('should keep the user on step 5 while the policy is not JSON', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockWizardApi();
+      renderApp(CREATE_PATH);
+      await screen.findByText('Symmetric');
+      await clickNext(user);
+      await user.type(await screen.findByRole('textbox', { name: 'Alias' }), 'orders');
+      await clickNext(user);
+      await clickNext(user);
+      await clickNext(user);
+      await user.click(await screen.findByRole('button', { name: 'Edit' }));
+
+      // Act
+      fireEvent.change(screen.getByLabelText('Key policy'), { target: { value: '{' } });
+      await clickNext(user);
+
+      // Assert
+      expect(await screen.findByText('The policy is not valid JSON.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Finish' })).not.toBeInTheDocument();
     });
   });
 });

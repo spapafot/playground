@@ -88,6 +88,7 @@ export function createRoleDetail(
     ...createRoleSummary(roleName),
     trustPolicy: LAMBDA_TRUST_POLICY,
     tags: {},
+    permissionsBoundaryArn: null,
     ...overrides,
   };
 }
@@ -178,6 +179,9 @@ export function createUserSummary(
     passwordLastUsed: null,
     groupNames: [],
     accessKeys: [],
+    consoleAccess: false,
+    mfaDeviceTypes: [],
+    signingCertificateStatuses: [],
     ...overrides,
   };
 }
@@ -186,7 +190,12 @@ export function createUserDetail(
   userName: string,
   overrides: Partial<UserDetail> = {},
 ): UserDetail {
-  return { ...createUserSummary(userName), tags: {}, ...overrides };
+  return {
+    ...createUserSummary(userName),
+    tags: {},
+    permissionsBoundaryArn: null,
+    ...overrides,
+  };
 }
 
 export function createAccessKey(

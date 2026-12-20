@@ -1,3 +1,5 @@
+import { screen, within } from '@testing-library/react';
+
 import type { KeyDetail, KeyRotation, KeySummary } from './kms-types';
 
 export const CUSTOMER_KEY_ID = '1234abcd-12ab-34cd-56ef-1234567890ab';
@@ -22,6 +24,13 @@ export function createKey(keyId: string, overrides: Partial<KeySummary> = {}): K
     deletionDate: null,
     multiRegion: false,
     currentKeyMaterialId: 'a'.repeat(64),
+    encryptionAlgorithms: ['SYMMETRIC_DEFAULT'],
+    signingAlgorithms: [],
+    macAlgorithms: [],
+    keyAgreementAlgorithms: [],
+    encapsulationAlgorithms: [],
+    expirationModel: null,
+    validTo: null,
     ...overrides,
   };
 }
@@ -53,3 +62,14 @@ export const iamUsers = [{ userName: 'app', arn: 'arn:aws:iam::000000000000:user
 export const iamRoles = [
   { roleName: 'admin', arn: 'arn:aws:iam::000000000000:role/admin', path: '/' },
 ];
+
+/**
+ * The content of the key page's selected tab. Cloudscape renders every tab panel, and the
+ * General configuration has an Edit of its own.
+ */
+export function activeTabPanel() {
+  const panelId = screen.getByRole('tab', { selected: true }).getAttribute('aria-controls');
+  const panel = panelId ? document.getElementById(panelId) : null;
+  if (!panel) throw new Error('The selected tab has no panel.');
+  return within(panel);
+}

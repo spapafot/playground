@@ -20,15 +20,35 @@ import { formatIamDate } from '../iam-format';
 import { iamPaths } from '../iam-paths';
 import { useGroup } from '../iam-queries';
 import type { GroupSummary } from '../iam-types';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 import { DeleteGroupsModal } from './DeleteGroupsModal';
+import { EditGroupModal } from './EditGroupModal';
 import { GroupUsersTab } from './GroupUsersTab';
+import { LastAccessedTab } from '../last-accessed/LastAccessedTab';
 
-const GROUP_TAB_IDS = ['users', 'permissions'];
+const GROUP_TAB_IDS = ['users', 'permissions', 'access-advisor'];
 const SUMMARY_COLUMNS = 3;
 
 function GroupSummaryContainer({ group }: { group: GroupSummary }) {
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   return (
-    <Container header={<Header variant="h2">Summary</Header>}>
+    <Container
+      header={
+        <Header
+          variant="h2"
+          actions={
+            <Button
+              ariaLabel={`Edit group summary for ${group.groupName}`}
+              onClick={() => setIsEditModalOpen(true)}
+            >
+              Edit
+            </Button>
+          }
+        >
+          Summary
+        </Header>
+      }
+    >
       <KeyValuePairs
         columns={SUMMARY_COLUMNS}
         items={[
@@ -37,12 +57,16 @@ function GroupSummaryContainer({ group }: { group: GroupSummary }) {
           { label: 'ARN', value: <CopyableValue label="ARN" value={group.arn} /> },
         ]}
       />
+      {isEditModalOpen && (
+        <EditGroupModal groupName={group.groupName} onDismiss={() => setIsEditModalOpen(false)} />
+      )}
     </Container>
   );
 }
 
 function GroupTabs({ group }: { group: GroupSummary }) {
   const [activeTabId, setActiveTabId] = useTabParam(GROUP_TAB_IDS);
+  const lockedReason = useProtectedReasons().group(group.groupName);
   return (
     <Tabs
       ariaLabel="User group settings"
@@ -61,10 +85,17 @@ function GroupTabs({ group }: { group: GroupSummary }) {
             <PermissionsPoliciesTable
               kind="group"
               name={group.groupName}
+              arn={group.arn}
               description="You can attach up to 10 managed policies."
               thirdColumn="attachedEntities"
+              lockedReason={lockedReason}
             />
           ),
+        },
+        {
+          id: 'access-advisor',
+          label: 'Access Advisor',
+          content: <LastAccessedTab arn={group.arn} entity="user group" />,
         },
       ]}
     />
@@ -76,6 +107,7 @@ export function GroupDetailPage() {
   const navigate = useNavigate();
   const { data: group, error, isPending, refetch } = useGroup(groupName);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const deleteLockedReason = useProtectedReasons().group(groupName);
 
   if (isNotFound(error)) {
     return (
@@ -94,7 +126,15 @@ export function GroupDetailPage() {
         <Header
           variant="h1"
           info={<InfoLink topic={groupName} />}
-          actions={<Button onClick={() => setIsDeleteModalOpen(true)}>Delete</Button>}
+          actions={
+            <Button
+              disabled={deleteLockedReason !== undefined}
+              disabledReason={deleteLockedReason}
+              onClick={() => setIsDeleteModalOpen(true)}
+            >
+              Delete
+            </Button>
+          }
         >
           {groupName}
         </Header>

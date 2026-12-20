@@ -4,6 +4,8 @@ import { validateTags, type TagDraft } from '../../utils/tags';
 export const MAX_ALIAS_LENGTH = 250;
 const ALIAS_PATTERN = /^[a-zA-Z0-9/_-]+$/;
 const RESERVED_ALIAS_PREFIX = 'aws/';
+// KMS alias names start with "alias/", which the API adds: typed, it would be doubled
+const ALIAS_PREFIX = 'alias/';
 const RESERVED_TAG_PREFIX = 'aws:';
 
 export const TAKEN_ALIAS_MESSAGE = 'This alias is already in use. Choose another alias.';
@@ -18,6 +20,7 @@ export function validateAlias(alias: string): string | null {
   if (alias.startsWith(RESERVED_ALIAS_PREFIX)) {
     return 'Alias names that begin with aws/ are reserved for AWS managed keys.';
   }
+  if (alias.startsWith(ALIAS_PREFIX)) return 'Enter the alias without "alias/". KMS adds it.';
   return null;
 }
 
