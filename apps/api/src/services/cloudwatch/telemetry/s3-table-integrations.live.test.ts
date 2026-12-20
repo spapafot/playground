@@ -1,10 +1,12 @@
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { S3TableIntegrationDataSource } from './s3-table-integration-sources-service.js';
 import type { S3TableIntegration } from './s3-table-integrations-service.js';
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
+const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 const BASE_PATH = '/api/cloudwatch/telemetry/s3-table-integrations';
@@ -24,6 +26,26 @@ function post(body: unknown) {
 
 function integrationPath(arn: string): string {
   return `${BASE_PATH}/${encodeURIComponent(arn)}`;
+}
+
+function sourcesPath(arn: string): string {
+  return `${integrationPath(arn)}/sources`;
+}
+
+function associate(arn: string, body: unknown) {
+  return app.request(sourcesPath(arn), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+async function listSources(arn: string): Promise<S3TableIntegrationDataSource[]> {
+  return (
+    (await (await app.request(sourcesPath(arn))).json()) as {
+      sources: S3TableIntegrationDataSource[];
+    }
+  ).sources;
 }
 
 afterAll(async () => {
@@ -88,5 +110,54 @@ describeLive('CloudWatch S3 table integrations against the emulator', () => {
     expect(deleted.status).toBe(HTTP_NO_CONTENT);
     expect(missing.status).toBe(HTTP_NOT_FOUND);
     expect(deletedAgain.status).toBe(HTTP_NOT_FOUND);
+  });
+
+  it('should associate a data source, list it and remove it', async () => {
+    // Arrange: the emulator doesn't check the role, so none is made
+    const created = await post({
+      role: { roleArn: `arn:aws:iam::000000000000:role/${uniqueName('lc-cw-s3s-role')}` },
+      encryption: { algorithm: 'AES256', kmsKeyArn: null },
+    });
+    expect(created.status).toBe(HTTP_CREATED);
+    const { integration } = (await created.json()) as { integration: S3TableIntegration };
+    createdArns.push(integration.arn);
+
+    // Act
+    const associated = await associate(integration.arn, { name: 'lc_cw_s3s_vpc', type: 'flow' });
+    const { identifier } = (await associated.json()) as { identifier: string };
+    const again = await associate(integration.arn, { name: 'lc_cw_s3s_vpc', type: 'flow' });
+    const refused = await associate(integration.arn, { name: 'lc-cw-s3s', type: 'flow' });
+    const listed = await listSources(integration.arn);
+    const removed = await app.request(`${sourcesPath(integration.arn)}/${identifier}`, {
+      method: 'DELETE',
+    });
+    const afterRemove = await listSources(integration.arn);
+    const removedMissing = await app.request(`${sourcesPath(integration.arn)}/missing-source`, {
+      method: 'DELETE',
+    });
+    await app.request(integrationPath(integration.arn), { method: 'DELETE' });
+    const listMissing = await app.request(sourcesPath(integration.arn));
+    const associateMissing = await associate(integration.arn, { name: 'lc_cw_s3s', type: 'flow' });
+
+    // Assert
+    expect(associated.status).toBe(HTTP_CREATED);
+    expect(((await again.json()) as { identifier: string }).identifier).toBe(identifier);
+    expect(refused.status).toBe(HTTP_BAD_REQUEST);
+    expect(listed).toEqual([
+      {
+        identifier,
+        name: 'lc_cw_s3s_vpc',
+        type: 'flow',
+        status: 'ACTIVE',
+        statusReason: null,
+        created: expect.any(String),
+      },
+    ]);
+    expect(removed.status).toBe(HTTP_NO_CONTENT);
+    // Its data is deleted after the call, and the association is listed until then
+    expect(afterRemove.map((source) => source.status)).toEqual(['DATA_SOURCE_DELETE_IN_PROGRESS']);
+    expect(removedMissing.status).toBe(HTTP_NOT_FOUND);
+    expect(listMissing.status).toBe(HTTP_NOT_FOUND);
+    expect(associateMissing.status).toBe(HTTP_NOT_FOUND);
   });
 });
