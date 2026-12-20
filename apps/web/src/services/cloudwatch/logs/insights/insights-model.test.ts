@@ -162,6 +162,14 @@ describe('parseHistoryQuery', () => {
     ).toEqual({ queryText: 'fields @message', logGroupNames: ['/aws/lambda/fn'] });
   });
 
+  it('should move every log group of a query over several groups back to the filter', () => {
+    expect(
+      parseHistoryQuery(
+        'SOURCE "/aws/lambda/fn", "/lc/app" START=1796749629000 END=1796753289999 | stats count()',
+      ),
+    ).toEqual({ queryText: 'stats count()', logGroupNames: ['/aws/lambda/fn', '/lc/app'] });
+  });
+
   it('should keep any other query as it is', () => {
     expect(parseHistoryQuery('SOURCE logGroups(namePrefix: ["a"]) | fields @message')).toEqual({
       queryText: 'SOURCE logGroups(namePrefix: ["a"]) | fields @message',

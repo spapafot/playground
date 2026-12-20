@@ -242,6 +242,32 @@ describe('LogsInsightsPage', () => {
     expect(screen.getByText(OTHER_GROUP_NAME)).toBeInTheDocument();
   });
 
+  it('should show a query over several log groups without its prefix, naming each group', async () => {
+    // Arrange: DescribeQueries names no single log group for such a query
+    const user = userEvent.setup();
+    const history: QuerySummary[] = [
+      {
+        id: QUERY_ID,
+        queryString: `SOURCE "/aws/lambda/one", "/lc/two" START=1796749629000 END=1796753289999 | stats count(*)`,
+        status: 'Complete',
+        createTime: '2026-12-08T18:07:10.000Z',
+        logGroupName: null,
+      },
+    ];
+    mockApi(pageRoutes({ [QUERIES_URL]: { body: { queries: history } } }));
+    renderApp(PAGE_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Query history' }));
+
+    // Assert
+    const dialog = await screen.findByRole('dialog', { name: 'Query history' });
+    const row = await within(dialog).findByRole('row', { name: /stats count/ });
+    expect(within(row).getByText('stats count(*)')).toBeInTheDocument();
+    expect(within(row).getByText('/aws/lambda/one, /lc/two')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/START=/)).not.toBeInTheDocument();
+  });
+
   it('should add a query tab and close it again', async () => {
     // Arrange
     const user = userEvent.setup();

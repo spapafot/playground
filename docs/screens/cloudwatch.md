@@ -241,7 +241,7 @@ Playground:
 
 ### Query history dialog (built without a capture)
 
-- Modal "Query history" with the newest 50 queries from DescribeQueries: Query | Log group | Status | Created, single selection, "Cancel" and primary "Open in editor". Opening a query puts it into the open tab with its log group in the filter; the emulator's `SOURCE "<group>" START=<ms> END=<ms> |` prefix is removed.
+- Modal "Query history" with the newest 50 queries from DescribeQueries: Query | Log group | Status | Created, single selection, "Cancel" and primary "Open in editor". Opening a query puts it into the open tab with its log groups in the filter; the emulator's `SOURCE "<group>", "<group>" START=<ms> END=<ms> |` prefix is removed from the Query column too, and the Log group column names every group of the prefix when DescribeQueries names none.
 - Empty: "No queries", "Queries you run show up here."
 
 ## Left out of Playground

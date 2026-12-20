@@ -181,8 +181,11 @@ export function discoverFields(
   }));
 }
 
-// DescribeQueries answers the emulator's own form of a query: SOURCE "<group>" START=<ms> END=<ms> | ...
-const HISTORY_SOURCE_PATTERN = /^SOURCE\s+"([^"]*)"\s+START=\d+\s+END=\d+\s*\|\s*/;
+// DescribeQueries answers the emulator's own form of a query, with one quoted name per log group:
+// SOURCE "<group>", "<group>" START=<ms> END=<ms> | ...
+const HISTORY_SOURCE_PATTERN =
+  /^SOURCE\s+((?:"[^"]*"\s*,\s*)*"[^"]*")\s+START=\d+\s+END=\d+\s*\|\s*/;
+const QUOTED_NAME_PATTERN = /"([^"]*)"/g;
 
 /** A query from Query history as the editor takes it: the log group goes back to the filter. */
 export function parseHistoryQuery(queryString: string): {
@@ -191,9 +194,13 @@ export function parseHistoryQuery(queryString: string): {
 } {
   const match = HISTORY_SOURCE_PATTERN.exec(queryString);
   if (!match) return { queryText: queryString, logGroupNames: [] };
+  const quotedNames = match[1] ?? '';
   return {
     queryText: queryString.slice(match[0].length),
-    logGroupNames: match[1] ? [match[1]] : [],
+    logGroupNames: Array.from(
+      quotedNames.matchAll(QUOTED_NAME_PATTERN),
+      (name) => name[1] ?? '',
+    ).filter((name) => name !== ''),
   };
 }
 
