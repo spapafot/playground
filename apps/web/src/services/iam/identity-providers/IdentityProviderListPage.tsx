@@ -80,7 +80,7 @@ export function IdentityProviderListPage() {
       />
       {openModal?.kind === 'delete' && (
         <DeleteResourceModal
-          resourceType="Identity provider"
+          resourceType="identity provider"
           name={openModal.provider.name}
           deletion={deletion}
           variables={openModal.provider.arn}

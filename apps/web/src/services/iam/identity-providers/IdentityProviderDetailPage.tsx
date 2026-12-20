@@ -64,7 +64,7 @@ function ProviderPage({ provider }: { provider: IdentityProviderDetail }) {
       </SpaceBetween>
       {isDeleting && (
         <DeleteResourceModal
-          resourceType="Identity provider"
+          resourceType="identity provider"
           name={provider.name}
           deletion={deletion}
           variables={provider.arn}

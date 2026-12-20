@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { TEST_CATALOG } from './policy-actions-test-data';
-import { summarizePolicy } from './policy-summary-model';
+import { countServices, summarizePolicy } from './policy-summary-model';
 
 describe('summarizePolicy', () => {
   it('should describe full and limited access levels per service', () => {
@@ -28,12 +28,14 @@ describe('summarizePolicy', () => {
       allow: [
         {
           service: 'CloudWatch Logs',
+          serviceCount: 'one',
           accessLevel: ['Full access'],
           resources: ['arn:aws:sqs:us-east-1:000000000000:orders'],
           conditions: ['aws:SecureTransport Bool true'],
         },
         {
           service: 'SQS',
+          serviceCount: 'one',
           accessLevel: ['Full: List, Write'],
           resources: ['arn:aws:sqs:us-east-1:000000000000:orders'],
           conditions: ['aws:SecureTransport Bool true'],
@@ -42,6 +44,7 @@ describe('summarizePolicy', () => {
       deny: [
         {
           service: 'SQS',
+          serviceCount: 'one',
           accessLevel: ['Full: Permissions management'],
           resources: ['All resources'],
           conditions: ['None'],
@@ -68,5 +71,22 @@ describe('summarizePolicy', () => {
       ['SQS', ['Unknown actions: Purge*']],
       ['states', ['StartExecution']],
     ]);
+  });
+
+  it('should count only catalog services, and all of them for every action', () => {
+    // Arrange
+    const summarize = (statements: unknown[]) =>
+      summarizePolicy(JSON.stringify({ Statement: statements }), TEST_CATALOG);
+
+    // Act
+    const partial = summarize([
+      { Effect: 'Allow', Action: ['sqs:SendMessage', 'foo:Bar'], Resource: '*' },
+      { Effect: 'Allow', NotAction: 'iam:*', Resource: '*' },
+    ]);
+    const everything = summarize([{ Effect: 'Allow', Action: '*', Resource: '*' }]);
+
+    // Assert
+    expect(countServices(partial?.allow ?? [], TEST_CATALOG.length)).toBe(1);
+    expect(countServices(everything?.allow ?? [], TEST_CATALOG.length)).toBe(TEST_CATALOG.length);
   });
 });

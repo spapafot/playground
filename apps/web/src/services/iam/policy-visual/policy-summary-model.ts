@@ -7,6 +7,11 @@ import {
 
 export interface SummaryRow {
   service: string;
+  /**
+   * How the row counts towards "n of 25 services": one catalog service, every one ("*"), or none
+   * (NotAction, and services the catalog does not know).
+   */
+  serviceCount: 'one' | 'all' | 'none';
   /** For example ["Full access"] or ["Full: List", "Limited: Write"]. */
   accessLevel: string[];
   resources: string[];
@@ -98,6 +103,7 @@ function summarizeStatement(
     return [
       {
         service: 'All services',
+        serviceCount: 'none',
         accessLevel: [`All actions except ${excluded}`],
         resources,
         conditions,
@@ -106,7 +112,15 @@ function summarizeStatement(
   }
   const actions = toStrings(statement.Action);
   if (actions.includes('*')) {
-    return [{ service: 'All services', accessLevel: ['Full access'], resources, conditions }];
+    return [
+      {
+        service: 'All services',
+        serviceCount: 'all',
+        accessLevel: ['Full access'],
+        resources,
+        conditions,
+      },
+    ];
   }
   const namesByPrefix = new Map<string, string[]>();
   for (const action of actions) {
@@ -120,6 +134,7 @@ function summarizeStatement(
     const service = catalog.find((entry) => entry.prefix === prefix);
     return {
       service: service?.name ?? prefix,
+      serviceCount: service ? 'one' : 'none',
       accessLevel: service ? describeAccess(service, names) : names,
       resources,
       conditions,
@@ -151,6 +166,7 @@ export function summarizePolicy(document: string, catalog: PolicyService[]): Pol
   return { allow: rowsOf('Allow'), deny: rowsOf('Deny'), catalogSize: catalog.length };
 }
 
-export function countServices(rows: SummaryRow[]): number {
-  return new Set(rows.map((row) => row.service)).size;
+export function countServices(rows: SummaryRow[], catalogSize: number): number {
+  if (rows.some((row) => row.serviceCount === 'all')) return catalogSize;
+  return new Set(rows.filter((row) => row.serviceCount === 'one').map((row) => row.service)).size;
 }

@@ -35,7 +35,7 @@ function SummaryTable({
   rows: SummaryRow[];
   catalogSize: number;
 }) {
-  const title = `${effect} (${countServices(rows)} of ${catalogSize} services)`;
+  const title = `${effect} (${countServices(rows, catalogSize)} of ${catalogSize} services)`;
   return (
     <Table
       variant="embedded"

@@ -90,6 +90,24 @@ describe('UserListPage', () => {
       expect(await screen.findByText('User developer deleted.')).toBeInTheDocument();
     });
 
+    it('should speak of several users in the plural', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [iamApiUrls.users]: { body: { users: [developer, createUserSummary('tester')] } },
+      });
+      renderApp(USERS_PATH);
+      await user.click(await screen.findByRole('checkbox', { name: 'Select developer' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Select tester' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Delete user' }));
+
+      // Assert
+      const dialog = await screen.findByRole('dialog', { name: 'Delete 2 users?' });
+      expect(within(dialog).getByText(/also delete all their user data/)).toBeVisible();
+    });
+
     it('should report the protected emulator user as an error', async () => {
       // Arrange
       const user = userEvent.setup();

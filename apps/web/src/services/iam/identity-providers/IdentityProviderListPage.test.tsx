@@ -38,6 +38,7 @@ describe('IdentityProviderListPage', () => {
     await user.click(await screen.findByRole('radio', { name: 'Select corp-idp' }));
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete identity provider')).toBeVisible();
     await user.type(within(dialog).getByRole('textbox'), 'delete');
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
