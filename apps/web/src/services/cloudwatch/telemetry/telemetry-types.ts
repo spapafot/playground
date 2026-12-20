@@ -172,3 +172,20 @@ export interface CreateS3TableIntegrationInput {
   role: { roleArn: string } | { newRoleName: string };
   encryption: S3TableIntegrationEncryption;
 }
+
+/** A data source whose log events CloudWatch Logs delivers to the integration's tables. */
+export interface S3TableIntegrationDataSource {
+  /** The association's identifier, which removing it takes. */
+  identifier: string;
+  name: string;
+  type: string;
+  /** ACTIVE, UNHEALTHY, FAILED or DATA_SOURCE_DELETE_IN_PROGRESS. */
+  status: string;
+  statusReason: string | null;
+  created: string | null;
+}
+
+export interface AssociateDataSourceInput {
+  name: string;
+  type: string;
+}

@@ -12,6 +12,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { iamPaths } from '../../iam/iam-paths';
+import { S3TableIntegrationSourcesTable } from './S3TableIntegrationSourcesTable';
 import { s3TableEncryptionLabel, s3TableIntegrationStatus } from './telemetry-labels';
 import { telemetryPaths } from './telemetry-paths';
 import { useDeleteS3TableIntegration, useS3TableIntegrations } from './telemetry-queries';
@@ -89,50 +90,57 @@ export function S3TableIntegrationsTab() {
   const integrations = useS3TableIntegrations();
   const deleteIntegration = useDeleteS3TableIntegration();
   const [openModal, setOpenModal] = useState<OpenModal>(null);
-  const hasIntegration = (integrations.data ?? []).length > 0;
+  // An account has one integration in each Region, so its data sources sit under the list
+  const integration = integrations.data?.[0];
+  const hasIntegration = integration !== undefined;
 
   return (
     <>
-      <ResourceTable<S3TableIntegration>
-        variant="container"
-        title="S3 table integrations"
-        description="An S3 table integration makes your CloudWatch Logs data available as Apache Iceberg tables in Amazon S3 Tables, for analytics tools such as Amazon Athena."
-        query={integrations}
-        columnDefinitions={COLUMN_DEFINITIONS}
-        getKey={(integration) => integration.arn}
-        getName={(integration) => integration.arn}
-        getSearchTexts={(integration) => [
-          integration.arn,
-          integration.roleArn,
-          integration.destinationTableBucketArn ?? '',
-        ]}
-        emptyTitle="No S3 table integrations"
-        emptyDescription="Create an integration to query your logs with analytics tools that read Apache Iceberg tables."
-        emptyAction={
-          <Button onClick={() => navigate(telemetryPaths.createS3TableIntegration)}>
-            Create S3 table integration
-          </Button>
-        }
-        isSelectable
-        renderActions={(selected) => (
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button
-              disabled={!selected}
-              onClick={() => selected && setOpenModal({ kind: 'delete', arn: selected.arn })}
-            >
-              Delete
-            </Button>
-            <Button
-              variant="primary"
-              disabled={hasIntegration}
-              disabledReason={hasIntegration ? ONE_INTEGRATION_REASON : undefined}
-              onClick={() => navigate(telemetryPaths.createS3TableIntegration)}
-            >
+      <SpaceBetween size="l">
+        <ResourceTable<S3TableIntegration>
+          variant="container"
+          title="S3 table integrations"
+          description="An S3 table integration makes your CloudWatch Logs data available as Apache Iceberg tables in Amazon S3 Tables, for analytics tools such as Amazon Athena."
+          query={integrations}
+          columnDefinitions={COLUMN_DEFINITIONS}
+          getKey={(integration) => integration.arn}
+          getName={(integration) => integration.arn}
+          getSearchTexts={(integration) => [
+            integration.arn,
+            integration.roleArn,
+            integration.destinationTableBucketArn ?? '',
+          ]}
+          emptyTitle="No S3 table integrations"
+          emptyDescription="Create an integration to query your logs with analytics tools that read Apache Iceberg tables."
+          emptyAction={
+            <Button onClick={() => navigate(telemetryPaths.createS3TableIntegration)}>
               Create S3 table integration
             </Button>
-          </SpaceBetween>
+          }
+          isSelectable
+          renderActions={(selected) => (
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button
+                disabled={!selected}
+                onClick={() => selected && setOpenModal({ kind: 'delete', arn: selected.arn })}
+              >
+                Delete
+              </Button>
+              <Button
+                variant="primary"
+                disabled={hasIntegration}
+                disabledReason={hasIntegration ? ONE_INTEGRATION_REASON : undefined}
+                onClick={() => navigate(telemetryPaths.createS3TableIntegration)}
+              >
+                Create S3 table integration
+              </Button>
+            </SpaceBetween>
+          )}
+        />
+        {integration !== undefined && (
+          <S3TableIntegrationSourcesTable key={integration.arn} integrationArn={integration.arn} />
         )}
-      />
+      </SpaceBetween>
       {openModal && (
         <DeleteResourceModal
           resourceType="S3 table integration"

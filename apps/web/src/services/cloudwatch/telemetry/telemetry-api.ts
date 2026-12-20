@@ -1,5 +1,6 @@
 import { request } from '../../../api/client';
 import type {
+  AssociateDataSourceInput,
   CreateS3TableIntegrationInput,
   CreateTelemetryRuleInput,
   OTelEnrichment,
@@ -9,6 +10,7 @@ import type {
   PipelineTestResult,
   ResourceTelemetry,
   S3TableIntegration,
+  S3TableIntegrationDataSource,
   TelemetryEnrichment,
   TelemetryEvaluation,
   TelemetryPipelineDetail,
@@ -29,6 +31,10 @@ function pipelinePath(name: string): string {
 }
 
 const S3_TABLE_INTEGRATIONS_PATH = `${BASE_PATH}/s3-table-integrations`;
+
+function integrationSourcesPath(integrationArn: string): string {
+  return `${S3_TABLE_INTEGRATIONS_PATH}/${encodeURIComponent(integrationArn)}/sources`;
+}
 
 export const telemetryApi = {
   getEvaluation: async (): Promise<TelemetryEvaluation> =>
@@ -161,5 +167,35 @@ export const telemetryApi = {
     await request<void>(`${S3_TABLE_INTEGRATIONS_PATH}/${encodeURIComponent(arn)}`, {
       method: 'DELETE',
     });
+  },
+
+  listS3TableIntegrationSources: async (
+    integrationArn: string,
+  ): Promise<S3TableIntegrationDataSource[]> =>
+    (
+      await request<{ sources: S3TableIntegrationDataSource[] }>(
+        integrationSourcesPath(integrationArn),
+      )
+    ).sources,
+
+  associateS3TableIntegrationSource: async (
+    integrationArn: string,
+    input: AssociateDataSourceInput,
+  ): Promise<string> =>
+    (
+      await request<{ identifier: string }>(integrationSourcesPath(integrationArn), {
+        method: 'POST',
+        body: input,
+      })
+    ).identifier,
+
+  disassociateS3TableIntegrationSource: async (
+    integrationArn: string,
+    identifier: string,
+  ): Promise<void> => {
+    await request<void>(
+      `${integrationSourcesPath(integrationArn)}/${encodeURIComponent(identifier)}`,
+      { method: 'DELETE' },
+    );
   },
 };

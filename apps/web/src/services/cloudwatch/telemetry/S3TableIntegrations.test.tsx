@@ -18,6 +18,9 @@ const EXISTING_ROLE_ARN = 'arn:aws:iam::000000000000:role/logs-to-tables';
 function baseRoutes() {
   return {
     [cloudwatchApiUrls.alarms]: { body: { alarms: [] } },
+    [telemetryApiUrls.s3TableIntegrationSources(S3_TABLE_INTEGRATION_ARN)]: {
+      body: { sources: [] },
+    },
     '/api/kms/keys?manager=customer': { body: { keys: [] } },
     '/api/cloudwatch/service-roles': {
       body: {

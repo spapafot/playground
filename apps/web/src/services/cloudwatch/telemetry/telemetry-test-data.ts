@@ -1,6 +1,7 @@
 import type {
   ResourceTelemetry,
   S3TableIntegration,
+  S3TableIntegrationDataSource,
   TelemetryPipelineDetail,
   TelemetryRuleDetail,
 } from './telemetry-types';
@@ -21,6 +22,10 @@ export const telemetryApiUrls = {
   otelEnrichment: `${API}/otel-enrichment`,
   s3TableIntegrations: `${API}/s3-table-integrations`,
   s3TableIntegration: (arn: string) => `${API}/s3-table-integrations/${encodeURIComponent(arn)}`,
+  s3TableIntegrationSources: (arn: string) =>
+    `${API}/s3-table-integrations/${encodeURIComponent(arn)}/sources`,
+  s3TableIntegrationSource: (arn: string, identifier: string) =>
+    `${API}/s3-table-integrations/${encodeURIComponent(arn)}/sources/${encodeURIComponent(identifier)}`,
 };
 
 export const NO_DELIVERY_SETTINGS = {
@@ -102,6 +107,20 @@ export function createS3TableIntegration(
     encryption: { algorithm: 'AES256', kmsKeyArn: null },
     destinationTableBucketArn:
       'arn:aws:s3tables:us-east-1:000000000000:bucket/aws-cloudwatch-telemetry-0123456789abcdef',
+    created: '2026-01-02T03:04:05.000Z',
+    ...overrides,
+  };
+}
+
+export function createS3TableDataSource(
+  overrides: Partial<S3TableIntegrationDataSource> = {},
+): S3TableIntegrationDataSource {
+  return {
+    identifier: '00000000-0000-4000-8000-000000000001',
+    name: 'amazon_vpc',
+    type: 'flow',
+    status: 'ACTIVE',
+    statusReason: null,
     created: '2026-01-02T03:04:05.000Z',
     ...overrides,
   };

@@ -10,6 +10,7 @@ import type { ApiError } from '../../../api/client';
 import { serviceRolesQueryKey } from '../../../components/service-role';
 import { telemetryApi } from './telemetry-api';
 import type {
+  AssociateDataSourceInput,
   CreateS3TableIntegrationInput,
   CreateTelemetryRuleInput,
   OTelEnrichment,
@@ -18,6 +19,7 @@ import type {
   PipelineTestResult,
   ResourceTelemetry,
   S3TableIntegration,
+  S3TableIntegrationDataSource,
   TelemetryEnrichment,
   TelemetryEvaluation,
   TelemetryPipelineDetail,
@@ -31,6 +33,8 @@ import type {
 const TRANSITION_REFETCH_MS = 2000;
 const EVALUATION_TRANSITIONS = new Set(['STARTING', 'STOPPING']);
 const PIPELINE_TRANSITIONS = new Set(['CREATING', 'UPDATING', 'DELETING']);
+// A removed data source is listed while its data is deleted, a few seconds on the emulator
+const DATA_SOURCE_REMOVING = 'DATA_SOURCE_DELETE_IN_PROGRESS';
 
 export const telemetryQueryKeys = {
   evaluation: ['cloudwatch', 'telemetry', 'evaluation'] as const,
@@ -42,6 +46,8 @@ export const telemetryQueryKeys = {
   enrichment: ['cloudwatch', 'telemetry', 'enrichment'] as const,
   otelEnrichment: ['cloudwatch', 'telemetry', 'otel-enrichment'] as const,
   s3TableIntegrations: ['cloudwatch', 'telemetry', 's3-table-integrations'] as const,
+  s3TableIntegrationSources: (integrationArn: string) =>
+    ['cloudwatch', 'telemetry', 's3-table-integrations', integrationArn, 'sources'] as const,
 };
 
 export function useTelemetryEvaluation(): UseQueryResult<TelemetryEvaluation, ApiError> {
@@ -256,6 +262,48 @@ export function useCreateS3TableIntegration(): UseMutationResult<
         queryClient.invalidateQueries({ queryKey: telemetryQueryKeys.s3TableIntegrations }),
         queryClient.invalidateQueries({ queryKey: serviceRolesQueryKey('cloudwatch') }),
       ]),
+  });
+}
+
+export function useS3TableIntegrationSources(
+  integrationArn: string,
+): UseQueryResult<S3TableIntegrationDataSource[], ApiError> {
+  return useQuery<S3TableIntegrationDataSource[], ApiError>({
+    queryKey: telemetryQueryKeys.s3TableIntegrationSources(integrationArn),
+    queryFn: () => telemetryApi.listS3TableIntegrationSources(integrationArn),
+    refetchInterval: (query) =>
+      (query.state.data ?? []).some((source) => source.status === DATA_SOURCE_REMOVING)
+        ? TRANSITION_REFETCH_MS
+        : false,
+  });
+}
+
+export function useAssociateS3TableIntegrationSource(
+  integrationArn: string,
+): UseMutationResult<string, ApiError, AssociateDataSourceInput> {
+  const queryClient = useQueryClient();
+  return useMutation<string, ApiError, AssociateDataSourceInput>({
+    mutationFn: (input) => telemetryApi.associateS3TableIntegrationSource(integrationArn, input),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: telemetryQueryKeys.s3TableIntegrationSources(integrationArn),
+        exact: true,
+      }),
+  });
+}
+
+export function useDisassociateS3TableIntegrationSource(
+  integrationArn: string,
+): UseMutationResult<void, ApiError, string> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string>({
+    mutationFn: (identifier) =>
+      telemetryApi.disassociateS3TableIntegrationSource(integrationArn, identifier),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: telemetryQueryKeys.s3TableIntegrationSources(integrationArn),
+        exact: true,
+      }),
   });
 }
 

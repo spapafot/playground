@@ -259,6 +259,18 @@ export function s3TableIntegrationStatus(status: string): StatusDisplay {
   return S3_TABLE_INTEGRATION_STATUS[status] ?? { type: 'info', label: status || EMPTY_VALUE };
 }
 
+const S3_TABLE_DATA_SOURCE_STATUS: Readonly<Record<string, StatusDisplay>> = {
+  ACTIVE: { type: 'success', label: 'Active' },
+  UNHEALTHY: { type: 'warning', label: 'Unhealthy' },
+  FAILED: { type: 'error', label: 'Failed' },
+  DATA_SOURCE_DELETE_IN_PROGRESS: { type: 'in-progress', label: 'Removing' },
+};
+
+/** The status of a data source associated with an S3 table integration. */
+export function s3TableDataSourceStatus(status: string): StatusDisplay {
+  return S3_TABLE_DATA_SOURCE_STATUS[status] ?? { type: 'info', label: status || EMPTY_VALUE };
+}
+
 /** The S3 table integration's server-side encryption: AES256 or aws:kms. */
 export function s3TableEncryptionLabel(algorithm: string): string {
   if (algorithm === 'AES256') return 'SSE-S3';
