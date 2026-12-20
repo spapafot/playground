@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import { removeQueriesOnceUnused } from '../remove-queries-once-unused';
 import { clientCertificatesApi } from './client-certificates-api';
 import type { ClientCertificate, ClientCertificateDetail } from './client-certificates-types';
 
@@ -63,7 +64,7 @@ export function useDeleteClientCertificate(): UseMutationResult<void, ApiError, 
   return useMutation<void, ApiError, string>({
     mutationFn: clientCertificatesApi.remove,
     onSuccess: async (_result, certificateId) => {
-      queryClient.removeQueries({ queryKey: clientCertificateKeys.detail(certificateId) });
+      removeQueriesOnceUnused(queryClient, clientCertificateKeys.detail(certificateId));
       await queryClient.invalidateQueries({ queryKey: clientCertificateKeys.all, exact: true });
     },
   });

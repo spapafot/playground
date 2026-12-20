@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import { removeQueriesOnceUnused } from '../remove-queries-once-unused';
 import { usagePlansApi } from './usage-plans-api';
 import type {
   ApiStageInput,
@@ -101,7 +102,7 @@ export function useDeleteUsagePlan(): UseMutationResult<void, ApiError, string> 
   return useMutation<void, ApiError, string>({
     mutationFn: usagePlansApi.remove,
     onSuccess: async (_result, usagePlanId) => {
-      queryClient.removeQueries({ queryKey: usagePlanKeys.detail(usagePlanId) });
+      removeQueriesOnceUnused(queryClient, usagePlanKeys.detail(usagePlanId));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: usagePlanKeys.all, exact: true }),
         queryClient.invalidateQueries({ queryKey: API_KEYS_KEY }),

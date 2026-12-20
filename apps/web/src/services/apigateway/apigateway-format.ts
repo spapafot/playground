@@ -48,6 +48,17 @@ export function formatIpAddressType(ipAddressType: string | null): string {
   return IP_ADDRESS_TYPE_LABELS[ipAddressType] ?? ipAddressType;
 }
 
+const API_KEY_SOURCE_LABELS: Record<string, string> = {
+  HEADER: 'Header',
+  AUTHORIZER: 'Authorizer',
+};
+
+/** "HEADER" as "Header", as the Edit API settings page names the choices. */
+export function formatApiKeySource(apiKeySource: string | null): string {
+  if (!apiKeySource) return EMPTY_VALUE;
+  return API_KEY_SOURCE_LABELS[apiKeySource] ?? apiKeySource;
+}
+
 /** "AVAILABLE" as "Available". */
 export function formatApiStatus(apiStatus: string | null): string {
   if (!apiStatus) return EMPTY_VALUE;

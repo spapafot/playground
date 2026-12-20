@@ -13,10 +13,10 @@ import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useRestResources } from '../apigateway-queries';
 import type { RestResource } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 import {
   buildCorsInput,
   type CorsFormErrors,
@@ -47,8 +47,7 @@ function successMessage(path: string, result: EnableCorsResult): string {
 
 function EnableCorsForm({ apiId, resource }: { apiId: string; resource: RestResource }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-cors-enable-cors-form');
   const enable = useEnableCors(apiId, resource.id);
   const resourceMethods = resource.methods.map((method) => method.httpMethod);
   const [values, setValues] = useState<CorsFormValues>(() => createCorsValues(resourceMethods));
@@ -67,10 +66,10 @@ function EnableCorsForm({ apiId, resource }: { apiId: string; resource: RestReso
     if (hasCorsErrors(errors)) return;
     enable.mutate(buildCorsInput(values), {
       onSuccess: (result) => {
-        notify({ type: 'success', content: successMessage(resource.path, result) });
+        flash.reportSuccess(successMessage(resource.path, result));
         navigate(resourceHref);
       },
-      onError: (error) => reportError(error, `Failed to enable CORS on ${resource.path}`),
+      onError: (error) => flash.reportFailure(error, `Failed to enable CORS on ${resource.path}`),
     });
   }
 

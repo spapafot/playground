@@ -5,7 +5,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { JsonEditor } from '../../../components/JsonEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import { useSetDomainNamePolicy } from './domain-names-queries';
 import type { DomainNameDetail } from './domain-names-types';
 
@@ -28,8 +28,7 @@ export function EditDomainPolicyModal({
   initialPolicy: string;
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-domain-names-edit-domain-policy-modal');
   const setPolicy = useSetDomainNamePolicy(domain.key);
   const [policy, setPolicyText] = useState(initialPolicy);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -40,14 +39,11 @@ export function EditDomainPolicyModal({
     if (policyError) return;
     setPolicy.mutate(policy, {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully updated the resource policy of ${domain.domainName}.`,
-        });
+        flash.reportSuccess(`Successfully updated the resource policy of ${domain.domainName}.`);
         onDismiss();
       },
       onError: (error) =>
-        reportError(error, `Failed to update the resource policy of ${domain.domainName}`),
+        flash.reportFailure(error, `Failed to update the resource policy of ${domain.domainName}`),
     });
   }
 

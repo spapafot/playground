@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import { removeQueriesOnceUnused } from '../remove-queries-once-unused';
 import { domainNamesApi } from './domain-names-api';
 import type {
   AcmCertificate,
@@ -98,7 +99,7 @@ export function useDeleteDomainName(): UseMutationResult<void, ApiError, DomainR
   return useMutation<void, ApiError, DomainRef>({
     mutationFn: ({ kind, domainKey }) => domainNamesApi.remove(kind, domainKey),
     onSuccess: async (_result, { kind, domainKey }) => {
-      queryClient.removeQueries({ queryKey: domainNameKeys.detail(kind, domainKey) });
+      removeQueriesOnceUnused(queryClient, domainNameKeys.detail(kind, domainKey));
       await queryClient.invalidateQueries({ queryKey: domainNameKeys.all, exact: true });
     },
   });

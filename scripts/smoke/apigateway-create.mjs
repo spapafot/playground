@@ -14,7 +14,8 @@ const webSocketName = `lc-apigw-smoke-ws-${suffix}`;
 const importedName = `lc-apigw-smoke-import-${suffix}`;
 const accessLogGroup = `lc-apigw-smoke-access-${suffix}`;
 const usagePlanName = `lc-apigw-smoke-ws-plan-${suffix}`;
-const AUTHORIZER_FUNCTION_ARN = `arn:aws:lambda:us-east-1:000000000000:function:lc-apigw-smoke-auth-${suffix}`;
+const AUTHORIZER_FUNCTION_NAME = `lc-apigw-smoke-auth-${suffix}`;
+const AUTHORIZER_FUNCTION_ARN = `arn:aws:lambda:us-east-1:000000000000:function:${AUTHORIZER_FUNCTION_NAME}`;
 const API_ID_IN_PATH = /\/apis\/(?:rest|http|websocket)\/([^/]+)\//;
 const HTTP_DEFINITION = JSON.stringify(
   {
@@ -38,6 +39,25 @@ const HTTP_DEFINITION = JSON.stringify(
   2,
 );
 /** What the walk created, so clean-up deletes it even when a step fails. */
+// Cloudscape reports misused components as console warnings with this prefix
+const CLOUDSCAPE_WARNING_PREFIX = '[AwsUi]';
+
+/** runSmoke records console errors only, so the walk collects Cloudscape's warnings itself. */
+function collectCloudscapeWarnings(page, log) {
+  const warnings = [];
+  page.on('console', (message) => {
+    if (message.type() !== 'warning' || !message.text().includes(CLOUDSCAPE_WARNING_PREFIX)) return;
+    warnings.push(message.text());
+    log(`Cloudscape warning: ${message.text()}`);
+  });
+  return warnings;
+}
+
+function failOnCloudscapeWarnings(warnings) {
+  if (warnings.length === 0) return;
+  throw new Error(`${warnings.length} Cloudscape warning(s): ${warnings.join(' | ')}`);
+}
+
 const created = { webSocketApiId: null, restApiId: null, httpApiId: null, usagePlanId: null };
 
 function apiIdOf(page) {
@@ -59,6 +79,7 @@ await runSmoke({
     '/apigateway/apis/websocket/lc-apigw-missing/settings',
   ],
   async walk({ page, log, openPage, screenshot, expectText, chooseOption, setEditorText }) {
+    const cloudscapeWarnings = collectCloudscapeWarnings(page, log);
     log('Choose an API type');
     await openPage('/apigateway/apis/create');
     for (const title of ['HTTP API', 'WebSocket API', 'REST API']) {
@@ -113,7 +134,8 @@ await runSmoke({
     const authorizerDialog = page.getByRole('dialog');
     await authorizerDialog.getByRole('textbox', { name: 'Name', exact: true }).fill('token');
     const functionField = authorizerDialog.getByRole('combobox', { name: /Lambda function/ });
-    await functionField.fill(AUTHORIZER_FUNCTION_ARN);
+    // A bare function name, which the console turns into the function ARN.
+    await functionField.fill(AUTHORIZER_FUNCTION_NAME);
     await functionField.press('Escape');
     await authorizerDialog
       .getByRole('checkbox', { name: /Grant API Gateway permission/ })
@@ -267,6 +289,7 @@ await runSmoke({
     await expectText(`Successfully imported API ${importedName}`);
     await page.getByText('/orders').first().waitFor();
     await screenshot('imported-http-api');
+    failOnCloudscapeWarnings(cloudscapeWarnings);
   },
   async cleanUp() {
     if (created.usagePlanId) {

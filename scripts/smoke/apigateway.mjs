@@ -62,6 +62,7 @@ const HANDLER_SOURCE = `export const handler = async (event) => ({
   body: JSON.stringify({ hello: 'from lambda', path: event.rawPath ?? event.path }),
 });`;
 
+const CLOUDSCAPE_WARNING_PREFIX = '[AwsUi]';
 const problems = [];
 const transientProblems = [];
 let isWarmingUp = false;
@@ -184,6 +185,10 @@ async function screenshot(page, label) {
 function watchForProblems(page) {
   page.on('console', (message) => {
     if (message.type() === 'error') recordProblem(`console error: ${message.text()}`);
+    // Cloudscape reports misused components as warnings with this prefix
+    if (message.type() === 'warning' && message.text().includes(CLOUDSCAPE_WARNING_PREFIX)) {
+      recordProblem(`console warning: ${message.text()}`);
+    }
   });
   page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
   page.on('response', (response) => {

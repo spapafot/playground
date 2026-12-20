@@ -9,7 +9,7 @@ import { useState } from 'react';
 
 import { JsonBlock } from '../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../config';
-import { useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import { type IdentitySourceRow, testableSources } from './authorizer-form-model';
 import { useTestAuthorizer } from './rest-authorizers-queries';
 import type {
@@ -51,6 +51,15 @@ function formatClientStatus(status: number | null): string {
   return String(status === ALLOWED_CLIENT_STATUS ? ALLOWED_HTTP_STATUS : status);
 }
 
+function LabeledJsonBlock({ label, text }: { label: string; text: string }) {
+  return (
+    <SpaceBetween size="xxs">
+      <Box variant="awsui-key-label">{label}</Box>
+      <JsonBlock text={text} label={label} />
+    </SpaceBetween>
+  );
+}
+
 function TestResult({ result }: { result: TestAuthorizerResult }) {
   const claims = Object.entries(result.claims);
   return (
@@ -63,14 +72,11 @@ function TestResult({ result }: { result: TestAuthorizerResult }) {
           { label: 'Principal ID', value: result.principalId ?? EMPTY_VALUE },
         ]}
       />
-      {result.policy && <JsonBlock text={result.policy} label="Policy" />}
+      {result.policy && <LabeledJsonBlock label="Policy" text={result.policy} />}
       {claims.length > 0 && (
-        <JsonBlock text={JSON.stringify(result.claims, null, 2)} label="Claims" />
+        <LabeledJsonBlock label="Claims" text={JSON.stringify(result.claims, null, 2)} />
       )}
-      <SpaceBetween size="xxs">
-        <Box variant="awsui-key-label">Log</Box>
-        <JsonBlock text={result.log || EMPTY_VALUE} label="Log" />
-      </SpaceBetween>
+      <LabeledJsonBlock label="Log" text={result.log || EMPTY_VALUE} />
     </SpaceBetween>
   );
 }
@@ -83,14 +89,15 @@ interface TestAuthorizerModalProps {
 
 /** Built without a capture: the console's "Test authorizer" with one value per source. */
 export function TestAuthorizerModal({ apiId, authorizer, onDismiss }: TestAuthorizerModalProps) {
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-authorizers-test-authorizer-modal');
   const test = useTestAuthorizer(apiId, authorizer.id);
   const sources = testableSources(authorizer);
   const [values, setValues] = useState<string[]>(() => sources.map(() => ''));
 
   function runTest(): void {
     test.mutate(buildTestInput(sources, values), {
-      onError: (error) => reportError(error, `Failed to test authorizer ${authorizer.name}`),
+      onError: (error) =>
+        flash.reportFailure(error, `Failed to test authorizer ${authorizer.name}`),
     });
   }
 

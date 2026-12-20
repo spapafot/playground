@@ -12,11 +12,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatDateTime } from '../../../utils/format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useRestStages } from '../apigateway-queries';
 import type { RestStage } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 import { useCreateRestStage, useRestDeployments } from './rest-stages-queries';
 import type { RestDeployment } from './rest-stages-types';
 import { type CreateStageValues, validateCreateStage } from './stage-form-model';
@@ -29,8 +29,7 @@ interface CreateStageFormProps {
 
 function CreateStageForm({ apiId, stages, deployments }: CreateStageFormProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-stages-create-stage-form');
   const create = useCreateRestStage(apiId);
   const [values, setValues] = useState<CreateStageValues>({
     stageName: '',
@@ -67,10 +66,10 @@ function CreateStageForm({ apiId, stages, deployments }: CreateStageFormProps) {
       },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully created stage ${stageName}.` });
+          flash.reportSuccess(`Successfully created stage ${stageName}.`);
           navigate(apigatewayPaths.restStage(apiId, stageName));
         },
-        onError: (error) => reportError(error, `Failed to create stage ${stageName}`),
+        onError: (error) => flash.reportFailure(error, `Failed to create stage ${stageName}`),
       },
     );
   }

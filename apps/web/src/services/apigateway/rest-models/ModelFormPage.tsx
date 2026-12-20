@@ -13,8 +13,8 @@ import { JsonEditor } from '../../../components/JsonEditor';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import {
   DEFAULT_MODEL_SCHEMA,
   formatSchema,
@@ -36,8 +36,7 @@ interface ModelFormProps {
 
 function ModelForm({ apiId, models, existing }: ModelFormProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-models-model-form');
   const create = useCreateModel(apiId);
   const update = useUpdateModel(apiId, existing?.name ?? '');
   const [values, setValues] = useState<ModelFormValues>(() => ({
@@ -62,18 +61,15 @@ function ModelForm({ apiId, models, existing }: ModelFormProps) {
     if (hasModelErrors(errors)) return;
     const name = values.name.trim();
     const onSuccess = () => {
-      notify({
-        type: 'success',
-        content: existing
-          ? `Successfully updated model ${name}.`
-          : `Successfully created model ${name}.`,
-      });
+      flash.reportSuccess(
+        existing ? `Successfully updated model ${name}.` : `Successfully created model ${name}.`,
+      );
       navigate(listHref);
     };
     if (existing) {
       update.mutate(
         { description: values.description, schema: values.schema },
-        { onSuccess, onError: (error) => reportError(error, 'Failed to update the model') },
+        { onSuccess, onError: (error) => flash.reportFailure(error, 'Failed to update the model') },
       );
       return;
     }
@@ -84,7 +80,7 @@ function ModelForm({ apiId, models, existing }: ModelFormProps) {
         contentType: values.contentType.trim(),
         schema: values.schema,
       },
-      { onSuccess, onError: (error) => reportError(error, 'Failed to create the model') },
+      { onSuccess, onError: (error) => flash.reportFailure(error, 'Failed to create the model') },
     );
   }
 

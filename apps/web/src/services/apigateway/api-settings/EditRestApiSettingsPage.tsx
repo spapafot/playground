@@ -15,10 +15,10 @@ import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useRestApi } from '../apigateway-queries';
 import type { RestApiDetail } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 import {
   buildRestApiSettingsInput,
   hasApiSettingsErrors,
@@ -43,7 +43,7 @@ interface SectionProps {
 
 function CompressionFields({ values, errors, onChange }: SectionProps) {
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField
         label="API key source"
         description="Where API Gateway reads the API key of a call that needs one."
@@ -87,7 +87,7 @@ function CompressionFields({ values, errors, onChange }: SectionProps) {
           />
         </FormField>
       )}
-    </>
+    </SpaceBetween>
   );
 }
 
@@ -140,8 +140,7 @@ function BinaryMediaTypes({ values, errors, onChange }: SectionProps) {
 
 function EditRestApiSettingsForm({ api }: { api: RestApiDetail }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-api-settings-edit-rest-api-settings-form');
   const update = useUpdateRestApiSettings(api.id);
   const [values, setValues] = useState<RestApiSettingsValues>(() => restApiSettingsValues(api));
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -160,10 +159,10 @@ function EditRestApiSettingsForm({ api }: { api: RestApiDetail }) {
     const input = buildRestApiSettingsInput(values);
     update.mutate(input, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Successfully updated the settings of ${input.name}.` });
+        flash.reportSuccess(`Successfully updated the settings of ${input.name}.`);
         navigate(settingsHref);
       },
-      onError: (error) => reportError(error, 'Failed to update the API settings'),
+      onError: (error) => flash.reportFailure(error, 'Failed to update the API settings'),
     });
   }
 

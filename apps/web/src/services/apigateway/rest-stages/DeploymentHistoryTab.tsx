@@ -7,9 +7,9 @@ import { useState } from 'react';
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatDateTime } from '../../../utils/format';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
+import { useFormFlash } from '../use-form-flash';
 import { ConfirmActionModal } from './ConfirmActionModal';
 import {
   useChangeStageDeployment,
@@ -34,8 +34,7 @@ function describeDeployment(deployment: RestDeployment): string {
 
 /** Built without a capture: the API's deployments, with rollback for this stage. */
 export function DeploymentHistoryTab({ apiId, stage }: { apiId: string; stage: RestStageDetail }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-stages-deployment-history-tab');
   const { data: deployments, error, isPending, isFetching, refetch } = useRestDeployments(apiId);
   const changeDeployment = useChangeStageDeployment(apiId, stage.name);
   const deleteDeployment = useDeleteDeployment(apiId);
@@ -57,12 +56,12 @@ export function DeploymentHistoryTab({ apiId, stage }: { apiId: string; stage: R
   function activate(deployment: RestDeployment): void {
     changeDeployment.mutate(deployment.id, {
       onSuccess: () =>
-        notify({
-          type: 'success',
-          content: `Stage ${stage.name} now serves deployment ${deployment.id}.`,
-        }),
+        flash.reportSuccess(`Stage ${stage.name} now serves deployment ${deployment.id}.`),
       onError: (activateError) =>
-        reportError(activateError, `Failed to change the active deployment of ${stage.name}`),
+        flash.reportFailure(
+          activateError,
+          `Failed to change the active deployment of ${stage.name}`,
+        ),
       onSettled: () => setOpenModal(null),
     });
   }
@@ -70,11 +69,11 @@ export function DeploymentHistoryTab({ apiId, stage }: { apiId: string; stage: R
   function remove(deployment: RestDeployment): void {
     deleteDeployment.mutate(deployment.id, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Successfully deleted deployment ${deployment.id}.` });
+        flash.reportSuccess(`Successfully deleted deployment ${deployment.id}.`);
         setSelected([]);
       },
       onError: (deleteError) =>
-        reportError(deleteError, `Failed to delete deployment ${deployment.id}`),
+        flash.reportFailure(deleteError, `Failed to delete deployment ${deployment.id}`),
       onSettled: () => setOpenModal(null),
     });
   }

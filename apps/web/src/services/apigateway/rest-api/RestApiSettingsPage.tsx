@@ -9,7 +9,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
-import { formatApiStatus, formatEndpointType, formatIpAddressType } from '../apigateway-format';
+import {
+  formatApiKeySource,
+  formatApiStatus,
+  formatEndpointType,
+  formatIpAddressType,
+} from '../apigateway-format';
 import { apigatewayPaths } from '../apigateway-paths';
 import type { RestApiDetail } from '../apigateway-types';
 import { ApiTags } from '../ApiTags';
@@ -63,7 +68,7 @@ function ApiDetailsContainer({ api }: { api: RestApiDetail | undefined }) {
           {formatIpAddressType(api?.ipAddressType ?? null)}
         </KeyValue>
         <KeyValue label="Security policy">{api?.securityPolicy ?? EMPTY_VALUE}</KeyValue>
-        <KeyValue label="API key source">{api?.apiKeySource ?? EMPTY_VALUE}</KeyValue>
+        <KeyValue label="API key source">{formatApiKeySource(api?.apiKeySource ?? null)}</KeyValue>
         <KeyValue label="API status">{formatApiStatus(api?.apiStatus ?? null)}</KeyValue>
         <KeyValue label="Created">{formatDateTime(api?.createdDate)}</KeyValue>
         <KeyValue label="Default endpoint">

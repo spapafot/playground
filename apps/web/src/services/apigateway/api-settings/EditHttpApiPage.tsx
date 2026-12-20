@@ -9,11 +9,11 @@ import { isNotFound } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useHttpApi } from '../apigateway-queries';
 import type { HttpApiDetail } from '../apigateway-types';
 import { HttpApiNotFound } from '../http-api/HttpApiLayout';
+import { useFormFlash } from '../use-form-flash';
 import {
   type ApiSettingsValues,
   buildHttpApiSettingsInput,
@@ -26,8 +26,7 @@ import { ApiSettingsFields } from './ApiSettingsFields';
 
 function EditHttpApiForm({ api }: { api: HttpApiDetail }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-api-settings-edit-http-api-form');
   const update = useUpdateHttpApi(api.id);
   const [values, setValues] = useState<ApiSettingsValues>(() => httpApiSettingsValues(api));
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -41,10 +40,10 @@ function EditHttpApiForm({ api }: { api: HttpApiDetail }) {
     const input = buildHttpApiSettingsInput(values);
     update.mutate(input, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Successfully updated API ${input.name}.` });
+        flash.reportSuccess(`Successfully updated API ${input.name}.`);
         navigate(detailsHref);
       },
-      onError: (error) => reportError(error, 'Failed to update the API'),
+      onError: (error) => flash.reportFailure(error, 'Failed to update the API'),
     });
   }
 

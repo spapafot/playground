@@ -7,7 +7,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import {
   API_KEY_SELECTION_EXPRESSIONS,
   hasErrors,
@@ -24,8 +24,7 @@ interface EditWebSocketApiModalProps {
 
 /** Built without a capture: the API details the console edits under API settings. */
 export function EditWebSocketApiModal({ api, onDismiss }: EditWebSocketApiModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-websocket-api-edit-web-socket-api-modal');
   const updateApi = useUpdateWebSocketApi(api.id);
   const [name, setName] = useState(api.name);
   const [description, setDescription] = useState(api.description ?? '');
@@ -49,10 +48,10 @@ export function EditWebSocketApiModal({ api, onDismiss }: EditWebSocketApiModalP
       },
       {
         onSuccess: (updated) => {
-          notify({ type: 'success', content: `Successfully updated API ${updated.name}.` });
+          flash.reportSuccess(`Successfully updated API ${updated.name}.`);
           onDismiss();
         },
-        onError: (error) => reportError(error, `Failed to update API ${api.name}`),
+        onError: (error) => flash.reportFailure(error, `Failed to update API ${api.name}`),
       },
     );
   }

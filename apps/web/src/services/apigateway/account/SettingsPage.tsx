@@ -10,19 +10,18 @@ import { useNavigate } from 'react-router-dom';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useApigatewayAccount } from '../apigateway-queries';
 import type { AccountSettings } from '../apigateway-types';
 import { ConfirmActionModal } from '../rest-stages/ConfirmActionModal';
+import { useFormFlash } from '../use-form-flash';
 import { useUpdateCloudWatchRole } from './account-queries';
 
 const THROTTLING_COLUMNS = 2;
 
 function LoggingContainer({ account }: { account: AccountSettings }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-account-logging-container');
   const update = useUpdateCloudWatchRole();
   const [isRemoveOpen, setIsRemoveOpen] = useState(false);
 
@@ -30,9 +29,8 @@ function LoggingContainer({ account }: { account: AccountSettings }) {
     update.mutate(
       { mode: 'none' },
       {
-        onSuccess: () =>
-          notify({ type: 'success', content: 'Successfully removed the CloudWatch log role.' }),
-        onError: (error) => reportError(error, 'Failed to remove the CloudWatch log role'),
+        onSuccess: () => flash.reportSuccess('Successfully removed the CloudWatch log role.'),
+        onError: (error) => flash.reportFailure(error, 'Failed to remove the CloudWatch log role'),
         onSettled: () => setIsRemoveOpen(false),
       },
     );

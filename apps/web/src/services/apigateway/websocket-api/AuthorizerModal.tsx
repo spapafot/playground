@@ -10,7 +10,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import {
   type AuthorizerDraft,
   createAuthorizerDraft,
@@ -44,8 +44,7 @@ export function AuthorizerModal({
   takenNames: readonly string[];
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-websocket-api-authorizer-modal');
   const create = useCreateWebSocketAuthorizer(apiId);
   const update = useUpdateWebSocketAuthorizer(apiId);
   const [draft, setDraft] = useState(() => createAuthorizerDraft(authorizer));
@@ -72,14 +71,16 @@ export function AuthorizerModal({
     const input = toAuthorizerInput(draft);
     const options = {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully ${isNew ? 'created' : 'updated'} authorizer ${input.name}.`,
-        });
+        flash.reportSuccess(
+          `Successfully ${isNew ? 'created' : 'updated'} authorizer ${input.name}.`,
+        );
         onDismiss();
       },
-      onError: (error: Parameters<typeof reportError>[0]) =>
-        reportError(error, `Failed to ${isNew ? 'create' : 'update'} authorizer ${input.name}`),
+      onError: (error: Parameters<typeof flash.reportFailure>[0]) =>
+        flash.reportFailure(
+          error,
+          `Failed to ${isNew ? 'create' : 'update'} authorizer ${input.name}`,
+        ),
     };
     if (authorizer) {
       update.mutate({ authorizerId: authorizer.id, input }, options);

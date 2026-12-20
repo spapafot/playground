@@ -301,6 +301,31 @@ describe('Add domain name page', () => {
 });
 
 describe('Domain name details page', () => {
+  it('should not ask for the domain name again after deleting it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDomainNamesApi();
+    renderApp('/apigateway/domain-names/http/web.example.com');
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByRole('textbox'), 'delete');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Domain name web.example.com was deleted.')).toBeInTheDocument();
+    await screen.findByRole('heading', { name: /Custom domain names/ });
+    const calls = fetchMock.mock.calls.map(
+      ([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`,
+    );
+    const deleteIndex = calls.indexOf(`DELETE ${DOMAIN_NAMES_API}/http/web.example.com`);
+    expect(deleteIndex).toBeGreaterThan(-1);
+    expect(
+      calls.slice(deleteIndex + 1).filter((call) => call.includes('/http/web.example.com')),
+    ).toEqual([]);
+  });
+
   it('should move a REST mapping to the root of the domain', async () => {
     // Arrange
     const user = userEvent.setup();

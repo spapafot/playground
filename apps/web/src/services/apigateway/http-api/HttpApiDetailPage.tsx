@@ -3,6 +3,7 @@ import Button from '@cloudscape-design/components/button';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { type ReactNode, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -88,6 +89,7 @@ function StagesSummary({ apiId, apiName }: { apiId: string; apiName: string }) {
       items={stages ?? []}
       columnDefinitions={STAGE_COLUMNS}
       variant="container"
+      wrapLines
       loading={isPending}
       loadingText="Loading stages"
       trackBy="name"
@@ -117,7 +119,7 @@ export function HttpApiDetailPage() {
       <HttpApiLayout
         apiId={apiId}
         extraActions={
-          <>
+          <SpaceBetween direction="horizontal" size="xs">
             <Button ariaLabel="Delete API" onClick={() => setIsDeleteOpen(true)}>
               Delete
             </Button>
@@ -127,15 +129,15 @@ export function HttpApiDetailPage() {
             >
               Edit
             </Button>
-          </>
+          </SpaceBetween>
         }
       >
         {(loadedApi) => (
-          <>
+          <SpaceBetween size="l">
             <ApiDetailsContainer api={loadedApi} />
             <StagesSummary apiId={apiId} apiName={apiName} />
             <ApiTags kind="http" apiId={apiId} apiName={apiName} />
-          </>
+          </SpaceBetween>
         )}
       </HttpApiLayout>
       {isDeleteOpen && (

@@ -70,7 +70,7 @@ export function RouteIntegrationFields({
         />
       </FormField>
       {integration.type === 'lambda' && (
-        <>
+        <SpaceBetween size="m">
           <LambdaFunctionField
             value={integration.functionArn}
             errorText={errors.function}
@@ -92,7 +92,7 @@ export function RouteIntegrationFields({
             Lambda proxy integration
           </Toggle>
           {!integration.proxy && (
-            <>
+            <SpaceBetween size="m">
               <FormField
                 label="Request template"
                 description="What the function gets. $input.json('$') is the whole message, $input.path('$.text') one field of it and $context.connectionId the connection."
@@ -123,9 +123,9 @@ export function RouteIntegrationFields({
                   onChange={({ detail }) => changeIntegration({ responseTemplate: detail.value })}
                 />
               </FormField>
-            </>
+            </SpaceBetween>
           )}
-        </>
+        </SpaceBetween>
       )}
       {integration.type === 'http' && (
         <SpaceBetween size="m" direction="horizontal">

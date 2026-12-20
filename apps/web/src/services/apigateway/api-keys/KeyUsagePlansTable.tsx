@@ -9,7 +9,6 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { ResourceTable } from '../../../components/ResourceTable';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import {
   useAddUsagePlanKey,
@@ -18,6 +17,7 @@ import {
 } from '../usage-plans/usage-plans-queries';
 import type { UsagePlan } from '../usage-plans/usage-plans-types';
 import { formatQuota, formatThrottle } from '../usage-plans/usage-plan-format';
+import { useFormFlash } from '../use-form-flash';
 import { useApiKeyUsagePlans } from './api-keys-queries';
 
 interface KeyRef {
@@ -36,8 +36,7 @@ function AddToUsagePlanModal({
   memberPlanIds: string[];
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-api-keys-add-to-usage-plan-modal');
   const plans = useUsagePlans();
   const [planId, setPlanId] = useState<string | null>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -54,13 +53,13 @@ function AddToUsagePlanModal({
       { usagePlanId: planId, keyId: apiKey.id },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Successfully added API key ${apiKey.name} to usage plan ${planName}.`,
-          });
+          flash.reportSuccess(
+            `Successfully added API key ${apiKey.name} to usage plan ${planName}.`,
+          );
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to add the API key to the usage plan'),
+        onError: (error) =>
+          flash.reportFailure(error, 'Failed to add the API key to the usage plan'),
       },
     );
   }
@@ -115,8 +114,7 @@ function RemoveFromUsagePlanModal({
   planName: string;
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-api-keys-remove-from-usage-plan-modal');
   const remove = useRemoveUsagePlanKey();
 
   function confirm(): void {
@@ -124,13 +122,13 @@ function RemoveFromUsagePlanModal({
       { usagePlanId: planId, keyId: apiKey.id },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Successfully removed API key ${apiKey.name} from usage plan ${planName}.`,
-          });
+          flash.reportSuccess(
+            `Successfully removed API key ${apiKey.name} from usage plan ${planName}.`,
+          );
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to remove the API key from the usage plan'),
+        onError: (error) =>
+          flash.reportFailure(error, 'Failed to remove the API key from the usage plan'),
       },
     );
   }

@@ -11,10 +11,10 @@ import { type ReactNode, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useDeleteCors } from '../apigateway-queries';
 import type { HttpApiDetail } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 import { HttpApiLayout } from './HttpApiLayout';
 
 const CORS_DOCUMENTATION_URL =
@@ -44,20 +44,16 @@ function ValueList({ values, emptyText }: { values: string[]; emptyText: string 
 }
 
 function ClearCorsModal({ api, onDismiss }: { api: HttpApiDetail; onDismiss: () => void }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-clear-cors-modal');
   const deleteCors = useDeleteCors(api.id);
 
   function clear(): void {
     deleteCors.mutate(undefined, {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully cleared the CORS configuration of ${api.name}.`,
-        });
+        flash.reportSuccess(`Successfully cleared the CORS configuration of ${api.name}.`);
         onDismiss();
       },
-      onError: (error) => reportError(error, `Failed to clear the CORS configuration`),
+      onError: (error) => flash.reportFailure(error, `Failed to clear the CORS configuration`),
     });
   }
 

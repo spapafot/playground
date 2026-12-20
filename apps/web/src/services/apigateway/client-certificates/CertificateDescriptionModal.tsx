@@ -8,7 +8,7 @@ import type { UseMutationResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import type { ClientCertificateDetail } from './client-certificates-types';
 
 const MAX_DESCRIPTION_LENGTH = 1024;
@@ -36,8 +36,7 @@ export function CertificateDescriptionModal({
   onDone,
   onDismiss,
 }: CertificateDescriptionModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-client-certificates-certificate-description-modal');
   const [description, setDescription] = useState(initialDescription);
   const error =
     description.length > MAX_DESCRIPTION_LENGTH
@@ -48,10 +47,10 @@ export function CertificateDescriptionModal({
     if (error) return;
     mutation.mutate(description, {
       onSuccess: (certificate) => {
-        notify({ type: 'success', content: successMessage(certificate) });
+        flash.reportSuccess(successMessage(certificate));
         onDone(certificate);
       },
-      onError: (failure) => reportError(failure, failureMessage),
+      onError: (failure) => flash.reportFailure(failure, failureMessage),
     });
   }
 

@@ -10,7 +10,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { NotFoundState } from '../../../components/NotFoundState';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import { CONTENT_HANDLING_OPTIONS, type ContentHandlingChoice } from './integration-request-model';
 import { type LoadedMethod, MethodLoader, methodTabHref } from './MethodLoader';
 import {
@@ -36,8 +36,7 @@ import {
 function MethodResponseForm({ methodKey, method, path }: LoadedMethod) {
   const { statusCode } = useParams();
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-method-method-response-form');
   const existing =
     statusCode === undefined
       ? null
@@ -77,16 +76,15 @@ function MethodResponseForm({ methodKey, method, path }: LoadedMethod) {
       { statusCode: code, input: buildMethodResponseInput(values) },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: existing
+          flash.reportSuccess(
+            existing
               ? `Successfully updated method response ${code}.`
               : `Successfully created method response ${code}.`,
-          });
+          );
           navigate(returnHref);
         },
         onError: (error) =>
-          reportError(
+          flash.reportFailure(
             error,
             existing
               ? 'Failed to update the method response'
@@ -155,8 +153,7 @@ function MethodResponseForm({ methodKey, method, path }: LoadedMethod) {
 function IntegrationResponseForm({ methodKey, method, path }: LoadedMethod) {
   const { statusCode } = useParams();
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-method-integration-response-form');
   const existing =
     statusCode === undefined
       ? null
@@ -204,16 +201,15 @@ function IntegrationResponseForm({ methodKey, method, path }: LoadedMethod) {
       { statusCode: values.statusCode, input: buildIntegrationResponseInput(values) },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: existing
+          flash.reportSuccess(
+            existing
               ? `Successfully updated integration response ${values.statusCode}.`
               : `Successfully created integration response ${values.statusCode}.`,
-          });
+          );
           navigate(returnHref);
         },
         onError: (error) =>
-          reportError(
+          flash.reportFailure(
             error,
             existing
               ? 'Failed to update the integration response'

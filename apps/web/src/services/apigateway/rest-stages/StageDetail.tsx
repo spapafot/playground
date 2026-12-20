@@ -138,7 +138,9 @@ export function StageDetail({ apiId, stageName, onDelete }: StageDetailProps) {
             variant="h2"
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button onClick={onDelete}>Delete</Button>
+                <Button ariaLabel="Delete stage" onClick={onDelete}>
+                  Delete
+                </Button>
                 <Button onClick={() => navigate(editHref)}>Edit</Button>
               </SpaceBetween>
             }

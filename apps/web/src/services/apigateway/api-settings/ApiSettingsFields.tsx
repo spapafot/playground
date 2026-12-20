@@ -1,6 +1,7 @@
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import Toggle from '@cloudscape-design/components/toggle';
 
@@ -16,7 +17,7 @@ interface ApiSettingsFieldsProps {
 /** The settings HTTP and REST APIs share: name, description, IP address type, default endpoint. */
 export function ApiSettingsFields({ values, errors, onChange }: ApiSettingsFieldsProps) {
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField label="API name" errorText={errors.name}>
         <Input
           value={values.name}
@@ -64,6 +65,6 @@ export function ApiSettingsFields({ values, errors, onChange }: ApiSettingsField
           Active
         </Toggle>
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }

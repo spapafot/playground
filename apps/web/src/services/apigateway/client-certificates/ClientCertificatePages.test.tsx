@@ -17,7 +17,7 @@ const certificate: ClientCertificateDetail = {
   pemEncodedCertificate: PEM,
 };
 
-function mockCertificatesApi() {
+function mockCertificatesApi(overrides: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [CERTIFICATES_API]: { body: { clientCertificates: [certificate] } },
     [`POST ${CERTIFICATES_API}`]: {
@@ -41,6 +41,7 @@ function mockCertificatesApi() {
         },
       },
     },
+    ...overrides,
   });
 }
 
@@ -86,6 +87,31 @@ describe('Client certificates page', () => {
 });
 
 describe('Client certificate details page', () => {
+  it('should not ask for the certificate again after deleting it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCertificatesApi({
+      [`DELETE ${CERTIFICATES_API}/cert01`]: { status: 204 },
+    });
+    renderApp('/apigateway/client-certificates/cert01');
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByRole('textbox'), 'delete');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Client certificate cert01 was deleted.')).toBeInTheDocument();
+    await screen.findByRole('heading', { name: /Client certificates/ });
+    const calls = fetchMock.mock.calls.map(
+      ([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`,
+    );
+    const deleteIndex = calls.indexOf(`DELETE ${CERTIFICATES_API}/cert01`);
+    expect(deleteIndex).toBeGreaterThan(-1);
+    expect(calls.slice(deleteIndex + 1).filter((call) => call.endsWith('/cert01'))).toEqual([]);
+  });
+
   it('should show the PEM-encoded certificate and clear the description', async () => {
     // Arrange
     const user = userEvent.setup();

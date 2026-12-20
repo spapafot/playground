@@ -8,8 +8,8 @@ import { isNotFound } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import {
   buildUsagePlanSettings,
   hasUsagePlanErrors,
@@ -25,8 +25,7 @@ import type { UsagePlan } from './usage-plans-types';
 
 function EditUsagePlanForm({ plan }: { plan: UsagePlan }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-usage-plans-edit-usage-plan-form');
   const update = useUpdateUsagePlan(plan.id);
   const [values, setValues] = useState<UsagePlanFormValues>(() => usagePlanToValues(plan));
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -41,10 +40,10 @@ function EditUsagePlanForm({ plan }: { plan: UsagePlan }) {
     const input = buildUsagePlanSettings(values);
     update.mutate(input, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Successfully updated usage plan ${input.name}.` });
+        flash.reportSuccess(`Successfully updated usage plan ${input.name}.`);
         navigate(planPath);
       },
-      onError: (error) => reportError(error, `Failed to update usage plan ${plan.name}`),
+      onError: (error) => flash.reportFailure(error, `Failed to update usage plan ${plan.name}`),
     });
   }
 

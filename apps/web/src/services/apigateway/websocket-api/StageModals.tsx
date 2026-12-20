@@ -7,8 +7,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 import { type ReactNode, useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateRestStageName } from '../apigateway-format';
+import { useFormFlash } from '../use-form-flash';
 import { useCreateWebSocketStage, useDeployWebSocketApi } from './websocket-queries';
 
 interface ModalFrameProps {
@@ -59,8 +59,7 @@ interface CreateStageModalProps {
 
 /** Built without a capture, from the HTTP API's Create stage page. */
 export function CreateStageModal({ apiId, takenNames, onDismiss }: CreateStageModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-websocket-api-create-stage-modal');
   const createStage = useCreateWebSocketStage(apiId);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -80,10 +79,10 @@ export function CreateStageModal({ apiId, takenNames, onDismiss }: CreateStageMo
       { name: stageName, description: description.trim(), autoDeploy },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully created stage ${stageName}.` });
+          flash.reportSuccess(`Successfully created stage ${stageName}.`);
           onDismiss();
         },
-        onError: (error) => reportError(error, `Failed to create stage ${stageName}`),
+        onError: (error) => flash.reportFailure(error, `Failed to create stage ${stageName}`),
       },
     );
   }
@@ -131,8 +130,7 @@ interface DeployStageModalProps {
 
 /** Built without a capture: deploys the API's current routes to a stage without auto-deploy. */
 export function DeployStageModal({ apiId, stageName, onDismiss }: DeployStageModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-websocket-api-deploy-stage-modal');
   const deploy = useDeployWebSocketApi(apiId);
   const [description, setDescription] = useState('');
 
@@ -141,10 +139,10 @@ export function DeployStageModal({ apiId, stageName, onDismiss }: DeployStageMod
       { stageName, description: description.trim() },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully deployed to stage ${stageName}.` });
+          flash.reportSuccess(`Successfully deployed to stage ${stageName}.`);
           onDismiss();
         },
-        onError: (error) => reportError(error, `Failed to deploy to stage ${stageName}`),
+        onError: (error) => flash.reportFailure(error, `Failed to deploy to stage ${stageName}`),
       },
     );
   }

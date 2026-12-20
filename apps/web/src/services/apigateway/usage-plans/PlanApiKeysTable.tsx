@@ -10,9 +10,9 @@ import { useNavigate } from 'react-router-dom';
 
 import { ResourceTable } from '../../../components/ResourceTable';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { useApiKeys } from '../api-keys/api-keys-queries';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import { useAddUsagePlanKey, useRemoveUsagePlanKey, useUsagePlanKeys } from './usage-plans-queries';
 import type { UsagePlan, UsagePlanKey } from './usage-plans-types';
 
@@ -31,8 +31,7 @@ function AddApiKeyModal({
   memberKeyIds: string[];
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-usage-plans-add-api-key-modal');
   const apiKeys = useApiKeys();
   const add = useAddUsagePlanKey();
   const [keyId, setKeyId] = useState<string | null>(null);
@@ -49,13 +48,10 @@ function AddApiKeyModal({
       { usagePlanId: plan.id, keyId },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Successfully added API key ${keyName} to usage plan ${plan.name}.`,
-          });
+          flash.reportSuccess(`Successfully added API key ${keyName} to usage plan ${plan.name}.`);
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to add the API key'),
+        onError: (error) => flash.reportFailure(error, 'Failed to add the API key'),
       },
     );
   }
@@ -111,8 +107,7 @@ function RemoveApiKeyModal({
   keyName: string;
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-usage-plans-remove-api-key-modal');
   const remove = useRemoveUsagePlanKey();
 
   function confirm(): void {
@@ -120,13 +115,12 @@ function RemoveApiKeyModal({
       { usagePlanId: plan.id, keyId },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Successfully removed API key ${keyName} from usage plan ${plan.name}.`,
-          });
+          flash.reportSuccess(
+            `Successfully removed API key ${keyName} from usage plan ${plan.name}.`,
+          );
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to remove the API key'),
+        onError: (error) => flash.reportFailure(error, 'Failed to remove the API key'),
       },
     );
   }

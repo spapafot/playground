@@ -13,7 +13,6 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { functionNameFromArn } from '../apigateway-format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useDeleteMethod, useRestMethod, useRestResources } from '../apigateway-queries';
@@ -24,6 +23,7 @@ import {
   MethodResponseTab,
   PROXY_RESPONSE_NOTE,
 } from '../rest-method/ResponseTabs';
+import { useFormFlash } from '../use-form-flash';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { MethodTestTab } from './MethodTestTab';
 import {
@@ -98,8 +98,7 @@ interface MethodContentProps {
 
 function MethodContent({ apiId, resourceId, httpMethod }: MethodContentProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-api-method-content');
   const { data: method, error, isPending, refetch } = useRestMethod(apiId, resourceId, httpMethod);
   const resources = useRestResources(apiId);
   const deleteMethod = useDeleteMethod(apiId, resourceId);
@@ -131,13 +130,11 @@ function MethodContent({ apiId, resourceId, httpMethod }: MethodContentProps) {
   function confirmDelete(): void {
     deleteMethod.mutate(httpMethod, {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Method ${httpMethod} on ${path} deleted successfully.`,
-        });
+        flash.reportSuccess(`Method ${httpMethod} on ${path} deleted successfully.`);
         navigate(apigatewayPaths.restResource(apiId, resourceId));
       },
-      onError: (deleteError) => reportError(deleteError, `Failed to delete method ${httpMethod}`),
+      onError: (deleteError) =>
+        flash.reportFailure(deleteError, `Failed to delete method ${httpMethod}`),
       onSettled: () => setIsDeleteOpen(false),
     });
   }

@@ -8,7 +8,6 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import type {
   RestIntegrationResponse,
@@ -16,6 +15,7 @@ import type {
   RestMethodResponse,
 } from '../apigateway-types';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
+import { useFormFlash } from '../use-form-flash';
 import { CONTENT_HANDLING_OPTIONS } from './integration-request-model';
 import { selectionPatternLabel } from './response-models';
 import { useDeleteIntegrationResponse, useDeleteMethodResponse } from './rest-method-queries';
@@ -131,17 +131,16 @@ function DeleteResponseModal({
 
 export function MethodResponseTab({ methodKey, method }: TabProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-method-method-response-tab');
   const deleteResponse = useDeleteMethodResponse(methodKey);
   const [modal, setModal] = useState<OpenModal>(null);
   const { apiId, resourceId, httpMethod } = methodKey;
 
   function confirmDelete(statusCode: string): void {
     deleteResponse.mutate(statusCode, {
-      onSuccess: () =>
-        notify({ type: 'success', content: `Successfully deleted method response ${statusCode}.` }),
-      onError: (error) => reportError(error, `Failed to delete method response ${statusCode}`),
+      onSuccess: () => flash.reportSuccess(`Successfully deleted method response ${statusCode}.`),
+      onError: (error) =>
+        flash.reportFailure(error, `Failed to delete method response ${statusCode}`),
       onSettled: () => setModal(null),
     });
   }
@@ -193,8 +192,7 @@ export function MethodResponseTab({ methodKey, method }: TabProps) {
 
 export function IntegrationResponseTab({ methodKey, method }: TabProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-method-integration-response-tab');
   const deleteResponse = useDeleteIntegrationResponse(methodKey);
   const [modal, setModal] = useState<OpenModal>(null);
   const { apiId, resourceId, httpMethod } = methodKey;
@@ -209,11 +207,9 @@ export function IntegrationResponseTab({ methodKey, method }: TabProps) {
   function confirmDelete(statusCode: string): void {
     deleteResponse.mutate(statusCode, {
       onSuccess: () =>
-        notify({
-          type: 'success',
-          content: `Successfully deleted integration response ${statusCode}.`,
-        }),
-      onError: (error) => reportError(error, `Failed to delete integration response ${statusCode}`),
+        flash.reportSuccess(`Successfully deleted integration response ${statusCode}.`),
+      onError: (error) =>
+        flash.reportFailure(error, `Failed to delete integration response ${statusCode}`),
       onSettled: () => setModal(null),
     });
   }

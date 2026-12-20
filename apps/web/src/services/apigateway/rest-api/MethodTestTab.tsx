@@ -11,9 +11,9 @@ import { type FormEvent, useState } from 'react';
 
 import { JsonBlock } from '../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../config';
-import { useReportError } from '../../../shell/notifications';
 import { useTestInvokeMethod } from '../apigateway-queries';
 import type { TestInvokeResult } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 import {
   buildTestPath,
   formatResponseBody,
@@ -74,7 +74,7 @@ function TestResult({ run }: { run: TestRun }) {
 
 /** Built without a capture: the console's method Test tab, backed by TestInvokeMethod. */
 export function MethodTestTab({ apiId, resourceId, httpMethod, path }: MethodTestTabProps) {
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-api-method-test-tab');
   const testInvoke = useTestInvokeMethod(apiId, resourceId, httpMethod);
   const parameters = pathParameters(path);
   const [parameterValues, setParameterValues] = useState<Record<string, string>>({});
@@ -102,7 +102,7 @@ export function MethodTestTab({ apiId, resourceId, httpMethod, path }: MethodTes
       },
       {
         onSuccess: (result) => setLastRun({ request, result }),
-        onError: (error) => reportError(error, 'Test call failed'),
+        onError: (error) => flash.reportFailure(error, 'Test call failed'),
       },
     );
   }

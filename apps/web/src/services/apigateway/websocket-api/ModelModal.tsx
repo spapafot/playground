@@ -8,7 +8,6 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
 import { JsonEditor } from '../../../components/JsonEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import {
   DEFAULT_MODEL_SCHEMA,
   formatSchema,
@@ -17,6 +16,7 @@ import {
   type ModelFormValues,
   validateModel,
 } from '../rest-models/model-form-model';
+import { useFormFlash } from '../use-form-flash';
 import { useCreateWebSocketModel, useUpdateWebSocketModel } from './websocket-queries';
 import type { WebSocketModel } from './websocket-types';
 
@@ -37,8 +37,7 @@ export function ModelModal({
   takenNames: readonly string[];
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-websocket-api-model-modal');
   const create = useCreateWebSocketModel(apiId);
   const update = useUpdateWebSocketModel(apiId);
   const [values, setValues] = useState<ModelFormValues>(() => ({
@@ -62,14 +61,11 @@ export function ModelModal({
     const name = values.name.trim();
     const options = {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully ${isNew ? 'created' : 'updated'} model ${name}.`,
-        });
+        flash.reportSuccess(`Successfully ${isNew ? 'created' : 'updated'} model ${name}.`);
         onDismiss();
       },
-      onError: (error: Parameters<typeof reportError>[0]) =>
-        reportError(error, `Failed to ${isNew ? 'create' : 'update'} model ${name}`),
+      onError: (error: Parameters<typeof flash.reportFailure>[0]) =>
+        flash.reportFailure(error, `Failed to ${isNew ? 'create' : 'update'} model ${name}`),
     };
     if (model) {
       update.mutate(

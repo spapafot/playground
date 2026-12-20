@@ -46,7 +46,7 @@ export function DefinitionField({
   return (
     <SpaceBetween size="s">
       {!readOnly && (
-        <>
+        <SpaceBetween size="s">
           <Box textAlign="center">
             <FileInput
               value={files}
@@ -62,7 +62,7 @@ export function DefinitionField({
             {fileError && <Box color="text-status-error">{fileError}</Box>}
           </Box>
           <Box textAlign="center">Write or paste your code in the editor</Box>
-        </>
+        </SpaceBetween>
       )}
       <JsonEditor
         value={value}

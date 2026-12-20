@@ -231,6 +231,44 @@ describe('WebSocket API authorizers page', () => {
     ]);
   });
 
+  it('should send a bare function name as the function ARN when creating and editing', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi({
+      [`${API_PATH}/authorizers`]: { body: { authorizers: [tokenAuthorizer] } },
+      [`POST ${API_PATH}/authorizers`]: { status: 201, body: { authorizer: tokenAuthorizer } },
+      [`PUT ${API_PATH}/authorizers/auth1`]: { body: { authorizer: tokenAuthorizer } },
+    });
+    renderApp(`${PAGE_PATH}/authorizers`);
+    await user.click(await screen.findByRole('button', { name: 'Create authorizer' }));
+    const createDialog = within(await screen.findByRole('dialog', { name: 'Create authorizer' }));
+    await user.type(createDialog.getByRole('textbox', { name: 'Name' }), 'session');
+    await user.type(
+      createDialog.getByRole('combobox', { name: /Lambda function/ }),
+      'orders-handler',
+    );
+
+    // Act
+    await user.click(createDialog.getByRole('button', { name: 'Create authorizer' }));
+    expect(await screen.findByText('Successfully created authorizer session.')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /token/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const editDialog = within(await screen.findByRole('dialog', { name: 'Edit authorizer' }));
+    const functionInput = editDialog.getByRole('combobox', { name: /Lambda function/ });
+    await user.clear(functionInput);
+    await user.type(functionInput, 'orders-handler');
+    await user.click(editDialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated authorizer token.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${API_PATH}/authorizers`)).toEqual([
+      expect.objectContaining({ name: 'session', functionArn: FUNCTION_ARN }),
+    ]);
+    expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/authorizers/auth1`)).toEqual([
+      expect.objectContaining({ name: 'token', functionArn: FUNCTION_ARN }),
+    ]);
+  });
+
   it('should refuse a taken name and an empty identity source name', async () => {
     // Arrange
     const user = userEvent.setup();

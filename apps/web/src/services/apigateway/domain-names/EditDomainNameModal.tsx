@@ -6,7 +6,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import { CertificateSelect } from './CertificateSelect';
 import { useUpdateDomainName } from './domain-names-queries';
 import type { DomainNameDetail, SecurityPolicy } from './domain-names-types';
@@ -35,8 +35,7 @@ export function EditDomainNameModal({
   domain: DomainNameDetail;
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-domain-names-edit-domain-name-modal');
   const update = useUpdateDomainName({ kind: domain.kind, domainKey: domain.key });
   const [certificateArn, setCertificateArn] = useState(domain.certificateArn);
   const [securityPolicy, setSecurityPolicy] = useState<SecurityPolicy>(
@@ -56,16 +55,13 @@ export function EditDomainNameModal({
       { certificateArn, securityPolicy, ...toMutualTlsInput(mutualTls) },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Successfully updated domain name ${domain.domainName}.`,
-          });
+          flash.reportSuccess(`Successfully updated domain name ${domain.domainName}.`);
           onDismiss();
         },
         onError: (error) => {
           const message = truststoreErrorOf(error);
           if (message) setTruststoreError(message);
-          else reportError(error, `Failed to update domain name ${domain.domainName}`);
+          else flash.reportFailure(error, `Failed to update domain name ${domain.domainName}`);
         },
       },
     );

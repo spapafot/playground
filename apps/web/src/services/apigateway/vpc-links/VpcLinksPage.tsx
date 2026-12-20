@@ -16,9 +16,9 @@ import { useNavigate } from 'react-router-dom';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatDateTime } from '../../../utils/format';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import { validateVpcLinkDescription, validateVpcLinkName } from './vpc-link-form-model';
 import {
   useDeleteVpcLink,
@@ -52,8 +52,7 @@ function LinkStatus({ status }: { status: string | null }) {
 }
 
 function EditVpcLinkModal({ link, onDismiss }: { link: LinkRef; onDismiss: () => void }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-vpc-links-edit-vpc-link-modal');
   const update = useUpdateVpcLink(link.kind);
   const [name, setName] = useState(link.name);
   const [description, setDescription] = useState(link.description);
@@ -68,10 +67,10 @@ function EditVpcLinkModal({ link, onDismiss }: { link: LinkRef; onDismiss: () =>
       { id: link.id, name: name.trim(), description },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully updated VPC link ${name.trim()}.` });
+          flash.reportSuccess(`Successfully updated VPC link ${name.trim()}.`);
           onDismiss();
         },
-        onError: (error) => reportError(error, `Failed to update VPC link ${link.name}`),
+        onError: (error) => flash.reportFailure(error, `Failed to update VPC link ${link.name}`),
       },
     );
   }

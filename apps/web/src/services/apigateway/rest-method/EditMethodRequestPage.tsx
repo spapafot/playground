@@ -11,9 +11,9 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { useRestAuthorizers } from '../rest-authorizers/rest-authorizers-queries';
 import type { RestAuthorizer } from '../rest-authorizers/rest-authorizers-types';
+import { useFormFlash } from '../use-form-flash';
 import {
   authorizerOptionValue,
   buildMethodRequestInput,
@@ -63,8 +63,7 @@ function findOption(options: SelectProps.Options, value: string): SelectProps.Op
 
 function EditMethodRequestForm({ methodKey, method, path }: LoadedMethod) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-method-edit-method-request-form');
   const authorizers = useRestAuthorizers(methodKey.apiId);
   const save = useUpdateMethodRequest(methodKey);
   const [values, setValues] = useState<MethodRequestValues>(() => methodRequestValuesFrom(method));
@@ -85,13 +84,12 @@ function EditMethodRequestForm({ methodKey, method, path }: LoadedMethod) {
     if (hasMethodRequestErrors(errors)) return;
     save.mutate(buildMethodRequestInput(values, authorizerList), {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully updated the method request of ${methodKey.httpMethod} ${path}.`,
-        });
+        flash.reportSuccess(
+          `Successfully updated the method request of ${methodKey.httpMethod} ${path}.`,
+        );
         navigate(returnHref);
       },
-      onError: (error) => reportError(error, 'Failed to update the method request'),
+      onError: (error) => flash.reportFailure(error, 'Failed to update the method request'),
     });
   }
 

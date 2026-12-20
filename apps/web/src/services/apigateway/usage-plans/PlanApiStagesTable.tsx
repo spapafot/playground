@@ -7,8 +7,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { ResourceTable } from '../../../components/ResourceTable';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import { ApiStageFields } from './ApiStageSelects';
 import { useAddApiStage, useRemoveApiStage } from './usage-plans-queries';
 import type { UsagePlan, UsagePlanStage } from './usage-plans-types';
@@ -24,8 +24,7 @@ function stageLabel(apiStage: UsagePlanStage): string {
 }
 
 function AddApiStageModal({ plan, onDismiss }: { plan: UsagePlan; onDismiss: () => void }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-usage-plans-add-api-stage-modal');
   const add = useAddApiStage(plan.id);
   const [apiStage, setApiStage] = useState<{ apiId: string | null; stage: string | null }>({
     apiId: null,
@@ -48,13 +47,10 @@ function AddApiStageModal({ plan, onDismiss }: { plan: UsagePlan; onDismiss: () 
     const added = { apiId: apiStage.apiId, stage: apiStage.stage };
     add.mutate(added, {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully added stage ${added.stage} to usage plan ${plan.name}.`,
-        });
+        flash.reportSuccess(`Successfully added stage ${added.stage} to usage plan ${plan.name}.`);
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to add the API stage'),
+      onError: (error) => flash.reportFailure(error, 'Failed to add the API stage'),
     });
   }
 
@@ -98,8 +94,7 @@ function RemoveApiStageModal({
   apiStage: UsagePlanStage;
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-usage-plans-remove-api-stage-modal');
   const remove = useRemoveApiStage(plan.id);
 
   function confirm(): void {
@@ -107,13 +102,12 @@ function RemoveApiStageModal({
       { apiId: apiStage.apiId, stage: apiStage.stage },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Successfully removed ${stageLabel(apiStage)} from usage plan ${plan.name}.`,
-          });
+          flash.reportSuccess(
+            `Successfully removed ${stageLabel(apiStage)} from usage plan ${plan.name}.`,
+          );
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to remove the API stage'),
+        onError: (error) => flash.reportFailure(error, 'Failed to remove the API stage'),
       },
     );
   }

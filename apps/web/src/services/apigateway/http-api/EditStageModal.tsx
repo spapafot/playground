@@ -6,9 +6,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { useUpdateHttpStage } from '../apigateway-queries';
 import type { HttpStage } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 
 interface EditStageModalProps {
   apiId: string;
@@ -18,8 +18,7 @@ interface EditStageModalProps {
 
 /** Built without a capture. Throttling and detailed metrics have their own pages. */
 export function EditStageModal({ apiId, stage, onDismiss }: EditStageModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-edit-stage-modal');
   const updateStage = useUpdateHttpStage(apiId);
   const [autoDeploy, setAutoDeploy] = useState(stage.autoDeploy);
 
@@ -28,10 +27,10 @@ export function EditStageModal({ apiId, stage, onDismiss }: EditStageModalProps)
       { stageName: stage.name, autoDeploy },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully updated stage ${stage.name}.` });
+          flash.reportSuccess(`Successfully updated stage ${stage.name}.`);
           onDismiss();
         },
-        onError: (error) => reportError(error, `Failed to update stage ${stage.name}`),
+        onError: (error) => flash.reportFailure(error, `Failed to update stage ${stage.name}`),
       },
     );
   }

@@ -205,7 +205,7 @@ describe('RestStagesPage', () => {
     await screen.findByRole('heading', { name: 'Stage details' });
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Delete stage' }));
     const dialog = within(await screen.findByRole('dialog'));
     await user.click(dialog.getByRole('button', { name: 'Delete' }));
 

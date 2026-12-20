@@ -11,7 +11,7 @@ import { LoadingState } from '../../components/LoadingState';
 import { ResourceErrorAlert } from '../../components/ResourceErrorAlert';
 import { TagsEditor } from '../../components/TagsEditor';
 import { TagsTable } from '../../components/TagsTable';
-import { useNotifications, useReportError } from '../../shell/notifications';
+import { useFormFlash } from './use-form-flash';
 import { fromTagMap, toTagMap, validateTags, type TagDraft } from '../../utils/tags';
 import { useApiTags, useSetApiTags } from './apigateway-queries';
 import type { TaggableApiKind } from './apigateway-types';
@@ -40,8 +40,7 @@ function ManageTagsModal({
   setTags,
   onDismiss,
 }: ManageTagsModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-shared-manage-tags-modal');
   const [tags, setTagDrafts] = useState<TagDraft[]>(() => fromTagMap(currentTags));
   // Errors stay hidden until the first save, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -52,10 +51,10 @@ function ManageTagsModal({
     if (validateTags(tags).some((message) => message !== null)) return;
     setTags.mutate(toTagMap(tags), {
       onSuccess: () => {
-        notify({ type: 'success', content: `Successfully updated the tags of ${resourceName}.` });
+        flash.reportSuccess(`Successfully updated the tags of ${resourceName}.`);
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to update tags'),
+      onError: (error) => flash.reportFailure(error, 'Failed to update tags'),
     });
   }
 

@@ -6,7 +6,7 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import {
   type ApiMappingFormValues,
   hasApiMappingErrors,
@@ -29,8 +29,7 @@ export function ApiMappingModal({
   mapping?: ApiMapping;
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-domain-names-api-mapping-modal');
   const save = useSaveApiMapping({ kind: domain.kind, domainKey: domain.key });
   const [values, setValues] = useState<ApiMappingFormValues>({
     apiId: mapping?.apiId ?? null,
@@ -55,14 +54,11 @@ export function ApiMappingModal({
       {
         onSuccess: () => {
           const verb = isNew ? 'added' : 'updated';
-          notify({
-            type: 'success',
-            content: `Successfully ${verb} the API mapping ${formatMappingPath(path)}.`,
-          });
+          flash.reportSuccess(`Successfully ${verb} the API mapping ${formatMappingPath(path)}.`);
           onDismiss();
         },
         onError: (error) =>
-          reportError(error, `Failed to ${isNew ? 'add' : 'update'} the API mapping`),
+          flash.reportFailure(error, `Failed to ${isNew ? 'add' : 'update'} the API mapping`),
       },
     );
   }

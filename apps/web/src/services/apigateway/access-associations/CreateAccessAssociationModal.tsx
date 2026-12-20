@@ -6,8 +6,8 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { useDomainNames } from '../domain-names/domain-names-queries';
+import { useFormFlash } from '../use-form-flash';
 import { useCreateAccessAssociation, useExecuteApiEndpoints } from './access-associations-queries';
 
 type QueryStatus = { isPending: boolean; isError: boolean };
@@ -19,8 +19,7 @@ function statusType(query: QueryStatus): 'loading' | 'error' | 'finished' {
 
 /** Built without a capture: associate a VPC endpoint with a private domain name. */
 export function CreateAccessAssociationModal({ onDismiss }: { onDismiss: () => void }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-access-associations-create-access-association-modal');
   const create = useCreateAccessAssociation();
   const domainNames = useDomainNames();
   const endpoints = useExecuteApiEndpoints();
@@ -50,13 +49,10 @@ export function CreateAccessAssociationModal({ onDismiss }: { onDismiss: () => v
       { domainNameArn, vpcEndpointId },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Successfully associated VPC endpoint ${vpcEndpointId}.`,
-          });
+          flash.reportSuccess(`Successfully associated VPC endpoint ${vpcEndpointId}.`);
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to create the access association'),
+        onError: (error) => flash.reportFailure(error, 'Failed to create the access association'),
       },
     );
   }

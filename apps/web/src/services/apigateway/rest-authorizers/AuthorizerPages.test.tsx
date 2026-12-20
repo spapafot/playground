@@ -97,6 +97,8 @@ describe('Authorizers page', () => {
     // Assert
     expect(await dialog.findByText('user-1')).toBeInTheDocument();
     expect(dialog.getByText('200')).toBeInTheDocument();
+    expect(dialog.getByText('Policy')).toBeInTheDocument();
+    expect(dialog.getByText('Log')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', `${AUTHORIZERS_API_PATH}/auth01/test`)).toEqual([
       { headers: { Authorization: 'allow' }, stageVariables: {} },
     ]);

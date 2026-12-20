@@ -8,15 +8,14 @@ import Textarea from '@cloudscape-design/components/textarea';
 import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import { validateApiKeyDescription, validateApiKeyName } from './api-key-form-model';
 import { useUpdateApiKey } from './api-keys-queries';
 import type { ApiKey } from './api-keys-types';
 
 /** Built without a capture: the console's Edit API key dialog. Mount it only while open. */
 export function EditApiKeyModal({ apiKey, onDismiss }: { apiKey: ApiKey; onDismiss: () => void }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-api-keys-edit-api-key-modal');
   const update = useUpdateApiKey(apiKey.id);
   const [name, setName] = useState(apiKey.name);
   const [description, setDescription] = useState(apiKey.description ?? '');
@@ -32,10 +31,10 @@ export function EditApiKeyModal({ apiKey, onDismiss }: { apiKey: ApiKey; onDismi
       { name: name.trim(), description, enabled },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully updated API key ${name.trim()}.` });
+          flash.reportSuccess(`Successfully updated API key ${name.trim()}.`);
           onDismiss();
         },
-        onError: (error) => reportError(error, `Failed to update API key ${apiKey.name}`),
+        onError: (error) => flash.reportFailure(error, `Failed to update API key ${apiKey.name}`),
       },
     );
   }

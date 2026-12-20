@@ -9,10 +9,10 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { type FormEvent, useState } from 'react';
 
 import { CopyableValue } from '../../../components/CopyableValue';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayApi } from '../apigateway-api';
 import { validateRestStageName } from '../apigateway-format';
 import { useDeployRestApi, useRestStages } from '../apigateway-queries';
+import { useFormFlash } from '../use-form-flash';
 
 /** The console marks the "create a stage" choice with asterisks. */
 const NEW_STAGE_VALUE = '*New stage*';
@@ -25,8 +25,7 @@ interface DeployApiModalProps {
 
 /** Built without a capture, from the console's Deploy API dialog. Mount it only while open. */
 export function DeployApiModal({ apiId, onDismiss }: DeployApiModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-api-deploy-api-modal');
   const stages = useRestStages(apiId);
   const deploy = useDeployRestApi(apiId);
   const [selectedStage, setSelectedStage] = useState<SelectProps.Option>(NEW_STAGE_OPTION);
@@ -50,8 +49,7 @@ export function DeployApiModal({ apiId, onDismiss }: DeployApiModalProps) {
     } catch {
       // The deployment worked; only the URL in the message is missing
     }
-    notify({
-      type: 'success',
+    flash.reportSuccess({
       header: `Successfully deployed to stage ${deployedStageName}.`,
       content: invokeUrl ? (
         <>
@@ -76,7 +74,7 @@ export function DeployApiModal({ apiId, onDismiss }: DeployApiModalProps) {
           onDismiss();
           await notifyDeployed(targetStageName);
         },
-        onError: (error) => reportError(error, 'Failed to deploy API'),
+        onError: (error) => flash.reportFailure(error, 'Failed to deploy API'),
       },
     );
   }

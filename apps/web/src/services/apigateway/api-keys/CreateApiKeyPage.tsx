@@ -11,8 +11,8 @@ import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import {
   type ApiKeyFormErrors,
   type ApiKeyFormValues,
@@ -37,8 +37,7 @@ const VALUE_MODES = [
 /** Built without a capture: Create API key, with tags as the console's other create forms. */
 export function CreateApiKeyPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-api-keys-create-api-key-page');
   const create = useCreateApiKey();
   const [values, setValues] = useState<ApiKeyFormValues>(createDefaultApiKeyValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -56,10 +55,10 @@ export function CreateApiKeyPage() {
     const input = buildCreateApiKeyInput(values);
     create.mutate(input, {
       onSuccess: (apiKey) => {
-        notify({ type: 'success', content: `Successfully created API key ${input.name}.` });
+        flash.reportSuccess(`Successfully created API key ${input.name}.`);
         navigate(apigatewayPaths.apiKey(apiKey.id));
       },
-      onError: (error) => reportError(error, 'Failed to create the API key'),
+      onError: (error) => flash.reportFailure(error, 'Failed to create the API key'),
     });
   }
 

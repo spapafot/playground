@@ -14,9 +14,9 @@ import {
   serviceRoleError,
   suggestRoleName,
 } from '../../../components/service-role';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useApigatewayAccount } from '../apigateway-queries';
+import { useFormFlash } from '../use-form-flash';
 import { toCloudWatchRoleInput } from './account-api';
 import { useUpdateCloudWatchRole } from './account-queries';
 
@@ -24,8 +24,7 @@ const ROLE_NAME_PREFIX = 'APIGatewayCloudWatchLogsRole';
 
 function EditSettingsForm({ currentRoleArn }: { currentRoleArn: string | null }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-account-edit-settings-form');
   const update = useUpdateCloudWatchRole();
   const [choice, setChoice] = useState<ServiceRoleChoice>(() =>
     currentRoleArn
@@ -41,10 +40,10 @@ function EditSettingsForm({ currentRoleArn }: { currentRoleArn: string | null })
     if (roleError) return;
     update.mutate(toCloudWatchRoleInput(choice), {
       onSuccess: () => {
-        notify({ type: 'success', content: 'Successfully updated the settings.' });
+        flash.reportSuccess('Successfully updated the settings.');
         navigate(apigatewayPaths.settings);
       },
-      onError: (error) => reportError(error, 'Failed to update the settings'),
+      onError: (error) => flash.reportFailure(error, 'Failed to update the settings'),
     });
   }
 

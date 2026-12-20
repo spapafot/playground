@@ -11,8 +11,8 @@ import { useNavigate } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import { CertificateSelect } from './CertificateSelect';
 import {
   buildCreateDomainNameInput,
@@ -47,8 +47,7 @@ const TLS_1_0_ITEM = { value: 'TLS_1_0', label: 'TLS 1.0' };
 /** Built without a capture: the console's Add domain name page. */
 export function CreateDomainNamePage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-domain-names-create-domain-name-page');
   const create = useCreateDomainName();
   const domainNames = useDomainNames();
   const [values, setValues] = useState<DomainNameFormValues>(createDefaultDomainNameValues);
@@ -76,13 +75,13 @@ export function CreateDomainNamePage() {
     const input = buildCreateDomainNameInput(values);
     create.mutate(input, {
       onSuccess: (domain) => {
-        notify({ type: 'success', content: `Successfully added domain name ${input.domainName}.` });
+        flash.reportSuccess(`Successfully added domain name ${input.domainName}.`);
         navigate(apigatewayPaths.domainName(domain.kind, domain.key));
       },
       onError: (error) => {
         const message = truststoreErrorOf(error);
         if (message) setTruststoreError(message);
-        else reportError(error, 'Failed to add the domain name');
+        else flash.reportFailure(error, 'Failed to add the domain name');
       },
     });
   }

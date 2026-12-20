@@ -38,7 +38,7 @@ const goldPlan: UsagePlan = {
 };
 const silverPlan: UsagePlan = { ...goldPlan, id: 'p2silver', name: 'Silver', quota: null };
 
-function mockKeysApi() {
+function mockKeysApi(overrides: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [KEYS_API]: { body: { apiKeys: [mobileKey, partnerKey] } },
     [`POST ${KEYS_API}`]: { status: 201, body: { apiKey: mobileKey } },
@@ -53,6 +53,7 @@ function mockKeysApi() {
       status: 404,
       body: { error: { code: 'NOT_FOUND', message: 'Invalid API Key identifier specified' } },
     },
+    ...overrides,
   });
 }
 
@@ -148,6 +149,29 @@ describe('Import API keys page', () => {
 });
 
 describe('API key details page', () => {
+  it('should not ask for the API key again after deleting it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockKeysApi({ [`DELETE ${KEYS_API}/k1mobile`]: { status: 204 } });
+    renderApp('/apigateway/api-keys/k1mobile');
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByRole('textbox'), 'delete');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText(/was deleted\./)).toBeInTheDocument();
+    await screen.findByRole('heading', { name: /API keys/ });
+    const calls = fetchMock.mock.calls.map(
+      ([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`,
+    );
+    const deleteIndex = calls.indexOf(`DELETE ${KEYS_API}/k1mobile`);
+    expect(deleteIndex).toBeGreaterThan(-1);
+    expect(calls.slice(deleteIndex + 1).filter((call) => call.includes('/k1mobile'))).toEqual([]);
+  });
+
   it('should hide the key value until Show is chosen', async () => {
     // Arrange
     const user = userEvent.setup();

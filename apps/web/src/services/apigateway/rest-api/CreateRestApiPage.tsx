@@ -13,7 +13,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { useImportRestApi } from '../api-import/api-import-queries';
 import { EXAMPLE_REST_API_DEFINITION, validateRestDefinition } from '../api-import/import-model';
 import { importWarningsNotification } from '../api-import/import-warnings';
@@ -22,6 +22,7 @@ import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateRestApi } from '../apigateway-queries';
 import type { IpAddressType, RestApiDetail, RestEndpointType } from '../apigateway-types';
 import { RestApiSelect } from '../usage-plans/ApiStageSelects';
+import { useFormFlash } from '../use-form-flash';
 import {
   buildCreateRestApiInput,
   changeEndpointType,
@@ -75,7 +76,7 @@ const IP_ADDRESS_TYPE_ITEMS = [
 export function CreateRestApiPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-api-create-rest-api-page');
   const createRestApi = useCreateRestApi();
   const importRestApi = useImportRestApi();
   const [searchParams] = useSearchParams();
@@ -104,10 +105,7 @@ export function CreateRestApiPage() {
   }
 
   function openApi(restApi: RestApiDetail, verb: string): void {
-    notify({
-      type: 'success',
-      content: `Successfully ${verb} REST API ${restApi.name} (${restApi.id}).`,
-    });
+    flash.reportSuccess(`Successfully ${verb} REST API ${restApi.name} (${restApi.id}).`);
     navigate(apigatewayPaths.restResources(restApi.id));
   }
 
@@ -122,7 +120,7 @@ export function CreateRestApiPage() {
           openApi(api, 'imported');
           if (warningsNotification) notify(warningsNotification);
         },
-        onError: (error) => reportError(error, 'Failed to import REST API'),
+        onError: (error) => flash.reportFailure(error, 'Failed to import REST API'),
       },
     );
   }
@@ -142,7 +140,7 @@ export function CreateRestApiPage() {
     };
     createRestApi.mutate(input, {
       onSuccess: (restApi) => openApi(restApi, 'created'),
-      onError: (error) => reportError(error, 'Failed to create REST API'),
+      onError: (error) => flash.reportFailure(error, 'Failed to create REST API'),
     });
   }
 
@@ -195,7 +193,7 @@ export function CreateRestApiPage() {
               />
             )}
             {!isDefinition && (
-              <>
+              <SpaceBetween size="l">
                 <FormField label="API name" errorText={errors.name}>
                   <Input
                     value={values.name}
@@ -217,7 +215,7 @@ export function CreateRestApiPage() {
                     onChange={({ detail }) => change({ description: detail.value })}
                   />
                 </FormField>
-              </>
+              </SpaceBetween>
             )}
             <FormField
               label="Endpoint type"
@@ -235,7 +233,7 @@ export function CreateRestApiPage() {
               />
             </FormField>
             {!isDefinition && (
-              <>
+              <SpaceBetween size="l">
                 <FormField
                   label={
                     <>
@@ -274,7 +272,7 @@ export function CreateRestApiPage() {
                     }
                   />
                 </FormField>
-              </>
+              </SpaceBetween>
             )}
           </SpaceBetween>
         </Container>

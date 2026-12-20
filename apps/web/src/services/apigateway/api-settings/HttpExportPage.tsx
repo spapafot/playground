@@ -11,9 +11,9 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
-import { useReportError } from '../../../shell/notifications';
 import { useHttpStages } from '../apigateway-queries';
 import { HttpApiLayout } from '../http-api/HttpApiLayout';
+import { useFormFlash } from '../use-form-flash';
 import { useExportHttpApi } from './api-settings-queries';
 import { downloadTextFile } from './download-text-file';
 
@@ -34,7 +34,7 @@ function exportFileName(apiName: string, source: string, outputType: OutputType)
 }
 
 function ExportForm({ apiId, apiName }: { apiId: string; apiName: string }) {
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-api-settings-export-form');
   const stages = useHttpStages(apiId);
   const exportApi = useExportHttpApi(apiId);
   const [source, setSource] = useState<string | null>(null);
@@ -62,7 +62,7 @@ function ExportForm({ apiId, apiName }: { apiId: string; apiName: string }) {
             definition,
             MIME_TYPES[outputType],
           ),
-        onError: (error) => reportError(error, 'Failed to export the API'),
+        onError: (error) => flash.reportFailure(error, 'Failed to export the API'),
       },
     );
   }

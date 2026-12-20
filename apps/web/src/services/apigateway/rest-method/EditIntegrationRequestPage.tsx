@@ -11,7 +11,7 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import { isProxyChoice } from './integration-form-model';
 import { IntegrationFields } from './IntegrationFields';
 import {
@@ -41,8 +41,7 @@ const NO_ERRORS: IntegrationRequestErrors = {
 
 function EditIntegrationRequestForm({ methodKey, method, path }: LoadedMethod) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-method-edit-integration-request-form');
   const save = useUpdateIntegrationRequest(methodKey);
   const [values, setValues] = useState<IntegrationRequestValues>(() =>
     integrationRequestValuesFrom(method),
@@ -63,13 +62,12 @@ function EditIntegrationRequestForm({ methodKey, method, path }: LoadedMethod) {
     if (hasIntegrationRequestErrors(errors)) return;
     save.mutate(buildIntegrationRequestInput(values), {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully updated the integration request of ${methodKey.httpMethod} ${path}.`,
-        });
+        flash.reportSuccess(
+          `Successfully updated the integration request of ${methodKey.httpMethod} ${path}.`,
+        );
         navigate(returnHref);
       },
-      onError: (error) => reportError(error, 'Failed to update the integration request'),
+      onError: (error) => flash.reportFailure(error, 'Failed to update the integration request'),
     });
   }
 
@@ -107,7 +105,7 @@ function EditIntegrationRequestForm({ methodKey, method, path }: LoadedMethod) {
                 />
               </FormField>
               {!proxy && (
-                <>
+                <SpaceBetween size="l">
                   <FormField label="Request body passthrough">
                     <RadioGroup
                       value={values.passthroughBehavior}
@@ -135,7 +133,7 @@ function EditIntegrationRequestForm({ methodKey, method, path }: LoadedMethod) {
                       }
                     />
                   </FormField>
-                </>
+                </SpaceBetween>
               )}
             </SpaceBetween>
           </Container>

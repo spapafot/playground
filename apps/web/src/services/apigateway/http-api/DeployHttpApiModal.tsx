@@ -9,8 +9,8 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { useDeployHttpStage, useHttpStages } from '../apigateway-queries';
+import { useFormFlash } from '../use-form-flash';
 
 /** The select shows the failure too, with a retry, when its list is opened. */
 function selectStatus(stages: {
@@ -37,8 +37,7 @@ export function DeployHttpApiModal({
   preferredStageName,
   onDismiss,
 }: DeployHttpApiModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-deploy-http-api-modal');
   const stages = useHttpStages(apiId);
   const deployStage = useDeployHttpStage(apiId);
   const [chosenStageName, setChosenStageName] = useState<string | null>(null);
@@ -58,13 +57,12 @@ export function DeployHttpApiModal({
       { stageName, description: description.trim() || undefined },
       {
         onSuccess: ({ deploymentId }) => {
-          notify({
-            type: 'success',
-            content: `Successfully deployed to stage ${stageName} (deployment ${deploymentId}).`,
-          });
+          flash.reportSuccess(
+            `Successfully deployed to stage ${stageName} (deployment ${deploymentId}).`,
+          );
           onDismiss();
         },
-        onError: (error) => reportError(error, `Failed to deploy to stage ${stageName}`),
+        onError: (error) => flash.reportFailure(error, `Failed to deploy to stage ${stageName}`),
       },
     );
   }

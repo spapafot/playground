@@ -78,7 +78,7 @@ function ProxyToggle({
 
 function EndpointFields({ values, errors, onChange }: IntegrationFieldsProps) {
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField label="HTTP method">
         <Select
           selectedOption={toOption(values.httpEndpointMethod)}
@@ -98,7 +98,7 @@ function EndpointFields({ values, errors, onChange }: IntegrationFieldsProps) {
           onChange={({ detail }) => onChange({ endpointUrl: detail.value })}
         />
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 
@@ -132,7 +132,7 @@ function AwsServiceFields({ values, errors, onChange }: IntegrationFieldsProps) 
   const selectedService =
     AWS_INTEGRATION_SERVICES.find((service) => service.value === values.awsService) ?? null;
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField label="AWS service" errorText={errors.awsService}>
         <Select
           selectedOption={selectedService}
@@ -205,7 +205,7 @@ function AwsServiceFields({ values, errors, onChange }: IntegrationFieldsProps) 
           onChange={({ detail }) => onChange({ roleArn: detail.value })}
         />
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 
@@ -226,7 +226,7 @@ export function IntegrationFields(props: IntegrationFieldsProps) {
         />
       </FormField>
       {values.integrationType === 'lambda' && (
-        <>
+        <SpaceBetween size="l">
           <ProxyToggle
             label="Lambda proxy integration"
             description="Send the request to your Lambda function as a structured event."
@@ -239,10 +239,10 @@ export function IntegrationFields(props: IntegrationFieldsProps) {
             description="Provide the Lambda function name or ARN. API Gateway gets permission to invoke it."
             onChange={(functionValue) => onChange({ functionValue })}
           />
-        </>
+        </SpaceBetween>
       )}
       {values.integrationType === 'http' && (
-        <>
+        <SpaceBetween size="l">
           <ProxyToggle
             label="HTTP proxy integration"
             description="Send the request to the HTTP endpoint and return its response to the client unchanged."
@@ -250,11 +250,11 @@ export function IntegrationFields(props: IntegrationFieldsProps) {
             onChange={(httpProxy) => onChange({ httpProxy })}
           />
           <EndpointFields {...props} />
-        </>
+        </SpaceBetween>
       )}
       {values.integrationType === 'aws' && <AwsServiceFields {...props} />}
       {values.integrationType === 'vpc-link' && (
-        <>
+        <SpaceBetween size="l">
           <ProxyToggle
             label="VPC proxy integration"
             description="Send the request to the endpoint through the VPC link and return its response unchanged."
@@ -263,7 +263,7 @@ export function IntegrationFields(props: IntegrationFieldsProps) {
           />
           <EndpointFields {...props} />
           <VpcLinkField {...props} />
-        </>
+        </SpaceBetween>
       )}
     </SpaceBetween>
   );

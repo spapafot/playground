@@ -12,13 +12,13 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useDeleteRestStage, useRestStages } from '../apigateway-queries';
 import type { RestStage } from '../apigateway-types';
 import { useStageSelection } from '../http-api/stage-search-params';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
 import { RestApiLayout } from '../rest-api/RestApiLayout';
+import { useFormFlash } from '../use-form-flash';
 import { StageDetail } from './StageDetail';
 
 const LIST_COLUMNS = { colspan: { default: 12, m: 3 } };
@@ -93,8 +93,7 @@ function StageList({ apiId, stages, selectedName, onSelect, onDeploy }: StageLis
 }
 
 function StagesContent({ apiId, onDeploy }: { apiId: string; onDeploy: () => void }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-stages-stages-content');
   const stages = useRestStages(apiId);
   const deleteStage = useDeleteRestStage(apiId);
   // The dialog keeps the name: the refreshed list drops the stage before the success message
@@ -115,10 +114,10 @@ function StagesContent({ apiId, onDeploy }: { apiId: string; onDeploy: () => voi
   function confirmDelete(name: string): void {
     deleteStage.mutate(name, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Successfully deleted stage ${name}.` });
+        flash.reportSuccess(`Successfully deleted stage ${name}.`);
         selectStage(null);
       },
-      onError: (deleteError) => reportError(deleteError, `Failed to delete stage ${name}`),
+      onError: (deleteError) => flash.reportFailure(deleteError, `Failed to delete stage ${name}`),
       onSettled: () => setDeletingName(null),
     });
   }

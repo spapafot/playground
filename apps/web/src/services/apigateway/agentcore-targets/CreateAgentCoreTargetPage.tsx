@@ -11,9 +11,9 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { RouterLink } from '../../../components/RouterLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { ApiStageFields } from '../usage-plans/ApiStageSelects';
+import { useFormFlash } from '../use-form-flash';
 import {
   createInitialValues,
   hasFormErrors,
@@ -34,8 +34,7 @@ const AGENTCORE_GATEWAYS_PATH = '/bedrock-agentcore/gateways';
 /** Built without a capture: adds a REST API stage to an AgentCore gateway as a target. */
 export function CreateAgentCoreTargetPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-agentcore-targets-create-agent-core-target-page');
   const gateways = useAgentCoreGateways();
   const targets = useAgentCoreTargets();
   const createTarget = useCreateAgentCoreTarget();
@@ -62,10 +61,10 @@ export function CreateAgentCoreTargetPage() {
     const input = toCreateInput(values);
     createTarget.mutate(input, {
       onSuccess: (target) => {
-        notify({ type: 'success', content: `Successfully created target ${target.name}.` });
+        flash.reportSuccess(`Successfully created target ${target.name}.`);
         navigate(apigatewayPaths.agentCoreTargets);
       },
-      onError: (error) => reportError(error, `Failed to create target ${input.name}`),
+      onError: (error) => flash.reportFailure(error, `Failed to create target ${input.name}`),
     });
   }
 

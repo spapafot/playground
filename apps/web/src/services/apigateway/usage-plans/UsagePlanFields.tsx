@@ -25,7 +25,7 @@ interface UsagePlanFieldsProps {
 /** The plan's details, throttling and quota containers of the create and edit pages. */
 export function UsagePlanFields({ values, errors, onChange }: UsagePlanFieldsProps) {
   return (
-    <>
+    <SpaceBetween size="l">
       <Container header={<Header variant="h2">Usage plan details</Header>}>
         <SpaceBetween size="l">
           <FormField label="Name" errorText={errors.name}>
@@ -137,6 +137,6 @@ export function UsagePlanFields({ values, errors, onChange }: UsagePlanFieldsPro
           )}
         </SpaceBetween>
       </Container>
-    </>
+    </SpaceBetween>
   );
 }

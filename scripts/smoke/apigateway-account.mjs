@@ -34,6 +34,25 @@ const DEFINITION = JSON.stringify({
     },
   },
 });
+// Cloudscape reports misused components as console warnings with this prefix
+const CLOUDSCAPE_WARNING_PREFIX = '[AwsUi]';
+
+/** runSmoke records console errors only, so the walk collects Cloudscape's warnings itself. */
+function collectCloudscapeWarnings(page, log) {
+  const warnings = [];
+  page.on('console', (message) => {
+    if (message.type() !== 'warning' || !message.text().includes(CLOUDSCAPE_WARNING_PREFIX)) return;
+    warnings.push(message.text());
+    log(`Cloudscape warning: ${message.text()}`);
+  });
+  return warnings;
+}
+
+function failOnCloudscapeWarnings(warnings) {
+  if (warnings.length === 0) return;
+  throw new Error(`${warnings.length} Cloudscape warning(s): ${warnings.join(' | ')}`);
+}
+
 /** What the walk created, so clean-up deletes it even when a step fails. */
 const created = {
   restApiId: null,
@@ -73,6 +92,7 @@ await runSmoke({
     '/apigateway/domain-name-access-associations',
   ],
   async walk({ page, log, openPage, screenshot, expectText, chooseOption, confirmDeletion }) {
+    const cloudscapeWarnings = collectCloudscapeWarnings(page, log);
     const imported = await (
       await api('POST', '/apigateway/imports/rest', {
         body: DEFINITION,
@@ -137,6 +157,14 @@ await runSmoke({
       clientCertificates.find((item) => item.description === certificateDescription)?.id ?? null;
     await screenshot('client-certificates');
 
+    log('Delete the client certificate from its page');
+    await openPage(`/apigateway/client-certificates/${created.certificateId}`);
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await confirmDeletion();
+    await page.waitForURL(/\/apigateway\/client-certificates$/);
+    await expectText(`Client certificate ${created.certificateId} was deleted.`);
+    created.certificateId = null;
+
     log(`Create AgentCore target ${targetName}`);
     await openPage('/apigateway/agentcore-targets/create');
     await chooseOption(/^Gateway/, new RegExp(gatewayName));
@@ -174,6 +202,7 @@ await runSmoke({
     await openPage('/apigateway/domain-name-access-associations');
     await page.getByRole('button', { name: 'Create association' }).waitFor();
     await screenshot('access-associations');
+    failOnCloudscapeWarnings(cloudscapeWarnings);
   },
   async cleanUp() {
     const { target, gatewayId } = created;

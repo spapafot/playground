@@ -19,9 +19,9 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { DEFAULT_REGION } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useUserPoolOptions } from '../rest-authorizers/user-pool-options';
+import { useFormFlash } from '../use-form-flash';
 import {
   buildHttpAuthorizerInput,
   createDefaultHttpAuthorizerValues,
@@ -76,7 +76,7 @@ function JwtFields({ values, errors, onChange }: FieldsProps) {
     description: cognitoIssuer(pool.id),
   }));
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField
         label="Identity source"
         description="Where the token comes from. API Gateway reads it from this header or query string parameter."
@@ -117,13 +117,13 @@ function JwtFields({ values, errors, onChange }: FieldsProps) {
           onChange={({ detail }) => onChange({ audiences: detail.value })}
         />
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 
 function LambdaFields({ values, errors, onChange, isNew }: FieldsProps & { isNew: boolean }) {
   return (
-    <>
+    <SpaceBetween size="l">
       <LambdaFunctionField
         value={values.functionValue}
         errorText={errors.functionValue}
@@ -210,7 +210,7 @@ function LambdaFields({ values, errors, onChange, isNew }: FieldsProps & { isNew
             : 'Grant the permission again, for example for another function'}
         </Checkbox>
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 
@@ -222,8 +222,7 @@ interface HttpAuthorizerFormProps {
 
 function HttpAuthorizerForm({ apiId, authorizers, existing }: HttpAuthorizerFormProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-authorizers-http-authorizer-form');
   const save = useSaveHttpAuthorizer(apiId, existing?.id ?? null);
   const [values, setValues] = useState<HttpAuthorizerFormValues>(() =>
     existing ? httpAuthorizerValuesFrom(existing) : createDefaultHttpAuthorizerValues(),
@@ -247,16 +246,15 @@ function HttpAuthorizerForm({ apiId, authorizers, existing }: HttpAuthorizerForm
     const name = values.name.trim();
     save.mutate(buildHttpAuthorizerInput(values), {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: existing
+        flash.reportSuccess(
+          existing
             ? `Successfully updated authorizer ${name}.`
             : `Successfully created authorizer ${name}.`,
-        });
+        );
         navigate(manageHref);
       },
       onError: (error) =>
-        reportError(
+        flash.reportFailure(
           error,
           existing ? 'Failed to update the authorizer' : 'Failed to create the authorizer',
         ),

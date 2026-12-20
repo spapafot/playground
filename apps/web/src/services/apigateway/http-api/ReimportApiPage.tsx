@@ -11,9 +11,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { JsonEditor } from '../../../components/JsonEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useReimportApi } from '../apigateway-queries';
+import { useFormFlash } from '../use-form-flash';
 import { HttpApiLayout } from './HttpApiLayout';
 
 const EDITOR_HEIGHT_PX = 360;
@@ -32,7 +33,7 @@ export function validateDefinition(definition: string): string | undefined {
 function ReimportForm({ apiId }: { apiId: string }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-reimport-form');
   const reimport = useReimportApi(apiId);
   const [files, setFiles] = useState<File[]>([]);
   const [definition, setDefinition] = useState('');
@@ -58,10 +59,7 @@ function ReimportForm({ apiId }: { apiId: string }) {
       { body: definition, failOnWarnings },
       {
         onSuccess: ({ api, warnings }) => {
-          notify({
-            type: 'success',
-            content: `Successfully reimported API ${api.name} (${api.id}).`,
-          });
+          flash.reportSuccess(`Successfully reimported API ${api.name} (${api.id}).`);
           if (warnings.length > 0) {
             notify({
               type: 'warning',
@@ -77,7 +75,7 @@ function ReimportForm({ apiId }: { apiId: string }) {
           }
           navigate(apigatewayPaths.httpRoutes(apiId));
         },
-        onError: (error) => reportError(error, 'Failed to reimport the API'),
+        onError: (error) => flash.reportFailure(error, 'Failed to reimport the API'),
       },
     );
   }

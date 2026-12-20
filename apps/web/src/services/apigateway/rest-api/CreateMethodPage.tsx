@@ -11,11 +11,11 @@ import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { REST_METHODS } from '../apigateway-format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateMethod, useRestResources } from '../apigateway-queries';
 import type { RestResource } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 import {
   buildMethodIntegration,
   createDefaultMethodValues,
@@ -37,8 +37,7 @@ interface CreateMethodFormProps {
 
 function CreateMethodForm({ apiId, resource }: CreateMethodFormProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-api-create-method-form');
   const createMethod = useCreateMethod(apiId, resource.id);
   const [values, setValues] = useState<CreateMethodValues>(createDefaultMethodValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -64,13 +63,10 @@ function CreateMethodForm({ apiId, resource }: CreateMethodFormProps) {
       { httpMethod, integration: buildMethodIntegration(values) },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Method ${httpMethod} created on ${resource.path}.`,
-          });
+          flash.reportSuccess(`Method ${httpMethod} created on ${resource.path}.`);
           navigate(apigatewayPaths.restMethod(apiId, resource.id, httpMethod));
         },
-        onError: (error) => reportError(error, 'Failed to create method'),
+        onError: (error) => flash.reportFailure(error, 'Failed to create method'),
       },
     );
   }

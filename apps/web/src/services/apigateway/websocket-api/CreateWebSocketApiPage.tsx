@@ -11,9 +11,9 @@ import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import type { IpAddressType } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 import { RouteIntegrationFields } from './RouteIntegrationFields';
 import {
   type CreateWebSocketApiErrors,
@@ -83,8 +83,7 @@ function RouteEditor({ route, errors, onChange, onRemove }: RouteEditorProps) {
 /** Built without a capture: the console's five-step wizard on one page. */
 export function CreateWebSocketApiPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-websocket-api-create-web-socket-api-page');
   const createApi = useCreateWebSocketApi();
   const [values, setValues] = useState<CreateWebSocketApiValues>(createInitialValues);
   const [showErrors, setShowErrors] = useState(false);
@@ -111,10 +110,10 @@ export function CreateWebSocketApiPage() {
     const input = toCreateInput(values);
     createApi.mutate(input, {
       onSuccess: (api) => {
-        notify({ type: 'success', content: `Successfully created API ${api.name} (${api.id}).` });
+        flash.reportSuccess(`Successfully created API ${api.name} (${api.id}).`);
         navigate(apigatewayPaths.webSocketRoutes(api.id));
       },
-      onError: (error) => reportError(error, `Failed to create API ${input.name}`),
+      onError: (error) => flash.reportFailure(error, `Failed to create API ${input.name}`),
     });
   }
 
@@ -238,7 +237,7 @@ export function CreateWebSocketApiPage() {
                 Create a stage
               </Checkbox>
               {values.createStage && (
-                <>
+                <SpaceBetween size="l">
                   <FormField label="Stage name" errorText={errors.stageName}>
                     <Input
                       value={values.stageName}
@@ -252,7 +251,7 @@ export function CreateWebSocketApiPage() {
                   >
                     Auto-deploy
                   </Toggle>
-                </>
+                </SpaceBetween>
               )}
             </SpaceBetween>
           </Container>

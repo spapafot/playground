@@ -8,7 +8,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import {
   DEFAULT_MODEL_KEY,
   hasRequestModelsErrors,
@@ -33,8 +33,7 @@ export function RequestModelsModal({
   route: WebSocketRoute;
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-websocket-api-request-models-modal');
   const models = useWebSocketModels(apiId);
   const setRequestModels = useSetRequestModels(apiId);
   const [values, setValues] = useState(() => requestModelsValuesOf(route));
@@ -75,14 +74,16 @@ export function RequestModelsModal({
       { routeId: route.id, input: toRequestModelsInput(values) },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Successfully updated the request models of route ${route.routeKey}.`,
-          });
+          flash.reportSuccess(
+            `Successfully updated the request models of route ${route.routeKey}.`,
+          );
           onDismiss();
         },
         onError: (error) =>
-          reportError(error, `Failed to update the request models of route ${route.routeKey}`),
+          flash.reportFailure(
+            error,
+            `Failed to update the request models of route ${route.routeKey}`,
+          ),
       },
     );
   }

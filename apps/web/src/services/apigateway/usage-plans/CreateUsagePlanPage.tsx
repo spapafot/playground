@@ -8,8 +8,8 @@ import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import { UsagePlanApiSelect, UsagePlanStageSelect } from './ApiStageSelects';
 import {
   type ApiStageDraft,
@@ -26,8 +26,7 @@ import { useCreateUsagePlan } from './usage-plans-queries';
 /** Built without a capture: the console's create wizard as one page, keys are added after. */
 export function CreateUsagePlanPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-usage-plans-create-usage-plan-page');
   const create = useCreateUsagePlan();
   const [values, setValues] = useState<UsagePlanFormValues>(createDefaultUsagePlanValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -53,10 +52,10 @@ export function CreateUsagePlanPage() {
     const input = buildCreateUsagePlanInput(values);
     create.mutate(input, {
       onSuccess: (usagePlan) => {
-        notify({ type: 'success', content: `Successfully created usage plan ${input.name}.` });
+        flash.reportSuccess(`Successfully created usage plan ${input.name}.`);
         navigate(apigatewayPaths.usagePlan(usagePlan.id));
       },
-      onError: (error) => reportError(error, 'Failed to create the usage plan'),
+      onError: (error) => flash.reportFailure(error, 'Failed to create the usage plan'),
     });
   }
 

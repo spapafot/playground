@@ -1,5 +1,6 @@
 import FormField from '@cloudscape-design/components/form-field';
 import Select from '@cloudscape-design/components/select';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { useApis, useHttpStages, useRestStages } from '../apigateway-queries';
 import type { DomainKind } from './domain-names-types';
@@ -118,7 +119,7 @@ export function MappingTargetFields({
 }: MappingTargetFieldsProps) {
   const StageSelect = kind === 'http' ? HttpStageSelect : RestStageSelect;
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField label="API" errorText={apiError}>
         <ApiSelect
           kind={kind}
@@ -147,6 +148,6 @@ export function MappingTargetFields({
           />
         )}
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }

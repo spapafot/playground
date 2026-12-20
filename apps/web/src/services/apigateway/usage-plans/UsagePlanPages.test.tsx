@@ -30,7 +30,7 @@ const planKey: UsagePlanKey = {
   remaining: 98,
 };
 
-function mockPlansApi() {
+function mockPlansApi(overrides: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [PLANS_API]: { body: { usagePlans: [goldPlan] } },
     [`POST ${PLANS_API}`]: { status: 201, body: { usagePlan: goldPlan } },
@@ -48,6 +48,7 @@ function mockPlansApi() {
     '/api/apigateway/rest-apis/shop01/stages': {
       body: { stages: [createRestStage({ name: 'prod' }), createRestStage({ name: 'dev' })] },
     },
+    ...overrides,
   });
 }
 
@@ -166,6 +167,29 @@ describe('Create usage plan page with a WebSocket API', () => {
 });
 
 describe('Usage plan details page', () => {
+  it('should not ask for the usage plan again after deleting it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPlansApi({ [`DELETE ${PLANS_API}/p1gold`]: { status: 204 } });
+    renderApp('/apigateway/usage-plans/p1gold');
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByRole('textbox'), 'delete');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText(/was deleted\./)).toBeInTheDocument();
+    await screen.findByRole('heading', { name: /Usage plans/ });
+    const calls = fetchMock.mock.calls.map(
+      ([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`,
+    );
+    const deleteIndex = calls.indexOf(`DELETE ${PLANS_API}/p1gold`);
+    expect(deleteIndex).toBeGreaterThan(-1);
+    expect(calls.slice(deleteIndex + 1).filter((call) => call.includes('/p1gold'))).toEqual([]);
+  });
+
   it("should show the plan's stages and its keys with today's usage", async () => {
     // Arrange
     const user = userEvent.setup();

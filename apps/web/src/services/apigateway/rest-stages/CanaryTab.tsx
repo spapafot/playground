@@ -12,9 +12,9 @@ import { useNavigate } from 'react-router-dom';
 
 import { EmptyState } from '../../../components/EmptyState';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
+import { useFormFlash } from '../use-form-flash';
 import { ConfirmActionModal } from './ConfirmActionModal';
 import { useDeleteCanary, useDeployToCanary, usePromoteCanary } from './rest-stages-queries';
 import type { CanarySettings, RestStageDetail } from './rest-stages-types';
@@ -52,8 +52,7 @@ function OverridesTable({ canary }: { canary: CanarySettings }) {
 /** Built without a capture: the stage's canary, with deploy, promote and delete. */
 export function CanaryTab({ apiId, stage }: { apiId: string; stage: RestStageDetail }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-stages-canary-tab');
   const deploy = useDeployToCanary(apiId, stage.name);
   const promote = usePromoteCanary(apiId, stage.name);
   const remove = useDeleteCanary(apiId, stage.name);
@@ -80,8 +79,9 @@ export function CanaryTab({ apiId, stage }: { apiId: string; stage: RestStageDet
 
   function closeAfter(message: string, failure: string) {
     return {
-      onSuccess: () => notify({ type: 'success' as const, content: message }),
-      onError: (error: Parameters<typeof reportError>[0]) => reportError(error, failure),
+      onSuccess: () => flash.reportSuccess(message),
+      onError: (error: Parameters<typeof flash.reportFailure>[0]) =>
+        flash.reportFailure(error, failure),
       onSettled: () => setOpenModal(null),
     };
   }
@@ -89,11 +89,11 @@ export function CanaryTab({ apiId, stage }: { apiId: string; stage: RestStageDet
   function deployToCanary(): void {
     deploy.mutate(description.trim(), {
       onSuccess: ({ deploymentId }) =>
-        notify({
-          type: 'success',
-          content: `Successfully deployed to the canary of stage ${stage.name} (deployment ${deploymentId}).`,
-        }),
-      onError: (error) => reportError(error, `Failed to deploy to the canary of ${stage.name}`),
+        flash.reportSuccess(
+          `Successfully deployed to the canary of stage ${stage.name} (deployment ${deploymentId}).`,
+        ),
+      onError: (error) =>
+        flash.reportFailure(error, `Failed to deploy to the canary of ${stage.name}`),
       onSettled: () => {
         setOpenModal(null);
         setDescription('');

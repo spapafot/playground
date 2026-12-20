@@ -8,8 +8,8 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import { useSaveCanary } from './rest-stages-queries';
 import {
   buildCanaryInput,
@@ -27,8 +27,7 @@ const DEFAULT_PERCENT = '10';
 
 function CanaryForm({ apiId, stage }: LoadedStage) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-stages-canary-form');
   const save = useSaveCanary(apiId, stage.name);
   const existing = stage.canary;
   const [values, setValues] = useState<CanaryFormValues>(() => ({
@@ -46,15 +45,14 @@ function CanaryForm({ apiId, stage }: LoadedStage) {
     if (percentProblem || hasRowErrors(overrideErrors)) return;
     save.mutate(buildCanaryInput(values, existing?.useStageCache ?? false), {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: existing
+        flash.reportSuccess(
+          existing
             ? `Successfully updated the canary of stage ${stage.name}.`
             : `Successfully created a canary for stage ${stage.name}.`,
-        });
+        );
         navigate(backHref);
       },
-      onError: (error) => reportError(error, 'Failed to save the canary'),
+      onError: (error) => flash.reportFailure(error, 'Failed to save the canary'),
     });
   }
 

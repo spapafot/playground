@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createApiSummary,
   createHttpApiDetail,
@@ -105,6 +105,43 @@ describe('Create REST API page', () => {
     expect(getRequestBodies(fetchMock, 'POST', `${IMPORTS_API}/rest`)).toEqual([
       { body: YAML_DEFINITION, endpointType: 'EDGE', failOnWarnings: false },
     ]);
+  });
+
+  it('should replace earlier import failures with the success flash', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let importCalls = 0;
+    mockApi({
+      [`POST ${IMPORTS_API}/rest`]: () => {
+        importCalls += 1;
+        return importCalls < 3
+          ? {
+              status: 400,
+              body: errorBody('BadRequestException', `Invalid definition ${importCalls}`),
+            }
+          : { status: 201, body: { restApi, warnings: [] } };
+      },
+      [`${REST_APIS_API}/${restApi.id}`]: { body: { restApi } },
+      [`${REST_APIS_API}/${restApi.id}/resources`]: { body: { resources: createRestResources() } },
+    });
+    renderApp('/apigateway/apis/create/rest?type=import');
+    fireEvent.change(await screen.findByRole('textbox', { name: 'API definition' }), {
+      target: { value: YAML_DEFINITION },
+    });
+    await user.click(screen.getByRole('button', { name: 'Create API' }));
+    expect(await screen.findByText('Invalid definition 1')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Create API' }));
+    expect(await screen.findByText('Invalid definition 2')).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create API' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully imported REST API pets-api (${restApi.id}).`),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Failed to import REST API')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Invalid definition/)).not.toBeInTheDocument();
   });
 
   it('should create the example API from its definition', async () => {

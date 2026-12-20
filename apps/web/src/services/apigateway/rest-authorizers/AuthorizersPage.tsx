@@ -58,24 +58,29 @@ function AuthorizersContent({ apiId }: { apiId: string }) {
             cell: (authorizer) => authorizer.name,
             sortingField: 'name',
             isRowHeader: true,
+            // The widths add up to the table's width at 1440 px with the side navigation open.
+            width: 150,
           },
-          { id: 'id', header: 'Authorizer ID', cell: (authorizer) => authorizer.id },
+          { id: 'id', header: 'Authorizer ID', cell: (authorizer) => authorizer.id, width: 120 },
           {
             id: 'type',
             header: 'Authorizer type',
             cell: formatType,
+            width: 160,
           },
           {
             id: 'target',
             header: 'Lambda function or user pools',
             cell: formatAuthorizerTarget,
+            width: 190,
           },
           {
             id: 'source',
             header: 'Identity source',
             cell: (authorizer) => authorizer.identitySource || EMPTY_VALUE,
+            width: 220,
           },
-          { id: 'ttl', header: 'Authorization caching', cell: formatTtl },
+          { id: 'ttl', header: 'Authorization caching', cell: formatTtl, width: 170 },
         ]}
         emptyTitle="No authorizers"
         emptyDescription="Create an authorizer to control access to the API's methods."

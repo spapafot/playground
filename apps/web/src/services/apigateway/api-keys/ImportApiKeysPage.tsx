@@ -11,8 +11,9 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import { useImportApiKeys } from './api-keys-queries';
 
 const CSV_ROWS = 10;
@@ -26,7 +27,7 @@ function countLabel(count: number): string {
 export function ImportApiKeysPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-api-keys-import-api-keys-page');
   const importKeys = useImportApiKeys();
   const [files, setFiles] = useState<File[]>([]);
   const [csv, setCsv] = useState('');
@@ -52,7 +53,7 @@ export function ImportApiKeysPage() {
       { csv, failOnWarnings },
       {
         onSuccess: ({ ids, warnings }) => {
-          notify({ type: 'success', content: `Successfully imported ${countLabel(ids.length)}.` });
+          flash.reportSuccess(`Successfully imported ${countLabel(ids.length)}.`);
           if (warnings.length > 0) {
             notify({
               type: 'warning',
@@ -62,7 +63,7 @@ export function ImportApiKeysPage() {
           }
           navigate(apigatewayPaths.apiKeys);
         },
-        onError: (error) => reportError(error, 'Failed to import the API keys'),
+        onError: (error) => flash.reportFailure(error, 'Failed to import the API keys'),
       },
     );
   }

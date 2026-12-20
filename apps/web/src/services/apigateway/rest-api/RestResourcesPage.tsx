@@ -15,10 +15,10 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useDeleteMethod, useDeleteResource, useRestResources } from '../apigateway-queries';
 import type { RestMethodSummary, RestResource } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ResourceTree } from './ResourceTree';
 import {
@@ -76,8 +76,7 @@ interface ResourceDetailsProps {
 
 function ResourceDetails({ apiId, resource, onDeleted }: ResourceDetailsProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-api-resource-details');
   const deleteResource = useDeleteResource(apiId);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const isRoot = resource.path === ROOT_PATH;
@@ -85,10 +84,10 @@ function ResourceDetails({ apiId, resource, onDeleted }: ResourceDetailsProps) {
   function confirmDelete(): void {
     deleteResource.mutate(resource.id, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Resource ${resource.path} deleted successfully.` });
+        flash.reportSuccess(`Resource ${resource.path} deleted successfully.`);
         onDeleted();
       },
-      onError: (error) => reportError(error, `Failed to delete resource ${resource.path}`),
+      onError: (error) => flash.reportFailure(error, `Failed to delete resource ${resource.path}`),
       onSettled: () => setIsDeleteOpen(false),
     });
   }
@@ -140,8 +139,7 @@ function ResourceDetails({ apiId, resource, onDeleted }: ResourceDetailsProps) {
 
 function MethodsTable({ apiId, resource }: { apiId: string; resource: RestResource }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-api-methods-table');
   const deleteMethod = useDeleteMethod(apiId, resource.id);
   const [selectedMethods, setSelectedMethods] = useState<RestMethodSummary[]>([]);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -153,13 +151,10 @@ function MethodsTable({ apiId, resource }: { apiId: string; resource: RestResour
     const { httpMethod } = selectedMethod;
     deleteMethod.mutate(httpMethod, {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Method ${httpMethod} on ${resource.path} deleted successfully.`,
-        });
+        flash.reportSuccess(`Method ${httpMethod} on ${resource.path} deleted successfully.`);
         setSelectedMethods([]);
       },
-      onError: (error) => reportError(error, `Failed to delete method ${httpMethod}`),
+      onError: (error) => flash.reportFailure(error, `Failed to delete method ${httpMethod}`),
       onSettled: () => setIsDeleteOpen(false),
     });
   }

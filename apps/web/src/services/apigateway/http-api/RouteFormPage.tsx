@@ -14,7 +14,6 @@ import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import {
   DEFAULT_ROUTE_PATH,
   formatIntegrationTarget,
@@ -30,6 +29,7 @@ import {
   useUpdateRoute,
 } from '../apigateway-queries';
 import type { HttpRoute } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 
 const METHOD_OPTIONS = ROUTE_METHODS.map((method) => ({ value: method, label: method }));
 const NO_INTEGRATION_VALUE = '';
@@ -171,8 +171,7 @@ function RouteForm({
 export function CreateRoutePage() {
   const apiId = useParams().apiId ?? '';
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-create-route-page');
   const createRoute = useCreateRoute(apiId);
 
   function create(values: RouteFormValues): void {
@@ -188,10 +187,10 @@ export function CreateRoutePage() {
       },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully created route ${routeKey}.` });
+          flash.reportSuccess(`Successfully created route ${routeKey}.`);
           navigate(apigatewayPaths.httpRoutes(apiId));
         },
-        onError: (error) => reportError(error, `Failed to create route ${routeKey}`),
+        onError: (error) => flash.reportFailure(error, `Failed to create route ${routeKey}`),
       },
     );
   }
@@ -215,8 +214,7 @@ function toFormValues(route: HttpRoute): RouteFormValues {
 export function EditRoutePage() {
   const { apiId = '', routeId = '' } = useParams();
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-edit-route-page');
   const routes = useHttpRoutes(apiId);
   const updateRoute = useUpdateRoute(apiId);
 
@@ -256,10 +254,10 @@ export function EditRoutePage() {
       },
       {
         onSuccess: (updated) => {
-          notify({ type: 'success', content: `Successfully updated route ${updated.routeKey}.` });
+          flash.reportSuccess(`Successfully updated route ${updated.routeKey}.`);
           navigate(apigatewayPaths.httpRoutes(apiId));
         },
-        onError: (error) => reportError(error, `Failed to update route ${route.routeKey}`),
+        onError: (error) => flash.reportFailure(error, `Failed to update route ${route.routeKey}`),
       },
     );
   }

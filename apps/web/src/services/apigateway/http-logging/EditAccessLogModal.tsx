@@ -10,7 +10,7 @@ import type { UseMutationResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import {
   type AccessLogFormatName,
   type AccessLogFormats,
@@ -32,8 +32,7 @@ interface EditAccessLogModalProps {
 
 /** Built without a capture: the console's access log settings of an HTTP or WebSocket stage. */
 export function EditAccessLogModal({ stage, save, formats, onDismiss }: EditAccessLogModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-logging-edit-access-log-modal');
   const logGroups = useLogGroupOptions();
   const formatNames = Object.keys(formats) as AccessLogFormatName[];
   const [enabled, setEnabled] = useState(stage.accessLog !== null);
@@ -53,14 +52,11 @@ export function EditAccessLogModal({ stage, save, formats, onDismiss }: EditAcce
       },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Successfully updated the access logging of stage ${stage.name}.`,
-          });
+          flash.reportSuccess(`Successfully updated the access logging of stage ${stage.name}.`);
           onDismiss();
         },
         onError: (error) =>
-          reportError(error, `Failed to update the access logging of stage ${stage.name}`),
+          flash.reportFailure(error, `Failed to update the access logging of stage ${stage.name}`),
       },
     );
   }
@@ -95,7 +91,7 @@ export function EditAccessLogModal({ stage, save, formats, onDismiss }: EditAcce
           </Toggle>
         </FormField>
         {enabled && (
-          <>
+          <SpaceBetween size="l">
             <FormField
               label="Log destination"
               description="The log group must exist already. Choose one or enter its name or ARN."
@@ -141,7 +137,7 @@ export function EditAccessLogModal({ stage, save, formats, onDismiss }: EditAcce
                 />
               </SpaceBetween>
             </FormField>
-          </>
+          </SpaceBetween>
         )}
       </SpaceBetween>
     </Modal>

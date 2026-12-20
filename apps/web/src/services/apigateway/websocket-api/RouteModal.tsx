@@ -7,7 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import { RouteIntegrationFields } from './RouteIntegrationFields';
 import {
   createRouteDraft,
@@ -39,8 +39,7 @@ function validate(draft: RouteDraft, takenKeys: readonly string[], isNew: boolea
 
 /** Built without a capture: create a route, or change the integration of one. */
 export function RouteModal({ apiId, route, takenKeys, onDismiss }: RouteModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-websocket-api-route-modal');
   const createRoute = useCreateWebSocketRoute(apiId);
   const updateRoute = useUpdateWebSocketRoute(apiId);
   const isNew = route === null;
@@ -56,11 +55,14 @@ export function RouteModal({ apiId, route, takenKeys, onDismiss }: RouteModalPro
     if (hasErrors(validate(draft, takenKeys, isNew))) return;
     const input = toRouteInput(draft);
     const onError = (error: ApiError) =>
-      reportError(error, `Failed to ${isNew ? 'create' : 'update'} route ${input.routeKey}`);
+      flash.reportFailure(
+        error,
+        `Failed to ${isNew ? 'create' : 'update'} route ${input.routeKey}`,
+      );
     if (isNew) {
       createRoute.mutate(input, {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully created route ${input.routeKey}.` });
+          flash.reportSuccess(`Successfully created route ${input.routeKey}.`);
           onDismiss();
         },
         onError,
@@ -71,7 +73,7 @@ export function RouteModal({ apiId, route, takenKeys, onDismiss }: RouteModalPro
       { routeId: route.id, input: { integration: input.integration, twoWay: input.twoWay } },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully updated route ${input.routeKey}.` });
+          flash.reportSuccess(`Successfully updated route ${input.routeKey}.`);
           onDismiss();
         },
         onError,

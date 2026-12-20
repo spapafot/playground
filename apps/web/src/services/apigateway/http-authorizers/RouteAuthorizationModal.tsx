@@ -7,8 +7,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import type { HttpRoute } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 import {
   buildRouteAuthorization,
   formatAuthorizerKind,
@@ -56,8 +56,7 @@ export function RouteAuthorizationModal({
   authorizers,
   onDismiss,
 }: RouteAuthorizationModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-authorizers-route-authorization-modal');
   const setAuthorization = useSetRouteAuthorization(apiId);
   const [choice, setChoice] = useState(() => routeAuthorizationChoice(route));
   const [scopes, setScopes] = useState(route.authorizationScopes.join('\n'));
@@ -72,14 +71,11 @@ export function RouteAuthorizationModal({
       { routeId: route.id, input: buildRouteAuthorization(choice, scopes, authorizers) },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Successfully updated the authorization of ${route.routeKey}.`,
-          });
+          flash.reportSuccess(`Successfully updated the authorization of ${route.routeKey}.`);
           onDismiss();
         },
         onError: (error) =>
-          reportError(error, `Failed to update the authorization of ${route.routeKey}`),
+          flash.reportFailure(error, `Failed to update the authorization of ${route.routeKey}`),
       },
     );
   }

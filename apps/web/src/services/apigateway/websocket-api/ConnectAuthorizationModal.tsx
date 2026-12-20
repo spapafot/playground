@@ -8,7 +8,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../use-form-flash';
 import { useSetConnectAuthorization, useWebSocketAuthorizers } from './websocket-queries';
 import type { ConnectAuthorizationType, WebSocketRoute } from './websocket-types';
 
@@ -40,8 +40,7 @@ export function ConnectAuthorizationModal({
   route: WebSocketRoute;
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-websocket-api-connect-authorization-modal');
   const authorizers = useWebSocketAuthorizers(apiId);
   const setAuthorization = useSetConnectAuthorization(apiId);
   const [authorizationType, setAuthorizationType] = useState(() =>
@@ -75,13 +74,11 @@ export function ConnectAuthorizationModal({
       },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: 'Successfully updated the authorization of $connect.',
-          });
+          flash.reportSuccess('Successfully updated the authorization of $connect.');
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to update the authorization of $connect'),
+        onError: (error) =>
+          flash.reportFailure(error, 'Failed to update the authorization of $connect'),
       },
     );
   }

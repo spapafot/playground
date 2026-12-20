@@ -1,4 +1,4 @@
-import { validateFunction } from '../apigateway-format';
+import { toFunctionArn, validateFunction } from '../apigateway-format';
 import type { WebSocketAuthorizer, WebSocketAuthorizerInput } from './websocket-types';
 
 const MAX_NAME_LENGTH = 128;
@@ -97,7 +97,7 @@ export function hasAuthorizerErrors(errors: AuthorizerErrors): boolean {
 export function toAuthorizerInput(draft: AuthorizerDraft): WebSocketAuthorizerInput {
   return {
     name: draft.name.trim(),
-    functionArn: draft.functionArn.trim(),
+    functionArn: toFunctionArn(draft.functionArn),
     grantPermission: draft.grantPermission,
     identitySources: draft.identitySources.map(
       (source) => `route.request.${source.location}.${source.name.trim()}`,

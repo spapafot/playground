@@ -14,8 +14,8 @@ import { useNavigate } from 'react-router-dom';
 import type { ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import {
   buildHttpVpcLinkInput,
   buildRestVpcLinkInput,
@@ -69,7 +69,7 @@ function RestLinkFields({ values, errors, network, onChange }: FieldsProps) {
       description: loadBalancer.arn,
     }));
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField
         label={
           <>
@@ -101,7 +101,7 @@ function RestLinkFields({ values, errors, network, onChange }: FieldsProps) {
           onChange={({ detail }) => onChange({ targetArn: detail.selectedOption.value ?? null })}
         />
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 
@@ -117,7 +117,7 @@ function HttpLinkFields({ values, errors, network, onChange }: FieldsProps) {
     description: group.vpcId ?? undefined,
   }));
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField
         label="Subnets"
         description="API Gateway reaches your VPC through network interfaces in these subnets."
@@ -162,15 +162,14 @@ function HttpLinkFields({ values, errors, network, onChange }: FieldsProps) {
           }
         />
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 
 /** Built without a capture: the console's Create VPC link page for both API types. */
 export function CreateVpcLinkPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-vpc-links-create-vpc-link-page');
   const network = useVpcLinkNetwork();
   const restLinks = useRestVpcLinks();
   const httpLinks = useHttpVpcLinks();
@@ -195,10 +194,10 @@ export function CreateVpcLinkPage() {
     const name = values.name.trim();
     const handlers = {
       onSuccess: () => {
-        notify({ type: 'success', content: `Successfully created VPC link ${name}.` });
+        flash.reportSuccess(`Successfully created VPC link ${name}.`);
         navigate(apigatewayPaths.vpcLinks);
       },
-      onError: (error: ApiError) => reportError(error, 'Failed to create the VPC link'),
+      onError: (error: ApiError) => flash.reportFailure(error, 'Failed to create the VPC link'),
     };
     if (values.kind === 'rest') createRest.mutate(buildRestVpcLinkInput(values), handlers);
     else createHttp.mutate(buildHttpVpcLinkInput(values), handlers);

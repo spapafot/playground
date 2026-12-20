@@ -18,8 +18,8 @@ import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import {
   type AuthorizerFormErrors,
   type AuthorizerFormValues,
@@ -62,7 +62,7 @@ function OptionalLabel({ text }: { text: string }) {
 
 function TokenSourceFields({ values, errors, onChange }: FieldsProps) {
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField
         label="Token source"
         description="The name of the header that carries the token."
@@ -87,7 +87,7 @@ function TokenSourceFields({ values, errors, onChange }: FieldsProps) {
           onChange={({ detail }) => onChange({ tokenValidation: detail.value })}
         />
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 
@@ -154,7 +154,7 @@ function IdentitySourceFields({ values, errors, onChange }: FieldsProps) {
 
 function LambdaFields({ values, errors, onChange }: FieldsProps) {
   return (
-    <>
+    <SpaceBetween size="l">
       <LambdaFunctionField
         value={values.functionValue}
         errorText={errors.functionValue}
@@ -220,7 +220,7 @@ function LambdaFields({ values, errors, onChange }: FieldsProps) {
           />
         </FormField>
       )}
-    </>
+    </SpaceBetween>
   );
 }
 
@@ -234,7 +234,7 @@ function CognitoFields({ values, errors, onChange }: FieldsProps) {
       .map((arn) => ({ value: arn, label: arn.split('/').pop() ?? arn, description: arn })),
   ];
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField label="Cognito user pools" errorText={errors.userPoolArns}>
         <Multiselect
           selectedOptions={options.filter((option) => values.userPoolArns.includes(option.value))}
@@ -253,7 +253,7 @@ function CognitoFields({ values, errors, onChange }: FieldsProps) {
         />
       </FormField>
       <TokenSourceFields values={values} errors={errors} onChange={onChange} />
-    </>
+    </SpaceBetween>
   );
 }
 
@@ -265,8 +265,7 @@ interface AuthorizerFormProps {
 
 function AuthorizerForm({ apiId, authorizers, existing }: AuthorizerFormProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-authorizers-authorizer-form');
   const save = useSaveAuthorizer(apiId, existing?.id ?? null);
   const [values, setValues] = useState<AuthorizerFormValues>(() =>
     existing ? authorizerValuesFrom(existing) : createDefaultAuthorizerValues(),
@@ -290,16 +289,15 @@ function AuthorizerForm({ apiId, authorizers, existing }: AuthorizerFormProps) {
     const name = values.name.trim();
     save.mutate(buildAuthorizerInput(values, existing), {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: existing
+        flash.reportSuccess(
+          existing
             ? `Successfully updated authorizer ${name}.`
             : `Successfully created authorizer ${name}.`,
-        });
+        );
         navigate(listHref);
       },
       onError: (error) =>
-        reportError(
+        flash.reportFailure(
           error,
           existing ? 'Failed to update the authorizer' : 'Failed to create the authorizer',
         ),

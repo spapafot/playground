@@ -5,8 +5,8 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import { useUpdateStageVariables } from './rest-stages-queries';
 import {
   hasRowErrors,
@@ -21,8 +21,7 @@ import { VariableRowsEditor } from './VariableRowsEditor';
 
 function StageVariablesForm({ apiId, stage }: LoadedStage) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-stages-stage-variables-form');
   const update = useUpdateStageVariables(apiId, stage.name);
   const [rows, setRows] = useState<VariableRow[]>(() => toVariableRows(stage.variables));
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -35,13 +34,10 @@ function StageVariablesForm({ apiId, stage }: LoadedStage) {
     if (hasRowErrors(errors)) return;
     update.mutate(toVariables(rows), {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully updated the variables of stage ${stage.name}.`,
-        });
+        flash.reportSuccess(`Successfully updated the variables of stage ${stage.name}.`);
         navigate(backHref);
       },
-      onError: (error) => reportError(error, 'Failed to update the stage variables'),
+      onError: (error) => flash.reportFailure(error, 'Failed to update the stage variables'),
     });
   }
 

@@ -14,11 +14,11 @@ import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { RouterLink } from '../../../components/RouterLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useApigatewayAccount } from '../apigateway-queries';
 import { ClientCertificateSelect } from '../client-certificates/ClientCertificateSelect';
 import type { AccountSettings } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 import { useUpdateStageSettings } from './rest-stages-queries';
 import {
   buildStageSettings,
@@ -38,8 +38,7 @@ interface EditStageFormProps extends LoadedStage {
 
 function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-stages-edit-stage-form');
   const update = useUpdateStageSettings(apiId, stage.name);
   const [values, setValues] = useState<StageFormValues>(() => toStageFormValues(stage, account));
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -58,10 +57,10 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
     if (Object.keys(errors).length > 0) return;
     update.mutate(buildStageSettings(values), {
       onSuccess: () => {
-        notify({ type: 'success', content: `Successfully updated stage ${stage.name}.` });
+        flash.reportSuccess(`Successfully updated stage ${stage.name}.`);
         navigate(backHref);
       },
-      onError: (error) => reportError(error, `Failed to update stage ${stage.name}`),
+      onError: (error) => flash.reportFailure(error, `Failed to update stage ${stage.name}`),
     });
   }
 
@@ -120,7 +119,7 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
                 Enable throttling
               </Toggle>
               {values.throttlingEnabled && (
-                <>
+                <SpaceBetween size="l">
                   <FormField
                     label="Rate"
                     description="The steady number of requests per second the stage accepts."
@@ -147,7 +146,7 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
                       onChange={({ detail }) => change({ burstLimit: detail.value })}
                     />
                   </FormField>
-                </>
+                </SpaceBetween>
               )}
             </SpaceBetween>
           </Container>
@@ -212,7 +211,7 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
                 Custom access logging
               </Toggle>
               {values.accessLogEnabled && (
-                <>
+                <SpaceBetween size="l">
                   <FormField
                     label="Access log destination ARN"
                     errorText={shown.accessLogDestinationArn}
@@ -236,7 +235,7 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
                       onChange={({ detail }) => change({ accessLogFormat: detail.value })}
                     />
                   </FormField>
-                </>
+                </SpaceBetween>
               )}
             </SpaceBetween>
           </Container>

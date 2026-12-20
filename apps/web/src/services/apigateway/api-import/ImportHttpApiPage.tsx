@@ -8,8 +8,9 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
+import { useFormFlash } from '../use-form-flash';
 import { useImportHttpApi } from './api-import-queries';
 import { DefinitionField } from './DefinitionField';
 import { validateHttpDefinition } from './import-model';
@@ -19,7 +20,7 @@ import { importWarningsNotification } from './import-warnings';
 export function ImportHttpApiPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-api-import-import-http-api-page');
   const importApi = useImportHttpApi();
   const [definition, setDefinition] = useState('');
   const [failOnWarnings, setFailOnWarnings] = useState(false);
@@ -34,15 +35,12 @@ export function ImportHttpApiPage() {
       { body: definition, failOnWarnings },
       {
         onSuccess: ({ api, warnings }) => {
-          notify({
-            type: 'success',
-            content: `Successfully imported API ${api.name} (${api.id}).`,
-          });
+          flash.reportSuccess(`Successfully imported API ${api.name} (${api.id}).`);
           const warningsNotification = importWarningsNotification(warnings);
           if (warningsNotification) notify(warningsNotification);
           navigate(apigatewayPaths.httpRoutes(api.id));
         },
-        onError: (error) => reportError(error, 'Failed to import the API'),
+        onError: (error) => flash.reportFailure(error, 'Failed to import the API'),
       },
     );
   }
