@@ -11,8 +11,9 @@ import { countServices, type SummaryRow, summarizePolicy } from './policy-summar
 function Lines({ lines }: { lines: string[] }) {
   return (
     <SpaceBetween size="xxxs">
-      {lines.map((line) => (
-        <Box key={line}>{line}</Box>
+      {lines.map((line, index) => (
+        // A policy can repeat a resource or a condition, so the text alone is not a unique key
+        <Box key={`${index}-${line}`}>{line}</Box>
       ))}
     </SpaceBetween>
   );
