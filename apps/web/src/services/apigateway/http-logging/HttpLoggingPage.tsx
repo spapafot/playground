@@ -9,26 +9,21 @@ import { useParams } from 'react-router-dom';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
-import { apigatewayPaths } from '../apigateway-paths';
 import { useHttpStages } from '../apigateway-queries';
 import type { HttpStage } from '../apigateway-types';
 import { HttpApiLayout } from '../http-api/HttpApiLayout';
 import { findShownStage, useStageSelection } from '../http-api/stage-search-params';
-import { logGroupNameFromArn } from './access-log-model';
+import { ACCESS_LOG_FORMATS } from './access-log-model';
 import { EditAccessLogModal } from './EditAccessLogModal';
+import { useSaveAccessLog } from './http-logging-queries';
+import { LogDestination } from './LogDestination';
 
 const PAGE_NAME = 'Logging';
 
-function LogDestination({ arn }: { arn: string }) {
-  const name = logGroupNameFromArn(arn);
-  if (name === null) return <>{arn}</>;
-  return <RouterLink href={apigatewayPaths.logGroup(name)}>{name}</RouterLink>;
-}
-
 function AccessLogging({ apiId, stage }: { apiId: string; stage: HttpStage }) {
   const [isEditing, setIsEditing] = useState(false);
+  const saveAccessLog = useSaveAccessLog(apiId);
   const { accessLog } = stage;
 
   return (
@@ -64,7 +59,12 @@ function AccessLogging({ apiId, stage }: { apiId: string; stage: HttpStage }) {
         />
       </Container>
       {isEditing && (
-        <EditAccessLogModal apiId={apiId} stage={stage} onDismiss={() => setIsEditing(false)} />
+        <EditAccessLogModal
+          stage={stage}
+          save={saveAccessLog}
+          formats={ACCESS_LOG_FORMATS}
+          onDismiss={() => setIsEditing(false)}
+        />
       )}
     </>
   );

@@ -1,6 +1,6 @@
 // Browser smoke test for creating API Gateway APIs: the API types, the example REST API,
-// Import HTTP API and a WebSocket API with its routes, authorizers, stages and settings. Needs the
-// API, the web dev server and the emulator running.
+// Import HTTP API and a WebSocket API with its routes, authorizers, stages, access logging, metrics
+// and settings. Needs the API, the web dev server and the emulator running.
 // Usage: node scripts/smoke/apigateway-create.mjs [screenshot directory]
 //
 // The browser cannot open a WebSocket connection to the emulator, so the WebSocket part checks
@@ -11,6 +11,7 @@ import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 const suffix = uniqueSuffix();
 const webSocketName = `lc-apigw-smoke-ws-${suffix}`;
 const importedName = `lc-apigw-smoke-import-${suffix}`;
+const accessLogGroup = `lc-apigw-smoke-access-${suffix}`;
 const AUTHORIZER_FUNCTION_ARN = `arn:aws:lambda:us-east-1:000000000000:function:lc-apigw-smoke-auth-${suffix}`;
 const API_ID_IN_PATH = /\/apis\/(?:rest|http|websocket)\/([^/]+)\//;
 const HTTP_DEFINITION = JSON.stringify(
@@ -51,6 +52,7 @@ await runSmoke({
     '/apigateway/apis/websocket/lc-apigw-missing/routes',
     '/apigateway/apis/websocket/lc-apigw-missing/authorizers',
     '/apigateway/apis/websocket/lc-apigw-missing/stages',
+    '/apigateway/apis/websocket/lc-apigw-missing/metrics',
     '/apigateway/apis/websocket/lc-apigw-missing/settings',
   ],
   async walk({ page, log, openPage, screenshot, expectText, chooseOption, setEditorText }) {
@@ -142,7 +144,34 @@ await runSmoke({
       .getByRole('row', { name: /production/ })
       .getByText(/^wss:\/\//)
       .waitFor();
+
+    log('Turn on access logging');
+    await api('POST', '/cloudwatch/log-groups', { name: accessLogGroup });
+    await page
+      .getByRole('row', { name: /production/ })
+      .getByRole('radio')
+      .click();
+    await page.getByRole('button', { name: 'Edit access logging' }).click();
+    const accessLogDialog = page.getByRole('dialog');
+    await accessLogDialog.getByRole('checkbox', { name: /Turn on/ }).check();
+    const destinationField = accessLogDialog.getByRole('combobox', { name: /Log destination/ });
+    await destinationField.fill(accessLogGroup);
+    await destinationField.press('Escape');
+    await accessLogDialog.getByRole('button', { name: 'Use the CLF format' }).click();
+    await accessLogDialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expectText('Successfully updated the access logging of stage production.');
+    await page
+      .getByRole('row', { name: /production/ })
+      .getByRole('link', { name: accessLogGroup })
+      .waitFor();
     await screenshot('websocket-stages');
+
+    log('Open the stage metrics');
+    await page.getByRole('link', { name: 'Metrics', exact: true }).click();
+    await page.waitForURL(/\/metrics$/);
+    await page.getByRole('heading', { name: 'Stage metrics' }).waitFor();
+    await page.getByRole('region', { name: 'Message count (sum)' }).waitFor();
+    await screenshot('websocket-metrics');
 
     log('Edit the API details');
     await page.getByRole('link', { name: 'API settings', exact: true }).click();
@@ -183,6 +212,9 @@ await runSmoke({
     await screenshot('imported-http-api');
   },
   async cleanUp() {
+    await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(accessLogGroup)}`).catch(
+      () => {},
+    );
     if (created.webSocketApiId) {
       await api('DELETE', `/apigateway/http-apis/${created.webSocketApiId}`).catch(() => {});
     }

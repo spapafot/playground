@@ -7,6 +7,8 @@ import {
   expectStatus,
   LIVE_NAME_PREFIX,
   readJson,
+  readLogMessages,
+  removeLogGroup,
   sendJson,
 } from '../apigateway-live-helpers.js';
 import type { WebSocketApiDetail, WebSocketRoute, WebSocketStage } from './websocket-mappers.js';
@@ -43,6 +45,56 @@ afterEach(async () => {
 
 function send(url: string, action: string, waitMs = ANSWER_WAIT_MS): Promise<string | null> {
   return exchangeWebSocketMessage(url, JSON.stringify({ action }), emulatorHttpsAgent(), waitMs);
+}
+
+const ACCESS_LOG_FORMAT = '$context.requestId $context.routeKey $context.eventType $context.status';
+const POLL_ATTEMPTS = 20;
+const POLL_INTERVAL_MS = 500;
+const METRICS_WINDOW_MS = 10 * 60 * 1000;
+const METRICS_PERIOD_SECONDS = 60;
+
+interface MetricSeries {
+  id: string;
+  points: { value: number }[];
+}
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function metricTotal(metrics: MetricSeries[], id: string): number {
+  return (metrics.find((series) => series.id === id)?.points ?? []).reduce(
+    (sum, point) => sum + point.value,
+    0,
+  );
+}
+
+/** Polls until a line matches, since the lines of one connection arrive one by one. */
+async function waitForLogLine(logGroupName: string, pattern: RegExp): Promise<string[]> {
+  let lines: string[] = [];
+  for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt += 1) {
+    lines = await readLogMessages(logGroupName);
+    if (lines.some((line) => pattern.test(line))) break;
+    await wait(POLL_INTERVAL_MS);
+  }
+  return lines;
+}
+
+async function waitForMessageCount(stagePath: string, atLeast: number): Promise<MetricSeries[]> {
+  let metrics: MetricSeries[] = [];
+  for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt += 1) {
+    const endTime = Date.now() + METRICS_PERIOD_SECONDS * 1000;
+    const query = `startTime=${endTime - METRICS_WINDOW_MS}&endTime=${endTime}&period=${METRICS_PERIOD_SECONDS}`;
+    metrics = (
+      await readJson<{ metrics: MetricSeries[] }>(
+        await app.request(`${stagePath}/metrics?${query}`),
+        200,
+      )
+    ).metrics;
+    if (metricTotal(metrics, 'messageCount') >= atLeast) break;
+    await wait(POLL_INTERVAL_MS);
+  }
+  return metrics;
 }
 
 function stageUrl(stages: WebSocketStage[], name: string): string {
@@ -311,5 +363,62 @@ describeLive('API Gateway WebSocket APIs (live)', () => {
     expect(await send(`${url}?token=good`, 'ping')).toBe(PONG);
     await expect(send(url, 'ping')).rejects.toThrow('handshake answered 401');
     await expect(send(`${url}?token=bad`, 'ping')).rejects.toThrow('handshake answered 403');
+  });
+
+  it('should write access log lines and count the messages of a stage', async () => {
+    // Arrange
+    const name = uniqueName(`${LIVE_NAME_PREFIX}-ws`);
+    const logGroupName = `${name}-access`;
+    await readJson(
+      await sendJson('/api/cloudwatch/log-groups', 'POST', { name: logGroupName }),
+      201,
+    );
+    cleanups.push(() => removeLogGroup(logGroupName));
+    const { api } = await readJson<{ api: WebSocketApiDetail }>(
+      await sendJson(API_PATH, 'POST', {
+        name,
+        routeSelectionExpression: '$request.body.action',
+        ipAddressType: 'ipv4',
+        routes: [
+          { routeKey: '$default', integration: { type: 'mock', responseBody: PONG }, twoWay: true },
+        ],
+        stage: { name: 'production', autoDeploy: true },
+      }),
+      201,
+    );
+    cleanups.push(() => app.request(`/api/apigateway/http-apis/${api.id}`, { method: 'DELETE' }));
+    const stagePath = `${API_PATH}/${api.id}/stages/production`;
+    const destinationArn = `arn:aws:logs:us-east-1:000000000000:log-group:${logGroupName}`;
+
+    // Act
+    const { stages } = await readJson<{ stages: WebSocketStage[] }>(
+      await sendJson(`${stagePath}/access-log`, 'PUT', {
+        destinationArn,
+        format: ACCESS_LOG_FORMAT,
+      }),
+      200,
+    );
+    const answer = await send(stageUrl(stages, 'production'), 'ping');
+    const lines = await waitForLogLine(logGroupName, / \$default MESSAGE 200$/);
+    const metrics = await waitForMessageCount(stagePath, 1);
+    const { stages: cleared } = await readJson<{ stages: WebSocketStage[] }>(
+      await app.request(`${stagePath}/access-log`, { method: 'DELETE' }),
+      200,
+    );
+
+    // Assert
+    expect(stages[0]?.accessLog).toEqual({ destinationArn, format: ACCESS_LOG_FORMAT });
+    expect(answer).toBe(PONG);
+    expect(lines).toContainEqual(expect.stringMatching(/ \$connect CONNECT 200$/));
+    expect(lines).toContainEqual(expect.stringMatching(/ \$default MESSAGE 200$/));
+    expect(metricTotal(metrics, 'messageCount')).toBeGreaterThanOrEqual(1);
+    expect(metrics.map((series) => series.id)).toEqual([
+      'messageCount',
+      'integrationLatency',
+      'clientError',
+      'executionError',
+      'integrationError',
+    ]);
+    expect(cleared[0]?.accessLog).toBeNull();
   });
 });

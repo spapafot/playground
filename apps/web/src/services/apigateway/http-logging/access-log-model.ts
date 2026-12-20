@@ -9,6 +9,21 @@ export const ACCESS_LOG_FORMATS = {
 } as const;
 
 export type AccessLogFormatName = keyof typeof ACCESS_LOG_FORMATS;
+export type AccessLogFormats = Readonly<Record<AccessLogFormatName, string>>;
+
+/** The same formats with the fields of a WebSocket API: connections, events and routes. */
+export const WEBSOCKET_ACCESS_LOG_FORMATS: AccessLogFormats = {
+  CLF: '$context.identity.sourceIp - - [$context.requestTime] "$context.eventType $context.routeKey $context.connectionId" $context.status $context.requestId',
+  JSON: '{ "requestId":"$context.requestId", "ip": "$context.identity.sourceIp", "requestTime":"$context.requestTime", "eventType":"$context.eventType", "routeKey":"$context.routeKey", "status":"$context.status", "connectionId":"$context.connectionId" }',
+  XML: '<request id="$context.requestId"> <ip>$context.identity.sourceIp</ip> <requestTime>$context.requestTime</requestTime> <eventType>$context.eventType</eventType> <routeKey>$context.routeKey</routeKey> <status>$context.status</status> <connectionId>$context.connectionId</connectionId> </request>',
+  CSV: '$context.identity.sourceIp,$context.requestTime,$context.eventType,$context.routeKey,$context.status,$context.connectionId,$context.requestId',
+};
+
+/** A stage's access log settings, as HTTP and WebSocket stages both report them. */
+export interface AccessLogSettings {
+  destinationArn: string;
+  format: string;
+}
 
 const LOG_GROUP_ARN_PATTERN = /^arn:aws[a-z-]*:logs:[a-z0-9-]+:\d{12}:log-group:([\w#./-]+)$/;
 const LOG_GROUP_NAME_PATTERN = /^[\w#./-]+$/;

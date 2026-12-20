@@ -6,36 +6,39 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import Toggle from '@cloudscape-design/components/toggle';
+import type { UseMutationResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import type { ApiError } from '../../../api/client';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import type { HttpStage } from '../apigateway-types';
 import {
-  ACCESS_LOG_FORMATS,
   type AccessLogFormatName,
+  type AccessLogFormats,
+  type AccessLogSettings,
   logGroupArn,
   toDestinationArn,
   validateAccessLog,
 } from './access-log-model';
-import { useLogGroupOptions, useSaveAccessLog } from './http-logging-queries';
+import { type AccessLogChange, useLogGroupOptions } from './http-logging-queries';
 
 interface EditAccessLogModalProps {
-  apiId: string;
-  stage: HttpStage;
+  stage: { name: string; accessLog: AccessLogSettings | null };
+  /** Saves the settings of the stage's kind of API; null input turns access logging off. */
+  save: UseMutationResult<unknown, ApiError, AccessLogChange>;
+  /** The preset formats with that kind's fields; a stage without settings starts with JSON. */
+  formats: AccessLogFormats;
   onDismiss: () => void;
 }
 
-const FORMAT_NAMES = Object.keys(ACCESS_LOG_FORMATS) as AccessLogFormatName[];
-
-/** Built without a capture: the console's access log settings of an HTTP API stage. */
-export function EditAccessLogModal({ apiId, stage, onDismiss }: EditAccessLogModalProps) {
+/** Built without a capture: the console's access log settings of an HTTP or WebSocket stage. */
+export function EditAccessLogModal({ stage, save, formats, onDismiss }: EditAccessLogModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const save = useSaveAccessLog(apiId);
   const logGroups = useLogGroupOptions();
+  const formatNames = Object.keys(formats) as AccessLogFormatName[];
   const [enabled, setEnabled] = useState(stage.accessLog !== null);
   const [destination, setDestination] = useState(stage.accessLog?.destinationArn ?? '');
-  const [format, setFormat] = useState(stage.accessLog?.format ?? ACCESS_LOG_FORMATS.JSON);
+  const [format, setFormat] = useState(stage.accessLog?.format ?? formats.JSON);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = enabled && hasSubmitted ? validateAccessLog(destination, format) : {};
 
@@ -120,11 +123,11 @@ export function EditAccessLogModal({ apiId, stage, onDismiss }: EditAccessLogMod
             >
               <SpaceBetween size="xs">
                 <SpaceBetween direction="horizontal" size="xs">
-                  {FORMAT_NAMES.map((name) => (
+                  {formatNames.map((name) => (
                     <Button
                       key={name}
                       ariaLabel={`Use the ${name} format`}
-                      onClick={() => setFormat(ACCESS_LOG_FORMATS[name])}
+                      onClick={() => setFormat(formats[name])}
                     >
                       {name}
                     </Button>

@@ -61,6 +61,8 @@ export interface WebSocketStage {
   lastUpdatedDate: string | null;
   /** wss://host:port/<stage>, where clients connect. */
   url: string | null;
+  /** Where the stage writes one line per connection, message and disconnection. */
+  accessLog: { destinationArn: string; format: string } | null;
 }
 
 function emptyToNull(value: string | undefined): string | null {
@@ -123,5 +125,11 @@ export function toWebSocketStage(stage: Stage, apiEndpoint: string | null): WebS
     createdDate: toIsoDate(stage.CreatedDate),
     lastUpdatedDate: toIsoDate(stage.LastUpdatedDate),
     url: apiEndpoint ? `${apiEndpoint}/${name}` : null,
+    accessLog: stage.AccessLogSettings?.DestinationArn
+      ? {
+          destinationArn: stage.AccessLogSettings.DestinationArn,
+          format: stage.AccessLogSettings.Format ?? '',
+        }
+      : null,
   };
 }

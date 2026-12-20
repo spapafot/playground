@@ -10,7 +10,9 @@ import {
 import type { ApiError } from '../../../api/client';
 import { queryKeys } from '../../../api/queries';
 import { apigatewayKeys } from '../apigateway-queries';
-import { webSocketApi } from './websocket-api';
+import type { AccessLogChange } from '../http-logging/http-logging-queries';
+import type { StageMetricsSource } from '../http-metrics/http-metrics-queries';
+import { webSocketApi, webSocketStageMetricsPath } from './websocket-api';
 import type {
   ConnectAuthorizationInput,
   CreateWebSocketApiInput,
@@ -185,6 +187,23 @@ export function useCreateWebSocketStage(apiId: string) {
   return useStagesMutation<WebSocketStage[], CreateWebSocketStageInput>(apiId, (input) =>
     webSocketApi.createStage(apiId, input),
   );
+}
+
+export function useSaveWebSocketAccessLog(
+  apiId: string,
+): UseMutationResult<WebSocketStage[], ApiError, AccessLogChange> {
+  const queryClient = useQueryClient();
+  return useMutation<WebSocketStage[], ApiError, AccessLogChange>({
+    mutationFn: ({ stageName, input }) => webSocketApi.setAccessLog(apiId, stageName, input),
+    onSuccess: (stages) => queryClient.setQueryData(webSocketKeys.stages(apiId), stages),
+  });
+}
+
+export function webSocketStageMetricsSource(apiId: string, stageName: string): StageMetricsSource {
+  return {
+    path: webSocketStageMetricsPath(apiId, stageName),
+    queryKey: [...webSocketKeys.stages(apiId), stageName, 'metrics'],
+  };
 }
 
 export function useDeleteWebSocketStage(apiId: string) {

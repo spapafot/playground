@@ -1,9 +1,10 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { FUNCTION_ARN, lambdaFunctionOptions } from '../apigateway-test-data';
+import { WEBSOCKET_ACCESS_LOG_FORMATS } from '../http-logging/access-log-model';
 import type {
   WebSocketApiDetail,
   WebSocketAuthorizer,
@@ -71,6 +72,7 @@ const stages: WebSocketStage[] = [
     createdDate: null,
     lastUpdatedDate: null,
     url: 'wss://127.0.0.1:9301/manual',
+    accessLog: null,
   },
   {
     name: 'production',
@@ -81,6 +83,10 @@ const stages: WebSocketStage[] = [
     createdDate: null,
     lastUpdatedDate: null,
     url: 'wss://127.0.0.1:9301/production',
+    accessLog: {
+      destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:chat-access',
+      format: '$context.requestId $context.eventType',
+    },
   },
 ];
 
@@ -340,6 +346,41 @@ describe('WebSocket API routes page', () => {
 });
 
 describe('WebSocket API stages page', () => {
+  it('should show where each stage writes access logs and turn them on', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const accessLogPath = `${API_PATH}/stages/manual/access-log`;
+    const fetchMock = mockWebSocketApi({
+      [`PUT ${accessLogPath}`]: { body: { stages } },
+      '/api/cloudwatch/log-groups': { body: { logGroups: [{ name: 'chat-access' }] } },
+    });
+    renderApp(`${PAGE_PATH}/stages`);
+    expect(await screen.findByRole('link', { name: 'chat-access' })).toHaveAttribute(
+      'href',
+      '/cloudwatch/log-groups/chat-access',
+    );
+    expect(screen.getByRole('row', { name: /manual/ })).toHaveTextContent('Off');
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: /manual/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit access logging' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit access logging' }));
+    await user.click(dialog.getByRole('checkbox', { name: /Turn on/ }));
+    await user.type(dialog.getByRole('combobox', { name: /Log destination/ }), 'chat-access');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated the access logging of stage manual.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', accessLogPath)).toEqual([
+      {
+        destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:chat-access',
+        format: WEBSOCKET_ACCESS_LOG_FORMATS.JSON,
+      },
+    ]);
+  });
+
   it('should show WebSocket URLs and deploy only stages without auto-deploy', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -424,6 +465,69 @@ describe('WebSocket API $connect authorization', () => {
     expect(getRequestBodies(fetchMock, 'PUT', authorizationPath)).toEqual([
       { authorizationType: 'CUSTOM', authorizerId: 'auth1' },
     ]);
+  });
+});
+
+describe('WebSocket API metrics page', () => {
+  const NOW = new Date('2026-12-19T09:00:00.000Z');
+  const THREE_HOURS_MS = 3 * 3_600_000;
+
+  function metricsUrl(stageName: string): string {
+    const startTime = NOW.getTime() - THREE_HOURS_MS;
+    return `${API_PATH}/stages/${stageName}/metrics?startTime=${startTime}&endTime=${NOW.getTime()}&period=60`;
+  }
+
+  beforeEach(() => {
+    // Only Date is faked: the graphs ask for a window that ends now
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('should graph the first stage and switch to another stage', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi({
+      [metricsUrl('manual')]: {
+        body: {
+          metrics: [
+            {
+              id: 'messageCount',
+              label: 'MessageCount',
+              points: [{ timestamp: '2026-12-19T08:30:00.000Z', value: 4 }],
+            },
+          ],
+        },
+      },
+      [metricsUrl('production')]: { body: { metrics: [] } },
+    });
+    renderApp(`${PAGE_PATH}/metrics`);
+    expect(await screen.findByRole('heading', { name: 'Stage metrics' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Message count (sum)' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Integration errors (sum)' })).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^Stage/ }));
+    await user.click(await screen.findByRole('option', { name: 'production' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain(metricsUrl('production')),
+    );
+  });
+
+  it('should say that an API without stages has no metrics', async () => {
+    // Arrange
+    mockWebSocketApi({ [`${API_PATH}/stages`]: { body: { stages: [] } } });
+
+    // Act
+    renderApp(`${PAGE_PATH}/metrics`);
+
+    // Assert
+    expect(await screen.findByText('Create a stage to see its metrics.')).toBeInTheDocument();
   });
 });
 

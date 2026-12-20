@@ -109,17 +109,18 @@ describe('buildRestApiNavItems', () => {
 });
 
 describe('buildWebSocketApiNavItems', () => {
-  it('should list the routes, authorizers, stages and settings of the API after the service links', () => {
+  it('should list the routes, authorizers, stages, metrics and settings of the API after the service links', () => {
     // Act
     const links = collectLinks(buildWebSocketApiNavItems(API_ID, 'chat'));
 
     // Assert
     const apiPath = `/apigateway/apis/websocket/${API_ID}`;
-    expect(links.slice(-5)).toEqual([
+    expect(links.slice(-6)).toEqual([
       { text: `API: chat(${API_ID})`, href: apiPath },
       { text: 'Routes', href: `${apiPath}/routes` },
       { text: 'Authorizers', href: `${apiPath}/authorizers` },
       { text: 'Stages', href: `${apiPath}/stages` },
+      { text: 'Metrics', href: `${apiPath}/metrics` },
       { text: 'API settings', href: `${apiPath}/settings` },
     ]);
   });

@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
+import { metricsQuerySchema, toMetricWindow } from '../../shared/metrics-query.js';
 import { validate } from '../../../validation.js';
+import { accessLogSchema } from '../http-logging/routes.js';
 import {
   connectAuthorizationSchema,
   createRouteSchema,
@@ -12,12 +14,20 @@ import {
 } from './schemas.js';
 import type { WebSocketApiService } from './websocket-api-service.js';
 import type { WebSocketAuthorizersService } from './websocket-authorizers-service.js';
+import type { WebSocketStageSettingsService } from './websocket-stage-settings-service.js';
+
+export interface WebSocketApiRouteServices {
+  apis: WebSocketApiService;
+  authorizers: WebSocketAuthorizersService;
+  stageSettings: WebSocketStageSettingsService;
+}
 
 /** WebSocket APIs (/websocket-apis); listing and deleting go through /apis like the others. */
-export function createWebSocketApiRoutes(
-  service: WebSocketApiService,
-  authorizers: WebSocketAuthorizersService,
-) {
+export function createWebSocketApiRoutes({
+  apis: service,
+  authorizers,
+  stageSettings,
+}: WebSocketApiRouteServices) {
   return new Hono()
     .post('/', validate('json', createWebSocketApiSchema), async (context) => {
       const api = await service.createApi(context.req.valid('json'));
@@ -108,6 +118,36 @@ export function createWebSocketApiRoutes(
       await service.deleteStage(context.req.param('apiId'), context.req.param('stageName'));
       return context.body(null, 204);
     })
+    .put(
+      '/:apiId/stages/:stageName/access-log',
+      validate('json', accessLogSchema),
+      async (context) => {
+        const apiId = context.req.param('apiId');
+        await stageSettings.setAccessLog(
+          apiId,
+          context.req.param('stageName'),
+          context.req.valid('json'),
+        );
+        return context.json({ stages: await service.listStages(apiId) });
+      },
+    )
+    .delete('/:apiId/stages/:stageName/access-log', async (context) => {
+      const apiId = context.req.param('apiId');
+      await stageSettings.setAccessLog(apiId, context.req.param('stageName'), null);
+      return context.json({ stages: await service.listStages(apiId) });
+    })
+    .get(
+      '/:apiId/stages/:stageName/metrics',
+      validate('query', metricsQuerySchema),
+      async (context) => {
+        const metrics = await stageSettings.getStageMetrics(
+          context.req.param('apiId'),
+          context.req.param('stageName'),
+          toMetricWindow(context.req.valid('query')),
+        );
+        return context.json({ metrics });
+      },
+    )
     .post('/:apiId/deployments', validate('json', deployStageSchema), async (context) => {
       const { stageName, description } = context.req.valid('json');
       const stages = await service.deployStage(context.req.param('apiId'), stageName, description);

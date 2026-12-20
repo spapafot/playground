@@ -48,6 +48,7 @@ import type { AgentCoreTargetsService } from './agentcore-targets/agentcore-targ
 import { createAgentCoreTargetRoutes } from './agentcore-targets/routes.js';
 import type { WebSocketApiService } from './websocket-apis/websocket-api-service.js';
 import type { WebSocketAuthorizersService } from './websocket-apis/websocket-authorizers-service.js';
+import type { WebSocketStageSettingsService } from './websocket-apis/websocket-stage-settings-service.js';
 import { createApiImportRoutes } from './api-import/routes.js';
 import { createAccessAssociationRoutes } from './domain-names/access-associations-routes.js';
 import type { AccessAssociationsService } from './domain-names/access-associations-service.js';
@@ -82,6 +83,7 @@ export interface ApigatewayServices {
   apiImport: ApiImportService;
   webSocketApis: WebSocketApiService;
   webSocketAuthorizers: WebSocketAuthorizersService;
+  webSocketStageSettings: WebSocketStageSettingsService;
   agentCoreTargets: AgentCoreTargetsService;
 }
 
@@ -103,7 +105,11 @@ export function createApigatewayRoutes(services: ApigatewayServices) {
     .route('/imports', createApiImportRoutes(services.apiImport))
     .route(
       '/websocket-apis',
-      createWebSocketApiRoutes(services.webSocketApis, services.webSocketAuthorizers),
+      createWebSocketApiRoutes({
+        apis: services.webSocketApis,
+        authorizers: services.webSocketAuthorizers,
+        stageSettings: services.webSocketStageSettings,
+      }),
     )
     .route('/agentcore-targets', createAgentCoreTargetRoutes(services.agentCoreTargets))
     .route('/domain-names', createDomainNameRoutes(services.domainNames, services.apiMappings))

@@ -8,15 +8,23 @@ import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
+import { WEBSOCKET_ACCESS_LOG_FORMATS } from '../http-logging/access-log-model';
+import { EditAccessLogModal } from '../http-logging/EditAccessLogModal';
+import { LogDestination } from '../http-logging/LogDestination';
 import { CreateStageModal, DeployStageModal } from './StageModals';
 import { WebSocketApiLayout } from './WebSocketApiLayout';
-import { useDeleteWebSocketStage, useWebSocketStages } from './websocket-queries';
+import {
+  useDeleteWebSocketStage,
+  useSaveWebSocketAccessLog,
+  useWebSocketStages,
+} from './websocket-queries';
 import type { WebSocketStage } from './websocket-types';
 
 /** The dialogs keep their stage name, so they outlive the row the refreshed list drops. */
 type OpenModal =
   | { kind: 'create' }
   | { kind: 'deploy'; stageName: string }
+  | { kind: 'accessLog'; stage: WebSocketStage }
   | { kind: 'delete'; stageName: string }
   | null;
 
@@ -28,6 +36,7 @@ export function WebSocketStagesPage() {
   const apiId = useParams().apiId ?? '';
   const stages = useWebSocketStages(apiId);
   const deleteStage = useDeleteWebSocketStage(apiId);
+  const saveAccessLog = useSaveWebSocketAccessLog(apiId);
   const [modal, setModal] = useState<OpenModal>(null);
 
   return (
@@ -70,6 +79,12 @@ export function WebSocketStagesPage() {
                 cell: (stage) => stage.deploymentId ?? 'Not deployed',
               },
               {
+                id: 'accessLog',
+                header: 'Access logging',
+                cell: (stage) =>
+                  stage.accessLog ? <LogDestination arn={stage.accessLog.destinationArn} /> : 'Off',
+              },
+              {
                 id: 'lastUpdated',
                 header: 'Last updated',
                 cell: (stage) => formatDateTime(stage.lastUpdatedDate),
@@ -94,6 +109,12 @@ export function WebSocketStagesPage() {
                 >
                   Deploy
                 </Button>
+                <Button
+                  disabled={!selected}
+                  onClick={() => selected && setModal({ kind: 'accessLog', stage: selected })}
+                >
+                  Edit access logging
+                </Button>
                 <Button variant="primary" onClick={() => setModal({ kind: 'create' })}>
                   Create stage
                 </Button>
@@ -111,6 +132,14 @@ export function WebSocketStagesPage() {
             <DeployStageModal
               apiId={apiId}
               stageName={modal.stageName}
+              onDismiss={() => setModal(null)}
+            />
+          )}
+          {modal?.kind === 'accessLog' && (
+            <EditAccessLogModal
+              stage={modal.stage}
+              save={saveAccessLog}
+              formats={WEBSOCKET_ACCESS_LOG_FORMATS}
               onDismiss={() => setModal(null)}
             />
           )}

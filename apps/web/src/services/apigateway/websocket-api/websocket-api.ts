@@ -1,4 +1,5 @@
 import { request } from '../../../api/client';
+import type { AccessLogInput } from '../http-logging/http-logging-api';
 import type {
   ConnectAuthorizationInput,
   CreateWebSocketApiInput,
@@ -16,6 +17,15 @@ const WEBSOCKET_APIS_PATH = '/apigateway/websocket-apis';
 
 function apiPath(apiId: string): string {
   return `${WEBSOCKET_APIS_PATH}/${encodeURIComponent(apiId)}`;
+}
+
+function webSocketAccessLogPath(apiId: string, stageName: string): string {
+  return `${apiPath(apiId)}/stages/${encodeURIComponent(stageName)}/access-log`;
+}
+
+/** Where the stage's AWS/ApiGateway metrics are read. */
+export function webSocketStageMetricsPath(apiId: string, stageName: string): string {
+  return `${apiPath(apiId)}/stages/${encodeURIComponent(stageName)}/metrics`;
 }
 
 export const webSocketApi = {
@@ -94,6 +104,17 @@ export const webSocketApi = {
     request<void>(`${apiPath(apiId)}/authorizers/${encodeURIComponent(authorizerId)}`, {
       method: 'DELETE',
     }),
+  setAccessLog: async (
+    apiId: string,
+    stageName: string,
+    input: AccessLogInput | null,
+  ): Promise<WebSocketStage[]> =>
+    (
+      await request<{ stages: WebSocketStage[] }>(webSocketAccessLogPath(apiId, stageName), {
+        method: input === null ? 'DELETE' : 'PUT',
+        body: input ?? undefined,
+      })
+    ).stages,
   listStages: async (apiId: string): Promise<WebSocketStage[]> =>
     (await request<{ stages: WebSocketStage[] }>(`${apiPath(apiId)}/stages`)).stages,
   createStage: async (apiId: string, input: CreateWebSocketStageInput): Promise<WebSocketStage[]> =>

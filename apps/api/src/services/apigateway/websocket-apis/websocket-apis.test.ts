@@ -8,16 +8,21 @@ import {
   CreateRouteCommand,
   CreateRouteResponseCommand,
   CreateStageCommand,
+  DeleteAccessLogSettingsCommand,
   DeleteApiCommand,
   DeleteIntegrationCommand,
   DeleteRouteResponseCommand,
+  GetApiCommand,
   GetIntegrationResponsesCommand,
   GetIntegrationsCommand,
   GetRouteCommand,
   GetRouteResponsesCommand,
   GetRoutesCommand,
+  GetStagesCommand,
   UpdateRouteCommand,
+  UpdateStageCommand,
 } from '@aws-sdk/client-apigatewayv2';
+import { CloudWatchClient, GetMetricDataCommand } from '@aws-sdk/client-cloudwatch';
 import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import { Hono } from 'hono';
@@ -27,17 +32,20 @@ import { createTestApigatewayContext } from '../apigateway-test-context.js';
 import { createWebSocketApiRoutes } from './routes.js';
 import { createWebSocketApiService } from './websocket-api-service.js';
 import { createWebSocketAuthorizersService } from './websocket-authorizers-service.js';
+import { createWebSocketStageSettingsService } from './websocket-stage-settings-service.js';
 
 const httpMock = mockClient(ApiGatewayV2Client);
 const lambdaMock = mockClient(LambdaClient);
+const cloudwatchMock = mockClient(CloudWatchClient);
 const context = createTestApigatewayContext();
 const routes = new Hono()
   .route(
     '/websocket-apis',
-    createWebSocketApiRoutes(
-      createWebSocketApiService(context),
-      createWebSocketAuthorizersService(context),
-    ),
+    createWebSocketApiRoutes({
+      apis: createWebSocketApiService(context),
+      authorizers: createWebSocketAuthorizersService(context),
+      stageSettings: createWebSocketStageSettingsService(context),
+    }),
   )
   .onError((error, response) => {
     const apiError = toApiError(error);
@@ -76,6 +84,7 @@ function mockCreatedApi(): void {
 beforeEach(() => {
   httpMock.reset();
   lambdaMock.reset();
+  cloudwatchMock.reset();
 });
 
 describe('WebSocket APIs', () => {
@@ -448,6 +457,114 @@ describe('WebSocket APIs', () => {
       // Assert
       expect(response.status).toBe(400);
       expect(httpMock.commandCalls(UpdateRouteCommand)).toEqual([]);
+    });
+  });
+
+  describe('when changing stage settings', () => {
+    const LOG_GROUP_ARN = 'arn:aws:logs:us-east-1:000000000000:log-group:chat-access';
+    const ACCESS_LOG = {
+      destinationArn: LOG_GROUP_ARN,
+      format: '$context.requestId $context.eventType $context.routeKey $context.status',
+    };
+
+    function mockStages(accessLog: boolean): void {
+      httpMock.on(GetApiCommand).resolves({ ApiId: 'ws1', ApiEndpoint: 'wss://127.0.0.1:9301' });
+      httpMock.on(GetStagesCommand).resolves({
+        Items: [
+          {
+            StageName: 'production',
+            AccessLogSettings: accessLog
+              ? { DestinationArn: LOG_GROUP_ARN, Format: ACCESS_LOG.format }
+              : undefined,
+          },
+        ],
+      });
+    }
+
+    it('should turn on access logging and answer with the stages', async () => {
+      // Arrange
+      mockStages(true);
+
+      // Act
+      const response = await send(
+        '/websocket-apis/ws1/stages/production/access-log',
+        'PUT',
+        ACCESS_LOG,
+      );
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(httpMock.commandCalls(UpdateStageCommand)[0]?.args[0].input).toEqual({
+        ApiId: 'ws1',
+        StageName: 'production',
+        AccessLogSettings: { DestinationArn: LOG_GROUP_ARN, Format: ACCESS_LOG.format },
+      });
+      const body = (await response.json()) as { stages: { accessLog: unknown }[] };
+      expect(body.stages[0]?.accessLog).toEqual(ACCESS_LOG);
+    });
+
+    it('should refuse a format without the request ID', async () => {
+      // Act
+      const response = await send('/websocket-apis/ws1/stages/production/access-log', 'PUT', {
+        ...ACCESS_LOG,
+        format: '$context.eventType',
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(httpMock.commandCalls(UpdateStageCommand)).toEqual([]);
+    });
+
+    it('should turn off access logging', async () => {
+      // Arrange
+      mockStages(false);
+
+      // Act
+      const response = await send(
+        '/websocket-apis/ws1/stages/production/access-log',
+        'DELETE',
+        undefined,
+      );
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(httpMock.commandCalls(DeleteAccessLogSettingsCommand)[0]?.args[0].input).toEqual({
+        ApiId: 'ws1',
+        StageName: 'production',
+      });
+      const body = (await response.json()) as { stages: { accessLog: unknown }[] };
+      expect(body.stages[0]?.accessLog).toBeNull();
+    });
+
+    it('should read the WebSocket metrics of a stage', async () => {
+      // Arrange
+      cloudwatchMock.on(GetMetricDataCommand).resolves({
+        MetricDataResults: [
+          { Id: 'messageCount', Timestamps: [new Date('2026-12-19T08:30:00Z')], Values: [4] },
+        ],
+      });
+
+      // Act
+      const response = await routes.request(
+        '/websocket-apis/ws1/stages/production/metrics?startTime=1766130000000&endTime=1766133600000&period=60',
+      );
+
+      // Assert
+      expect(response.status).toBe(200);
+      const query = cloudwatchMock.commandCalls(GetMetricDataCommand)[0]?.args[0].input;
+      expect(query?.MetricDataQueries?.map((item) => item.MetricStat?.Metric?.MetricName)).toEqual([
+        'MessageCount',
+        'IntegrationLatency',
+        'ClientError',
+        'ExecutionError',
+        'IntegrationError',
+      ]);
+      expect(query?.MetricDataQueries?.[0]?.MetricStat?.Metric?.Dimensions).toEqual([
+        { Name: 'ApiId', Value: 'ws1' },
+        { Name: 'Stage', Value: 'production' },
+      ]);
+      const body = (await response.json()) as { metrics: { id: string }[] };
+      expect(body.metrics.map((series) => series.id)).toContain('messageCount');
     });
   });
 });

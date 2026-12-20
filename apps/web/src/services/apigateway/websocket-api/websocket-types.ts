@@ -20,6 +20,12 @@ export interface WebSocketIntegration {
   responseBody: string | null;
 }
 
+/** Where a stage writes one line per connection, message and disconnection. */
+export interface WebSocketAccessLog {
+  destinationArn: string;
+  format: string;
+}
+
 export interface WebSocketRoute {
   id: string;
   routeKey: string;
@@ -72,6 +78,7 @@ export interface WebSocketStage {
   createdDate: string | null;
   lastUpdatedDate: string | null;
   url: string | null;
+  accessLog: WebSocketAccessLog | null;
 }
 
 export interface CreateWebSocketApiInput {
