@@ -193,7 +193,27 @@ export async function useDashboardWidgets(context) {
   await useExplorerWidget(context);
 }
 
-/** Deletes the custom widget's function, its role and its log group, if they are still there. */
+/**
+ * The customer managed policies only this role uses: Playground's Lambda API makes one when it
+ * creates an execution role, and deleting the role only detaches it.
+ */
+async function ownCustomerManagedPolicyArns(api, roleName) {
+  const response = await api('GET', `/iam/roles/${encodeURIComponent(roleName)}/policies`).catch(
+    () => null,
+  );
+  const body = response?.ok ? await response.json().catch(() => null) : null;
+  return (body?.policies ?? [])
+    .filter(
+      (policy) =>
+        policy.type === 'Customer managed' && policy.attachmentCount === 1 && policy.policyArn,
+    )
+    .map((policy) => policy.policyArn);
+}
+
+/**
+ * Deletes the custom widget's function, its log group, its role and the managed policy made with
+ * the role, if they are still there.
+ */
 export async function cleanUpDashboardWidgets(api, suffix) {
   const { customWidgetFunction } = dashboardWidgetsNames(suffix);
   if (customWidgetRoleName === null) {
@@ -209,6 +229,11 @@ export async function cleanUpDashboardWidgets(api, suffix) {
     `/cloudwatch/log-groups/${encodeURIComponent(`/aws/lambda/${customWidgetFunction}`)}`,
   ).catch(() => {});
   if (customWidgetRoleName !== null) {
+    const policyArns = await ownCustomerManagedPolicyArns(api, customWidgetRoleName);
+    // Deleting the role detaches its policies first, so the policies can be deleted after it
     await api('DELETE', `/iam/roles/${encodeURIComponent(customWidgetRoleName)}`).catch(() => {});
+    for (const policyArn of policyArns) {
+      await api('DELETE', `/iam/policies/${encodeURIComponent(policyArn)}`).catch(() => {});
+    }
   }
 }
