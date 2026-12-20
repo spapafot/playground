@@ -175,9 +175,18 @@ async function screenshot(page, label) {
   await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
 }
 
+// Cloudscape reports misuse (duplicate hrefs, bad props) as [AwsUi] warnings. The locale warning
+// comes from the browser's locale reaching DateRangePicker and is fixed app-wide, not here.
+const AWSUI_WARNING = /^\[AwsUi\]/;
+const KNOWN_LOCALE_WARNING = /Invalid locale provided/;
+
 function watchForProblems(page) {
   page.on('console', (message) => {
-    if (message.type() === 'error') recordProblem(`console error: ${message.text()}`);
+    const text = message.text();
+    if (message.type() === 'error') recordProblem(`console error: ${text}`);
+    if (AWSUI_WARNING.test(text) && !KNOWN_LOCALE_WARNING.test(text)) {
+      recordProblem(`console ${message.type()}: ${text}`);
+    }
   });
   page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
   page.on('response', (response) => {
