@@ -85,7 +85,7 @@ Capture limitations, not features: 07 is "access denied" for `logs:GetLogEvents`
 - Table header "Log streams" with counter "(40)", or "(100+)" when more streams can be loaded. Description: "By default, we only load the most recent log streams." followed by a link "Load more." when there are more.
 - Actions in order: refresh icon, "Delete" (disabled without a selection), "Create log stream", "Search all log streams" (a link button to the search page).
 - Filter placeholder "Filter log streams or try prefix search", or "Filter loaded log streams or try prefix search" when more streams exist. Checkboxes "Exact match" (unchecked) and "Show expired" + Info (left out: the emulator does not expire events). Typing filters the loaded streams; Enter runs a prefix search on the server (DescribeLogStreams `logStreamNamePrefix`, case-sensitive).
-- Columns: Log stream (link to the events page) | Last event time (default sort, descending). Format "2026-08-10 08:55:55 (UTC)". A stream without events shows "-".
+- Columns: Log stream (link to the events page) | Last event time (default sort, descending). Format "August 10, 2026, 10:55:55 (UTC+02:00)", the date format of the rest of the log group page (the console shows "2026-08-10 08:55:55 (UTC)" here). A stream without events shows "-".
 - Multi selection (checkboxes). Playground shows 50 streams per page (one DescribeLogStreams batch); the console shows its 40 on one page.
 
 ### Create log stream dialog (admin capture 04)

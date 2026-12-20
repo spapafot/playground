@@ -12,9 +12,9 @@ import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink, useFollowLink } from '../../../../components/RouterLink';
 import { TablePreferences } from '../../../../components/TablePreferences';
+import { formatDateTime } from '../../../../utils/format';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
 import { ActionLink } from '../ActionLink';
-import { formatLastEventTime } from '../logs-format';
 import { useLogStreams } from '../logs-queries';
 import type { LogStreamSummary } from '../logs-types';
 import { CreateLogStreamModal } from './CreateLogStreamModal';
@@ -32,7 +32,7 @@ function lastEventSortValue(stream: LogStreamSummary): number {
 const LAST_EVENT_TIME_COLUMN: TableProps.ColumnDefinition<LogStreamSummary> = {
   id: 'lastEventTime',
   header: 'Last event time',
-  cell: (stream) => formatLastEventTime(stream.lastEventTime),
+  cell: (stream) => formatDateTime(stream.lastEventTime),
   sortingComparator: (first, second) => lastEventSortValue(first) - lastEventSortValue(second),
 };
 

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   formatEventTimestamp,
-  formatLastEventTime,
   formatLogClass,
   formatMessageForDisplay,
   formatRetention,
@@ -91,16 +90,6 @@ describe('formatEventTimestamp', () => {
     expect(formatEventTimestamp('2026-11-14T14:50:45.440Z', 'local')).toMatch(
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.440[+-]\d{2}:\d{2}$/,
     );
-  });
-});
-
-describe('formatLastEventTime', () => {
-  it('should show the UTC time to the second, as the stream list does', () => {
-    expect(formatLastEventTime('2026-08-10T08:55:55.123Z')).toBe('2026-08-10 08:55:55 (UTC)');
-  });
-
-  it('should show "-" for a stream without events', () => {
-    expect(formatLastEventTime(null)).toBe('-');
   });
 });
 
