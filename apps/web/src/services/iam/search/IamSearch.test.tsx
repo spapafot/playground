@@ -47,6 +47,19 @@ describe('IamSearch', () => {
     expect(listRequests(fetchMock)).toEqual([]);
   });
 
+  it('should say so when nothing matches', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockIamLists();
+    renderApp('/iam/dashboard');
+
+    // Act
+    await user.type(await screen.findByRole('combobox', { name: 'Search IAM' }), 'zzz');
+
+    // Assert
+    expect(await screen.findByText('No matching IAM resources')).toBeVisible();
+  });
+
   it('should open the matching resource that is chosen', async () => {
     // Arrange
     const user = userEvent.setup();

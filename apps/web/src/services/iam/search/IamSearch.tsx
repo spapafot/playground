@@ -16,6 +16,8 @@ function groupLabel(group: IamSearchGroup): string {
   return `${group.label} (first ${MAX_RESULTS_PER_GROUP} of ${group.total})`;
 }
 
+const NO_MATCH_TEXT = 'No matching IAM resources';
+
 function toOptions(groups: readonly IamSearchGroup[]): AutosuggestProps.Options {
   return groups.map((group) => ({
     label: groupLabel(group),
@@ -73,7 +75,9 @@ export function IamSearch() {
       statusType={enabled ? statusType : 'finished'}
       loadingText="Loading IAM resources"
       errorText="IAM resources couldn't be loaded"
-      empty="No matching IAM resources"
+      // Autosuggest shows "empty" only before anything is typed; a search with no result needs
+      // the filtering text, which it shows once the lists have loaded
+      filteringResultsText={(matchesCount) => (matchesCount === 0 ? NO_MATCH_TEXT : '')}
       placeholder="Search IAM"
       ariaLabel="Search IAM"
       onChange={({ detail }) => setSearchText(detail.value)}
