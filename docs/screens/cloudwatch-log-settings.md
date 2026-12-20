@@ -65,7 +65,7 @@ A taken filter name is shown on the Filter name field. Dimensions and a default 
 - Each ARN is checked for its shape before anything is sent, with a message naming the expected form: `arn:aws:lambda:<region>:<account id>:function:<name>`, `arn:aws:kinesis:<region>:<account id>:stream/<name>` or `arn:aws:firehose:<region>:<account id>:deliverystream/<name>`.
 - "Edit" opens "Edit <destination> subscription filter" with the stored values: the name can't be changed and the destination type stays; the primary button is "Save changes". A filter to another kind of destination can't be edited.
 - No OpenSearch Service destination: the console creates a Lambda function that forwards to the domain, which Playground does not build. Playground doesn't create Kinesis data streams or Firehose streams, so their ARNs are typed.
-- For a Lambda destination Playground first lets CloudWatch Logs invoke the function, as the console does. A new role for a stream trusts CloudWatch Logs and may put records into that stream only. Both are removed again when the filter is refused.
+- For a Lambda destination Playground first lets CloudWatch Logs invoke the function, as the console does. A new role for a stream trusts CloudWatch Logs and may put records into that stream only. Both are removed again when the filter is refused. Deleting a Lambda filter also removes the invoke statement Playground added for it (one per log group and filter); other statements stay. A taken new role name: "A role named <name> already exists. Choose it as an existing role or enter another name." on the role field.
 
 ### Contributor Insights
 

@@ -1,5 +1,6 @@
 import {
   CloudWatchLogsClient,
+  DeleteSubscriptionFilterCommand,
   DescribeLogGroupsCommand,
   DescribeSubscriptionFiltersCommand,
   PutSubscriptionFilterCommand,
@@ -19,6 +20,7 @@ import {
 } from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { toApiError } from '../../../emulator/errors.js';
 import {
   SUBSCRIPTION_ROLE_DESCRIPTION,
   createSubscriptionFiltersService,
@@ -151,20 +153,27 @@ describe('subscription filters service', () => {
     );
   });
 
-  it('should keep a role whose name was already taken', async () => {
+  it('should keep a role whose name was already taken and report it as a 400', async () => {
     // Arrange
     logsMock.on(DescribeSubscriptionFiltersCommand).resolves({ subscriptionFilters: [] });
     iamMock.on(CreateRoleCommand).rejects(sdkError('EntityAlreadyExistsException'));
 
     // Act
-    const creating = service.createSubscriptionFilter(GROUP_NAME, {
-      name: 'ship',
-      filterPattern: '',
-      destination: { type: 'kinesis', streamArn: STREAM_ARN, role: { newRoleName: 'taken' } },
-    });
+    const error: unknown = await service
+      .createSubscriptionFilter(GROUP_NAME, {
+        name: 'ship',
+        filterPattern: '',
+        destination: { type: 'kinesis', streamArn: STREAM_ARN, role: { newRoleName: 'taken' } },
+      })
+      .catch((caught: unknown) => caught);
 
-    // Assert
-    await expect(creating).rejects.toThrow('EntityAlreadyExistsException');
+    // Assert: IAM's own 409 would read as a taken filter name
+    expect(toApiError(error)).toEqual({
+      status: 400,
+      code: 'RoleNameTakenException',
+      message:
+        'A role named taken already exists. Choose it as an existing role or enter another name.',
+    });
     expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(0);
     expect(logsMock.commandCalls(PutSubscriptionFilterCommand)).toHaveLength(0);
   });
@@ -205,6 +214,63 @@ describe('subscription filters service', () => {
       distribution: 'Random',
     });
     expect(filter.name).toBe('ship');
+  });
+
+  it('should remove the invoke statement it added when a Lambda filter is deleted', async () => {
+    // Arrange
+    logsMock
+      .on(DescribeSubscriptionFiltersCommand)
+      .resolves({ subscriptionFilters: [savedFilter(FUNCTION_ARN)] });
+    logsMock.on(DeleteSubscriptionFilterCommand).resolves({});
+    lambdaMock.on(AddPermissionCommand).resolves({});
+    lambdaMock.on(RemovePermissionCommand).resolves({});
+    logsMock.on(PutSubscriptionFilterCommand).resolves({});
+    await service.updateSubscriptionFilter(GROUP_NAME, 'ship', {
+      filterPattern: '',
+      destination: { type: 'lambda', functionArn: FUNCTION_ARN },
+    });
+    const addedStatementId =
+      lambdaMock.commandCalls(AddPermissionCommand)[0]?.args[0].input.StatementId;
+
+    // Act
+    await service.deleteSubscriptionFilter(GROUP_NAME, 'ship');
+
+    // Assert
+    expect(logsMock.commandCalls(DeleteSubscriptionFilterCommand)).toHaveLength(1);
+    expect(lambdaMock.commandCalls(RemovePermissionCommand)[0]?.args[0].input).toEqual({
+      FunctionName: FUNCTION_ARN,
+      StatementId: addedStatementId,
+    });
+  });
+
+  it('should delete a filter whose statement is already gone', async () => {
+    // Arrange
+    logsMock
+      .on(DescribeSubscriptionFiltersCommand)
+      .resolves({ subscriptionFilters: [savedFilter(FUNCTION_ARN)] });
+    logsMock.on(DeleteSubscriptionFilterCommand).resolves({});
+    lambdaMock.on(RemovePermissionCommand).rejects(sdkError('ResourceNotFoundException'));
+
+    // Act
+    const deleting = service.deleteSubscriptionFilter(GROUP_NAME, 'ship');
+
+    // Assert
+    await expect(deleting).resolves.toBeUndefined();
+  });
+
+  it('should leave Lambda permissions alone when a stream filter is deleted', async () => {
+    // Arrange
+    logsMock
+      .on(DescribeSubscriptionFiltersCommand)
+      .resolves({ subscriptionFilters: [savedFilter(STREAM_ARN)] });
+    logsMock.on(DeleteSubscriptionFilterCommand).resolves({});
+
+    // Act
+    await service.deleteSubscriptionFilter(GROUP_NAME, 'ship');
+
+    // Assert
+    expect(logsMock.commandCalls(DeleteSubscriptionFilterCommand)).toHaveLength(1);
+    expect(lambdaMock.commandCalls(RemovePermissionCommand)).toHaveLength(0);
   });
 
   it('should answer 404 when the edited filter does not exist', async () => {

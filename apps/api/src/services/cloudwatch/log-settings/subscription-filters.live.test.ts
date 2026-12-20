@@ -15,6 +15,7 @@ const HTTP_BAD_REQUEST = 400;
 const HTTP_CREATED = 201;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
+const HTTP_NO_CONTENT = 204;
 const DELIVERY_POLL_ATTEMPTS = 40;
 const DELIVERY_POLL_INTERVAL_MS = 250;
 const ACCOUNT = '000000000000';
@@ -28,6 +29,7 @@ const getLogsClient = new ClientFactory(config, new EmulatorConnection(config)).
 );
 const createdGroups: string[] = [];
 const createdFunctions: string[] = [];
+const createdRoles: string[] = [];
 
 type Json = Record<string, unknown>;
 
@@ -84,9 +86,16 @@ async function deliveredMessages(functionName: string): Promise<string[]> {
   return [];
 }
 
+/** A function without any statement has no policy, which GetPolicy answers as not found. */
+async function statementIds(functionName: string): Promise<string[]> {
+  return lambda.functionStatementIds(functionName).catch(() => []);
+}
+
 afterAll(async () => {
   for (const name of createdFunctions) await lambda.deleteLoggingFunction(name);
   for (const name of createdGroups) await call(groupPath(name), 'DELETE');
+  for (const name of createdRoles)
+    await app.request(`/api/iam/roles/${name}`, { method: 'DELETE' });
 }, LAMBDA_LIVE_TEST_TIMEOUT_MS);
 
 describeLive('Subscription filter edits against the emulator', () => {
@@ -158,4 +167,83 @@ describeLive('Subscription filter edits against the emulator', () => {
       ).toEqual([]);
     },
   );
+
+  it(
+    "should remove a deleted Lambda filter's own invoke statement and keep the others",
+    async () => {
+      // Arrange: two log groups send to one function, each with its own statement
+      const first = await createGroup();
+      const second = await createGroup();
+      const functionName = uniqueName('lc-cw-lx-fn');
+      const functionArn = await lambda.createLoggingFunction(functionName);
+      createdFunctions.push(functionName);
+      const filter = {
+        name: 'ship',
+        filterPattern: '',
+        destination: { type: 'lambda', functionArn },
+      };
+      for (const group of [first, second]) {
+        expect(
+          (await call(`${groupPath(group)}/subscription-filters`, 'POST', filter)).status,
+        ).toBe(HTTP_CREATED);
+      }
+      const before = await statementIds(functionName);
+
+      // Act
+      const deleted = await call(`${groupPath(first)}/subscription-filters/ship`, 'DELETE');
+      const afterFirst = await statementIds(functionName);
+      await call(`${groupPath(second)}/subscription-filters/ship`, 'DELETE');
+      const afterSecond = await statementIds(functionName);
+
+      // Assert
+      expect(deleted.status).toBe(HTTP_NO_CONTENT);
+      expect(before).toHaveLength(2);
+      expect(afterFirst).toHaveLength(1);
+      expect(before).toContain(afterFirst[0]);
+      expect(afterSecond).toEqual([]);
+    },
+    LAMBDA_LIVE_TEST_TIMEOUT_MS,
+  );
+
+  it('should refuse a taken new role name with a 400 and leave the role as it was', async () => {
+    // Arrange
+    const group = await createGroup();
+    const roleName = uniqueName('lc-cw-lx-taken');
+    const trustPolicy = JSON.stringify({
+      Version: '2012-10-17',
+      Statement: [
+        { Effect: 'Allow', Principal: { Service: 'ec2.amazonaws.com' }, Action: 'sts:AssumeRole' },
+      ],
+    });
+    const role = await app.request('/api/iam/roles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roleName, trustPolicy }),
+    });
+    expect(role.status).toBe(HTTP_CREATED);
+    createdRoles.push(roleName);
+
+    // Act
+    const refused = await call(`${groupPath(group)}/subscription-filters`, 'POST', {
+      name: 'ship',
+      filterPattern: '',
+      destination: {
+        type: 'kinesis',
+        streamArn: `arn:aws:kinesis:us-east-1:${ACCOUNT}:stream/lc-cw-lx-missing`,
+        role: { newRoleName: roleName },
+      },
+    });
+    const kept = await app.request(`/api/iam/roles/${roleName}`);
+
+    // Assert: IAM's own 409 would read as a taken filter name
+    expect(refused.status).toBe(HTTP_BAD_REQUEST);
+    expect(refused.body).toMatchObject({
+      error: {
+        code: 'RoleNameTakenException',
+        message: `A role named ${roleName} already exists. Choose it as an existing role or enter another name.`,
+      },
+    });
+    expect(kept.status).toBe(HTTP_OK);
+    expect(JSON.stringify(await kept.json())).toContain('ec2.amazonaws.com');
+  });
 });

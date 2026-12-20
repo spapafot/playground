@@ -27,7 +27,8 @@ import {
 
 const LOGS_PRINCIPAL = 'logs.amazonaws.com';
 const FILTER_EXISTS_CODE = 'ResourceAlreadyExistsException';
-const ROLE_EXISTS_CODE = 'EntityAlreadyExistsException';
+/** The API's name for a taken new role name; its message says what to do. */
+const ROLE_NAME_TAKEN_CODE = 'RoleNameTakenException';
 
 interface CreateSubscriptionFilterModalProps {
   logGroupName: string;
@@ -83,8 +84,8 @@ export function CreateSubscriptionFilterModal({
       onError: (error) => {
         if (error.code === FILTER_EXISTS_CODE) {
           setErrors({ name: 'A subscription filter with this name already exists.' });
-        } else if (error.code === ROLE_EXISTS_CODE) {
-          setErrors({ role: 'A role with this name already exists. Enter another name.' });
+        } else if (error.code === ROLE_NAME_TAKEN_CODE) {
+          setErrors({ role: error.message });
         } else {
           setFormError(error.message);
         }

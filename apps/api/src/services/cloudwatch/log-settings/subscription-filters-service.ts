@@ -9,7 +9,7 @@ import {
 import { AddPermissionCommand, RemovePermissionCommand } from '@aws-sdk/client-lambda';
 import { lambdaStatementId } from '../../shared/lambda-permission.js';
 import { createServiceRole, deletePlaygroundServiceRole } from '../../shared/service-role.js';
-import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
+import { CloudwatchRequestError, alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 import {
   type LogSettingsClients,
   bareLogGroupArn,
@@ -20,6 +20,12 @@ import {
 const LOGS_PRINCIPAL = 'logs.amazonaws.com';
 const STATEMENT_EXISTS_ERROR = 'ResourceConflictException';
 const ROLE_EXISTS_ERROR = 'EntityAlreadyExistsException';
+/**
+ * The name a taken new role name is reported with, so the dialog puts it on the role field. IAM's
+ * own error answers 409, which reads as a taken filter name; an unknown name keeps its 400.
+ */
+export const ROLE_NAME_TAKEN_ERROR = 'RoleNameTakenException';
+const HTTP_BAD_REQUEST = 400;
 /** Marks the roles this form makes, so a failed create can delete only those. */
 export const SUBSCRIPTION_ROLE_DESCRIPTION =
   'Lets CloudWatch Logs send subscription filter events to a stream';
@@ -85,6 +91,11 @@ function streamActions(type: 'kinesis' | 'firehose'): string[] {
 
 function isErrorNamed(error: unknown, name: string): boolean {
   return error instanceof Error && error.name === name;
+}
+
+/** One statement per log group and filter, so deleting the filter can remove its own. */
+function invokeStatementId(logGroupName: string, filterName: string): string {
+  return lambdaStatementId(`cloudwatch-logs-${logGroupName}-${filterName}`);
 }
 
 /** What a create made before the filter itself, undone when the filter is refused. */
@@ -153,8 +164,16 @@ export function createSubscriptionFiltersService(clients: LogSettingsClients) {
       created.roleName = roleName;
       return role.arn;
     } catch (error) {
-      // The role exists when only its policy failed; a taken name belongs to another role
-      if (!isErrorNamed(error, ROLE_EXISTS_ERROR)) created.roleName = roleName;
+      // A taken name belongs to another role, which stays as it is
+      if (isErrorNamed(error, ROLE_EXISTS_ERROR)) {
+        throw new CloudwatchRequestError(
+          ROLE_NAME_TAKEN_ERROR,
+          `A role named ${roleName} already exists. Choose it as an existing role or enter another name.`,
+          HTTP_BAD_REQUEST,
+        );
+      }
+      // The role exists when only its policy failed
+      created.roleName = roleName;
       throw error;
     }
   }
@@ -196,7 +215,7 @@ export function createSubscriptionFiltersService(clients: LogSettingsClients) {
       let roleArn: string | undefined;
       if (input.destination.type === 'lambda') {
         destinationArn = input.destination.functionArn;
-        const statementId = lambdaStatementId(`cloudwatch-logs-${logGroupName}-${input.name}`);
+        const statementId = invokeStatementId(logGroupName, input.name);
         const sourceArn = `${bareLogGroupArn(group)}:*`;
         if (await allowLogsToInvoke(destinationArn, sourceArn, statementId)) {
           created.statement = { functionArn: destinationArn, statementId };
@@ -257,10 +276,29 @@ export function createSubscriptionFiltersService(clients: LogSettingsClients) {
     return putSubscriptionFilter(group, { ...input, name });
   }
 
+  /**
+   * Deletes the filter and then the invoke statement Playground added for it. The statement ID
+   * names this log group and filter, so no other filter relies on it; statements from anywhere
+   * else stay. A filter edited from one function to another leaves the first one's statement, as
+   * an edit does.
+   */
   async function deleteSubscriptionFilter(logGroupName: string, name: string): Promise<void> {
+    const filters = await listSubscriptionFilters(logGroupName);
+    const filter = filters.find((candidate) => candidate.name === name);
     await clients
       .logs()
       .send(new DeleteSubscriptionFilterCommand({ logGroupName, filterName: name }));
+    if (filter?.destinationType !== 'Lambda') return;
+    await clients
+      .lambda()
+      .send(
+        new RemovePermissionCommand({
+          FunctionName: filter.destinationArn,
+          StatementId: invokeStatementId(logGroupName, name),
+        }),
+      )
+      // The filter is gone either way; a statement removed already or a deleted function is fine
+      .catch(() => undefined);
   }
 
   return {
