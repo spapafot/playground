@@ -938,6 +938,38 @@ describe('alarms service', () => {
   });
 
   describe('composite alarms', () => {
+    it('should read each parent by name for its state, not from the partial parent records', async () => {
+      // Arrange: the emulator's parent records carry only the name and ARN
+      cloudwatchMock
+        .on(DescribeAlarmsCommand, { AlarmNames: [ALARM_NAME] })
+        .resolves({ MetricAlarms: [describedAlarm] })
+        .on(DescribeAlarmsCommand, { ParentsOfAlarmName: ALARM_NAME })
+        .resolves({
+          CompositeAlarms: [
+            { AlarmName: 'zeta-health', AlarmArn: 'arn:zeta' },
+            { AlarmName: COMPOSITE_NAME, AlarmArn: describedComposite.AlarmArn },
+          ],
+        })
+        .on(DescribeAlarmsCommand, { AlarmNames: ['zeta-health', COMPOSITE_NAME] })
+        .resolves({
+          CompositeAlarms: [
+            { ...describedComposite, StateValue: 'ALARM', StateUpdatedTimestamp: UPDATED },
+          ],
+        });
+
+      // Act
+      const parents = await service.getParents(ALARM_NAME);
+
+      // Assert: the deleted zeta-health is left out
+      expect(parents).toEqual([
+        expect.objectContaining({
+          name: COMPOSITE_NAME,
+          state: 'ALARM',
+          stateUpdatedTimestamp: UPDATED.toISOString(),
+        }),
+      ]);
+    });
+
     it('should put the rule, actions, suppressor and tags', async () => {
       // Arrange
       cloudwatchMock

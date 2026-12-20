@@ -54,6 +54,8 @@ export {
 /** Bounds the alarm list and the history of one alarm. */
 export const MAX_LISTED_ALARMS = 10_000;
 export const MAX_HISTORY_ITEMS = 1000;
+/** DescribeAlarms takes up to 100 alarm names. */
+const MAX_ALARM_NAMES_PER_REQUEST = 100;
 const HTTP_CONFLICT = 409;
 /** The emulator's refusal to delete an alarm that a composite alarm's rule names. */
 const DEPENDED_ON_PATTERN = /composite alarm\(s\) depending on it/;
@@ -750,10 +752,26 @@ export function createAlarmsService(
     return contributors;
   }
 
-  /** The composite alarms whose rules name this alarm. */
+  /**
+   * The composite alarms whose rules name this alarm. The emulator answers ParentsOfAlarmName
+   * with only each parent's name and ARN, so the parents are read again by name for their state.
+   */
   async function getParents(name: string): Promise<AlarmSummary[]> {
     await getAlarm(name);
-    return describeAlarms({ ParentsOfAlarmName: name });
+    const parentNames = (await describeAlarms({ ParentsOfAlarmName: name })).map(
+      (parent) => parent.name,
+    );
+    const parents: AlarmSummary[] = [];
+    for (let start = 0; start < parentNames.length; start += MAX_ALARM_NAMES_PER_REQUEST) {
+      // A parent deleted in between is left out
+      parents.push(
+        ...(await describeAlarms({
+          AlarmNames: parentNames.slice(start, start + MAX_ALARM_NAMES_PER_REQUEST),
+          AlarmTypes: [...ALARM_TYPES],
+        })),
+      );
+    }
+    return parents.sort((first, second) => first.name.localeCompare(second.name));
   }
 
   return {

@@ -312,6 +312,34 @@ describeLive('CloudWatch alarm edits, composites, tags and mute rules against th
     expect(error.message).toContain("can't be deleted while a composite alarm's rule uses it");
   });
 
+  it('should list a parent alarm with its own state and last update', async () => {
+    // Arrange: the child is in alarm, so the composite over it is too
+    const child = await createMetricAlarm();
+    await getCloudWatchClient().send(
+      new SetAlarmStateCommand({ AlarmName: child, StateValue: 'ALARM', StateReason: 'test' }),
+    );
+    const name = uniqueName(PREFIX);
+    const created = await sendJson('/api/cloudwatch/composite-alarms', 'POST', {
+      name,
+      alarmRule: `ALARM("${child}")`,
+      alarmActions: [],
+      okActions: [],
+      insufficientDataActions: [],
+    });
+    createdCompositeAlarms.push(name);
+    expect(created.status).toBe(201);
+
+    // Act
+    const { alarms: parents } = await readJson<{ alarms: AlarmSummary[] }>(
+      `${alarmPath(child)}/parents`,
+    );
+
+    // Assert
+    expect(parents).toHaveLength(1);
+    expect(parents[0]).toMatchObject({ name, state: 'ALARM', alarmRule: `ALARM("${child}")` });
+    expect(parents[0]?.stateUpdatedTimestamp).not.toBeNull();
+  });
+
   it('should refuse a composite rule that names a missing alarm', async () => {
     const response = await sendJson('/api/cloudwatch/composite-alarms', 'POST', {
       name: uniqueName(PREFIX),
