@@ -9,6 +9,7 @@ import type { KmsService } from './kms-service.js';
 const MAX_ALIAS_LENGTH = 250;
 const ALIAS_PATTERN = /^[a-zA-Z0-9/_-]+$/;
 const RESERVED_ALIAS_PREFIX = 'aws/';
+const ALIAS_PREFIX = 'alias/';
 const MAX_DESCRIPTION_LENGTH = 8192;
 const MAX_POLICY_LENGTH = 32768;
 const MAX_TAGS = 50;
@@ -22,7 +23,7 @@ const DEFAULT_ROTATION_DAYS = 365;
 const MIN_DELETION_WINDOW_DAYS = 7;
 const MAX_DELETION_WINDOW_DAYS = 30;
 
-const aliasName = z
+const existingAliasName = z
   .string()
   .min(1, 'Enter an alias.')
   .max(MAX_ALIAS_LENGTH)
@@ -30,6 +31,12 @@ const aliasName = z
   .refine((alias) => !alias.startsWith(RESERVED_ALIAS_PREFIX), {
     message: 'Alias names that begin with aws/ are reserved for AWS managed keys.',
   });
+
+// The API adds "alias/", so a typed one would become alias/alias/<name>. An existing alias of
+// that shape can still be deleted, so only new aliases refuse it.
+const newAliasName = existingAliasName.refine((alias) => !alias.startsWith(ALIAS_PREFIX), {
+  message: 'Enter the alias without "alias/". KMS adds it.',
+});
 
 const tagMap = z
   .record(
@@ -70,7 +77,7 @@ const description = z
 
 const createKeySchema = z
   .object({
-    alias: aliasName,
+    alias: newAliasName,
     description: description.default(''),
     tags: tagMap.default({}),
     policy: policyDocument,
@@ -111,8 +118,8 @@ const deletionSchema = z.object({
     .default(MAX_DELETION_WINDOW_DAYS),
 });
 
-const createAliasSchema = z.object({ alias: aliasName });
-const aliasParamSchema = z.object({ alias: aliasName });
+const createAliasSchema = z.object({ alias: newAliasName });
+const aliasParamSchema = z.object({ alias: existingAliasName });
 
 export function createKmsRoutes(service: KmsService) {
   return new Hono()

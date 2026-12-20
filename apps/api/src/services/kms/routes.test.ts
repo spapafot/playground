@@ -133,6 +133,7 @@ describe('KMS routes', () => {
     it.each([
       ['', 'an empty alias'],
       ['aws/orders', 'the reserved aws/ prefix'],
+      ['alias/orders', 'the alias/ prefix, which the API adds'],
       ['my key', 'a space'],
       ['a'.repeat(251), 'more than 250 characters'],
     ])('should refuse the alias %j (%s)', async (alias) => {

@@ -204,6 +204,25 @@ describe('CreateKeyPage', () => {
         ),
       ).toBeInTheDocument();
     });
+
+    it('should refuse a typed alias/ prefix rather than double it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockWizardApi();
+      renderApp(CREATE_PATH);
+      await screen.findByText('Symmetric');
+      await clickNext(user);
+      await user.type(await screen.findByRole('textbox', { name: 'Alias' }), 'alias/orders');
+
+      // Act
+      await clickNext(user);
+
+      // Assert
+      expect(
+        await screen.findByText('Enter the alias without "alias/". KMS adds it.'),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', kmsApiUrls.keys)).toEqual([]);
+    });
   });
 
   describe('when the user creates an asymmetric key', () => {
