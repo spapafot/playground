@@ -24,6 +24,7 @@ import { createRestStagesService } from './rest-stages/rest-stages-service.js';
 import { createVpcLinksService } from './vpc-links/vpc-links-service.js';
 import { createApiKeysService } from './api-keys/api-keys-service.js';
 import { createClientCertificatesService } from './client-certificates/client-certificates-service.js';
+import { createAccessAssociationsService } from './domain-names/access-associations-service.js';
 import { createApiMappingsService } from './domain-names/api-mappings-service.js';
 import { createDomainNamesService } from './domain-names/domain-names-service.js';
 import { createUsagePlansService } from './usage-plans/usage-plans-service.js';
@@ -59,6 +60,7 @@ export const apigatewayModule: ServiceModule = {
     const restApis = createRestApiService(context);
     const apis = createApigatewayService(httpApis, restApis);
     const apiMappings = createApiMappingsService(context);
+    const accessAssociations = createAccessAssociationsService(context);
     return {
       routes: createApigatewayRoutes({
         account: createAccountService(context),
@@ -78,8 +80,9 @@ export const apigatewayModule: ServiceModule = {
         apiKeys: createApiKeysService(context),
         usagePlans: createUsagePlansService(context),
         clientCertificates: createClientCertificatesService(context),
-        domainNames: createDomainNamesService(context, apiMappings),
+        domainNames: createDomainNamesService(context, apiMappings, accessAssociations),
         apiMappings,
+        accessAssociations,
       }),
       countResources: apis.countApis,
     };

@@ -95,6 +95,7 @@ export const apigatewayPaths = {
   domainNamePattern: `${APIGATEWAY_BASE_PATH}/domain-names/:kind/:domainKey`,
   domainName: (kind: 'http' | 'rest', domainKey: string) =>
     `${APIGATEWAY_BASE_PATH}/domain-names/${kind}/${encodeURIComponent(domainKey)}`,
+  accessAssociations: `${APIGATEWAY_BASE_PATH}/domain-name-access-associations`,
   clientCertificates: `${APIGATEWAY_BASE_PATH}/client-certificates`,
   clientCertificatePattern: `${APIGATEWAY_BASE_PATH}/client-certificates/:certificateId`,
   clientCertificate: (certificateId: string) =>

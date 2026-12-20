@@ -17,7 +17,8 @@ import type { DomainNameSummary } from './domain-names-types';
 /** The dialog keeps its domain name, so it outlives the row the refreshed list drops. */
 type OpenModal = { kind: 'delete'; domain: DomainRef; name: string } | null;
 
-export const DELETE_DOMAIN_NAME_WARNING = 'Its API mappings are deleted with it.';
+export const DELETE_DOMAIN_NAME_WARNING =
+  'Its API mappings and access associations are deleted with it.';
 
 /** Built without a capture: the account's custom domain names of every API type. */
 export function DomainNamesPage() {

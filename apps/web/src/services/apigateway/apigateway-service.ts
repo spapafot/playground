@@ -19,6 +19,10 @@ import { REST_METHOD_ROUTES } from './rest-method/rest-method-routes';
 import { REST_MODEL_ROUTES } from './rest-models/rest-models-routes';
 import { REST_STAGE_ROUTES } from './rest-stages/rest-stages-routes';
 import { USAGE_PLAN_ROUTES, USAGE_PLANS_TITLE } from './usage-plans/usage-plans-routes';
+import {
+  ACCESS_ASSOCIATION_ROUTES,
+  ACCESS_ASSOCIATIONS_TITLE,
+} from './access-associations/access-associations-routes';
 import { DOMAIN_NAME_ROUTES, DOMAIN_NAMES_TITLE } from './domain-names/domain-names-routes';
 import { VPC_LINK_ROUTES, VPC_LINKS_TITLE } from './vpc-links/vpc-links-routes';
 import {
@@ -114,6 +118,7 @@ export const apigatewayService: ServiceDefinition = {
   navItems: [
     { type: 'link', text: APIS_TITLE, href: apigatewayPaths.apis },
     { type: 'link', text: DOMAIN_NAMES_TITLE, href: apigatewayPaths.domainNames },
+    { type: 'link', text: ACCESS_ASSOCIATIONS_TITLE, href: apigatewayPaths.accessAssociations },
     { type: 'link', text: VPC_LINKS_TITLE, href: apigatewayPaths.vpcLinks },
     { type: 'divider' },
     { type: 'link', text: USAGE_PLANS_TITLE, href: apigatewayPaths.usagePlans },
@@ -334,6 +339,7 @@ export const apigatewayService: ServiceDefinition = {
     ...REST_AUTHORIZER_ROUTES,
     ...REST_MODEL_ROUTES,
     ...DOMAIN_NAME_ROUTES,
+    ...ACCESS_ASSOCIATION_ROUTES,
     ...VPC_LINK_ROUTES,
     ...API_KEY_ROUTES,
     ...USAGE_PLAN_ROUTES,

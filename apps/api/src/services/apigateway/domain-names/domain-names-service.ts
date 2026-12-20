@@ -20,6 +20,7 @@ import {
 import { diffTags } from '../../shared/tags.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { setRestResourceTags } from '../rest-resource-tags.js';
+import type { AccessAssociationsService } from './access-associations-service.js';
 import type { ApiMappingsService } from './api-mappings-service.js';
 import {
   type DomainKind,
@@ -80,7 +81,11 @@ export function restDomainPatches(
   return patches;
 }
 
-export function createDomainNamesService(context: ApigatewayContext, mappings: ApiMappingsService) {
+export function createDomainNamesService(
+  context: ApigatewayContext,
+  mappings: ApiMappingsService,
+  accessAssociations: AccessAssociationsService,
+) {
   async function listHttpDomainNames(): Promise<DomainNameSummary[]> {
     const domains: DomainNameSummary[] = [];
     let nextToken: string | undefined;
@@ -219,6 +224,14 @@ export function createDomainNamesService(context: ApigatewayContext, mappings: A
     if (kind === 'http') {
       await context.http().send(new DeleteHttpDomainNameCommand({ DomainName: domainName }));
       return;
+    }
+    if (domainNameId) {
+      // The emulator keeps listing the access associations of a deleted private domain name,
+      // so they are deleted first
+      const associations = await accessAssociations.listAccessAssociations();
+      for (const association of associations.filter((entry) => entry.domainKey === key)) {
+        await accessAssociations.deleteAccessAssociation(association.arn);
+      }
     }
     await context.rest().send(new DeleteRestDomainNameCommand({ domainName, domainNameId }));
   }

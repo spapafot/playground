@@ -8,6 +8,12 @@ import {
   LambdaClient,
 } from '@aws-sdk/client-lambda';
 import {
+  CreateVpcEndpointCommand,
+  DeleteVpcEndpointsCommand,
+  DescribeVpcsCommand,
+  EC2Client,
+} from '@aws-sdk/client-ec2';
+import {
   CloudWatchLogsClient,
   DeleteLogGroupCommand,
   FilterLogEventsCommand,
@@ -242,6 +248,33 @@ export async function importTestCertificate(serverName: string): Promise<TestCer
     }
   }
   return { arn, certificate, serverName, remove };
+}
+
+/** An interface endpoint of execute-api in the default VPC, as private domain names need. */
+export async function createExecuteApiEndpoint(): Promise<{
+  id: string;
+  remove: () => Promise<void>;
+}> {
+  const ec2 = new EC2Client(clientConfig());
+  const { Vpcs = [] } = await ec2.send(
+    new DescribeVpcsCommand({ Filters: [{ Name: 'is-default', Values: ['true'] }] }),
+  );
+  const { VpcEndpoint } = await ec2.send(
+    new CreateVpcEndpointCommand({
+      VpcId: Vpcs[0]?.VpcId,
+      ServiceName: `com.amazonaws.${config.region}.execute-api`,
+      VpcEndpointType: 'Interface',
+    }),
+  );
+  const id = VpcEndpoint?.VpcEndpointId ?? '';
+  return {
+    id,
+    remove: async () => {
+      await ec2
+        .send(new DeleteVpcEndpointsCommand({ VpcEndpointIds: [id] }))
+        .catch(() => undefined);
+    },
+  };
 }
 
 const LOG_POLL_ATTEMPTS = 20;

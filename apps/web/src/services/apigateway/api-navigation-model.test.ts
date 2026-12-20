@@ -46,6 +46,7 @@ describe('buildHttpApiNavItems', () => {
     expect(items.map((item) => ('text' in item ? item.text : '---'))).toEqual([
       'APIs',
       'Custom domain names',
+      'Domain name access associations',
       'VPC links',
       '---',
       `API: orders-api(${API_ID})`,
@@ -58,6 +59,10 @@ describe('buildHttpApiNavItems', () => {
     expect(collectLinks(items)).toEqual([
       { text: 'APIs', href: '/apigateway/apis' },
       { text: 'Custom domain names', href: '/apigateway/domain-names' },
+      {
+        text: 'Domain name access associations',
+        href: '/apigateway/domain-name-access-associations',
+      },
       { text: 'VPC links', href: '/apigateway/vpc-links' },
       { text: `API: orders-api(${API_ID})`, href: HTTP_API_PATH },
       { text: 'Routes', href: `${HTTP_API_PATH}/routes` },
@@ -83,6 +88,10 @@ describe('buildRestApiNavItems', () => {
     expect(links).toEqual([
       { text: 'APIs', href: '/apigateway/apis' },
       { text: 'Custom domain names', href: '/apigateway/domain-names' },
+      {
+        text: 'Domain name access associations',
+        href: '/apigateway/domain-name-access-associations',
+      },
       { text: 'VPC links', href: '/apigateway/vpc-links' },
       { text: `API: pets-api(${API_ID})`, href: REST_API_PATH },
       { text: 'Resources', href: `${REST_API_PATH}/resources` },

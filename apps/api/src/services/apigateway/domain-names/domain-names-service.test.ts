@@ -23,6 +23,7 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createTestApigatewayContext } from '../apigateway-test-context.js';
+import { createAccessAssociationsService } from './access-associations-service.js';
 import { createApiMappingsService } from './api-mappings-service.js';
 import { createDomainNamesService } from './domain-names-service.js';
 import { createDomainNameRoutes } from './routes.js';
@@ -32,7 +33,11 @@ const httpMock = mockClient(ApiGatewayV2Client);
 const acmMock = mockClient(ACMClient);
 const context = createTestApigatewayContext();
 const mappings = createApiMappingsService(context);
-const service = createDomainNamesService(context, mappings);
+const service = createDomainNamesService(
+  context,
+  mappings,
+  createAccessAssociationsService(context),
+);
 const routes = new Hono().route('/domain-names', createDomainNameRoutes(service, mappings));
 const CERTIFICATE_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/0f1e2d3c-aaaa-bbbb';
 const NEW_CERTIFICATE_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/9a8b7c6d-cccc-dddd';
