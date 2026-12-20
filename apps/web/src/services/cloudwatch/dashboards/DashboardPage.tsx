@@ -1,48 +1,51 @@
 import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
-import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
-import type { MetricTimeRangeId } from '../../../components/metric-time-range';
-import { MetricTimeRangeControl } from '../../../components/MetricTimeRangeControl';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { cloudwatchPaths } from '../cloudwatch-paths';
-import { AddWidgetModal } from './AddWidgetModal';
+import { recordRecentDashboard } from '../navigation/recent-dashboards';
+import { relativeRange, type GraphTimeRange } from '../time-range/graph-time-range';
 import {
-  bottomRow,
-  createMetricWidget,
   parseDashboardBody,
-  serializeDashboard,
+  parseWidgets,
+  serializeDashboardBody,
+  type ParsedDashboard,
 } from './dashboard-body';
-import { DashboardGrid } from './DashboardGrid';
+import { duplicateWidget, placeWidget, removeWidget } from './dashboard-edits';
+import { DashboardGrid, type WidgetAction } from './DashboardGrid';
 import { useDashboard, useSaveDashboard } from './dashboards-queries';
+import type { JsonObject } from './json-values';
+import { DashboardActionModals } from './page/DashboardActionModals';
+import { DashboardHeader, type DashboardAction } from './page/DashboardHeader';
+import { useDashboardRefresh } from './page/use-dashboard-refresh';
+import { WidgetModals, type WidgetModal } from './page/WidgetModals';
+import { applyVariables, rawVariables, withVariables } from './variables/dashboard-variables';
+import { useDashboardVariables } from './variables/use-dashboard-variables';
+import { DashboardVariablesBar } from './variables/VariableControl';
+import { VariableModals, type VariableModal } from './variables/VariableModals';
 
-const DEFAULT_RANGE: MetricTimeRangeId = '3h';
-const METRIC_DATA_QUERY_PREFIX = ['cloudwatch', 'metric-data'];
+const DEFAULT_RANGE = relativeRange('3h');
 
-/**
- * One custom dashboard (built without a capture): its widgets on the 24-column grid, read-only,
- * with "Add widget" for a new line graph at the bottom and "Save".
- */
+interface DashboardDraft {
+  rawWidgets: unknown[];
+  otherFields: JsonObject;
+}
+
+/** One custom dashboard (built without a capture): load it, then show it for editing. */
 export function DashboardPage() {
   const name = useParams().dashboard ?? '';
-  const queryClient = useQueryClient();
   const dashboardQuery = useDashboard(name);
-  const saveDashboard = useSaveDashboard(name);
-  const { notify } = useNotifications();
-  const reportError = useReportError();
-  const [range, setRange] = useState<MetricTimeRangeId>(DEFAULT_RANGE);
-  const [addedWidgets, setAddedWidgets] = useState<unknown[]>([]);
-  const [isAddingWidget, setIsAddingWidget] = useState(false);
+  const body = dashboardQuery.data?.body;
+  const stored = useMemo(() => (body === undefined ? null : parseDashboardBody(body)), [body]);
 
   if (dashboardQuery.isPending) {
     return <LoadingState text="Loading dashboard" />;
@@ -63,24 +66,85 @@ export function DashboardPage() {
       />
     );
   }
-
-  const stored = parseDashboardBody(dashboardQuery.data.body);
-  if (!stored.ok) {
+  if (!stored?.ok) {
     return (
       <Alert type="error" header="The dashboard cannot be shown">
-        {stored.error}
+        {stored?.error ?? 'The dashboard body is missing.'}
       </Alert>
     );
   }
-  const bodyToSave = serializeDashboard(stored.dashboard, addedWidgets);
-  const shown = parseDashboardBody(bodyToSave);
-  const widgets = shown.ok ? shown.dashboard.widgets : stored.dashboard.widgets;
-  const hasChanges = addedWidgets.length > 0;
+  // A new name starts a new editor, so a draft never moves to another dashboard
+  return <DashboardEditor key={name} name={name} stored={stored.dashboard} />;
+}
+
+interface DashboardEditorProps {
+  name: string;
+  stored: ParsedDashboard;
+}
+
+/**
+ * The widgets on the 24-column grid. Every edit (add, edit, move, resize, duplicate, delete,
+ * source) changes a draft of the stored widgets; Save writes it back.
+ */
+function DashboardEditor({ name, stored }: DashboardEditorProps) {
+  const saveDashboard = useSaveDashboard(name);
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const refresh = useDashboardRefresh();
+  const [range, setRange] = useState<GraphTimeRange>(DEFAULT_RANGE);
+  const [draft, setDraft] = useState<DashboardDraft | null>(null);
+  const [widgetModal, setWidgetModal] = useState<WidgetModal | null>(null);
+  const [action, setAction] = useState<DashboardAction | null>(null);
+  const [variableModal, setVariableModal] = useState<VariableModal | null>(null);
+
+  // A dashboard that loaded is a visit, listed under "Favorites and recents" in the side nav
+  useEffect(() => recordRecentDashboard(name), [name]);
+
+  const current = draft ?? stored;
+  const variables = useDashboardVariables(current.otherFields);
+  // The grid shows the widgets with the variables' values; edits and Save use the stored ones
+  const widgets = useMemo(
+    () => parseWidgets(applyVariables(current.rawWidgets, variables.variables, variables.values)),
+    [current.rawWidgets, variables.variables, variables.values],
+  );
+  const currentBody = serializeDashboardBody(current.otherFields, current.rawWidgets);
+  const hasChanges = draft !== null;
+
+  const editWidgets = (rawWidgets: unknown[]) =>
+    setDraft({ rawWidgets, otherFields: current.otherFields });
+  const editVariables = (nextVariables: unknown[]) =>
+    setDraft({
+      rawWidgets: current.rawWidgets,
+      otherFields: withVariables(current.otherFields, nextVariables),
+    });
+
+  function onAction(dashboardAction: DashboardAction): void {
+    if (dashboardAction === 'create-variable') setVariableModal({ kind: 'create' });
+    else if (dashboardAction === 'manage-variables') setVariableModal({ kind: 'manage' });
+    else setAction(dashboardAction);
+  }
+
+  function onWidgetAction(widgetAction: WidgetAction, index: number): void {
+    switch (widgetAction) {
+      case 'edit':
+        setWidgetModal({ kind: 'edit', index });
+        return;
+      case 'edit-source':
+        setWidgetModal({ kind: 'source', index });
+        return;
+      case 'duplicate':
+        editWidgets(duplicateWidget(current.rawWidgets, index));
+        return;
+      case 'delete':
+        editWidgets(removeWidget(current.rawWidgets, index));
+        return;
+    }
+  }
 
   function save(): void {
-    saveDashboard.mutate(bodyToSave, {
+    saveDashboard.mutate(currentBody, {
       onSuccess: (validationMessages) => {
-        setAddedWidgets([]);
+        setDraft(null);
         notify({ type: 'success', content: `Dashboard ${name} saved.` });
         for (const validation of validationMessages) {
           notify({
@@ -96,61 +160,78 @@ export function DashboardPage() {
     });
   }
 
+  const addWidget = () => setWidgetModal({ kind: 'choose-type' });
+
   return (
     <SpaceBetween size="l">
-      <Header
-        variant="h1"
-        actions={
-          <SpaceBetween direction="horizontal" size="xs" alignItems="center">
-            <MetricTimeRangeControl value={range} onChange={setRange} label="Date time range" />
-            <Button
-              iconName="refresh"
-              ariaLabel="Refresh"
-              onClick={() =>
-                void queryClient.invalidateQueries({ queryKey: METRIC_DATA_QUERY_PREFIX })
-              }
-            />
-            <Button onClick={() => setIsAddingWidget(true)}>Add widget</Button>
-            <Button
-              variant="primary"
-              disabled={!hasChanges}
-              loading={saveDashboard.isPending}
-              onClick={save}
-            >
-              Save
-            </Button>
-          </SpaceBetween>
-        }
-      >
-        {name}
-      </Header>
+      <DashboardHeader
+        name={name}
+        range={range}
+        onRangeChange={setRange}
+        autoRefreshId={refresh.autoRefreshId}
+        onAutoRefreshChange={refresh.setAutoRefreshId}
+        onRefresh={refresh.refresh}
+        hasChanges={hasChanges}
+        variableCount={variables.variables.length}
+        isSaving={saveDashboard.isPending}
+        onSave={save}
+        onAddWidget={addWidget}
+        onAction={onAction}
+      />
       {hasChanges && (
-        <Alert type="info">
-          The dashboard has unsaved changes. Choose Save to keep the new widgets.
+        <Alert type="info" action={<Button onClick={() => setDraft(null)}>Discard changes</Button>}>
+          The dashboard has unsaved changes. Choose Save to keep them.
         </Alert>
       )}
-      {widgets.length === 0 ? (
+      <DashboardVariablesBar states={variables.states} onChange={variables.setValue} />
+      {variables.isLoading ? (
+        <LoadingState text="Loading variable values" />
+      ) : widgets.length === 0 ? (
         <Container>
           <EmptyState
             title="This dashboard is empty"
-            description="Add a widget to graph your metrics."
-            action={<Button onClick={() => setIsAddingWidget(true)}>Add widget</Button>}
+            description="Add a widget to graph your metrics, show text, alarms or log query results."
+            action={<Button onClick={addWidget}>Add widget</Button>}
           />
         </Container>
       ) : (
-        <DashboardGrid widgets={widgets} range={range} />
-      )}
-      {isAddingWidget && (
-        <AddWidgetModal
+        <DashboardGrid
+          widgets={widgets}
           range={range}
-          onDismiss={() => setIsAddingWidget(false)}
-          onAdd={(metrics, title) => {
-            setAddedWidgets((current) => [
-              ...current,
-              createMetricWidget(metrics, title, bottomRow(widgets)),
-            ]);
-            setIsAddingWidget(false);
-          }}
+          onPositionChange={(index, position) =>
+            editWidgets(placeWidget(current.rawWidgets, index, position))
+          }
+          onWidgetAction={onWidgetAction}
+        />
+      )}
+      {widgetModal && (
+        <WidgetModals
+          modal={widgetModal}
+          rawWidgets={current.rawWidgets}
+          range={range}
+          onModalChange={setWidgetModal}
+          onApply={editWidgets}
+        />
+      )}
+      {variableModal && (
+        <VariableModals
+          modal={variableModal}
+          variables={variables.variables}
+          rawVariables={rawVariables(current.otherFields)}
+          rawWidgets={current.rawWidgets}
+          onModalChange={setVariableModal}
+          onApply={editVariables}
+        />
+      )}
+      {action && (
+        <DashboardActionModals
+          action={action}
+          name={name}
+          currentBody={currentBody}
+          onApplySource={(dashboard) =>
+            setDraft({ rawWidgets: dashboard.rawWidgets, otherFields: dashboard.otherFields })
+          }
+          onDismiss={() => setAction(null)}
         />
       )}
     </SpaceBetween>

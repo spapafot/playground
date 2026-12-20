@@ -4,11 +4,11 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import type { MetricTimeRangeId } from '../../../../components/metric-time-range';
 import { MetricsWorkspace } from '../../metrics/MetricsWorkspace';
 import type { GraphedMetric } from '../../metrics/metrics-types';
+import { relativeRange, type GraphTimeRange } from '../../time-range/graph-time-range';
 
-const DEFAULT_RANGE: MetricTimeRangeId = '3h';
+const DEFAULT_RANGE = relativeRange('3h');
 
 interface SelectMetricModalProps {
   initialMetric: GraphedMetric | null;
@@ -19,7 +19,7 @@ interface SelectMetricModalProps {
 /** The alarm wizard's "Select metric" dialog: the metrics browser with single selection. */
 export function SelectMetricModal({ initialMetric, onSelect, onDismiss }: SelectMetricModalProps) {
   const [selection, setSelection] = useState<GraphedMetric[]>(initialMetric ? [initialMetric] : []);
-  const [range, setRange] = useState<MetricTimeRangeId>(DEFAULT_RANGE);
+  const [range, setRange] = useState<GraphTimeRange>(DEFAULT_RANGE);
   const selectedMetric = selection[0];
 
   return (

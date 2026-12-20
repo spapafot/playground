@@ -5,23 +5,30 @@ import Checkbox from '@cloudscape-design/components/checkbox';
 import Header from '@cloudscape-design/components/header';
 import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table, { type TableProps } from '@cloudscape-design/components/table';
+import Table from '@cloudscape-design/components/table';
+import Tabs from '@cloudscape-design/components/tabs';
 import TextFilter from '@cloudscape-design/components/text-filter';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { RouterLink } from '../../../../components/RouterLink';
-import { TablePreferences } from '../../../../components/TablePreferences';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
-import { ActionLink } from '../ActionLink';
-import { DeletionProtectionStatus } from '../DeletionProtectionStatus';
-import { formatLogClass, formatRetention } from '../logs-format';
+import { useLogSettingsSummaries } from '../log-group/settings/log-settings-queries';
 import { useLogGroups } from '../logs-queries';
 import type { LogGroupSummary } from '../logs-types';
+import { DataSourcesTab } from './DataSourcesTab';
 import { DeleteLogGroupsModal } from './DeleteLogGroupsModal';
 import { EditRetentionModal } from './EditRetentionModal';
+import { buildLogGroupColumns } from './log-group-columns';
+import {
+  countActiveFilters,
+  LogGroupFiltersPanel,
+  matchesFilters,
+  NO_FILTERS,
+} from './log-group-filters';
+import { DEFAULT_LOG_GROUP_COLUMNS, LogGroupListPreferences } from './LogGroupListPreferences';
+import { LogGroupsSummaryTab } from './LogGroupsSummaryTab';
 
 import '../logs.css';
 
@@ -30,63 +37,10 @@ const EDIT_RETENTION_ACTION = 'edit-retention';
 const DELETE_ACTION = 'delete';
 /** The console shows 15 groups on one page, so the page holds more than the usual 10. */
 const LOG_GROUPS_PAGE_SIZE = 50;
-const NAME_COLUMN_WIDTH = 400;
 
 interface RetentionEdit {
   names: string[];
   initialRetentionInDays: number | null;
-}
-
-/** Retention sorts by period, with "Never expire" after every finite period. */
-function retentionSortValue(group: LogGroupSummary): number {
-  return group.retentionInDays ?? Number.POSITIVE_INFINITY;
-}
-
-function buildColumns(
-  onEditRetention: (group: LogGroupSummary) => void,
-): TableProps.ColumnDefinition<LogGroupSummary>[] {
-  return [
-    {
-      id: 'name',
-      header: 'Log group',
-      cell: (group) => (
-        <RouterLink href={cloudwatchPaths.logGroup(group.name)}>{group.name}</RouterLink>
-      ),
-      sortingField: 'name',
-      isRowHeader: true,
-      width: NAME_COLUMN_WIDTH,
-    },
-    {
-      id: 'logClass',
-      header: 'Log class',
-      cell: (group) => formatLogClass(group.logGroupClass),
-      sortingField: 'logGroupClass',
-    },
-    {
-      id: 'deletionProtection',
-      header: 'Deletion protection',
-      cell: (group) => <DeletionProtectionStatus enabled={group.deletionProtection} />,
-    },
-    {
-      id: 'retention',
-      header: 'Retention',
-      cell: (group) => (
-        <ActionLink
-          ariaLabel={`Edit retention setting of ${group.name}`}
-          onClick={() => onEditRetention(group)}
-        >
-          {formatRetention(group.retentionInDays)}
-        </ActionLink>
-      ),
-      sortingComparator: (first, second) => retentionSortValue(first) - retentionSortValue(second),
-    },
-    {
-      id: 'metricFilters',
-      header: 'Metric filters',
-      cell: (group) => group.metricFilterCount,
-      sortingField: 'metricFilterCount',
-    },
-  ];
 }
 
 /** "(15)", or "(2/15)" while rows are selected. */
@@ -98,12 +52,22 @@ export function LogGroupListPage() {
   const { data: logGroups, error, isPending, isFetching, refetch } = useLogGroups();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(LOG_GROUPS_PAGE_SIZE);
+  const [columnDisplay, setColumnDisplay] = useState(DEFAULT_LOG_GROUP_COLUMNS);
   const [isExactMatch, setIsExactMatch] = useState(true);
   const [retentionEdit, setRetentionEdit] = useState<RetentionEdit | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const settingsSummaries = useLogSettingsSummaries();
+  const settingsByName = useMemo(
+    () => new Map((settingsSummaries.data ?? []).map((summary) => [summary.name, summary])),
+    [settingsSummaries.data],
+  );
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+  const activeFilterCount = countActiveFilters(filters);
 
   // Pattern search: a substring anywhere in the name, case-sensitive with "Exact match".
   function matchesLogGroup(group: LogGroupSummary, filteringText: string): boolean {
+    if (!matchesFilters(group, filters, settingsByName)) return false;
     const searchText = filteringText.trim();
     if (isExactMatch) {
       return group.name.includes(searchText);
@@ -150,7 +114,7 @@ export function LogGroupListPage() {
     });
   }
 
-  return (
+  const logGroupsTable = (
     <SpaceBetween size="m">
       {error && (
         <ResourceErrorAlert
@@ -162,7 +126,11 @@ export function LogGroupListPage() {
       <Table
         {...collectionProps}
         items={items}
-        columnDefinitions={buildColumns((group) => editRetentionOf([group]))}
+        columnDefinitions={buildLogGroupColumns(
+          (group) => editRetentionOf([group]),
+          settingsByName,
+        )}
+        columnDisplay={columnDisplay}
         variant="full-page"
         stickyHeader
         resizableColumns
@@ -194,8 +162,18 @@ export function LogGroupListPage() {
                   iconName="refresh"
                   ariaLabel="Refresh"
                   loading={isFetching && !isPending}
-                  onClick={() => void refetch()}
+                  onClick={() => {
+                    void refetch();
+                    void settingsSummaries.refetch();
+                  }}
                 />
+                <Button
+                  iconName={isFiltersOpen ? 'caret-up-filled' : 'caret-down-filled'}
+                  ariaExpanded={isFiltersOpen}
+                  onClick={() => setIsFiltersOpen(!isFiltersOpen)}
+                >
+                  {activeFilterCount > 0 ? `Filters (${activeFilterCount})` : 'Filters'}
+                </Button>
                 <ButtonDropdown
                   items={[
                     {
@@ -222,6 +200,18 @@ export function LogGroupListPage() {
                 >
                   View in Logs Insights
                 </Button>
+                <Button
+                  disabled={!hasSelection}
+                  onClick={() =>
+                    navigate(
+                      cloudwatchPaths.liveTailFor({
+                        logGroupNames: selectedGroups.map((group) => group.name),
+                      }),
+                    )
+                  }
+                >
+                  Start tailing
+                </Button>
                 <Button variant="primary" onClick={() => navigate(cloudwatchPaths.createLogGroup)}>
                   Create log group
                 </Button>
@@ -232,22 +222,25 @@ export function LogGroupListPage() {
           </Header>
         }
         filter={
-          <div className="lc-logs-filter-row">
-            <div className="lc-logs-filter-input">
-              <TextFilter
-                {...filterProps}
-                filteringPlaceholder="Filter log groups or try pattern search"
-                filteringAriaLabel="Filter log groups or try pattern search"
-                countText={`${filteredItemsCount ?? 0} matches`}
-              />
+          <SpaceBetween size="s">
+            <div className="lc-logs-filter-row">
+              <div className="lc-logs-filter-input">
+                <TextFilter
+                  {...filterProps}
+                  filteringPlaceholder="Filter log groups or try pattern search"
+                  filteringAriaLabel="Filter log groups or try pattern search"
+                  countText={`${filteredItemsCount ?? 0} matches`}
+                />
+              </div>
+              <Checkbox
+                checked={isExactMatch}
+                onChange={({ detail }) => setIsExactMatch(detail.checked)}
+              >
+                Exact match
+              </Checkbox>
             </div>
-            <Checkbox
-              checked={isExactMatch}
-              onChange={({ detail }) => setIsExactMatch(detail.checked)}
-            >
-              Exact match
-            </Checkbox>
-          </div>
+            {isFiltersOpen && <LogGroupFiltersPanel filters={filters} onChange={setFilters} />}
+          </SpaceBetween>
         }
         pagination={
           <Pagination
@@ -260,12 +253,34 @@ export function LogGroupListPage() {
           />
         }
         preferences={
-          <TablePreferences
+          <LogGroupListPreferences
             pageSize={pageSize}
-            resourceLabel={RESOURCE_LABEL}
-            onPageSizeChange={setPageSize}
+            columns={columnDisplay}
+            onChange={(preferences) => {
+              setPageSize(preferences.pageSize);
+              setColumnDisplay(preferences.columns);
+            }}
           />
         }
+      />
+    </SpaceBetween>
+  );
+
+  return (
+    <SpaceBetween size="m">
+      <Tabs
+        ariaLabel="Log groups tabs"
+        tabs={[
+          { id: 'log-groups', label: 'Log groups', content: logGroupsTable },
+          { id: 'data-sources', label: 'Data sources - new', content: <DataSourcesTab /> },
+          {
+            id: 'summary',
+            label: 'Summary',
+            content: (
+              <LogGroupsSummaryTab logGroups={logGroups} settings={settingsSummaries.data} />
+            ),
+          },
+        ]}
       />
       {retentionEdit && (
         <EditRetentionModal

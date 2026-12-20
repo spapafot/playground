@@ -25,6 +25,13 @@ const STATUS_TYPES: Record<string, StatusIndicatorProps.Type> = {
   Scheduled: 'pending',
 };
 
+/** DescribeQueries names one log group at most; the query's own prefix names all of them. */
+function historyLogGroups(query: QuerySummary): string {
+  if (query.logGroupName) return query.logGroupName;
+  const { logGroupNames } = parseHistoryQuery(query.queryString);
+  return logGroupNames.length > 0 ? logGroupNames.join(', ') : EMPTY_VALUE;
+}
+
 const COLUMNS: TableProps.ColumnDefinition<QuerySummary>[] = [
   {
     id: 'query',
@@ -36,7 +43,7 @@ const COLUMNS: TableProps.ColumnDefinition<QuerySummary>[] = [
     ),
     isRowHeader: true,
   },
-  { id: 'logGroup', header: 'Log group', cell: (query) => query.logGroupName ?? EMPTY_VALUE },
+  { id: 'logGroup', header: 'Log group', cell: historyLogGroups },
   {
     id: 'status',
     header: 'Status',

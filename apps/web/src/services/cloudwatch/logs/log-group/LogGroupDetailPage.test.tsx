@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { formatDateTime } from '../../../../utils/format';
 import {
   errorBody,
   getRequestBodies,
@@ -86,7 +87,8 @@ describe('LogGroupDetailPage', () => {
         'href',
         `${DETAIL_PATH}/streams/${encodeURIComponent(LAMBDA_STREAM_NAME)}`,
       );
-      expect(screen.getByText('2026-11-14 10:05:09 (UTC)')).toBeInTheDocument();
+      // The log group page's one date format, as its other dates use
+      expect(screen.getByText(formatDateTime('2026-11-14T10:05:09.000Z'))).toBeInTheDocument();
       expect(screen.getByRole('heading', { level: 2, name: /Log streams/ })).toHaveTextContent(
         '(1)',
       );

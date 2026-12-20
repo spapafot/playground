@@ -15,12 +15,12 @@ import {
   useFilteredEvents,
   useStreamEvents,
 } from '../logs-queries';
-import type { TimeRange } from '../logs-types';
 import { LoadMoreNotice, NewerEventsNotice, OlderEventsNotice } from './EventNotices';
-import { toTimeRange } from './log-events-model';
+import { DEFAULT_EVENTS_DISPLAY, type EventsDisplay } from './log-events-model';
 import { LogEventsFilterBar } from './LogEventsFilterBar';
 import { LogEventsHeader } from './LogEventsHeader';
 import { LogEventsTable } from './LogEventsTable';
+import { useEventsTimeRange } from './use-events-time-range';
 
 import '../logs.css';
 
@@ -33,9 +33,10 @@ export function LogStreamEventsPage() {
   const queryClient = useQueryClient();
   const [filterText, setFilterText] = useState('');
   const [filterPattern, setFilterPattern] = useState('');
-  const [rangeId, setRangeId] = useState<string | null>(null);
-  const [range, setRange] = useState<TimeRange>({});
+  const timeRange = useEventsTimeRange();
+  const { range } = timeRange;
   const [timeZone, setTimeZone] = useState<TimeZoneMode>('utc');
+  const [display, setDisplay] = useState<EventsDisplay>(DEFAULT_EVENTS_DISPLAY);
   const isFiltering = filterPattern !== '';
 
   const streamEvents = useStreamEvents(logGroupName, logStreamName, range);
@@ -43,11 +44,6 @@ export function LogStreamEventsPage() {
   const filteredEvents = useFilteredEvents(logGroupName, filterOptions, isFiltering);
   const activeQuery = isFiltering ? filteredEvents : streamEvents;
   const { error } = activeQuery;
-
-  function changeRange(nextRangeId: string | null): void {
-    setRangeId(nextRangeId);
-    setRange(toTimeRange(nextRangeId));
-  }
 
   function changeFilterText(nextText: string): void {
     setFilterText(nextText);
@@ -57,8 +53,7 @@ export function LogStreamEventsPage() {
 
   function refresh(): void {
     // A quick range ends now, so it moves forward; the query restarts from the newest events
-    const nextRange = toTimeRange(rangeId);
-    setRange(nextRange);
+    const nextRange = timeRange.refreshRange();
     const queryKey = isFiltering
       ? logsQueryKeys.filteredEvents(logGroupName, { ...filterOptions, ...nextRange })
       : logsQueryKeys.streamEvents(logGroupName, logStreamName, nextRange);
@@ -119,6 +114,7 @@ export function LogStreamEventsPage() {
         logGroupName={logGroupName}
         events={events}
         timeZone={timeZone}
+        display={display}
         topNotice={activeQuery.isPending ? null : topNotice}
         bottomNotice={activeQuery.isPending ? null : bottomNotice}
         isLoading={activeQuery.isPending && !error}
@@ -130,6 +126,17 @@ export function LogStreamEventsPage() {
               !activeQuery.isFetchingPreviousPage
             }
             onRefresh={refresh}
+            events={events}
+            timeZone={timeZone}
+            exportName={logStreamName}
+            startTailingHref={cloudwatchPaths.liveTailFor({
+              logGroupNames: [logGroupName],
+              logStreamNames: [logStreamName],
+              filterPattern: filterPattern || undefined,
+            })}
+            createMetricFilterHref={
+              isFiltering ? cloudwatchPaths.createMetricFilter(logGroupName, filterPattern) : null
+            }
           />
         }
         filter={
@@ -137,10 +144,14 @@ export function LogStreamEventsPage() {
             filterText={filterText}
             onFilterTextChange={changeFilterText}
             onSearch={() => setFilterPattern(filterText.trim())}
-            rangeId={rangeId}
-            onRangeChange={changeRange}
+            rangeId={timeRange.rangeId}
+            onRangeChange={timeRange.selectQuickRange}
+            customRange={timeRange.customRange}
+            onCustomRangeChange={timeRange.selectCustomRange}
             timeZone={timeZone}
             onTimeZoneChange={setTimeZone}
+            display={display}
+            onDisplayChange={setDisplay}
           />
         }
         empty={

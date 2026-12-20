@@ -3,47 +3,41 @@ import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
-import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Link from '@cloudscape-design/components/link';
-import Multiselect from '@cloudscape-design/components/multiselect';
-import SegmentedControl from '@cloudscape-design/components/segmented-control';
-import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { KeyboardEvent } from 'react';
 
 import { JsonEditor } from '../../../../components/JsonEditor';
 import { LoadingState } from '../../../../components/LoadingState';
+import { useFollowLink } from '../../../../components/RouterLink';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { cloudwatchPaths } from '../../cloudwatch-paths';
 import type { TimeZoneMode } from '../logs-format';
-import { useLogGroups } from '../logs-queries';
+import { redoEdit, undoEdit } from './editor-undo';
 import {
-  cleanQueryErrorMessage,
   discoverFields,
   failedStatusText,
-  INSIGHTS_RANGES,
   isQueryRunning,
-  planRun,
   type QueryTab,
+  type QueryTabChanges,
   SAMPLE_QUERIES,
-  toQueryWindow,
 } from './insights-model';
-import { useQueryResults, useStartQuery } from './insights-queries';
 import type { QueryResult } from './insights-types';
-import { InsightsResultsTable } from './InsightsResultsTable';
+import { InsightsResults } from './InsightsResults';
+import { withPatternCommand, withStatsCommand } from './query-commands';
+import { QueryScope } from './QueryScope';
+import { useQueryRun } from './use-query-run';
 
-const TIME_ZONE_OPTIONS: SelectProps.Option[] = [
-  { value: 'utc', label: 'UTC timezone' },
-  { value: 'local', label: 'Local timezone' },
-];
-const RANGE_OPTIONS = INSIGHTS_RANGES.map((range) => ({ id: range.id, text: range.label }));
 const EDITOR_HEIGHT_PX = 120;
 
 interface QueryTabPanelProps {
   tab: QueryTab;
-  onChange: (changes: Partial<QueryTab>) => void;
+  onChange: (changes: QueryTabChanges) => void;
   timeZone: TimeZoneMode;
   onTimeZoneChange: (timeZone: TimeZoneMode) => void;
+  /** Opens "Save query" for this tab. */
+  onSave: () => void;
 }
 
 function isRunShortcut(event: KeyboardEvent): boolean {
@@ -85,53 +79,31 @@ function DiscoveredFields({ result }: { result: QueryResult }) {
 }
 
 /** One query tab of Log Analytics: scope, editor, Run and the results of the last run. */
-export function QueryTabPanel({ tab, onChange, timeZone, onTimeZoneChange }: QueryTabPanelProps) {
-  const logGroups = useLogGroups();
-  const startQuery = useStartQuery();
-  const results = useQueryResults(tab.queryId);
+export function QueryTabPanel({
+  tab,
+  onChange,
+  timeZone,
+  onTimeZoneChange,
+  onSave,
+}: QueryTabPanelProps) {
+  const followLink = useFollowLink();
+  const queryRun = useQueryRun(tab, onChange);
+  const { results, isRunning, isWaitingForLogGroups, stopQuery } = queryRun;
   const result = results.data;
-  const isRunning =
-    startQuery.isPending ||
-    (tab.queryId !== null && !results.error && isQueryRunning(result?.status));
-  // "All log groups" needs the list; a selection or a SOURCE query does not
-  const isWaitingForLogGroups = logGroups.isPending && tab.logGroupNames.length === 0;
+  const undoStep = undoEdit(tab.editorHistory, tab.queryText);
+  const redoStep = redoEdit(tab.editorHistory, tab.queryText);
 
-  function run(): void {
-    if (isRunning || isWaitingForLogGroups) return;
-    const plan = planRun({
-      queryText: tab.queryText,
-      selectedLogGroupNames: tab.logGroupNames,
-      allLogGroupNames: (logGroups.data ?? []).map((group) => group.name),
-    });
-    if ('error' in plan) {
-      onChange({ runError: plan.error });
-      return;
-    }
-    onChange({ runError: null });
-    startQuery.mutate(
-      {
-        queryString: tab.queryText,
-        logGroupNames: plan.logGroupNames,
-        ...toQueryWindow(tab.rangeId),
-      },
-      {
-        onSuccess: (queryId) => onChange({ queryId }),
-        onError: (error) =>
-          onChange({ queryId: null, runError: cleanQueryErrorMessage(error.message) }),
-      },
-    );
+  /** Runs the editor's query, or `queryText` after putting it into the editor. */
+  function run(queryText: string = tab.queryText): void {
+    queryRun.run(queryText, { queryText });
   }
 
-  const logGroupOptions = (logGroups.data ?? []).map((group) => ({
-    value: group.name,
-    label: group.name,
-  }));
   const failedText = result ? failedStatusText(result.status) : null;
 
   function renderResults() {
     if (tab.runError) return <Alert type="error">{tab.runError}</Alert>;
     if (tab.queryId === null) {
-      return startQuery.isPending ? (
+      return isRunning ? (
         <LoadingState text="Running query" />
       ) : (
         <WelcomePanel onSample={(queryText) => onChange({ queryText })} />
@@ -148,57 +120,26 @@ export function QueryTabPanel({ tab, onChange, timeZone, onTimeZoneChange }: Que
     }
     if (!result || isQueryRunning(result.status)) return <LoadingState text="Running query" />;
     if (failedText) return <Alert type="error">{failedText}</Alert>;
-    return <InsightsResultsTable key={result.id} result={result} timeZone={timeZone} />;
+    return (
+      <InsightsResults
+        key={result.id}
+        result={result}
+        queryText={tab.ranQueryText}
+        timeZone={timeZone}
+      />
+    );
   }
 
   return (
     <SpaceBetween size="l">
       <Container>
         <SpaceBetween size="m">
-          {/* The console puts the quick ranges above the filters, "Log group" first among them */}
-          <SpaceBetween direction="horizontal" size="l" alignItems="center">
-            <SegmentedControl
-              label="Date time range"
-              selectedId={tab.rangeId}
-              options={RANGE_OPTIONS}
-              onChange={({ detail }) => onChange({ rangeId: detail.selectedId })}
-            />
-            <Select
-              ariaLabel="Time zone"
-              selectedOption={TIME_ZONE_OPTIONS.find((option) => option.value === timeZone) ?? null}
-              options={TIME_ZONE_OPTIONS}
-              onChange={({ detail }) =>
-                onTimeZoneChange(detail.selectedOption.value as TimeZoneMode)
-              }
-            />
-          </SpaceBetween>
-          <div className="lc-insights-log-group-filter">
-            <FormField label="Log group">
-              <Multiselect
-                selectedOptions={tab.logGroupNames.map((name) => ({ value: name, label: name }))}
-                options={logGroupOptions}
-                placeholder="All log groups"
-                filteringType="auto"
-                filteringPlaceholder="Find log groups"
-                tokenLimit={3}
-                statusType={
-                  logGroups.isPending ? 'loading' : logGroups.error ? 'error' : 'finished'
-                }
-                loadingText="Loading log groups"
-                errorText="Failed to load log groups."
-                recoveryText="Retry"
-                onLoadItems={() => {
-                  if (logGroups.error) void logGroups.refetch();
-                }}
-                empty="No log groups"
-                onChange={({ detail }) =>
-                  onChange({
-                    logGroupNames: detail.selectedOptions.map((option) => option.value ?? ''),
-                  })
-                }
-              />
-            </FormField>
-          </div>
+          <QueryScope
+            tab={tab}
+            onChange={onChange}
+            timeZone={timeZone}
+            onTimeZoneChange={onTimeZoneChange}
+          />
           {/* Ctrl+Enter (Cmd+Enter on a Mac) runs the query from inside the editor, as in the console */}
           <div
             className="lc-insights-editor"
@@ -213,15 +154,48 @@ export function QueryTabPanel({ tab, onChange, timeZone, onTimeZoneChange }: Que
               ariaLabel="Query"
               value={tab.queryText}
               height={EDITOR_HEIGHT_PX}
-              onChange={(queryText) => onChange({ queryText })}
+              onChange={(queryText) => onChange({ queryText, typed: true })}
             />
           </div>
           <div className="lc-insights-run-row">
             <Button
+              variant="icon"
+              iconName="undo"
+              ariaLabel="Undo"
+              disabled={undoStep === null}
+              onClick={() => undoStep && onChange(undoStep)}
+            />
+            <Button
+              variant="icon"
+              iconName="redo"
+              ariaLabel="Redo"
+              disabled={redoStep === null}
+              onClick={() => redoStep && onChange(redoStep)}
+            />
+            <Button onClick={() => run(withStatsCommand(tab.queryText))}>
+              Add stats to visualize
+            </Button>
+            <Button onClick={() => run(withPatternCommand(tab.queryText))}>Analyze patterns</Button>
+            <Button
+              href={cloudwatchPaths.liveTailFor({ logGroupNames: tab.logGroupNames })}
+              onFollow={followLink}
+            >
+              Live tail
+            </Button>
+            <Button onClick={onSave}>Save</Button>
+            {isRunning && tab.queryId !== null && (
+              <Button
+                loading={stopQuery.isPending}
+                onClick={() => tab.queryId !== null && stopQuery.mutate(tab.queryId)}
+              >
+                Cancel
+              </Button>
+            )}
+            <Button
               variant="primary"
               loading={isRunning}
               disabled={isWaitingForLogGroups}
-              onClick={run}
+              onClick={() => run()}
             >
               Run
             </Button>

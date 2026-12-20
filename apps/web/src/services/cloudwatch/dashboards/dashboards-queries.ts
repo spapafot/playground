@@ -14,6 +14,7 @@ import {
   type DashboardDetail,
   type DashboardSummary,
   type DashboardValidationMessage,
+  type RenameDashboardInput,
 } from './dashboards-api';
 
 export const dashboardsQueryKeys = {
@@ -63,11 +64,40 @@ export function useSaveDashboard(
   const queryClient = useQueryClient();
   return useMutation<DashboardValidationMessage[], ApiError, string>({
     mutationFn: (body) => dashboardsApi.saveDashboard(name, body),
-    onSuccess: async () => {
+    onSuccess: async (_, body) => {
+      // The page shows the saved body at once instead of the old one until the refetch lands
+      queryClient.setQueryData<DashboardDetail>(dashboardsQueryKeys.dashboard(name), (current) =>
+        current ? { ...current, body } : current,
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: dashboardsQueryKeys.dashboard(name) }),
         queryClient.invalidateQueries({ queryKey: dashboardsQueryKeys.dashboards, exact: true }),
       ]);
+    },
+  });
+}
+
+/**
+ * The new name's query gets the renamed dashboard; the list refetches. The old name's query is
+ * left alone: its page re-renders once before it navigates away, and a removed query would
+ * refetch into a 404 there. Renaming keeps the dashboard count.
+ */
+export function useRenameDashboard(): UseMutationResult<
+  DashboardDetail,
+  ApiError,
+  RenameDashboardInput
+> {
+  const queryClient = useQueryClient();
+  return useMutation<DashboardDetail, ApiError, RenameDashboardInput>({
+    mutationFn: dashboardsApi.renameDashboard,
+    onSuccess: (dashboard) => {
+      queryClient.setQueryData(dashboardsQueryKeys.dashboard(dashboard.name), dashboard);
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: dashboardsQueryKeys.dashboards,
+        exact: true,
+      });
     },
   });
 }
@@ -101,10 +131,9 @@ export function useDeleteDashboards(): UseMutationResult<
       }
       return result;
     },
-    onSettled: async (result) => {
-      for (const name of result?.succeededNames ?? []) {
-        queryClient.removeQueries({ queryKey: dashboardsQueryKeys.dashboard(name) });
-      }
+    // Only the list is refreshed: a deleted dashboard's own page re-renders once before it
+    // navigates away, and a removed dashboard query would refetch into a 404 there
+    onSettled: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: dashboardsQueryKeys.dashboards, exact: true }),
         queryClient.invalidateQueries({ queryKey: queryKeys.services }),

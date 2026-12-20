@@ -11,6 +11,7 @@ function createServiceStub() {
     startQuery: vi.fn().mockResolvedValue(QUERY_ID),
     getQueryResults: vi.fn().mockResolvedValue({ id: QUERY_ID, status: 'Complete' }),
     listQueries: vi.fn().mockResolvedValue([{ id: QUERY_ID }]),
+    stopQuery: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -119,6 +120,20 @@ describe('Logs Insights routes', () => {
 
       // Assert
       expect(response).toEqual({ status: 200, body: { queries: [{ id: QUERY_ID }] } });
+    });
+  });
+
+  describe('POST /queries/:id/stop', () => {
+    it('should stop the query the path names and answer 204', async () => {
+      // Arrange
+      const { service, routes } = createApp();
+
+      // Act
+      const response = await routes.request(`/queries/${QUERY_ID}/stop`, { method: 'POST' });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(service.stopQuery).toHaveBeenCalledWith(QUERY_ID);
     });
   });
 });

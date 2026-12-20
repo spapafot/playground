@@ -58,7 +58,7 @@ describe('MetricsPage', () => {
     expect(request).toMatchObject({
       queries: [
         {
-          id: 'm0',
+          id: 'm1',
           namespace: CUSTOM_NAMESPACE,
           metricName: 'Latency',
           dimensions: [{ name: 'Api', value: 'orders' }],

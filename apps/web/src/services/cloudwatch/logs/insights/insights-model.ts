@@ -1,6 +1,9 @@
 import { formatStoredBytes } from '../logs-format';
-import type { RelativeRangeOption } from '../log-events/log-events-model';
+import type { AbsoluteRange, RelativeRangeOption } from '../log-events/log-events-model';
+import { EMPTY_EDITOR_HISTORY, type EditorHistory, recordEdit } from './editor-undo';
 import type { QueryStatistics, QueryStatus } from './insights-types';
+import { DEFAULT_LOG_CLASS, type InsightsLogClass } from './query-commands';
+import { DEFAULT_TOP_N_SETTINGS, type TopNSettings } from './top-n';
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 60 * MS_PER_MINUTE;
@@ -80,10 +83,13 @@ export function failedStatusText(status: QueryStatus): string | null {
   return FAILED_STATUS_TEXT[status] ?? `The query ended with the status ${status}.`;
 }
 
+/** The StartQuery window: the custom range when one is set, else the quick range ending now. */
 export function toQueryWindow(
   rangeId: string,
   now: number = Date.now(),
+  customRange: AbsoluteRange | null = null,
 ): { startTime: number; endTime: number } {
+  if (customRange) return { startTime: customRange.startTime, endTime: customRange.endTime };
   const range =
     INSIGHTS_RANGES.find((candidate) => candidate.id === rangeId) ??
     INSIGHTS_RANGES.find((candidate) => candidate.id === DEFAULT_RANGE_ID);
@@ -175,8 +181,11 @@ export function discoverFields(
   }));
 }
 
-// DescribeQueries answers the emulator's own form of a query: SOURCE "<group>" START=<ms> END=<ms> | ...
-const HISTORY_SOURCE_PATTERN = /^SOURCE\s+"([^"]*)"\s+START=\d+\s+END=\d+\s*\|\s*/;
+// DescribeQueries answers the emulator's own form of a query, with one quoted name per log group:
+// SOURCE "<group>", "<group>" START=<ms> END=<ms> | ...
+const HISTORY_SOURCE_PATTERN =
+  /^SOURCE\s+((?:"[^"]*"\s*,\s*)*"[^"]*")\s+START=\d+\s+END=\d+\s*\|\s*/;
+const QUOTED_NAME_PATTERN = /"([^"]*)"/g;
 
 /** A query from Query history as the editor takes it: the log group goes back to the filter. */
 export function parseHistoryQuery(queryString: string): {
@@ -185,26 +194,48 @@ export function parseHistoryQuery(queryString: string): {
 } {
   const match = HISTORY_SOURCE_PATTERN.exec(queryString);
   if (!match) return { queryText: queryString, logGroupNames: [] };
+  const quotedNames = match[1] ?? '';
   return {
     queryText: queryString.slice(match[0].length),
-    logGroupNames: match[1] ? [match[1]] : [],
+    logGroupNames: Array.from(
+      quotedNames.matchAll(QUOTED_NAME_PATTERN),
+      (name) => name[1] ?? '',
+    ).filter((name) => name !== ''),
   };
 }
 
+/** A query tab holds the editor; a Top N tab ranks the values of one field. */
+export type QueryTabKind = 'query' | 'top-n';
+
 export interface QueryTab {
   id: string;
-  /** "Query 1", "Query 2", ... */
+  kind: QueryTabKind;
+  /** "Query 1", "Top N 2", ... */
   title: string;
   queryText: string;
+  /** The editor's Undo and Redo steps. */
+  editorHistory: EditorHistory;
+  /** What a Top N tab ranks; query tabs keep the default. */
+  topN: TopNSettings;
   logGroupNames: string[];
   rangeId: string;
+  /** A custom absolute range; it replaces the quick range while set. */
+  customRange: AbsoluteRange | null;
+  /** The "Log class" filter: which log groups "All log groups" and the log group filter offer. */
+  logClass: InsightsLogClass;
+  /** The "Log group name prefix" filter's text (comma-separated); null while it is not added. */
+  namePrefixText: string | null;
+  /** The saved query this tab was opened from or saved as; Save updates it. */
+  savedQuery: { id: string; name: string } | null;
   /** The last query this tab started; its results are polled by ID. */
   queryId: string | null;
+  /** The text of that query, which the Visualization tab charts. */
+  ranQueryText: string;
   /** Why the last Run did not start a query. */
   runError: string | null;
 }
 
-const TAB_TITLE_PREFIX = 'Query ';
+const TAB_TITLE_PREFIXES: Record<QueryTabKind, string> = { query: 'Query ', 'top-n': 'Top N ' };
 
 function tabNumber(tab: QueryTab): number {
   return Number(tab.id.slice(tab.id.lastIndexOf('-') + 1)) || 0;
@@ -215,14 +246,38 @@ export function createQueryTab(
   overrides: Partial<Omit<QueryTab, 'id' | 'title'>> = {},
 ): QueryTab {
   const number = Math.max(0, ...existingTabs.map(tabNumber)) + 1;
+  const kind = overrides.kind ?? 'query';
   return {
     id: `query-${number}`,
-    title: `${TAB_TITLE_PREFIX}${number}`,
+    kind,
+    title: `${TAB_TITLE_PREFIXES[kind]}${number}`,
     queryText: DEFAULT_QUERY,
+    editorHistory: EMPTY_EDITOR_HISTORY,
+    topN: DEFAULT_TOP_N_SETTINGS,
     logGroupNames: [],
     rangeId: DEFAULT_RANGE_ID,
+    customRange: null,
+    logClass: DEFAULT_LOG_CLASS,
+    namePrefixText: null,
+    savedQuery: null,
     queryId: null,
+    ranQueryText: '',
     runError: null,
     ...overrides,
+  };
+}
+
+/** A change to a tab; `typed` marks a change of the query that came from typing in the editor. */
+export type QueryTabChanges = Partial<QueryTab> & { typed?: boolean };
+
+/** Applies changes to a tab and records a new query text as an Undo step. */
+export function applyTabChanges(tab: QueryTab, changes: QueryTabChanges, now: number): QueryTab {
+  const { typed = false, ...tabChanges } = changes;
+  const isNewText = tabChanges.queryText !== undefined && tabChanges.queryText !== tab.queryText;
+  if (!isNewText || tabChanges.editorHistory !== undefined) return { ...tab, ...tabChanges };
+  return {
+    ...tab,
+    ...tabChanges,
+    editorHistory: recordEdit(tab.editorHistory, tab.queryText, now, typed),
   };
 }

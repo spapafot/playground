@@ -242,12 +242,39 @@ describe('LogsInsightsPage', () => {
     expect(screen.getByText(OTHER_GROUP_NAME)).toBeInTheDocument();
   });
 
+  it('should show a query over several log groups without its prefix, naming each group', async () => {
+    // Arrange: DescribeQueries names no single log group for such a query
+    const user = userEvent.setup();
+    const history: QuerySummary[] = [
+      {
+        id: QUERY_ID,
+        queryString: `SOURCE "/aws/lambda/one", "/lc/two" START=1796749629000 END=1796753289999 | stats count(*)`,
+        status: 'Complete',
+        createTime: '2026-12-08T18:07:10.000Z',
+        logGroupName: null,
+      },
+    ];
+    mockApi(pageRoutes({ [QUERIES_URL]: { body: { queries: history } } }));
+    renderApp(PAGE_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Query history' }));
+
+    // Assert
+    const dialog = await screen.findByRole('dialog', { name: 'Query history' });
+    const row = await within(dialog).findByRole('row', { name: /stats count/ });
+    expect(within(row).getByText('stats count(*)')).toBeInTheDocument();
+    expect(within(row).getByText('/aws/lambda/one, /lc/two')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/START=/)).not.toBeInTheDocument();
+  });
+
   it('should add a query tab and close it again', async () => {
     // Arrange
     const user = userEvent.setup();
     mockApi(pageRoutes());
     renderApp(PAGE_PATH);
-    await user.click(await screen.findByRole('button', { name: 'New query tab' }));
+    await user.click(await screen.findByRole('button', { name: 'New tab' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Query' }));
     expect(screen.getByRole('button', { name: 'Query 2' })).toHaveAttribute(
       'aria-expanded',
       'true',
@@ -263,5 +290,35 @@ describe('LogsInsightsPage', () => {
       'aria-expanded',
       'true',
     );
+  });
+
+  it('should cancel a running query', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let status: QueryResult['status'] = 'Running';
+    const fetchMock = mockApi(
+      pageRoutes({
+        [RESULTS_URL]: () => ({
+          body: { query: { ...completeResult, status, records: [], statistics: null } },
+        }),
+        [`POST ${RESULTS_URL}/stop`]: () => {
+          status = 'Cancelled';
+          return { status: 204 };
+        },
+      }),
+    );
+    renderApp(PAGE_PATH);
+    await user.click(await waitForRunButton());
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    // Assert
+    expect(await screen.findByText('The query was cancelled.')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${RESULTS_URL}/stop`,
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
   });
 });

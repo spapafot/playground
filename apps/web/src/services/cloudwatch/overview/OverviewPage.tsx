@@ -12,7 +12,6 @@ import { useNavigate } from 'react-router-dom';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import type { MetricTimeRangeId } from '../../../components/metric-time-range';
-import { MetricTimeRangeControl } from '../../../components/MetricTimeRangeControl';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { ALARM_STATE_DISPLAY, ALARM_STATES } from '../alarms/alarm-format';
@@ -24,11 +23,13 @@ import { parseDashboardBody } from '../dashboards/dashboard-body';
 import { DashboardGrid } from '../dashboards/DashboardGrid';
 import { ActionLink } from '../logs/ActionLink';
 import { useDashboard, useDashboards } from '../dashboards/dashboards-queries';
+import { GraphTimeRangeControl } from '../time-range/GraphTimeRangeControl';
+import { relativeRange, type GraphTimeRange } from '../time-range/graph-time-range';
 
 /** CloudWatch shows the dashboard of this name on its Overview. */
 export const DEFAULT_DASHBOARD_NAME = 'CloudWatch-Default';
 const OVERVIEW_RANGES: readonly MetricTimeRangeId[] = ['1h', '3h', '12h', '1d', '1w'];
-const DEFAULT_RANGE: MetricTimeRangeId = '3h';
+const DEFAULT_RANGE = relativeRange('3h');
 const GETTING_STARTED_URL =
   'https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/GettingStarted.html';
 
@@ -123,7 +124,7 @@ function AlarmSummaryContainer({ alarms }: { alarms: AlarmSummary[] }) {
   );
 }
 
-function DefaultDashboard({ range }: { range: MetricTimeRangeId }) {
+function DefaultDashboard({ range }: { range: GraphTimeRange }) {
   const dashboardQuery = useDashboard(DEFAULT_DASHBOARD_NAME);
   if (dashboardQuery.isPending) {
     return <LoadingState text="Loading dashboard" />;
@@ -164,7 +165,7 @@ export function OverviewPage() {
   const navigate = useNavigate();
   const alarmsQuery = useAlarms();
   const dashboardsQuery = useDashboards();
-  const [range, setRange] = useState<MetricTimeRangeId>(DEFAULT_RANGE);
+  const [range, setRange] = useState<GraphTimeRange>(DEFAULT_RANGE);
   const [isCreatingDashboard, setIsCreatingDashboard] = useState(false);
 
   const alarms = alarmsQuery.data ?? [];
@@ -234,7 +235,7 @@ export function OverviewPage() {
         info={<InfoLink topic="Overview" />}
         actions={
           <SpaceBetween direction="horizontal" size="xs" alignItems="center">
-            <MetricTimeRangeControl
+            <GraphTimeRangeControl
               value={range}
               onChange={setRange}
               options={OVERVIEW_RANGES}

@@ -48,6 +48,8 @@ const PREBUNDLED_CLOUDSCAPE_COMPONENTS = [
   'time-input',
   'date-range-picker',
   'area-chart',
+  // CloudWatch (dashboard pie widgets)
+  'pie-chart',
   // VPC (resource map nodes)
   'toggle-button',
 ].map((name) => `@cloudscape-design/components/${name}`);

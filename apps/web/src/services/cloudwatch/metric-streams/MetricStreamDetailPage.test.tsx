@@ -1,0 +1,141 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { cloudwatchApiUrls } from '../cloudwatch-test-data';
+import {
+  createStream,
+  FIREHOSE_ARN,
+  ROLE_ARN,
+  ROLES_URL,
+  STREAM_NAME,
+  STREAMS_URL,
+  streamUrl,
+} from './metric-streams-test-data';
+
+const DETAIL_PATH = `/cloudwatch/metric-streams/${STREAM_NAME}`;
+
+describe('MetricStreamDetailPage', () => {
+  it('should show the settings, namespaces, statistics and tags', async () => {
+    // Arrange
+    mockApi({ [streamUrl(STREAM_NAME)]: { body: { stream: createStream() } } });
+
+    // Act
+    renderApp(DETAIL_PATH);
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: STREAM_NAME })).toBeVisible();
+    expect(screen.getByText('Running')).toBeInTheDocument();
+    expect(screen.getByText(FIREHOSE_ARN)).toBeInTheDocument();
+    expect(screen.getByText(ROLE_ARN)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Included namespaces/ })).toBeInTheDocument();
+    expect(screen.getByText('Errors, Duration')).toBeInTheDocument();
+    expect(screen.getByText('p99, p50')).toBeInTheDocument();
+    expect(screen.getByText('web')).toBeInTheDocument();
+  });
+
+  it('should show a not-found state for a missing stream', async () => {
+    // Arrange
+    mockApi({
+      [streamUrl('gone')]: {
+        status: 404,
+        body: errorBody('ResourceNotFoundException', 'The metric stream gone does not exist.'),
+      },
+    });
+
+    // Act
+    renderApp('/cloudwatch/metric-streams/gone');
+
+    // Assert
+    expect(await screen.findByText('Metric stream not found')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Go to metric streams' })).toBeInTheDocument();
+  });
+
+  it('should start a stopped stream and replace its tags', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [streamUrl(STREAM_NAME)]: { body: { stream: createStream({ state: 'stopped' }) } },
+      [`PUT ${streamUrl(STREAM_NAME)}/state`]: { status: 204 },
+      [`PUT ${streamUrl(STREAM_NAME)}/tags`]: { status: 204 },
+    });
+    renderApp(DETAIL_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    await screen.findByText(`Metric stream ${STREAM_NAME} was started.`);
+    await user.click(screen.getByRole('button', { name: 'Manage tags' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Add new tag' }));
+    const keys = within(dialog).getAllByRole('textbox', { name: /Key/ });
+    await user.type(keys[keys.length - 1] as HTMLElement, 'env');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Tags for metric stream ${STREAM_NAME} were updated.`),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${streamUrl(STREAM_NAME)}/state`)).toEqual([
+      { running: true },
+    ]);
+    expect(getRequestBodies(fetchMock, 'PUT', `${streamUrl(STREAM_NAME)}/tags`)).toEqual([
+      { tags: { team: 'web', env: '' } },
+    ]);
+  });
+
+  it('should edit the settings and keep the existing role', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [streamUrl(STREAM_NAME)]: { body: { stream: createStream() } },
+      [`PUT ${streamUrl(STREAM_NAME)}`]: { body: { stream: createStream() } },
+      [STREAMS_URL]: { body: { streams: [] } },
+      [cloudwatchApiUrls.metrics]: { body: { metrics: [] } },
+      [ROLES_URL]: { body: { roles: [] } },
+    });
+    renderApp(`${DETAIL_PATH}/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: /All metrics/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText(`Metric stream ${STREAM_NAME} was updated.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', streamUrl(STREAM_NAME))).toEqual([
+      {
+        firehoseArn: FIREHOSE_ARN,
+        role: { roleArn: ROLE_ARN },
+        outputFormat: 'json',
+        filterMode: 'all',
+        filters: [],
+        additionalStatistics: [
+          { namespace: 'AWS/Lambda', metricName: 'Duration', statistics: ['p99', 'p50'] },
+        ],
+      },
+    ]);
+  });
+
+  it('should delete the stream, open the list and not ask for the deleted stream again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [streamUrl(STREAM_NAME)]: { body: { stream: createStream() } },
+      [`DELETE ${streamUrl(STREAM_NAME)}`]: { status: 204 },
+      [STREAMS_URL]: { body: { streams: [] } },
+    });
+    renderApp(DETAIL_PATH);
+    await screen.findByRole('heading', { level: 1, name: STREAM_NAME });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText(`Metric stream ${STREAM_NAME} was deleted.`)).toBeVisible();
+    expect(await screen.findByRole('heading', { name: /Metric streams/ })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'GET', streamUrl(STREAM_NAME))).toHaveLength(1);
+  });
+});

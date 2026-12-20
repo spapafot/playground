@@ -58,3 +58,17 @@ export function keyLogEvents(events: ReadonlyArray<LogEvent | FilteredLogEvent>)
 export function formatEventsLoaded(count: number): string {
   return `${count} event${count === 1 ? '' : 's'} loaded`;
 }
+
+/** The console's "Display" choices; they only change how the page shows the events. */
+export interface EventsDisplay {
+  view: 'columns' | 'text';
+  wrapLines: boolean;
+}
+
+export const DEFAULT_EVENTS_DISPLAY: EventsDisplay = { view: 'columns', wrapLines: false };
+
+/** Epoch milliseconds of a custom ("Custom" time range) window; both ends are set. */
+export interface AbsoluteRange {
+  startTime: number;
+  endTime: number;
+}

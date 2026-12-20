@@ -23,20 +23,32 @@ function getRowOf(name: string): HTMLElement {
   return row;
 }
 
+/** Turns on columns the table hides by default, as a user does in Preferences. */
+async function showColumns(user: ReturnType<typeof userEvent.setup>, labels: string[]) {
+  await user.click(screen.getByRole('button', { name: 'Preferences' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Preferences' });
+  for (const label of labels) {
+    await user.click(within(dialog).getByRole('checkbox', { name: label }));
+  }
+  await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+}
+
 describe('LogGroupListPage', () => {
   describe('when the emulator has log groups', () => {
     it('should list each group with its class, protection, retention and metric filters', async () => {
       // Arrange
+      const user = userEvent.setup();
       mockApi({ [logsApiUrls.logGroups]: { body: { logGroups: [lambdaGroup, ordersGroup] } } });
-
-      // Act
       renderApp(LIST_PATH);
-
-      // Assert
       expect(await screen.findByRole('link', { name: LAMBDA_GROUP_NAME })).toHaveAttribute(
         'href',
         '/cloudwatch/log-groups/%2Faws%2Flambda%2Fmy-fn',
       );
+
+      // Act
+      await showColumns(user, ['Deletion protection']);
+
+      // Assert
       const lambdaRow = within(getRowOf(LAMBDA_GROUP_NAME));
       expect(lambdaRow.getByText('Standard')).toBeInTheDocument();
       expect(lambdaRow.getByText('Off')).toBeInTheDocument();

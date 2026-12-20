@@ -22,6 +22,13 @@ export interface DashboardValidationMessage {
 export interface CreateDashboardInput {
   name: string;
   tags?: Record<string, string>;
+  /** The body to start with ("Save dashboard as"); a new dashboard has no widgets. */
+  body?: string;
+}
+
+export interface RenameDashboardInput {
+  name: string;
+  newName: string;
 }
 
 function dashboardApiPath(name: string): string {
@@ -56,6 +63,14 @@ export const dashboardsApi = {
       { method: 'PUT', body: { body: dashboardBody } },
     );
     return body.validationMessages;
+  },
+
+  renameDashboard: async ({ name, newName }: RenameDashboardInput): Promise<DashboardDetail> => {
+    const body = await request<{ dashboard: DashboardDetail }>(`${dashboardApiPath(name)}/rename`, {
+      method: 'POST',
+      body: { newName },
+    });
+    return body.dashboard;
   },
 
   deleteDashboard: (name: string): Promise<void> =>

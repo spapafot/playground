@@ -66,4 +66,39 @@ describeLive('CloudWatch dashboards against the emulator', () => {
     expect(deleted.status).toBe(HTTP_NO_CONTENT);
     expect(afterDelete.status).toBe(404);
   });
+
+  it('should save a dashboard as another and rename it with its tags', async () => {
+    // Arrange
+    const name = uniqueName('lc-cw-dash');
+    const copyName = `${name}-copy`;
+    const renamedName = `${name}-renamed`;
+    const body = JSON.stringify({ widgets: [{ type: 'text', properties: { markdown: 'x' } }] });
+    await sendJson('/api/cloudwatch/dashboards', 'POST', { name, tags: { team: 'lc-cw' } });
+
+    try {
+      // Act
+      const copied = await sendJson('/api/cloudwatch/dashboards', 'POST', { name: copyName, body });
+      const taken = await sendJson(`${dashboardPath(name)}/rename`, 'POST', { newName: copyName });
+      const renamed = await sendJson(`${dashboardPath(name)}/rename`, 'POST', {
+        newName: renamedName,
+      });
+      const oldRead = await app.request(dashboardPath(name));
+      const missing = await sendJson(`${dashboardPath(name)}/rename`, 'POST', { newName: name });
+
+      // Assert
+      expect(copied.status).toBe(201);
+      expect(((await copied.json()) as { dashboard: DashboardDetail }).dashboard.body).toBe(body);
+      expect(taken.status).toBe(409);
+      expect(renamed.status).toBe(200);
+      expect(((await renamed.json()) as { dashboard: DashboardDetail }).dashboard.name).toBe(
+        renamedName,
+      );
+      expect(oldRead.status).toBe(404);
+      expect(missing.status).toBe(404);
+    } finally {
+      for (const leftover of [name, copyName, renamedName]) {
+        await app.request(dashboardPath(leftover), { method: 'DELETE' });
+      }
+    }
+  });
 });

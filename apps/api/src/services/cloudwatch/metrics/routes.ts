@@ -13,6 +13,9 @@ const MAX_DIMENSIONS = 30;
 const MAX_NAME_LENGTH = 255;
 /** GetMetricData ids start with a lower-case letter. */
 const QUERY_ID_PATTERN = /^[a-z][a-zA-Z0-9_]*$/;
+/** The longest expression GetMetricData takes, math, SEARCH and SQL alike. */
+export const MAX_EXPRESSION_LENGTH = 2048;
+const MAX_LABEL_LENGTH = 1024;
 
 export const metricStatistic = z.string().refine(isStatistic, {
   message: `Statistic must be one of ${BASIC_STATISTICS.join(', ')} or a percentile such as p90`,
@@ -36,24 +39,71 @@ const metricDataPeriod = z
     { message: 'Period must be 1, 5, 10, 20, 30 or a multiple of 60 seconds' },
   );
 
+const queryId = z.string().regex(QUERY_ID_PATTERN, 'Ids start with a lower-case letter');
+const queryLabel = z.string().min(1).max(MAX_LABEL_LENGTH).optional();
+
+const metricStatQuery = z.object({
+  id: queryId,
+  namespace: z.string().min(1).max(MAX_NAME_LENGTH),
+  metricName: z.string().min(1).max(MAX_NAME_LENGTH),
+  dimensions: metricDimensions,
+  stat: metricStatistic,
+  period: metricDataPeriod,
+  label: queryLabel,
+  returnData: z.boolean().optional(),
+});
+
+/** Metric math, SEARCH() or a Metrics Insights SELECT, all sent as an Expression. */
+const metricExpressionQuery = z.object({
+  id: queryId,
+  expression: z.string().trim().min(1).max(MAX_EXPRESSION_LENGTH),
+  period: metricDataPeriod.optional(),
+  label: queryLabel,
+  returnData: z.boolean().optional(),
+});
+
 const metricDataSchema = z
   .object({
     startTime: z.iso.datetime({ offset: true }).transform((text) => new Date(text)),
     endTime: z.iso.datetime({ offset: true }).transform((text) => new Date(text)),
     queries: z
+      .array(z.union([metricExpressionQuery, metricStatQuery]))
+      .min(1)
+      .max(MAX_QUERIES),
+  })
+  .refine((input) => input.startTime < input.endTime, {
+    message: 'startTime must be before endTime',
+    path: ['startTime'],
+  })
+  .refine(
+    (input) => new Set(input.queries.map((query) => query.id)).size === input.queries.length,
+    {
+      message: 'Each query needs its own id',
+      path: ['queries'],
+    },
+  )
+  .refine((input) => input.queries.some((query) => query.returnData ?? true), {
+    message: 'At least one query must return data',
+    path: ['queries'],
+  });
+
+/** Each metric costs one GetMetricStatistics call, so a graph asks for few at a time. */
+const MAX_UNIT_METRICS = 100;
+
+const metricUnitsSchema = z
+  .object({
+    startTime: z.iso.datetime({ offset: true }).transform((text) => new Date(text)),
+    endTime: z.iso.datetime({ offset: true }).transform((text) => new Date(text)),
+    metrics: z
       .array(
         z.object({
-          id: z.string().regex(QUERY_ID_PATTERN, 'Ids start with a lower-case letter'),
           namespace: z.string().min(1).max(MAX_NAME_LENGTH),
           metricName: z.string().min(1).max(MAX_NAME_LENGTH),
           dimensions: metricDimensions,
-          stat: metricStatistic,
-          period: metricDataPeriod,
-          label: z.string().min(1).optional(),
         }),
       )
       .min(1)
-      .max(MAX_QUERIES),
+      .max(MAX_UNIT_METRICS),
   })
   .refine((input) => input.startTime < input.endTime, {
     message: 'startTime must be before endTime',
@@ -69,5 +119,8 @@ export function createMetricsRoutes(service: MetricsService) {
     )
     .post('/metric-data', validate('json', metricDataSchema), async (context) =>
       context.json({ results: await service.getMetricData(context.req.valid('json')) }),
+    )
+    .post('/metric-units', validate('json', metricUnitsSchema), async (context) =>
+      context.json({ units: await service.getMetricUnits(context.req.valid('json')) }),
     );
 }

@@ -2,8 +2,15 @@ import { createElement, lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
+import { ALARM_ROUTES } from './alarms/alarm-routes';
 import { AlarmStateCounters } from './alarms/AlarmStateCounters';
 import { CLOUDWATCH_BASE_PATH, cloudwatchPaths } from './cloudwatch-paths';
+import { METRIC_STREAM_ROUTES } from './metric-streams/metric-stream-routes';
+import { EXPLORER_ROUTES } from './metrics/explorer/explorer-routes';
+import { QUERY_STUDIO_ROUTES } from './metrics/query-studio/query-studio-routes';
+import { withFavoritesNavigation } from './navigation/with-favorites-navigation';
+import { telemetryPaths } from './telemetry/telemetry-paths';
+import { TELEMETRY_ROUTES } from './telemetry/telemetry-routes';
 
 const OverviewPage = lazy(async () => ({
   default: (await import('./overview/OverviewPage')).OverviewPage,
@@ -11,20 +18,14 @@ const OverviewPage = lazy(async () => ({
 const MetricsPage = lazy(async () => ({
   default: (await import('./metrics/MetricsPage')).MetricsPage,
 }));
-const AlarmListPage = lazy(async () => ({
-  default: (await import('./alarms/AlarmListPage')).AlarmListPage,
-}));
-const CreateAlarmPage = lazy(async () => ({
-  default: (await import('./alarms/create-alarm/CreateAlarmPage')).CreateAlarmPage,
-}));
-const AlarmDetailPage = lazy(async () => ({
-  default: (await import('./alarms/AlarmDetailPage')).AlarmDetailPage,
-}));
 const DashboardListPage = lazy(async () => ({
   default: (await import('./dashboards/DashboardListPage')).DashboardListPage,
 }));
 const DashboardPage = lazy(async () => ({
   default: (await import('./dashboards/DashboardPage')).DashboardPage,
+}));
+const AutomaticDashboardPage = lazy(async () => ({
+  default: (await import('./dashboards/automatic/AutomaticDashboardPage')).AutomaticDashboardPage,
 }));
 const LogGroupListPage = lazy(async () => ({
   default: (await import('./logs/log-groups/LogGroupListPage')).LogGroupListPage,
@@ -44,6 +45,15 @@ const LogsInsightsPage = lazy(async () => ({
 const SearchLogGroupPage = lazy(async () => ({
   default: (await import('./logs/log-events/SearchLogGroupPage')).SearchLogGroupPage,
 }));
+const LiveTailPage = lazy(async () => ({
+  default: (await import('./logs/live-tail/LiveTailPage')).LiveTailPage,
+}));
+const MetricFilterPage = lazy(async () => ({
+  default: (await import('./logs/metric-filters/MetricFilterPage')).MetricFilterPage,
+}));
+const LogAnomaliesPage = lazy(async () => ({
+  default: (await import('./logs/anomalies/LogAnomaliesPage')).LogAnomaliesPage,
+}));
 
 // The console's browser title says "Log Groups" while its breadcrumb says "Log management".
 const LOG_GROUPS_TITLE = 'Log Groups';
@@ -53,19 +63,20 @@ const LOG_MANAGEMENT_BREADCRUMB: Breadcrumb = {
 };
 const SEARCH_BREADCRUMB_TEXT = 'All events';
 const LOG_ANALYTICS_TITLE = 'Log Analytics';
-const ALARMS_BREADCRUMB: Breadcrumb = { text: 'Alarms', href: cloudwatchPaths.alarms };
+const LIVE_TAIL_TITLE = 'Live tail';
 const DASHBOARDS_BREADCRUMB: Breadcrumb = { text: 'Dashboards', href: cloudwatchPaths.dashboards };
 
 function logGroupName(params: RouteParams): string {
   return params.group ?? '';
 }
 
-function alarmName(params: RouteParams): string {
-  return params.alarm ?? '';
-}
-
 function dashboardName(params: RouteParams): string {
   return params.dashboard ?? '';
+}
+
+/** An automatic dashboard is named after its service: "Lambda" for AWS/Lambda. */
+function automaticDashboardName(params: RouteParams): string {
+  return (params.namespace ?? '').replace(/^AWS\//, '');
 }
 
 function logStreamName(params: RouteParams): string {
@@ -91,6 +102,7 @@ export const cloudwatchService: ServiceDefinition = {
   homePath: cloudwatchPaths.overview,
   // The console's items that Playground builds, in console order; the rest are left out.
   navItems: [
+    { type: 'link', text: 'Ingestion', href: telemetryPaths.ingestion },
     { type: 'link', text: 'Dashboards', href: cloudwatchPaths.dashboards },
     {
       type: 'link',
@@ -105,16 +117,25 @@ export const cloudwatchService: ServiceDefinition = {
       items: [
         { type: 'link', text: 'Log Management', href: cloudwatchPaths.logGroups },
         { type: 'link', text: 'Log Analytics', href: cloudwatchPaths.logsInsights },
+        { type: 'link', text: 'Log Anomalies', href: cloudwatchPaths.logAnomalies },
       ],
     },
     {
       type: 'section',
       text: 'Metrics',
       defaultExpanded: true,
-      items: [{ type: 'link', text: 'Classic metrics', href: cloudwatchPaths.metrics }],
+      items: [
+        { type: 'link', text: 'Query Studio', href: cloudwatchPaths.queryStudio },
+        { type: 'link', text: 'Classic metrics', href: cloudwatchPaths.metrics },
+        { type: 'link', text: 'Explorer', href: cloudwatchPaths.metricsExplorer },
+        { type: 'link', text: 'Streams', href: cloudwatchPaths.metricStreams },
+      ],
     },
+    { type: 'divider' },
+    { type: 'link', text: 'Setup', href: telemetryPaths.setup },
   ],
-  routes: [
+  // Every page has "Favorites and recents" on top of the side nav
+  routes: withFavoritesNavigation([
     {
       path: cloudwatchPaths.overview,
       component: OverviewPage,
@@ -127,36 +148,28 @@ export const cloudwatchService: ServiceDefinition = {
       pageTitle: () => 'Metrics',
       breadcrumbs: () => [{ text: 'Metrics', href: cloudwatchPaths.metrics }],
     },
-    {
-      path: cloudwatchPaths.alarms,
-      component: AlarmListPage,
-      pageTitle: () => 'Alarms',
-      breadcrumbs: () => [ALARMS_BREADCRUMB],
-    },
-    {
-      path: cloudwatchPaths.createAlarm,
-      component: CreateAlarmPage,
-      pageTitle: () => 'Create alarm | Alarms',
-      breadcrumbs: () => [
-        ALARMS_BREADCRUMB,
-        { text: 'Create alarm', href: cloudwatchPaths.createAlarm },
-      ],
-      closesNavigation: true,
-    },
-    {
-      path: cloudwatchPaths.alarmPattern,
-      component: AlarmDetailPage,
-      pageTitle: (params) => `${alarmName(params)} | Alarms`,
-      breadcrumbs: (params) => [
-        ALARMS_BREADCRUMB,
-        { text: alarmName(params), href: cloudwatchPaths.alarm(alarmName(params)) },
-      ],
-    },
+    ...QUERY_STUDIO_ROUTES,
+    ...EXPLORER_ROUTES,
+    ...METRIC_STREAM_ROUTES,
+    ...ALARM_ROUTES,
+    ...TELEMETRY_ROUTES,
     {
       path: cloudwatchPaths.dashboards,
       component: DashboardListPage,
       pageTitle: () => 'Dashboards',
       breadcrumbs: () => [DASHBOARDS_BREADCRUMB],
+    },
+    {
+      path: cloudwatchPaths.automaticDashboardPattern,
+      component: AutomaticDashboardPage,
+      pageTitle: (params) => `${automaticDashboardName(params)} | Dashboards`,
+      breadcrumbs: (params) => [
+        DASHBOARDS_BREADCRUMB,
+        {
+          text: automaticDashboardName(params),
+          href: cloudwatchPaths.automaticDashboard(params.namespace ?? ''),
+        },
+      ],
     },
     {
       path: cloudwatchPaths.dashboardPattern,
@@ -165,6 +178,15 @@ export const cloudwatchService: ServiceDefinition = {
       breadcrumbs: (params) => [
         DASHBOARDS_BREADCRUMB,
         { text: dashboardName(params), href: cloudwatchPaths.dashboard(dashboardName(params)) },
+      ],
+    },
+    {
+      path: cloudwatchPaths.liveTail,
+      component: LiveTailPage,
+      pageTitle: () => LIVE_TAIL_TITLE,
+      breadcrumbs: () => [
+        { text: LOG_ANALYTICS_TITLE, href: cloudwatchPaths.logsInsights },
+        { text: LIVE_TAIL_TITLE, href: cloudwatchPaths.liveTail },
       ],
     },
     {
@@ -221,5 +243,37 @@ export const cloudwatchService: ServiceDefinition = {
         },
       ],
     },
-  ],
+    {
+      path: cloudwatchPaths.createMetricFilterPattern,
+      component: MetricFilterPage,
+      pageTitle: (params) => `Create metric filter | ${logGroupName(params)} | ${LOG_GROUPS_TITLE}`,
+      breadcrumbs: (params) => [
+        ...logGroupBreadcrumbs(params),
+        {
+          text: 'Create metric filter',
+          href: cloudwatchPaths.createMetricFilter(logGroupName(params)),
+        },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: cloudwatchPaths.editMetricFilterPattern,
+      component: MetricFilterPage,
+      pageTitle: (params) => `Edit metric filter | ${logGroupName(params)} | ${LOG_GROUPS_TITLE}`,
+      breadcrumbs: (params) => [
+        ...logGroupBreadcrumbs(params),
+        {
+          text: 'Edit metric filter',
+          href: cloudwatchPaths.editMetricFilter(logGroupName(params), params.filter ?? ''),
+        },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: cloudwatchPaths.logAnomalies,
+      component: LogAnomaliesPage,
+      pageTitle: () => 'Log Anomalies',
+      breadcrumbs: () => [{ text: 'Log Anomalies', href: cloudwatchPaths.logAnomalies }],
+    },
+  ]),
 };

@@ -37,7 +37,32 @@
 
 /* Log Analytics: the log group filter does not need the full width of the query container. */
 .lc-insights-log-group-filter {
+  flex: 1 1 320px;
   max-width: 660px;
+}
+
+.lc-insights-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 20px;
+}
+
+/* The prefix filter's remove button sits next to its input, as a token's dismiss button does. */
+.lc-insights-name-prefix {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 260px;
+}
+
+.lc-insights-name-prefix > :first-child {
+  flex: 1;
+}
+
+/* "Add filter" lines up with the filter controls, below their labels. */
+.lc-insights-add-filter {
+  padding-top: 24px;
 }
 
 .lc-insights-run-row {

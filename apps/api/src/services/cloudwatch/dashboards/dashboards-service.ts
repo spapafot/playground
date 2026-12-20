@@ -4,7 +4,9 @@ import {
   type DashboardValidationMessage,
   DeleteDashboardsCommand,
   GetDashboardCommand,
+  ListTagsForResourceCommand,
   PutDashboardCommand,
+  type Tag,
   TagResourceCommand,
   paginateListDashboards,
 } from '@aws-sdk/client-cloudwatch';
@@ -37,6 +39,8 @@ export interface DashboardValidationEntry {
 export interface CreateDashboardInput {
   name: string;
   tags?: Record<string, string>;
+  /** The body to start with, for "Save dashboard as"; a new dashboard has no widgets. */
+  body?: string;
 }
 
 export function toDashboardSummary(entry: DashboardEntry): DashboardSummary {
@@ -79,35 +83,57 @@ export function createDashboardsService(getClient: () => CloudWatchClient) {
     };
   }
 
+  async function assertNameIsFree(name: string): Promise<void> {
+    const sameName = (await listDashboards(name)).some((dashboard) => dashboard.name === name);
+    if (sameName) {
+      throw alreadyExistsError(`A dashboard named ${name} already exists.`);
+    }
+  }
+
+  /** Puts a new dashboard and tags it; when tagging fails the dashboard is deleted again. */
+  async function putNewDashboard(
+    name: string,
+    body: string,
+    tags: Tag[],
+  ): Promise<DashboardDetail> {
+    await getClient().send(new PutDashboardCommand({ DashboardName: name, DashboardBody: body }));
+    try {
+      const dashboard = await getDashboard(name);
+      if (tags.length > 0) {
+        await getClient().send(new TagResourceCommand({ ResourceARN: dashboard.arn, Tags: tags }));
+      }
+      return dashboard;
+    } catch (error) {
+      await getClient().send(new DeleteDashboardsCommand({ DashboardNames: [name] }));
+      throw error;
+    }
+  }
+
   /**
    * PutDashboard overwrites a dashboard of the same name, so creating checks first. Tagging is a
    * second call; when it fails the new dashboard is deleted again, so a retry is not a 409.
    */
   async function createDashboard(input: CreateDashboardInput): Promise<DashboardDetail> {
-    const sameName = (await listDashboards(input.name)).some(
-      (dashboard) => dashboard.name === input.name,
+    await assertNameIsFree(input.name);
+    const tags = hasEntries(input.tags)
+      ? Object.entries(input.tags).map(([Key, Value]) => ({ Key, Value }))
+      : [];
+    return putNewDashboard(input.name, input.body ?? EMPTY_DASHBOARD_BODY, tags);
+  }
+
+  /**
+   * CloudWatch has no rename: the dashboard is put under the new name with its body and tags,
+   * then the old one is deleted. The new name must be free, as PutDashboard would overwrite it.
+   */
+  async function renameDashboard(name: string, newName: string): Promise<DashboardDetail> {
+    const current = await getDashboard(name);
+    await assertNameIsFree(newName);
+    const tagsResponse = await getClient().send(
+      new ListTagsForResourceCommand({ ResourceARN: current.arn }),
     );
-    if (sameName) {
-      throw alreadyExistsError(`A dashboard named ${input.name} already exists.`);
-    }
-    await getClient().send(
-      new PutDashboardCommand({ DashboardName: input.name, DashboardBody: EMPTY_DASHBOARD_BODY }),
-    );
-    try {
-      const dashboard = await getDashboard(input.name);
-      if (hasEntries(input.tags)) {
-        await getClient().send(
-          new TagResourceCommand({
-            ResourceARN: dashboard.arn,
-            Tags: Object.entries(input.tags).map(([Key, Value]) => ({ Key, Value })),
-          }),
-        );
-      }
-      return dashboard;
-    } catch (error) {
-      await getClient().send(new DeleteDashboardsCommand({ DashboardNames: [input.name] }));
-      throw error;
-    }
+    const renamed = await putNewDashboard(newName, current.body, tagsResponse.Tags ?? []);
+    await deleteDashboard(name);
+    return renamed;
   }
 
   /** Invalid bodies fail with DashboardInvalidInputError; warnings come back as messages. */
@@ -122,7 +148,14 @@ export function createDashboardsService(getClient: () => CloudWatchClient) {
     await getClient().send(new DeleteDashboardsCommand({ DashboardNames: [name] }));
   }
 
-  return { listDashboards, getDashboard, createDashboard, saveDashboard, deleteDashboard };
+  return {
+    listDashboards,
+    getDashboard,
+    createDashboard,
+    renameDashboard,
+    saveDashboard,
+    deleteDashboard,
+  };
 }
 
 export type DashboardsService = ReturnType<typeof createDashboardsService>;

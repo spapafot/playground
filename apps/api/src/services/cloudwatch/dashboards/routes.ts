@@ -5,23 +5,50 @@ import type { DashboardsService } from './dashboards-service.js';
 
 const DASHBOARD_NAME_PATTERN = /^[0-9A-Za-z_-]{1,255}$/;
 const MAX_TAG_COUNT = 50;
+/** The largest dashboard body CloudWatch (and the emulator) stores: 1 MB. */
+const MAX_BODY_BYTES = 1_048_576;
+
+const dashboardName = z
+  .string()
+  .regex(
+    DASHBOARD_NAME_PATTERN,
+    'Dashboard names use up to 255 letters, numbers, hyphens and underscores',
+  );
+
+function isJsonObject(text: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
+  } catch {
+    return false;
+  }
+}
+
+const boundedBody = z
+  .string()
+  .min(1)
+  .refine((text) => new TextEncoder().encode(text).length <= MAX_BODY_BYTES, {
+    message: 'The dashboard body can be at most 1 MB',
+  });
+
+const dashboardBody = boundedBody.refine(isJsonObject, {
+  message: 'The dashboard body must be a JSON object',
+});
 
 const createDashboardSchema = z.object({
-  name: z
-    .string()
-    .regex(
-      DASHBOARD_NAME_PATTERN,
-      'Dashboard names use up to 255 letters, numbers, hyphens and underscores',
-    ),
+  name: dashboardName,
   tags: z
     .record(z.string().min(1), z.string())
     .refine((tags) => Object.keys(tags).length <= MAX_TAG_COUNT, {
       message: `A dashboard can have at most ${MAX_TAG_COUNT} tags`,
     })
     .optional(),
+  body: dashboardBody.optional(),
 });
 
-const saveDashboardSchema = z.object({ body: z.string().min(1) });
+// Saving leaves the JSON check to CloudWatch, which answers with its own validation message
+const saveDashboardSchema = z.object({ body: boundedBody });
+const renameDashboardSchema = z.object({ newName: dashboardName });
 
 export function createDashboardsRoutes(service: DashboardsService) {
   return new Hono()
@@ -39,6 +66,14 @@ export function createDashboardsRoutes(service: DashboardsService) {
         validationMessages: await service.saveDashboard(
           context.req.param('name'),
           context.req.valid('json').body,
+        ),
+      }),
+    )
+    .post('/dashboards/:name/rename', validate('json', renameDashboardSchema), async (context) =>
+      context.json({
+        dashboard: await service.renameDashboard(
+          context.req.param('name'),
+          context.req.valid('json').newName,
         ),
       }),
     )

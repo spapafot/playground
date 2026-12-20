@@ -4,9 +4,11 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
+  allMetrics,
   cloudwatchApiUrls,
   createDashboardDetail,
   createDashboardSummary,
+  CUSTOM_NAMESPACE,
 } from '../cloudwatch-test-data';
 
 const LIST_PATH = '/cloudwatch/dashboards';
@@ -98,7 +100,7 @@ describe('DashboardListPage', () => {
     ]);
   });
 
-  it('should report a dashboard name that is taken', async () => {
+  it('should show a taken dashboard name on the Name field', async () => {
     // Arrange
     const user = userEvent.setup();
     mockApi({
@@ -118,7 +120,9 @@ describe('DashboardListPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Create dashboard' }));
 
     // Assert
-    expect(await screen.findByText('Failed to create dashboard orders')).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText('A dashboard named orders already exists.'),
+    ).toBeInTheDocument();
   });
 
   it('should delete the selected dashboards after confirming', async () => {
@@ -141,5 +145,74 @@ describe('DashboardListPage', () => {
     expect(
       getRequestBodies(fetchMock, 'DELETE', cloudwatchApiUrls.dashboard('orders')),
     ).toHaveLength(1);
+  });
+
+  it('should keep the success message when the deleted dashboard leaves the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    mockApi({
+      [cloudwatchApiUrls.dashboards]: () => ({
+        body: { dashboards: isDeleted ? [] : [createDashboardSummary('orders')] },
+      }),
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [] } },
+      [`DELETE ${cloudwatchApiUrls.dashboard('orders')}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
+    });
+    renderApp(LIST_PATH);
+    await user.click(await screen.findByRole('checkbox', { name: 'Select dashboard orders' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully deleted dashboard orders.')).toBeVisible();
+    expect(await screen.findByText('No dashboards')).toBeInTheDocument();
+  });
+
+  it('should star a dashboard as a favorite', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    window.localStorage.removeItem('playground.cloudwatch.favoriteDashboards');
+    mockApi({
+      [cloudwatchApiUrls.dashboards]: { body: { dashboards: [createDashboardSummary('orders')] } },
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [] } },
+    });
+    renderApp(LIST_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Add orders to favorites' }));
+
+    // Assert
+    expect(screen.getByRole('button', { name: 'Remove orders from favorites' })).toBeVisible();
+    expect(window.localStorage.getItem('playground.cloudwatch.favoriteDashboards')).toBe(
+      '["orders"]',
+    );
+    window.localStorage.removeItem('playground.cloudwatch.favoriteDashboards');
+  });
+
+  it('should list an automatic dashboard per namespace with metrics', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [cloudwatchApiUrls.dashboards]: { body: { dashboards: [] } },
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [] } },
+      [cloudwatchApiUrls.metrics]: { body: { metrics: allMetrics } },
+    });
+    renderApp(LIST_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Automatic dashboards' }));
+
+    // Assert
+    const table = await screen.findByRole('table', { name: 'Automatic dashboards' });
+    expect(await within(table).findByRole('link', { name: 'Lambda' })).toHaveAttribute(
+      'href',
+      '/cloudwatch/dashboards/automatic/AWS%2FLambda',
+    );
+    expect(within(table).getByRole('link', { name: CUSTOM_NAMESPACE })).toBeInTheDocument();
   });
 });

@@ -5,10 +5,29 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import { CloudWatchClient, PutMetricDataCommand } from '@aws-sdk/client-cloudwatch';
+import {
+  CloudWatchClient,
+  DeleteAnomalyDetectorCommand,
+  DescribeAnomalyDetectorsCommand,
+  PutMetricDataCommand,
+} from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient, PutLogEventsCommand } from '@aws-sdk/client-cloudwatch-logs';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
+import {
+  cleanUpAlarmFeatures,
+  useAlarmFeatures,
+  useAnomalyDetection,
+} from './lib/cloudwatch-alarms.mjs';
+import { cleanUpClassicMetrics, useClassicMetrics } from './lib/cloudwatch-classic-metrics.mjs';
+import {
+  cleanUpDashboardWidgets,
+  useDashboardWidgets,
+} from './lib/cloudwatch-dashboard-widgets.mjs';
+import { cleanUpIngestion, useIngestionAndSetup } from './lib/cloudwatch-ingestion.mjs';
+import { cleanUpLogAnalyticsExtras, useLogAnalyticsExtras } from './lib/cloudwatch-insights.mjs';
+import { cleanUpLogGroupSettings, useLogGroupSettings } from './lib/cloudwatch-log-settings.mjs';
+import { cleanUpMetricPages, useMetricPages } from './lib/cloudwatch-metric-pages.mjs';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
@@ -43,7 +62,13 @@ const metricName = 'SmokeLoad';
 const dimensionName = 'Host';
 const alarmName = `lc-cw-smoke-alarm-${suffix}`;
 const dashboardName = `lc-cw-smoke-${suffix}`;
+const dashboardCopyName = `${dashboardName}-copy`;
+const renamedDashboardName = `${dashboardName}-renamed`;
+const textWidgetHeading = 'Smoke notes';
 const topicName = `lc-cw-smoke-${suffix}`;
+const savedQueryFolder = 'lc-cw-smoke';
+const savedQueryName = `errors-${suffix}`;
+const tailMessage = `TAIL smoke event ${suffix}`;
 let topicArn = null;
 
 const problems = [];
@@ -51,6 +76,8 @@ const transientProblems = [];
 let isWarmingUp = false;
 let transientErrorCount = 0;
 let screenshotIndex = 0;
+// The step that was running, so a console error says where it came from
+let currentStep = 'start';
 
 function recordProblem(problem) {
   if (TRANSIENT_DEV_SERVER_ERROR.test(problem)) {
@@ -58,10 +85,11 @@ function recordProblem(problem) {
     if (!isWarmingUp) transientProblems.push(problem);
     return;
   }
-  if (!isWarmingUp) problems.push(problem);
+  if (!isWarmingUp) problems.push(`${problem} (during: ${currentStep})`);
 }
 
 function log(message) {
+  currentStep = message;
   console.log(`[cloudwatch smoke] ${message}`);
 }
 
@@ -147,9 +175,18 @@ async function screenshot(page, label) {
   await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
 }
 
+// Cloudscape reports misuse (duplicate hrefs, bad props) as [AwsUi] warnings. The locale warning
+// comes from the browser's locale reaching DateRangePicker and is fixed app-wide, not here.
+const AWSUI_WARNING = /^\[AwsUi\]/;
+const KNOWN_LOCALE_WARNING = /Invalid locale provided/;
+
 function watchForProblems(page) {
   page.on('console', (message) => {
-    if (message.type() === 'error') recordProblem(`console error: ${message.text()}`);
+    const text = message.text();
+    if (message.type() === 'error') recordProblem(`console error: ${text}`);
+    if (AWSUI_WARNING.test(text) && !KNOWN_LOCALE_WARNING.test(text)) {
+      recordProblem(`console ${message.type()}: ${text}`);
+    }
   });
   page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
   page.on('response', (response) => {
@@ -369,6 +406,100 @@ async function runLogsInsightsQueries(page) {
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 }
 
+async function useLogEventsTools(page) {
+  log('Log events: Display as plain text, download the events, Start tailing link');
+  await openPage(
+    page,
+    `${BASE_URL}${groupPath(logGroupName)}/streams/${encodeURIComponent(logStreamName)}`,
+    page.getByText('4 events loaded'),
+  );
+  await page.getByRole('button', { name: 'Display' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'View in plain text' }).click();
+  await page
+    .getByLabel('Log events')
+    .getByText(/END RequestId: smoke-1/)
+    .waitFor();
+  await screenshot(page, 'log-events-plain-text');
+  await page.getByRole('button', { name: 'Actions' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'Download search results (CSV)' }).click();
+  const file = await download;
+  if (!file.suggestedFilename().endsWith('.csv')) {
+    recordProblem(`unexpected download name ${file.suggestedFilename()}`);
+  }
+  const filter = page.getByRole('searchbox', { name: 'Filter events' });
+  await filter.fill('ERROR');
+  await filter.press('Enter');
+  await page.getByText('1 event loaded').waitFor();
+  await page.getByRole('link', { name: 'Create metric filter' }).waitFor();
+  await page.getByRole('link', { name: 'Start tailing' }).waitFor();
+}
+
+async function runLogAnalyticsTools(page) {
+  log('Log Analytics: Add stats to visualize, Analyze patterns, save and delete a query');
+  await openPage(
+    page,
+    `${BASE_URL}/cloudwatch/logs-insights?logGroup=${encodeURIComponent(logGroupName)}`,
+    page.getByText('Welcome to Log Analytics'),
+  );
+  await page.getByRole('button', { name: 'Add stats to visualize' }).click();
+  await page.getByRole('tab', { name: 'Visualization', selected: true }).waitFor();
+  await screenshot(page, 'logs-insights-visualization');
+  // Patterns need the events themselves, not the counts of the stats query
+  await typeIntoCodeEditor(page, 'fields @timestamp, @message');
+  await page.getByRole('button', { name: 'Analyze patterns' }).click();
+  await page.getByRole('tab', { name: 'Logs', selected: true }).waitFor();
+  await page.getByRole('columnheader', { name: '@pattern' }).waitFor();
+  await screenshot(page, 'logs-insights-patterns');
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const saveDialog = page.getByRole('dialog', { name: 'Save query' });
+  await saveDialog.getByLabel('Query name').fill(savedQueryName);
+  await saveDialog.getByLabel(/Folder/).fill(savedQueryFolder);
+  await saveDialog.getByRole('button', { name: 'Save query' }).click();
+  await expectFlash(page, `Query ${savedQueryFolder}/${savedQueryName} was saved.`);
+
+  await page.getByRole('button', { name: 'Saved queries' }).click();
+  const listDialog = page.getByRole('dialog', { name: 'Saved queries' });
+  await listDialog.getByRole('radio', { name: `${savedQueryFolder}/${savedQueryName}` }).check();
+  await screenshot(page, 'logs-insights-saved-queries');
+  await listDialog.getByRole('button', { name: 'Delete' }).click();
+  const deleteDialog = page.getByRole('dialog', { name: 'Delete saved query' });
+  await deleteDialog.getByRole('textbox').fill('delete');
+  await deleteDialog.getByRole('button', { name: 'Delete' }).click();
+  await expectFlash(page, `Saved query ${savedQueryFolder}/${savedQueryName} was deleted.`);
+  await page
+    .getByRole('dialog', { name: 'Saved queries' })
+    .getByRole('button', { name: 'Cancel' })
+    .click();
+}
+
+async function tailLogGroup(page) {
+  log('Start tailing from the log group page and see a new event arrive');
+  await openPage(
+    page,
+    `${BASE_URL}${groupPath(logGroupName)}`,
+    page.getByRole('heading', { level: 1, name: logGroupName }),
+  );
+  await page.getByRole('link', { name: 'Start tailing' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Live tail' }).waitFor();
+  await page.getByText(/^Tailing since/).waitFor();
+  await page.getByRole('textbox', { name: /Highlight terms/ }).fill('smoke');
+  await createLogsClient().send(
+    new PutLogEventsCommand({
+      logGroupName,
+      logStreamName,
+      logEvents: [{ timestamp: Date.now(), message: tailMessage }],
+    }),
+  );
+  const table = page.getByRole('table', { name: 'Live tail events' });
+  await table.getByText(tailMessage).first().waitFor({ timeout: STEP_TIMEOUT_MS });
+  await table.locator('mark').first().waitFor();
+  await screenshot(page, 'live-tail');
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await page.getByText('Stopped', { exact: true }).waitFor();
+}
+
 async function editRetentionAndTags(page) {
   log('Edit retention from the log group page');
   await openPage(
@@ -541,16 +672,86 @@ async function createDashboardWithWidget(page) {
   await page.getByRole('heading', { level: 1, name: dashboardName }).waitFor();
   await expectFlash(page, `Successfully created dashboard ${dashboardName}.`);
 
-  log('Add a line widget and save');
-  await page.getByRole('button', { name: 'Add widget' }).first().click();
-  const widgetDialog = page.getByRole('dialog', { name: 'Add widget' });
-  await selectSmokeMetric(widgetDialog, 'checkbox');
-  await widgetDialog.getByRole('button', { name: 'Create widget' }).click();
+  log('Add a line widget and a text widget, then save');
+  await chooseWidgetType(page, 'Line');
+  const lineDialog = page.getByRole('dialog', { name: 'Add line widget' });
+  await selectSmokeMetric(lineDialog, 'checkbox');
+  await screenshot(page, 'dashboard-metric-widget-editor');
+  await lineDialog.getByRole('button', { name: 'Create widget' }).click();
+  await chooseWidgetType(page, 'Text');
+  const textDialog = page.getByRole('dialog', { name: 'Add text widget' });
+  await textDialog.getByRole('textbox', { name: 'Markdown' }).fill(`# ${textWidgetHeading}`);
+  await textDialog.getByRole('button', { name: 'Create widget' }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expectFlash(page, `Dashboard ${dashboardName} saved.`);
   await page.getByRole('heading', { name: metricName }).waitFor();
+  await page.getByRole('heading', { name: textWidgetHeading }).waitFor();
   await expectGraphWithData(page);
   await screenshot(page, 'dashboard-with-widget');
+
+  log('Move a widget with the keyboard and discard the change');
+  await page.getByRole('button', { name: `Move ${metricName}` }).press('ArrowRight');
+  await page.getByText('The dashboard has unsaved changes.').waitFor();
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await page.getByText('The dashboard has unsaved changes.').waitFor({ state: 'detached' });
+
+  log('Mark the dashboard as a favorite');
+  await page.getByRole('button', { name: `Add ${dashboardName} to favorites` }).click();
+  await page.getByRole('button', { name: `Remove ${dashboardName} from favorites` }).waitFor();
+}
+
+async function chooseWidgetType(page, typeLabel) {
+  await page.getByRole('button', { name: 'Add widget' }).first().click();
+  const typeDialog = page.getByRole('dialog', { name: 'Add widget' });
+  await typeDialog.getByRole('radio', { name: typeLabel, exact: true }).check();
+  await typeDialog.getByRole('button', { name: 'Next' }).click();
+}
+
+async function chooseDashboardAction(page, actionText) {
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: actionText }).click();
+}
+
+async function saveAsRenameAndDeleteDashboard(page) {
+  log(`Save ${dashboardName} as ${dashboardCopyName}`);
+  await chooseDashboardAction(page, 'Save dashboard as');
+  const saveAsDialog = page.getByRole('dialog', { name: 'Save dashboard as' });
+  await saveAsDialog.getByRole('textbox', { name: 'Dashboard name' }).fill(dashboardCopyName);
+  await saveAsDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectFlash(page, `Successfully saved dashboard ${dashboardCopyName}.`);
+  await page.getByRole('heading', { level: 1, name: dashboardCopyName }).waitFor();
+  await page.getByRole('heading', { name: textWidgetHeading }).waitFor();
+
+  log(`Rename it to ${renamedDashboardName}`);
+  await chooseDashboardAction(page, 'Rename dashboard');
+  const renameDialog = page.getByRole('dialog', { name: 'Rename dashboard' });
+  await renameDialog.getByRole('textbox', { name: 'Dashboard name' }).fill(renamedDashboardName);
+  await renameDialog.getByRole('button', { name: 'Rename', exact: true }).click();
+  await expectFlash(
+    page,
+    `Successfully renamed dashboard ${dashboardCopyName} to ${renamedDashboardName}.`,
+  );
+  await page.getByRole('heading', { level: 1, name: renamedDashboardName }).waitFor();
+
+  log('Delete it from its page');
+  await chooseDashboardAction(page, 'Delete dashboard');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Successfully deleted dashboard ${renamedDashboardName}.`);
+  await page.getByRole('heading', { level: 1, name: /Custom Dashboards/ }).waitFor();
+  await page.getByRole('button', { name: `Remove ${dashboardName} from favorites` }).waitFor();
+}
+
+async function openAutomaticDashboard(page) {
+  log(`Open the automatic dashboard of ${metricNamespace}`);
+  const filter = page.getByRole('searchbox', { name: 'Find automatic dashboards' });
+  await openPage(page, `${BASE_URL}/cloudwatch/dashboards?tab=automatic`, filter);
+  await filter.fill(suffix);
+  await page.getByRole('link', { name: metricNamespace, exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: metricNamespace }).waitFor();
+  await expectTitle(page, `${metricNamespace} | Dashboards | CloudWatch`);
+  await page.getByRole('heading', { name: `${metricName}: Average` }).waitFor();
+  await expectGraphWithData(page);
+  await screenshot(page, 'automatic-dashboard');
 }
 
 async function deleteDashboardAndAlarm(page) {
@@ -575,12 +776,50 @@ async function deleteDashboardAndAlarm(page) {
   await page.getByRole('heading', { level: 1, name: /Alarms/ }).waitFor();
 }
 
-async function cleanUp() {
-  await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`).catch(() => {});
-  await api('DELETE', `/cloudwatch/alarms/${encodeURIComponent(alarmName)}`).catch(() => {});
-  await api('DELETE', `/cloudwatch/dashboards/${encodeURIComponent(dashboardName)}`).catch(
-    () => {},
+/**
+ * The anomaly detection alarm step leaves the detector of the smoke metric, which Playground has
+ * no page for; deleting an alarm keeps its detector, as in CloudWatch.
+ */
+async function deleteSmokeAnomalyDetectors() {
+  const client = new CloudWatchClient(emulatorClientConfig());
+  const { AnomalyDetectors = [] } = await client.send(
+    new DescribeAnomalyDetectorsCommand({ Namespace: metricNamespace }),
   );
+  for (const detector of AnomalyDetectors) {
+    if (!detector.SingleMetricAnomalyDetector) continue;
+    await client.send(
+      new DeleteAnomalyDetectorCommand({
+        SingleMetricAnomalyDetector: detector.SingleMetricAnomalyDetector,
+      }),
+    );
+  }
+}
+
+async function cleanUp() {
+  const response = await api('GET', '/cloudwatch/logs/query-definitions').catch(() => null);
+  const savedQueries = response ? await response.json().catch(() => null) : null;
+  for (const query of savedQueries?.queryDefinitions ?? []) {
+    if (query.name === `${savedQueryFolder}/${savedQueryName}`) {
+      await api('DELETE', `/cloudwatch/logs/query-definitions/${query.id}`).catch(() => {});
+    }
+  }
+  await cleanUpLogGroupSettings(api, suffix);
+  await cleanUpLogAnalyticsExtras(api, suffix);
+  await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`).catch(() => {});
+  await cleanUpAlarmFeatures(api, suffix);
+  await cleanUpMetricPages(api, suffix);
+  await cleanUpClassicMetrics(api, suffix);
+  await cleanUpDashboardWidgets(api, suffix);
+  await cleanUpIngestion(api, suffix);
+  await api('DELETE', `/cloudwatch/alarms/${encodeURIComponent(alarmName)}`).catch(() => {});
+  await deleteSmokeAnomalyDetectors().catch((error) => {
+    problems.push(
+      `anomaly detector clean-up failed: ${error instanceof Error ? error.message : error}`,
+    );
+  });
+  for (const name of [dashboardName, dashboardCopyName, renamedDashboardName]) {
+    await api('DELETE', `/cloudwatch/dashboards/${encodeURIComponent(name)}`).catch(() => {});
+  }
   if (topicArn) {
     await api('DELETE', `/sns/topics/${encodeURIComponent(topicArn)}`).catch(() => {});
   }
@@ -599,14 +838,108 @@ async function run() {
     await viewStreamEvents(page);
     await searchLogGroup(page);
     await runLogsInsightsQueries(page);
+    await useLogEventsTools(page);
+    await runLogAnalyticsTools(page);
+    await useLogAnalyticsExtras({
+      page,
+      baseUrl: BASE_URL,
+      logGroupName,
+      suffix,
+      openPage,
+      expectFlash,
+      screenshot,
+      log,
+      recordProblem,
+    });
+    await tailLogGroup(page);
     await editRetentionAndTags(page);
+    await useLogGroupSettings({
+      page,
+      baseUrl: BASE_URL,
+      logGroupName,
+      suffix,
+      errorMessage,
+      groupPath,
+      openPage,
+      expectFlash,
+      screenshot,
+      chooseSelectOption,
+      log,
+    });
     await deleteLogStream(page);
     await deleteLogGroup(page);
     await graphMetric(page);
+    await useClassicMetrics({
+      page,
+      suffix,
+      metricNamespace,
+      metricName,
+      api,
+      chooseSelectOption,
+      screenshot,
+      log,
+    });
+    await useMetricPages({
+      page,
+      baseUrl: BASE_URL,
+      suffix,
+      metricNamespace,
+      metricName,
+      dimensionName,
+      openPage,
+      expectFlash,
+      screenshot,
+      chooseSelectOption,
+      log,
+    });
+    await useIngestionAndSetup({
+      page,
+      baseUrl: BASE_URL,
+      suffix,
+      api,
+      openPage,
+      expectFlash,
+      screenshot,
+      log,
+    });
     await createAlarmWithWizard(page);
     await waitForAlarmState(page);
     await overviewWithAlarm(page);
+    await useAlarmFeatures({
+      page,
+      baseUrl: BASE_URL,
+      alarmName,
+      suffix,
+      openPage,
+      expectFlash,
+      screenshot,
+      log,
+    });
     await createDashboardWithWidget(page);
+    await useDashboardWidgets({
+      page,
+      baseUrl: BASE_URL,
+      suffix,
+      dashboardName,
+      textWidgetHeading,
+      api,
+      openPage,
+      expectFlash,
+      screenshot,
+      log,
+    });
+    await saveAsRenameAndDeleteDashboard(page);
+    await openAutomaticDashboard(page);
+    await useAnomalyDetection({
+      page,
+      baseUrl: BASE_URL,
+      alarmName,
+      suffix,
+      openPage,
+      expectFlash,
+      screenshot,
+      log,
+    });
     await deleteDashboardAndAlarm(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});

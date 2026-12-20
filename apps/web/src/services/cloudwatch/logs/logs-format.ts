@@ -183,20 +183,6 @@ export function formatEventTimestamp(isoDate: string, timeZone: TimeZoneMode): s
   return `${formatLocalDateTime(date)}${formatOffset(date)}`;
 }
 
-const DATE_LENGTH = 'YYYY-MM-DD'.length;
-const TIME_LENGTH = 'HH:mm:ss'.length;
-
-/** The stream list's "Last event time": "2026-08-10 08:55:55 (UTC)". */
-export function formatLastEventTime(isoDate: string | null): string {
-  const date = parseDate(isoDate);
-  if (!date) {
-    return EMPTY_VALUE;
-  }
-  // toISOString is "YYYY-MM-DDTHH:mm:ss.sssZ"; the console drops the milliseconds
-  const iso = date.toISOString();
-  return `${iso.slice(0, DATE_LENGTH)} ${iso.slice(DATE_LENGTH + 1, DATE_LENGTH + 1 + TIME_LENGTH)} (UTC)`;
-}
-
 const JSON_INDENT = 2;
 
 /** Messages that are a JSON object or array are pretty-printed; others are kept as they are. */

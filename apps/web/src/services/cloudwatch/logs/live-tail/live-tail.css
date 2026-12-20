@@ -1,0 +1,7 @@
+/* Live tail: highlight terms on the blue badge background (DESIGN.md "Blue" 100). */
+.lc-live-tail-highlight {
+  background-color: #dbe4ff;
+  color: #201e1b;
+  border-radius: 2px;
+  padding: 0 1px;
+}

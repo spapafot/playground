@@ -6,7 +6,9 @@ import {
   type QueryStatistics,
   type ResultField,
   StartQueryCommand,
+  StopQueryCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
+import { createLookupTablesService } from './lookup-tables-service.js';
 
 const MS_PER_SECOND = 1000;
 /** Every record carries this pointer to its log event; the console hides it, as Playground does. */
@@ -117,7 +119,19 @@ export function createInsightsService(getClient: () => CloudWatchLogsClient) {
       .sort((first, second) => (second.createTime ?? '').localeCompare(first.createTime ?? ''));
   }
 
-  return { startQuery, getQueryResults, listQueries };
+  /** A query that already ended is refused by the service with its final status. */
+  async function stopQuery(queryId: string): Promise<void> {
+    await getClient().send(new StopQueryCommand({ queryId }));
+  }
+
+  return {
+    startQuery,
+    getQueryResults,
+    listQueries,
+    stopQuery,
+    // The lookup command of a query joins these tables, so they live with the queries
+    lookupTables: createLookupTablesService(getClient),
+  };
 }
 
 export type InsightsService = ReturnType<typeof createInsightsService>;
