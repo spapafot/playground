@@ -107,7 +107,15 @@ export function createTelemetrySetupService(
       return getTelemetryEnrichment();
     },
 
+    /**
+     * Starts enrichment with these settings. A start while it runs keeps the old settings, so a
+     * change to running enrichment stops it first.
+     */
     async startOTelEnrichment(settings: OTelEnrichmentSettings): Promise<OTelEnrichment> {
+      const current = await getCloudWatch().send(new GetOTelEnrichmentCommand({}));
+      if (current.Status === 'Running') {
+        await getCloudWatch().send(new StopOTelEnrichmentCommand({}));
+      }
       await getCloudWatch().send(
         new StartOTelEnrichmentCommand({
           EnableTagEnrichment: settings.enableTagEnrichment,

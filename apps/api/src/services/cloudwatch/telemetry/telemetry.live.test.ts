@@ -157,6 +157,12 @@ describeLive('CloudWatch Ingestion and Setup against the emulator', () => {
       includeFilters: [{ namespace: 'AWS/EC2', metricNames: ['CPUUtilization'] }],
       excludeFilters: [],
     });
+    const otelEdited = await sendJson('/otel-enrichment', 'PUT', {
+      running: true,
+      enableTagEnrichment: true,
+      includeFilters: [],
+      excludeFilters: [{ namespace: 'AWS/Lambda', metricNames: [] }],
+    });
     const otelOff = await sendJson('/otel-enrichment', 'PUT', { running: false });
 
     // Assert
@@ -173,6 +179,14 @@ describeLive('CloudWatch Ingestion and Setup against the emulator', () => {
       status: 'Running',
       enableTagEnrichment: false,
       includeFilters: [{ namespace: 'AWS/EC2', metricNames: ['CPUUtilization'] }],
+    });
+    expect(
+      (await readJson<{ otelEnrichment: OTelEnrichment }>(otelEdited)).otelEnrichment,
+    ).toMatchObject({
+      status: 'Running',
+      enableTagEnrichment: true,
+      includeFilters: [],
+      excludeFilters: [{ namespace: 'AWS/Lambda', metricNames: [] }],
     });
     expect(
       (await readJson<{ otelEnrichment: OTelEnrichment }>(otelOff)).otelEnrichment.status,

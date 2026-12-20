@@ -103,7 +103,12 @@ export const createPipelineSchema = pipelineConfigurationSchema.extend({
 export const runningSchema = z.object({ running: z.boolean() });
 
 const metricSelector = z.object({
-  namespace: z.string().trim().min(1, 'Enter a namespace.').max(MAX_NAMESPACE_LENGTH),
+  namespace: z
+    .string()
+    .trim()
+    .min(1, 'Enter a namespace.')
+    .max(MAX_NAMESPACE_LENGTH)
+    .refine((namespace) => !namespace.startsWith(':'), 'Namespaces cannot start with a colon.'),
   metricNames: z.array(z.string().trim().min(1).max(MAX_NAMESPACE_LENGTH)),
 });
 
