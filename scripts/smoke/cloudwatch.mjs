@@ -20,6 +20,8 @@ import {
   useAnomalyDetection,
 } from './lib/cloudwatch-alarms.mjs';
 import { cleanUpClassicMetrics, useClassicMetrics } from './lib/cloudwatch-classic-metrics.mjs';
+import { cleanUpIngestion, useIngestionAndSetup } from './lib/cloudwatch-ingestion.mjs';
+import { cleanUpLogAnalyticsExtras, useLogAnalyticsExtras } from './lib/cloudwatch-insights.mjs';
 import { cleanUpLogGroupSettings, useLogGroupSettings } from './lib/cloudwatch-log-settings.mjs';
 import { cleanUpMetricPages, useMetricPages } from './lib/cloudwatch-metric-pages.mjs';
 
@@ -789,10 +791,12 @@ async function cleanUp() {
     }
   }
   await cleanUpLogGroupSettings(api, suffix);
+  await cleanUpLogAnalyticsExtras(api, suffix);
   await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`).catch(() => {});
   await cleanUpAlarmFeatures(api, suffix);
   await cleanUpMetricPages(api, suffix);
   await cleanUpClassicMetrics(api, suffix);
+  await cleanUpIngestion(api, suffix);
   await api('DELETE', `/cloudwatch/alarms/${encodeURIComponent(alarmName)}`).catch(() => {});
   await deleteSmokeAnomalyDetectors().catch((error) => {
     problems.push(
@@ -822,6 +826,17 @@ async function run() {
     await runLogsInsightsQueries(page);
     await useLogEventsTools(page);
     await runLogAnalyticsTools(page);
+    await useLogAnalyticsExtras({
+      page,
+      baseUrl: BASE_URL,
+      logGroupName,
+      suffix,
+      openPage,
+      expectFlash,
+      screenshot,
+      log,
+      recordProblem,
+    });
     await tailLogGroup(page);
     await editRetentionAndTags(page);
     await useLogGroupSettings({
@@ -861,6 +876,16 @@ async function run() {
       expectFlash,
       screenshot,
       chooseSelectOption,
+      log,
+    });
+    await useIngestionAndSetup({
+      page,
+      baseUrl: BASE_URL,
+      suffix,
+      api,
+      openPage,
+      expectFlash,
+      screenshot,
       log,
     });
     await createAlarmWithWizard(page);

@@ -100,6 +100,8 @@ async function useEnablementRules(context, names) {
   );
   await page.getByRole('button', { name: 'Create rule', exact: true }).first().click();
   await page.waitForURL('**/cloudwatch/ingestion/rules/create');
+  // The list stays on screen until the lazy form page has loaded
+  await page.getByRole('heading', { level: 1, name: 'Create enablement rule' }).waitFor();
   await page.getByRole('button', { name: 'Create rule', exact: true }).click();
   await page.getByText('Enter a rule name.').waitFor();
   await page.getByRole('textbox', { name: 'Rule name', exact: true }).fill(names.ruleName);
