@@ -2,6 +2,8 @@
 // and Source tabs, and a Lambda data source. cloudwatch.mjs runs them right after graphMetric,
 // with the smoke metric graphed and its dimension set open on the Browse tab.
 
+import { deleteRoleWithOwnPolicies } from './cloudwatch-smoke-roles.mjs';
+
 /**
  * @typedef {object} ClassicMetricsContext
  * @property {import('playwright-core').Page} page
@@ -112,7 +114,10 @@ export async function useClassicMetrics(context) {
   await graphDataSource(context);
 }
 
-/** Deletes the data source function, its role and its log group, if they are still there. */
+/**
+ * Deletes the data source function, its log group, its role and the managed policy made with the
+ * role, if they are still there.
+ */
 export async function cleanUpClassicMetrics(api, suffix) {
   const { dataSourceFunction } = classicMetricsNames(suffix);
   if (dataSourceRoleName === null) {
@@ -125,7 +130,5 @@ export async function cleanUpClassicMetrics(api, suffix) {
     'DELETE',
     `/cloudwatch/log-groups/${encodeURIComponent(`/aws/lambda/${dataSourceFunction}`)}`,
   ).catch(() => {});
-  if (dataSourceRoleName !== null) {
-    await api('DELETE', `/iam/roles/${encodeURIComponent(dataSourceRoleName)}`).catch(() => {});
-  }
+  if (dataSourceRoleName !== null) await deleteRoleWithOwnPolicies(api, dataSourceRoleName);
 }
