@@ -23,16 +23,18 @@ const SERIES: MetricSeries[] = [
 describe('stackedAreaSeries', () => {
   it('should put every series on the same Date objects, counting a missing point as 0', () => {
     // Act
-    const [orders, refunds] = stackedAreaSeries(SERIES);
+    const areas = stackedAreaSeries(SERIES);
 
     // Assert
-    expect(orders.type).toBe('area');
-    expect(refunds.type).toBe('area');
-    if (orders.type !== 'area' || refunds.type !== 'area') return;
-    expect(refunds.data.map((point) => point.y)).toEqual([0, 3]);
+    const points = areas.map((area) => (area.type === 'area' ? area.data : []));
+    expect(points.map((data) => data.map((point) => point.y))).toEqual([
+      [1, 2],
+      [0, 3],
+    ]);
     // Cloudscape compares x-values with ===, so equal dates are not enough
-    expect(refunds.data.map((point) => point.x)).toEqual(orders.data.map((point) => point.x));
-    refunds.data.forEach((point, index) => expect(point.x).toBe(orders.data[index].x));
+    const [orderTimes = [], refundTimes = []] = points.map((data) => data.map((point) => point.x));
+    expect(refundTimes).toHaveLength(2);
+    refundTimes.forEach((time, index) => expect(time).toBe(orderTimes[index]));
   });
 });
 
