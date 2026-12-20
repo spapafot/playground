@@ -47,7 +47,7 @@ Code: `apps/web/src/services/cloudwatch/dashboards/` and `apps/api/src/services/
 
 - CloudWatch's 24-column grid, 36 px rows with 8 px gaps. Each widget sits at its x, y, width and height; widgets without a position flow left to right below the placed ones, and a widget wider than the grid is cut to 24 columns.
 - Each widget has, on hover or keyboard focus, a move handle ("Move <title>") and an actions menu ("Actions for <title>": "Edit", "Edit source", "Duplicate", "Delete"), and a resize corner ("Resize <title>"). Dragging moves or resizes in whole cells; the arrow keys on the handles move or resize by one cell. A widget that lands on others pushes them down.
-- Every edit changes a draft of the stored widgets: fields Playground does not use (legends, axes, variables, `start`, `periodOverride`) are kept, and widgets it cannot show are saved unchanged.
+- Every edit changes a draft of the stored widgets: fields Playground does not use (legends, axes, `start`, `periodOverride`) are kept, and widgets it cannot show are saved unchanged.
 
 ### Widgets
 
@@ -63,6 +63,17 @@ Code: `apps/web/src/services/cloudwatch/dashboards/` and `apps/api/src/services/
 - `alarm` (Alarm status): each listed alarm's name (link) and state, in the widget's order; an alarm that no longer exists shows "<name> - alarm not found".
 - `log` (Logs table): the Logs Insights query over the dashboard's time range, one column per field (`@ptr` left out). Errors show "The query could not run." with "Retry".
 - Any other type (explorer, custom): "Playground does not show <type> widgets. Saving the dashboard keeps it."
+
+### Variables (built without a capture, from the console's documented steps)
+
+- The body's `variables` (up to 25). The visible ones show above the widgets, each under its label (the variable's `label`, else the property, else `{{pattern_<n>}}`): a text input (applies on Enter or when it loses focus), a select menu or radio buttons.
+- Values: the variable's `values` (a value and an optional label), or the values of the `populateFrom` dimension among the metrics its `search` finds, sorted. A search such as `{AWS/Lambda,FunctionName} MetricName="Duration"` matches metrics with exactly those dimensions; `Name="value"` terms must match and other words match part of the metric name or a dimension value. Playground runs the search over the account's metric list.
+- The value in use: `var-<id>` in the page address, else `defaultValue`. A select menu or radio buttons fall back to the first value for `__FIRST`, without a default, or for a default that is not among the values. Changing a value updates the address, so a copied address opens the same view, and a hidden variable (`visible: false`) is set there.
+- A property variable replaces every JSON property of that name in the widgets' properties (at any depth, such as `region`), the value of that dimension in metric rows (also through the "." shorthand) and the value of explorer labels with that key. A pattern variable replaces what its regular expression matches in every text of the widgets. Values only change what the dashboard shows: Save stores the widgets as they are, and Playground has one Region, so a region variable changes no data.
+- Actions: "Variables" group with "Create a variable" (disabled at 25: "A dashboard can have up to 25 variables.") and "Manage variables" (disabled without variables: "This dashboard has no variables.").
+- "Create a variable" / "Edit variable": "Variable type" ("Property variable", "Pattern variable"); "Property that the variable changes" (suggests region and the dimensions the widgets use) or "What pattern do you want your variable to change?", both with "Changes <n> widgets."; "Input type" ("Text input", "Select menu (dropdown)", "Radio button"); "Define how inputs are populated" ("Create a list of custom values", "Use the results of a metric search"); "Create your custom values" (one per line, a comma before the label); "Metric search" and "Dimension that holds the values" with "<n> values found."; "Secondary settings": "Custom variable name", "Input label", "Default value", "Show the input on the dashboard"; "Preview". "Add variable" / "Update variable". Without a custom name, the id is the property name (made unique), or "pattern".
+- Errors: "Enter the property the variable changes.", "Enter a pattern.", "Enter a valid regular expression.", "Enter at least one value.", "Enter at most 500 values.", "Each line needs a value before its comma.", "Values and labels can have at most 255 characters.", "Enter one of the values, or leave it empty for the first one.", "Enter a metric search.", "Enter a search such as {AWS/Lambda,FunctionName} MetricName=\"Duration\".", "Choose the dimension that holds the values.", "Use up to 32 letters, numbers, hyphens and underscores.", "Another variable uses this name.", "Use at most 30 characters.".
+- "Manage variables": a table (Name, Label, Type, Changes, Input type, Values from, Visible) with "Delete", "Edit" and "Create a variable", and "Close". Variable changes are unsaved changes like widget edits; editing keeps the fields Playground does not edit.
 
 ### Add widget dialog
 
@@ -96,14 +107,14 @@ Code: `apps/web/src/services/cloudwatch/dashboards/` and `apps/api/src/services/
 ## Left out
 
 - "Share dashboard" and the Sharing column. Sharing creates a public link to the AWS console, signed in through Amazon Cognito; a console on your own machine has no public address to share.
-- Dashboard variables, explorer and custom widgets (kept, not shown), the logs widget's bar, line and pie views, widget-level time ranges, "Period override", the time zone setting, "View in metrics" and the full-screen and "Enlarge" widget views.
+- Explorer and custom widgets (kept, not shown), the logs widget's bar, line and pie views, widget-level time ranges, "Period override", the time zone setting, "View in metrics" and the full-screen and "Enlarge" widget views.
 - A warning when you leave a dashboard with unsaved changes.
 
 ## Emulator behaviour
 
 Probed against the running emulator on 2026-12-18; see also "Metrics, alarms and dashboards" in [cloudwatch.md](cloudwatch.md).
 
-- PutDashboard keeps any top-level fields (`start`, `periodOverride`) and returns them unchanged.
+- PutDashboard keeps any top-level fields (`start`, `periodOverride`) and returns them unchanged. It accepts any `variables` content without a validation message (unknown types, missing ids, entries that are not objects).
 - Validation: an `alarm` widget without `alarms` fails ("Should have required property 'alarms'"); a `metric` widget without `metrics` fails ("Should have required property 'metrics'", "The metric widget should have specified a region and a data source or an alarm annotation"). An alarm ARN that does not exist, a `log` widget without a region, an unknown `view`, a gauge without a range, an invalid row id, a position off the grid (`x` 20 with `width` 10) and an empty `markdown` are all accepted.
 - A body over 1 MB fails with LimitExceededException ("this emulator holds a dashboard document of at most 1048576 bytes"); a name over 255 characters with InvalidParameterValueException. Playground checks the size before creating or saving a dashboard.
 - Deleting a dashboard deletes its tags: ListTagsForResource on its ARN then answers ResourceNotFoundException.

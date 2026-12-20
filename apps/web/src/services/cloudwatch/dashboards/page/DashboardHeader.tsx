@@ -8,9 +8,19 @@ import { GraphTimeRangeControl } from '../../time-range/GraphTimeRangeControl';
 import { useFavoriteDashboards } from '../dashboard-favorites';
 import { DashboardRefreshButton } from './DashboardRefreshButton';
 
-export type DashboardAction = 'save-as' | 'rename' | 'delete' | 'source';
+import { MAX_VARIABLES } from '../variables/dashboard-variables';
 
-const ACTION_IDS: readonly DashboardAction[] = ['save-as', 'rename', 'delete', 'source'];
+export type DashboardAction =
+  'save-as' | 'rename' | 'delete' | 'source' | 'create-variable' | 'manage-variables';
+
+const ACTION_IDS: readonly DashboardAction[] = [
+  'save-as',
+  'rename',
+  'delete',
+  'source',
+  'create-variable',
+  'manage-variables',
+];
 
 function isDashboardAction(id: string): id is DashboardAction {
   return (ACTION_IDS as readonly string[]).includes(id);
@@ -24,6 +34,7 @@ interface DashboardHeaderProps {
   onAutoRefreshChange: (id: string) => void;
   onRefresh: () => void;
   hasChanges: boolean;
+  variableCount: number;
   isSaving: boolean;
   onSave: () => void;
   onAddWidget: () => void;
@@ -39,6 +50,7 @@ export function DashboardHeader({
   onAutoRefreshChange,
   onRefresh,
   hasChanges,
+  variableCount,
   isSaving,
   onSave,
   onAddWidget,
@@ -78,6 +90,23 @@ export function DashboardHeader({
               },
               { id: 'delete', text: 'Delete dashboard' },
               { id: 'source', text: 'View/edit source' },
+              {
+                text: 'Variables',
+                items: [
+                  {
+                    id: 'create-variable',
+                    text: 'Create a variable',
+                    disabled: variableCount >= MAX_VARIABLES,
+                    disabledReason: `A dashboard can have up to ${MAX_VARIABLES} variables.`,
+                  },
+                  {
+                    id: 'manage-variables',
+                    text: 'Manage variables',
+                    disabled: variableCount === 0,
+                    disabledReason: 'This dashboard has no variables.',
+                  },
+                ],
+              },
             ]}
             onItemClick={({ detail }) => {
               if (isDashboardAction(detail.id)) onAction(detail.id);

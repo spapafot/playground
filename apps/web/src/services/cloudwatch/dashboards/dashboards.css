@@ -93,3 +93,8 @@
   margin-block: 4px;
   padding-inline-start: 20px;
 }
+
+/* Each variable keeps room for its values, as the console's inputs at the top of a dashboard */
+.lc-cw-dashboard-variable {
+  min-width: 240px;
+}

@@ -28,6 +28,10 @@ import { DashboardActionModals } from './page/DashboardActionModals';
 import { DashboardHeader, type DashboardAction } from './page/DashboardHeader';
 import { useDashboardRefresh } from './page/use-dashboard-refresh';
 import { WidgetModals, type WidgetModal } from './page/WidgetModals';
+import { applyVariables, rawVariables, withVariables } from './variables/dashboard-variables';
+import { useDashboardVariables } from './variables/use-dashboard-variables';
+import { DashboardVariablesBar } from './variables/VariableControl';
+import { VariableModals, type VariableModal } from './variables/VariableModals';
 
 const DEFAULT_RANGE = relativeRange('3h');
 
@@ -91,17 +95,34 @@ function DashboardEditor({ name, stored }: DashboardEditorProps) {
   const [draft, setDraft] = useState<DashboardDraft | null>(null);
   const [widgetModal, setWidgetModal] = useState<WidgetModal | null>(null);
   const [action, setAction] = useState<DashboardAction | null>(null);
+  const [variableModal, setVariableModal] = useState<VariableModal | null>(null);
 
   // A dashboard that loaded is a visit, listed under "Favorites and recents" in the side nav
   useEffect(() => recordRecentDashboard(name), [name]);
 
   const current = draft ?? stored;
-  const widgets = useMemo(() => parseWidgets(current.rawWidgets), [current.rawWidgets]);
+  const variables = useDashboardVariables(current.otherFields);
+  // The grid shows the widgets with the variables' values; edits and Save use the stored ones
+  const widgets = useMemo(
+    () => parseWidgets(applyVariables(current.rawWidgets, variables.variables, variables.values)),
+    [current.rawWidgets, variables.variables, variables.values],
+  );
   const currentBody = serializeDashboardBody(current.otherFields, current.rawWidgets);
   const hasChanges = draft !== null;
 
   const editWidgets = (rawWidgets: unknown[]) =>
     setDraft({ rawWidgets, otherFields: current.otherFields });
+  const editVariables = (nextVariables: unknown[]) =>
+    setDraft({
+      rawWidgets: current.rawWidgets,
+      otherFields: withVariables(current.otherFields, nextVariables),
+    });
+
+  function onAction(dashboardAction: DashboardAction): void {
+    if (dashboardAction === 'create-variable') setVariableModal({ kind: 'create' });
+    else if (dashboardAction === 'manage-variables') setVariableModal({ kind: 'manage' });
+    else setAction(dashboardAction);
+  }
 
   function onWidgetAction(widgetAction: WidgetAction, index: number): void {
     switch (widgetAction) {
@@ -151,17 +172,21 @@ function DashboardEditor({ name, stored }: DashboardEditorProps) {
         onAutoRefreshChange={refresh.setAutoRefreshId}
         onRefresh={refresh.refresh}
         hasChanges={hasChanges}
+        variableCount={variables.variables.length}
         isSaving={saveDashboard.isPending}
         onSave={save}
         onAddWidget={addWidget}
-        onAction={setAction}
+        onAction={onAction}
       />
       {hasChanges && (
         <Alert type="info" action={<Button onClick={() => setDraft(null)}>Discard changes</Button>}>
           The dashboard has unsaved changes. Choose Save to keep them.
         </Alert>
       )}
-      {widgets.length === 0 ? (
+      <DashboardVariablesBar states={variables.states} onChange={variables.setValue} />
+      {variables.isLoading ? (
+        <LoadingState text="Loading variable values" />
+      ) : widgets.length === 0 ? (
         <Container>
           <EmptyState
             title="This dashboard is empty"
@@ -186,6 +211,16 @@ function DashboardEditor({ name, stored }: DashboardEditorProps) {
           range={range}
           onModalChange={setWidgetModal}
           onApply={editWidgets}
+        />
+      )}
+      {variableModal && (
+        <VariableModals
+          modal={variableModal}
+          variables={variables.variables}
+          rawVariables={rawVariables(current.otherFields)}
+          rawWidgets={current.rawWidgets}
+          onModalChange={setVariableModal}
+          onApply={editVariables}
         />
       )}
       {action && (
