@@ -97,7 +97,7 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 
 ## 4. Typography
 
-- **Font:** Inter Variable (self-hosted), then `Roboto, Arial, sans-serif`. It stands in for the console's proprietary Ember Modern.
+- **Font:** Inter Variable (self-hosted), then `Roboto, Arial, sans-serif`. It stands in for the console's proprietary Ember Modern. Its contextual alternates (`calt`) are off everywhere (`theme/console-theme.css`): they draw an "x" between digits as "×", which breaks IDs.
 - **Monospace:** `Monaco, Menlo, Consolas, "Courier New", monospace`.
 - **Base:** 14px / 20px.
 

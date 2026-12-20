@@ -13,3 +13,16 @@ body {
   margin: 0;
   background: var(--playground-color-background-page);
 }
+
+/*
+ * Inter's contextual alternates draw an "x" between two digits as a multiplication sign, so an ID
+ * such as "uvqre74x23" reads "uvqre74×23". Console text is full of IDs, so the feature is off.
+ * Form controls don't inherit font settings from the page, so they get the rule too.
+ */
+html,
+input,
+textarea,
+select,
+button {
+  font-feature-settings: 'calt' 0;
+}

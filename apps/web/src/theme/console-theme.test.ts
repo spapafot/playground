@@ -42,4 +42,15 @@ describe('console theme', () => {
       expect(baseTheme).toContain(`${property}:`);
     }
   });
+
+  it('should turn off contextual alternates so an x between digits stays an x in IDs', () => {
+    // Arrange
+    const overrides = readFileSync(join(import.meta.dirname, 'console-theme.css'), 'utf8');
+
+    // Act
+    const rule = /html,\s*input,\s*textarea,\s*select,\s*button\s*\{([^}]*)\}/.exec(overrides);
+
+    // Assert
+    expect(rule?.[1]).toContain("font-feature-settings: 'calt' 0;");
+  });
 });
