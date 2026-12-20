@@ -46,11 +46,13 @@ export async function listServiceRoleOptions(serviceId: string): Promise<Service
 
 /**
  * The role ARN to send. A new role is created first through the service's
- * POST /api/<service>/service-roles, which makes it trust that service.
+ * POST /api/<service>/service-roles, which makes it trust that service. `details` adds fields that
+ * service's route takes, such as what the new role must be allowed to do.
  */
 export async function resolveServiceRoleArn(
   choice: ServiceRoleChoice,
   serviceId: string,
+  details: Record<string, string> = {},
 ): Promise<string> {
   if (choice.mode === 'existing') {
     if (!choice.roleArn) throw new Error('No service role was chosen.');
@@ -58,7 +60,7 @@ export async function resolveServiceRoleArn(
   }
   const response = await request<{ role: ServiceRoleOption }>(`/${serviceId}/service-roles`, {
     method: 'POST',
-    body: { roleName: choice.roleName },
+    body: { roleName: choice.roleName, ...details },
   });
   return response.role.arn;
 }

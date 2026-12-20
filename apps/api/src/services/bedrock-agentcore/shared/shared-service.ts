@@ -4,11 +4,20 @@ import {
   DescribeRepositoriesCommand,
   type Repository,
 } from '@aws-sdk/client-ecr';
-import { CreateRoleCommand, ListRolesCommand, type Role } from '@aws-sdk/client-iam';
+import {
+  CreateRoleCommand,
+  ListRolesCommand,
+  PutRolePolicyCommand,
+  type Role,
+} from '@aws-sdk/client-iam';
 import { ListBucketsCommand } from '@aws-sdk/client-s3';
 import type { AgentCoreContext } from '../agentcore-context.js';
+import { parseS3Uri } from '../tools/tools-format.js';
 
 export const AGENTCORE_SERVICE_PRINCIPAL = 'bedrock-agentcore.amazonaws.com';
+
+/** The inline policy of a new browser execution role. */
+export const RECORDING_WRITE_POLICY_NAME = 'AgentCoreBrowserRecordingWrite';
 
 export interface ServiceRoleDto {
   name: string;
@@ -79,12 +88,32 @@ export async function listServiceRoles(context: AgentCoreContext): Promise<Servi
 }
 
 /**
- * The console's "Create and use a new service role": a role AgentCore can assume. The emulator
- * does not evaluate policies like AWS, so the role carries no permission policy.
+ * Lets a browser's execution role write session recordings under the location. Since release
+ * 1.0.1341 the emulator refuses a recording browser whose role lacks s3:PutObject there.
+ */
+function recordingWritePolicy(recordingS3Uri: string): string {
+  const { bucket, prefix } = parseS3Uri(recordingS3Uri);
+  return JSON.stringify({
+    Version: '2012-10-17',
+    Statement: [
+      { Effect: 'Allow', Action: 's3:PutObject', Resource: `arn:aws:s3:::${bucket}/${prefix}*` },
+    ],
+  });
+}
+
+export interface ServiceRoleOptions {
+  /** For a browser that records sessions: the role may write under this S3 location. */
+  recordingS3Uri?: string;
+}
+
+/**
+ * The console's "Create and use a new service role": a role AgentCore can assume. It carries a
+ * permission policy only for what the emulator checks: writing a browser's session recordings.
  */
 export async function createServiceRole(
   context: AgentCoreContext,
   roleName: string,
+  options: ServiceRoleOptions = {},
 ): Promise<ServiceRoleDto> {
   const trustPolicy = {
     Version: '2012-10-17',
@@ -103,6 +132,15 @@ export async function createServiceRole(
       Description: 'Created by Playground for Amazon Bedrock AgentCore',
     }),
   );
+  if (options.recordingS3Uri) {
+    await context.iam().send(
+      new PutRolePolicyCommand({
+        RoleName: roleName,
+        PolicyName: RECORDING_WRITE_POLICY_NAME,
+        PolicyDocument: recordingWritePolicy(options.recordingS3Uri),
+      }),
+    );
+  }
   return {
     name: response.Role?.RoleName ?? roleName,
     arn: response.Role?.Arn ?? '',

@@ -1,5 +1,5 @@
 import { DescribeImagesCommand, DescribeRepositoriesCommand, ECRClient } from '@aws-sdk/client-ecr';
-import { CreateRoleCommand, IAMClient } from '@aws-sdk/client-iam';
+import { CreateRoleCommand, IAMClient, PutRolePolicyCommand } from '@aws-sdk/client-iam';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoute, createTestAgentCoreContext } from '../agentcore-test-context.js';
@@ -107,6 +107,57 @@ describe('AgentCore shared routes', () => {
       expect(JSON.parse(input?.AssumeRolePolicyDocument ?? '{}')).toMatchObject({
         Statement: [{ Principal: { Service: 'bedrock-agentcore.amazonaws.com' } }],
       });
+      expect(iamMock.commandCalls(PutRolePolicyCommand)).toHaveLength(0);
+    });
+
+    it('should let a new browser role write its recordings under the S3 location', async () => {
+      // Arrange
+      iamMock.on(CreateRoleCommand).resolves({
+        Role: {
+          RoleName: 'lc-role',
+          Arn: 'arn:aws:iam::000000000000:role/lc-role',
+          Path: '/',
+          RoleId: 'r1',
+          CreateDate: new Date('2026-11-20T10:00:00Z'),
+        },
+      });
+      iamMock.on(PutRolePolicyCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes, '/service-roles', 'POST', {
+        roleName: 'lc-role',
+        recordingS3Uri: 's3://lc-recordings/sessions/',
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      const input = iamMock.commandCalls(PutRolePolicyCommand)[0]?.args[0].input;
+      expect(input).toMatchObject({
+        RoleName: 'lc-role',
+        PolicyName: 'AgentCoreBrowserRecordingWrite',
+      });
+      expect(JSON.parse(input?.PolicyDocument ?? '{}')).toEqual({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Allow',
+            Action: 's3:PutObject',
+            Resource: 'arn:aws:s3:::lc-recordings/sessions/*',
+          },
+        ],
+      });
+    });
+
+    it('should refuse a recording location without a prefix', async () => {
+      // Act
+      const response = await callRoute(routes, '/service-roles', 'POST', {
+        roleName: 'lc-role',
+        recordingS3Uri: 's3://lc-recordings',
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(iamMock.commandCalls(CreateRoleCommand)).toHaveLength(0);
     });
   });
 });

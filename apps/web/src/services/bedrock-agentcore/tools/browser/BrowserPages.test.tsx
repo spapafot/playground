@@ -129,6 +129,51 @@ describe('Browser pages', () => {
       expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toHaveLength(0);
       expect(await screen.findByText('s3://lc-recordings/sessions/')).toBeVisible();
     });
+
+    it('should create the new role with permission to write to the recording location', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [API.serviceRoles]: { body: SERVICE_ROLES },
+        [`POST ${API.serviceRoles}`]: {
+          status: 201,
+          body: {
+            role: { name: 'lc-new-role', arn: ROLE_ARN, servicePrincipals: [], createdAt: null },
+          },
+        },
+        [`POST ${API.browsers}`]: { status: 201, body: { browser: customBrowser() } },
+        [API.browser(BROWSER_ID)]: { body: { browser: customBrowser() } },
+      });
+      renderApp('/bedrock-agentcore/browser/create');
+      await user.type(
+        await screen.findByPlaceholderText('Enter name'),
+        'lc_agentcore_tools_browser',
+      );
+      await user.click(screen.getByRole('checkbox', { name: /Enable session recording/ }));
+      await user.type(
+        screen.getByRole('textbox', { name: 'S3 location' }),
+        's3://lc-recordings/sessions/',
+      );
+      const roleName = screen.getByRole('textbox', { name: /Service role name/ });
+      await user.clear(roleName);
+      await user.type(roleName, 'lc-new-role');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create browser' }));
+
+      // Assert
+      expect(await screen.findByText('Browser lc_agentcore_tools_browser created.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toEqual([
+        { roleName: 'lc-new-role', recordingS3Uri: 's3://lc-recordings/sessions/' },
+      ]);
+      expect(getRequestBodies(fetchMock, 'POST', API.browsers)).toEqual([
+        {
+          name: 'lc_agentcore_tools_browser',
+          executionRoleArn: ROLE_ARN,
+          recordingS3Uri: 's3://lc-recordings/sessions/',
+        },
+      ]);
+    });
   });
 
   describe('CreateProfilePage', () => {

@@ -57,6 +57,9 @@ describeLive('AgentCore tools (live)', () => {
   const gatewayRoleName = uniqueName('lc-agentcore-tools-gw-role');
   const lambdaRoleName = uniqueName('lc-agentcore-tools-fn-role');
   const functionName = uniqueName('lc-agentcore-tools-fn');
+  const recordingBucket = uniqueName('lc-agentcore-tools-rec');
+  const recordingRoleName = uniqueName('lc-agentcore-tools-rec-role');
+  const recordingS3Uri = `s3://${recordingBucket}/sessions/`;
   const browserIds: string[] = [];
   const profileIds: string[] = [];
   const gatewayIds: string[] = [];
@@ -146,6 +149,10 @@ describeLive('AgentCore tools (live)', () => {
     await send(`/lambda/functions/${functionName}`, 'DELETE');
     await send(`/iam/roles/${lambdaRoleName}`, 'DELETE');
     await send(`/iam/roles/${gatewayRoleName}`, 'DELETE');
+    await send(`/iam/roles/${recordingRoleName}`, 'DELETE');
+    // The emulator writes a check object under the prefix when a recording browser is created
+    await send(`/s3/buckets/${recordingBucket}/empty`, 'POST');
+    await send(`/s3/buckets/${recordingBucket}`, 'DELETE');
   });
 
   it('should list the built-in browser and read the built-in code interpreter', async () => {
@@ -170,16 +177,32 @@ describeLive('AgentCore tools (live)', () => {
   it('should create a recording browser, list it and delete it', async () => {
     // Arrange
     const name = underscoreName('lc_agentcore_tools_browser');
+    const bucket = await send('/s3/buckets', 'POST', { name: recordingBucket });
+    expect(bucket.status, JSON.stringify(bucket.body)).toBe(HTTP_CREATED);
+    const role = await send('/bedrock-agentcore/service-roles', 'POST', {
+      roleName: recordingRoleName,
+      recordingS3Uri,
+    });
+    expect(role.status, JSON.stringify(role.body)).toBe(HTTP_CREATED);
+    const roleArn = (role.body as { role: { arn: string } }).role.arn;
 
     // Act
+    const refused = await send('/bedrock-agentcore/browsers', 'POST', {
+      name,
+      executionRoleArn: gatewayRoleArn,
+      recordingS3Uri,
+    });
     const created = await send('/bedrock-agentcore/browsers', 'POST', {
       name,
       description: 'Playground live test',
-      executionRoleArn: gatewayRoleArn,
-      recordingS3Uri: 's3://lc-agentcore-tools-recordings/sessions/',
+      executionRoleArn: roleArn,
+      recordingS3Uri,
     });
 
     // Assert
+    // A role that may not write there is refused, so the new role's policy is what lets it through
+    expect(refused.status, JSON.stringify(refused.body)).toBe(HTTP_BAD_REQUEST);
+    expect(JSON.stringify(refused.body)).toContain('does not have permission to write');
     expect(created.status, JSON.stringify(created.body)).toBe(HTTP_CREATED);
     const { browser } = created.body as { browser: BrowserDto };
     browserIds.push(browser.id);
@@ -187,8 +210,8 @@ describeLive('AgentCore tools (live)', () => {
       name,
       builtIn: false,
       networkMode: 'PUBLIC',
-      executionRoleArn: gatewayRoleArn,
-      recording: { enabled: true, bucket: 'lc-agentcore-tools-recordings', prefix: 'sessions/' },
+      executionRoleArn: roleArn,
+      recording: { enabled: true, bucket: recordingBucket, prefix: 'sessions/' },
     });
     const list = await send('/bedrock-agentcore/browsers');
     expect((list.body as { browsers: BrowserSummaryDto[] }).browsers.map(({ id }) => id)).toContain(

@@ -47,6 +47,8 @@ const mcpTargetName = 'lc-agentcore-tools-mcp';
 const functionName = `${hyphenPrefix}-${suffix}`;
 const gatewayRoleName = `${hyphenPrefix}-gw-${suffix}`;
 const browserRoleName = `${hyphenPrefix}-br-${suffix}`;
+// The emulator refuses a recording location in a bucket that does not exist
+const recordingBucket = `${hyphenPrefix}-rec-${suffix}`;
 const lambdaRoleName = `${hyphenPrefix}-fn-${suffix}`;
 const componentId = `arn:aws:bedrock-agentcore:us-east-1:000000000000:gateway/${hyphenPrefix}-component`;
 
@@ -168,6 +170,8 @@ async function confirmTypedDelete(page, dialogName) {
 }
 
 async function prepareData() {
+  log(`Creating bucket ${recordingBucket} for the browser recordings`);
+  await api('/s3/buckets', jsonInit('POST', { name: recordingBucket }));
   log(`Creating Lambda function ${functionName} for the Lambda target`);
   const { role } = await api(
     '/iam/roles',
@@ -203,7 +207,7 @@ async function browserPages(page) {
   await page.getByRole('checkbox', { name: /Enable session recording/ }).check();
   await page
     .getByRole('textbox', { name: 'S3 location' })
-    .fill(`s3://${hyphenPrefix}-recordings/sessions/`);
+    .fill(`s3://${recordingBucket}/sessions/`);
   await page.getByRole('textbox', { name: 'Service role name' }).fill(browserRoleName);
   await screenshot(page, 'browser-create');
   await page.getByRole('button', { name: 'Create browser', exact: true }).click();
@@ -211,7 +215,7 @@ async function browserPages(page) {
   await expectFlash(page, `Browser ${browserName} created.`);
   await page.getByRole('heading', { level: 1, name: browserName }).waitFor();
   await page.getByText('Enabled', { exact: true }).waitFor();
-  await page.getByText(`s3://${hyphenPrefix}-recordings/sessions/`).waitFor();
+  await page.getByText(`s3://${recordingBucket}/sessions/`).waitFor();
   await screenshot(page, 'browser-detail');
 
   log(`Delete browser ${browserId}`);
@@ -416,6 +420,10 @@ async function cleanUp() {
     const role = await fetch(`${API_URL}/iam/roles/${roleName}`, { method: 'DELETE' });
     log(`Cleaned up role ${roleName} (${role.status})`);
   }
+  // Creating the browser leaves the emulator's check object under the prefix
+  await fetch(`${API_URL}/s3/buckets/${recordingBucket}/empty`, { method: 'POST' });
+  const bucket = await fetch(`${API_URL}/s3/buckets/${recordingBucket}`, { method: 'DELETE' });
+  log(`Cleaned up bucket ${recordingBucket} (${bucket.status})`);
 }
 
 async function run() {

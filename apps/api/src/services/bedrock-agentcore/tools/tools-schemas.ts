@@ -13,6 +13,14 @@ const LAMBDA_ARN_PATTERN = /^arn:aws(-[^:]+)?:lambda:[a-z0-9-]+:[0-9]{12}:functi
 // A recording needs a prefix after the bucket (the emulator refuses an empty one)
 const RECORDING_S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\/.+$/;
 
+/** "s3://bucket/prefix/": where a browser writes its session recordings. */
+export const recordingS3UriSchema = z
+  .string()
+  .regex(
+    RECORDING_S3_URI_PATTERN,
+    'Enter an S3 URI with a prefix, such as s3://bucket/recordings/',
+  );
+
 const MAX_BROWSER_DESCRIPTION_LENGTH = 4096;
 const MAX_GATEWAY_DESCRIPTION_LENGTH = 200;
 const MAX_BUNDLE_DESCRIPTION_LENGTH = 1000;
@@ -37,13 +45,7 @@ export const createBrowserSchema = z
     name: toolNameSchema,
     description: z.string().min(1).max(MAX_BROWSER_DESCRIPTION_LENGTH).optional(),
     executionRoleArn: roleArnSchema.optional(),
-    recordingS3Uri: z
-      .string()
-      .regex(
-        RECORDING_S3_URI_PATTERN,
-        'Enter an S3 URI with a prefix, such as s3://bucket/recordings/',
-      )
-      .optional(),
+    recordingS3Uri: recordingS3UriSchema.optional(),
   })
   .refine((input) => !input.recordingS3Uri || input.executionRoleArn, {
     message: 'A recording needs an execution role',

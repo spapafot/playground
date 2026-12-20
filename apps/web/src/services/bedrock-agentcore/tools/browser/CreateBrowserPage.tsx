@@ -62,7 +62,9 @@ export function CreateBrowserPage() {
     if (values.recordingEnabled) {
       setIsResolvingRole(true);
       try {
-        executionRoleArn = await resolveServiceRoleArn(values.role);
+        executionRoleArn = await resolveServiceRoleArn(values.role, {
+          recordingS3Uri: values.recordingS3Uri,
+        });
         // A retry after a failed create reuses the role instead of creating it again
         if (values.role.mode === 'new')
           change({ role: { mode: 'existing', roleArn: executionRoleArn } });
@@ -175,7 +177,7 @@ export function CreateBrowserPage() {
                   </FormField>
                   <FormField
                     label="Execution role"
-                    description="The role the browser uses to write recordings to S3."
+                    description="The role the browser uses to write recordings to S3. A new role gets permission to write to the S3 location above."
                   >
                     <ServiceRoleField
                       value={values.role}
