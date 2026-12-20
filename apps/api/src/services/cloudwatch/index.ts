@@ -28,6 +28,7 @@ import { createMetricStreamsService } from './metric-streams/metric-streams-serv
 import { createMetricStreamsRoutes } from './metric-streams/routes.js';
 import { createMetricsService } from './metrics/metrics-service.js';
 import { createMetricsRoutes } from './metrics/routes.js';
+import { createTelemetryArea } from './telemetry/index.js';
 
 // One module for all of CloudWatch: Logs, metrics, alarms and dashboards. Logs and the rest use
 // different SDK clients, so each has its own client provider; the routes share /api/cloudwatch
@@ -78,7 +79,8 @@ export const cloudwatchModule: ServiceModule = {
       .route('/', createAlarmsRoutes(alarmsService))
       .route('/', createMuteRulesRoutes(createMuteRulesService(getCloudWatchClient)))
       .route('/', createScalingPoliciesRoutes(createScalingPoliciesService(getAutoScalingClient)))
-      .route('/', createDashboardsRoutes(createDashboardsService(getCloudWatchClient)));
+      .route('/', createDashboardsRoutes(createDashboardsService(getCloudWatchClient)))
+      .route('/', createTelemetryArea(clients, getCloudWatchClient));
     return { routes, countResources: logsService.countLogGroups };
   },
 };

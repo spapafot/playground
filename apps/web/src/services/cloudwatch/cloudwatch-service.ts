@@ -8,6 +8,9 @@ import { CLOUDWATCH_BASE_PATH, cloudwatchPaths } from './cloudwatch-paths';
 import { METRIC_STREAM_ROUTES } from './metric-streams/metric-stream-routes';
 import { EXPLORER_ROUTES } from './metrics/explorer/explorer-routes';
 import { QUERY_STUDIO_ROUTES } from './metrics/query-studio/query-studio-routes';
+import { withFavoritesNavigation } from './navigation/with-favorites-navigation';
+import { telemetryPaths } from './telemetry/telemetry-paths';
+import { TELEMETRY_ROUTES } from './telemetry/telemetry-routes';
 
 const OverviewPage = lazy(async () => ({
   default: (await import('./overview/OverviewPage')).OverviewPage,
@@ -99,6 +102,7 @@ export const cloudwatchService: ServiceDefinition = {
   homePath: cloudwatchPaths.overview,
   // The console's items that Playground builds, in console order; the rest are left out.
   navItems: [
+    { type: 'link', text: 'Ingestion', href: telemetryPaths.ingestion },
     { type: 'link', text: 'Dashboards', href: cloudwatchPaths.dashboards },
     {
       type: 'link',
@@ -127,8 +131,11 @@ export const cloudwatchService: ServiceDefinition = {
         { type: 'link', text: 'Streams', href: cloudwatchPaths.metricStreams },
       ],
     },
+    { type: 'divider' },
+    { type: 'link', text: 'Setup', href: telemetryPaths.setup },
   ],
-  routes: [
+  // Every page has "Favorites and recents" on top of the side nav
+  routes: withFavoritesNavigation([
     {
       path: cloudwatchPaths.overview,
       component: OverviewPage,
@@ -145,6 +152,7 @@ export const cloudwatchService: ServiceDefinition = {
     ...EXPLORER_ROUTES,
     ...METRIC_STREAM_ROUTES,
     ...ALARM_ROUTES,
+    ...TELEMETRY_ROUTES,
     {
       path: cloudwatchPaths.dashboards,
       component: DashboardListPage,
@@ -267,5 +275,5 @@ export const cloudwatchService: ServiceDefinition = {
       pageTitle: () => 'Log Anomalies',
       breadcrumbs: () => [{ text: 'Log Anomalies', href: cloudwatchPaths.logAnomalies }],
     },
-  ],
+  ]),
 };
