@@ -77,7 +77,7 @@ A taken filter name is shown on the Filter name field. Dimensions and a default 
 ### Field indexes
 
 - Container "Field index policy" with Indexed fields, Source (Log group or Account), Last updated. Actions "Delete" and "Edit" (or "Create field index policy").
-- Table "Field indexes": Field | Type | Category | Last scan time | Last event time.
+- Table "Field indexes": Field | Type | Category (Automatic, Custom, Default, Inactive) | Last scan time | Last event time.
 - Dialog: "Fields to index", up to 20, "Add field".
 
 ### Transformer

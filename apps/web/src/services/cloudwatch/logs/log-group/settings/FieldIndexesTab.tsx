@@ -26,6 +26,13 @@ const TYPE_LABELS: Record<string, string> = {
   FACET: 'Facet',
 };
 
+const CATEGORY_LABELS: Record<string, string> = {
+  AUTO: 'Automatic',
+  CUSTOM: 'Custom',
+  DEFAULT: 'Default',
+  INACTIVE: 'Inactive',
+};
+
 export function FieldIndexesTab({ logGroupName }: { logGroupName: string }) {
   const { data, error, isPending, refetch } = useFieldIndexes(logGroupName);
   const deletion = useDeleteIndexPolicy(logGroupName);
@@ -89,7 +96,11 @@ export function FieldIndexesTab({ logGroupName }: { logGroupName: string }) {
         columnDefinitions={[
           { id: 'name', header: 'Field', cell: (index) => index.name, isRowHeader: true },
           { id: 'type', header: 'Type', cell: (index) => TYPE_LABELS[index.type] ?? index.type },
-          { id: 'category', header: 'Category', cell: (index) => index.category },
+          {
+            id: 'category',
+            header: 'Category',
+            cell: (index) => CATEGORY_LABELS[index.category] ?? index.category,
+          },
           {
             id: 'lastScan',
             header: 'Last scan time',

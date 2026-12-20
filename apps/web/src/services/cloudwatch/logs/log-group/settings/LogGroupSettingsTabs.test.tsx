@@ -197,6 +197,37 @@ describe('log group settings tabs', () => {
     ]);
   });
 
+  it('should name the category of each field index in words', async () => {
+    // Arrange
+    mockGroup({
+      [urls.fieldIndexes(LAMBDA_GROUP_NAME)]: {
+        body: {
+          indexPolicy: { fields: ['requestId'], source: 'LOG_GROUP', lastUpdateTime: null },
+          fieldIndexes: [
+            {
+              name: 'requestId',
+              type: 'FIELD_INDEX',
+              category: 'CUSTOM',
+              firstEventTime: null,
+              lastEventTime: null,
+              lastScanTime: null,
+            },
+          ],
+        },
+      },
+    });
+
+    // Act
+    renderApp(`${GROUP_PATH}?tab=field-indexes`);
+
+    // Assert
+    const table = await screen.findByRole('table');
+    const row = await within(table).findByRole('row', { name: /requestId/ });
+    expect(within(row).getByText('Custom')).toBeInTheDocument();
+    expect(within(row).getByText('Field index')).toBeInTheDocument();
+    expect(within(table).queryByText('CUSTOM')).not.toBeInTheDocument();
+  });
+
   it('should refuse transformer JSON that is not a processor list', async () => {
     // Arrange
     const user = userEvent.setup();
