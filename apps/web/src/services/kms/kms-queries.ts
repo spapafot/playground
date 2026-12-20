@@ -91,10 +91,11 @@ export function useKeyAliases(keyId: string): UseQueryResult<KeyAlias[], ApiErro
   });
 }
 
-export function usePublicKey(keyId: string): UseQueryResult<PublicKey, ApiError> {
+export function usePublicKey(keyId: string, enabled = true): UseQueryResult<PublicKey, ApiError> {
   return useQuery<PublicKey, ApiError>({
     queryKey: kmsQueryKeys.publicKey(keyId),
     queryFn: () => kmsApi.getPublicKey(keyId),
+    enabled,
   });
 }
 

@@ -102,7 +102,40 @@ describe('Key material tab', () => {
     expect(table.getByText('Does not expire')).toBeInTheDocument();
   });
 
+  it('should say when the emulator no longer reports an earlier material expiration', async () => {
+    // Arrange
+    const rotatedMaterial: KeyMaterial = {
+      ...currentMaterial,
+      keyMaterialId: 'd'.repeat(64),
+      keyMaterialState: 'NON_CURRENT',
+      description: null,
+      expirationModel: null,
+    };
+    mockApi(materialRoutes(importedKey, [rotatedMaterial, currentMaterial]));
+
+    // Act
+    renderApp(`/kms/keys/${CUSTOMER_KEY_ID}?tab=keyMaterial`);
+
+    // Assert
+    const table = within(await screen.findByRole('table', { name: 'Key material' }));
+    expect(await table.findByText('Not reported by the emulator')).toBeInTheDocument();
+    expect(table.getByText('Does not expire')).toBeInTheDocument();
+  });
+
   describe('when the key is pending import', () => {
+    it('should show no key material state before the first import', async () => {
+      // Arrange
+      mockApi(materialRoutes(pendingKey, [pendingMaterial]));
+
+      // Act
+      renderApp(`/kms/keys/${CUSTOMER_KEY_ID}?tab=keyMaterial`);
+
+      // Assert
+      const table = within(await screen.findByRole('table', { name: 'Key material' }));
+      expect(await table.findByText('Pending import')).toBeInTheDocument();
+      expect(table.queryByText('Not current')).toBeNull();
+    });
+
     it('should import the chosen file with an expiration date', async () => {
       // Arrange
       const user = userEvent.setup();

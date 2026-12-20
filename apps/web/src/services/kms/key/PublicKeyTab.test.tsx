@@ -125,6 +125,24 @@ describe('Public key tab', () => {
     });
   });
 
+  describe('when the key is pending deletion', () => {
+    it('should explain why there is no public key, without asking for it or offering Retry', async () => {
+      // Arrange
+      const pendingKey = { ...signingKey, keyState: 'PendingDeletion' };
+      const fetchMock = mockApi(keyRoutes(pendingKey));
+
+      // Act
+      renderApp(`/kms/keys/${CUSTOMER_KEY_ID}?tab=publicKey`);
+
+      // Assert
+      expect(await screen.findByText('Public key not available')).toBeVisible();
+      expect(activeTabPanel().queryByRole('button', { name: 'Retry' })).toBeNull();
+      expect(activeTabPanel().getByRole('button', { name: 'Download' })).toBeDisabled();
+      const requested = fetchMock.mock.calls.map(([url]) => String(url));
+      expect(requested.some((url) => url.endsWith('/public-key'))).toBe(false);
+    });
+  });
+
   describe('when the key is an HMAC key', () => {
     it('should show neither a Public key tab nor a Key rotation tab', async () => {
       // Arrange

@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
@@ -10,11 +11,25 @@ import { usePublicKey } from '../kms-queries';
 
 const PEM_MIME_TYPE = 'application/x-pem-file';
 
+interface PublicKeyTabProps {
+  keyId: string;
+  /** KMS refuses GetPublicKey for a key pending deletion, so the tab says why instead. */
+  pendingDeletion: boolean;
+}
+
 /** Built without a capture: the public key of an asymmetric key, as PEM. */
-export function PublicKeyTab({ keyId }: { keyId: string }) {
-  const { data: publicKey, error, isPending, refetch } = usePublicKey(keyId);
+export function PublicKeyTab({ keyId, pendingDeletion }: PublicKeyTabProps) {
+  const { data: publicKey, error, isPending, refetch } = usePublicKey(keyId, !pendingDeletion);
 
   function renderContent() {
+    if (pendingDeletion) {
+      return (
+        <Alert type="info" header="Public key not available">
+          AWS KMS doesn&apos;t return the public key of a key that is pending deletion. Cancel key
+          deletion to see and download it.
+        </Alert>
+      );
+    }
     if (error) {
       return (
         <ResourceErrorAlert

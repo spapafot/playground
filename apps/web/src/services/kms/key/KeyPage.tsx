@@ -49,7 +49,12 @@ function tabContent(tab: KeyTabId, keyDetail: KeyDetail, editable: boolean) {
     case 'cryptographicConfiguration':
       return <CryptographicConfigurationTab keySummary={keyDetail} />;
     case 'publicKey':
-      return <PublicKeyTab keyId={keyDetail.keyId} />;
+      return (
+        <PublicKeyTab
+          keyId={keyDetail.keyId}
+          pendingDeletion={keyDetail.keyState === 'PendingDeletion'}
+        />
+      );
     case 'keyMaterial':
       return <KeyMaterialTab keySummary={keyDetail} editable={editable} />;
     case 'tags':

@@ -156,7 +156,7 @@ describe('CustomerManagedKeysPage', () => {
       await user.clear(windowInput);
       await user.type(windowInput, '6');
       await user.click(dialog.getByRole('checkbox', { name: /Confirm that you want to schedule/ }));
-      expect(dialog.getAllByText('Enter a whole number of days from 7 to 30.')).not.toHaveLength(1);
+      expect(dialog.getAllByText('Enter a whole number of days from 7 to 30.')).toHaveLength(1);
       expect(dialog.getByRole('button', { name: 'Schedule deletion' })).toBeDisabled();
 
       // Act

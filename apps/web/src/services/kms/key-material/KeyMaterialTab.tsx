@@ -27,6 +27,23 @@ function formatExpiration(expirationModel: string | null, validTo: string | null
   return '-';
 }
 
+/**
+ * A key never imported is listed as one entry without a key material ID, which the emulator
+ * calls non-current. There is no key material yet, so it has no state.
+ */
+function formatMaterialState(material: KeyMaterial): string {
+  if (!material.keyMaterialId) return formatKeyMaterialState(null);
+  return formatKeyMaterialState(material.keyMaterialState);
+}
+
+/** After a rotation the emulator no longer reports the expiration of the earlier key material. */
+function formatMaterialExpiration(material: KeyMaterial): string {
+  if (material.importState === 'IMPORTED' && material.expirationModel === null) {
+    return 'Not reported by the emulator';
+  }
+  return formatExpiration(material.expirationModel, material.validTo);
+}
+
 const MATERIAL_COLUMNS: TableProps.ColumnDefinition<KeyMaterial>[] = [
   {
     id: 'keyMaterialId',
@@ -42,7 +59,7 @@ const MATERIAL_COLUMNS: TableProps.ColumnDefinition<KeyMaterial>[] = [
   {
     id: 'keyMaterialState',
     header: 'Key material state',
-    cell: (material) => formatKeyMaterialState(material.keyMaterialState),
+    cell: formatMaterialState,
   },
   {
     id: 'importState',
@@ -53,7 +70,7 @@ const MATERIAL_COLUMNS: TableProps.ColumnDefinition<KeyMaterial>[] = [
   {
     id: 'expiration',
     header: 'Expiration',
-    cell: (material) => formatExpiration(material.expirationModel, material.validTo),
+    cell: formatMaterialExpiration,
   },
   {
     id: 'rotationDate',
