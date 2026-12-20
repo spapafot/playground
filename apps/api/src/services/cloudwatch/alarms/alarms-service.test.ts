@@ -898,6 +898,7 @@ describe('alarms service', () => {
       const undo = vi.fn().mockResolvedValue(undefined);
       const access: AlarmActionAccess = {
         allowLambdaActions: vi.fn().mockResolvedValue(undo),
+        removeLambdaAccess: vi.fn().mockResolvedValue(undefined),
       };
       const withAccess = createAlarmsService(
         () => new CloudWatchClient({ region: 'us-east-1' }),
@@ -934,6 +935,59 @@ describe('alarms service', () => {
       // Assert
       await expect(creating).rejects.toThrow('Invalid action');
       expect(undo).toHaveBeenCalledOnce();
+    });
+
+    it('should remove the statements of a deleted alarm from its functions', async () => {
+      // Arrange
+      const { access, withAccess } = serviceWithAccess();
+      cloudwatchMock
+        .on(DescribeAlarmsCommand)
+        .resolves({ MetricAlarms: [{ ...describedAlarm, OKActions: [FUNCTION_ARN] }] });
+      cloudwatchMock.on(DeleteAlarmsCommand).resolves({});
+
+      // Act
+      await withAccess.deleteAlarm(ALARM_NAME);
+
+      // Assert
+      expect(access.removeLambdaAccess).toHaveBeenCalledWith(ALARM_NAME, [TOPIC_ARN, FUNCTION_ARN]);
+    });
+
+    it('should keep the statements when the delete is refused', async () => {
+      // Arrange
+      const { access, withAccess } = serviceWithAccess();
+      cloudwatchMock
+        .on(DescribeAlarmsCommand)
+        .resolves({ MetricAlarms: [{ ...describedAlarm, OKActions: [FUNCTION_ARN] }] });
+      cloudwatchMock
+        .on(DeleteAlarmsCommand)
+        .rejects(new Error('composite alarm(s) depending on it'));
+
+      // Act
+      const deleting = withAccess.deleteAlarm(ALARM_NAME);
+
+      // Assert
+      await expect(deleting).rejects.toMatchObject({ $metadata: { httpStatusCode: 409 } });
+      expect(access.removeLambdaAccess).not.toHaveBeenCalled();
+    });
+
+    it('should remove the statement of a function an edit no longer invokes', async () => {
+      // Arrange: the function moves from the alarm actions to the OK actions, the other goes
+      const OTHER_FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:other';
+      const { access, withAccess } = serviceWithAccess();
+      cloudwatchMock.on(DescribeAlarmsCommand).resolves({
+        MetricAlarms: [{ ...describedAlarm, AlarmActions: [FUNCTION_ARN, OTHER_FUNCTION_ARN] }],
+      });
+      cloudwatchMock.on(PutMetricAlarmCommand).resolves({});
+
+      // Act
+      await withAccess.updateAlarm(ALARM_NAME, {
+        ...createInput,
+        alarmActions: [],
+        okActions: [FUNCTION_ARN],
+      });
+
+      // Assert
+      expect(access.removeLambdaAccess).toHaveBeenCalledWith(ALARM_NAME, [OTHER_FUNCTION_ARN]);
     });
   });
 

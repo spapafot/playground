@@ -91,4 +91,29 @@ describe('alarm action access', () => {
     const removed = lambdaMock.commandCalls(RemovePermissionCommand);
     expect(removed.map((call) => call.args[0].input.FunctionName)).toEqual([FUNCTION_ARN]);
   });
+
+  it('should remove only its own statement from each function, once, and ignore failures', async () => {
+    // Arrange: the other function was deleted since
+    lambdaMock
+      .on(RemovePermissionCommand, { FunctionName: OTHER_FUNCTION_ARN })
+      .rejects(Object.assign(new Error('gone'), { name: 'ResourceNotFoundException' }))
+      .on(RemovePermissionCommand, { FunctionName: FUNCTION_ARN })
+      .resolves({});
+
+    // Act
+    await access.removeLambdaAccess(ALARM_NAME, [
+      FUNCTION_ARN,
+      TOPIC_ARN,
+      OTHER_FUNCTION_ARN,
+      FUNCTION_ARN,
+    ]);
+
+    // Assert
+    expect(
+      lambdaMock.commandCalls(RemovePermissionCommand).map((call) => call.args[0].input),
+    ).toEqual([
+      { FunctionName: FUNCTION_ARN, StatementId: alarmStatementId(ALARM_NAME) },
+      { FunctionName: OTHER_FUNCTION_ARN, StatementId: alarmStatementId(ALARM_NAME) },
+    ]);
+  });
 });

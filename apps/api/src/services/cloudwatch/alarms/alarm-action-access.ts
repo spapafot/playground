@@ -18,6 +18,12 @@ export interface AlarmActionAccess {
    * that fails afterwards. The emulator invokes nothing without the statement.
    */
   allowLambdaActions(alarmName: string, actions: readonly string[]): Promise<Undo>;
+  /**
+   * Removes the statement allowLambdaActions added from each Lambda function among these
+   * actions, for an alarm that is deleted or no longer invokes them. Only Playground's own
+   * statement goes: its ID names the alarm, so no other alarm or service uses it.
+   */
+  removeLambdaAccess(alarmName: string, actions: readonly string[]): Promise<void>;
 }
 
 export type Undo = () => Promise<void>;
@@ -84,10 +90,19 @@ export function createAlarmActionAccess(getLambdaClient: () => LambdaClient): Al
     return () => removeStatements(added, statementId);
   }
 
-  return { allowLambdaActions };
+  async function removeLambdaAccess(alarmName: string, actions: readonly string[]): Promise<void> {
+    // A function deleted since, or a statement removed by hand, needs nothing more
+    await removeStatements(
+      [...new Set(actions.filter(isLambdaFunctionArn))],
+      alarmStatementId(alarmName),
+    );
+  }
+
+  return { allowLambdaActions, removeLambdaAccess };
 }
 
 /** For tests and callers without Lambda actions: grants nothing. */
 export const NO_ACTION_ACCESS: AlarmActionAccess = {
   allowLambdaActions: () => Promise.resolve(() => Promise.resolve()),
+  removeLambdaAccess: () => Promise.resolve(),
 };

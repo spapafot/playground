@@ -538,6 +538,7 @@ export function createAlarmsService(
     name: string,
     actions: AlarmActionsInput,
     put: () => Promise<unknown>,
+    previousActions?: AlarmActionsInput,
   ): Promise<void> {
     const undo: Undo = await actionAccess.allowLambdaActions(name, allActions(actions));
     try {
@@ -545,6 +546,12 @@ export function createAlarmsService(
     } catch (error) {
       await undo();
       throw withoutServiceDetails(error);
+    }
+    if (previousActions) {
+      // An edit that drops a function's last action also drops the alarm's statement on it
+      const kept = new Set(allActions(actions));
+      const dropped = allActions(previousActions).filter((action) => !kept.has(action));
+      await actionAccess.removeLambdaAccess(name, dropped);
     }
   }
 
@@ -563,14 +570,18 @@ export function createAlarmsService(
    */
   async function updateAlarm(name: string, settings: MetricAlarmSettings): Promise<AlarmSummary> {
     const current = await getAlarmOfType(name, 'MetricAlarm');
-    await putWithAccess(name, settings, () =>
-      getClient().send(
-        metricAlarmCommand(
-          name,
-          { ...settings, actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled },
-          { unit: current.unit ?? undefined },
+    await putWithAccess(
+      name,
+      settings,
+      () =>
+        getClient().send(
+          metricAlarmCommand(
+            name,
+            { ...settings, actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled },
+            { unit: current.unit ?? undefined },
+          ),
         ),
-      ),
+      current,
     );
     return getAlarm(name);
   }
@@ -589,13 +600,17 @@ export function createAlarmsService(
     settings: QueryAlarmSettings,
   ): Promise<AlarmSummary> {
     const current = await getAlarmOfType(name, 'MetricAlarm');
-    await putWithAccess(name, settings, () =>
-      getClient().send(
-        queryAlarmCommand(name, {
-          ...settings,
-          actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled,
-        }),
-      ),
+    await putWithAccess(
+      name,
+      settings,
+      () =>
+        getClient().send(
+          queryAlarmCommand(name, {
+            ...settings,
+            actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled,
+          }),
+        ),
+      current,
     );
     return getAlarm(name);
   }
@@ -613,13 +628,17 @@ export function createAlarmsService(
     settings: CompositeAlarmSettings,
   ): Promise<AlarmSummary> {
     const current = await getAlarmOfType(name, 'CompositeAlarm');
-    await putWithAccess(name, settings, () =>
-      getClient().send(
-        compositeAlarmCommand(name, {
-          ...settings,
-          actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled,
-        }),
-      ),
+    await putWithAccess(
+      name,
+      settings,
+      () =>
+        getClient().send(
+          compositeAlarmCommand(name, {
+            ...settings,
+            actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled,
+          }),
+        ),
+      current,
     );
     return getAlarm(name);
   }
@@ -631,12 +650,15 @@ export function createAlarmsService(
   async function putLogAlarm(
     name: string,
     settings: LogAlarmSettings,
-    tags?: Record<string, string>,
+    options: { tags?: Record<string, string>; previousActions?: AlarmActionsInput } = {},
   ): Promise<void> {
     const role = await logAlarmRoles.resolve(settings.role);
     try {
-      await putWithAccess(name, settings, () =>
-        getClient().send(logAlarmCommand(name, settings, role.roleArn, tags)),
+      await putWithAccess(
+        name,
+        settings,
+        () => getClient().send(logAlarmCommand(name, settings, role.roleArn, options.tags)),
+        options.previousActions,
       );
     } catch (error) {
       await role.undo();
@@ -647,23 +669,24 @@ export function createAlarmsService(
   /** PutLogAlarm overwrites a log alarm of the same name, so creating checks first. */
   async function createLogAlarm(input: CreateLogAlarmInput): Promise<AlarmSummary> {
     await assertNameIsFree(input.name);
-    await putLogAlarm(input.name, input, input.tags);
+    await putLogAlarm(input.name, input, { tags: input.tags });
     return getAlarm(input.name);
   }
 
   /** A new PutLogAlarm with every setting; tags stay as they are. */
   async function updateLogAlarm(name: string, settings: LogAlarmSettings): Promise<AlarmSummary> {
     const current = await getAlarmOfType(name, 'LogAlarm');
-    await putLogAlarm(name, {
-      ...settings,
-      actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled,
-    });
+    await putLogAlarm(
+      name,
+      { ...settings, actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled },
+      { previousActions: current },
+    );
     return getAlarm(name);
   }
 
   /** The emulator refuses to delete an alarm a composite alarm uses; that becomes a 409. */
   async function deleteAlarm(name: string): Promise<void> {
-    await getAlarm(name);
+    const alarm = await getAlarm(name);
     try {
       await getClient().send(new DeleteAlarmsCommand({ AlarmNames: [name] }));
     } catch (error) {
@@ -674,6 +697,7 @@ export function createAlarmsService(
         HTTP_CONFLICT,
       );
     }
+    await actionAccess.removeLambdaAccess(name, allActions(alarm));
   }
 
   /** Both operations succeed silently for a missing alarm, so its existence is checked first. */

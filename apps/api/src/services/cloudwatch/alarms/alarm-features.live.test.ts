@@ -461,6 +461,48 @@ describeLive('CloudWatch alarm edits, composites, tags and mute rules against th
   });
 
   it(
+    'should remove its own grant when an edit drops the function or the alarm is deleted',
+    async () => {
+      // Arrange: two alarms invoke the function, and the function has a statement of its own
+      const functionName = uniqueName(PREFIX);
+      createdFunctions.push(functionName);
+      const functionArn = await lambda.createLoggingFunction(functionName);
+      const ownStatement = await app.request(
+        `/api/lambda/functions/${encodeURIComponent(functionName)}/policy/statements`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            statementId: 'lc-cw-al-own',
+            principal: 'lambda.alarms.cloudwatch.amazonaws.com',
+            action: 'lambda:InvokeFunction',
+          }),
+        },
+      );
+      expect(ownStatement.status).toBe(201);
+      const edited = await createMetricAlarm({ alarmActions: [functionArn] });
+      const deleted = await createMetricAlarm({ okActions: [functionArn] });
+
+      // Act
+      const keptOnEdit = await sendJson(alarmPath(edited), 'PUT', {
+        ...metricAlarmSettings(),
+        okActions: [functionArn],
+      });
+      const statementsAfterMove = await lambda.functionStatementIds(functionName);
+      const dropped = await sendJson(alarmPath(edited), 'PUT', metricAlarmSettings());
+      const deleteResponse = await app.request(alarmPath(deleted), { method: 'DELETE' });
+
+      // Assert
+      expect(keptOnEdit.status).toBe(200);
+      expect(statementsAfterMove).toContain(alarmStatementId(edited));
+      expect(dropped.status).toBe(200);
+      expect(deleteResponse.status).toBe(HTTP_NO_CONTENT);
+      expect(await lambda.functionStatementIds(functionName)).toEqual(['lc-cw-al-own']);
+    },
+    LAMBDA_LIVE_TEST_TIMEOUT_MS,
+  );
+
+  it(
     'should let the alarm invoke a Lambda action and remove the grant when the put fails',
     async () => {
       // Arrange
