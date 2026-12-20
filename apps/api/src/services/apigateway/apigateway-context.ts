@@ -7,6 +7,7 @@ import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { IAMClient } from '@aws-sdk/client-iam';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
+import type { S3Client } from '@aws-sdk/client-s3';
 
 /**
  * What every API Gateway area receives. Each getter returns a client that is rebuilt after an
@@ -29,6 +30,8 @@ export interface ApigatewayContext {
   acm: () => ACMClient;
   /** AgentCore gateways, whose targets can serve a REST API stage as tools. */
   agentCore: () => BedrockAgentCoreControlClient;
+  /** Mutual TLS truststores, read to check them before a custom domain name uses them. */
+  s3: () => S3Client;
   /** The AWS/ApiGateway metrics of deployed APIs. */
   cloudwatch: () => CloudWatchClient;
   /** Where the emulator serves deployed APIs: <endpoint>/_aws/execute-api. */

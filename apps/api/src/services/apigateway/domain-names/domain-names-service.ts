@@ -31,6 +31,7 @@ import {
   toHttpDomainName,
   toRestDomainName,
 } from './domain-name-mappers.js';
+import { checkTruststore } from './truststore.js';
 
 export type SecurityPolicy = 'TLS_1_0' | 'TLS_1_2';
 
@@ -217,7 +218,14 @@ export function createDomainNamesService(
     };
   }
 
+  /** Every save that sets mutual TLS checks the truststore, which may have changed in S3. */
+  async function checkMutualTls(mutualTls: MutualTlsInput | null | undefined): Promise<void> {
+    if (!mutualTls) return;
+    await checkTruststore(context.s3(), mutualTls.truststoreUri, mutualTls.truststoreVersion);
+  }
+
   async function createDomainName(input: CreateDomainNameInput): Promise<DomainNameSummary> {
+    await checkMutualTls(input.mutualTls);
     const tags = Object.keys(input.tags).length > 0 ? input.tags : undefined;
     if (input.kind === 'http') {
       return toHttpDomainName(
@@ -269,6 +277,7 @@ export function createDomainNamesService(
     key: string,
     input: UpdateDomainNameInput,
   ): Promise<DomainNameDetail> {
+    await checkMutualTls(input.mutualTls);
     const { domainName, domainNameId } = parseDomainKey(key);
     const current = await getSummary(kind, key);
     if (kind === 'http') {

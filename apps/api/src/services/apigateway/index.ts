@@ -60,6 +60,7 @@ export const apigatewayModule: ServiceModule = {
         'apigateway-agentcore-control',
         (baseConfig) => new BedrockAgentCoreControlClient(baseConfig),
       ),
+      s3: clients.s3,
       cloudwatch: clients.provider(
         'apigateway-cloudwatch',
         (baseConfig) => new CloudWatchClient(baseConfig),

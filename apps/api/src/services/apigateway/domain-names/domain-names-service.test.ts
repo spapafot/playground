@@ -21,18 +21,25 @@ import {
   GetDomainNamesCommand as GetHttpDomainNamesCommand,
   UpdateDomainNameCommand as UpdateHttpDomainNameCommand,
 } from '@aws-sdk/client-apigatewayv2';
+import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { toApiError } from '../../../emulator/errors.js';
 import { createTestApigatewayContext } from '../apigateway-test-context.js';
 import { createAccessAssociationsService } from './access-associations-service.js';
 import { createApiMappingsService } from './api-mappings-service.js';
 import { createDomainNamesService } from './domain-names-service.js';
 import { createDomainNameRoutes } from './routes.js';
+import { createTestDomainCertificate } from './test-domain-certificate.js';
 
 const restMock = mockClient(APIGatewayClient);
 const httpMock = mockClient(ApiGatewayV2Client);
 const acmMock = mockClient(ACMClient);
+const s3Mock = mockClient(S3Client);
+const TRUSTSTORE_PEM = createTestDomainCertificate('Truststore CA').certificate;
+/** The same certificate with one line of its body missing. */
+const BROKEN_PEM = TRUSTSTORE_PEM.replace(/\n[A-Za-z0-9+/]{64}\n/, '\n');
 const context = createTestApigatewayContext();
 const mappings = createApiMappingsService(context);
 const service = createDomainNamesService(
@@ -40,7 +47,23 @@ const service = createDomainNamesService(
   mappings,
   createAccessAssociationsService(context),
 );
-const routes = new Hono().route('/domain-names', createDomainNameRoutes(service, mappings));
+const routes = new Hono()
+  .route('/domain-names', createDomainNameRoutes(service, mappings))
+  .onError((error, response) => {
+    const apiError = toApiError(error);
+    return response.json(
+      { error: { code: apiError.code, message: apiError.message } },
+      apiError.status,
+    );
+  });
+
+/** A GetObject answer whose body is the given text. */
+function s3Object(text: string) {
+  return {
+    ContentLength: Buffer.byteLength(text),
+    Body: { transformToString: () => Promise.resolve(text) },
+  } as never;
+}
 const CERTIFICATE_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/0f1e2d3c-aaaa-bbbb';
 const NEW_CERTIFICATE_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/9a8b7c6d-cccc-dddd';
 const TRUSTSTORE_URI = 's3://lc-apigw-truststores/truststore.pem';
@@ -59,6 +82,8 @@ beforeEach(() => {
   restMock.reset();
   httpMock.reset();
   acmMock.reset();
+  s3Mock.reset();
+  s3Mock.on(GetObjectCommand).resolves(s3Object(TRUSTSTORE_PEM));
 });
 
 describe('domain names', () => {
@@ -173,11 +198,109 @@ describe('domain names', () => {
 
     // Assert
     expect(response.status).toBe(201);
+    expect(s3Mock.commandCalls(GetObjectCommand)[0]?.args[0].input).toEqual({
+      Bucket: 'lc-apigw-truststores',
+      Key: 'truststore.pem',
+      VersionId: 'v1',
+    });
     expect(restMock.commandCalls(CreateRestDomainNameCommand)[0]?.args[0].input).toMatchObject({
       regionalCertificateArn: CERTIFICATE_ARN,
       mutualTlsAuthentication: { truststoreUri: TRUSTSTORE_URI, truststoreVersion: 'v1' },
       ownershipVerificationCertificateArn: NEW_CERTIFICATE_ARN,
     });
+  });
+
+  it.each([
+    ['a certificate with a missing line', BROKEN_PEM, 'Certificate 1 '],
+    ['a broken second certificate', `${TRUSTSTORE_PEM}\n${BROKEN_PEM}`, 'Certificate 2 '],
+    ['a cut-off file', TRUSTSTORE_PEM.slice(0, 200), 'only PEM certificates'],
+    ['text around the certificates', `notes\n${TRUSTSTORE_PEM}`, 'only PEM certificates'],
+    ['a private key', '-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----', 'only PEM'],
+    ['no certificate', '', 'no PEM certificates'],
+  ])(
+    'should refuse a truststore with %s before API Gateway uses it',
+    async (_case, text, message) => {
+      // Arrange
+      s3Mock.on(GetObjectCommand).resolves(s3Object(text));
+
+      // Act
+      const response = await send('POST', '/domain-names', {
+        kind: 'rest',
+        domainName: 'mtls.example.com',
+        endpointType: 'REGIONAL',
+        certificateArn: CERTIFICATE_ARN,
+        securityPolicy: 'TLS_1_2',
+        mutualTls: { truststoreUri: TRUSTSTORE_URI },
+        ownershipVerificationCertificateArn: NEW_CERTIFICATE_ARN,
+        tags: {},
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: { code: 'InvalidTruststore', message: expect.stringContaining(message) as string },
+      });
+      expect(restMock.commandCalls(CreateRestDomainNameCommand)).toEqual([]);
+    },
+  );
+
+  it('should refuse a truststore over 1 MB without reading it', async () => {
+    // Arrange
+    let isCancelled = false;
+    s3Mock.on(GetObjectCommand).resolves({
+      ContentLength: 2 * 1024 * 1024,
+      Body: {
+        transformToString: () => Promise.reject(new Error('The body should not be read.')),
+        transformToWebStream: () => ({
+          cancel: () => {
+            isCancelled = true;
+            return Promise.resolve();
+          },
+        }),
+      },
+    } as never);
+
+    // Act
+    const response = await send('PUT', '/domain-names/http/api.example.com', {
+      certificateArn: CERTIFICATE_ARN,
+      securityPolicy: 'TLS_1_2',
+      mutualTls: { truststoreUri: TRUSTSTORE_URI },
+      ownershipVerificationCertificateArn: NEW_CERTIFICATE_ARN,
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: { code: 'InvalidTruststore', message: 'A truststore can be up to 1 MB.' },
+    });
+    expect(isCancelled).toBe(true);
+  });
+
+  it('should refuse a truststore that does not exist in S3', async () => {
+    // Arrange
+    s3Mock
+      .on(GetObjectCommand)
+      .rejects(
+        Object.assign(new Error('The specified key does not exist.'), { name: 'NoSuchKey' }),
+      );
+
+    // Act
+    const response = await send('PUT', '/domain-names/http/api.example.com', {
+      certificateArn: CERTIFICATE_ARN,
+      securityPolicy: 'TLS_1_2',
+      mutualTls: { truststoreUri: TRUSTSTORE_URI },
+      ownershipVerificationCertificateArn: NEW_CERTIFICATE_ARN,
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: {
+        code: 'InvalidTruststore',
+        message: `The truststore ${TRUSTSTORE_URI} does not exist.`,
+      },
+    });
+    expect(httpMock.commandCalls(UpdateHttpDomainNameCommand)).toEqual([]);
   });
 
   it('should turn mutual TLS off on an HTTP domain name and keep its ownership certificate', async () => {

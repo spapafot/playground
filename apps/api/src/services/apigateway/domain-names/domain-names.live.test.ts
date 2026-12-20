@@ -289,6 +289,39 @@ describeLive('custom domain names against the emulator', () => {
     expect(afterTurningOff.status).toBe(200);
   });
 
+  it('should refuse a mutual TLS truststore that does not exist and add nothing', async () => {
+    // Arrange
+    const name = uniqueName(LIVE_NAME_PREFIX);
+    const certificate = await importTestCertificate(domainNameFor(name));
+    cleanups.push(certificate.remove);
+    const truststoreUri = `s3://${name}-missing/truststore.pem`;
+
+    // Act
+    const response = await sendJson('/api/apigateway/domain-names', 'POST', {
+      kind: 'http',
+      domainName: domainNameFor(name),
+      endpointType: 'REGIONAL',
+      certificateArn: certificate.arn,
+      securityPolicy: 'TLS_1_2',
+      mutualTls: { truststoreUri },
+      ownershipVerificationCertificateArn: certificate.arn,
+      tags: {},
+    });
+    const lookup = await app.request(
+      `/api/apigateway/domain-names/http/${encodeURIComponent(domainNameFor(name))}`,
+    );
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: {
+        code: 'InvalidTruststore',
+        message: `The truststore ${truststoreUri} does not exist.`,
+      },
+    });
+    expect(lookup.status).toBe(404);
+  });
+
   it('should replace the resource policy of a private REST domain name', async () => {
     // Arrange
     const name = uniqueName(LIVE_NAME_PREFIX);

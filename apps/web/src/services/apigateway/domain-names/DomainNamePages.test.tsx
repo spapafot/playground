@@ -70,7 +70,7 @@ const mutualTlsDetail: DomainNameDetail = {
   ownershipVerificationCertificateArn: CERTIFICATE_ARN,
 };
 
-function mockDomainNamesApi() {
+function mockDomainNamesApi(overrides: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [DOMAIN_NAMES_API]: { body: { domainNames: [restDomain, httpDomain] } },
     [`${DOMAIN_NAMES_API}/certificates`]: { body: { certificates } },
@@ -106,8 +106,19 @@ function mockDomainNamesApi() {
     '/api/apigateway/http-apis/ordersid01/stages': {
       body: { stages: [createHttpStage({ name: '$default' })] },
     },
+    ...overrides,
   });
 }
+
+const TRUSTSTORE_REFUSAL = {
+  status: 400,
+  body: {
+    error: {
+      code: 'InvalidTruststore',
+      message: 'Certificate 1 of the truststore is not a valid PEM certificate.',
+    },
+  },
+};
 
 describe('Custom domain names page', () => {
   it('should list the domain names of both API types with their local address', async () => {
@@ -345,6 +356,57 @@ describe('Domain name details page', () => {
     expect(
       getRequestBodies(fetchMock, 'POST', `${DOMAIN_NAMES_API}/http/web.example.com/mappings`),
     ).toEqual([{ apiId: 'ordersid01', stage: '$default', path: 'v1/orders' }]);
+  });
+
+  it('should show a refused truststore on its field until the URI changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockDomainNamesApi({ [`POST ${DOMAIN_NAMES_API}`]: TRUSTSTORE_REFUSAL });
+    renderApp('/apigateway/domain-names/create');
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Domain name' }),
+      'mtls.example.com',
+    );
+    await user.click(screen.getByRole('button', { name: /^ACM certificate/ }));
+    await user.click(await screen.findByRole('option', { name: /\*\.example\.com/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Mutual TLS authentication/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Truststore URI' }), TRUSTSTORE_URI);
+    await user.click(screen.getByRole('button', { name: /^Ownership verification certificate/ }));
+    await user.click(await screen.findByRole('option', { name: /\*\.example\.com/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add domain name' }));
+
+    // Assert
+    const uriField = screen.getByRole('textbox', { name: 'Truststore URI' });
+    expect(
+      await screen.findByText('Certificate 1 of the truststore is not a valid PEM certificate.'),
+    ).toBeInTheDocument();
+    expect(uriField).toHaveAttribute('aria-invalid', 'true');
+    await user.type(uriField, 'x');
+    expect(
+      screen.queryByText('Certificate 1 of the truststore is not a valid PEM certificate.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('should show a refused truststore in the edit dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockDomainNamesApi({
+      [`PUT ${DOMAIN_NAMES_API}/http/mtls.example.com`]: TRUSTSTORE_REFUSAL,
+    });
+    renderApp('/apigateway/domain-names/http/mtls.example.com');
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog'));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await dialog.findByText('Certificate 1 of the truststore is not a valid PEM certificate.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
   it('should show the truststore of a mutual TLS domain name and turn mutual TLS off', async () => {

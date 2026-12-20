@@ -14,6 +14,7 @@ import {
   hasMutualTlsErrors,
   mutualTlsValuesOf,
   toMutualTlsInput,
+  truststoreErrorOf,
   validateMutualTls,
 } from './mutual-tls-model';
 import { MutualTlsFields } from './MutualTlsFields';
@@ -43,6 +44,7 @@ export function EditDomainNameModal({
   );
   const [mutualTls, setMutualTls] = useState(() => mutualTlsValuesOf(domain));
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [truststoreError, setTruststoreError] = useState<string>();
   const isRegional = domain.endpointType !== 'PRIVATE';
   const certificateError = certificateArn ? undefined : 'Choose an ACM certificate.';
   const mutualTlsErrors = validateMutualTls(mutualTls);
@@ -60,7 +62,11 @@ export function EditDomainNameModal({
           });
           onDismiss();
         },
-        onError: (error) => reportError(error, `Failed to update domain name ${domain.domainName}`),
+        onError: (error) => {
+          const message = truststoreErrorOf(error);
+          if (message) setTruststoreError(message);
+          else reportError(error, `Failed to update domain name ${domain.domainName}`);
+        },
       },
     );
   }
@@ -105,8 +111,14 @@ export function EditDomainNameModal({
         {isRegional && (
           <MutualTlsFields
             values={mutualTls}
-            errors={hasSubmitted ? mutualTlsErrors : {}}
-            onChange={setMutualTls}
+            errors={{
+              ...(hasSubmitted ? mutualTlsErrors : {}),
+              truststoreUri: (hasSubmitted && mutualTlsErrors.truststoreUri) || truststoreError,
+            }}
+            onChange={(values) => {
+              setMutualTls(values);
+              setTruststoreError(undefined);
+            }}
           />
         )}
       </SpaceBetween>

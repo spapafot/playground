@@ -1,7 +1,10 @@
+import { ApiError } from '../../../api/client';
 import type { DomainNameSummary, MutualTlsInput } from './domain-names-types';
 
 const MAX_TRUSTSTORE_VERSION_LENGTH = 1024;
 const TRUSTSTORE_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\/\S+$/;
+/** The API's code for a truststore it would not use: a missing object or not PEM certificates. */
+const INVALID_TRUSTSTORE = 'InvalidTruststore';
 
 export interface MutualTlsFormValues {
   enabled: boolean;
@@ -62,4 +65,9 @@ export function toMutualTlsInput(values: MutualTlsFormValues): {
     },
     ownershipVerificationCertificateArn: values.ownershipVerificationCertificateArn ?? undefined,
   };
+}
+
+/** The message of a refused truststore, which the form shows on the Truststore URI field. */
+export function truststoreErrorOf(error: unknown): string | undefined {
+  return error instanceof ApiError && error.code === INVALID_TRUSTSTORE ? error.message : undefined;
 }

@@ -24,6 +24,7 @@ import {
 } from './domain-name-form-model';
 import { useCreateDomainName, useDomainNames } from './domain-names-queries';
 import type { DomainEndpointType, DomainKind, SecurityPolicy } from './domain-names-types';
+import { truststoreErrorOf } from './mutual-tls-model';
 import { MutualTlsFields } from './MutualTlsFields';
 
 const API_TYPE_ITEMS = [
@@ -52,6 +53,7 @@ export function CreateDomainNamePage() {
   const domainNames = useDomainNames();
   const [values, setValues] = useState<DomainNameFormValues>(createDefaultDomainNameValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [truststoreError, setTruststoreError] = useState<string>();
   const takenNames = new Set(
     (domainNames.data ?? [])
       .filter((domain) => domain.kind === values.kind && domain.domainNameId === null)
@@ -64,6 +66,7 @@ export function CreateDomainNamePage() {
 
   function change(changes: Partial<DomainNameFormValues>): void {
     setValues((current) => ({ ...current, ...changes }));
+    if (changes.mutualTls) setTruststoreError(undefined);
   }
 
   function submit(event: FormEvent): void {
@@ -76,7 +79,11 @@ export function CreateDomainNamePage() {
         notify({ type: 'success', content: `Successfully added domain name ${input.domainName}.` });
         navigate(apigatewayPaths.domainName(domain.kind, domain.key));
       },
-      onError: (error) => reportError(error, 'Failed to add the domain name'),
+      onError: (error) => {
+        const message = truststoreErrorOf(error);
+        if (message) setTruststoreError(message);
+        else reportError(error, 'Failed to add the domain name');
+      },
     });
   }
 
@@ -162,7 +169,10 @@ export function CreateDomainNamePage() {
             <Container header={<Header variant="h2">Mutual TLS</Header>}>
               <MutualTlsFields
                 values={values.mutualTls}
-                errors={shownErrors.mutualTls}
+                errors={{
+                  ...shownErrors.mutualTls,
+                  truststoreUri: shownErrors.mutualTls.truststoreUri ?? truststoreError,
+                }}
                 onChange={(mutualTls) => change({ mutualTls })}
               />
             </Container>
