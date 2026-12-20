@@ -25,6 +25,32 @@ export interface WebSocketRoute {
   routeKey: string;
   integration: WebSocketIntegration | null;
   twoWay: boolean;
+  /** NONE, AWS_IAM or CUSTOM; only $connect can have anything but NONE. */
+  authorizationType: string;
+  authorizerId: string | null;
+}
+
+/** A Lambda REQUEST authorizer, the only kind WebSocket APIs have. */
+export interface WebSocketAuthorizer {
+  id: string;
+  name: string;
+  functionArn: string | null;
+  /** Such as route.request.header.Auth or route.request.querystring.token. */
+  identitySources: string[];
+}
+
+export interface WebSocketAuthorizerInput {
+  name: string;
+  functionArn: string;
+  grantPermission: boolean;
+  identitySources: string[];
+}
+
+export type ConnectAuthorizationType = 'NONE' | 'AWS_IAM' | 'CUSTOM';
+
+export interface ConnectAuthorizationInput {
+  authorizationType: ConnectAuthorizationType;
+  authorizerId: string | null;
 }
 
 export interface WebSocketApiDetail {

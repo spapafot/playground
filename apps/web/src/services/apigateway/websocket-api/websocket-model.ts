@@ -45,6 +45,7 @@ export interface RouteDraft {
 }
 
 export interface IntegrationErrors {
+  type?: string;
   function?: string;
   url?: string;
   responseBody?: string;
@@ -133,7 +134,18 @@ export function validateRouteKey(
   return undefined;
 }
 
-export function validateIntegration(integration: IntegrationDraft): IntegrationErrors {
+/** The emulator answers a $connect route with a mock integration with an error. */
+export function allowsMock(routeKey: string): boolean {
+  return routeKey.trim() !== '$connect';
+}
+
+export function validateIntegration(
+  integration: IntegrationDraft,
+  routeKey: string,
+): IntegrationErrors {
+  if (integration.type === 'mock' && !allowsMock(routeKey)) {
+    return { type: 'Choose a Lambda or HTTP integration for $connect.' };
+  }
   if (integration.type === 'lambda') return { function: validateFunction(integration.functionArn) };
   if (integration.type === 'http') return { url: validateHttpUrl(integration.url) };
   if (!integration.responseBody.trim()) return { responseBody: 'Enter the response.' };
@@ -169,7 +181,7 @@ export function validateCreateValues(values: CreateWebSocketApiValues): CreateWe
         route.routeKey.trim(),
         values.routes.slice(0, index).map((earlier) => earlier.routeKey.trim()),
       ),
-      ...validateIntegration(route.integration),
+      ...validateIntegration(route.integration, route.routeKey),
     })),
   };
 }

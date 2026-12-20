@@ -18,6 +18,9 @@ const WebSocketApiRedirect = lazy(async () => ({
 const WebSocketRoutesPage = lazy(async () => ({
   default: (await import('./WebSocketRoutesPage')).WebSocketRoutesPage,
 }));
+const WebSocketAuthorizersPage = lazy(async () => ({
+  default: (await import('./WebSocketAuthorizersPage')).WebSocketAuthorizersPage,
+}));
 const WebSocketStagesPage = lazy(async () => ({
   default: (await import('./WebSocketStagesPage')).WebSocketStagesPage,
 }));
@@ -70,6 +73,14 @@ export const WEBSOCKET_API_ROUTES: ServiceRoute[] = [
     pageTitle: (params) => `Routes | ${apiId(params)}`,
     breadcrumbs: (params) =>
       webSocketSectionBreadcrumbs(params, 'Routes', apigatewayPaths.webSocketRoutes),
+    ...WEBSOCKET_API_CHROME,
+  },
+  {
+    path: apigatewayPaths.webSocketAuthorizersPattern,
+    component: WebSocketAuthorizersPage,
+    pageTitle: (params) => `Authorizers | ${apiId(params)}`,
+    breadcrumbs: (params) =>
+      webSocketSectionBreadcrumbs(params, 'Authorizers', apigatewayPaths.webSocketAuthorizers),
     ...WEBSOCKET_API_CHROME,
   },
   {

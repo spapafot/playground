@@ -4,7 +4,12 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { FUNCTION_ARN, lambdaFunctionOptions } from '../apigateway-test-data';
-import type { WebSocketApiDetail, WebSocketRoute, WebSocketStage } from './websocket-types';
+import type {
+  WebSocketApiDetail,
+  WebSocketAuthorizer,
+  WebSocketRoute,
+  WebSocketStage,
+} from './websocket-types';
 
 const API_ID = 'ws01chat02';
 const API_PATH = `/api/apigateway/websocket-apis/${API_ID}`;
@@ -31,6 +36,8 @@ const routes: WebSocketRoute[] = [
       responseBody: null,
     },
     twoWay: false,
+    authorizationType: 'NONE',
+    authorizerId: null,
   },
   {
     id: 'r2',
@@ -44,8 +51,16 @@ const routes: WebSocketRoute[] = [
       responseBody: '{"pong": true}',
     },
     twoWay: true,
+    authorizationType: 'NONE',
+    authorizerId: null,
   },
 ];
+const tokenAuthorizer: WebSocketAuthorizer = {
+  id: 'auth1',
+  name: 'token',
+  functionArn: FUNCTION_ARN,
+  identitySources: ['route.request.querystring.token'],
+};
 const stages: WebSocketStage[] = [
   {
     name: 'manual',
@@ -74,6 +89,7 @@ function mockWebSocketApi(overrides: Parameters<typeof mockApi>[0] = {}) {
     [API_PATH]: { body: { api: chatApi } },
     [`${API_PATH}/routes`]: { body: { routes } },
     [`${API_PATH}/stages`]: { body: { stages } },
+    [`${API_PATH}/authorizers`]: { body: { authorizers: [tokenAuthorizer] } },
     [`/api/apigateway/http-apis/${API_ID}/tags`]: { body: { tags: {} } },
     '/api/lambda/functions': { body: { functions: lambdaFunctionOptions } },
     ...overrides,
@@ -149,6 +165,60 @@ describe('Create WebSocket API page', () => {
     expect(
       screen.queryByRole('checkbox', { name: /Send the integration's response/ }),
     ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Integration type/ }));
+    expect(await screen.findByRole('option', { name: /^Lambda/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /^Mock/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('WebSocket API authorizers page', () => {
+  it('should create a Lambda authorizer that reads a query string parameter', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi({
+      [`${API_PATH}/authorizers`]: { body: { authorizers: [] } },
+      [`POST ${API_PATH}/authorizers`]: { status: 201, body: { authorizer: tokenAuthorizer } },
+    });
+    renderApp(`${PAGE_PATH}/authorizers`);
+    await user.click(await screen.findByRole('button', { name: 'Create authorizer' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Create authorizer' }));
+    await user.click(dialog.getByRole('button', { name: 'Create authorizer' }));
+    expect(dialog.getByText('Enter an authorizer name.')).toBeInTheDocument();
+
+    // Act
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'token');
+    await user.type(dialog.getByRole('combobox', { name: /Lambda function/ }), FUNCTION_ARN);
+    await user.click(dialog.getByRole('button', { name: 'Create authorizer' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully created authorizer token.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${API_PATH}/authorizers`)).toEqual([
+      {
+        name: 'token',
+        functionArn: FUNCTION_ARN,
+        grantPermission: true,
+        identitySources: ['route.request.querystring.token'],
+      },
+    ]);
+  });
+
+  it('should refuse a taken name and an empty identity source name', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi();
+    renderApp(`${PAGE_PATH}/authorizers`);
+    await user.click(await screen.findByRole('button', { name: 'Create authorizer' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Create authorizer' }));
+
+    // Act
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'token');
+    await user.clear(dialog.getByRole('textbox', { name: 'Identity source name 1' }));
+    await user.click(dialog.getByRole('button', { name: 'Create authorizer' }));
+
+    // Assert
+    expect(dialog.getByText('The API already has an authorizer token.')).toBeInTheDocument();
+    expect(dialog.getByText('Enter a name.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${API_PATH}/authorizers`)).toEqual([]);
   });
 });
 
@@ -317,6 +387,42 @@ describe('WebSocket API stages page', () => {
     expect(await screen.findByText('Successfully created stage manual-2.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', `${API_PATH}/stages`)).toEqual([
       { name: 'manual-2', description: '', autoDeploy: true },
+    ]);
+  });
+});
+
+describe('WebSocket API $connect authorization', () => {
+  it('should attach a Lambda authorizer to $connect only', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const authorizationPath = `${API_PATH}/routes/r1/authorization`;
+    const fetchMock = mockWebSocketApi({
+      [`PUT ${authorizationPath}`]: { body: { routes } },
+    });
+    renderApp(`${PAGE_PATH}/routes`);
+    await user.click(await screen.findByRole('radio', { name: /ping/ }));
+    expect(screen.getByRole('button', { name: 'Edit authorization' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: /\$connect/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit authorization' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit authorization' }));
+    await user.click(dialog.getByRole('radio', { name: /Lambda authorizer/ }));
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(dialog.getByText('Choose an authorizer.')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: /^Authorizer/ }));
+    await user.click(await dialog.findByRole('option', { name: /token/ }));
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated the authorization of $connect.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', authorizationPath)).toEqual([
+      { authorizationType: 'CUSTOM', authorizerId: 'auth1' },
     ]);
   });
 });

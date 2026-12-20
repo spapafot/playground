@@ -12,10 +12,13 @@ import { queryKeys } from '../../../api/queries';
 import { apigatewayKeys } from '../apigateway-queries';
 import { webSocketApi } from './websocket-api';
 import type {
+  ConnectAuthorizationInput,
   CreateWebSocketApiInput,
   CreateWebSocketStageInput,
   UpdateWebSocketApiInput,
   WebSocketApiDetail,
+  WebSocketAuthorizer,
+  WebSocketAuthorizerInput,
   WebSocketRoute,
   WebSocketRouteInput,
   WebSocketStage,
@@ -25,6 +28,7 @@ export const webSocketKeys = {
   api: (apiId: string) => ['apigateway', 'websocket-apis', apiId] as const,
   routes: (apiId: string) => ['apigateway', 'websocket-apis', apiId, 'routes'] as const,
   stages: (apiId: string) => ['apigateway', 'websocket-apis', apiId, 'stages'] as const,
+  authorizers: (apiId: string) => ['apigateway', 'websocket-apis', apiId, 'authorizers'] as const,
 };
 
 function invalidateApiList(queryClient: QueryClient): Promise<unknown> {
@@ -100,6 +104,57 @@ export function useUpdateWebSocketRoute(apiId: string) {
     WebSocketRoute[],
     { routeId: string; input: Omit<WebSocketRouteInput, 'routeKey'> }
   >(apiId, ({ routeId, input }) => webSocketApi.updateRoute(apiId, routeId, input));
+}
+
+export function useSetConnectAuthorization(apiId: string) {
+  return useRoutesMutation<WebSocketRoute[], { routeId: string; input: ConnectAuthorizationInput }>(
+    apiId,
+    ({ routeId, input }) => webSocketApi.setConnectAuthorization(apiId, routeId, input),
+  );
+}
+
+export function useWebSocketAuthorizers(
+  apiId: string,
+): UseQueryResult<WebSocketAuthorizer[], ApiError> {
+  return useQuery<WebSocketAuthorizer[], ApiError>({
+    queryKey: webSocketKeys.authorizers(apiId),
+    queryFn: () => webSocketApi.listAuthorizers(apiId),
+  });
+}
+
+/** Authorizer changes also show on the $connect route, which names its authorizer. */
+function useAuthorizersMutation<Data, Variables>(
+  apiId: string,
+  mutationFn: (variables: Variables) => Promise<Data>,
+): UseMutationResult<Data, ApiError, Variables> {
+  const queryClient = useQueryClient();
+  return useMutation<Data, ApiError, Variables>({
+    mutationFn,
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: webSocketKeys.authorizers(apiId) }),
+        queryClient.invalidateQueries({ queryKey: webSocketKeys.routes(apiId) }),
+      ]),
+  });
+}
+
+export function useCreateWebSocketAuthorizer(apiId: string) {
+  return useAuthorizersMutation<WebSocketAuthorizer, WebSocketAuthorizerInput>(apiId, (input) =>
+    webSocketApi.createAuthorizer(apiId, input),
+  );
+}
+
+export function useUpdateWebSocketAuthorizer(apiId: string) {
+  return useAuthorizersMutation<
+    WebSocketAuthorizer,
+    { authorizerId: string; input: WebSocketAuthorizerInput }
+  >(apiId, ({ authorizerId, input }) => webSocketApi.updateAuthorizer(apiId, authorizerId, input));
+}
+
+export function useDeleteWebSocketAuthorizer(apiId: string) {
+  return useAuthorizersMutation<void, string>(apiId, (authorizerId) =>
+    webSocketApi.deleteAuthorizer(apiId, authorizerId),
+  );
 }
 
 export function useDeleteWebSocketRoute(apiId: string) {

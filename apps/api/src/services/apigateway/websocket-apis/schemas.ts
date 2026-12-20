@@ -50,9 +50,18 @@ const TWO_WAY_ERROR = {
   path: ['twoWay'],
 };
 
+// The emulator answers a connection to a $connect route with a mock integration with an error
+function connectsWithBackend(route: { routeKey: string; integration: { type: string } }): boolean {
+  return route.routeKey !== '$connect' || route.integration.type !== 'mock';
+}
+
 export const createRouteSchema = routeFields
   .extend({ routeKey: routeKeySchema })
-  .refine(allowsTwoWay, TWO_WAY_ERROR);
+  .refine(allowsTwoWay, TWO_WAY_ERROR)
+  .refine(connectsWithBackend, {
+    message: 'A $connect route needs a Lambda or HTTP integration',
+    path: ['integration'],
+  });
 
 export const updateRouteSchema = routeFields;
 
@@ -97,3 +106,41 @@ export const deployStageSchema = z.object({
   stageName: stageNameSchema,
   description: z.string().max(1024),
 });
+
+const MAX_AUTHORIZER_NAME_LENGTH = 128;
+const MAX_IDENTITY_SOURCES = 10;
+const AUTHORIZER_NAME_PATTERN = /^[\w-]+$/;
+/** A header or query string parameter of the connection request. */
+const IDENTITY_SOURCE_PATTERN = /^route\.request\.(header|querystring)\.[\w-]+$/;
+
+export const webSocketAuthorizerSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_AUTHORIZER_NAME_LENGTH)
+    .regex(AUTHORIZER_NAME_PATTERN, 'Names use letters, numbers, - and _'),
+  functionArn: lambdaArn,
+  grantPermission: z.boolean(),
+  identitySources: z
+    .array(
+      z
+        .string()
+        .regex(
+          IDENTITY_SOURCE_PATTERN,
+          'Use route.request.header.<name> or route.request.querystring.<name>',
+        ),
+    )
+    .min(1, 'Add at least one identity source')
+    .max(MAX_IDENTITY_SOURCES),
+});
+
+export const connectAuthorizationSchema = z
+  .object({
+    authorizationType: z.enum(['NONE', 'AWS_IAM', 'CUSTOM']),
+    authorizerId: z.string().min(1).nullable(),
+  })
+  .refine((input) => input.authorizationType !== 'CUSTOM' || input.authorizerId !== null, {
+    message: 'Choose an authorizer',
+    path: ['authorizerId'],
+  });

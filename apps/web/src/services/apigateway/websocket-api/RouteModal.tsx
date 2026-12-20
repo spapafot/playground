@@ -33,7 +33,7 @@ interface RouteModalProps {
 function validate(draft: RouteDraft, takenKeys: readonly string[], isNew: boolean): RouteErrors {
   return {
     routeKey: isNew ? validateRouteKey(draft.routeKey.trim(), takenKeys) : undefined,
-    ...validateIntegration(draft.integration),
+    ...validateIntegration(draft.integration, draft.routeKey),
   };
 }
 

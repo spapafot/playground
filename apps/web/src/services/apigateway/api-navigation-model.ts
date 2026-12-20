@@ -103,6 +103,7 @@ export function buildWebSocketApiNavItems(
     link(formatApiNavText(apiId, apiName), apigatewayPaths.webSocketApi(apiId)),
     { type: 'divider' },
     link('Routes', apigatewayPaths.webSocketRoutes(apiId)),
+    link('Authorizers', apigatewayPaths.webSocketAuthorizers(apiId)),
     link('Stages', apigatewayPaths.webSocketStages(apiId)),
     link('API settings', apigatewayPaths.webSocketSettings(apiId)),
   ];

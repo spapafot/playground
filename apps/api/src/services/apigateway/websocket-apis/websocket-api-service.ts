@@ -257,6 +257,8 @@ export function createWebSocketApiService(context: ApigatewayContext) {
           routeKey: route.RouteKey ?? '',
           integration: integrationId ? (integrationsById.get(integrationId) ?? null) : null,
           twoWay: await isTwoWay(apiId, route),
+          authorizationType: route.AuthorizationType ?? 'NONE',
+          authorizerId: route.AuthorizerId || null,
         };
       }),
     );

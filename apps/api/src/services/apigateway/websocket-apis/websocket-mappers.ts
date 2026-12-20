@@ -35,6 +35,9 @@ export interface WebSocketRoute {
   routeKey: string;
   integration: WebSocketIntegration | null;
   twoWay: boolean;
+  /** NONE, AWS_IAM or CUSTOM; only $connect can have anything but NONE. */
+  authorizationType: string;
+  authorizerId: string | null;
 }
 
 export interface WebSocketApiDetail {

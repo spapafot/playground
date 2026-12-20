@@ -1,6 +1,7 @@
 import {
   ApiGatewayV2Client,
   CreateApiCommand,
+  CreateAuthorizerCommand,
   CreateDeploymentCommand,
   CreateIntegrationCommand,
   CreateIntegrationResponseCommand,
@@ -12,6 +13,7 @@ import {
   DeleteRouteResponseCommand,
   GetIntegrationResponsesCommand,
   GetIntegrationsCommand,
+  GetRouteCommand,
   GetRouteResponsesCommand,
   GetRoutesCommand,
   UpdateRouteCommand,
@@ -20,16 +22,27 @@ import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { toApiError } from '../../../emulator/errors.js';
 import { createTestApigatewayContext } from '../apigateway-test-context.js';
 import { createWebSocketApiRoutes } from './routes.js';
 import { createWebSocketApiService } from './websocket-api-service.js';
+import { createWebSocketAuthorizersService } from './websocket-authorizers-service.js';
 
 const httpMock = mockClient(ApiGatewayV2Client);
 const lambdaMock = mockClient(LambdaClient);
-const routes = new Hono().route(
-  '/websocket-apis',
-  createWebSocketApiRoutes(createWebSocketApiService(createTestApigatewayContext())),
-);
+const context = createTestApigatewayContext();
+const routes = new Hono()
+  .route(
+    '/websocket-apis',
+    createWebSocketApiRoutes(
+      createWebSocketApiService(context),
+      createWebSocketAuthorizersService(context),
+    ),
+  )
+  .onError((error, response) => {
+    const apiError = toApiError(error);
+    return response.json({ error: { message: apiError.message } }, apiError.status);
+  });
 const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:echo';
 const LAMBDA_URI = `arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/${FUNCTION_ARN}/invocations`;
 const NEW_API = {
@@ -181,6 +194,26 @@ describe('WebSocket APIs', () => {
       expect(httpMock.commandCalls(CreateApiCommand)).toHaveLength(0);
     });
 
+    it('should refuse a mock integration on $connect', async () => {
+      // Act
+      const response = await send('/websocket-apis', 'POST', {
+        ...NEW_API,
+        routes: [
+          {
+            routeKey: '$connect',
+            integration: { type: 'mock', responseBody: '{}' },
+            twoWay: false,
+          },
+        ],
+        stage: null,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(JSON.stringify(await response.json())).toContain('Lambda or HTTP integration');
+      expect(httpMock.commandCalls(CreateApiCommand)).toEqual([]);
+    });
+
     it('should refuse a route key used twice and a selection expression outside the body', async () => {
       // Act
       const response = await send('/websocket-apis', 'POST', {
@@ -213,7 +246,13 @@ describe('WebSocket APIs', () => {
             Target: 'integrations/i2',
             RouteResponseSelectionExpression: '$default',
           },
-          { RouteId: 'r1', RouteKey: '$connect', Target: 'integrations/i1' },
+          {
+            RouteId: 'r1',
+            RouteKey: '$connect',
+            Target: 'integrations/i1',
+            AuthorizationType: 'CUSTOM',
+            AuthorizerId: 'auth1',
+          },
           { RouteId: 'r3', RouteKey: 'orphan' },
         ],
       });
@@ -241,13 +280,24 @@ describe('WebSocket APIs', () => {
             routeKey: '$connect',
             integration: expect.objectContaining({ type: 'lambda', functionArn: FUNCTION_ARN }),
             twoWay: false,
+            authorizationType: 'CUSTOM',
+            authorizerId: 'auth1',
           },
-          { id: 'r3', routeKey: 'orphan', integration: null, twoWay: false },
+          {
+            id: 'r3',
+            routeKey: 'orphan',
+            integration: null,
+            twoWay: false,
+            authorizationType: 'NONE',
+            authorizerId: null,
+          },
           {
             id: 'r2',
             routeKey: 'ping',
             integration: expect.objectContaining({ type: 'mock', responseBody: 'pong' }),
             twoWay: true,
+            authorizationType: 'NONE',
+            authorizerId: null,
           },
         ],
       });
@@ -299,6 +349,105 @@ describe('WebSocket APIs', () => {
       expect(httpMock.commandCalls(DeleteIntegrationCommand)[0]?.args[0].input).toMatchObject({
         IntegrationId: 'old',
       });
+    });
+  });
+
+  describe('when authorizing connections', () => {
+    it('should create a Lambda authorizer that API Gateway may invoke', async () => {
+      // Arrange
+      lambdaMock.on(AddPermissionCommand).resolves({});
+      httpMock.on(CreateAuthorizerCommand).resolves({
+        AuthorizerId: 'auth1',
+        Name: 'token',
+        AuthorizerType: 'REQUEST',
+        AuthorizerUri: LAMBDA_URI,
+        IdentitySource: ['route.request.querystring.token'],
+      });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/authorizers', 'POST', {
+        name: 'token',
+        functionArn: FUNCTION_ARN,
+        grantPermission: true,
+        identitySources: ['route.request.querystring.token'],
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(await response.json()).toEqual({
+        authorizer: {
+          id: 'auth1',
+          name: 'token',
+          functionArn: FUNCTION_ARN,
+          identitySources: ['route.request.querystring.token'],
+        },
+      });
+      expect(httpMock.commandCalls(CreateAuthorizerCommand)[0]?.args[0].input).toEqual({
+        ApiId: 'ws1',
+        Name: 'token',
+        AuthorizerType: 'REQUEST',
+        AuthorizerUri: LAMBDA_URI,
+        IdentitySource: ['route.request.querystring.token'],
+      });
+      expect(lambdaMock.commandCalls(AddPermissionCommand)).toHaveLength(1);
+    });
+
+    it.each([
+      [{ identitySources: [] }, 'identitySources'],
+      [{ identitySources: ['$request.header.Auth'] }, 'route.request.header'],
+      [{ name: 'has space' }, 'name'],
+    ])('should refuse %j', async (override, text) => {
+      // Act
+      const response = await send('/websocket-apis/ws1/authorizers', 'POST', {
+        name: 'token',
+        functionArn: FUNCTION_ARN,
+        grantPermission: false,
+        identitySources: ['route.request.header.Auth'],
+        ...override,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(JSON.stringify(await response.json())).toContain(text);
+      expect(httpMock.commandCalls(CreateAuthorizerCommand)).toEqual([]);
+    });
+
+    it('should clear the authorizer when $connect stops using one', async () => {
+      // Arrange
+      httpMock.on(GetRouteCommand).resolves({ RouteId: 'r1', RouteKey: '$connect' });
+      httpMock.on(UpdateRouteCommand).resolves({});
+      httpMock.on(GetRoutesCommand).resolves({ Items: [] });
+      httpMock.on(GetIntegrationsCommand).resolves({ Items: [] });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/routes/r1/authorization', 'PUT', {
+        authorizationType: 'AWS_IAM',
+        authorizerId: 'auth1',
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(httpMock.commandCalls(UpdateRouteCommand)[0]?.args[0].input).toEqual({
+        ApiId: 'ws1',
+        RouteId: 'r1',
+        AuthorizationType: 'AWS_IAM',
+        AuthorizerId: '',
+      });
+    });
+
+    it('should refuse authorization on a route other than $connect', async () => {
+      // Arrange
+      httpMock.on(GetRouteCommand).resolves({ RouteId: 'r2', RouteKey: 'ping' });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/routes/r2/authorization', 'PUT', {
+        authorizationType: 'NONE',
+        authorizerId: null,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(httpMock.commandCalls(UpdateRouteCommand)).toEqual([]);
     });
   });
 });

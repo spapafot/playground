@@ -13,6 +13,7 @@ import {
   type IntegrationType,
   type RouteDraft,
   type RouteErrors,
+  allowsMock,
 } from './websocket-model';
 
 const INTEGRATION_TYPE_OPTIONS: { value: IntegrationType; label: string; description: string }[] = [
@@ -46,6 +47,9 @@ export function RouteIntegrationFields({
   onChange,
 }: RouteIntegrationFieldsProps) {
   const integration = route.integration;
+  const typeOptions = allowsMock(route.routeKey)
+    ? INTEGRATION_TYPE_OPTIONS
+    : INTEGRATION_TYPE_OPTIONS.filter((option) => option.value !== 'mock');
 
   function changeIntegration(changes: Partial<IntegrationDraft>): void {
     onChange({ integration: { ...integration, ...changes } });
@@ -53,12 +57,11 @@ export function RouteIntegrationFields({
 
   return (
     <SpaceBetween size="m">
-      <FormField label="Integration type">
+      <FormField label="Integration type" errorText={errors.type}>
         <Select
-          selectedOption={
-            INTEGRATION_TYPE_OPTIONS.find((option) => option.value === integration.type) ?? null
-          }
-          options={INTEGRATION_TYPE_OPTIONS}
+          selectedOption={typeOptions.find((option) => option.value === integration.type) ?? null}
+          options={typeOptions}
+          invalid={errors.type !== undefined}
           ariaLabel={`Integration type${labelSuffix}`}
           onChange={({ detail }) =>
             changeIntegration({ type: detail.selectedOption.value as IntegrationType })

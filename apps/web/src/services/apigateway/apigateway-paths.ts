@@ -40,11 +40,13 @@ export const apigatewayPaths = {
   createWebSocketApi: `${APIS_PATH}/create/websocket`,
   webSocketApiPattern: `${WEBSOCKET_APIS_PATH}/:apiId`,
   webSocketRoutesPattern: `${WEBSOCKET_APIS_PATH}/:apiId/routes`,
+  webSocketAuthorizersPattern: `${WEBSOCKET_APIS_PATH}/:apiId/authorizers`,
   webSocketStagesPattern: `${WEBSOCKET_APIS_PATH}/:apiId/stages`,
   webSocketSettingsPattern: `${WEBSOCKET_APIS_PATH}/:apiId/settings`,
   /** Redirects to Routes; the API nav link points here so no two links share an href. */
   webSocketApi: webSocketApiPath,
   webSocketRoutes: (apiId: string) => `${webSocketApiPath(apiId)}/routes`,
+  webSocketAuthorizers: (apiId: string) => `${webSocketApiPath(apiId)}/authorizers`,
   webSocketStages: (apiId: string) => `${webSocketApiPath(apiId)}/stages`,
   webSocketSettings: (apiId: string) => `${webSocketApiPath(apiId)}/settings`,
   httpApiPattern: `${HTTP_APIS_PATH}/:apiId`,

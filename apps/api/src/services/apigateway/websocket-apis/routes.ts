@@ -1,17 +1,23 @@
 import { Hono } from 'hono';
 import { validate } from '../../../validation.js';
 import {
+  connectAuthorizationSchema,
   createRouteSchema,
   createStageSchema,
   createWebSocketApiSchema,
   deployStageSchema,
   updateRouteSchema,
   updateWebSocketApiSchema,
+  webSocketAuthorizerSchema,
 } from './schemas.js';
 import type { WebSocketApiService } from './websocket-api-service.js';
+import type { WebSocketAuthorizersService } from './websocket-authorizers-service.js';
 
 /** WebSocket APIs (/websocket-apis); listing and deleting go through /apis like the others. */
-export function createWebSocketApiRoutes(service: WebSocketApiService) {
+export function createWebSocketApiRoutes(
+  service: WebSocketApiService,
+  authorizers: WebSocketAuthorizersService,
+) {
   return new Hono()
     .post('/', validate('json', createWebSocketApiSchema), async (context) => {
       const api = await service.createApi(context.req.valid('json'));
@@ -44,6 +50,48 @@ export function createWebSocketApiRoutes(service: WebSocketApiService) {
     })
     .delete('/:apiId/routes/:routeId', async (context) => {
       await service.deleteRoute(context.req.param('apiId'), context.req.param('routeId'));
+      return context.body(null, 204);
+    })
+    .put(
+      '/:apiId/routes/:routeId/authorization',
+      validate('json', connectAuthorizationSchema),
+      async (context) => {
+        const apiId = context.req.param('apiId');
+        await authorizers.setConnectAuthorization(
+          apiId,
+          context.req.param('routeId'),
+          context.req.valid('json'),
+        );
+        return context.json({ routes: await service.listRoutes(apiId) });
+      },
+    )
+    .get('/:apiId/authorizers', async (context) =>
+      context.json({ authorizers: await authorizers.listAuthorizers(context.req.param('apiId')) }),
+    )
+    .post('/:apiId/authorizers', validate('json', webSocketAuthorizerSchema), async (context) => {
+      const authorizer = await authorizers.createAuthorizer(
+        context.req.param('apiId'),
+        context.req.valid('json'),
+      );
+      return context.json({ authorizer }, 201);
+    })
+    .put(
+      '/:apiId/authorizers/:authorizerId',
+      validate('json', webSocketAuthorizerSchema),
+      async (context) => {
+        const authorizer = await authorizers.updateAuthorizer(
+          context.req.param('apiId'),
+          context.req.param('authorizerId'),
+          context.req.valid('json'),
+        );
+        return context.json({ authorizer });
+      },
+    )
+    .delete('/:apiId/authorizers/:authorizerId', async (context) => {
+      await authorizers.deleteAuthorizer(
+        context.req.param('apiId'),
+        context.req.param('authorizerId'),
+      );
       return context.body(null, 204);
     })
     .get('/:apiId/stages', async (context) =>

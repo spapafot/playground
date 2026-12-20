@@ -1,15 +1,17 @@
 // Browser smoke test for creating API Gateway APIs: the API types, the example REST API,
-// Import HTTP API and a WebSocket API with its routes, stages and settings. Needs the API, the
-// web dev server and the emulator running.
+// Import HTTP API and a WebSocket API with its routes, authorizers, stages and settings. Needs the
+// API, the web dev server and the emulator running.
 // Usage: node scripts/smoke/apigateway-create.mjs [screenshot directory]
 //
 // The browser cannot open a WebSocket connection to the emulator, so the WebSocket part checks
-// the pages and the stage URL; the live tests connect to it.
+// the pages and the stage URL; the live tests connect to it. The authorizer names a function that
+// does not exist, without an invoke permission: API Gateway only calls it when a client connects.
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const suffix = uniqueSuffix();
 const webSocketName = `lc-apigw-smoke-ws-${suffix}`;
 const importedName = `lc-apigw-smoke-import-${suffix}`;
+const AUTHORIZER_FUNCTION_ARN = `arn:aws:lambda:us-east-1:000000000000:function:lc-apigw-smoke-auth-${suffix}`;
 const API_ID_IN_PATH = /\/apis\/(?:rest|http|websocket)\/([^/]+)\//;
 const HTTP_DEFINITION = JSON.stringify(
   {
@@ -47,6 +49,7 @@ await runSmoke({
     '/apigateway/apis/create/http/import',
     '/apigateway/apis/create/rest?type=example',
     '/apigateway/apis/websocket/lc-apigw-missing/routes',
+    '/apigateway/apis/websocket/lc-apigw-missing/authorizers',
     '/apigateway/apis/websocket/lc-apigw-missing/stages',
     '/apigateway/apis/websocket/lc-apigw-missing/settings',
   ],
@@ -83,6 +86,54 @@ await runSmoke({
     await routeDialog.getByRole('button', { name: 'Create route' }).click();
     await expectText('Successfully created route ping.');
     await screenshot('websocket-routes');
+
+    log('Create an authorizer');
+    await page.getByRole('link', { name: 'Authorizers', exact: true }).click();
+    await page.waitForURL(/\/authorizers$/);
+    await page.getByRole('button', { name: 'Create authorizer' }).click();
+    const authorizerDialog = page.getByRole('dialog');
+    await authorizerDialog.getByRole('textbox', { name: 'Name', exact: true }).fill('token');
+    const functionField = authorizerDialog.getByRole('combobox', { name: /Lambda function/ });
+    await functionField.fill(AUTHORIZER_FUNCTION_ARN);
+    await functionField.press('Escape');
+    await authorizerDialog
+      .getByRole('checkbox', { name: /Grant API Gateway permission/ })
+      .uncheck();
+    await screenshot('websocket-create-authorizer');
+    await authorizerDialog.getByRole('button', { name: 'Create authorizer' }).click();
+    await expectText('Successfully created authorizer token.');
+    await page.getByRole('row', { name: /token/ }).getByText('Query string token').waitFor();
+
+    log('Add $connect and attach the authorizer');
+    await page.getByRole('link', { name: 'Routes', exact: true }).click();
+    await page.waitForURL(/\/routes$/);
+    await page.getByRole('button', { name: 'Create route' }).click();
+    const connectDialog = page.getByRole('dialog');
+    await connectDialog.getByPlaceholder('sendmessage').fill('$connect');
+    await connectDialog.getByRole('button', { name: /^Integration type/ }).click();
+    if (await page.getByRole('option', { name: /^Mock/ }).count()) {
+      throw new Error('$connect offers a mock integration');
+    }
+    await page.getByRole('option', { name: /^HTTP/ }).click();
+    await connectDialog.getByRole('textbox', { name: /URL endpoint/ }).fill('https://example.com');
+    await connectDialog.getByRole('button', { name: 'Create route' }).click();
+    await expectText('Successfully created route $connect.');
+    await page
+      .getByRole('row', { name: /\$connect/ })
+      .getByRole('radio')
+      .click();
+    await page.getByRole('button', { name: 'Edit authorization' }).click();
+    const authorizationDialog = page.getByRole('dialog');
+    await authorizationDialog.getByRole('radio', { name: /Lambda authorizer/ }).check();
+    await authorizationDialog.getByRole('button', { name: /^Authorizer/ }).click();
+    await page.getByRole('option', { name: /token/ }).click();
+    await authorizationDialog.getByRole('button', { name: 'Save changes' }).click();
+    await expectText('Successfully updated the authorization of $connect.');
+    await page
+      .getByRole('row', { name: /\$connect/ })
+      .getByText('token')
+      .waitFor();
+    await screenshot('websocket-connect-authorization');
 
     log('Check the stage URL');
     await page.getByRole('link', { name: 'Stages', exact: true }).click();

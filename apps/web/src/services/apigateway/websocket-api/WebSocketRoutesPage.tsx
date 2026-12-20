@@ -6,16 +6,22 @@ import { useParams } from 'react-router-dom';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { EMPTY_VALUE } from '../../../config';
+import { ConnectAuthorizationModal } from './ConnectAuthorizationModal';
 import { RouteModal } from './RouteModal';
 import { WebSocketApiLayout } from './WebSocketApiLayout';
 import { formatWebSocketIntegration } from './websocket-format';
-import { useDeleteWebSocketRoute, useWebSocketRoutes } from './websocket-queries';
+import {
+  useDeleteWebSocketRoute,
+  useWebSocketAuthorizers,
+  useWebSocketRoutes,
+} from './websocket-queries';
 import type { WebSocketRoute } from './websocket-types';
 
 /** The dialogs keep their route, so they outlive the row the refreshed list drops. */
 type OpenModal =
   | { kind: 'create' }
   | { kind: 'edit'; route: WebSocketRoute }
+  | { kind: 'authorization'; route: WebSocketRoute }
   | { kind: 'delete'; routeId: string; routeKey: string }
   | null;
 
@@ -23,8 +29,17 @@ type OpenModal =
 export function WebSocketRoutesPage() {
   const apiId = useParams().apiId ?? '';
   const routes = useWebSocketRoutes(apiId);
+  const authorizers = useWebSocketAuthorizers(apiId);
   const deleteRoute = useDeleteWebSocketRoute(apiId);
   const [modal, setModal] = useState<OpenModal>(null);
+
+  function formatAuthorization(route: WebSocketRoute): string {
+    if (route.authorizationType === 'AWS_IAM') return 'IAM';
+    if (route.authorizationType !== 'CUSTOM')
+      return route.routeKey === '$connect' ? 'None' : EMPTY_VALUE;
+    const authorizer = authorizers.data?.find((item) => item.id === route.authorizerId);
+    return authorizer?.name ?? route.authorizerId ?? 'Lambda authorizer';
+  }
 
   return (
     <WebSocketApiLayout apiId={apiId}>
@@ -62,6 +77,11 @@ export function WebSocketRoutesPage() {
                 header: 'Route response',
                 cell: (route) => (route.twoWay ? 'Sent to the client' : EMPTY_VALUE),
               },
+              {
+                id: 'authorization',
+                header: 'Authorization',
+                cell: formatAuthorization,
+              },
             ]}
             emptyTitle="No routes"
             emptyDescription="Create a route to handle connections or messages."
@@ -81,6 +101,15 @@ export function WebSocketRoutesPage() {
                   Delete
                 </Button>
                 <Button
+                  disabled={selected?.routeKey !== '$connect'}
+                  disabledReason={
+                    selected ? 'Only the $connect route takes authorization.' : undefined
+                  }
+                  onClick={() => selected && setModal({ kind: 'authorization', route: selected })}
+                >
+                  Edit authorization
+                </Button>
+                <Button
                   disabled={!selected}
                   onClick={() => selected && setModal({ kind: 'edit', route: selected })}
                 >
@@ -97,6 +126,13 @@ export function WebSocketRoutesPage() {
               apiId={apiId}
               route={modal.kind === 'edit' ? modal.route : null}
               takenKeys={(routes.data ?? []).map((route) => route.routeKey)}
+              onDismiss={() => setModal(null)}
+            />
+          )}
+          {modal?.kind === 'authorization' && (
+            <ConnectAuthorizationModal
+              apiId={apiId}
+              route={modal.route}
               onDismiss={() => setModal(null)}
             />
           )}

@@ -1,9 +1,12 @@
 import { request } from '../../../api/client';
 import type {
+  ConnectAuthorizationInput,
   CreateWebSocketApiInput,
   CreateWebSocketStageInput,
   UpdateWebSocketApiInput,
   WebSocketApiDetail,
+  WebSocketAuthorizer,
+  WebSocketAuthorizerInput,
   WebSocketRoute,
   WebSocketRouteInput,
   WebSocketStage,
@@ -50,6 +53,45 @@ export const webSocketApi = {
     ).routes,
   deleteRoute: (apiId: string, routeId: string): Promise<void> =>
     request<void>(`${apiPath(apiId)}/routes/${encodeURIComponent(routeId)}`, {
+      method: 'DELETE',
+    }),
+  setConnectAuthorization: async (
+    apiId: string,
+    routeId: string,
+    input: ConnectAuthorizationInput,
+  ): Promise<WebSocketRoute[]> =>
+    (
+      await request<{ routes: WebSocketRoute[] }>(
+        `${apiPath(apiId)}/routes/${encodeURIComponent(routeId)}/authorization`,
+        { method: 'PUT', body: input },
+      )
+    ).routes,
+  listAuthorizers: async (apiId: string): Promise<WebSocketAuthorizer[]> =>
+    (await request<{ authorizers: WebSocketAuthorizer[] }>(`${apiPath(apiId)}/authorizers`))
+      .authorizers,
+  createAuthorizer: async (
+    apiId: string,
+    input: WebSocketAuthorizerInput,
+  ): Promise<WebSocketAuthorizer> =>
+    (
+      await request<{ authorizer: WebSocketAuthorizer }>(`${apiPath(apiId)}/authorizers`, {
+        method: 'POST',
+        body: input,
+      })
+    ).authorizer,
+  updateAuthorizer: async (
+    apiId: string,
+    authorizerId: string,
+    input: WebSocketAuthorizerInput,
+  ): Promise<WebSocketAuthorizer> =>
+    (
+      await request<{ authorizer: WebSocketAuthorizer }>(
+        `${apiPath(apiId)}/authorizers/${encodeURIComponent(authorizerId)}`,
+        { method: 'PUT', body: input },
+      )
+    ).authorizer,
+  deleteAuthorizer: (apiId: string, authorizerId: string): Promise<void> =>
+    request<void>(`${apiPath(apiId)}/authorizers/${encodeURIComponent(authorizerId)}`, {
       method: 'DELETE',
     }),
   listStages: async (apiId: string): Promise<WebSocketStage[]> =>

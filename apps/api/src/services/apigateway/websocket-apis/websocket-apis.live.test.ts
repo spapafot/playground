@@ -22,6 +22,19 @@ const ECHO_FUNCTION_SOURCE = `export const handler = async (event) => ({
   body: JSON.stringify({ route: event.requestContext.routeKey, body: event.body }),
 });`;
 
+// Lets a connection in only with ?token=good
+const AUTHORIZER_SOURCE = `export const handler = async (event) => ({
+  principalId: 'live-test',
+  policyDocument: {
+    Version: '2012-10-17',
+    Statement: [{
+      Action: 'execute-api:Invoke',
+      Effect: event.queryStringParameters?.token === 'good' ? 'Allow' : 'Deny',
+      Resource: event.methodArn,
+    }],
+  },
+});`;
+
 const cleanups: (() => unknown)[] = [];
 
 afterEach(async () => {
@@ -229,5 +242,74 @@ describeLive('API Gateway WebSocket APIs (live)', () => {
 
     // Assert
     expect(tags).toEqual({ team: 'chat' });
+  });
+
+  it('should let a Lambda authorizer on $connect decide who connects', async () => {
+    // Arrange
+    const name = uniqueName(`${LIVE_NAME_PREFIX}-ws`);
+    const authorizerFunction = await createTestFunction(`${name}-auth`, AUTHORIZER_SOURCE);
+    cleanups.push(authorizerFunction.remove);
+    // The emulator cannot connect through a mock $connect integration
+    const echo = await createTestFunction(name, ECHO_FUNCTION_SOURCE);
+    cleanups.push(echo.remove);
+    const { api } = await readJson<{ api: WebSocketApiDetail }>(
+      await sendJson(API_PATH, 'POST', {
+        name,
+        routeSelectionExpression: '$request.body.action',
+        ipAddressType: 'ipv4',
+        routes: [
+          {
+            routeKey: '$connect',
+            integration: { type: 'lambda', functionArn: echo.functionArn, grantPermission: true },
+            twoWay: false,
+          },
+          { routeKey: 'ping', integration: { type: 'mock', responseBody: PONG }, twoWay: true },
+        ],
+        stage: { name: 'production', autoDeploy: false },
+      }),
+      201,
+    );
+    cleanups.push(() => app.request(`/api/apigateway/http-apis/${api.id}`, { method: 'DELETE' }));
+    const apiPath = `${API_PATH}/${api.id}`;
+
+    // Act
+    const { authorizer } = await readJson<{ authorizer: { id: string } }>(
+      await sendJson(`${apiPath}/authorizers`, 'POST', {
+        name: 'token',
+        functionArn: authorizerFunction.functionArn,
+        grantPermission: true,
+        identitySources: ['route.request.querystring.token'],
+      }),
+      201,
+    );
+    const { routes } = await readJson<{ routes: WebSocketRoute[] }>(
+      await app.request(`${apiPath}/routes`),
+      200,
+    );
+    const connectId = routes.find((route) => route.routeKey === '$connect')?.id ?? '';
+    const { routes: authorized } = await readJson<{ routes: WebSocketRoute[] }>(
+      await sendJson(`${apiPath}/routes/${connectId}/authorization`, 'PUT', {
+        authorizationType: 'CUSTOM',
+        authorizerId: authorizer.id,
+      }),
+      200,
+    );
+    const { stages } = await readJson<{ stages: WebSocketStage[] }>(
+      await sendJson(`${apiPath}/deployments`, 'POST', {
+        stageName: 'production',
+        description: '',
+      }),
+      201,
+    );
+    const url = stageUrl(stages, 'production');
+
+    // Assert
+    expect(authorized.find((route) => route.id === connectId)).toMatchObject({
+      authorizationType: 'CUSTOM',
+      authorizerId: authorizer.id,
+    });
+    expect(await send(`${url}?token=good`, 'ping')).toBe(PONG);
+    await expect(send(url, 'ping')).rejects.toThrow('handshake answered 401');
+    await expect(send(`${url}?token=bad`, 'ping')).rejects.toThrow('handshake answered 403');
   });
 });
