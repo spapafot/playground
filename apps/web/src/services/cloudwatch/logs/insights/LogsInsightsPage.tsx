@@ -10,7 +10,13 @@ import { useSearchParams } from 'react-router-dom';
 import { DeleteResourceModal } from '../../../../components/DeleteResourceModal';
 import { LOG_GROUP_SEARCH_PARAM } from '../../cloudwatch-paths';
 import type { TimeZoneMode } from '../logs-format';
-import { createQueryTab, type QueryTab } from './insights-model';
+import {
+  applyTabChanges,
+  createQueryTab,
+  type QueryTab,
+  type QueryTabChanges,
+  type QueryTabKind,
+} from './insights-model';
 import { lookupCommand, withLookupCommand } from './lookup-table-csv';
 import type { LookupTableSummary } from './lookup-tables-api';
 import { useDeleteLookupTable } from './lookup-tables-queries';
@@ -23,11 +29,16 @@ import type { SavedQuery } from './saved-queries-api';
 import { useDeleteSavedQuery } from './saved-queries-queries';
 import { SavedQueriesModal } from './SavedQueriesModal';
 import { SaveQueryModal } from './SaveQueryModal';
+import { TopNTabPanel } from './TopNTabPanel';
 
 import '../logs.css';
 
 const DUPLICATE_TAB_ACTION = 'duplicate';
 const CLOSE_TAB_ACTION = 'close';
+const NEW_TAB_ITEMS: { id: QueryTabKind; text: string }[] = [
+  { id: 'query', text: 'Query' },
+  { id: 'top-n', text: 'Top N' },
+];
 
 type OpenModal =
   | { kind: 'history' }
@@ -56,41 +67,58 @@ export function LogsInsightsPage() {
   const deleteLookupTable = useDeleteLookupTable();
   const activeTab = tabs.find((tab) => tab.id === activeTabId);
 
-  function updateTab(tabId: string, changes: Partial<QueryTab>): void {
-    setTabs((current) => current.map((tab) => (tab.id === tabId ? { ...tab, ...changes } : tab)));
+  function updateTab(tabId: string, changes: QueryTabChanges): void {
+    const now = Date.now();
+    setTabs((current) =>
+      current.map((tab) => (tab.id === tabId ? applyTabChanges(tab, changes, now) : tab)),
+    );
   }
 
-  /** A new tab with the default query, or a copy of the template's query and scope. */
-  function addTab(template?: QueryTab): void {
+  /** A new tab of the kind with its defaults, or a copy of the template's settings and scope. */
+  function addTab(kind: QueryTabKind, template?: QueryTab): void {
     const tab = template
       ? createQueryTab(tabs, {
+          kind: template.kind,
           queryText: template.queryText,
+          topN: template.topN,
           logGroupNames: template.logGroupNames,
           rangeId: template.rangeId,
           customRange: template.customRange,
           logClass: template.logClass,
         })
-      : createQueryTab(tabs);
+      : createQueryTab(tabs, { kind });
+    setTabs((current) => [...current, tab]);
+    setActiveTabId(tab.id);
+  }
+
+  /**
+   * Puts a query into the open query tab. From a Top N tab it opens a new query tab instead,
+   * since a Top N tab has no editor.
+   */
+  function openInQueryTab(changes: QueryTabChanges): void {
+    if (activeTab?.kind === 'query') {
+      updateTab(activeTab.id, { ...changes, queryId: null, runError: null });
+      return;
+    }
+    const tab = applyTabChanges(createQueryTab(tabs), changes, Date.now());
     setTabs((current) => [...current, tab]);
     setActiveTabId(tab.id);
   }
 
   /** Puts a saved query into the open tab, which takes its name. */
   function openSavedQuery(savedQuery: SavedQuery): void {
-    updateTab(activeTabId, {
+    openInQueryTab({
       title: savedQuery.name,
       queryText: savedQuery.queryString,
       logGroupNames: savedQuery.logGroupNames,
       savedQuery: { id: savedQuery.id, name: savedQuery.name },
-      queryId: null,
-      runError: null,
     });
   }
 
   function addLookupToQuery(table: LookupTableSummary): void {
-    if (!activeTab) return;
     const command = lookupCommand(table.name, table.fields);
-    updateTab(activeTab.id, { queryText: withLookupCommand(activeTab.queryText, command) });
+    const queryText = activeTab?.kind === 'query' ? activeTab.queryText : '';
+    openInQueryTab({ queryText: withLookupCommand(queryText, command) });
   }
 
   function closeTab(tabId: string): void {
@@ -130,11 +158,12 @@ export function LogsInsightsPage() {
           tabsWithActionsAriaRoleDescription: 'Query tabs with actions',
         }}
         actions={
-          <Button
+          <ButtonDropdown
             variant="icon"
             iconName="add-plus"
-            ariaLabel="New query tab"
-            onClick={() => addTab()}
+            ariaLabel="New tab"
+            items={NEW_TAB_ITEMS}
+            onItemClick={({ detail }) => addTab(detail.id === 'top-n' ? 'top-n' : 'query')}
           />
         }
         tabs={tabs.map((tab) => ({
@@ -150,26 +179,37 @@ export function LogsInsightsPage() {
                 { id: CLOSE_TAB_ACTION, text: 'Close', disabled: tabs.length === 1 },
               ]}
               onItemClick={({ detail }) => {
-                if (detail.id === DUPLICATE_TAB_ACTION) addTab(tab);
+                if (detail.id === DUPLICATE_TAB_ACTION) addTab(tab.kind, tab);
                 if (detail.id === CLOSE_TAB_ACTION) closeTab(tab.id);
               }}
             />
           ),
-          content: (
-            <QueryTabPanel
-              tab={tab}
-              onChange={(changes) => updateTab(tab.id, changes)}
-              timeZone={timeZone}
-              onTimeZoneChange={setTimeZone}
-              onSave={() => setOpenModal({ kind: 'save' })}
-            />
-          ),
+          content:
+            tab.kind === 'top-n' ? (
+              <TopNTabPanel
+                tab={tab}
+                onChange={(changes) => updateTab(tab.id, changes)}
+                timeZone={timeZone}
+                onTimeZoneChange={setTimeZone}
+                onOpenQuery={(queryText) =>
+                  openInQueryTab({ queryText, logGroupNames: tab.logGroupNames })
+                }
+              />
+            ) : (
+              <QueryTabPanel
+                tab={tab}
+                onChange={(changes) => updateTab(tab.id, changes)}
+                timeZone={timeZone}
+                onTimeZoneChange={setTimeZone}
+                onSave={() => setOpenModal({ kind: 'save' })}
+              />
+            ),
         }))}
       />
       {openModal?.kind === 'history' && (
         <QueryHistoryModal
           onDismiss={() => setOpenModal(null)}
-          onLoad={(query) => updateTab(activeTabId, { ...query, queryId: null, runError: null })}
+          onLoad={(query) => openInQueryTab(query)}
         />
       )}
       {openModal?.kind === 'saved-queries' && (

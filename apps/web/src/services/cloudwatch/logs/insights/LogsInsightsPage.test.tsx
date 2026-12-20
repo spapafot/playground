@@ -247,7 +247,8 @@ describe('LogsInsightsPage', () => {
     const user = userEvent.setup();
     mockApi(pageRoutes());
     renderApp(PAGE_PATH);
-    await user.click(await screen.findByRole('button', { name: 'New query tab' }));
+    await user.click(await screen.findByRole('button', { name: 'New tab' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Query' }));
     expect(screen.getByRole('button', { name: 'Query 2' })).toHaveAttribute(
       'aria-expanded',
       'true',

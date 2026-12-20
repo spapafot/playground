@@ -14,28 +14,26 @@ import { useFollowLink } from '../../../../components/RouterLink';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
 import type { TimeZoneMode } from '../logs-format';
-import { useLogGroups } from '../logs-queries';
+import { redoEdit, undoEdit } from './editor-undo';
 import {
-  cleanQueryErrorMessage,
   discoverFields,
   failedStatusText,
   isQueryRunning,
-  planRun,
   type QueryTab,
+  type QueryTabChanges,
   SAMPLE_QUERIES,
-  toQueryWindow,
 } from './insights-model';
-import { useQueryResults, useStartQuery, useStopQuery } from './insights-queries';
 import type { QueryResult } from './insights-types';
 import { InsightsResults } from './InsightsResults';
-import { logGroupsOfClass, withPatternCommand, withStatsCommand } from './query-commands';
+import { withPatternCommand, withStatsCommand } from './query-commands';
 import { QueryScope } from './QueryScope';
+import { useQueryRun } from './use-query-run';
 
 const EDITOR_HEIGHT_PX = 120;
 
 interface QueryTabPanelProps {
   tab: QueryTab;
-  onChange: (changes: Partial<QueryTab>) => void;
+  onChange: (changes: QueryTabChanges) => void;
   timeZone: TimeZoneMode;
   onTimeZoneChange: (timeZone: TimeZoneMode) => void;
   /** Opens "Save query" for this tab. */
@@ -88,45 +86,16 @@ export function QueryTabPanel({
   onTimeZoneChange,
   onSave,
 }: QueryTabPanelProps) {
-  const logGroups = useLogGroups();
   const followLink = useFollowLink();
-  const startQuery = useStartQuery();
-  const stopQuery = useStopQuery();
-  const results = useQueryResults(tab.queryId);
+  const queryRun = useQueryRun(tab, onChange);
+  const { results, isRunning, isWaitingForLogGroups, stopQuery } = queryRun;
   const result = results.data;
-  const isRunning =
-    startQuery.isPending ||
-    (tab.queryId !== null && !results.error && isQueryRunning(result?.status));
-  // "All log groups" needs the list; a selection or a SOURCE query does not
-  const isWaitingForLogGroups = logGroups.isPending && tab.logGroupNames.length === 0;
+  const undoStep = undoEdit(tab.editorHistory, tab.queryText);
+  const redoStep = redoEdit(tab.editorHistory, tab.queryText);
 
   /** Runs the editor's query, or `queryText` after putting it into the editor. */
   function run(queryText: string = tab.queryText): void {
-    if (isRunning || isWaitingForLogGroups) return;
-    const plan = planRun({
-      queryText,
-      selectedLogGroupNames: tab.logGroupNames,
-      allLogGroupNames: logGroupsOfClass(logGroups.data ?? [], tab.logClass).map(
-        (group) => group.name,
-      ),
-    });
-    if ('error' in plan) {
-      onChange({ queryText, runError: plan.error });
-      return;
-    }
-    onChange({ queryText, runError: null });
-    startQuery.mutate(
-      {
-        queryString: queryText,
-        logGroupNames: plan.logGroupNames,
-        ...toQueryWindow(tab.rangeId, Date.now(), tab.customRange),
-      },
-      {
-        onSuccess: (queryId) => onChange({ queryId, ranQueryText: queryText }),
-        onError: (error) =>
-          onChange({ queryId: null, runError: cleanQueryErrorMessage(error.message) }),
-      },
-    );
+    queryRun.run(queryText, { queryText });
   }
 
   const failedText = result ? failedStatusText(result.status) : null;
@@ -134,7 +103,7 @@ export function QueryTabPanel({
   function renderResults() {
     if (tab.runError) return <Alert type="error">{tab.runError}</Alert>;
     if (tab.queryId === null) {
-      return startQuery.isPending ? (
+      return isRunning ? (
         <LoadingState text="Running query" />
       ) : (
         <WelcomePanel onSample={(queryText) => onChange({ queryText })} />
@@ -185,10 +154,24 @@ export function QueryTabPanel({
               ariaLabel="Query"
               value={tab.queryText}
               height={EDITOR_HEIGHT_PX}
-              onChange={(queryText) => onChange({ queryText })}
+              onChange={(queryText) => onChange({ queryText, typed: true })}
             />
           </div>
           <div className="lc-insights-run-row">
+            <Button
+              variant="icon"
+              iconName="undo"
+              ariaLabel="Undo"
+              disabled={undoStep === null}
+              onClick={() => undoStep && onChange(undoStep)}
+            />
+            <Button
+              variant="icon"
+              iconName="redo"
+              ariaLabel="Redo"
+              disabled={redoStep === null}
+              onClick={() => redoStep && onChange(redoStep)}
+            />
             <Button onClick={() => run(withStatsCommand(tab.queryText))}>
               Add stats to visualize
             </Button>

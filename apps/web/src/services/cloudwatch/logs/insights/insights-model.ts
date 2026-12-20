@@ -1,7 +1,9 @@
 import { formatStoredBytes } from '../logs-format';
 import type { AbsoluteRange, RelativeRangeOption } from '../log-events/log-events-model';
+import { EMPTY_EDITOR_HISTORY, type EditorHistory, recordEdit } from './editor-undo';
 import type { QueryStatistics, QueryStatus } from './insights-types';
 import { DEFAULT_LOG_CLASS, type InsightsLogClass } from './query-commands';
+import { DEFAULT_TOP_N_SETTINGS, type TopNSettings } from './top-n';
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 60 * MS_PER_MINUTE;
@@ -195,11 +197,19 @@ export function parseHistoryQuery(queryString: string): {
   };
 }
 
+/** A query tab holds the editor; a Top N tab ranks the values of one field. */
+export type QueryTabKind = 'query' | 'top-n';
+
 export interface QueryTab {
   id: string;
-  /** "Query 1", "Query 2", ... */
+  kind: QueryTabKind;
+  /** "Query 1", "Top N 2", ... */
   title: string;
   queryText: string;
+  /** The editor's Undo and Redo steps. */
+  editorHistory: EditorHistory;
+  /** What a Top N tab ranks; query tabs keep the default. */
+  topN: TopNSettings;
   logGroupNames: string[];
   rangeId: string;
   /** A custom absolute range; it replaces the quick range while set. */
@@ -216,7 +226,7 @@ export interface QueryTab {
   runError: string | null;
 }
 
-const TAB_TITLE_PREFIX = 'Query ';
+const TAB_TITLE_PREFIXES: Record<QueryTabKind, string> = { query: 'Query ', 'top-n': 'Top N ' };
 
 function tabNumber(tab: QueryTab): number {
   return Number(tab.id.slice(tab.id.lastIndexOf('-') + 1)) || 0;
@@ -227,10 +237,14 @@ export function createQueryTab(
   overrides: Partial<Omit<QueryTab, 'id' | 'title'>> = {},
 ): QueryTab {
   const number = Math.max(0, ...existingTabs.map(tabNumber)) + 1;
+  const kind = overrides.kind ?? 'query';
   return {
     id: `query-${number}`,
-    title: `${TAB_TITLE_PREFIX}${number}`,
+    kind,
+    title: `${TAB_TITLE_PREFIXES[kind]}${number}`,
     queryText: DEFAULT_QUERY,
+    editorHistory: EMPTY_EDITOR_HISTORY,
+    topN: DEFAULT_TOP_N_SETTINGS,
     logGroupNames: [],
     rangeId: DEFAULT_RANGE_ID,
     customRange: null,
@@ -240,5 +254,20 @@ export function createQueryTab(
     ranQueryText: '',
     runError: null,
     ...overrides,
+  };
+}
+
+/** A change to a tab; `typed` marks a change of the query that came from typing in the editor. */
+export type QueryTabChanges = Partial<QueryTab> & { typed?: boolean };
+
+/** Applies changes to a tab and records a new query text as an Undo step. */
+export function applyTabChanges(tab: QueryTab, changes: QueryTabChanges, now: number): QueryTab {
+  const { typed = false, ...tabChanges } = changes;
+  const isNewText = tabChanges.queryText !== undefined && tabChanges.queryText !== tab.queryText;
+  if (!isNewText || tabChanges.editorHistory !== undefined) return { ...tab, ...tabChanges };
+  return {
+    ...tab,
+    ...tabChanges,
+    editorHistory: recordEdit(tab.editorHistory, tab.queryText, now, typed),
   };
 }
