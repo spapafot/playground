@@ -23,10 +23,12 @@ import {
   toActionArns,
 } from '../actions/alarm-actions-model';
 import { formatQueryTimeRange, formatSchedule, roleNameOf } from '../log-alarms/log-alarm-format';
+import { alarmQuerySql } from './alarm-query-model';
 import {
   STEP_INDEX,
   STEP_TITLES,
   isAnomalyThreshold,
+  isQueryAlarm,
   type AlarmWizardValues,
 } from './create-alarm-model';
 
@@ -54,9 +56,11 @@ function StepHeader({ stepIndex, onEdit }: { stepIndex: number; onEdit: (index: 
 
 function thresholdSettings(values: AlarmWizardValues) {
   const math = values.evaluation.math;
-  const metricName = math
-    ? math.label.trim() || math.expression.trim()
-    : (values.metric?.metricName ?? '-');
+  const metricName = isQueryAlarm(values)
+    ? values.query.label.trim() || 'Query'
+    : math
+      ? math.label.trim() || math.expression.trim()
+      : (values.metric?.metricName ?? '-');
   if (isAnomalyThreshold(values)) {
     const operator = ANOMALY_COMPARISON_OPERATORS.find(
       (candidate) => candidate.value === values.anomalyOperator,
@@ -110,6 +114,34 @@ function logSettings(values: AlarmWizardValues) {
   ];
 }
 
+/** Step 1 of an alarm on a Metrics Insights query. */
+function querySettings(values: AlarmWizardValues) {
+  return [
+    { label: 'Type', value: 'Metrics Insights query' },
+    {
+      label: 'Metrics Insights query',
+      value: <Box variant="code">{alarmQuerySql(values.query) || '-'}</Box>,
+    },
+    { label: 'Label', value: values.query.label.trim() || '-' },
+    { label: 'Period', value: formatPeriod(values.period) },
+  ];
+}
+
+function metricSettings(values: AlarmWizardValues) {
+  const metric = values.metric;
+  return [
+    { label: 'Namespace', value: metric?.namespace ?? '-' },
+    { label: 'Metric name', value: metric?.metricName ?? '-' },
+    ...(metric?.dimensions ?? []).map((dimension) => ({
+      label: dimension.name,
+      value: dimension.value,
+    })),
+    { label: 'Statistic', value: values.statistic },
+    { label: 'Period', value: formatPeriod(values.period) },
+    ...mathSettings(values),
+  ];
+}
+
 function mathSettings(values: AlarmWizardValues) {
   const math = values.evaluation.math;
   if (!math) return [];
@@ -154,8 +186,6 @@ function evaluationSettings(values: AlarmWizardValues) {
 /** Step 4 of Create alarm (built without a capture): every setting, with an Edit per step. */
 export function ReviewStep({ values, isEdit, onEdit }: ReviewStepProps) {
   const topicNames = new Map((useSnsTopics().data ?? []).map((topic) => [topic.arn, topic.name]));
-  const metric = values.metric;
-  const dimensions = metric?.dimensions ?? [];
   const actions = actionsByState(toActionArns(values.actions, values.keptActions));
   const tags = values.tags.filter((tag) => tag.key.trim());
 
@@ -168,15 +198,7 @@ export function ReviewStep({ values, isEdit, onEdit }: ReviewStepProps) {
             values.dataSource === 'logs'
               ? logSettings(values)
               : [
-                  { label: 'Namespace', value: metric?.namespace ?? '-' },
-                  { label: 'Metric name', value: metric?.metricName ?? '-' },
-                  ...dimensions.map((dimension) => ({
-                    label: dimension.name,
-                    value: dimension.value,
-                  })),
-                  { label: 'Statistic', value: values.statistic },
-                  { label: 'Period', value: formatPeriod(values.period) },
-                  ...mathSettings(values),
+                  ...(isQueryAlarm(values) ? querySettings(values) : metricSettings(values)),
                   ...thresholdSettings(values),
                   {
                     label: 'Datapoints to alarm',

@@ -1,12 +1,15 @@
 import { request } from '../../../api/client';
 import type {
+  AlarmContributor,
   AlarmHistoryEntry,
   AlarmSummary,
   CompositeAlarmSettings,
   CreateAlarmInput,
   CreateCompositeAlarmInput,
   CreateLogAlarmInput,
+  CreateQueryAlarmInput,
   LogAlarmSettings,
+  QueryAlarmSettings,
   CreateMuteRuleInput,
   MetricAlarmSettings,
   MutedAlarm,
@@ -78,6 +81,29 @@ export const alarmsApi = {
       { method: 'PUT', body: settings },
     );
     return body.alarm;
+  },
+
+  createQueryAlarm: async (input: CreateQueryAlarmInput): Promise<AlarmSummary> => {
+    const body = await request<{ alarm: AlarmSummary }>('/cloudwatch/query-alarms', {
+      method: 'POST',
+      body: input,
+    });
+    return body.alarm;
+  },
+
+  updateQueryAlarm: async (name: string, settings: QueryAlarmSettings): Promise<AlarmSummary> => {
+    const body = await request<{ alarm: AlarmSummary }>(
+      `/cloudwatch/query-alarms/${encodeURIComponent(name)}`,
+      { method: 'PUT', body: settings },
+    );
+    return body.alarm;
+  },
+
+  getContributors: async (name: string): Promise<AlarmContributor[]> => {
+    const body = await request<{ contributors: AlarmContributor[] }>(
+      `${alarmApiPath(name)}/contributors`,
+    );
+    return body.contributors;
   },
 
   getParentAlarms: async (name: string): Promise<AlarmSummary[]> => {

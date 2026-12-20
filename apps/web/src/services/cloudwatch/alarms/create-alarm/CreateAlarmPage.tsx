@@ -11,8 +11,10 @@ import {
   useAlarms,
   useCreateAlarm,
   useCreateLogAlarm,
+  useCreateQueryAlarm,
   useUpdateAlarm,
   useUpdateLogAlarm,
+  useUpdateQueryAlarm,
 } from '../alarms-queries';
 import type { AlarmSummary } from '../alarms-types';
 import { ActionsStep } from './ActionsStep';
@@ -20,12 +22,15 @@ import {
   STEP_INDEX,
   STEP_TITLES,
   createInitialValues,
+  isQueryAlarm,
   isStepValid,
   metricWatchesInstance,
   toAlarmSettings,
   toCreateInput,
   toCreateLogAlarmInput,
+  toCreateQueryAlarmInput,
   toLogAlarmSettings,
+  toQueryAlarmSettings,
   validateActionsStep,
   validateDetailsStep,
   validateMetricStep,
@@ -74,6 +79,8 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
   const updateAlarm = useUpdateAlarm(alarm?.name ?? '');
   const createLogAlarm = useCreateLogAlarm();
   const updateLogAlarm = useUpdateLogAlarm(alarm?.name ?? '');
+  const createQueryAlarm = useCreateQueryAlarm();
+  const updateQueryAlarm = useUpdateQueryAlarm(alarm?.name ?? '');
   const alarms = useAlarms();
   const [values, setValues] = useState<AlarmWizardValues>(() =>
     alarm ? valuesFromAlarm(alarm) : { ...createInitialValues(), metric: initialMetric ?? null },
@@ -150,6 +157,8 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
     };
     if (isLogAlarm) {
       updateLogAlarm.mutate(toLogAlarmSettings(values), handlers);
+    } else if (isQueryAlarm(values)) {
+      updateQueryAlarm.mutate(toQueryAlarmSettings(values), handlers);
     } else {
       updateAlarm.mutate(toAlarmSettings(values), handlers);
     }
@@ -173,6 +182,8 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
     };
     if (isLogAlarm) {
       createLogAlarm.mutate(toCreateLogAlarmInput(values), handlers);
+    } else if (isQueryAlarm(values)) {
+      createQueryAlarm.mutate(toCreateQueryAlarmInput(values), handlers);
     } else {
       createAlarm.mutate(toCreateInput(values), handlers);
     }
@@ -246,7 +257,9 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
         createAlarm.isPending ||
         updateAlarm.isPending ||
         createLogAlarm.isPending ||
-        updateLogAlarm.isPending
+        updateLogAlarm.isPending ||
+        createQueryAlarm.isPending ||
+        updateQueryAlarm.isPending
       }
       onNavigate={({ detail }) => goToStep(detail)}
       onCancel={() => navigate(exitPath)}

@@ -155,11 +155,16 @@ export function formatConditions(alarm: AlarmSummary): string {
   if (alarm.type === 'LogAlarm') {
     return formatLogConditions(alarm);
   }
-  if (alarm.metricName === null || alarm.period === null) {
+  const query = alarm.insightsQuery;
+  if ((alarm.metricName === null && !query) || alarm.period === null) {
     return '-';
   }
   // A math alarm compares its expression, which a label names when it has one
-  const subject = alarm.math ? (alarm.math.label ?? alarm.math.expression) : alarm.metricName;
+  const subject = query
+    ? (query.label ?? 'Query')
+    : alarm.math
+      ? (alarm.math.label ?? alarm.math.expression)
+      : alarm.metricName;
   const datapoints = alarm.datapointsToAlarm ?? alarm.evaluationPeriods;
   const window = formatPeriod(alarm.period * alarm.evaluationPeriods);
   const bandWidth = alarm.anomalyBandWidth;

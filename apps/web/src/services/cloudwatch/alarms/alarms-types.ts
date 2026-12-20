@@ -80,6 +80,8 @@ export interface AlarmSummary {
   anomalyBandWidth?: number | null;
   /** The expression of a metric math alarm; its first metric fills the metric fields. */
   math?: AlarmMath | null;
+  /** The Metrics Insights query of an alarm on one; its metric fields are null but the period. */
+  insightsQuery?: AlarmInsightsQuery | null;
   /** A wall clock evaluation window (time zone null for UTC); null for a sliding window. */
   wallClockWindow?: { timezone: string | null } | null;
   warmUp?: AlarmWarmUp | null;
@@ -100,6 +102,21 @@ export interface AlarmMath {
   label: string | null;
   /** The first metric is the alarm's metric. */
   metrics: AlarmMathMetric[];
+}
+
+/** A Metrics Insights SELECT statement an alarm watches. */
+export interface AlarmInsightsQuery {
+  query: string;
+  label: string | null;
+}
+
+/** One group of a GROUP BY query alarm that is in ALARM. */
+export interface AlarmContributor {
+  id: string;
+  /** The GROUP BY keys and this group's values. */
+  attributes: Record<string, string>;
+  stateReason: string | null;
+  stateTransitionedTimestamp: string | null;
 }
 
 /** How long a new or updated alarm waits before it starts to evaluate. */
@@ -136,6 +153,29 @@ export interface MetricAlarmSettings {
 }
 
 export interface CreateAlarmInput extends MetricAlarmSettings {
+  name: string;
+  tags?: Record<string, string>;
+}
+
+/** Every setting of an alarm on a Metrics Insights query but its name and tags. */
+export interface QueryAlarmSettings {
+  description?: string;
+  query: string;
+  label?: string;
+  period: number;
+  evaluationPeriods: number;
+  datapointsToAlarm: number;
+  threshold: number;
+  comparisonOperator: ComparisonOperator;
+  wallClockWindow?: { timezone?: string };
+  warmUp?: AlarmWarmUp;
+  treatMissingData: TreatMissingData;
+  alarmActions: string[];
+  okActions: string[];
+  insufficientDataActions: string[];
+}
+
+export interface CreateQueryAlarmInput extends QueryAlarmSettings {
   name: string;
   tags?: Record<string, string>;
 }

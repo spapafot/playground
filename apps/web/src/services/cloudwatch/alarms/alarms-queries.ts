@@ -11,13 +11,16 @@ import { ApiError } from '../../../api/client';
 import { queryKeys } from '../../../api/queries';
 import { alarmsApi } from './alarms-api';
 import type {
+  AlarmContributor,
   AlarmHistoryEntry,
   AlarmSummary,
   CompositeAlarmSettings,
   CreateAlarmInput,
   CreateCompositeAlarmInput,
   CreateLogAlarmInput,
+  CreateQueryAlarmInput,
   LogAlarmSettings,
+  QueryAlarmSettings,
   CreateMuteRuleInput,
   MetricAlarmSettings,
   MutedAlarm,
@@ -41,6 +44,7 @@ export const alarmsQueryKeys = {
   tags: (name: string) => ['cloudwatch', 'alarms', name, 'tags'] as const,
   children: (name: string) => ['cloudwatch', 'alarms', name, 'children'] as const,
   parents: (name: string) => ['cloudwatch', 'alarms', name, 'parents'] as const,
+  contributors: (name: string) => ['cloudwatch', 'alarms', name, 'contributors'] as const,
   snsTopics: ['cloudwatch', 'sns-topics'] as const,
   scalingPolicies: ['cloudwatch', 'alarm-scaling-policies'] as const,
   muteRules: ['cloudwatch', 'alarm-mute-rules'] as const,
@@ -214,6 +218,37 @@ export function useUpdateLogAlarm(
   return useMutation<AlarmSummary, ApiError, LogAlarmSettings>({
     mutationFn: (settings) => alarmsApi.updateLogAlarm(name, settings),
     onSuccess: () => invalidateAfterSave(queryClient),
+  });
+}
+
+export function useCreateQueryAlarm(): UseMutationResult<
+  AlarmSummary,
+  ApiError,
+  CreateQueryAlarmInput
+> {
+  const queryClient = useQueryClient();
+  return useMutation<AlarmSummary, ApiError, CreateQueryAlarmInput>({
+    mutationFn: alarmsApi.createQueryAlarm,
+    onSuccess: () => invalidateAfterSave(queryClient),
+  });
+}
+
+export function useUpdateQueryAlarm(
+  name: string,
+): UseMutationResult<AlarmSummary, ApiError, QueryAlarmSettings> {
+  const queryClient = useQueryClient();
+  return useMutation<AlarmSummary, ApiError, QueryAlarmSettings>({
+    mutationFn: (settings) => alarmsApi.updateQueryAlarm(name, settings),
+    onSuccess: () => invalidateAfterSave(queryClient),
+  });
+}
+
+/** The groups of a GROUP BY query alarm that are in ALARM; they change with each evaluation. */
+export function useAlarmContributors(name: string): UseQueryResult<AlarmContributor[], ApiError> {
+  return useQuery<AlarmContributor[], ApiError>({
+    queryKey: alarmsQueryKeys.contributors(name),
+    queryFn: () => alarmsApi.getContributors(name),
+    refetchInterval: ALARMS_REFRESH_INTERVAL_MS,
   });
 }
 

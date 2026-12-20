@@ -38,13 +38,13 @@ export function EditAlarmPage() {
   if (!alarm.data) {
     return <LoadingState text="Loading alarm" />;
   }
-  // A Metrics Insights query has no metric for the wizard, which would replace the query
-  if (alarm.data.type === 'MetricAlarm' && alarm.data.metricName === null) {
+  // Metric math the wizard can't show, such as a band over an expression, would be replaced
+  const { data } = alarm;
+  if (data.type === 'MetricAlarm' && data.metricName === null && !data.insightsQuery) {
     return (
       <Alert type="info" header="Playground can't edit this alarm">
-        This alarm watches a Metrics Insights query or metrics that the wizard can&apos;t show. Edit
-        it with the AWS CLI or an SDK.{' '}
-        <RouterLink href={cloudwatchPaths.alarm(alarmName)}>Back to {alarmName}</RouterLink>
+        This alarm watches metric math that the wizard can&apos;t show. Edit it with the AWS CLI or
+        an SDK. <RouterLink href={cloudwatchPaths.alarm(alarmName)}>Back to {alarmName}</RouterLink>
       </Alert>
     );
   }

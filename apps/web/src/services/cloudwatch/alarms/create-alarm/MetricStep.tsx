@@ -28,10 +28,13 @@ import {
 } from './alarm-evaluation-model';
 import { AnomalyThresholdFields, EvaluationFields, StaticThresholdFields } from './ConditionFields';
 import { EvaluationSettingsFields } from './EvaluationSettingsFields';
+import { InsightsQueryContainer } from './InsightsQueryContainer';
 import { MathExpressionContainer } from './MathExpressionContainer';
 import {
   isAnomalyThreshold,
+  isQueryAlarm,
   parseThreshold,
+  type AlarmMetricType,
   type ThresholdType,
   toGraphedMetric,
   type AlarmDataSource,
@@ -156,10 +159,13 @@ function MetricFields({
   const [previewRange, setPreviewRange] = useState<GraphTimeRange>(PREVIEW_RANGE);
   const graphedMetric = toGraphedMetric(values);
   const threshold = parseThreshold(values.thresholdText);
-  const math = values.evaluation.math;
-  const metricName = math
-    ? math.label.trim() || math.expression.trim() || 'the expression'
-    : (values.metric?.metricName ?? 'the metric');
+  const isQuery = isQueryAlarm(values);
+  const math = isQuery ? null : values.evaluation.math;
+  const metricName = isQuery
+    ? values.query.label.trim() || 'the query'
+    : math
+      ? math.label.trim() || math.expression.trim() || 'the expression'
+      : (values.metric?.metricName ?? 'the metric');
   const previewQueries =
     math && graphedMetric && values.metric
       ? mathGraphQueries(
@@ -272,7 +278,7 @@ function MetricFields({
         }
       >
         <Tiles
-          value="classic"
+          value={values.metricType}
           ariaLabel="Type"
           columns={TYPE_COLUMNS}
           items={[
@@ -281,11 +287,21 @@ function MetricFields({
               label: 'Classic',
               description: 'Use the standard CloudWatch metric selection experience.',
             },
+            {
+              value: 'query',
+              label: 'Metrics Insights query',
+              description: 'Use a Metrics Insights SQL query, which can watch many series at once.',
+            },
           ]}
+          onChange={({ detail }) => onChange({ metricType: detail.value as AlarmMetricType })}
         />
       </Container>
-      {metricContainer}
-      {values.metric && (
+      {isQuery ? (
+        <InsightsQueryContainer values={values} errors={errors} onChange={onChange} />
+      ) : (
+        metricContainer
+      )}
+      {!isQuery && values.metric && (
         <MathExpressionContainer
           math={math}
           mainMetric={values.metric}
@@ -296,12 +312,12 @@ function MetricFields({
         />
       )}
       {/* As in the console, the conditions appear once a metric is selected */}
-      {values.metric && (
+      {(isQuery || values.metric) && (
         <Container header={<Header variant="h2">Conditions</Header>}>
           <SpaceBetween size="l">
             <FormField label="Threshold type">
               <Tiles
-                value={math ? 'static' : values.thresholdType}
+                value={math || isQuery ? 'static' : values.thresholdType}
                 ariaLabel="Threshold type"
                 columns={THRESHOLD_TYPE_COLUMNS}
                 items={[
@@ -309,10 +325,12 @@ function MetricFields({
                   {
                     value: 'anomaly',
                     label: 'Anomaly detection',
-                    description: math
-                      ? 'Not available for a math expression'
-                      : 'Use a band as a threshold',
-                    disabled: math !== null,
+                    description: isQuery
+                      ? 'Not available for a Metrics Insights query'
+                      : math
+                        ? 'Not available for a math expression'
+                        : 'Use a band as a threshold',
+                    disabled: math !== null || isQuery,
                   },
                 ]}
                 onChange={({ detail }) =>

@@ -20,6 +20,8 @@
 const EDITED_THRESHOLD = '20';
 const ANOMALY_BAND_WIDTH = '3';
 
+const QUERY_ALARM_PERIODS = '15';
+
 const LOG_ALARM_QUERY = 'fields @message | filter @message like /ERROR/';
 
 export function alarmFeatureNames(suffix) {
@@ -30,6 +32,7 @@ export function alarmFeatureNames(suffix) {
     logAlarmGroupName: `/lc-cw-smoke/log-alarm-${suffix}`,
     logAlarmRoleName: `lc-cw-smoke-log-alarm-role-${suffix}`,
     mathAlarmName: `lc-cw-smoke-math-${suffix}`,
+    queryAlarmName: `lc-cw-smoke-query-${suffix}`,
   };
 }
 
@@ -322,6 +325,59 @@ async function editMathAlarm(context) {
   await requestApi(context, 'DELETE', alarmPath(mathAlarmName));
 }
 
+/**
+ * Creates an alarm on a GROUP BY Metrics Insights query over the smoke alarm's metric, which is
+ * in ALARM, and waits on its page for the group in alarm.
+ * @param {AlarmSmokeContext} context
+ */
+async function createQueryAlarm(context) {
+  const { page, baseUrl, alarmName, suffix } = context;
+  const { queryAlarmName } = alarmFeatureNames(suffix);
+  context.log('Create an alarm on a Metrics Insights query with GROUP BY');
+  const response = await page.request.get(`${baseUrl}/api${alarmPath(alarmName)}`);
+  const { alarm } = await response.json();
+  const [dimension] = alarm.dimensions;
+  const groupBy = dimension ? ` GROUP BY "${dimension.name}"` : '';
+  const sql = `SELECT MAX("${alarm.metricName}") FROM "${alarm.namespace}"${groupBy}`;
+  const queryTile = page.getByRole('radio', { name: /^Metrics Insights query/ });
+  await context.openPage(page, `${baseUrl}/cloudwatch/alarms/create`, queryTile);
+  await queryTile.check();
+  await page.getByRole('button', { name: 'Editor', exact: true }).click();
+  const editor = page.locator('.ace_editor').first();
+  await editor.waitFor();
+  await editor.evaluate((element, value) => element.env.editor.setValue(value, 1), sql);
+  await page.getByRole('button', { name: /^Period/ }).click();
+  await page.getByRole('option', { name: '1 minute', exact: true }).click();
+  // The smoke alarm's metric breaches its threshold of 10, so a threshold of 1 breaches too.
+  // Its data was published minutes ago, so the alarm looks back 15 one-minute periods.
+  await page.getByRole('textbox', { name: 'Threshold value' }).fill('1');
+  await page.getByRole('textbox', { name: 'Evaluation periods' }).fill(QUERY_ALARM_PERIODS);
+  await page.getByLabel('Alarm query preview chart').waitFor();
+  await context.screenshot(page, 'create-query-alarm');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Alarm name' }).fill(queryAlarmName);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByText(sql, { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Create alarm', exact: true }).click();
+  await context.expectFlash(page, `Successfully created alarm ${queryAlarmName}.`);
+  await context.openPage(
+    page,
+    `${baseUrl}${alarmPath(queryAlarmName)}`,
+    page.getByRole('heading', { level: 1, name: queryAlarmName }),
+  );
+  await page.getByText(sql, { exact: true }).waitFor();
+  if (dimension) {
+    await page.getByRole('tab', { name: 'Contributors' }).click();
+    // Alarms are evaluated on each whole minute: the group shows once the alarm is in ALARM
+    await page
+      .getByText(`${dimension.name} = ${dimension.value}`, { exact: true })
+      .waitFor({ timeout: 130_000 });
+  }
+  await context.screenshot(page, 'query-alarm');
+  await requestApi(context, 'DELETE', alarmPath(queryAlarmName));
+}
+
 /** @param {AlarmSmokeContext} context */
 export async function useAlarmFeatures(context) {
   await editAlarm(context);
@@ -331,6 +387,7 @@ export async function useAlarmFeatures(context) {
   await deleteCompositeAlarm(context);
   await createEditAndDeleteLogAlarm(context);
   await editMathAlarm(context);
+  await createQueryAlarm(context);
 }
 
 /**
@@ -366,6 +423,7 @@ export async function cleanUpAlarmFeatures(api, suffix) {
     logAlarmGroupName,
     logAlarmRoleName,
     mathAlarmName,
+    queryAlarmName,
   } = alarmFeatureNames(suffix);
   await api('DELETE', `/cloudwatch/alarm-mute-rules/${encodeURIComponent(muteRuleName)}`).catch(
     () => {},
@@ -373,6 +431,7 @@ export async function cleanUpAlarmFeatures(api, suffix) {
   await api('DELETE', alarmPath(compositeAlarmName)).catch(() => {});
   await api('DELETE', alarmPath(logAlarmName)).catch(() => {});
   await api('DELETE', alarmPath(mathAlarmName)).catch(() => {});
+  await api('DELETE', alarmPath(queryAlarmName)).catch(() => {});
   await api('DELETE', `/iam/roles/${encodeURIComponent(logAlarmRoleName)}`).catch(() => {});
   await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logAlarmGroupName)}`).catch(
     () => {},

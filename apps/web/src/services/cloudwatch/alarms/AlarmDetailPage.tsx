@@ -32,11 +32,12 @@ import {
   treatMissingDataLabel,
 } from './alarm-format';
 import { alarmPaths } from './alarm-paths';
-import { ChildAlarmsTab, HistoryTab, ParentAlarmsTab, TagsTab } from './AlarmTabs';
+import { ChildAlarmsTab, ContributorsTab, HistoryTab, ParentAlarmsTab, TagsTab } from './AlarmTabs';
 import { useAlarm, useMutedAlarms, useSetAlarmActionsEnabled } from './alarms-queries';
 import type { AlarmSummary } from './alarms-types';
 import { DeleteAlarmsModal } from './DeleteAlarmsModal';
 import { mathGraphQueries } from './create-alarm/alarm-evaluation-model';
+import { alarmQueryGraph, isGroupedQuery } from './create-alarm/alarm-query-model';
 import { formatQueryTimeRange, formatSchedule, roleNameOf } from './log-alarms/log-alarm-format';
 
 const DEFAULT_RANGE = relativeRange('3h');
@@ -93,19 +94,35 @@ function mathDetails(alarm: AlarmSummary) {
   ];
 }
 
+/** The query of an alarm on a Metrics Insights query. */
+function queryDetails(query: NonNullable<AlarmSummary['insightsQuery']>) {
+  return [
+    { label: 'Metrics Insights query', value: <Box variant="code">{query.query}</Box> },
+    { label: 'Label', value: query.label ?? '-' },
+    {
+      label: 'Series',
+      value: isGroupedQuery(query.query)
+        ? 'One per group: the alarm is in alarm while any group is'
+        : 'One',
+    },
+  ];
+}
+
 function metricDetails(alarm: AlarmSummary) {
   const isAnomaly = typeof alarm.anomalyBandWidth === 'number';
   return [
     { label: 'Threshold type', value: isAnomaly ? 'Anomaly detection' : 'Static' },
     { label: 'Threshold', value: formatConditions(alarm) },
-    ...(alarm.math
-      ? mathDetails(alarm)
-      : [
-          { label: 'Namespace', value: alarm.namespace ?? '-' },
-          { label: 'Metric name', value: alarm.metricName ?? '-' },
-          { label: 'Dimensions', value: formatDimensions(alarm.dimensions) },
-          { label: 'Statistic', value: alarm.statistic ?? '-' },
-        ]),
+    ...(alarm.insightsQuery
+      ? queryDetails(alarm.insightsQuery)
+      : alarm.math
+        ? mathDetails(alarm)
+        : [
+            { label: 'Namespace', value: alarm.namespace ?? '-' },
+            { label: 'Metric name', value: alarm.metricName ?? '-' },
+            { label: 'Dimensions', value: formatDimensions(alarm.dimensions) },
+            { label: 'Statistic', value: alarm.statistic ?? '-' },
+          ]),
     { label: 'Period', value: alarm.period === null ? '-' : formatPeriod(alarm.period) },
     {
       label: 'Datapoints to alarm',
@@ -286,6 +303,12 @@ export function AlarmDetailPage() {
   const alarm = alarmQuery.data;
   const isComposite = alarm.type === 'CompositeAlarm';
   const isLogAlarm = alarm.type === 'LogAlarm';
+  const insightsQuery = alarm.insightsQuery ?? null;
+  const isGroupedQueryAlarm = insightsQuery !== null && isGroupedQuery(insightsQuery.query);
+  const thresholds =
+    alarm.threshold === null
+      ? []
+      : [{ label: `Threshold ${alarm.threshold}`, value: alarm.threshold }];
   const graphedMetric =
     alarm.namespace && alarm.metricName && alarm.statistic && alarm.period
       ? {
@@ -342,6 +365,17 @@ export function AlarmDetailPage() {
         <AlarmRule alarm={alarm} />
       ) : isLogAlarm ? (
         <LogAlarmQuery alarm={alarm} />
+      ) : insightsQuery && alarm.period ? (
+        <MetricGraphPanel
+          metrics={[]}
+          queries={alarmQueryGraph(insightsQuery.query, insightsQuery.label ?? '', alarm.period)}
+          range={range}
+          onRangeChange={setRange}
+          title={insightsQuery.label ?? 'Metrics Insights query'}
+          ariaLabel="Alarm graph"
+          description={formatConditions(alarm)}
+          thresholds={thresholds}
+        />
       ) : graphedMetric ? (
         <MetricGraphPanel
           metrics={[graphedMetric]}
@@ -350,17 +384,12 @@ export function AlarmDetailPage() {
           onRangeChange={setRange}
           ariaLabel="Alarm graph"
           description={formatConditions(alarm)}
-          thresholds={
-            alarm.threshold === null
-              ? []
-              : [{ label: `Threshold ${alarm.threshold}`, value: alarm.threshold }]
-          }
+          thresholds={thresholds}
         />
       ) : (
         <Container>
           <Box color="text-body-secondary">
-            This alarm watches a Metrics Insights query or metric math that Playground does not
-            graph.
+            This alarm watches metric math that Playground does not graph.
           </Box>
         </Container>
       )}
@@ -373,6 +402,15 @@ export function AlarmDetailPage() {
                   id: 'children',
                   label: 'Alarms in the rule',
                   content: <ChildAlarmsTab alarmName={alarm.name} />,
+                },
+              ]
+            : []),
+          ...(isGroupedQueryAlarm
+            ? [
+                {
+                  id: 'contributors',
+                  label: 'Contributors',
+                  content: <ContributorsTab alarmName={alarm.name} />,
                 },
               ]
             : []),

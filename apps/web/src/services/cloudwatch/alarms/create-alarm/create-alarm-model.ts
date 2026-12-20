@@ -24,10 +24,20 @@ import type {
   ComparisonOperator,
   CreateAlarmInput,
   CreateLogAlarmInput,
+  CreateQueryAlarmInput,
   LogAlarmSettings,
   MetricAlarmSettings,
+  QueryAlarmSettings,
   TreatMissingData,
 } from '../alarms-types';
+import {
+  alarmQuerySql,
+  alarmQueryValuesFrom,
+  createAlarmQueryValues,
+  validateAlarmQuery,
+  type AlarmQueryErrors,
+  type AlarmQueryValues,
+} from './alarm-query-model';
 import {
   createEvaluationValues,
   evaluationValuesFrom,
@@ -64,12 +74,18 @@ const DEFAULT_BAND_WIDTH = '2';
 /** Metrics for a metric alarm, Logs for a log alarm on a scheduled query. */
 export type AlarmDataSource = 'metrics' | 'logs';
 
+/** A metric chosen in Select metric, or a Metrics Insights query. */
+export type AlarmMetricType = 'classic' | 'query';
+
 /** A static value, or a band of expected values around the metric. */
 export type ThresholdType = 'static' | 'anomaly';
 
 export interface AlarmWizardValues {
   dataSource: AlarmDataSource;
+  metricType: AlarmMetricType;
   metric: MetricSummary | null;
+  /** The Metrics Insights query of an alarm of the query type. */
+  query: AlarmQueryValues;
   statistic: string;
   period: number;
   thresholdType: ThresholdType;
@@ -94,7 +110,7 @@ export interface AlarmWizardValues {
   tags: TagDraft[];
 }
 
-export interface MetricStepErrors extends LogStepErrors, EvaluationErrors {
+export interface MetricStepErrors extends LogStepErrors, EvaluationErrors, AlarmQueryErrors {
   metric?: string;
   statistic?: string;
   threshold?: string;
@@ -111,7 +127,9 @@ export interface DetailsStepErrors {
 export function createInitialValues(): AlarmWizardValues {
   return {
     dataSource: 'metrics',
+    metricType: 'classic',
     metric: null,
+    query: createAlarmQueryValues(),
     statistic: DEFAULT_STATISTIC,
     period: DEFAULT_PERIOD_SECONDS,
     thresholdType: 'static',
@@ -175,6 +193,8 @@ export function valuesFromAlarm(alarm: AlarmSummary): AlarmWizardValues {
   return {
     ...initial,
     dataSource: alarm.type === 'LogAlarm' ? 'logs' : 'metrics',
+    metricType: alarm.insightsQuery ? 'query' : 'classic',
+    query: alarm.insightsQuery ? alarmQueryValuesFrom(alarm.insightsQuery) : initial.query,
     log: alarm.type === 'LogAlarm' ? logAlarmValuesFrom(alarm) : initial.log,
     metric:
       alarm.namespace && alarm.metricName
@@ -196,10 +216,16 @@ export function valuesFromAlarm(alarm: AlarmSummary): AlarmWizardValues {
   };
 }
 
-/** Log alarms and metric math alarms take static thresholds only. */
+/** True for an alarm on a Metrics Insights query rather than a metric. */
+export function isQueryAlarm(values: AlarmWizardValues): boolean {
+  return values.dataSource === 'metrics' && values.metricType === 'query';
+}
+
+/** Log alarms, metric math alarms and query alarms take static thresholds only. */
 export function isAnomalyThreshold(values: AlarmWizardValues): boolean {
   return (
     values.dataSource === 'metrics' &&
+    values.metricType === 'classic' &&
     values.thresholdType === 'anomaly' &&
     values.evaluation.math === null
   );
@@ -256,7 +282,9 @@ export function validateMetricStep(
     values.dataSource === 'logs'
       ? validateLogStep(values.log, { refusedRoleNames: check?.refusedRoleNames ?? new Set() })
       : {};
-  if (values.dataSource === 'metrics') {
+  if (isQueryAlarm(values)) {
+    Object.assign(errors, validateAlarmQuery(values.query));
+  } else if (values.dataSource === 'metrics') {
     if (!values.metric) {
       errors.metric = 'Select a metric.';
     }
@@ -275,14 +303,18 @@ export function validateMetricStep(
   if (datapoints) {
     errors.datapoints = datapoints;
   }
+  // A query alarm has no math: the query does the work
+  const evaluation = isQueryAlarm(values)
+    ? { ...values.evaluation, math: null }
+    : values.evaluation;
   return {
     ...errors,
-    ...validateEvaluation(values.evaluation, values.period, values.dataSource === 'metrics'),
+    ...validateEvaluation(evaluation, values.period, values.dataSource === 'metrics'),
   };
 }
 
 export function metricWatchesInstance(values: AlarmWizardValues): boolean {
-  return watchesInstance(values.metric?.dimensions ?? []);
+  return !isQueryAlarm(values) && watchesInstance(values.metric?.dimensions ?? []);
 }
 
 /** One error per action, or null when it is complete. */
@@ -388,6 +420,39 @@ export function toAlarmSettings(values: AlarmWizardValues): MetricAlarmSettings 
       statistic: values.statistic.trim(),
     }),
     ...toActionArns(values.actions, values.keptActions),
+  };
+}
+
+/** Every setting of an alarm on a Metrics Insights query but the name and tags. */
+export function toQueryAlarmSettings(values: AlarmWizardValues): QueryAlarmSettings {
+  const description = values.description.trim();
+  const label = values.query.label.trim();
+  const { wallClockWindow, warmUp } = toEvaluationSettings(
+    { ...values.evaluation, math: null },
+    { namespace: '', metricName: '', dimensions: [], statistic: '' },
+  );
+  return {
+    description: description || undefined,
+    query: alarmQuerySql(values.query),
+    ...(label ? { label } : {}),
+    period: values.period,
+    evaluationPeriods: parseWholeNumber(values.evaluationPeriodsText) ?? 1,
+    datapointsToAlarm: parseWholeNumber(values.datapointsToAlarmText) ?? 1,
+    threshold: parseThreshold(values.thresholdText) ?? 0,
+    comparisonOperator: values.comparisonOperator,
+    ...(wallClockWindow ? { wallClockWindow } : {}),
+    ...(warmUp ? { warmUp } : {}),
+    treatMissingData: values.treatMissingData,
+    ...toActionArns(values.actions, values.keptActions),
+  };
+}
+
+export function toCreateQueryAlarmInput(values: AlarmWizardValues): CreateQueryAlarmInput {
+  const tags = toTagMap(values.tags);
+  return {
+    name: values.name.trim(),
+    ...toQueryAlarmSettings(values),
+    ...(Object.keys(tags).length > 0 ? { tags } : {}),
   };
 }
 

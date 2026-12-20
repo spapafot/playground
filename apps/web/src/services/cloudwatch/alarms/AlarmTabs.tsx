@@ -12,7 +12,13 @@ import { TagsTable } from '../../../components/TagsTable';
 import { cloudwatchPaths } from '../cloudwatch-paths';
 import { formatUtcDateTime } from '../metrics/metrics-format';
 import { alarmStateDisplay, alarmTypeLabel } from './alarm-format';
-import { useAlarmHistory, useAlarmTags, useChildAlarms, useParentAlarms } from './alarms-queries';
+import {
+  useAlarmContributors,
+  useAlarmHistory,
+  useAlarmTags,
+  useChildAlarms,
+  useParentAlarms,
+} from './alarms-queries';
 import { ManageAlarmTagsModal } from './ManageAlarmTagsModal';
 
 const HISTORY_TYPE_LABELS: Readonly<Record<string, string>> = {
@@ -211,5 +217,65 @@ export function TagsTab({ alarmName }: { alarmName: string }) {
         />
       )}
     </>
+  );
+}
+
+function formatAttributes(attributes: Record<string, string>): string {
+  const pairs = Object.entries(attributes).map(([key, value]) => `${key} = ${value}`);
+  return pairs.length > 0 ? pairs.join(', ') : '-';
+}
+
+/** The groups of a GROUP BY query alarm that are in ALARM (built without a capture). */
+export function ContributorsTab({ alarmName }: { alarmName: string }) {
+  const contributors = useAlarmContributors(alarmName);
+  return (
+    <Table
+      items={contributors.data ?? []}
+      loading={contributors.isPending}
+      loadingText="Loading contributors"
+      variant="embedded"
+      trackBy="id"
+      header={
+        <Header
+          counter={contributors.data ? `(${contributors.data.length})` : undefined}
+          description="The groups of the query that are in alarm. The alarm is in alarm while any group is."
+        >
+          Contributors in alarm
+        </Header>
+      }
+      ariaLabels={{ tableLabel: 'Contributors in alarm' }}
+      empty={
+        contributors.error ? (
+          <ResourceErrorAlert
+            error={contributors.error}
+            resourceLabel="contributors"
+            onRetry={() => void contributors.refetch()}
+          />
+        ) : (
+          <EmptyState
+            title="No contributors in alarm"
+            description="No group of the query is in alarm."
+          />
+        )
+      }
+      columnDefinitions={[
+        {
+          id: 'group',
+          header: 'Group',
+          cell: (contributor) => formatAttributes(contributor.attributes),
+          isRowHeader: true,
+        },
+        {
+          id: 'since',
+          header: 'In alarm since (UTC)',
+          cell: (contributor) => formatUtcDateTime(contributor.stateTransitionedTimestamp),
+        },
+        {
+          id: 'reason',
+          header: 'State reason',
+          cell: (contributor) => contributor.stateReason ?? '-',
+        },
+      ]}
+    />
   );
 }
