@@ -13,6 +13,8 @@ import { createMuteRulesService } from './alarms/mute-rules/mute-rules-service.j
 import { createAlarmsRoutes } from './alarms/routes.js';
 import { createScalingPoliciesRoutes } from './alarms/scaling-policies-routes.js';
 import { createScalingPoliciesService } from './alarms/scaling-policies-service.js';
+import { createCustomWidgetsService } from './custom-widgets/custom-widgets-service.js';
+import { createCustomWidgetsRoutes } from './custom-widgets/routes.js';
 import { createDashboardsService } from './dashboards/dashboards-service.js';
 import { createDashboardsRoutes } from './dashboards/routes.js';
 import { createLogSettingsArea } from './log-settings/index.js';
@@ -45,7 +47,8 @@ export const cloudwatchModule: ServiceModule = {
       'cloudwatch',
       (baseConfig) => new CloudWatchClient(baseConfig),
     );
-    // Alarm actions: Lambda permissions for function actions, Auto Scaling policies to pick from
+    // Lambda permissions for alarm actions and custom dashboard widgets; Auto Scaling policies
+    // to pick from
     const getLambdaClient = clients.provider(
       'cloudwatch-lambda',
       (baseConfig) => new LambdaClient(baseConfig),
@@ -80,6 +83,7 @@ export const cloudwatchModule: ServiceModule = {
       .route('/', createMuteRulesRoutes(createMuteRulesService(getCloudWatchClient)))
       .route('/', createScalingPoliciesRoutes(createScalingPoliciesService(getAutoScalingClient)))
       .route('/', createDashboardsRoutes(createDashboardsService(getCloudWatchClient)))
+      .route('/', createCustomWidgetsRoutes(createCustomWidgetsService(getLambdaClient)))
       .route('/', createTelemetryArea(clients, getCloudWatchClient));
     return { routes, countResources: logsService.countLogGroups };
   },
