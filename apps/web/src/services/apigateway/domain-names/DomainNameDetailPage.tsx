@@ -35,10 +35,11 @@ import {
 } from './domain-names-queries';
 import type { DomainNameDetail } from './domain-names-types';
 import { EditDomainNameModal } from './EditDomainNameModal';
+import { EditDomainPolicyModal } from './EditDomainPolicyModal';
 
 const DETAIL_COLUMNS = 3;
 
-type OpenModal = 'edit' | 'delete' | null;
+type OpenModal = 'edit' | 'delete' | 'policy' | null;
 
 function formatPolicy(policy: string): string {
   try {
@@ -87,6 +88,32 @@ function detailItems(domain: DomainNameDetail) {
       ),
     },
     { label: 'Hosted zone ID', value: domain.hostedZoneId ?? EMPTY_VALUE },
+    ...(domain.endpointType === 'PRIVATE' ? [] : mutualTlsItems(domain)),
+  ];
+}
+
+function mutualTlsItems(domain: DomainNameDetail) {
+  const { mutualTls, ownershipVerificationCertificateArn } = domain;
+  const status = { label: 'Mutual TLS authentication', value: mutualTls ? 'Active' : 'Inactive' };
+  if (!mutualTls) return [status];
+  return [
+    status,
+    {
+      label: 'Truststore URI',
+      value: <CopyableValue label="Truststore URI" value={mutualTls.truststoreUri} />,
+    },
+    { label: 'Truststore version', value: mutualTls.truststoreVersion ?? EMPTY_VALUE },
+    {
+      label: 'Ownership verification certificate',
+      value: ownershipVerificationCertificateArn ? (
+        <CopyableValue
+          label="Ownership verification certificate ARN"
+          value={ownershipVerificationCertificateArn}
+        />
+      ) : (
+        EMPTY_VALUE
+      ),
+    },
   ];
 }
 
@@ -122,7 +149,20 @@ function DomainNameContent({ domainRef }: { domainRef: DomainRef }) {
             id: 'policy',
             label: 'Resource policy',
             content: (
-              <Container header={<Header variant="h2">Resource policy</Header>}>
+              <Container
+                header={
+                  <Header
+                    variant="h2"
+                    actions={
+                      <Button ariaLabel="Edit resource policy" onClick={() => setModal('policy')}>
+                        Edit
+                      </Button>
+                    }
+                  >
+                    Resource policy
+                  </Header>
+                }
+              >
                 <JsonBlock
                   text={formatPolicy(domain.policy)}
                   label="Resource policy"
@@ -179,6 +219,13 @@ function DomainNameContent({ domainRef }: { domainRef: DomainRef }) {
         <Tabs tabs={tabs} ariaLabel="Domain name" />
       </SpaceBetween>
       {modal === 'edit' && <EditDomainNameModal domain={domain} onDismiss={() => setModal(null)} />}
+      {modal === 'policy' && (
+        <EditDomainPolicyModal
+          domain={domain}
+          initialPolicy={formatPolicy(domain.policy ?? '{}')}
+          onDismiss={() => setModal(null)}
+        />
+      )}
       {modal === 'delete' && (
         <DeleteResourceModal
           resourceType="domain name"

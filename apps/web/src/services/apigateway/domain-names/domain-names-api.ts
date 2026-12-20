@@ -35,6 +35,14 @@ export const domainNamesApi = {
         body: input,
       })
     ).domainName,
+  /** Private REST domain names only. */
+  setPolicy: async (domainKey: string, policy: string): Promise<DomainNameDetail> =>
+    (
+      await request<{ domainName: DomainNameDetail }>(`${domainPath('rest', domainKey)}/policy`, {
+        method: 'PUT',
+        body: { policy },
+      })
+    ).domainName,
   update: async (
     kind: DomainKind,
     domainKey: string,

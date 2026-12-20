@@ -1,4 +1,4 @@
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { createPrivateKey, generateKeyPairSync, type KeyObject, sign } from 'node:crypto';
 
 // DER tags of the few ASN.1 types a self-signed X.509 certificate needs
 const BOOLEAN = 0x01;
@@ -19,11 +19,17 @@ const X509_VERSION_3 = 2;
 const RSA_KEY_BITS = 2048;
 const VALID_DAYS = 30;
 const DAY_MS = 86_400_000;
+// Starts an hour early, in case the emulator's clock runs behind this machine's
+const BACKDATE_MS = 3_600_000;
 const PEM_LINE_LENGTH = 64;
 
 const SHA256_WITH_RSA = '1.2.840.113549.1.1.11';
 const COMMON_NAME = '2.5.4.3';
 const BASIC_CONSTRAINTS = '2.5.29.19';
+const EXTENDED_KEY_USAGE = '2.5.29.37';
+const CLIENT_AUTH = '1.3.6.1.5.5.7.3.2';
+const AUTHORITY_SERIAL = 1;
+const CLIENT_SERIAL = 2;
 
 function encodeLength(length: number): Buffer {
   if (length < SHORT_LENGTH_LIMIT) return Buffer.from([length]);
@@ -71,40 +77,40 @@ function toPem(label: string, der: Buffer): string {
 }
 
 export interface TestDomainCertificate {
+  commonName: string;
   certificate: string;
   privateKey: string;
 }
 
-/**
- * A self-signed certificate for one host name with its private key, both in PEM, for live tests
- * that import it into ACM (an imported certificate is issued at once) and then call a custom domain
- * name served with it. Clients trust the certificate itself; Node.js checks the name against the
- * common name when there is no subject alternative name.
- */
-export function createTestDomainCertificate(
-  commonName: string,
-  now = new Date(),
-): TestDomainCertificate {
+interface CertificateFields {
+  subject: string;
+  serial: number;
+  /** The signer's name and key; none for a self-signed certificate. */
+  issuer?: { commonName: string; privateKey: KeyObject };
+  extension: Buffer;
+  now: Date;
+}
+
+function buildCertificate(fields: CertificateFields): TestDomainCertificate {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: RSA_KEY_BITS });
   const signatureAlgorithm = tlv(SEQUENCE, oid(SHA256_WITH_RSA), tlv(NULL));
-  const caExtension = tlv(
-    SEQUENCE,
-    oid(BASIC_CONSTRAINTS),
-    tlv(BOOLEAN, Buffer.from([0xff])),
-    tlv(OCTET_STRING, tlv(SEQUENCE, tlv(BOOLEAN, Buffer.from([0xff])))),
-  );
+  const { now } = fields;
   const certificateInfo = tlv(
     SEQUENCE,
     tlv(EXPLICIT_VERSION, tlv(INTEGER, Buffer.from([X509_VERSION_3]))),
-    tlv(INTEGER, Buffer.from([1])),
+    tlv(INTEGER, Buffer.from([fields.serial])),
     signatureAlgorithm,
-    name(commonName),
-    tlv(SEQUENCE, utcTime(now), utcTime(new Date(now.getTime() + VALID_DAYS * DAY_MS))),
-    name(commonName),
+    name(fields.issuer?.commonName ?? fields.subject),
+    tlv(
+      SEQUENCE,
+      utcTime(new Date(now.getTime() - BACKDATE_MS)),
+      utcTime(new Date(now.getTime() + VALID_DAYS * DAY_MS)),
+    ),
+    name(fields.subject),
     publicKey.export({ type: 'spki', format: 'der' }),
-    tlv(EXPLICIT_EXTENSIONS, tlv(SEQUENCE, caExtension)),
+    tlv(EXPLICIT_EXTENSIONS, tlv(SEQUENCE, fields.extension)),
   );
-  const signature = sign('sha256', certificateInfo, privateKey);
+  const signature = sign('sha256', certificateInfo, fields.issuer?.privateKey ?? privateKey);
   const certificate = tlv(
     SEQUENCE,
     certificateInfo,
@@ -112,7 +118,56 @@ export function createTestDomainCertificate(
     tlv(BIT_STRING, Buffer.from([0]), signature),
   );
   return {
+    commonName: fields.subject,
     certificate: toPem('CERTIFICATE', certificate),
     privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
   };
+}
+
+/**
+ * A self-signed certificate for one host name with its private key, both in PEM, for live tests
+ * that import it into ACM (an imported certificate is issued at once) and then call a custom domain
+ * name served with it. Clients trust the certificate itself; Node.js checks the name against the
+ * common name when there is no subject alternative name. It is also a certificate authority, so
+ * it can sign client certificates for a mutual TLS truststore.
+ */
+export function createTestDomainCertificate(
+  commonName: string,
+  now = new Date(),
+): TestDomainCertificate {
+  const caExtension = tlv(
+    SEQUENCE,
+    oid(BASIC_CONSTRAINTS),
+    tlv(BOOLEAN, Buffer.from([0xff])),
+    tlv(OCTET_STRING, tlv(SEQUENCE, tlv(BOOLEAN, Buffer.from([0xff])))),
+  );
+  return buildCertificate({
+    subject: commonName,
+    serial: AUTHORITY_SERIAL,
+    extension: caExtension,
+    now,
+  });
+}
+
+/** A client certificate that the given authority signed, as a mutual TLS caller presents. */
+export function createTestClientCertificate(
+  commonName: string,
+  authority: TestDomainCertificate,
+  now = new Date(),
+): TestDomainCertificate {
+  const clientAuthExtension = tlv(
+    SEQUENCE,
+    oid(EXTENDED_KEY_USAGE),
+    tlv(OCTET_STRING, tlv(SEQUENCE, oid(CLIENT_AUTH))),
+  );
+  return buildCertificate({
+    subject: commonName,
+    serial: CLIENT_SERIAL,
+    issuer: {
+      commonName: authority.commonName,
+      privateKey: createPrivateKey(authority.privateKey),
+    },
+    extension: clientAuthExtension,
+    now,
+  });
 }

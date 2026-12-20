@@ -27,6 +27,8 @@ const restDomain: DomainNameSummary = {
   hostedZoneId: 'Z1UJRXOUMOOFQ8',
   securityPolicy: 'TLS_1_2',
   certificateArn: CERTIFICATE_ARN,
+  mutualTls: null,
+  ownershipVerificationCertificateArn: null,
 };
 
 const httpDomain: DomainNameSummary = {
@@ -46,6 +48,28 @@ const restDetail: DomainNameDetail = {
 
 const httpDetail: DomainNameDetail = { ...httpDomain, policy: null, tags: {}, mappings: [] };
 
+const PRIVATE_POLICY = '{"Version":"2012-10-17","Statement":[]}';
+const privateDetail: DomainNameDetail = {
+  ...restDetail,
+  key: 'in.example.com+abc123',
+  domainName: 'in.example.com',
+  domainNameId: 'abc123',
+  endpointType: 'PRIVATE',
+  apiGatewayDomainName: null,
+  policy: PRIVATE_POLICY,
+  mappings: [],
+};
+const PRIVATE_DOMAIN_API = `${DOMAIN_NAMES_API}/rest/in.example.com%2Babc123`;
+
+const TRUSTSTORE_URI = 's3://lc-apigw-truststores/truststore.pem';
+const mutualTlsDetail: DomainNameDetail = {
+  ...httpDetail,
+  key: 'mtls.example.com',
+  domainName: 'mtls.example.com',
+  mutualTls: { truststoreUri: TRUSTSTORE_URI, truststoreVersion: null },
+  ownershipVerificationCertificateArn: CERTIFICATE_ARN,
+};
+
 function mockDomainNamesApi() {
   return mockApi({
     [DOMAIN_NAMES_API]: { body: { domainNames: [restDomain, httpDomain] } },
@@ -53,6 +77,12 @@ function mockDomainNamesApi() {
     [`POST ${DOMAIN_NAMES_API}`]: { status: 201, body: { domainName: httpDomain } },
     [`${DOMAIN_NAMES_API}/rest/api.example.com`]: { body: { domainName: restDetail } },
     [`${DOMAIN_NAMES_API}/http/web.example.com`]: { body: { domainName: httpDetail } },
+    [`${DOMAIN_NAMES_API}/http/mtls.example.com`]: { body: { domainName: mutualTlsDetail } },
+    [PRIVATE_DOMAIN_API]: { body: { domainName: privateDetail } },
+    [`PUT ${PRIVATE_DOMAIN_API}/policy`]: { body: { domainName: privateDetail } },
+    [`PUT ${DOMAIN_NAMES_API}/http/mtls.example.com`]: {
+      body: { domainName: { ...mutualTlsDetail, mutualTls: null } },
+    },
     [`PUT ${DOMAIN_NAMES_API}/rest/api.example.com/mappings/shop`]: {
       body: { mappings: [{ ...restDetail.mappings[0], stage: 'prod', path: '' }] },
     },
@@ -176,6 +206,63 @@ describe('Add domain name page', () => {
     ]);
   });
 
+  it('should ask for the truststore and ownership certificate of mutual TLS', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDomainNamesApi();
+    renderApp('/apigateway/domain-names/create');
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Domain name' }),
+      'mtls.example.com',
+    );
+    await user.click(screen.getByRole('button', { name: /^ACM certificate/ }));
+    await user.click(await screen.findByRole('option', { name: /\*\.example\.com/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Mutual TLS authentication/ }));
+
+    // Act
+    await user.type(screen.getByRole('textbox', { name: 'Truststore URI' }), 'bucket/ca.pem');
+    await user.click(screen.getByRole('button', { name: 'Add domain name' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Enter an S3 URI such as s3://bucket-name/truststore.pem.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Choose an ownership verification certificate.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', DOMAIN_NAMES_API)).toEqual([]);
+  });
+
+  it('should send the mutual TLS settings of a regional REST domain name', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDomainNamesApi();
+    renderApp('/apigateway/domain-names/create');
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Domain name' }),
+      'mtls.example.com',
+    );
+    await user.click(screen.getByRole('button', { name: /^ACM certificate/ }));
+    await user.click(await screen.findByRole('option', { name: /\*\.example\.com/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Mutual TLS authentication/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Truststore URI' }), TRUSTSTORE_URI);
+    await user.type(screen.getByRole('textbox', { name: 'Truststore version' }), 'v2');
+    await user.click(screen.getByRole('button', { name: /^Ownership verification certificate/ }));
+    await user.click(await screen.findByRole('option', { name: /\*\.example\.com/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add domain name' }));
+
+    // Assert
+    expect(await screen.findByText(/Successfully added domain name/)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', DOMAIN_NAMES_API)).toEqual([
+      expect.objectContaining({
+        kind: 'rest',
+        endpointType: 'REGIONAL',
+        mutualTls: { truststoreUri: TRUSTSTORE_URI, truststoreVersion: 'v2' },
+        ownershipVerificationCertificateArn: CERTIFICATE_ARN,
+      }),
+    ]);
+  });
+
   it('should send the resource policy of a private REST domain name', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -258,6 +345,57 @@ describe('Domain name details page', () => {
     expect(
       getRequestBodies(fetchMock, 'POST', `${DOMAIN_NAMES_API}/http/web.example.com/mappings`),
     ).toEqual([{ apiId: 'ordersid01', stage: '$default', path: 'v1/orders' }]);
+  });
+
+  it('should show the truststore of a mutual TLS domain name and turn mutual TLS off', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDomainNamesApi();
+    renderApp('/apigateway/domain-names/http/mtls.example.com');
+    expect(await screen.findByText('Active')).toBeInTheDocument();
+    expect(screen.getByText(TRUSTSTORE_URI)).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('checkbox', { name: /Mutual TLS authentication/ }));
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated domain name mtls.example.com.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${DOMAIN_NAMES_API}/http/mtls.example.com`)).toEqual(
+      [{ certificateArn: CERTIFICATE_ARN, securityPolicy: 'TLS_1_2', mutualTls: null }],
+    );
+  });
+
+  it('should save the edited resource policy of a private domain name', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDomainNamesApi();
+    renderApp('/apigateway/domain-names/rest/in.example.com%2Babc123');
+    await user.click(await screen.findByRole('tab', { name: 'Resource policy' }));
+    expect(screen.queryByText('Mutual TLS authentication')).not.toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Edit resource policy' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit resource policy' }));
+    fireEvent.change(dialog.getByLabelText('Resource policy'), { target: { value: '[]' } });
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(dialog.getByText('Enter the policy as a JSON object.')).toBeInTheDocument();
+    fireEvent.change(dialog.getByLabelText('Resource policy'), {
+      target: { value: '{"Version":"2012-10-17"}' },
+    });
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated the resource policy of in.example.com.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${PRIVATE_DOMAIN_API}/policy`)).toEqual([
+      { policy: '{"Version":"2012-10-17"}' },
+    ]);
   });
 
   it('should show a not-found state for a missing domain name', async () => {

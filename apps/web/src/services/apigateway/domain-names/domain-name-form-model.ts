@@ -6,6 +6,14 @@ import type {
   DomainKind,
   SecurityPolicy,
 } from './domain-names-types';
+import {
+  hasMutualTlsErrors,
+  type MutualTlsFormErrors,
+  type MutualTlsFormValues,
+  mutualTlsValuesOf,
+  toMutualTlsInput,
+  validateMutualTls,
+} from './mutual-tls-model';
 
 const MAX_DOMAIN_NAME_LENGTH = 253;
 const MAX_MAPPING_PATH_LENGTH = 1024;
@@ -45,6 +53,8 @@ export interface DomainNameFormValues {
   securityPolicy: SecurityPolicy;
   certificateArn: string | null;
   policy: string;
+  /** Regional domain names only. */
+  mutualTls: MutualTlsFormValues;
   tags: TagDraft[];
 }
 
@@ -52,6 +62,7 @@ export interface DomainNameFormErrors {
   domainName?: string;
   certificateArn?: string;
   policy?: string;
+  mutualTls: MutualTlsFormErrors;
   tags: Array<string | null>;
 }
 
@@ -63,6 +74,7 @@ export function createDefaultDomainNameValues(): DomainNameFormValues {
     securityPolicy: 'TLS_1_2',
     certificateArn: null,
     policy: DEFAULT_PRIVATE_POLICY,
+    mutualTls: mutualTlsValuesOf(),
     tags: [],
   };
 }
@@ -85,7 +97,10 @@ export function validateDomainName(
   values: DomainNameFormValues,
   takenNames: ReadonlySet<string>,
 ): DomainNameFormErrors {
-  const errors: DomainNameFormErrors = { tags: validateTags(values.tags) };
+  const errors: DomainNameFormErrors = {
+    tags: validateTags(values.tags),
+    mutualTls: isPrivate(values) ? {} : validateMutualTls(values.mutualTls),
+  };
   const domainName = values.domainName.trim();
   if (domainName === '') {
     errors.domainName = 'Enter a domain name.';
@@ -108,6 +123,7 @@ export function hasDomainNameErrors(errors: DomainNameFormErrors): boolean {
     errors.domainName !== undefined ||
     errors.certificateArn !== undefined ||
     errors.policy !== undefined ||
+    hasMutualTlsErrors(errors.mutualTls) ||
     errors.tags.some((message) => message !== null)
   );
 }
@@ -122,8 +138,16 @@ export function buildCreateDomainNameInput(values: DomainNameFormValues): Create
     securityPolicy: isRest ? values.securityPolicy : 'TLS_1_2',
     certificateArn: values.certificateArn ?? '',
     policy: isPrivate(values) ? values.policy : undefined,
+    ...(isPrivate(values) ? {} : toCreateMutualTls(values.mutualTls)),
     tags: toTagMap(values.tags),
   };
+}
+
+function toCreateMutualTls(
+  values: MutualTlsFormValues,
+): Pick<CreateDomainNameInput, 'mutualTls' | 'ownershipVerificationCertificateArn'> {
+  const { mutualTls, ownershipVerificationCertificateArn } = toMutualTlsInput(values);
+  return mutualTls ? { mutualTls, ownershipVerificationCertificateArn } : {};
 }
 
 export interface ApiMappingFormValues {

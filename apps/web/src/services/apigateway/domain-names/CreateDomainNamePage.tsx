@@ -24,6 +24,7 @@ import {
 } from './domain-name-form-model';
 import { useCreateDomainName, useDomainNames } from './domain-names-queries';
 import type { DomainEndpointType, DomainKind, SecurityPolicy } from './domain-names-types';
+import { MutualTlsFields } from './MutualTlsFields';
 
 const API_TYPE_ITEMS = [
   { value: 'rest', label: 'REST API', description: 'Map stages of REST APIs.' },
@@ -57,7 +58,7 @@ export function CreateDomainNamePage() {
       .map((domain) => domain.domainName),
   );
   const errors = validateDomainName(values, takenNames);
-  const shownErrors: DomainNameFormErrors = hasSubmitted ? errors : { tags: [] };
+  const shownErrors: DomainNameFormErrors = hasSubmitted ? errors : { tags: [], mutualTls: {} };
   const isRest = values.kind === 'rest';
   const isPrivate = isRest && values.endpointType === 'PRIVATE';
 
@@ -157,6 +158,15 @@ export function CreateDomainNamePage() {
               />
             </FormField>
           </Container>
+          {!isPrivate && (
+            <Container header={<Header variant="h2">Mutual TLS</Header>}>
+              <MutualTlsFields
+                values={values.mutualTls}
+                errors={shownErrors.mutualTls}
+                onChange={(mutualTls) => change({ mutualTls })}
+              />
+            </Container>
+          )}
           {isPrivate && (
             <Container
               header={

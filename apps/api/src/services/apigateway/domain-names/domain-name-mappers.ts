@@ -15,6 +15,13 @@ export const ROOT_BASE_PATH = '(none)';
 /** Private REST domain names are addressed by name and ID, joined like their ARN. */
 const DOMAIN_ID_SEPARATOR = '+';
 
+/** Clients must present a certificate that a certificate authority in the truststore signed. */
+export interface MutualTlsSettings {
+  /** An S3 object of PEM certificates, such as s3://bucket-name/truststore.pem. */
+  truststoreUri: string;
+  truststoreVersion: string | null;
+}
+
 export interface DomainNameSummary {
   kind: DomainKind;
   /** How Playground addresses the domain: its name, or name+ID for a private REST domain. */
@@ -29,6 +36,9 @@ export interface DomainNameSummary {
   hostedZoneId: string | null;
   securityPolicy: string | null;
   certificateArn: string | null;
+  mutualTls: MutualTlsSettings | null;
+  /** Proves ownership of the domain when it uses mutual TLS with an imported certificate. */
+  ownershipVerificationCertificateArn: string | null;
 }
 
 export interface ApiMapping {
@@ -56,6 +66,15 @@ export function parseDomainKey(key: string): { domainName: string; domainNameId?
   return domainNameId ? { domainName, domainNameId } : { domainName };
 }
 
+/** Clearing a REST truststore URI leaves its version behind, so the URI decides. */
+function toMutualTls(
+  truststoreUri: string | undefined,
+  truststoreVersion: string | undefined,
+): MutualTlsSettings | null {
+  if (!truststoreUri) return null;
+  return { truststoreUri, truststoreVersion: truststoreVersion || null };
+}
+
 /** A v2 domain name as list, get and create return it (the name is optional in the last two). */
 type HttpDomainNameFields = Omit<HttpDomainNameShape, 'DomainName'> & { DomainName?: string };
 
@@ -74,6 +93,11 @@ export function toHttpDomainName(domain: HttpDomainNameFields): DomainNameSummar
     hostedZoneId: configuration?.HostedZoneId ?? null,
     securityPolicy: configuration?.SecurityPolicy ?? null,
     certificateArn: configuration?.CertificateArn ?? null,
+    mutualTls: toMutualTls(
+      domain.MutualTlsAuthentication?.TruststoreUri,
+      domain.MutualTlsAuthentication?.TruststoreVersion,
+    ),
+    ownershipVerificationCertificateArn: configuration?.OwnershipVerificationCertificateArn ?? null,
   };
 }
 
@@ -93,6 +117,11 @@ export function toRestDomainName(domain: RestDomainNameShape): DomainNameSummary
     hostedZoneId: domain.regionalHostedZoneId ?? null,
     securityPolicy: domain.securityPolicy ?? null,
     certificateArn: (isPrivate ? domain.certificateArn : domain.regionalCertificateArn) ?? null,
+    mutualTls: toMutualTls(
+      domain.mutualTlsAuthentication?.truststoreUri,
+      domain.mutualTlsAuthentication?.truststoreVersion,
+    ),
+    ownershipVerificationCertificateArn: domain.ownershipVerificationCertificateArn ?? null,
   };
 }
 

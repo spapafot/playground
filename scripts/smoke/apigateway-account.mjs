@@ -5,7 +5,8 @@
 //
 // It imports a REST API with a stage, adds it to a new usage plan and an API key, generates a
 // client certificate and offers the stage to an AgentCore gateway as a target, all through the
-// pages, then deletes everything it created.
+// pages, then deletes everything it created. Adding a domain name needs a certificate imported
+// into ACM, which Playground cannot do, so it only checks the form's mutual TLS fields.
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const suffix = uniqueSuffix();
@@ -160,9 +161,16 @@ await runSmoke({
     await expectText(`Target ${targetName} was deleted.`);
     created.target = null;
 
-    log('Open the custom domain pages');
+    log('Open the custom domain pages and check the mutual TLS fields');
     await openPage('/apigateway/domain-names');
-    await page.getByRole('button', { name: 'Add domain name' }).waitFor();
+    await page.getByRole('button', { name: 'Add domain name' }).click();
+    await page.waitForURL(/\/apigateway\/domain-names\/create$/);
+    await page.getByRole('checkbox', { name: /Mutual TLS authentication/ }).check();
+    await page.getByRole('textbox', { name: 'Truststore URI' }).fill('bucket/truststore.pem');
+    await page.getByRole('button', { name: 'Add domain name' }).click();
+    await expectText('Enter an S3 URI such as s3://bucket-name/truststore.pem.');
+    await expectText('Choose an ownership verification certificate.');
+    await screenshot('mutual-tls-fields');
     await openPage('/apigateway/domain-name-access-associations');
     await page.getByRole('button', { name: 'Create association' }).waitFor();
     await screenshot('access-associations');

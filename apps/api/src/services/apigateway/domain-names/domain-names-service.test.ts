@@ -17,7 +17,9 @@ import {
   CreateDomainNameCommand as CreateHttpDomainNameCommand,
   GetApiMappingsCommand,
   GetApisCommand,
+  GetDomainNameCommand as GetHttpDomainNameCommand,
   GetDomainNamesCommand as GetHttpDomainNamesCommand,
+  UpdateDomainNameCommand as UpdateHttpDomainNameCommand,
 } from '@aws-sdk/client-apigatewayv2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { Hono } from 'hono';
@@ -41,6 +43,7 @@ const service = createDomainNamesService(
 const routes = new Hono().route('/domain-names', createDomainNameRoutes(service, mappings));
 const CERTIFICATE_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/0f1e2d3c-aaaa-bbbb';
 const NEW_CERTIFICATE_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/9a8b7c6d-cccc-dddd';
+const TRUSTSTORE_URI = 's3://lc-apigw-truststores/truststore.pem';
 
 function send(method: string, path: string, body: unknown): Promise<Response> {
   return Promise.resolve(
@@ -152,7 +155,113 @@ describe('domain names', () => {
     });
   });
 
+  it('should create a regional REST domain name with mutual TLS', async () => {
+    // Arrange
+    restMock.on(CreateRestDomainNameCommand).resolves({ domainName: 'mtls.example.com' });
+
+    // Act
+    const response = await send('POST', '/domain-names', {
+      kind: 'rest',
+      domainName: 'mtls.example.com',
+      endpointType: 'REGIONAL',
+      certificateArn: CERTIFICATE_ARN,
+      securityPolicy: 'TLS_1_2',
+      mutualTls: { truststoreUri: TRUSTSTORE_URI, truststoreVersion: 'v1' },
+      ownershipVerificationCertificateArn: NEW_CERTIFICATE_ARN,
+      tags: {},
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(restMock.commandCalls(CreateRestDomainNameCommand)[0]?.args[0].input).toMatchObject({
+      regionalCertificateArn: CERTIFICATE_ARN,
+      mutualTlsAuthentication: { truststoreUri: TRUSTSTORE_URI, truststoreVersion: 'v1' },
+      ownershipVerificationCertificateArn: NEW_CERTIFICATE_ARN,
+    });
+  });
+
+  it('should turn mutual TLS off on an HTTP domain name and keep its ownership certificate', async () => {
+    // Arrange
+    const configuration = {
+      CertificateArn: CERTIFICATE_ARN,
+      EndpointType: 'REGIONAL' as const,
+      SecurityPolicy: 'TLS_1_2' as const,
+      OwnershipVerificationCertificateArn: NEW_CERTIFICATE_ARN,
+    };
+    httpMock.on(GetHttpDomainNameCommand).resolves({
+      DomainName: 'web.example.com',
+      DomainNameConfigurations: [configuration],
+      MutualTlsAuthentication: { TruststoreUri: TRUSTSTORE_URI },
+    });
+    httpMock.on(UpdateHttpDomainNameCommand).resolves({});
+    httpMock.on(GetApiMappingsCommand).resolves({ Items: [] });
+    httpMock.on(GetApisCommand).resolves({ Items: [] });
+
+    // Act
+    const response = await send('PUT', '/domain-names/http/web.example.com', {
+      certificateArn: CERTIFICATE_ARN,
+      securityPolicy: 'TLS_1_2',
+      mutualTls: null,
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(httpMock.commandCalls(UpdateHttpDomainNameCommand)[0]?.args[0].input).toEqual({
+      DomainName: 'web.example.com',
+      DomainNameConfigurations: [configuration],
+      MutualTlsAuthentication: { TruststoreUri: '' },
+    });
+  });
+
+  it('should patch the truststore of a REST domain name that already uses mutual TLS', async () => {
+    // Arrange
+    restMock.on(GetRestDomainNameCommand).resolves({
+      domainName: 'mtls.example.com',
+      endpointConfiguration: { types: ['REGIONAL'] },
+      regionalCertificateArn: CERTIFICATE_ARN,
+      securityPolicy: 'TLS_1_2',
+      mutualTlsAuthentication: { truststoreUri: TRUSTSTORE_URI, truststoreVersion: 'v1' },
+      ownershipVerificationCertificateArn: CERTIFICATE_ARN,
+    });
+    restMock.on(UpdateRestDomainNameCommand).resolves({});
+    restMock.on(GetBasePathMappingsCommand).resolves({ items: [] });
+    restMock.on(GetRestApisCommand).resolves({ items: [] });
+
+    // Act
+    const response = await send('PUT', '/domain-names/rest/mtls.example.com', {
+      certificateArn: CERTIFICATE_ARN,
+      securityPolicy: 'TLS_1_2',
+      mutualTls: { truststoreUri: 's3://lc-apigw-truststores/next.pem' },
+      ownershipVerificationCertificateArn: CERTIFICATE_ARN,
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(restMock.commandCalls(UpdateRestDomainNameCommand)[0]?.args[0].input).toEqual({
+      domainName: 'mtls.example.com',
+      patchOperations: [
+        {
+          op: 'replace',
+          path: '/mutualTlsAuthentication/truststoreUri',
+          value: 's3://lc-apigw-truststores/next.pem',
+        },
+        { op: 'replace', path: '/mutualTlsAuthentication/truststoreVersion', value: '' },
+      ],
+    });
+  });
+
   it.each([
+    [{ mutualTls: { truststoreUri: TRUSTSTORE_URI } }, 'ownershipVerificationCertificateArn'],
+    [{ mutualTls: { truststoreUri: 'https://example.com/ca.pem' } }, 'truststoreUri'],
+    [
+      {
+        endpointType: 'PRIVATE',
+        policy: '{}',
+        mutualTls: { truststoreUri: TRUSTSTORE_URI },
+        ownershipVerificationCertificateArn: CERTIFICATE_ARN,
+      },
+      'mutualTls',
+    ],
     [{ domainName: 'Not a domain' }, 'domainName'],
     [{ kind: 'http', endpointType: 'PRIVATE' }, 'endpointType'],
     [{ kind: 'http', securityPolicy: 'TLS_1_0' }, 'securityPolicy'],
@@ -195,6 +304,7 @@ describe('domain names', () => {
     const response = await send('PUT', '/domain-names/rest/api.example.com%2Babc123', {
       certificateArn: NEW_CERTIFICATE_ARN,
       securityPolicy: 'TLS_1_2',
+      mutualTls: null,
     });
 
     // Assert
@@ -204,6 +314,44 @@ describe('domain names', () => {
       domainNameId: 'abc123',
       patchOperations: [{ op: 'replace', path: '/certificateArn', value: NEW_CERTIFICATE_ARN }],
     });
+  });
+
+  it('should replace the resource policy of a private REST domain name', async () => {
+    // Arrange
+    const policy = '{"Version":"2012-10-17","Statement":[]}';
+    restMock.on(UpdateRestDomainNameCommand).resolves({});
+    restMock.on(GetRestDomainNameCommand).resolves({
+      domainName: 'api.example.com',
+      domainNameId: 'abc123',
+      endpointConfiguration: { types: ['PRIVATE'] },
+      policy,
+    });
+    restMock.on(GetBasePathMappingsCommand).resolves({ items: [] });
+    restMock.on(GetRestApisCommand).resolves({ items: [] });
+
+    // Act
+    const response = await send('PUT', '/domain-names/rest/api.example.com%2Babc123/policy', {
+      policy,
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(restMock.commandCalls(UpdateRestDomainNameCommand)[0]?.args[0].input).toEqual({
+      domainName: 'api.example.com',
+      domainNameId: 'abc123',
+      patchOperations: [{ op: 'replace', path: '/policy', value: policy }],
+    });
+  });
+
+  it('should refuse a resource policy that is not a JSON object', async () => {
+    // Act
+    const response = await send('PUT', '/domain-names/rest/api.example.com%2Babc123/policy', {
+      policy: '[]',
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(restMock.commandCalls(UpdateRestDomainNameCommand)).toEqual([]);
   });
 
   it('should list ACM certificates by domain name', async () => {

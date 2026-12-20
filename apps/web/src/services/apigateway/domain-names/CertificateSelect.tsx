@@ -12,10 +12,12 @@ function statusLabel(status: string | null): string {
 export function CertificateSelect({
   certificateArn,
   invalid,
+  ariaLabel = 'ACM certificate',
   onChange,
 }: {
   certificateArn: string | null;
   invalid?: boolean;
+  ariaLabel?: string;
   onChange: (certificateArn: string | null) => void;
 }) {
   const certificates = useAcmCertificates();
@@ -35,7 +37,7 @@ export function CertificateSelect({
       selectedOption={options.find((option) => option.value === certificateArn) ?? null}
       options={options}
       placeholder="Choose a certificate"
-      ariaLabel="ACM certificate"
+      ariaLabel={ariaLabel}
       filteringType="auto"
       invalid={invalid}
       statusType={statusType}

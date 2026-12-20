@@ -3,6 +3,12 @@ export type DomainKind = 'http' | 'rest';
 export type DomainEndpointType = 'REGIONAL' | 'PRIVATE';
 export type SecurityPolicy = 'TLS_1_0' | 'TLS_1_2';
 
+/** Callers must present a certificate that a certificate authority in the truststore signed. */
+export interface MutualTlsSettings {
+  truststoreUri: string;
+  truststoreVersion: string | null;
+}
+
 export interface DomainNameSummary {
   kind: DomainKind;
   /** The domain name, or name+ID for a private REST domain name. */
@@ -17,6 +23,8 @@ export interface DomainNameSummary {
   hostedZoneId: string | null;
   securityPolicy: string | null;
   certificateArn: string | null;
+  mutualTls: MutualTlsSettings | null;
+  ownershipVerificationCertificateArn: string | null;
 }
 
 export interface ApiMapping {
@@ -42,12 +50,22 @@ export interface CreateDomainNameInput {
   certificateArn: string;
   securityPolicy: SecurityPolicy;
   policy?: string;
+  mutualTls?: MutualTlsInput;
+  ownershipVerificationCertificateArn?: string;
   tags: Record<string, string>;
+}
+
+export interface MutualTlsInput {
+  truststoreUri: string;
+  truststoreVersion?: string;
 }
 
 export interface UpdateDomainNameInput {
   certificateArn: string;
   securityPolicy: SecurityPolicy;
+  /** null turns mutual TLS off. */
+  mutualTls: MutualTlsInput | null;
+  ownershipVerificationCertificateArn?: string;
 }
 
 export interface ApiMappingInput {

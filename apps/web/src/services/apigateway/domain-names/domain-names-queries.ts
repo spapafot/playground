@@ -80,6 +80,19 @@ export function useUpdateDomainName({
   });
 }
 
+/** Private REST domain names only. */
+export function useSetDomainNamePolicy(
+  domainKey: string,
+): UseMutationResult<DomainNameDetail, ApiError, string> {
+  const queryClient = useQueryClient();
+  return useMutation<DomainNameDetail, ApiError, string>({
+    mutationFn: (policy) => domainNamesApi.setPolicy(domainKey, policy),
+    onSuccess: (domainName) => {
+      queryClient.setQueryData(domainNameKeys.detail('rest', domainKey), domainName);
+    },
+  });
+}
+
 export function useDeleteDomainName(): UseMutationResult<void, ApiError, DomainRef> {
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, DomainRef>({

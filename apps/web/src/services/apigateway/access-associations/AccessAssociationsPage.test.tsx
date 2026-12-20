@@ -31,6 +31,8 @@ const privateDomain: DomainNameSummary = {
   hostedZoneId: null,
   securityPolicy: 'TLS_1_2',
   certificateArn: null,
+  mutualTls: null,
+  ownershipVerificationCertificateArn: null,
 };
 
 const publicDomain: DomainNameSummary = {

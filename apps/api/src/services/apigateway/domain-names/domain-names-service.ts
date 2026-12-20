@@ -1,5 +1,6 @@
 import { type CertificateStatus, paginateListCertificates } from '@aws-sdk/client-acm';
 import {
+  BadRequestException,
   CreateDomainNameCommand as CreateRestDomainNameCommand,
   DeleteDomainNameCommand as DeleteRestDomainNameCommand,
   GetDomainNameCommand as GetRestDomainNameCommand,
@@ -33,6 +34,11 @@ import {
 
 export type SecurityPolicy = 'TLS_1_0' | 'TLS_1_2';
 
+export interface MutualTlsInput {
+  truststoreUri: string;
+  truststoreVersion?: string;
+}
+
 export interface CreateDomainNameInput {
   kind: DomainKind;
   domainName: string;
@@ -41,12 +47,18 @@ export interface CreateDomainNameInput {
   certificateArn: string;
   securityPolicy: SecurityPolicy;
   policy?: string;
+  /** Regional domain names only; it needs an ownership verification certificate. */
+  mutualTls?: MutualTlsInput;
+  ownershipVerificationCertificateArn?: string;
   tags: Record<string, string>;
 }
 
 export interface UpdateDomainNameInput {
   certificateArn: string;
   securityPolicy: SecurityPolicy;
+  /** null turns mutual TLS off. */
+  mutualTls: MutualTlsInput | null;
+  ownershipVerificationCertificateArn?: string;
 }
 
 export interface CertificateOption {
@@ -78,7 +90,59 @@ export function restDomainPatches(
   if (input.securityPolicy !== current.securityPolicy) {
     patches.push({ op: 'replace', path: '/securityPolicy', value: input.securityPolicy });
   }
+  return [...patches, ...restMutualTlsPatches(current, input)];
+}
+
+function restMutualTlsPatches(
+  current: DomainNameSummary,
+  input: UpdateDomainNameInput,
+): PatchOperation[] {
+  const { mutualTls } = input;
+  // An empty truststore URI turns mutual TLS off
+  if (!mutualTls) {
+    return current.mutualTls
+      ? [{ op: 'replace', path: '/mutualTlsAuthentication/truststoreUri', value: '' }]
+      : [];
+  }
+  const patches: PatchOperation[] = [];
+  if (mutualTls.truststoreUri !== current.mutualTls?.truststoreUri) {
+    patches.push({
+      op: 'replace',
+      path: '/mutualTlsAuthentication/truststoreUri',
+      value: mutualTls.truststoreUri,
+    });
+  }
+  const truststoreVersion = mutualTls.truststoreVersion ?? null;
+  if (truststoreVersion !== (current.mutualTls?.truststoreVersion ?? null)) {
+    patches.push({
+      op: 'replace',
+      path: '/mutualTlsAuthentication/truststoreVersion',
+      value: truststoreVersion ?? '',
+    });
+  }
+  const ownershipArn = input.ownershipVerificationCertificateArn;
+  if (ownershipArn && ownershipArn !== current.ownershipVerificationCertificateArn) {
+    patches.push({
+      op: 'replace',
+      path: '/ownershipVerificationCertificateArn',
+      value: ownershipArn,
+    });
+  }
   return patches;
+}
+
+/** An empty truststore URI turns mutual TLS off; undefined leaves it as it is. */
+function httpMutualTlsUpdate(
+  current: DomainNameSummary,
+  input: UpdateDomainNameInput,
+): { TruststoreUri: string; TruststoreVersion?: string } | undefined {
+  if (input.mutualTls) {
+    return {
+      TruststoreUri: input.mutualTls.truststoreUri,
+      TruststoreVersion: input.mutualTls.truststoreVersion,
+    };
+  }
+  return current.mutualTls ? { TruststoreUri: '' } : undefined;
 }
 
 export function createDomainNamesService(
@@ -165,8 +229,15 @@ export function createDomainNamesService(
                 CertificateArn: input.certificateArn,
                 EndpointType: 'REGIONAL',
                 SecurityPolicy: input.securityPolicy,
+                OwnershipVerificationCertificateArn: input.mutualTls
+                  ? input.ownershipVerificationCertificateArn
+                  : undefined,
               },
             ],
+            MutualTlsAuthentication: input.mutualTls && {
+              TruststoreUri: input.mutualTls.truststoreUri,
+              TruststoreVersion: input.mutualTls.truststoreVersion,
+            },
             Tags: tags,
           }),
         ),
@@ -183,6 +254,10 @@ export function createDomainNamesService(
           endpointConfiguration: { types: [input.endpointType] },
           securityPolicy: input.securityPolicy,
           policy: isPrivate ? input.policy : undefined,
+          mutualTlsAuthentication: input.mutualTls,
+          ownershipVerificationCertificateArn: input.mutualTls
+            ? input.ownershipVerificationCertificateArn
+            : undefined,
           tags,
         }),
       ),
@@ -195,6 +270,7 @@ export function createDomainNamesService(
     input: UpdateDomainNameInput,
   ): Promise<DomainNameDetail> {
     const { domainName, domainNameId } = parseDomainKey(key);
+    const current = await getSummary(kind, key);
     if (kind === 'http') {
       await context.http().send(
         new UpdateHttpDomainNameCommand({
@@ -204,13 +280,19 @@ export function createDomainNamesService(
               CertificateArn: input.certificateArn,
               EndpointType: 'REGIONAL',
               SecurityPolicy: input.securityPolicy,
+              // The emulator refuses a configuration without it while mutual TLS is on
+              OwnershipVerificationCertificateArn:
+                input.ownershipVerificationCertificateArn ??
+                current.ownershipVerificationCertificateArn ??
+                undefined,
             },
           ],
+          MutualTlsAuthentication: httpMutualTlsUpdate(current, input),
         }),
       );
       return getDomainName(kind, key);
     }
-    const patchOperations = restDomainPatches(await getSummary(kind, key), input);
+    const patchOperations = restDomainPatches(current, input);
     if (patchOperations.length > 0) {
       await context
         .rest()
@@ -234,6 +316,25 @@ export function createDomainNamesService(
       }
     }
     await context.rest().send(new DeleteRestDomainNameCommand({ domainName, domainNameId }));
+  }
+
+  /** Only private REST domain names have a resource policy. */
+  async function setPolicy(key: string, policy: string): Promise<DomainNameDetail> {
+    const { domainName, domainNameId } = parseDomainKey(key);
+    if (!domainNameId) {
+      throw new BadRequestException({
+        message: 'Only private domain names have a resource policy.',
+        $metadata: { httpStatusCode: 400 },
+      });
+    }
+    await context.rest().send(
+      new UpdateRestDomainNameCommand({
+        domainName,
+        domainNameId,
+        patchOperations: [{ op: 'replace', path: '/policy', value: policy }],
+      }),
+    );
+    return getDomainName('rest', key);
   }
 
   async function setTags(
@@ -286,6 +387,7 @@ export function createDomainNamesService(
     createDomainName,
     updateDomainName,
     deleteDomainName,
+    setPolicy,
     setTags,
     listCertificates,
   };

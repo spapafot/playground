@@ -10,13 +10,23 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { CertificateSelect } from './CertificateSelect';
 import { useUpdateDomainName } from './domain-names-queries';
 import type { DomainNameDetail, SecurityPolicy } from './domain-names-types';
+import {
+  hasMutualTlsErrors,
+  mutualTlsValuesOf,
+  toMutualTlsInput,
+  validateMutualTls,
+} from './mutual-tls-model';
+import { MutualTlsFields } from './MutualTlsFields';
 
 const TLS_ITEMS = [
   { value: 'TLS_1_2', label: 'TLS 1.2 (recommended)' },
   { value: 'TLS_1_0', label: 'TLS 1.0' },
 ];
 
-/** Built without a capture: the certificate and minimum TLS version. Mount it only while open. */
+/**
+ * Built without a capture: the certificate, minimum TLS version and, for regional domain names,
+ * mutual TLS. Mount it only while open.
+ */
 export function EditDomainNameModal({
   domain,
   onDismiss,
@@ -31,14 +41,17 @@ export function EditDomainNameModal({
   const [securityPolicy, setSecurityPolicy] = useState<SecurityPolicy>(
     domain.securityPolicy === 'TLS_1_0' ? 'TLS_1_0' : 'TLS_1_2',
   );
+  const [mutualTls, setMutualTls] = useState(() => mutualTlsValuesOf(domain));
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const isRegional = domain.endpointType !== 'PRIVATE';
   const certificateError = certificateArn ? undefined : 'Choose an ACM certificate.';
+  const mutualTlsErrors = validateMutualTls(mutualTls);
 
   function save(): void {
     setHasSubmitted(true);
-    if (!certificateArn) return;
+    if (!certificateArn || hasMutualTlsErrors(mutualTlsErrors)) return;
     update.mutate(
-      { certificateArn, securityPolicy },
+      { certificateArn, securityPolicy, ...toMutualTlsInput(mutualTls) },
       {
         onSuccess: () => {
           notify({
@@ -88,6 +101,13 @@ export function EditDomainNameModal({
               onChange={({ detail }) => setSecurityPolicy(detail.value as SecurityPolicy)}
             />
           </FormField>
+        )}
+        {isRegional && (
+          <MutualTlsFields
+            values={mutualTls}
+            errors={hasSubmitted ? mutualTlsErrors : {}}
+            onChange={setMutualTls}
+          />
         )}
       </SpaceBetween>
     </Modal>

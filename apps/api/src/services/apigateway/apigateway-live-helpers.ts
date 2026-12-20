@@ -40,13 +40,23 @@ import {
   IAMClient,
   ListRolePoliciesCommand,
 } from '@aws-sdk/client-iam';
+import {
+  CreateBucketCommand,
+  DeleteBucketCommand,
+  DeleteObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { strToU8, zipSync } from 'fflate';
 import { expect } from 'vitest';
 import { loadConfig } from '../../config.js';
 import { EmulatorConnection } from '../../emulator/connection.js';
 import { liveApp } from '../../test/live-emulator.js';
-import { createTestDomainCertificate } from './domain-names/test-domain-certificate.js';
+import {
+  createTestDomainCertificate,
+  type TestDomainCertificate,
+} from './domain-names/test-domain-certificate.js';
 
 /** Live and smoke resources of this service start with this prefix. */
 export const LIVE_NAME_PREFIX = 'lc-apigw';
@@ -128,11 +138,18 @@ export function invokeDeployedApi(
     headers?: Record<string, string>;
     body?: string;
     trustedServer?: TrustedServer;
+    /** The certificate a mutual TLS domain name asks the caller for. */
+    clientCertificate?: TestDomainCertificate;
   } = {},
 ): Promise<InvokeResponse> {
-  const { trustedServer } = options;
+  const { trustedServer, clientCertificate } = options;
   const agent = trustedServer
-    ? new https.Agent({ ca: trustedServer.certificate, servername: trustedServer.serverName })
+    ? new https.Agent({
+        ca: trustedServer.certificate,
+        servername: trustedServer.serverName,
+        cert: clientCertificate?.certificate,
+        key: clientCertificate?.privateKey,
+      })
     : emulatorHttpsAgent();
   return new Promise((resolve, reject) => {
     const request = https.request(
@@ -232,6 +249,8 @@ const CERTIFICATE_DELETE_INTERVAL_MS = 250;
 
 export interface TestCertificate extends TrustedServer {
   arn: string;
+  /** The certificate with its key, which can also sign client certificates. */
+  authority: TestDomainCertificate;
   /** Deletes the certificate once the domain names that used it are gone. */
   remove: () => Promise<void>;
 }
@@ -239,7 +258,8 @@ export interface TestCertificate extends TrustedServer {
 /** A self-signed certificate for serverName, imported into ACM, where it is issued at once. */
 export async function importTestCertificate(serverName: string): Promise<TestCertificate> {
   const acm = new ACMClient(clientConfig());
-  const { certificate, privateKey } = createTestDomainCertificate(serverName);
+  const authority = createTestDomainCertificate(serverName);
+  const { certificate, privateKey } = authority;
   const { CertificateArn: arn = '' } = await acm.send(
     new ImportCertificateCommand({
       Certificate: Buffer.from(certificate),
@@ -258,7 +278,23 @@ export async function importTestCertificate(serverName: string): Promise<TestCer
       }
     }
   }
-  return { arn, certificate, serverName, remove };
+  return { arn, certificate, serverName, authority, remove };
+}
+
+/** A bucket holding one PEM truststore for mutual TLS, and its s3:// URI; delete it afterwards. */
+export async function createTestTruststore(
+  bucketName: string,
+  pem: string,
+): Promise<{ uri: string; remove: () => Promise<void> }> {
+  const s3 = new S3Client({ ...clientConfig(), forcePathStyle: true });
+  const key = 'truststore.pem';
+  await s3.send(new CreateBucketCommand({ Bucket: bucketName }));
+  await s3.send(new PutObjectCommand({ Bucket: bucketName, Key: key, Body: pem }));
+  async function remove(): Promise<void> {
+    await s3.send(new DeleteObjectCommand({ Bucket: bucketName, Key: key }));
+    await s3.send(new DeleteBucketCommand({ Bucket: bucketName }));
+  }
+  return { uri: `s3://${bucketName}/${key}`, remove };
 }
 
 /** An interface endpoint of execute-api in the default VPC, as private domain names need. */
