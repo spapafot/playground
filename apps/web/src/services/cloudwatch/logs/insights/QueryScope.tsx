@@ -128,22 +128,22 @@ export function QueryScope({ tab, onChange, timeZone, onTimeZoneChange }: QueryS
             label="Log group name prefix"
             constraintText={`Up to ${MAX_NAME_PREFIXES} prefixes, separated by commas.`}
             errorText={prefixError}
-            secondaryControl={
+          >
+            <div className="lc-insights-name-prefix">
+              <Input
+                value={tab.namePrefixText}
+                placeholder="/aws/lambda/, /orders/"
+                onChange={({ detail }) =>
+                  changeScope({ logClass: tab.logClass, namePrefixText: detail.value })
+                }
+              />
               <Button
                 variant="icon"
                 iconName="close"
                 ariaLabel="Remove the log group name prefix filter"
                 onClick={() => changeScope({ logClass: tab.logClass, namePrefixText: null })}
               />
-            }
-          >
-            <Input
-              value={tab.namePrefixText}
-              placeholder="/aws/lambda/, /orders/"
-              onChange={({ detail }) =>
-                changeScope({ logClass: tab.logClass, namePrefixText: detail.value })
-              }
-            />
+            </div>
           </FormField>
         ) : null}
         <div className="lc-insights-add-filter">
