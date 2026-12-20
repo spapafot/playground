@@ -2,9 +2,9 @@ import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateHttpApi } from '../apigateway-queries';
+import { useFormFlash } from '../use-form-flash';
 import { ConfigureApiStep } from './ConfigureApiStep';
 import {
   createInitialValues,
@@ -40,8 +40,7 @@ const NO_ERRORS = { name: undefined, integrations: [] };
 
 export function CreateHttpApiPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-wizard-create-http-api-page');
   const createHttpApi = useCreateHttpApi();
   const [values, setValues] = useState<HttpApiWizardValues>(createInitialValues);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.configure);
@@ -94,10 +93,10 @@ export function CreateHttpApiPage() {
     const input = toCreateInput(values);
     createHttpApi.mutate(input, {
       onSuccess: (api) => {
-        notify({ type: 'success', content: `Successfully created API ${api.name} (${api.id}).` });
+        flash.reportSuccess(`Successfully created API ${api.name} (${api.id}).`);
         navigate(apigatewayPaths.httpApi(api.id));
       },
-      onError: (error) => reportError(error, `Failed to create API ${input.name}`),
+      onError: (error) => flash.reportFailure(error, `Failed to create API ${input.name}`),
     });
   }
 

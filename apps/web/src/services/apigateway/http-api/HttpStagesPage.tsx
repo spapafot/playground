@@ -14,12 +14,12 @@ import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatDateTime } from '../../../utils/format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useDeleteHttpStage, useHttpStages } from '../apigateway-queries';
 import type { HttpStage } from '../apigateway-types';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
+import { useFormFlash } from '../use-form-flash';
 import { EditStageModal } from './EditStageModal';
 import { HttpApiLayout } from './HttpApiLayout';
 import { StageInvokeUrl } from './StageInvokeUrl';
@@ -103,18 +103,17 @@ function StageDetails({
   stage: HttpStage;
   onDeleted: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-stage-details');
   const deleteStage = useDeleteHttpStage(apiId);
   const [dialog, setDialog] = useState<StageDialog>(null);
 
   function confirmDelete(): void {
     deleteStage.mutate(stage.name, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Successfully deleted stage ${stage.name}.` });
+        flash.reportSuccess(`Successfully deleted stage ${stage.name}.`);
         onDeleted();
       },
-      onError: (error) => reportError(error, `Failed to delete stage ${stage.name}`),
+      onError: (error) => flash.reportFailure(error, `Failed to delete stage ${stage.name}`),
       onSettled: () => setDialog(null),
     });
   }

@@ -1,43 +1,41 @@
-import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
-import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import KeyValuePairs, {
-  type KeyValuePairsProps,
-} from '@cloudscape-design/components/key-value-pairs';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
-import { JsonBlock } from '../../../components/JsonBlock';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { functionNameFromArn } from '../apigateway-format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useDeleteMethod, useRestMethod, useRestResources } from '../apigateway-queries';
 import type { RestIntegrationSummary, RestMethodDetail } from '../apigateway-types';
+import { IntegrationRequestTab, MethodRequestTab } from '../rest-method/RequestTabs';
+import {
+  IntegrationResponseTab,
+  MethodResponseTab,
+  PROXY_RESPONSE_NOTE,
+} from '../rest-method/ResponseTabs';
+import { useFormFlash } from '../use-form-flash';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { MethodTestTab } from './MethodTestTab';
 import {
   formatApiKeyRequired,
   formatAuthorization,
-  formatBoolean,
   formatIntegrationSummary,
-  formatRestIntegrationType,
-  formatTimeout,
 } from './rest-api-model';
 import { RestApiLayout } from './RestApiLayout';
 
 const EXECUTION_COLUMNS = 4;
-const SETTINGS_COLUMNS = 3;
-const PROXY_RESPONSE_NOTE = 'Proxy integrations cannot be configured to transform responses.';
+/** The open tab is kept in the URL, so the edit pages can return to it. */
+const TAB_PARAMETER = 'tab';
 
 function LambdaFunctionLink({ functionArn }: { functionArn: string }) {
   return (
@@ -47,9 +45,14 @@ function LambdaFunctionLink({ functionArn }: { functionArn: string }) {
   );
 }
 
-function formatStatusCodes(statusCodes: string[], integration: RestIntegrationSummary | null) {
+function formatStatusCodes(
+  responses: { statusCode: string }[],
+  integration: RestIntegrationSummary | null,
+) {
   if (integration?.proxy) return PROXY_RESPONSE_NOTE;
-  return statusCodes.length > 0 ? statusCodes.join(', ') : EMPTY_VALUE;
+  return responses.length > 0
+    ? responses.map((response) => response.statusCode).join(', ')
+    : EMPTY_VALUE;
 }
 
 function MethodExecution({ method }: { method: RestMethodDetail }) {
@@ -76,89 +79,14 @@ function MethodExecution({ method }: { method: RestMethodDetail }) {
         },
         {
           label: 'Integration response',
-          value: formatStatusCodes(method.integrationResponseStatusCodes, integration),
+          value: formatStatusCodes(method.integrationResponses, integration),
         },
         {
           label: 'Method response',
-          value: formatStatusCodes(method.methodResponseStatusCodes, integration),
+          value: formatStatusCodes(method.methodResponses, integration),
         },
       ]}
     />
-  );
-}
-
-function MethodRequestTab({ method }: { method: RestMethodDetail }) {
-  return (
-    <Container header={<Header variant="h2">Method request settings</Header>}>
-      <KeyValuePairs
-        columns={SETTINGS_COLUMNS}
-        items={[
-          { label: 'Authorization', value: formatAuthorization(method.authorizationType) },
-          { label: 'Request validator', value: method.requestValidatorId ?? 'None' },
-          { label: 'API key required', value: formatBoolean(method.apiKeyRequired) },
-          {
-            label: 'SDK operation name',
-            value: method.operationName ?? 'Generated based on method and path',
-          },
-        ]}
-      />
-    </Container>
-  );
-}
-
-function integrationItems(integration: RestIntegrationSummary): KeyValuePairsProps.Item[] {
-  const items: KeyValuePairsProps.Item[] = [
-    { label: 'Integration type', value: formatRestIntegrationType(integration) },
-  ];
-  if (integration.kind === 'lambda') {
-    items.push(
-      { label: 'Lambda proxy integration', value: formatBoolean(integration.proxy) },
-      {
-        label: 'Lambda function',
-        value: integration.functionArn ? (
-          <LambdaFunctionLink functionArn={integration.functionArn} />
-        ) : (
-          EMPTY_VALUE
-        ),
-      },
-    );
-  }
-  if (integration.kind === 'http') {
-    items.push(
-      { label: 'HTTP proxy integration', value: formatBoolean(integration.proxy) },
-      { label: 'HTTP method', value: integration.httpMethod ?? EMPTY_VALUE },
-      { label: 'Endpoint URL', value: integration.uri ?? EMPTY_VALUE },
-    );
-  }
-  if (integration.kind === 'aws' || integration.kind === 'other') {
-    items.push({ label: 'URI', value: integration.uri ?? EMPTY_VALUE });
-  }
-  items.push({ label: 'Timeout', value: formatTimeout(integration.timeoutInMillis) });
-  return items;
-}
-
-function IntegrationRequestTab({ method }: { method: RestMethodDetail }) {
-  const { integration } = method;
-  if (!integration) {
-    return (
-      <Alert type="info" header="No integration">
-        No integration is set up for this method. Delete the method and create it again with an
-        integration.
-      </Alert>
-    );
-  }
-  const templates = Object.entries(integration.requestTemplates);
-  return (
-    <Container header={<Header variant="h2">Integration request settings</Header>}>
-      <SpaceBetween size="l">
-        <KeyValuePairs columns={SETTINGS_COLUMNS} items={integrationItems(integration)} />
-        {templates.map(([contentType, template]) => (
-          <FormField key={contentType} label={`Mapping template: ${contentType}`}>
-            <JsonBlock text={template} label={`Mapping template ${contentType}`} />
-          </FormField>
-        ))}
-      </SpaceBetween>
-    </Container>
   );
 }
 
@@ -170,13 +98,14 @@ interface MethodContentProps {
 
 function MethodContent({ apiId, resourceId, httpMethod }: MethodContentProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-api-method-content');
   const { data: method, error, isPending, refetch } = useRestMethod(apiId, resourceId, httpMethod);
   const resources = useRestResources(apiId);
   const deleteMethod = useDeleteMethod(apiId, resourceId);
+  const methodKey = { apiId, resourceId, httpMethod };
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [activeTabId, setActiveTabId] = useState('method-request');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTabId = searchParams.get(TAB_PARAMETER) ?? 'method-request';
   const path = resources.data?.find((resource) => resource.id === resourceId)?.path ?? resourceId;
 
   if (isNotFound(error)) {
@@ -201,13 +130,11 @@ function MethodContent({ apiId, resourceId, httpMethod }: MethodContentProps) {
   function confirmDelete(): void {
     deleteMethod.mutate(httpMethod, {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Method ${httpMethod} on ${path} deleted successfully.`,
-        });
+        flash.reportSuccess(`Method ${httpMethod} on ${path} deleted successfully.`);
         navigate(apigatewayPaths.restResource(apiId, resourceId));
       },
-      onError: (deleteError) => reportError(deleteError, `Failed to delete method ${httpMethod}`),
+      onError: (deleteError) =>
+        flash.reportFailure(deleteError, `Failed to delete method ${httpMethod}`),
       onSettled: () => setIsDeleteOpen(false),
     });
   }
@@ -228,18 +155,30 @@ function MethodContent({ apiId, resourceId, httpMethod }: MethodContentProps) {
       </Container>
       <Tabs
         activeTabId={activeTabId}
-        onChange={({ detail }) => setActiveTabId(detail.activeTabId)}
+        onChange={({ detail }) =>
+          setSearchParams({ [TAB_PARAMETER]: detail.activeTabId }, { replace: true })
+        }
         ariaLabel="Method settings"
         tabs={[
           {
             id: 'method-request',
             label: 'Method request',
-            content: <MethodRequestTab method={method} />,
+            content: <MethodRequestTab methodKey={methodKey} method={method} />,
           },
           {
             id: 'integration-request',
             label: 'Integration request',
-            content: <IntegrationRequestTab method={method} />,
+            content: <IntegrationRequestTab methodKey={methodKey} method={method} />,
+          },
+          {
+            id: 'integration-response',
+            label: 'Integration response',
+            content: <IntegrationResponseTab methodKey={methodKey} method={method} />,
+          },
+          {
+            id: 'method-response',
+            label: 'Method response',
+            content: <MethodResponseTab methodKey={methodKey} method={method} />,
           },
           {
             id: 'test',
@@ -270,7 +209,7 @@ function MethodContent({ apiId, resourceId, httpMethod }: MethodContentProps) {
   );
 }
 
-/** Built without a capture: method execution summary, settings tabs and the Test tab. */
+/** Built without a capture: method execution summary, the request and response tabs and Test. */
 export function MethodDetailPage() {
   const { apiId = '', resourceId = '', httpMethod = '' } = useParams();
 

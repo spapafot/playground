@@ -41,6 +41,35 @@ describe('HttpIntegrationsPage', () => {
     expect(table.getByText('https://example.com')).toBeInTheDocument();
   });
 
+  it('should confirm the deletion after the refreshed list no longer has the integration', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let integrations = [createLambdaIntegration(), createHttpUrlIntegration()];
+    mockApi({
+      [API_PATH]: { body: { api } },
+      [INTEGRATIONS_API_PATH]: () => ({ body: { integrations } }),
+      [ROUTES_API_PATH]: { body: { routes: [] } },
+      [`DELETE ${INTEGRATIONS_API_PATH}/integ01`]: () => {
+        integrations = integrations.filter((integration) => integration.id !== 'integ01');
+        return { status: 204 };
+      },
+    });
+    renderApp(`/apigateway/apis/http/${api.id}/integrations`);
+    await screen.findByRole('link', { name: 'orders-handler' });
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Select orders-handler (Lambda)' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully deleted integration orders-handler (Lambda).'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('should report the conflict when an attached integration cannot be deleted', async () => {
     // Arrange
     const user = userEvent.setup();

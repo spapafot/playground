@@ -14,10 +14,10 @@ interface ApiTypeCard {
   description: string;
   worksWith: string;
   href: string;
+  /** WebSocket APIs cannot be imported, as in the console. */
+  importHref: string | null;
 }
 
-// Only the types the emulator serves end to end. WebSocket APIs get an endpoint on a port the
-// container does not publish, and "Import" needs operations Playground does not offer.
 const API_TYPE_CARDS: ApiTypeCard[] = [
   {
     title: 'HTTP API',
@@ -25,6 +25,15 @@ const API_TYPE_CARDS: ApiTypeCard[] = [
       'Build low-latency and cost-effective REST APIs with built-in features such as OIDC and OAuth2, and native CORS support.',
     worksWith: 'Lambda, HTTP backends',
     href: apigatewayPaths.createHttpApi,
+    importHref: apigatewayPaths.importHttpApi,
+  },
+  {
+    title: 'WebSocket API',
+    description:
+      'Build a WebSocket API using persistent connections for real-time use cases such as chat applications or dashboards.',
+    worksWith: 'Lambda, HTTP, AWS Services',
+    href: apigatewayPaths.createWebSocketApi,
+    importHref: null,
   },
   {
     title: 'REST API',
@@ -32,6 +41,7 @@ const API_TYPE_CARDS: ApiTypeCard[] = [
       'Develop a REST API where you gain complete control over the request and response along with API management capabilities.',
     worksWith: 'Lambda, HTTP, AWS Services',
     href: apigatewayPaths.createRestApi,
+    importHref: `${apigatewayPaths.createRestApi}?type=import`,
   },
 ];
 
@@ -64,13 +74,23 @@ export function ChooseApiTypePage() {
                 <Box>{card.worksWith}</Box>
               </div>
               <Box textAlign="right">
-                <Button
-                  variant="primary"
-                  ariaLabel={`Build ${card.title}`}
-                  onClick={() => navigate(card.href)}
-                >
-                  Build
-                </Button>
+                <SpaceBetween direction="horizontal" size="xs">
+                  {card.importHref && (
+                    <Button
+                      ariaLabel={`Import ${card.title}`}
+                      onClick={() => card.importHref && navigate(card.importHref)}
+                    >
+                      Import
+                    </Button>
+                  )}
+                  <Button
+                    variant="primary"
+                    ariaLabel={`Build ${card.title}`}
+                    onClick={() => navigate(card.href)}
+                  >
+                    Build
+                  </Button>
+                </SpaceBetween>
               </Box>
             </SpaceBetween>
           </Container>

@@ -62,6 +62,7 @@ const HANDLER_SOURCE = `export const handler = async (event) => ({
   body: JSON.stringify({ hello: 'from lambda', path: event.rawPath ?? event.path }),
 });`;
 
+const CLOUDSCAPE_WARNING_PREFIX = '[AwsUi]';
 const problems = [];
 const transientProblems = [];
 let isWarmingUp = false;
@@ -184,6 +185,10 @@ async function screenshot(page, label) {
 function watchForProblems(page) {
   page.on('console', (message) => {
     if (message.type() === 'error') recordProblem(`console error: ${message.text()}`);
+    // Cloudscape reports misused components as warnings with this prefix
+    if (message.type() === 'warning' && message.text().includes(CLOUDSCAPE_WARNING_PREFIX)) {
+      recordProblem(`console warning: ${message.text()}`);
+    }
   });
   page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
   page.on('response', (response) => {
@@ -564,12 +569,17 @@ async function createRestApi(page) {
   log('REST API side navigation');
   await (await showSideNavigation(page)).getByRole('link', { name: /^API: / }).waitFor();
   await clickSideNavigationLink(page, 'Stages');
-  await page.getByRole('table', { name: 'Stages' }).waitFor();
+  // The stage list is a radio group that selects through the URL; the chosen stage's details
+  // show its invoke URL
+  await page
+    .getByRole('radiogroup', { name: 'Stages' })
+    .getByRole('radio', { name: 'test' })
+    .click();
+  await page.waitForURL(/[?&]stage=test/);
   const invokeUrl = await page
-    .getByRole('row')
-    .filter({ hasText: 'test' })
-    .getByText(/_aws\/execute-api/)
-    .first()
+    .getByRole('main')
+    .getByText(/_aws\/execute-api\/[^/]+\/test$/)
+    .last()
     .innerText();
   await screenshot(page, 'rest-stages');
   await expectLambdaAnswer(`${invokeUrl.trim()}/pets`);

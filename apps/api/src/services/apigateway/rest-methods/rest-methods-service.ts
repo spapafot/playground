@@ -1,0 +1,248 @@
+import {
+  ConflictException,
+  DeleteIntegrationResponseCommand,
+  DeleteMethodResponseCommand,
+  GetMethodCommand,
+  type IntegrationResponse,
+  type Method,
+  PutIntegrationCommand,
+  PutIntegrationResponseCommand,
+  PutMethodResponseCommand,
+  UpdateMethodCommand,
+  UpdateMethodResponseCommand,
+} from '@aws-sdk/client-api-gateway';
+import type { ApigatewayContext } from '../apigateway-context.js';
+import { grantApiInvokePermission } from '../lambda-permission.js';
+import {
+  ensureRequestValidator,
+  type RequestValidatorKind,
+  withRequestValidator,
+} from '../rest-apis/request-validators.js';
+import {
+  EMPTY_MODEL,
+  isProxyIntegration,
+  JSON_CONTENT_TYPE,
+  type MethodIntegrationInput,
+  type RestMethodDetail,
+  SUCCESS_STATUS_CODE,
+  toPutIntegrationInput,
+  toRestMethodDetail,
+} from '../rest-apis/rest-api-mappers.js';
+import {
+  type MethodRequestInput,
+  type MethodResponseInput,
+  methodRequestPatches,
+  methodResponsePatches,
+  toResponseHeaderParameters,
+} from './method-patches.js';
+
+export interface MethodKey {
+  restApiId: string;
+  resourceId: string;
+  httpMethod: string;
+}
+
+/** The Edit method request form, with the console's validator choice instead of an ID. */
+export type EditMethodRequestInput = Omit<MethodRequestInput, 'requestValidatorId'> & {
+  requestValidator: RequestValidatorKind;
+};
+
+export interface IntegrationRequestInput {
+  integration: MethodIntegrationInput;
+  timeoutInMillis: number;
+  passthroughBehavior: 'WHEN_NO_MATCH' | 'WHEN_NO_TEMPLATES' | 'NEVER';
+  contentHandling: 'CONVERT_TO_TEXT' | 'CONVERT_TO_BINARY' | null;
+  requestParameters: Record<string, string>;
+  requestTemplates: Record<string, string>;
+}
+
+export interface IntegrationResponseInput {
+  selectionPattern: string;
+  contentHandling: 'CONVERT_TO_TEXT' | 'CONVERT_TO_BINARY' | null;
+  headerMappings: Record<string, string>;
+  templates: Record<string, string>;
+}
+
+function conflict(message: string): ConflictException {
+  return new ConflictException({ message, $metadata: {} });
+}
+
+/** Editing a REST method after it exists: its request, integration and responses. */
+export function createRestMethodsService(context: ApigatewayContext) {
+  const { region } = context;
+  const getClient = context.rest;
+
+  async function getRawMethod(key: MethodKey): Promise<Method> {
+    return getClient().send(new GetMethodCommand(key));
+  }
+
+  async function getMethod(key: MethodKey): Promise<RestMethodDetail> {
+    return withRequestValidator(
+      getClient(),
+      key.restApiId,
+      toRestMethodDetail(await getRawMethod(key)),
+    );
+  }
+
+  async function updateMethodRequest(
+    key: MethodKey,
+    input: EditMethodRequestInput,
+  ): Promise<RestMethodDetail> {
+    const { requestValidator, ...settings } = input;
+    const current = await getRawMethod(key);
+    const requestValidatorId = await ensureRequestValidator(
+      getClient(),
+      key.restApiId,
+      requestValidator,
+    );
+    const patchOperations = methodRequestPatches(current, { ...settings, requestValidatorId });
+    if (patchOperations.length > 0) {
+      await getClient().send(new UpdateMethodCommand({ ...key, patchOperations }));
+    }
+    return getMethod(key);
+  }
+
+  async function putIntegrationResponse(
+    key: MethodKey,
+    statusCode: string,
+    response: IntegrationResponse,
+  ): Promise<void> {
+    await getClient().send(
+      new PutIntegrationResponseCommand({
+        ...key,
+        statusCode,
+        selectionPattern: response.selectionPattern,
+        contentHandling: response.contentHandling,
+        responseParameters: response.responseParameters,
+        responseTemplates: response.responseTemplates,
+      }),
+    );
+  }
+
+  /**
+   * PutIntegration drops the method's integration responses, so a non-proxy integration gets
+   * them back afterwards; one that had none gets the 200 response a new method gets.
+   */
+  async function restoreResponses(key: MethodKey, before: Method): Promise<void> {
+    const previous = Object.values(before.methodIntegration?.integrationResponses ?? {});
+    for (const response of previous) {
+      await putIntegrationResponse(key, response.statusCode ?? SUCCESS_STATUS_CODE, response);
+    }
+    if (previous.length > 0) return;
+    if (!before.methodResponses?.[SUCCESS_STATUS_CODE]) {
+      await getClient().send(
+        new PutMethodResponseCommand({
+          ...key,
+          statusCode: SUCCESS_STATUS_CODE,
+          responseModels: { [JSON_CONTENT_TYPE]: EMPTY_MODEL },
+        }),
+      );
+    }
+    await putIntegrationResponse(key, SUCCESS_STATUS_CODE, {});
+  }
+
+  async function updateIntegrationRequest(
+    key: MethodKey,
+    input: IntegrationRequestInput,
+  ): Promise<RestMethodDetail> {
+    const before = await getRawMethod(key);
+    const { integration } = input;
+    await getClient().send(
+      new PutIntegrationCommand({
+        ...key,
+        ...toPutIntegrationInput(integration, key.httpMethod, region),
+        timeoutInMillis: input.timeoutInMillis,
+        passthroughBehavior: input.passthroughBehavior,
+        contentHandling: input.contentHandling ?? undefined,
+        requestParameters: input.requestParameters,
+        requestTemplates: input.requestTemplates,
+      }),
+    );
+    if (!isProxyIntegration(integration)) await restoreResponses(key, before);
+    if (integration.type === 'lambda' && integration.grantPermission) {
+      await grantApiInvokePermission(context.lambda(), integration.functionArn, key.restApiId);
+    }
+    return getMethod(key);
+  }
+
+  async function createMethodResponse(
+    key: MethodKey,
+    statusCode: string,
+    input: MethodResponseInput,
+  ): Promise<RestMethodDetail> {
+    await getClient().send(
+      new PutMethodResponseCommand({
+        ...key,
+        statusCode,
+        responseParameters: toResponseHeaderParameters(input.headers),
+        responseModels: input.models,
+      }),
+    );
+    return getMethod(key);
+  }
+
+  async function updateMethodResponse(
+    key: MethodKey,
+    statusCode: string,
+    input: MethodResponseInput,
+  ): Promise<RestMethodDetail> {
+    const current = await getRawMethod(key);
+    const response = current.methodResponses?.[statusCode];
+    const patchOperations = methodResponsePatches(response ?? {}, input);
+    // An unknown status code still goes to the emulator, which answers it with a 404
+    if (patchOperations.length > 0 || !response) {
+      await getClient().send(
+        new UpdateMethodResponseCommand({ ...key, statusCode, patchOperations }),
+      );
+    }
+    return getMethod(key);
+  }
+
+  async function deleteMethodResponse(key: MethodKey, statusCode: string): Promise<void> {
+    await getClient().send(new DeleteMethodResponseCommand({ ...key, statusCode }));
+  }
+
+  /** PutIntegrationResponse overwrites, so create checks first that the code is still free. */
+  async function createIntegrationResponse(
+    key: MethodKey,
+    statusCode: string,
+    input: IntegrationResponseInput,
+  ): Promise<RestMethodDetail> {
+    const current = await getRawMethod(key);
+    if (current.methodIntegration?.integrationResponses?.[statusCode]) {
+      throw conflict(`An integration response for status code ${statusCode} already exists.`);
+    }
+    return saveIntegrationResponse(key, statusCode, input);
+  }
+
+  async function saveIntegrationResponse(
+    key: MethodKey,
+    statusCode: string,
+    input: IntegrationResponseInput,
+  ): Promise<RestMethodDetail> {
+    await putIntegrationResponse(key, statusCode, {
+      selectionPattern: input.selectionPattern || undefined,
+      contentHandling: input.contentHandling ?? undefined,
+      responseParameters: toResponseHeaderParameters(input.headerMappings),
+      responseTemplates: input.templates,
+    });
+    return getMethod(key);
+  }
+
+  async function deleteIntegrationResponse(key: MethodKey, statusCode: string): Promise<void> {
+    await getClient().send(new DeleteIntegrationResponseCommand({ ...key, statusCode }));
+  }
+
+  return {
+    updateMethodRequest,
+    updateIntegrationRequest,
+    createMethodResponse,
+    updateMethodResponse,
+    deleteMethodResponse,
+    createIntegrationResponse,
+    updateIntegrationResponse: saveIntegrationResponse,
+    deleteIntegrationResponse,
+  };
+}
+
+export type RestMethodsService = ReturnType<typeof createRestMethodsService>;

@@ -1,14 +1,50 @@
 import { lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
-import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
-import {
-  HttpApiBreadcrumbs,
-  HttpApiNavigation,
-  RestApiBreadcrumbs,
-  RestApiNavigation,
-} from './ApiNavigation';
+import type { ServiceDefinition } from '../types';
+import { HttpApiNavigation } from './ApiNavigation';
 import { APIGATEWAY_BASE_PATH, apigatewayPaths } from './apigateway-paths';
+import { ACCOUNT_ROUTES, SETTINGS_TITLE } from './account/account-routes';
+import { API_KEY_ROUTES, API_KEYS_TITLE } from './api-keys/api-keys-routes';
+import { API_SETTINGS_ROUTES } from './api-settings/api-settings-routes';
+import {
+  CLIENT_CERTIFICATE_ROUTES,
+  CLIENT_CERTIFICATES_TITLE,
+} from './client-certificates/client-certificates-routes';
+import { HTTP_AUTHORIZATION_ROUTES } from './http-authorizers/http-authorizers-routes';
+import { HTTP_LOGGING_ROUTES } from './http-logging/http-logging-routes';
+import { REST_AUTHORIZER_ROUTES } from './rest-authorizers/rest-authorizers-routes';
+import { REST_CORS_ROUTES } from './rest-cors/rest-cors-routes';
+import { REST_METHOD_ROUTES } from './rest-method/rest-method-routes';
+import { REST_MODEL_ROUTES } from './rest-models/rest-models-routes';
+import { REST_STAGE_ROUTES } from './rest-stages/rest-stages-routes';
+import { USAGE_PLAN_ROUTES, USAGE_PLANS_TITLE } from './usage-plans/usage-plans-routes';
+import {
+  ACCESS_ASSOCIATION_ROUTES,
+  ACCESS_ASSOCIATIONS_TITLE,
+} from './access-associations/access-associations-routes';
+import { DOMAIN_NAME_ROUTES, DOMAIN_NAMES_TITLE } from './domain-names/domain-names-routes';
+import {
+  AGENTCORE_TARGET_ROUTES,
+  AGENTCORE_TARGETS_TITLE,
+} from './agentcore-targets/agentcore-targets-routes';
+import {
+  CREATE_WEBSOCKET_API_ROUTES,
+  WEBSOCKET_API_ROUTES,
+} from './websocket-api/websocket-routes';
+import { VPC_LINK_ROUTES, VPC_LINKS_TITLE } from './vpc-links/vpc-links-routes';
+import {
+  apiId,
+  APIS_BREADCRUMB,
+  APIS_TITLE,
+  CREATE_API_BREADCRUMB,
+  HTTP_API_CHROME,
+  httpSectionBreadcrumbs,
+  REST_API_CHROME,
+  restApiBreadcrumbs,
+  restResourcesBreadcrumbs,
+  resourceId,
+} from './apigateway-route-chrome';
 
 const ApiListPage = lazy(async () => ({
   default: (await import('./apis/ApiListPage')).ApiListPage,
@@ -46,6 +82,9 @@ const CreateStagePage = lazy(async () => ({
 const CreateRestApiPage = lazy(async () => ({
   default: (await import('./rest-api/CreateRestApiPage')).CreateRestApiPage,
 }));
+const ImportHttpApiPage = lazy(async () => ({
+  default: (await import('./api-import/ImportHttpApiPage')).ImportHttpApiPage,
+}));
 const RestResourcesPage = lazy(async () => ({
   default: (await import('./rest-api/RestResourcesPage')).RestResourcesPage,
 }));
@@ -54,12 +93,6 @@ const CreateResourcePage = lazy(async () => ({
 }));
 const CreateMethodPage = lazy(async () => ({
   default: (await import('./rest-api/CreateMethodPage')).CreateMethodPage,
-}));
-const MethodDetailPage = lazy(async () => ({
-  default: (await import('./rest-api/MethodDetailPage')).MethodDetailPage,
-}));
-const RestStagesPage = lazy(async () => ({
-  default: (await import('./rest-api/RestStagesPage')).RestStagesPage,
 }));
 const RestApiSettingsPage = lazy(async () => ({
   default: (await import('./rest-api/RestApiSettingsPage')).RestApiSettingsPage,
@@ -83,58 +116,6 @@ const HttpMetricsPage = lazy(async () => ({
   default: (await import('./http-api/RouteSettingsPage')).HttpMetricsPage,
 }));
 
-const APIS_TITLE = 'APIs';
-const APIS_BREADCRUMB: Breadcrumb = { text: APIS_TITLE, href: apigatewayPaths.apis };
-const CREATE_API_BREADCRUMB: Breadcrumb = { text: 'Create API', href: apigatewayPaths.createApi };
-
-function apiId(params: RouteParams): string {
-  return params.apiId ?? '';
-}
-
-/** The console links the API crumb ("<name> (<id>)", see HttpApiBreadcrumbs) to Routes. */
-function httpApiBreadcrumbs(params: RouteParams): Breadcrumb[] {
-  return [
-    APIS_BREADCRUMB,
-    { text: apiId(params), href: apigatewayPaths.httpRoutes(apiId(params)) },
-  ];
-}
-
-/** Every route inside one HTTP API shows the API's own side navigation and crumbs. */
-const HTTP_API_CHROME = {
-  sideNavigation: HttpApiNavigation,
-  breadcrumbGroup: HttpApiBreadcrumbs,
-};
-const REST_API_CHROME = {
-  sideNavigation: RestApiNavigation,
-  breadcrumbGroup: RestApiBreadcrumbs,
-};
-
-function httpSectionBreadcrumbs(
-  params: RouteParams,
-  text: string,
-  href: (id: string) => string,
-): Breadcrumb[] {
-  return [...httpApiBreadcrumbs(params), { text, href: href(apiId(params)) }];
-}
-
-function restApiBreadcrumbs(params: RouteParams): Breadcrumb[] {
-  return [
-    APIS_BREADCRUMB,
-    { text: apiId(params), href: apigatewayPaths.restResources(apiId(params)) },
-  ];
-}
-
-function restResourcesBreadcrumbs(params: RouteParams): Breadcrumb[] {
-  return [
-    ...restApiBreadcrumbs(params),
-    { text: 'Resources', href: apigatewayPaths.restResources(apiId(params)) },
-  ];
-}
-
-function resourceId(params: RouteParams): string {
-  return params.resourceId ?? '';
-}
-
 export const apigatewayService: ServiceDefinition = {
   id: 'apigateway',
   name: 'API Gateway',
@@ -145,7 +126,18 @@ export const apigatewayService: ServiceDefinition = {
   icon: SERVICE_ICONS.apigateway,
   basePath: APIGATEWAY_BASE_PATH,
   homePath: apigatewayPaths.apis,
-  navItems: [{ type: 'link', text: APIS_TITLE, href: apigatewayPaths.apis }],
+  navItems: [
+    { type: 'link', text: APIS_TITLE, href: apigatewayPaths.apis },
+    { type: 'link', text: DOMAIN_NAMES_TITLE, href: apigatewayPaths.domainNames },
+    { type: 'link', text: ACCESS_ASSOCIATIONS_TITLE, href: apigatewayPaths.accessAssociations },
+    { type: 'link', text: VPC_LINKS_TITLE, href: apigatewayPaths.vpcLinks },
+    { type: 'link', text: AGENTCORE_TARGETS_TITLE, href: apigatewayPaths.agentCoreTargets },
+    { type: 'divider' },
+    { type: 'link', text: USAGE_PLANS_TITLE, href: apigatewayPaths.usagePlans },
+    { type: 'link', text: API_KEYS_TITLE, href: apigatewayPaths.apiKeys },
+    { type: 'link', text: CLIENT_CERTIFICATES_TITLE, href: apigatewayPaths.clientCertificates },
+    { type: 'link', text: SETTINGS_TITLE, href: apigatewayPaths.settings },
+  ],
   routes: [
     {
       path: apigatewayPaths.apis,
@@ -172,6 +164,17 @@ export const apigatewayService: ServiceDefinition = {
       closesNavigation: true,
     },
     {
+      path: apigatewayPaths.importHttpApi,
+      component: ImportHttpApiPage,
+      pageTitle: () => `Import HTTP API | ${APIS_TITLE}`,
+      breadcrumbs: () => [
+        APIS_BREADCRUMB,
+        CREATE_API_BREADCRUMB,
+        { text: 'Import HTTP API', href: apigatewayPaths.importHttpApi },
+      ],
+      closesNavigation: true,
+    },
+    {
       path: apigatewayPaths.createRestApi,
       component: CreateRestApiPage,
       pageTitle: () => `Create REST API | ${APIS_TITLE}`,
@@ -182,6 +185,8 @@ export const apigatewayService: ServiceDefinition = {
       ],
       closesNavigation: true,
     },
+    ...CREATE_WEBSOCKET_API_ROUTES,
+    ...WEBSOCKET_API_ROUTES,
     {
       path: apigatewayPaths.httpApiPattern,
       component: HttpApiDetailPage,
@@ -354,33 +359,22 @@ export const apigatewayService: ServiceDefinition = {
       closesNavigation: true,
       ...REST_API_CHROME,
     },
-    {
-      path: apigatewayPaths.restMethodPattern,
-      component: MethodDetailPage,
-      pageTitle: (params) => `${params.httpMethod ?? ''} | Resources | ${apiId(params)}`,
-      breadcrumbs: (params) => [
-        ...restResourcesBreadcrumbs(params),
-        {
-          text: params.httpMethod ?? '',
-          href: apigatewayPaths.restMethod(
-            apiId(params),
-            resourceId(params),
-            params.httpMethod ?? '',
-          ),
-        },
-      ],
-      ...REST_API_CHROME,
-    },
-    {
-      path: apigatewayPaths.restStagesPattern,
-      component: RestStagesPage,
-      pageTitle: (params) => `Stages | ${apiId(params)}`,
-      breadcrumbs: (params) => [
-        ...restApiBreadcrumbs(params),
-        { text: 'Stages', href: apigatewayPaths.restStages(apiId(params)) },
-      ],
-      ...REST_API_CHROME,
-    },
+    ...REST_METHOD_ROUTES,
+    ...REST_CORS_ROUTES,
+    ...REST_AUTHORIZER_ROUTES,
+    ...REST_MODEL_ROUTES,
+    ...DOMAIN_NAME_ROUTES,
+    ...AGENTCORE_TARGET_ROUTES,
+    ...ACCESS_ASSOCIATION_ROUTES,
+    ...VPC_LINK_ROUTES,
+    ...API_KEY_ROUTES,
+    ...USAGE_PLAN_ROUTES,
+    ...CLIENT_CERTIFICATE_ROUTES,
+    ...ACCOUNT_ROUTES,
+    ...REST_STAGE_ROUTES,
+    ...HTTP_AUTHORIZATION_ROUTES,
+    ...HTTP_LOGGING_ROUTES,
+    ...API_SETTINGS_ROUTES,
     {
       path: apigatewayPaths.restSettingsPattern,
       component: RestApiSettingsPage,

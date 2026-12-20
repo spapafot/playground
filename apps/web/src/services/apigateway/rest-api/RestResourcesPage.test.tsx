@@ -97,6 +97,66 @@ describe('RestResourcesPage', () => {
       expect(getRequestBodies(fetchMock, 'DELETE', `${RESOURCES_API_PATH}/pets01`)).toHaveLength(1);
     });
 
+    it('should confirm a deleted resource after the refreshed tree no longer has it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let resources = createRestResources();
+      mockApi({
+        [API_PATH]: { body: { restApi } },
+        [RESOURCES_API_PATH]: () => ({ body: { resources } }),
+        [`DELETE ${RESOURCES_API_PATH}/pets01`]: () => {
+          resources = resources.filter((resource) => !resource.path.startsWith('/pets'));
+          return { status: 204 };
+        },
+      });
+      renderApp(`${RESOURCES_PATH}/pets01`);
+      await screen.findByRole('table', { name: 'Methods' });
+
+      // Act
+      await user.click(screen.getAllByRole('button', { name: 'Delete' })[0] as HTMLElement);
+      const dialog = within(await screen.findByRole('dialog'));
+      await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText('Resource /pets deleted successfully.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('should confirm a deleted method after the refreshed tree no longer has it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let resources = createRestResources();
+      mockApi({
+        [API_PATH]: { body: { restApi } },
+        [RESOURCES_API_PATH]: () => ({ body: { resources } }),
+        [`DELETE ${RESOURCES_API_PATH}/pets01/methods/GET`]: () => {
+          resources = resources.map((resource) =>
+            resource.id === 'pets01'
+              ? {
+                  ...resource,
+                  methods: resource.methods.filter((method) => method.httpMethod !== 'GET'),
+                }
+              : resource,
+          );
+          return { status: 204 };
+        },
+      });
+      renderApp(`${RESOURCES_PATH}/pets01`);
+      await user.click(await screen.findByRole('radio', { name: 'Select GET' }));
+
+      // Act
+      const deleteButtons = screen.getAllByRole('button', { name: 'Delete' });
+      await user.click(deleteButtons[deleteButtons.length - 1] as HTMLElement);
+      const dialog = within(await screen.findByRole('dialog'));
+      await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(
+        await screen.findByText('Method GET on /pets deleted successfully.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
     it('should delete the selected method of a resource', async () => {
       // Arrange
       const user = userEvent.setup();

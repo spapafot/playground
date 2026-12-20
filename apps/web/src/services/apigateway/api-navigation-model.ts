@@ -30,6 +30,10 @@ export function buildHttpApiNavItems(
 ): SideNavigationProps.Item[] {
   return [
     link('APIs', apigatewayPaths.apis),
+    link('Custom domain names', apigatewayPaths.domainNames),
+    link('Domain name access associations', apigatewayPaths.accessAssociations),
+    link('VPC links', apigatewayPaths.vpcLinks),
+    link('AgentCore targets', apigatewayPaths.agentCoreTargets),
     { type: 'divider' },
     link(formatApiNavText(apiId, apiName), apigatewayPaths.httpApi(apiId)),
     { type: 'divider' },
@@ -38,16 +42,21 @@ export function buildHttpApiNavItems(
       text: 'Develop',
       items: [
         link('Routes', apigatewayPaths.httpRoutes(apiId)),
+        link('Authorization', apigatewayPaths.httpAuthorization(apiId)),
         link('Integrations', apigatewayPaths.httpIntegrations(apiId)),
         link('CORS', apigatewayPaths.httpCors(apiId)),
         link('Reimport', apigatewayPaths.httpReimport(apiId)),
+        link('Export', apigatewayPaths.httpExport(apiId)),
       ],
     },
     { type: 'section', text: 'Deploy', items: [link('Stages', apigatewayPaths.httpStages(apiId))] },
     {
       type: 'section',
       text: 'Monitor',
-      items: [link('Metrics', apigatewayPaths.httpMetrics(apiId))],
+      items: [
+        link('Metrics', apigatewayPaths.httpMetrics(apiId)),
+        link('Logging', apigatewayPaths.httpLogging(apiId)),
+      ],
     },
     {
       type: 'section',
@@ -64,12 +73,41 @@ export function buildRestApiNavItems(
 ): SideNavigationProps.Item[] {
   return [
     link('APIs', apigatewayPaths.apis),
+    link('Custom domain names', apigatewayPaths.domainNames),
+    link('Domain name access associations', apigatewayPaths.accessAssociations),
+    link('VPC links', apigatewayPaths.vpcLinks),
+    link('AgentCore targets', apigatewayPaths.agentCoreTargets),
     { type: 'divider' },
     link(formatApiNavText(apiId, apiName), apigatewayPaths.restApi(apiId)),
     { type: 'divider' },
     link('Resources', apigatewayPaths.restResources(apiId)),
     link('Stages', apigatewayPaths.restStages(apiId)),
+    link('Authorizers', apigatewayPaths.restAuthorizers(apiId)),
+    link('Models', apigatewayPaths.restModels(apiId)),
     link('API settings', apigatewayPaths.restSettings(apiId)),
+  ];
+}
+
+/** Built without a capture: the sections Playground has for a WebSocket API. */
+export function buildWebSocketApiNavItems(
+  apiId: string,
+  apiName: string | undefined,
+): SideNavigationProps.Item[] {
+  return [
+    link('APIs', apigatewayPaths.apis),
+    link('Custom domain names', apigatewayPaths.domainNames),
+    link('Domain name access associations', apigatewayPaths.accessAssociations),
+    link('VPC links', apigatewayPaths.vpcLinks),
+    link('AgentCore targets', apigatewayPaths.agentCoreTargets),
+    { type: 'divider' },
+    link(formatApiNavText(apiId, apiName), apigatewayPaths.webSocketApi(apiId)),
+    { type: 'divider' },
+    link('Routes', apigatewayPaths.webSocketRoutes(apiId)),
+    link('Authorizers', apigatewayPaths.webSocketAuthorizers(apiId)),
+    link('Models', apigatewayPaths.webSocketModels(apiId)),
+    link('Stages', apigatewayPaths.webSocketStages(apiId)),
+    link('Metrics', apigatewayPaths.webSocketMetrics(apiId)),
+    link('API settings', apigatewayPaths.webSocketSettings(apiId)),
   ];
 }
 

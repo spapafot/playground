@@ -11,17 +11,16 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateHttpStageName } from '../apigateway-format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateHttpStage } from '../apigateway-queries';
+import { useFormFlash } from '../use-form-flash';
 
 /** Built without a capture, from console conventions. */
 export function CreateStagePage() {
   const apiId = useParams().apiId ?? '';
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-create-stage-page');
   const createStage = useCreateHttpStage(apiId);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -38,10 +37,10 @@ export function CreateStagePage() {
       { name: stageName, autoDeploy, description: description.trim() || undefined },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully created stage ${stageName}.` });
+          flash.reportSuccess(`Successfully created stage ${stageName}.`);
           navigate(apigatewayPaths.httpStages(apiId));
         },
-        onError: (error) => reportError(error, `Failed to create stage ${stageName}`),
+        onError: (error) => flash.reportFailure(error, `Failed to create stage ${stageName}`),
       },
     );
   }

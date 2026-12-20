@@ -46,10 +46,10 @@ export function useStageSelection(): StageSelection {
 }
 
 /** The console opens stage settings on $default, so Playground falls back to it, then the first. */
-export function findShownStage(
-  stages: readonly HttpStage[],
+export function findShownStage<Stage extends Pick<HttpStage, 'name'>>(
+  stages: readonly Stage[],
   stageName: string | null,
-): HttpStage | undefined {
+): Stage | undefined {
   if (stageName !== null) return stages.find((stage) => stage.name === stageName);
   return stages.find((stage) => stage.name === DEFAULT_STAGE_NAME) ?? stages[0];
 }

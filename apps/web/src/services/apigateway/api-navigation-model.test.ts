@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildHttpApiNavItems,
   buildRestApiNavItems,
+  buildWebSocketApiNavItems,
   formatApiNavText,
   withApiNameCrumb,
 } from './api-navigation-model';
@@ -45,6 +46,10 @@ describe('buildHttpApiNavItems', () => {
     // Assert
     expect(items.map((item) => ('text' in item ? item.text : '---'))).toEqual([
       'APIs',
+      'Custom domain names',
+      'Domain name access associations',
+      'VPC links',
+      'AgentCore targets',
       '---',
       `API: orders-api(${API_ID})`,
       '---',
@@ -55,13 +60,23 @@ describe('buildHttpApiNavItems', () => {
     ]);
     expect(collectLinks(items)).toEqual([
       { text: 'APIs', href: '/apigateway/apis' },
+      { text: 'Custom domain names', href: '/apigateway/domain-names' },
+      {
+        text: 'Domain name access associations',
+        href: '/apigateway/domain-name-access-associations',
+      },
+      { text: 'VPC links', href: '/apigateway/vpc-links' },
+      { text: 'AgentCore targets', href: '/apigateway/agentcore-targets' },
       { text: `API: orders-api(${API_ID})`, href: HTTP_API_PATH },
       { text: 'Routes', href: `${HTTP_API_PATH}/routes` },
+      { text: 'Authorization', href: `${HTTP_API_PATH}/authorization` },
       { text: 'Integrations', href: `${HTTP_API_PATH}/integrations` },
       { text: 'CORS', href: `${HTTP_API_PATH}/cors` },
       { text: 'Reimport', href: `${HTTP_API_PATH}/reimport` },
+      { text: 'Export', href: `${HTTP_API_PATH}/export` },
       { text: 'Stages', href: `${HTTP_API_PATH}/stages` },
       { text: 'Metrics', href: `${HTTP_API_PATH}/metrics` },
+      { text: 'Logging', href: `${HTTP_API_PATH}/logging` },
       { text: 'Throttling', href: `${HTTP_API_PATH}/throttling` },
     ]);
   });
@@ -75,12 +90,40 @@ describe('buildRestApiNavItems', () => {
     // Assert
     expect(links).toEqual([
       { text: 'APIs', href: '/apigateway/apis' },
+      { text: 'Custom domain names', href: '/apigateway/domain-names' },
+      {
+        text: 'Domain name access associations',
+        href: '/apigateway/domain-name-access-associations',
+      },
+      { text: 'VPC links', href: '/apigateway/vpc-links' },
+      { text: 'AgentCore targets', href: '/apigateway/agentcore-targets' },
       { text: `API: pets-api(${API_ID})`, href: REST_API_PATH },
       { text: 'Resources', href: `${REST_API_PATH}/resources` },
       { text: 'Stages', href: `${REST_API_PATH}/stages` },
+      { text: 'Authorizers', href: `${REST_API_PATH}/authorizers` },
+      { text: 'Models', href: `${REST_API_PATH}/models` },
       { text: 'API settings', href: `${REST_API_PATH}/settings` },
     ]);
     expect(new Set(links.map((link) => link.href)).size).toBe(links.length);
+  });
+});
+
+describe('buildWebSocketApiNavItems', () => {
+  it('should list the routes, authorizers, models, stages, metrics and settings of the API after the service links', () => {
+    // Act
+    const links = collectLinks(buildWebSocketApiNavItems(API_ID, 'chat'));
+
+    // Assert
+    const apiPath = `/apigateway/apis/websocket/${API_ID}`;
+    expect(links.slice(-7)).toEqual([
+      { text: `API: chat(${API_ID})`, href: apiPath },
+      { text: 'Routes', href: `${apiPath}/routes` },
+      { text: 'Authorizers', href: `${apiPath}/authorizers` },
+      { text: 'Models', href: `${apiPath}/models` },
+      { text: 'Stages', href: `${apiPath}/stages` },
+      { text: 'Metrics', href: `${apiPath}/metrics` },
+      { text: 'API settings', href: `${apiPath}/settings` },
+    ]);
   });
 });
 

@@ -1,7 +1,7 @@
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { useDeleteApis } from '../apigateway-queries';
 import type { ApiProtocol } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 
 const CONFIRMATION_TEXT = 'confirm';
 
@@ -24,8 +24,7 @@ function describeApis(apis: readonly ApiToDelete[]): string {
 
 /** Built without a capture, from console conventions. Mount it only while it is open. */
 export function DeleteApisModal({ apis, onDismiss, onDeleted }: DeleteApisModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-apis-delete-apis-modal');
   const deleteApis = useDeleteApis();
 
   function confirmDelete(): void {
@@ -35,17 +34,16 @@ export function DeleteApisModal({ apis, onDismiss, onDeleted }: DeleteApisModalP
         onSuccess: ({ deletedIds, failures }) => {
           for (const failure of failures) {
             const name = apis.find((api) => api.id === failure.id)?.name ?? failure.id;
-            reportError(failure.error, `Failed to delete API ${name}`);
+            flash.reportFailure(failure.error, `Failed to delete API ${name}`);
           }
           if (deletedIds.length === 0) return;
           const deletedApis = apis.filter((api) => deletedIds.includes(api.id));
-          notify({
-            type: 'success',
-            content: `Successfully deleted ${deletedApis.length === 1 ? 'API ' : ''}${describeApis(deletedApis)}.`,
-          });
+          flash.reportSuccess(
+            `Successfully deleted ${deletedApis.length === 1 ? 'API ' : ''}${describeApis(deletedApis)}.`,
+          );
           onDeleted();
         },
-        onError: (error) => reportError(error, 'Failed to delete APIs'),
+        onError: (error) => flash.reportFailure(error, 'Failed to delete APIs'),
         onSettled: onDismiss,
       },
     );

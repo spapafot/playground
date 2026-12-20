@@ -19,7 +19,6 @@ import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import {
   type RouteSettingsChange,
   useApigatewayAccount,
@@ -28,7 +27,9 @@ import {
   useUpdateRouteSettings,
 } from '../apigateway-queries';
 import type { HttpRouteSettings, HttpStage } from '../apigateway-types';
+import { StageMetricsCharts } from '../http-metrics/StageMetricsCharts';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
+import { useFormFlash } from '../use-form-flash';
 import { HttpApiLayout } from './HttpApiLayout';
 import {
   buildRouteSettingsTree,
@@ -215,8 +216,7 @@ function SettingsEditor({
   settings,
   onDismiss,
 }: SettingsEditorProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-settings-editor');
   const updateSettings = useUpdateRouteSettings(apiId);
   const subject =
     routeKey === undefined
@@ -228,10 +228,10 @@ function SettingsEditor({
       { stageName, routeKey, input },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully updated ${subject}.` });
+          flash.reportSuccess(`Successfully updated ${subject}.`);
           onDismiss();
         },
-        onError: (error) => reportError(error, `Failed to update ${subject}`),
+        onError: (error) => flash.reportFailure(error, `Failed to update ${subject}`),
       },
     );
   }
@@ -274,8 +274,7 @@ function SettingsPanels({
   selectedRouteKey: string | null;
   onRouteDeleted: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-settings-panels');
   const deleteSettings = useDeleteRouteSettings(apiId);
   const [dialog, setDialog] = useState<Dialog>(null);
   const text = TEXT[kind];
@@ -286,10 +285,11 @@ function SettingsPanels({
       { stageName: stage.name, routeKey },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully deleted the settings of ${routeKey}.` });
+          flash.reportSuccess(`Successfully deleted the settings of ${routeKey}.`);
           onRouteDeleted();
         },
-        onError: (error) => reportError(error, `Failed to delete the settings of ${routeKey}`),
+        onError: (error) =>
+          flash.reportFailure(error, `Failed to delete the settings of ${routeKey}`),
         onSettled: () => setDialog(null),
       },
     );
@@ -467,7 +467,7 @@ function RouteSettingsPage({ kind }: { kind: SettingsKind }) {
         </Container>
       );
     }
-    return (
+    const settings = (
       <Grid gridDefinition={[TREE_COLUMNS, DETAIL_COLUMNS]}>
         <RouteSettingsTree
           apiName={apiName}
@@ -484,6 +484,13 @@ function RouteSettingsPage({ kind }: { kind: SettingsKind }) {
           onRouteDeleted={() => selection.selectRoute(null)}
         />
       </Grid>
+    );
+    if (kind === 'throttling') return settings;
+    return (
+      <SpaceBetween size="l">
+        {settings}
+        <StageMetricsCharts key={stage.name} apiId={apiId} stageName={stage.name} />
+      </SpaceBetween>
     );
   }
 

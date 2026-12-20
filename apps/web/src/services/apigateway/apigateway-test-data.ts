@@ -72,6 +72,8 @@ export function createHttpRoute(overrides: Partial<HttpRoute> = {}): HttpRoute {
     path,
     integrationId: 'integ01',
     authorizationType: 'NONE',
+    authorizerId: null,
+    authorizationScopes: [],
     ...overrides,
   };
 }
@@ -128,6 +130,7 @@ export function createHttpStage(overrides: Partial<HttpStage> = {}): HttpStage {
       detailedMetricsEnabled: false,
     },
     routeSettings: [],
+    accessLog: null,
     ...overrides,
   };
 }
@@ -144,9 +147,20 @@ export function createRestApiDetail(overrides: Partial<RestApiDetail> = {}): Res
     rootResourceId: 'root01',
     ipAddressType: 'ipv4',
     apiKeySource: 'HEADER',
+    disableExecuteApiEndpoint: false,
+    minimumCompressionSize: null,
+    binaryMediaTypes: [],
     ...overrides,
   };
 }
+
+const INTEGRATION_DEFAULTS = {
+  requestParameters: {},
+  connectionType: 'INTERNET',
+  connectionId: null,
+  credentials: null,
+  contentHandling: null,
+};
 
 export function createLambdaProxyMethod(
   overrides: Partial<RestMethodSummary> = {},
@@ -165,6 +179,7 @@ export function createLambdaProxyMethod(
       timeoutInMillis: 29000,
       passthroughBehavior: 'WHEN_NO_MATCH',
       requestTemplates: {},
+      ...INTEGRATION_DEFAULTS,
     },
     ...overrides,
   };
@@ -185,6 +200,7 @@ export function createMockMethod(overrides: Partial<RestMethodSummary> = {}): Re
       timeoutInMillis: 29000,
       passthroughBehavior: 'WHEN_NO_MATCH',
       requestTemplates: { 'application/json': '{"statusCode": 200}' },
+      ...INTEGRATION_DEFAULTS,
     },
     ...overrides,
   };
@@ -199,9 +215,25 @@ export function createRestMethodDetail(
     ...method,
     operationName: null,
     requestValidatorId: null,
+    requestValidator: 'NONE',
+    authorizerId: null,
+    authorizationScopes: [],
     requestParameters: {},
-    methodResponseStatusCodes: isProxy ? [] : ['200'],
-    integrationResponseStatusCodes: isProxy ? [] : ['200'],
+    requestModels: {},
+    methodResponses: isProxy
+      ? []
+      : [{ statusCode: '200', headers: {}, models: { 'application/json': 'Empty' } }],
+    integrationResponses: isProxy
+      ? []
+      : [
+          {
+            statusCode: '200',
+            selectionPattern: null,
+            contentHandling: null,
+            headerMappings: {},
+            templates: {},
+          },
+        ],
     ...overrides,
   };
 }

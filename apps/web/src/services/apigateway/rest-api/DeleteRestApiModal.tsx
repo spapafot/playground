@@ -1,6 +1,6 @@
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { useDeleteApis } from '../apigateway-queries';
+import { useFormFlash } from '../use-form-flash';
 
 const CONFIRMATION_TEXT = 'confirm';
 
@@ -18,8 +18,7 @@ export function DeleteRestApiModal({
   onDismiss,
   onDeleted,
 }: DeleteRestApiModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-api-delete-rest-api-modal');
   const deleteApis = useDeleteApis();
 
   function confirmDelete(): void {
@@ -27,15 +26,15 @@ export function DeleteRestApiModal({
       onSuccess: ({ failures }) => {
         const failure = failures[0];
         if (failure) {
-          reportError(failure.error, `Failed to delete API ${apiName}`);
+          flash.reportFailure(failure.error, `Failed to delete API ${apiName}`);
           onDismiss();
           return;
         }
-        notify({ type: 'success', content: `Successfully deleted API ${apiName}.` });
+        flash.reportSuccess(`Successfully deleted API ${apiName}.`);
         onDeleted();
       },
       onError: (error) => {
-        reportError(error, `Failed to delete API ${apiName}`);
+        flash.reportFailure(error, `Failed to delete API ${apiName}`);
         onDismiss();
       },
     });

@@ -13,10 +13,10 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateResource, useRestResources } from '../apigateway-queries';
 import type { RestResource } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 import {
   buildResourceTree,
   childPath,
@@ -32,8 +32,7 @@ interface CreateResourceFormProps {
 
 function CreateResourceForm({ apiId, resources, initialParentId }: CreateResourceFormProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-rest-api-create-resource-form');
   const createResource = useCreateResource(apiId);
   const [isProxy, setIsProxy] = useState(false);
   const [parentId, setParentId] = useState(initialParentId);
@@ -62,13 +61,10 @@ function CreateResourceForm({ apiId, resources, initialParentId }: CreateResourc
       { parentId: parent.id, pathPart },
       {
         onSuccess: (created) => {
-          notify({
-            type: 'success',
-            content: `Resource ${childPath(parent.path, pathPart)} created successfully.`,
-          });
+          flash.reportSuccess(`Resource ${childPath(parent.path, pathPart)} created successfully.`);
           navigate(apigatewayPaths.restResource(apiId, created.id));
         },
-        onError: (error) => reportError(error, 'Failed to create resource'),
+        onError: (error) => flash.reportFailure(error, 'Failed to create resource'),
       },
     );
   }

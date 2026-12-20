@@ -15,10 +15,10 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useHttpApi, useUpdateCors } from '../apigateway-queries';
 import type { HttpApiDetail } from '../apigateway-types';
+import { useFormFlash } from '../use-form-flash';
 import {
   CORS_METHODS,
   type CorsFormValues,
@@ -37,8 +37,7 @@ const METHOD_OPTIONS = CORS_METHODS.map((method) => ({
 
 function CorsForm({ api }: { api: HttpApiDetail }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-cors-form');
   const updateCors = useUpdateCors(api.id);
   const [values, setValues] = useState<CorsFormValues>(() => toCorsFormValues(api.cors));
   const [showsErrors, setShowsErrors] = useState(false);
@@ -55,10 +54,10 @@ function CorsForm({ api }: { api: HttpApiDetail }) {
     if (Object.keys(validateCorsForm(values)).length > 0) return;
     updateCors.mutate(toCorsInput(values), {
       onSuccess: () => {
-        notify({ type: 'success', content: `Successfully configured CORS for ${api.name}.` });
+        flash.reportSuccess(`Successfully configured CORS for ${api.name}.`);
         navigate(corsPath);
       },
-      onError: (error) => reportError(error, 'Failed to configure CORS'),
+      onError: (error) => flash.reportFailure(error, 'Failed to configure CORS'),
     });
   }
 

@@ -80,6 +80,10 @@ export interface RouteSettingsInput {
 
 export interface AccountSettings {
   throttling: { burstLimit: number | null; rateLimit: number | null };
+  /** The role API Gateway assumes to write CloudWatch logs. */
+  cloudwatchRoleArn: string | null;
+  features: string[];
+  apiKeyVersion: string | null;
 }
 
 export interface HttpRoute {
@@ -89,7 +93,11 @@ export interface HttpRoute {
   method: string | null;
   path: string;
   integrationId: string | null;
+  /** NONE, AWS_IAM, JWT or CUSTOM (a Lambda authorizer). */
   authorizationType: string;
+  authorizerId: string | null;
+  /** Scopes a JWT must hold to call the route. */
+  authorizationScopes: string[];
 }
 
 export type IntegrationKind = 'lambda' | 'http' | 'other';
@@ -118,6 +126,8 @@ export interface HttpStage {
   defaultRouteSettings: HttpRouteSettings;
   /** Routes with their own settings, sorted by route key. */
   routeSettings: HttpRouteSettingsEntry[];
+  /** Where and how the stage writes one log line per request; null when it writes none. */
+  accessLog: { destinationArn: string; format: string } | null;
 }
 
 export type IntegrationInput =
@@ -162,9 +172,13 @@ export interface RestApiDetail {
   rootResourceId: string | null;
   ipAddressType: string | null;
   apiKeySource: string | null;
+  disableExecuteApiEndpoint: boolean;
+  /** Smallest answer body in bytes that API Gateway compresses; null when compression is off. */
+  minimumCompressionSize: number | null;
+  binaryMediaTypes: string[];
 }
 
-export type RestIntegrationKind = 'lambda' | 'http' | 'mock' | 'aws' | 'other';
+export type RestIntegrationKind = 'lambda' | 'http' | 'vpc-link' | 'mock' | 'aws' | 'other';
 
 export interface RestIntegrationSummary {
   type: string;
@@ -176,6 +190,14 @@ export interface RestIntegrationSummary {
   timeoutInMillis: number | null;
   passthroughBehavior: string | null;
   requestTemplates: Record<string, string>;
+  /** integration.request.<location>.<name> to a method request value or a 'literal'. */
+  requestParameters: Record<string, string>;
+  connectionType: string | null;
+  /** The VPC link a VPC_LINK integration goes through. */
+  connectionId: string | null;
+  /** The role an AWS service integration assumes. */
+  credentials: string | null;
+  contentHandling: string | null;
 }
 
 export interface RestMethodSummary {
@@ -185,12 +207,39 @@ export interface RestMethodSummary {
   integration: RestIntegrationSummary | null;
 }
 
+export type RequestValidatorKind = 'NONE' | 'BODY' | 'PARAMETERS' | 'BODY_AND_PARAMETERS';
+
+export interface RestMethodResponse {
+  statusCode: string;
+  /** Response header name to whether it is required. */
+  headers: Record<string, boolean>;
+  /** Content type to model name. */
+  models: Record<string, string>;
+}
+
+export interface RestIntegrationResponse {
+  statusCode: string;
+  /** null for the default response. */
+  selectionPattern: string | null;
+  contentHandling: string | null;
+  /** Method response header name to its mapping value. */
+  headerMappings: Record<string, string>;
+  /** Content type to mapping template. */
+  templates: Record<string, string>;
+}
+
 export interface RestMethodDetail extends RestMethodSummary {
   operationName: string | null;
   requestValidatorId: string | null;
+  requestValidator: RequestValidatorKind;
+  authorizerId: string | null;
+  authorizationScopes: string[];
+  /** method.request.<location>.<name> to whether it is required. */
   requestParameters: Record<string, boolean>;
-  methodResponseStatusCodes: string[];
-  integrationResponseStatusCodes: string[];
+  /** Content type to model name. */
+  requestModels: Record<string, string>;
+  methodResponses: RestMethodResponse[];
+  integrationResponses: RestIntegrationResponse[];
 }
 
 export interface RestResource {
@@ -216,12 +265,26 @@ export interface CreateRestApiInput {
   endpointType: RestEndpointType;
   ipAddressType: IpAddressType;
   securityPolicy?: string;
+  /** Copies the resources, methods and settings of this REST API. */
+  cloneFrom?: string;
 }
+
+export type AwsActionType = 'action' | 'path';
 
 export type MethodIntegrationInput =
   | { type: 'lambda'; functionArn: string; proxy: boolean; grantPermission: boolean }
   | { type: 'http'; method: string; url: string; proxy: boolean }
-  | { type: 'mock' };
+  | { type: 'mock' }
+  | {
+      type: 'aws';
+      service: string;
+      subdomain: string;
+      method: string;
+      actionType: AwsActionType;
+      actionValue: string;
+      roleArn: string;
+    }
+  | { type: 'vpc-link'; method: string; url: string; proxy: boolean; vpcLinkId: string };
 
 export interface CreateMethodInput {
   httpMethod: string;

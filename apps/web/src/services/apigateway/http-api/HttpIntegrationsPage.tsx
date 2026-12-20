@@ -10,13 +10,13 @@ import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatSelectionCounter } from '../../../utils/table-text';
 import { formatIntegrationTarget, formatIntegrationType } from '../apigateway-format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useDeleteIntegration, useHttpIntegrations, useHttpRoutes } from '../apigateway-queries';
 import type { HttpIntegration } from '../apigateway-types';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
+import { useFormFlash } from '../use-form-flash';
 import { HttpApiLayout } from './HttpApiLayout';
 
 function TargetCell({ integration }: { integration: HttpIntegration }) {
@@ -67,8 +67,7 @@ function buildColumns(
 
 function IntegrationsTable({ apiId }: { apiId: string }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-integrations-table');
   const integrations = useHttpIntegrations(apiId);
   const routes = useHttpRoutes(apiId);
   const deleteIntegration = useDeleteIntegration(apiId);
@@ -105,10 +104,10 @@ function IntegrationsTable({ apiId }: { apiId: string }) {
     const label = formatIntegrationTarget(integration);
     deleteIntegration.mutate(integration.id, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Successfully deleted integration ${label}.` });
+        flash.reportSuccess(`Successfully deleted integration ${label}.`);
         actions.setSelectedItems([]);
       },
-      onError: (error) => reportError(error, `Failed to delete integration ${label}`),
+      onError: (error) => flash.reportFailure(error, `Failed to delete integration ${label}`),
       onSettled: () => setIsDeleteOpen(false),
     });
   }

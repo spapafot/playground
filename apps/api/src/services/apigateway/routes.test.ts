@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ApigatewayService } from './apigateway-service.js';
-import type { HttpApiService } from './http-api-service.js';
-import type { RestApiService } from './rest-api-service.js';
+import type { ApigatewayService } from './apis/apis-service.js';
+import type { HttpApiService } from './http-apis/http-api-service.js';
+import type { RestApiService } from './rest-apis/rest-api-service.js';
+import type { ApigatewayServices } from './routes.js';
 import { createApigatewayRoutes } from './routes.js';
 
 const API_ID = 'a1b2c3d4e5';
@@ -27,7 +28,6 @@ function createStubs() {
     createResource: vi.fn().mockResolvedValue({ id: 'res1' }),
     getMethod: vi.fn().mockResolvedValue({ httpMethod: 'GET' }),
     deploy: vi.fn().mockResolvedValue({ deploymentId: 'dep1' }),
-    getAccount: vi.fn().mockResolvedValue({ throttling: { burstLimit: 5000, rateLimit: 10000 } }),
     getTags: vi.fn().mockResolvedValue({ team: 'core' }),
     setTags: vi.fn().mockResolvedValue(undefined),
   };
@@ -39,7 +39,7 @@ function createApp(stubs = createStubs()) {
     apis: stubs.apis as unknown as ApigatewayService,
     httpApis: stubs.httpApis as unknown as HttpApiService,
     restApis: stubs.restApis as unknown as RestApiService,
-  });
+  } as ApigatewayServices);
   return { stubs, routes };
 }
 
@@ -389,22 +389,6 @@ describe('API Gateway routes', () => {
         'dev',
         'GET /orders/{id}',
       );
-    });
-  });
-
-  describe('GET /account', () => {
-    it('should answer the account throttling under the account key', async () => {
-      // Arrange
-      const { routes } = createApp();
-
-      // Act
-      const response = await call(routes, '/account');
-
-      // Assert
-      expect(response).toEqual({
-        status: 200,
-        body: { account: { throttling: { burstLimit: 5000, rateLimit: 10000 } } },
-      });
     });
   });
 

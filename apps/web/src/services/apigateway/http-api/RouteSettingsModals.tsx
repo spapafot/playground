@@ -87,7 +87,7 @@ export function EditThrottlingModal({
           </Toggle>
         </FormField>
         {isEnabled && (
-          <>
+          <SpaceBetween size="l">
             <FormField
               label="Burst limit"
               description="The most requests API Gateway accepts at the same moment."
@@ -114,7 +114,7 @@ export function EditThrottlingModal({
                 onChange={({ detail }) => setRateLimit(detail.value)}
               />
             </FormField>
-          </>
+          </SpaceBetween>
         )}
       </SpaceBetween>
     </SettingsModal>

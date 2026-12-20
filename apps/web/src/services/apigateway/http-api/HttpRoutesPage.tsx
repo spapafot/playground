@@ -11,7 +11,6 @@ import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatSelectionCounter } from '../../../utils/table-text';
 import { formatIntegrationTarget } from '../apigateway-format';
 import { apigatewayPaths } from '../apigateway-paths';
@@ -22,10 +21,12 @@ import {
   useUpdateRoute,
 } from '../apigateway-queries';
 import type { HttpIntegration, HttpRoute } from '../apigateway-types';
+import { formatRouteAuthorization } from '../http-authorizers/http-authorizer-form-model';
+import { useHttpAuthorizers } from '../http-authorizers/http-authorizers-queries';
+import type { HttpAuthorizer } from '../http-authorizers/http-authorizers-types';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
+import { useFormFlash } from '../use-form-flash';
 import { HttpApiLayout } from './HttpApiLayout';
-
-const NO_AUTHORIZATION = 'NONE';
 
 function IntegrationCell({ integration }: { integration: HttpIntegration | undefined }) {
   if (!integration) return <>{EMPTY_VALUE}</>;
@@ -41,6 +42,7 @@ function IntegrationCell({ integration }: { integration: HttpIntegration | undef
 
 function buildColumns(
   integrationsById: Map<string, HttpIntegration>,
+  authorizers: readonly HttpAuthorizer[],
 ): TableProps.ColumnDefinition<HttpRoute>[] {
   return [
     {
@@ -62,8 +64,7 @@ function buildColumns(
     {
       id: 'authorization',
       header: 'Authorization',
-      cell: (route) =>
-        route.authorizationType === NO_AUTHORIZATION ? 'None' : route.authorizationType,
+      cell: (route) => formatRouteAuthorization(route, authorizers),
     },
     { id: 'id', header: 'Route ID', cell: (route) => route.id, sortingField: 'id' },
   ];
@@ -75,10 +76,10 @@ function matchesRoute(route: HttpRoute, filteringText: string): boolean {
 
 function RoutesTable({ apiId }: { apiId: string }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-routes-table');
   const routes = useHttpRoutes(apiId);
   const integrations = useHttpIntegrations(apiId);
+  const authorizers = useHttpAuthorizers(apiId);
   const deleteRoute = useDeleteRoute(apiId);
   const updateRoute = useUpdateRoute(apiId);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -120,13 +121,10 @@ function RoutesTable({ apiId }: { apiId: string }) {
       { routeId: route.id, input: { integrationId: null } },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Successfully detached the integration from ${route.routeKey}.`,
-          });
+          flash.reportSuccess(`Successfully detached the integration from ${route.routeKey}.`);
           actions.setSelectedItems([]);
         },
-        onError: (error) => reportError(error, `Failed to detach the integration`),
+        onError: (error) => flash.reportFailure(error, `Failed to detach the integration`),
       },
     );
   }
@@ -134,10 +132,10 @@ function RoutesTable({ apiId }: { apiId: string }) {
   function confirmDelete(route: HttpRoute): void {
     deleteRoute.mutate(route.id, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Successfully deleted route ${route.routeKey}.` });
+        flash.reportSuccess(`Successfully deleted route ${route.routeKey}.`);
         actions.setSelectedItems([]);
       },
-      onError: (error) => reportError(error, `Failed to delete route ${route.routeKey}`),
+      onError: (error) => flash.reportFailure(error, `Failed to delete route ${route.routeKey}`),
       onSettled: () => setIsDeleteOpen(false),
     });
   }
@@ -157,7 +155,7 @@ function RoutesTable({ apiId }: { apiId: string }) {
       <Table
         {...collectionProps}
         items={items}
-        columnDefinitions={buildColumns(integrationsById)}
+        columnDefinitions={buildColumns(integrationsById, authorizers.data ?? [])}
         variant="container"
         selectionType="single"
         trackBy="id"

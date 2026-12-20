@@ -11,7 +11,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import {
   ROUTE_METHODS,
   toFunctionArn,
@@ -22,6 +21,7 @@ import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateIntegration, useHttpRoutes } from '../apigateway-queries';
 import type { IntegrationInput } from '../apigateway-types';
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
+import { useFormFlash } from '../use-form-flash';
 
 type IntegrationType = 'lambda' | 'http';
 
@@ -70,8 +70,7 @@ function toIntegrationInput(values: IntegrationFormValues): IntegrationInput {
 export function CreateIntegrationPage() {
   const apiId = useParams().apiId ?? '';
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('apigateway-http-api-create-integration-page');
   const routes = useHttpRoutes(apiId);
   const createIntegration = useCreateIntegration(apiId);
   const [values, setValues] = useState(INITIAL_VALUES);
@@ -99,13 +98,10 @@ export function CreateIntegrationPage() {
       { integration: toIntegrationInput(values), routeId: values.routeId || undefined },
       {
         onSuccess: (integration) => {
-          notify({
-            type: 'success',
-            content: `Successfully created integration ${integration.id}.`,
-          });
+          flash.reportSuccess(`Successfully created integration ${integration.id}.`);
           navigate(apigatewayPaths.httpIntegrations(apiId));
         },
-        onError: (error) => reportError(error, 'Failed to create integration'),
+        onError: (error) => flash.reportFailure(error, 'Failed to create integration'),
       },
     );
   }
@@ -167,7 +163,7 @@ export function CreateIntegrationPage() {
                 />
               </FormField>
               {values.type === 'lambda' ? (
-                <>
+                <SpaceBetween size="l">
                   <LambdaFunctionField
                     value={values.functionArn}
                     errorText={errors.function}
@@ -180,9 +176,9 @@ export function CreateIntegrationPage() {
                   >
                     Grant API Gateway permission to invoke your Lambda function
                   </Checkbox>
-                </>
+                </SpaceBetween>
               ) : (
-                <>
+                <SpaceBetween size="l">
                   <FormField label="HTTP method">
                     <Select
                       selectedOption={{ value: values.method, label: values.method }}
@@ -201,7 +197,7 @@ export function CreateIntegrationPage() {
                       onChange={({ detail }) => change({ url: detail.value })}
                     />
                   </FormField>
-                </>
+                </SpaceBetween>
               )}
             </SpaceBetween>
           </Container>

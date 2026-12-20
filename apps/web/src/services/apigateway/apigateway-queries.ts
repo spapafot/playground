@@ -52,6 +52,7 @@ export const apigatewayKeys = {
   restMethod: (apiId: string, resourceId: string, httpMethod: string) =>
     ['apigateway', 'rest-apis', apiId, 'methods', resourceId, httpMethod] as const,
   restStages: (apiId: string) => ['apigateway', 'rest-apis', apiId, 'stages'] as const,
+  restDeployments: (apiId: string) => ['apigateway', 'rest-apis', apiId, 'deployments'] as const,
   account: ['apigateway', 'account'] as const,
   apiTags: (kind: TaggableApiKind, apiId: string) =>
     ['apigateway', kind === 'http' ? 'http-apis' : 'rest-apis', apiId, 'tags'] as const,
@@ -444,14 +445,28 @@ export function useDeployRestApi(
   const queryClient = useQueryClient();
   return useMutation<Deployment, ApiError, DeployRestApiInput>({
     mutationFn: (input) => apigatewayApi.deployRestApi(apiId, input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: apigatewayKeys.restStages(apiId) }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: apigatewayKeys.restStages(apiId) }),
+        queryClient.invalidateQueries({ queryKey: apigatewayKeys.restDeployments(apiId) }),
+      ]),
   });
 }
 
 export function useDeleteRestStage(apiId: string): UseMutationResult<void, ApiError, string> {
   const queryClient = useQueryClient();
+  const stagesKey = apigatewayKeys.restStages(apiId);
   return useMutation<void, ApiError, string>({
     mutationFn: (stageName) => apigatewayApi.deleteRestStage(apiId, stageName),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: apigatewayKeys.restStages(apiId) }),
+    // The deleted stage's own details are left alone: refetching them would only answer 404
+    // while its panel is still open.
+    onSuccess: (_result, stageName) =>
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: stagesKey,
+          predicate: (query) => query.queryKey[stagesKey.length] !== stageName,
+        }),
+        queryClient.invalidateQueries({ queryKey: apigatewayKeys.restDeployments(apiId) }),
+      ]),
   });
 }

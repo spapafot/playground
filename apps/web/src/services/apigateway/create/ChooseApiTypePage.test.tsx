@@ -7,7 +7,7 @@ import { mockApi, renderApp } from '../../../test/test-utils';
 const CREATE_API_PATH = '/apigateway/apis/create';
 
 describe('ChooseApiTypePage', () => {
-  it('should offer only the API types the emulator serves', async () => {
+  it('should offer HTTP, WebSocket and REST APIs, with Import for HTTP and REST', async () => {
     // Arrange
     mockApi({});
 
@@ -20,8 +20,10 @@ describe('ChooseApiTypePage', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'HTTP API' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'REST API' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'WebSocket API' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Import' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'WebSocket API' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Build WebSocket API' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Import WebSocket API' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Import / })).toHaveLength(2);
     expect(screen.getByText('Lambda, HTTP backends')).toBeInTheDocument();
   });
 

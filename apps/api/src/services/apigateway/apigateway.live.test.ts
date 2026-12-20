@@ -13,15 +13,20 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../config.js';
 import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
-import type { ApiSummary } from './apigateway-service.js';
-import type { HttpApiDetail, HttpIntegration, HttpRoute, HttpStage } from './http-api-service.js';
+import type { ApiSummary } from './apis/apis-service.js';
+import type {
+  HttpApiDetail,
+  HttpIntegration,
+  HttpRoute,
+  HttpStage,
+} from './http-apis/http-api-mappers.js';
 import type {
   AccountSettings,
   RestMethodDetail,
   RestResource,
   RestStage,
   TestInvokeResult,
-} from './rest-api-service.js';
+} from './rest-apis/rest-api-mappers.js';
 
 const NAME_PREFIX = 'lc-apigw';
 // Since release 1.0.1111 CreateFunction needs a role that exists and trusts Lambda

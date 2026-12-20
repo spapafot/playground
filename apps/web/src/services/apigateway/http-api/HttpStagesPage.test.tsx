@@ -166,6 +166,30 @@ describe('HttpStagesPage', () => {
     expect(getRequestBodies(fetchMock, 'DELETE', `${STAGES_API_PATH}/dev`)).toHaveLength(1);
     expect(await screen.findByRole('button', { name: 'Select a stage' })).toBeInTheDocument();
   });
+
+  it('should confirm the deletion after the refreshed list no longer has the stage', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let stages = [defaultStage, devStage];
+    mockApi({
+      [API_PATH]: { body: { api } },
+      [STAGES_API_PATH]: () => ({ body: { stages } }),
+      [`DELETE ${STAGES_API_PATH}/dev`]: () => {
+        stages = [defaultStage];
+        return { status: 204 };
+      },
+    });
+    renderApp(`${STAGES_PATH}?stage=dev`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully deleted stage dev.')).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });
 
 describe('CreateStagePage', () => {
