@@ -49,11 +49,18 @@ export interface ResourceTableProps<Item> {
   filters?: ReactNode;
 }
 
-/** The title for running text: lower case, except acronyms such as "API" or "AWS". */
+/** The plural of an acronym, such as "APIs". */
+const PLURAL_ACRONYM = /^[A-Z]{2,}s$/;
+
+function isAcronym(word: string): boolean {
+  return (word.length > 1 && word === word.toUpperCase()) || PLURAL_ACRONYM.test(word);
+}
+
+/** The title for running text: lower case, except acronyms such as "API", "AWS" or "APIs". */
 function toResourceLabel(title: string): string {
   return title
     .split(' ')
-    .map((word) => (word.length > 1 && word === word.toUpperCase() ? word : word.toLowerCase()))
+    .map((word) => (isAcronym(word) ? word : word.toLowerCase()))
     .join(' ');
 }
 

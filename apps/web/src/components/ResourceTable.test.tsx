@@ -59,6 +59,17 @@ describe('ResourceTable', () => {
     expect(screen.getByPlaceholderText('Find API destinations')).toBeInTheDocument();
   });
 
+  it('should keep plural acronyms such as APIs in the search box', () => {
+    // Arrange
+    const renderActions = vi.fn<(selected: Pipe | undefined) => null>(() => null);
+
+    // Act
+    renderTable([], renderActions, 'VPC links for REST APIs');
+
+    // Assert
+    expect(screen.getByPlaceholderText('Find VPC links for REST APIs')).toBeInTheDocument();
+  });
+
   describe('when the list refetches after a row was selected', () => {
     it('should give the actions the current data of the selected row', async () => {
       // Arrange
