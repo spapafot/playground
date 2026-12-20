@@ -2,11 +2,24 @@
 
 The combined image runs the upstream AWS Emulator, an HTTP gateway for SDK requests, and the
 built Playground console. It uses upstream service implementations; the console's JSON endpoints
-are separate from the AWS APIs. The image is built locally and is not published to a registry yet.
+are separate from the AWS APIs. Release images are on Docker Hub as
+`spapafot/playground:<version>-aws<emulator>-amd64`: the Playground version, then the AWS Emulator
+release the image holds and was tested with. You can also build the image from this repository.
 
 ## Start
 
-With Docker running, from this repository:
+### From Docker Hub
+
+```bash
+docker run --detach --name playground --memory 2g -p 127.0.0.1:8787:8787 -p 127.0.0.1:4566:4566 spapafot/playground:1.4.0-aws1.0.1341-amd64
+```
+
+The container is healthy once the console has connected to the emulator. Stop it with
+`docker stop playground`; resource state is lost.
+
+### From this repository
+
+With Docker running:
 
 ```bash
 npm run docker:up
@@ -39,6 +52,9 @@ Do not use real AWS credentials. Copy the generated profile into an ignored loca
 mkdir .playground-session
 docker compose -f compose.playground.yml cp playground:/home/emulator/.aws/emulator/9297/emulator_credentials .playground-session/credentials
 ```
+
+For a container started with `docker run`, use
+`docker cp playground:/home/emulator/.aws/emulator/9297/emulator_credentials .playground-session/credentials`.
 
 Set these variables in the terminal that runs the application.
 
