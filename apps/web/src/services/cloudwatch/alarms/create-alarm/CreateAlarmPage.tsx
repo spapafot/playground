@@ -39,6 +39,7 @@ import {
   type NameCheck,
 } from './create-alarm-model';
 import { DetailsStep } from './DetailsStep';
+import { useMathPreviewError } from './math-preview';
 import { MetricStep } from './MetricStep';
 import { ReviewStep } from './ReviewStep';
 
@@ -91,14 +92,16 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
   // Names the API refused as taken, in case the list was out of date
   const [refusedNames, setRefusedNames] = useState<ReadonlySet<string>>(new Set());
   const [refusedRoleNames, setRefusedRoleNames] = useState<ReadonlySet<string>>(new Set());
+  const expressionError = useMathPreviewError(values);
   const nameCheck: NameCheck = useMemo(
     () => ({
       takenNames: isEdit
         ? new Set()
         : new Set([...(alarms.data ?? []).map((existing) => existing.name), ...refusedNames]),
       refusedRoleNames,
+      expressionError,
     }),
-    [alarms.data, isEdit, refusedNames, refusedRoleNames],
+    [alarms.data, isEdit, refusedNames, refusedRoleNames, expressionError],
   );
   const isLogAlarm = values.dataSource === 'logs';
   const exitPath = alarm ? cloudwatchPaths.alarm(alarm.name) : cloudwatchPaths.alarms;

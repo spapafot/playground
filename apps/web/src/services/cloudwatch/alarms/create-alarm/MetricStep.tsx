@@ -21,7 +21,6 @@ import { describeAlarmTrigger, describeAnomalyTrigger } from '../alarm-format';
 import { LOG_ALARM_ACTION_KINDS } from '../actions/alarm-actions-model';
 import { LogQueryStep } from '../log-alarms/LogQueryStep';
 import {
-  mathGraphQueries,
   nextMetricId,
   type AlarmEvaluationValues,
   type MathValues,
@@ -41,12 +40,12 @@ import {
   type AlarmWizardValues,
   type MetricStepErrors,
 } from './create-alarm-model';
+import { mathPreviewQueries, PREVIEW_RANGE } from './math-preview';
 import { SelectMetricModal } from './SelectMetricModal';
 
 import './create-alarm.css';
-import { relativeRange, type GraphTimeRange } from '../../time-range/graph-time-range';
+import type { GraphTimeRange } from '../../time-range/graph-time-range';
 
-const PREVIEW_RANGE = relativeRange('3h');
 const PREVIEW_HEIGHT = 220;
 const THRESHOLD_TYPE_COLUMNS = 2;
 /** The console shows three data source tiles and two type tiles; Playground keeps their widths. */
@@ -166,20 +165,7 @@ function MetricFields({
     : math
       ? math.label.trim() || math.expression.trim() || 'the expression'
       : (values.metric?.metricName ?? 'the metric');
-  const previewQueries =
-    math && graphedMetric && values.metric
-      ? mathGraphQueries(
-          {
-            expression: math.expression,
-            label: math.label,
-            metrics: [
-              { id: math.mainMetricId, ...values.metric, statistic: graphedMetric.stat },
-              ...math.otherMetrics,
-            ],
-          },
-          values.period,
-        )
-      : undefined;
+  const previewQueries = mathPreviewQueries(values);
 
   function changeEvaluation(changes: Partial<AlarmEvaluationValues>): void {
     onChange({ evaluation: { ...values.evaluation, ...changes } });

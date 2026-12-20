@@ -18,7 +18,7 @@ Every screen here was built without a capture. Labels follow the console's conve
 
 ## Explorer
 
-- Side nav "Metrics" > "Explorer". Description "Graph one metric across its dimensions: filter it, aggregate it and split it into several graphs."
+- Side nav "Metrics" > "Explorer". Header h1, breadcrumb and document title all say "Explorer", the side nav item's name. Description "Graph one metric across its dimensions: filter it, aggregate it and split it into several graphs."
 - Container "Metric": "Namespace", "Metric name" and "Statistic" (Average, Sum, Minimum, Maximum, Sample count) in three columns; "From" rows Dimension | Value with "Add filter" (empty: "All metrics with this name."); "Aggregate by" ("Across all metrics" or a dimension: one line per value) and "Split by" ("No split" or a dimension: one graph per value, up to 12).
 - Container "Graphs (n)" with the graph time range control. Each graph has its title above it: "<metric> (<statistic>)", or "<dimension>: <value>" when split. Before a metric is chosen: "Choose a namespace and a metric to graph it." More than 12 values show an info alert "Showing the first 12 of n values of <dimension>. Add a filter under From to see the others."
 - The graphs update as the settings change; there is no Run button. Each graph is one Metrics Insights query: `SELECT <statistic>(<metric>) FROM "<namespace>" WHERE <From filters> [AND <split dimension> = '<value>'] [GROUP BY <aggregate dimension>]`.

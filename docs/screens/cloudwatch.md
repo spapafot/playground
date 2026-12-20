@@ -129,7 +129,7 @@ Capture limitations, not features: 07 is "access denied" for `logs:GetLogEvents`
 ## Overview (capture 01)
 
 - Breadcrumbs: "CloudWatch" only in the console; Playground: CloudWatch > Overview. Header h1 "Overview" + Info.
-- Header controls: time range "1h", "3h", "12h", "1d", "1w", "Custom" (calendar icon), select "UTC timezone", refresh with an interval menu, a full screen button. Under them: select "Overview" (dashboard picker), "Filter by resource group", "info" link, "Actions". Playground shows the time range (no Custom) and the text "UTC timezone"; the range applies to the default dashboard's widgets.
+- Header controls: time range "1h", "3h", "12h", "1d", "1w", "Custom" (calendar icon), select "UTC timezone", refresh with an interval menu, a full screen button. Under them: select "Overview" (dashboard picker), "Filter by resource group", "info" link, "Actions". Playground shows the time range with "Custom" (a date range picker of absolute ranges) and the text "UTC timezone"; the range applies to the default dashboard's widgets.
 - Without alarms, metrics or default dashboard: heading "Get started with CloudWatch" with link "View getting started page" (external), text "You don't have any alarms, metrics or default dashboard. Once you set them up they will be displayed here.", then four centred cards with an icon, a text and a link:
   - "Set alarms on any of your metrics to receive notification when your metric crosses your specified threshold." - "Create alarms" (Playground: opens Create alarm)
   - "Create and name any CloudWatch dashboard **CloudWatch-Default** to display it here." - "Create a default dashboard" (Playground: opens Create new dashboard with the name filled in)

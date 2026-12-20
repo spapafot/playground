@@ -53,7 +53,7 @@ const SUPPRESSED_BY_LABELS: Readonly<Record<string, string>> = {
 function MutedByValue({ alarmName }: { alarmName: string }) {
   const muted = useMutedAlarms();
   const ruleNames = muted.data?.find((entry) => entry.alarmName === alarmName)?.muteRuleNames;
-  if (!ruleNames?.length) return <>Not muted</>;
+  if (!ruleNames?.length) return <>-</>;
   return (
     <SpaceBetween direction="horizontal" size="xs">
       <span>Muted by</span>
@@ -382,6 +382,7 @@ export function AlarmDetailPage() {
           queries={alarm.math ? mathGraphQueries(alarm.math, graphedMetric.period) : undefined}
           range={range}
           onRangeChange={setRange}
+          title={alarm.math ? alarm.math.label || alarm.math.expression : undefined}
           ariaLabel="Alarm graph"
           description={formatConditions(alarm)}
           thresholds={thresholds}

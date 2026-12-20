@@ -43,6 +43,9 @@ describe('MetricsExplorerPage', () => {
     });
     renderApp(PAGE_PATH);
     expect(await screen.findByText('Choose a namespace and a metric to graph it.')).toBeVisible();
+    // The side nav item's name everywhere: heading, breadcrumb and document title
+    expect(screen.getByRole('heading', { level: 1, name: 'Explorer' })).toBeVisible();
+    expect(document.title).toBe('Explorer | CloudWatch | us-east-1');
 
     // Act
     await choose(user, /^Namespace/, NAMESPACE);

@@ -1,8 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   allMetrics,
   cloudwatchApiUrls,
@@ -68,6 +68,12 @@ describe('metric math, evaluation window and warm-up', () => {
     expect(screen.getAllByText('Error rate > 10 for 1 datapoints within 5 minutes')).toHaveLength(
       2,
     );
+    // The graph is named after the expression it draws, not its first metric
+    expect(screen.getByRole('heading', { level: 2, name: 'Error rate' })).toBeVisible();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Latency' })).toBeNull();
+    expect(screen.getByText('Mute rules').closest('dt')?.nextElementSibling).toHaveTextContent(
+      /^-$/,
+    );
     const [graphRequest] = getRequestBodies(fetchMock, 'POST', cloudwatchApiUrls.metricData);
     expect(graphRequest).toMatchObject({
       queries: [
@@ -113,6 +119,36 @@ describe('metric math, evaluation window and warm-up', () => {
       warmUp: { minutes: 60, waitForFullPeriod: false },
     });
     expect(body).not.toHaveProperty('wallClockWindow');
+  });
+
+  it('should keep an expression the emulator refuses on its step, with its message', async () => {
+    // Arrange: the preview graph's request is refused, as the put would be
+    const refusal = "Error in expression 'e1': Invalid syntax";
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [cloudwatchApiUrls.alarm(ALARM_NAME)]: { body: { alarm: mathAlarm } },
+      [`${cloudwatchApiUrls.alarm(ALARM_NAME)}/history`]: { body: { items: [] } },
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [mathAlarm] } },
+      [cloudwatchApiUrls.metrics]: { body: { metrics: allMetrics } },
+      [`POST ${cloudwatchApiUrls.metricData}`]: {
+        status: 400,
+        body: errorBody('ValidationException', refusal),
+      },
+      [cloudwatchApiUrls.snsTopics]: { body: { topics: [] } },
+    });
+    renderApp(`${ALARM_PATH}/edit`);
+    const expression = await screen.findByRole('textbox', { name: 'Expression' });
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'POST', cloudwatchApiUrls.metricData)).not.toHaveLength(0),
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // Assert
+    await waitFor(() => expect(expression).toHaveAccessibleDescription(new RegExp(refusal)));
+    expect(screen.getByRole('textbox', { name: 'Expression' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Update alarm' })).not.toBeInTheDocument();
   });
 
   it('should add math, a metric and a wall clock window to an alarm on one metric', async () => {

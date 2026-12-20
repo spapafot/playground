@@ -11,7 +11,7 @@ export const EXPLORER_ROUTES: ServiceRoute[] = [
   {
     path: cloudwatchPaths.metricsExplorer,
     component: MetricsExplorerPage,
-    pageTitle: () => 'Metrics Explorer',
+    pageTitle: () => 'Explorer',
     breadcrumbs: () => [{ text: 'Explorer', href: cloudwatchPaths.metricsExplorer }],
   },
 ];

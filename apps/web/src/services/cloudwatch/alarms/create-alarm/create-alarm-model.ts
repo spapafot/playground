@@ -276,7 +276,7 @@ function datapointsError(values: AlarmWizardValues): string | undefined {
 
 export function validateMetricStep(
   values: AlarmWizardValues,
-  check?: Pick<NameCheck, 'refusedRoleNames'>,
+  check?: Pick<NameCheck, 'refusedRoleNames' | 'expressionError'>,
 ): MetricStepErrors {
   const errors: MetricStepErrors =
     values.dataSource === 'logs'
@@ -307,10 +307,17 @@ export function validateMetricStep(
   const evaluation = isQueryAlarm(values)
     ? { ...values.evaluation, math: null }
     : values.evaluation;
-  return {
-    ...errors,
-    ...validateEvaluation(evaluation, values.period, values.dataSource === 'metrics'),
-  };
+  const evaluationErrors = validateEvaluation(
+    evaluation,
+    values.period,
+    values.dataSource === 'metrics',
+  );
+  // The emulator's own check of an expression that passes the form's rules
+  const hasMath = values.dataSource === 'metrics' && evaluation.math !== null;
+  if (hasMath && check?.expressionError && !evaluationErrors.expression) {
+    evaluationErrors.expression = check.expressionError;
+  }
+  return { ...errors, ...evaluationErrors };
 }
 
 export function metricWatchesInstance(values: AlarmWizardValues): boolean {
@@ -332,6 +339,8 @@ export function validateActionsStep(values: AlarmWizardValues): Array<string | n
 export interface NameCheck {
   takenNames: ReadonlySet<string>;
   refusedRoleNames?: ReadonlySet<string>;
+  /** The emulator's refusal of the math expression, from the preview graph's request. */
+  expressionError?: string | null;
 }
 
 export function validateDetailsStep(
