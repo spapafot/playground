@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../../api/client';
@@ -59,13 +59,17 @@ export function useDashboardVariables(otherFields: JsonObject) {
   const variables = useMemo(() => readVariables(otherFields), [otherFields]);
   const metrics = useVariableMetrics(variables.some(usesSearch));
   const [searchParams, setSearchParams] = useSearchParams();
+  // The router applies address changes in a transition; holding the chosen values in state as
+  // well keeps a radio button or menu in step with the click that changed it
+  const [chosenValues, setChosenValues] = useState<ReadonlyMap<string, string>>(new Map());
 
   const states = useMemo(
     () =>
       variables.map((variable): VariableState => {
         const options = variableOptions(variable, metrics.data ?? []);
         const isLoading = usesSearch(variable) && metrics.isPending;
-        const addressValue = searchParams.get(variableAddressKey(variable.id));
+        const addressValue =
+          chosenValues.get(variable.id) ?? searchParams.get(variableAddressKey(variable.id));
         return {
           variable,
           options,
@@ -73,7 +77,7 @@ export function useDashboardVariables(otherFields: JsonObject) {
           value: isLoading ? null : resolveVariableValue(variable, options, addressValue),
         };
       }),
-    [variables, metrics.data, metrics.isPending, searchParams],
+    [variables, metrics.data, metrics.isPending, searchParams, chosenValues],
   );
 
   const values = useMemo(
@@ -82,7 +86,8 @@ export function useDashboardVariables(otherFields: JsonObject) {
   );
 
   const setValue = useCallback(
-    (id: string, value: string) =>
+    (id: string, value: string) => {
+      setChosenValues((previous) => new Map([...previous, [id, value]]));
       setSearchParams(
         (previous) => {
           const next = new URLSearchParams(previous);
@@ -90,7 +95,8 @@ export function useDashboardVariables(otherFields: JsonObject) {
           return next;
         },
         { replace: true },
-      ),
+      );
+    },
     [setSearchParams],
   );
 
