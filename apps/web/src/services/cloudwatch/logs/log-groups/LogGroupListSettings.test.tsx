@@ -49,13 +49,34 @@ function rowOf(name: string): HTMLElement {
   return row;
 }
 
+/** Turns on columns the table hides by default, as a user does in Preferences. */
+async function showColumns(user: ReturnType<typeof userEvent.setup>, labels: string[]) {
+  await user.click(screen.getByRole('button', { name: 'Preferences' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Preferences' });
+  for (const label of labels) {
+    await user.click(within(dialog).getByRole('checkbox', { name: label }));
+  }
+  await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+}
+
 describe('LogGroupListPage settings', () => {
   it('should show the settings columns of each group', async () => {
+    // Arrange
+    const user = userEvent.setup();
     mockList();
-
     renderApp(LIST_PATH);
+    await screen.findByRole('link', { name: '1 detector' });
+    expect(screen.queryByText('keep-a-year')).not.toBeInTheDocument();
 
-    await screen.findByText('keep-a-year');
+    // Act
+    await showColumns(user, [
+      'Sensitive data count',
+      'Account retention policy',
+      'Contributor Insights',
+    ]);
+
+    // Assert
+    expect(await screen.findByText('keep-a-year')).toBeInTheDocument();
     const orders = within(rowOf(ORDERS_GROUP));
     expect(orders.getByRole('link', { name: '1 detector' })).toBeInTheDocument();
     expect(orders.getByText('12')).toBeInTheDocument();
@@ -71,7 +92,7 @@ describe('LogGroupListPage settings', () => {
 
     // Act
     renderApp(LIST_PATH);
-    await screen.findByText('keep-a-year');
+    await screen.findByRole('link', { name: '1 detector' });
     await user.click(screen.getByRole('button', { name: 'Filters' }));
     await user.click(screen.getByRole('button', { name: /Data protection filter/ }));
     await user.click(screen.getByRole('option', { name: 'On' }));

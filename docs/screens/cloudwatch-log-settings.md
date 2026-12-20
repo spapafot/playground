@@ -8,6 +8,7 @@ Every screen here was built without a capture. Labels follow the console's conve
 
 - Tabs "Log groups", "Data sources - new" and "Summary". The table keeps its "Log groups (n)" heading inside the first tab.
 - Columns in the console's order: Log group | Log class | Anomaly detection | Deletion protection | Bearer token authentication | Data protection | Sensitive data count | Retention | Account retention policy | Metric filters | Contributor Insights | Subscription filters.
+  - Shown by default: Log group, Log class, Anomaly detection, Data protection, Retention, Metric filters and Subscription filters, so the table fits a 1440 px window with the side nav open. The others are turned on under "Preferences" > "Column preferences", next to the page size.
   - Anomaly detection: "Configure" or "1 detector" / "n detectors", a link to the group's Anomaly detection tab.
   - Bearer token authentication and Data protection: "On" / "Off" with the status icons Deletion protection uses.
   - Sensitive data count: events with sensitive data found in the last two weeks (the AWS/Logs LogEventsWithFindings metric).

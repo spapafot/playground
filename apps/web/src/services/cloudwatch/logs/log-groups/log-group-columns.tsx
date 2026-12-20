@@ -14,7 +14,7 @@ import {
 import { formatLogClass, formatRetention } from '../logs-format';
 import type { LogGroupSummary } from '../logs-types';
 
-const NAME_COLUMN_WIDTH = 400;
+const NAME_COLUMN_WIDTH = 280;
 const ANOMALY_DETECTION_TAB = 'anomaly-detection';
 
 export type SettingsByName = ReadonlyMap<string, LogGroupSettingsSummary>;

@@ -13,7 +13,6 @@ import { useNavigate } from 'react-router-dom';
 
 import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { TablePreferences } from '../../../../components/TablePreferences';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
 import { useLogSettingsSummaries } from '../log-group/settings/log-settings-queries';
 import { useLogGroups } from '../logs-queries';
@@ -28,6 +27,7 @@ import {
   matchesFilters,
   NO_FILTERS,
 } from './log-group-filters';
+import { DEFAULT_LOG_GROUP_COLUMNS, LogGroupListPreferences } from './LogGroupListPreferences';
 import { LogGroupsSummaryTab } from './LogGroupsSummaryTab';
 
 import '../logs.css';
@@ -52,6 +52,7 @@ export function LogGroupListPage() {
   const { data: logGroups, error, isPending, isFetching, refetch } = useLogGroups();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(LOG_GROUPS_PAGE_SIZE);
+  const [columnDisplay, setColumnDisplay] = useState(DEFAULT_LOG_GROUP_COLUMNS);
   const [isExactMatch, setIsExactMatch] = useState(true);
   const [retentionEdit, setRetentionEdit] = useState<RetentionEdit | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -129,6 +130,7 @@ export function LogGroupListPage() {
           (group) => editRetentionOf([group]),
           settingsByName,
         )}
+        columnDisplay={columnDisplay}
         variant="full-page"
         stickyHeader
         resizableColumns
@@ -251,10 +253,13 @@ export function LogGroupListPage() {
           />
         }
         preferences={
-          <TablePreferences
+          <LogGroupListPreferences
             pageSize={pageSize}
-            resourceLabel={RESOURCE_LABEL}
-            onPageSizeChange={setPageSize}
+            columns={columnDisplay}
+            onChange={(preferences) => {
+              setPageSize(preferences.pageSize);
+              setColumnDisplay(preferences.columns);
+            }}
           />
         }
       />
