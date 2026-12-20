@@ -73,8 +73,9 @@ export function KmsKeyArnField({ values, errors, onChange }: DeliveryFieldsProps
 
 /** The flow log format, the tag key of each EC2 tag field it uses and drift updates. */
 export function VpcFlowLogFormatFields({ values, errors, onChange }: DeliveryFieldsProps) {
+  // Its own SpaceBetween: a SpaceBetween around it treats a fragment as one child, without gaps
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField
         label="Log format - optional"
         description="The fields of each flow log record, separated by spaces. Without it, flow logs use the default format."
@@ -110,7 +111,7 @@ export function VpcFlowLogFormatFields({ values, errors, onChange }: DeliveryFie
           Update flow logs automatically
         </Checkbox>
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 

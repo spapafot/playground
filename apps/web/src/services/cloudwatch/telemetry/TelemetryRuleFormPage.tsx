@@ -188,7 +188,8 @@ function RuleFields({ values, errors, onChange, isCreate }: RuleFieldsProps) {
             </FormField>
             <KmsKeyArnField values={values} errors={errors} onChange={onChange} />
             {hasVpcFlowLogSettings(values) && (
-              <>
+              // Not a fragment: SpaceBetween would give its fields no gaps between them
+              <SpaceBetween size="l">
                 <FormField label="Traffic type">
                   <Select
                     selectedOption={selected(VPC_TRAFFIC_TYPE_OPTIONS, values.trafficType)}
@@ -208,7 +209,7 @@ function RuleFields({ values, errors, onChange, isCreate }: RuleFieldsProps) {
                   />
                 </FormField>
                 <VpcFlowLogFormatFields values={values} errors={errors} onChange={onChange} />
-              </>
+              </SpaceBetween>
             )}
           </SpaceBetween>
         </Container>

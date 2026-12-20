@@ -9,25 +9,28 @@ interface OlderEventsNoticeProps {
   onLoad: () => void;
 }
 
-/** The first row of a stream's events. */
+/**
+ * The first row of a stream's events. Each notice is one inline element, so a SpaceBetween that
+ * holds it (the text view) keeps its text and link together on one line.
+ */
 export function OlderEventsNotice({ isLoading, hasOlder, onLoad }: OlderEventsNoticeProps) {
   if (isLoading) {
     return <StatusIndicator type="loading">Loading older events</StatusIndicator>;
   }
   if (hasOlder) {
     return (
-      <>
+      <span>
         There are older events to load. <ActionLink onClick={onLoad}>Load more.</ActionLink>
-      </>
+      </span>
     );
   }
   return (
-    <>
+    <span>
       No older events at this moment.{' '}
       <ActionLink onClick={onLoad}>
         <i>Retry</i>
       </ActionLink>
-    </>
+    </span>
   );
 }
 
@@ -42,10 +45,10 @@ export function NewerEventsNotice({ isLoading, onResume }: NewerEventsNoticeProp
     return <StatusIndicator type="loading">Loading newer events</StatusIndicator>;
   }
   return (
-    <>
+    <span>
       No newer events at this moment. <i>Auto retry paused.</i>{' '}
       <ActionLink onClick={onResume}>Resume</ActionLink>
-    </>
+    </span>
   );
 }
 

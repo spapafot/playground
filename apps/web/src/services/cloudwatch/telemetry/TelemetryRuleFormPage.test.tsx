@@ -54,6 +54,35 @@ describe('TelemetryRuleFormPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', telemetryApiUrls.rules)).toEqual([]);
   });
 
+  it('should space out each VPC flow log field as its own form row', async () => {
+    // Arrange: a fragment in a SpaceBetween is one child under React 19, so its fields lose
+    // their gaps; each field needs a spaced row of its own
+    const user = userEvent.setup();
+    mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [] } },
+      [telemetryApiUrls.rules]: { body: { rules: [] } },
+    });
+    renderApp(CREATE_PATH);
+    await screen.findByRole('textbox', { name: 'Rule name' });
+
+    // Act
+    await choose(user, 'Resource type', 'VPC');
+    await choose(user, 'Telemetry type', 'Logs');
+
+    // Assert
+    const labels = [
+      'Traffic type',
+      'Maximum aggregation interval',
+      'Log format - optional',
+      'Configuration updates',
+    ];
+    const rows = labels.map((label) =>
+      screen.getByText(label).closest('div[class*="awsui_child_"]'),
+    );
+    expect(rows.every((row) => row !== null)).toBe(true);
+    expect(new Set(rows).size).toBe(labels.length);
+  });
+
   it('should create a VPC flow logs rule with its destination', async () => {
     // Arrange
     const user = userEvent.setup();
