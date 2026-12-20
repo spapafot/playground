@@ -564,12 +564,17 @@ async function createRestApi(page) {
   log('REST API side navigation');
   await (await showSideNavigation(page)).getByRole('link', { name: /^API: / }).waitFor();
   await clickSideNavigationLink(page, 'Stages');
-  await page.getByRole('table', { name: 'Stages' }).waitFor();
+  // The stage list is a radio group that selects through the URL; the chosen stage's details
+  // show its invoke URL
+  await page
+    .getByRole('radiogroup', { name: 'Stages' })
+    .getByRole('radio', { name: 'test' })
+    .click();
+  await page.waitForURL(/[?&]stage=test/);
   const invokeUrl = await page
-    .getByRole('row')
-    .filter({ hasText: 'test' })
-    .getByText(/_aws\/execute-api/)
-    .first()
+    .getByRole('main')
+    .getByText(/_aws\/execute-api\/[^/]+\/test$/)
+    .last()
     .innerText();
   await screenshot(page, 'rest-stages');
   await expectLambdaAnswer(`${invokeUrl.trim()}/pets`);

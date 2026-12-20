@@ -1,0 +1,145 @@
+// Browser smoke test for creating API Gateway APIs: the API types, the example REST API,
+// Import HTTP API and a WebSocket API with its routes, stages and settings. Needs the API, the
+// web dev server and the emulator running.
+// Usage: node scripts/smoke/apigateway-create.mjs [screenshot directory]
+//
+// The browser cannot open a WebSocket connection to the emulator, so the WebSocket part checks
+// the pages and the stage URL; the live tests connect to it.
+import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
+
+const suffix = uniqueSuffix();
+const webSocketName = `lc-apigw-smoke-ws-${suffix}`;
+const importedName = `lc-apigw-smoke-import-${suffix}`;
+const API_ID_IN_PATH = /\/apis\/(?:rest|http|websocket)\/([^/]+)\//;
+const HTTP_DEFINITION = JSON.stringify(
+  {
+    openapi: '3.0.1',
+    info: { title: importedName, version: '1' },
+    paths: {
+      '/orders': {
+        get: {
+          responses: { 200: { description: 'The orders' } },
+          'x-amazon-apigateway-integration': {
+            type: 'HTTP_PROXY',
+            httpMethod: 'GET',
+            uri: 'https://example.com',
+            payloadFormatVersion: '1.0',
+          },
+        },
+      },
+    },
+  },
+  null,
+  2,
+);
+/** What the walk created, so clean-up deletes it even when a step fails. */
+const created = { webSocketApiId: null, restApiId: null, httpApiId: null };
+
+function apiIdOf(page) {
+  return API_ID_IN_PATH.exec(new URL(page.url()).pathname)?.[1] ?? null;
+}
+
+await runSmoke({
+  name: 'apigateway-create',
+  warmUpPaths: [
+    '/apigateway/apis/create',
+    '/apigateway/apis/create/websocket',
+    '/apigateway/apis/create/http/import',
+    '/apigateway/apis/create/rest?type=example',
+    '/apigateway/apis/websocket/lc-apigw-missing/routes',
+    '/apigateway/apis/websocket/lc-apigw-missing/stages',
+    '/apigateway/apis/websocket/lc-apigw-missing/settings',
+  ],
+  async walk({ page, log, openPage, screenshot, expectText, chooseOption, setEditorText }) {
+    log('Choose an API type');
+    await openPage('/apigateway/apis/create');
+    for (const title of ['HTTP API', 'WebSocket API', 'REST API']) {
+      await page.getByRole('heading', { name: title, exact: true }).waitFor();
+    }
+    await screenshot('api-types');
+
+    log(`Create WebSocket API ${webSocketName}`);
+    await page.getByRole('button', { name: 'Build WebSocket API' }).click();
+    await page.getByPlaceholder('My WebSocket API').fill(webSocketName);
+    await page.getByRole('button', { name: 'Add $default' }).click();
+    await chooseOption(/^Integration type/, /^Mock/);
+    await page.getByRole('checkbox', { name: /Send the integration's response/ }).check();
+    await screenshot('create-websocket-api');
+    await page.getByRole('button', { name: 'Create API' }).click();
+    await page.waitForURL(/\/apigateway\/apis\/websocket\/[^/]+\/routes$/);
+    created.webSocketApiId = apiIdOf(page);
+    await expectText(`Successfully created API ${webSocketName}`);
+    await page
+      .getByRole('row', { name: /\$default/ })
+      .getByText('Sent to the client')
+      .waitFor();
+
+    log('Add a custom route');
+    await page.getByRole('button', { name: 'Create route' }).click();
+    const routeDialog = page.getByRole('dialog');
+    await routeDialog.getByPlaceholder('sendmessage').fill('ping');
+    await routeDialog.getByRole('button', { name: /^Integration type/ }).click();
+    await page.getByRole('option', { name: /^Mock/ }).click();
+    await routeDialog.getByRole('button', { name: 'Create route' }).click();
+    await expectText('Successfully created route ping.');
+    await screenshot('websocket-routes');
+
+    log('Check the stage URL');
+    await page.getByRole('link', { name: 'Stages', exact: true }).click();
+    await page.waitForURL(/\/stages$/);
+    await page
+      .getByRole('row', { name: /production/ })
+      .getByText(/^wss:\/\//)
+      .waitFor();
+    await screenshot('websocket-stages');
+
+    log('Edit the API details');
+    await page.getByRole('link', { name: 'API settings', exact: true }).click();
+    await page.waitForURL(/\/settings$/);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editDialog = page.getByRole('dialog');
+    await editDialog.getByRole('textbox', { name: 'Description' }).fill('Smoke test');
+    await editDialog.getByRole('button', { name: 'Save changes' }).click();
+    await expectText(`Successfully updated API ${webSocketName}.`);
+    await screenshot('websocket-settings');
+
+    log('Delete the WebSocket API');
+    await page.getByRole('button', { name: 'Delete API' }).click();
+    const deleteDialog = page.getByRole('dialog');
+    await deleteDialog.getByRole('textbox').fill('confirm');
+    await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.waitForURL(/\/apigateway\/apis$/);
+    created.webSocketApiId = null;
+
+    log('Create the example REST API');
+    await openPage('/apigateway/apis/create/rest?type=example');
+    await page.getByRole('radio', { name: /Example API/ }).waitFor();
+    await page.getByRole('button', { name: 'Create API' }).click();
+    await page.waitForURL(/\/apigateway\/apis\/rest\/[^/]+\/resources$/);
+    created.restApiId = apiIdOf(page);
+    await expectText('Successfully imported REST API Pets example');
+    await page.getByText('/pets', { exact: true }).first().waitFor();
+    await screenshot('example-rest-api');
+
+    log(`Import HTTP API ${importedName}`);
+    await openPage('/apigateway/apis/create/http/import');
+    await setEditorText(HTTP_DEFINITION);
+    await page.getByRole('button', { name: 'Import API' }).click();
+    await page.waitForURL(/\/apigateway\/apis\/http\/[^/]+\/routes/);
+    created.httpApiId = apiIdOf(page);
+    await expectText(`Successfully imported API ${importedName}`);
+    await page.getByText('/orders').first().waitFor();
+    await screenshot('imported-http-api');
+  },
+  async cleanUp() {
+    if (created.webSocketApiId) {
+      await api('DELETE', `/apigateway/http-apis/${created.webSocketApiId}`).catch(() => {});
+    }
+    if (created.httpApiId) {
+      await api('DELETE', `/apigateway/http-apis/${created.httpApiId}`).catch(() => {});
+    }
+    if (created.restApiId) {
+      await api('DELETE', `/apigateway/rest-apis/${created.restApiId}`).catch(() => {});
+    }
+  },
+});
