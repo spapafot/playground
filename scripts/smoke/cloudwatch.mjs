@@ -20,6 +20,10 @@ import {
   useAnomalyDetection,
 } from './lib/cloudwatch-alarms.mjs';
 import { cleanUpClassicMetrics, useClassicMetrics } from './lib/cloudwatch-classic-metrics.mjs';
+import {
+  cleanUpDashboardWidgets,
+  useDashboardWidgets,
+} from './lib/cloudwatch-dashboard-widgets.mjs';
 import { cleanUpIngestion, useIngestionAndSetup } from './lib/cloudwatch-ingestion.mjs';
 import { cleanUpLogAnalyticsExtras, useLogAnalyticsExtras } from './lib/cloudwatch-insights.mjs';
 import { cleanUpLogGroupSettings, useLogGroupSettings } from './lib/cloudwatch-log-settings.mjs';
@@ -796,6 +800,7 @@ async function cleanUp() {
   await cleanUpAlarmFeatures(api, suffix);
   await cleanUpMetricPages(api, suffix);
   await cleanUpClassicMetrics(api, suffix);
+  await cleanUpDashboardWidgets(api, suffix);
   await cleanUpIngestion(api, suffix);
   await api('DELETE', `/cloudwatch/alarms/${encodeURIComponent(alarmName)}`).catch(() => {});
   await deleteSmokeAnomalyDetectors().catch((error) => {
@@ -902,6 +907,18 @@ async function run() {
       log,
     });
     await createDashboardWithWidget(page);
+    await useDashboardWidgets({
+      page,
+      baseUrl: BASE_URL,
+      suffix,
+      dashboardName,
+      textWidgetHeading,
+      api,
+      openPage,
+      expectFlash,
+      screenshot,
+      log,
+    });
     await saveAsRenameAndDeleteDashboard(page);
     await openAutomaticDashboard(page);
     await useAnomalyDetection({
