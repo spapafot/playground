@@ -48,6 +48,11 @@ export function toWebSocketModel(model: Partial<Model>): WebSocketModel {
   };
 }
 
+export interface RequestModelsInput {
+  modelSelectionExpression: string | null;
+  models: { key: string; modelName: string }[];
+}
+
 export function createWebSocketModelsService(context: ApigatewayContext) {
   const client = context.http;
 
@@ -104,10 +109,11 @@ export function createWebSocketModelsService(context: ApigatewayContext) {
   }
 
   /** Empty values clear the model: UpdateRoute keeps what it is not given. */
-  async function setRequestModel(
+  /** Replaces the models the route's messages are checked against; none stops the check. */
+  async function setRequestModels(
     apiId: string,
     routeId: string,
-    modelName: string | null,
+    input: RequestModelsInput,
   ): Promise<void> {
     const route = await client().send(new GetRouteCommand({ ApiId: apiId, RouteId: routeId }));
     if (ONE_WAY_ROUTE_KEYS.has(route.RouteKey ?? '')) {
@@ -116,17 +122,23 @@ export function createWebSocketModelsService(context: ApigatewayContext) {
         $metadata: { httpStatusCode: 400 },
       });
     }
+    const requestModels = Object.fromEntries(
+      input.models.map((model) => [model.key, model.modelName]),
+    );
+    const hasModels = input.models.length > 0;
     await client().send(
       new UpdateRouteCommand({
         ApiId: apiId,
         RouteId: routeId,
-        ModelSelectionExpression: modelName === null ? '' : DEFAULT_MODEL_KEY,
-        RequestModels: modelName === null ? {} : { [DEFAULT_MODEL_KEY]: modelName },
+        ModelSelectionExpression: hasModels
+          ? (input.modelSelectionExpression ?? DEFAULT_MODEL_KEY)
+          : '',
+        RequestModels: requestModels,
       }),
     );
   }
 
-  return { listModels, createModel, updateModel, deleteModel, setRequestModel };
+  return { listModels, createModel, updateModel, deleteModel, setRequestModels };
 }
 
 export type WebSocketModelsService = ReturnType<typeof createWebSocketModelsService>;

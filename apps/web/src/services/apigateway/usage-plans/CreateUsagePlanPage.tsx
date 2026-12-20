@@ -10,7 +10,7 @@ import { FormActions } from '../../../components/FormActions';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
-import { RestApiSelect, RestStageSelect } from './ApiStageSelects';
+import { UsagePlanApiSelect, UsagePlanStageSelect } from './ApiStageSelects';
 import {
   type ApiStageDraft,
   buildCreateUsagePlanInput,
@@ -78,7 +78,7 @@ export function CreateUsagePlanPage() {
             header={
               <Header
                 variant="h2"
-                description="The REST API stages the plan's keys can call. You can add more later."
+                description="The REST and WebSocket API stages the plan's keys can call. You can add more later."
               >
                 API stages - <i>optional</i>
               </Header>
@@ -90,7 +90,7 @@ export function CreateUsagePlanPage() {
                 {
                   label: 'API',
                   control: (item, index) => (
-                    <RestApiSelect
+                    <UsagePlanApiSelect
                       apiId={item.apiId}
                       onChange={(apiId) => changeStage(index, { apiId, stage: null })}
                     />
@@ -100,7 +100,7 @@ export function CreateUsagePlanPage() {
                 {
                   label: 'Stage',
                   control: (item, index) => (
-                    <RestStageSelect
+                    <UsagePlanStageSelect
                       apiId={item.apiId}
                       stage={item.stage}
                       onChange={(stage) => changeStage(index, { apiId: item.apiId, stage })}

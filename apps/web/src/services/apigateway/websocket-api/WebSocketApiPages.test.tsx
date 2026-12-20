@@ -21,6 +21,7 @@ const chatApi: WebSocketApiDetail = {
   name: 'chat',
   description: 'Chat rooms',
   routeSelectionExpression: '$request.body.action',
+  apiKeySelectionExpression: '$request.header.x-api-key',
   apiEndpoint: 'wss://127.0.0.1:9301',
   ipAddressType: 'ipv4',
   createdDate: '2026-12-01T10:00:00.000Z',
@@ -36,11 +37,14 @@ const routes: WebSocketRoute[] = [
       method: null,
       url: null,
       responseBody: null,
+      templates: null,
     },
     twoWay: false,
     authorizationType: 'NONE',
     authorizerId: null,
-    requestModel: null,
+    apiKeyRequired: false,
+    modelSelectionExpression: null,
+    requestModels: {},
   },
   {
     id: 'r2',
@@ -52,11 +56,14 @@ const routes: WebSocketRoute[] = [
       method: null,
       url: null,
       responseBody: '{"pong": true}',
+      templates: null,
     },
     twoWay: true,
     authorizationType: 'NONE',
     authorizerId: null,
-    requestModel: 'Ping',
+    apiKeyRequired: false,
+    modelSelectionExpression: null,
+    requestModels: { $default: 'Ping' },
   },
 ];
 const tokenAuthorizer: WebSocketAuthorizer = {
@@ -159,7 +166,12 @@ describe('Create WebSocket API page', () => {
           },
           {
             routeKey: '$connect',
-            integration: { type: 'lambda', functionArn: FUNCTION_ARN, grantPermission: true },
+            integration: {
+              type: 'lambda',
+              functionArn: FUNCTION_ARN,
+              grantPermission: true,
+              templates: null,
+            },
             twoWay: false,
           },
         ],
@@ -250,6 +262,7 @@ describe('WebSocket API routes page', () => {
     // Assert
     const connectRow = (await screen.findByText('$connect')).closest('tr') as HTMLElement;
     expect(within(connectRow).getByText('orders-handler (Lambda)')).toBeInTheDocument();
+    expect(within(connectRow).getByText('Not required')).toBeInTheDocument();
     const pingRow = screen.getByText('ping').closest('tr') as HTMLElement;
     expect(within(pingRow).getByText('Mock')).toBeInTheDocument();
     expect(within(pingRow).getByText('Sent to the client')).toBeInTheDocument();
@@ -287,6 +300,53 @@ describe('WebSocket API routes page', () => {
         routeKey: 'notify',
         integration: { type: 'http', method: 'POST', url: 'https://example.com/hook' },
         twoWay: false,
+      },
+    ]);
+  });
+
+  it('should create a Lambda route without proxy, with templates', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi({
+      [`POST ${API_PATH}/routes`]: { status: 201, body: { routes } },
+    });
+    renderApp(`${PAGE_PATH}/routes`);
+    await user.click(await screen.findByRole('button', { name: 'Create route' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByPlaceholderText('sendmessage'), 'send');
+    await user.type(dialog.getByRole('combobox', { name: /Lambda function/ }), FUNCTION_ARN);
+    await user.click(dialog.getByRole('checkbox', { name: /Lambda proxy integration/ }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Request template' }), {
+      target: { value: ' ' },
+    });
+    await user.click(dialog.getByRole('button', { name: 'Create route' }));
+    expect(dialog.getByText('Enter the request template.')).toBeInTheDocument();
+
+    // Act
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Request template' }), {
+      target: { value: '{"text": "$input.path(\'$.text\')"}' },
+    });
+    fireEvent.change(dialog.getByRole('textbox', { name: /^Response template/ }), {
+      target: { value: '{"reply": "$input.path(\'$.text\')"}' },
+    });
+    await user.click(dialog.getByRole('checkbox', { name: /Send the integration's response/ }));
+    await user.click(dialog.getByRole('button', { name: 'Create route' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully created route send.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${API_PATH}/routes`)).toEqual([
+      {
+        routeKey: 'send',
+        integration: {
+          type: 'lambda',
+          functionArn: FUNCTION_ARN,
+          grantPermission: true,
+          templates: {
+            request: '{"text": "$input.path(\'$.text\')"}',
+            response: '{"reply": "$input.path(\'$.text\')"}',
+          },
+        },
+        twoWay: true,
       },
     ]);
   });
@@ -444,7 +504,7 @@ describe('WebSocket API stages page', () => {
 });
 
 describe('WebSocket API $connect authorization', () => {
-  it('should attach a Lambda authorizer to $connect only', async () => {
+  it('should attach a Lambda authorizer and require an API key on $connect only', async () => {
     // Arrange
     const user = userEvent.setup();
     const authorizationPath = `${API_PATH}/routes/r1/authorization`;
@@ -467,6 +527,7 @@ describe('WebSocket API $connect authorization', () => {
     expect(dialog.getByText('Choose an authorizer.')).toBeInTheDocument();
     await user.click(dialog.getByRole('button', { name: /^Authorizer/ }));
     await user.click(await dialog.findByRole('option', { name: /token/ }));
+    await user.click(dialog.getByRole('checkbox', { name: /API key required/ }));
     await user.click(dialog.getByRole('button', { name: 'Save changes' }));
 
     // Assert
@@ -474,7 +535,7 @@ describe('WebSocket API $connect authorization', () => {
       await screen.findByText('Successfully updated the authorization of $connect.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', authorizationPath)).toEqual([
-      { authorizationType: 'CUSTOM', authorizerId: 'auth1' },
+      { authorizationType: 'CUSTOM', authorizerId: 'auth1', apiKeyRequired: true },
     ]);
   });
 });
@@ -513,34 +574,76 @@ describe('WebSocket API models', () => {
     ]);
   });
 
-  it('should check the messages of a route against a model, but not $connect', async () => {
+  it('should pick the model of a message by an expression, but not on $connect', async () => {
     // Arrange
     const user = userEvent.setup();
-    const requestModelPath = `${API_PATH}/routes/r2/request-model`;
-    const fetchMock = mockWebSocketApi({ [`PUT ${requestModelPath}`]: { body: { routes } } });
+    const requestModelsPath = `${API_PATH}/routes/r2/request-models`;
+    const fetchMock = mockWebSocketApi({ [`PUT ${requestModelsPath}`]: { body: { routes } } });
     renderApp(`${PAGE_PATH}/routes`);
     expect(await screen.findByRole('row', { name: /ping/ })).toHaveTextContent('Ping');
     await user.click(screen.getByRole('radio', { name: /\$connect/ }));
-    expect(screen.getByRole('button', { name: 'Edit request model' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Edit request models' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
+    await user.click(screen.getByRole('radio', { name: /ping/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit request models' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Edit request models of ping' }),
+    );
+    await user.click(dialog.getByRole('button', { name: 'Add model' }));
+    await user.type(dialog.getByRole('textbox', { name: 'Model key 2' }), 'image');
+    await user.click(dialog.getByRole('button', { name: /Choose a model/ }));
+    await user.click(await dialog.findByRole('option', { name: /Ping/ }));
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(
+      dialog.getByText('Without a model selection expression, use the key $default.'),
+    ).toBeInTheDocument();
 
     // Act
-    await user.click(screen.getByRole('radio', { name: /ping/ }));
-    await user.click(screen.getByRole('button', { name: 'Edit request model' }));
-    const dialog = within(
-      await screen.findByRole('dialog', { name: 'Edit request model of ping' }),
-    );
-    await user.click(dialog.getByRole('button', { name: /^Request model/ }));
-    await user.click(await dialog.findByRole('option', { name: /^None/ }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Model selection expression' }), {
+      target: { value: '$request.body.kind' },
+    });
     await user.click(dialog.getByRole('button', { name: 'Save changes' }));
 
     // Assert
     expect(
-      await screen.findByText('Successfully updated the request model of route ping.'),
+      await screen.findByText('Successfully updated the request models of route ping.'),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', requestModelPath)).toEqual([{ modelName: null }]);
+    expect(getRequestBodies(fetchMock, 'PUT', requestModelsPath)).toEqual([
+      {
+        modelSelectionExpression: '$request.body.kind',
+        models: [
+          { key: '$default', modelName: 'Ping' },
+          { key: 'image', modelName: 'Ping' },
+        ],
+      },
+    ]);
+  });
+
+  it('should stop checking the messages of a route when its models are removed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const requestModelsPath = `${API_PATH}/routes/r2/request-models`;
+    const fetchMock = mockWebSocketApi({ [`PUT ${requestModelsPath}`]: { body: { routes } } });
+    renderApp(`${PAGE_PATH}/routes`);
+    await user.click(await screen.findByRole('radio', { name: /ping/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit request models' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Edit request models of ping' }),
+    );
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Remove model $default' }));
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated the request models of route ping.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', requestModelsPath)).toEqual([
+      { modelSelectionExpression: null, models: [] },
+    ]);
   });
 });
 
@@ -608,7 +711,7 @@ describe('WebSocket API metrics page', () => {
 });
 
 describe('WebSocket API settings page', () => {
-  it('should show the endpoint and save a cleared description', async () => {
+  it('should show the endpoint and save a cleared description and the API key source', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockWebSocketApi({
@@ -621,12 +724,19 @@ describe('WebSocket API settings page', () => {
 
     // Act
     await user.clear(within(dialog).getByRole('textbox', { name: 'Description' }));
+    await user.click(within(dialog).getByRole('button', { name: /^API key selection expression/ }));
+    await user.click(await within(dialog).findByRole('option', { name: /usageIdentifierKey/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
     // Assert
     expect(await screen.findByText('Successfully updated API chat.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', API_PATH)).toEqual([
-      { name: 'chat', description: '', routeSelectionExpression: '$request.body.action' },
+      {
+        name: 'chat',
+        description: '',
+        routeSelectionExpression: '$request.body.action',
+        apiKeySelectionExpression: '$context.authorizer.usageIdentifierKey',
+      },
     ]);
   });
 

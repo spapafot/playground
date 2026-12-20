@@ -7,7 +7,8 @@ import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { EMPTY_VALUE } from '../../../config';
 import { ConnectAuthorizationModal } from './ConnectAuthorizationModal';
-import { RequestModelModal } from './RequestModelModal';
+import { formatRequestModels } from './request-models-model';
+import { RequestModelsModal } from './RequestModelsModal';
 import { RouteModal } from './RouteModal';
 import { WebSocketApiLayout } from './WebSocketApiLayout';
 import { formatWebSocketIntegration } from './websocket-format';
@@ -24,9 +25,15 @@ type OpenModal =
   | { kind: 'create' }
   | { kind: 'edit'; route: WebSocketRoute }
   | { kind: 'authorization'; route: WebSocketRoute }
-  | { kind: 'requestModel'; route: WebSocketRoute }
+  | { kind: 'requestModels'; route: WebSocketRoute }
   | { kind: 'delete'; routeId: string; routeKey: string }
   | null;
+
+/** Only $connect can ask for an API key, since the key comes with the connection request. */
+function formatApiKey(route: WebSocketRoute): string {
+  if (route.routeKey !== '$connect') return EMPTY_VALUE;
+  return route.apiKeyRequired ? 'Required' : 'Not required';
+}
 
 /** Built without a capture: the API's routes and the integration each one invokes. */
 export function WebSocketRoutesPage() {
@@ -86,9 +93,14 @@ export function WebSocketRoutesPage() {
                 cell: formatAuthorization,
               },
               {
-                id: 'requestModel',
-                header: 'Request model',
-                cell: (route) => route.requestModel ?? EMPTY_VALUE,
+                id: 'apiKey',
+                header: 'API key',
+                cell: formatApiKey,
+              },
+              {
+                id: 'requestModels',
+                header: 'Request models',
+                cell: (route) => formatRequestModels(route) ?? EMPTY_VALUE,
               },
             ]}
             emptyTitle="No routes"
@@ -124,9 +136,9 @@ export function WebSocketRoutesPage() {
                       ? 'Connections and disconnections carry no message to check.'
                       : undefined
                   }
-                  onClick={() => selected && setModal({ kind: 'requestModel', route: selected })}
+                  onClick={() => selected && setModal({ kind: 'requestModels', route: selected })}
                 >
-                  Edit request model
+                  Edit request models
                 </Button>
                 <Button
                   disabled={!selected}
@@ -155,8 +167,12 @@ export function WebSocketRoutesPage() {
               onDismiss={() => setModal(null)}
             />
           )}
-          {modal?.kind === 'requestModel' && (
-            <RequestModelModal apiId={apiId} route={modal.route} onDismiss={() => setModal(null)} />
+          {modal?.kind === 'requestModels' && (
+            <RequestModelsModal
+              apiId={apiId}
+              route={modal.route}
+              onDismiss={() => setModal(null)}
+            />
           )}
           {modal?.kind === 'delete' && (
             <DeleteResourceModal

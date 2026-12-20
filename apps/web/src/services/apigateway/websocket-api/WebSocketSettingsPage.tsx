@@ -52,6 +52,10 @@ export function WebSocketSettingsPage() {
                   value: api?.routeSelectionExpression || EMPTY_VALUE,
                 },
                 {
+                  label: 'API key selection expression',
+                  value: api?.apiKeySelectionExpression || EMPTY_VALUE,
+                },
+                {
                   label: 'API endpoint',
                   value: api?.apiEndpoint ? (
                     <CopyableValue label="API endpoint" value={api.apiEndpoint} />

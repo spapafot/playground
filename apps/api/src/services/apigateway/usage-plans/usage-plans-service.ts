@@ -12,6 +12,7 @@ import {
   UpdateUsagePlanCommand,
   type UsagePlan as UsagePlanShape,
 } from '@aws-sdk/client-api-gateway';
+import { GetApisCommand } from '@aws-sdk/client-apigatewayv2';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { restResourceArn, setRestResourceTags } from '../rest-resource-tags.js';
 
@@ -32,8 +33,15 @@ export interface UsagePlanStage {
   apiId: string;
   /** Null when the API is gone or the list of APIs was not read. */
   apiName: string | null;
+  /** REST or WEBSOCKET, the two kinds of API a usage plan takes; null like apiName. */
+  apiProtocol: UsagePlanApiProtocol | null;
   stage: string;
 }
+
+export type UsagePlanApiProtocol = 'REST' | 'WEBSOCKET';
+
+/** The name and kind of each API a plan can hold, by API ID. */
+export type UsagePlanApis = Map<string, { name: string; protocol: UsagePlanApiProtocol }>;
 
 export interface UsagePlan {
   id: string;
@@ -70,7 +78,7 @@ function isQuotaPeriod(value: string | undefined): value is QuotaPeriod {
   return QUOTA_PERIODS.some((period) => period === value);
 }
 
-export function toUsagePlan(plan: UsagePlanShape, apiNames: Map<string, string>): UsagePlan {
+export function toUsagePlan(plan: UsagePlanShape, apis: UsagePlanApis): UsagePlan {
   return {
     id: plan.id ?? '',
     name: plan.name ?? '',
@@ -84,11 +92,15 @@ export function toUsagePlan(plan: UsagePlanShape, apiNames: Map<string, string>)
           period: isQuotaPeriod(plan.quota.period) ? plan.quota.period : null,
         }
       : null,
-    apiStages: (plan.apiStages ?? []).map((apiStage) => ({
-      apiId: apiStage.apiId ?? '',
-      apiName: apiNames.get(apiStage.apiId ?? '') ?? null,
-      stage: apiStage.stage ?? '',
-    })),
+    apiStages: (plan.apiStages ?? []).map((apiStage) => {
+      const api = apis.get(apiStage.apiId ?? '');
+      return {
+        apiId: apiStage.apiId ?? '',
+        apiName: api?.name ?? null,
+        apiProtocol: api?.protocol ?? null,
+        stage: apiStage.stage ?? '',
+      };
+    }),
     tags: plan.tags ?? {},
   };
 }
@@ -143,12 +155,24 @@ export function createUsagePlansService(
   context: ApigatewayContext,
   now: () => Date = () => new Date(),
 ) {
-  async function readApiNames(): Promise<Map<string, string>> {
-    const names = new Map<string, string>();
+  async function readPlanApis(): Promise<UsagePlanApis> {
+    const apis: UsagePlanApis = new Map();
     for await (const page of paginateGetRestApis({ client: context.rest() }, {})) {
-      for (const api of page.items ?? []) names.set(api.id ?? '', api.name ?? '');
+      for (const api of page.items ?? []) {
+        apis.set(api.id ?? '', { name: api.name ?? '', protocol: 'REST' });
+      }
     }
-    return names;
+    let nextToken: string | undefined;
+    do {
+      const page = await context.http().send(new GetApisCommand({ NextToken: nextToken }));
+      for (const api of page.Items ?? []) {
+        if (api.ProtocolType === 'WEBSOCKET') {
+          apis.set(api.ApiId ?? '', { name: api.Name ?? '', protocol: 'WEBSOCKET' });
+        }
+      }
+      nextToken = page.NextToken;
+    } while (nextToken);
+    return apis;
   }
 
   async function listUsagePlans(): Promise<UsagePlan[]> {
@@ -156,15 +180,15 @@ export function createUsagePlansService(
     for await (const page of paginateGetUsagePlans({ client: context.rest() }, {})) {
       plans.push(...(page.items ?? []));
     }
-    const apiNames = await readApiNames();
+    const apis = await readPlanApis();
     return plans
-      .map((plan) => toUsagePlan(plan, apiNames))
+      .map((plan) => toUsagePlan(plan, apis))
       .sort((left, right) => left.name.localeCompare(right.name));
   }
 
   async function getUsagePlan(usagePlanId: string): Promise<UsagePlan> {
     const plan = await context.rest().send(new GetUsagePlanCommand({ usagePlanId }));
-    return toUsagePlan(plan, await readApiNames());
+    return toUsagePlan(plan, await readPlanApis());
   }
 
   async function createUsagePlan(input: CreateUsagePlanInput): Promise<UsagePlan> {
@@ -178,7 +202,7 @@ export function createUsagePlansService(
         tags: Object.keys(input.tags).length > 0 ? input.tags : undefined,
       }),
     );
-    return toUsagePlan(created, await readApiNames());
+    return toUsagePlan(created, await readPlanApis());
   }
 
   async function updateUsagePlan(
@@ -280,9 +304,9 @@ export function createUsagePlansService(
     for await (const page of paginateGetUsagePlans({ client: context.rest() }, { keyId })) {
       plans.push(...(page.items ?? []));
     }
-    const apiNames = await readApiNames();
+    const apis = await readPlanApis();
     return plans
-      .map((plan) => toUsagePlan(plan, apiNames))
+      .map((plan) => toUsagePlan(plan, apis))
       .sort((left, right) => left.name.localeCompare(right.name));
   }
 

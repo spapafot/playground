@@ -13,6 +13,16 @@ import { modelName } from '../rest-models/schemas.js';
 const MAX_ROUTE_KEY_LENGTH = 128;
 const MAX_EXPRESSION_LENGTH = 256;
 const MAX_MOCK_RESPONSE_LENGTH = 10_240;
+// API Gateway's limit for one mapping template
+const MAX_TEMPLATE_LENGTH = 32_768;
+const MAX_REQUEST_MODELS = 20;
+const MAX_MODEL_KEY_LENGTH = 128;
+const MODEL_KEY_PATTERN = /^\S+$/;
+/** Where API Gateway reads the API key of a connection to the $connect route. */
+export const API_KEY_SELECTION_EXPRESSIONS = [
+  '$request.header.x-api-key',
+  '$context.authorizer.usageIdentifierKey',
+] as const;
 export const PREDEFINED_ROUTE_KEYS = ['$connect', '$disconnect', '$default'] as const;
 /** Routes that never answer the client: the connection is made or gone. */
 export const ONE_WAY_ROUTE_KEYS = new Set(['$connect', '$disconnect']);
@@ -32,7 +42,21 @@ export const routeKeySchema = z
   );
 
 export const integrationSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('lambda'), functionArn: lambdaArn, grantPermission: z.boolean() }),
+  z.object({
+    type: z.literal('lambda'),
+    functionArn: lambdaArn,
+    grantPermission: z.boolean(),
+    templates: z
+      .object({
+        request: z
+          .string()
+          .max(MAX_TEMPLATE_LENGTH)
+          .refine((template) => template.trim() !== '', 'Enter the request template'),
+        response: z.string().max(MAX_TEMPLATE_LENGTH),
+      })
+      .nullable()
+      .default(null),
+  }),
   z.object({ type: z.literal('http'), method: routeMethod.exclude(['ANY']), url: httpUrl }),
   z.object({
     type: z.literal('mock'),
@@ -82,6 +106,9 @@ export const createWebSocketApiSchema = z
     name: apiName,
     description,
     routeSelectionExpression: routeSelectionExpressionSchema,
+    apiKeySelectionExpression: z
+      .enum(API_KEY_SELECTION_EXPRESSIONS)
+      .default(API_KEY_SELECTION_EXPRESSIONS[0]),
     ipAddressType,
     routes: z.array(createRouteSchema),
     stage: z.object({ name: stageNameSchema, autoDeploy: z.boolean() }).nullable(),
@@ -95,6 +122,7 @@ export const updateWebSocketApiSchema = z.object({
   name: apiName,
   description: z.string().max(1024),
   routeSelectionExpression: routeSelectionExpressionSchema,
+  apiKeySelectionExpression: z.enum(API_KEY_SELECTION_EXPRESSIONS),
 });
 
 export const createStageSchema = z.object({
@@ -140,13 +168,37 @@ export const connectAuthorizationSchema = z
   .object({
     authorizationType: z.enum(['NONE', 'AWS_IAM', 'CUSTOM']),
     authorizerId: z.string().min(1).nullable(),
+    apiKeyRequired: z.boolean(),
   })
   .refine((input) => input.authorizationType !== 'CUSTOM' || input.authorizerId !== null, {
     message: 'Choose an authorizer',
     path: ['authorizerId'],
   });
 
-export const requestModelSchema = z.object({
-  /** null stops checking the route's messages. */
-  modelName: modelName.nullable(),
-});
+export const requestModelsSchema = z
+  .object({
+    /** Null checks every message against the $default model. */
+    modelSelectionExpression: routeSelectionExpressionSchema.nullable(),
+    /** An empty list stops checking the route's messages. */
+    models: z
+      .array(
+        z.object({
+          key: z
+            .string()
+            .max(MAX_MODEL_KEY_LENGTH)
+            .regex(MODEL_KEY_PATTERN, 'Enter a model key without spaces'),
+          modelName,
+        }),
+      )
+      .max(MAX_REQUEST_MODELS),
+  })
+  .refine((input) => new Set(input.models.map((model) => model.key)).size === input.models.length, {
+    message: 'Each model key can be used once',
+    path: ['models'],
+  })
+  .refine(
+    (input) =>
+      input.modelSelectionExpression !== null ||
+      input.models.every((model) => model.key === '$default'),
+    { message: 'Without a model selection expression, use the key $default', path: ['models'] },
+  );

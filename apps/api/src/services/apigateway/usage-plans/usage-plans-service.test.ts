@@ -8,6 +8,7 @@ import {
   GetUsagePlanKeysCommand,
   UpdateUsagePlanCommand,
 } from '@aws-sdk/client-api-gateway';
+import { ApiGatewayV2Client, GetApisCommand } from '@aws-sdk/client-apigatewayv2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -16,6 +17,7 @@ import { createUsagePlanRoutes } from './routes.js';
 import { createUsagePlansService, toUsagePlan, usagePlanPatches } from './usage-plans-service.js';
 
 const restMock = mockClient(APIGatewayClient);
+const httpMock = mockClient(ApiGatewayV2Client);
 const NOW = new Date('2026-12-19T08:00:00Z');
 const service = createUsagePlansService(createTestApigatewayContext(), () => NOW);
 const routes = new Hono().route('/usage-plans', createUsagePlanRoutes(service));
@@ -25,17 +27,27 @@ const PLAN = {
   description: 'Partners',
   throttle: { rateLimit: 5, burstLimit: 10 },
   quota: { limit: 100, offset: 0, period: 'DAY' as const },
-  apiStages: [{ apiId: 'a1', stage: 'dev' }],
+  apiStages: [
+    { apiId: 'a1', stage: 'dev' },
+    { apiId: 'w1', stage: 'production' },
+  ],
   tags: {},
 };
 
 beforeEach(() => {
   restMock.reset();
   restMock.on(GetRestApisCommand).resolves({ items: [{ id: 'a1', name: 'shop' }] });
+  httpMock.reset();
+  httpMock.on(GetApisCommand).resolves({
+    Items: [
+      { ApiId: 'h1', Name: 'orders', ProtocolType: 'HTTP', RouteSelectionExpression: '' },
+      { ApiId: 'w1', Name: 'chat', ProtocolType: 'WEBSOCKET', RouteSelectionExpression: '' },
+    ] as never,
+  });
 });
 
 describe('usage plans service', () => {
-  it('should name the API of each stage', async () => {
+  it('should name the REST or WebSocket API of each stage', async () => {
     // Arrange
     restMock.on(GetUsagePlanCommand).resolves(PLAN);
 
@@ -46,7 +58,10 @@ describe('usage plans service', () => {
     expect(plan).toMatchObject({
       throttle: { rateLimit: 5, burstLimit: 10 },
       quota: { limit: 100, period: 'DAY' },
-      apiStages: [{ apiId: 'a1', apiName: 'shop', stage: 'dev' }],
+      apiStages: [
+        { apiId: 'a1', apiName: 'shop', apiProtocol: 'REST', stage: 'dev' },
+        { apiId: 'w1', apiName: 'chat', apiProtocol: 'WEBSOCKET', stage: 'production' },
+      ],
     });
   });
 
@@ -102,7 +117,10 @@ describe('usage plans service', () => {
 
     // Assert
     expect(restMock.commandCalls(UpdateUsagePlanCommand)[0]?.args[0].input.patchOperations).toEqual(
-      [{ op: 'remove', path: '/apiStages', value: 'a1:dev' }],
+      [
+        { op: 'remove', path: '/apiStages', value: 'a1:dev' },
+        { op: 'remove', path: '/apiStages', value: 'w1:production' },
+      ],
     );
     expect(restMock.commandCalls(DeleteUsagePlanCommand)).toHaveLength(1);
   });

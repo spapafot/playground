@@ -30,7 +30,7 @@ export function UsagePlansPage() {
       <ResourceTable<UsagePlan>
         title="Usage plans"
         variant="full-page"
-        description="A usage plan sets who can call which REST API stages, and how often: its API keys get the plan's throttling and quota on its stages."
+        description="A usage plan sets who can call which REST and WebSocket API stages, and how often: its API keys get the plan's throttling and quota on its stages."
         query={usagePlans}
         isSelectable
         getKey={(plan) => plan.id}
@@ -65,7 +65,7 @@ export function UsagePlansPage() {
           { id: 'stages', header: 'API stages', cell: (plan) => plan.apiStages.length },
         ]}
         emptyTitle="No usage plans"
-        emptyDescription="Create a usage plan to give API keys access to REST API stages."
+        emptyDescription="Create a usage plan to give API keys access to REST and WebSocket API stages."
         renderActions={(selected) => (
           <SpaceBetween direction="horizontal" size="xs">
             <Button

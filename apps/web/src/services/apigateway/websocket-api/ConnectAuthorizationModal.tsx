@@ -1,5 +1,6 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
 import Modal from '@cloudscape-design/components/modal';
 import RadioGroup from '@cloudscape-design/components/radio-group';
@@ -47,6 +48,7 @@ export function ConnectAuthorizationModal({
     toAuthorizationType(route.authorizationType),
   );
   const [authorizerId, setAuthorizerId] = useState(route.authorizerId);
+  const [apiKeyRequired, setApiKeyRequired] = useState(route.apiKeyRequired);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const authorizerError =
     authorizationType === 'CUSTOM' && !authorizerId ? 'Choose an authorizer.' : undefined;
@@ -68,6 +70,7 @@ export function ConnectAuthorizationModal({
         input: {
           authorizationType,
           authorizerId: authorizationType === 'CUSTOM' ? authorizerId : null,
+          apiKeyRequired,
         },
       },
       {
@@ -130,6 +133,13 @@ export function ConnectAuthorizationModal({
             />
           </FormField>
         )}
+        <Checkbox
+          checked={apiKeyRequired}
+          description="Clients must send the key of a usage plan that has the stage, where the API key selection expression on the API settings page reads it."
+          onChange={({ detail }) => setApiKeyRequired(detail.checked)}
+        >
+          API key required
+        </Checkbox>
       </SpaceBetween>
     </Modal>
   );

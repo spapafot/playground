@@ -16,12 +16,29 @@ export const PREDEFINED_ROUTE_KEYS = ['$connect', '$disconnect', '$default'] as 
 export const DEFAULT_ROUTE_SELECTION_EXPRESSION = '$request.body.action';
 export const DEFAULT_WEBSOCKET_STAGE_NAME = 'production';
 export const DEFAULT_MOCK_RESPONSE = '{"message": "Hello from a mock integration"}';
+/** What a Lambda function without proxy gets unless the template says otherwise. */
+export const DEFAULT_LAMBDA_REQUEST_TEMPLATE =
+  '{"message": $input.json(\'$\'), "connectionId": "$context.connectionId"}';
+/** Where API Gateway reads the API key of a connection, with how the console names each. */
+export const API_KEY_SELECTION_EXPRESSIONS = [
+  {
+    value: '$request.header.x-api-key',
+    label: '$request.header.x-api-key',
+    description: 'The x-api-key header of the connection request.',
+  },
+  {
+    value: '$context.authorizer.usageIdentifierKey',
+    label: '$context.authorizer.usageIdentifierKey',
+    description: 'The usageIdentifierKey that the Lambda authorizer of $connect returns.',
+  },
+];
 const ONE_WAY_ROUTE_KEYS: readonly string[] = ['$connect', '$disconnect'];
 const CUSTOM_ROUTE_KEY_PATTERN = /^[^$\s]\S*$/;
 const SELECTION_EXPRESSION_PATTERN = /^\$request\.body\.[A-Za-z0-9_.-]+$/;
 const MAX_API_NAME_LENGTH = 128;
 const MAX_ROUTE_KEY_LENGTH = 128;
 const MAX_MOCK_RESPONSE_LENGTH = 10_240;
+const MAX_TEMPLATE_LENGTH = 32_768;
 
 export type IntegrationType = WebSocketIntegrationInput['type'];
 
@@ -29,6 +46,10 @@ export interface IntegrationDraft {
   type: IntegrationType;
   functionArn: string;
   grantPermission: boolean;
+  /** A Lambda proxy integration passes the message as it is and needs no templates. */
+  proxy: boolean;
+  requestTemplate: string;
+  responseTemplate: string;
   method: string;
   url: string;
   responseBody: string;
@@ -49,6 +70,8 @@ export interface IntegrationErrors {
   function?: string;
   url?: string;
   responseBody?: string;
+  requestTemplate?: string;
+  responseTemplate?: string;
 }
 
 export interface RouteErrors extends IntegrationErrors {
@@ -80,6 +103,9 @@ export function createIntegrationDraft(): IntegrationDraft {
     type: 'lambda',
     functionArn: '',
     grantPermission: true,
+    proxy: true,
+    requestTemplate: DEFAULT_LAMBDA_REQUEST_TEMPLATE,
+    responseTemplate: '',
     method: 'POST',
     url: '',
     responseBody: DEFAULT_MOCK_RESPONSE,
@@ -146,13 +172,30 @@ export function validateIntegration(
   if (integration.type === 'mock' && !allowsMock(routeKey)) {
     return { type: 'Choose a Lambda or HTTP integration for $connect.' };
   }
-  if (integration.type === 'lambda') return { function: validateFunction(integration.functionArn) };
+  if (integration.type === 'lambda') {
+    return {
+      function: validateFunction(integration.functionArn),
+      ...(integration.proxy ? {} : validateLambdaTemplates(integration)),
+    };
+  }
   if (integration.type === 'http') return { url: validateHttpUrl(integration.url) };
   if (!integration.responseBody.trim()) return { responseBody: 'Enter the response.' };
   if (integration.responseBody.length > MAX_MOCK_RESPONSE_LENGTH) {
     return { responseBody: `The response can have up to ${MAX_MOCK_RESPONSE_LENGTH} characters.` };
   }
   return {};
+}
+
+function validateLambdaTemplates(integration: IntegrationDraft): IntegrationErrors {
+  const tooLong = `Templates can have up to ${MAX_TEMPLATE_LENGTH} characters.`;
+  let requestTemplate: string | undefined;
+  if (!integration.requestTemplate.trim()) requestTemplate = 'Enter the request template.';
+  else if (integration.requestTemplate.length > MAX_TEMPLATE_LENGTH) requestTemplate = tooLong;
+  return {
+    requestTemplate,
+    responseTemplate:
+      integration.responseTemplate.length > MAX_TEMPLATE_LENGTH ? tooLong : undefined,
+  };
 }
 
 export function validateRouteSelectionExpression(expression: string): string | undefined {
@@ -198,6 +241,9 @@ export function toIntegrationInput(draft: IntegrationDraft): WebSocketIntegratio
       type: 'lambda',
       functionArn: toFunctionArn(draft.functionArn),
       grantPermission: draft.grantPermission,
+      templates: draft.proxy
+        ? null
+        : { request: draft.requestTemplate, response: draft.responseTemplate },
     };
   }
   if (draft.type === 'http') return { type: 'http', method: draft.method, url: draft.url.trim() };
@@ -235,6 +281,9 @@ export function toRouteDraft(route: WebSocketRoute): RouteDraft {
       ...draft.integration,
       type: 'lambda',
       functionArn: integration.functionArn ?? '',
+      proxy: integration.templates === null,
+      requestTemplate: integration.templates?.request ?? DEFAULT_LAMBDA_REQUEST_TEMPLATE,
+      responseTemplate: integration.templates?.response ?? '',
     };
   }
   if (integration?.type === 'http') {

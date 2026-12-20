@@ -6,6 +6,7 @@ import type {
   CreateWebSocketModelInput,
   UpdateWebSocketModelInput,
   CreateWebSocketStageInput,
+  RequestModelsInput,
   UpdateWebSocketApiInput,
   WebSocketApiDetail,
   WebSocketAuthorizer,
@@ -79,15 +80,15 @@ export const webSocketApi = {
         { method: 'PUT', body: input },
       )
     ).routes,
-  setRequestModel: async (
+  setRequestModels: async (
     apiId: string,
     routeId: string,
-    modelName: string | null,
+    input: RequestModelsInput,
   ): Promise<WebSocketRoute[]> =>
     (
       await request<{ routes: WebSocketRoute[] }>(
-        `${apiPath(apiId)}/routes/${encodeURIComponent(routeId)}/request-model`,
-        { method: 'PUT', body: { modelName } },
+        `${apiPath(apiId)}/routes/${encodeURIComponent(routeId)}/request-models`,
+        { method: 'PUT', body: input },
       )
     ).routes,
   listModels: async (apiId: string): Promise<WebSocketModel[]> =>

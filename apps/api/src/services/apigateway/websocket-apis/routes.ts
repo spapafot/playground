@@ -9,7 +9,7 @@ import {
   createStageSchema,
   createWebSocketApiSchema,
   deployStageSchema,
-  requestModelSchema,
+  requestModelsSchema,
   updateRouteSchema,
   updateWebSocketApiSchema,
   webSocketAuthorizerSchema,
@@ -81,14 +81,14 @@ export function createWebSocketApiRoutes({
       },
     )
     .put(
-      '/:apiId/routes/:routeId/request-model',
-      validate('json', requestModelSchema),
+      '/:apiId/routes/:routeId/request-models',
+      validate('json', requestModelsSchema),
       async (context) => {
         const apiId = context.req.param('apiId');
-        await models.setRequestModel(
+        await models.setRequestModels(
           apiId,
           context.req.param('routeId'),
-          context.req.valid('json').modelName,
+          context.req.valid('json'),
         );
         return context.json({ routes: await service.listRoutes(apiId) });
       },

@@ -51,6 +51,7 @@ export function exchangeWebSocketMessage(
   message: string,
   agent: https.Agent,
   timeoutMs: number,
+  headers: Record<string, string> = {},
 ): Promise<string | null> {
   return new Promise((resolve, reject) => {
     const request = https.request(url.replace(/^wss:/, 'https:'), {
@@ -60,6 +61,7 @@ export function exchangeWebSocketMessage(
         Upgrade: 'websocket',
         'Sec-WebSocket-Version': '13',
         'Sec-WebSocket-Key': randomBytes(HANDSHAKE_KEY_BYTES).toString('base64'),
+        ...headers,
       },
     });
     request.on('response', (response) =>

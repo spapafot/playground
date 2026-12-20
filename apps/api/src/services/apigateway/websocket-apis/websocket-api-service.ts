@@ -27,6 +27,7 @@ import { grantApiInvokePermission } from '../lambda-permission.js';
 import { toLambdaIntegrationUri } from '../rest-apis/rest-api-mappers.js';
 import {
   integrationIdOf,
+  LAMBDA_TEMPLATE_KEY,
   MOCK_TEMPLATE_KEY,
   toWebSocketApiDetail,
   toWebSocketIntegration,
@@ -44,6 +45,7 @@ export interface CreateWebSocketApiInput {
   name: string;
   description?: string;
   routeSelectionExpression: string;
+  apiKeySelectionExpression: string;
   ipAddressType: 'ipv4' | 'dualstack';
   routes: WebSocketRouteInput[];
   stage: { name: string; autoDeploy: boolean } | null;
@@ -53,6 +55,7 @@ export interface UpdateWebSocketApiInput {
   name: string;
   description: string;
   routeSelectionExpression: string;
+  apiKeySelectionExpression: string;
 }
 
 export interface CreateWebSocketStageInput {
@@ -61,9 +64,15 @@ export interface CreateWebSocketStageInput {
   autoDeploy: boolean;
 }
 
-// A mock integration picks its request template by this key, so every message uses $default
-const MOCK_TEMPLATE_SELECTION = '\\$default';
+// Mock and non-proxy Lambda integrations pick their templates by this key, so every message
+// uses $default
+const DEFAULT_TEMPLATE_SELECTION = '\\$default';
 const MOCK_REQUEST_TEMPLATE = '{"statusCode": 200}';
+
+/** "$default" picks the $default model for every message, which Playground shows as no expression. */
+function toModelSelectionExpression(expression: string | undefined): string | null {
+  return !expression || expression === DEFAULT_MODEL_KEY ? null : expression;
+}
 
 /** WebSocket APIs (API Gateway v2 with protocol WEBSOCKET): routes, integrations and stages. */
 export function createWebSocketApiService(context: ApigatewayContext) {
@@ -78,18 +87,39 @@ export function createWebSocketApiService(context: ApigatewayContext) {
     input: WebSocketIntegrationInput,
   ): Promise<string> {
     if (input.type === 'lambda') {
+      const { templates } = input;
       const created = await client().send(
         new CreateIntegrationCommand({
           ApiId: apiId,
-          IntegrationType: 'AWS_PROXY',
+          IntegrationType: templates ? 'AWS' : 'AWS_PROXY',
           IntegrationMethod: 'POST',
           IntegrationUri: toLambdaIntegrationUri(input.functionArn),
+          RequestTemplates: templates ? { [LAMBDA_TEMPLATE_KEY]: templates.request } : undefined,
+          TemplateSelectionExpression: templates ? DEFAULT_TEMPLATE_SELECTION : undefined,
         }),
       );
+      const integrationId = created.IntegrationId ?? '';
+      // A non-proxy integration returns nothing to the route without an integration response
+      if (templates) {
+        const hasResponseTemplate = templates.response.trim() !== '';
+        await client().send(
+          new CreateIntegrationResponseCommand({
+            ApiId: apiId,
+            IntegrationId: integrationId,
+            IntegrationResponseKey: LAMBDA_TEMPLATE_KEY,
+            ResponseTemplates: hasResponseTemplate
+              ? { [LAMBDA_TEMPLATE_KEY]: templates.response }
+              : undefined,
+            TemplateSelectionExpression: hasResponseTemplate
+              ? DEFAULT_TEMPLATE_SELECTION
+              : undefined,
+          }),
+        );
+      }
       if (input.grantPermission) {
         await grantApiInvokePermission(context.lambda(), input.functionArn, apiId);
       }
-      return created.IntegrationId ?? '';
+      return integrationId;
     }
     if (input.type === 'http') {
       const created = await client().send(
@@ -107,7 +137,7 @@ export function createWebSocketApiService(context: ApigatewayContext) {
         ApiId: apiId,
         IntegrationType: 'MOCK',
         RequestTemplates: { [MOCK_TEMPLATE_KEY]: MOCK_REQUEST_TEMPLATE },
-        TemplateSelectionExpression: MOCK_TEMPLATE_SELECTION,
+        TemplateSelectionExpression: DEFAULT_TEMPLATE_SELECTION,
       }),
     );
     const integrationId = created.IntegrationId ?? '';
@@ -117,7 +147,7 @@ export function createWebSocketApiService(context: ApigatewayContext) {
         IntegrationId: integrationId,
         IntegrationResponseKey: MOCK_TEMPLATE_KEY,
         ResponseTemplates: { [MOCK_TEMPLATE_KEY]: input.responseBody },
-        TemplateSelectionExpression: MOCK_TEMPLATE_SELECTION,
+        TemplateSelectionExpression: DEFAULT_TEMPLATE_SELECTION,
       }),
     );
     return integrationId;
@@ -152,6 +182,7 @@ export function createWebSocketApiService(context: ApigatewayContext) {
         Description: input.description || undefined,
         ProtocolType: 'WEBSOCKET',
         RouteSelectionExpression: input.routeSelectionExpression,
+        ApiKeySelectionExpression: input.apiKeySelectionExpression,
         IpAddressType: input.ipAddressType,
       }),
     );
@@ -192,6 +223,7 @@ export function createWebSocketApiService(context: ApigatewayContext) {
           Name: input.name,
           Description: input.description,
           RouteSelectionExpression: input.routeSelectionExpression,
+          ApiKeySelectionExpression: input.apiKeySelectionExpression,
         }),
       ),
     );
@@ -210,8 +242,14 @@ export function createWebSocketApiService(context: ApigatewayContext) {
     return items;
   }
 
-  async function mockResponseBody(apiId: string, integration: Integration): Promise<string | null> {
-    if (integration.IntegrationType !== 'MOCK') return null;
+  /** The $default response template of a mock or a non-proxy Lambda integration. */
+  async function responseTemplateOf(
+    apiId: string,
+    integration: Integration,
+  ): Promise<string | null> {
+    if (integration.IntegrationType !== 'MOCK' && integration.IntegrationType !== 'AWS') {
+      return null;
+    }
     const responses = await client().send(
       new GetIntegrationResponsesCommand({
         ApiId: apiId,
@@ -245,7 +283,7 @@ export function createWebSocketApiService(context: ApigatewayContext) {
           async (integration) =>
             [
               integration.IntegrationId ?? '',
-              toWebSocketIntegration(integration, await mockResponseBody(apiId, integration)),
+              toWebSocketIntegration(integration, await responseTemplateOf(apiId, integration)),
             ] as const,
         ),
       ),
@@ -260,7 +298,9 @@ export function createWebSocketApiService(context: ApigatewayContext) {
           twoWay: await isTwoWay(apiId, route),
           authorizationType: route.AuthorizationType ?? 'NONE',
           authorizerId: route.AuthorizerId || null,
-          requestModel: route.RequestModels?.[DEFAULT_MODEL_KEY] ?? null,
+          apiKeyRequired: route.ApiKeyRequired ?? false,
+          modelSelectionExpression: toModelSelectionExpression(route.ModelSelectionExpression),
+          requestModels: route.RequestModels ?? {},
         };
       }),
     );

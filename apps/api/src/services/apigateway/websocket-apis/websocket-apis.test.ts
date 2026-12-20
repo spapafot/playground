@@ -21,6 +21,7 @@ import {
   GetRouteResponsesCommand,
   GetRoutesCommand,
   GetStagesCommand,
+  UpdateApiCommand,
   UpdateRouteCommand,
   UpdateStageCommand,
 } from '@aws-sdk/client-apigatewayv2';
@@ -114,6 +115,7 @@ describe('WebSocket APIs', () => {
       expect(httpMock.commandCalls(CreateApiCommand)[0]?.args[0].input).toMatchObject({
         ProtocolType: 'WEBSOCKET',
         RouteSelectionExpression: '$request.body.action',
+        ApiKeySelectionExpression: '$request.header.x-api-key',
       });
       expect(httpMock.commandCalls(CreateIntegrationCommand)[0]?.args[0].input).toMatchObject({
         IntegrationType: 'MOCK',
@@ -167,6 +169,70 @@ describe('WebSocket APIs', () => {
         SourceArn: 'arn:aws:execute-api:us-east-1:000000000000:ws1/*',
       });
       expect(httpMock.commandCalls(CreateRouteResponseCommand)).toHaveLength(0);
+    });
+
+    it('should give a Lambda route without proxy its request and response templates', async () => {
+      // Arrange
+      mockCreatedApi();
+
+      // Act
+      const response = await send('/websocket-apis', 'POST', {
+        ...NEW_API,
+        routes: [
+          {
+            routeKey: 'send',
+            integration: {
+              type: 'lambda',
+              functionArn: FUNCTION_ARN,
+              grantPermission: false,
+              templates: { request: '{"text": "$input.path(\'$.text\')"}', response: '' },
+            },
+            twoWay: true,
+          },
+        ],
+        stage: null,
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(httpMock.commandCalls(CreateIntegrationCommand)[0]?.args[0].input).toEqual({
+        ApiId: 'ws1',
+        IntegrationType: 'AWS',
+        IntegrationMethod: 'POST',
+        IntegrationUri: LAMBDA_URI,
+        RequestTemplates: { $default: '{"text": "$input.path(\'$.text\')"}' },
+        TemplateSelectionExpression: '\\$default',
+      });
+      expect(httpMock.commandCalls(CreateIntegrationResponseCommand)[0]?.args[0].input).toEqual({
+        ApiId: 'ws1',
+        IntegrationId: 'int1',
+        IntegrationResponseKey: '$default',
+      });
+      expect(lambdaMock.commandCalls(AddPermissionCommand)).toHaveLength(0);
+    });
+
+    it('should refuse a Lambda route without proxy and without a request template', async () => {
+      // Act
+      const response = await send('/websocket-apis', 'POST', {
+        ...NEW_API,
+        routes: [
+          {
+            routeKey: 'send',
+            integration: {
+              type: 'lambda',
+              functionArn: FUNCTION_ARN,
+              grantPermission: false,
+              templates: { request: '  ', response: '' },
+            },
+            twoWay: false,
+          },
+        ],
+        stage: null,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(httpMock.commandCalls(CreateApiCommand)).toEqual([]);
     });
 
     it('should delete the API when a route cannot be created', async () => {
@@ -267,14 +333,28 @@ describe('WebSocket APIs', () => {
             Target: 'integrations/i1',
             AuthorizationType: 'CUSTOM',
             AuthorizerId: 'auth1',
+            ApiKeyRequired: true,
           },
           { RouteId: 'r3', RouteKey: 'orphan' },
+          {
+            RouteId: 'r4',
+            RouteKey: 'send',
+            Target: 'integrations/i4',
+            ModelSelectionExpression: '$request.body.kind',
+            RequestModels: { text: 'TextMessage', $default: 'AnyMessage' },
+          },
         ],
       });
       httpMock.on(GetIntegrationsCommand).resolves({
         Items: [
           { IntegrationId: 'i1', IntegrationType: 'AWS_PROXY', IntegrationUri: LAMBDA_URI },
           { IntegrationId: 'i2', IntegrationType: 'MOCK' },
+          {
+            IntegrationId: 'i4',
+            IntegrationType: 'AWS',
+            IntegrationUri: LAMBDA_URI,
+            RequestTemplates: { $default: '{"text": "$input.body"}' },
+          },
         ],
       });
       httpMock.on(GetIntegrationResponsesCommand).resolves({
@@ -297,7 +377,9 @@ describe('WebSocket APIs', () => {
             twoWay: false,
             authorizationType: 'CUSTOM',
             authorizerId: 'auth1',
-            requestModel: null,
+            apiKeyRequired: true,
+            modelSelectionExpression: null,
+            requestModels: {},
           },
           {
             id: 'r3',
@@ -306,7 +388,9 @@ describe('WebSocket APIs', () => {
             twoWay: false,
             authorizationType: 'NONE',
             authorizerId: null,
-            requestModel: null,
+            apiKeyRequired: false,
+            modelSelectionExpression: null,
+            requestModels: {},
           },
           {
             id: 'r2',
@@ -315,10 +399,71 @@ describe('WebSocket APIs', () => {
             twoWay: true,
             authorizationType: 'NONE',
             authorizerId: null,
-            requestModel: 'Ping',
+            apiKeyRequired: false,
+            modelSelectionExpression: null,
+            requestModels: { $default: 'Ping' },
+          },
+          {
+            id: 'r4',
+            routeKey: 'send',
+            integration: expect.objectContaining({
+              type: 'lambda',
+              functionArn: FUNCTION_ARN,
+              templates: { request: '{"text": "$input.body"}', response: 'pong' },
+            }),
+            twoWay: false,
+            authorizationType: 'NONE',
+            authorizerId: null,
+            apiKeyRequired: false,
+            modelSelectionExpression: '$request.body.kind',
+            requestModels: { text: 'TextMessage', $default: 'AnyMessage' },
           },
         ],
       });
+    });
+  });
+
+  describe('when changing the API', () => {
+    it('should read API keys from the authorizer when asked', async () => {
+      // Arrange
+      httpMock.on(UpdateApiCommand).resolves({
+        ApiId: 'ws1',
+        Name: 'chat',
+        ProtocolType: 'WEBSOCKET',
+        RouteSelectionExpression: '$request.body.action',
+        ApiKeySelectionExpression: '$context.authorizer.usageIdentifierKey',
+      });
+
+      // Act
+      const response = await send('/websocket-apis/ws1', 'PUT', {
+        name: 'chat',
+        description: '',
+        routeSelectionExpression: '$request.body.action',
+        apiKeySelectionExpression: '$context.authorizer.usageIdentifierKey',
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        api: { apiKeySelectionExpression: '$context.authorizer.usageIdentifierKey' },
+      });
+      expect(httpMock.commandCalls(UpdateApiCommand)[0]?.args[0].input).toMatchObject({
+        ApiKeySelectionExpression: '$context.authorizer.usageIdentifierKey',
+      });
+    });
+
+    it('should refuse an API key source API Gateway does not have', async () => {
+      // Act
+      const response = await send('/websocket-apis/ws1', 'PUT', {
+        name: 'chat',
+        description: '',
+        routeSelectionExpression: '$request.body.action',
+        apiKeySelectionExpression: '$request.querystring.key',
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(httpMock.commandCalls(UpdateApiCommand)).toEqual([]);
     });
   });
 
@@ -441,6 +586,7 @@ describe('WebSocket APIs', () => {
       const response = await send('/websocket-apis/ws1/routes/r1/authorization', 'PUT', {
         authorizationType: 'AWS_IAM',
         authorizerId: 'auth1',
+        apiKeyRequired: true,
       });
 
       // Assert
@@ -450,6 +596,7 @@ describe('WebSocket APIs', () => {
         RouteId: 'r1',
         AuthorizationType: 'AWS_IAM',
         AuthorizerId: '',
+        ApiKeyRequired: true,
       });
     });
 
@@ -461,6 +608,7 @@ describe('WebSocket APIs', () => {
       const response = await send('/websocket-apis/ws1/routes/r2/authorization', 'PUT', {
         authorizationType: 'NONE',
         authorizerId: null,
+        apiKeyRequired: false,
       });
 
       // Assert
@@ -629,23 +777,29 @@ describe('WebSocket APIs', () => {
       expect(httpMock.commandCalls(CreateModelCommand)).toEqual([]);
     });
 
-    it('should check every message of a route against one model, then stop', async () => {
+    it('should check messages against one model, then pick models by expression, then stop', async () => {
       // Arrange
       httpMock.on(GetRouteCommand).resolves({ RouteId: 'r2', RouteKey: 'ping' });
       httpMock.on(GetRoutesCommand).resolves({ Items: [] });
       httpMock.on(GetIntegrationsCommand).resolves({ Items: [] });
+      const path = '/websocket-apis/ws1/routes/r2/request-models';
 
       // Act
-      const attached = await send('/websocket-apis/ws1/routes/r2/request-model', 'PUT', {
-        modelName: 'Ping',
+      const single = await send(path, 'PUT', {
+        modelSelectionExpression: null,
+        models: [{ key: '$default', modelName: 'Ping' }],
       });
-      const cleared = await send('/websocket-apis/ws1/routes/r2/request-model', 'PUT', {
-        modelName: null,
+      const selected = await send(path, 'PUT', {
+        modelSelectionExpression: '$request.body.kind',
+        models: [
+          { key: 'text', modelName: 'TextMessage' },
+          { key: '$default', modelName: 'Ping' },
+        ],
       });
+      const cleared = await send(path, 'PUT', { modelSelectionExpression: null, models: [] });
 
       // Assert
-      expect(attached.status).toBe(200);
-      expect(cleared.status).toBe(200);
+      expect([single.status, selected.status, cleared.status]).toEqual([200, 200, 200]);
       expect(httpMock.commandCalls(UpdateRouteCommand).map((call) => call.args[0].input)).toEqual([
         {
           ApiId: 'ws1',
@@ -653,8 +807,42 @@ describe('WebSocket APIs', () => {
           ModelSelectionExpression: '$default',
           RequestModels: { $default: 'Ping' },
         },
+        {
+          ApiId: 'ws1',
+          RouteId: 'r2',
+          ModelSelectionExpression: '$request.body.kind',
+          RequestModels: { text: 'TextMessage', $default: 'Ping' },
+        },
         { ApiId: 'ws1', RouteId: 'r2', ModelSelectionExpression: '', RequestModels: {} },
       ]);
+    });
+
+    it.each([
+      [
+        'a key other than $default without an expression',
+        { modelSelectionExpression: null, models: [{ key: 'text', modelName: 'Ping' }] },
+      ],
+      [
+        'a key used twice',
+        {
+          modelSelectionExpression: '$request.body.kind',
+          models: [
+            { key: 'text', modelName: 'Ping' },
+            { key: 'text', modelName: 'Other' },
+          ],
+        },
+      ],
+      [
+        'an expression outside the message body',
+        { modelSelectionExpression: 'kind', models: [{ key: '$default', modelName: 'Ping' }] },
+      ],
+    ])('should refuse request models with %s', async (_case, body) => {
+      // Act
+      const response = await send('/websocket-apis/ws1/routes/r2/request-models', 'PUT', body);
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(httpMock.commandCalls(UpdateRouteCommand)).toEqual([]);
     });
 
     it('should refuse a model on $connect, whose requests carry no message', async () => {
@@ -662,8 +850,9 @@ describe('WebSocket APIs', () => {
       httpMock.on(GetRouteCommand).resolves({ RouteId: 'r1', RouteKey: '$connect' });
 
       // Act
-      const response = await send('/websocket-apis/ws1/routes/r1/request-model', 'PUT', {
-        modelName: 'Ping',
+      const response = await send('/websocket-apis/ws1/routes/r1/request-models', 'PUT', {
+        modelSelectionExpression: null,
+        models: [{ key: '$default', modelName: 'Ping' }],
       });
 
       // Assert

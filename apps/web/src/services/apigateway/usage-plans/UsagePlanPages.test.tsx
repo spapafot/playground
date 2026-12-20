@@ -8,6 +8,7 @@ import type { UsagePlan, UsagePlanKey } from './usage-plans-types';
 
 const PLANS_API = '/api/apigateway/usage-plans';
 const shopApi = createApiSummary('shop', 'REST', { id: 'shop01' });
+const chatApi = createApiSummary('chat', 'WEBSOCKET', { id: 'chat01' });
 
 const goldPlan: UsagePlan = {
   id: 'p1gold',
@@ -15,7 +16,10 @@ const goldPlan: UsagePlan = {
   description: 'Partners',
   throttle: { rateLimit: 5, burstLimit: 10 },
   quota: { limit: 100, period: 'DAY' },
-  apiStages: [{ apiId: 'shop01', apiName: 'shop', stage: 'prod' }],
+  apiStages: [
+    { apiId: 'shop01', apiName: 'shop', apiProtocol: 'REST', stage: 'prod' },
+    { apiId: 'chat01', apiName: 'chat', apiProtocol: 'WEBSOCKET', stage: 'production' },
+  ],
   tags: {},
 };
 const planKey: UsagePlanKey = {
@@ -37,7 +41,10 @@ function mockPlansApi() {
     [`DELETE ${PLANS_API}/p1gold/api-stages?apiId=shop01&stage=prod`]: {
       body: { usagePlan: { ...goldPlan, apiStages: [] } },
     },
-    '/api/apigateway/apis': { body: { apis: [shopApi, createApiSummary('orders', 'HTTP')] } },
+    '/api/apigateway/apis': {
+      body: { apis: [shopApi, chatApi, createApiSummary('orders', 'HTTP')] },
+    },
+    '/api/apigateway/websocket-apis/chat01/stages': { body: { stages: [{ name: 'production' }] } },
     '/api/apigateway/rest-apis/shop01/stages': {
       body: { stages: [createRestStage({ name: 'prod' }), createRestStage({ name: 'dev' })] },
     },
@@ -132,6 +139,32 @@ describe('Create usage plan page', () => {
   });
 });
 
+describe('Create usage plan page with a WebSocket API', () => {
+  it('should offer REST and WebSocket APIs and the stages of the chosen one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPlansApi();
+    renderApp('/apigateway/usage-plans/create');
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'Chat');
+    await user.click(screen.getByRole('button', { name: 'Add API stage' }));
+    await user.click(screen.getByRole('button', { name: /^API/ }));
+    expect(await screen.findByRole('option', { name: /shop/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /orders/ })).not.toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('option', { name: /chat/ }));
+    await user.click(screen.getByRole('button', { name: /^Stage/ }));
+    await user.click(await screen.findByRole('option', { name: 'production' }));
+    await user.click(screen.getByRole('button', { name: 'Create usage plan' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully created usage plan Chat.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', PLANS_API)).toEqual([
+      expect.objectContaining({ apiStages: [{ apiId: 'chat01', stage: 'production' }] }),
+    ]);
+  });
+});
+
 describe('Usage plan details page', () => {
   it("should show the plan's stages and its keys with today's usage", async () => {
     // Arrange
@@ -139,7 +172,14 @@ describe('Usage plan details page', () => {
     mockPlansApi();
     renderApp('/apigateway/usage-plans/p1gold');
     expect(await screen.findByRole('heading', { level: 1, name: 'Gold' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'shop' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'shop' })).toHaveAttribute(
+      'href',
+      '/apigateway/apis/rest/shop01/stages',
+    );
+    expect(screen.getByRole('link', { name: 'chat' })).toHaveAttribute(
+      'href',
+      '/apigateway/apis/websocket/chat01/stages',
+    );
 
     // Act
     await user.click(screen.getByRole('tab', { name: 'API keys' }));

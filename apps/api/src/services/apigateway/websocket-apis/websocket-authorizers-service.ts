@@ -37,6 +37,8 @@ export interface ConnectAuthorizationInput {
   authorizationType: ConnectAuthorizationType;
   /** Required for CUSTOM, ignored otherwise. */
   authorizerId: string | null;
+  /** The caller must send a key of a usage plan that has the API's stage. */
+  apiKeyRequired: boolean;
 }
 
 /** Only the $connect route of a WebSocket API takes authorization. */
@@ -135,6 +137,7 @@ export function createWebSocketAuthorizersService(context: ApigatewayContext) {
         RouteId: routeId,
         AuthorizationType: input.authorizationType,
         AuthorizerId: input.authorizationType === 'CUSTOM' ? (input.authorizerId ?? '') : '',
+        ApiKeyRequired: input.apiKeyRequired,
       }),
     );
   }

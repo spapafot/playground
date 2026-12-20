@@ -1,17 +1,19 @@
 // Browser smoke test for creating API Gateway APIs: the API types, the example REST API,
 // Import HTTP API and a WebSocket API with its routes, authorizers, models, stages, access logging,
-// metrics and settings. Needs the API, the web dev server and the emulator running.
+// metrics, settings and a usage plan. Needs the API, the web dev server and the emulator running.
 // Usage: node scripts/smoke/apigateway-create.mjs [screenshot directory]
 //
 // The browser cannot open a WebSocket connection to the emulator, so the WebSocket part checks
-// the pages and the stage URL; the live tests connect to it. The authorizer names a function that
-// does not exist, without an invoke permission: API Gateway only calls it when a client connects.
+// the pages and the stage URL; the live tests connect to it. The authorizer and the Lambda route
+// name a function that does not exist, without an invoke permission: API Gateway only calls it
+// when a client connects or sends a message.
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const suffix = uniqueSuffix();
 const webSocketName = `lc-apigw-smoke-ws-${suffix}`;
 const importedName = `lc-apigw-smoke-import-${suffix}`;
 const accessLogGroup = `lc-apigw-smoke-access-${suffix}`;
+const usagePlanName = `lc-apigw-smoke-ws-plan-${suffix}`;
 const AUTHORIZER_FUNCTION_ARN = `arn:aws:lambda:us-east-1:000000000000:function:lc-apigw-smoke-auth-${suffix}`;
 const API_ID_IN_PATH = /\/apis\/(?:rest|http|websocket)\/([^/]+)\//;
 const HTTP_DEFINITION = JSON.stringify(
@@ -36,7 +38,7 @@ const HTTP_DEFINITION = JSON.stringify(
   2,
 );
 /** What the walk created, so clean-up deletes it even when a step fails. */
-const created = { webSocketApiId: null, restApiId: null, httpApiId: null };
+const created = { webSocketApiId: null, restApiId: null, httpApiId: null, usagePlanId: null };
 
 function apiIdOf(page) {
   return API_ID_IN_PATH.exec(new URL(page.url()).pathname)?.[1] ?? null;
@@ -90,6 +92,20 @@ await runSmoke({
     await expectText('Successfully created route ping.');
     await screenshot('websocket-routes');
 
+    log('Add a Lambda route without proxy');
+    await page.getByRole('button', { name: 'Create route' }).click();
+    const lambdaDialog = page.getByRole('dialog');
+    await lambdaDialog.getByPlaceholder('sendmessage').fill('shape');
+    const routeFunctionField = lambdaDialog.getByRole('combobox', { name: /Lambda function/ });
+    await routeFunctionField.fill(AUTHORIZER_FUNCTION_ARN);
+    await routeFunctionField.press('Escape');
+    await lambdaDialog.getByRole('checkbox', { name: /Grant API Gateway permission/ }).uncheck();
+    await lambdaDialog.getByRole('checkbox', { name: /Lambda proxy integration/ }).uncheck();
+    await lambdaDialog.getByRole('textbox', { name: 'Request template' }).waitFor();
+    await screenshot('websocket-lambda-templates');
+    await lambdaDialog.getByRole('button', { name: 'Create route' }).click();
+    await expectText('Successfully created route shape.');
+
     log('Create an authorizer');
     await page.getByRole('link', { name: 'Authorizers', exact: true }).click();
     await page.waitForURL(/\/authorizers$/);
@@ -130,12 +146,12 @@ await runSmoke({
     await authorizationDialog.getByRole('radio', { name: /Lambda authorizer/ }).check();
     await authorizationDialog.getByRole('button', { name: /^Authorizer/ }).click();
     await page.getByRole('option', { name: /token/ }).click();
+    await authorizationDialog.getByRole('checkbox', { name: /API key required/ }).check();
     await authorizationDialog.getByRole('button', { name: 'Save changes' }).click();
     await expectText('Successfully updated the authorization of $connect.');
-    await page
-      .getByRole('row', { name: /\$connect/ })
-      .getByText('token')
-      .waitFor();
+    const connectRow = page.getByRole('row', { name: /\$connect/ });
+    await connectRow.getByText('token').waitFor();
+    await connectRow.getByText('Required', { exact: true }).waitFor();
     await screenshot('websocket-connect-authorization');
 
     log('Create a model and check the ping messages against it');
@@ -150,12 +166,14 @@ await runSmoke({
     await page.getByRole('link', { name: 'Routes', exact: true }).click();
     await page.waitForURL(/\/routes$/);
     await page.getByRole('row', { name: /ping/ }).getByRole('radio').click();
-    await page.getByRole('button', { name: 'Edit request model' }).click();
+    await page.getByRole('button', { name: 'Edit request models' }).click();
     const requestModelDialog = page.getByRole('dialog');
-    await requestModelDialog.getByRole('button', { name: /^Request model/ }).click();
+    await requestModelDialog.getByRole('button', { name: 'Add model' }).click();
+    await requestModelDialog.getByRole('button', { name: /Choose a model/ }).click();
     await page.getByRole('option', { name: /PingMessage/ }).click();
+    await screenshot('websocket-request-models');
     await requestModelDialog.getByRole('button', { name: 'Save changes' }).click();
-    await expectText('Successfully updated the request model of route ping.');
+    await expectText('Successfully updated the request models of route ping.');
     await page.getByRole('row', { name: /ping/ }).getByText('PingMessage').waitFor();
 
     log('Check the stage URL');
@@ -194,14 +212,32 @@ await runSmoke({
     await page.getByRole('region', { name: 'Message count (sum)' }).waitFor();
     await screenshot('websocket-metrics');
 
+    log(`Add the production stage to usage plan ${usagePlanName}`);
+    await openPage('/apigateway/usage-plans/create');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(usagePlanName);
+    await page.getByRole('button', { name: 'Add API stage' }).click();
+    await chooseOption(/^API/, new RegExp(webSocketName));
+    await chooseOption(/^Stage/, 'production');
+    await page.getByRole('button', { name: 'Create usage plan' }).click();
+    await page.waitForURL((url) => !url.pathname.endsWith('/create'));
+    await expectText(`Successfully created usage plan ${usagePlanName}.`);
+    created.usagePlanId = new URL(page.url()).pathname.split('/').pop() ?? null;
+    await page.getByRole('link', { name: webSocketName }).click();
+    await page.waitForURL(/\/apis\/websocket\/[^/]+\/stages$/);
+    // A plan holds its stages, so it goes before the API
+    await api('DELETE', `/apigateway/usage-plans/${created.usagePlanId}`);
+    created.usagePlanId = null;
+
     log('Edit the API details');
     await page.getByRole('link', { name: 'API settings', exact: true }).click();
     await page.waitForURL(/\/settings$/);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const editDialog = page.getByRole('dialog');
     await editDialog.getByRole('textbox', { name: 'Description' }).fill('Smoke test');
+    await chooseOption(/^API key selection expression/, /usageIdentifierKey/);
     await editDialog.getByRole('button', { name: 'Save changes' }).click();
     await expectText(`Successfully updated API ${webSocketName}.`);
+    await page.getByText('$context.authorizer.usageIdentifierKey').waitFor();
     await screenshot('websocket-settings');
 
     log('Delete the WebSocket API');
@@ -233,6 +269,9 @@ await runSmoke({
     await screenshot('imported-http-api');
   },
   async cleanUp() {
+    if (created.usagePlanId) {
+      await api('DELETE', `/apigateway/usage-plans/${created.usagePlanId}`).catch(() => {});
+    }
     await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(accessLogGroup)}`).catch(
       () => {},
     );

@@ -9,6 +9,8 @@ export interface UsagePlanThrottle {
 export interface UsagePlanStage {
   apiId: string;
   apiName: string | null;
+  /** REST or WEBSOCKET; null when the API is gone. */
+  apiProtocol: 'REST' | 'WEBSOCKET' | null;
   stage: string;
 }
 

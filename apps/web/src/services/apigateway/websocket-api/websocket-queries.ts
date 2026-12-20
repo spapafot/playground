@@ -19,6 +19,7 @@ import type {
   CreateWebSocketModelInput,
   UpdateWebSocketModelInput,
   CreateWebSocketStageInput,
+  RequestModelsInput,
   UpdateWebSocketApiInput,
   WebSocketApiDetail,
   WebSocketAuthorizer,
@@ -119,10 +120,10 @@ export function useSetConnectAuthorization(apiId: string) {
   );
 }
 
-export function useSetRequestModel(apiId: string) {
-  return useRoutesMutation<WebSocketRoute[], { routeId: string; modelName: string | null }>(
+export function useSetRequestModels(apiId: string) {
+  return useRoutesMutation<WebSocketRoute[], { routeId: string; input: RequestModelsInput }>(
     apiId,
-    ({ routeId, modelName }) => webSocketApi.setRequestModel(apiId, routeId, modelName),
+    ({ routeId, input }) => webSocketApi.setRequestModels(apiId, routeId, input),
   );
 }
 

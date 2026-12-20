@@ -3,11 +3,17 @@ import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Modal from '@cloudscape-design/components/modal';
+import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { hasErrors, validateApiName, validateRouteSelectionExpression } from './websocket-model';
+import {
+  API_KEY_SELECTION_EXPRESSIONS,
+  hasErrors,
+  validateApiName,
+  validateRouteSelectionExpression,
+} from './websocket-model';
 import { useUpdateWebSocketApi } from './websocket-queries';
 import type { WebSocketApiDetail } from './websocket-types';
 
@@ -24,6 +30,7 @@ export function EditWebSocketApiModal({ api, onDismiss }: EditWebSocketApiModalP
   const [name, setName] = useState(api.name);
   const [description, setDescription] = useState(api.description ?? '');
   const [expression, setExpression] = useState(api.routeSelectionExpression);
+  const [apiKeyExpression, setApiKeyExpression] = useState(api.apiKeySelectionExpression);
   const [showErrors, setShowErrors] = useState(false);
   const errors = {
     name: validateApiName(name),
@@ -38,6 +45,7 @@ export function EditWebSocketApiModal({ api, onDismiss }: EditWebSocketApiModalP
         name: name.trim(),
         description: description.trim(),
         routeSelectionExpression: expression.trim(),
+        apiKeySelectionExpression: apiKeyExpression,
       },
       {
         onSuccess: (updated) => {
@@ -90,6 +98,22 @@ export function EditWebSocketApiModal({ api, onDismiss }: EditWebSocketApiModalP
           errorText={showErrors ? errors.routeSelectionExpression : undefined}
         >
           <Input value={expression} onChange={({ detail }) => setExpression(detail.value)} />
+        </FormField>
+        <FormField
+          label="API key selection expression"
+          description="Where API Gateway reads the API key of a client when $connect requires one. A change applies to deployed stages after their next deployment."
+        >
+          <Select
+            selectedOption={
+              API_KEY_SELECTION_EXPRESSIONS.find((option) => option.value === apiKeyExpression) ??
+              null
+            }
+            options={API_KEY_SELECTION_EXPRESSIONS}
+            ariaLabel="API key selection expression"
+            onChange={({ detail }) =>
+              setApiKeyExpression(detail.selectedOption.value ?? apiKeyExpression)
+            }
+          />
         </FormField>
       </SpaceBetween>
     </Modal>

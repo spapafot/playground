@@ -4,6 +4,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
+import Toggle from '@cloudscape-design/components/toggle';
 
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import { ROUTE_METHODS } from '../apigateway-format';
@@ -83,6 +84,47 @@ export function RouteIntegrationFields({
           >
             Grant API Gateway permission to invoke your Lambda function
           </Checkbox>
+          <Toggle
+            checked={integration.proxy}
+            description="Sends the message to the function as it is and returns what the function answers. Turn it off to shape both with mapping templates."
+            onChange={({ detail }) => changeIntegration({ proxy: detail.checked })}
+          >
+            Lambda proxy integration
+          </Toggle>
+          {!integration.proxy && (
+            <>
+              <FormField
+                label="Request template"
+                description="What the function gets. $input.json('$') is the whole message, $input.path('$.text') one field of it and $context.connectionId the connection."
+                errorText={errors.requestTemplate}
+              >
+                <Textarea
+                  value={integration.requestTemplate}
+                  ariaLabel={`Request template${labelSuffix}`}
+                  rows={3}
+                  invalid={errors.requestTemplate !== undefined}
+                  onChange={({ detail }) => changeIntegration({ requestTemplate: detail.value })}
+                />
+              </FormField>
+              <FormField
+                label={
+                  <span>
+                    Response template <i>- optional</i>
+                  </span>
+                }
+                description="What the route sends back, with $input.path('$.field') reading the function's answer. Leave it empty to send the answer as it is."
+                errorText={errors.responseTemplate}
+              >
+                <Textarea
+                  value={integration.responseTemplate}
+                  ariaLabel={`Response template${labelSuffix}`}
+                  rows={3}
+                  invalid={errors.responseTemplate !== undefined}
+                  onChange={({ detail }) => changeIntegration({ responseTemplate: detail.value })}
+                />
+              </FormField>
+            </>
+          )}
         </>
       )}
       {integration.type === 'http' && (

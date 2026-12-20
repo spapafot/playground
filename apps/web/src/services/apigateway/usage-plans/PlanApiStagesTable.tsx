@@ -82,6 +82,7 @@ function AddApiStageModal({ plan, onDismiss }: { plan: UsagePlan; onDismiss: () 
         stage={apiStage.stage}
         apiError={hasSubmitted ? apiError : undefined}
         stageError={hasSubmitted && !apiError ? stageError : undefined}
+        includeWebSocketApis
         onChange={setApiStage}
       />
     </Modal>
@@ -142,7 +143,14 @@ function RemoveApiStageModal({
   );
 }
 
-/** The plan's REST API stages, with Add API stage and Remove. */
+/** The stages of an API, where its link goes. */
+function stagesPathOf(apiStage: UsagePlanStage): string {
+  return apiStage.apiProtocol === 'WEBSOCKET'
+    ? apigatewayPaths.webSocketStages(apiStage.apiId)
+    : apigatewayPaths.restStages(apiStage.apiId);
+}
+
+/** The plan's REST and WebSocket API stages, with Add API stage and Remove. */
 export function PlanApiStagesTable({ plan }: { plan: UsagePlan }) {
   const navigate = useNavigate();
   const [modal, setModal] = useState<OpenModal>(null);
@@ -171,10 +179,10 @@ export function PlanApiStagesTable({ plan }: { plan: UsagePlan }) {
             cell: (apiStage) =>
               apiStage.apiName ? (
                 <Link
-                  href={apigatewayPaths.restStages(apiStage.apiId)}
+                  href={stagesPathOf(apiStage)}
                   onFollow={(event) => {
                     event.preventDefault();
-                    navigate(apigatewayPaths.restStages(apiStage.apiId));
+                    navigate(stagesPathOf(apiStage));
                   }}
                 >
                   {apiStage.apiName}
@@ -188,7 +196,7 @@ export function PlanApiStagesTable({ plan }: { plan: UsagePlan }) {
           { id: 'stage', header: 'Stage', cell: (apiStage) => apiStage.stage },
         ]}
         emptyTitle="No API stages"
-        emptyDescription="Add a REST API stage to let the plan's keys call it."
+        emptyDescription="Add a REST or WebSocket API stage to let the plan's keys call it."
         renderActions={(selected) => (
           <SpaceBetween direction="horizontal" size="xs">
             <Button

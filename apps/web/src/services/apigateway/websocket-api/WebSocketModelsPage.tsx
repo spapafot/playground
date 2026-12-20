@@ -8,6 +8,7 @@ import { ResourceTable } from '../../../components/ResourceTable';
 import { EMPTY_VALUE } from '../../../config';
 import { ModelModal } from './ModelModal';
 import { WebSocketApiLayout } from './WebSocketApiLayout';
+import { routesUsingModel } from './request-models-model';
 import {
   useDeleteWebSocketModel,
   useWebSocketModels,
@@ -24,7 +25,7 @@ type OpenModal =
 
 /**
  * Built without a capture: the API's models. A route checks its messages against one with
- * "Edit request model" on the Routes page.
+ * "Edit request models" on the Routes page.
  */
 export function WebSocketModelsPage() {
   const apiId = useParams().apiId ?? '';
@@ -34,9 +35,7 @@ export function WebSocketModelsPage() {
   const [modal, setModal] = useState<OpenModal>(null);
 
   function routesUsing(model: WebSocketModel): string {
-    const keys = (routes.data ?? [])
-      .filter((route) => route.requestModel === model.name)
-      .map((route) => route.routeKey);
+    const keys = routesUsingModel(routes.data ?? [], model.name);
     return keys.length > 0 ? keys.join(', ') : EMPTY_VALUE;
   }
 
