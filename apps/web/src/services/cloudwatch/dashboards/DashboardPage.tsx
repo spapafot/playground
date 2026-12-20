@@ -2,7 +2,7 @@ import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
@@ -12,6 +12,7 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { cloudwatchPaths } from '../cloudwatch-paths';
+import { recordRecentDashboard } from '../navigation/recent-dashboards';
 import { relativeRange, type GraphTimeRange } from '../time-range/graph-time-range';
 import {
   parseDashboardBody,
@@ -90,6 +91,9 @@ function DashboardEditor({ name, stored }: DashboardEditorProps) {
   const [draft, setDraft] = useState<DashboardDraft | null>(null);
   const [widgetModal, setWidgetModal] = useState<WidgetModal | null>(null);
   const [action, setAction] = useState<DashboardAction | null>(null);
+
+  // A dashboard that loaded is a visit, listed under "Favorites and recents" in the side nav
+  useEffect(() => recordRecentDashboard(name), [name]);
 
   const current = draft ?? stored;
   const widgets = useMemo(() => parseWidgets(current.rawWidgets), [current.rawWidgets]);

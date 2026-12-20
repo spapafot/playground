@@ -1,5 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
+import { replaceRecentDashboard } from '../navigation/recent-dashboards';
+
 /**
  * Favorite dashboards. The console keeps them per user; Playground keeps them in this browser's
  * localStorage. Storage can be missing, full or hold anything, so every read is defensive and
@@ -67,8 +69,12 @@ export function toggleFavoriteDashboard(name: string): void {
   writeFavorites(names.includes(name) ? names.filter((item) => item !== name) : [...names, name]);
 }
 
-/** A renamed dashboard stays a favorite; a deleted one stops being one. */
+/**
+ * A renamed dashboard stays a favorite; a deleted one stops being one. The side nav's recently
+ * visited dashboards follow the same renames and deletes.
+ */
 export function replaceFavoriteDashboard(name: string, newName: string | null): void {
+  replaceRecentDashboard(name, newName);
   const names = getFavorites();
   if (!names.includes(name)) return;
   writeFavorites(
