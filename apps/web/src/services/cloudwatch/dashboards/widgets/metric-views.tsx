@@ -67,16 +67,13 @@ export function stackedAreaSeries(series: readonly MetricSeries[]): AreaChartPro
   const timestamps = [
     ...new Set(withData.flatMap((item) => item.points.map((point) => point.timestamp))),
   ].sort();
-  const xValues = timestamps.map((timestamp) => new Date(timestamp));
+  const times = timestamps.map((timestamp) => ({ timestamp, x: new Date(timestamp) }));
   return withData.map((item): AreaChartProps.Series<Date> => {
     const valueByTime = new Map(item.points.map((point) => [point.timestamp, point.value]));
     return {
       type: 'area',
       title: item.label,
-      data: timestamps.map((timestamp, index) => ({
-        x: xValues[index],
-        y: valueByTime.get(timestamp) ?? 0,
-      })),
+      data: times.map(({ timestamp, x }) => ({ x, y: valueByTime.get(timestamp) ?? 0 })),
       valueFormatter: (value) => formatMetricValue(value),
     };
   });
