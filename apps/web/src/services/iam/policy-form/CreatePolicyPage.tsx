@@ -11,7 +11,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../components/use-form-flash';
 import { PolicySummaryView } from '../policy-visual/PolicySummaryView';
 import { iamPaths } from '../iam-paths';
 import { useCreatePolicy } from '../iam-queries';
@@ -19,6 +19,7 @@ import { toKeyErrors, validateIamTags } from '../iam-tags';
 import {
   buildCreatePolicyInput,
   createDefaultValues,
+  type EditorMode,
   isStepValid,
   POLICY_WIZARD_I18N,
   type PolicyFormValues,
@@ -45,10 +46,10 @@ interface Rejection {
 
 export function CreatePolicyPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('iam-create-policy');
   const createPolicy = useCreatePolicy();
   const [values, setValues] = useState(createDefaultValues);
+  const [editorMode, setEditorMode] = useState<EditorMode>('visual');
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.permissions);
   const [validatedSteps, setValidatedSteps] = useState<ReadonlySet<number>>(new Set());
   const [rejectedName, setRejectedName] = useState<Rejection | null>(null);
@@ -76,10 +77,11 @@ export function CreatePolicyPage() {
     const input = buildCreatePolicyInput(values);
     createPolicy.mutate(input, {
       onSuccess: (policy) => {
-        notify({ type: 'success', content: `Policy ${input.policyName} created.` });
+        flash.reportSuccess(`Policy ${input.policyName} created.`);
         navigate(iamPaths.policy(policy.arn));
       },
       onError: (error) => {
+        flash.reportFailure(error, 'Failed to create policy');
         if (error.status === HTTP_CONFLICT) {
           setRejectedName({ value: input.policyName, message: error.message });
           return;
@@ -90,9 +92,7 @@ export function CreatePolicyPage() {
         ) {
           setRejectedDocument({ value: input.document, message: error.message });
           setActiveStepIndex(STEP_INDEX.permissions);
-          return;
         }
-        reportError(error, 'Failed to create policy');
       },
     });
   }
@@ -101,7 +101,7 @@ export function CreatePolicyPage() {
     rejectedDocument?.value === values.document
       ? rejectedDocument.message
       : validatedSteps.has(STEP_INDEX.permissions)
-        ? validateDocument(values.document)
+        ? validateDocument(values.document, editorMode)
         : undefined;
   const detailErrors = validatedSteps.has(STEP_INDEX.review) ? validatePolicyDetails(values) : {};
   const nameError =
@@ -119,6 +119,8 @@ export function CreatePolicyPage() {
         <PolicyEditorContainer
           document={values.document}
           errorText={documentError}
+          mode={editorMode}
+          onModeChange={setEditorMode}
           onChange={(document) => change({ document })}
         />
       ),

@@ -5,6 +5,7 @@ import { toTagMap, type TagDraft } from '../../../utils/tags';
 import { countPolicyCharacters, MAX_POLICY_CHARACTERS } from '../iam-format';
 import { hasTagErrors, validateIamTags } from '../iam-tags';
 import type { CreatePolicyInput } from '../iam-types';
+import { findFirstStatementGap, type StatementGap } from '../policy-visual/policy-visual-model';
 
 export const POLICY_WIZARD_I18N: WizardProps.I18nStrings = {
   stepNumberLabel: (stepNumber) => `Step ${stepNumber}`,
@@ -48,13 +49,35 @@ export function createDefaultValues(): PolicyFormValues {
   return { document: DEFAULT_POLICY_DOCUMENT, policyName: '', description: '', tags: [] };
 }
 
-export function validateDocument(document: string): string | undefined {
+/** The policy editor shows the same document as statement forms or as JSON text. */
+export type EditorMode = 'visual' | 'json';
+
+/** Field messages of the visual editor, for a statement that still needs a choice. */
+export const STATEMENT_GAP_MESSAGES: Record<Exclude<StatementGap, 'action element'>, string> = {
+  service: 'Choose a service.',
+  actions: 'Choose at least one action.',
+};
+
+function statementGapMessage(index: number, gap: StatementGap, mode: EditorMode): string {
+  const statement = `Statement ${index + 1}`;
+  if (mode === 'json' || gap === 'action element') {
+    return `${statement} has no actions. Add an Action or NotAction element.`;
+  }
+  return gap === 'service'
+    ? `${statement}: choose a service.`
+    : `${statement}: choose at least one action.`;
+}
+
+/** IAM refuses a statement without actions, so the editor stops it before the next step. */
+export function validateDocument(document: string, mode: EditorMode = 'json'): string | undefined {
   if (!document.trim()) return 'Enter a policy document.';
   const syntaxError = getJsonErrorText(document);
   if (syntaxError) return syntaxError;
   if (countPolicyCharacters(document) > MAX_POLICY_CHARACTERS) {
     return `The policy can have up to ${MAX_POLICY_CHARACTERS} characters, not counting whitespace.`;
   }
+  const statementGap = findFirstStatementGap(document);
+  if (statementGap) return statementGapMessage(statementGap.index, statementGap.gap, mode);
   return undefined;
 }
 

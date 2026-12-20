@@ -58,6 +58,8 @@ export function RolePermissionsStep({ values, errors, onChange }: RolePermission
           <PolicyEditorContainer
             document={values.inlinePolicyDocument}
             errorText={errors.inlinePolicyDocument}
+            mode={values.inlinePolicyEditorMode}
+            onModeChange={(inlinePolicyEditorMode) => onChange({ inlinePolicyEditorMode })}
             onChange={(inlinePolicyDocument) => onChange({ inlinePolicyDocument })}
           />
           <Container header={<Header variant="h2">Inline policy details</Header>}>

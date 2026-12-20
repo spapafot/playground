@@ -5,7 +5,11 @@ import { hasTagErrors, validateIamTags } from '../iam-tags';
 import type { CreateRoleInput } from '../iam-types';
 import { validateInlinePolicyName } from '../inline-policies/inline-policy-model';
 import { chosenBoundaryArn, validateBoundaryChoice } from '../permissions-boundary/boundary-choice';
-import { DEFAULT_POLICY_DOCUMENT, validateDocument } from '../policy-form/policy-form-model';
+import {
+  DEFAULT_POLICY_DOCUMENT,
+  type EditorMode,
+  validateDocument,
+} from '../policy-form/policy-form-model';
 
 export type TrustedEntityType =
   'AWS_SERVICE' | 'AWS_ACCOUNT' | 'WEB_IDENTITY' | 'SAML' | 'CUSTOM_TRUST_POLICY';
@@ -217,6 +221,7 @@ export interface RoleWizardValues {
   policyArns: string[];
   inlinePolicyName: string;
   inlinePolicyDocument: string;
+  inlinePolicyEditorMode: EditorMode;
   usesBoundary: boolean;
   boundaryArn: string | null;
   roleName: string;
@@ -258,6 +263,7 @@ export function createDefaultValues(): RoleWizardValues {
     policyArns: [],
     inlinePolicyName: '',
     inlinePolicyDocument: DEFAULT_POLICY_DOCUMENT,
+    inlinePolicyEditorMode: 'visual',
     usesBoundary: false,
     boundaryArn: null,
     roleName: '',
@@ -391,7 +397,10 @@ export interface PermissionsErrors {
 export function validatePermissions(values: RoleWizardValues): PermissionsErrors {
   const errors: PermissionsErrors = {};
   if (values.permissionsChoice === 'inline') {
-    const documentError = validateDocument(values.inlinePolicyDocument);
+    const documentError = validateDocument(
+      values.inlinePolicyDocument,
+      values.inlinePolicyEditorMode,
+    );
     if (documentError) errors.inlinePolicyDocument = documentError;
     const nameError = validateInlinePolicyName(values.inlinePolicyName, [], '');
     if (nameError) errors.inlinePolicyName = nameError;

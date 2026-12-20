@@ -3,7 +3,7 @@ import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../components/use-form-flash';
 import { usePasswordPolicy } from '../account-settings/account-settings-queries';
 import { iamPaths } from '../iam-paths';
 import { useCreateUser } from '../iam-queries';
@@ -39,8 +39,7 @@ const I18N_STRINGS: WizardProps.I18nStrings = {
 
 export function CreateUserPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('iam-create-user');
   const createUser = useCreateUser();
   const [values, setValues] = useState(createDefaultValues);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.details);
@@ -86,7 +85,7 @@ export function CreateUserPage() {
     const input = buildCreateUserInput(values);
     createUser.mutate(input, {
       onSuccess: ({ consolePassword }) => {
-        notify({ type: 'success', content: `User ${input.userName} created.` });
+        flash.reportSuccess(`User ${input.userName} created.`);
         if (consolePassword === null) {
           navigate(iamPaths.user(input.userName));
           return;
@@ -105,7 +104,7 @@ export function CreateUserPage() {
           setActiveStepIndex(STEP_INDEX.details);
           return;
         }
-        reportError(error, 'Failed to create user');
+        flash.reportFailure(error, 'Failed to create user');
       },
     });
   }

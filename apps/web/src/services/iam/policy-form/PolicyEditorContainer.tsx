@@ -2,16 +2,17 @@ import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import SegmentedControl from '@cloudscape-design/components/segmented-control';
-import { useState } from 'react';
 
 import { PolicyEditor } from '../components/PolicyEditor';
 import { VisualPolicyEditor } from '../policy-visual/VisualPolicyEditor';
-
-type EditorMode = 'visual' | 'json';
+import type { EditorMode } from './policy-form-model';
 
 interface PolicyEditorContainerProps {
   document: string;
   errorText?: string;
+  /** Held by the page, so the mode survives the review step and a failed create. */
+  mode: EditorMode;
+  onModeChange: (mode: EditorMode) => void;
   onChange: (document: string) => void;
 }
 
@@ -19,11 +20,10 @@ interface PolicyEditorContainerProps {
 export function PolicyEditorContainer({
   document,
   errorText,
+  mode,
+  onModeChange,
   onChange,
 }: PolicyEditorContainerProps) {
-  // A document the API refused opens in JSON, where its message points at the text
-  const [mode, setMode] = useState<EditorMode>(errorText ? 'json' : 'visual');
-
   return (
     <Container
       header={
@@ -37,7 +37,7 @@ export function PolicyEditorContainer({
                 { id: 'visual', text: 'Visual' },
                 { id: 'json', text: 'JSON' },
               ]}
-              onChange={({ detail }) => setMode(detail.selectedId as EditorMode)}
+              onChange={({ detail }) => onModeChange(detail.selectedId as EditorMode)}
             />
           }
         >
@@ -47,7 +47,11 @@ export function PolicyEditorContainer({
     >
       {mode === 'visual' ? (
         <FormField errorText={errorText} stretch>
-          <VisualPolicyEditor document={document} onChange={onChange} />
+          <VisualPolicyEditor
+            document={document}
+            showStatementErrors={errorText !== undefined}
+            onChange={onChange}
+          />
         </FormField>
       ) : (
         <PolicyEditor

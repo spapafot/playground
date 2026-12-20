@@ -9,9 +9,11 @@ import { JsonBlock } from '../../../components/JsonBlock';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { type PolicyService, usePolicyActionCatalog } from './policy-actions-api';
+import { STATEMENT_GAP_MESSAGES } from '../policy-form/policy-form-model';
 import {
   EMPTY_STATEMENT,
   type EditorStatement,
+  findStatementGap,
   readVisualPolicy,
   type VisualPolicy,
   writeVisualPolicy,
@@ -21,6 +23,8 @@ import { VisualStatementEditor } from './VisualStatementEditor';
 interface VisualPolicyEditorProps {
   /** Read once when the editor opens; every change writes a new document. */
   document: string;
+  /** After Next was refused: each statement says what it still needs on its fields. */
+  showStatementErrors?: boolean;
   onChange: (document: string) => void;
 }
 
@@ -30,13 +34,22 @@ function statementTitle(statement: EditorStatement, index: number, catalog: Poli
   return `${service?.name ?? statement.service} (${statement.effect})`;
 }
 
+function statementErrors(statement: EditorStatement) {
+  const gap = findStatementGap(statement);
+  if (gap === 'service') return { service: STATEMENT_GAP_MESSAGES.service };
+  if (gap === 'actions') return { actions: STATEMENT_GAP_MESSAGES.actions };
+  return {};
+}
+
 function VisualPolicyStatements({
   initialPolicy,
   catalog,
+  showStatementErrors,
   onChange,
 }: {
   initialPolicy: VisualPolicy;
   catalog: PolicyService[];
+  showStatementErrors: boolean;
   onChange: (document: string) => void;
 }) {
   // The editor keeps its own drafts, such as a value typed up to a comma, and writes the document
@@ -82,6 +95,7 @@ function VisualPolicyStatements({
             <VisualStatementEditor
               statement={statement}
               catalog={catalog}
+              errors={showStatementErrors ? statementErrors(statement) : {}}
               onChange={(changed) =>
                 update(
                   policy.statements.map((item, itemIndex) =>
@@ -104,7 +118,11 @@ function VisualPolicyStatements({
  * The console's visual policy editor, built without a capture: one section per statement with
  * its effect, service, actions, resources and conditions.
  */
-export function VisualPolicyEditor({ document, onChange }: VisualPolicyEditorProps) {
+export function VisualPolicyEditor({
+  document,
+  showStatementErrors = false,
+  onChange,
+}: VisualPolicyEditorProps) {
   const [initialPolicy] = useState(() => readVisualPolicy(document));
   const { data: catalog, error, isPending, refetch } = usePolicyActionCatalog();
   if (!initialPolicy) {
@@ -125,6 +143,11 @@ export function VisualPolicyEditor({ document, onChange }: VisualPolicyEditorPro
   }
   if (isPending) return <LoadingState text="Loading services and actions" />;
   return (
-    <VisualPolicyStatements initialPolicy={initialPolicy} catalog={catalog} onChange={onChange} />
+    <VisualPolicyStatements
+      initialPolicy={initialPolicy}
+      catalog={catalog}
+      showStatementErrors={showStatementErrors}
+      onChange={onChange}
+    />
   );
 }

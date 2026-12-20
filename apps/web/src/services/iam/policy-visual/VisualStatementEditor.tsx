@@ -31,6 +31,7 @@ function actionOptions(service: PolicyService): MultiselectProps.OptionGroup[] {
 interface VisualStatementEditorProps {
   statement: VisualStatement;
   catalog: PolicyService[];
+  errors?: { service?: string; actions?: string };
   onChange: (statement: VisualStatement) => void;
 }
 
@@ -38,6 +39,7 @@ interface VisualStatementEditorProps {
 export function VisualStatementEditor({
   statement,
   catalog,
+  errors = {},
   onChange,
 }: VisualStatementEditorProps) {
   const service = catalog.find((entry) => entry.prefix === statement.service);
@@ -67,7 +69,11 @@ export function VisualStatementEditor({
           ]}
         />
       </FormField>
-      <FormField label="Service" description="Specify the service the statement applies to.">
+      <FormField
+        label="Service"
+        description="Specify the service the statement applies to."
+        errorText={errors.service}
+      >
         <Select
           selectedOption={selectedService}
           placeholder="Choose a service"
@@ -87,6 +93,7 @@ export function VisualStatementEditor({
           <FormField
             label={`Actions ${verb}`}
             description={`Specify actions from the service to be ${verb}.`}
+            errorText={errors.actions}
           >
             <SpaceBetween size="xs">
               <Checkbox

@@ -10,6 +10,7 @@ import {
   iamApiUrls,
   LOGS_POLICY_DOCUMENT,
 } from '../iam-test-data';
+import { CATALOG_ROUTE } from '../policy-visual/policy-actions-test-data';
 import { DEFAULT_POLICY_DOCUMENT } from './policy-form-model';
 import { openJsonPolicyEditor } from './policy-editor-test-utils';
 
@@ -62,15 +63,16 @@ describe('CreatePolicyPage', () => {
     ]);
   });
 
-  it('should go back to the editor with the message when the document is rejected', async () => {
+  it('should go back to the JSON editor with the message and a flash when the document is rejected', async () => {
     // Arrange
     const user = userEvent.setup();
+    const rejection = 'Actions/Conditions must be prefaced by a vendor, e.g., iam, sdb, ec2, etc.';
     mockCreateApi({
       status: 400,
-      body: errorBody('MalformedPolicyDocumentException', 'Policy statement must contain actions.'),
+      body: errorBody('MalformedPolicyDocumentException', rejection),
     });
     renderApp(CREATE_POLICY_PATH);
-    await openJsonPolicyEditor();
+    fireEvent.change(await openJsonPolicyEditor(), { target: { value: LOGS_POLICY_DOCUMENT } });
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.type(await screen.findByLabelText('Policy name'), 'orders-policy');
 
@@ -78,8 +80,81 @@ describe('CreatePolicyPage', () => {
     await user.click(screen.getByRole('button', { name: 'Create policy' }));
 
     // Assert
-    expect(await screen.findByText('Policy statement must contain actions.')).toBeVisible();
+    expect(await screen.findByText('Failed to create policy')).toBeVisible();
+    expect(screen.getAllByText(rejection)).toHaveLength(2);
     expect(screen.getByLabelText('Policy editor')).toBeVisible();
+  });
+
+  it('should keep Next on step 1 while a JSON statement has no actions', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCreateApi({ status: 201, body: { policy: ordersPolicy } });
+    renderApp(CREATE_POLICY_PATH);
+    await openJsonPolicyEditor();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Statement 1 has no actions. Add an Action or NotAction element.'),
+    ).toBeVisible();
+    expect(screen.queryByLabelText('Policy name')).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', iamApiUrls.policies)).toEqual([]);
+  });
+
+  it('should keep Next on step 1 while a visual statement has no service', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({ ...CATALOG_ROUTE });
+    renderApp(CREATE_POLICY_PATH);
+    await screen.findByRole('button', { name: /Statement 1/ });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // Assert
+    expect(await screen.findByText('Choose a service.')).toBeVisible();
+    expect(screen.getByText('Statement 1: choose a service.')).toBeVisible();
+    expect(screen.queryByLabelText('Policy name')).not.toBeInTheDocument();
+  });
+
+  it('should keep the Visual mode when a create fails and replace the failure on a retry', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let attempts = 0;
+    mockApi({
+      ...CATALOG_ROUTE,
+      [`POST ${iamApiUrls.policies}`]: () => {
+        attempts += 1;
+        return attempts === 1
+          ? {
+              status: 400,
+              body: errorBody('MalformedPolicyDocumentException', 'Policy is not valid.'),
+            }
+          : { status: 201, body: { policy: ordersPolicy } };
+      },
+      [iamApiUrls.policy(ordersPolicy.arn)]: {
+        body: { policy: createPolicyDetail(ordersPolicy) },
+      },
+    });
+    renderApp(CREATE_POLICY_PATH);
+    await user.click(await screen.findByRole('button', { name: /Choose a service/ }));
+    await user.click(await screen.findByRole('option', { name: /^CloudWatch Logs/ }));
+    await user.click(screen.getByRole('checkbox', { name: /All CloudWatch Logs actions/ }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.type(await screen.findByLabelText('Policy name'), 'orders-policy');
+    await user.click(screen.getByRole('button', { name: 'Create policy' }));
+    expect(await screen.findByText('Failed to create policy')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Visual' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Create policy' }));
+
+    // Assert
+    expect(await screen.findByText('Policy orders-policy created.')).toBeVisible();
+    expect(screen.queryByText('Failed to create policy')).not.toBeInTheDocument();
   });
 
   it('should show a taken name under Policy name', async () => {
@@ -103,7 +178,8 @@ describe('CreatePolicyPage', () => {
     await user.click(screen.getByRole('button', { name: 'Create policy' }));
 
     // Assert
-    expect(await screen.findByText('A policy called orders-policy already exists.')).toBeVisible();
+    expect(await screen.findByText('Failed to create policy')).toBeVisible();
+    expect(screen.getAllByText('A policy called orders-policy already exists.')).toHaveLength(2);
   });
 
   it('should not leave the editor while the JSON is invalid', async () => {

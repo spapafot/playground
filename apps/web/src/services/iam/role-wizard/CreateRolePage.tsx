@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../components/use-form-flash';
 import { iamPaths } from '../iam-paths';
 import { useCreateRole } from '../iam-queries';
 import {
@@ -15,8 +15,7 @@ const HTTP_CONFLICT = 409;
 
 export function CreateRolePage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('iam-create-role');
   const createRole = useCreateRole();
   const [initialValues] = useState(createDefaultValues);
   const [rejectedName, setRejectedName] = useState<RejectedName | null>(null);
@@ -25,7 +24,7 @@ export function CreateRolePage() {
     const input = buildCreateRoleInput(values);
     createRole.mutate(input, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Role ${input.roleName} created.` });
+        flash.reportSuccess(`Role ${input.roleName} created.`);
         navigate(iamPaths.role(input.roleName));
       },
       onError: (error) => {
@@ -33,7 +32,7 @@ export function CreateRolePage() {
           setRejectedName({ name: input.roleName, message: error.message });
           return;
         }
-        reportError(error, 'Failed to create role');
+        flash.reportFailure(error, 'Failed to create role');
       },
     });
   }

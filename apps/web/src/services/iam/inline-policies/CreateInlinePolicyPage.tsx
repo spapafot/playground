@@ -9,12 +9,13 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../components/use-form-flash';
 import { iamPaths } from '../iam-paths';
 import { usePrincipalPolicies, usePutInlinePolicy } from '../iam-queries';
 import type { PrincipalKind } from '../iam-types';
 import {
   DEFAULT_POLICY_DOCUMENT,
+  type EditorMode,
   POLICY_WIZARD_I18N,
   STEP_INDEX,
   validateDocument,
@@ -31,11 +32,11 @@ const NAME_CONSTRAINT = "Maximum 128 characters. Use alphanumeric and '+=,.@-_' 
 function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
   const { name = '' } = useParams();
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash(`iam-create-inline-policy-${kind}`);
   const policies = usePrincipalPolicies(kind, name);
   const putInlinePolicy = usePutInlinePolicy(kind, name);
   const [document, setDocument] = useState(DEFAULT_POLICY_DOCUMENT);
+  const [editorMode, setEditorMode] = useState<EditorMode>('visual');
   const [policyName, setPolicyName] = useState('');
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.permissions);
   const [validatedSteps, setValidatedSteps] = useState<ReadonlySet<number>>(new Set());
@@ -49,7 +50,7 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
     rejectedDocument?.value === document
       ? rejectedDocument.message
       : validatedSteps.has(STEP_INDEX.permissions)
-        ? validateDocument(document)
+        ? validateDocument(document, editorMode)
         : undefined;
   const nameError = validatedSteps.has(STEP_INDEX.review)
     ? validateInlinePolicyName(policyName, takenNames, name)
@@ -75,16 +76,15 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
       { policyName: trimmedName, document },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Policy ${trimmedName} created.` });
+          flash.reportSuccess(`Policy ${trimmedName} created.`);
           navigate(principalPath);
         },
         onError: (error) => {
+          flash.reportFailure(error, 'Failed to create policy');
           if (error.status === HTTP_BAD_REQUEST) {
             setRejectedDocument({ value: document, message: error.message });
             setActiveStepIndex(STEP_INDEX.permissions);
-            return;
           }
-          reportError(error, 'Failed to create policy');
         },
       },
     );
@@ -100,6 +100,8 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
         <PolicyEditorContainer
           document={document}
           errorText={documentError}
+          mode={editorMode}
+          onModeChange={setEditorMode}
           onChange={setDocument}
         />
       ),

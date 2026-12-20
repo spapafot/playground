@@ -216,3 +216,30 @@ export function writeVisualPolicy(policy: VisualPolicy): string {
     DOCUMENT_INDENT,
   );
 }
+
+/** What a statement still needs before IAM takes it ("Policy statement must contain actions"). */
+export type StatementGap = 'service' | 'actions' | 'action element';
+
+/** The gap of one statement, or null when it names actions. */
+export function findStatementGap(statement: EditorStatement): StatementGap | null {
+  if (statement.kind === 'visual') {
+    if (statement.service === '') return 'service';
+    return statement.allActions || statement.actions.length > 0 ? null : 'actions';
+  }
+  if (!isRecord(statement.statement)) return null;
+  const { Action: action, NotAction: notAction } = statement.statement;
+  return toList(action).length > 0 || toList(notAction).length > 0 ? null : 'action element';
+}
+
+/** The first statement of a document that names no actions, or null. */
+export function findFirstStatementGap(
+  document: string,
+): { index: number; gap: StatementGap } | null {
+  const policy = readVisualPolicy(document);
+  if (!policy) return null;
+  for (const [index, statement] of policy.statements.entries()) {
+    const gap = findStatementGap(statement);
+    if (gap !== null) return { index, gap };
+  }
+  return null;
+}

@@ -11,13 +11,18 @@ import { isNotFound } from '../../../api/client';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../components/use-form-flash';
 import { PolicySummaryView } from '../policy-visual/PolicySummaryView';
 import { formatPolicyDocument } from '../iam-format';
 import { isPolicyArn, policyNameFromArn } from '../iam-names';
 import { iamPaths } from '../iam-paths';
 import { useCreatePolicyVersion, usePolicy } from '../iam-queries';
-import { POLICY_WIZARD_I18N, STEP_INDEX, validateDocument } from './policy-form-model';
+import {
+  type EditorMode,
+  POLICY_WIZARD_I18N,
+  STEP_INDEX,
+  validateDocument,
+} from './policy-form-model';
 import { PolicyEditorContainer } from './PolicyEditorContainer';
 
 const HTTP_BAD_REQUEST = 400;
@@ -30,11 +35,11 @@ interface EditPolicyWizardProps {
 /** Saving creates a new policy version, as the console's edit does (built without a capture). */
 function EditPolicyWizard({ policyArn, initialDocument }: EditPolicyWizardProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('iam-edit-policy');
   const createVersion = useCreatePolicyVersion(policyArn);
   const policyName = policyNameFromArn(policyArn);
   const [document, setDocument] = useState(initialDocument);
+  const [editorMode, setEditorMode] = useState<EditorMode>('visual');
   const [setAsDefault, setSetAsDefault] = useState(true);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.permissions);
   const [hasTriedNext, setHasTriedNext] = useState(false);
@@ -44,7 +49,7 @@ function EditPolicyWizard({ policyArn, initialDocument }: EditPolicyWizardProps)
     rejection?.document === document
       ? rejection.message
       : hasTriedNext
-        ? validateDocument(document)
+        ? validateDocument(document, editorMode)
         : undefined;
 
   function navigateTo({ requestedStepIndex }: WizardProps.NavigateDetail): void {
@@ -60,19 +65,15 @@ function EditPolicyWizard({ policyArn, initialDocument }: EditPolicyWizardProps)
       { document, setAsDefault },
       {
         onSuccess: (version) => {
-          notify({
-            type: 'success',
-            content: `Policy ${policyName} updated with version ${version.versionId}.`,
-          });
+          flash.reportSuccess(`Policy ${policyName} updated with version ${version.versionId}.`);
           navigate(policyPath);
         },
         onError: (error) => {
+          flash.reportFailure(error, 'Failed to update policy');
           if (error.status === HTTP_BAD_REQUEST) {
             setRejection({ document, message: error.message });
             setActiveStepIndex(STEP_INDEX.permissions);
-            return;
           }
-          reportError(error, 'Failed to update policy');
         },
       },
     );
@@ -96,6 +97,8 @@ function EditPolicyWizard({ policyArn, initialDocument }: EditPolicyWizardProps)
             <PolicyEditorContainer
               document={document}
               errorText={documentError}
+              mode={editorMode}
+              onModeChange={setEditorMode}
               onChange={setDocument}
             />
           ),

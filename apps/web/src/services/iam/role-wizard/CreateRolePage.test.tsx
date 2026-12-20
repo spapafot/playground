@@ -75,6 +75,37 @@ describe('CreateRolePage', () => {
     });
   });
 
+  describe('when a create fails and the retry succeeds', () => {
+    it('should replace the failure flash with the success', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const failure = 'Actions/Conditions must be prefaced by a vendor, e.g., iam, sdb, ec2, etc.';
+      let attempts = 0;
+      mockWizardApi({
+        [`POST ${iamApiUrls.roles}`]: () => {
+          attempts += 1;
+          return attempts === 1
+            ? { status: 400, body: errorBody('MalformedPolicyDocumentException', failure) }
+            : { status: 201, body: { role: createRoleDetail(ROLE_NAME) } };
+        },
+      });
+      renderApp(CREATE_ROLE_PATH);
+      await chooseLambda(user);
+      await clickNext(user);
+      await clickNext(user);
+      await user.type(await screen.findByLabelText('Role name'), ROLE_NAME);
+      await user.click(screen.getByRole('button', { name: 'Create role' }));
+      expect(await screen.findByText('Failed to create role')).toBeVisible();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create role' }));
+
+      // Assert
+      expect(await screen.findByText(`Role ${ROLE_NAME} created.`)).toBeVisible();
+      expect(screen.queryByText('Failed to create role')).not.toBeInTheDocument();
+    });
+  });
+
   describe('when the user creates an inline policy in step 2', () => {
     it('should send the inline policy instead of managed policies', async () => {
       // Arrange
