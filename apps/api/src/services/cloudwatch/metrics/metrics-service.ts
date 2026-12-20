@@ -9,6 +9,7 @@ import {
   paginateListMetrics,
 } from '@aws-sdk/client-cloudwatch';
 import type { MetricPoint, MetricSeries } from '../../shared/metric-data.js';
+import { planMetricDataRequests } from './metric-data-requests.js';
 
 export type { MetricPoint, MetricSeries } from '../../shared/metric-data.js';
 
@@ -219,12 +220,11 @@ export function createMetricsService(getClient: () => CloudWatchClient) {
     return metrics.slice(0, MAX_LISTED_METRICS);
   }
 
-  /**
-   * The series of every query that returns data, in query order. A metric or a math expression
-   * gives one series, even without datapoints; SEARCH and Metrics Insights queries give one per
-   * metric they match, so their series get the ids "<id>", "<id>_2" and so on.
-   */
-  async function getMetricData(input: MetricDataInput): Promise<MetricDataSeries[]> {
+  /** Sends one GetMetricData request and follows its pages. */
+  async function collectRequest(
+    input: MetricDataInput,
+    queries: readonly MetricDataQuery[],
+  ): Promise<Map<string, CollectedResult[]>> {
     const resultsById = new Map<string, CollectedResult[]>();
     let nextToken: string | undefined;
     let sentToken: string | undefined;
@@ -235,7 +235,7 @@ export function createMetricsService(getClient: () => CloudWatchClient) {
           StartTime: input.startTime,
           EndTime: input.endTime,
           ScanBy: 'TimestampAscending',
-          MetricDataQueries: input.queries.map(toSdkQuery),
+          MetricDataQueries: queries.map(toSdkQuery),
           NextToken: nextToken,
         }),
       );
@@ -243,10 +243,38 @@ export function createMetricsService(getClient: () => CloudWatchClient) {
       nextToken = response.NextToken;
       // A server that answers the token it was sent would otherwise loop forever
     } while (nextToken && nextToken !== sentToken);
+    return resultsById;
+  }
+
+  /**
+   * The series of every query that returns data, in query order. A metric or a math expression
+   * gives one series, even without datapoints; SEARCH and Metrics Insights queries give one per
+   * metric they match, so their series get the ids "<id>", "<id>_2" and so on. The queries go in
+   * as many requests as the emulator needs (one per Metrics Insights query); each query returns
+   * data from exactly one of them.
+   */
+  async function getMetricData(input: MetricDataInput): Promise<MetricDataSeries[]> {
+    const plan = planMetricDataRequests(input.queries);
+    const requestResults = await Promise.all(
+      plan.requests.map((queries) => collectRequest(input, queries)),
+    );
+    const resultsById = new Map(requestResults.flatMap((results) => [...results]));
 
     return input.queries
       .filter((query) => query.returnData ?? true)
-      .flatMap((query) => toQuerySeries(query, resultsById.get(query.id) ?? []));
+      .flatMap((query) => {
+        const refusal = plan.refused.get(query.id);
+        if (refusal === undefined) {
+          return toQuerySeries(query, resultsById.get(query.id) ?? []);
+        }
+        const series: MetricDataSeries = {
+          id: query.id,
+          label: query.label ?? defaultLabel(query),
+          points: [],
+          messages: [refusal],
+        };
+        return [series];
+      });
   }
 
   /**

@@ -4,9 +4,11 @@ import {
   GetMetricStatisticsCommand,
   ListMetricsCommand,
 } from '@aws-sdk/client-cloudwatch';
+import type { GetMetricDataCommandInput, MetricDataResult } from '@aws-sdk/client-cloudwatch';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { isPercentile, isStatistic } from './metric-statistics.js';
+import { COMBINED_INSIGHTS_MESSAGE } from './metric-data-requests.js';
 import { createMetricsService, toMetricSummary } from './metrics-service.js';
 
 const NAMESPACE = 'Playground/orders';
@@ -193,17 +195,21 @@ describe('metrics service', () => {
         ],
       });
 
-      // Assert
-      const sent = cloudwatchMock.commandCalls(GetMetricDataCommand)[0]?.args[0].input;
-      expect(sent?.MetricDataQueries?.[0]).toMatchObject({ Id: 'm0', ReturnData: false });
-      expect(sent?.MetricDataQueries?.[1]).toEqual({
+      // Assert: the Metrics Insights query goes in a request of its own
+      const [shared, insights] = cloudwatchMock
+        .commandCalls(GetMetricDataCommand)
+        .map((call) => call.args[0].input);
+      expect(shared?.MetricDataQueries?.[0]).toMatchObject({ Id: 'm0', ReturnData: false });
+      expect(shared?.MetricDataQueries?.[1]).toEqual({
         Id: 'e1',
         Label: 'double',
         ReturnData: true,
         Expression: 'm0 * 2',
         Period: undefined,
       });
-      expect(sent?.MetricDataQueries?.[2]).toMatchObject({ Id: 'q1', Period: 300 });
+      expect(insights?.MetricDataQueries).toEqual([
+        expect.objectContaining({ Id: 'q1', Period: 300 }),
+      ]);
       expect(results.map((series) => series.id)).toEqual(['e1', 'q1']);
     });
 
@@ -284,6 +290,187 @@ describe('metrics service', () => {
       // Assert
       expect(results[0]).toEqual({ id: 'q1', label: 'q1', points: [], messages: [denied] });
       expect(results[1]).not.toHaveProperty('messages');
+    });
+
+    describe('with Metrics Insights queries', () => {
+      /** Answers one datapoint per query that returns data, valued by its position in the request. */
+      function answerEachQuery(input: GetMetricDataCommandInput): {
+        MetricDataResults: MetricDataResult[];
+      } {
+        const queries = (input.MetricDataQueries ?? []).filter((sent) => sent.ReturnData !== false);
+        return {
+          MetricDataResults: queries.map((sent, index) => ({
+            Id: sent.Id,
+            Label: sent.Id,
+            Timestamps: [FIRST_MINUTE],
+            Values: [index],
+          })),
+        };
+      }
+
+      function sentIds(): { id: string | undefined; returnData: boolean | undefined }[][] {
+        return cloudwatchMock.commandCalls(GetMetricDataCommand).map((call) =>
+          (call.args[0].input.MetricDataQueries ?? []).map((sent) => ({
+            id: sent.Id,
+            returnData: sent.ReturnData,
+          })),
+        );
+      }
+
+      it('should send each one in its own request and answer the series in query order', async () => {
+        // Arrange
+        cloudwatchMock.on(GetMetricDataCommand).callsFake(answerEachQuery);
+
+        // Act
+        const results = await service.getMetricData({
+          startTime: FIRST_MINUTE,
+          endTime: THIRD_MINUTE,
+          queries: [
+            {
+              id: 'split0',
+              expression: 'SELECT AVG(Latency) FROM "x" WHERE Api = \'a\'',
+              period: 60,
+            },
+            { ...query, id: 'm1' },
+            {
+              id: 'split1',
+              expression: 'select AVG(Latency) FROM "x" WHERE Api = \'b\'',
+              period: 60,
+            },
+            { id: 'e1', expression: 'split1 * 2' },
+          ],
+        });
+
+        // Assert
+        expect(sentIds()).toEqual([
+          [{ id: 'm1', returnData: true }],
+          [{ id: 'split0', returnData: true }],
+          [
+            { id: 'split1', returnData: true },
+            { id: 'e1', returnData: true },
+          ],
+        ]);
+        expect(results.map((series) => series.id)).toEqual(['split0', 'm1', 'split1', 'e1']);
+      });
+
+      it('should send again, without their data, the metrics an expression over one uses', async () => {
+        // Arrange
+        cloudwatchMock.on(GetMetricDataCommand).callsFake(answerEachQuery);
+
+        // Act
+        const results = await service.getMetricData({
+          startTime: FIRST_MINUTE,
+          endTime: THIRD_MINUTE,
+          queries: [
+            { ...query, id: 'm1' },
+            { id: 'q1', expression: 'SELECT AVG(Latency) FROM "x"', period: 60 },
+            { id: 'e1', expression: 'q1 + m1', label: 'Total' },
+            { id: 'e2', expression: "SUM(METRICS('m'))" },
+          ],
+        });
+
+        // Assert
+        expect(sentIds()).toEqual([
+          [
+            { id: 'm1', returnData: true },
+            { id: 'e2', returnData: true },
+          ],
+          [
+            { id: 'm1', returnData: false },
+            { id: 'q1', returnData: true },
+            { id: 'e1', returnData: true },
+          ],
+        ]);
+        expect(results.map((series) => series.id)).toEqual(['m1', 'q1', 'e1', 'e2']);
+      });
+
+      it('should answer a message for an expression that combines two of them', async () => {
+        // Arrange
+        cloudwatchMock.on(GetMetricDataCommand).callsFake(answerEachQuery);
+
+        // Act
+        const results = await service.getMetricData({
+          startTime: FIRST_MINUTE,
+          endTime: THIRD_MINUTE,
+          queries: [
+            { id: 'q1', expression: 'SELECT AVG(Latency) FROM "x"', period: 60, returnData: false },
+            { id: 'q2', expression: 'SELECT MAX(Latency) FROM "x"', period: 60 },
+            { id: 'e1', expression: 'q1 + q2', label: 'Both' },
+            { id: 'e2', expression: 'e1 * 2' },
+          ],
+        });
+
+        // Assert: q1 alone returns no data, so it is not sent at all
+        expect(sentIds()).toEqual([[{ id: 'q2', returnData: true }]]);
+        expect(results).toEqual([
+          { id: 'q2', label: 'q2', points: [{ timestamp: FIRST_MINUTE.toISOString(), value: 0 }] },
+          { id: 'e1', label: 'Both', points: [], messages: [COMBINED_INSIGHTS_MESSAGE] },
+          { id: 'e2', label: 'e2', points: [], messages: [COMBINED_INSIGHTS_MESSAGE] },
+        ]);
+      });
+
+      it('should follow the pages of each request and keep the messages of each', async () => {
+        // Arrange
+        cloudwatchMock.on(GetMetricDataCommand).callsFake((input: GetMetricDataCommandInput) => {
+          const [first] = input.MetricDataQueries ?? [];
+          if (first?.Id === 'q1' && input.NextToken === undefined) {
+            return {
+              MetricDataResults: [{ Id: 'q1', Timestamps: [SECOND_MINUTE], Values: [2] }],
+              NextToken: 'q1-page-2',
+            };
+          }
+          if (first?.Id === 'q1') {
+            return {
+              MetricDataResults: [
+                {
+                  Id: 'q1',
+                  Timestamps: [FIRST_MINUTE],
+                  Values: [1],
+                  Messages: [{ Code: 'MaxQueryTimeRangeExceed', Value: 'Range cut.' }],
+                },
+              ],
+            };
+          }
+          return {
+            MetricDataResults: [
+              {
+                Id: 'q2',
+                Timestamps: [],
+                Values: [],
+                Messages: [{ Code: 'Other', Value: 'No data.' }],
+              },
+            ],
+          };
+        });
+
+        // Act
+        const results = await service.getMetricData({
+          startTime: FIRST_MINUTE,
+          endTime: THIRD_MINUTE,
+          queries: [
+            { id: 'q1', expression: 'SELECT AVG(Latency) FROM "x"', period: 60 },
+            { id: 'q2', expression: 'SELECT MAX(Latency) FROM "x"', period: 60 },
+          ],
+        });
+
+        // Assert
+        const tokens = cloudwatchMock
+          .commandCalls(GetMetricDataCommand)
+          .map((call) => call.args[0].input.NextToken);
+        expect(tokens.sort()).toEqual(['q1-page-2', undefined, undefined]);
+        expect(results).toEqual([
+          {
+            id: 'q1',
+            label: 'q1',
+            points: [
+              { timestamp: FIRST_MINUTE.toISOString(), value: 1 },
+              { timestamp: SECOND_MINUTE.toISOString(), value: 2 },
+            ],
+            messages: ['Range cut.'],
+          },
+          { id: 'q2', label: 'q2', points: [], messages: ['No data.'] },
+        ]);
+      });
     });
   });
 });
