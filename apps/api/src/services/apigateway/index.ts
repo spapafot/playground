@@ -28,6 +28,7 @@ import { createClientCertificatesService } from './client-certificates/client-ce
 import { createApiImportService } from './api-import/api-import-service.js';
 import { createWebSocketApiService } from './websocket-apis/websocket-api-service.js';
 import { createWebSocketAuthorizersService } from './websocket-apis/websocket-authorizers-service.js';
+import { createWebSocketModelsService } from './websocket-apis/websocket-models-service.js';
 import { createWebSocketStageSettingsService } from './websocket-apis/websocket-stage-settings-service.js';
 import { createAgentCoreTargetsService } from './agentcore-targets/agentcore-targets-service.js';
 import { createAccessAssociationsService } from './domain-names/access-associations-service.js';
@@ -96,6 +97,7 @@ export const apigatewayModule: ServiceModule = {
         apiImport: createApiImportService(context),
         webSocketApis: createWebSocketApiService(context),
         webSocketAuthorizers: createWebSocketAuthorizersService(context),
+        webSocketModels: createWebSocketModelsService(context),
         webSocketStageSettings: createWebSocketStageSettingsService(context),
         agentCoreTargets: createAgentCoreTargetsService(context),
       }),

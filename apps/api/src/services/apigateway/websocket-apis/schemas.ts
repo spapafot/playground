@@ -8,13 +8,14 @@ import {
   MAX_STAGE_NAME_LENGTH,
   routeMethod,
 } from '../common-schemas.js';
+import { modelName } from '../rest-models/schemas.js';
 
 const MAX_ROUTE_KEY_LENGTH = 128;
 const MAX_EXPRESSION_LENGTH = 256;
 const MAX_MOCK_RESPONSE_LENGTH = 10_240;
 export const PREDEFINED_ROUTE_KEYS = ['$connect', '$disconnect', '$default'] as const;
 /** Routes that never answer the client: the connection is made or gone. */
-const ONE_WAY_ROUTE_KEYS = new Set(['$connect', '$disconnect']);
+export const ONE_WAY_ROUTE_KEYS = new Set(['$connect', '$disconnect']);
 // Custom keys are matched against the selection value, so they cannot start with $ or hold spaces
 const CUSTOM_ROUTE_KEY_PATTERN = /^[^$\s]\S*$/;
 const SELECTION_EXPRESSION_PATTERN = /^\$request\.body\.[A-Za-z0-9_.-]+$/;
@@ -144,3 +145,8 @@ export const connectAuthorizationSchema = z
     message: 'Choose an authorizer',
     path: ['authorizerId'],
   });
+
+export const requestModelSchema = z.object({
+  /** null stops checking the route's messages. */
+  modelName: modelName.nullable(),
+});

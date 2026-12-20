@@ -3,11 +3,14 @@ import type { AccessLogInput } from '../http-logging/http-logging-api';
 import type {
   ConnectAuthorizationInput,
   CreateWebSocketApiInput,
+  CreateWebSocketModelInput,
+  UpdateWebSocketModelInput,
   CreateWebSocketStageInput,
   UpdateWebSocketApiInput,
   WebSocketApiDetail,
   WebSocketAuthorizer,
   WebSocketAuthorizerInput,
+  WebSocketModel,
   WebSocketRoute,
   WebSocketRouteInput,
   WebSocketStage,
@@ -76,6 +79,41 @@ export const webSocketApi = {
         { method: 'PUT', body: input },
       )
     ).routes,
+  setRequestModel: async (
+    apiId: string,
+    routeId: string,
+    modelName: string | null,
+  ): Promise<WebSocketRoute[]> =>
+    (
+      await request<{ routes: WebSocketRoute[] }>(
+        `${apiPath(apiId)}/routes/${encodeURIComponent(routeId)}/request-model`,
+        { method: 'PUT', body: { modelName } },
+      )
+    ).routes,
+  listModels: async (apiId: string): Promise<WebSocketModel[]> =>
+    (await request<{ models: WebSocketModel[] }>(`${apiPath(apiId)}/models`)).models,
+  createModel: async (apiId: string, input: CreateWebSocketModelInput): Promise<WebSocketModel> =>
+    (
+      await request<{ model: WebSocketModel }>(`${apiPath(apiId)}/models`, {
+        method: 'POST',
+        body: input,
+      })
+    ).model,
+  updateModel: async (
+    apiId: string,
+    modelId: string,
+    input: UpdateWebSocketModelInput,
+  ): Promise<WebSocketModel> =>
+    (
+      await request<{ model: WebSocketModel }>(
+        `${apiPath(apiId)}/models/${encodeURIComponent(modelId)}`,
+        { method: 'PUT', body: input },
+      )
+    ).model,
+  deleteModel: (apiId: string, modelId: string): Promise<void> =>
+    request<void>(`${apiPath(apiId)}/models/${encodeURIComponent(modelId)}`, {
+      method: 'DELETE',
+    }),
   listAuthorizers: async (apiId: string): Promise<WebSocketAuthorizer[]> =>
     (await request<{ authorizers: WebSocketAuthorizer[] }>(`${apiPath(apiId)}/authorizers`))
       .authorizers,

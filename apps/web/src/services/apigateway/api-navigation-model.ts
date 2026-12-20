@@ -104,6 +104,7 @@ export function buildWebSocketApiNavItems(
     { type: 'divider' },
     link('Routes', apigatewayPaths.webSocketRoutes(apiId)),
     link('Authorizers', apigatewayPaths.webSocketAuthorizers(apiId)),
+    link('Models', apigatewayPaths.webSocketModels(apiId)),
     link('Stages', apigatewayPaths.webSocketStages(apiId)),
     link('Metrics', apigatewayPaths.webSocketMetrics(apiId)),
     link('API settings', apigatewayPaths.webSocketSettings(apiId)),

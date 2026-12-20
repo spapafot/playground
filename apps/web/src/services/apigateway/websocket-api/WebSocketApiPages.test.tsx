@@ -8,6 +8,7 @@ import { WEBSOCKET_ACCESS_LOG_FORMATS } from '../http-logging/access-log-model';
 import type {
   WebSocketApiDetail,
   WebSocketAuthorizer,
+  WebSocketModel,
   WebSocketRoute,
   WebSocketStage,
 } from './websocket-types';
@@ -39,6 +40,7 @@ const routes: WebSocketRoute[] = [
     twoWay: false,
     authorizationType: 'NONE',
     authorizerId: null,
+    requestModel: null,
   },
   {
     id: 'r2',
@@ -54,6 +56,7 @@ const routes: WebSocketRoute[] = [
     twoWay: true,
     authorizationType: 'NONE',
     authorizerId: null,
+    requestModel: 'Ping',
   },
 ];
 const tokenAuthorizer: WebSocketAuthorizer = {
@@ -61,6 +64,13 @@ const tokenAuthorizer: WebSocketAuthorizer = {
   name: 'token',
   functionArn: FUNCTION_ARN,
   identitySources: ['route.request.querystring.token'],
+};
+const pingModel: WebSocketModel = {
+  id: 'm1',
+  name: 'Ping',
+  description: 'A ping message',
+  contentType: 'application/json',
+  schema: '{"type":"object","required":["action"]}',
 };
 const stages: WebSocketStage[] = [
   {
@@ -96,6 +106,7 @@ function mockWebSocketApi(overrides: Parameters<typeof mockApi>[0] = {}) {
     [`${API_PATH}/routes`]: { body: { routes } },
     [`${API_PATH}/stages`]: { body: { stages } },
     [`${API_PATH}/authorizers`]: { body: { authorizers: [tokenAuthorizer] } },
+    [`${API_PATH}/models`]: { body: { models: [pingModel] } },
     [`/api/apigateway/http-apis/${API_ID}/tags`]: { body: { tags: {} } },
     '/api/lambda/functions': { body: { functions: lambdaFunctionOptions } },
     ...overrides,
@@ -465,6 +476,71 @@ describe('WebSocket API $connect authorization', () => {
     expect(getRequestBodies(fetchMock, 'PUT', authorizationPath)).toEqual([
       { authorizationType: 'CUSTOM', authorizerId: 'auth1' },
     ]);
+  });
+});
+
+describe('WebSocket API models', () => {
+  it('should list models with the routes that use them and create one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi({
+      [`POST ${API_PATH}/models`]: { status: 201, body: { model: pingModel } },
+    });
+    renderApp(`${PAGE_PATH}/models`);
+    // Used by: the ping route
+    expect(
+      within(await screen.findByRole('row', { name: /Ping/ })).getByText('ping'),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Create model' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Create model' }));
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'Ping');
+    await user.click(dialog.getByRole('button', { name: 'Create model' }));
+    expect(dialog.getByText('A model named Ping already exists in this API.')).toBeInTheDocument();
+
+    // Act
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'Message');
+    await user.click(dialog.getByRole('button', { name: 'Create model' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully created model PingMessage.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${API_PATH}/models`)).toEqual([
+      {
+        name: 'PingMessage',
+        description: '',
+        contentType: 'application/json',
+        schema: expect.stringContaining('"type": "object"') as string,
+      },
+    ]);
+  });
+
+  it('should check the messages of a route against a model, but not $connect', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const requestModelPath = `${API_PATH}/routes/r2/request-model`;
+    const fetchMock = mockWebSocketApi({ [`PUT ${requestModelPath}`]: { body: { routes } } });
+    renderApp(`${PAGE_PATH}/routes`);
+    expect(await screen.findByRole('row', { name: /ping/ })).toHaveTextContent('Ping');
+    await user.click(screen.getByRole('radio', { name: /\$connect/ }));
+    expect(screen.getByRole('button', { name: 'Edit request model' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: /ping/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit request model' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Edit request model of ping' }),
+    );
+    await user.click(dialog.getByRole('button', { name: /^Request model/ }));
+    await user.click(await dialog.findByRole('option', { name: /^None/ }));
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated the request model of route ping.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', requestModelPath)).toEqual([{ modelName: null }]);
   });
 });
 

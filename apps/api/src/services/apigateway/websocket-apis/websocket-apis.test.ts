@@ -12,6 +12,8 @@ import {
   DeleteApiCommand,
   DeleteIntegrationCommand,
   DeleteRouteResponseCommand,
+  CreateModelCommand,
+  DeleteModelCommand,
   GetApiCommand,
   GetIntegrationResponsesCommand,
   GetIntegrationsCommand,
@@ -32,6 +34,7 @@ import { createTestApigatewayContext } from '../apigateway-test-context.js';
 import { createWebSocketApiRoutes } from './routes.js';
 import { createWebSocketApiService } from './websocket-api-service.js';
 import { createWebSocketAuthorizersService } from './websocket-authorizers-service.js';
+import { createWebSocketModelsService } from './websocket-models-service.js';
 import { createWebSocketStageSettingsService } from './websocket-stage-settings-service.js';
 
 const httpMock = mockClient(ApiGatewayV2Client);
@@ -44,6 +47,7 @@ const routes = new Hono()
     createWebSocketApiRoutes({
       apis: createWebSocketApiService(context),
       authorizers: createWebSocketAuthorizersService(context),
+      models: createWebSocketModelsService(context),
       stageSettings: createWebSocketStageSettingsService(context),
     }),
   )
@@ -254,6 +258,8 @@ describe('WebSocket APIs', () => {
             RouteKey: 'ping',
             Target: 'integrations/i2',
             RouteResponseSelectionExpression: '$default',
+            ModelSelectionExpression: '$default',
+            RequestModels: { $default: 'Ping' },
           },
           {
             RouteId: 'r1',
@@ -291,6 +297,7 @@ describe('WebSocket APIs', () => {
             twoWay: false,
             authorizationType: 'CUSTOM',
             authorizerId: 'auth1',
+            requestModel: null,
           },
           {
             id: 'r3',
@@ -299,6 +306,7 @@ describe('WebSocket APIs', () => {
             twoWay: false,
             authorizationType: 'NONE',
             authorizerId: null,
+            requestModel: null,
           },
           {
             id: 'r2',
@@ -307,6 +315,7 @@ describe('WebSocket APIs', () => {
             twoWay: true,
             authorizationType: 'NONE',
             authorizerId: null,
+            requestModel: 'Ping',
           },
         ],
       });
@@ -565,6 +574,113 @@ describe('WebSocket APIs', () => {
       ]);
       const body = (await response.json()) as { metrics: { id: string }[] };
       expect(body.metrics.map((series) => series.id)).toContain('messageCount');
+    });
+  });
+
+  describe('when checking messages against models', () => {
+    it('should create a model with its schema', async () => {
+      // Arrange
+      httpMock.on(CreateModelCommand).resolves({
+        ModelId: 'm1',
+        Name: 'SendMessage',
+        ContentType: 'application/json',
+        Schema: '{"type":"object"}',
+      });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/models', 'POST', {
+        name: 'SendMessage',
+        description: '',
+        contentType: 'application/json',
+        schema: '{"type":"object"}',
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(httpMock.commandCalls(CreateModelCommand)[0]?.args[0].input).toEqual({
+        ApiId: 'ws1',
+        Name: 'SendMessage',
+        Description: undefined,
+        ContentType: 'application/json',
+        Schema: '{"type":"object"}',
+      });
+      expect(await response.json()).toEqual({
+        model: {
+          id: 'm1',
+          name: 'SendMessage',
+          description: null,
+          contentType: 'application/json',
+          schema: '{"type":"object"}',
+        },
+      });
+    });
+
+    it('should refuse a model name with a hyphen and a schema that is not an object', async () => {
+      // Act
+      const response = await send('/websocket-apis/ws1/models', 'POST', {
+        name: 'send-message',
+        description: '',
+        contentType: 'application/json',
+        schema: '[]',
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(httpMock.commandCalls(CreateModelCommand)).toEqual([]);
+    });
+
+    it('should check every message of a route against one model, then stop', async () => {
+      // Arrange
+      httpMock.on(GetRouteCommand).resolves({ RouteId: 'r2', RouteKey: 'ping' });
+      httpMock.on(GetRoutesCommand).resolves({ Items: [] });
+      httpMock.on(GetIntegrationsCommand).resolves({ Items: [] });
+
+      // Act
+      const attached = await send('/websocket-apis/ws1/routes/r2/request-model', 'PUT', {
+        modelName: 'Ping',
+      });
+      const cleared = await send('/websocket-apis/ws1/routes/r2/request-model', 'PUT', {
+        modelName: null,
+      });
+
+      // Assert
+      expect(attached.status).toBe(200);
+      expect(cleared.status).toBe(200);
+      expect(httpMock.commandCalls(UpdateRouteCommand).map((call) => call.args[0].input)).toEqual([
+        {
+          ApiId: 'ws1',
+          RouteId: 'r2',
+          ModelSelectionExpression: '$default',
+          RequestModels: { $default: 'Ping' },
+        },
+        { ApiId: 'ws1', RouteId: 'r2', ModelSelectionExpression: '', RequestModels: {} },
+      ]);
+    });
+
+    it('should refuse a model on $connect, whose requests carry no message', async () => {
+      // Arrange
+      httpMock.on(GetRouteCommand).resolves({ RouteId: 'r1', RouteKey: '$connect' });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/routes/r1/request-model', 'PUT', {
+        modelName: 'Ping',
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(httpMock.commandCalls(UpdateRouteCommand)).toEqual([]);
+    });
+
+    it('should delete a model by its ID', async () => {
+      // Act
+      const response = await send('/websocket-apis/ws1/models/m1', 'DELETE', undefined);
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(httpMock.commandCalls(DeleteModelCommand)[0]?.args[0].input).toEqual({
+        ApiId: 'ws1',
+        ModelId: 'm1',
+      });
     });
   });
 });

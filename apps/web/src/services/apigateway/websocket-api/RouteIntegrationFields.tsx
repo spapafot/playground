@@ -110,7 +110,7 @@ export function RouteIntegrationFields({
       {integration.type === 'mock' && (
         <FormField
           label="Response"
-          description="What the route sends back when it answers the client."
+          description="What the route sends back when it answers the client. It is a mapping template: $input.path('$.text') reads a field of the message and $context.connectionId the connection."
           errorText={errors.responseBody}
         >
           <Textarea

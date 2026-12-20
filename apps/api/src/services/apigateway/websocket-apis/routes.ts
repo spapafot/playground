@@ -2,23 +2,27 @@ import { Hono } from 'hono';
 import { metricsQuerySchema, toMetricWindow } from '../../shared/metrics-query.js';
 import { validate } from '../../../validation.js';
 import { accessLogSchema } from '../http-logging/routes.js';
+import { createModelSchema, updateModelSchema } from '../rest-models/schemas.js';
 import {
   connectAuthorizationSchema,
   createRouteSchema,
   createStageSchema,
   createWebSocketApiSchema,
   deployStageSchema,
+  requestModelSchema,
   updateRouteSchema,
   updateWebSocketApiSchema,
   webSocketAuthorizerSchema,
 } from './schemas.js';
 import type { WebSocketApiService } from './websocket-api-service.js';
 import type { WebSocketAuthorizersService } from './websocket-authorizers-service.js';
+import type { WebSocketModelsService } from './websocket-models-service.js';
 import type { WebSocketStageSettingsService } from './websocket-stage-settings-service.js';
 
 export interface WebSocketApiRouteServices {
   apis: WebSocketApiService;
   authorizers: WebSocketAuthorizersService;
+  models: WebSocketModelsService;
   stageSettings: WebSocketStageSettingsService;
 }
 
@@ -26,6 +30,7 @@ export interface WebSocketApiRouteServices {
 export function createWebSocketApiRoutes({
   apis: service,
   authorizers,
+  models,
   stageSettings,
 }: WebSocketApiRouteServices) {
   return new Hono()
@@ -75,6 +80,38 @@ export function createWebSocketApiRoutes({
         return context.json({ routes: await service.listRoutes(apiId) });
       },
     )
+    .put(
+      '/:apiId/routes/:routeId/request-model',
+      validate('json', requestModelSchema),
+      async (context) => {
+        const apiId = context.req.param('apiId');
+        await models.setRequestModel(
+          apiId,
+          context.req.param('routeId'),
+          context.req.valid('json').modelName,
+        );
+        return context.json({ routes: await service.listRoutes(apiId) });
+      },
+    )
+    .get('/:apiId/models', async (context) =>
+      context.json({ models: await models.listModels(context.req.param('apiId')) }),
+    )
+    .post('/:apiId/models', validate('json', createModelSchema), async (context) => {
+      const model = await models.createModel(context.req.param('apiId'), context.req.valid('json'));
+      return context.json({ model }, 201);
+    })
+    .put('/:apiId/models/:modelId', validate('json', updateModelSchema), async (context) => {
+      const model = await models.updateModel(
+        context.req.param('apiId'),
+        context.req.param('modelId'),
+        context.req.valid('json'),
+      );
+      return context.json({ model });
+    })
+    .delete('/:apiId/models/:modelId', async (context) => {
+      await models.deleteModel(context.req.param('apiId'), context.req.param('modelId'));
+      return context.body(null, 204);
+    })
     .get('/:apiId/authorizers', async (context) =>
       context.json({ authorizers: await authorizers.listAuthorizers(context.req.param('apiId')) }),
     )

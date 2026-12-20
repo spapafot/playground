@@ -34,6 +34,29 @@ export interface WebSocketRoute {
   /** NONE, AWS_IAM or CUSTOM; only $connect can have anything but NONE. */
   authorizationType: string;
   authorizerId: string | null;
+  /** The model every message of the route is checked against, by name. */
+  requestModel: string | null;
+}
+
+/** A JSON schema (draft 4) that messages are checked against. */
+export interface WebSocketModel {
+  id: string;
+  name: string;
+  description: string | null;
+  contentType: string;
+  schema: string;
+}
+
+export interface CreateWebSocketModelInput {
+  name: string;
+  description: string;
+  contentType: string;
+  schema: string;
+}
+
+export interface UpdateWebSocketModelInput {
+  description: string;
+  schema: string;
 }
 
 /** A Lambda REQUEST authorizer, the only kind WebSocket APIs have. */

@@ -38,6 +38,7 @@ import {
   type WebSocketRouteInput,
   type WebSocketStage,
 } from './websocket-mappers.js';
+import { DEFAULT_MODEL_KEY } from './websocket-models-service.js';
 
 export interface CreateWebSocketApiInput {
   name: string;
@@ -259,6 +260,7 @@ export function createWebSocketApiService(context: ApigatewayContext) {
           twoWay: await isTwoWay(apiId, route),
           authorizationType: route.AuthorizationType ?? 'NONE',
           authorizerId: route.AuthorizerId || null,
+          requestModel: route.RequestModels?.[DEFAULT_MODEL_KEY] ?? null,
         };
       }),
     );

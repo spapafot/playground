@@ -38,6 +38,8 @@ export interface WebSocketRoute {
   /** NONE, AWS_IAM or CUSTOM; only $connect can have anything but NONE. */
   authorizationType: string;
   authorizerId: string | null;
+  /** The model every message of the route is checked against, by name. */
+  requestModel: string | null;
 }
 
 export interface WebSocketApiDetail {

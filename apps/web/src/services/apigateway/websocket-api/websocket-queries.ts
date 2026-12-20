@@ -16,11 +16,14 @@ import { webSocketApi, webSocketStageMetricsPath } from './websocket-api';
 import type {
   ConnectAuthorizationInput,
   CreateWebSocketApiInput,
+  CreateWebSocketModelInput,
+  UpdateWebSocketModelInput,
   CreateWebSocketStageInput,
   UpdateWebSocketApiInput,
   WebSocketApiDetail,
   WebSocketAuthorizer,
   WebSocketAuthorizerInput,
+  WebSocketModel,
   WebSocketRoute,
   WebSocketRouteInput,
   WebSocketStage,
@@ -30,6 +33,7 @@ export const webSocketKeys = {
   api: (apiId: string) => ['apigateway', 'websocket-apis', apiId] as const,
   routes: (apiId: string) => ['apigateway', 'websocket-apis', apiId, 'routes'] as const,
   stages: (apiId: string) => ['apigateway', 'websocket-apis', apiId, 'stages'] as const,
+  models: (apiId: string) => ['apigateway', 'websocket-apis', apiId, 'models'] as const,
   authorizers: (apiId: string) => ['apigateway', 'websocket-apis', apiId, 'authorizers'] as const,
 };
 
@@ -112,6 +116,55 @@ export function useSetConnectAuthorization(apiId: string) {
   return useRoutesMutation<WebSocketRoute[], { routeId: string; input: ConnectAuthorizationInput }>(
     apiId,
     ({ routeId, input }) => webSocketApi.setConnectAuthorization(apiId, routeId, input),
+  );
+}
+
+export function useSetRequestModel(apiId: string) {
+  return useRoutesMutation<WebSocketRoute[], { routeId: string; modelName: string | null }>(
+    apiId,
+    ({ routeId, modelName }) => webSocketApi.setRequestModel(apiId, routeId, modelName),
+  );
+}
+
+export function useWebSocketModels(apiId: string): UseQueryResult<WebSocketModel[], ApiError> {
+  return useQuery<WebSocketModel[], ApiError>({
+    queryKey: webSocketKeys.models(apiId),
+    queryFn: () => webSocketApi.listModels(apiId),
+  });
+}
+
+/** A model change applies to the routes that use it, which auto-deploy stages redeploy. */
+function useModelsMutation<Data, Variables>(
+  apiId: string,
+  mutationFn: (variables: Variables) => Promise<Data>,
+): UseMutationResult<Data, ApiError, Variables> {
+  const queryClient = useQueryClient();
+  return useMutation<Data, ApiError, Variables>({
+    mutationFn,
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: webSocketKeys.models(apiId) }),
+        queryClient.invalidateQueries({ queryKey: webSocketKeys.stages(apiId) }),
+      ]),
+  });
+}
+
+export function useCreateWebSocketModel(apiId: string) {
+  return useModelsMutation<WebSocketModel, CreateWebSocketModelInput>(apiId, (input) =>
+    webSocketApi.createModel(apiId, input),
+  );
+}
+
+export function useUpdateWebSocketModel(apiId: string) {
+  return useModelsMutation<WebSocketModel, { modelId: string; input: UpdateWebSocketModelInput }>(
+    apiId,
+    ({ modelId, input }) => webSocketApi.updateModel(apiId, modelId, input),
+  );
+}
+
+export function useDeleteWebSocketModel(apiId: string) {
+  return useModelsMutation<void, string>(apiId, (modelId) =>
+    webSocketApi.deleteModel(apiId, modelId),
   );
 }
 

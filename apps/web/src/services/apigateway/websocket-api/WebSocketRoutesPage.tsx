@@ -7,9 +7,11 @@ import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { EMPTY_VALUE } from '../../../config';
 import { ConnectAuthorizationModal } from './ConnectAuthorizationModal';
+import { RequestModelModal } from './RequestModelModal';
 import { RouteModal } from './RouteModal';
 import { WebSocketApiLayout } from './WebSocketApiLayout';
 import { formatWebSocketIntegration } from './websocket-format';
+import { canAnswer } from './websocket-model';
 import {
   useDeleteWebSocketRoute,
   useWebSocketAuthorizers,
@@ -22,6 +24,7 @@ type OpenModal =
   | { kind: 'create' }
   | { kind: 'edit'; route: WebSocketRoute }
   | { kind: 'authorization'; route: WebSocketRoute }
+  | { kind: 'requestModel'; route: WebSocketRoute }
   | { kind: 'delete'; routeId: string; routeKey: string }
   | null;
 
@@ -82,6 +85,11 @@ export function WebSocketRoutesPage() {
                 header: 'Authorization',
                 cell: formatAuthorization,
               },
+              {
+                id: 'requestModel',
+                header: 'Request model',
+                cell: (route) => route.requestModel ?? EMPTY_VALUE,
+              },
             ]}
             emptyTitle="No routes"
             emptyDescription="Create a route to handle connections or messages."
@@ -110,6 +118,17 @@ export function WebSocketRoutesPage() {
                   Edit authorization
                 </Button>
                 <Button
+                  disabled={!selected || !canAnswer(selected.routeKey)}
+                  disabledReason={
+                    selected
+                      ? 'Connections and disconnections carry no message to check.'
+                      : undefined
+                  }
+                  onClick={() => selected && setModal({ kind: 'requestModel', route: selected })}
+                >
+                  Edit request model
+                </Button>
+                <Button
                   disabled={!selected}
                   onClick={() => selected && setModal({ kind: 'edit', route: selected })}
                 >
@@ -135,6 +154,9 @@ export function WebSocketRoutesPage() {
               route={modal.route}
               onDismiss={() => setModal(null)}
             />
+          )}
+          {modal?.kind === 'requestModel' && (
+            <RequestModelModal apiId={apiId} route={modal.route} onDismiss={() => setModal(null)} />
           )}
           {modal?.kind === 'delete' && (
             <DeleteResourceModal

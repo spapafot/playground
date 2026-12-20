@@ -1,6 +1,6 @@
 // Browser smoke test for creating API Gateway APIs: the API types, the example REST API,
-// Import HTTP API and a WebSocket API with its routes, authorizers, stages, access logging, metrics
-// and settings. Needs the API, the web dev server and the emulator running.
+// Import HTTP API and a WebSocket API with its routes, authorizers, models, stages, access logging,
+// metrics and settings. Needs the API, the web dev server and the emulator running.
 // Usage: node scripts/smoke/apigateway-create.mjs [screenshot directory]
 //
 // The browser cannot open a WebSocket connection to the emulator, so the WebSocket part checks
@@ -51,6 +51,7 @@ await runSmoke({
     '/apigateway/apis/create/rest?type=example',
     '/apigateway/apis/websocket/lc-apigw-missing/routes',
     '/apigateway/apis/websocket/lc-apigw-missing/authorizers',
+    '/apigateway/apis/websocket/lc-apigw-missing/models',
     '/apigateway/apis/websocket/lc-apigw-missing/stages',
     '/apigateway/apis/websocket/lc-apigw-missing/metrics',
     '/apigateway/apis/websocket/lc-apigw-missing/settings',
@@ -136,6 +137,26 @@ await runSmoke({
       .getByText('token')
       .waitFor();
     await screenshot('websocket-connect-authorization');
+
+    log('Create a model and check the ping messages against it');
+    await page.getByRole('link', { name: 'Models', exact: true }).click();
+    await page.waitForURL(/\/models$/);
+    await page.getByRole('button', { name: 'Create model' }).click();
+    const modelDialog = page.getByRole('dialog');
+    await modelDialog.getByRole('textbox', { name: 'Name', exact: true }).fill('PingMessage');
+    await screenshot('websocket-create-model');
+    await modelDialog.getByRole('button', { name: 'Create model' }).click();
+    await expectText('Successfully created model PingMessage.');
+    await page.getByRole('link', { name: 'Routes', exact: true }).click();
+    await page.waitForURL(/\/routes$/);
+    await page.getByRole('row', { name: /ping/ }).getByRole('radio').click();
+    await page.getByRole('button', { name: 'Edit request model' }).click();
+    const requestModelDialog = page.getByRole('dialog');
+    await requestModelDialog.getByRole('button', { name: /^Request model/ }).click();
+    await page.getByRole('option', { name: /PingMessage/ }).click();
+    await requestModelDialog.getByRole('button', { name: 'Save changes' }).click();
+    await expectText('Successfully updated the request model of route ping.');
+    await page.getByRole('row', { name: /ping/ }).getByText('PingMessage').waitFor();
 
     log('Check the stage URL');
     await page.getByRole('link', { name: 'Stages', exact: true }).click();

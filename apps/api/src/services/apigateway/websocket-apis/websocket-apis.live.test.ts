@@ -97,6 +97,21 @@ async function waitForMessageCount(stagePath: string, atLeast: number): Promise<
   return metrics;
 }
 
+function sendText(url: string, text: string): Promise<string | null> {
+  return exchangeWebSocketMessage(url, text, emulatorHttpsAgent(), ANSWER_WAIT_MS);
+}
+
+/** An auto-deploy stage takes a moment to pick up a route change, so this polls for it. */
+async function waitForAnswer(url: string, text: string, pattern: RegExp): Promise<string | null> {
+  let answer: string | null = null;
+  for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt += 1) {
+    answer = await sendText(url, text);
+    if (answer !== null && pattern.test(answer)) break;
+    await wait(POLL_INTERVAL_MS);
+  }
+  return answer;
+}
+
 function stageUrl(stages: WebSocketStage[], name: string): string {
   const url = stages.find((stage) => stage.name === name)?.url;
   expect(url, `stage ${name}`).toMatch(/^wss:\/\//);
@@ -420,5 +435,109 @@ describeLive('API Gateway WebSocket APIs (live)', () => {
       'integrationError',
     ]);
     expect(cleared[0]?.accessLog).toBeNull();
+  });
+
+  it('should refuse messages that do not match the model of their route', async () => {
+    // Arrange
+    const name = uniqueName(`${LIVE_NAME_PREFIX}-ws`);
+    const { api } = await readJson<{ api: WebSocketApiDetail }>(
+      await sendJson(API_PATH, 'POST', {
+        name,
+        routeSelectionExpression: '$request.body.action',
+        ipAddressType: 'ipv4',
+        routes: [
+          { routeKey: 'send', integration: { type: 'mock', responseBody: PONG }, twoWay: true },
+        ],
+        stage: { name: 'production', autoDeploy: true },
+      }),
+      201,
+    );
+    cleanups.push(() => app.request(`/api/apigateway/http-apis/${api.id}`, { method: 'DELETE' }));
+    const apiPath = `${API_PATH}/${api.id}`;
+    const { model } = await readJson<{ model: { id: string; name: string } }>(
+      await sendJson(`${apiPath}/models`, 'POST', {
+        name: 'SendMessage',
+        description: 'A message with text',
+        contentType: 'application/json',
+        schema: JSON.stringify({
+          $schema: 'http://json-schema.org/draft-04/schema#',
+          type: 'object',
+          required: ['action', 'text'],
+          properties: { action: { type: 'string' }, text: { type: 'string' } },
+        }),
+      }),
+      201,
+    );
+    const { routes } = await readJson<{ routes: WebSocketRoute[] }>(
+      await app.request(`${apiPath}/routes`),
+      200,
+    );
+    const routeId = routes.find((route) => route.routeKey === 'send')?.id ?? '';
+    const { stages } = await readJson<{ stages: WebSocketStage[] }>(
+      await app.request(`${apiPath}/stages`),
+      200,
+    );
+    const url = stageUrl(stages, 'production');
+
+    // Act
+    const { routes: checked } = await readJson<{ routes: WebSocketRoute[] }>(
+      await sendJson(`${apiPath}/routes/${routeId}/request-model`, 'PUT', {
+        modelName: model.name,
+      }),
+      200,
+    );
+    const refused = await waitForAnswer(url, '{"action":"send"}', /Invalid request body/);
+    const accepted = await sendText(url, '{"action":"send","text":"hi"}');
+    const inUse = await app.request(`${apiPath}/models/${model.id}`, { method: 'DELETE' });
+    await readJson(
+      await sendJson(`${apiPath}/routes/${routeId}/request-model`, 'PUT', { modelName: null }),
+      200,
+    );
+    const passed = await waitForAnswer(url, '{"action":"send"}', /pong/);
+    const deleted = await app.request(`${apiPath}/models/${model.id}`, { method: 'DELETE' });
+
+    // Assert
+    expect(checked.find((route) => route.id === routeId)?.requestModel).toBe('SendMessage');
+    expect(refused).toContain('Invalid request body');
+    expect(accepted).toBe(PONG);
+    expect(inUse.status).toBe(409);
+    expect(passed).toBe(PONG);
+    expect(deleted.status).toBe(204);
+  });
+
+  it('should fill the mock response template from the message', async () => {
+    // Arrange
+    const name = uniqueName(`${LIVE_NAME_PREFIX}-ws`);
+    const { api } = await readJson<{ api: WebSocketApiDetail }>(
+      await sendJson(API_PATH, 'POST', {
+        name,
+        routeSelectionExpression: '$request.body.action',
+        ipAddressType: 'ipv4',
+        routes: [
+          {
+            routeKey: 'echo',
+            integration: { type: 'mock', responseBody: '{"echo": "$input.path(\'$.text\')"}' },
+            twoWay: true,
+          },
+        ],
+        stage: { name: 'production', autoDeploy: true },
+      }),
+      201,
+    );
+    cleanups.push(() => app.request(`/api/apigateway/http-apis/${api.id}`, { method: 'DELETE' }));
+    const { stages } = await readJson<{ stages: WebSocketStage[] }>(
+      await app.request(`${API_PATH}/${api.id}/stages`),
+      200,
+    );
+
+    // Act
+    const answer = await waitForAnswer(
+      stageUrl(stages, 'production'),
+      '{"action":"echo","text":"hello"}',
+      /echo/,
+    );
+
+    // Assert
+    expect(answer).toBe('{"echo": "hello"}');
   });
 });
