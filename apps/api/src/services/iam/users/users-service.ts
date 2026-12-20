@@ -130,9 +130,11 @@ export function createUsersService(getClient: () => IAMClient, dependencies: Use
 
   /** "Copy permissions": the source user's groups and its own managed and inline policies. */
   async function copyPermissions(sourceUserName: string, userName: string): Promise<void> {
+    // Not inside Promise.all: awaiting there left a missing user's group lookup unhandled
+    const policiesByArn = await getPoliciesByArn();
     const [groupNames, policies] = await Promise.all([
       listUserGroupNames(sourceUserName),
-      listPoliciesOf('user', sourceUserName, await getPoliciesByArn()),
+      listPoliciesOf('user', sourceUserName, policiesByArn),
     ]);
     await addUserToGroups(userName, groupNames);
     const managedPolicyArns = policies.flatMap((policy) =>

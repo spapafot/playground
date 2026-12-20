@@ -55,6 +55,7 @@ import { GetCallerIdentityCommand, STSClient } from '@aws-sdk/client-sts';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createIamService } from './iam-service.js';
+import { iamError } from './iam-test-context.js';
 
 const CALLER_KEY_ID = 'EMULATORCALLERKEY';
 const ROLE_NAME = 'lambda-role';
@@ -502,6 +503,44 @@ describe('createUser', () => {
       PolicyName: 'logs',
       PolicyDocument: '{"Version":"2012-10-17"}',
     });
+  });
+
+  it('should delete the new user without an unhandled rejection when the user to copy is missing', async () => {
+    // Arrange
+    const POLICY_LIST_DELAY_MS = 20;
+    const unhandled: unknown[] = [];
+    const recordUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', recordUnhandled);
+    iamMock.on(CreateUserCommand).resolves({ User: createdUser });
+    iamMock.on(DeleteUserCommand).resolves({});
+    mockEmptyUser(USER_NAME);
+    iamMock
+      .on(ListGroupsForUserCommand, { UserName: 'missing' })
+      .rejects(iamError('NoSuchEntityException', 404));
+    iamMock
+      .on(ListAttachedUserPoliciesCommand, { UserName: 'missing' })
+      .rejects(iamError('NoSuchEntityException', 404));
+    iamMock
+      .on(ListUserPoliciesCommand, { UserName: 'missing' })
+      .rejects(iamError('NoSuchEntityException', 404));
+    iamMock
+      .on(ListPoliciesCommand)
+      .callsFake(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ Policies: [] }), POLICY_LIST_DELAY_MS),
+          ),
+      );
+
+    // Act
+    const result = service.createUser({ userName: USER_NAME, copyPermissionsFrom: 'missing' });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ name: 'NoSuchEntityException' });
+    await new Promise((resolve) => setTimeout(resolve, POLICY_LIST_DELAY_MS));
+    process.off('unhandledRejection', recordUnhandled);
+    expect(unhandled).toEqual([]);
+    expect(iamMock.commandCalls(DeleteUserCommand)).toHaveLength(1);
   });
 
   it('should delete the new user again when its console password is refused', async () => {
