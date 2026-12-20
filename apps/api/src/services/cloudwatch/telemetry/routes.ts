@@ -8,6 +8,7 @@ import {
   createTelemetryRuleSchema,
   otelEnrichmentSchema,
   pipelineConfigurationSchema,
+  pipelineTestSchema,
   runningSchema,
   telemetryRuleSettings,
 } from './telemetry-schemas.js';
@@ -66,6 +67,14 @@ export function createTelemetryRoutes({ config, rules, pipelines, setup }: Telem
             errors: await pipelines.validateConfiguration(context.req.valid('json').configuration),
           }),
       )
+      // Runs sample records through a configuration without creating anything, for "Test pipeline"
+      .post('/telemetry/pipeline-tests', validate('json', pipelineTestSchema), async (context) =>
+        context.json({ results: await pipelines.testPipeline(context.req.valid('json')) }),
+      )
+      .post('/telemetry/pipelines/:name/refresh', async (context) => {
+        await pipelines.refreshPipeline(context.req.param('name'));
+        return context.body(null, 204);
+      })
       .get('/telemetry/pipelines/:name', async (context) =>
         context.json({ pipeline: await pipelines.getPipeline(context.req.param('name')) }),
       )

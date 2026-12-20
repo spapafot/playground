@@ -5,7 +5,12 @@ import {
   GetTelemetryPipelineCommand,
   type ObservabilityAdminClient,
   paginateListTelemetryPipelines,
+  type PipelineOutput,
+  type RecordFormat,
+  type SignalType,
+  StartTelemetryPipelineRefreshCommand,
   type TelemetryPipelineSummary,
+  TestTelemetryPipelineCommand,
   UpdateTelemetryPipelineCommand,
   ValidateTelemetryPipelineConfigurationCommand,
   type ValidationError,
@@ -37,6 +42,24 @@ export interface TelemetryPipelineDetail extends TelemetryPipelineSummaryDto {
   /** The pipeline configuration as YAML (or JSON). */
   configuration: string;
   processors: string[];
+  /** When the last refresh of its sources started; null before the first refresh. */
+  lastRefreshed: string | null;
+  /** Active and discovered sources, reported after a refresh. */
+  sourceProgress: { active: number; total: number } | null;
+}
+
+export interface PipelineTestInput {
+  configuration: string;
+  recordFormat: RecordFormat;
+  signalType: SignalType;
+  /** The data of each sample record. */
+  records: string[];
+}
+
+export interface PipelineTestResult {
+  /** The record as the processors left it; null when processing failed. */
+  record: { data: string; format: string | null } | null;
+  error: string | null;
 }
 
 function isoDate(epochMillis: number | undefined): string | null {
@@ -59,6 +82,15 @@ export function toPipelineSummary(summary: TelemetryPipelineSummary): TelemetryP
     ...summaryParts(summary.ConfigurationSummary),
     created: isoDate(summary.CreatedTimeStamp),
     lastUpdated: isoDate(summary.LastUpdateTimeStamp),
+  };
+}
+
+function toTestResult(output: PipelineOutput): PipelineTestResult {
+  return {
+    record: output.Record
+      ? { data: output.Record.Data ?? '', format: output.Record.Type ?? null }
+      : null,
+    error: output.Error ? (output.Error.Message ?? '') : null,
   };
 }
 
@@ -100,6 +132,13 @@ export function createTelemetryPipelinesService(getClient: () => ObservabilityAd
       statusReason: pipeline?.StatusReason?.Description ?? null,
       configuration: pipeline?.Configuration?.Body ?? '',
       processors: pipeline?.ConfigurationSummary?.Processors ?? [],
+      lastRefreshed: isoDate(pipeline?.LastRefreshTimeStamp),
+      sourceProgress: pipeline?.SourceProgress
+        ? {
+            active: pipeline.SourceProgress.Active ?? 0,
+            total: pipeline.SourceProgress.Total ?? 0,
+          }
+        : null,
     };
   }
 
@@ -132,6 +171,26 @@ export function createTelemetryPipelinesService(getClient: () => ObservabilityAd
         }),
       );
       return getPipeline(name);
+    },
+
+    /** Runs sample records through the processors of a configuration; nothing is stored. */
+    async testPipeline(input: PipelineTestInput): Promise<PipelineTestResult[]> {
+      await assertValidConfiguration(input.configuration);
+      const output = await getClient().send(
+        new TestTelemetryPipelineCommand({
+          Configuration: { Body: input.configuration },
+          SignalType: input.signalType,
+          Records: input.records.map((data) => ({ Data: data, Type: input.recordFormat })),
+        }),
+      );
+      return (output.Results ?? []).map(toTestResult);
+    },
+
+    /** Re-discovers the pipeline's sources; AWS allows it while Active or Update failed. */
+    async refreshPipeline(name: string): Promise<void> {
+      await getClient().send(
+        new StartTelemetryPipelineRefreshCommand({ PipelineIdentifier: name }),
+      );
     },
 
     async deletePipeline(name: string): Promise<void> {

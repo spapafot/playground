@@ -5,8 +5,19 @@ const ruleSettings = {
   resourceType: 'AWS::EC2::VPC',
   telemetryType: 'Logs',
   sourceTypes: ['VPC_FLOW_LOGS'],
-  destination: { logGroupPattern: '/aws/vpc', retentionInDays: 7, vpcFlowLogs: null },
+  destination: {
+    logGroupPattern: '/aws/vpc',
+    retentionInDays: 7,
+    kmsKeyArn: '',
+    vpcFlowLogs: null,
+  },
   selectionCriteria: '',
+  allowFieldUpdates: false,
+  logTypes: [],
+  loadBalancerLogging: null,
+  wafLogging: null,
+  cloudTrailEventSelectors: null,
+  mskEnhancedMonitoring: null,
 };
 
 function createApp() {
@@ -30,6 +41,8 @@ function createApp() {
       updatePipeline: vi.fn(),
       deletePipeline: vi.fn(),
       validateConfiguration: vi.fn().mockResolvedValue([]),
+      testPipeline: vi.fn().mockResolvedValue([]),
+      refreshPipeline: vi.fn().mockResolvedValue(undefined),
     },
     setup: {
       getTelemetryEnrichment: vi.fn(),
@@ -105,6 +118,68 @@ describe('telemetry routes', () => {
     // Assert
     expect(response.status).toBe(400);
     expect(await errorMessage(response)).toContain('Choose a retention period.');
+  });
+
+  it.each([
+    [{ destination: { ...ruleSettings.destination, kmsKeyArn: 'alias/logs' } }, 'KMS key'],
+    [
+      {
+        wafLogging: {
+          redactedFields: { uriPath: false, queryString: false, method: false, headers: [] },
+          loggingFilter: {
+            defaultBehavior: 'KEEP',
+            filters: [{ behavior: 'KEEP', requirement: 'MEETS_ALL', actions: [], labels: [] }],
+          },
+        },
+      },
+      'Choose a rule action or enter a label for each filter.',
+    ],
+    [{ cloudTrailEventSelectors: [{ FieldSelectors: [] }] }, 'at least one field selector'],
+  ])('should refuse delivery settings the API would refuse (%#)', async (changes, message) => {
+    // Arrange
+    const { routes, services } = createApp();
+
+    // Act
+    const response = await send(routes, '/telemetry/rules/vpc-logs', 'PUT', {
+      ...ruleSettings,
+      ...changes,
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(await errorMessage(response)).toContain(message);
+    expect(services.rules.updateRule).not.toHaveBeenCalled();
+  });
+
+  it('should test a pipeline with sample records and refuse a test without records', async () => {
+    // Arrange
+    const { routes, services } = createApp();
+    const test = { configuration: 'pipeline: {}', recordFormat: 'STRING', signalType: 'LOG' };
+
+    // Act
+    const tested = await send(routes, '/telemetry/pipeline-tests', 'POST', {
+      ...test,
+      records: ['x'],
+    });
+    const empty = await send(routes, '/telemetry/pipeline-tests', 'POST', { ...test, records: [] });
+
+    // Assert
+    expect(tested.status).toBe(200);
+    expect(services.pipelines.testPipeline).toHaveBeenCalledWith({ ...test, records: ['x'] });
+    expect(empty.status).toBe(400);
+    expect(await errorMessage(empty)).toContain('Enter at least one sample record.');
+  });
+
+  it('should refresh a pipeline and answer 204', async () => {
+    // Arrange
+    const { routes, services } = createApp();
+
+    // Act
+    const response = await send(routes, '/telemetry/pipelines/logs/refresh', 'POST');
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(services.pipelines.refreshPipeline).toHaveBeenCalledWith('logs');
   });
 
   it.each([

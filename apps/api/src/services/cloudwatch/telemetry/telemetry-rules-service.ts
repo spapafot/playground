@@ -12,18 +12,21 @@ import {
   type TelemetryType,
   UpdateTelemetryRuleCommand,
 } from '@aws-sdk/client-observabilityadmin';
+import {
+  type LogDestinationSettings,
+  type RuleDeliverySettings,
+  toDeliverySettings,
+  toDestinationConfiguration,
+  toLogDestinationSettings,
+} from './telemetry-rule-delivery.js';
 
 /** The parts of a rule the console's form edits. */
-export interface TelemetryRuleSettings {
+export interface TelemetryRuleSettings extends RuleDeliverySettings {
   resourceType: ResourceType;
   telemetryType: TelemetryType;
   sourceTypes: TelemetrySourceType[];
-  /** Log telemetry only: where the logs go and how long they stay. */
-  destination: {
-    logGroupPattern: string;
-    retentionInDays: number | null;
-    vpcFlowLogs: { trafficType: string; maxAggregationInterval: number } | null;
-  } | null;
+  /** Log telemetry only: where the logs go, how long they stay and how they are encrypted. */
+  destination: LogDestinationSettings | null;
   selectionCriteria: string;
 }
 
@@ -58,26 +61,13 @@ export function toRuleSummary(summary: TelemetryRuleSummary): TelemetryRuleSumma
 }
 
 function toSettings(rule: TelemetryRule | undefined): TelemetryRuleSettings {
-  const destination = rule?.DestinationConfiguration;
-  const vpc = destination?.VPCFlowLogParameters;
   return {
     resourceType: rule?.ResourceType ?? ('' as ResourceType),
     telemetryType: rule?.TelemetryType ?? ('' as TelemetryType),
     sourceTypes: rule?.TelemetrySourceTypes ?? [],
-    destination: destination
-      ? {
-          logGroupPattern: destination.DestinationPattern ?? '',
-          retentionInDays: destination.RetentionInDays ?? null,
-          vpcFlowLogs:
-            vpc?.TrafficType !== undefined || vpc?.MaxAggregationInterval !== undefined
-              ? {
-                  trafficType: vpc.TrafficType ?? '',
-                  maxAggregationInterval: vpc.MaxAggregationInterval ?? 0,
-                }
-              : null,
-        }
-      : null,
+    destination: toLogDestinationSettings(rule?.DestinationConfiguration),
     selectionCriteria: rule?.SelectionCriteria ?? '',
+    ...toDeliverySettings(rule),
   };
 }
 
@@ -99,36 +89,24 @@ export function toRuleDetail(output: GetTelemetryRuleOutput): TelemetryRuleDetai
 
 /**
  * The rule as the API wants it. `current` is the stored rule on an edit: UpdateTelemetryRule
- * replaces the whole rule, so the settings the form does not show (CloudTrail or WAF delivery
- * settings, a KMS key, a scope) are carried over instead of being dropped.
+ * replaces the whole rule, so the settings the form does not show (target Regions, a scope, the
+ * WAF log type) are carried over instead of being dropped.
  */
 export function toTelemetryRule(
   settings: TelemetryRuleSettings,
   current?: TelemetryRule,
 ): TelemetryRule {
-  const currentDestination = current?.DestinationConfiguration;
-  const { destination } = settings;
   return {
     ...current,
     ResourceType: settings.resourceType,
     TelemetryType: settings.telemetryType,
     TelemetrySourceTypes: settings.sourceTypes.length > 0 ? settings.sourceTypes : undefined,
-    DestinationConfiguration: destination
-      ? {
-          ...currentDestination,
-          DestinationType: 'cloud-watch-logs',
-          DestinationPattern: destination.logGroupPattern || undefined,
-          RetentionInDays: destination.retentionInDays ?? undefined,
-          VPCFlowLogParameters: destination.vpcFlowLogs
-            ? {
-                ...currentDestination?.VPCFlowLogParameters,
-                TrafficType: destination.vpcFlowLogs.trafficType,
-                MaxAggregationInterval: destination.vpcFlowLogs.maxAggregationInterval,
-              }
-            : undefined,
-        }
-      : undefined,
+    DestinationConfiguration: toDestinationConfiguration(
+      settings,
+      current?.DestinationConfiguration,
+    ),
     SelectionCriteria: settings.selectionCriteria || undefined,
+    AllowFieldUpdates: settings.allowFieldUpdates || undefined,
   };
 }
 

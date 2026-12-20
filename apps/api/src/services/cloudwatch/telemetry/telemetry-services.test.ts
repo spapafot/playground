@@ -2,8 +2,10 @@ import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import {
   CreateTelemetryPipelineCommand,
   GetTelemetryEnrichmentStatusCommand,
+  CreateTelemetryRuleCommand,
   GetTelemetryRuleCommand,
   ObservabilityAdminClient,
+  TestTelemetryPipelineCommand,
   UpdateTelemetryRuleCommand,
   ValidateTelemetryPipelineConfigurationCommand,
 } from '@aws-sdk/client-observabilityadmin';
@@ -20,6 +22,15 @@ const observabilityAdminMock = mockClient(ObservabilityAdminClient);
 const getObservabilityAdmin = () => new ObservabilityAdminClient({ region: 'us-east-1' });
 const getCloudWatch = () => new CloudWatchClient({ region: 'us-east-1' });
 
+const noDeliverySettings = {
+  allowFieldUpdates: false,
+  logTypes: [],
+  loadBalancerLogging: null,
+  wafLogging: null,
+  cloudTrailEventSelectors: null,
+  mskEnhancedMonitoring: null,
+};
+
 const vpcSettings: TelemetryRuleSettings = {
   resourceType: 'AWS::EC2::VPC',
   telemetryType: 'Logs',
@@ -27,9 +38,40 @@ const vpcSettings: TelemetryRuleSettings = {
   destination: {
     logGroupPattern: '/aws/vpc/<resourceId>',
     retentionInDays: 30,
-    vpcFlowLogs: { trafficType: 'REJECT', maxAggregationInterval: 60 },
+    kmsKeyArn: '',
+    vpcFlowLogs: {
+      trafficType: 'REJECT',
+      maxAggregationInterval: 60,
+      logFormat: '${version} ${instance-tag}',
+      tagFields: [{ resourceType: 'instance', tagKeys: ['Name'] }],
+    },
   },
   selectionCriteria: '',
+  ...noDeliverySettings,
+  allowFieldUpdates: true,
+};
+
+const wafSettings: TelemetryRuleSettings = {
+  resourceType: 'AWS::WAFv2::WebACL',
+  telemetryType: 'Logs',
+  sourceTypes: [],
+  destination: { logGroupPattern: '', retentionInDays: null, kmsKeyArn: '', vpcFlowLogs: null },
+  selectionCriteria: '',
+  ...noDeliverySettings,
+  wafLogging: {
+    redactedFields: {
+      uriPath: true,
+      queryString: false,
+      method: false,
+      headers: ['authorization'],
+    },
+    loggingFilter: {
+      defaultBehavior: 'DROP',
+      filters: [
+        { behavior: 'KEEP', requirement: 'MEETS_ANY', actions: ['BLOCK'], labels: ['bot:x'] },
+      ],
+    },
+  },
 };
 
 beforeEach(() => {
@@ -37,7 +79,7 @@ beforeEach(() => {
 });
 
 describe('telemetry rules service', () => {
-  it('should keep the settings the form does not edit when it updates a rule', async () => {
+  it('should keep the settings the form does not show and clear the ones it cleared', async () => {
     // Arrange
     observabilityAdminMock.on(GetTelemetryRuleCommand).resolves({
       RuleName: 'vpc-logs',
@@ -45,6 +87,7 @@ describe('telemetry rules service', () => {
         ResourceType: 'AWS::EC2::VPC',
         TelemetryType: 'Logs',
         Scope: 'OrganizationUnit',
+        Regions: ['us-west-2'],
         DestinationConfiguration: {
           DestinationType: 'cloud-watch-logs',
           KmsKeyArn: 'arn:aws:kms:us-east-1:000000000000:key/1',
@@ -67,19 +110,79 @@ describe('telemetry rules service', () => {
         TelemetryType: 'Logs',
         TelemetrySourceTypes: ['VPC_FLOW_LOGS'],
         Scope: 'OrganizationUnit',
+        Regions: ['us-west-2'],
+        AllowFieldUpdates: true,
         DestinationConfiguration: {
           DestinationType: 'cloud-watch-logs',
           DestinationPattern: '/aws/vpc/<resourceId>',
           RetentionInDays: 30,
-          KmsKeyArn: 'arn:aws:kms:us-east-1:000000000000:key/1',
           VPCFlowLogParameters: {
-            LogFormat: '${version}',
+            LogFormat: '${version} ${instance-tag}',
             TrafficType: 'REJECT',
             MaxAggregationInterval: 60,
+            TagFieldSpecifications: [{ ResourceType: 'instance', TagKeys: ['Name'] }],
           },
         },
         SelectionCriteria: undefined,
       },
+    });
+  });
+
+  it('should send WAF redacted fields and filters as conditions and read them back', async () => {
+    // Arrange
+    observabilityAdminMock.on(CreateTelemetryRuleCommand).resolves({});
+    observabilityAdminMock.on(GetTelemetryRuleCommand).callsFake(() => {
+      const [create] = observabilityAdminMock.commandCalls(CreateTelemetryRuleCommand);
+      return { RuleName: 'waf', TelemetryRule: create?.args[0].input.Rule };
+    });
+    const service = createTelemetryRulesService(getObservabilityAdmin);
+
+    // Act
+    const rule = await service.createRule('waf', wafSettings);
+
+    // Assert
+    const [create] = observabilityAdminMock.commandCalls(CreateTelemetryRuleCommand);
+    expect(create?.args[0].input.Rule?.DestinationConfiguration?.WAFLoggingParameters).toEqual({
+      LogType: 'WAF_LOGS',
+      RedactedFields: [{ UriPath: '' }, { SingleHeader: { Name: 'authorization' } }],
+      LoggingFilter: {
+        DefaultBehavior: 'DROP',
+        Filters: [
+          {
+            Behavior: 'KEEP',
+            Requirement: 'MEETS_ANY',
+            Conditions: [
+              { ActionCondition: { Action: 'BLOCK' } },
+              { LabelNameCondition: { LabelName: 'bot:x' } },
+            ],
+          },
+        ],
+      },
+    });
+    expect(rule.settings).toEqual(wafSettings);
+  });
+
+  it('should send MSK monitoring without a log destination', async () => {
+    // Arrange
+    observabilityAdminMock.on(CreateTelemetryRuleCommand).resolves({});
+    observabilityAdminMock.on(GetTelemetryRuleCommand).resolves({ RuleName: 'msk' });
+    const service = createTelemetryRulesService(getObservabilityAdmin);
+
+    // Act
+    await service.createRule('msk', {
+      ...vpcSettings,
+      resourceType: 'AWS::MSK::Cluster',
+      telemetryType: 'Metrics',
+      sourceTypes: [],
+      destination: null,
+      allowFieldUpdates: false,
+      mskEnhancedMonitoring: 'PER_BROKER',
+    });
+
+    // Assert
+    const [create] = observabilityAdminMock.commandCalls(CreateTelemetryRuleCommand);
+    expect(create?.args[0].input.Rule?.DestinationConfiguration).toEqual({
+      MskMonitoringParameters: { EnhancedMonitoring: 'PER_BROKER' },
     });
   });
 
@@ -108,6 +211,7 @@ describe('telemetry rules service', () => {
         sourceTypes: [],
         destination: null,
         selectionCriteria: '',
+        ...noDeliverySettings,
       },
     });
   });
@@ -153,6 +257,63 @@ describe('telemetry pipelines service', () => {
       { message: 'unknown', field: 'root' },
       { message: 'parse', field: null },
     ]);
+  });
+});
+
+describe('telemetry pipeline tests', () => {
+  it('should run sample records and report each output or error', async () => {
+    // Arrange
+    observabilityAdminMock.on(ValidateTelemetryPipelineConfigurationCommand).resolves({});
+    observabilityAdminMock.on(TestTelemetryPipelineCommand).resolves({
+      Results: [
+        { Record: { Data: '{"a":1}', Type: 'JSON' } },
+        { Error: { Message: 'the parse_json processor cannot read the record' } },
+      ],
+    });
+    const service = createTelemetryPipelinesService(getObservabilityAdmin);
+
+    // Act
+    const results = await service.testPipeline({
+      configuration: 'pipeline: {}',
+      recordFormat: 'STRING',
+      signalType: 'LOG',
+      records: ['{"a":1}', 'x'],
+    });
+
+    // Assert
+    const [test] = observabilityAdminMock.commandCalls(TestTelemetryPipelineCommand);
+    expect(test?.args[0].input).toEqual({
+      Configuration: { Body: 'pipeline: {}' },
+      SignalType: 'LOG',
+      Records: [
+        { Data: '{"a":1}', Type: 'STRING' },
+        { Data: 'x', Type: 'STRING' },
+      ],
+    });
+    expect(results).toEqual([
+      { record: { data: '{"a":1}', format: 'JSON' }, error: null },
+      { record: null, error: 'the parse_json processor cannot read the record' },
+    ]);
+  });
+
+  it('should refuse to test a configuration with defects', async () => {
+    // Arrange
+    observabilityAdminMock.on(ValidateTelemetryPipelineConfigurationCommand).resolves({
+      Errors: [{ Message: "required property 'pipeline' not found" }],
+    });
+    const service = createTelemetryPipelinesService(getObservabilityAdmin);
+
+    // Act
+    const testing = service.testPipeline({
+      configuration: 'a: 1',
+      recordFormat: 'STRING',
+      signalType: 'LOG',
+      records: ['x'],
+    });
+
+    // Assert
+    await expect(testing).rejects.toMatchObject({ name: 'ValidationException' });
+    expect(observabilityAdminMock.commandCalls(TestTelemetryPipelineCommand)).toHaveLength(0);
   });
 });
 

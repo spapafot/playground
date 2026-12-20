@@ -14,6 +14,22 @@ const BASE_PATH = '/api/cloudwatch/telemetry';
 const PIPELINE_CONFIGURATION =
   'pipeline:\n  source:\n    http: {}\n  sink:\n    - cloudwatch_logs: {}\n';
 
+const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/1234abcd-12ab-34cd-56ef-1234567890ab';
+const NO_DELIVERY_SETTINGS = {
+  allowFieldUpdates: false,
+  logTypes: [],
+  loadBalancerLogging: null,
+  wafLogging: null,
+  cloudTrailEventSelectors: null,
+  mskEnhancedMonitoring: null,
+};
+const TEST_CONFIGURATION =
+  'pipeline:\n  source:\n    http: {}\n  processor:\n    - parse_json: {}\n' +
+  '    - add_entries:\n        entries:\n          - key: env\n            value: test\n' +
+  '  sink:\n    - cloudwatch_logs: {}\n';
+const PIPELINE_ACTIVE_TIMEOUT_MS = 10_000;
+const POLL_INTERVAL_MS = 250;
+
 const app = liveApp();
 const createdRules: string[] = [];
 const createdPipelines: string[] = [];
@@ -33,6 +49,18 @@ async function readJson<Body>(response: Response): Promise<Body> {
 /** Pipeline names: lowercase letters, numbers and hyphens, 3 to 28 characters. */
 function pipelineName(): string {
   return uniqueName('lc-cw-in').toLowerCase().slice(0, 28);
+}
+
+async function waitForActivePipeline(name: string): Promise<void> {
+  const deadline = Date.now() + PIPELINE_ACTIVE_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const { pipeline } = await readJson<{ pipeline: TelemetryPipelineDetail }>(
+      await app.request(`${BASE_PATH}/pipelines/${name}`),
+    );
+    if (pipeline.status === 'ACTIVE') return;
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+  throw new Error(`Pipeline ${name} did not become active`);
 }
 
 afterAll(async () => {
@@ -55,9 +83,16 @@ describeLive('CloudWatch Ingestion and Setup against the emulator', () => {
       destination: {
         logGroupPattern: '/aws/vpc/<resourceId>',
         retentionInDays: 7,
-        vpcFlowLogs: { trafficType: 'ALL', maxAggregationInterval: 600 },
+        kmsKeyArn: '',
+        vpcFlowLogs: {
+          trafficType: 'ALL',
+          maxAggregationInterval: 600,
+          logFormat: '',
+          tagFields: [],
+        },
       },
       selectionCriteria: '',
+      ...NO_DELIVERY_SETTINGS,
     };
 
     // Act
@@ -84,11 +119,125 @@ describeLive('CloudWatch Ingestion and Setup against the emulator', () => {
     expect(rule.settings.destination).toEqual({
       logGroupPattern: '/aws/vpc/<resourceId>',
       retentionInDays: 30,
+      kmsKeyArn: '',
       vpcFlowLogs: null,
     });
     expect(list.rules.map((item) => item.name)).toContain(name);
     expect(deleted.status).toBe(HTTP_NO_CONTENT);
     expect(missing.status).toBe(HTTP_NOT_FOUND);
+  });
+
+  it.each([
+    {
+      resourceType: 'AWS::EC2::VPC',
+      telemetryType: 'Logs',
+      sourceTypes: ['VPC_FLOW_LOGS'],
+      destination: {
+        logGroupPattern: '',
+        retentionInDays: null,
+        kmsKeyArn: KMS_KEY_ARN,
+        vpcFlowLogs: {
+          trafficType: 'REJECT',
+          maxAggregationInterval: 60,
+          logFormat: '${version} ${instance-tag} ${interface-tag} ${interface-tag-2}',
+          tagFields: [
+            { resourceType: 'instance', tagKeys: ['Name'] },
+            { resourceType: 'network-interface', tagKeys: ['team', 'env'] },
+          ],
+        },
+      },
+      allowFieldUpdates: true,
+    },
+    {
+      resourceType: 'AWS::CloudTrail',
+      telemetryType: 'Logs',
+      cloudTrailEventSelectors: [
+        {
+          Name: 'Management',
+          FieldSelectors: [{ Field: 'eventCategory', Equals: ['Management'] }],
+        },
+      ],
+    },
+    {
+      resourceType: 'AWS::ElasticLoadBalancingV2::LoadBalancer',
+      telemetryType: 'Logs',
+      logTypes: ['ALB_ACCESS_LOGS', 'ALB_HEALTH_CHECK_LOGS'],
+      loadBalancerLogging: { outputFormat: 'plain', fieldDelimiter: '|' },
+    },
+    {
+      resourceType: 'AWS::WAFv2::WebACL',
+      telemetryType: 'Logs',
+      wafLogging: {
+        redactedFields: { uriPath: true, queryString: true, method: false, headers: ['cookie'] },
+        loggingFilter: {
+          defaultBehavior: 'DROP',
+          filters: [
+            { behavior: 'KEEP', requirement: 'MEETS_ANY', actions: ['BLOCK'], labels: ['a:b'] },
+          ],
+        },
+      },
+    },
+    {
+      resourceType: 'AWS::MSK::Cluster',
+      telemetryType: 'Metrics',
+      mskEnhancedMonitoring: 'PER_BROKER',
+    },
+  ])('should store and return the $resourceType delivery settings', async (changes) => {
+    // Arrange
+    const name = uniqueName('lc-cw-in');
+    const settings = {
+      sourceTypes: [],
+      destination: null,
+      selectionCriteria: '',
+      ...NO_DELIVERY_SETTINGS,
+      ...changes,
+    };
+
+    // Act
+    const created = await sendJson('/rules', 'POST', { ...settings, name });
+    createdRules.push(name);
+    const read = await app.request(`${BASE_PATH}/rules/${name}`);
+
+    // Assert
+    expect(created.status).toBe(HTTP_CREATED);
+    expect((await readJson<{ rule: TelemetryRuleDetail }>(read)).rule.settings).toEqual(settings);
+  });
+
+  it('should test sample records against a configuration and refresh an active pipeline', async () => {
+    // Arrange
+    const name = pipelineName();
+
+    // Act
+    const tested = await sendJson('/pipeline-tests', 'POST', {
+      configuration: TEST_CONFIGURATION,
+      recordFormat: 'STRING',
+      signalType: 'LOG',
+      records: ['{"a":1}', 'not json'],
+    });
+    await sendJson('/pipelines', 'POST', { name, configuration: TEST_CONFIGURATION });
+    createdPipelines.push(name);
+    const whileCreating = await app.request(`${BASE_PATH}/pipelines/${name}/refresh`, {
+      method: 'POST',
+    });
+    await waitForActivePipeline(name);
+    const refreshed = await app.request(`${BASE_PATH}/pipelines/${name}/refresh`, {
+      method: 'POST',
+    });
+    const pipeline = await readJson<{ pipeline: TelemetryPipelineDetail }>(
+      await app.request(`${BASE_PATH}/pipelines/${name}`),
+    );
+
+    // Assert
+    const { results } = await readJson<{
+      results: { record: { data: string } | null; error: string | null }[];
+    }>(tested);
+    expect(results[0]?.record?.data).toBe('{"a":1,"env":"test"}');
+    expect(results[1]?.record).toBeNull();
+    expect(results[1]?.error).toContain('parse_json');
+    expect(whileCreating.status).toBe(HTTP_CONFLICT);
+    expect(refreshed.status).toBe(HTTP_NO_CONTENT);
+    expect(pipeline.pipeline.lastRefreshed).not.toBeNull();
+    expect(pipeline.pipeline.sourceProgress?.total).toBe(1);
   });
 
   it('should create, edit and delete a pipeline and refuse a defective configuration', async () => {
