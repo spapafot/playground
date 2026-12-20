@@ -119,7 +119,6 @@ export function CreateSubscriptionFilterModal({
               valueAs="arn"
               errorText={errors.destinationArn}
               description="The function CloudWatch Logs sends the matching log events to. Playground lets CloudWatch Logs invoke it."
-              placeholder="Enter function ARN"
               onChange={(destinationArn) => change({ destinationArn })}
             />
           ) : (

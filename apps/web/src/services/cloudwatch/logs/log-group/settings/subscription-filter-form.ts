@@ -1,5 +1,6 @@
 import type { ServiceRoleChoice } from '../../../../../components/service-role';
 import { serviceRoleError } from '../../../../../components/service-role';
+import { DEFAULT_ACCOUNT_ID, DEFAULT_REGION } from '../../../../../config';
 import type {
   CreateSubscriptionFilterInput,
   DestinationType,
@@ -29,8 +30,11 @@ export const ARN_PLACEHOLDERS: Record<SubscriptionDestinationKind, string> = {
   firehose: 'arn:aws:firehose:<region>:<account id>:deliverystream/<name>',
 };
 
+/** A typed function name, as the picker's other forms take; it is sent as the function's ARN. */
+const FUNCTION_NAME_PATTERN = /^[\w-]{1,64}$/;
+
 const ARN_ERRORS: Record<SubscriptionDestinationKind, string> = {
-  lambda: `Choose a function, or enter a Lambda function ARN such as ${ARN_PLACEHOLDERS.lambda}.`,
+  lambda: `Choose a function, or enter a function name or an ARN such as ${ARN_PLACEHOLDERS.lambda}.`,
   kinesis: `Enter a Kinesis data stream ARN such as ${ARN_PLACEHOLDERS.kinesis}.`,
   firehose: `Enter a Firehose stream ARN such as ${ARN_PLACEHOLDERS.firehose}.`,
 };
@@ -68,7 +72,9 @@ export function subscriptionFilterErrors(
   } else if (FORBIDDEN_IN_FILTER_NAME.test(name)) {
     errors.name = 'Filter names cannot contain ":" or "*".';
   }
-  if (!ARN_PATTERNS[kind].test(draft.destinationArn.trim())) {
+  const destination = draft.destinationArn.trim();
+  const isFunctionName = kind === 'lambda' && FUNCTION_NAME_PATTERN.test(destination);
+  if (!isFunctionName && !ARN_PATTERNS[kind].test(destination)) {
     errors.destinationArn = ARN_ERRORS[kind];
   }
   if (kind !== 'lambda') {
@@ -84,7 +90,16 @@ export function toCreateSubscriptionFilterInput(
 ): CreateSubscriptionFilterInput {
   const base = { name: draft.name.trim(), filterPattern: draft.filterPattern };
   if (kind === 'lambda') {
-    return { ...base, destination: { type: 'lambda', functionArn: draft.destinationArn.trim() } };
+    const functionArn = draft.destinationArn.trim();
+    return {
+      ...base,
+      destination: {
+        type: 'lambda',
+        functionArn: FUNCTION_NAME_PATTERN.test(functionArn)
+          ? `arn:aws:lambda:${DEFAULT_REGION}:${DEFAULT_ACCOUNT_ID}:function:${functionArn}`
+          : functionArn,
+      },
+    };
   }
   const role =
     draft.role.mode === 'new'

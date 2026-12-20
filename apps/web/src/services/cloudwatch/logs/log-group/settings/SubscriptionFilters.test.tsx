@@ -110,6 +110,38 @@ describe('subscription filters', () => {
     expect(getRequestBodies(fetchMock, 'POST', FILTERS_URL)).toEqual([]);
   });
 
+  it('should send a typed function name as the function ARN', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const created = createSubscriptionFilter('ship');
+    const fetchMock = mockGroup({
+      [`GET ${FILTERS_URL}`]: { body: { subscriptionFilters: [] } },
+      [`POST ${FILTERS_URL}`]: { status: 201, body: { subscriptionFilter: created } },
+    });
+    renderApp(`${GROUP_PATH}?tab=subscription-filters`);
+    await user.click((await screen.findAllByRole('button', { name: 'Create' }))[0] as HTMLElement);
+    await user.click(screen.getByRole('menuitem', { name: 'Create Lambda subscription filter' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('combobox', { name: 'Lambda function' }), 'shipper');
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Subscription filter name' }),
+      'ship',
+    );
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Start streaming' }));
+
+    // Assert
+    expect(await screen.findByText('Subscription filter ship was created.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', FILTERS_URL)).toEqual([
+      {
+        name: 'ship',
+        filterPattern: '',
+        destination: { type: 'lambda', functionArn: FUNCTION_ARN },
+      },
+    ]);
+  });
+
   it('should put a taken new role name on the role field', async () => {
     // Arrange
     const user = userEvent.setup();
