@@ -1,4 +1,5 @@
-import { lazy } from 'react';
+import { createElement, lazy } from 'react';
+import { Navigate } from 'react-router-dom';
 
 import type { Breadcrumb, ServiceRoute } from '../../types';
 import { iamPaths } from '../iam-paths';
@@ -40,7 +41,21 @@ function analyzerCrumbs(name: string): Breadcrumb[] {
   return [ANALYZER_SETTINGS_BREADCRUMB, { text: name, href: iamPaths.analyzer(name) }];
 }
 
+/**
+ * The "Access Analyzer" group of the side nav needs a link of its own: Cloudscape warns when it
+ * repeats a child's. Playground has no Access Analyzer overview, so it opens Resource analysis.
+ */
+function AccessAnalyzerHome() {
+  return createElement(Navigate, { to: iamPaths.resourceAnalysis, replace: true });
+}
+
 export const ACCESS_ANALYZER_ROUTES: ServiceRoute[] = [
+  {
+    path: iamPaths.accessAnalyzer,
+    component: AccessAnalyzerHome,
+    pageTitle: () => RESOURCE_ANALYSIS_TITLE,
+    breadcrumbs: () => [RESOURCE_ANALYSIS_BREADCRUMB],
+  },
   {
     path: iamPaths.resourceAnalysis,
     component: ResourceAnalysisPage,

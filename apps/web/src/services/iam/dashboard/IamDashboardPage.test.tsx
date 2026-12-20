@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { iamApiUrls } from '../iam-test-data';
@@ -11,6 +11,26 @@ const EMPTY_SUMMARY = {
 };
 
 describe('IamDashboardPage', () => {
+  it('should render the page and side nav without Cloudscape warnings', async () => {
+    // Arrange
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockApi({
+      [iamApiUrls.summary]: { body: EMPTY_SUMMARY },
+      [ALIAS_URL]: { body: { alias: null } },
+    });
+
+    // Act
+    renderApp('/iam/dashboard');
+    await screen.findByRole('link', { name: 'Roles (0)' });
+
+    // Assert
+    const cloudscapeWarnings = warn.mock.calls.filter((call) =>
+      call.some((argument) => String(argument).includes('[AwsUi]')),
+    );
+    warn.mockRestore();
+    expect(cloudscapeWarnings).toEqual([]);
+  });
+
   it('should link each resource count to its list', async () => {
     // Arrange
     mockApi({

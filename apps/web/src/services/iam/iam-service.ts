@@ -192,7 +192,7 @@ export const iamService: ServiceDefinition = {
         {
           type: 'expandable-link-group',
           text: 'Access Analyzer',
-          href: iamPaths.resourceAnalysis,
+          href: iamPaths.accessAnalyzer,
           items: [
             { type: 'link', text: RESOURCE_ANALYSIS_TITLE, href: iamPaths.resourceAnalysis },
             { type: 'link', text: ANALYZER_SETTINGS_TITLE, href: iamPaths.analyzers },

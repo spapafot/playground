@@ -20,6 +20,8 @@ import { useAccountSummary } from '../iam-queries';
 import { AccountAliasValue } from './AccountAliasValue';
 import type { AccountSummary } from '../iam-types';
 
+/** ColumnLayout takes more than 4 columns only with a minimum width; 5 counters need it. */
+const COUNTER_MIN_COLUMN_WIDTH = 120;
 const REFRESH_LABEL = 'Refresh IAM resources data';
 const ADDITIONAL_INFORMATION_LINKS = [
   {
@@ -60,7 +62,11 @@ const RESOURCE_COUNTERS: ResourceCounter[] = [
 
 function ResourceCounters({ summary }: { summary: AccountSummary }) {
   return (
-    <ColumnLayout columns={RESOURCE_COUNTERS.length} variant="text-grid">
+    <ColumnLayout
+      columns={RESOURCE_COUNTERS.length}
+      minColumnWidth={COUNTER_MIN_COLUMN_WIDTH}
+      variant="text-grid"
+    >
       {RESOURCE_COUNTERS.map((counter) => (
         <div key={counter.label}>
           <Box variant="awsui-key-label">{counter.label}</Box>

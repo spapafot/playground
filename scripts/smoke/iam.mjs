@@ -111,6 +111,10 @@ async function screenshot(page, label) {
 function watchForProblems(page) {
   page.on('console', (message) => {
     if (message.type() === 'error') recordProblem(`console error: ${message.text()}`);
+    // Cloudscape reports misused props as warnings, such as a repeated side nav link
+    if (message.type() === 'warning' && message.text().includes('[AwsUi]')) {
+      recordProblem(`Cloudscape warning: ${message.text()}`);
+    }
   });
   page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
   page.on('response', (response) => {

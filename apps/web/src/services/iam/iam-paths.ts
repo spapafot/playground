@@ -77,6 +77,8 @@ export const iamPaths = {
   editPasswordPolicy: `${ACCOUNT_SETTINGS_PATH}/password-policy`,
   policySimulator: POLICY_SIMULATOR_PATH,
   credentialReport: `${IAM_BASE_PATH}/credential-report`,
+  /** The side nav group's own link; it opens Resource analysis. */
+  accessAnalyzer: ACCESS_ANALYZER_PATH,
   resourceAnalysis: FINDINGS_PATH,
   findingPattern: `${FINDINGS_PATH}/:analyzer/:id`,
   analyzers: ANALYZERS_PATH,

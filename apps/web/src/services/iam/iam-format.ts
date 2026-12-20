@@ -102,7 +102,9 @@ export function formatAgeInDays(isoDate: string | null | undefined, now = Date.n
   return `${days} day${days === 1 ? '' : 's'}`;
 }
 
-/** "2026-01-15 (10 months ago)", as in the Create user groups table, or "2027-01-08 (in 20 days)". */
+/**
+ * "2026-01-15 (10 months ago)", as in the Create user groups table, or "2027-01-08 (in 20 days)".
+ */
 export function formatDateWithAge(isoDate: string | null | undefined, now = Date.now()): string {
   const date = parseDate(isoDate);
   if (!date) return EMPTY_VALUE;

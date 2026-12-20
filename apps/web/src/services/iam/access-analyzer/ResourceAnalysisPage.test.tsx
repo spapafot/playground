@@ -75,6 +75,19 @@ describe('ResourceAnalysisPage', () => {
   });
 });
 
+describe('Access Analyzer side nav group', () => {
+  it('should open Resource analysis from its own link', async () => {
+    // Arrange
+    mockApi({ [ANALYZERS_URL]: { body: { analyzers: [] } } });
+
+    // Act
+    renderApp('/iam/access-analyzer');
+
+    // Assert
+    expect(await screen.findByText('No analyzer with external access analysis')).toBeVisible();
+  });
+});
+
 describe('FindingDetailPage', () => {
   it('should show the finding and rescan its resource', async () => {
     // Arrange
