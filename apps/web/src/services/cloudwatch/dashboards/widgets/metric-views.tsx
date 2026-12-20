@@ -58,9 +58,31 @@ interface StackedAreaViewProps extends ChartViewProps {
 }
 
 /**
- * Stacked areas need every series on the same timestamps, so a series without a datapoint at a
- * time another series has counts as 0 there.
+ * The area series of a stacked chart. Stacked areas need every series on the same timestamps, so
+ * a series without a datapoint at a time another series has counts as 0 there. Cloudscape checks
+ * that the x-values match with ===, so every series shares the same Date objects.
  */
+export function stackedAreaSeries(series: readonly MetricSeries[]): AreaChartProps.Series<Date>[] {
+  const withData = series.filter((item) => item.points.length > 0);
+  const timestamps = [
+    ...new Set(withData.flatMap((item) => item.points.map((point) => point.timestamp))),
+  ].sort();
+  const xValues = timestamps.map((timestamp) => new Date(timestamp));
+  return withData.map((item): AreaChartProps.Series<Date> => {
+    const valueByTime = new Map(item.points.map((point) => [point.timestamp, point.value]));
+    return {
+      type: 'area',
+      title: item.label,
+      data: timestamps.map((timestamp, index) => ({
+        x: xValues[index],
+        y: valueByTime.get(timestamp) ?? 0,
+      })),
+      valueFormatter: (value) => formatMetricValue(value),
+    };
+  });
+}
+
+/** Stacked areas, with the thresholds as lines. */
 export function StackedAreaView({
   series,
   startTime,
@@ -69,24 +91,10 @@ export function StackedAreaView({
   ariaLabel,
   height,
 }: StackedAreaViewProps) {
-  const withData = series.filter((item) => item.points.length > 0);
-  const timestamps = [
-    ...new Set(withData.flatMap((item) => item.points.map((point) => point.timestamp))),
-  ].sort();
+  const areas = stackedAreaSeries(series);
   const chartSeries: AreaChartProps.Series<Date>[] = [
-    ...withData.map((item): AreaChartProps.Series<Date> => {
-      const valueByTime = new Map(item.points.map((point) => [point.timestamp, point.value]));
-      return {
-        type: 'area',
-        title: item.label,
-        data: timestamps.map((timestamp) => ({
-          x: new Date(timestamp),
-          y: valueByTime.get(timestamp) ?? 0,
-        })),
-        valueFormatter: (value) => formatMetricValue(value),
-      };
-    }),
-    ...(withData.length > 0
+    ...areas,
+    ...(areas.length > 0
       ? thresholds.map((threshold): AreaChartProps.Series<Date> => ({
           type: 'threshold',
           title: threshold.label,

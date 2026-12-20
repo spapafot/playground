@@ -1,5 +1,5 @@
 import Alert from '@cloudscape-design/components/alert';
-import AreaChart, { type AreaChartProps } from '@cloudscape-design/components/area-chart';
+import AreaChart from '@cloudscape-design/components/area-chart';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import LineChart from '@cloudscape-design/components/line-chart';
@@ -13,6 +13,7 @@ import {
   NumberView,
   PieView,
   formatMetricValue,
+  stackedAreaSeries,
 } from '../dashboards/widgets/metric-views';
 import type { GraphView, YAxisSettings } from './classic-graph';
 import type { GraphSeries } from './metrics-types';
@@ -136,20 +137,13 @@ export function ClassicGraphChart({
       return <LineChart {...common} series={lines} yDomain={yDomain(series, yAxis, false)} />;
     }
     if (view === 'stacked') {
-      // Stacked areas need every series on the same timestamps; a missing point counts as 0
-      const timestamps = [
-        ...new Set(withData.flatMap((item) => item.points.map((point) => point.timestamp))),
-      ].sort();
-      const areas = withData.map((item): AreaChartProps.Series<Date> => {
-        const valueByTime = new Map(item.points.map((point) => [point.timestamp, point.value]));
-        return {
-          type: 'area',
-          title: item.label,
-          data: timestamps.map((time) => ({ x: new Date(time), y: valueByTime.get(time) ?? 0 })),
-          valueFormatter: (value) => formatMetricValue(value),
-        };
-      });
-      return <AreaChart {...common} series={areas} yDomain={yDomain(series, yAxis, true)} />;
+      return (
+        <AreaChart
+          {...common}
+          series={stackedAreaSeries(withData)}
+          yDomain={yDomain(series, yAxis, true)}
+        />
+      );
     }
     if (status === 'error') {
       return (
