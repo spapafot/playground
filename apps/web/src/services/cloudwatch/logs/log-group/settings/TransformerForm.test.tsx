@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import {
+  errorBody,
   getRequestBodies,
   mockApi,
   renderApp,
@@ -86,5 +87,30 @@ describe('transformer form', () => {
       JSON.stringify([{ parseVPC: {} }], null, 2),
     );
     expect(within(dialog).getByText(/Edit other processors as JSON/)).toBeInTheDocument();
+  });
+
+  it('should clear a failed test when the processors change', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The event is not valid JSON.';
+    mockGroup({
+      [`GET ${TRANSFORMER_URL}`]: { body: { transformer: null } },
+      'POST /api/cloudwatch/transformers/test': {
+        status: 400,
+        body: errorBody('InvalidParameterException', message),
+      },
+    });
+    renderApp(`${GROUP_PATH}?tab=transformer`);
+    await user.click(await screen.findByRole('button', { name: 'Create transformer' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Test log event messages'), 'plain text');
+    await user.click(within(dialog).getByRole('button', { name: 'Test transformer' }));
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Add processor' }));
+
+    // Assert
+    expect(within(dialog).queryByText(message)).not.toBeInTheDocument();
   });
 });

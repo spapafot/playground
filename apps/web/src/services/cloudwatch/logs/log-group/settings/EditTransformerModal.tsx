@@ -89,6 +89,17 @@ export function EditTransformerModal({
     return parsed.processors;
   }
 
+  // A test result or error describes the processors it ran, so it goes when they change
+  function changeDrafts(next: ProcessorDraft[]): void {
+    setDrafts(next);
+    test.reset();
+  }
+
+  function changeText(next: string): void {
+    setText(next);
+    test.reset();
+  }
+
   function changeMode(next: EditMode): void {
     if (next === 'json') {
       setText(JSON.stringify(drafts.map(toProcessor), null, 2));
@@ -171,13 +182,13 @@ export function EditTransformerModal({
             errorText={editorError}
           >
             {mode === 'form' ? (
-              <ProcessorFormEditor drafts={drafts} errors={draftErrors} onChange={setDrafts} />
+              <ProcessorFormEditor drafts={drafts} errors={draftErrors} onChange={changeDrafts} />
             ) : (
               <JsonEditor
                 value={text}
                 ariaLabel="Processors"
                 height={EDITOR_HEIGHT}
-                onChange={setText}
+                onChange={changeText}
               />
             )}
           </FormField>
