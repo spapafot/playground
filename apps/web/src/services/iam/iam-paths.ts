@@ -9,6 +9,13 @@ const GROUPS_PATH = `${IAM_BASE_PATH}/groups`;
 const ACCOUNT_SETTINGS_PATH = `${IAM_BASE_PATH}/account-settings`;
 const IDENTITY_PROVIDERS_PATH = `${IAM_BASE_PATH}/identity-providers`;
 const POLICY_SIMULATOR_PATH = `${IAM_BASE_PATH}/policy-simulator`;
+const ACCESS_ANALYZER_PATH = `${IAM_BASE_PATH}/access-analyzer`;
+const ANALYZERS_PATH = `${ACCESS_ANALYZER_PATH}/analyzers`;
+const FINDINGS_PATH = `${ACCESS_ANALYZER_PATH}/findings`;
+
+function analyzerPath(analyzerName: string): string {
+  return `${ANALYZERS_PATH}/${encodeURIComponent(analyzerName)}`;
+}
 /** Opens a detail page on one of its tabs, for example "?tab=security-credentials". */
 export const TAB_SEARCH_PARAM = 'tab';
 
@@ -70,6 +77,22 @@ export const iamPaths = {
   editPasswordPolicy: `${ACCOUNT_SETTINGS_PATH}/password-policy`,
   policySimulator: POLICY_SIMULATOR_PATH,
   credentialReport: `${IAM_BASE_PATH}/credential-report`,
+  resourceAnalysis: FINDINGS_PATH,
+  findingPattern: `${FINDINGS_PATH}/:analyzer/:id`,
+  analyzers: ANALYZERS_PATH,
+  createAnalyzer: `${ANALYZERS_PATH}/create`,
+  analyzerPattern: `${ANALYZERS_PATH}/:name`,
+  createArchiveRulePattern: `${ANALYZERS_PATH}/:name/archive-rules/create`,
+  editArchiveRulePattern: `${ANALYZERS_PATH}/:name/archive-rules/:rule/edit`,
+  /** Resource analysis with an analyzer chosen. */
+  analyzerFindings: (analyzerName: string) =>
+    `${FINDINGS_PATH}?analyzer=${encodeURIComponent(analyzerName)}`,
+  finding: (analyzerName: string, findingId: string) =>
+    `${FINDINGS_PATH}/${encodeURIComponent(analyzerName)}/${encodeURIComponent(findingId)}`,
+  analyzer: (analyzerName: string, tabId?: string) => withTab(analyzerPath(analyzerName), tabId),
+  createArchiveRule: (analyzerName: string) => `${analyzerPath(analyzerName)}/archive-rules/create`,
+  editArchiveRule: (analyzerName: string, ruleName: string) =>
+    `${analyzerPath(analyzerName)}/archive-rules/${encodeURIComponent(ruleName)}/edit`,
   /** The Policy simulator with an identity chosen, from the Simulate buttons. */
   simulateIdentity: (arn: string) => `${POLICY_SIMULATOR_PATH}?identity=${encodeURIComponent(arn)}`,
   role: (roleName: string, tabId?: string) => withTab(rolePath(roleName), tabId),

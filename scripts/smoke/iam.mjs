@@ -34,6 +34,9 @@ const oidcHost = `lc-iam-smoke-oidc-${suffix}.example.com`;
 const samlProviderArn = `arn:aws:iam::${ACCOUNT_ID}:saml-provider/${samlProviderName}`;
 const oidcProviderArn = `arn:aws:iam::${ACCOUNT_ID}:oidc-provider/${oidcHost}`;
 const webIdentityRoleName = `lc-iam-smoke-web-${suffix}`;
+const sharedRoleName = `lc-iam-smoke-shared-${suffix}`;
+const analyzerName = `lc-iam-smoke-aa-${suffix}`;
+const EXTERNAL_ACCOUNT_ID = '111122223333';
 // IAM refuses SAML metadata under 1000 characters, so the certificate is padded
 const samlMetadata =
   '<?xml version="1.0" encoding="UTF-8"?><md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://idp.example.com/smoke">' +
@@ -87,8 +90,12 @@ function log(message) {
   console.log(`[iam smoke] ${message}`);
 }
 
-async function api(method, apiPath) {
-  const response = await fetch(`${API_URL}${apiPath}`, { method });
+async function api(method, apiPath, body) {
+  const response = await fetch(`${API_URL}${apiPath}`, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   if (!response.ok && response.status !== 404) {
     throw new Error(`${method} ${apiPath} answered ${response.status}: ${await response.text()}`);
   }
@@ -796,10 +803,78 @@ async function deletePolicy(page) {
   await expectFlash(page, `Policy ${policyName} deleted.`);
 }
 
+async function analyzeExternalAccess(page) {
+  log(`Find the external access of ${sharedRoleName} with analyzer ${analyzerName}`);
+  const trustPolicy = JSON.stringify({
+    Version: '2012-10-17',
+    Statement: [
+      {
+        Effect: 'Allow',
+        Principal: { AWS: `arn:aws:iam::${EXTERNAL_ACCOUNT_ID}:root` },
+        Action: 'sts:AssumeRole',
+      },
+    ],
+  });
+  await api('POST', '/iam/roles', { roleName: sharedRoleName, trustPolicy });
+  await openPage(
+    page,
+    `${BASE_URL}/iam/access-analyzer/analyzers`,
+    page.getByRole('heading', { level: 1, name: /Analyzers/ }),
+  );
+  await expectTitle(page, 'Analyzer settings | IAM');
+  await page.getByRole('button', { name: 'Create analyzer' }).first().click();
+  const nameInput = page.getByRole('textbox', { name: 'Name' });
+  await nameInput.fill(analyzerName);
+  await screenshot(page, 'create-analyzer');
+  await page.getByRole('button', { name: 'Create analyzer', exact: true }).click();
+  await expectFlash(page, `Analyzer ${analyzerName} created.`);
+  await page.getByRole('heading', { level: 1, name: analyzerName }).waitFor();
+
+  await page.getByRole('button', { name: 'Create archive rule' }).first().click();
+  await page.getByRole('textbox', { name: /Rule name/ }).fill('smoke-trusted');
+  await page.getByRole('button', { name: /Property 1/ }).click();
+  await page.getByRole('option', { name: 'AWS account', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Value 1' }).fill(EXTERNAL_ACCOUNT_ID);
+  await screenshot(page, 'create-archive-rule');
+  await page.getByRole('button', { name: 'Create and archive active findings' }).click();
+  await expectFlash(page, 'Archive rule smoke-trusted created.');
+  await page.getByText(`AWS account equals ${EXTERNAL_ACCOUNT_ID}`).waitFor();
+  await screenshot(page, 'analyzer-archive-rules');
+
+  await page.getByRole('button', { name: 'View findings' }).click();
+  await page.waitForURL(/\/iam\/access-analyzer\/findings\?/);
+  await page.getByRole('heading', { level: 1, name: /Findings/ }).waitFor();
+  await expectTitle(page, 'Resource analysis | IAM');
+  await page.getByRole('button', { name: 'Archived', exact: true }).click();
+  const findingRow = page.getByRole('row').filter({ hasText: `:role/${sharedRoleName}` });
+  await findingRow.getByText('Archived', { exact: true }).waitFor();
+  await screenshot(page, 'resource-analysis-archived');
+  await findingRow.getByRole('link').first().click();
+  await page.getByRole('heading', { level: 2, name: 'Finding details' }).waitFor();
+  await page.getByRole('button', { name: 'Rescan', exact: true }).click();
+  await expectFlash(page, /^The resource of finding .+ was analyzed again\.$/);
+  await screenshot(page, 'finding-details');
+
+  await openPage(
+    page,
+    `${BASE_URL}/iam/access-analyzer/analyzers`,
+    page.getByRole('radio', { name: `Select ${analyzerName}` }),
+  );
+  await page.getByRole('radio', { name: `Select ${analyzerName}` }).check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('delete');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Analyzer ${analyzerName} was deleted.`);
+  await api('DELETE', `/iam/roles/${sharedRoleName}`);
+}
+
 async function cleanUp() {
   await api('DELETE', '/iam/account-alias').catch(() => {});
   await api('DELETE', '/iam/password-policy').catch(() => {});
   await api('DELETE', `/iam/roles/${webIdentityRoleName}`).catch(() => {});
+  await api('DELETE', `/iam/roles/${sharedRoleName}`).catch(() => {});
+  await api('DELETE', `/iam/access-analyzer/analyzers/${analyzerName}`).catch(() => {});
   for (const arn of [samlProviderArn, oidcProviderArn]) {
     await api('DELETE', `/iam/identity-providers/${encodeURIComponent(arn)}`).catch(() => {});
   }
@@ -830,6 +905,7 @@ async function run() {
     await editTrustPolicy(page);
     await simulateRole(page);
     await downloadCredentialReport(page);
+    await analyzeExternalAccess(page);
     await createGroup(page);
     await createUser(page);
     await createAccessKey(page);

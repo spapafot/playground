@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { createAccessAnalyzerRoutes } from './access-analyzer/routes.js';
 import { createAccessKeyRoutes } from './access-keys/routes.js';
 import { createAccountSettingsRoutes } from './account-settings/routes.js';
 import { createAccountRoutes } from './account/routes.js';
@@ -34,6 +35,7 @@ const CONTEXT_AREA_ROUTES: readonly IamAreaRoutes[] = [
   createPolicySimulatorRoutes,
   createCredentialReportRoutes,
   createLastAccessedRoutes,
+  createAccessAnalyzerRoutes,
 ];
 
 export function createIamRoutes(service: IamService, context: IamContext): Hono {

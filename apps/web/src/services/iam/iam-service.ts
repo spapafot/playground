@@ -3,6 +3,11 @@ import { lazy } from 'react';
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
 import {
+  ACCESS_ANALYZER_ROUTES,
+  ANALYZER_SETTINGS_TITLE,
+  RESOURCE_ANALYSIS_TITLE,
+} from './access-analyzer/access-analyzer-routes';
+import {
   ACCOUNT_SETTINGS_ROUTES,
   ACCOUNT_SETTINGS_TITLE,
 } from './account-settings/account-settings-routes';
@@ -184,6 +189,15 @@ export const iamService: ServiceDefinition = {
       text: 'Access reports',
       defaultExpanded: true,
       items: [
+        {
+          type: 'expandable-link-group',
+          text: 'Access Analyzer',
+          href: iamPaths.resourceAnalysis,
+          items: [
+            { type: 'link', text: RESOURCE_ANALYSIS_TITLE, href: iamPaths.resourceAnalysis },
+            { type: 'link', text: ANALYZER_SETTINGS_TITLE, href: iamPaths.analyzers },
+          ],
+        },
         { type: 'link', text: POLICY_SIMULATOR_TITLE, href: iamPaths.policySimulator },
         { type: 'link', text: CREDENTIAL_REPORT_TITLE, href: iamPaths.credentialReport },
       ],
@@ -434,5 +448,6 @@ export const iamService: ServiceDefinition = {
     ...ACCOUNT_SETTINGS_ROUTES,
     ...POLICY_SIMULATOR_ROUTES,
     ...CREDENTIAL_REPORT_ROUTES,
+    ...ACCESS_ANALYZER_ROUTES,
   ],
 };
