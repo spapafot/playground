@@ -1,0 +1,110 @@
+import { Hono } from 'hono';
+import { validate } from '../../../validation.js';
+import type { TelemetryConfigService } from './telemetry-config-service.js';
+import type { TelemetryPipelinesService } from './telemetry-pipelines-service.js';
+import type { TelemetryRulesService } from './telemetry-rules-service.js';
+import {
+  createPipelineSchema,
+  createTelemetryRuleSchema,
+  otelEnrichmentSchema,
+  pipelineConfigurationSchema,
+  runningSchema,
+  telemetryRuleSettings,
+} from './telemetry-schemas.js';
+import type { TelemetrySetupService } from './telemetry-setup-service.js';
+
+export interface TelemetryServices {
+  config: TelemetryConfigService;
+  rules: TelemetryRulesService;
+  pipelines: TelemetryPipelinesService;
+  setup: TelemetrySetupService;
+}
+
+/** Ingestion (telemetry config, enablement rules, pipelines) and Setup, under /telemetry. */
+export function createTelemetryRoutes({ config, rules, pipelines, setup }: TelemetryServices) {
+  return (
+    new Hono()
+      .get('/telemetry/evaluation', async (context) =>
+        context.json({ evaluation: await config.getEvaluation() }),
+      )
+      .put('/telemetry/evaluation', validate('json', runningSchema), async (context) =>
+        context.json({ evaluation: await config.setEvaluation(context.req.valid('json').running) }),
+      )
+      .get('/telemetry/resources', async (context) =>
+        context.json({ resources: await config.listResources() }),
+      )
+      .get('/telemetry/rules', async (context) => context.json({ rules: await rules.listRules() }))
+      .post('/telemetry/rules', validate('json', createTelemetryRuleSchema), async (context) => {
+        const { name, ...settings } = context.req.valid('json');
+        return context.json({ rule: await rules.createRule(name, settings) }, 201);
+      })
+      .get('/telemetry/rules/:name', async (context) =>
+        context.json({ rule: await rules.getRule(context.req.param('name')) }),
+      )
+      .put('/telemetry/rules/:name', validate('json', telemetryRuleSettings), async (context) =>
+        context.json({
+          rule: await rules.updateRule(context.req.param('name'), context.req.valid('json')),
+        }),
+      )
+      .delete('/telemetry/rules/:name', async (context) => {
+        await rules.deleteRule(context.req.param('name'));
+        return context.body(null, 204);
+      })
+      .get('/telemetry/pipelines', async (context) =>
+        context.json({ pipelines: await pipelines.listPipelines() }),
+      )
+      .post('/telemetry/pipelines', validate('json', createPipelineSchema), async (context) => {
+        const { name, configuration } = context.req.valid('json');
+        return context.json({ pipeline: await pipelines.createPipeline(name, configuration) }, 201);
+      })
+      // Checks a configuration without creating anything, for the editor's "Validate" button
+      .post(
+        '/telemetry/pipeline-validations',
+        validate('json', pipelineConfigurationSchema),
+        async (context) =>
+          context.json({
+            errors: await pipelines.validateConfiguration(context.req.valid('json').configuration),
+          }),
+      )
+      .get('/telemetry/pipelines/:name', async (context) =>
+        context.json({ pipeline: await pipelines.getPipeline(context.req.param('name')) }),
+      )
+      .put(
+        '/telemetry/pipelines/:name',
+        validate('json', pipelineConfigurationSchema),
+        async (context) =>
+          context.json({
+            pipeline: await pipelines.updatePipeline(
+              context.req.param('name'),
+              context.req.valid('json').configuration,
+            ),
+          }),
+      )
+      .delete('/telemetry/pipelines/:name', async (context) => {
+        await pipelines.deletePipeline(context.req.param('name'));
+        return context.body(null, 204);
+      })
+      .get('/telemetry/enrichment', async (context) =>
+        context.json({ enrichment: await setup.getTelemetryEnrichment() }),
+      )
+      .put('/telemetry/enrichment', validate('json', runningSchema), async (context) =>
+        context.json({
+          enrichment: await setup.setTelemetryEnrichment(context.req.valid('json').running),
+        }),
+      )
+      .get('/telemetry/otel-enrichment', async (context) =>
+        context.json({ otelEnrichment: await setup.getOTelEnrichment() }),
+      )
+      .put(
+        '/telemetry/otel-enrichment',
+        validate('json', otelEnrichmentSchema),
+        async (context) => {
+          const { running, ...settings } = context.req.valid('json');
+          const otelEnrichment = running
+            ? await setup.startOTelEnrichment(settings)
+            : await setup.stopOTelEnrichment();
+          return context.json({ otelEnrichment });
+        },
+      )
+  );
+}
