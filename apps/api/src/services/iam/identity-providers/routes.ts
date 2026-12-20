@@ -16,6 +16,7 @@ import {
   setThumbprints,
   updateSamlEncryption,
 } from './identity-providers-service.js';
+import { PEM_MESSAGES, reencodedPemField, toPrivateKeyPem } from '../pem.js';
 
 const MAX_SAML_NAME_LENGTH = 128;
 const MIN_METADATA_LENGTH = 1000;
@@ -57,7 +58,11 @@ const createOidcSchema = z.object({
 
 const samlEncryptionSchema = z.object({
   assertionEncryptionMode: z.enum(['Required', 'Allowed']).optional(),
-  addPrivateKey: z.string().min(1).max(MAX_PRIVATE_KEY_LENGTH).optional(),
+  addPrivateKey: reencodedPemField(
+    toPrivateKeyPem,
+    PEM_MESSAGES.privateKey,
+    MAX_PRIVATE_KEY_LENGTH,
+  ).optional(),
   removePrivateKey: z.string().length(PRIVATE_KEY_ID_LENGTH).optional(),
 });
 

@@ -15,6 +15,8 @@ import {
   UpdateSAMLProviderCommand,
 } from '@aws-sdk/client-iam';
 import { mockClient } from 'aws-sdk-client-mock';
+import { generateKeyPairSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoute, createTestIamContext, iamError, withApiErrors } from '../iam-test-context.js';
 import { createIdentityProviderRoutes } from './routes.js';
@@ -25,6 +27,11 @@ const OIDC_ARN = 'arn:aws:iam::000000000000:oidc-provider/token.example.com/auth
 const CREATED = new Date('2026-12-01T10:00:00Z');
 const METADATA = `<EntityDescriptor>${'x'.repeat(1000)}</EntityDescriptor>`;
 const THUMBPRINT = 'a'.repeat(40);
+const RSA_KEY_BITS = 2048;
+const TEST_CERTIFICATE = readFileSync(
+  new URL('../user-credentials/fixtures/test-certificate.pem', import.meta.url),
+  'utf8',
+);
 
 function routes() {
   return withApiErrors(createIdentityProviderRoutes(createTestIamContext()));
@@ -178,6 +185,35 @@ describe('IAM identity provider routes', () => {
         RemovePrivateKey: undefined,
       },
     ]);
+  });
+
+  it('should send the private key as Node re-exports it', async () => {
+    // Arrange
+    iamMock.on(UpdateSAMLProviderCommand).resolves({});
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: RSA_KEY_BITS });
+    const pkcs1 = privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
+
+    // Act
+    const response = await callRoute(routes(), providerPath(SAML_ARN, '/encryption'), 'PATCH', {
+      addPrivateKey: `\n${pkcs1}\n`,
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(iamMock.commandCalls(UpdateSAMLProviderCommand)[0]?.args[0].input.AddPrivateKey).toBe(
+      privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+    );
+  });
+
+  it('should refuse a certificate as a SAML private key without asking IAM', async () => {
+    // Act
+    const response = await callRoute(routes(), providerPath(SAML_ARN, '/encryption'), 'PATCH', {
+      addPrivateKey: TEST_CERTIFICATE,
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(iamMock.commandCalls(UpdateSAMLProviderCommand)).toHaveLength(0);
   });
 
   it('should add an audience and replace the thumbprints of an OIDC provider', async () => {

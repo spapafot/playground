@@ -11,6 +11,7 @@ import {
   providerUrl,
   SAML_ARN,
 } from './identity-providers-test-data';
+import { PEM_MESSAGES } from '../pem';
 
 describe('IdentityProviderDetailPage', () => {
   it('should show the not-found state for a provider opened by URL that does not exist', async () => {
@@ -61,6 +62,33 @@ describe('IdentityProviderDetailPage', () => {
         expect(getRequestBodies(fetchMock, 'PATCH', providerUrl(SAML_ARN, '/encryption'))).toEqual([
           { assertionEncryptionMode: 'Required' },
         ]),
+      );
+    });
+
+    it('should refuse a certificate file as a private key before sending it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [`GET ${providerUrl(SAML_ARN)}`]: { body: { identityProvider: createSamlDetail() } },
+      });
+      renderApp(providerPage(SAML_ARN));
+      await user.click(await screen.findByRole('button', { name: 'Add private key' }));
+      const dialogElement = await screen.findByRole('dialog', { name: 'Add private key' });
+      const dialog = within(dialogElement);
+      const certificate =
+        '-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIU\n-----END CERTIFICATE-----\n';
+      await user.upload(
+        dialogElement.querySelector<HTMLInputElement>('input[type="file"]')!,
+        new File([certificate], 'cert.pem', { type: 'application/x-pem-file' }),
+      );
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Add private key' }));
+
+      // Assert
+      expect(await dialog.findByText(PEM_MESSAGES.privateKey)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PATCH', providerUrl(SAML_ARN, '/encryption'))).toEqual(
+        [],
       );
     });
 

@@ -12,6 +12,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { formatDateWithAge } from '../iam-format';
 import { CredentialTable, StatusCell } from './CredentialTable';
 import { NewCredentialModal } from './NewCredentialModal';
+import { certificateError, sshPublicKeyError } from '../pem';
 import { UploadTextModal } from './UploadTextModal';
 import {
   type CredentialService,
@@ -128,6 +129,7 @@ export function SshPublicKeysTable({ userName }: UserProps) {
           upload={(body, callbacks) => uploadKey.mutate(body, callbacks)}
           successMessage={(key) => `SSH public key ${key.sshPublicKeyId} uploaded.`}
           failureMessage="Failed to upload the SSH public key"
+          validate={sshPublicKeyError}
           onDismiss={() => setIsUploadOpen(false)}
         />
       )}
@@ -462,6 +464,7 @@ export function SigningCertificatesTable({ userName }: UserProps) {
             `X.509 certificate ${certificate.certificateId} uploaded.`
           }
           failureMessage="Failed to upload the X.509 certificate"
+          validate={certificateError}
           onDismiss={() => setIsUploadOpen(false)}
         />
       )}

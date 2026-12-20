@@ -1,5 +1,4 @@
 import { Hono } from 'hono';
-import { X509Certificate } from 'node:crypto';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { IamContext } from '../iam-context.js';
@@ -8,6 +7,7 @@ import {
   ENTITY_NAME_PATTERN,
   MAX_ENTITY_NAME_LENGTH,
 } from '../iam-schemas.js';
+import { PEM_MESSAGES, reencodedPemField, toCertificatePem, toSshPublicKey } from '../pem.js';
 import {
   disableConsoleAccess,
   getLoginProfile,
@@ -55,23 +55,12 @@ export const consoleAccessSchema = z
     path: ['password'],
   });
 
-/** The emulator spins forever on a malformed certificate, so it only ever gets valid ones. */
-function isX509Certificate(body: string): boolean {
-  try {
-    new X509Certificate(body);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
+// The emulator spins forever on a malformed certificate, so it only gets Node's re-encoding
 const certificateBodySchema = z.object({
-  body: z
-    .string()
-    .trim()
-    .min(1)
-    .max(MAX_CERTIFICATE_LENGTH)
-    .refine(isX509Certificate, 'Enter a PEM-encoded X.509 certificate'),
+  body: reencodedPemField(toCertificatePem, PEM_MESSAGES.certificate, MAX_CERTIFICATE_LENGTH),
+});
+const sshKeyBodySchema = z.object({
+  body: reencodedPemField(toSshPublicKey, PEM_MESSAGES.sshPublicKey, MAX_SSH_KEY_LENGTH),
 });
 
 const mfaCode = z.string().regex(MFA_CODE_PATTERN, 'An MFA code is 6 digits');
@@ -139,20 +128,17 @@ export function createUserCredentialRoutes(context: IamContext): Hono {
   routes.get('/users/:name/ssh-public-keys', async (c) =>
     c.json({ sshPublicKeys: await listSshPublicKeys(context, c.req.param('name')) }),
   );
-  routes.post(
-    '/users/:name/ssh-public-keys',
-    validate('json', z.object({ body: z.string().trim().min(1).max(MAX_SSH_KEY_LENGTH) })),
-    async (c) =>
-      c.json(
-        {
-          sshPublicKey: await uploadSshPublicKey(
-            context,
-            c.req.param('name'),
-            c.req.valid('json').body,
-          ),
-        },
-        201,
-      ),
+  routes.post('/users/:name/ssh-public-keys', validate('json', sshKeyBodySchema), async (c) =>
+    c.json(
+      {
+        sshPublicKey: await uploadSshPublicKey(
+          context,
+          c.req.param('name'),
+          c.req.valid('json').body,
+        ),
+      },
+      201,
+    ),
   );
   routes.get('/users/:name/ssh-public-keys/:id', async (c) =>
     c.json({

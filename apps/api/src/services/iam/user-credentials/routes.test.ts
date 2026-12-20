@@ -13,6 +13,7 @@ import {
   UploadSigningCertificateCommand,
 } from '@aws-sdk/client-iam';
 import { mockClient } from 'aws-sdk-client-mock';
+import { X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoute, createTestIamContext, iamError, withApiErrors } from '../iam-test-context.js';
@@ -303,6 +304,47 @@ describe('IAM user credential routes', () => {
           uploadDate: CREATED.toISOString(),
         },
       });
+    });
+
+    it('should send the certificate as Node re-encodes it', async () => {
+      // Arrange
+      iamMock.on(UploadSigningCertificateCommand).resolves({
+        Certificate: {
+          UserName: USER_NAME,
+          CertificateId: 'CERT1',
+          CertificateBody: TEST_CERTIFICATE,
+          Status: 'Active',
+          UploadDate: CREATED,
+        },
+      });
+
+      // Act
+      await callRoute(routes(), `/users/${USER_NAME}/signing-certificates`, 'POST', {
+        body: `  ${TEST_CERTIFICATE.replace(/\n/g, '\r\n')}\n\n`,
+      });
+
+      // Assert
+      expect(
+        iamMock.commandCalls(UploadSigningCertificateCommand)[0]?.args[0].input.CertificateBody,
+      ).toBe(new X509Certificate(TEST_CERTIFICATE).toString());
+    });
+
+    it.each([
+      ['trailing text', `${TEST_CERTIFICATE}\nnot a certificate`],
+      ['leading text', `subject=CN=test\n${TEST_CERTIFICATE}`],
+      ['a second, truncated certificate', `${TEST_CERTIFICATE}${TEST_CERTIFICATE.slice(0, 300)}`],
+    ])('should keep a certificate with %s from the emulator', async (_label, body) => {
+      // Act
+      const response = await callRoute(
+        routes(),
+        `/users/${USER_NAME}/signing-certificates`,
+        'POST',
+        { body },
+      );
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(iamMock.commandCalls(UploadSigningCertificateCommand)).toHaveLength(0);
     });
 
     it('should keep a truncated certificate from the emulator', async () => {

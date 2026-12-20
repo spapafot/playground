@@ -1,9 +1,10 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createUserDetail, iamApiUrls } from '../iam-test-data';
+import { PEM_MESSAGES } from '../pem';
 
 const USER_NAME = 'developer';
 const USER_API_PATH = iamApiUrls.user(USER_NAME);
@@ -11,6 +12,9 @@ const TAB_PATH = `/iam/users/${USER_NAME}?tab=security-credentials`;
 const MFA_SERIAL = `arn:aws:iam::000000000000:mfa/${USER_NAME}-phone`;
 const CREATED = '2026-12-01T10:00:00.000Z';
 const SERVICE_CREDENTIALS = `${USER_API_PATH}/service-credentials`;
+/** The shape of one PEM certificate; only the API parses the contents. */
+const CERTIFICATE_SHAPE =
+  '-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIU\n-----END CERTIFICATE-----';
 
 function mockSecurityCredentials(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
@@ -243,6 +247,29 @@ describe('Security credentials tab', () => {
   });
 
   describe('X.509 signing certificates', () => {
+    it('should refuse a certificate body with text after the certificate before sending it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockSecurityCredentials();
+      renderApp(TAB_PATH);
+      await user.click((await screen.findAllByRole('button', { name: 'Upload' }))[0]!);
+      const dialog = within(
+        await screen.findByRole('dialog', { name: 'Upload X.509 certificate' }),
+      );
+      fireEvent.change(dialog.getByLabelText('Certificate body'), {
+        target: { value: `${CERTIFICATE_SHAPE}\nsubject=CN=test` },
+      });
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Upload certificate' }));
+
+      // Assert
+      expect(await dialog.findByText(PEM_MESSAGES.certificate)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'POST', `${USER_API_PATH}/signing-certificates`)).toEqual(
+        [],
+      );
+    });
+
     it('should deactivate the selected certificate', async () => {
       // Arrange
       const user = userEvent.setup();

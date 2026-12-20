@@ -22,6 +22,7 @@ import type {
 } from './identity-providers-api';
 import { useReplaceSamlMetadata, useUpdateSamlEncryption } from './identity-providers-queries';
 import { MAX_PRIVATE_KEYS, validateMetadataDocument } from './identity-provider-model';
+import { privateKeyError } from '../pem';
 
 type OpenModal =
   | { kind: 'metadata' }
@@ -160,10 +161,13 @@ function AddPrivateKeyModal({ provider, onDismiss }: ModalProps) {
   const [files, setFiles] = useState<File[]>([]);
   const [privateKey, setPrivateKey] = useState<string | null>(null);
   const [showError, setShowError] = useState(false);
-  const errorText = showError && !privateKey?.trim() ? 'Choose a private key file.' : undefined;
+  const formatError = privateKey?.trim()
+    ? privateKeyError(privateKey)
+    : 'Choose a private key file.';
+  const errorText = showError ? formatError : undefined;
 
   function save(): void {
-    if (!privateKey?.trim()) {
+    if (formatError !== undefined || privateKey === null) {
       setShowError(true);
       return;
     }

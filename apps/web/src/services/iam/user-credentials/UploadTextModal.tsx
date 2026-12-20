@@ -22,6 +22,8 @@ interface UploadTextModalProps<Created> {
   ) => void;
   successMessage: (created: Created) => string;
   failureMessage: string;
+  /** What is wrong with the text before it is sent, if anything. */
+  validate: (text: string) => string | undefined;
   onDismiss: () => void;
 }
 
@@ -36,6 +38,7 @@ export function UploadTextModal<Created>({
   upload,
   successMessage,
   failureMessage,
+  validate,
   onDismiss,
 }: UploadTextModalProps<Created>) {
   const { notify } = useNotifications();
@@ -43,16 +46,13 @@ export function UploadTextModal<Created>({
   const [text, setText] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [rejection, setRejection] = useState<{ text: string; message: string } | null>(null);
+  const formatError = text.trim() ? validate(text) : emptyMessage;
   const errorText =
-    rejection?.text === text
-      ? rejection.message
-      : isSubmitted && !text.trim()
-        ? emptyMessage
-        : undefined;
+    rejection?.text === text ? rejection.message : isSubmitted ? formatError : undefined;
 
   function submit(): void {
     setIsSubmitted(true);
-    if (!text.trim()) return;
+    if (formatError !== undefined) return;
     upload(text.trim(), {
       onSuccess: (created) => {
         notify({ type: 'success', content: successMessage(created) });
