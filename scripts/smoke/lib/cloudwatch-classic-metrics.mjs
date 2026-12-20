@@ -65,7 +65,13 @@ async function useOptionsAndSource(context) {
   await waitForGraph(page);
   await context.screenshot(page, 'classic-metrics-options');
   await page.getByRole('tab', { name: 'Source', exact: true }).click();
-  await page.getByText('"stacked": true').first().waitFor();
+  // The code editor draws only the lines in view, so the source is read from the editor itself
+  const editor = page.locator('.ace_editor').first();
+  await editor.waitFor();
+  const source = await editor.evaluate((element) => element.env.editor.getValue());
+  if (JSON.parse(source).stacked !== true) {
+    throw new Error('The source does not have the stacked area graph type.');
+  }
   await page.getByRole('button', { name: 'Update graph', exact: true }).click();
   await page.getByRole('tab', { name: 'Graphed metrics (4)' }).waitFor();
   await context.screenshot(page, 'classic-metrics-source');

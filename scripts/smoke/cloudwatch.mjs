@@ -19,6 +19,7 @@ import {
   useAlarmFeatures,
   useAnomalyDetection,
 } from './lib/cloudwatch-alarms.mjs';
+import { cleanUpClassicMetrics, useClassicMetrics } from './lib/cloudwatch-classic-metrics.mjs';
 import { cleanUpLogGroupSettings, useLogGroupSettings } from './lib/cloudwatch-log-settings.mjs';
 import { cleanUpMetricPages, useMetricPages } from './lib/cloudwatch-metric-pages.mjs';
 
@@ -791,6 +792,7 @@ async function cleanUp() {
   await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`).catch(() => {});
   await cleanUpAlarmFeatures(api, suffix);
   await cleanUpMetricPages(api, suffix);
+  await cleanUpClassicMetrics(api, suffix);
   await api('DELETE', `/cloudwatch/alarms/${encodeURIComponent(alarmName)}`).catch(() => {});
   await deleteSmokeAnomalyDetectors().catch((error) => {
     problems.push(
@@ -838,6 +840,16 @@ async function run() {
     await deleteLogStream(page);
     await deleteLogGroup(page);
     await graphMetric(page);
+    await useClassicMetrics({
+      page,
+      suffix,
+      metricNamespace,
+      metricName,
+      api,
+      chooseSelectOption,
+      screenshot,
+      log,
+    });
     await useMetricPages({
       page,
       baseUrl: BASE_URL,
