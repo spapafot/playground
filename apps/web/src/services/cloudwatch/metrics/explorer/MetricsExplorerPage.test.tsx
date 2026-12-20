@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -94,6 +94,51 @@ describe('MetricsExplorerPage', () => {
         expression: `SELECT AVG(Latency) FROM "${NAMESPACE}" GROUP BY Stage`,
       }),
     ]);
+  });
+
+  it('should show a new split graph as loading, not empty, until its query answers', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const point = { timestamp: '2026-12-20T10:00:00.000Z', value: 42 };
+    const fetchMock = mockApi({
+      [cloudwatchApiUrls.metrics]: { body: { metrics } },
+      [`POST ${cloudwatchApiUrls.metricData}`]: (request) => {
+        const { queries } = request.body as { queries: { id: string }[] };
+        return {
+          body: {
+            results: queries.map((query) => ({ id: query.id, label: query.id, points: [point] })),
+          },
+        };
+      },
+    });
+    renderApp(PAGE_PATH);
+    expect(await screen.findByText('Choose a namespace and a metric to graph it.')).toBeVisible();
+    await choose(user, /^Namespace/, NAMESPACE);
+    await choose(user, /^Metric name/, 'Latency');
+    expect(await screen.findByText('Latency (Average)')).toBeVisible();
+    await waitFor(() => expect(screen.queryByText('Loading chart')).not.toBeInTheDocument());
+    // Hold back the answer for the split graphs
+    const answerQuery = fetchMock.getMockImplementation();
+    if (answerQuery === undefined) throw new Error('mockApi installed no fetch implementation');
+    let releaseSplit: () => void = () => undefined;
+    const splitAnswered = new Promise<void>((resolve) => {
+      releaseSplit = resolve;
+    });
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(init?.body ?? '').includes('split0')) await splitAnswered;
+      return answerQuery(input, init);
+    });
+
+    // Act
+    await choose(user, /^Split by/, 'Api');
+
+    // Assert
+    expect(await screen.findByText('Api: orders')).toBeVisible();
+    expect(screen.getAllByText('Loading chart').length).toBeGreaterThan(0);
+    expect(screen.queryByText('No data available.')).not.toBeInTheDocument();
+    releaseSplit();
+    await waitFor(() => expect(screen.queryByText('Loading chart')).not.toBeInTheDocument());
+    expect(screen.queryByText('No data available.')).not.toBeInTheDocument();
   });
 
   it('should graph a metric without a split and without list key warnings', async () => {

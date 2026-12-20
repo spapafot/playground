@@ -6,7 +6,7 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { useMemo } from 'react';
 
 import { MetricChart, type MetricSeries } from '../../../../components/MetricChart';
-import { seriesOfGraph } from '../../metrics/explorer/explorer-model';
+import { isWaitingForOwnSeries, seriesOfGraph } from '../../metrics/explorer/explorer-model';
 import { useMetricQueries, useMetrics } from '../../metrics/metrics-queries';
 import { graphTimeWindow, type GraphTimeRange } from '../../time-range/graph-time-range';
 import { BarView, formatMetricValue, PieView, StackedAreaView } from '../widgets/metric-views';
@@ -115,7 +115,6 @@ export function ExplorerWidgetBody({ settings, range, height }: ExplorerWidgetBo
   const columns = Math.min(settings.graphsPerRow, plan.graphs.length);
   const rows = Math.ceil(plan.graphs.length / columns);
   const graphHeight = Math.max(MIN_GRAPH_HEIGHT_PX, Math.floor(height / rows) - GRAPH_TITLE_PX);
-  const status = result.isPending ? 'loading' : 'finished';
 
   return (
     <SpaceBetween size="xs">
@@ -128,20 +127,26 @@ export function ExplorerWidgetBody({ settings, range, height }: ExplorerWidgetBo
         className="lc-cw-explorer-graphs"
         style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
       >
-        {plan.graphs.map((graph) => (
-          <div key={graph.key}>
-            <Box variant="h4">{graph.title}</Box>
-            <ExplorerGraphView
-              view={settings.view}
-              series={graph.parts.flatMap((part) => seriesOfGraph(part, result.data?.series ?? []))}
-              startTime={result.data?.startTime ?? fallback.startTime}
-              endTime={result.data?.endTime ?? fallback.endTime}
-              status={status}
-              ariaLabel={graph.title}
-              height={graphHeight}
-            />
-          </div>
-        ))}
+        {plan.graphs.map((graph) => {
+          const ownSeries = graph.parts.flatMap((part) =>
+            seriesOfGraph(part, result.data?.series ?? []),
+          );
+          const isLoading = result.isPending || isWaitingForOwnSeries(result, ownSeries);
+          return (
+            <div key={graph.key}>
+              <Box variant="h4">{graph.title}</Box>
+              <ExplorerGraphView
+                view={settings.view}
+                series={ownSeries}
+                startTime={result.data?.startTime ?? fallback.startTime}
+                endTime={result.data?.endTime ?? fallback.endTime}
+                status={isLoading ? 'loading' : 'finished'}
+                ariaLabel={graph.title}
+                height={graphHeight}
+              />
+            </div>
+          );
+        })}
       </div>
     </SpaceBetween>
   );

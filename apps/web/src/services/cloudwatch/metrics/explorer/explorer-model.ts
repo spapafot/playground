@@ -111,6 +111,19 @@ export function seriesOfGraph(
     .map((item) => (item.label === graph.id ? { ...item, label: graph.defaultLabel } : item));
 }
 
+/**
+ * Whether a graph still waits for its own data. While a query for new settings loads, the data
+ * of the earlier settings stays on screen; a graph with none of its series in it (a new split
+ * value, say) would otherwise say it has no data before its query has answered.
+ */
+export function isWaitingForOwnSeries(
+  result: { isFetching: boolean; isPlaceholderData: boolean; data?: unknown },
+  ownSeries: readonly MetricSeries[],
+): boolean {
+  if (result.isFetching && result.data === undefined) return true;
+  return result.isPlaceholderData && ownSeries.length === 0;
+}
+
 /** The values of the "Split by" dimension among the metrics that match the "From" filters. */
 export function splitValues(
   settings: ExplorerSettings,

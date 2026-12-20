@@ -28,6 +28,7 @@ import {
   buildExplorerGraphs,
   createExplorerSettings,
   isComplete,
+  isWaitingForOwnSeries,
   MAX_SPLIT_GRAPHS,
   seriesOfGraph,
   splitValues,
@@ -261,25 +262,28 @@ export function MetricsExplorerPage() {
                 </Box>
               )}
               <ColumnLayout columns={graphs.length > 1 ? SPLIT_COLUMNS : 1}>
-                {graphs.map((graph) => (
-                  <SpaceBetween key={graph.id} size="xs">
-                    <Box variant="h3">{graph.title}</Box>
-                    <MetricChart
-                      series={seriesOfGraph(graph, result.data?.series ?? [])}
-                      startTime={result.data?.startTime ?? now}
-                      endTime={result.data?.endTime ?? now}
-                      status={
-                        result.isFetching && !result.data
-                          ? 'loading'
-                          : result.error
-                            ? 'error'
-                            : 'finished'
-                      }
-                      errorText={result.error?.message}
-                      ariaLabel={graph.title}
-                    />
-                  </SpaceBetween>
-                ))}
+                {graphs.map((graph) => {
+                  const ownSeries = seriesOfGraph(graph, result.data?.series ?? []);
+                  return (
+                    <SpaceBetween key={graph.id} size="xs">
+                      <Box variant="h3">{graph.title}</Box>
+                      <MetricChart
+                        series={ownSeries}
+                        startTime={result.data?.startTime ?? now}
+                        endTime={result.data?.endTime ?? now}
+                        status={
+                          isWaitingForOwnSeries(result, ownSeries)
+                            ? 'loading'
+                            : result.error
+                              ? 'error'
+                              : 'finished'
+                        }
+                        errorText={result.error?.message}
+                        ariaLabel={graph.title}
+                      />
+                    </SpaceBetween>
+                  );
+                })}
               </ColumnLayout>
             </SpaceBetween>
           )}
