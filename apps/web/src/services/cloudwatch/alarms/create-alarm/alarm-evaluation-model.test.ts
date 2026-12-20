@@ -45,8 +45,11 @@ describe('alarm evaluation model', () => {
       ['Europe/Athens', true],
       ['+05:30', true],
       ['UTC-03:00', true],
+      ['UTC', true],
       ['+05:31', false],
-      ['+15:00', false],
+      ['+19:00', false],
+      ['GMT+05:30', false],
+      ['Z', false],
       ['Mars/Olympus', false],
     ])('should take %j: %s', (timezone, expected) => {
       // Act + Assert

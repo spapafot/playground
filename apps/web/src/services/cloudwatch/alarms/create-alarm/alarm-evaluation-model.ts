@@ -12,10 +12,11 @@ export const MAIN_METRIC_ID = 'm1';
 const MAX_MATH_METRICS = 10;
 const MINUTES_PER_HOUR = 60;
 const OFFSET_STEP_MINUTES = 5;
-const MAX_OFFSET_HOURS = 14;
+// Java's ZoneOffset range, which CloudWatch checks offsets against
+const MAX_OFFSET_HOURS = 18;
 
 const WHOLE_NUMBER_PATTERN = /^\d+$/;
-const OFFSET_PATTERN = /^(?:UTC|GMT)?([+-])(\d{2}):(\d{2})$/;
+const OFFSET_PATTERN = /^(?:UTC)?([+-])(\d{2}):(\d{2})$/;
 // Quoted text in an expression, such as the search of SEARCH('{AWS/EC2} CPU', 'Average', 60)
 const QUOTED_TEXT = /'[^']*'|"[^"]*"/g;
 // Metric IDs start with a lower-case letter; functions such as SUM( and METRICS( are upper case
@@ -116,12 +117,12 @@ function isWholeMinutes(text: string): boolean {
 }
 
 /**
- * A time zone CloudWatch takes for a wall clock window: an IANA name, a UTC offset such as
- * +05:30, or one prefixed with UTC or GMT. Offsets go in steps of 5 minutes.
+ * A time zone CloudWatch takes for a wall clock window: an IANA name, UTC, or a UTC offset such
+ * as +05:30 or UTC+05:30. Offsets go in steps of 5 minutes.
  */
 export function isWallClockTimezone(text: string): boolean {
   const timezone = text.trim();
-  if (timezone === '' || timezone === 'Z') return true;
+  if (timezone === '') return true;
   const offset = OFFSET_PATTERN.exec(timezone);
   if (offset) {
     const hours = Number(offset[2]);
@@ -130,6 +131,7 @@ export function isWallClockTimezone(text: string): boolean {
       hours <= MAX_OFFSET_HOURS && minutes < MINUTES_PER_HOUR && minutes % OFFSET_STEP_MINUTES === 0
     );
   }
+  if (!timezone.includes('/') && timezone !== 'UTC') return false;
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: timezone });
     return true;
