@@ -116,7 +116,7 @@ describe('createS3TableIntegrationsService', () => {
     // Assert
     expect(integration.arn).toBe(INTEGRATION_ARN);
     expect(
-      observabilityAdminMock.commandCalls(CreateS3TableIntegrationCommand)[0].args[0].input,
+      observabilityAdminMock.commandCalls(CreateS3TableIntegrationCommand)[0]?.args[0].input,
     ).toEqual({
       RoleArn: ROLE_ARN,
       Encryption: { SseAlgorithm: 'aws:kms', KmsKeyArn: KMS_KEY_ARN },
@@ -149,18 +149,18 @@ describe('createS3TableIntegrationsService', () => {
     });
 
     // Assert
-    const roleInput = iamMock.commandCalls(CreateRoleCommand)[0].args[0].input;
-    expect(roleInput.RoleName).toBe('new-role');
-    expect(roleInput.Description).toBe(S3_TABLE_INTEGRATION_ROLE_DESCRIPTION);
-    expect(JSON.parse(roleInput.AssumeRolePolicyDocument ?? '{}')).toMatchObject({
+    const roleInput = iamMock.commandCalls(CreateRoleCommand)[0]?.args[0].input;
+    expect(roleInput?.RoleName).toBe('new-role');
+    expect(roleInput?.Description).toBe(S3_TABLE_INTEGRATION_ROLE_DESCRIPTION);
+    expect(JSON.parse(roleInput?.AssumeRolePolicyDocument ?? '{}')).toMatchObject({
       Statement: [{ Principal: { Service: 'logs.amazonaws.com' }, Action: 'sts:AssumeRole' }],
     });
-    const policy = iamMock.commandCalls(PutRolePolicyCommand)[0].args[0].input;
-    expect(JSON.parse(policy.PolicyDocument ?? '{}')).toMatchObject({
+    const policy = iamMock.commandCalls(PutRolePolicyCommand)[0]?.args[0].input;
+    expect(JSON.parse(policy?.PolicyDocument ?? '{}')).toMatchObject({
       Statement: [{ Effect: 'Allow', Action: ['logs:integrateWithS3Table'], Resource: '*' }],
     });
     expect(
-      observabilityAdminMock.commandCalls(CreateS3TableIntegrationCommand)[0].args[0].input,
+      observabilityAdminMock.commandCalls(CreateS3TableIntegrationCommand)[0]?.args[0].input,
     ).toEqual({ RoleArn: ROLE_ARN, Encryption: { SseAlgorithm: 'AES256' } });
   });
 
@@ -228,7 +228,7 @@ describe('createS3TableIntegrationsService', () => {
     // Assert
     await expect(creation).rejects.toThrow('Encryption is not valid');
     expect(iamMock.commandCalls(DeleteRolePolicyCommand)).toHaveLength(1);
-    expect(iamMock.commandCalls(DeleteRoleCommand)[0].args[0].input).toEqual({
+    expect(iamMock.commandCalls(DeleteRoleCommand)[0]?.args[0].input).toEqual({
       RoleName: 'new-role',
     });
   });
@@ -267,7 +267,7 @@ describe('createS3TableIntegrationsService', () => {
 
     // Assert
     expect(
-      observabilityAdminMock.commandCalls(DeleteS3TableIntegrationCommand)[0].args[0].input,
+      observabilityAdminMock.commandCalls(DeleteS3TableIntegrationCommand)[0]?.args[0].input,
     ).toEqual({ Arn: INTEGRATION_ARN });
   });
 });
