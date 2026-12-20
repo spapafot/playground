@@ -98,6 +98,27 @@ describe('EditAlarmPage', () => {
     expect(body).not.toHaveProperty('tags');
   });
 
+  it('should not open the wizard for an alarm on a Metrics Insights query', async () => {
+    // Arrange
+    const alarm = createAlarm(ALARM_NAME, {
+      namespace: null,
+      metricName: null,
+      dimensions: [],
+      statistic: null,
+    });
+    mockApi({
+      [cloudwatchApiUrls.alarm(ALARM_NAME)]: { body: { alarm } },
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [alarm] } },
+    });
+
+    // Act
+    renderApp(EDIT_PATH);
+
+    // Assert
+    expect(await screen.findByText("Playground can't edit this alarm")).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
+  });
+
   it('should say when the alarm to edit does not exist', async () => {
     mockApi({
       [cloudwatchApiUrls.alarms]: { body: { alarms: [] } },

@@ -182,6 +182,76 @@ describeLive('CloudWatch alarm edits, composites, tags and mute rules against th
     });
   });
 
+  it('should create and edit a math alarm with a wall clock window and a warm-up', async () => {
+    // Arrange
+    const namespace = `Playground/${PREFIX}`;
+    const math = {
+      expression: 'm1 + m2',
+      label: 'Total load',
+      metrics: [
+        { id: 'm1', namespace, metricName: 'Load', dimensions: [], statistic: 'Sum' },
+        { id: 'm2', namespace, metricName: 'Spare', dimensions: [], statistic: 'Maximum' },
+      ],
+    };
+    const settings = {
+      ...metricAlarmSettings(),
+      statistic: 'Sum',
+      math,
+      wallClockWindow: { timezone: 'Europe/Athens' },
+      warmUp: { minutes: 30, waitForFullPeriod: true },
+    };
+    const name = await createMetricAlarm(settings);
+
+    // Act
+    const created = await readJson<{ alarm: AlarmSummary }>(alarmPath(name));
+    const edited = await sendJson(alarmPath(name), 'PUT', {
+      ...metricAlarmSettings(),
+      statistic: 'Sum',
+      math: { ...math, expression: 'm1 * 2', metrics: [math.metrics[0]] },
+    });
+    const badExpression = await sendJson(alarmPath(name), 'PUT', {
+      ...settings,
+      math: { ...math, expression: 'm1 +* 2' },
+    });
+
+    // Assert
+    expect(created.alarm).toMatchObject({
+      metricName: 'Load',
+      statistic: 'Sum',
+      period: 60,
+      threshold: 10,
+      math,
+      wallClockWindow: { timezone: 'Europe/Athens' },
+      warmUp: { minutes: 30, waitForFullPeriod: true },
+      evaluationState: 'IN_WARM_UP',
+    });
+    expect(edited.status).toBe(200);
+    const { alarm } = (await edited.json()) as { alarm: AlarmSummary };
+    expect(alarm).toMatchObject({
+      math: { expression: 'm1 * 2', metrics: [math.metrics[0]] },
+      wallClockWindow: null,
+      warmUp: null,
+      evaluationState: null,
+    });
+    expect(badExpression.status).toBe(HTTP_BAD_REQUEST);
+    expect(((await badExpression.json()) as { error: { message: string } }).error.message).toBe(
+      "Error in expression 'e1': Invalid syntax",
+    );
+  });
+
+  it('should refuse a wall clock window on a period it does not support', async () => {
+    // Act
+    const response = await sendJson('/api/cloudwatch/alarms', 'POST', {
+      name: uniqueName(PREFIX),
+      ...metricAlarmSettings(),
+      period: 120,
+      wallClockWindow: {},
+    });
+
+    // Assert
+    expect(response.status).toBe(HTTP_BAD_REQUEST);
+  });
+
   it('should replace the tags of an alarm', async () => {
     // Arrange
     const name = await createMetricAlarm({ tags: { team: 'orders', old: 'yes' } });

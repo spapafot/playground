@@ -1,4 +1,4 @@
-import type { MetricDimension } from '../metrics/metrics-types';
+import type { MetricDimension, MetricSummary } from '../metrics/metrics-types';
 
 export type AlarmState = 'OK' | 'ALARM' | 'INSUFFICIENT_DATA';
 
@@ -78,7 +78,35 @@ export interface AlarmSummary {
    * is logQuery, so summaries built elsewhere (dashboards, tests) need not set them.
    */
   anomalyBandWidth?: number | null;
+  /** The expression of a metric math alarm; its first metric fills the metric fields. */
+  math?: AlarmMath | null;
+  /** A wall clock evaluation window (time zone null for UTC); null for a sliding window. */
+  wallClockWindow?: { timezone: string | null } | null;
+  warmUp?: AlarmWarmUp | null;
+  /** IN_WARM_UP while a warm-up holds the evaluation back. */
+  evaluationState?: string | null;
   logQuery?: LogAlarmQuery | null;
+}
+
+/** A metric that a math expression uses, by its ID in the expression. */
+export interface AlarmMathMetric extends MetricSummary {
+  id: string;
+  statistic: string;
+}
+
+export interface AlarmMath {
+  /** For example m1 + m2. */
+  expression: string;
+  label: string | null;
+  /** The first metric is the alarm's metric. */
+  metrics: AlarmMathMetric[];
+}
+
+/** How long a new or updated alarm waits before it starts to evaluate. */
+export interface AlarmWarmUp {
+  minutes: number;
+  /** True waits the whole warm-up even when data arrives sooner. */
+  waitForFullPeriod: boolean;
 }
 
 /** Every setting of a metric alarm but its name and tags, as an edit sends them. */
@@ -96,6 +124,11 @@ export interface MetricAlarmSettings {
   comparisonOperator: ComparisonOperator | AnomalyComparisonOperator;
   /** Standard deviations of the anomaly detection band. */
   anomalyBandWidth?: number;
+  /** Metric math: the alarm compares the expression with the threshold. */
+  math?: { expression: string; label?: string; metrics: AlarmMathMetric[] };
+  /** Left out for the default sliding window. */
+  wallClockWindow?: { timezone?: string };
+  warmUp?: AlarmWarmUp;
   treatMissingData: TreatMissingData;
   alarmActions: string[];
   okActions: string[];

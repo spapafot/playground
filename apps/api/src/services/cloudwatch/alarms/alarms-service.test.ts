@@ -148,8 +148,80 @@ describe('alarms service', () => {
         actionsSuppressedBy: null,
         actionsSuppressedReason: null,
         anomalyBandWidth: null,
+        math: null,
+        wallClockWindow: null,
+        warmUp: null,
+        evaluationState: null,
         logQuery: null,
       });
+    });
+
+    it('should read a metric math alarm with its metrics, window and warm-up', () => {
+      // Act
+      const alarm = toAlarmSummary({
+        ...describedAlarm,
+        Namespace: undefined,
+        MetricName: undefined,
+        Dimensions: undefined,
+        Statistic: undefined,
+        Period: undefined,
+        Metrics: [
+          {
+            Id: 'm1',
+            ReturnData: false,
+            MetricStat: {
+              Metric: { Namespace: 'Playground/orders', MetricName: 'Errors', Dimensions: [] },
+              Period: 60,
+              Stat: 'Sum',
+            },
+          },
+          {
+            Id: 'm2',
+            ReturnData: false,
+            MetricStat: {
+              Metric: { Namespace: 'Playground/orders', MetricName: 'Requests' },
+              Period: 60,
+              Stat: 'Sum',
+            },
+          },
+          { Id: 'e1', Expression: 'm1 * 100 / m2', Label: 'Error rate', ReturnData: true },
+        ],
+        EvaluationWindow: { WallClockWindow: { Timezone: 'Europe/Athens' } },
+        WarmUpConfiguration: { WarmUpPeriodDurationInMinutes: 30 },
+        EvaluationState: 'IN_WARM_UP' as never,
+      });
+
+      // Assert
+      expect(alarm).toMatchObject({
+        namespace: 'Playground/orders',
+        metricName: 'Errors',
+        statistic: 'Sum',
+        period: 60,
+        math: {
+          expression: 'm1 * 100 / m2',
+          label: 'Error rate',
+          metrics: [
+            { id: 'm1', metricName: 'Errors', dimensions: [], statistic: 'Sum' },
+            { id: 'm2', metricName: 'Requests', dimensions: [], statistic: 'Sum' },
+          ],
+        },
+        wallClockWindow: { timezone: 'Europe/Athens' },
+        warmUp: { minutes: 30, waitForFullPeriod: false },
+        evaluationState: 'IN_WARM_UP',
+      });
+    });
+
+    it('should leave out the math of an alarm on a Metrics Insights query', () => {
+      // Act
+      const alarm = toAlarmSummary({
+        ...describedAlarm,
+        Namespace: undefined,
+        MetricName: undefined,
+        Metrics: [{ Id: 'q1', Expression: 'SELECT SUM(Errors) FROM x', Period: 60 }],
+      });
+
+      // Assert
+      expect(alarm).toMatchObject({ math: null, metricName: null });
     });
 
     it('should show an extended statistic as the statistic', () => {
@@ -577,6 +649,100 @@ describe('alarms service', () => {
         AlarmName: ALARM_NAME,
         // A log alarm's history is listed only when AlarmTypes names log alarms
         AlarmTypes: ['MetricAlarm', 'CompositeAlarm', 'LogAlarm'],
+      });
+    });
+  });
+
+  describe('metric math, evaluation window and warm-up', () => {
+    it('should put the metrics, the expression, a wall clock window and a warm-up', async () => {
+      // Arrange
+      cloudwatchMock
+        .on(DescribeAlarmsCommand)
+        .resolvesOnce({ MetricAlarms: [] })
+        .resolves({ MetricAlarms: [describedAlarm] });
+      cloudwatchMock.on(PutMetricAlarmCommand).resolves({});
+
+      // Act
+      await service.createAlarm({
+        ...createInput,
+        period: 60,
+        math: {
+          expression: 'm1 + m2',
+          label: 'Total',
+          metrics: [
+            {
+              id: 'm1',
+              namespace: 'Playground/orders',
+              metricName: 'A',
+              dimensions: [],
+              statistic: 'Sum',
+            },
+            {
+              id: 'm2',
+              namespace: 'Playground/orders',
+              metricName: 'B',
+              dimensions: [{ name: 'Api', value: 'orders' }],
+              statistic: 'p90',
+            },
+          ],
+        },
+        wallClockWindow: { timezone: '' },
+        warmUp: { minutes: 30, waitForFullPeriod: true },
+      });
+
+      // Assert
+      const input = cloudwatchMock.commandCalls(PutMetricAlarmCommand)[0]?.args[0].input;
+      expect(input).toMatchObject({
+        Threshold: 10,
+        Metrics: [
+          {
+            Id: 'm1',
+            ReturnData: false,
+            MetricStat: {
+              Metric: { Namespace: 'Playground/orders', MetricName: 'A', Dimensions: [] },
+              Period: 60,
+              Stat: 'Sum',
+            },
+          },
+          {
+            Id: 'm2',
+            ReturnData: false,
+            MetricStat: {
+              Metric: { MetricName: 'B', Dimensions: [{ Name: 'Api', Value: 'orders' }] },
+              Stat: 'p90',
+            },
+          },
+          { Id: 'e1', Expression: 'm1 + m2', Label: 'Total', ReturnData: true },
+        ],
+        EvaluationWindow: { WallClockWindow: { Timezone: undefined } },
+        WarmUpConfiguration: {
+          WarmUpPeriodDurationInMinutes: 30,
+          OnlyStartEvaluatingAfterWarmUpPeriodEnds: true,
+        },
+      });
+      expect(input?.MetricName).toBeUndefined();
+    });
+
+    it('should answer a math error without the request details', async () => {
+      // Arrange
+      cloudwatchMock.on(DescribeAlarmsCommand).resolves({ MetricAlarms: [] });
+      cloudwatchMock
+        .on(PutMetricAlarmCommand)
+        .rejects(
+          Object.assign(
+            new Error(
+              "Error in expression 'e1': Invalid syntax (Service: AmazonCloudWatch; Status Code: 400; Request ID: x; Proxy: null)",
+            ),
+            { name: 'ValidationException' },
+          ),
+        );
+
+      // Act
+      const result = service.createAlarm(createInput);
+
+      // Assert
+      await expect(result).rejects.toMatchObject({
+        message: "Error in expression 'e1': Invalid syntax",
       });
     });
   });

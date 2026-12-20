@@ -10,6 +10,8 @@ import {
   ALARM_STATE_DISPLAY,
   ANOMALY_COMPARISON_OPERATORS,
   comparisonSymbol,
+  formatEvaluationWindow,
+  formatWarmUp,
   treatMissingDataLabel,
 } from '../alarm-format';
 import { useSnsTopics } from '../alarms-queries';
@@ -51,7 +53,10 @@ function StepHeader({ stepIndex, onEdit }: { stepIndex: number; onEdit: (index: 
 }
 
 function thresholdSettings(values: AlarmWizardValues) {
-  const metricName = values.metric?.metricName ?? '-';
+  const math = values.evaluation.math;
+  const metricName = math
+    ? math.label.trim() || math.expression.trim()
+    : (values.metric?.metricName ?? '-');
   if (isAnomalyThreshold(values)) {
     const operator = ANOMALY_COMPARISON_OPERATORS.find(
       (candidate) => candidate.value === values.anomalyOperator,
@@ -105,6 +110,47 @@ function logSettings(values: AlarmWizardValues) {
   ];
 }
 
+function mathSettings(values: AlarmWizardValues) {
+  const math = values.evaluation.math;
+  if (!math) return [];
+  const otherMetrics = math.otherMetrics.map(
+    (metric) => `${metric.id}: ${metric.namespace} ${metric.metricName} (${metric.statistic})`,
+  );
+  return [
+    { label: 'Math expression', value: <Box variant="code">{math.expression.trim()}</Box> },
+    { label: 'Expression label', value: math.label.trim() || '-' },
+    {
+      label: 'Metrics of the expression',
+      value: [`${math.mainMetricId}: the alarm's metric`, ...otherMetrics].join('; '),
+    },
+  ];
+}
+
+function evaluationSettings(values: AlarmWizardValues) {
+  const { evaluation } = values;
+  return [
+    {
+      label: 'Evaluation window',
+      value: formatEvaluationWindow(
+        evaluation.evaluationWindow === 'wallClock'
+          ? { timezone: evaluation.timezone.trim() }
+          : null,
+      ),
+    },
+    {
+      label: 'Warm-up period',
+      value: formatWarmUp(
+        evaluation.warmUp
+          ? {
+              minutes: Number(evaluation.warmUpMinutesText.trim()),
+              waitForFullPeriod: evaluation.warmUpWaitForFullPeriod,
+            }
+          : null,
+      ),
+    },
+  ];
+}
+
 /** Step 4 of Create alarm (built without a capture): every setting, with an Edit per step. */
 export function ReviewStep({ values, isEdit, onEdit }: ReviewStepProps) {
   const topicNames = new Map((useSnsTopics().data ?? []).map((topic) => [topic.arn, topic.name]));
@@ -130,6 +176,7 @@ export function ReviewStep({ values, isEdit, onEdit }: ReviewStepProps) {
                   })),
                   { label: 'Statistic', value: values.statistic },
                   { label: 'Period', value: formatPeriod(values.period) },
+                  ...mathSettings(values),
                   ...thresholdSettings(values),
                   {
                     label: 'Datapoints to alarm',
@@ -139,6 +186,7 @@ export function ReviewStep({ values, isEdit, onEdit }: ReviewStepProps) {
                     label: 'Missing data treatment',
                     value: treatMissingDataLabel(values.treatMissingData),
                   },
+                  ...evaluationSettings(values),
                 ]
           }
         />

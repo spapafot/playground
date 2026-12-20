@@ -53,6 +53,16 @@ const logAlarmSettings = {
   insufficientDataActions: [],
 };
 
+function mathMetric(id: string) {
+  return {
+    id,
+    namespace: 'Playground/orders',
+    metricName: 'Errors',
+    dimensions: [],
+    statistic: 'Sum',
+  };
+}
+
 function createApp() {
   const service = {
     listAlarms: vi.fn().mockResolvedValue([{ name: ALARM_NAME }]),
@@ -168,6 +178,51 @@ describe('CloudWatch alarms routes', () => {
     expect(response.status).toBe(400);
     expect(JSON.stringify(response.body)).toContain(path);
     expect(service.createAlarm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'math with an anomaly detection operator',
+      {
+        threshold: undefined,
+        comparisonOperator: 'GreaterThanUpperThreshold',
+        anomalyBandWidth: 2,
+        math: { expression: 'm1 * 2', metrics: [mathMetric('m1')] },
+      },
+    ],
+    [
+      'math metrics with one ID twice',
+      { math: { expression: 'm1', metrics: [mathMetric('m1'), mathMetric('m1')] } },
+    ],
+    ['a math metric named e1', { math: { expression: 'e1', metrics: [mathMetric('e1')] } }],
+    ['a warm-up over 2,880 minutes', { warmUp: { minutes: 2881, waitForFullPeriod: false } }],
+  ])('should reject %s', async (_case, changes) => {
+    // Arrange
+    const { routes, service } = createApp();
+
+    // Act
+    const response = await call(routes, '/alarms', 'POST', { ...createBody, ...changes });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(service.createAlarm).not.toHaveBeenCalled();
+  });
+
+  it('should create a math alarm with a wall clock window and a warm-up', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+    const settings = {
+      math: { expression: 'm1 + m2', metrics: [mathMetric('m1'), mathMetric('m2')] },
+      wallClockWindow: { timezone: 'Europe/Athens' },
+      warmUp: { minutes: 30, waitForFullPeriod: true },
+    };
+
+    // Act
+    const response = await call(routes, '/alarms', 'POST', { ...createBody, ...settings });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(service.createAlarm).toHaveBeenCalledWith(expect.objectContaining(settings));
   });
 
   it('should read, delete and change an alarm by its decoded name', async () => {

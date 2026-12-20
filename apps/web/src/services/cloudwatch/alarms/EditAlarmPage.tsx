@@ -1,9 +1,11 @@
+import Alert from '@cloudscape-design/components/alert';
 import { useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../components/RouterLink';
 import { cloudwatchPaths } from '../cloudwatch-paths';
 import { useAlarm } from './alarms-queries';
 import { CompositeAlarmForm } from './composite/CompositeAlarmForm';
@@ -35,6 +37,16 @@ export function EditAlarmPage() {
   }
   if (!alarm.data) {
     return <LoadingState text="Loading alarm" />;
+  }
+  // A Metrics Insights query has no metric for the wizard, which would replace the query
+  if (alarm.data.type === 'MetricAlarm' && alarm.data.metricName === null) {
+    return (
+      <Alert type="info" header="Playground can't edit this alarm">
+        This alarm watches a Metrics Insights query or metrics that the wizard can&apos;t show. Edit
+        it with the AWS CLI or an SDK.{' '}
+        <RouterLink href={cloudwatchPaths.alarm(alarmName)}>Back to {alarmName}</RouterLink>
+      </Alert>
+    );
   }
   // The form keeps its own copy of the settings, so the alarm's refreshes don't reset an edit
   return alarm.data.type === 'CompositeAlarm' ? (

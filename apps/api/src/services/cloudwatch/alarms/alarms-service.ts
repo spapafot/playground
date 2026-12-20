@@ -32,6 +32,7 @@ import {
 import {
   ALARM_TYPES,
   type AlarmHistoryEntry,
+  type AlarmMathMetric,
   type AlarmSummary,
   toAlarmHistoryEntry,
   toAlarmSummary,
@@ -116,8 +117,22 @@ export interface MetricAlarmSettings extends AlarmActionsInput {
   comparisonOperator: MetricAlarmComparisonOperator;
   /** Standard deviations of the anomaly detection band; set with a band operator. */
   anomalyBandWidth?: number;
+  /**
+   * Metric math: the alarm compares the expression with the threshold. Its metrics replace the
+   * metric fields above, which hold the first of them for the alarm list.
+   */
+  math?: MathSettings;
+  /** Aligns the evaluated periods to the clock in a time zone; a sliding window when absent. */
+  wallClockWindow?: { timezone?: string };
+  warmUp?: { minutes: number; waitForFullPeriod: boolean };
   treatMissingData: (typeof TREAT_MISSING_DATA_VALUES)[number];
   actionsEnabled?: boolean;
+}
+
+export interface MathSettings {
+  expression: string;
+  label?: string;
+  metrics: AlarmMathMetric[];
 }
 
 export interface CreateAlarmInput extends MetricAlarmSettings {
@@ -213,7 +228,46 @@ function anomalyDetectionMetrics(
   ];
 }
 
-/** The metric fields of a static alarm, or the Metrics of an anomaly detection one. */
+// The emulator appends its Java SDK's request details to some messages, such as math errors
+const SERVICE_DETAILS_SUFFIX = /\s*\(Service: AmazonCloudWatch;[^)]*\)\s*$/;
+
+/** The error with "(Service: AmazonCloudWatch; Status Code: 400; ...)" taken off its message. */
+export function withoutServiceDetails(error: unknown): unknown {
+  if (error instanceof Error && SERVICE_DETAILS_SUFFIX.test(error.message)) {
+    error.message = error.message.replace(SERVICE_DETAILS_SUFFIX, '');
+  }
+  return error;
+}
+
+/** The ID of the expression a metric math alarm compares with its threshold. */
+export const MATH_EXPRESSION_ID = 'e1';
+
+/** The metrics of a metric math alarm, which only feed its expression, and the expression. */
+function mathMetrics(math: MathSettings, period: number): MetricDataQuery[] {
+  return [
+    ...math.metrics.map((metric) => ({
+      Id: metric.id,
+      ReturnData: false,
+      MetricStat: {
+        Metric: {
+          Namespace: metric.namespace,
+          MetricName: metric.metricName,
+          Dimensions: toSdkDimensions(metric.dimensions),
+        },
+        Period: period,
+        Stat: metric.statistic,
+      },
+    })),
+    {
+      Id: MATH_EXPRESSION_ID,
+      Expression: math.expression,
+      Label: math.label || undefined,
+      ReturnData: true,
+    },
+  ];
+}
+
+/** The metric fields of a static alarm, or the Metrics of an anomaly detection or math one. */
 function alarmMetricFields(
   settings: MetricAlarmSettings,
   unit: string | undefined,
@@ -223,6 +277,9 @@ function alarmMetricFields(
       Metrics: anomalyDetectionMetrics(settings, settings.anomalyBandWidth, unit),
       ThresholdMetricId: ANOMALY_BAND_ID,
     };
+  }
+  if (settings.math) {
+    return { Metrics: mathMetrics(settings.math, settings.period), Threshold: settings.threshold };
   }
   const percentile = isPercentile(settings.statistic);
   return {
@@ -246,6 +303,16 @@ function metricAlarmCommand(
     AlarmName: name,
     AlarmDescription: settings.description || undefined,
     ...alarmMetricFields(settings, extras.unit),
+    // Left out, both fall back to the defaults: a sliding window and no warm-up
+    EvaluationWindow: settings.wallClockWindow
+      ? { WallClockWindow: { Timezone: settings.wallClockWindow.timezone || undefined } }
+      : undefined,
+    WarmUpConfiguration: settings.warmUp
+      ? {
+          WarmUpPeriodDurationInMinutes: settings.warmUp.minutes,
+          OnlyStartEvaluatingAfterWarmUpPeriodEnds: settings.warmUp.waitForFullPeriod,
+        }
+      : undefined,
     EvaluationPeriods: settings.evaluationPeriods,
     DatapointsToAlarm: settings.datapointsToAlarm,
     ComparisonOperator: settings.comparisonOperator,
@@ -392,7 +459,7 @@ export function createAlarmsService(
       await put();
     } catch (error) {
       await undo();
-      throw error;
+      throw withoutServiceDetails(error);
     }
   }
 

@@ -8,6 +8,7 @@ import {
   ANOMALY_COMPARISON_OPERATORS,
   STATIC_COMPARISON_OPERATORS,
   isAnomalyOperator,
+  MATH_EXPRESSION_ID,
   TREAT_MISSING_DATA_VALUES,
 } from './alarms-service.js';
 
@@ -48,6 +49,42 @@ const alarmTags = z
     message: `An alarm can have at most ${MAX_TAG_COUNT} tags`,
   });
 
+/** IDs in metric math start with a lower-case letter; e1 names the alarm's expression. */
+const MATH_METRIC_ID_PATTERN = /^[a-z][a-zA-Z0-9_]{0,254}$/;
+const MAX_MATH_METRICS = 10;
+const MAX_EXPRESSION_LENGTH = 2048;
+/** WarmUpConfiguration's range, in minutes. */
+const MAX_WARM_UP_MINUTES = 2880;
+const MAX_TIMEZONE_LENGTH = 50;
+
+const mathSettings = z
+  .object({
+    expression: z.string().trim().min(1).max(MAX_EXPRESSION_LENGTH),
+    label: z.string().max(MAX_NAME_LENGTH).optional(),
+    metrics: z
+      .array(
+        z.object({
+          id: z
+            .string()
+            .regex(MATH_METRIC_ID_PATTERN, 'IDs start with a lower-case letter')
+            .refine(
+              (id) => id !== MATH_EXPRESSION_ID,
+              `${MATH_EXPRESSION_ID} names the expression`,
+            ),
+          namespace: z.string().min(1).max(MAX_NAME_LENGTH),
+          metricName: z.string().min(1).max(MAX_NAME_LENGTH),
+          dimensions: metricDimensions,
+          statistic: metricStatistic,
+        }),
+      )
+      .min(1)
+      .max(MAX_MATH_METRICS),
+  })
+  .refine((math) => new Set(math.metrics.map((metric) => metric.id)).size === math.metrics.length, {
+    message: 'Each metric needs its own ID',
+    path: ['metrics'],
+  });
+
 const metricAlarmSettings = z.object({
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   namespace: z.string().min(1).max(MAX_NAME_LENGTH),
@@ -60,6 +97,16 @@ const metricAlarmSettings = z.object({
   threshold: z.number().optional(),
   comparisonOperator: z.enum([...STATIC_COMPARISON_OPERATORS, ...ANOMALY_COMPARISON_OPERATORS]),
   anomalyBandWidth: z.number().positive().optional(),
+  math: mathSettings.optional(),
+  wallClockWindow: z
+    .object({ timezone: z.string().trim().max(MAX_TIMEZONE_LENGTH).optional() })
+    .optional(),
+  warmUp: z
+    .object({
+      minutes: z.number().int().min(1).max(MAX_WARM_UP_MINUTES),
+      waitForFullPeriod: z.boolean(),
+    })
+    .optional(),
   treatMissingData: z.enum(TREAT_MISSING_DATA_VALUES),
   actionsEnabled: z.boolean().optional(),
   alarmActions: actionArns,
@@ -89,14 +136,23 @@ const datapointsWithinPeriods = {
   },
 };
 
+/** Playground's math alarms compare the expression with a static threshold. */
+const mathTakesStaticThreshold = {
+  check: (input: { comparisonOperator: string; math?: unknown }) =>
+    input.math === undefined || !isAnomalyOperator(input.comparisonOperator),
+  options: { message: 'Metric math alarms take a static threshold', path: ['comparisonOperator'] },
+};
+
 const createAlarmSchema = metricAlarmSettings
   .extend({ name: alarmName, tags: alarmTags.optional() })
   .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options)
-  .refine(thresholdMatchesOperator.check, thresholdMatchesOperator.options);
+  .refine(thresholdMatchesOperator.check, thresholdMatchesOperator.options)
+  .refine(mathTakesStaticThreshold.check, mathTakesStaticThreshold.options);
 
 const updateAlarmSchema = metricAlarmSettings
   .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options)
-  .refine(thresholdMatchesOperator.check, thresholdMatchesOperator.options);
+  .refine(thresholdMatchesOperator.check, thresholdMatchesOperator.options)
+  .refine(mathTakesStaticThreshold.check, mathTakesStaticThreshold.options);
 
 const suppressorPeriod = z.number().int().min(0).max(MAX_SUPPRESSOR_PERIOD_SECONDS);
 

@@ -27,6 +27,8 @@ import {
   alarmTypeLabel,
   formatActionsStatus,
   formatConditions,
+  formatEvaluationWindow,
+  formatWarmUp,
   treatMissingDataLabel,
 } from './alarm-format';
 import { alarmPaths } from './alarm-paths';
@@ -34,9 +36,11 @@ import { ChildAlarmsTab, HistoryTab, ParentAlarmsTab, TagsTab } from './AlarmTab
 import { useAlarm, useMutedAlarms, useSetAlarmActionsEnabled } from './alarms-queries';
 import type { AlarmSummary } from './alarms-types';
 import { DeleteAlarmsModal } from './DeleteAlarmsModal';
+import { mathGraphQueries } from './create-alarm/alarm-evaluation-model';
 import { formatQueryTimeRange, formatSchedule, roleNameOf } from './log-alarms/log-alarm-format';
 
 const DEFAULT_RANGE = relativeRange('3h');
+const IN_WARM_UP = 'IN_WARM_UP';
 const ENABLE_ACTIONS = 'enable-actions';
 const DISABLE_ACTIONS = 'disable-actions';
 const SUPPRESSED_BY_LABELS: Readonly<Record<string, string>> = {
@@ -61,22 +65,55 @@ function MutedByValue({ alarmName }: { alarmName: string }) {
   );
 }
 
+function formatDimensions(dimensions: AlarmSummary['dimensions']): string {
+  const pairs = dimensions.map((dimension) => `${dimension.name} = ${dimension.value}`);
+  return pairs.length > 0 ? pairs.join(', ') : '-';
+}
+
+/** The expression and every metric it uses, for a metric math alarm. */
+function mathDetails(alarm: AlarmSummary) {
+  const { math } = alarm;
+  if (!math) return [];
+  return [
+    { label: 'Math expression', value: <Box variant="code">{math.expression}</Box> },
+    { label: 'Expression label', value: math.label ?? '-' },
+    {
+      label: 'Metrics of the expression',
+      value: (
+        <SpaceBetween size="xxs">
+          {math.metrics.map((metric) => (
+            <span key={metric.id}>
+              {`${metric.id}: ${metric.namespace} ${metric.metricName} (${metric.statistic})`}
+              {metric.dimensions.length > 0 ? `, ${formatDimensions(metric.dimensions)}` : ''}
+            </span>
+          ))}
+        </SpaceBetween>
+      ),
+    },
+  ];
+}
+
 function metricDetails(alarm: AlarmSummary) {
-  const dimensions = alarm.dimensions.map((dimension) => `${dimension.name} = ${dimension.value}`);
   const isAnomaly = typeof alarm.anomalyBandWidth === 'number';
   return [
     { label: 'Threshold type', value: isAnomaly ? 'Anomaly detection' : 'Static' },
     { label: 'Threshold', value: formatConditions(alarm) },
-    { label: 'Namespace', value: alarm.namespace ?? '-' },
-    { label: 'Metric name', value: alarm.metricName ?? '-' },
-    { label: 'Dimensions', value: dimensions.length > 0 ? dimensions.join(', ') : '-' },
-    { label: 'Statistic', value: alarm.statistic ?? '-' },
+    ...(alarm.math
+      ? mathDetails(alarm)
+      : [
+          { label: 'Namespace', value: alarm.namespace ?? '-' },
+          { label: 'Metric name', value: alarm.metricName ?? '-' },
+          { label: 'Dimensions', value: formatDimensions(alarm.dimensions) },
+          { label: 'Statistic', value: alarm.statistic ?? '-' },
+        ]),
     { label: 'Period', value: alarm.period === null ? '-' : formatPeriod(alarm.period) },
     {
       label: 'Datapoints to alarm',
       value: `${alarm.datapointsToAlarm ?? alarm.evaluationPeriods} out of ${alarm.evaluationPeriods}`,
     },
     { label: 'Missing data treatment', value: treatMissingDataLabel(alarm.treatMissingData) },
+    { label: 'Evaluation window', value: formatEvaluationWindow(alarm.wallClockWindow) },
+    { label: 'Warm-up period', value: formatWarmUp(alarm.warmUp) },
   ];
 }
 
@@ -162,7 +199,14 @@ function AlarmDetails({ alarm }: { alarm: AlarmSummary }) {
           { label: 'Description', value: alarm.description ?? '-' },
           {
             label: 'State',
-            value: <StatusIndicator type={state.statusType}>{state.label}</StatusIndicator>,
+            value: (
+              <SpaceBetween size="xxs">
+                <StatusIndicator type={state.statusType}>{state.label}</StatusIndicator>
+                {alarm.evaluationState === IN_WARM_UP ? (
+                  <Box variant="small">In warm-up: not evaluated yet</Box>
+                ) : null}
+              </SpaceBetween>
+            ),
           },
           {
             label: 'Last state update (UTC)',
@@ -301,6 +345,7 @@ export function AlarmDetailPage() {
       ) : graphedMetric ? (
         <MetricGraphPanel
           metrics={[graphedMetric]}
+          queries={alarm.math ? mathGraphQueries(alarm.math, graphedMetric.period) : undefined}
           range={range}
           onRangeChange={setRange}
           ariaLabel="Alarm graph"
@@ -314,7 +359,8 @@ export function AlarmDetailPage() {
       ) : (
         <Container>
           <Box color="text-body-secondary">
-            This alarm watches a metric math expression, which Playground does not graph.
+            This alarm watches a Metrics Insights query or metric math that Playground does not
+            graph.
           </Box>
         </Container>
       )}

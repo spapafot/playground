@@ -29,6 +29,14 @@ import type {
   TreatMissingData,
 } from '../alarms-types';
 import {
+  createEvaluationValues,
+  evaluationValuesFrom,
+  toEvaluationSettings,
+  validateEvaluation,
+  type AlarmEvaluationValues,
+  type EvaluationErrors,
+} from './alarm-evaluation-model';
+import {
   MAX_QUERY_RESULTS,
   createLogAlarmValues,
   logAlarmValuesFrom,
@@ -73,6 +81,8 @@ export interface AlarmWizardValues {
   datapointsToAlarmText: string;
   evaluationPeriodsText: string;
   treatMissingData: TreatMissingData;
+  /** Metric math, the evaluation window and the warm-up of a metric alarm. */
+  evaluation: AlarmEvaluationValues;
   /** The scheduled query of a log alarm; datapoints hold its M out of N query results. */
   log: LogAlarmValues;
   actions: AlarmActionDraft[];
@@ -84,7 +94,7 @@ export interface AlarmWizardValues {
   tags: TagDraft[];
 }
 
-export interface MetricStepErrors extends LogStepErrors {
+export interface MetricStepErrors extends LogStepErrors, EvaluationErrors {
   metric?: string;
   statistic?: string;
   threshold?: string;
@@ -112,6 +122,7 @@ export function createInitialValues(): AlarmWizardValues {
     datapointsToAlarmText: DEFAULT_DATAPOINTS,
     evaluationPeriodsText: DEFAULT_DATAPOINTS,
     treatMissingData: 'missing',
+    evaluation: createEvaluationValues(),
     log: createLogAlarmValues(),
     actions: [],
     keptActions: [],
@@ -177,6 +188,7 @@ export function valuesFromAlarm(alarm: AlarmSummary): AlarmWizardValues {
     treatMissingData: isTreatMissingData(alarm.treatMissingData)
       ? alarm.treatMissingData
       : initial.treatMissingData,
+    evaluation: alarm.type === 'MetricAlarm' ? evaluationValuesFrom(alarm) : initial.evaluation,
     actions: drafts,
     keptActions,
     name: alarm.name,
@@ -184,9 +196,13 @@ export function valuesFromAlarm(alarm: AlarmSummary): AlarmWizardValues {
   };
 }
 
-/** Log alarms take static thresholds only. */
+/** Log alarms and metric math alarms take static thresholds only. */
 export function isAnomalyThreshold(values: AlarmWizardValues): boolean {
-  return values.dataSource === 'metrics' && values.thresholdType === 'anomaly';
+  return (
+    values.dataSource === 'metrics' &&
+    values.thresholdType === 'anomaly' &&
+    values.evaluation.math === null
+  );
 }
 
 /** A band width greater than 0, or null. */
@@ -259,7 +275,10 @@ export function validateMetricStep(
   if (datapoints) {
     errors.datapoints = datapoints;
   }
-  return errors;
+  return {
+    ...errors,
+    ...validateEvaluation(values.evaluation, values.period, values.dataSource === 'metrics'),
+  };
 }
 
 export function metricWatchesInstance(values: AlarmWizardValues): boolean {
@@ -362,6 +381,12 @@ export function toAlarmSettings(values: AlarmWizardValues): MetricAlarmSettings 
           threshold: parseThreshold(values.thresholdText) ?? 0,
         }),
     treatMissingData: values.treatMissingData,
+    ...toEvaluationSettings(values.evaluation, {
+      namespace: metric.namespace,
+      metricName: metric.metricName,
+      dimensions: metric.dimensions,
+      statistic: values.statistic.trim(),
+    }),
     ...toActionArns(values.actions, values.keptActions),
   };
 }

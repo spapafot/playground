@@ -158,6 +158,8 @@ export function formatConditions(alarm: AlarmSummary): string {
   if (alarm.metricName === null || alarm.period === null) {
     return '-';
   }
+  // A math alarm compares its expression, which a label names when it has one
+  const subject = alarm.math ? (alarm.math.label ?? alarm.math.expression) : alarm.metricName;
   const datapoints = alarm.datapointsToAlarm ?? alarm.evaluationPeriods;
   const window = formatPeriod(alarm.period * alarm.evaluationPeriods);
   const bandWidth = alarm.anomalyBandWidth;
@@ -168,7 +170,26 @@ export function formatConditions(alarm: AlarmSummary): string {
   if (alarm.threshold === null) {
     return '-';
   }
-  return `${alarm.metricName} ${comparisonSymbol(alarm.comparisonOperator)} ${alarm.threshold} for ${datapoints} datapoints within ${window}`;
+  return `${subject} ${comparisonSymbol(alarm.comparisonOperator)} ${alarm.threshold} for ${datapoints} datapoints within ${window}`;
+}
+
+/** "Wall clock window (Europe/Paris)", or the default sliding window. */
+export function formatEvaluationWindow(
+  wallClockWindow: { timezone?: string | null } | null | undefined,
+): string {
+  if (!wallClockWindow) return 'Sliding window';
+  return `Wall clock window (${wallClockWindow.timezone || 'UTC'})`;
+}
+
+/** "30 minutes, until data fills the evaluation window", or "-" without a warm-up. */
+export function formatWarmUp(
+  warmUp: { minutes: number; waitForFullPeriod: boolean } | null | undefined,
+): string {
+  if (!warmUp) return '-';
+  const duration = `${warmUp.minutes.toLocaleString('en-US')} ${warmUp.minutes === 1 ? 'minute' : 'minutes'}`;
+  return warmUp.waitForFullPeriod
+    ? `${duration}, the whole period`
+    : `${duration}, or until data fills the evaluation window`;
 }
 
 export function hasActions(alarm: AlarmSummary): boolean {

@@ -14,6 +14,31 @@ const COMPOSITE_EVALUATION_PERIODS = 1;
 export const ALARM_TYPES = ['MetricAlarm', 'CompositeAlarm', 'LogAlarm'] as const;
 export type AlarmType = (typeof ALARM_TYPES)[number];
 
+/** A metric the math expression of an alarm uses, by its ID in the expression. */
+export interface AlarmMathMetric {
+  id: string;
+  namespace: string;
+  metricName: string;
+  dimensions: MetricDimension[];
+  statistic: string;
+}
+
+/** The metric math of an alarm: the expression it compares with its threshold. */
+export interface AlarmMath {
+  /** For example m1 + m2. */
+  expression: string;
+  label: string | null;
+  /** The metrics the expression uses; the first one is the alarm's metric. */
+  metrics: AlarmMathMetric[];
+}
+
+/** How long after an alarm is created or updated it waits before it starts to evaluate. */
+export interface AlarmWarmUp {
+  minutes: number;
+  /** True waits the whole warm-up even when data arrives sooner. */
+  waitForFullPeriod: boolean;
+}
+
 /** A log alarm's scheduled CloudWatch Logs query. */
 export interface LogAlarmQuery {
   queryString: string;
@@ -74,6 +99,16 @@ export interface AlarmSummary {
   actionsSuppressedReason: string | null;
   /** The standard deviations of an anomaly detection band the alarm compares with. */
   anomalyBandWidth: number | null;
+  /** The math expression of a metric math alarm; its first metric fills the metric fields. */
+  math: AlarmMath | null;
+  /**
+   * A wall clock evaluation window, with its time zone (null for UTC); null for the default
+   * sliding window.
+   */
+  wallClockWindow: { timezone: string | null } | null;
+  warmUp: AlarmWarmUp | null;
+  /** IN_WARM_UP while a warm-up holds the evaluation back. */
+  evaluationState: string | null;
   logQuery: LogAlarmQuery | null;
 }
 
@@ -101,8 +136,20 @@ const NO_COMPOSITE_FIELDS = {
 
 type MetricFields = Pick<
   AlarmSummary,
-  'namespace' | 'metricName' | 'dimensions' | 'statistic' | 'period' | 'unit' | 'anomalyBandWidth'
+  | 'namespace'
+  | 'metricName'
+  | 'dimensions'
+  | 'statistic'
+  | 'period'
+  | 'unit'
+  | 'anomalyBandWidth'
+  | 'math'
+  | 'wallClockWindow'
+  | 'warmUp'
+  | 'evaluationState'
 >;
+
+const NO_EVALUATION_SETTINGS = { wallClockWindow: null, warmUp: null, evaluationState: null };
 
 function noMetricFields(): MetricFields {
   return {
@@ -113,6 +160,8 @@ function noMetricFields(): MetricFields {
     period: null,
     unit: null,
     anomalyBandWidth: null,
+    math: null,
+    ...NO_EVALUATION_SETTINGS,
   };
 }
 
@@ -136,18 +185,89 @@ function anomalyDetectionMetric(
   return query?.MetricStat?.Metric && Number.isFinite(bandWidth) ? { query, bandWidth } : null;
 }
 
+/**
+ * The math of an alarm whose Metrics are metrics plus one expression that returns data, as
+ * Playground and the console build them. Null for other Metrics, such as a Metrics Insights query.
+ */
+function alarmMath(alarm: MetricAlarm): { math: AlarmMath; firstQuery: MetricDataQuery } | null {
+  const queries = alarm.Metrics ?? [];
+  const returned = queries.filter((query) => query.ReturnData ?? true);
+  const [expressionQuery] = returned;
+  if (returned.length !== 1 || !expressionQuery?.Expression) return null;
+  const metricQueries = queries.filter((query) => query !== expressionQuery);
+  const metrics: AlarmMathMetric[] = [];
+  for (const query of metricQueries) {
+    const metric = query.MetricStat?.Metric;
+    if (!query.Id || !metric?.Namespace || !metric.MetricName || !query.MetricStat?.Stat) {
+      return null;
+    }
+    metrics.push({
+      id: query.Id,
+      namespace: metric.Namespace,
+      metricName: metric.MetricName,
+      dimensions: (metric.Dimensions ?? []).map(toMetricDimension),
+      statistic: query.MetricStat.Stat,
+    });
+  }
+  const [firstQuery] = metricQueries;
+  if (!firstQuery) return null;
+  return {
+    math: { expression: expressionQuery.Expression, label: expressionQuery.Label ?? null, metrics },
+    firstQuery,
+  };
+}
+
+function metricQueryFields(
+  query: MetricDataQuery,
+): Omit<MetricFields, 'anomalyBandWidth' | 'math'> {
+  const stat = query.MetricStat;
+  return {
+    namespace: stat?.Metric?.Namespace ?? null,
+    metricName: stat?.Metric?.MetricName ?? null,
+    dimensions: (stat?.Metric?.Dimensions ?? []).map(toMetricDimension),
+    statistic: stat?.Stat ?? null,
+    period: stat?.Period ?? null,
+    unit: stat?.Unit ?? null,
+    ...NO_EVALUATION_SETTINGS,
+  };
+}
+
+function evaluationSettings(
+  alarm: MetricAlarm,
+): Pick<MetricFields, 'wallClockWindow' | 'warmUp' | 'evaluationState'> {
+  const wallClock = alarm.EvaluationWindow?.WallClockWindow;
+  const warmUp = alarm.WarmUpConfiguration;
+  return {
+    wallClockWindow: wallClock ? { timezone: wallClock.Timezone || null } : null,
+    warmUp:
+      warmUp?.WarmUpPeriodDurationInMinutes !== undefined
+        ? {
+            minutes: warmUp.WarmUpPeriodDurationInMinutes,
+            waitForFullPeriod: warmUp.OnlyStartEvaluatingAfterWarmUpPeriodEnds ?? false,
+          }
+        : null,
+    evaluationState: alarm.EvaluationState ?? null,
+  };
+}
+
 function metricFields(alarm: MetricAlarm): MetricFields {
+  const evaluation = evaluationSettings(alarm);
   const anomaly = anomalyDetectionMetric(alarm);
   if (anomaly) {
-    const stat = anomaly.query.MetricStat;
     return {
-      namespace: stat?.Metric?.Namespace ?? null,
-      metricName: stat?.Metric?.MetricName ?? null,
-      dimensions: (stat?.Metric?.Dimensions ?? []).map(toMetricDimension),
-      statistic: stat?.Stat ?? null,
-      period: stat?.Period ?? null,
-      unit: stat?.Unit ?? null,
+      ...metricQueryFields(anomaly.query),
       anomalyBandWidth: anomaly.bandWidth,
+      math: null,
+      ...evaluation,
+    };
+  }
+  const math = alarmMath(alarm);
+  if (math) {
+    return {
+      ...metricQueryFields(math.firstQuery),
+      anomalyBandWidth: null,
+      math: math.math,
+      ...evaluation,
     };
   }
   return {
@@ -158,6 +278,8 @@ function metricFields(alarm: MetricAlarm): MetricFields {
     period: alarm.Period ?? null,
     unit: alarm.Unit ?? null,
     anomalyBandWidth: null,
+    math: null,
+    ...evaluation,
   };
 }
 

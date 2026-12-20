@@ -20,7 +20,15 @@ import {
 import { describeAlarmTrigger, describeAnomalyTrigger } from '../alarm-format';
 import { LOG_ALARM_ACTION_KINDS } from '../actions/alarm-actions-model';
 import { LogQueryStep } from '../log-alarms/LogQueryStep';
+import {
+  mathGraphQueries,
+  nextMetricId,
+  type AlarmEvaluationValues,
+  type MathValues,
+} from './alarm-evaluation-model';
 import { AnomalyThresholdFields, EvaluationFields, StaticThresholdFields } from './ConditionFields';
+import { EvaluationSettingsFields } from './EvaluationSettingsFields';
+import { MathExpressionContainer } from './MathExpressionContainer';
 import {
   isAnomalyThreshold,
   parseThreshold,
@@ -55,8 +63,10 @@ interface MetricStepProps {
  * scheduled query of a log alarm.
  */
 export function MetricStep({ values, errors, isEdit, onChange }: MetricStepProps) {
-  const [isSelectingMetric, setIsSelectingMetric] = useState(false);
+  // Select metric picks the alarm's metric, or a metric the math expression adds
+  const [selecting, setSelecting] = useState<'main' | 'math' | null>(null);
   const graphedMetric = toGraphedMetric(values);
+  const math = values.evaluation.math;
 
   /** Log alarms take fewer kinds of actions, so the others are dropped. */
   function changeDataSource(dataSource: AlarmDataSource): void {
@@ -106,17 +116,28 @@ export function MetricStep({ values, errors, isEdit, onChange }: MetricStepProps
           values={values}
           errors={errors}
           onChange={onChange}
-          onSelectMetric={() => setIsSelectingMetric(true)}
+          onSelectMetric={() => setSelecting('main')}
+          onAddMathMetric={() => setSelecting('math')}
         />
       )}
-      {isSelectingMetric && (
+      {selecting !== null && (
         <SelectMetricModal
-          initialMetric={graphedMetric}
-          onDismiss={() => setIsSelectingMetric(false)}
+          initialMetric={selecting === 'main' ? graphedMetric : null}
+          onDismiss={() => setSelecting(null)}
           onSelect={(metric) => {
             const { stat, period, ...summary } = metric;
-            onChange({ metric: summary, statistic: stat, period });
-            setIsSelectingMetric(false);
+            if (selecting === 'main') {
+              onChange({ metric: summary, statistic: stat, period });
+            } else if (math) {
+              const added = { id: nextMetricId(math), ...summary, statistic: stat };
+              onChange({
+                evaluation: {
+                  ...values.evaluation,
+                  math: { ...math, otherMetrics: [...math.otherMetrics, added] },
+                },
+              });
+            }
+            setSelecting(null);
           }}
         />
       )}
@@ -130,11 +151,33 @@ function MetricFields({
   errors,
   onChange,
   onSelectMetric,
-}: Omit<MetricStepProps, 'isEdit'> & { onSelectMetric: () => void }) {
+  onAddMathMetric,
+}: Omit<MetricStepProps, 'isEdit'> & { onSelectMetric: () => void; onAddMathMetric: () => void }) {
   const [previewRange, setPreviewRange] = useState<GraphTimeRange>(PREVIEW_RANGE);
   const graphedMetric = toGraphedMetric(values);
   const threshold = parseThreshold(values.thresholdText);
-  const metricName = values.metric?.metricName ?? 'the metric';
+  const math = values.evaluation.math;
+  const metricName = math
+    ? math.label.trim() || math.expression.trim() || 'the expression'
+    : (values.metric?.metricName ?? 'the metric');
+  const previewQueries =
+    math && graphedMetric && values.metric
+      ? mathGraphQueries(
+          {
+            expression: math.expression,
+            label: math.label,
+            metrics: [
+              { id: math.mainMetricId, ...values.metric, statistic: graphedMetric.stat },
+              ...math.otherMetrics,
+            ],
+          },
+          values.period,
+        )
+      : undefined;
+
+  function changeEvaluation(changes: Partial<AlarmEvaluationValues>): void {
+    onChange({ evaluation: { ...values.evaluation, ...changes } });
+  }
   const isAnomaly = isAnomalyThreshold(values);
   const datapoints = Number(values.datapointsToAlarmText) || 1;
   const periods = Number(values.evaluationPeriodsText) || 1;
@@ -159,6 +202,7 @@ function MetricFields({
       >
         <MetricGraphPanel
           metrics={graphedMetric ? [graphedMetric] : []}
+          queries={previewQueries}
           range={previewRange}
           onRangeChange={setPreviewRange}
           title="Preview"
@@ -241,13 +285,23 @@ function MetricFields({
         />
       </Container>
       {metricContainer}
+      {values.metric && (
+        <MathExpressionContainer
+          math={math}
+          mainMetric={values.metric}
+          mainStatistic={values.statistic}
+          errors={errors}
+          onChange={(nextMath: MathValues | null) => changeEvaluation({ math: nextMath })}
+          onAddMetric={onAddMathMetric}
+        />
+      )}
       {/* As in the console, the conditions appear once a metric is selected */}
       {values.metric && (
         <Container header={<Header variant="h2">Conditions</Header>}>
           <SpaceBetween size="l">
             <FormField label="Threshold type">
               <Tiles
-                value={values.thresholdType}
+                value={math ? 'static' : values.thresholdType}
                 ariaLabel="Threshold type"
                 columns={THRESHOLD_TYPE_COLUMNS}
                 items={[
@@ -255,7 +309,10 @@ function MetricFields({
                   {
                     value: 'anomaly',
                     label: 'Anomaly detection',
-                    description: 'Use a band as a threshold',
+                    description: math
+                      ? 'Not available for a math expression'
+                      : 'Use a band as a threshold',
+                    disabled: math !== null,
                   },
                 ]}
                 onChange={({ detail }) =>
@@ -279,6 +336,11 @@ function MetricFields({
               />
             )}
             <EvaluationFields values={values} errors={errors} onChange={onChange} />
+            <EvaluationSettingsFields
+              values={values.evaluation}
+              errors={errors}
+              onChange={changeEvaluation}
+            />
           </SpaceBetween>
         </Container>
       )}
