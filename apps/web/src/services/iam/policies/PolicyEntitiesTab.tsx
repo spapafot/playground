@@ -22,7 +22,8 @@ import type { PolicySummary } from '../iam-types';
 import { BoundaryEntitiesTable } from './BoundaryEntitiesTable';
 import { AttachEntitiesModal } from './PolicyEntityModals';
 import {
-  ENTITY_COLUMN_DEFINITIONS,
+  entityColumns,
+  useEntityLockedReason,
   entityKey,
   matchesEntity,
   toEntityRef,
@@ -102,6 +103,7 @@ function DetachEntitiesModal({
 /** The policy Entities attached tab: as a permissions policy, then as a permissions boundary. */
 export function PolicyEntitiesTab({ policy }: { policy: PolicySummary }) {
   const { data: entities, error, isPending, refetch } = usePolicyEntities(policy.arn);
+  const lockedReasonOf = useEntityLockedReason();
   const [typeFilter, setTypeFilter] = useState(ALL_ENTITY_TYPES);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [openModal, setOpenModal] = useState<'attach' | 'detach' | null>(null);
@@ -152,7 +154,8 @@ export function PolicyEntitiesTab({ policy }: { policy: PolicySummary }) {
       <Table
         {...collectionProps}
         items={items}
-        columnDefinitions={ENTITY_COLUMN_DEFINITIONS}
+        columnDefinitions={entityColumns(lockedReasonOf)}
+        isItemDisabled={(entity) => lockedReasonOf(entity) !== undefined}
         selectionType="multi"
         trackBy={entityKey}
         variant="container"

@@ -1,5 +1,7 @@
 import { AccessAnalyzerClient } from '@aws-sdk/client-accessanalyzer';
 import { IAMClient } from '@aws-sdk/client-iam';
+import { GetCallerIdentityCommand, STSClient } from '@aws-sdk/client-sts';
+import { mockClient } from 'aws-sdk-client-mock';
 import type { Hono } from 'hono';
 import { toApiError } from '../../emulator/errors.js';
 import type { IamContext } from './iam-context.js';
@@ -14,7 +16,8 @@ const TEST_CLIENT_CONFIG = {
 export function createTestIamContext(): IamContext {
   const iam = new IAMClient(TEST_CLIENT_CONFIG);
   const accessAnalyzer = new AccessAnalyzerClient(TEST_CLIENT_CONFIG);
-  return { iam: () => iam, accessAnalyzer: () => accessAnalyzer };
+  const sts = new STSClient(TEST_CLIENT_CONFIG);
+  return { iam: () => iam, accessAnalyzer: () => accessAnalyzer, sts: () => sts };
 }
 
 /** Adds the app's error mapping, so a test sees the status the web would (404, 409). */
@@ -50,4 +53,16 @@ export async function callRoute(
 /** An IAM error as the SDK throws it. */
 export function iamError(name: string, status: number, message = name): Error {
   return Object.assign(new Error(message), { name, $metadata: { httpStatusCode: status } });
+}
+
+/**
+ * Answers GetCallerIdentity as the emulator's own user, so tests of the routes that protect
+ * Playground's signing identity never reach real STS.
+ */
+export function mockSigningIdentity(userName = 'emulator'): ReturnType<typeof mockClient> {
+  const stsMock = mockClient(STSClient);
+  stsMock
+    .on(GetCallerIdentityCommand)
+    .resolves({ Arn: `arn:aws:iam::000000000000:user/${userName}` });
+  return stsMock;
 }

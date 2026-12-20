@@ -13,6 +13,7 @@ import { PolicyPickerTable } from '../components/PolicyPickerTable';
 import { UserPickerTable } from '../components/UserPickerTable';
 import { iamPaths } from '../iam-paths';
 import { useCreateGroup } from '../iam-queries';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 
 const HTTP_CONFLICT = 409;
 const MAX_GROUP_NAME_LENGTH = 128;
@@ -37,6 +38,7 @@ export function CreateGroupPage() {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createGroup = useCreateGroup();
+  const protectedReasons = useProtectedReasons();
   const [groupName, setGroupName] = useState('');
   const [userNames, setUserNames] = useState<string[]>([]);
   const [policyArns, setPolicyArns] = useState<string[]>([]);
@@ -114,6 +116,7 @@ export function CreateGroupPage() {
             }
             selectedNames={userNames}
             onSelectionChange={setUserNames}
+            disabledReasonOf={protectedReasons.user}
           />
           <PolicyPickerTable
             title="Attach permissions policies - Optional"

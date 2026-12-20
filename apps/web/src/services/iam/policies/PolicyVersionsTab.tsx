@@ -21,6 +21,7 @@ import {
   useSetDefaultPolicyVersion,
 } from '../iam-queries';
 import type { PolicySummary, PolicyVersionSummary } from '../iam-types';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 
 const RESOURCE_LABEL = 'versions';
 const VERSIONS_DESCRIPTION =
@@ -126,6 +127,7 @@ export function PolicyVersionsTab({ policy }: { policy: PolicySummary }) {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   // AWS managed policies are versioned by AWS only
   const isEditable = policy.type === 'Customer managed';
+  const lockedReason = useProtectedReasons().policy(policy.arn);
 
   const { items, actions, collectionProps, paginationProps } = useCollection(versions ?? [], {
     pagination: { pageSize },
@@ -184,7 +186,8 @@ export function PolicyVersionsTab({ policy }: { policy: PolicySummary }) {
             actions={
               <SpaceBetween direction="horizontal" size="xs">
                 <Button
-                  disabled={selected.length !== 1}
+                  disabled={selected.length !== 1 || lockedReason !== undefined}
+                  disabledReason={lockedReason}
                   loading={setDefaultVersion.isPending}
                   onClick={() => firstSelected && setAsDefault(firstSelected.versionId)}
                 >

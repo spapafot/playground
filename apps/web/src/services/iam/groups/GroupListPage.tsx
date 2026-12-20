@@ -18,6 +18,7 @@ import { formatTimeAgo } from '../iam-format';
 import { iamPaths } from '../iam-paths';
 import { useGroups } from '../iam-queries';
 import type { GroupSummary } from '../iam-types';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 import { DeleteGroupsModal } from './DeleteGroupsModal';
 
 const RESOURCE_LABEL = 'user groups';
@@ -65,6 +66,7 @@ function matchesGroup(group: GroupSummary, filteringText: string): boolean {
 export function GroupListPage() {
   const { data: groups, error, isPending, isFetching, refetch } = useGroups();
   const navigate = useNavigate();
+  const protectedReasons = useProtectedReasons();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
@@ -93,6 +95,9 @@ export function GroupListPage() {
     });
 
   const selectedGroups = collectionProps.selectedItems ?? [];
+  const deleteLockedReason = protectedReasons.groups(
+    selectedGroups.map((group) => group.groupName),
+  );
   const totalCount = groups?.length ?? 0;
 
   return (
@@ -141,7 +146,8 @@ export function GroupListPage() {
                   onClick={() => void refetch()}
                 />
                 <Button
-                  disabled={selectedGroups.length === 0}
+                  disabled={selectedGroups.length === 0 || deleteLockedReason !== undefined}
+                  disabledReason={deleteLockedReason}
                   onClick={() => setIsDeleteModalOpen(true)}
                 >
                   Delete

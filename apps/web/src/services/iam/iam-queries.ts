@@ -10,6 +10,7 @@ import {
 
 import { ApiError } from '../../api/client';
 import { queryKeys } from '../../api/queries';
+import { isPolicyArn } from './iam-names';
 import { iamApi } from './iam-api';
 import type {
   AccessKeyDetail,
@@ -184,6 +185,7 @@ export function usePolicy(policyArn: string): UseQueryResult<PolicyDetail, ApiEr
   return useQuery<PolicyDetail, ApiError>({
     queryKey: iamQueryKeys.policy(policyArn),
     queryFn: () => iamApi.getPolicy(policyArn),
+    enabled: isPolicyArn(policyArn),
   });
 }
 

@@ -7,7 +7,13 @@ import {
 } from '@aws-sdk/client-iam';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callRoute, createTestIamContext, iamError, withApiErrors } from '../iam-test-context.js';
+import {
+  callRoute,
+  createTestIamContext,
+  iamError,
+  mockSigningIdentity,
+  withApiErrors,
+} from '../iam-test-context.js';
 import { createPermissionsBoundaryRoutes } from './routes.js';
 
 const iamMock = mockClient(IAMClient);
@@ -16,6 +22,8 @@ const POLICY_ARN = 'arn:aws:iam::000000000000:policy/boundary';
 function routes() {
   return withApiErrors(createPermissionsBoundaryRoutes(createTestIamContext()));
 }
+
+mockSigningIdentity();
 
 beforeEach(() => {
   iamMock.reset();

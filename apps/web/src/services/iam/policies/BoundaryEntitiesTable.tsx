@@ -19,7 +19,8 @@ import {
   useRemoveBoundaries,
 } from './PolicyEntityModals';
 import {
-  ENTITY_COLUMN_DEFINITIONS,
+  entityColumns,
+  useEntityLockedReason,
   entityKey,
   matchesEntity,
   toEntityRow,
@@ -60,6 +61,7 @@ type OpenModal = { kind: 'set' } | { kind: 'remove' | 'change'; entities: Entity
 /** "Attached as a permissions boundary" on the policy Entities attached tab. */
 export function BoundaryEntitiesTable({ policy }: { policy: PolicySummary }) {
   const { data: entities, error, isPending, refetch } = useBoundedEntities(policy.arn);
+  const lockedReasonOf = useEntityLockedReason();
   const [openModal, setOpenModal] = useState<OpenModal>(null);
   const rows = (entities ?? []).map(toEntityRow);
 
@@ -98,7 +100,8 @@ export function BoundaryEntitiesTable({ policy }: { policy: PolicySummary }) {
       <Table
         {...collectionProps}
         items={items}
-        columnDefinitions={ENTITY_COLUMN_DEFINITIONS}
+        columnDefinitions={entityColumns(lockedReasonOf)}
+        isItemDisabled={(entity) => lockedReasonOf(entity) !== undefined}
         selectionType="multi"
         trackBy={entityKey}
         variant="container"

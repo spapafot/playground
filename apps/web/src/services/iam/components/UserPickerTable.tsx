@@ -16,17 +16,26 @@ import { formatTimeAgo } from '../iam-format';
 import { iamPaths } from '../iam-paths';
 import { useUsers } from '../iam-queries';
 import type { UserSummary } from '../iam-types';
+import { LockedName } from '../protected-entities/LockedName';
 
 const RESOURCE_LABEL = 'users';
 export const USERS_TABLE_DESCRIPTION =
   'An IAM user is an entity that you create in AWS to represent the person or application that ' +
   'uses it to interact with AWS.';
 
-const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<UserSummary>[] = [
+type DisabledReasonOf = (userName: string) => string | undefined;
+
+const buildColumns = (
+  disabledReasonOf: DisabledReasonOf,
+): TableProps.ColumnDefinition<UserSummary>[] => [
   {
     id: 'userName',
     header: 'User name',
-    cell: (user) => <RouterLink href={iamPaths.user(user.userName)}>{user.userName}</RouterLink>,
+    cell: (user) => (
+      <LockedName reason={disabledReasonOf(user.userName)}>
+        <RouterLink href={iamPaths.user(user.userName)}>{user.userName}</RouterLink>
+      </LockedName>
+    ),
     sortingField: 'userName',
     isRowHeader: true,
   },
@@ -59,7 +68,11 @@ interface UserPickerTableProps {
   selectionType?: 'single' | 'multi';
   /** Replaces the users table description. */
   description?: string;
+  /** Why a user can't be chosen, for example Playground's own user when adding to a group. */
+  disabledReasonOf?: DisabledReasonOf;
 }
+
+const NO_DISABLED_USERS: DisabledReasonOf = () => undefined;
 
 /** Users table of Create user group, "Add users" and "Copy permissions" (User name | ...). */
 export function UserPickerTable({
@@ -69,6 +82,7 @@ export function UserPickerTable({
   excludedNames = [],
   selectionType = 'multi',
   description = USERS_TABLE_DESCRIPTION,
+  disabledReasonOf = NO_DISABLED_USERS,
 }: UserPickerTableProps) {
   const { data: users, error, isPending, isFetching, refetch } = useUsers();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -91,7 +105,10 @@ export function UserPickerTable({
       sorting: { defaultState: { sortingColumn: { sortingField: 'userName' } } },
     });
 
-  const selectedItems = offeredUsers.filter((user) => selectedNames.includes(user.userName));
+  const selectedItems = offeredUsers.filter(
+    (user) =>
+      selectedNames.includes(user.userName) && disabledReasonOf(user.userName) === undefined,
+  );
   const counter =
     selectedItems.length > 0
       ? `(${selectedItems.length}/${offeredUsers.length})`
@@ -109,8 +126,9 @@ export function UserPickerTable({
       <Table
         {...collectionProps}
         items={items}
-        columnDefinitions={COLUMN_DEFINITIONS}
+        columnDefinitions={buildColumns(disabledReasonOf)}
         selectionType={selectionType}
+        isItemDisabled={(user) => disabledReasonOf(user.userName) !== undefined}
         selectedItems={selectedItems}
         onSelectionChange={({ detail }) =>
           onSelectionChange(detail.selectedItems.map((user) => user.userName))

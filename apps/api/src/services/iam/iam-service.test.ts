@@ -51,6 +51,7 @@ import {
   GetLoginProfileCommand,
   CreateLoginProfileCommand,
 } from '@aws-sdk/client-iam';
+import { GetCallerIdentityCommand, STSClient } from '@aws-sdk/client-sts';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createIamService } from './iam-service.js';
@@ -63,16 +64,37 @@ const AWS_POLICY_ARN = 'arn:aws:iam::aws:policy/ReadOnlyAccess';
 const CREATED = new Date('2026-11-14T10:00:00.000Z');
 
 const iamMock = mockClient(IAMClient);
+const stsMock = mockClient(STSClient);
+const SIGNING_USER_NAME = 'emulator';
 const service = createIamService(
   () =>
     new IAMClient({
       region: 'us-east-1',
       credentials: { accessKeyId: CALLER_KEY_ID, secretAccessKey: 'secret' },
     }),
+  () => new STSClient({ region: 'us-east-1' }),
 );
 
 beforeEach(() => {
   iamMock.reset();
+  stsMock.reset();
+  stsMock.on(GetCallerIdentityCommand).resolves({
+    Arn: `arn:aws:iam::000000000000:user/${SIGNING_USER_NAME}`,
+  });
+  // The signing user is in no group and has no policies unless a test says otherwise
+  iamMock.on(ListGroupsForUserCommand, { UserName: SIGNING_USER_NAME }).resolves({ Groups: [] });
+  iamMock
+    .on(ListAttachedUserPoliciesCommand, { UserName: SIGNING_USER_NAME })
+    .resolves({ AttachedPolicies: [] });
+  iamMock.on(GetUserCommand, { UserName: SIGNING_USER_NAME }).resolves({
+    User: {
+      UserName: SIGNING_USER_NAME,
+      Path: '/',
+      UserId: 'AIDA0',
+      Arn: 'arn:aws:iam::000000000000:user/emulator',
+      CreateDate: CREATED,
+    },
+  });
 });
 
 const CREATED_ROLE = {
@@ -583,10 +605,13 @@ describe('deleteUser', () => {
     });
 
     // Act
-    const result = service.deleteUser('emulator');
+    const result = service.deleteUser(SIGNING_USER_NAME);
 
     // Assert
-    await expect(result).rejects.toMatchObject({ name: 'ProtectedCredentialsException' });
+    await expect(result).rejects.toMatchObject({
+      name: 'ProtectedIdentityException',
+      $metadata: { httpStatusCode: 409 },
+    });
     expect(iamMock.commandCalls(DeleteAccessKeyCommand)).toHaveLength(0);
     expect(iamMock.commandCalls(DeleteUserCommand)).toHaveLength(0);
   });

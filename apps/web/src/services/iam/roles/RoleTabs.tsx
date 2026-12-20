@@ -13,6 +13,7 @@ import { useTabParam } from '../components/use-tab-param';
 import { iamPaths } from '../iam-paths';
 import { useSetRoleTags } from '../iam-queries';
 import { PermissionsBoundarySection } from '../permissions-boundary/PermissionsBoundarySection';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 import type { RoleDetail } from '../iam-types';
 import { RevokeSessionsTab } from './RevokeSessionsTab';
 
@@ -28,7 +29,7 @@ interface RoleTabProps {
   role: RoleDetail;
 }
 
-function TrustRelationshipsTab({ role }: RoleTabProps) {
+function TrustRelationshipsTab({ role, lockedReason }: RoleTabProps & { lockedReason?: string }) {
   const navigate = useNavigate();
   return (
     <Container
@@ -37,7 +38,11 @@ function TrustRelationshipsTab({ role }: RoleTabProps) {
           variant="h2"
           description="Entities that can assume this role under specified conditions."
           actions={
-            <Button onClick={() => navigate(iamPaths.editTrustPolicy(role.roleName))}>
+            <Button
+              disabled={lockedReason !== undefined}
+              disabledReason={lockedReason}
+              onClick={() => navigate(iamPaths.editTrustPolicy(role.roleName))}
+            >
               Edit trust policy
             </Button>
           }
@@ -58,6 +63,7 @@ function TagsTab({ role }: RoleTabProps) {
 
 export function RoleTabs({ role }: RoleTabProps) {
   const [activeTabId, setActiveTabId] = useTabParam(ROLE_TAB_IDS);
+  const lockedReason = useProtectedReasons().role(role);
   const tabs: TabsProps.Tab[] = [
     {
       id: 'permissions',
@@ -70,11 +76,13 @@ export function RoleTabs({ role }: RoleTabProps) {
             arn={role.arn}
             description="You can attach up to 20 managed policies."
             thirdColumn="attachedEntities"
+            lockedReason={lockedReason}
           />
           <PermissionsBoundarySection
             kind="role"
             name={role.roleName}
             boundaryArn={role.permissionsBoundaryArn}
+            lockedReason={lockedReason}
           />
         </SpaceBetween>
       ),
@@ -82,7 +90,7 @@ export function RoleTabs({ role }: RoleTabProps) {
     {
       id: 'trust-relationships',
       label: 'Trust relationships',
-      content: <TrustRelationshipsTab role={role} />,
+      content: <TrustRelationshipsTab role={role} lockedReason={lockedReason} />,
     },
     {
       id: 'tags',
@@ -97,7 +105,7 @@ export function RoleTabs({ role }: RoleTabProps) {
     {
       id: 'revoke-sessions',
       label: 'Revoke sessions',
-      content: <RevokeSessionsTab roleName={role.roleName} />,
+      content: <RevokeSessionsTab roleName={role.roleName} lockedReason={lockedReason} />,
     },
   ];
 

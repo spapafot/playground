@@ -250,4 +250,19 @@ describe('PolicyDetailPage', () => {
       );
     });
   });
+
+  describe('when the URL holds no policy ARN', () => {
+    it('should show the not-found state without asking for the policy', async () => {
+      // Arrange
+      const fetchMock = mockApi({});
+
+      // Act
+      renderApp('/iam/policies/not-an-arn');
+
+      // Assert
+      expect(await screen.findByText('Policy not found')).toBeInTheDocument();
+      const requestedPaths = fetchMock.mock.calls.map(([input]) => String(input));
+      expect(requestedPaths.some((path) => path.includes('not-an-arn'))).toBe(false);
+    });
+  });
 });

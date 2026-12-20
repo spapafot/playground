@@ -14,7 +14,14 @@ import { useRevokeRoleSessions } from '../iam-queries';
 const REVOKE_POLICY_NAME = 'AWSRevokeOlderSessions';
 
 /** The role's "Revoke sessions" tab (built without a capture). */
-export function RevokeSessionsTab({ roleName }: { roleName: string }) {
+export function RevokeSessionsTab({
+  roleName,
+  lockedReason,
+}: {
+  roleName: string;
+  /** Why the role can't be changed (protected-entities.ts), if it can't. */
+  lockedReason?: string;
+}) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const revokeSessions = useRevokeRoleSessions(roleName);
@@ -40,7 +47,15 @@ export function RevokeSessionsTab({ roleName }: { roleName: string }) {
       header={
         <Header
           variant="h2"
-          actions={<Button onClick={() => setIsModalOpen(true)}>Revoke active sessions</Button>}
+          actions={
+            <Button
+              disabled={lockedReason !== undefined}
+              disabledReason={lockedReason}
+              onClick={() => setIsModalOpen(true)}
+            >
+              Revoke active sessions
+            </Button>
+          }
         >
           Revoke active sessions
         </Header>

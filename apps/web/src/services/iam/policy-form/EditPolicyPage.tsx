@@ -14,7 +14,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { PolicySummaryView } from '../policy-visual/PolicySummaryView';
 import { formatPolicyDocument } from '../iam-format';
-import { policyNameFromArn } from '../iam-names';
+import { isPolicyArn, policyNameFromArn } from '../iam-names';
 import { iamPaths } from '../iam-paths';
 import { useCreatePolicyVersion, usePolicy } from '../iam-queries';
 import { POLICY_WIZARD_I18N, STEP_INDEX, validateDocument } from './policy-form-model';
@@ -130,7 +130,7 @@ export function EditPolicyPage() {
   const { arn: policyArn = '' } = useParams();
   const { data: policy, error, isPending, refetch } = usePolicy(policyArn);
 
-  if (isNotFound(error)) {
+  if (isNotFound(error) || !isPolicyArn(policyArn)) {
     return (
       <NotFoundState
         title="Policy not found"

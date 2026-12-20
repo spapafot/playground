@@ -198,7 +198,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 
 - Edit role summary (built without a capture): a dialog "Edit role summary" with "Description" (textarea, "Add a short explanation for this role.", "Maximum 1000 characters."; empty clears it) and "Maximum session duration" (Select "1 hour", "2 hours", "4 hours", "8 hours", "12 hours", "Custom duration"; custom asks for "Duration in seconds", "From 3600 to 43200 seconds (1 to 12 hours)."). Primary "Save changes", flash "Role `<role name>` updated.".
 - Tabs in order: "Permissions", "Trust relationships", "Tags (2)" (counter), "Last Accessed", "Revoke sessions".
-- Revoke sessions tab (built without a capture): container "Revoke active sessions" with the action "Revoke active sessions" and two paragraphs (what revoking does; that Playground adds the inline policy `AWSRevokeOlderSessions`, as the console does). The dialog "Revoke active sessions?" needs the checkbox "I acknowledge that I am revoking all active sessions for this role." before its primary "Revoke active sessions"; flash "Active sessions of `<role name>` revoked.". The policy denies `*` on `*` with `DateLessThan` `aws:TokenIssueTime` = the time of the request.
+- Revoke sessions tab (built without a capture): container "Revoke active sessions" with the action "Revoke active sessions" and two paragraphs (what revoking does; that Playground adds the inline policy `AWSRevokeOlderSessions`, as the console does). The dialog "Revoke active sessions?" needs the checkbox "I acknowledge that I am revoking all active sessions for this role." before its primary "Revoke active sessions"; flash "Active sessions of `<role name>` revoked.". The policy denies `*` on `*` with `DateLessThan` `aws:TokenIssueTime` = the time of the request. The tab keeps the console's text (sessions issued later keep their permissions), although the emulator also denies later sessions while the policy exists (see "Emulator behaviour").
 
 ### Permissions tab
 
@@ -694,6 +694,18 @@ The console opens the simulator as a separate application in a new tab. Playgrou
 - Create access key, step 3 "Retrieve access keys" replaces the wizard once the key exists (the shared wizard always offers "Previous"): success alert, "Access key" table (Access key with copy | Secret access key masked "\*\*\*\*\*\*\*\*\*\*\*\*\*\*\*\*" with copy and a "Show" / "Hide" toggle), "Access key best practices" bullets, footer "Download .csv file" (`<user name>_accessKeys.csv`) and primary "Done". The secret lives only in the page's memory. On step 2 the wizard's next button reads "Create access key". Step 1's "Alternative recommended" texts are conventions.
 - "Add user to groups" (user Groups tab) and "Add users" (group Users tab) are pages with the group table of Create user step 2 / the user table of Create user group, minus current memberships.
 
+## Identity Playground signs with
+
+Playground signs every emulator request as one IAM identity: the `emulator` user, which GetCallerIdentity names. A permissions boundary, a Deny policy or a detached grant on that user would also deny the request that undoes it, and Playground would stay cut off until the emulator is recreated. So that identity, and everything that grants it permissions, is read-only in Playground:
+
+- The user: attach and detach policies, put and delete inline policies, set and remove the permissions boundary, add to and remove from groups (also as a member of a new group), delete. Its access key stays protected as before (no delete, no deactivate).
+- The user groups it belongs to: attach and detach policies, put and delete inline policies, delete.
+- The customer managed policies attached to it or to its groups, and its boundary policy: Edit (create a version), Set as default, Delete.
+
+The API refuses these requests with 409 and "Playground signs its requests as this user, so it can't change its permissions." (for a group: "... as a member of this user group, so it can't change the group's permissions."; for a policy: "... as a user this policy applies to, so it can't change the policy."). The pages show the matching buttons disabled with the same reason, and the pickers (Attach / Detach / Set as permissions boundary, Add users, Create user group) list these entities disabled with the reason under the name, not hidden.
+
+Service-linked roles (path `/aws-service-role/`) are treated the same way with AWS's reason ("This service-linked role is only modifiable by AWS."): their policies, boundary, trust policy, Revoke sessions and Delete are disabled. Edit summary and tags stay available, as AWS allows them.
+
 ## Left out of Playground
 
 - Side nav: the search results for policy actions and account tasks, "Root access management", "Temporary delegation requests", "Unused access" under Access Analyzer, "Multi-account access", "Related consoles".
@@ -739,6 +751,7 @@ Checked against the running emulator with the SDK; Playground is built around th
 - Organizations `ListPolicies` (service and resource control policies) is a stub (501).
 - Permissions boundaries: `PutRolePermissionsBoundary`, `PutUserPermissionsBoundary` and their deletes work, as does `PermissionsBoundary` on `CreateRole` and `CreateUser`; a missing policy fails NoSuchEntity 404. The emulator enforces them: a user with an allow-all inline policy and a boundary that allows only SQS is denied IAM calls. `ListEntitiesForPolicy` lists both kinds of use without `PolicyUsageFilter`; Playground asks for `PermissionsPolicy` or `PermissionsBoundary`. `DeletePolicy` refuses a policy still used as a boundary, so Playground removes the boundaries first.
 - `UpdateRole` changes the description (an empty one clears it) and the maximum session duration.
+- Service-linked roles (`AWSServiceRoleForSupport`, `AWSServiceRoleForTrustedAdvisor`): attach and detach, put and delete inline policies, put and delete a permissions boundary and `UpdateAssumeRolePolicy` fail UnmodifiableEntity 400 ("Cannot perform the operation on the protected role '`<name>`' - this role is only modifiable by AWS"); `UpdateRole` (description) and tags work. The Playground API refuses the first group itself (409, same text) and also `DeleteRole`.
 - Revoke sessions: the `AWSRevokeOlderSessions` inline policy denies the role's sessions, but the emulator also denies sessions started after the cut-off (even with a cut-off in the year 2000), until the policy is deleted.
 - `UpdateGroup` renames a group (members and policies move with it) and changes its path; a taken name fails EntityAlreadyExists 409.
 - `PutRolePolicy` with a malformed document fails MalformedPolicyDocument 400 after `CreateRole` has made the role, so Playground deletes the role again.

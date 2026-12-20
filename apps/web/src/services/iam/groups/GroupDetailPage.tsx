@@ -20,6 +20,7 @@ import { formatIamDate } from '../iam-format';
 import { iamPaths } from '../iam-paths';
 import { useGroup } from '../iam-queries';
 import type { GroupSummary } from '../iam-types';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 import { DeleteGroupsModal } from './DeleteGroupsModal';
 import { EditGroupModal } from './EditGroupModal';
 import { GroupUsersTab } from './GroupUsersTab';
@@ -65,6 +66,7 @@ function GroupSummaryContainer({ group }: { group: GroupSummary }) {
 
 function GroupTabs({ group }: { group: GroupSummary }) {
   const [activeTabId, setActiveTabId] = useTabParam(GROUP_TAB_IDS);
+  const lockedReason = useProtectedReasons().group(group.groupName);
   return (
     <Tabs
       ariaLabel="User group settings"
@@ -86,6 +88,7 @@ function GroupTabs({ group }: { group: GroupSummary }) {
               arn={group.arn}
               description="You can attach up to 10 managed policies."
               thirdColumn="attachedEntities"
+              lockedReason={lockedReason}
             />
           ),
         },
@@ -104,6 +107,7 @@ export function GroupDetailPage() {
   const navigate = useNavigate();
   const { data: group, error, isPending, refetch } = useGroup(groupName);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const deleteLockedReason = useProtectedReasons().group(groupName);
 
   if (isNotFound(error)) {
     return (
@@ -122,7 +126,15 @@ export function GroupDetailPage() {
         <Header
           variant="h1"
           info={<InfoLink topic={groupName} />}
-          actions={<Button onClick={() => setIsDeleteModalOpen(true)}>Delete</Button>}
+          actions={
+            <Button
+              disabled={deleteLockedReason !== undefined}
+              disabledReason={deleteLockedReason}
+              onClick={() => setIsDeleteModalOpen(true)}
+            >
+              Delete
+            </Button>
+          }
         >
           {groupName}
         </Header>

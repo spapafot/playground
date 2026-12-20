@@ -19,6 +19,7 @@ import { formatTimeAgo } from '../iam-format';
 import { iamPaths } from '../iam-paths';
 import { useRoles } from '../iam-queries';
 import type { RoleSummary } from '../iam-types';
+import { PROTECTED_REASONS } from '../protected-entities/protected-entities';
 import { DeleteRolesModal } from './DeleteRolesModal';
 
 const RESOURCE_LABEL = 'roles';
@@ -100,6 +101,9 @@ export function RoleListPage() {
     });
 
   const selectedRoles = collectionProps.selectedItems ?? [];
+  const deleteLockedReason = selectedRoles.some((role) => role.isServiceLinked)
+    ? PROTECTED_REASONS.serviceLinkedRole
+    : undefined;
 
   return (
     <SpaceBetween size="m">
@@ -143,7 +147,8 @@ export function RoleListPage() {
                   onClick={() => void refetch()}
                 />
                 <Button
-                  disabled={selectedRoles.length === 0}
+                  disabled={selectedRoles.length === 0 || deleteLockedReason !== undefined}
+                  disabledReason={deleteLockedReason}
                   onClick={() => setIsDeleteModalOpen(true)}
                 >
                   Delete

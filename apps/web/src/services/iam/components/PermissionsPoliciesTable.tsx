@@ -40,6 +40,8 @@ interface PermissionsPoliciesTableProps {
   /** For example "You can attach up to 20 managed policies." */
   description: string;
   thirdColumn: PermissionsThirdColumn;
+  /** Why the identity's policies can't be changed (protected-entities.ts), if they can't. */
+  lockedReason?: string;
 }
 
 /** Identifies a row: inline policies have no ARN, and users list group policies too. */
@@ -169,6 +171,7 @@ export function PermissionsPoliciesTable({
   arn,
   description,
   thirdColumn,
+  lockedReason,
 }: PermissionsPoliciesTableProps) {
   const navigate = useNavigate();
   const {
@@ -194,7 +197,15 @@ export function PermissionsPoliciesTable({
           <EmptyState
             title="No resources"
             description="No permissions policies attached."
-            action={<Button onClick={() => navigate(attachPoliciesPath)}>Add permissions</Button>}
+            action={
+              <Button
+                disabled={lockedReason !== undefined}
+                disabledReason={lockedReason}
+                onClick={() => navigate(attachPoliciesPath)}
+              >
+                Add permissions
+              </Button>
+            }
           />
         ),
         noMatch: (
@@ -263,10 +274,16 @@ export function PermissionsPoliciesTable({
                   onClick={() => void refetch()}
                 />
                 <Button onClick={() => navigate(iamPaths.simulateIdentity(arn))}>Simulate</Button>
-                <Button disabled={!canRemove} onClick={() => setIsRemoveModalOpen(true)}>
+                <Button
+                  disabled={!canRemove || lockedReason !== undefined}
+                  disabledReason={lockedReason}
+                  onClick={() => setIsRemoveModalOpen(true)}
+                >
                   Remove
                 </Button>
                 <ButtonDropdown
+                  disabled={lockedReason !== undefined}
+                  disabledReason={lockedReason}
                   items={[
                     { id: ATTACH_POLICIES_ITEM_ID, text: 'Attach policies' },
                     { id: CREATE_INLINE_POLICY_ITEM_ID, text: 'Create inline policy' },

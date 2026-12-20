@@ -114,7 +114,14 @@ function RemoveFromGroupsModal({
 }
 
 /** The "User groups membership" table of the user Groups tab. */
-export function UserGroupsTab({ user }: { user: UserDetail }) {
+export function UserGroupsTab({
+  user,
+  lockedReason,
+}: {
+  user: UserDetail;
+  /** Why the user's groups can't be changed (protected-entities.ts), if they can't. */
+  lockedReason?: string;
+}) {
   const navigate = useNavigate();
   const groups = useGroups();
   const [isRemoveModalOpen, setIsRemoveModalOpen] = useState(false);
@@ -151,12 +158,17 @@ export function UserGroupsTab({ user }: { user: UserDetail }) {
             actions={
               <SpaceBetween direction="horizontal" size="xs">
                 <Button
-                  disabled={selectedRows.length === 0}
+                  disabled={selectedRows.length === 0 || lockedReason !== undefined}
+                  disabledReason={lockedReason}
                   onClick={() => setIsRemoveModalOpen(true)}
                 >
                   Remove
                 </Button>
-                <Button onClick={() => navigate(iamPaths.addUserToGroups(user.userName))}>
+                <Button
+                  disabled={lockedReason !== undefined}
+                  disabledReason={lockedReason}
+                  onClick={() => navigate(iamPaths.addUserToGroups(user.userName))}
+                >
                   Add user to groups
                 </Button>
               </SpaceBetween>

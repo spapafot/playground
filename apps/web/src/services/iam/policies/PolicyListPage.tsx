@@ -22,6 +22,7 @@ import { ALL_TYPES_OPTION, formatUsedAs, matchesTypeFilter } from '../iam-format
 import { iamPaths } from '../iam-paths';
 import { usePolicies } from '../iam-queries';
 import type { PolicySummary } from '../iam-types';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 import { DeletePolicyModal } from './DeletePolicyModal';
 import {
   AttachEntitiesModal,
@@ -71,6 +72,7 @@ type OpenModal = {
 export function PolicyListPage() {
   const { data: policies, error, isPending, isFetching, refetch } = usePolicies();
   const navigate = useNavigate();
+  const protectedReasons = useProtectedReasons();
   const [typeFilter, setTypeFilter] = useState<string>(ALL_TYPES_OPTION.value);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [openModal, setOpenModal] = useState<OpenModal>(null);
@@ -114,6 +116,7 @@ export function PolicyListPage() {
   const selectedPolicy = collectionProps.selectedItems?.[0];
   // AWS managed policies cannot be deleted
   const canDelete = selectedPolicy?.type === 'Customer managed';
+  const deleteLockedReason = selectedPolicy && protectedReasons.policy(selectedPolicy.arn);
 
   return (
     <SpaceBetween size="m">
@@ -173,7 +176,8 @@ export function PolicyListPage() {
                   Actions
                 </ButtonDropdown>
                 <Button
-                  disabled={!canDelete}
+                  disabled={!canDelete || deleteLockedReason !== undefined}
+                  disabledReason={deleteLockedReason}
                   onClick={() =>
                     selectedPolicy &&
                     setOpenModal({

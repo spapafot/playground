@@ -20,6 +20,8 @@ interface PermissionsBoundarySectionProps {
   kind: BoundedPrincipalKind;
   name: string;
   boundaryArn: string | null;
+  /** Why the boundary can't be changed (protected-entities.ts), if it can't. */
+  lockedReason?: string;
 }
 
 /**
@@ -30,6 +32,7 @@ export function PermissionsBoundarySection({
   kind,
   name,
   boundaryArn,
+  lockedReason,
 }: PermissionsBoundarySectionProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
@@ -56,8 +59,20 @@ export function PermissionsBoundarySection({
         headerActions={
           boundaryArn && (
             <SpaceBetween direction="horizontal" size="xs">
-              <Button onClick={() => setIsRemoveModalOpen(true)}>Remove boundary</Button>
-              <Button onClick={() => navigate(setBoundaryPath)}>Change boundary</Button>
+              <Button
+                disabled={lockedReason !== undefined}
+                disabledReason={lockedReason}
+                onClick={() => setIsRemoveModalOpen(true)}
+              >
+                Remove boundary
+              </Button>
+              <Button
+                disabled={lockedReason !== undefined}
+                disabledReason={lockedReason}
+                onClick={() => navigate(setBoundaryPath)}
+              >
+                Change boundary
+              </Button>
             </SpaceBetween>
           )
         }
@@ -87,7 +102,13 @@ export function PermissionsBoundarySection({
               can have. This is not a common setting but can be used to delegate permission
               management to others.
             </Box>
-            <Button onClick={() => navigate(setBoundaryPath)}>Set permissions boundary</Button>
+            <Button
+              disabled={lockedReason !== undefined}
+              disabledReason={lockedReason}
+              onClick={() => navigate(setBoundaryPath)}
+            >
+              Set permissions boundary
+            </Button>
           </SpaceBetween>
         )}
       </ExpandableSection>

@@ -21,6 +21,7 @@ import { EMPTY_VALUE } from '../../../config';
 import { IamTagsTab } from '../components/IamTagsTab';
 import { PermissionsPoliciesTable } from '../components/PermissionsPoliciesTable';
 import { PermissionsBoundarySection } from '../permissions-boundary/PermissionsBoundarySection';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 import { useTabParam } from '../components/use-tab-param';
 import { formatIamDate } from '../iam-format';
 import { iamPaths } from '../iam-paths';
@@ -82,6 +83,7 @@ function UserSummary({ user }: { user: UserDetail }) {
 function UserTabs({ user }: { user: UserDetail }) {
   const [activeTabId, setActiveTabId] = useTabParam(USER_TAB_IDS);
   const setUserTags = useSetUserTags(user.userName);
+  const lockedReason = useProtectedReasons().user(user.userName);
   const tabs: TabsProps.Tab[] = [
     {
       id: 'permissions',
@@ -94,16 +96,22 @@ function UserTabs({ user }: { user: UserDetail }) {
             arn={user.arn}
             description="Permissions are defined by policies attached to the user directly or through groups."
             thirdColumn="attachedVia"
+            lockedReason={lockedReason}
           />
           <PermissionsBoundarySection
             kind="user"
             name={user.userName}
             boundaryArn={user.permissionsBoundaryArn}
+            lockedReason={lockedReason}
           />
         </SpaceBetween>
       ),
     },
-    { id: 'groups', label: 'Groups', content: <UserGroupsTab user={user} /> },
+    {
+      id: 'groups',
+      label: 'Groups',
+      content: <UserGroupsTab user={user} lockedReason={lockedReason} />,
+    },
     { id: 'tags', label: 'Tags', content: <IamTagsTab tags={user.tags} saveTags={setUserTags} /> },
     {
       id: 'security-credentials',
@@ -132,6 +140,7 @@ export function UserDetailPage() {
   const navigate = useNavigate();
   const { data: user, error, isPending, refetch } = useUser(userName);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const deleteLockedReason = useProtectedReasons().user(userName);
 
   if (isNotFound(error)) {
     return (
@@ -150,7 +159,15 @@ export function UserDetailPage() {
         <Header
           variant="h1"
           info={<InfoLink topic={userName} />}
-          actions={<Button onClick={() => setIsDeleteModalOpen(true)}>Delete</Button>}
+          actions={
+            <Button
+              disabled={deleteLockedReason !== undefined}
+              disabledReason={deleteLockedReason}
+              onClick={() => setIsDeleteModalOpen(true)}
+            >
+              Delete
+            </Button>
+          }
         >
           {userName}
         </Header>

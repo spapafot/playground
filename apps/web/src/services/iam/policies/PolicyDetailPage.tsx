@@ -18,7 +18,8 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { IamTagsTab } from '../components/IamTagsTab';
 import { useTabParam } from '../components/use-tab-param';
 import { formatIamDate, formatPolicyDocument } from '../iam-format';
-import { policyNameFromArn } from '../iam-names';
+import { isPolicyArn, policyNameFromArn } from '../iam-names';
+import { useProtectedReasons } from '../protected-entities/protected-entities';
 import { iamPaths } from '../iam-paths';
 import { usePolicy, usePolicyVersions, useSetPolicyTags } from '../iam-queries';
 import type { PolicyDetail } from '../iam-types';
@@ -64,6 +65,7 @@ function PolicyDetailsContainer({ policy }: PolicyProps) {
 
 function PermissionsTab({ policy }: PolicyProps) {
   const navigate = useNavigate();
+  const lockedReason = useProtectedReasons().policy(policy.arn);
   const documentText = formatPolicyDocument(policy.document);
   const [view, setView] = useState<PermissionsView>('summary');
 
@@ -86,6 +88,8 @@ function PermissionsTab({ policy }: PolicyProps) {
               {isCustomerManaged(policy) && (
                 <Button
                   ariaLabel="Edit policy permissions"
+                  disabled={lockedReason !== undefined}
+                  disabledReason={lockedReason}
                   onClick={() => navigate(iamPaths.editPolicy(policy.arn))}
                 >
                   Edit
@@ -152,8 +156,9 @@ export function PolicyDetailPage() {
   const { data: policy, error, isPending, refetch } = usePolicy(policyArn);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const policyName = policyNameFromArn(policyArn);
+  const lockedReason = useProtectedReasons().policy(policyArn);
 
-  if (isNotFound(error)) {
+  if (isNotFound(error) || !isPolicyArn(policyArn)) {
     return (
       <NotFoundState
         title="Policy not found"
@@ -168,11 +173,19 @@ export function PolicyDetailPage() {
     <SpaceBetween direction="horizontal" size="xs">
       <Button
         ariaLabel="Edit policy permissions"
+        disabled={lockedReason !== undefined}
+        disabledReason={lockedReason}
         onClick={() => navigate(iamPaths.editPolicy(policyArn))}
       >
         Edit
       </Button>
-      <Button onClick={() => setIsDeleteModalOpen(true)}>Delete</Button>
+      <Button
+        disabled={lockedReason !== undefined}
+        disabledReason={lockedReason}
+        onClick={() => setIsDeleteModalOpen(true)}
+      >
+        Delete
+      </Button>
     </SpaceBetween>
   );
 

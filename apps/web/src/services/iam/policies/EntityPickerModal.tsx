@@ -12,10 +12,11 @@ import type { ReactNode } from 'react';
 import { EmptyState } from '../../../components/EmptyState';
 import { DEFAULT_PAGE_SIZE } from '../../../components/TablePreferences';
 import {
-  ENTITY_COLUMN_DEFINITIONS,
+  entityColumns,
   entityKey,
   matchesEntity,
   type EntityRow,
+  useEntityLockedReason,
 } from './policy-entity-rows';
 
 interface EntityPickerModalProps {
@@ -43,6 +44,7 @@ export function EntityPickerModal({
   onSubmit,
   onDismiss,
 }: EntityPickerModalProps) {
+  const lockedReasonOf = useEntityLockedReason();
   const { items, collectionProps, filterProps, paginationProps } = useCollection(candidates, {
     filtering: {
       filteringFunction: matchesEntity,
@@ -85,7 +87,8 @@ export function EntityPickerModal({
         <Table
           {...collectionProps}
           items={items}
-          columnDefinitions={ENTITY_COLUMN_DEFINITIONS}
+          columnDefinitions={entityColumns(lockedReasonOf)}
+          isItemDisabled={(entity) => lockedReasonOf(entity) !== undefined}
           selectionType="multi"
           trackBy={entityKey}
           variant="embedded"
