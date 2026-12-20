@@ -216,8 +216,12 @@ describeLive('IAM against the emulator', () => {
 
     // Assert
     expect(response.status).toBe(409);
+    // The signing identity rule answers before the access key check
     expect(await response.json()).toMatchObject({
-      error: { code: 'ProtectedCredentialsException' },
+      error: {
+        code: 'ProtectedIdentityException',
+        message: "Playground signs its requests as this user, so it can't change its permissions.",
+      },
     });
     expect((await app.request('/api/iam/roles')).status).toBe(200);
   });
