@@ -45,6 +45,17 @@ describe('iam-format', () => {
     expect(formatDateWithAge(daysBefore(300), NOW)).toMatch(/^2026-01-\d\d \(10 months ago\)$/);
   });
 
+  it('should show a day still to come as "in" a time, such as an API key expiry', () => {
+    // Arrange
+    const inTwentyDays = daysBefore(-20);
+
+    // Act
+    const formatted = formatDateWithAge(inTwentyDays, NOW);
+
+    // Assert
+    expect(formatted).toMatch(/^2026-12-0\d \(in 20 days\)$/);
+  });
+
   it.each([
     [3600, '1 hour'],
     [43200, '12 hours'],

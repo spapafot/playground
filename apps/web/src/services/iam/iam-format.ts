@@ -71,26 +71,26 @@ export function formatIamDate(isoDate: string | null | undefined): string {
   return `${monthDayFormatter.format(date)}, ${time} (UTC${formatOffset(date)})`;
 }
 
-/** The IAM list date: "3 months ago", "96 days ago", "2 years ago". */
+/**
+ * The IAM list date: "3 months ago", "96 days ago", "2 years ago". A date still to come, such
+ * as an API key's expiry, reads "in 20 days".
+ */
 export function formatTimeAgo(isoDate: string | null | undefined, now = Date.now()): string {
   const date = parseDate(isoDate);
   if (!date) return EMPTY_VALUE;
-  const elapsedSeconds = Math.max(0, Math.round((now - date.getTime()) / MILLISECONDS_PER_SECOND));
-  const elapsedDays = Math.floor(elapsedSeconds / SECONDS_PER_DAY);
-  if (elapsedSeconds < SECONDS_PER_MINUTE) {
-    return relativeTimeFormatter.format(-elapsedSeconds, 'second');
-  }
-  if (elapsedSeconds < SECONDS_PER_HOUR) {
-    return relativeTimeFormatter.format(-Math.floor(elapsedSeconds / SECONDS_PER_MINUTE), 'minute');
-  }
-  if (elapsedSeconds < SECONDS_PER_DAY) {
-    return relativeTimeFormatter.format(-Math.floor(elapsedSeconds / SECONDS_PER_HOUR), 'hour');
-  }
-  if (elapsedDays < DAYS_PER_MONTH) return relativeTimeFormatter.format(-elapsedDays, 'day');
-  if (elapsedDays < DAYS_PER_YEAR) {
-    return relativeTimeFormatter.format(-Math.floor(elapsedDays / DAYS_PER_MONTH), 'month');
-  }
-  return relativeTimeFormatter.format(-Math.floor(elapsedDays / DAYS_PER_YEAR), 'year');
+  const offsetSeconds = Math.round((date.getTime() - now) / MILLISECONDS_PER_SECOND);
+  // Now and the past count backwards ("0 seconds ago"); only a later date reads "in ..."
+  const direction = offsetSeconds > 0 ? 1 : -1;
+  const seconds = Math.abs(offsetSeconds);
+  const days = Math.floor(seconds / SECONDS_PER_DAY);
+  const format = (value: number, unit: Intl.RelativeTimeFormatUnit) =>
+    relativeTimeFormatter.format(direction * value, unit);
+  if (seconds < SECONDS_PER_MINUTE) return format(seconds, 'second');
+  if (seconds < SECONDS_PER_HOUR) return format(Math.floor(seconds / SECONDS_PER_MINUTE), 'minute');
+  if (seconds < SECONDS_PER_DAY) return format(Math.floor(seconds / SECONDS_PER_HOUR), 'hour');
+  if (days < DAYS_PER_MONTH) return format(days, 'day');
+  if (days < DAYS_PER_YEAR) return format(Math.floor(days / DAYS_PER_MONTH), 'month');
+  return format(Math.floor(days / DAYS_PER_YEAR), 'year');
 }
 
 /** Whole days since a date, as the console's key age columns show them: "53 days". */
@@ -102,7 +102,7 @@ export function formatAgeInDays(isoDate: string | null | undefined, now = Date.n
   return `${days} day${days === 1 ? '' : 's'}`;
 }
 
-/** "2026-01-15 (10 months ago)", as in the Create user groups table. */
+/** "2026-01-15 (10 months ago)", as in the Create user groups table, or "2027-01-08 (in 20 days)". */
 export function formatDateWithAge(isoDate: string | null | undefined, now = Date.now()): string {
   const date = parseDate(isoDate);
   if (!date) return EMPTY_VALUE;
