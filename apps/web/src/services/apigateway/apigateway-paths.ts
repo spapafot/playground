@@ -112,6 +112,8 @@ export const apigatewayPaths = {
   domainName: (kind: 'http' | 'rest', domainKey: string) =>
     `${APIGATEWAY_BASE_PATH}/domain-names/${kind}/${encodeURIComponent(domainKey)}`,
   accessAssociations: `${APIGATEWAY_BASE_PATH}/domain-name-access-associations`,
+  agentCoreTargets: `${APIGATEWAY_BASE_PATH}/agentcore-targets`,
+  createAgentCoreTarget: `${APIGATEWAY_BASE_PATH}/agentcore-targets/create`,
   clientCertificates: `${APIGATEWAY_BASE_PATH}/client-certificates`,
   clientCertificatePattern: `${APIGATEWAY_BASE_PATH}/client-certificates/:certificateId`,
   clientCertificate: (certificateId: string) =>

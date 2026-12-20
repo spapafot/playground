@@ -1,5 +1,6 @@
 import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
 import { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
+import { BedrockAgentCoreControlClient } from '@aws-sdk/client-bedrock-agentcore-control';
 import { EC2Client } from '@aws-sdk/client-ec2';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { ACMClient } from '@aws-sdk/client-acm';
@@ -26,6 +27,7 @@ import { createApiKeysService } from './api-keys/api-keys-service.js';
 import { createClientCertificatesService } from './client-certificates/client-certificates-service.js';
 import { createApiImportService } from './api-import/api-import-service.js';
 import { createWebSocketApiService } from './websocket-apis/websocket-api-service.js';
+import { createAgentCoreTargetsService } from './agentcore-targets/agentcore-targets-service.js';
 import { createAccessAssociationsService } from './domain-names/access-associations-service.js';
 import { createApiMappingsService } from './domain-names/api-mappings-service.js';
 import { createDomainNamesService } from './domain-names/domain-names-service.js';
@@ -51,6 +53,10 @@ export const apigatewayModule: ServiceModule = {
       ),
       iam: clients.provider('apigateway-iam', (baseConfig) => new IAMClient(baseConfig)),
       acm: clients.provider('apigateway-acm', (baseConfig) => new ACMClient(baseConfig)),
+      agentCore: clients.provider(
+        'apigateway-agentcore-control',
+        (baseConfig) => new BedrockAgentCoreControlClient(baseConfig),
+      ),
       cloudwatch: clients.provider(
         'apigateway-cloudwatch',
         (baseConfig) => new CloudWatchClient(baseConfig),
@@ -87,6 +93,7 @@ export const apigatewayModule: ServiceModule = {
         accessAssociations,
         apiImport: createApiImportService(context),
         webSocketApis: createWebSocketApiService(context),
+        agentCoreTargets: createAgentCoreTargetsService(context),
       }),
       countResources: apis.countApis,
     };

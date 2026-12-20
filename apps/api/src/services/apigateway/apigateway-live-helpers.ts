@@ -2,6 +2,12 @@ import type { IncomingHttpHeaders } from 'node:http';
 import https from 'node:https';
 import { ACMClient, DeleteCertificateCommand, ImportCertificateCommand } from '@aws-sdk/client-acm';
 import {
+  BedrockAgentCoreControlClient,
+  CreateGatewayCommand,
+  DeleteGatewayCommand,
+  GetGatewayCommand,
+} from '@aws-sdk/client-bedrock-agentcore-control';
+import {
   CreateFunctionCommand,
   DeleteFunctionCommand,
   GetFunctionConfigurationCommand,
@@ -353,6 +359,37 @@ export async function createCognitoLogin(poolName: string): Promise<CognitoLogin
       await cognito
         .send(new DeleteUserPoolCommand({ UserPoolId: userPoolId }))
         .catch(() => undefined);
+    },
+  };
+}
+
+/** An MCP gateway without inbound auth, ready for targets; delete it after its targets. */
+export async function createTestGateway(
+  name: string,
+): Promise<{ gatewayId: string; remove: () => Promise<void> }> {
+  const agentCore = new BedrockAgentCoreControlClient(clientConfig());
+  const role = await createApigatewayRole(`${name}-role`);
+  const created = await agentCore.send(
+    new CreateGatewayCommand({
+      name,
+      roleArn: role.roleArn,
+      protocolType: 'MCP',
+      authorizerType: 'NONE',
+    }),
+  );
+  const gatewayId = created.gatewayId ?? '';
+  for (let attempt = 0; attempt < ACTIVE_POLL_ATTEMPTS; attempt += 1) {
+    const gateway = await agentCore.send(new GetGatewayCommand({ gatewayIdentifier: gatewayId }));
+    if (gateway.status !== 'CREATING') break;
+    await wait(ACTIVE_POLL_INTERVAL_MS);
+  }
+  return {
+    gatewayId,
+    remove: async () => {
+      await agentCore
+        .send(new DeleteGatewayCommand({ gatewayIdentifier: gatewayId }))
+        .catch(() => undefined);
+      await role.remove();
     },
   };
 }

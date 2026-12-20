@@ -44,6 +44,8 @@ import type { ClientCertificatesService } from './client-certificates/client-cer
 import { createClientCertificateRoutes } from './client-certificates/routes.js';
 import type { ApiImportService } from './api-import/api-import-service.js';
 import { createWebSocketApiRoutes } from './websocket-apis/routes.js';
+import type { AgentCoreTargetsService } from './agentcore-targets/agentcore-targets-service.js';
+import { createAgentCoreTargetRoutes } from './agentcore-targets/routes.js';
 import type { WebSocketApiService } from './websocket-apis/websocket-api-service.js';
 import { createApiImportRoutes } from './api-import/routes.js';
 import { createAccessAssociationRoutes } from './domain-names/access-associations-routes.js';
@@ -78,6 +80,7 @@ export interface ApigatewayServices {
   accessAssociations: AccessAssociationsService;
   apiImport: ApiImportService;
   webSocketApis: WebSocketApiService;
+  agentCoreTargets: AgentCoreTargetsService;
 }
 
 export function createApigatewayRoutes(services: ApigatewayServices) {
@@ -97,6 +100,7 @@ export function createApigatewayRoutes(services: ApigatewayServices) {
     .route('/client-certificates', createClientCertificateRoutes(services.clientCertificates))
     .route('/imports', createApiImportRoutes(services.apiImport))
     .route('/websocket-apis', createWebSocketApiRoutes(services.webSocketApis))
+    .route('/agentcore-targets', createAgentCoreTargetRoutes(services.agentCoreTargets))
     .route('/domain-names', createDomainNameRoutes(services.domainNames, services.apiMappings))
     .route(
       '/domain-name-access-associations',

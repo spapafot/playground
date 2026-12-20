@@ -1,6 +1,7 @@
 import type { ACMClient } from '@aws-sdk/client-acm';
 import type { APIGatewayClient } from '@aws-sdk/client-api-gateway';
 import type { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
+import type { BedrockAgentCoreControlClient } from '@aws-sdk/client-bedrock-agentcore-control';
 import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
@@ -26,6 +27,8 @@ export interface ApigatewayContext {
   iam: () => IAMClient;
   /** Certificates for custom domain names. */
   acm: () => ACMClient;
+  /** AgentCore gateways, whose targets can serve a REST API stage as tools. */
+  agentCore: () => BedrockAgentCoreControlClient;
   /** The AWS/ApiGateway metrics of deployed APIs. */
   cloudwatch: () => CloudWatchClient;
   /** Where the emulator serves deployed APIs: <endpoint>/_aws/execute-api. */

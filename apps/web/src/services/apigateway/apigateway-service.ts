@@ -25,6 +25,10 @@ import {
 } from './access-associations/access-associations-routes';
 import { DOMAIN_NAME_ROUTES, DOMAIN_NAMES_TITLE } from './domain-names/domain-names-routes';
 import {
+  AGENTCORE_TARGET_ROUTES,
+  AGENTCORE_TARGETS_TITLE,
+} from './agentcore-targets/agentcore-targets-routes';
+import {
   CREATE_WEBSOCKET_API_ROUTES,
   WEBSOCKET_API_ROUTES,
 } from './websocket-api/websocket-routes';
@@ -127,6 +131,7 @@ export const apigatewayService: ServiceDefinition = {
     { type: 'link', text: DOMAIN_NAMES_TITLE, href: apigatewayPaths.domainNames },
     { type: 'link', text: ACCESS_ASSOCIATIONS_TITLE, href: apigatewayPaths.accessAssociations },
     { type: 'link', text: VPC_LINKS_TITLE, href: apigatewayPaths.vpcLinks },
+    { type: 'link', text: AGENTCORE_TARGETS_TITLE, href: apigatewayPaths.agentCoreTargets },
     { type: 'divider' },
     { type: 'link', text: USAGE_PLANS_TITLE, href: apigatewayPaths.usagePlans },
     { type: 'link', text: API_KEYS_TITLE, href: apigatewayPaths.apiKeys },
@@ -359,6 +364,7 @@ export const apigatewayService: ServiceDefinition = {
     ...REST_AUTHORIZER_ROUTES,
     ...REST_MODEL_ROUTES,
     ...DOMAIN_NAME_ROUTES,
+    ...AGENTCORE_TARGET_ROUTES,
     ...ACCESS_ASSOCIATION_ROUTES,
     ...VPC_LINK_ROUTES,
     ...API_KEY_ROUTES,
