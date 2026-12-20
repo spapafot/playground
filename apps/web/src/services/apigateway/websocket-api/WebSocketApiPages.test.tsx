@@ -74,6 +74,7 @@ function mockWebSocketApi(overrides: Parameters<typeof mockApi>[0] = {}) {
     [API_PATH]: { body: { api: chatApi } },
     [`${API_PATH}/routes`]: { body: { routes } },
     [`${API_PATH}/stages`]: { body: { stages } },
+    [`/api/apigateway/http-apis/${API_ID}/tags`]: { body: { tags: {} } },
     '/api/lambda/functions': { body: { functions: lambdaFunctionOptions } },
     ...overrides,
   });
@@ -341,5 +342,27 @@ describe('WebSocket API settings page', () => {
     expect(getRequestBodies(fetchMock, 'PUT', API_PATH)).toEqual([
       { name: 'chat', description: '', routeSelectionExpression: '$request.body.action' },
     ]);
+  });
+
+  it('should replace the tags of the API through the HTTP API tag routes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const tagsPath = `/api/apigateway/http-apis/${API_ID}/tags`;
+    const fetchMock = mockWebSocketApi({
+      [tagsPath]: { body: { tags: { env: 'dev', team: 'chat' } } },
+      [`PUT ${tagsPath}`]: { status: 204 },
+    });
+    renderApp(`${PAGE_PATH}/settings`);
+    expect(await screen.findByRole('heading', { name: /^Tags/ })).toHaveTextContent('(2)');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Manage tags' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Manage tags' });
+    await user.click(within(dialog).getAllByRole('button', { name: 'Remove' })[0]!);
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated the tags of chat.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', tagsPath)).toEqual([{ tags: { team: 'chat' } }]);
   });
 });

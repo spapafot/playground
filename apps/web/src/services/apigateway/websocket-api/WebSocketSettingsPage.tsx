@@ -2,18 +2,23 @@ import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
+import { ApiTags } from '../ApiTags';
 import { EditWebSocketApiModal } from './EditWebSocketApiModal';
 import { WebSocketApiLayout } from './WebSocketApiLayout';
 
 const IP_ADDRESS_TYPE_LABELS: Record<string, string> = { ipv4: 'IPv4', dualstack: 'Dualstack' };
 
-/** Built without a capture: the API's details, with "Edit" for the ones that can change. */
+/**
+ * Built without a capture: the API's details, with "Edit" for the ones that can change, and its
+ * tags (WebSocket APIs share the HTTP API tag routes).
+ */
 export function WebSocketSettingsPage() {
   const apiId = useParams().apiId ?? '';
   const [isEditing, setIsEditing] = useState(false);
@@ -21,7 +26,7 @@ export function WebSocketSettingsPage() {
   return (
     <WebSocketApiLayout apiId={apiId}>
       {(api) => (
-        <>
+        <SpaceBetween size="l">
           <Container
             header={
               <Header
@@ -62,10 +67,11 @@ export function WebSocketSettingsPage() {
               ]}
             />
           </Container>
+          {api && <ApiTags kind="http" apiId={apiId} apiName={api.name} />}
           {isEditing && api && (
             <EditWebSocketApiModal api={api} onDismiss={() => setIsEditing(false)} />
           )}
-        </>
+        </SpaceBetween>
       )}
     </WebSocketApiLayout>
   );

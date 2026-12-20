@@ -199,4 +199,35 @@ describeLive('API Gateway WebSocket APIs (live)', () => {
     });
     expect(loaded.apiEndpoint).toMatch(/^wss:\/\//);
   });
+
+  it('should tag the API through the HTTP API tag routes', async () => {
+    // Arrange
+    const name = uniqueName(`${LIVE_NAME_PREFIX}-ws`);
+    const { api } = await readJson<{ api: WebSocketApiDetail }>(
+      await sendJson(API_PATH, 'POST', {
+        name,
+        routeSelectionExpression: '$request.body.action',
+        ipAddressType: 'ipv4',
+        routes: [],
+        stage: null,
+      }),
+      201,
+    );
+    cleanups.push(() => app.request(`/api/apigateway/http-apis/${api.id}`, { method: 'DELETE' }));
+    const tagsPath = `/api/apigateway/http-apis/${api.id}/tags`;
+
+    // Act
+    await expectStatus(
+      await sendJson(tagsPath, 'PUT', { tags: { team: 'chat', env: 'dev' } }),
+      204,
+    );
+    await expectStatus(await sendJson(tagsPath, 'PUT', { tags: { team: 'chat' } }), 204);
+    const { tags } = await readJson<{ tags: Record<string, string> }>(
+      await app.request(tagsPath),
+      200,
+    );
+
+    // Assert
+    expect(tags).toEqual({ team: 'chat' });
+  });
 });
