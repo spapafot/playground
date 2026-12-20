@@ -1,6 +1,7 @@
 import {
   GenerateServiceLastAccessedDetailsCommand,
   GetServiceLastAccessedDetailsCommand,
+  type GetServiceLastAccessedDetailsCommandOutput,
   ListPoliciesGrantingServiceAccessCommand,
   type PolicyGrantingServiceAccess,
   type ServiceLastAccessed,
@@ -48,28 +49,40 @@ function lastAccessedError(name: string, message: string): Error {
   });
 }
 
+interface CompletedJob {
+  completedAt: string | null;
+  services: ServiceLastAccessed[];
+}
+
+/** All pages of a completed job; null while the job is still running. */
+async function readJob(context: IamClients, jobId: string): Promise<CompletedJob | null> {
+  const pages: GetServiceLastAccessedDetailsCommandOutput[] = [];
+  let marker: string | undefined;
+  do {
+    const page = await context
+      .iam()
+      .send(new GetServiceLastAccessedDetailsCommand({ JobId: jobId, Marker: marker }));
+    if (page.JobStatus === 'FAILED') {
+      throw lastAccessedError('JobFailed', page.Error?.Message ?? 'The report failed.');
+    }
+    if (page.JobStatus !== 'COMPLETED') return null;
+    pages.push(page);
+    marker = page.IsTruncated ? page.Marker : undefined;
+  } while (marker);
+  return {
+    completedAt: pages[0]?.JobCompletionDate?.toISOString() ?? null,
+    services: pages.flatMap((page) => page.ServicesLastAccessed ?? []),
+  };
+}
+
 async function waitForJob(
   context: IamClients,
   jobId: string,
   pollIntervalMs: number,
-): Promise<{ completedAt: string | null; services: ServiceLastAccessed[] }> {
+): Promise<CompletedJob> {
   for (let attempt = 0; attempt < JOB_POLL_ATTEMPTS; attempt += 1) {
-    const services: ServiceLastAccessed[] = [];
-    let marker: string | undefined;
-    let completedAt: string | null = null;
-    do {
-      const page = await context
-        .iam()
-        .send(new GetServiceLastAccessedDetailsCommand({ JobId: jobId, Marker: marker }));
-      if (page.JobStatus === 'FAILED') {
-        throw lastAccessedError('JobFailed', page.Error?.Message ?? 'The report failed.');
-      }
-      if (page.JobStatus !== 'COMPLETED') break;
-      completedAt = page.JobCompletionDate?.toISOString() ?? null;
-      services.push(...(page.ServicesLastAccessed ?? []));
-      marker = page.IsTruncated ? page.Marker : undefined;
-      if (!marker) return { completedAt, services };
-    } while (marker);
+    const job = await readJob(context, jobId);
+    if (job) return job;
     await delay(pollIntervalMs);
   }
   throw lastAccessedError(
