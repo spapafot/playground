@@ -38,6 +38,7 @@ const ordersTable = createTableDetail({
       writeCapacity: null,
       sizeBytes: 0,
       itemCount: 0,
+      warmThroughput: null,
     },
   ],
 });
@@ -85,7 +86,9 @@ describe('TableDetailPage', () => {
       expect(screen.getByText('806 bytes')).toBeInTheDocument();
       expect(screen.getByText('403 bytes')).toBeInTheDocument();
       expect(screen.getByText(ordersTable.arn)).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: '1 globals, 0 locals' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: '1 global, 0 locals, 0 vectors' }),
+      ).toBeInTheDocument();
       expect(screen.getAllByText('AWS-owned key').length).toBeGreaterThan(0);
     });
 
@@ -93,7 +96,7 @@ describe('TableDetailPage', () => {
       // Arrange
       const user = userEvent.setup();
       mockTableApi(ordersTable, {
-        [`POST ${TABLE_API_PATH}/item-count`]: { body: { count: 12000 } },
+        [`POST ${TABLE_API_PATH}/item-count`]: { body: { count: 12345 } },
       });
       renderApp(TABLE_PATH);
 
@@ -101,7 +104,7 @@ describe('TableDetailPage', () => {
       await user.click(await screen.findByRole('button', { name: 'Get live item count' }));
 
       // Assert
-      expect(await screen.findByText('12,000')).toBeInTheDocument();
+      expect(await screen.findByText('12,345')).toBeInTheDocument();
     });
 
     it('should turn on TTL with the attribute name from the modal', async () => {
@@ -183,6 +186,39 @@ describe('TableDetailPage', () => {
       expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API_PATH}/ttl`)).toEqual([
         { enabled: false, attributeName: 'expiresAt' },
       ]);
+    });
+
+    it('should list the expiry times of the TTL preview in UTC, like the simulated time', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const tableWithTtl = createTableDetail({
+        ...ordersTable,
+        ttl: { status: 'ENABLED', attributeName: 'expiresAt' },
+      });
+      const expiresAtSeconds = Date.UTC(2026, 11, 18, 23, 30) / 1000;
+      mockTableApi(tableWithTtl, {
+        [`POST ${TABLE_API_PATH}/scan`]: {
+          body: {
+            items: [
+              { pk: { S: 'user#1' }, sk: { N: '1' }, expiresAt: { N: String(expiresAtSeconds) } },
+            ],
+            nextToken: null,
+          },
+        },
+      });
+      renderApp(TABLE_PATH);
+      await screen.findByText('pk (String)');
+      await user.click(getContainerButton(TTL_HEADING, 'Run preview'));
+      const dialog = within(
+        await screen.findByRole('dialog', { name: 'Preview Time to Live (TTL)' }),
+      );
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Run preview' }));
+
+      // Assert
+      expect(await dialog.findByText('December 18, 2026, 23:30:00 (UTC)')).toBeInTheDocument();
+      expect(dialog.getByText('In UTC.')).toBeInTheDocument();
     });
 
     it('should turn on deletion protection after the confirmation', async () => {

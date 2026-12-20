@@ -26,12 +26,42 @@ import { FilterRowsEditor } from './FilterRowsEditor';
 import { getKeySchema } from './item-keys';
 
 const TILES_GRID = [{ colspan: { default: 12, s: 8 } }];
-const SORT_KEY_GRID = [{ colspan: 4 }, { colspan: 4 }, { colspan: 4 }];
+// One column per control: BETWEEN adds a second value. Cloudscape warns when the counts differ.
+const SORT_KEY_GRID = [{ colspan: 4 }, { colspan: 4 }];
+const SORT_KEY_BETWEEN_GRID = [{ colspan: 4 }, { colspan: 4 }, { colspan: 4 }];
 
-const OPERATION_ITEMS = [
-  { value: 'scan', label: 'Scan' },
-  { value: 'query', label: 'Query' },
-];
+export type ExploreMode = OperationKind | 'search';
+
+interface OperationTilesProps {
+  value: ExploreMode;
+  /** Search needs an active vector index. */
+  isSearchAvailable: boolean;
+  onChange: (mode: ExploreMode) => void;
+}
+
+/** The Scan, Query and Search tiles at the top of "Scan, query or search items". */
+export function OperationTiles({ value, isSearchAvailable, onChange }: OperationTilesProps) {
+  return (
+    <Grid gridDefinition={TILES_GRID}>
+      <Tiles
+        ariaLabel="Operation type: scan, query or search items"
+        columns={3}
+        value={value}
+        items={[
+          { value: 'scan', label: 'Scan' },
+          { value: 'query', label: 'Query' },
+          {
+            value: 'search',
+            label: 'Search',
+            description: isSearchAvailable ? undefined : 'Needs an active vector index.',
+            disabled: !isSearchAvailable,
+          },
+        ]}
+        onChange={({ detail }) => onChange(detail.value as ExploreMode)}
+      />
+    </Grid>
+  );
+}
 
 const PROJECTION_OPTIONS: SelectProps.Option[] = [
   { value: 'all', label: 'All attributes' },
@@ -53,6 +83,8 @@ interface ScanQueryFormProps {
   onChange: (changes: Partial<ExploreFormValues>) => void;
   onRun: () => void;
   onReset: () => void;
+  isSearchAvailable: boolean;
+  onSearch: () => void;
 }
 
 function tableOrIndexOptions(table: TableDetail): SelectProps.Option[] {
@@ -85,7 +117,9 @@ function QueryKeyFields({ table, values, errors, onChange }: ScanQueryFormProps)
           errorText={errors.sortKeyValue ?? errors.sortKeyValue2}
           stretch
         >
-          <Grid gridDefinition={SORT_KEY_GRID}>
+          <Grid
+            gridDefinition={sortKeyCondition === 'BETWEEN' ? SORT_KEY_BETWEEN_GRID : SORT_KEY_GRID}
+          >
             <Select
               ariaLabel="Sort key condition"
               selectedOption={{
@@ -147,15 +181,13 @@ export function ScanQueryForm(props: ScanQueryFormProps) {
     >
       <form onSubmit={submit} noValidate>
         <SpaceBetween size="l">
-          <Grid gridDefinition={TILES_GRID}>
-            <Tiles
-              ariaLabel="Operation type: scan or query items"
-              columns={3}
-              value={values.operation}
-              items={OPERATION_ITEMS}
-              onChange={({ detail }) => onChange({ operation: detail.value as OperationKind })}
-            />
-          </Grid>
+          <OperationTiles
+            value={values.operation}
+            isSearchAvailable={props.isSearchAvailable}
+            onChange={(mode) =>
+              mode === 'search' ? props.onSearch() : onChange({ operation: mode })
+            }
+          />
           <FormField label="Select a table or index">
             <Select
               selectedOption={selectedIndexOption ?? null}

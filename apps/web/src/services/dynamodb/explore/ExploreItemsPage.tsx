@@ -34,6 +34,7 @@ import {
 } from './ItemsResultsTable';
 import { getLastOpenedTable, rememberOpenedTable } from './last-opened-table';
 import { ScanQueryForm } from './ScanQueryForm';
+import { VectorSearchSection } from './VectorSearchSection';
 import { useItemPages } from './use-item-pages';
 
 const NO_ERRORS: ExploreFormErrors = { filters: {} };
@@ -105,6 +106,8 @@ function ExploreTableContent({
   const [hasTriedRun, setHasTriedRun] = useState(false);
   const [selectedItems, setSelectedItems] = useState<Item[]>([]);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const isSearchAvailable = table.vectorIndexes.some((index) => index.status === 'ACTIVE');
   const pages = useItemPages(
     table.name,
     isAutopreviewOn ? buildDefaultScan(DEFAULT_ITEM_PAGE_SIZE) : null,
@@ -178,43 +181,62 @@ function ExploreTableContent({
         </Header>
       }
     >
-      <SpaceBetween size="l">
-        <ScanQueryForm
+      {isSearching && isSearchAvailable ? (
+        <VectorSearchSection
           table={table}
-          values={formValues}
-          errors={errors}
-          statusText={statusText}
-          isRunning={isRunning}
-          onChange={(changes) => setFormValues((current) => ({ ...current, ...changes }))}
-          onRun={run}
-          onReset={reset}
+          onModeChange={(mode) => {
+            if (mode !== 'search') {
+              setIsSearching(false);
+              setFormValues((current) => ({ ...current, operation: mode }));
+            }
+          }}
         />
-        {error && (
-          <ResourceErrorAlert error={error} resourceLabel="items" onRetry={() => void refetch()} />
-        )}
-        <ItemsResultsTable
-          title={resultTitle}
-          items={page?.items ?? []}
-          keySchemas={[getKeySchema(table, resultIndexName), tableKeySchema]}
-          tableKeySchema={tableKeySchema}
-          isLoading={pages.operation !== null && (isPending || isPlaceholderData)}
-          isRefreshing={isFetching && !isPending && !isPlaceholderData}
-          selectedItems={selectedItems}
-          onSelectionChange={setSelectedItems}
-          currentPageNumber={pages.currentPageNumber}
-          pagesCount={pages.pagesCount}
-          hasMorePages={pages.hasMorePages}
-          onPageChange={changePage}
-          preferences={preferences}
-          onPreferencesChange={changePreferences}
-          editItemHref={(key) => dynamodbPaths.editItem(table.name, key)}
-          onRefresh={() => void refetch()}
-          onEdit={(key) => navigate(dynamodbPaths.editItem(table.name, key))}
-          onDuplicate={(key) => navigate(dynamodbPaths.duplicateItem(table.name, key))}
-          onDelete={() => setIsDeleteModalOpen(true)}
-          onCreate={() => navigate(dynamodbPaths.createItem(table.name))}
-        />
-      </SpaceBetween>
+      ) : (
+        <SpaceBetween size="l">
+          <ScanQueryForm
+            table={table}
+            isSearchAvailable={isSearchAvailable}
+            onSearch={() => setIsSearching(true)}
+            values={formValues}
+            errors={errors}
+            statusText={statusText}
+            isRunning={isRunning}
+            onChange={(changes) => setFormValues((current) => ({ ...current, ...changes }))}
+            onRun={run}
+            onReset={reset}
+          />
+          {error && (
+            <ResourceErrorAlert
+              error={error}
+              resourceLabel="items"
+              onRetry={() => void refetch()}
+            />
+          )}
+          <ItemsResultsTable
+            title={resultTitle}
+            items={page?.items ?? []}
+            keySchemas={[getKeySchema(table, resultIndexName), tableKeySchema]}
+            tableKeySchema={tableKeySchema}
+            isLoading={pages.operation !== null && (isPending || isPlaceholderData)}
+            isRefreshing={isFetching && !isPending && !isPlaceholderData}
+            selectedItems={selectedItems}
+            onSelectionChange={setSelectedItems}
+            currentPageNumber={pages.currentPageNumber}
+            pagesCount={pages.pagesCount}
+            hasMorePages={pages.hasMorePages}
+            onPageChange={changePage}
+            preferences={preferences}
+            onPreferencesChange={changePreferences}
+            editItemHref={(key) => dynamodbPaths.editItem(table.name, key)}
+            onRefresh={() => void refetch()}
+            onEdit={(key) => navigate(dynamodbPaths.editItem(table.name, key))}
+            onDuplicate={(key) => navigate(dynamodbPaths.duplicateItem(table.name, key))}
+            onDelete={() => setIsDeleteModalOpen(true)}
+            onCreate={() => navigate(dynamodbPaths.createItem(table.name))}
+            csvFileName={`${table.name}.csv`}
+          />
+        </SpaceBetween>
+      )}
       {isDeleteModalOpen && (
         <DeleteItemsModal
           tableName={table.name}

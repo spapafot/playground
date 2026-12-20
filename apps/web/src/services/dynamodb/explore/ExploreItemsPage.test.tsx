@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   errorBody,
@@ -18,7 +18,7 @@ import {
   TABLES_API_PATH,
   tableApiPath,
 } from '../dynamodb-test-data';
-import type { ItemPage, TableIndex } from '../dynamodb-types';
+import type { ItemPage, TableIndex, VectorIndex } from '../dynamodb-types';
 
 const COLOR_INDEX: TableIndex = {
   name: 'by-color',
@@ -32,6 +32,7 @@ const COLOR_INDEX: TableIndex = {
   writeCapacity: null,
   sizeBytes: 0,
   itemCount: 0,
+  warmThroughput: null,
 };
 
 const ORDERS_SCAN_PATH = `${tableApiPath('orders')}/scan`;
@@ -350,6 +351,104 @@ describe('ExploreItemsPage', () => {
 
       // Assert
       expect(await screen.findByText('Table not found')).toBeInTheDocument();
+    });
+  });
+
+  describe('searching a vector index', () => {
+    const EMBEDDING_INDEX: VectorIndex = {
+      name: 'by-embedding',
+      status: 'ACTIVE',
+      vectorAttribute: 'embedding',
+      dimensions: 2,
+      distanceFunction: 'COSINE',
+      projectionType: 'ALL',
+      nonKeyAttributes: [],
+      sizeBytes: 0,
+      itemCount: 0,
+    };
+
+    it('should keep the Search tile off without an active vector index', async () => {
+      // Arrange
+      mockExploreApi(twoItemPage());
+
+      // Act
+      renderApp(dynamodbPaths.exploreTable('orders'));
+
+      // Assert
+      expect(await screen.findByRole('radio', { name: /^Search/ })).toBeDisabled();
+    });
+
+    it('should send the vector and show the items with their scores', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const searchPath = `${tableApiPath('orders')}/vector-search`;
+      const fetchMock = mockApi({
+        [TABLES_API_PATH]: { body: { tables: [createTableSummary({ name: 'orders' })] } },
+        [tableApiPath('orders')]: {
+          body: { table: createTableDetail({ name: 'orders', vectorIndexes: [EMBEDDING_INDEX] }) },
+        },
+        [`POST ${ORDERS_SCAN_PATH}`]: twoItemPage(),
+        [`POST ${searchPath}`]: { body: { results: [{ item: createItem(7), score: 0.25 }] } },
+      });
+      renderApp(dynamodbPaths.exploreTable('orders'));
+      await user.click(await screen.findByRole('radio', { name: /^Search/ }));
+      fireEvent.change(await screen.findByLabelText('Search vector'), {
+        target: { value: '[0.5, 0.5]' },
+      });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Run' }));
+
+      // Assert
+      expect(await screen.findByText('0.25')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', searchPath)).toEqual([
+        { indexName: 'by-embedding', vector: [0.5, 0.5], topK: 10 },
+      ]);
+    });
+  });
+
+  describe('downloading items', () => {
+    it('should save the returned items as a CSV file', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const createObjectUrl = vi.fn<(blob: Blob) => string>(() => 'blob:items');
+      // A copy of URL, so the real one keeps its own static methods for the other tests
+      class TestUrl extends URL {
+        static override createObjectURL = createObjectUrl;
+        static override revokeObjectURL = vi.fn();
+      }
+      vi.stubGlobal('URL', TestUrl);
+      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      mockExploreApi(twoItemPage());
+      renderApp(dynamodbPaths.exploreTable('orders'));
+      await screen.findByRole('link', { name: 'user#1' });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Download results to CSV' }));
+
+      // Assert
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      const csv = await createObjectUrl.mock.calls[0]![0].text();
+      expect(csv.split('\r\n')[0]).toBe('pk,sk,active,name,zeta');
+      clickSpy.mockRestore();
+    });
+  });
+
+  describe('side navigation', () => {
+    it('should point Explore items at the open table', async () => {
+      // Arrange
+      mockExploreApi(twoItemPage());
+
+      // Act
+      renderApp(dynamodbPaths.exploreTable('payments'));
+
+      // Assert
+      const navigation = await screen.findByRole('navigation', { name: 'Service navigation' });
+      expect(within(navigation).getByRole('link', { name: 'Explore items' })).toHaveAttribute(
+        'href',
+        '/dynamodb/explore/payments',
+      );
     });
   });
 });

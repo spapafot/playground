@@ -78,16 +78,96 @@ export interface TableIndex {
   writeCapacity: number | null;
   sizeBytes: number;
   itemCount: number;
+  /** GSIs only; local indexes share the table's. */
+  warmThroughput: WarmThroughput | null;
 }
 
 export type TtlStatus = 'ENABLING' | 'DISABLING' | 'ENABLED' | 'DISABLED';
 
+export type EncryptionType = 'AWS_OWNED' | 'AWS_MANAGED' | 'CUSTOMER_MANAGED';
+
+export type DistanceFunction = 'COSINE' | 'EUCLIDEAN' | 'DOT_PRODUCT';
+
+export interface VectorIndex {
+  name: string;
+  status: string | null;
+  vectorAttribute: string;
+  dimensions: number;
+  distanceFunction: DistanceFunction;
+  projectionType: ProjectionType;
+  nonKeyAttributes: string[];
+  sizeBytes: number;
+  itemCount: number;
+}
+
+export interface WarmThroughput {
+  readUnitsPerSecond: number;
+  writeUnitsPerSecond: number;
+  /** UPDATING while a change is applied, then ACTIVE. */
+  status: string | null;
+}
+
+export interface PointInTimeRecovery {
+  enabled: boolean;
+  recoveryPeriodInDays: number | null;
+  earliestRestorableTime: string | null;
+  latestRestorableTime: string | null;
+}
+
+export type StreamViewType = 'KEYS_ONLY' | 'NEW_IMAGE' | 'OLD_IMAGE' | 'NEW_AND_OLD_IMAGES';
+
 export interface TableDetail extends TableSummary {
+  tableId: string | null;
   indexes: TableIndex[];
+  vectorIndexes: VectorIndex[];
   ttl: { status: TtlStatus; attributeName: string | null };
-  /** AWS_OWNED is the default "AWS-owned key"; KMS carries the key ARN. */
-  encryption: { type: 'AWS_OWNED' | 'KMS'; kmsKeyArn: string | null };
-  stream: { enabled: boolean; viewType: string | null };
+  /** AWS_OWNED is the default "AWS-owned key"; the KMS key types carry the key ARN. */
+  encryption: { type: EncryptionType; kmsKeyArn: string | null };
+  stream: { enabled: boolean; viewType: StreamViewType | null; arn: string | null };
+  warmThroughput: WarmThroughput | null;
+  pointInTimeRecovery: PointInTimeRecovery;
+  hasResourcePolicy: boolean;
+}
+
+export interface EncryptionInput {
+  type: EncryptionType;
+  /** Customer managed keys only: the key ARN, ID or alias. */
+  kmsKeyId?: string;
+}
+
+export interface IndexProjectionInput {
+  projectionType: ProjectionType;
+  nonKeyAttributes: string[];
+}
+
+export interface GlobalIndexInput extends IndexProjectionInput {
+  name: string;
+  partitionKey: KeyAttribute;
+  sortKey?: KeyAttribute;
+  /** Provisioned tables only; the table's capacity when left out. */
+  readCapacity?: number;
+  writeCapacity?: number;
+}
+
+export interface LocalIndexInput extends IndexProjectionInput {
+  name: string;
+  sortKey: KeyAttribute;
+}
+
+export interface VectorIndexInput extends IndexProjectionInput {
+  name: string;
+  vectorAttribute: string;
+  dimensions: number;
+  distanceFunction: DistanceFunction;
+}
+
+export interface WarmThroughputInput {
+  readUnitsPerSecond: number;
+  writeUnitsPerSecond: number;
+}
+
+export interface IndexWarmThroughputInput extends WarmThroughputInput {
+  indexName: string;
 }
 
 export interface CreateTableInput {
@@ -101,6 +181,11 @@ export interface CreateTableInput {
   tableClass: TableClass;
   deletionProtection: boolean;
   tags: Record<string, string>;
+  globalIndexes: GlobalIndexInput[];
+  localIndexes: LocalIndexInput[];
+  encryption: EncryptionInput;
+  warmThroughput?: WarmThroughputInput;
+  resourcePolicy?: string;
 }
 
 /** PATCH /tables/:name. Send only what changes; capacity is required for PROVISIONED. */
@@ -109,6 +194,11 @@ export interface UpdateTableInput {
   readCapacity?: number;
   writeCapacity?: number;
   deletionProtection?: boolean;
+  tableClass?: TableClass;
+  encryption?: EncryptionInput;
+  warmThroughput?: WarmThroughputInput;
+  indexWarmThroughput?: IndexWarmThroughputInput[];
+  stream?: { enabled: boolean; viewType?: StreamViewType };
 }
 
 export interface UpdateTtlInput {
@@ -171,3 +261,193 @@ export interface ItemPage {
 }
 
 export type PutItemMode = 'create' | 'replace';
+
+export interface VectorSearchInput {
+  indexName: string;
+  vector: number[];
+  topK: number;
+}
+
+export interface VectorSearchResult {
+  item: Item;
+  /** Lower is closer for COSINE and EUCLIDEAN, higher is closer for DOT_PRODUCT. */
+  score: number | null;
+}
+
+export interface ResourcePolicy {
+  policy: string | null;
+  revisionId: string | null;
+}
+
+export type CreationTimePrecision = 'MILLISECOND' | 'MICROSECOND';
+
+export interface KinesisDestination {
+  streamArn: string;
+  status: string;
+  statusDescription: string | null;
+  precision: CreationTimePrecision | null;
+}
+
+export type BackupType = 'USER' | 'SYSTEM' | 'AWS_BACKUP';
+
+export interface Backup {
+  arn: string;
+  name: string;
+  status: string;
+  type: BackupType;
+  tableName: string;
+  tableArn: string | null;
+  sizeBytes: number | null;
+  createdAt: string | null;
+  expiresAt: string | null;
+}
+
+export interface BackupDetail extends Backup {
+  itemCount: number | null;
+  billingMode: string | null;
+  partitionKey: string | null;
+  sortKey: string | null;
+  globalIndexNames: string[];
+  localIndexNames: string[];
+}
+
+export interface RestoreOptions {
+  targetTableName: string;
+  includeIndexes: boolean;
+  encryption: EncryptionInput;
+  billingMode?: BillingMode;
+  readCapacity?: number;
+  writeCapacity?: number;
+}
+
+export interface PointInTimeRestoreInput extends RestoreOptions {
+  /** ISO time; omit for the latest restorable time. */
+  restoreDateTime?: string;
+}
+
+export type ExportFormat = 'DYNAMODB_JSON' | 'ION';
+export type ExportType = 'FULL_EXPORT' | 'INCREMENTAL_EXPORT';
+export type ExportViewType = 'NEW_IMAGE' | 'NEW_AND_OLD_IMAGES';
+
+export interface TableExport {
+  arn: string;
+  status: string;
+  tableName: string;
+  tableArn: string | null;
+  s3Bucket: string | null;
+  s3Prefix: string | null;
+  format: string | null;
+  type: string | null;
+  exportTime: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  itemCount: number | null;
+  billedSizeBytes: number | null;
+  manifest: string | null;
+  sseAlgorithm: string | null;
+  kmsKeyId: string | null;
+  failureMessage: string | null;
+  incremental: { fromTime: string | null; toTime: string | null; viewType: string | null } | null;
+}
+
+export interface ExportInput {
+  tableName: string;
+  s3Bucket: string;
+  s3Prefix?: string;
+  s3BucketOwner?: string;
+  format: ExportFormat;
+  type: ExportType;
+  exportTime?: string;
+  incremental?: { fromTime: string; toTime: string; viewType: ExportViewType };
+  sseAlgorithm: 'AES256' | 'KMS';
+  kmsKeyId?: string;
+}
+
+export type ImportFormat = 'CSV' | 'DYNAMODB_JSON' | 'ION';
+export type CompressionType = 'NONE' | 'GZIP' | 'ZSTD';
+
+export interface TableImport {
+  arn: string;
+  status: string;
+  tableName: string;
+  tableArn: string | null;
+  s3Bucket: string | null;
+  s3KeyPrefix: string | null;
+  format: string | null;
+  compression: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  processedItemCount: number | null;
+  importedItemCount: number | null;
+  processedSizeBytes: number | null;
+  errorCount: number | null;
+  failureMessage: string | null;
+}
+
+export interface ImportInput {
+  s3Bucket: string;
+  s3KeyPrefix?: string;
+  s3BucketOwner?: string;
+  format: ImportFormat;
+  compression: CompressionType;
+  csvDelimiter?: string;
+  csvHeaders?: string[];
+  table: {
+    name: string;
+    partitionKey: KeyAttribute;
+    sortKey?: KeyAttribute;
+    billingMode: BillingMode;
+    readCapacity?: number;
+    writeCapacity?: number;
+    globalIndexes: GlobalIndexInput[];
+    encryption: EncryptionInput;
+  };
+}
+
+export type BulkOutputType = 'ERROR' | 'CONDITION_CHECK_FAILURE';
+
+export interface BulkOperation {
+  arn: string;
+  status: string;
+  tableName: string;
+  inputBucket: string | null;
+  inputPrefix: string | null;
+  inputFormat: string | null;
+  outputBucket: string | null;
+  outputPrefix: string | null;
+  outputTypes: string[];
+  startTime: string | null;
+  endTime: string | null;
+  processedItemCount: number | null;
+  failedItemCount: number | null;
+  processedInputBytes: number | null;
+  totalInputBytes: number | null;
+  performanceTier: string | null;
+  maxWriteRequestUnits: number | null;
+  failureMessage: string | null;
+}
+
+export interface BulkPutInput {
+  tableName: string;
+  inputBucket: string;
+  inputPrefix?: string;
+  inputFormat: 'DYNAMODB_JSON';
+  compression: CompressionType;
+  outputBucket: string;
+  outputPrefix?: string;
+  outputTypes: BulkOutputType[];
+  maxWriteRequestUnits?: number;
+  performanceTier: 'STANDARD' | 'ACCELERATED';
+}
+
+export interface StatementInput {
+  statement: string;
+  parameters: AttributeValue[];
+  nextToken?: string;
+  limit?: number;
+}
+
+export interface StatementResult {
+  items: Item[];
+  nextToken: string | null;
+}

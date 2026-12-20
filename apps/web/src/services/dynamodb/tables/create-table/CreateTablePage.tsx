@@ -5,6 +5,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { ApiError } from '../../../../api/client';
 import { FormActions } from '../../../../components/FormActions';
 import { InfoLink } from '../../../../components/InfoLink';
 import { TagsEditor } from '../../../../components/TagsEditor';
@@ -22,6 +23,8 @@ import {
 import { CustomizedSettingsSections, TableSettingsSection } from './TableSettingsSection';
 import { TableDetailsSection } from './TableDetailsSection';
 
+const HTTP_CONFLICT = 409;
+
 export function CreateTablePage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
@@ -30,7 +33,16 @@ export function CreateTablePage() {
   const [values, setValues] = useState(createDefaultValues);
   // Errors stay hidden until the first submit, then follow every edit.
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = hasSubmitted ? validateCreateTable(values) : NO_CREATE_TABLE_ERRORS;
+  // The name DynamoDB refused as taken; the error stays on the field until the name changes
+  const [takenName, setTakenName] = useState<string | null>(null);
+  const validationErrors = hasSubmitted ? validateCreateTable(values) : NO_CREATE_TABLE_ERRORS;
+  const errors =
+    takenName !== null && takenName === values.name.trim() && !validationErrors.name
+      ? {
+          ...validationErrors,
+          name: `A table named ${takenName} already exists. Enter another name.`,
+        }
+      : validationErrors;
 
   function change(changes: Partial<CreateTableValues>): void {
     setValues((current) => ({ ...current, ...changes }));
@@ -51,7 +63,13 @@ export function CreateTablePage() {
         });
         navigate(dynamodbPaths.tables);
       },
-      onError: (error) => reportError(error, `Failed to create the ${input.name} table`),
+      onError: (error) => {
+        if (error instanceof ApiError && error.status === HTTP_CONFLICT) {
+          setTakenName(input.name);
+          return;
+        }
+        reportError(error, `Failed to create the ${input.name} table`);
+      },
     });
   }
 

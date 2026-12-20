@@ -13,6 +13,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
 import { useTables } from '../dynamodb-queries';
 import type { TableSummary } from '../dynamodb-types';
+import { StarredTableName } from './FavoriteStar';
 import { matchesTableName, matchesTagFilter, NO_TAG_FILTER, type TagFilter } from './table-filters';
 import { TagKeySelect, TagValueSelect } from './TagFilterSelects';
 
@@ -77,7 +78,9 @@ function TablePicker({ selectedTableName, onSelectTable, onClose }: TablePickerP
           {
             id: 'name',
             header: 'Name',
-            cell: (table) => table.name,
+            cell: (table) => (
+              <StarredTableName tableName={table.name}>{table.name}</StarredTableName>
+            ),
             sortingField: 'name',
             isRowHeader: true,
           },

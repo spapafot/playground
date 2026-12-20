@@ -17,3 +17,11 @@
   flex: 1;
   padding-left: 0;
 }
+
+/* Keeps a favorites star on the same line as the table name in narrow cells */
+.lc-ddb-starred-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}

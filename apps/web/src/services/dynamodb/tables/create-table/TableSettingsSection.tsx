@@ -1,13 +1,18 @@
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
+import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import Tiles, { type TilesProps } from '@cloudscape-design/components/tiles';
 
 import { InfoLink } from '../../../../components/InfoLink';
+import { JsonEditor } from '../../../../components/JsonEditor';
 import type { TableClass } from '../../dynamodb-types';
 import { CapacitySettingsFields } from '../capacity/CapacitySettingsFields';
+import { EncryptionAtRestFields } from '../encryption/EncryptionAtRestFields';
+import { WarmThroughputFields } from '../warm-throughput/WarmThroughputFields';
+import { SecondaryIndexesSection } from './SecondaryIndexesSection';
 import { DELETION_PROTECTION_DESCRIPTION } from '../table-texts';
 import type { CreateTableErrors, CreateTableValues, SettingsMode } from './create-table-model';
 
@@ -27,7 +32,7 @@ const SETTINGS_TILES: TilesProps.TilesDefinition[] = [
   },
 ];
 
-const TABLE_CLASS_TILES: TilesProps.TilesDefinition[] = [
+export const TABLE_CLASS_TILES: TilesProps.TilesDefinition[] = [
   {
     value: 'STANDARD',
     label: 'DynamoDB Standard',
@@ -144,6 +149,56 @@ export function CustomizedSettingsSections({ values, errors, onChange }: Section
       </Container>
       <Container
         header={
+          <Header
+            variant="h2"
+            info={<InfoLink topic="Warm throughput" />}
+            description="Prepare your table for planned peak events, without impacting your application performance or availability."
+          >
+            Warm throughput
+          </Header>
+        }
+      >
+        <SpaceBetween size="l">
+          <Checkbox
+            checked={values.isWarmThroughputIncreased}
+            description="Without it, the table starts with DynamoDB's default warm throughput."
+            onChange={({ detail }) => onChange({ isWarmThroughputIncreased: detail.checked })}
+          >
+            Increase warm throughput
+          </Checkbox>
+          {values.isWarmThroughputIncreased && (
+            <WarmThroughputFields
+              draft={values.warmThroughput}
+              errors={errors.warmThroughput}
+              onChange={(warmThroughput) => onChange({ warmThroughput })}
+            />
+          )}
+        </SpaceBetween>
+      </Container>
+      <SecondaryIndexesSection
+        values={values}
+        errorText={errors.indexes}
+        onChange={(indexes) => onChange({ indexes })}
+      />
+      <Container
+        header={
+          <Header
+            variant="h2"
+            info={<InfoLink topic="Encryption at rest" />}
+            description="All user data stored in Amazon DynamoDB is fully encrypted at rest. When creating a new table, you can choose the key that encrypts it."
+          >
+            Encryption at rest
+          </Header>
+        }
+      >
+        <EncryptionAtRestFields
+          draft={values.encryption}
+          errorText={errors.kmsKeyId}
+          onChange={(encryption) => onChange({ encryption })}
+        />
+      </Container>
+      <Container
+        header={
           <Header variant="h2" info={<InfoLink topic="Deletion protection" />}>
             Deletion protection
           </Header>
@@ -156,6 +211,26 @@ export function CustomizedSettingsSections({ values, errors, onChange }: Section
         >
           Turn on deletion protection
         </Checkbox>
+      </Container>
+      <Container
+        header={
+          <Header
+            variant="h2"
+            info={<InfoLink topic="Resource-based policy" />}
+            description="A resource-based policy controls which principals can access the table and what they can do. Leave it empty to create the table without one."
+          >
+            Resource-based policy
+          </Header>
+        }
+      >
+        <FormField label="Policy - optional" stretch>
+          <JsonEditor
+            value={values.resourcePolicy}
+            ariaLabel="Resource-based policy"
+            errorText={errors.resourcePolicy}
+            onChange={(resourcePolicy) => onChange({ resourcePolicy })}
+          />
+        </FormField>
       </Container>
     </SpaceBetween>
   );
