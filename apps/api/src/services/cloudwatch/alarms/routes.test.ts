@@ -80,6 +80,9 @@ function createApp() {
     getParents: vi.fn().mockResolvedValue([{ name: COMPOSITE_NAME }]),
     createLogAlarm: vi.fn().mockResolvedValue({ name: LOG_ALARM_NAME }),
     updateLogAlarm: vi.fn().mockResolvedValue({ name: LOG_ALARM_NAME }),
+    createQueryAlarm: vi.fn().mockResolvedValue({ name: ALARM_NAME }),
+    updateQueryAlarm: vi.fn().mockResolvedValue({ name: ALARM_NAME }),
+    getContributors: vi.fn().mockResolvedValue([]),
   };
   return { service, routes: createAlarmsRoutes(service as unknown as AlarmsService) };
 }
@@ -223,6 +226,77 @@ describe('CloudWatch alarms routes', () => {
     // Assert
     expect(response.status).toBe(201);
     expect(service.createAlarm).toHaveBeenCalledWith(expect.objectContaining(settings));
+  });
+
+  describe('Metrics Insights query alarms', () => {
+    const queryBody = {
+      query: 'SELECT SUM(Errors) FROM "Playground/orders" GROUP BY Api',
+      period: 60,
+      evaluationPeriods: 1,
+      datapointsToAlarm: 1,
+      threshold: 5,
+      comparisonOperator: 'GreaterThanThreshold',
+      treatMissingData: 'missing',
+      alarmActions: [],
+      okActions: [],
+      insufficientDataActions: [],
+    };
+
+    it('should create and edit an alarm on a query', async () => {
+      // Arrange
+      const { routes, service } = createApp();
+
+      // Act
+      const created = await call(routes, '/query-alarms', 'POST', {
+        ...queryBody,
+        name: ALARM_NAME,
+      });
+      const updated = await call(routes, `/query-alarms/${encodeURIComponent(ALARM_NAME)}`, 'PUT', {
+        ...queryBody,
+        label: 'Errors',
+      });
+
+      // Assert
+      expect(created.status).toBe(201);
+      expect(updated.status).toBe(200);
+      expect(service.updateQueryAlarm).toHaveBeenCalledWith(
+        ALARM_NAME,
+        expect.objectContaining({ label: 'Errors', query: queryBody.query }),
+      );
+    });
+
+    it.each([
+      ['a query that is not a SELECT', { query: 'm1 * 2' }],
+      ['an anomaly detection operator', { comparisonOperator: 'GreaterThanUpperThreshold' }],
+      ['no threshold', { threshold: undefined }],
+      ['a period of 45 seconds', { period: 45 }],
+      ['more datapoints than periods', { datapointsToAlarm: 2 }],
+    ])('should refuse %s', async (_case, changes) => {
+      // Arrange
+      const { routes, service } = createApp();
+
+      // Act
+      const response = await call(routes, '/query-alarms', 'POST', {
+        ...queryBody,
+        name: ALARM_NAME,
+        ...changes,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(service.createQueryAlarm).not.toHaveBeenCalled();
+    });
+
+    it('should list the contributors of an alarm', async () => {
+      // Arrange
+      const { routes } = createApp();
+
+      // Act
+      const response = await call(routes, `${alarmPath}/contributors`);
+
+      // Assert
+      expect(response).toEqual({ status: 200, body: { contributors: [] } });
+    });
   });
 
   it('should read, delete and change an alarm by its decoded name', async () => {

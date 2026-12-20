@@ -2,6 +2,7 @@ import {
   type CloudWatchClient,
   type ComparisonOperator,
   DeleteAlarmsCommand,
+  DescribeAlarmContributorsCommand,
   type DescribeAlarmsCommandInput,
   DescribeAlarmsCommand,
   DisableAlarmActionsCommand,
@@ -37,6 +38,7 @@ import {
   toAlarmHistoryEntry,
   toAlarmSummary,
   toCompositeAlarmSummary,
+  toIsoTime,
   toLogAlarmSummary,
 } from './alarm-summary.js';
 
@@ -140,6 +142,28 @@ export interface CreateAlarmInput extends MetricAlarmSettings {
   tags?: Record<string, string>;
 }
 
+/** Every setting of an alarm on a Metrics Insights query but its name. */
+export interface QueryAlarmSettings extends AlarmActionsInput {
+  description?: string;
+  /** A Metrics Insights SELECT statement; GROUP BY makes each group a contributor. */
+  query: string;
+  label?: string;
+  period: number;
+  evaluationPeriods: number;
+  datapointsToAlarm: number;
+  threshold: number;
+  comparisonOperator: (typeof STATIC_COMPARISON_OPERATORS)[number];
+  wallClockWindow?: { timezone?: string };
+  warmUp?: { minutes: number; waitForFullPeriod: boolean };
+  treatMissingData: (typeof TREAT_MISSING_DATA_VALUES)[number];
+  actionsEnabled?: boolean;
+}
+
+export interface CreateQueryAlarmInput extends QueryAlarmSettings {
+  name: string;
+  tags?: Record<string, string>;
+}
+
 export interface CompositeAlarmSettings extends AlarmActionsInput {
   description?: string;
   alarmRule: string;
@@ -182,6 +206,18 @@ export interface CreateLogAlarmInput extends LogAlarmSettings {
   name: string;
   tags?: Record<string, string>;
 }
+
+/** One series of an alarm on a GROUP BY query that is in ALARM, by the values of its group. */
+export interface AlarmContributor {
+  id: string;
+  /** The GROUP BY keys and this series' values for them. */
+  attributes: Record<string, string>;
+  stateReason: string | null;
+  stateTransitionedTimestamp: string | null;
+}
+
+/** Bounds the contributors read for one alarm. */
+const MAX_CONTRIBUTOR_PAGES = 10;
 
 function toSdkTags(tags: Record<string, string> | undefined) {
   const entries = Object.entries(tags ?? {});
@@ -294,15 +330,30 @@ function alarmMetricFields(
   };
 }
 
-function metricAlarmCommand(
+/** The ID PutMetricAlarm gets for an alarm's Metrics Insights query, as in the console. */
+export const INSIGHTS_QUERY_ID = 'q1';
+
+/** The settings a metric, math and query alarm share: evaluation, condition and actions. */
+type EvaluatedAlarmSettings = Omit<
+  MetricAlarmSettings,
+  | 'namespace'
+  | 'metricName'
+  | 'dimensions'
+  | 'statistic'
+  | 'period'
+  | 'threshold'
+  | 'anomalyBandWidth'
+  | 'math'
+>;
+
+function evaluatedAlarmFields(
   name: string,
-  settings: MetricAlarmSettings,
-  extras: { unit?: string; tags?: Record<string, string> },
-): PutMetricAlarmCommand {
-  return new PutMetricAlarmCommand({
+  settings: EvaluatedAlarmSettings,
+  tags: Record<string, string> | undefined,
+): PutMetricAlarmCommandInput {
+  return {
     AlarmName: name,
     AlarmDescription: settings.description || undefined,
-    ...alarmMetricFields(settings, extras.unit),
     // Left out, both fall back to the defaults: a sliding window and no warm-up
     EvaluationWindow: settings.wallClockWindow
       ? { WallClockWindow: { Timezone: settings.wallClockWindow.timezone || undefined } }
@@ -321,7 +372,39 @@ function metricAlarmCommand(
     AlarmActions: settings.alarmActions,
     OKActions: settings.okActions,
     InsufficientDataActions: settings.insufficientDataActions,
-    Tags: toSdkTags(extras.tags),
+    Tags: toSdkTags(tags),
+  };
+}
+
+function metricAlarmCommand(
+  name: string,
+  settings: MetricAlarmSettings,
+  extras: { unit?: string; tags?: Record<string, string> },
+): PutMetricAlarmCommand {
+  return new PutMetricAlarmCommand({
+    ...evaluatedAlarmFields(name, settings, extras.tags),
+    ...alarmMetricFields(settings, extras.unit),
+  });
+}
+
+/** The alarm watches the query's one series, or each group of a GROUP BY query. */
+function queryAlarmCommand(
+  name: string,
+  settings: QueryAlarmSettings,
+  tags?: Record<string, string>,
+): PutMetricAlarmCommand {
+  return new PutMetricAlarmCommand({
+    ...evaluatedAlarmFields(name, settings, tags),
+    Metrics: [
+      {
+        Id: INSIGHTS_QUERY_ID,
+        Expression: settings.query,
+        Label: settings.label || undefined,
+        Period: settings.period,
+        ReturnData: true,
+      },
+    ],
+    Threshold: settings.threshold,
   });
 }
 
@@ -490,6 +573,31 @@ export function createAlarmsService(
     return getAlarm(name);
   }
 
+  async function createQueryAlarm(input: CreateQueryAlarmInput): Promise<AlarmSummary> {
+    await assertNameIsFree(input.name);
+    await putWithAccess(input.name, input, () =>
+      getClient().send(queryAlarmCommand(input.name, input, input.tags)),
+    );
+    return getAlarm(input.name);
+  }
+
+  /** A new PutMetricAlarm with every setting; tags stay as they are. */
+  async function updateQueryAlarm(
+    name: string,
+    settings: QueryAlarmSettings,
+  ): Promise<AlarmSummary> {
+    const current = await getAlarmOfType(name, 'MetricAlarm');
+    await putWithAccess(name, settings, () =>
+      getClient().send(
+        queryAlarmCommand(name, {
+          ...settings,
+          actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled,
+        }),
+      ),
+    );
+    return getAlarm(name);
+  }
+
   async function createCompositeAlarm(input: CreateCompositeAlarmInput): Promise<AlarmSummary> {
     await assertNameIsFree(input.name);
     await putWithAccess(input.name, input, () =>
@@ -619,6 +727,29 @@ export function createAlarmsService(
     return describeAlarms({ ChildrenOfAlarmName: name });
   }
 
+  /** The series of a GROUP BY query alarm that are in ALARM; the emulator lists no others. */
+  async function getContributors(name: string): Promise<AlarmContributor[]> {
+    await getAlarmOfType(name, 'MetricAlarm');
+    const contributors: AlarmContributor[] = [];
+    let nextToken: string | undefined;
+    for (let page = 0; page < MAX_CONTRIBUTOR_PAGES; page += 1) {
+      const response = await getClient().send(
+        new DescribeAlarmContributorsCommand({ AlarmName: name, NextToken: nextToken }),
+      );
+      for (const contributor of response.AlarmContributors ?? []) {
+        contributors.push({
+          id: contributor.ContributorId ?? '',
+          attributes: contributor.ContributorAttributes ?? {},
+          stateReason: contributor.StateReason ?? null,
+          stateTransitionedTimestamp: toIsoTime(contributor.StateTransitionedTimestamp),
+        });
+      }
+      nextToken = response.NextToken;
+      if (!nextToken) break;
+    }
+    return contributors;
+  }
+
   /** The composite alarms whose rules name this alarm. */
   async function getParents(name: string): Promise<AlarmSummary[]> {
     await getAlarm(name);
@@ -630,6 +761,8 @@ export function createAlarmsService(
     getAlarm,
     createAlarm,
     updateAlarm,
+    createQueryAlarm,
+    updateQueryAlarm,
     createCompositeAlarm,
     updateCompositeAlarm,
     createLogAlarm,
@@ -641,6 +774,7 @@ export function createAlarmsService(
     setTags,
     getChildren,
     getParents,
+    getContributors,
   };
 }
 

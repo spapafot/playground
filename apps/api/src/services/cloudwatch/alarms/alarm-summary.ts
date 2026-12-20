@@ -32,6 +32,12 @@ export interface AlarmMath {
   metrics: AlarmMathMetric[];
 }
 
+/** The Metrics Insights query an alarm watches, such as SELECT AVG(Latency) FROM "Api". */
+export interface AlarmInsightsQuery {
+  query: string;
+  label: string | null;
+}
+
 /** How long after an alarm is created or updated it waits before it starts to evaluate. */
 export interface AlarmWarmUp {
   minutes: number;
@@ -101,6 +107,8 @@ export interface AlarmSummary {
   anomalyBandWidth: number | null;
   /** The math expression of a metric math alarm; its first metric fills the metric fields. */
   math: AlarmMath | null;
+  /** The Metrics Insights query of an alarm on one; its metric fields are null but the period. */
+  insightsQuery: AlarmInsightsQuery | null;
   /**
    * A wall clock evaluation window, with its time zone (null for UTC); null for the default
    * sliding window.
@@ -144,6 +152,7 @@ type MetricFields = Pick<
   | 'unit'
   | 'anomalyBandWidth'
   | 'math'
+  | 'insightsQuery'
   | 'wallClockWindow'
   | 'warmUp'
   | 'evaluationState'
@@ -161,6 +170,7 @@ function noMetricFields(): MetricFields {
     unit: null,
     anomalyBandWidth: null,
     math: null,
+    insightsQuery: null,
     ...NO_EVALUATION_SETTINGS,
   };
 }
@@ -217,9 +227,23 @@ function alarmMath(alarm: MetricAlarm): { math: AlarmMath; firstQuery: MetricDat
   };
 }
 
+// Metrics Insights queries are SELECT statements; math expressions never start with SELECT
+const INSIGHTS_QUERY_PATTERN = /^\s*SELECT\b/i;
+
+/**
+ * The query of an alarm whose Metrics are one Metrics Insights query that returns data, as
+ * Playground and the console build them. Null for anything else.
+ */
+function alarmInsightsQuery(alarm: MetricAlarm): MetricDataQuery | null {
+  const queries = alarm.Metrics ?? [];
+  const [query] = queries;
+  if (queries.length !== 1 || !query || query.ReturnData === false) return null;
+  return query.Expression && INSIGHTS_QUERY_PATTERN.test(query.Expression) ? query : null;
+}
+
 function metricQueryFields(
   query: MetricDataQuery,
-): Omit<MetricFields, 'anomalyBandWidth' | 'math'> {
+): Omit<MetricFields, 'anomalyBandWidth' | 'math' | 'insightsQuery'> {
   const stat = query.MetricStat;
   return {
     namespace: stat?.Metric?.Namespace ?? null,
@@ -258,6 +282,16 @@ function metricFields(alarm: MetricAlarm): MetricFields {
       ...metricQueryFields(anomaly.query),
       anomalyBandWidth: anomaly.bandWidth,
       math: null,
+      insightsQuery: null,
+      ...evaluation,
+    };
+  }
+  const insightsQuery = alarmInsightsQuery(alarm);
+  if (insightsQuery?.Expression) {
+    return {
+      ...noMetricFields(),
+      period: insightsQuery.Period ?? null,
+      insightsQuery: { query: insightsQuery.Expression, label: insightsQuery.Label ?? null },
       ...evaluation,
     };
   }
@@ -267,6 +301,7 @@ function metricFields(alarm: MetricAlarm): MetricFields {
       ...metricQueryFields(math.firstQuery),
       anomalyBandWidth: null,
       math: math.math,
+      insightsQuery: null,
       ...evaluation,
     };
   }
@@ -279,6 +314,7 @@ function metricFields(alarm: MetricAlarm): MetricFields {
     unit: alarm.Unit ?? null,
     anomalyBandWidth: null,
     math: null,
+    insightsQuery: null,
     ...evaluation,
   };
 }

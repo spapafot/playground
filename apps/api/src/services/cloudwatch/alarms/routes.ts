@@ -143,6 +143,39 @@ const mathTakesStaticThreshold = {
   options: { message: 'Metric math alarms take a static threshold', path: ['comparisonOperator'] },
 };
 
+const MAX_INSIGHTS_QUERY_LENGTH = 2048;
+// A Metrics Insights query is one SELECT statement
+const INSIGHTS_QUERY_PATTERN = /^\s*SELECT\s/i;
+
+const queryAlarmSettings = z
+  .object({
+    description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+    query: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_INSIGHTS_QUERY_LENGTH)
+      .regex(INSIGHTS_QUERY_PATTERN, 'A Metrics Insights query starts with SELECT'),
+    label: z.string().max(MAX_NAME_LENGTH).optional(),
+    period: alarmPeriod,
+    evaluationPeriods: z.number().int().min(1),
+    datapointsToAlarm: z.number().int().min(1),
+    threshold: z.number(),
+    comparisonOperator: z.enum(STATIC_COMPARISON_OPERATORS),
+    wallClockWindow: metricAlarmSettings.shape.wallClockWindow,
+    warmUp: metricAlarmSettings.shape.warmUp,
+    treatMissingData: z.enum(TREAT_MISSING_DATA_VALUES),
+    actionsEnabled: z.boolean().optional(),
+    alarmActions: actionArns,
+    okActions: actionArns,
+    insufficientDataActions: actionArns,
+  })
+  .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options);
+
+const createQueryAlarmSchema = queryAlarmSettings.and(
+  z.object({ name: alarmName, tags: alarmTags.optional() }),
+);
+
 const createAlarmSchema = metricAlarmSettings
   .extend({ name: alarmName, tags: alarmTags.optional() })
   .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options)
@@ -267,6 +300,14 @@ export function createAlarmsRoutes(service: AlarmsService) {
     .post('/alarms', validate('json', createAlarmSchema), async (context) =>
       context.json({ alarm: await service.createAlarm(context.req.valid('json')) }, 201),
     )
+    .post('/query-alarms', validate('json', createQueryAlarmSchema), async (context) =>
+      context.json({ alarm: await service.createQueryAlarm(context.req.valid('json')) }, 201),
+    )
+    .put('/query-alarms/:name', validate('json', queryAlarmSettings), async (context) =>
+      context.json({
+        alarm: await service.updateQueryAlarm(context.req.param('name'), context.req.valid('json')),
+      }),
+    )
     .post('/composite-alarms', validate('json', createCompositeAlarmSchema), async (context) =>
       context.json({ alarm: await service.createCompositeAlarm(context.req.valid('json')) }, 201),
     )
@@ -324,5 +365,8 @@ export function createAlarmsRoutes(service: AlarmsService) {
     )
     .get('/alarms/:name/parents', async (context) =>
       context.json({ alarms: await service.getParents(context.req.param('name')) }),
+    )
+    .get('/alarms/:name/contributors', async (context) =>
+      context.json({ contributors: await service.getContributors(context.req.param('name')) }),
     );
 }

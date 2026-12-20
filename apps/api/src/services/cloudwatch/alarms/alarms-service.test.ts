@@ -1,6 +1,7 @@
 import {
   CloudWatchClient,
   DeleteAlarmsCommand,
+  DescribeAlarmContributorsCommand,
   DescribeAlarmHistoryCommand,
   DescribeAlarmsCommand,
   DisableAlarmActionsCommand,
@@ -149,6 +150,7 @@ describe('alarms service', () => {
         actionsSuppressedReason: null,
         anomalyBandWidth: null,
         math: null,
+        insightsQuery: null,
         wallClockWindow: null,
         warmUp: null,
         evaluationState: null,
@@ -211,17 +213,25 @@ describe('alarms service', () => {
       });
     });
 
-    it('should leave out the math of an alarm on a Metrics Insights query', () => {
+    it('should read the query and period of an alarm on a Metrics Insights query', () => {
       // Act
       const alarm = toAlarmSummary({
         ...describedAlarm,
         Namespace: undefined,
         MetricName: undefined,
-        Metrics: [{ Id: 'q1', Expression: 'SELECT SUM(Errors) FROM x', Period: 60 }],
+        Period: undefined,
+        Metrics: [
+          { Id: 'q1', Expression: 'SELECT SUM(Errors) FROM x', Label: 'Errors', Period: 60 },
+        ],
       });
 
       // Assert
-      expect(alarm).toMatchObject({ math: null, metricName: null });
+      expect(alarm).toMatchObject({
+        math: null,
+        metricName: null,
+        period: 60,
+        insightsQuery: { query: 'SELECT SUM(Errors) FROM x', label: 'Errors' },
+      });
     });
 
     it('should show an extended statistic as the statistic', () => {
@@ -744,6 +754,104 @@ describe('alarms service', () => {
       await expect(result).rejects.toMatchObject({
         message: "Error in expression 'e1': Invalid syntax",
       });
+    });
+  });
+
+  describe('Metrics Insights query alarms', () => {
+    const querySettings = {
+      query: 'SELECT AVG(Latency) FROM "Playground/orders" GROUP BY Api',
+      label: 'Latency by API',
+      period: 60,
+      evaluationPeriods: 2,
+      datapointsToAlarm: 1,
+      threshold: 10,
+      comparisonOperator: 'GreaterThanThreshold' as const,
+      warmUp: { minutes: 10, waitForFullPeriod: true },
+      treatMissingData: 'missing' as const,
+      alarmActions: [TOPIC_ARN],
+      okActions: [],
+      insufficientDataActions: [],
+    };
+
+    it('should put the query as the one query that returns data', async () => {
+      // Arrange
+      cloudwatchMock
+        .on(DescribeAlarmsCommand)
+        .resolvesOnce({})
+        .resolves({ MetricAlarms: [describedAlarm] });
+      cloudwatchMock.on(PutMetricAlarmCommand).resolves({});
+
+      // Act
+      await service.createQueryAlarm({ name: ALARM_NAME, ...querySettings, tags: { team: 'a' } });
+
+      // Assert
+      const input = cloudwatchMock.commandCalls(PutMetricAlarmCommand)[0]?.args[0].input;
+      expect(input).toMatchObject({
+        AlarmName: ALARM_NAME,
+        Metrics: [
+          {
+            Id: 'q1',
+            Expression: querySettings.query,
+            Label: 'Latency by API',
+            Period: 60,
+            ReturnData: true,
+          },
+        ],
+        Threshold: 10,
+        EvaluationPeriods: 2,
+        DatapointsToAlarm: 1,
+        WarmUpConfiguration: {
+          WarmUpPeriodDurationInMinutes: 10,
+          OnlyStartEvaluatingAfterWarmUpPeriodEnds: true,
+        },
+        Tags: [{ Key: 'team', Value: 'a' }],
+      });
+      expect(input?.MetricName).toBeUndefined();
+      expect(input?.Period).toBeUndefined();
+    });
+
+    it('should edit the query, keeping the actions switch', async () => {
+      // Arrange
+      cloudwatchMock
+        .on(DescribeAlarmsCommand)
+        .resolves({ MetricAlarms: [{ ...describedAlarm, ActionsEnabled: false }] });
+      cloudwatchMock.on(PutMetricAlarmCommand).resolves({});
+
+      // Act
+      await service.updateQueryAlarm(ALARM_NAME, { ...querySettings, label: undefined });
+
+      // Assert
+      const input = cloudwatchMock.commandCalls(PutMetricAlarmCommand)[0]?.args[0].input;
+      expect(input).toMatchObject({ ActionsEnabled: false, Tags: undefined });
+      expect(input?.Metrics?.[0]?.Label).toBeUndefined();
+    });
+
+    it('should list the contributors in alarm with their group values', async () => {
+      // Arrange
+      cloudwatchMock.on(DescribeAlarmsCommand).resolves({ MetricAlarms: [describedAlarm] });
+      cloudwatchMock.on(DescribeAlarmContributorsCommand).resolves({
+        AlarmContributors: [
+          {
+            ContributorId: '0e32639280c9ed9f',
+            ContributorAttributes: { Api: 'orders' },
+            StateReason: 'Threshold Crossed',
+            StateTransitionedTimestamp: UPDATED,
+          },
+        ],
+      });
+
+      // Act
+      const contributors = await service.getContributors(ALARM_NAME);
+
+      // Assert
+      expect(contributors).toEqual([
+        {
+          id: '0e32639280c9ed9f',
+          attributes: { Api: 'orders' },
+          stateReason: 'Threshold Crossed',
+          stateTransitionedTimestamp: UPDATED.toISOString(),
+        },
+      ]);
     });
   });
 
