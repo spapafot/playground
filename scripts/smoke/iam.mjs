@@ -388,18 +388,33 @@ async function createPolicy(page) {
   );
   await screenshot(page, 'policies-list');
   await page.getByRole('button', { name: 'Create policy' }).first().click();
+  // The visual editor: the first statement, for every CloudWatch Logs action on every resource
+  await page.getByRole('button', { name: /Choose a service/ }).click();
+  await page.getByRole('option', { name: /^CloudWatch Logs/ }).click();
+  await page.getByRole('checkbox', { name: /All CloudWatch Logs actions/ }).check();
+  await page.getByRole('radio', { name: 'All', exact: true }).check();
+  await screenshot(page, 'create-policy-visual-editor');
+  await page.getByRole('button', { name: 'JSON', exact: true }).click();
   await page.getByText('of 6144 characters remaining').waitFor();
+  await page.getByText('"logs:*"').waitFor();
   await screenshot(page, 'create-policy-editor');
-  await typeIntoCodeEditor(page, policyDocument);
   await clickNext(page);
   await page.getByRole('textbox', { name: 'Policy name' }).fill(policyName);
   await page.getByLabel('Description').fill('Smoke test policy');
+  await page
+    .getByRole('table', { name: /^Allow \(1 of \d+ services\)$/ })
+    .getByText('Full access')
+    .waitFor();
   await screenshot(page, 'create-policy-review');
   await page.getByRole('button', { name: 'Create policy', exact: true }).click();
   await expectFlash(page, `Policy ${policyName} created.`);
   await page.getByRole('heading', { level: 1, name: policyName }).waitFor();
   await page.getByText('Customer managed').first().waitFor();
   await expectTitle(page, `${policyName} | IAM`);
+  await page
+    .getByRole('table', { name: /^Allow \(1 of \d+ services\)$/ })
+    .getByText('CloudWatch Logs')
+    .waitFor();
   await screenshot(page, 'policy-detail');
 }
 
@@ -566,6 +581,7 @@ async function createGroup(page) {
   await page.getByRole('button', { name: 'Add permissions' }).click();
   await page.getByRole('menuitem', { name: 'Create inline policy' }).click();
   await page.getByRole('heading', { level: 1, name: 'Specify permissions' }).waitFor();
+  await page.getByRole('button', { name: 'JSON', exact: true }).click();
   await typeIntoCodeEditor(page, policyDocument);
   await clickNext(page);
   await page.getByRole('textbox', { name: 'Policy name' }).fill('smoke-inline');

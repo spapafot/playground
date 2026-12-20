@@ -16,7 +16,6 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { IamTagsTab } from '../components/IamTagsTab';
-import { PolicyDocumentView } from '../components/PolicyDocumentView';
 import { useTabParam } from '../components/use-tab-param';
 import { formatIamDate, formatPolicyDocument } from '../iam-format';
 import { policyNameFromArn } from '../iam-names';
@@ -27,6 +26,11 @@ import { DeletePolicyModal } from './DeletePolicyModal';
 import { PolicyEntitiesTab } from './PolicyEntitiesTab';
 import { formatVersionLabel, PolicyVersionsTab } from './PolicyVersionsTab';
 import { LastAccessedTab } from '../last-accessed/LastAccessedTab';
+import {
+  type PermissionsView,
+  PermissionsViewControl,
+  PolicyPermissionsView,
+} from '../policy-visual/PolicyPermissionsView';
 
 const POLICY_TAB_IDS = ['permissions', 'entities', 'tags', 'versions', 'last-accessed'];
 const DETAIL_COLUMNS = 4;
@@ -61,6 +65,7 @@ function PolicyDetailsContainer({ policy }: PolicyProps) {
 function PermissionsTab({ policy }: PolicyProps) {
   const navigate = useNavigate();
   const documentText = formatPolicyDocument(policy.document);
+  const [view, setView] = useState<PermissionsView>('summary');
 
   return (
     <Container
@@ -86,6 +91,7 @@ function PermissionsTab({ policy }: PolicyProps) {
                   Edit
                 </Button>
               )}
+              <PermissionsViewControl view={view} onChange={setView} />
             </SpaceBetween>
           }
         >
@@ -93,9 +99,10 @@ function PermissionsTab({ policy }: PolicyProps) {
         </Header>
       }
     >
-      <PolicyDocumentView
+      <PolicyPermissionsView
+        view={view}
         document={policy.document}
-        label={`Policy JSON (${formatVersionLabel(policy.defaultVersionId)})`}
+        jsonLabel={`Policy JSON (${formatVersionLabel(policy.defaultVersionId)})`}
       />
     </Container>
   );

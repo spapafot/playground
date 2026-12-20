@@ -12,7 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { PolicyDocumentView } from '../components/PolicyDocumentView';
+import { PolicySummaryView } from '../policy-visual/PolicySummaryView';
 import { iamPaths } from '../iam-paths';
 import { useCreatePolicy } from '../iam-queries';
 import { toKeyErrors, validateIamTags } from '../iam-tags';
@@ -176,7 +176,7 @@ export function CreatePolicyPage() {
               </Header>
             }
           >
-            <PolicyDocumentView document={values.document} label="Policy JSON" />
+            <PolicySummaryView document={values.document} />
           </Container>
           <Container
             header={

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createGroupSummary, createInlinePolicy, iamApiUrls } from '../iam-test-data';
+import { openJsonPolicyEditor } from '../policy-form/policy-editor-test-utils';
 
 const GROUP_NAME = 'readers';
 const GROUP_API_PATH = iamApiUrls.group(GROUP_NAME);
@@ -29,7 +30,7 @@ describe('CreateInlinePolicyPage', () => {
     renderApp(`/iam/groups/${GROUP_NAME}?tab=permissions`);
     await user.click(await screen.findByRole('button', { name: 'Add permissions' }));
     await user.click(screen.getByRole('menuitem', { name: 'Create inline policy' }));
-    fireEvent.change(await screen.findByLabelText('Policy editor'), {
+    fireEvent.change(await openJsonPolicyEditor(), {
       target: { value: DOCUMENT },
     });
     await user.click(screen.getByRole('button', { name: 'Next' }));
@@ -48,7 +49,7 @@ describe('CreateInlinePolicyPage', () => {
     const user = userEvent.setup();
     const fetchMock = mockGroupApi();
     renderApp(`/iam/groups/${GROUP_NAME}/inline-policy`);
-    fireEvent.change(await screen.findByLabelText('Policy editor'), {
+    fireEvent.change(await openJsonPolicyEditor(), {
       target: { value: DOCUMENT },
     });
     await user.click(screen.getByRole('button', { name: 'Next' }));
@@ -71,7 +72,7 @@ describe('CreateInlinePolicyPage', () => {
     const user = userEvent.setup();
     mockGroupApi();
     renderApp(`/iam/groups/${GROUP_NAME}/inline-policy`);
-    fireEvent.change(await screen.findByLabelText('Policy editor'), {
+    fireEvent.change(await openJsonPolicyEditor(), {
       target: { value: '{"Version": ' },
     });
 

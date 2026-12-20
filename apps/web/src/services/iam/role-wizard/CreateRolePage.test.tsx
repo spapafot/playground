@@ -9,6 +9,7 @@ import {
   createRoleDetail,
   iamApiUrls,
 } from '../iam-test-data';
+import { openJsonPolicyEditor } from '../policy-form/policy-editor-test-utils';
 
 const CREATE_ROLE_PATH = '/iam/roles/create';
 const ROLE_NAME = 'orders-role';
@@ -90,7 +91,7 @@ describe('CreateRolePage', () => {
       await clickNext(user);
       await user.click(await screen.findByRole('checkbox', { name: 'Select AdministratorAccess' }));
       await user.click(screen.getByRole('radio', { name: /Create inline policy/ }));
-      fireEvent.change(await screen.findByLabelText('Policy editor'), {
+      fireEvent.change(await openJsonPolicyEditor(), {
         target: { value: document },
       });
       await clickNext(user);

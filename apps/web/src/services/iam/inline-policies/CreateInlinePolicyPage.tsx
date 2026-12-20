@@ -10,7 +10,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { PolicyDocumentView } from '../components/PolicyDocumentView';
 import { iamPaths } from '../iam-paths';
 import { usePrincipalPolicies, usePutInlinePolicy } from '../iam-queries';
 import type { PrincipalKind } from '../iam-types';
@@ -21,6 +20,7 @@ import {
   validateDocument,
 } from '../policy-form/policy-form-model';
 import { PolicyEditorContainer } from '../policy-form/PolicyEditorContainer';
+import { PolicySummaryView } from '../policy-visual/PolicySummaryView';
 import { validateInlinePolicyName } from './inline-policy-model';
 
 const HTTP_BAD_REQUEST = 400;
@@ -137,7 +137,7 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
               </Header>
             }
           >
-            <PolicyDocumentView document={document} label="Policy JSON" />
+            <PolicySummaryView document={document} />
           </Container>
         </SpaceBetween>
       ),

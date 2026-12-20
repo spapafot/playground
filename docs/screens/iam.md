@@ -292,7 +292,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 
 - Description: "Add permissions by selecting services, actions, resources, and conditions. Build permission statements using the JSON editor."
 - Container h2 "Policy editor". Header actions: segmented control "Visual" | "JSON" ("Visual" selected on load), "Actions" (dropdown, items not captured), icon button (aria "Expand Policy Editor to fill viewport").
-- Visual (left out): h3 "Select a service", "Specify what actions can be performed on specific resources in a service.", FormField "Service" Select "Choose a service", "Select a service to add to this policy", button "Add more permissions".
+- Visual (captured on load only): h3 "Select a service", "Specify what actions can be performed on specific resources in a service.", FormField "Service" Select "Choose a service", "Select a service to add to this policy", button "Add more permissions".
 - JSON: same editor as Edit trust policy. Line numbers with fold arrows, status bar "7:15" and "JSON", button "+ Add new statement" under the editor. Default document, verbatim (indented with tabs; the cursor starts inside the `Action` array, which is line 7 column 15):
 
 ```json
@@ -313,7 +313,9 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - Side panel (note only, left out): "Edit statement", "Statement1" + "Remove", "Add actions" with "Choose a service" search (placeholder "Search services") and an "Available" service list, "Add a resource" + "Add" (disabled), "Add a condition - _optional_" + "Add" (disabled).
 - Under the editor: "6042 of 6144 characters remaining". The count ignores whitespace (the default document has 102 non-whitespace characters).
 - Bottom bar: disabled tabs "Security: 0", "Errors: 0", "Warnings: 0", and button "Suggestions: 2".
-- Playground keeps JSON only (no Visual/JSON toggle, or the toggle with Visual disabled), the default document, the characters-remaining line and the "Errors" count.
+- Playground keeps the Visual / JSON control (Visual on load), the default document, the characters-remaining line and the "Errors" count in JSON.
+- Visual (built without a capture past the first screen): one expandable container per statement, header "`<service>` (`<Allow|Deny>`)" or "Statement `<n>`" before a service is chosen, with "Remove". Fields: "Effect" radios "Allow" / "Deny"; "Service" Select ("Choose a service", "Specify the service the statement applies to.", filtered by typing); then "Actions allowed" / "Actions denied" ("Specify actions from the service to be allowed."), the checkbox "All `<service>` actions (`<prefix>`:\*)" or a multiselect "Choose actions" grouped by access level ("List", "Read", "Write", "Permissions management", "Tagging"); "Resources" radios "Specific" ("Name the resources by ARN.", an "ARN" list with "Add ARN") / "All"; "Request conditions - _optional_" ("Separate several values with commas.") with "Condition key", "Operator" and "Value" rows and "Add condition". Under the statements, "Add more permissions". Each change rewrites the JSON document, which is what is saved.
+- A statement the visual editor cannot show (NotAction, NotResource, Principal, action wildcards such as `s3:Get*`, actions of several services, nested condition values) stays as it is, shown read-only: "The visual editor does not show this statement, because `<reason>`. Edit it in JSON." A document that is not valid JSON shows the warning "The visual editor needs a valid policy" in Visual. A document the API refused opens in JSON.
 
 ### Step 2: Review and create (not captured, convention)
 
@@ -321,7 +323,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - Container "Policy details":
   - "Policy name", description "Enter a meaningful name to identify this policy.", input, placeholder "Enter a policy name", constraint "Maximum 128 characters. Use alphanumeric and '+=,.@-_' characters."
   - "Description - _optional_", description "Add a short explanation for this policy.", textarea, constraint "Maximum 1,000 characters. Use alphanumeric and '+=,.@-_' characters."
-- Container table "Permissions defined in this policy" + Info, action "Edit" (back to step 1). Columns: Allow (n of m services) | Access level | Resource | Request condition. Playground can show the JSON read-only instead.
+- Container table "Permissions defined in this policy" + Info, action "Edit" (back to step 1). Columns: Allow (n of m services) | Access level | Resource | Request condition. Playground shows the policy summary below (also in the Create inline policy and Edit policy reviews).
 - Container "Add tags - _optional_" + Info, the tag editor of Create role step 3.
 - Footer: "Cancel" (link), "Previous", primary "Create policy". On success: Policies list with a green flash "Policy `<policy name>` created."
 
@@ -345,9 +347,9 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - Container h2 "Permissions defined in this policy" + Info. Actions in order: "Copy" (normal, copy icon), "Edit" (normal, aria "Edit policy permissions"), segmented control "Summary" | "JSON" (the capture had JSON selected; Summary is the console default, convention).
 - Description, verbatim, no final period: "Permissions defined in this policy document specify which actions are allowed or denied. To define permissions for an IAM identity (user, user group, or role), attach a policy to it"
 - JSON: read-only code view of the default version, line numbers, grey background, 4-space indent, syntax colours.
-- Summary (convention, left out): table Service | Access level | Resource | Request condition.
+- Summary (convention, built without a capture): an embedded table per effect, h3 "Allow (`<n>` of `<m>` services)" (and "Deny (...)" when the policy denies), columns Service | Access level | Resource | Request condition. Access level reads "Full access", or "Full: `<levels>`" and "Limited: `<levels>`" on separate lines; "All services" for `*`, "All actions except `<actions>`" for NotAction, "Unknown actions: `<names>`" for names the service does not have, and the prefix with the action names for a service Playground does not know. Resource reads "All resources" or the ARNs; Request condition "None" or "`<key>` `<operator>` `<values>`" lines. `m` is the number of services the editor knows.
 - "Edit" opens the policy editor of Create policy step 1 prefilled; saving creates a new default version (convention).
-- Playground keeps JSON only, with "Copy" and "Edit".
+- Playground keeps "Copy", "Edit" and the "Summary" | "JSON" control (Summary on load).
 
 ### Entities attached tab
 
@@ -679,7 +681,7 @@ The console opens the simulator as a separate application in a new tab. Playgrou
 
 - Tables use the shared 10-row page size. Policy rows have no expand toggle (JSON preview) and no policy icon. The Users list gives its 14 columns fixed initial widths so the table scrolls sideways, as in the console.
 - Read-only policy JSON (trust policy, policy Permissions, wizard reviews) uses the shared `JsonBlock`: 4-space indent, no line numbers or syntax colours.
-- The JSON policy editor is the shared code editor: its status bar carries the line/column and error counts; the JSON syntax error shows under it; managed policies show "`<n>` of 6144 characters remaining" right-aligned under it. The Visual / JSON control is shown with Visual disabled.
+- The JSON policy editor is the shared code editor: its status bar carries the line/column and error counts; the JSON syntax error shows under it; managed policies show "`<n>` of 6144 characters remaining" right-aligned under it.
 - Create role, step 1: the "Service or use case" Select offers API Gateway, EC2, EventBridge and Lambda. Only the Lambda use case text is verbatim; the other three follow its wording (convention). "AWS account" offers "This account (000000000000)" / "Another AWS account" with "Account ID" (12 digits). The generated trust policy uses arrays for Action and Service, as the console's.
 - Role Summary shows "Description" when the role has one, since Edit summary is left out.
 - Permissions tabs (role, user, group): "Remove" opens a confirmation ("Remove `<policy>`?" / "Remove policies?"). Inline policies are listed as "Customer inline" with plain-text names and can be removed; creating inline policies is not built. A user's policies inherited from a group show "Group `<group name>`" in "Attached via" and cannot be removed from the user. "Add permissions" has one item, "Attach policies", which opens a page: h1 "Attach permission policies to `<name>`", table "Other permissions policies (`<n>`)" (Policy name | Type | Used as | Description, already attached policies left out), footer "Cancel" / primary "Add permissions", success flash "Policy was successfully attached to role." (or user / user group).
@@ -699,8 +701,8 @@ The console opens the simulator as a separate application in a new tab. Playgrou
 - Access Analyzer: internal access and unused access findings, archiving or reactivating a finding by hand, finding recommendations, access previews, the analyzed resources list, Create analyzer for internal or unused access.
 - Account settings: the Regional STS endpoints table.
 - Roles: "Roles Anywhere". Role: Generate policy based on CloudTrail events.
-- Policy editor: Visual mode, the statement side panel, "Add new statement", Security / Warnings / Suggestions, "Check for new access", "Preview external access", the expand-to-viewport button.
-- Policy: the Summary view.
+- Policy editor: the statement side panel of JSON mode, "Add new statement", Security / Warnings / Suggestions, "Check for new access", "Preview external access", the expand-to-viewport button, the "Actions" menu. In Visual: the ARN builder per resource type, condition key suggestions and the qualifiers "For any value" / "For all values" as separate fields.
+- Policy summary: the drill-down into a service's actions.
 - User details: Generate policy on Permissions; the console sign-in link, "Create X.509 certificate", passkeys and hardware MFA devices.
 - Policy icons (not in the official AWS icon package), the help panel, the AWS assistant drawer, CloudShell, the "Access denied" cells of the first capture set.
 

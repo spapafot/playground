@@ -12,7 +12,7 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { PolicyDocumentView } from '../components/PolicyDocumentView';
+import { PolicySummaryView } from '../policy-visual/PolicySummaryView';
 import { formatPolicyDocument } from '../iam-format';
 import { policyNameFromArn } from '../iam-names';
 import { iamPaths } from '../iam-paths';
@@ -106,7 +106,7 @@ function EditPolicyWizard({ policyArn, initialDocument }: EditPolicyWizardProps)
           content: (
             <SpaceBetween size="l">
               <Container header={<Header variant="h2">Permissions defined in this policy</Header>}>
-                <PolicyDocumentView document={document} label="Policy JSON" />
+                <PolicySummaryView document={document} />
               </Container>
               <Container header={<Header variant="h2">Set as default</Header>}>
                 <FormField description="Saving creates a new version of the policy. A policy can have up to 5 versions.">

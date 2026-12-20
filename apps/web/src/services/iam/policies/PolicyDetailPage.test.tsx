@@ -12,6 +12,7 @@ import {
   createUserSummary,
   iamApiUrls,
 } from '../iam-test-data';
+import { CATALOG_ROUTE } from '../policy-visual/policy-actions-test-data';
 
 const ordersPolicy = createCustomerPolicy('orders-policy', { defaultVersionId: 'v2' });
 const POLICY_API_PATH = iamApiUrls.policy(ordersPolicy.arn);
@@ -32,9 +33,9 @@ function mockPolicyApi(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
 
 describe('PolicyDetailPage', () => {
   describe('when the policy is customer managed', () => {
-    it('should show the details and the JSON of the default version', async () => {
+    it('should show the details and the summary of the default version', async () => {
       // Arrange
-      mockPolicyApi();
+      mockPolicyApi(CATALOG_ROUTE);
 
       // Act
       renderApp(POLICY_PATH);
@@ -42,9 +43,26 @@ describe('PolicyDetailPage', () => {
       // Assert
       expect(await screen.findByText('Customer managed')).toBeInTheDocument();
       expect(screen.getByText(ordersPolicy.arn)).toBeInTheDocument();
-      expect(screen.getByLabelText('Policy JSON (Version 2)')).toHaveTextContent('"logs:*"');
+      const summary = await screen.findByRole('table', { name: 'Allow (1 of 2 services)' });
+      const logsRow = within(summary).getByText('CloudWatch Logs').closest('tr');
+      expect(within(logsRow as HTMLElement).getByText('Full access')).toBeVisible();
+      expect(within(logsRow as HTMLElement).getByText('All resources')).toBeVisible();
       expect(screen.getAllByRole('button', { name: 'Edit policy permissions' })).toHaveLength(2);
       expect(await screen.findByRole('tab', { name: 'Policy versions (2)' })).toBeInTheDocument();
+    });
+
+    it('should show the JSON of the default version on JSON', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockPolicyApi(CATALOG_ROUTE);
+      renderApp(POLICY_PATH);
+      await screen.findByRole('table', { name: 'Allow (1 of 2 services)' });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'JSON' }));
+
+      // Assert
+      expect(screen.getByLabelText('Policy JSON (Version 2)')).toHaveTextContent('"logs:*"');
     });
 
     it('should detach the policy from the selected entity', async () => {

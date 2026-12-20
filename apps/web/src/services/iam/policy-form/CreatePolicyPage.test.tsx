@@ -11,6 +11,7 @@ import {
   LOGS_POLICY_DOCUMENT,
 } from '../iam-test-data';
 import { DEFAULT_POLICY_DOCUMENT } from './policy-form-model';
+import { openJsonPolicyEditor } from './policy-editor-test-utils';
 
 const CREATE_POLICY_PATH = '/iam/policies/create';
 const ordersPolicy = createCustomerPolicy('orders-policy');
@@ -34,7 +35,7 @@ describe('CreatePolicyPage', () => {
     renderApp(CREATE_POLICY_PATH);
 
     // Assert
-    const editor = (await screen.findByLabelText('Policy editor')) as HTMLTextAreaElement;
+    const editor = await openJsonPolicyEditor();
     expect(editor.value).toBe(DEFAULT_POLICY_DOCUMENT);
     expect(screen.getByText('6042 of 6144 characters remaining')).toBeInTheDocument();
   });
@@ -44,7 +45,7 @@ describe('CreatePolicyPage', () => {
     const user = userEvent.setup();
     const fetchMock = mockCreateApi({ status: 201, body: { policy: ordersPolicy } });
     renderApp(CREATE_POLICY_PATH);
-    fireEvent.change(await screen.findByLabelText('Policy editor'), {
+    fireEvent.change(await openJsonPolicyEditor(), {
       target: { value: LOGS_POLICY_DOCUMENT },
     });
     await user.click(screen.getByRole('button', { name: 'Next' }));
@@ -69,7 +70,7 @@ describe('CreatePolicyPage', () => {
       body: errorBody('MalformedPolicyDocumentException', 'Policy statement must contain actions.'),
     });
     renderApp(CREATE_POLICY_PATH);
-    await screen.findByLabelText('Policy editor');
+    await openJsonPolicyEditor();
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.type(await screen.findByLabelText('Policy name'), 'orders-policy');
 
@@ -92,7 +93,7 @@ describe('CreatePolicyPage', () => {
       ),
     });
     renderApp(CREATE_POLICY_PATH);
-    fireEvent.change(await screen.findByLabelText('Policy editor'), {
+    fireEvent.change(await openJsonPolicyEditor(), {
       target: { value: LOGS_POLICY_DOCUMENT },
     });
     await user.click(screen.getByRole('button', { name: 'Next' }));
@@ -110,7 +111,7 @@ describe('CreatePolicyPage', () => {
     const user = userEvent.setup();
     mockApi({});
     renderApp(CREATE_POLICY_PATH);
-    fireEvent.change(await screen.findByLabelText('Policy editor'), { target: { value: '{' } });
+    fireEvent.change(await openJsonPolicyEditor(), { target: { value: '{' } });
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Next' }));
@@ -132,7 +133,7 @@ describe('EditPolicyPage', () => {
       [`POST ${versionsPath}`]: { status: 201, body: { version: createPolicyVersion('v2', true) } },
     });
     renderApp(`/iam/policies/${encodeURIComponent(ordersPolicy.arn)}/edit`);
-    const editor = (await screen.findByLabelText('Policy editor')) as HTMLTextAreaElement;
+    const editor = await openJsonPolicyEditor();
     expect(editor.value).toContain('"Action": "logs:*"');
     fireEvent.change(editor, { target: { value: '{"Version":"2012-10-17","Statement":[]}' } });
     await user.click(screen.getByRole('button', { name: 'Next' }));
