@@ -5,18 +5,27 @@ import type { TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { type ApiError } from '../../../api/client';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
+import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatDateTime } from '../../../utils/format';
 import { pipelineStatus } from './telemetry-labels';
 import { telemetryPaths } from './telemetry-paths';
-import { useDeleteTelemetryPipeline, useTelemetryPipelines } from './telemetry-queries';
+import {
+  useDeleteTelemetryPipeline,
+  useRefreshTelemetryPipeline,
+  useTelemetryPipelines,
+} from './telemetry-queries';
 import type { TelemetryPipelineSummary } from './telemetry-types';
 
 // The dialog keeps the name itself: the refreshed list drops the pipeline before the delete reports
 type OpenModal = { kind: 'delete'; name: string } | null;
+
+// AWS refreshes only these pipelines; the emulator refuses the others
+const REFRESHABLE_STATUSES = new Set(['ACTIVE', 'UPDATE_FAILED']);
 
 function listText(values: readonly string[]): string {
   return values.length > 0 ? values.join(', ') : EMPTY_VALUE;
@@ -68,7 +77,18 @@ export function PipelinesTab() {
   const navigate = useNavigate();
   const pipelines = useTelemetryPipelines();
   const deletePipeline = useDeleteTelemetryPipeline();
+  const refreshPipeline = useRefreshTelemetryPipeline();
+  const { notify } = useNotifications();
+  const reportError = useReportError();
   const [openModal, setOpenModal] = useState<OpenModal>(null);
+
+  function refresh(name: string): void {
+    refreshPipeline.mutate(name, {
+      onSuccess: () =>
+        notify({ type: 'success', content: `Pipeline ${name} is refreshing its sources.` }),
+      onError: (error: ApiError) => reportError(error, `Failed to refresh pipeline ${name}`),
+    });
+  }
 
   return (
     <>
@@ -94,6 +114,18 @@ export function PipelinesTab() {
               onClick={() => selected && setOpenModal({ kind: 'delete', name: selected.name })}
             >
               Delete
+            </Button>
+            <Button
+              disabled={!selected || !REFRESHABLE_STATUSES.has(selected.status)}
+              disabledReason={
+                selected
+                  ? 'Only active pipelines and pipelines whose update failed can be refreshed.'
+                  : undefined
+              }
+              loading={refreshPipeline.isPending}
+              onClick={() => selected && refresh(selected.name)}
+            >
+              Refresh pipeline
             </Button>
             <Button
               disabled={!selected}

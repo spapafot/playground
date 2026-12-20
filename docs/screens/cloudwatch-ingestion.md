@@ -46,15 +46,18 @@ Every screen here was built without a capture. Labels follow the console's conve
 ### Pipelines tab
 
 - Table "Pipelines (n)", description "Pipelines read telemetry from a source, change it with processors and deliver it to destinations.", single selection, search "Find pipelines". Columns Name (link to its edit page) | Status (Active, Creating, Updating, Deleting, Create failed, Update failed) | Sources | Processors (the number) | Destinations | Created | Last updated. The list is checked every 2 seconds while a pipeline is changing.
-- Actions "Delete", "Edit", primary "Create pipeline". Empty: "No pipelines", "Create a pipeline to process telemetry before CloudWatch stores it.", button "Create pipeline".
+- Actions "Delete", "Refresh pipeline", "Edit", primary "Create pipeline". Empty: "No pipelines", "Create a pipeline to process telemetry before CloudWatch stores it.", button "Create pipeline".
+- "Refresh pipeline" re-discovers the selected pipeline's sources. It is enabled only for Active and Update failed pipelines (disabled reason "Only active pipelines and pipelines whose update failed can be refreshed."). Flash "Pipeline <name> is refreshing its sources."; a refresh that is still running is refused with "A refresh of the pipeline is already running".
 - Delete: "Delete pipeline" with "The pipeline stops processing telemetry. Telemetry it already delivered is kept."
 
 ### Create and edit pipeline
 
-- Pages `/cloudwatch/ingestion/pipelines/create` ("Create pipeline") and `/cloudwatch/ingestion/pipelines/<name>/edit` ("Edit <name>", with "Status: <status> - <reason>" above the editor). The side nav is closed.
+- Pages `/cloudwatch/ingestion/pipelines/create` ("Create pipeline") and `/cloudwatch/ingestion/pipelines/<name>/edit` ("Edit <name>", with "Status: <status> - <reason>" above the editor and, after a refresh, "Last refreshed: <time> - <n> of <m> sources active"). The side nav is closed.
 - Container "Pipeline details" (create only): "Pipeline name", constraint "3 to 28 lowercase letters, numbers and hyphens, starting with a letter."; messages for a short, long or badly formed name and "A pipeline with this name already exists.".
 - Container "Pipeline configuration", description "The pipeline definition in YAML or JSON: a source, optional processors and one or more sinks.", a code editor (aria-label "Pipeline configuration") and a "Validate" button in the header. A new pipeline starts with a source `http` and a sink `cloudwatch_logs`. Validate shows "The configuration is valid." or "The configuration has n errors" with one line per error ("<field>: <message>"). An empty editor: "Enter the pipeline configuration."
-- Saving checks the configuration first; a defective one is refused with its errors under the editor and nothing is created or changed.
+- Saving checks the configuration first; a defective one is refused with its errors under the editor and nothing is created or changed. "Validate" and "Test pipeline" never save.
+- Container "Test pipeline", description "Run sample records through the processors in the editor. Nothing is saved or delivered.", header button "Test pipeline". "Record format" (Text, JSON), "Signal type" (Logs, Metrics), "Sample records" (a text area, one record per line, up to 100, each up to 256 KB). Messages "Enter at least one sample record.", "Enter up to 100 sample records.", "Record <n> is not valid JSON.", "Enter the pipeline configuration before you test it.".
+- Results: table "Results" with "Every record was processed." or "<n> of <m> records could not be processed.", columns Record | Sample record | Processed record (the record the processors produced, or the record's error with an error icon). A refused test (a defective configuration) shows the alert "The pipeline could not be tested" with the reason.
 
 ## Setup
 
@@ -69,7 +72,6 @@ Every screen here was built without a capture. Labels follow the console's conve
 - Organization-wide telemetry config, organization telemetry rules and centralization rules: the emulator answers 501 for the organization's telemetry rules and resource lists, and Playground has no organization.
 - Tags on telemetry rules and pipelines: the emulator's tagging operations are not implemented.
 - S3 table integrations, connectors, dataset integrations and third-party (Azure) telemetry enrichments.
-- Testing a pipeline with sample records and refreshing a pipeline.
 - Target Regions of a rule ("Target regions", "All regions"): Playground covers one Region, as for telemetry config. Edits keep a rule's stored Regions.
 
 ## Emulator behaviour
@@ -79,5 +81,7 @@ Every screen here was built without a capture. Labels follow the console's conve
 - The emulator accepts log sources that don't belong to the resource type and a rule without a resource type; the form offers only matching sources and needs a type.
 - The emulator stores every delivery setting as sent and checks only the API's own rules (enum values, the KMS key ARN pattern, label pattern, tag key counts and lengths); it does not check that a setting matches the resource type, that the KMS key exists or the field delimiter's length.
 - CreateTelemetryPipeline and UpdateTelemetryPipeline accept any configuration and any name; ValidateTelemetryPipelineConfiguration reports the defects. Playground validates before it saves and checks the name rule itself.
+- TestTelemetryPipeline runs only the processors csv, parse_json, add_entries, delete_entries, rename_keys, copy_values, lowercase_string, uppercase_string, trim_string, substitute_string and split_string; a configuration with any other processor is refused with a message that lists them. Metric signals are processed like log records. A text record reaches the processors as its `message` field.
+- StartTelemetryPipelineRefresh is refused while the pipeline is Creating or Updating and while a refresh started in the last 3 seconds still runs. GetTelemetryPipeline then reports the refresh time and "0 of 1" sources active, "1 of 1" once it finishes.
 - Resource tags for telemetry answers "not found" until it is turned on the first time; Playground shows Off.
 - StartOTelEnrichment while enrichment runs keeps the old settings, so Playground stops and starts it again to apply changed settings.

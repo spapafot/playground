@@ -15,11 +15,26 @@
 
 // Pipeline names: 3 to 28 lowercase letters, numbers and hyphens
 const MAX_PIPELINE_NAME_LENGTH = 28;
+const SMOKE_KMS_KEY_ARN =
+  'arn:aws:kms:us-east-1:000000000000:key/1234abcd-12ab-34cd-56ef-1234567890ab';
+const TEST_CONFIGURATION = `pipeline:
+  source:
+    http: {}
+  processor:
+    - parse_json: {}
+    - add_entries:
+        entries:
+          - key: env
+            value: smoke
+  sink:
+    - cloudwatch_logs: {}
+`;
 
 export function ingestionNames(suffix) {
   return {
     dashboardName: `lc-cw-smoke-recent-${suffix}`,
     ruleName: `lc-cw-smoke-rule-${suffix}`,
+    wafRuleName: `lc-cw-smoke-waf-${suffix}`,
     pipelineName: `lc-cw-in-${suffix}`.toLowerCase().slice(0, MAX_PIPELINE_NAME_LENGTH),
   };
 }
@@ -111,6 +126,10 @@ async function useEnablementRules(context, names) {
     .getByRole('textbox', { name: /^Log group name/ })
     .fill('/aws/vpc-flow-logs/<resourceId>');
   await chooseOption(page, /^Retention/, '1 week');
+  await page.getByRole('textbox', { name: /^KMS key ARN/ }).fill(SMOKE_KMS_KEY_ARN);
+  await page.getByRole('textbox', { name: /^Log format/ }).fill('${version} ${instance-tag}');
+  await page.getByRole('textbox', { name: /^Instance tag key/ }).fill('Name');
+  await page.getByRole('checkbox', { name: /^Update flow logs automatically/ }).check();
   await context.screenshot(page, 'ingestion-create-rule');
   await page.getByRole('button', { name: 'Create rule', exact: true }).click();
   await context.expectFlash(page, `Enablement rule ${names.ruleName} was created.`);
@@ -119,6 +138,9 @@ async function useEnablementRules(context, names) {
   await page.getByRole('radio', { name: `Select ${names.ruleName}` }).check();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: `Edit ${names.ruleName}` }).waitFor();
+  const kmsKeyArn = await page.getByRole('textbox', { name: /^KMS key ARN/ }).inputValue();
+  if (kmsKeyArn !== SMOKE_KMS_KEY_ARN) throw new Error(`The rule lost its KMS key: ${kmsKeyArn}`);
+  await page.getByRole('textbox', { name: /^Instance tag key/ }).waitFor();
   await chooseOption(page, /^Retention/, '1 month');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await context.expectFlash(page, `Enablement rule ${names.ruleName} was updated.`);
@@ -129,6 +151,59 @@ async function useEnablementRules(context, names) {
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await confirmTypedDelete(page);
   await context.expectFlash(page, `Enablement rule ${names.ruleName} was deleted.`);
+  await createWafRule(context, names);
+}
+
+/** @param {IngestionContext} context */
+async function createWafRule(context, names) {
+  const { page, baseUrl, api } = context;
+  context.log('Ingestion: a WAF enablement rule with redacted fields and a filter');
+  await context.openPage(
+    page,
+    `${baseUrl}/cloudwatch/ingestion/rules/create`,
+    page.getByRole('heading', { level: 1, name: 'Create enablement rule' }),
+  );
+  await page.getByRole('textbox', { name: 'Rule name', exact: true }).fill(names.wafRuleName);
+  await chooseOption(page, /^Resource type/, 'WAF web ACL');
+  await chooseOption(page, /^Telemetry type/, 'Logs');
+  await page.getByRole('checkbox', { name: /^URI path/ }).check();
+  await page.getByRole('textbox', { name: /^Redacted headers/ }).fill('cookie');
+  await page.getByRole('button', { name: 'Add filter' }).click();
+  await page.getByRole('button', { name: 'Create rule', exact: true }).click();
+  await page.getByText('Choose a rule action or enter a label.').waitFor();
+  await page.getByRole('textbox', { name: /Labels$/ }).fill('awswaf:managed:aws:bot-control');
+  await chooseOption(page, /^Default behavior/, 'Drop logs');
+  await context.screenshot(page, 'ingestion-create-waf-rule');
+  await page.getByRole('button', { name: 'Create rule', exact: true }).click();
+  await context.expectFlash(page, `Enablement rule ${names.wafRuleName} was created.`);
+  await page.waitForURL('**/cloudwatch/ingestion?tab=enablement-rules');
+  await api('DELETE', `/cloudwatch/telemetry/rules/${encodeURIComponent(names.wafRuleName)}`);
+}
+
+/** @param {IngestionContext} context */
+async function testPipelineRecords(context) {
+  const { page } = context;
+  context.log('Ingestion: test a pipeline configuration with sample records');
+  await page
+    .locator('.ace_editor')
+    .first()
+    .evaluate((element, value) => element.env.editor.setValue(value, 1), TEST_CONFIGURATION);
+  await page.getByRole('textbox', { name: /^Sample records/ }).fill('{"a":1}\nnot json');
+  await page.getByRole('button', { name: 'Test pipeline', exact: true }).click();
+  await page.getByText('1 of 2 records could not be processed.').waitFor();
+  await page.getByText('{"a":1,"env":"smoke"}', { exact: true }).waitFor();
+  await context.screenshot(page, 'ingestion-test-pipeline');
+}
+
+/** @param {IngestionContext} context */
+async function refreshPipeline(context, names) {
+  const { page } = context;
+  context.log('Ingestion: refresh an active pipeline');
+  const row = page.getByRole('row').filter({ hasText: names.pipelineName });
+  await row.getByText('Active', { exact: true }).waitFor();
+  await page.getByRole('radio', { name: `Select ${names.pipelineName}` }).check();
+  await page.getByRole('button', { name: 'Refresh pipeline', exact: true }).click();
+  await context.expectFlash(page, `Pipeline ${names.pipelineName} is refreshing its sources.`);
 }
 
 /** @param {IngestionContext} context */
@@ -143,14 +218,17 @@ async function usePipelines(context, names) {
   await page.locator('.ace_editor').first().waitFor();
   await page.getByRole('button', { name: 'Validate', exact: true }).click();
   await page.getByText('The configuration is valid.').waitFor();
+  await testPipelineRecords(context);
   await page.getByRole('textbox', { name: 'Pipeline name', exact: true }).fill(names.pipelineName);
   await context.screenshot(page, 'ingestion-create-pipeline');
   await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
   await context.expectFlash(page, `Pipeline ${names.pipelineName} was created.`);
   await page.waitForURL('**/cloudwatch/ingestion?tab=pipelines');
+  await refreshPipeline(context, names);
 
   await page.getByRole('link', { name: names.pipelineName, exact: true }).click();
   await page.getByRole('heading', { level: 1, name: `Edit ${names.pipelineName}` }).waitFor();
+  await page.getByText(/^Last refreshed:/).waitFor();
   await page.locator('.ace_editor').first().waitFor();
   const configuration = await page
     .locator('.ace_editor')
@@ -224,9 +302,11 @@ export async function cleanUpIngestion(api, suffix) {
   await api('DELETE', `/cloudwatch/dashboards/${encodeURIComponent(names.dashboardName)}`).catch(
     () => {},
   );
-  await api('DELETE', `/cloudwatch/telemetry/rules/${encodeURIComponent(names.ruleName)}`).catch(
-    () => {},
-  );
+  for (const ruleName of [names.ruleName, names.wafRuleName]) {
+    await api('DELETE', `/cloudwatch/telemetry/rules/${encodeURIComponent(ruleName)}`).catch(
+      () => {},
+    );
+  }
   await api(
     'DELETE',
     `/cloudwatch/telemetry/pipelines/${encodeURIComponent(names.pipelineName)}`,

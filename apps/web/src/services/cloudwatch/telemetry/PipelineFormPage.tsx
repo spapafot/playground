@@ -18,6 +18,8 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { formatDateTime } from '../../../utils/format';
+import { PipelineTestPanel } from './PipelineTestPanel';
 import { telemetryApi } from './telemetry-api';
 import { pipelineStatus } from './telemetry-labels';
 import { INGESTION_TABS, telemetryPaths } from './telemetry-paths';
@@ -194,10 +196,20 @@ function PipelineForm({ pipeline }: PipelineFormProps) {
             </Container>
           ) : (
             status && (
-              <Box>
-                Status: <StatusIndicator type={status.type}>{status.label}</StatusIndicator>
-                {pipeline.statusReason === null ? null : ` - ${pipeline.statusReason}`}
-              </Box>
+              <SpaceBetween size="xxs">
+                <Box>
+                  Status: <StatusIndicator type={status.type}>{status.label}</StatusIndicator>
+                  {pipeline.statusReason === null ? null : ` - ${pipeline.statusReason}`}
+                </Box>
+                {pipeline.lastRefreshed !== null && (
+                  <Box>
+                    Last refreshed: {formatDateTime(pipeline.lastRefreshed)}
+                    {pipeline.sourceProgress === null
+                      ? null
+                      : ` - ${pipeline.sourceProgress.active} of ${pipeline.sourceProgress.total} sources active`}
+                  </Box>
+                )}
+              </SpaceBetween>
             )
           )}
           <Container
@@ -206,7 +218,7 @@ function PipelineForm({ pipeline }: PipelineFormProps) {
                 variant="h2"
                 description="The pipeline definition in YAML or JSON: a source, optional processors and one or more sinks."
                 actions={
-                  <Button loading={isValidating} onClick={() => void validate()}>
+                  <Button formAction="none" loading={isValidating} onClick={() => void validate()}>
                     Validate
                   </Button>
                 }
@@ -228,6 +240,7 @@ function PipelineForm({ pipeline }: PipelineFormProps) {
               {validation && <ValidationResultAlert result={validation} />}
             </SpaceBetween>
           </Container>
+          <PipelineTestPanel configuration={configuration} />
         </SpaceBetween>
       </Form>
     </form>

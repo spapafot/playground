@@ -99,4 +99,37 @@ describe('IngestionPage', () => {
     expect(within(row).getByText('http')).toBeVisible();
     expect(within(row).getByText('cloudwatch_logs')).toBeVisible();
   });
+
+  it('should refresh an active pipeline and not one that is being created', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [] } },
+      [telemetryApiUrls.pipelines]: {
+        body: {
+          pipelines: [
+            createPipeline('app-logs'),
+            { ...createPipeline('new-logs'), status: 'CREATING' },
+          ],
+        },
+      },
+      [`POST ${telemetryApiUrls.pipelineRefresh('app-logs')}`]: { status: 204 },
+    });
+    renderApp(`${INGESTION_PATH}?tab=pipelines`);
+    await user.click(await screen.findByRole('radio', { name: 'Select new-logs' }));
+    expect(screen.getByRole('button', { name: 'Refresh pipeline' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Select app-logs' }));
+    await user.click(screen.getByRole('button', { name: 'Refresh pipeline' }));
+
+    // Assert
+    expect(await screen.findByText('Pipeline app-logs is refreshing its sources.')).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'POST', telemetryApiUrls.pipelineRefresh('app-logs')),
+    ).toHaveLength(1);
+  });
 });

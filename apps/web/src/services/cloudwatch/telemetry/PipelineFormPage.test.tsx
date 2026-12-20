@@ -111,4 +111,96 @@ describe('PipelineFormPage', () => {
     // Assert
     expect(await screen.findByText(message)).toBeVisible();
   });
+
+  it('should test sample records and show each processed record or error', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...baseRoutes(),
+      [`POST ${telemetryApiUrls.pipelineTests}`]: {
+        body: {
+          results: [
+            { record: { data: '{"a":1,"env":"test"}', format: 'JSON' }, error: null },
+            { record: null, error: 'the parse_json processor cannot read the record' },
+          ],
+        },
+      },
+    });
+    renderApp(CREATE_PATH);
+    const records = await screen.findByRole('textbox', { name: /^Sample records/ });
+    await user.click(screen.getByRole('button', { name: 'Test pipeline' }));
+    expect(screen.getByText('Enter at least one sample record.')).toBeVisible();
+
+    // Act
+    fireEvent.change(records, { target: { value: '{"a":1}\nnot json\n' } });
+    await user.click(screen.getByRole('button', { name: 'Test pipeline' }));
+
+    // Assert
+    expect(await screen.findByText('{"a":1,"env":"test"}')).toBeVisible();
+    expect(screen.getByText('The parse_json processor cannot read the record')).toBeVisible();
+    expect(screen.getByText('1 of 2 records could not be processed.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', telemetryApiUrls.pipelineTests)).toEqual([
+      {
+        configuration: DEFAULT_PIPELINE_CONFIGURATION,
+        recordFormat: 'STRING',
+        signalType: 'LOG',
+        records: ['{"a":1}', 'not json'],
+      },
+    ]);
+    expect(getRequestBodies(fetchMock, 'POST', telemetryApiUrls.pipelines)).toEqual([]);
+  });
+
+  it('should refuse JSON records that do not parse and show a refused configuration', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...baseRoutes(),
+      [`POST ${telemetryApiUrls.pipelineTests}`]: {
+        status: 400,
+        body: errorBody('ValidationException', 'The pipeline configuration is not valid.'),
+      },
+    });
+    renderApp(CREATE_PATH);
+    const records = await screen.findByRole('textbox', { name: /^Sample records/ });
+    await user.click(screen.getByRole('button', { name: /^Record format/ }));
+    await user.click(await screen.findByRole('option', { name: 'JSON' }));
+    fireEvent.change(records, { target: { value: '{"a":1}\nnope' } });
+    await user.click(screen.getByRole('button', { name: 'Test pipeline' }));
+    expect(screen.getByText('Record 2 is not valid JSON.')).toBeVisible();
+
+    // Act
+    fireEvent.change(records, { target: { value: '{"a":1}' } });
+    await user.click(screen.getByRole('button', { name: 'Test pipeline' }));
+
+    // Assert
+    expect(await screen.findByText('The pipeline could not be tested')).toBeVisible();
+    expect(screen.getByText('The pipeline configuration is not valid.')).toBeVisible();
+  });
+
+  it('should validate without saving the pipeline it edits', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...baseRoutes(),
+      [telemetryApiUrls.pipeline('app-logs')]: {
+        body: {
+          pipeline: {
+            ...createPipeline('app-logs'),
+            lastRefreshed: '2026-12-20T09:00:00.000Z',
+            sourceProgress: { active: 1, total: 1 },
+          },
+        },
+      },
+      [`POST ${telemetryApiUrls.pipelineValidations}`]: { body: { errors: [] } },
+    });
+    renderApp('/cloudwatch/ingestion/pipelines/app-logs/edit');
+    expect(await screen.findByText(/1 of 1 sources active/)).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Validate' }));
+
+    // Assert
+    expect(await screen.findByText('The configuration is valid.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', telemetryApiUrls.pipeline('app-logs'))).toEqual([]);
+  });
 });
