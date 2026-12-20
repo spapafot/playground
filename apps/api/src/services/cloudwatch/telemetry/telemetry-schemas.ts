@@ -28,8 +28,9 @@ const VPC_TRAFFIC_TYPES = ['ALL', 'ACCEPT', 'REJECT'] as const;
 // VPC flow logs aggregate over 1 or 10 minutes
 const VPC_AGGREGATION_INTERVALS = [60, 600] as const;
 const MAX_NAMESPACE_LENGTH = 255;
-const KMS_KEY_ARN_PATTERN = /^arn:aws[a-zA-Z-]*:kms:[a-z0-9-]+:\d{12}:key\/(mrk-)?[a-f0-9-]+$/;
-const MAX_KMS_KEY_ARN_LENGTH = 2048;
+export const KMS_KEY_ARN_PATTERN =
+  /^arn:aws[a-zA-Z-]*:kms:[a-z0-9-]+:\d{12}:key\/(mrk-)?[a-f0-9-]+$/;
+export const MAX_KMS_KEY_ARN_LENGTH = 2048;
 const MAX_TAG_KEYS_PER_FIELD = 2;
 const MAX_TAG_KEY_LENGTH = 128;
 const MAX_FIELD_DELIMITER_LENGTH = 5;
