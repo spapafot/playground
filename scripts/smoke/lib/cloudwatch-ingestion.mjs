@@ -1,5 +1,6 @@
 // Smoke steps for the side nav's Favorites and recents, Ingestion (telemetry config, enablement
-// rules, pipelines) and Setup (resource tags for telemetry, OTel enrichment).
+// rules, pipelines, S3 table integrations) and Setup (resource tags for telemetry, OTel
+// enrichment).
 
 /**
  * @typedef {object} IngestionContext
@@ -36,6 +37,7 @@ export function ingestionNames(suffix) {
     ruleName: `lc-cw-smoke-rule-${suffix}`,
     wafRuleName: `lc-cw-smoke-waf-${suffix}`,
     pipelineName: `lc-cw-in-${suffix}`.toLowerCase().slice(0, MAX_PIPELINE_NAME_LENGTH),
+    s3TablesRoleName: `lc-cw-s3t-${suffix}`,
   };
 }
 
@@ -248,6 +250,53 @@ async function usePipelines(context, names) {
   await context.expectFlash(page, `Pipeline ${names.pipelineName} was deleted.`);
 }
 
+/** The account's integrations whose role is the smoke run's own. */
+async function smokeIntegrationArns(api, roleName) {
+  const response = await api('GET', '/cloudwatch/telemetry/s3-table-integrations');
+  const { integrations = [] } = await response.json();
+  return integrations
+    .filter((integration) => integration.roleArn.endsWith(`:role/${roleName}`))
+    .map((integration) => integration.arn);
+}
+
+/** @param {IngestionContext} context */
+async function useS3TableIntegrations(context, names) {
+  const { page, baseUrl } = context;
+  context.log('Ingestion: create an S3 table integration with a new role and delete it');
+  await context.openPage(
+    page,
+    `${baseUrl}/cloudwatch/ingestion/s3-table-integrations/create`,
+    page.getByRole('heading', { level: 1, name: 'Create S3 table integration' }),
+  );
+  await page
+    .getByRole('radio', {
+      name: 'Server-side encryption with AWS Key Management Service keys (SSE-KMS)',
+    })
+    .check();
+  await page.getByRole('combobox', { name: 'AWS KMS key', exact: true }).fill(SMOKE_KMS_KEY_ARN);
+  await page
+    .getByRole('textbox', { name: 'Service role name', exact: true })
+    .fill(names.s3TablesRoleName);
+  await context.screenshot(page, 'ingestion-create-s3-table-integration');
+  await page.getByRole('button', { name: 'Create S3 table integration', exact: true }).click();
+  await context.expectFlash(page, 'The S3 table integration was created.');
+  await page.waitForURL('**/cloudwatch/ingestion?tab=s3-table-integrations');
+
+  const row = page.getByRole('row').filter({ hasText: names.s3TablesRoleName });
+  await row.getByText('Active', { exact: true }).waitFor();
+  await row.getByText('SSE-KMS', { exact: true }).waitFor();
+  await context.screenshot(page, 'ingestion-s3-table-integrations');
+  const [arn] = await smokeIntegrationArns(context.api, names.s3TablesRoleName);
+  if (arn === undefined) throw new Error('The S3 table integration is missing from the API');
+
+  await row.getByRole('radio').check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await confirmTypedDelete(page);
+  await context.expectFlash(page, `S3 table integration ${arn} was deleted.`);
+  await page.getByText('No S3 table integrations', { exact: true }).waitFor();
+  await context.api('DELETE', `/iam/roles/${encodeURIComponent(names.s3TablesRoleName)}`);
+}
+
 /** @param {IngestionContext} context */
 async function useSetup(context) {
   const { page, baseUrl } = context;
@@ -294,6 +343,7 @@ export async function useIngestionAndSetup(context) {
   await useTelemetryConfig(context);
   await useEnablementRules(context, names);
   await usePipelines(context, names);
+  await useS3TableIntegrations(context, names);
   await useSetup(context);
 }
 
@@ -311,4 +361,12 @@ export async function cleanUpIngestion(api, suffix) {
     'DELETE',
     `/cloudwatch/telemetry/pipelines/${encodeURIComponent(names.pipelineName)}`,
   ).catch(() => {});
+  const integrationArns = await smokeIntegrationArns(api, names.s3TablesRoleName).catch(() => []);
+  for (const arn of integrationArns) {
+    await api(
+      'DELETE',
+      `/cloudwatch/telemetry/s3-table-integrations/${encodeURIComponent(arn)}`,
+    ).catch(() => {});
+  }
+  await api('DELETE', `/iam/roles/${encodeURIComponent(names.s3TablesRoleName)}`).catch(() => {});
 }

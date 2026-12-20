@@ -1,6 +1,6 @@
 # CloudWatch Ingestion and Setup
 
-The side nav's "Ingestion" and "Setup" pages, on the CloudWatch observability admin API (telemetry config, telemetry rules, telemetry pipelines, resource tags for telemetry) and CloudWatch's OTel enrichment. The side nav itself is in [cloudwatch.md](cloudwatch.md).
+The side nav's "Ingestion" and "Setup" pages, on the CloudWatch observability admin API (telemetry config, telemetry rules, telemetry pipelines, S3 table integrations, resource tags for telemetry) and CloudWatch's OTel enrichment. The side nav itself is in [cloudwatch.md](cloudwatch.md).
 
 Every screen here was built without a capture. Labels follow the console's conventions and the names the AWS documentation gives these features.
 
@@ -8,7 +8,7 @@ Every screen here was built without a capture. Labels follow the console's conve
 
 - Page `/cloudwatch/ingestion`, browser title `Ingestion | CloudWatch | us-east-1`, breadcrumbs CloudWatch > Ingestion. "Ingestion" is active in the side nav on every page below.
 - Header h1 "Ingestion", description "See which telemetry your AWS resources send, turn it on with enablement rules and process it with pipelines."
-- Tabs "Telemetry config", "Enablement rules", "Pipelines". The open tab is in the address (`?tab=telemetry-config`, `enablement-rules`, `pipelines`); Telemetry config is the default.
+- Tabs "Telemetry config", "Enablement rules", "Pipelines", "S3 table integrations". The open tab is in the address (`?tab=telemetry-config`, `enablement-rules`, `pipelines`, `s3-table-integrations`); Telemetry config is the default.
 
 ### Telemetry config tab
 
@@ -59,6 +59,22 @@ Every screen here was built without a capture. Labels follow the console's conve
 - Container "Test pipeline", description "Run sample records through the processors in the editor. Nothing is saved or delivered.", header button "Test pipeline". "Record format" (Text, JSON), "Signal type" (Logs, Metrics), "Sample records" (a text area, one record per line, up to 100, each up to 256 KB). Messages "Enter at least one sample record.", "Enter up to 100 sample records.", "Record <n> is not valid JSON.", "Enter the pipeline configuration before you test it.".
 - Results: table "Results" with "Every record was processed." or "<n> of <m> records could not be processed.", columns Record | Sample record | Processed record (the record the processors produced, or the record's error with an error icon). A refused test (a defective configuration) shows the alert "The pipeline could not be tested" with the reason.
 
+### S3 table integrations tab
+
+- The AWS console creates the integration from CloudWatch Logs "Settings" > "Global" ("Create S3 Table Integration"); Playground keeps it with the other ingestion settings on this tab.
+- Table "S3 table integrations (n)" in a container, description "An S3 table integration makes your CloudWatch Logs data available as Apache Iceberg tables in Amazon S3 Tables, for analytics tools such as Amazon Athena.", single selection, search "Find S3 table integrations". Columns Integration ARN (with a copy button) | Status (Active, Deleting) | Destination table bucket (the table bucket's ARN with a copy button) | Encryption (SSE-S3, SSE-KMS) | Service role (the role's name, linked to the IAM role) | Created.
+- Actions "Delete" (needs a selection) and primary "Create S3 table integration". An account has one integration in each Region: while one exists, the create button is disabled with "An account can have one S3 table integration in each Region. Delete it to create another."
+- Empty: "No S3 table integrations", "Create an integration to query your logs with analytics tools that read Apache Iceberg tables.", button "Create S3 table integration".
+- Delete: "Delete S3 table integration" with "CloudWatch Logs stops delivering log events to its tables."; flash "S3 table integration <ARN> was deleted.". A role Playground made for the integration stays, as in AWS.
+
+### Create S3 table integration
+
+- Page `/cloudwatch/ingestion/s3-table-integrations/create` ("Create S3 table integration", title `Create S3 table integration | Ingestion | ...`), description "Make your CloudWatch Logs data available as Apache Iceberg tables in a table bucket that CloudWatch manages." The side nav is closed.
+- Container "Encryption", description "How the integration's tables are encrypted.": radio buttons "Server-side encryption with Amazon S3 managed keys (SSE-S3)" (default) and "Server-side encryption with AWS Key Management Service keys (SSE-KMS)". SSE-KMS shows "AWS KMS key" (the customer managed keys, or a typed ARN), description "Choose a customer managed key or enter its ARN. The key policy must let CloudWatch and S3 Tables use the key." Messages "Choose a KMS key." and "Enter the ARN of a KMS key, such as arn:aws:kms:us-east-1:111122223333:key/<key id>." (an alias or key ID is refused).
+- Container "Service role", description "CloudWatch Logs assumes this role to write log events to the tables.": "Create and use a new service role" (default, "Service role name" `CloudWatchLogsS3TablesRole_<4 characters>`) or "Use an existing service role" (roles that trust `logs.amazonaws.com` first). A new role trusts `logs.amazonaws.com` and may call `logs:integrateWithS3Table`. A taken role name: "A role named <name> already exists. Choose it as an existing role or enter another name." on the role field.
+- Footer "Cancel" and primary "Create S3 table integration"; success returns to the tab with "The S3 table integration was created.". With an integration already there the page shows "This account already has an S3 table integration in this Region. Delete it to create another." and the button is disabled. Playground checks this before it makes a new role, and deletes a role it made when the create still fails.
+- Left out: the console's "Enable all log sources and types to be available in the S3 table" checkbox and the data sources an integration is associated with (CloudWatch Logs' own operations).
+
 ## Setup
 
 - Page `/cloudwatch/setup`, browser title `Setup | CloudWatch | us-east-1`, breadcrumbs CloudWatch > Setup. In the side nav "Setup" sits after a divider below the Metrics section.
@@ -69,9 +85,10 @@ Every screen here was built without a capture. Labels follow the console's conve
 
 ## Left out of Playground
 
-- Organization-wide telemetry config, organization telemetry rules and centralization rules: the emulator answers 501 for the organization's telemetry rules and resource lists, and Playground has no organization.
+- Organization-wide telemetry config, organization telemetry rules and organization centralization rules: the emulator answers 501 for the organization's telemetry rules and resource lists, and Playground has no organization.
 - Tags on telemetry rules and pipelines: the emulator's tagging operations are not implemented.
-- S3 table integrations, connectors, dataset integrations and third-party (Azure) telemetry enrichments.
+- Connectors, dataset integrations and third-party (Azure) telemetry enrichments: products for other clouds and third parties.
+- Tags on S3 table integrations: the emulator's tagging operations are not implemented.
 - Target Regions of a rule ("Target regions", "All regions"): Playground covers one Region, as for telemetry config. Edits keep a rule's stored Regions.
 
 ## Emulator behaviour
@@ -85,3 +102,5 @@ Every screen here was built without a capture. Labels follow the console's conve
 - StartTelemetryPipelineRefresh is refused while the pipeline is Creating or Updating and while a refresh started in the last 3 seconds still runs. GetTelemetryPipeline then reports the refresh time and "0 of 1" sources active, "1 of 1" once it finishes.
 - Resource tags for telemetry answers "not found" until it is turned on the first time; Playground shows Off.
 - StartOTelEnrichment while enrichment runs keeps the old settings, so Playground stops and starts it again to apply changed settings.
+- An S3 table integration is Active as soon as it is created and the emulator does not check its role: a role that does not exist, or one CloudWatch Logs cannot assume, is accepted. A KMS key ARN only has to look like an ARN (the key need not exist; an alias ARN is accepted too) and SSE-KMS without a key is accepted; Playground asks for a key ARN. The destination table bucket (`aws-cloudwatch-telemetry-<id>`) is only reported: no table bucket exists behind it.
+- A second integration is refused with "Only one S3 Table integration is allowed per account". Reading or deleting a missing integration answers 404.
