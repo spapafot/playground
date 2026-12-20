@@ -29,8 +29,9 @@ import type { UserDetail } from '../iam-types';
 import { SecurityCredentialsTab } from '../user-credentials/SecurityCredentialsTab';
 import { DeleteUsersModal } from './DeleteUsersModal';
 import { UserGroupsTab } from './UserGroupsTab';
+import { LastAccessedTab } from '../last-accessed/LastAccessedTab';
 
-const USER_TAB_IDS = ['permissions', 'groups', 'tags', 'security-credentials'];
+const USER_TAB_IDS = ['permissions', 'groups', 'tags', 'security-credentials', 'last-accessed'];
 const SUMMARY_COLUMNS = 3;
 
 function accessKeyItems(user: UserDetail): KeyValuePairsProps.Pair[] {
@@ -108,6 +109,11 @@ function UserTabs({ user }: { user: UserDetail }) {
       id: 'security-credentials',
       label: 'Security credentials',
       content: <SecurityCredentialsTab userName={user.userName} />,
+    },
+    {
+      id: 'last-accessed',
+      label: 'Last Accessed',
+      content: <LastAccessedTab arn={user.arn} entity="user" />,
     },
   ];
 

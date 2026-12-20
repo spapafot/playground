@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { IamTagsTab } from '../components/IamTagsTab';
 import { PermissionsPoliciesTable } from '../components/PermissionsPoliciesTable';
 import { PolicyDocumentView } from '../components/PolicyDocumentView';
+import { LastAccessedTab } from '../last-accessed/LastAccessedTab';
 import { useTabParam } from '../components/use-tab-param';
 import { iamPaths } from '../iam-paths';
 import { useSetRoleTags } from '../iam-queries';
@@ -15,7 +16,13 @@ import { PermissionsBoundarySection } from '../permissions-boundary/PermissionsB
 import type { RoleDetail } from '../iam-types';
 import { RevokeSessionsTab } from './RevokeSessionsTab';
 
-const ROLE_TAB_IDS = ['permissions', 'trust-relationships', 'tags', 'revoke-sessions'];
+const ROLE_TAB_IDS = [
+  'permissions',
+  'trust-relationships',
+  'tags',
+  'last-accessed',
+  'revoke-sessions',
+];
 
 interface RoleTabProps {
   role: RoleDetail;
@@ -81,6 +88,11 @@ export function RoleTabs({ role }: RoleTabProps) {
       id: 'tags',
       label: `Tags (${Object.keys(role.tags).length})`,
       content: <TagsTab role={role} />,
+    },
+    {
+      id: 'last-accessed',
+      label: 'Last Accessed',
+      content: <LastAccessedTab arn={role.arn} entity="role" />,
     },
     {
       id: 'revoke-sessions',

@@ -338,7 +338,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 | Edited time   | `May 09, 2026, 17:26 (UTC+03:00)` (the policy's UpdateDate, convention)              |
 | ARN           | `arn:aws:iam::<account id>:policy/<policy name>`, copy icon (aria "Copy ARN"), wraps |
 
-- Tabs in order: "Permissions", "Entities attached", "Tags", "Policy versions (2)" (counter), "Last Accessed". Playground keeps Permissions, Entities attached, Tags, Policy versions; drops Last Accessed.
+- Tabs in order: "Permissions", "Entities attached", "Tags", "Policy versions (2)" (counter), "Last Accessed". Playground keeps all five.
 
 ### Permissions tab
 
@@ -460,7 +460,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 | 3      | Access key 1         | without a key: link "Create access key" (opens Create access key). With a key (convention): `<access key id> - Active` |
 
 - A second key adds "Access key 2" under it (convention).
-- Tabs in order: Permissions, Groups, Tags, Security credentials, Last Accessed. Playground keeps Permissions, Groups, Tags, Security credentials; leaves out Last Accessed.
+- Tabs in order: Permissions, Groups, Tags, Security credentials, Last Accessed. Playground keeps all five.
 
 ### Permissions tab
 
@@ -610,7 +610,7 @@ Containers in order. Playground keeps all eight (built without a capture except 
 - Breadcrumbs: IAM > IAM user groups > `<group name>`.
 - Header h1 = group name + Info. Actions: one normal button "Delete".
 - Container "Summary" with a normal "Edit" button in its header (aria "Edit group summary for `<group name>`"). KeyValuePairs, 3 columns: "User group name" = `<group name>` | "Creation time" = detail date | "ARN" = `arn:aws:iam::<account id>:group/<group name>` with inline copy icon (aria "Copy ARN").
-- Tabs in order: "Users (1)" (counter in the tab label, grey), "Permissions", "Access Advisor". Playground keeps Users and Permissions; leaves out Access Advisor.
+- Tabs in order: "Users (1)" (counter in the tab label, grey), "Permissions", "Access Advisor". Playground keeps all three.
 - Edit user group (built without a capture): "Edit" opens a modal "Edit user group" with "User group name" (description "Members and policies stay with the group under its new name.", the Create user group constraint) and primary "Save changes", disabled while the name is unchanged. Flash "User group `<new name>` updated.", then the page of the renamed group. A taken name shows the IAM message on the field.
 - Delete user group (convention): modal "Delete `<group name>`?", text saying the group's users are removed from it and its policies detached, a confirmation input (type the group name), "Cancel" / primary "Delete".
 
@@ -656,6 +656,15 @@ The console opens the simulator as a separate application in a new tab. Playgrou
 - One container: "Download a report that lists all your account's users and the status of their various credentials, including passwords, access keys, MFA devices, and signing certificates. After a report is created, it is stored for up to four hours, and each download until then returns the same report.", then after a download "Report generated `<date and time>`", and the primary button "Download credentials report". The file is `status_reports_<generated time>.csv`.
 - Playground generates the report and waits for it before the download starts; a report that is not ready after about ten seconds shows "Failed to download the credential report".
 
+## Last Accessed and Access Advisor tabs (built without a capture)
+
+- The "Last Accessed" tab of a role, user and policy, and the "Access Advisor" tab of a user group. Opening it starts a service last accessed report in IAM and shows it when it is complete.
+- Table h2 "Allowed services (`<n>`)" + Info, description "Last accessed information shows the services that this `<role|user|user group|policy>` can access and when those services were last accessed. Review this data to remove unused permissions.", refresh icon button (aria "Refresh last accessed information").
+- Filter row: "Find services", and "Filter by last accessed" Select: "All services", "Accessed in the tracking period", "Not accessed in the tracking period".
+- Columns: Service (default sort) | Policies granting permissions (roles, users and groups only: managed policies link to their page, inline policies are plain names) | Last accessed (relative time, or "Not accessed in the tracking period").
+- Empty: "No services", "No policy of this `<entity>` allows access to a service.".
+- The console's per-service action details (S3, EC2, IAM, Lambda actions) and the tracking period alert are left out.
+
 ## Playground build notes (deviations and screens built without a capture)
 
 - Tables use the shared 10-row page size. Policy rows have no expand toggle (JSON preview) and no policy icon. The Users list gives its 14 columns fixed initial widths so the table scrolls sideways, as in the console.
@@ -678,11 +687,10 @@ The console opens the simulator as a separate application in a new tab. Playgrou
 - Side nav: the search results for policy actions and account tasks, "Root access management", "Temporary delegation requests", "Access reports", "Multi-account access", "Related consoles".
 - Dashboard: What's new, Tools, Additional information, Sign-in URL.
 - Account settings: the Regional STS endpoints table.
-- Roles: "Roles Anywhere". Role: Last Accessed tab, Generate policy based on CloudTrail events.
+- Roles: "Roles Anywhere". Role: Generate policy based on CloudTrail events.
 - Policy editor: Visual mode, the statement side panel, "Add new statement", Security / Warnings / Suggestions, "Check for new access", "Preview external access", the expand-to-viewport button.
-- Policy: Last Accessed tab, the Summary view.
-- User details: Last Accessed tab; Generate policy on Permissions; the console sign-in link, "Create X.509 certificate", passkeys and hardware MFA devices.
-- User group details: Access Advisor tab.
+- Policy: the Summary view.
+- User details: Generate policy on Permissions; the console sign-in link, "Create X.509 certificate", passkeys and hardware MFA devices.
 - Policy icons (not in the official AWS icon package), the help panel, the AWS assistant drawer, CloudShell, the "Access denied" cells of the first capture set.
 
 ## Emulator behaviour (probed 2026-11-14)
@@ -729,3 +737,4 @@ Checked against the running emulator with the SDK; Playground is built around th
 - Service-specific credentials: CodeCommit, Keyspaces and Bedrock work (two per service, LimitExceeded 409 for a third); other services fail. Bedrock credentials take `CredentialAgeDays` and answer an `ExpirationDate`, an alias and a secret instead of a user name and password.
 - Policy simulator: `SimulatePrincipalPolicy` and `SimulateCustomPolicy` evaluate identity policies (a user's group policies too), permissions boundaries and conditions with context values, and list the missing context values. An action with a wildcard, such as `sqs:*`, comes back implicitly denied. Matched statements name the policy (`AmazonSQSFullAccess`, or `user_<name>_<policy>` for an inline policy) with the source type "IAM Policy" instead of AWS's values. With several resources, the action's own decision and resource name are placeholders; the per-resource results hold the decisions. A missing identity fails NoSuchEntity 404, a malformed custom policy InvalidInput 400.
 - Credential report: `GenerateCredentialReport` answers STARTED, then INPROGRESS; `GetCredentialReport` fails CredentialReportNotReady (404) until the report is ready, about two seconds later. As in AWS, a report is kept for four hours: within that time `GenerateCredentialReport` answers COMPLETE and the same report comes back, without users created since. The root account line reads `not_supported` for its password columns, and the activity columns stay `N/A` because the emulator records no sign-ins or key use.
+- Service last accessed: `GenerateServiceLastAccessedDetails` works for users, groups, roles and policies; the job completes about three seconds later and lists every service the policies allow (`ServiceName`, `ServiceNamespace`, `TotalAuthenticatedEntities` 0) without `LastAuthenticated`, since the emulator records no activity. `ListPoliciesGrantingServiceAccess` answers the managed and inline policies per namespace. A missing entity fails NoSuchEntity 404.

@@ -26,8 +26,9 @@ import type { PolicyDetail } from '../iam-types';
 import { DeletePolicyModal } from './DeletePolicyModal';
 import { PolicyEntitiesTab } from './PolicyEntitiesTab';
 import { formatVersionLabel, PolicyVersionsTab } from './PolicyVersionsTab';
+import { LastAccessedTab } from '../last-accessed/LastAccessedTab';
 
-const POLICY_TAB_IDS = ['permissions', 'entities', 'tags', 'versions'];
+const POLICY_TAB_IDS = ['permissions', 'entities', 'tags', 'versions', 'last-accessed'];
 const DETAIL_COLUMNS = 4;
 const PERMISSIONS_DESCRIPTION =
   'Permissions defined in this policy document specify which actions are allowed or denied. To ' +
@@ -121,6 +122,11 @@ function PolicyTabs({ policy }: PolicyProps) {
     id: 'versions',
     label: `Policy versions${versionCount}`,
     content: <PolicyVersionsTab policy={policy} />,
+  });
+  tabs.push({
+    id: 'last-accessed',
+    label: 'Last Accessed',
+    content: <LastAccessedTab arn={policy.arn} entity="policy" />,
   });
 
   return (

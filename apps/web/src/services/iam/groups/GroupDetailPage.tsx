@@ -23,8 +23,9 @@ import type { GroupSummary } from '../iam-types';
 import { DeleteGroupsModal } from './DeleteGroupsModal';
 import { EditGroupModal } from './EditGroupModal';
 import { GroupUsersTab } from './GroupUsersTab';
+import { LastAccessedTab } from '../last-accessed/LastAccessedTab';
 
-const GROUP_TAB_IDS = ['users', 'permissions'];
+const GROUP_TAB_IDS = ['users', 'permissions', 'access-advisor'];
 const SUMMARY_COLUMNS = 3;
 
 function GroupSummaryContainer({ group }: { group: GroupSummary }) {
@@ -87,6 +88,11 @@ function GroupTabs({ group }: { group: GroupSummary }) {
               thirdColumn="attachedEntities"
             />
           ),
+        },
+        {
+          id: 'access-advisor',
+          label: 'Access Advisor',
+          content: <LastAccessedTab arn={group.arn} entity="user group" />,
         },
       ]}
     />

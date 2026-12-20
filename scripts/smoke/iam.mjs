@@ -466,6 +466,16 @@ async function simulateRole(page) {
   await results.getByText('Implicitly denied', { exact: true }).waitFor();
   await results.getByText(policyName).waitFor();
   await screenshot(page, 'policy-simulator');
+
+  log(`Role ${roleName}: Last Accessed`);
+  await openPage(
+    page,
+    `${BASE_URL}/iam/roles/${roleName}?tab=last-accessed`,
+    page.getByRole('heading', { name: /Allowed services/ }),
+  );
+  await page.getByText('Not accessed in the tracking period').first().waitFor();
+  await page.getByRole('table').getByRole('link', { name: policyName }).first().waitFor();
+  await screenshot(page, 'role-last-accessed');
 }
 
 async function editRoleSummaryAndBoundary(page) {
