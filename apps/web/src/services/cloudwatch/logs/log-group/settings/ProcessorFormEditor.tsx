@@ -32,13 +32,15 @@ interface FieldControlProps {
   value: string | boolean | undefined;
   ariaLabel: string;
   onChange: (value: string | boolean) => void;
+  /** In a row of entries the column header names the control, so a checkbox shows no text. */
+  isInEntryRow?: boolean;
 }
 
-function FieldControl({ field, value, ariaLabel, onChange }: FieldControlProps) {
+function FieldControl({ field, value, ariaLabel, onChange, isInEntryRow }: FieldControlProps) {
   if (field.kind === 'boolean') {
     return (
       <Checkbox checked={value === true} onChange={({ detail }) => onChange(detail.checked)}>
-        {field.label}
+        {isInEntryRow === true ? undefined : field.label}
       </Checkbox>
     );
   }
@@ -166,13 +168,15 @@ function ProcessorPanel({
               })
             }
             definition={definition.entries.map((field) => ({
-              label: field.kind === 'boolean' ? undefined : field.label,
+              // Cloudscape needs a label per column: it names the column's controls
+              label: field.label,
               control: (entry: FieldValues, index: number) => (
                 <FieldControl
                   field={field}
                   value={entry[field.name]}
                   ariaLabel={`${field.label} ${index + 1} of processor ${number}`}
                   onChange={(value) => changeEntry(index, field.name, value)}
+                  isInEntryRow
                 />
               ),
             }))}

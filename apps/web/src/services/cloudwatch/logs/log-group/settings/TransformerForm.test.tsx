@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   errorBody,
@@ -60,6 +60,27 @@ describe('transformer form', () => {
         processors: [{ parseJSON: {} }, { addKeys: { entries: [{ key: 'env', value: 'prod' }] } }],
       },
     ]);
+  });
+
+  it('should name every entry column, so Cloudscape does not warn and checkboxes have a name', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockGroup({ [`GET ${TRANSFORMER_URL}`]: { body: { transformer: null } } });
+
+    // Act
+    renderApp(`${GROUP_PATH}?tab=transformer`);
+    await user.click(await screen.findByRole('button', { name: 'Create transformer' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Add processor' }));
+
+    // Assert
+    expect(within(dialog).getByRole('checkbox', { name: /Overwrite if exists/ })).not.toBeChecked();
+    const cloudscapeWarnings = warn.mock.calls.filter(([message]) =>
+      String(message).includes('[AwsUi]'),
+    );
+    expect(cloudscapeWarnings).toEqual([]);
+    warn.mockRestore();
   });
 
   it('should open a transformer the form cannot show as JSON', async () => {
