@@ -53,6 +53,21 @@ describe('Bulk operations routes', () => {
     expect(service.startBulkPut).not.toHaveBeenCalled();
   });
 
+  it('should reject Amazon Ion input, which the emulator does not support', async () => {
+    // Arrange
+    const { app, service } = createTestApp();
+
+    // Act
+    const response = await sendJson(app, 'POST', '/bulk-operations', {
+      ...VALID_BULK_PUT,
+      inputFormat: 'ION',
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(service.startBulkPut).not.toHaveBeenCalled();
+  });
+
   it('should reject a write limit below the 1024 units DynamoDB accepts', async () => {
     // Arrange
     const { app, service } = createTestApp();

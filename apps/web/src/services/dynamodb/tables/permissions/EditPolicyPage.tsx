@@ -95,8 +95,14 @@ function EditPolicyForm({
           </Header>
         }
       >
-        <FormField label="Policy document" errorText={errorText} stretch>
-          <JsonEditor value={text} ariaLabel="Policy document" height={360} onChange={setText} />
+        <FormField label="Policy document" stretch>
+          <JsonEditor
+            value={text}
+            ariaLabel="Policy document"
+            height={360}
+            errorText={errorText}
+            onChange={setText}
+          />
         </FormField>
       </Container>
     </TableSettingsForm>

@@ -18,9 +18,8 @@ import {
 } from '../../../../components/date-time-value';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
-import { formatDateTime } from '../../../../utils/format';
 import { dynamodbApi } from '../../dynamodb-api';
-import { formatKeyShort } from '../../dynamodb-format';
+import { formatKeyShort, formatUtcDateTime } from '../../dynamodb-format';
 import type { Item, TableDetail } from '../../dynamodb-types';
 import { formatCellValue } from '../../explore/item-display';
 
@@ -42,7 +41,7 @@ function toExpiringItem(item: Item, table: TableDetail, attributeName: string): 
   return {
     key: keyNames.map((name) => formatCellValue(item[name])).join(', '),
     expiresAt: Number.isFinite(seconds)
-      ? formatDateTime(new Date(seconds * MS_PER_SECOND).toISOString())
+      ? formatUtcDateTime(new Date(seconds * MS_PER_SECOND).toISOString())
       : EMPTY_VALUE,
   };
 }

@@ -45,6 +45,7 @@ describe('Imports routes', () => {
   it.each([
     ['an unsupported delimiter', { csvDelimiter: '#' }],
     ['an unknown format', { format: 'XML' }],
+    ['Amazon Ion input, which the emulator does not support', { format: 'ION' }],
     [
       'a provisioned table without capacity',
       { table: { ...VALID_IMPORT.table, billingMode: 'PROVISIONED' } },

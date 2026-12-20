@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createExport,
   createTableDetail,
@@ -138,5 +138,22 @@ describe('Exports to S3', () => {
     // Assert
     expect(await screen.findByText('The specified bucket does not exist')).toBeInTheDocument();
     expect(screen.getByText('Failed')).toBeInTheDocument();
+  });
+
+  it('should show a malformed export ARN in the URL as not found', async () => {
+    // Arrange
+    const fetchMock = mockApi({
+      [`GET ${EXPORTS_API_PATH}/not-an-arn`]: {
+        status: 400,
+        body: errorBody('ValidationException', 'Invalid Export ARN'),
+      },
+    });
+
+    // Act
+    renderApp('/dynamodb/exports/not-an-arn');
+
+    // Assert
+    expect(await screen.findByText('Export not found')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('not-an-arn'))).toBe(false);
   });
 });

@@ -16,7 +16,7 @@ import { formatCount, formatSize } from '../dynamodb-format';
 import { dynamodbPaths } from '../dynamodb-paths';
 import type { TableImport } from '../dynamodb-types';
 import { DataMovementStatus } from '../exports/ExportsTable';
-import { formatS3Uri, idFromArn } from '../s3-uri';
+import { formatS3Uri, idFromArn, isTableChildArn } from '../s3-uri';
 import { useImport } from './imports-queries';
 import { IMPORT_FORMAT_LABELS } from './ImportsTable';
 
@@ -84,9 +84,10 @@ function ImportDetails({ item }: { item: TableImport }) {
 /** Built without a capture. */
 export function ImportDetailPage() {
   const { arn = '' } = useParams();
-  const importQuery = useImport(arn);
+  const isWellFormed = isTableChildArn(arn, 'import');
+  const importQuery = useImport(isWellFormed ? arn : '');
 
-  if (importQuery.error && isNotFound(importQuery.error)) {
+  if (!isWellFormed || (importQuery.error && isNotFound(importQuery.error))) {
     return (
       <NotFoundState
         title="Import not found"

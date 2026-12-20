@@ -72,13 +72,23 @@ function timeOf(value: DateTimeValue): number {
   return new Date(utcToIso(value)).getTime();
 }
 
-function validatePeriod(draft: ExportDraft): Pick<ExportDraftErrors, 'fromTime' | 'toTime'> {
+/** DynamoDB refuses export times and period ends after the current time. */
+function validatePeriod(
+  draft: ExportDraft,
+  now: Date,
+): Pick<ExportDraftErrors, 'fromTime' | 'toTime'> {
   const fromTime = isDateTimeComplete(draft.fromTime) ? undefined : 'Enter a date and a time.';
   const toTime = isDateTimeComplete(draft.toTime) ? undefined : 'Enter a date and a time.';
   if (fromTime || toTime) {
     return { fromTime, toTime };
   }
+  if (timeOf(draft.toTime) > now.getTime()) {
+    return { toTime: "The export period can't end in the future." };
+  }
   const length = timeOf(draft.toTime) - timeOf(draft.fromTime);
+  if (length <= 0) {
+    return { toTime: 'The export period must end after it starts.' };
+  }
   if (length < MIN_INCREMENTAL_MINUTES * MS_PER_MINUTE) {
     return { toTime: `The export period must be at least ${MIN_INCREMENTAL_MINUTES} minutes.` };
   }
@@ -91,6 +101,7 @@ function validatePeriod(draft: ExportDraft): Pick<ExportDraftErrors, 'fromTime' 
 export function validateExportDraft(
   draft: ExportDraft,
   isPitrOn: boolean | null,
+  now: Date = new Date(),
 ): ExportDraftErrors {
   const errors: ExportDraftErrors = {
     tableName: !draft.tableName
@@ -105,12 +116,17 @@ export function validateExportDraft(
         : undefined,
   };
   if (draft.type === 'INCREMENTAL_EXPORT') {
-    return { ...errors, ...validatePeriod(draft) };
+    return { ...errors, ...validatePeriod(draft, now) };
   }
-  if (draft.timeMode === 'specific' && !isDateTimeComplete(draft.exportTime)) {
+  if (draft.timeMode !== 'specific') {
+    return errors;
+  }
+  if (!isDateTimeComplete(draft.exportTime)) {
     return { ...errors, exportTime: 'Enter a date and a time.' };
   }
-  return errors;
+  return timeOf(draft.exportTime) > now.getTime()
+    ? { ...errors, exportTime: "The export time can't be in the future." }
+    : errors;
 }
 
 export function hasExportDraftErrors(errors: ExportDraftErrors): boolean {

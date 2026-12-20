@@ -40,8 +40,8 @@ export function EncryptionContainer({ table }: { table: TableDetail }) {
           ...(kmsKeyArn
             ? [
                 {
-                  label: 'KMS key ARN',
-                  value: <CopyableValue label="KMS key ARN" value={kmsKeyArn} />,
+                  label: 'Key ARN',
+                  value: <CopyableValue label="Key ARN" value={kmsKeyArn} />,
                 },
               ]
             : []),

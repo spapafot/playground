@@ -12,7 +12,8 @@ const bulkPutSchema = z.object({
   tableName: resourceNameSchema,
   inputBucket: s3BucketNameSchema,
   inputPrefix: s3PrefixSchema.optional(),
-  inputFormat: z.enum(['DYNAMODB_JSON', 'ION']),
+  // The emulator answers 501 for Amazon Ion input
+  inputFormat: z.literal('DYNAMODB_JSON'),
   compression: z.enum(['NONE', 'GZIP', 'ZSTD']).default('NONE'),
   outputBucket: s3BucketNameSchema,
   outputPrefix: s3PrefixSchema.optional(),

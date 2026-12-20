@@ -81,6 +81,23 @@ describe('Bulk put items', () => {
     ]);
   });
 
+  it('should offer DynamoDB JSON input only and say how much the emulator reads', async () => {
+    // Arrange
+    mockBulkOperations();
+
+    // Act
+    renderApp('/dynamodb/bulk-put-items/create?table=orders');
+
+    // Assert
+    expect(await screen.findByText('DynamoDB JSON')).toBeInTheDocument();
+    expect(screen.queryByText('Amazon Ion')).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'The emulator reads at most 100,000 items and 128 MiB of files per bulk put.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('should refuse a write limit below 1024 units', async () => {
     // Arrange
     const user = userEvent.setup();

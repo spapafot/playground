@@ -53,4 +53,27 @@ describe('DashboardPage', () => {
     expect(await within(alarms).findByText('1')).toBeInTheDocument();
     expect(within(alarms).getAllByText('0')).toHaveLength(2);
   });
+
+  it('should list Dashboard and Tables in one side navigation group, without a divider', async () => {
+    // Arrange
+    mockApi({
+      [`GET ${TABLES_API_PATH}`]: { body: { tables: [] } },
+      'GET /api/dynamodb/backups': { body: { backups: [] } },
+      'GET /api/dynamodb/exports': { body: { exports: [] } },
+      'GET /api/dynamodb/imports': { body: { imports: [] } },
+      'GET /api/dynamodb/bulk-operations': { body: { operations: [] } },
+      'GET /api/cloudwatch/alarms': { body: { alarms: [] } },
+    });
+
+    // Act
+    renderApp('/dynamodb/dashboard');
+
+    // Assert
+    const navigation = await screen.findByRole('navigation', { name: 'Service navigation' });
+    const dashboardGroup = within(navigation)
+      .getByRole('link', { name: 'Dashboard' })
+      .closest('ul');
+    expect(within(dashboardGroup!).getByRole('link', { name: 'Tables' })).toBeInTheDocument();
+    expect(within(navigation).queryAllByRole('separator')).toHaveLength(0);
+  });
 });

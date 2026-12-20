@@ -51,10 +51,19 @@ function formatAverageItemSize(sizeBytes: number, itemCount: number): string {
   return itemCount > 0 ? formatSize(Math.round(sizeBytes / itemCount)) : formatSize(0);
 }
 
-function formatIndexCounts(table: TableDetail): string {
+function countOf(count: number, singular: string): string {
+  return `${count} ${count === 1 ? singular : `${singular}s`}`;
+}
+
+/** The console's "0 globals, 0 locals, 0 vectors", with the singular for one index. */
+export function formatIndexCounts(table: TableDetail): string {
   const globalCount = table.indexes.filter((index) => index.kind === 'GSI').length;
   const localCount = table.indexes.length - globalCount;
-  return `${globalCount} globals, ${localCount} locals, ${table.vectorIndexes.length} vectors`;
+  return [
+    countOf(globalCount, 'global'),
+    countOf(localCount, 'local'),
+    countOf(table.vectorIndexes.length, 'vector'),
+  ].join(', ');
 }
 
 export function GeneralInformationContainer({ table }: { table: TableDetail }) {

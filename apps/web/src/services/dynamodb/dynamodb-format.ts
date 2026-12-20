@@ -1,5 +1,7 @@
 import type { StatusIndicatorProps } from '@cloudscape-design/components/status-indicator';
 
+import { EMPTY_VALUE } from '../../config';
+
 import type {
   BillingMode,
   KeyAttribute,
@@ -14,6 +16,42 @@ import type {
 const BYTES_PER_KILOBYTE = 1000;
 const MINUTES_PER_HOUR = 60;
 const SIZE_UNITS = ['kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const;
+
+const utcDateFormatter = new Intl.DateTimeFormat('en-US', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+const utcTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'UTC',
+});
+
+/**
+ * "December 19, 2026, 09:04:39 (UTC)": for forms whose times are typed in UTC, so what they show
+ * reads the same way as what the user enters.
+ */
+export function formatUtcDateTime(isoDate: string | null): string {
+  const date = isoDate ? new Date(isoDate) : null;
+  if (!date || Number.isNaN(date.getTime())) {
+    return EMPTY_VALUE;
+  }
+  return `${utcDateFormatter.format(date)}, ${utcTimeFormatter.format(date)} (UTC)`;
+}
+
+// The emulator stops one import or bulk put at this much source data; DynamoDB has no such limit
+const MAX_SOURCE_ITEMS = 100_000;
+const MAX_SOURCE_MEBIBYTES = 128;
+
+/** Help text for the S3 source of an import or a bulk put. */
+export function sourceLimitText(operation: 'import' | 'bulk put'): string {
+  return `The emulator reads at most ${MAX_SOURCE_ITEMS.toLocaleString('en-US')} items and ${MAX_SOURCE_MEBIBYTES} MiB of files per ${operation}.`;
+}
 
 export const KEY_TYPE_LABELS: Record<KeyType, string> = {
   S: 'String',

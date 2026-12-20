@@ -15,7 +15,7 @@ import { formatDateTime } from '../../../utils/format';
 import { formatCount, formatSize } from '../dynamodb-format';
 import { dynamodbPaths } from '../dynamodb-paths';
 import type { TableExport } from '../dynamodb-types';
-import { formatS3Uri, idFromArn } from '../s3-uri';
+import { formatS3Uri, idFromArn, isTableChildArn } from '../s3-uri';
 import { useExport } from './exports-queries';
 import { DataMovementStatus, EXPORT_TYPE_LABELS } from './ExportsTable';
 
@@ -80,9 +80,10 @@ function ExportDetails({ item }: { item: TableExport }) {
 /** Built without a capture. */
 export function ExportDetailPage() {
   const { arn = '' } = useParams();
-  const exportQuery = useExport(arn);
+  const isWellFormed = isTableChildArn(arn, 'export');
+  const exportQuery = useExport(isWellFormed ? arn : '');
 
-  if (exportQuery.error && isNotFound(exportQuery.error)) {
+  if (!isWellFormed || (exportQuery.error && isNotFound(exportQuery.error))) {
     return (
       <NotFoundState
         title="Export not found"

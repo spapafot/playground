@@ -15,7 +15,8 @@ import {
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { formatDateTime } from '../../../utils/format';
+import { formatUtcDateTime } from '../dynamodb-format';
+import { isTableChildArn } from '../s3-uri';
 import { dynamodbPaths } from '../dynamodb-paths';
 import type { TableDetail } from '../dynamodb-types';
 import { TableLoader } from '../tables/TableLoader';
@@ -25,10 +26,11 @@ import { RestoreTableForm } from './RestoreTableForm';
 /** Built without a capture: restores an on-demand backup to a new table. */
 export function RestoreBackupPage() {
   const { arn: backupArn = '' } = useParams();
-  const backup = useBackup(backupArn);
+  const isWellFormed = isTableChildArn(backupArn, 'backup');
+  const backup = useBackup(isWellFormed ? backupArn : '');
   const restore = useRestoreFromBackup(backupArn);
 
-  if (backup.error && isNotFound(backup.error)) {
+  if (!isWellFormed || (backup.error && isNotFound(backup.error))) {
     return (
       <NotFoundState
         title="Backup not found"
@@ -115,7 +117,7 @@ function PointInTimeRestoreForm({ table }: { table: TableDetail }) {
         <SpaceBetween size="l">
           <FormField
             label="Restore point"
-            description={`Earliest restorable time: ${formatDateTime(earliestRestorableTime)}. Latest restorable time: ${formatDateTime(latestRestorableTime)}.`}
+            description={`Earliest restorable time: ${formatUtcDateTime(earliestRestorableTime)}. Latest restorable time: ${formatUtcDateTime(latestRestorableTime)}.`}
           >
             <RadioGroup
               ariaLabel="Restore point"

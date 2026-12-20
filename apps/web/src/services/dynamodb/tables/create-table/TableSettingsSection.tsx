@@ -223,10 +223,11 @@ export function CustomizedSettingsSections({ values, errors, onChange }: Section
           </Header>
         }
       >
-        <FormField label="Policy - optional" errorText={errors.resourcePolicy} stretch>
+        <FormField label="Policy - optional" stretch>
           <JsonEditor
             value={values.resourcePolicy}
             ariaLabel="Resource-based policy"
+            errorText={errors.resourcePolicy}
             onChange={(resourcePolicy) => onChange({ resourcePolicy })}
           />
         </FormField>

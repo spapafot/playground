@@ -38,3 +38,14 @@ export function validateS3Uri(uri: string, purpose: string): string | undefined 
 export function idFromArn(arn: string): string {
   return arn.slice(arn.lastIndexOf('/') + 1);
 }
+
+const TABLE_CHILD_ARN =
+  /^arn:aws[a-z-]*:dynamodb:[a-z0-9-]+:\d{12}:table\/[A-Za-z0-9_.-]+\/(backup|export|import)\/[^/]+$/;
+
+/**
+ * True for a well-formed backup, export or import ARN. DynamoDB refuses any other ARN as invalid
+ * rather than missing, so pages show such an ARN from the URL as not found without asking.
+ */
+export function isTableChildArn(arn: string, kind: 'backup' | 'export' | 'import'): boolean {
+  return TABLE_CHILD_ARN.exec(arn)?.[1] === kind;
+}

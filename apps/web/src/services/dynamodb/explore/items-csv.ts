@@ -4,6 +4,10 @@ import type { ItemColumn } from './item-display';
 const CSV_MIME_TYPE = 'text/csv';
 // Quotes are needed when a value holds the delimiter, a quote or a line break
 const NEEDS_QUOTES = /[",\r\n]/;
+// Spreadsheets run a cell that starts with one of these as a formula (CSV injection)
+const FORMULA_START = /^[=+\-@\t\r]/;
+// A plain number can't be a formula, so negative numbers keep their value
+const PLAIN_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
 
 /** Scalars as their text, other types as DynamoDB JSON, like the console's CSV files. */
 function csvValue(value: AttributeValue | undefined): string {
@@ -16,8 +20,14 @@ function csvValue(value: AttributeValue | undefined): string {
   return JSON.stringify(value);
 }
 
+/** A leading quote makes spreadsheets show the cell as text instead of running it. */
+function neutralizeFormula(text: string): string {
+  return FORMULA_START.test(text) && !PLAIN_NUMBER.test(text) ? `'${text}` : text;
+}
+
 function escapeCsv(text: string): string {
-  return NEEDS_QUOTES.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  const safeText = neutralizeFormula(text);
+  return NEEDS_QUOTES.test(safeText) ? `"${safeText.replaceAll('"', '""')}"` : safeText;
 }
 
 /** One header row with the attribute names, then one row per item. */

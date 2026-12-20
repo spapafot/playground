@@ -107,6 +107,19 @@ describe('Table page tabs', () => {
       expect(within(warmThroughput).getByText('4,000')).toBeInTheDocument();
     });
 
+    it('should show the key ARN of a customer managed key', async () => {
+      // Arrange
+      const keyArn = 'arn:aws:kms:us-east-1:000000000000:key/1234abcd-12ab-34cd-56ef-1234567890ab';
+      mockTable(createTableDetail({ encryption: { type: 'CUSTOMER_MANAGED', kmsKeyArn: keyArn } }));
+
+      // Act
+      renderApp('/dynamodb/tables/orders');
+
+      // Assert
+      expect(await screen.findByText('Key ARN')).toBeInTheDocument();
+      expect(screen.getByText(keyArn)).toBeInTheDocument();
+    });
+
     it('should list the warm throughput of each global index after the table', async () => {
       // Arrange
       mockTable(
@@ -225,6 +238,20 @@ describe('Table page tabs', () => {
         'aria-disabled',
         'true',
       );
+    });
+
+    it('should say why a provisioned table opened by URL cannot take a vector index', async () => {
+      // Arrange
+      mockTable(
+        createTableDetail({ billingMode: 'PROVISIONED', readCapacity: 5, writeCapacity: 5 }),
+      );
+
+      // Act
+      renderApp('/dynamodb/tables/orders/create-vector-index');
+
+      // Assert
+      expect(await screen.findByText('Vector indexes need an on-demand table')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Create vector index' })).not.toBeInTheDocument();
     });
   });
 
@@ -410,6 +437,41 @@ describe('Table page tabs', () => {
       const triggers = await screen.findByRole('table', { name: 'Triggers' });
       expect(await within(triggers).findByRole('link', { name: 'on-order' })).toBeInTheDocument();
       expect(within(triggers).queryByRole('link', { name: 'my-function' })).toBeNull();
+      expect(within(triggers).queryByText('Reads an earlier stream')).toBeNull();
+    });
+
+    it('should label a trigger that reads an earlier stream of the table', async () => {
+      // Arrange
+      mockTable(
+        createTableDetail({
+          stream: { enabled: true, viewType: 'NEW_AND_OLD_IMAGES', arn: STREAM_ARN },
+        }),
+        {
+          ...streamRoutes,
+          'GET /api/lambda/event-source-mappings': {
+            body: {
+              eventSourceMappings: [
+                createEventSourceMapping('stream', {
+                  uuid: 'uuid-old-stream',
+                  eventSourceArn: `${TABLE_ARN}/stream/2026-12-01T00:00:00.000`,
+                  functionArn: 'arn:aws:lambda:us-east-1:000000000000:function:on-old-order',
+                }),
+              ],
+            },
+          },
+        },
+      );
+
+      // Act
+      renderApp('/dynamodb/tables/orders?tab=exports');
+
+      // Assert
+      const triggers = await screen.findByRole('table', { name: 'Triggers' });
+      const row = (await within(triggers).findByRole('link', { name: 'on-old-order' })).closest(
+        'tr',
+      );
+      expect(within(row!).getByText('Enabled')).toBeInTheDocument();
+      expect(within(row!).getByText('Reads an earlier stream')).toBeInTheDocument();
     });
   });
 
@@ -469,6 +531,26 @@ describe('Table page tabs', () => {
       // Assert
       expect(await screen.findByText('The policy must be a JSON object.')).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API_PATH}/policy`)).toEqual([]);
+    });
+
+    it('should show one JSON error, at the position the editor shows, for an indented policy', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockTable(createTableDetail(), {
+        [`GET ${TABLE_API_PATH}/policy`]: { body: { policy: null, revisionId: null } },
+      });
+      renderApp('/dynamodb/tables/orders/edit-policy');
+      const editor = await screen.findByLabelText('Policy document');
+      fireEvent.change(editor, { target: { value: '  {"Version": }' } });
+      const [liveError] = screen.getAllByText(/^Invalid JSON/);
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create policy' }));
+
+      // Assert
+      const errors = screen.getAllByText(/^Invalid JSON/);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]?.textContent).toBe(liveError?.textContent);
     });
   });
 });

@@ -24,7 +24,7 @@ function functionNameOf(mapping: EventSourceMapping): string {
   return mapping.functionArn?.split(':')[6] ?? EMPTY_VALUE;
 }
 
-function MappingState({ state }: { state: string | null }) {
+function MappingStateIndicator({ state }: { state: string | null }) {
   if (state === 'Enabled') {
     return <StatusIndicator type="success">Enabled</StatusIndicator>;
   }
@@ -32,6 +32,28 @@ function MappingState({ state }: { state: string | null }) {
     return <StatusIndicator type="stopped">Disabled</StatusIndicator>;
   }
   return <StatusIndicator type="in-progress">{state ?? 'Unknown'}</StatusIndicator>;
+}
+
+/**
+ * Turning the stream off and on again starts a new stream. A mapping on the old one stays, but
+ * gets no new records, so it is labelled rather than shown as a live trigger.
+ */
+function MappingState({
+  mapping,
+  latestStreamArn,
+}: {
+  mapping: EventSourceMapping;
+  latestStreamArn: string | null;
+}) {
+  if (mapping.eventSourceArn === latestStreamArn) {
+    return <MappingStateIndicator state={mapping.state} />;
+  }
+  return (
+    <SpaceBetween size="xxs">
+      <MappingStateIndicator state={mapping.state} />
+      <StatusIndicator type="warning">Reads an earlier stream</StatusIndicator>
+    </SpaceBetween>
+  );
 }
 
 /**
@@ -114,7 +136,9 @@ export function TriggersContainer({ table }: { table: TableDetail }) {
           {
             id: 'state',
             header: 'State',
-            cell: (mapping) => <MappingState state={mapping.state} />,
+            cell: (mapping) => (
+              <MappingState mapping={mapping} latestStreamArn={table.stream.arn} />
+            ),
           },
           {
             id: 'batchSize',

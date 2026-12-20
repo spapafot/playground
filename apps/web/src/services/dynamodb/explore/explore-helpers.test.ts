@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Item, VectorIndex } from '../dynamodb-types';
 import type { ItemColumn } from './item-display';
 import { itemsToCsv } from './items-csv';
-import { parseVector, validateVectorSearch } from './vector-search-form';
+import { formatScore, parseVector, validateVectorSearch } from './vector-search-form';
 
 const VECTOR_INDEX: VectorIndex = {
   name: 'by-embedding',
@@ -37,6 +37,32 @@ describe('itemsToCsv', () => {
       ['pk,note,tags', 'a,"says ""hi"", twice","{""SS"":[""x""]}"', 'b,,'].join('\r\n'),
     );
   });
+
+  it('should keep cells that start like a formula from running in a spreadsheet', () => {
+    // Arrange
+    const columns: ItemColumn[] = ['pk', 'amount'].map((attributeName) => ({
+      attributeName,
+      keyAttribute: null,
+    }));
+    const items: Item[] = [
+      { pk: { S: '=HYPERLINK("http://example.com")' }, amount: { N: '-5' } },
+      { pk: { S: '+1+cmd' }, amount: { N: '1e-3' } },
+      { pk: { S: '-2+3' }, amount: { S: '@SUM(A1:A2)' } },
+    ];
+
+    // Act
+    const csv = itemsToCsv(items, columns);
+
+    // Assert
+    expect(csv).toBe(
+      [
+        'pk,amount',
+        '"\'=HYPERLINK(""http://example.com"")",-5',
+        "'+1+cmd,1e-3",
+        "'-2+3,'@SUM(A1:A2)",
+      ].join('\r\n'),
+    );
+  });
 });
 
 describe('parseVector', () => {
@@ -61,7 +87,25 @@ describe('parseVector', () => {
     const vector = parseVector('["a"]', 1);
 
     // Assert
-    expect(vector).toBe('Enter the vector as a JSON array of numbers, such as [0.1, 0.2].');
+    expect(vector).toBe('Enter the vector as a JSON array of numbers, such as [0.1, 0.2, 0.3].');
+  });
+});
+
+describe('formatScore', () => {
+  it('should round a score to four significant digits', () => {
+    // Act
+    const scores = [formatScore(0.14142136361300808), formatScore(12.3456789), formatScore(1)];
+
+    // Assert
+    expect(scores).toEqual(['0.1414', '12.35', '1']);
+  });
+
+  it('should show "-" without a score', () => {
+    // Act
+    const score = formatScore(null);
+
+    // Assert
+    expect(score).toBe('-');
   });
 });
 

@@ -10,10 +10,21 @@ interface ValuePopoverProps {
   content: ReactNode;
 }
 
-/** A table value that explains itself on click, like the console's popover triggers. */
+/**
+ * A table value that explains itself on click, like the console's popover triggers. Without a
+ * header it has no dismiss button: Cloudscape wants a header beside one, and a click outside
+ * closes the popover anyway.
+ */
 export function ValuePopover({ children, header, content }: ValuePopoverProps) {
   return (
-    <Popover triggerType="text" position="top" size="medium" header={header} content={content}>
+    <Popover
+      triggerType="text"
+      position="top"
+      size="medium"
+      header={header}
+      dismissButton={header !== undefined}
+      content={content}
+    >
       {children}
     </Popover>
   );

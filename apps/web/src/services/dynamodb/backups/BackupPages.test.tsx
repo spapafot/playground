@@ -166,4 +166,44 @@ describe('Backups', () => {
       await screen.findByText('A table named orders already exists. Enter another name.'),
     ).toBeInTheDocument();
   });
+
+  it('should show the restore window in UTC, like the time it asks for', async () => {
+    // Arrange
+    const table = createTableDetail({
+      pointInTimeRecovery: {
+        enabled: true,
+        recoveryPeriodInDays: 35,
+        earliestRestorableTime: '2026-12-01T08:00:00.000Z',
+        latestRestorableTime: '2026-12-19T23:30:00.000Z',
+      },
+    });
+    mockBackups({ [`GET ${tableApiPath('orders')}`]: { body: { table } } });
+
+    // Act
+    renderApp('/dynamodb/tables/orders/restore');
+
+    // Assert
+    expect(
+      await screen.findByText(
+        'Earliest restorable time: December 1, 2026, 08:00:00 (UTC). Latest restorable time: December 19, 2026, 23:30:00 (UTC).',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('should show a malformed backup ARN in the URL as not found', async () => {
+    // Arrange
+    const fetchMock = mockBackups({
+      [`GET ${BACKUPS_API_PATH}/not-an-arn`]: {
+        status: 400,
+        body: errorBody('ValidationException', 'Invalid Backup ARN'),
+      },
+    });
+
+    // Act
+    renderApp('/dynamodb/backups/not-an-arn/restore');
+
+    // Assert
+    expect(await screen.findByText('Backup not found')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('not-an-arn'))).toBe(false);
+  });
 });

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
+import { NotFoundState } from '../../../components/NotFoundState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { dynamodbPaths } from '../dynamodb-paths';
 import { useCreateGlobalIndex, useCreateVectorIndex } from '../dynamodb-queries';
@@ -168,7 +169,22 @@ export function CreateIndexPage() {
   return <TableLoader>{(table) => <CreateGlobalIndexForm table={table} />}</TableLoader>;
 }
 
-/** Built without a capture. */
+/** Built without a capture. DynamoDB has vector indexes for on-demand tables only. */
 export function CreateVectorIndexPage() {
-  return <TableLoader>{(table) => <CreateVectorIndexForm table={table} />}</TableLoader>;
+  return (
+    <TableLoader>
+      {(table) =>
+        table.billingMode === 'PAY_PER_REQUEST' ? (
+          <CreateVectorIndexForm table={table} />
+        ) : (
+          <NotFoundState
+            title="Vector indexes need an on-demand table"
+            message={`${table.name} uses provisioned capacity. Switch it to on-demand to create a vector index.`}
+            backHref={dynamodbPaths.table(table.name, 'indexes')}
+            backText="Go to the table's indexes"
+          />
+        )
+      }
+    </TableLoader>
+  );
 }

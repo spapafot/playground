@@ -1,3 +1,4 @@
+import Box from '@cloudscape-design/components/box';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
@@ -15,6 +16,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { S3LocationField } from '../../../components/S3LocationField';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { TableSelect } from '../components/TableSelect';
+import { sourceLimitText } from '../dynamodb-format';
 import { dynamodbPaths, readTableParam } from '../dynamodb-paths';
 import type { BulkOutputType, CompressionType } from '../dynamodb-types';
 import { idFromArn } from '../s3-uri';
@@ -27,6 +29,8 @@ import {
   validateBulkPut,
   type BulkPutDraft,
 } from './bulk-put-form';
+
+const BULK_PUT_SOURCE_LIMIT = sourceLimitText('bulk put');
 
 const COMPRESSION_OPTIONS = [
   { value: 'NONE', label: 'No compression' },
@@ -89,7 +93,7 @@ export function StartBulkPutPage() {
         header={
           <Header
             variant="h1"
-            description="Write the items of DynamoDB JSON or Amazon Ion files in S3 into an existing table. Items with the same key are replaced."
+            description="Write the items of DynamoDB JSON files in S3 into an existing table. Items with the same key are replaced."
           >
             Start bulk put
           </Header>
@@ -113,6 +117,7 @@ export function StartBulkPutPage() {
             <SpaceBetween size="l">
               <FormField
                 label="Source S3 URL"
+                description={BULK_PUT_SOURCE_LIMIT}
                 constraintText="For example s3://bucket/prefix/."
                 errorText={errors.inputUri}
               >
@@ -125,18 +130,9 @@ export function StartBulkPutPage() {
                   onChange={(inputUri) => change({ inputUri })}
                 />
               </FormField>
+              {/* The emulator supports DynamoDB JSON only, so there is nothing to choose */}
               <FormField label="Input file format">
-                <RadioGroup
-                  ariaLabel="Input file format"
-                  value={draft.inputFormat}
-                  onChange={({ detail }) =>
-                    change({ inputFormat: detail.value as BulkPutDraft['inputFormat'] })
-                  }
-                  items={[
-                    { value: 'DYNAMODB_JSON', label: 'DynamoDB JSON' },
-                    { value: 'ION', label: 'Amazon Ion' },
-                  ]}
-                />
+                <Box>DynamoDB JSON</Box>
               </FormField>
               <FormField label="Input file compression">
                 <Select

@@ -16,16 +16,23 @@ export const bulkOperationKeys = {
   detail: (operationArn: string) => ['dynamodb', 'bulk-operations', operationArn] as const,
 };
 
-const IN_PROGRESS = 'IN_PROGRESS';
+// A cancel moves through CANCELLING on its own too, so pages keep polling until it settles
+const CHANGING_STATUSES: ReadonlySet<string> = new Set(['IN_PROGRESS', 'CANCELLING']);
+
+/** How often to refresh operations that are still changing, or false once all have settled. */
+export function bulkOperationsPollInterval(
+  operations: BulkOperation[] | undefined,
+): number | false {
+  return operations?.some((operation) => CHANGING_STATUSES.has(operation.status))
+    ? TRANSITION_POLL_INTERVAL_MS
+    : false;
+}
 
 export function useBulkOperations(): UseQueryResult<BulkOperation[], ApiError> {
   return useQuery<BulkOperation[], ApiError>({
     queryKey: bulkOperationKeys.all,
     queryFn: bulkOperationsApi.listBulkOperations,
-    refetchInterval: (query) =>
-      query.state.data?.some((operation) => operation.status === IN_PROGRESS)
-        ? TRANSITION_POLL_INTERVAL_MS
-        : false,
+    refetchInterval: (query) => bulkOperationsPollInterval(query.state.data),
   });
 }
 
@@ -35,7 +42,7 @@ export function useBulkOperation(operationArn: string): UseQueryResult<BulkOpera
     queryFn: () => bulkOperationsApi.getBulkOperation(operationArn),
     enabled: operationArn !== '',
     refetchInterval: (query) =>
-      query.state.data?.status === IN_PROGRESS ? TRANSITION_POLL_INTERVAL_MS : false,
+      bulkOperationsPollInterval(query.state.data ? [query.state.data] : undefined),
   });
 }
 

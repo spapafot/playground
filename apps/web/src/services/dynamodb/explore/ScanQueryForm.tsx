@@ -26,7 +26,9 @@ import { FilterRowsEditor } from './FilterRowsEditor';
 import { getKeySchema } from './item-keys';
 
 const TILES_GRID = [{ colspan: { default: 12, s: 8 } }];
-const SORT_KEY_GRID = [{ colspan: 4 }, { colspan: 4 }, { colspan: 4 }];
+// One column per control: BETWEEN adds a second value. Cloudscape warns when the counts differ.
+const SORT_KEY_GRID = [{ colspan: 4 }, { colspan: 4 }];
+const SORT_KEY_BETWEEN_GRID = [{ colspan: 4 }, { colspan: 4 }, { colspan: 4 }];
 
 export type ExploreMode = OperationKind | 'search';
 
@@ -115,7 +117,9 @@ function QueryKeyFields({ table, values, errors, onChange }: ScanQueryFormProps)
           errorText={errors.sortKeyValue ?? errors.sortKeyValue2}
           stretch
         >
-          <Grid gridDefinition={SORT_KEY_GRID}>
+          <Grid
+            gridDefinition={sortKeyCondition === 'BETWEEN' ? SORT_KEY_BETWEEN_GRID : SORT_KEY_GRID}
+          >
             <Select
               ariaLabel="Sort key condition"
               selectedOption={{

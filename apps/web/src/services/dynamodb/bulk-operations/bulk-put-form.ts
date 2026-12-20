@@ -7,7 +7,7 @@ export const MIN_WRITE_REQUEST_UNITS = 1024;
 export interface BulkPutDraft {
   tableName: string;
   inputUri: string;
-  inputFormat: 'DYNAMODB_JSON' | 'ION';
+  inputFormat: 'DYNAMODB_JSON';
   compression: CompressionType;
   outputUri: string;
   outputTypes: BulkOutputType[];

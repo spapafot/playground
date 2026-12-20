@@ -431,7 +431,7 @@ export interface BulkPutInput {
   tableName: string;
   inputBucket: string;
   inputPrefix?: string;
-  inputFormat: 'DYNAMODB_JSON' | 'ION';
+  inputFormat: 'DYNAMODB_JSON';
   compression: CompressionType;
   outputBucket: string;
   outputPrefix?: string;

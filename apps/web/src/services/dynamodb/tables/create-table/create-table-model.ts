@@ -135,7 +135,8 @@ export function validatePolicyText(text: string): string | undefined {
   if (!trimmed) {
     return undefined;
   }
-  const jsonError = getJsonErrorText(trimmed);
+  // The untrimmed text, so the position matches the one the editor shows
+  const jsonError = getJsonErrorText(text);
   if (jsonError) {
     return jsonError;
   }

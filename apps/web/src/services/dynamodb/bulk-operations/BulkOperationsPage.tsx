@@ -125,7 +125,7 @@ export function BulkOperationsPage() {
         getName={(operation) => idFromArn(operation.arn)}
         getSearchTexts={(operation) => [idFromArn(operation.arn), operation.tableName]}
         info={<InfoLink topic="Bulk put items" />}
-        description="Write the items of DynamoDB JSON or Amazon Ion files in S3 into an existing table."
+        description="Write the items of DynamoDB JSON files in S3 into an existing table."
         emptyTitle="No bulk operations"
         emptyDescription="You have not started any bulk put."
         emptyAction={<Button onClick={openStart}>Bulk put items</Button>}

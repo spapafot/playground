@@ -198,7 +198,6 @@ export const dynamodbService: ServiceDefinition = {
   homePath: dynamodbPaths.dashboard,
   navItems: [
     { type: 'link', text: 'Dashboard', href: dynamodbPaths.dashboard },
-    { type: 'divider' },
     { type: 'link', text: 'Tables', href: dynamodbPaths.tables },
     { type: 'link', text: 'Explore items', href: dynamodbPaths.exploreItems },
     { type: 'link', text: 'PartiQL editor', href: dynamodbPaths.partiqlEditor },

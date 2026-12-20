@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -97,6 +97,27 @@ describe('Imports from S3', () => {
     expect(await screen.findByText(/A table named imported already exists/)).toBeInTheDocument();
   });
 
+  it('should offer DynamoDB JSON and CSV input only and say how much the emulator reads', async () => {
+    // Arrange
+    mockImports();
+
+    // Act
+    renderApp('/dynamodb/imports/create');
+
+    // Assert
+    const formats = await screen.findByRole('radiogroup', { name: 'Import file format' });
+    expect(
+      within(formats)
+        .getAllByRole('radio')
+        .map((radio) => radio.getAttribute('value')),
+    ).toEqual(['DYNAMODB_JSON', 'CSV']);
+    expect(
+      screen.getByText(
+        /The emulator reads at most 100,000 items and 128 MiB of files per import\./,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('should ask for the source when it is empty', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -113,5 +134,22 @@ describe('Imports from S3', () => {
       await screen.findByText('Choose or enter the S3 location to import from.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', IMPORTS_API_PATH)).toEqual([]);
+  });
+
+  it('should show a malformed import ARN in the URL as not found', async () => {
+    // Arrange
+    const fetchMock = mockApi({
+      [`GET ${IMPORTS_API_PATH}/not-an-arn`]: {
+        status: 400,
+        body: errorBody('ValidationException', 'Invalid Import ARN'),
+      },
+    });
+
+    // Act
+    renderApp('/dynamodb/imports/not-an-arn');
+
+    // Assert
+    expect(await screen.findByText('Import not found')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('not-an-arn'))).toBe(false);
   });
 });

@@ -22,7 +22,8 @@ const importSchema = z.object({
   s3Bucket: s3BucketNameSchema,
   s3KeyPrefix: s3PrefixSchema.optional(),
   s3BucketOwner: accountIdSchema.optional(),
-  format: z.enum(['CSV', 'DYNAMODB_JSON', 'ION']),
+  // The emulator answers 501 for Amazon Ion input
+  format: z.enum(['CSV', 'DYNAMODB_JSON']),
   compression: z.enum(['NONE', 'GZIP', 'ZSTD']).default('NONE'),
   csvDelimiter: z.string().regex(CSV_DELIMITER, 'Choose a supported delimiter').optional(),
   csvHeaders: z.array(z.string().min(1).max(MAX_HEADER_LENGTH)).max(MAX_CSV_HEADERS).optional(),

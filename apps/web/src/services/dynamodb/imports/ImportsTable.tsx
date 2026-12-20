@@ -77,7 +77,7 @@ export function ImportsPage() {
       getName={(item) => idFromArn(item.arn)}
       getSearchTexts={(item) => [idFromArn(item.arn), item.tableName, item.s3Bucket ?? '']}
       info={<InfoLink topic="Imports from S3" />}
-      description="Import CSV, DynamoDB JSON or Amazon Ion files from S3 into a new table."
+      description="Import CSV or DynamoDB JSON files from S3 into a new table."
       emptyTitle="No imports"
       emptyDescription="You have not imported any data from S3."
       emptyAction={<Button onClick={openImport}>Import from S3</Button>}

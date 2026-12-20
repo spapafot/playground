@@ -16,7 +16,6 @@ import { useState, type FormEvent } from 'react';
 import type { ApiError } from '../../../api/client';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { EMPTY_VALUE } from '../../../config';
 import { dynamodbApi } from '../dynamodb-api';
 import type { TableDetail, VectorSearchInput, VectorSearchResult } from '../dynamodb-types';
 import { formatDistanceFunction } from '../indexes/IndexFormFields';
@@ -25,6 +24,7 @@ import { getTableKeySchema } from './item-keys';
 import { OperationTiles, type ExploreMode } from './ScanQueryForm';
 import {
   DEFAULT_TOP_K,
+  formatScore,
   MAX_TOP_K,
   toVectorSearchInput,
   validateVectorSearch,
@@ -51,7 +51,7 @@ function ResultsTable({ table, results }: { table: TableDetail; results: VectorS
         {
           id: 'score',
           header: 'Score',
-          cell: (result) => (result.score === null ? EMPTY_VALUE : String(result.score)),
+          cell: (result) => formatScore(result.score),
         },
         ...columns.map((column) => ({
           id: column.attributeName,

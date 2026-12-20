@@ -14,6 +14,7 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { S3LocationField } from '../../../components/S3LocationField';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { sourceLimitText } from '../dynamodb-format';
 import { dynamodbPaths } from '../dynamodb-paths';
 import type { CompressionType, ImportFormat } from '../dynamodb-types';
 import { idFromArn } from '../s3-uri';
@@ -41,6 +42,7 @@ import {
 import { useImportTable } from './imports-queries';
 
 const HTTP_CONFLICT = 409;
+const IMPORT_SOURCE_LIMIT = sourceLimitText('import');
 
 const COMPRESSION_OPTIONS = [
   { value: 'NONE', label: 'No compression' },
@@ -74,7 +76,7 @@ function ImportOptionsContainer({
       <SpaceBetween size="l">
         <FormField
           label="Source S3 URL"
-          description="The bucket and the key prefix of the files to import."
+          description={`The bucket and the key prefix of the files to import. ${IMPORT_SOURCE_LIMIT}`}
           constraintText="For example s3://bucket/prefix/."
           errorText={errors.s3Uri}
         >
@@ -106,7 +108,6 @@ function ImportOptionsContainer({
             onChange={({ detail }) => onChange({ format: detail.value as ImportFormat })}
             items={[
               { value: 'DYNAMODB_JSON', label: 'DynamoDB JSON' },
-              { value: 'ION', label: 'Amazon Ion' },
               { value: 'CSV', label: 'CSV' },
             ]}
           />
@@ -219,7 +220,7 @@ export function ImportTablePage() {
         header={
           <Header
             variant="h1"
-            description="Import CSV, DynamoDB JSON or Amazon Ion files from S3 into a new table."
+            description="Import CSV or DynamoDB JSON files from S3 into a new table."
           >
             Import from S3
           </Header>
