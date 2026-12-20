@@ -24,9 +24,9 @@ import { INGESTION_TABS, telemetryPaths } from './telemetry-paths';
 import { useCreateS3TableIntegration, useS3TableIntegrations } from './telemetry-queries';
 import type { S3TableEncryptionAlgorithm } from './telemetry-types';
 
-const HTTP_BAD_REQUEST = 400;
 const HTTP_CONFLICT = 409;
-const ROLE_TAKEN_PREFIX = 'A role named ';
+/** The API's name for a taken new role name; its message says what to do. */
+const ROLE_NAME_TAKEN_CODE = 'RoleNameTakenException';
 const S3_TABLE_INTEGRATIONS_TAB_PATH = telemetryPaths.ingestionTab(
   INGESTION_TABS.s3TableIntegrations,
 );
@@ -68,7 +68,7 @@ export function CreateS3TableIntegrationPage() {
   }
 
   function failed(error: ApiError): void {
-    if (error.status === HTTP_BAD_REQUEST && error.message.startsWith(ROLE_TAKEN_PREFIX)) {
+    if (error.code === ROLE_NAME_TAKEN_CODE) {
       setRefusedRole(error.message);
       return;
     }

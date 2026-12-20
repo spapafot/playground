@@ -233,7 +233,7 @@ describe('S3 table integrations', () => {
         [telemetryApiUrls.s3TableIntegrations]: { body: { integrations: [] } },
         [`POST ${telemetryApiUrls.s3TableIntegrations}`]: {
           status: 400,
-          body: errorBody('ValidationException', message),
+          body: errorBody('RoleNameTakenException', message),
         },
       });
       renderApp(CREATE_PATH);
@@ -246,6 +246,9 @@ describe('S3 table integrations', () => {
 
       // Assert
       expect(await screen.findByText(message)).toBeVisible();
+      expect(
+        screen.queryByText(/already has an S3 table integration in this Region/),
+      ).not.toBeInTheDocument();
       expect(
         screen.getByRole('heading', { level: 1, name: 'Create S3 table integration' }),
       ).toBeVisible();

@@ -16,6 +16,7 @@ import {
 } from '@aws-sdk/client-observabilityadmin';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toApiError } from '../../../emulator/errors.js';
 import { createS3TableIntegrationRoutes } from './s3-table-integrations-routes.js';
 import {
   createS3TableIntegrationsService,
@@ -248,9 +249,11 @@ describe('createS3TableIntegrationsService', () => {
       encryption: S3_MANAGED,
     });
 
-    // Assert
-    await expect(creation).rejects.toMatchObject({
-      name: 'ValidationException',
+    // Assert: a 400, so the form puts it on the role field and not on the one-integration limit
+    const error: unknown = await creation.catch((caught: unknown) => caught);
+    expect(toApiError(error)).toEqual({
+      status: 400,
+      code: 'RoleNameTakenException',
       message:
         'A role named taken-role already exists. Choose it as an existing role or enter another name.',
     });

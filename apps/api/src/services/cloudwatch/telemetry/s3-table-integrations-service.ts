@@ -20,6 +20,12 @@ const S3_TABLE_INTEGRATION_ROLE_POLICY = 'PlaygroundS3TableIntegrationPolicy';
 // The permission the AWS documentation gives the role, for the log groups of the account
 const INTEGRATION_ACTIONS = ['logs:integrateWithS3Table'];
 const ROLE_EXISTS_ERROR = 'EntityAlreadyExistsException';
+/**
+ * The name a taken role name is reported with. It is not a ValidationException, because the app's
+ * error mapper answers 409 for one that says "already exists", and the form reads a 409 as the
+ * account's one integration; an unknown name keeps the 400 it is given.
+ */
+export const ROLE_NAME_TAKEN_ERROR = 'RoleNameTakenException';
 const NOT_FOUND_ERROR = 'ResourceNotFoundException';
 const HTTP_BAD_REQUEST = 400;
 const HTTP_CONFLICT = 409;
@@ -118,7 +124,7 @@ export function createS3TableIntegrationsService(
       if (isErrorNamed(error, ROLE_EXISTS_ERROR)) {
         // A 409 would read as the account's one integration; the role name is the field to change
         throw new CloudwatchRequestError(
-          'ValidationException',
+          ROLE_NAME_TAKEN_ERROR,
           `A role named ${roleName} already exists. Choose it as an existing role or enter another name.`,
           HTTP_BAD_REQUEST,
         );

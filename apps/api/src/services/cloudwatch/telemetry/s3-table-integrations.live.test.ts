@@ -112,6 +112,46 @@ describeLive('CloudWatch S3 table integrations against the emulator', () => {
     expect(deletedAgain.status).toBe(HTTP_NOT_FOUND);
   });
 
+  it('should refuse a taken new role name with a 400 and leave the role as it was', async () => {
+    // Arrange
+    const roleName = uniqueName('lc-cw-s3t-taken');
+    const trustPolicy = JSON.stringify({
+      Version: '2012-10-17',
+      Statement: [
+        { Effect: 'Allow', Principal: { Service: 'ec2.amazonaws.com' }, Action: 'sts:AssumeRole' },
+      ],
+    });
+    const role = await app.request('/api/iam/roles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roleName, trustPolicy }),
+    });
+    expect(role.status).toBe(HTTP_CREATED);
+    createdRoleNames.push(roleName);
+
+    // Act
+    const refused = await post({
+      role: { newRoleName: roleName },
+      encryption: { algorithm: 'AES256', kmsKeyArn: null },
+    });
+    const list = (await (await app.request(BASE_PATH)).json()) as {
+      integrations: S3TableIntegration[];
+    };
+    const kept = await app.request(`/api/iam/roles/${roleName}`);
+
+    // Assert: a 409 would read as the account's one integration
+    expect(refused.status).toBe(HTTP_BAD_REQUEST);
+    expect(await refused.json()).toMatchObject({
+      error: {
+        code: 'RoleNameTakenException',
+        message: `A role named ${roleName} already exists. Choose it as an existing role or enter another name.`,
+      },
+    });
+    expect(list.integrations).toEqual([]);
+    expect(kept.status).toBe(HTTP_OK);
+    expect(JSON.stringify(await kept.json())).toContain('ec2.amazonaws.com');
+  });
+
   it('should associate a data source, list it and remove it', async () => {
     // Arrange: the emulator doesn't check the role, so none is made
     const created = await post({
