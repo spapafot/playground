@@ -265,6 +265,8 @@ export interface CreateRestApiInput {
   endpointType: RestEndpointType;
   ipAddressType: IpAddressType;
   securityPolicy?: string;
+  /** Copies the resources, methods and settings of this REST API. */
+  cloneFrom?: string;
 }
 
 export type AwsActionType = 'action' | 'path';

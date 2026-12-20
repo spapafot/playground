@@ -42,6 +42,8 @@ import type { ApiKeysService } from './api-keys/api-keys-service.js';
 import { createApiKeyRoutes } from './api-keys/routes.js';
 import type { ClientCertificatesService } from './client-certificates/client-certificates-service.js';
 import { createClientCertificateRoutes } from './client-certificates/routes.js';
+import type { ApiImportService } from './api-import/api-import-service.js';
+import { createApiImportRoutes } from './api-import/routes.js';
 import { createAccessAssociationRoutes } from './domain-names/access-associations-routes.js';
 import type { AccessAssociationsService } from './domain-names/access-associations-service.js';
 import type { ApiMappingsService } from './domain-names/api-mappings-service.js';
@@ -72,6 +74,7 @@ export interface ApigatewayServices {
   domainNames: DomainNamesService;
   apiMappings: ApiMappingsService;
   accessAssociations: AccessAssociationsService;
+  apiImport: ApiImportService;
 }
 
 export function createApigatewayRoutes(services: ApigatewayServices) {
@@ -89,6 +92,7 @@ export function createApigatewayRoutes(services: ApigatewayServices) {
     .route('/api-keys', createApiKeyRoutes(services.apiKeys))
     .route('/usage-plans', createUsagePlanRoutes(services.usagePlans))
     .route('/client-certificates', createClientCertificateRoutes(services.clientCertificates))
+    .route('/imports', createApiImportRoutes(services.apiImport))
     .route('/domain-names', createDomainNameRoutes(services.domainNames, services.apiMappings))
     .route(
       '/domain-name-access-associations',

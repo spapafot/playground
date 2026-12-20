@@ -74,6 +74,9 @@ const CreateStagePage = lazy(async () => ({
 const CreateRestApiPage = lazy(async () => ({
   default: (await import('./rest-api/CreateRestApiPage')).CreateRestApiPage,
 }));
+const ImportHttpApiPage = lazy(async () => ({
+  default: (await import('./api-import/ImportHttpApiPage')).ImportHttpApiPage,
+}));
 const RestResourcesPage = lazy(async () => ({
   default: (await import('./rest-api/RestResourcesPage')).RestResourcesPage,
 }));
@@ -148,6 +151,17 @@ export const apigatewayService: ServiceDefinition = {
         APIS_BREADCRUMB,
         CREATE_API_BREADCRUMB,
         { text: 'Create HTTP API', href: apigatewayPaths.createHttpApi },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: apigatewayPaths.importHttpApi,
+      component: ImportHttpApiPage,
+      pageTitle: () => `Import HTTP API | ${APIS_TITLE}`,
+      breadcrumbs: () => [
+        APIS_BREADCRUMB,
+        CREATE_API_BREADCRUMB,
+        { text: 'Import HTTP API', href: apigatewayPaths.importHttpApi },
       ],
       closesNavigation: true,
     },

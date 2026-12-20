@@ -136,6 +136,8 @@ export interface CreateRestApiInput {
   endpointType: 'REGIONAL' | 'EDGE' | 'PRIVATE';
   ipAddressType: 'ipv4' | 'dualstack';
   securityPolicy?: SecurityPolicy;
+  /** Copies the resources, methods and settings of this REST API. */
+  cloneFrom?: string;
 }
 
 export type AwsActionType = 'action' | 'path';

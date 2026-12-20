@@ -14,10 +14,11 @@ interface ApiTypeCard {
   description: string;
   worksWith: string;
   href: string;
+  importHref: string;
 }
 
 // Only the types the emulator serves end to end. WebSocket APIs get an endpoint on a port the
-// container does not publish, and "Import" needs operations Playground does not offer.
+// container does not publish.
 const API_TYPE_CARDS: ApiTypeCard[] = [
   {
     title: 'HTTP API',
@@ -25,6 +26,7 @@ const API_TYPE_CARDS: ApiTypeCard[] = [
       'Build low-latency and cost-effective REST APIs with built-in features such as OIDC and OAuth2, and native CORS support.',
     worksWith: 'Lambda, HTTP backends',
     href: apigatewayPaths.createHttpApi,
+    importHref: apigatewayPaths.importHttpApi,
   },
   {
     title: 'REST API',
@@ -32,6 +34,7 @@ const API_TYPE_CARDS: ApiTypeCard[] = [
       'Develop a REST API where you gain complete control over the request and response along with API management capabilities.',
     worksWith: 'Lambda, HTTP, AWS Services',
     href: apigatewayPaths.createRestApi,
+    importHref: `${apigatewayPaths.createRestApi}?type=import`,
   },
 ];
 
@@ -64,13 +67,21 @@ export function ChooseApiTypePage() {
                 <Box>{card.worksWith}</Box>
               </div>
               <Box textAlign="right">
-                <Button
-                  variant="primary"
-                  ariaLabel={`Build ${card.title}`}
-                  onClick={() => navigate(card.href)}
-                >
-                  Build
-                </Button>
+                <SpaceBetween direction="horizontal" size="xs">
+                  <Button
+                    ariaLabel={`Import ${card.title}`}
+                    onClick={() => navigate(card.importHref)}
+                  >
+                    Import
+                  </Button>
+                  <Button
+                    variant="primary"
+                    ariaLabel={`Build ${card.title}`}
+                    onClick={() => navigate(card.href)}
+                  >
+                    Build
+                  </Button>
+                </SpaceBetween>
               </Box>
             </SpaceBetween>
           </Container>

@@ -31,6 +31,7 @@ export const apigatewayPaths = {
   createApi: `${APIS_PATH}/create`,
   createHttpApi: `${APIS_PATH}/create/http`,
   createRestApi: `${APIS_PATH}/create/rest`,
+  importHttpApi: `${APIS_PATH}/create/http/import`,
   httpApiPattern: `${HTTP_APIS_PATH}/:apiId`,
   httpRoutesPattern: `${HTTP_APIS_PATH}/:apiId/routes`,
   httpCreateRoutePattern: `${HTTP_APIS_PATH}/:apiId/routes/create`,

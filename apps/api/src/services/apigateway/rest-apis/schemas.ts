@@ -29,6 +29,8 @@ export const createRestApiSchema = z.object({
   endpointType: z.enum(['REGIONAL', 'EDGE', 'PRIVATE']),
   ipAddressType,
   securityPolicy: z.enum(SecurityPolicy).optional(),
+  /** Copies the resources, methods and settings of this REST API. */
+  cloneFrom: z.string().min(1).optional(),
 });
 
 export const createResourceSchema = z.object({

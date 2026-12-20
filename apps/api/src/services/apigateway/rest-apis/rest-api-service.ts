@@ -72,6 +72,7 @@ export function createRestApiService(context: ApigatewayContext) {
         description: input.description || undefined,
         endpointConfiguration: { types: [input.endpointType], ipAddressType: input.ipAddressType },
         securityPolicy: input.securityPolicy || undefined,
+        cloneFrom: input.cloneFrom,
       }),
     );
     return toRestApiDetail(created);
