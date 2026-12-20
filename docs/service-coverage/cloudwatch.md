@@ -1,6 +1,6 @@
 # CloudWatch
 
-Playground covers the Overview, dashboards, metric, composite and log alarms with mute rules, log groups and log streams, Log Analytics (Logs Insights) and classic metrics.
+Playground covers the Overview, Ingestion, dashboards, metric, composite and log alarms with mute rules, log groups and log streams, Log Analytics (Logs Insights) with live tail, Log Anomalies, Query Studio, classic metrics, Explorer, metric streams and Setup.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
