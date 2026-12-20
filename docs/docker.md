@@ -151,8 +151,8 @@ works when an SDK does not read them. Enable path-style addressing for S3.
 - **Architectures:** the Dockerfile selects the upstream AMD64 or ARM64 package from the target
   platform. Validate each architecture before publishing it; local testing covers AMD64.
 
-Verified locally on 2026-12-12 with AWS Emulator 1.0.1207 on AMD64. The combined image is
-approximately 1.6 GiB uncompressed, including the full upstream emulator.
+Verified locally on 2026-12-20 with AWS Emulator 1.0.1341 on AMD64. The combined image is
+approximately 1.7 GiB uncompressed, including the full upstream emulator.
 
 ```bash
 npm run docker:stop    # Stops the stack; resource state is lost

@@ -11,12 +11,12 @@ Playground is an independent community project. It is not an AWS product and is 
 Start AWS Emulator as in AWS's own guides (the Linux package or [Getting started with Docker](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-docker.html)), then run the console with Node.js 24+:
 
 ```bash
-npx --yes https://github.com/spapafot/playground/releases/download/v1.3.0/emulator-playground-1.3.0.tgz
+npx --yes https://github.com/spapafot/playground/releases/download/v1.4.0/emulator-playground-1.4.0.tgz
 ```
 
 Open `http://127.0.0.1:8787`. `--help` lists the options, such as `--port` and `--endpoint`.
 
-Tested with AWS Emulator 1.0.1319. Playground follows the emulator's latest release; an older one can miss operations that pages rely on.
+Tested with AWS Emulator 1.0.1341. Playground follows the emulator's latest release; an older one can miss operations that pages rely on.
 
 ### Run the emulator and console in one container
 
