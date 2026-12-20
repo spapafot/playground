@@ -7,7 +7,7 @@ import { joinLogWidgetQuery } from './log-widget';
 import { REGION, type GaugeRange, type MetricRow, type MetricView } from './metric-widget';
 
 /** The widget types "Add widget" offers, in the console's order. */
-export type WidgetType = MetricView | 'text' | 'alarm' | 'log';
+export type WidgetType = MetricView | 'text' | 'alarm' | 'log' | 'explorer';
 
 export interface ExpressionDraft {
   id: string;
@@ -39,6 +39,7 @@ const NEW_WIDGET_SIZES: Readonly<Record<WidgetType, { width: number; height: num
   text: { width: 12, height: 3 },
   alarm: { width: 12, height: 3 },
   log: { width: 24, height: 6 },
+  explorer: { width: 24, height: 8 },
 };
 
 const VIEW_PROPERTIES: Readonly<Record<MetricView, { view: string; stacked: boolean }>> = {

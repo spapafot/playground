@@ -62,7 +62,12 @@ Code: `apps/web/src/services/cloudwatch/dashboards/` and `apps/api/src/services/
 - `text`: the Markdown's headings, paragraphs, lists, links (http, https and relative only; `[button:Text](url)` shows as a link), bold and code spans. No HTML.
 - `alarm` (Alarm status): each listed alarm's name (link) and state, in the widget's order; an alarm that no longer exists shows "<name> - alarm not found".
 - `log` (Logs table): the Logs Insights query over the dashboard's time range, one column per field (`@ptr` left out). Errors show "The query could not run." with "Retry".
-- Any other type (explorer, custom): "Playground does not show <type> widgets. Saving the dashboard keeps it."
+- `explorer`: graphs built with the Explorer page's Metrics Insights queries, one set per entry of `metrics` (`metricName`, `resourceType`, `stat`). A resource is the metrics with exactly the resource type's own dimension: Lambda functions (`FunctionName`), EC2 instances (`InstanceId`), SQS queues (`QueueName`), SNS topics (`TopicName`), DynamoDB tables (`TableName`), API Gateway REST APIs (`ApiName`), EventBridge rules (`RuleName`) and Kinesis streams (`StreamName`).
+  - Without `aggregateBy`, one line per resource with the metric's `stat`; with it, its `func` (AVG, SUM, MIN, MAX) per value of its `key`, or across all resources when the key is empty.
+  - `labels` with the resource dimension keep only those resources; several values of the key draw a line for each on one graph ("One line for each <dimension> chosen, rather than one line across them." when the widget aggregates across). `splitBy` draws one graph per resource, up to 12 per metric ("Showing the first 12 of <n> values of <dimension>.").
+  - `period` (default 300), `title` (default "Explorer"), `widgetOptions.view` (timeSeries, bar, pie), `stacked` and `widgetsPerRow` (1 to 4 graphs to a row) are used; `legend` and `rowsPerPage` are kept.
+  - Any other key in `labels`, `aggregateBy` or `splitBy` is a tag or a resource property, which the emulator's metrics don't carry: "No metrics match <keys>. The emulator's metrics carry no tags or resource properties, so an explorer widget for <resources> can filter, group and split only by <dimension>." Other resource types: "Playground graphs explorer widgets for <types>, not for <type>.". Statistics other than Average, Sum, Minimum, Maximum and Sample count (percentiles, STDDEV): "Playground can't graph <statistic> in an explorer widget. Use Average, Sum, Minimum, Maximum or Sample count."
+- Any other type (chart, custom): "Playground does not show <type> widgets. Saving the dashboard keeps it."
 
 ### Variables (built without a capture, from the console's documented steps)
 
@@ -78,7 +83,8 @@ Code: `apps/web/src/services/cloudwatch/dashboards/` and `apps/api/src/services/
 ### Add widget dialog
 
 - Modal "Add widget" with tiles. "Metrics" ("Graph the metrics you choose."): Line, Number, Gauge, Stacked area, Bar, Pie, Table. "Other content": Text, Alarm status, Logs table. "Cancel", primary "Next".
-- New widgets go below the others: line, stacked area, bar and table 12 by 6, number 12 by 3, gauge and pie 6 by 6, text and alarm status 12 by 3, logs table 24 by 6.
+- "Other content" also has "Explorer" ("Graph a metric across your resources.").
+- New widgets go below the others: line, stacked area, bar and table 12 by 6, number 12 by 3, gauge and pie 6 by 6, text and alarm status 12 by 3, logs table 24 by 6, explorer 24 by 8.
 
 ### Widget editors
 
@@ -86,6 +92,7 @@ Code: `apps/web/src/services/cloudwatch/dashboards/` and `apps/api/src/services/
 - Text widget ("Add text widget" / "Edit text widget"): "Markdown" with a live "Preview". Error "Enter some text.".
 - Alarm status ("Add alarm status widget" / "Edit alarm status widget"): "Widget title - optional" (default "Alarm status"), an "Alarms" table with "Find alarms", Name and State. Error "Choose at least one alarm.".
 - Logs table ("Add logs table widget" / "Edit logs table widget"): "Widget title - optional" (default "Logs table"), "Log groups" (up to 50), "Query" (default `fields @timestamp, @message, @logStream, @log | sort @timestamp desc | limit 20`). Saved as `SOURCE '<group>' | ...`, as the console stores it. Errors "Choose at least one log group.", "Enter a query.".
+- Explorer ("Add explorer widget" / "Edit explorer widget", size max): "Widget title - optional" (placeholder "Explorer"), "Resource type" (only the types whose resources have metrics; "No resources publish metrics yet"), "Statistic" (Average, Sum, Minimum, Maximum, Sample count), "Metrics" (the metric names of that resource type), "From: <dimension>" ("Only the resources you choose. Without a choice, all of them."), "Split by" ("No split" or the dimension), "Graph type" (Line, Stacked area, Bar, Pie), "Graphs per row" and "Widget preview". Errors "Choose a resource type.", "Choose at least one metric.". Saved with `labels`, `widgetOptions` (legend at the bottom, 8 rows per page), period 300 and region; editing keeps an `aggregateBy` and the other fields it doesn't show.
 - "Edit source" ("Edit widget source"): the widget's JSON; "Update widget". It must be an object with a `type`.
 
 ### Dashboard actions
@@ -107,7 +114,7 @@ Code: `apps/web/src/services/cloudwatch/dashboards/` and `apps/api/src/services/
 ## Left out
 
 - "Share dashboard" and the Sharing column. Sharing creates a public link to the AWS console, signed in through Amazon Cognito; a console on your own machine has no public address to share.
-- Explorer and custom widgets (kept, not shown), the logs widget's bar, line and pie views, widget-level time ranges, "Period override", the time zone setting, "View in metrics" and the full-screen and "Enlarge" widget views.
+- Custom widgets (kept, not shown), explorer widget aggregations in the editor (kept, and edited as source), the logs widget's bar, line and pie views, widget-level time ranges, "Period override", the time zone setting, "View in metrics" and the full-screen and "Enlarge" widget views.
 - A warning when you leave a dashboard with unsaved changes.
 
 ## Emulator behaviour
@@ -119,4 +126,5 @@ Probed against the running emulator on 2026-12-18; see also "Metrics, alarms and
 - A body over 1 MB fails with LimitExceededException ("this emulator holds a dashboard document of at most 1048576 bytes"); a name over 255 characters with InvalidParameterValueException. Playground checks the size before creating or saving a dashboard.
 - Deleting a dashboard deletes its tags: ListTagsForResource on its ARN then answers ResourceNotFoundException.
 - `SEARCH('{"AWS/Lambda","FunctionName"} MetricName="Invocations"', 'Sum', 300)` returns one series per function, labelled "Invocations <function>"; the quoted schema works. A schema without dimensions (`{"AWS/Lambda"}`) matches only metrics without dimensions and returns one empty series labelled with the query id when there are none.
+- Metrics Insights: `FROM "AWS/Lambda" GROUP BY FunctionName` counts each function twice, because the emulator publishes Lambda metrics both by `FunctionName` and by `FunctionName` with `Resource`; `FROM SCHEMA("AWS/Lambda", FunctionName)` counts each once, so explorer widgets use the schema form. A `GROUP BY` or `WHERE` on a key no metric has (Runtime, `tag.team`) returns one empty series, and `OR` and `IN` work in `WHERE`.
 - Logs Insights: a `SOURCE '<group>'` command in a dashboard widget's query scans no log group, so Playground sends the groups as StartQuery's log group parameter and the rest of the query as the query.

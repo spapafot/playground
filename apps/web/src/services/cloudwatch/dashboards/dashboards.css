@@ -98,3 +98,9 @@
 .lc-cw-dashboard-variable {
   min-width: 240px;
 }
+
+/* An explorer widget's graphs, as many to a row as the widget asks for */
+.lc-cw-explorer-graphs {
+  display: grid;
+  gap: 8px;
+}

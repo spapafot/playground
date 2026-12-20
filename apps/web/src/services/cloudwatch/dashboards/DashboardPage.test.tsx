@@ -42,8 +42,8 @@ const alarmWidget = {
   height: 3,
   properties: { title: 'Order alarms', alarms: [ALARM.arn] },
 };
-const explorerWidget = {
-  type: 'explorer',
+const chartWidget = {
+  type: 'chart',
   x: 0,
   y: 6,
   width: 24,
@@ -52,7 +52,7 @@ const explorerWidget = {
 };
 const storedBody = {
   start: '-PT6H',
-  widgets: [textWidget, logWidget, alarmWidget, explorerWidget],
+  widgets: [textWidget, logWidget, alarmWidget, chartWidget],
 };
 
 interface SavedBody {
@@ -114,7 +114,7 @@ describe('DashboardPage', () => {
     expect(await screen.findByRole('link', { name: 'orders-high' })).toBeInTheDocument();
     expect(screen.getByText('In alarm')).toBeInTheDocument();
     expect(
-      screen.getByText('Playground does not show explorer widgets. Saving the dashboard keeps it.'),
+      screen.getByText('Playground does not show chart widgets. Saving the dashboard keeps it.'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(getRequestBodies(fetchMock, 'POST', QUERIES_URL)).toEqual([
@@ -208,9 +208,9 @@ describe('DashboardPage', () => {
     });
     const saved = await saveAndReadBody(user, fetchMock);
 
-    // Assert: the alarm widget now ends at row 7, so the explorer widget moves below it
+    // Assert: the alarm widget now ends at row 7, so the chart widget moves below it
     expect(saved.widgets[2]).toMatchObject({ x: 0, y: 3, width: 12, height: 4 });
-    expect(saved.widgets[3]).toEqual({ ...explorerWidget, y: 7 });
+    expect(saved.widgets[3]).toEqual({ ...chartWidget, y: 7 });
     expect(saved.widgets[0]).toEqual(textWidget);
   });
 

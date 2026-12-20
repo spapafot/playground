@@ -2,6 +2,13 @@ import type { GraphTimeRange } from '../../time-range/graph-time-range';
 import { parseWidgets } from '../dashboard-body';
 import { appendWidget, nextWidgetRow, replaceWidget } from '../dashboard-edits';
 import { AddWidgetModal } from '../editors/AddWidgetModal';
+import {
+  buildExplorerProperties,
+  createExplorerWidgetJson,
+  emptyExplorerDraft,
+  explorerDraftFromProperties,
+} from '../explorer/explorer-widget-draft';
+import { ExplorerWidgetEditor } from '../explorer/ExplorerWidgetEditor';
 import { AlarmWidgetEditor } from '../editors/AlarmWidgetEditor';
 import { LogWidgetEditor } from '../editors/LogWidgetEditor';
 import { emptyMetricDraft, metricDraftFromProperties } from '../editors/metric-widget-draft';
@@ -142,6 +149,30 @@ export function WidgetModals({
           }
         />
       );
+    case 'explorer': {
+      const previous = index === null ? {} : widgetProperties(rawWidgets[index]);
+      return (
+        <ExplorerWidgetEditor
+          isNew={isNew}
+          initial={index === null ? emptyExplorerDraft() : explorerDraftFromProperties(previous)}
+          range={range}
+          onDismiss={close}
+          onSubmit={(draft) => {
+            if (index === null) {
+              apply(createExplorerWidgetJson(draft, newRow), {});
+              return;
+            }
+            // The properties are replaced, not merged, so a split that was turned off goes away
+            const stored = rawWidgets[index];
+            const properties = buildExplorerProperties(draft, previous);
+            onApply(
+              replaceWidget(rawWidgets, index, { ...(isObject(stored) ? stored : {}), properties }),
+            );
+            close();
+          }}
+        />
+      );
+    }
     case 'unsupported':
       // Widgets Playground cannot show are edited as source
       return index === null ? null : (

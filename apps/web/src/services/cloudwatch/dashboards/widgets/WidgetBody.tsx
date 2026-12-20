@@ -2,6 +2,7 @@ import Box from '@cloudscape-design/components/box';
 
 import type { GraphTimeRange } from '../../time-range/graph-time-range';
 import type { DashboardWidget } from '../dashboard-body';
+import { ExplorerWidgetBody } from '../explorer/ExplorerWidgetBody';
 import { AlarmWidgetBody } from './AlarmWidgetBody';
 import { chartHeight } from './grid-size';
 import { LogWidgetBody } from './LogWidgetBody';
@@ -14,6 +15,8 @@ export function widgetTitle(widget: DashboardWidget): string {
       return widget.title || 'Untitled graph';
     case 'text':
       return 'Text';
+    case 'explorer':
+      return widget.settings.title;
     case 'unsupported':
       return widget.title ?? `${widget.type} widget`;
     default:
@@ -45,6 +48,10 @@ export function WidgetBody({ widget, range, height }: WidgetBodyProps) {
       return <AlarmWidgetBody alarmArns={widget.alarms} />;
     case 'log':
       return <LogWidgetBody query={widget.query} range={range} ariaLabel={widget.title} />;
+    case 'explorer':
+      return (
+        <ExplorerWidgetBody settings={widget.settings} range={range} height={chartHeight(height)} />
+      );
     case 'unsupported':
       return (
         <Box color="text-body-secondary">

@@ -1,3 +1,4 @@
+import { readExplorerWidget, type ExplorerWidgetSettings } from './explorer/explorer-widget';
 import { isObject, numberOr, stringOr, type JsonObject } from './json-values';
 import { readMetricWidget, type MetricWidgetSettings } from './metric-widget';
 
@@ -41,7 +42,12 @@ export interface LogWidget extends WidgetBase {
   query: string;
 }
 
-/** Explorer, custom and other widgets: kept on save, shown as a placeholder. */
+export interface ExplorerWidget extends WidgetBase {
+  kind: 'explorer';
+  settings: ExplorerWidgetSettings;
+}
+
+/** Widgets of other types: kept on save, shown as a placeholder. */
 export interface UnsupportedWidget extends WidgetBase {
   kind: 'unsupported';
   type: string;
@@ -49,7 +55,7 @@ export interface UnsupportedWidget extends WidgetBase {
 }
 
 export type DashboardWidget =
-  MetricWidget | TextWidget | AlarmWidget | LogWidget | UnsupportedWidget;
+  MetricWidget | TextWidget | AlarmWidget | LogWidget | ExplorerWidget | UnsupportedWidget;
 
 export interface ParsedDashboard {
   widgets: DashboardWidget[];
@@ -89,6 +95,9 @@ function parseWidget(raw: unknown, index: number, position: WidgetPosition): Das
       title: stringOr(properties.title, 'Logs table'),
       query: stringOr(properties.query, ''),
     };
+  }
+  if (type === 'explorer') {
+    return { ...base, kind: 'explorer', settings: readExplorerWidget(properties) };
   }
   return { ...base, kind: 'unsupported', type, title: stringOr(properties.title, null) };
 }

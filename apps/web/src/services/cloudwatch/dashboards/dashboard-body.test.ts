@@ -134,7 +134,7 @@ describe('parseDashboardBody', () => {
           height: 6,
           properties: { title: 'Errors', query: "SOURCE '/app' | fields @message" },
         },
-        { type: 'explorer', x: 0, y: 8, width: 24, height: 6, properties: {} },
+        { type: 'chart', x: 0, y: 8, width: 24, height: 6, properties: {} },
       ],
     });
 
@@ -154,7 +154,7 @@ describe('parseDashboardBody', () => {
       title: 'Errors',
       query: "SOURCE '/app' | fields @message",
     });
-    expect(dashboard.widgets[3]).toMatchObject({ type: 'explorer', title: null, y: 8 });
+    expect(dashboard.widgets[3]).toMatchObject({ type: 'chart', title: null, y: 8 });
   });
 
   it('should flow widgets without a position below the placed ones', () => {
@@ -209,7 +209,7 @@ describe('parseDashboardBody', () => {
 describe('serializeDashboardBody', () => {
   it('should keep the other top-level fields and the widgets as they are', () => {
     // Arrange
-    const unknownWidget = { type: 'explorer', width: 24, properties: { a: 1 } };
+    const unknownWidget = { type: 'chart', width: 24, properties: { a: 1 } };
     const dashboard = parsedOrThrow(
       parseDashboardBody(
         JSON.stringify({ start: '-PT6H', periodOverride: 'auto', widgets: [unknownWidget] }),
