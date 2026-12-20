@@ -322,6 +322,46 @@ describeLive('custom domain names against the emulator', () => {
     expect(lookup.status).toBe(404);
   });
 
+  it('should refuse a truststore object with text outside its certificates and add nothing', async () => {
+    // Arrange
+    const name = uniqueName(LIVE_NAME_PREFIX);
+    const certificate = await importTestCertificate(domainNameFor(name));
+    cleanups.push(certificate.remove);
+    // A valid certificate with a stray line: bad for API Gateway, harmless if it ever got through
+    const truststore = await createTestTruststore(
+      `${name}-truststore`,
+      `issued by the test CA\n${certificate.certificate}`,
+    );
+    cleanups.push(truststore.remove);
+
+    // Act
+    const response = await sendJson('/api/apigateway/domain-names', 'POST', {
+      kind: 'rest',
+      domainName: domainNameFor(name),
+      endpointType: 'REGIONAL',
+      certificateArn: certificate.arn,
+      securityPolicy: 'TLS_1_2',
+      mutualTls: { truststoreUri: truststore.uri },
+      ownershipVerificationCertificateArn: certificate.arn,
+      tags: {},
+    });
+    const { domainNames } = await readJson<{ domainNames: DomainNameSummary[] }>(
+      await app.request('/api/apigateway/domain-names'),
+      200,
+    );
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: {
+        code: 'InvalidTruststore',
+        message:
+          'The truststore must hold only PEM certificates (-----BEGIN CERTIFICATE----- blocks).',
+      },
+    });
+    expect(domainNames.map((domain) => domain.domainName)).not.toContain(domainNameFor(name));
+  });
+
   it('should replace the resource policy of a private REST domain name', async () => {
     // Arrange
     const name = uniqueName(LIVE_NAME_PREFIX);
