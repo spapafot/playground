@@ -12,6 +12,12 @@ const LOG_ALARM_ROLE_POLICY = 'PlaygroundLogAlarmQueryPolicy';
 // the log groups it queries
 const QUERY_ACTIONS = ['logs:StartQuery', 'logs:GetQueryResults', 'logs:StopQuery'];
 const ROLE_EXISTS_ERROR = 'EntityAlreadyExistsException';
+/**
+ * The name a taken role name is reported with. Not a ValidationException: the app's error mapper
+ * answers 409 for one that says "already exists", and the wizard reads a 409 as a taken alarm
+ * name. An unknown name keeps the 400 it is given.
+ */
+export const ROLE_NAME_TAKEN_ERROR = 'RoleNameTakenException';
 const HTTP_BAD_REQUEST = 400;
 
 /** An existing role, or the name of a new role Playground creates for the alarm. */
@@ -62,7 +68,7 @@ export function createLogAlarmRoles(getIamClient: () => IAMClient): LogAlarmRole
         if (error instanceof Error && error.name === ROLE_EXISTS_ERROR) {
           // A 409 would read as a taken alarm name; the role name is the field to change
           throw new CloudwatchRequestError(
-            'ValidationException',
+            ROLE_NAME_TAKEN_ERROR,
             `A role named ${roleName} already exists. Choose it as an existing role or enter another name.`,
             HTTP_BAD_REQUEST,
           );

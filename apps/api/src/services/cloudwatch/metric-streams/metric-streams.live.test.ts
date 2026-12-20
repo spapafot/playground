@@ -6,6 +6,7 @@ const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
+const HTTP_BAD_REQUEST = 400;
 const BASE_PATH = '/api/cloudwatch/metric-streams';
 const ACCOUNT = '000000000000';
 
@@ -93,6 +94,39 @@ describeLive('Metric streams against the emulator', () => {
     });
     expect(deleted.status).toBe(HTTP_NO_CONTENT);
     expect(readAfterDelete.status).toBe(HTTP_NOT_FOUND);
+  });
+
+  it('should refuse a new role whose name another role has with a 400', async () => {
+    // Arrange: a first stream creates the role
+    const roleName = `${uniqueName('lc-cw-ms')}-role`;
+    const streamSettings = (name: string) => ({
+      name,
+      firehoseArn: `arn:aws:firehose:us-east-1:${ACCOUNT}:deliverystream/${name}`,
+      role: { newRoleName: roleName },
+      outputFormat: 'json',
+      filterMode: 'all',
+      filters: [],
+      additionalStatistics: [],
+    });
+    const first = uniqueName('lc-cw-ms');
+    createdNames.push(first);
+    createdRoleNames.push(roleName);
+    expect((await sendJson(BASE_PATH, 'POST', streamSettings(first))).status).toBe(HTTP_CREATED);
+    const second = uniqueName('lc-cw-ms');
+    createdNames.push(second);
+
+    // Act
+    const refused = await sendJson(BASE_PATH, 'POST', streamSettings(second));
+
+    // Assert: the form reads the code and shows the message on the role name field
+    expect(refused.status).toBe(HTTP_BAD_REQUEST);
+    const { error } = (await refused.json()) as { error: { code: string; message: string } };
+    expect(error).toEqual({
+      code: 'RoleNameTakenException',
+      message: `A role named ${roleName} already exists. Choose it as an existing role or enter another name.`,
+    });
+    expect((await app.request(`${BASE_PATH}/${second}`)).status).toBe(HTTP_NOT_FOUND);
+    expect((await app.request(`/api/iam/roles/${roleName}`)).status).toBe(200);
   });
 
   it('should create a new role that metric streams can assume', async () => {

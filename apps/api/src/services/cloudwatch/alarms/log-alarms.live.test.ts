@@ -9,6 +9,7 @@ import {
   DeleteLogGroupCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
 import {
+  CreateRoleCommand,
   DeleteRoleCommand,
   DeleteRolePolicyCommand,
   GetRoleCommand,
@@ -212,6 +213,44 @@ describeLive('CloudWatch log alarms against the emulator', () => {
       logQuery: { aggregationExpression: 'sum(bytes)' },
     });
     expect(tags).toEqual({ team: 'orders' });
+  });
+
+  it('should refuse a taken role name with a 400 that names the role and keep that role', async () => {
+    // Arrange: a role of the same name that the alarm did not make
+    const name = uniqueName(PREFIX);
+    const roleName = uniqueName(PREFIX);
+    createdLogAlarms.push(name);
+    createdRoles.push(roleName);
+    await getIamClient().send(
+      new CreateRoleCommand({
+        RoleName: roleName,
+        AssumeRolePolicyDocument: JSON.stringify({
+          Version: '2012-10-17',
+          Statement: [
+            {
+              Effect: 'Allow',
+              Principal: { Service: 'logs.amazonaws.com' },
+              Action: 'sts:AssumeRole',
+            },
+          ],
+        }),
+      }),
+    );
+
+    // Act
+    const refused = await sendJson('/api/cloudwatch/log-alarms', 'POST', {
+      name,
+      ...logAlarmSettings(roleName),
+    });
+
+    // Assert: not a 409, which the wizard reads as a taken alarm name
+    expect(refused.status).toBe(HTTP_BAD_REQUEST);
+    const { error } = (await refused.json()) as { error: { message: string } };
+    expect(error.message).toBe(
+      `A role named ${roleName} already exists. Choose it as an existing role or enter another name.`,
+    );
+    expect(await roleExists(roleName)).toBe(true);
+    expect((await app.request(alarmPath(name))).status).toBe(404);
   });
 
   it('should leave no role behind when the alarm is refused', async () => {

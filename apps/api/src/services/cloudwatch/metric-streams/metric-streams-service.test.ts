@@ -17,9 +17,11 @@ import {
 } from '@aws-sdk/client-iam';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { toApiError } from '../../../emulator/errors.js';
 import {
   createMetricStreamsService,
   METRIC_STREAM_ROLE_DESCRIPTION,
+  ROLE_NAME_TAKEN_ERROR,
   toMetricStreamDetail,
 } from './metric-streams-service.js';
 
@@ -166,10 +168,16 @@ describe('metric streams service', () => {
     iamMock.on(CreateRoleCommand).rejects(taken);
 
     // Act
-    const result = service.createStream({ ...input, role: { newRoleName: NEW_ROLE_NAME } });
+    const error: unknown = await service
+      .createStream({ ...input, role: { newRoleName: NEW_ROLE_NAME } })
+      .catch((e) => e);
 
-    // Assert
-    await expect(result).rejects.toThrow('already exists');
+    // Assert: a 400 in the form's words, which it shows on the role name field
+    expect(toApiError(error)).toEqual({
+      status: 400,
+      code: ROLE_NAME_TAKEN_ERROR,
+      message: `A role named ${NEW_ROLE_NAME} already exists. Choose it as an existing role or enter another name.`,
+    });
     expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(0);
     expect(cloudwatchMock.commandCalls(PutMetricStreamCommand)).toHaveLength(0);
   });

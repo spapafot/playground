@@ -69,6 +69,13 @@ export const METRIC_STREAM_ROLE_DESCRIPTION =
   'Created by Playground for CloudWatch metric streams to write to Firehose';
 const METRIC_STREAM_ROLE_POLICY = 'PlaygroundMetricStreamPolicy';
 const ROLE_EXISTS_ERROR = 'EntityAlreadyExistsException';
+/**
+ * The name a taken role name is reported with, so the form can tell it from a taken stream name.
+ * Not a ValidationException: the app's error mapper answers 409 for one that says "already
+ * exists". An unknown name keeps the 400 it is given.
+ */
+export const ROLE_NAME_TAKEN_ERROR = 'RoleNameTakenException';
+const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_IMPLEMENTED = 501;
 
 /** An existing role, or the name of a new one that Playground creates first. */
@@ -265,8 +272,16 @@ export function createMetricStreamsService(
       createdRoles.push(role.newRoleName);
       return created.arn;
     } catch (error) {
-      // The role exists when only its policy failed; a taken name belongs to another role
-      if (!isErrorNamed(error, ROLE_EXISTS_ERROR)) createdRoles.push(role.newRoleName);
+      if (isErrorNamed(error, ROLE_EXISTS_ERROR)) {
+        // A taken name belongs to another role, which stays
+        throw new CloudwatchRequestError(
+          ROLE_NAME_TAKEN_ERROR,
+          `A role named ${role.newRoleName} already exists. Choose it as an existing role or enter another name.`,
+          HTTP_BAD_REQUEST,
+        );
+      }
+      // The role exists when only its policy failed
+      createdRoles.push(role.newRoleName);
       throw error;
     }
   }

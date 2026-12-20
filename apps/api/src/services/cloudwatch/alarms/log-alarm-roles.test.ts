@@ -9,9 +9,11 @@ import {
 } from '@aws-sdk/client-iam';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { toApiError } from '../../../emulator/errors.js';
 import {
   EXISTING_LOG_ALARM_ROLES_ONLY,
   LOG_ALARM_ROLE_DESCRIPTION,
+  ROLE_NAME_TAKEN_ERROR,
   createLogAlarmRoles,
 } from './log-alarm-roles.js';
 
@@ -63,15 +65,19 @@ describe('log alarm roles', () => {
   });
 
   it('should refuse a taken role name with a 400, which the form shows on the role field', async () => {
+    // Arrange
     iamMock
       .on(CreateRoleCommand)
       .rejects(Object.assign(new Error('exists'), { name: 'EntityAlreadyExistsException' }));
 
-    const resolving = roles.resolve({ newRoleName: ROLE_NAME });
+    // Act
+    const error: unknown = await roles.resolve({ newRoleName: ROLE_NAME }).catch((e) => e);
 
-    await expect(resolving).rejects.toMatchObject({
+    // Assert: the app's error mapper keeps the 400, so it does not read as a taken alarm name
+    expect(toApiError(error)).toEqual({
+      status: 400,
+      code: ROLE_NAME_TAKEN_ERROR,
       message: `A role named ${ROLE_NAME} already exists. Choose it as an existing role or enter another name.`,
-      $metadata: { httpStatusCode: 400 },
     });
     expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(0);
   });

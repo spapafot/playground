@@ -121,4 +121,38 @@ describe('CreateMetricStreamPage', () => {
       newRoleName: expect.stringMatching(/^MetricStreams-FirehosePutRecords_/),
     });
   });
+
+  it('should put a taken role name on the role name field', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [STREAMS_URL]: { body: { streams: [] } },
+      [cloudwatchApiUrls.metrics]: { body: { metrics: [] } },
+      [`POST ${STREAMS_URL}`]: {
+        status: 400,
+        body: errorBody(
+          'RoleNameTakenException',
+          'A role named taken already exists. Choose it as an existing role or enter another name.',
+        ),
+      },
+    });
+    renderApp(CREATE_PATH);
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Firehose stream ARN' }),
+      FIREHOSE_ARN,
+    );
+    await user.type(screen.getByRole('textbox', { name: 'Metric stream name' }), STREAM_NAME);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create metric stream' }));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        'A role with this name already exists. Enter another name or use the existing role.',
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText('A metric stream with this name already exists.')).toBeNull();
+    expect(getRequestBodies(fetchMock, 'POST', STREAMS_URL)).toHaveLength(1);
+  });
 });

@@ -12,6 +12,7 @@ import {
   hasErrors,
   METRIC_STREAM_ROLE_PREFIX,
   toCreateMetricStreamInput,
+  ROLE_NAME_TAKEN_CODE,
   validateMetricStream,
   type MetricStreamFormValues,
   type RefusedValues,
@@ -21,7 +22,7 @@ import { MetricStreamFormFields } from './MetricStreamFormFields';
 import { useCreateMetricStream, useMetricStreams } from './metric-streams-queries';
 
 const HTTP_CONFLICT = 409;
-/** The code the API answers for a taken stream name; a taken role name has IAM's own code. */
+/** The code the API answers for a taken stream name. */
 const STREAM_EXISTS_CODE = 'ResourceAlreadyExistsException';
 
 /** Create metric stream (built without a capture, from the PutMetricStream settings). */
@@ -49,12 +50,11 @@ export function CreateMetricStreamPage() {
   }
 
   function refuse(error: ApiError, input: { name: string; roleName: string | null }): boolean {
-    if (error.status !== HTTP_CONFLICT) return false;
-    if (error.code === STREAM_EXISTS_CODE) {
+    if (error.status === HTTP_CONFLICT && error.code === STREAM_EXISTS_CODE) {
       setRefused((current) => ({ ...current, names: [...current.names, input.name] }));
       return true;
     }
-    if (input.roleName === null) return false;
+    if (error.code !== ROLE_NAME_TAKEN_CODE || input.roleName === null) return false;
     const roleName = input.roleName;
     setRefused((current) => ({ ...current, roleNames: [...current.roleNames, roleName] }));
     return true;

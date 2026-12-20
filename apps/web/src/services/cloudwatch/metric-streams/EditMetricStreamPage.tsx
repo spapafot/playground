@@ -14,6 +14,7 @@ import {
   METRIC_STREAM_ROLE_PREFIX,
   toMetricStreamSettings,
   toMetricStreamValues,
+  ROLE_NAME_TAKEN_CODE,
   validateMetricStream,
   type MetricStreamFormValues,
   type RefusedValues,
@@ -23,8 +24,6 @@ import { MetricStreamFormFields } from './MetricStreamFormFields';
 import { MetricStreamNotFound } from './MetricStreamNotFound';
 import type { MetricStreamDetail } from './metric-streams-types';
 import { useMetricStream, useUpdateMetricStream } from './metric-streams-queries';
-
-const HTTP_CONFLICT = 409;
 
 /** Edit metric stream (built without a capture): every setting but the name and the tags. */
 export function EditMetricStreamPage() {
@@ -73,7 +72,7 @@ function EditMetricStreamForm({ stream }: { stream: MetricStreamDetail }) {
         navigate(detailPath);
       },
       onError: (error) => {
-        if (error.status === HTTP_CONFLICT && role.mode === 'new') {
+        if (error.code === ROLE_NAME_TAKEN_CODE && role.mode === 'new') {
           setRefused((current) => ({
             ...current,
             roleNames: [...current.roleNames, role.roleName],

@@ -23,6 +23,8 @@ const LIST_SEPARATOR = ',';
 /** The role a new metric stream is given, as the console names it. */
 export const METRIC_STREAMS_PRINCIPAL = 'streams.metrics.cloudwatch.amazonaws.com';
 export const METRIC_STREAM_ROLE_PREFIX = 'MetricStreams-FirehosePutRecords';
+/** The code the API answers (with a 400) for a new role whose name another role has. */
+export const ROLE_NAME_TAKEN_CODE = 'RoleNameTakenException';
 
 export const OUTPUT_FORMAT_OPTIONS: readonly { value: MetricStreamOutputFormat; label: string }[] =
   [
