@@ -23,6 +23,22 @@ import {
   VPC_AGGREGATION_OPTIONS,
   VPC_TRAFFIC_TYPE_OPTIONS,
 } from './telemetry-labels';
+import {
+  hasCloudTrailSettings,
+  hasDestination,
+  hasLoadBalancerSettings,
+  hasMskSettings,
+  hasVpcFlowLogSettings,
+  hasWafSettings,
+} from './rule-delivery-form';
+import {
+  CloudTrailEventsContainer,
+  KmsKeyArnField,
+  LoadBalancerLoggingContainer,
+  LogTypesField,
+  MskMonitoringContainer,
+  VpcFlowLogFormatFields,
+} from './RuleDeliveryFields';
 import { INGESTION_TABS, telemetryPaths } from './telemetry-paths';
 import {
   useCreateTelemetryRule,
@@ -33,14 +49,13 @@ import {
 import {
   availableSourceTypes,
   EMPTY_RULE_VALUES,
-  hasDestination,
-  hasVpcFlowLogSettings,
   toRuleFormValues,
   toRuleSettings,
   validateRuleForm,
   type TelemetryRuleFormErrors,
   type TelemetryRuleFormValues,
 } from './telemetry-rule-form';
+import { WafLoggingContainer } from './WafLoggingFields';
 
 const HTTP_CONFLICT = 409;
 const RULES_TAB_PATH = telemetryPaths.ingestionTab(INGESTION_TABS.enablementRules);
@@ -134,6 +149,7 @@ function RuleFields({ values, errors, onChange, isCreate }: RuleFieldsProps) {
               />
             </FormField>
           )}
+          <LogTypesField values={values} onChange={onChange} />
           <FormField
             label="Selection criteria - optional"
             description="Turns telemetry on only for the resources that match, for example by tag. Leave it empty for every resource of the type."
@@ -170,6 +186,7 @@ function RuleFields({ values, errors, onChange, isCreate }: RuleFieldsProps) {
                 }
               />
             </FormField>
+            <KmsKeyArnField values={values} errors={errors} onChange={onChange} />
             {hasVpcFlowLogSettings(values) && (
               <>
                 <FormField label="Traffic type">
@@ -190,11 +207,22 @@ function RuleFields({ values, errors, onChange, isCreate }: RuleFieldsProps) {
                     }
                   />
                 </FormField>
+                <VpcFlowLogFormatFields values={values} errors={errors} onChange={onChange} />
               </>
             )}
           </SpaceBetween>
         </Container>
       )}
+      {hasCloudTrailSettings(values) && (
+        <CloudTrailEventsContainer values={values} errors={errors} onChange={onChange} />
+      )}
+      {hasLoadBalancerSettings(values) && (
+        <LoadBalancerLoggingContainer values={values} errors={errors} onChange={onChange} />
+      )}
+      {hasWafSettings(values) && (
+        <WafLoggingContainer values={values} errors={errors} onChange={onChange} />
+      )}
+      {hasMskSettings(values) && <MskMonitoringContainer values={values} onChange={onChange} />}
     </SpaceBetween>
   );
 }

@@ -1,9 +1,15 @@
 import { NEVER_EXPIRE_VALUE, retentionToOptionValue } from '../logs/logs-format';
 import {
-  LOGS_TELEMETRY_TYPE,
-  SOURCE_TYPES_BY_RESOURCE_TYPE,
-  VPC_RESOURCE_TYPE,
-} from './telemetry-labels';
+  EMPTY_DELIVERY_VALUES,
+  hasDestination,
+  hasVpcFlowLogSettings,
+  toDeliveryFormValues,
+  toDeliverySettings,
+  toTagFields,
+  validateDelivery,
+  type DeliveryFormValues,
+} from './rule-delivery-form';
+import { LOGS_TELEMETRY_TYPE, SOURCE_TYPES_BY_RESOURCE_TYPE } from './telemetry-labels';
 import type { TelemetryRuleSettings } from './telemetry-types';
 
 const MAX_RULE_NAME_LENGTH = 100;
@@ -13,7 +19,7 @@ const MAX_SELECTION_CRITERIA_LENGTH = 2048;
 const DEFAULT_TRAFFIC_TYPE = 'ALL';
 const DEFAULT_AGGREGATION_INTERVAL = '600';
 
-export interface TelemetryRuleFormValues {
+export interface TelemetryRuleFormValues extends DeliveryFormValues {
   name: string;
   resourceType: string;
   telemetryType: string;
@@ -26,7 +32,8 @@ export interface TelemetryRuleFormValues {
   selectionCriteria: string;
 }
 
-export type TelemetryRuleFormErrors = Partial<Record<keyof TelemetryRuleFormValues, string>>;
+/** Messages by field name; list rows use "<field>.<key or index>". */
+export type TelemetryRuleFormErrors = Partial<Record<string, string>>;
 
 export const EMPTY_RULE_VALUES: TelemetryRuleFormValues = {
   name: '',
@@ -38,20 +45,13 @@ export const EMPTY_RULE_VALUES: TelemetryRuleFormValues = {
   trafficType: DEFAULT_TRAFFIC_TYPE,
   aggregationInterval: DEFAULT_AGGREGATION_INTERVAL,
   selectionCriteria: '',
+  ...EMPTY_DELIVERY_VALUES,
 };
 
 /** Log sources to choose from: only for log telemetry of a type with several kinds of logs. */
 export function availableSourceTypes(values: TelemetryRuleFormValues): readonly string[] {
   if (values.telemetryType !== LOGS_TELEMETRY_TYPE) return [];
   return SOURCE_TYPES_BY_RESOURCE_TYPE[values.resourceType] ?? [];
-}
-
-export function hasDestination(values: TelemetryRuleFormValues): boolean {
-  return values.telemetryType === LOGS_TELEMETRY_TYPE;
-}
-
-export function hasVpcFlowLogSettings(values: TelemetryRuleFormValues): boolean {
-  return hasDestination(values) && values.resourceType === VPC_RESOURCE_TYPE;
 }
 
 export function toRuleFormValues(
@@ -71,6 +71,7 @@ export function toRuleFormValues(
       ? String(destination.vpcFlowLogs.maxAggregationInterval)
       : DEFAULT_AGGREGATION_INTERVAL,
     selectionCriteria: settings.selectionCriteria,
+    ...toDeliveryFormValues(settings),
   };
 }
 
@@ -85,15 +86,19 @@ export function toRuleSettings(values: TelemetryRuleFormValues): TelemetryRuleSe
           logGroupPattern: values.logGroupPattern.trim(),
           retentionInDays:
             values.retention === NEVER_EXPIRE_VALUE ? null : Number(values.retention),
+          kmsKeyArn: values.kmsKeyArn.trim(),
           vpcFlowLogs: hasVpcFlowLogSettings(values)
             ? {
                 trafficType: values.trafficType,
                 maxAggregationInterval: Number(values.aggregationInterval),
+                logFormat: values.logFormat.trim(),
+                tagFields: toTagFields(values),
               }
             : null,
         }
       : null,
     selectionCriteria: values.selectionCriteria.trim(),
+    ...toDeliverySettings(values, values),
   };
 }
 
@@ -119,7 +124,7 @@ export function validateRuleForm(
   values: TelemetryRuleFormValues,
   { takenNames, isCreate }: ValidationOptions,
 ): TelemetryRuleFormErrors {
-  const errors: TelemetryRuleFormErrors = {};
+  const errors: TelemetryRuleFormErrors = validateDelivery(values, values);
   const nameError = isCreate ? validateName(values.name, takenNames) : undefined;
   if (nameError) errors.name = nameError;
   if (values.resourceType === '') errors.resourceType = 'Choose a resource type.';

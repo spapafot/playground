@@ -4,6 +4,8 @@ import type {
   OTelEnrichment,
   OTelEnrichmentInput,
   PipelineConfigurationError,
+  PipelineTestInput,
+  PipelineTestResult,
   ResourceTelemetry,
   TelemetryEnrichment,
   TelemetryEvaluation,
@@ -101,6 +103,18 @@ export const telemetryApi = {
         body: { configuration },
       })
     ).errors,
+
+  testPipeline: async (input: PipelineTestInput): Promise<PipelineTestResult[]> =>
+    (
+      await request<{ results: PipelineTestResult[] }>(`${BASE_PATH}/pipeline-tests`, {
+        method: 'POST',
+        body: input,
+      })
+    ).results,
+
+  refreshPipeline: async (name: string): Promise<void> => {
+    await request<void>(`${pipelinePath(name)}/refresh`, { method: 'POST' });
+  },
 
   getTelemetryEnrichment: async (): Promise<TelemetryEnrichment> =>
     (await request<{ enrichment: TelemetryEnrichment }>(`${BASE_PATH}/enrichment`)).enrichment,

@@ -39,7 +39,127 @@ export function resourceTypeLabel(resourceType: string | null): string {
 
 export const TELEMETRY_TYPES = ['Logs', 'Metrics', 'Traces', 'Insights'] as const;
 export const LOGS_TELEMETRY_TYPE = 'Logs';
+export const METRICS_TELEMETRY_TYPE = 'Metrics';
 export const VPC_RESOURCE_TYPE = 'AWS::EC2::VPC';
+export const CLOUDTRAIL_RESOURCE_TYPE = 'AWS::CloudTrail';
+export const LOAD_BALANCER_RESOURCE_TYPE = 'AWS::ElasticLoadBalancingV2::LoadBalancer';
+export const WAF_RESOURCE_TYPE = 'AWS::WAFv2::WebACL';
+export const MSK_RESOURCE_TYPE = 'AWS::MSK::Cluster';
+/** CloudWatch Omni sends its events to a log group CloudWatch manages: no destination to set. */
+export const NO_DESTINATION_RESOURCE_TYPES: readonly string[] = ['AWS::CloudWatchOmni'];
+
+export const LOG_TYPE_LABELS: Readonly<Record<string, string>> = {
+  APPLICATION_LOGS: 'Application logs',
+  USAGE_LOGS: 'Usage logs',
+  SECURITY_FINDING_LOGS: 'Security finding logs',
+  ACCESS_LOGS: 'Access logs',
+  CONNECTION_LOGS: 'Connection logs',
+  S3_SERVER_ACCESS_LOGS: 'Server access logs',
+  ALB_ACCESS_LOGS: 'Access logs',
+  ALB_CONNECTION_LOGS: 'Connection logs',
+  ALB_HEALTH_CHECK_LOGS: 'Health check logs',
+  FLOW_LOGS: 'Flow logs',
+  ALERT_LOGS: 'Alert logs',
+  TLS_LOGS: 'TLS logs',
+  AWS_CONFIG_CONFIGURATION_ITEM_LOGS: 'Configuration item logs',
+};
+
+const AGENTCORE_LOG_TYPES = ['APPLICATION_LOGS', 'USAGE_LOGS'];
+
+/** The log types a resource type delivers, for the rule's "Log types" choice. */
+export const LOG_TYPES_BY_RESOURCE_TYPE: Readonly<Record<string, readonly string[]>> = {
+  'AWS::ElasticLoadBalancingV2::LoadBalancer': [
+    'ALB_ACCESS_LOGS',
+    'ALB_CONNECTION_LOGS',
+    'ALB_HEALTH_CHECK_LOGS',
+  ],
+  'AWS::CloudFront::Distribution': ['ACCESS_LOGS', 'CONNECTION_LOGS'],
+  'AWS::S3::Bucket': ['S3_SERVER_ACCESS_LOGS'],
+  'AWS::NetworkFirewall::Firewall': ['FLOW_LOGS', 'ALERT_LOGS', 'TLS_LOGS'],
+  'AWS::Config::ConfigurationRecorder': ['AWS_CONFIG_CONFIGURATION_ITEM_LOGS'],
+  'AWS::SecurityHub::Hub': ['SECURITY_FINDING_LOGS'],
+  'AWS::SecurityHub::HubV2': ['SECURITY_FINDING_LOGS'],
+  'AWS::Bedrock::KnowledgeBase': ['APPLICATION_LOGS'],
+  'AWS::BedrockAgentCore::PaymentManager': ['APPLICATION_LOGS'],
+  'AWS::BedrockAgentCore::Runtime': AGENTCORE_LOG_TYPES,
+  'AWS::BedrockAgentCore::Browser': AGENTCORE_LOG_TYPES,
+  'AWS::BedrockAgentCore::CodeInterpreter': AGENTCORE_LOG_TYPES,
+  'AWS::BedrockAgentCore::Gateway': AGENTCORE_LOG_TYPES,
+  'AWS::BedrockAgentCore::Memory': AGENTCORE_LOG_TYPES,
+  'AWS::BedrockAgentCore::WorkloadIdentity': AGENTCORE_LOG_TYPES,
+};
+
+export const OUTPUT_FORMAT_OPTIONS = [
+  { value: '', label: 'Default' },
+  { value: 'plain', label: 'Plain text' },
+  { value: 'json', label: 'JSON' },
+];
+
+export const MSK_MONITORING_OPTIONS = [
+  { value: 'DEFAULT', label: 'Default' },
+  { value: 'PER_BROKER', label: 'Per broker' },
+  { value: 'PER_TOPIC_PER_BROKER', label: 'Per topic per broker' },
+  { value: 'PER_TOPIC_PER_PARTITION', label: 'Per topic per partition' },
+];
+
+export const WAF_ACTION_OPTIONS = [
+  { value: 'ALLOW', label: 'Allow' },
+  { value: 'BLOCK', label: 'Block' },
+  { value: 'COUNT', label: 'Count' },
+  { value: 'CAPTCHA', label: 'CAPTCHA' },
+  { value: 'CHALLENGE', label: 'Challenge' },
+  { value: 'EXCLUDED_AS_COUNT', label: 'Excluded as count' },
+];
+
+export const FILTER_BEHAVIOR_OPTIONS = [
+  { value: 'KEEP', label: 'Keep logs' },
+  { value: 'DROP', label: 'Drop logs' },
+];
+
+export const FILTER_REQUIREMENT_OPTIONS = [
+  { value: 'MEETS_ALL', label: 'Meets all conditions' },
+  { value: 'MEETS_ANY', label: 'Meets any condition' },
+];
+
+export interface VpcTagFieldDefinition {
+  /** The field's name in the log format, without ${}. */
+  field: string;
+  /** The resource type whose tag the field shows. */
+  resourceType: string;
+  /** 0 for the first tag field of the resource type, 1 for the second. */
+  position: number;
+  label: string;
+}
+
+/** The EC2 tag fields a flow log format can use; each needs the tag key it shows. */
+export const VPC_TAG_FIELDS: readonly VpcTagFieldDefinition[] = [
+  {
+    field: 'interface-tag',
+    resourceType: 'network-interface',
+    position: 0,
+    label: 'Network interface tag',
+  },
+  {
+    field: 'interface-tag-2',
+    resourceType: 'network-interface',
+    position: 1,
+    label: 'Second network interface tag',
+  },
+  { field: 'instance-tag', resourceType: 'instance', position: 0, label: 'Instance tag' },
+  { field: 'instance-tag-2', resourceType: 'instance', position: 1, label: 'Second instance tag' },
+  {
+    field: 'asg-tag',
+    resourceType: 'auto-scaling-group',
+    position: 0,
+    label: 'Auto Scaling group tag',
+  },
+  {
+    field: 'asg-tag-2',
+    resourceType: 'auto-scaling-group',
+    position: 1,
+    label: 'Second Auto Scaling group tag',
+  },
+];
 
 export const SOURCE_TYPE_LABELS: Readonly<Record<string, string>> = {
   VPC_FLOW_LOGS: 'VPC flow logs',

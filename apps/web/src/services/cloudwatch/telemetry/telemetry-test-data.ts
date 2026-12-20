@@ -14,8 +14,19 @@ export const telemetryApiUrls = {
   pipelines: `${API}/pipelines`,
   pipeline: (name: string) => `${API}/pipelines/${encodeURIComponent(name)}`,
   pipelineValidations: `${API}/pipeline-validations`,
+  pipelineTests: `${API}/pipeline-tests`,
+  pipelineRefresh: (name: string) => `${API}/pipelines/${encodeURIComponent(name)}/refresh`,
   enrichment: `${API}/enrichment`,
   otelEnrichment: `${API}/otel-enrichment`,
+};
+
+export const NO_DELIVERY_SETTINGS = {
+  allowFieldUpdates: false,
+  logTypes: [],
+  loadBalancerLogging: null,
+  wafLogging: null,
+  cloudTrailEventSelectors: null,
+  mskEnhancedMonitoring: null,
 };
 
 export const DEFAULT_VPC: ResourceTelemetry = {
@@ -43,9 +54,16 @@ export function createRule(name: string): TelemetryRuleDetail {
       destination: {
         logGroupPattern: '/aws/vpc/<resourceId>',
         retentionInDays: 7,
-        vpcFlowLogs: { trafficType: 'ALL', maxAggregationInterval: 600 },
+        kmsKeyArn: '',
+        vpcFlowLogs: {
+          trafficType: 'ALL',
+          maxAggregationInterval: 600,
+          logFormat: '',
+          tagFields: [],
+        },
       },
       selectionCriteria: '',
+      ...NO_DELIVERY_SETTINGS,
     },
   };
 }
@@ -61,6 +79,8 @@ export function createPipeline(name: string): TelemetryPipelineDetail {
     processors: [],
     sinks: ['cloudwatch_logs'],
     configuration: 'pipeline:\n  source:\n    http: {}\n  sink:\n    - cloudwatch_logs: {}\n',
+    lastRefreshed: null,
+    sourceProgress: null,
     created: '2026-12-20T08:00:00.000Z',
     lastUpdated: '2026-12-20T08:00:00.000Z',
   };

@@ -32,10 +32,16 @@ Every screen here was built without a capture. Labels follow the console's conve
   - "Resource type": a filtered select of the 26 resource types with their API name as the description ("Choose a resource type.").
   - "Telemetry type": Logs, Metrics, Traces, Insights ("Choose a telemetry type.").
   - "Log sources - optional" (multiselect), only for log rules of VPCs (VPC flow logs), EKS clusters (API server, audit, authenticator, controller manager and scheduler logs) and Route 53 Resolver endpoints (Resolver query logs). Description "Without a choice, the rule turns on every log source of the resource."
+  - "Log types - optional" (multiselect), only for log rules of resource types that deliver several kinds of logs: load balancers (access, connection, health check logs), CloudFront distributions (access, connection logs), S3 buckets (server access logs), Network Firewall firewalls (flow, alert, TLS logs), Config configuration recorders (configuration item logs), Security Hub (security finding logs), Bedrock knowledge bases and AgentCore payment managers (application logs) and the other AgentCore resources (application, usage logs). Description "Without a choice, the rule turns on the resource's default log types."
   - "Selection criteria - optional", placeholder `ResourceTags.env = 'prod'`, up to 2,048 characters.
-- Container "Destination", for log rules only: "Log group name - optional" (placeholder `/aws/vpc-flow-logs/<resourceId>`, up to 512 characters), "Retention" (Never expire and the 22 CloudWatch Logs periods). For VPCs also "Traffic type" (All, Accept, Reject; default All) and "Maximum aggregation interval" (1 minute, 10 minutes; default 10 minutes).
+- Container "Destination", for log rules only (not CloudWatch Omni, whose events go to a log group CloudWatch manages): "Log group name - optional" (placeholder `/aws/vpc-flow-logs/<resourceId>`, up to 512 characters), "Retention" (Never expire and the 22 CloudWatch Logs periods), "KMS key ARN - optional" ("Enter the ARN of a KMS key, such as arn:aws:kms:us-east-1:111122223333:key/<key id>." for anything else).
+  - For VPCs also "Traffic type" (All, Accept, Reject; default All), "Maximum aggregation interval" (1 minute, 10 minutes; default 10 minutes), "Log format - optional" (fields such as `${srcaddr}` separated by spaces; "Enter the log format as fields such as ${srcaddr}, separated by spaces."), and for each EC2 tag field the format uses (`${interface-tag}`, `${instance-tag}`, `${asg-tag}` and their `-2` fields) an input "<Network interface / Instance / Auto Scaling group> tag key" ("Enter a tag key.", up to 128 characters, the second key different from the first; a `-2` field without the first one is refused). Checkbox "Update flow logs automatically" under "Configuration updates".
+- Container "CloudTrail events" (CloudTrail log rules): code editor "Advanced event selectors - optional" with the API's JSON (`Name`, `FieldSelectors` with `Field` and `Equals`, `StartsWith`, `EndsWith`, `NotEquals`, `NotStartsWith`, `NotEndsWith`). Messages for bad JSON, an empty list, a selector without field selectors and unknown members.
+- Container "Load balancer logs" (load balancer log rules): "Output format" (Default, Plain text, JSON) and, unless JSON, "Field delimiter - optional" (up to 5 characters, a Playground limit taken from CloudWatch Logs deliveries).
+- Container "WAF logging" (WAF web ACL log rules): "Redacted fields - optional" (checkboxes URI path, Query string, HTTP method), "Redacted headers - optional" (comma-separated, up to 64 characters each, 100 redacted fields in all), "Filters - optional" (rows Behavior Keep logs / Drop logs, Requirement Meets all conditions / Meets any condition, Rule actions (Allow, Block, Count, CAPTCHA, Challenge, Excluded as count), Labels (comma-separated); "Add filter", "Remove"; "Choose a rule action or enter a label." for a row without either; label pattern and length messages) and, with at least one filter, "Default behavior".
+- Container "Monitoring" (MSK metric rules): "Enhanced monitoring level" (Default, Per broker, Per topic per broker, Per topic per partition).
 - Footer "Cancel" and primary "Create rule" / "Save changes"; both return to the Enablement rules tab with "Enablement rule <name> was created." / "... was updated.".
-- Editing keeps the rule's settings the form does not show (other delivery settings, a KMS key, a scope). A missing rule shows "Enablement rule not found" with "View enablement rules".
+- Every setting is shown only for the resource and telemetry type it applies to, and the ones that don't apply are cleared on save. Editing keeps the settings the form does not show (target Regions, a scope). A missing rule shows "Enablement rule not found" with "View enablement rules".
 
 ### Pipelines tab
 
@@ -64,13 +70,14 @@ Every screen here was built without a capture. Labels follow the console's conve
 - Tags on telemetry rules and pipelines: the emulator's tagging operations are not implemented.
 - S3 table integrations, connectors, dataset integrations and third-party (Azure) telemetry enrichments.
 - Testing a pipeline with sample records and refreshing a pipeline.
-- Rule settings for CloudTrail, load balancer, WAF, MSK and other delivery parameters, a KMS key and the VPC flow log format (edits keep the stored values).
+- Target Regions of a rule ("Target regions", "All regions"): Playground covers one Region, as for telemetry config. Edits keep a rule's stored Regions.
 
 ## Emulator behaviour
 
 - Telemetry config goes from Turning on to On (and Turning off to Off) about a second after the request. The resource list answers even while telemetry config is off; Playground shows it only while it is on, as AWS does. On a fresh emulator it holds the default VPC only.
 - Enablement rules are stored but change nothing: a VPC log rule leaves the default VPC's logs at Disabled.
 - The emulator accepts log sources that don't belong to the resource type and a rule without a resource type; the form offers only matching sources and needs a type.
+- The emulator stores every delivery setting as sent and checks only the API's own rules (enum values, the KMS key ARN pattern, label pattern, tag key counts and lengths); it does not check that a setting matches the resource type, that the KMS key exists or the field delimiter's length.
 - CreateTelemetryPipeline and UpdateTelemetryPipeline accept any configuration and any name; ValidateTelemetryPipelineConfiguration reports the defects. Playground validates before it saves and checks the name rule itself.
 - Resource tags for telemetry answers "not found" until it is turned on the first time; Playground shows Off.
 - StartOTelEnrichment while enrichment runs keeps the old settings, so Playground stops and starts it again to apply changed settings.

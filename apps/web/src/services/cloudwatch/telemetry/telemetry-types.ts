@@ -14,9 +14,36 @@ export interface ResourceTelemetry {
   lastUpdated: string | null;
 }
 
+export interface VpcTagField {
+  /** network-interface, instance or auto-scaling-group. */
+  resourceType: string;
+  tagKeys: string[];
+}
+
 export interface VpcFlowLogSettings {
   trafficType: string;
   maxAggregationInterval: number;
+  /** The record fields, such as "${version} ${srcaddr}"; empty for the default format. */
+  logFormat: string;
+  tagFields: VpcTagField[];
+}
+
+export interface WafFilter {
+  behavior: string;
+  requirement: string;
+  actions: string[];
+  labels: string[];
+}
+
+export interface WafLoggingSettings {
+  redactedFields: { uriPath: boolean; queryString: boolean; method: boolean; headers: string[] };
+  loggingFilter: { defaultBehavior: string; filters: WafFilter[] } | null;
+}
+
+/** A CloudTrail advanced event selector, in the API's own shape. */
+export interface AdvancedEventSelector {
+  Name?: string;
+  FieldSelectors: ({ Field: string } & Partial<Record<string, string[] | string>>)[];
 }
 
 export interface TelemetryRuleSettings {
@@ -26,9 +53,17 @@ export interface TelemetryRuleSettings {
   destination: {
     logGroupPattern: string;
     retentionInDays: number | null;
+    /** Empty when the log groups use the CloudWatch Logs encryption. */
+    kmsKeyArn: string;
     vpcFlowLogs: VpcFlowLogSettings | null;
   } | null;
   selectionCriteria: string;
+  allowFieldUpdates: boolean;
+  logTypes: string[];
+  loadBalancerLogging: { outputFormat: string | null; fieldDelimiter: string } | null;
+  wafLogging: WafLoggingSettings | null;
+  cloudTrailEventSelectors: AdvancedEventSelector[] | null;
+  mskEnhancedMonitoring: string | null;
 }
 
 export interface TelemetryRuleSummary {
@@ -64,6 +99,22 @@ export interface TelemetryPipelineDetail extends TelemetryPipelineSummary {
   statusReason: string | null;
   configuration: string;
   processors: string[];
+  lastRefreshed: string | null;
+  sourceProgress: { active: number; total: number } | null;
+}
+
+export interface PipelineTestInput {
+  configuration: string;
+  /** STRING or JSON. */
+  recordFormat: string;
+  /** LOG or METRIC. */
+  signalType: string;
+  records: string[];
+}
+
+export interface PipelineTestResult {
+  record: { data: string; format: string | null } | null;
+  error: string | null;
 }
 
 export interface PipelineConfigurationError {

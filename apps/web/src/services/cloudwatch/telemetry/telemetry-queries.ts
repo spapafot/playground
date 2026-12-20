@@ -12,6 +12,8 @@ import type {
   CreateTelemetryRuleInput,
   OTelEnrichment,
   OTelEnrichmentInput,
+  PipelineTestInput,
+  PipelineTestResult,
   ResourceTelemetry,
   TelemetryEnrichment,
   TelemetryEvaluation,
@@ -166,6 +168,27 @@ export function useDeleteTelemetryPipeline(): UseMutationResult<void, ApiError, 
     mutationFn: telemetryApi.deletePipeline,
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: telemetryQueryKeys.pipelines, exact: true }),
+  });
+}
+
+export function useTestTelemetryPipeline(): UseMutationResult<
+  PipelineTestResult[],
+  ApiError,
+  PipelineTestInput
+> {
+  return useMutation<PipelineTestResult[], ApiError, PipelineTestInput>({
+    mutationFn: telemetryApi.testPipeline,
+  });
+}
+
+export function useRefreshTelemetryPipeline(): UseMutationResult<void, ApiError, string> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string>({
+    mutationFn: telemetryApi.refreshPipeline,
+    onSuccess: (_result, name) => {
+      void queryClient.invalidateQueries({ queryKey: telemetryQueryKeys.pipelines, exact: true });
+      void queryClient.invalidateQueries({ queryKey: telemetryQueryKeys.pipeline(name) });
+    },
   });
 }
 
