@@ -38,6 +38,8 @@ export function ingestionNames(suffix) {
     wafRuleName: `lc-cw-smoke-waf-${suffix}`,
     pipelineName: `lc-cw-in-${suffix}`.toLowerCase().slice(0, MAX_PIPELINE_NAME_LENGTH),
     s3TablesRoleName: `lc-cw-s3t-${suffix}`,
+    // Data source names take letters, numbers and underscores only
+    s3TablesSourceName: `lc_cw_s3s_${suffix}`.replace(/[^A-Za-z0-9_]/g, '_'),
   };
 }
 
@@ -259,6 +261,42 @@ async function smokeIntegrationArns(api, roleName) {
     .map((integration) => integration.arn);
 }
 
+/** Associates a data source with the integration on the tab, sees it listed and removes it. */
+async function useS3TableDataSources(context, names) {
+  const { page } = context;
+  const sourceName = names.s3TablesSourceName;
+  context.log('Ingestion: associate a data source with the S3 table integration and remove it');
+  await page.getByText('No data sources', { exact: true }).waitFor();
+  // The table's header and its empty state both have the button
+  await page.getByRole('button', { name: 'Associate data source', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: 'Data source name', exact: true }).fill(sourceName);
+  await dialog.getByRole('combobox', { name: 'Data source type', exact: true }).fill('flow');
+  // Closes the suggestions, which can cover the footer
+  await dialog.getByText('Only log events received after you associate it are delivered.').click();
+  await context.screenshot(page, 'ingestion-associate-s3-table-data-source');
+  await dialog.getByRole('button', { name: 'Associate data source', exact: true }).click();
+  await context.expectFlash(
+    page,
+    `Data source ${sourceName} (flow) was associated with the S3 table integration.`,
+  );
+  const row = page.getByRole('row').filter({ hasText: sourceName });
+  await row.getByText('Active', { exact: true }).waitFor();
+  await context.screenshot(page, 'ingestion-s3-table-data-sources');
+
+  await row.getByRole('radio').check();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  const removeDialog = page.getByRole('dialog');
+  await removeDialog.getByRole('textbox').fill('remove');
+  await removeDialog.getByRole('button', { name: 'Remove', exact: true }).click();
+  await context.expectFlash(
+    page,
+    `Data source ${sourceName} (flow) was removed from the S3 table integration.`,
+  );
+  // Listed as Removing while the emulator deletes its data, then gone
+  await page.getByText('No data sources', { exact: true }).waitFor();
+}
+
 /** @param {IngestionContext} context */
 async function useS3TableIntegrations(context, names) {
   const { page, baseUrl } = context;
@@ -288,6 +326,7 @@ async function useS3TableIntegrations(context, names) {
   await context.screenshot(page, 'ingestion-s3-table-integrations');
   const [arn] = await smokeIntegrationArns(context.api, names.s3TablesRoleName);
   if (arn === undefined) throw new Error('The S3 table integration is missing from the API');
+  await useS3TableDataSources(context, names);
 
   await row.getByRole('radio').check();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -363,6 +402,15 @@ export async function cleanUpIngestion(api, suffix) {
   ).catch(() => {});
   const integrationArns = await smokeIntegrationArns(api, names.s3TablesRoleName).catch(() => []);
   for (const arn of integrationArns) {
+    const sourcesPath = `/cloudwatch/telemetry/s3-table-integrations/${encodeURIComponent(arn)}/sources`;
+    const { sources = [] } = await api('GET', sourcesPath)
+      .then((response) => response.json())
+      .catch(() => ({}));
+    for (const source of sources) {
+      await api('DELETE', `${sourcesPath}/${encodeURIComponent(source.identifier)}`).catch(
+        () => {},
+      );
+    }
     await api(
       'DELETE',
       `/cloudwatch/telemetry/s3-table-integrations/${encodeURIComponent(arn)}`,
