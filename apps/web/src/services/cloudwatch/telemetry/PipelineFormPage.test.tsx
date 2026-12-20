@@ -85,6 +85,33 @@ describe('PipelineFormPage', () => {
     ]);
   });
 
+  it('should refuse an unknown sink on Validate and on Create without saving', async () => {
+    // Arrange: the emulator calls this configuration valid and would save it
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...baseRoutes(),
+      [`POST ${telemetryApiUrls.pipelineValidations}`]: { body: { errors: [] } },
+    });
+    renderApp(CREATE_PATH);
+    await user.type(await screen.findByRole('textbox', { name: 'Pipeline name' }), 'new-logs');
+    fireEvent.change(screen.getByLabelText('Pipeline configuration'), {
+      target: { value: 'pipeline:\n  source:\n    http: {}\n  sink:\n    - bogus: {}\n' },
+    });
+    const message =
+      'sink[0]: bogus is not a pipeline sink. Logs pipelines send to cloudwatch_logs and metrics pipelines to cloudwatch_metrics.';
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Validate' }));
+    const validated = await screen.findByText(message);
+    await user.click(screen.getByRole('button', { name: 'Create pipeline' }));
+
+    // Assert
+    expect(validated).toBeVisible();
+    expect(screen.getByText('The configuration has 1 error')).toBeVisible();
+    expect(screen.queryByText('The configuration is valid.')).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', telemetryApiUrls.pipelines)).toEqual([]);
+  });
+
   it('should show a refused configuration under the editor when saving', async () => {
     // Arrange
     const user = userEvent.setup();

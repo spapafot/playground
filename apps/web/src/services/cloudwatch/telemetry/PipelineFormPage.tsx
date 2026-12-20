@@ -19,6 +19,7 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatDateTime } from '../../../utils/format';
+import { unknownSinkErrors } from './pipeline-sinks';
 import { PipelineTestPanel } from './PipelineTestPanel';
 import { telemetryApi } from './telemetry-api';
 import { pipelineStatus } from './telemetry-labels';
@@ -123,7 +124,10 @@ function PipelineForm({ pipeline }: PipelineFormProps) {
     }
     setIsValidating(true);
     try {
-      const errors = await telemetryApi.validatePipeline(configuration);
+      const errors = [
+        ...(await telemetryApi.validatePipeline(configuration)),
+        ...unknownSinkErrors(configuration),
+      ];
       setValidation(errors.length === 0 ? { kind: 'valid' } : { kind: 'invalid', errors });
     } catch (error) {
       reportError(error as ApiError, 'Failed to validate the pipeline configuration');
@@ -148,6 +152,12 @@ function PipelineForm({ pipeline }: PipelineFormProps) {
     event.preventDefault();
     setHasSubmitted(true);
     if ((isCreate && validateName(name, takenNames)) || configuration.trim() === '') return;
+    // The emulator saves any sink name, so an unknown one is refused before anything is sent
+    const sinkErrors = unknownSinkErrors(configuration);
+    if (sinkErrors.length > 0) {
+      setValidation({ kind: 'invalid', errors: sinkErrors });
+      return;
+    }
     const onSuccess = () => {
       notify({
         type: 'success',
