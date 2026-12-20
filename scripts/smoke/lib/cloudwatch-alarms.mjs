@@ -1,6 +1,7 @@
 // Smoke steps for the alarm features beyond create: editing, tags, other action types, composite
 // alarms with the parent alarms tab, mute rules and log alarms. cloudwatch.mjs runs them on its
-// smoke alarm once it is in ALARM, and switches the alarm to anomaly detection last, before the
+// smoke alarm once it is in ALARM, edits a metric math alarm on the same metric with a wall clock
+// window and a warm-up, and switches the alarm to anomaly detection last, before the
 // alarm is deleted. The anomaly detector that switch creates stays after the alarm is deleted,
 // as in CloudWatch, so cloudwatch.mjs removes it through the emulator SDK.
 
@@ -28,6 +29,7 @@ export function alarmFeatureNames(suffix) {
     logAlarmName: `lc-cw-smoke-log-alarm-${suffix}`,
     logAlarmGroupName: `/lc-cw-smoke/log-alarm-${suffix}`,
     logAlarmRoleName: `lc-cw-smoke-log-alarm-role-${suffix}`,
+    mathAlarmName: `lc-cw-smoke-math-${suffix}`,
   };
 }
 
@@ -256,6 +258,70 @@ async function createEditAndDeleteLogAlarm(context) {
   }
 }
 
+/**
+ * A metric math alarm on the smoke alarm's metric, made through the API, then edited in the
+ * wizard: a new expression, a wall clock window and a warm-up, shown on the alarm page.
+ * @param {AlarmSmokeContext} context
+ */
+async function editMathAlarm(context) {
+  const { page, baseUrl, alarmName, suffix } = context;
+  const { mathAlarmName } = alarmFeatureNames(suffix);
+  context.log('Edit a metric math alarm with a wall clock window and a warm-up');
+  const response = await page.request.get(`${baseUrl}/api${alarmPath(alarmName)}`);
+  const { alarm } = await response.json();
+  const metric = {
+    namespace: alarm.namespace,
+    metricName: alarm.metricName,
+    dimensions: alarm.dimensions,
+    statistic: 'Maximum',
+  };
+  await requestApi(context, 'POST', '/cloudwatch/alarms', {
+    name: mathAlarmName,
+    namespace: alarm.namespace,
+    metricName: alarm.metricName,
+    dimensions: alarm.dimensions,
+    statistic: 'Maximum',
+    period: 60,
+    evaluationPeriods: 1,
+    datapointsToAlarm: 1,
+    threshold: 1000,
+    comparisonOperator: 'GreaterThanThreshold',
+    treatMissingData: 'missing',
+    math: {
+      expression: 'm1 + m2',
+      label: 'Smoke total',
+      metrics: [
+        { id: 'm1', ...metric },
+        { id: 'm2', ...metric, statistic: 'Minimum' },
+      ],
+    },
+    alarmActions: [],
+    okActions: [],
+    insufficientDataActions: [],
+  });
+  const expression = page.getByRole('textbox', { name: 'Expression', exact: true });
+  await context.openPage(page, `${baseUrl}${alarmPath(mathAlarmName)}/edit`, expression);
+  await expression.fill('(m1 + m2) / 2');
+  await page.getByRole('radio', { name: /^Wall clock window/ }).check();
+  await page.getByRole('checkbox', { name: /^Delay evaluation/ }).check();
+  await page.getByRole('textbox', { name: 'Warm-up duration in minutes' }).fill('45');
+  // The whole warm-up: otherwise it ends as soon as the metric's data fills the window
+  await page.getByRole('checkbox', { name: /^Wait for the whole warm-up period/ }).check();
+  await context.screenshot(page, 'edit-math-alarm');
+  for (let step = 0; step < 3; step += 1) {
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+  }
+  await page.getByText('Wall clock window (UTC)').waitFor();
+  await page.getByRole('button', { name: 'Update alarm', exact: true }).click();
+  await context.expectFlash(page, `Successfully updated alarm ${mathAlarmName}.`);
+  await page.getByRole('heading', { level: 1, name: mathAlarmName }).waitFor();
+  await page.getByText('(m1 + m2) / 2', { exact: true }).waitFor();
+  await page.getByText('Wall clock window (UTC)').waitFor();
+  await page.getByText('In warm-up: not evaluated yet').waitFor();
+  await context.screenshot(page, 'math-alarm');
+  await requestApi(context, 'DELETE', alarmPath(mathAlarmName));
+}
+
 /** @param {AlarmSmokeContext} context */
 export async function useAlarmFeatures(context) {
   await editAlarm(context);
@@ -264,6 +330,7 @@ export async function useAlarmFeatures(context) {
   await createAndDeleteMuteRule(context);
   await deleteCompositeAlarm(context);
   await createEditAndDeleteLogAlarm(context);
+  await editMathAlarm(context);
 }
 
 /**
@@ -292,13 +359,20 @@ export async function useAnomalyDetection(context) {
 
 /** Removes what a failed run left: the composite alarm before the alarm it uses. */
 export async function cleanUpAlarmFeatures(api, suffix) {
-  const { compositeAlarmName, muteRuleName, logAlarmName, logAlarmGroupName, logAlarmRoleName } =
-    alarmFeatureNames(suffix);
+  const {
+    compositeAlarmName,
+    muteRuleName,
+    logAlarmName,
+    logAlarmGroupName,
+    logAlarmRoleName,
+    mathAlarmName,
+  } = alarmFeatureNames(suffix);
   await api('DELETE', `/cloudwatch/alarm-mute-rules/${encodeURIComponent(muteRuleName)}`).catch(
     () => {},
   );
   await api('DELETE', alarmPath(compositeAlarmName)).catch(() => {});
   await api('DELETE', alarmPath(logAlarmName)).catch(() => {});
+  await api('DELETE', alarmPath(mathAlarmName)).catch(() => {});
   await api('DELETE', `/iam/roles/${encodeURIComponent(logAlarmRoleName)}`).catch(() => {});
   await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logAlarmGroupName)}`).catch(
     () => {},
