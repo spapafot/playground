@@ -1,5 +1,6 @@
 import type {
   ResourceTelemetry,
+  S3TableIntegration,
   TelemetryPipelineDetail,
   TelemetryRuleDetail,
 } from './telemetry-types';
@@ -18,6 +19,8 @@ export const telemetryApiUrls = {
   pipelineRefresh: (name: string) => `${API}/pipelines/${encodeURIComponent(name)}/refresh`,
   enrichment: `${API}/enrichment`,
   otelEnrichment: `${API}/otel-enrichment`,
+  s3TableIntegrations: `${API}/s3-table-integrations`,
+  s3TableIntegration: (arn: string) => `${API}/s3-table-integrations/${encodeURIComponent(arn)}`,
 };
 
 export const NO_DELIVERY_SETTINGS = {
@@ -83,5 +86,23 @@ export function createPipeline(name: string): TelemetryPipelineDetail {
     sourceProgress: null,
     created: '2026-12-20T08:00:00.000Z',
     lastUpdated: '2026-12-20T08:00:00.000Z',
+  };
+}
+
+export const S3_TABLE_INTEGRATION_ARN =
+  'arn:aws:observabilityadmin:us-east-1:000000000000:s3tableintegration/0123456789abcdef';
+
+export function createS3TableIntegration(
+  overrides: Partial<S3TableIntegration> = {},
+): S3TableIntegration {
+  return {
+    arn: S3_TABLE_INTEGRATION_ARN,
+    status: 'ACTIVE',
+    roleArn: 'arn:aws:iam::000000000000:role/logs-to-tables',
+    encryption: { algorithm: 'AES256', kmsKeyArn: null },
+    destinationTableBucketArn:
+      'arn:aws:s3tables:us-east-1:000000000000:bucket/aws-cloudwatch-telemetry-0123456789abcdef',
+    created: '2026-01-02T03:04:05.000Z',
+    ...overrides,
   };
 }

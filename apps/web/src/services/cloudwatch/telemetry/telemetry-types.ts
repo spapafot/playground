@@ -147,3 +147,28 @@ export interface OTelEnrichmentInput {
   includeFilters?: MetricSelector[];
   excludeFilters?: MetricSelector[];
 }
+
+/** AES256 (Amazon S3 managed keys) or aws:kms (an AWS KMS key). */
+export type S3TableEncryptionAlgorithm = 'AES256' | 'aws:kms';
+
+export interface S3TableIntegrationEncryption {
+  algorithm: S3TableEncryptionAlgorithm;
+  /** The KMS key of aws:kms encryption; null for Amazon S3 managed keys. */
+  kmsKeyArn: string | null;
+}
+
+export interface S3TableIntegration {
+  arn: string;
+  /** ACTIVE or DELETING. */
+  status: string;
+  roleArn: string;
+  encryption: S3TableIntegrationEncryption;
+  destinationTableBucketArn: string | null;
+  created: string | null;
+}
+
+export interface CreateS3TableIntegrationInput {
+  /** An existing role, or the name of a new role the API creates for CloudWatch Logs. */
+  role: { roleArn: string } | { newRoleName: string };
+  encryption: S3TableIntegrationEncryption;
+}

@@ -1,5 +1,6 @@
 import { request } from '../../../api/client';
 import type {
+  CreateS3TableIntegrationInput,
   CreateTelemetryRuleInput,
   OTelEnrichment,
   OTelEnrichmentInput,
@@ -7,6 +8,7 @@ import type {
   PipelineTestInput,
   PipelineTestResult,
   ResourceTelemetry,
+  S3TableIntegration,
   TelemetryEnrichment,
   TelemetryEvaluation,
   TelemetryPipelineDetail,
@@ -25,6 +27,8 @@ function rulePath(name: string): string {
 function pipelinePath(name: string): string {
   return `${BASE_PATH}/pipelines/${encodeURIComponent(name)}`;
 }
+
+const S3_TABLE_INTEGRATIONS_PATH = `${BASE_PATH}/s3-table-integrations`;
 
 export const telemetryApi = {
   getEvaluation: async (): Promise<TelemetryEvaluation> =>
@@ -138,4 +142,24 @@ export const telemetryApi = {
         body: input,
       })
     ).otelEnrichment,
+
+  listS3TableIntegrations: async (): Promise<S3TableIntegration[]> =>
+    (await request<{ integrations: S3TableIntegration[] }>(S3_TABLE_INTEGRATIONS_PATH))
+      .integrations,
+
+  createS3TableIntegration: async (
+    input: CreateS3TableIntegrationInput,
+  ): Promise<S3TableIntegration> =>
+    (
+      await request<{ integration: S3TableIntegration }>(S3_TABLE_INTEGRATIONS_PATH, {
+        method: 'POST',
+        body: input,
+      })
+    ).integration,
+
+  deleteS3TableIntegration: async (arn: string): Promise<void> => {
+    await request<void>(`${S3_TABLE_INTEGRATIONS_PATH}/${encodeURIComponent(arn)}`, {
+      method: 'DELETE',
+    });
+  },
 };

@@ -248,3 +248,20 @@ const TELEMETRY_STATE: Readonly<Record<string, StatusDisplay>> = {
 export function telemetryState(state: string | undefined): StatusDisplay | null {
   return state ? (TELEMETRY_STATE[state] ?? null) : null;
 }
+
+const S3_TABLE_INTEGRATION_STATUS: Readonly<Record<string, StatusDisplay>> = {
+  ACTIVE: { type: 'success', label: 'Active' },
+  DELETING: { type: 'in-progress', label: 'Deleting' },
+};
+
+/** ACTIVE or DELETING, for S3 table integrations. */
+export function s3TableIntegrationStatus(status: string): StatusDisplay {
+  return S3_TABLE_INTEGRATION_STATUS[status] ?? { type: 'info', label: status || EMPTY_VALUE };
+}
+
+/** The S3 table integration's server-side encryption: AES256 or aws:kms. */
+export function s3TableEncryptionLabel(algorithm: string): string {
+  if (algorithm === 'AES256') return 'SSE-S3';
+  if (algorithm === 'aws:kms') return 'SSE-KMS';
+  return algorithm || EMPTY_VALUE;
+}

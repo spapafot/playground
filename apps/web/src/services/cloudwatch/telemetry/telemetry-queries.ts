@@ -7,14 +7,17 @@ import {
 } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import { serviceRolesQueryKey } from '../../../components/service-role';
 import { telemetryApi } from './telemetry-api';
 import type {
+  CreateS3TableIntegrationInput,
   CreateTelemetryRuleInput,
   OTelEnrichment,
   OTelEnrichmentInput,
   PipelineTestInput,
   PipelineTestResult,
   ResourceTelemetry,
+  S3TableIntegration,
   TelemetryEnrichment,
   TelemetryEvaluation,
   TelemetryPipelineDetail,
@@ -38,6 +41,7 @@ export const telemetryQueryKeys = {
   pipeline: (name: string) => ['cloudwatch', 'telemetry', 'pipelines', name] as const,
   enrichment: ['cloudwatch', 'telemetry', 'enrichment'] as const,
   otelEnrichment: ['cloudwatch', 'telemetry', 'otel-enrichment'] as const,
+  s3TableIntegrations: ['cloudwatch', 'telemetry', 's3-table-integrations'] as const,
 };
 
 export function useTelemetryEvaluation(): UseQueryResult<TelemetryEvaluation, ApiError> {
@@ -228,5 +232,41 @@ export function useSetOTelEnrichment(): UseMutationResult<
     mutationFn: telemetryApi.setOTelEnrichment,
     onSuccess: (otelEnrichment) =>
       queryClient.setQueryData(telemetryQueryKeys.otelEnrichment, otelEnrichment),
+  });
+}
+
+export function useS3TableIntegrations(): UseQueryResult<S3TableIntegration[], ApiError> {
+  return useQuery<S3TableIntegration[], ApiError>({
+    queryKey: telemetryQueryKeys.s3TableIntegrations,
+    queryFn: telemetryApi.listS3TableIntegrations,
+  });
+}
+
+export function useCreateS3TableIntegration(): UseMutationResult<
+  S3TableIntegration,
+  ApiError,
+  CreateS3TableIntegrationInput
+> {
+  const queryClient = useQueryClient();
+  return useMutation<S3TableIntegration, ApiError, CreateS3TableIntegrationInput>({
+    mutationFn: telemetryApi.createS3TableIntegration,
+    // A failed create can still have tried a new role, so the role list is read again either way
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: telemetryQueryKeys.s3TableIntegrations }),
+        queryClient.invalidateQueries({ queryKey: serviceRolesQueryKey('cloudwatch') }),
+      ]),
+  });
+}
+
+export function useDeleteS3TableIntegration(): UseMutationResult<void, ApiError, string> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string>({
+    mutationFn: telemetryApi.deleteS3TableIntegration,
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: telemetryQueryKeys.s3TableIntegrations,
+        exact: true,
+      }),
   });
 }

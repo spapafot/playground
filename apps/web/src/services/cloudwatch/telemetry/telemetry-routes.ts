@@ -18,6 +18,9 @@ const CreatePipelinePage = lazy(async () => ({
 const EditPipelinePage = lazy(async () => ({
   default: (await import('./PipelineFormPage')).EditPipelinePage,
 }));
+const CreateS3TableIntegrationPage = lazy(async () => ({
+  default: (await import('./S3TableIntegrationFormPage')).CreateS3TableIntegrationPage,
+}));
 const SetupPage = lazy(async () => ({
   default: (await import('./SetupPage')).SetupPage,
 }));
@@ -82,6 +85,16 @@ export const TELEMETRY_ROUTES: ServiceRoute[] = [
         text: `Edit ${pipelineName(params)}`,
         href: telemetryPaths.editPipeline(pipelineName(params)),
       },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: telemetryPaths.createS3TableIntegration,
+    component: CreateS3TableIntegrationPage,
+    pageTitle: () => `Create S3 table integration | ${INGESTION_TITLE}`,
+    breadcrumbs: () => [
+      INGESTION_BREADCRUMB,
+      { text: 'Create S3 table integration', href: telemetryPaths.createS3TableIntegration },
     ],
     closesNavigation: true,
   },
