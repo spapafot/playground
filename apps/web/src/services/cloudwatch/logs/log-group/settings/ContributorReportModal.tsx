@@ -55,6 +55,9 @@ export function ContributorReportModal({ ruleName, onDismiss }: ContributorRepor
     dataUpdatedAt,
   } = useContributorReport(ruleName);
   const keyLabels = report?.keyLabels ?? [];
+  const series = contributorSeries(report);
+  // The chart's own empty text points at a dashboard time range, which this dialog doesn't have
+  const hasNoPoints = !isPending && series.every((item) => item.points.length === 0);
   // The report covers the hour before it was fetched
   const endTime = new Date(dataUpdatedAt || Date.now());
   const startTime = new Date(endTime.getTime() - REPORT_WINDOW_MS);
@@ -76,14 +79,23 @@ export function ContributorReportModal({ ruleName, onDismiss }: ContributorRepor
         <ResourceErrorAlert error={error} resourceLabel="report" onRetry={() => void refetch()} />
       ) : (
         <SpaceBetween size="l">
-          <MetricChart
-            series={contributorSeries(report)}
-            startTime={startTime}
-            endTime={endTime}
-            status={isPending ? 'loading' : 'finished'}
-            ariaLabel={`Top contributors of ${ruleName} over time`}
-            height={CHART_HEIGHT}
-          />
+          {hasNoPoints ? (
+            <Box textAlign="center" color="inherit" padding={{ vertical: 'l' }}>
+              <b>No data available.</b>
+              <Box variant="p" color="inherit">
+                The rule found no contributors in the last hour.
+              </Box>
+            </Box>
+          ) : (
+            <MetricChart
+              series={series}
+              startTime={startTime}
+              endTime={endTime}
+              status={isPending ? 'loading' : 'finished'}
+              ariaLabel={`Top contributors of ${ruleName} over time`}
+              height={CHART_HEIGHT}
+            />
+          )}
           <Table
             variant="embedded"
             loading={isPending}

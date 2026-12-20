@@ -138,4 +138,32 @@ describe('Contributor Insights rules', () => {
     expect(within(dialog).queryByText('No data available.')).not.toBeInTheDocument();
     expect(within(dialog).getAllByText('ana').length).toBeGreaterThan(1);
   });
+
+  it('should say the rule found no contributors without naming a time range', async () => {
+    // Arrange
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const user = userEvent.setup();
+    mockGroup({
+      [`${RULE_URL}/report?startTime=${NOW - HOUR_MS}&endTime=${NOW}&period=${PERIOD_SECONDS}`]: {
+        body: {
+          report: {
+            keyLabels: ['$.user'],
+            aggregateValue: 0,
+            uniqueContributors: 0,
+            contributors: [],
+          },
+        },
+      },
+    });
+
+    // Act
+    await chooseRule(user, 'View contributors');
+
+    // Assert
+    const dialog = await screen.findByRole('dialog', { name: 'Top contributors of top-users' });
+    expect(
+      await within(dialog).findByText('The rule found no contributors in the last hour.'),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/dashboard time range/)).not.toBeInTheDocument();
+  });
 });

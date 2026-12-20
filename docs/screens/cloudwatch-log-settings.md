@@ -72,7 +72,7 @@ A taken filter name is shown on the Filter name field. Dimensions and a default 
 - Table "Contributor Insights rules": Rule name | State | Keys | Aggregate on | Filters | Log format. Actions "View contributors", "Enable" / "Disable", "Edit", "Delete", "Create rule".
 - Dialog "Create rule": "Rule name", "Log groups" (up to 20, starting with this log group), "Log format" (JSON, Common Log Format (CLF)), "Keys" (up to 4), "Aggregate on" (Count, Sum with "Value field"), "Filters - optional" (Match, Condition, Values; up to 4), checkbox "Create rule in enabled state".
 - "Edit" opens "Edit rule <name>" with the stored values: the name can't be changed, the state stays as it is (no checkbox), and the primary button is "Save changes".
-- "View contributors" opens "Top contributors of <rule>": a graph with one line per contributor over the last hour in five-minute periods, then the contributors with one column per key and their value.
+- "View contributors" opens "Top contributors of <rule>": a graph with one line per contributor over the last hour in five-minute periods, then the contributors with one column per key and their value. Without contributors the graph shows "No data available." with "The rule found no contributors in the last hour."
 
 ### Field indexes
 
