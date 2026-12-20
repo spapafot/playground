@@ -155,7 +155,9 @@ describe('CreateRolePage', () => {
       await clickNext(user);
       await user.click(await screen.findByRole('button', { name: /Set permissions boundary/ }));
       await user.click(
-        screen.getByRole('checkbox', { name: /Use a permissions boundary to control/ }),
+        screen.getByRole('radio', {
+          name: 'Use a permissions boundary to control the maximum role permissions',
+        }),
       );
       await user.click(await screen.findByRole('radio', { name: 'Select orders-policy' }));
       await clickNext(user);
@@ -172,6 +174,27 @@ describe('CreateRolePage', () => {
       });
     });
 
+    it('should word the boundary section as the console does for a role', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockWizardApi();
+      renderApp(CREATE_ROLE_PATH);
+      await chooseLambda(user);
+      await clickNext(user);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: /Set permissions boundary/ }));
+
+      // Assert
+      expect(
+        screen.getByText(/maximum permissions this role can have\. This is not a common setting/),
+      ).toBeVisible();
+      expect(
+        screen.getByRole('radio', { name: 'Create role without a permissions boundary' }),
+      ).toBeChecked();
+      expect(screen.queryByRole('checkbox', { name: /Use a permissions boundary/ })).toBeNull();
+    });
+
     it('should ask for a policy when the boundary is turned on without one', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -181,7 +204,9 @@ describe('CreateRolePage', () => {
       await clickNext(user);
       await user.click(await screen.findByRole('button', { name: /Set permissions boundary/ }));
       await user.click(
-        screen.getByRole('checkbox', { name: /Use a permissions boundary to control/ }),
+        screen.getByRole('radio', {
+          name: 'Use a permissions boundary to control the maximum role permissions',
+        }),
       );
 
       // Act

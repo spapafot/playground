@@ -2,6 +2,7 @@ import Box from '@cloudscape-design/components/box';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
+import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { PolicyPickerTable } from '../components/PolicyPickerTable';
@@ -13,7 +14,13 @@ interface BoundaryChooserProps extends BoundaryChoice {
   onChange: (choice: BoundaryChoice) => void;
 }
 
-/** "Set permissions boundary - optional" on the Create role and Create user wizards. */
+const WITHOUT_BOUNDARY = 'without';
+const WITH_BOUNDARY = 'with';
+
+/**
+ * "Set permissions boundary - optional" on the Create role and Create user wizards. The console
+ * words the two differently: the role page has two radio buttons, the user page one checkbox.
+ */
 export function BoundaryChooser({
   principalLabel,
   usesBoundary,
@@ -21,6 +28,8 @@ export function BoundaryChooser({
   errorText,
   onChange,
 }: BoundaryChooserProps) {
+  const setUsesBoundary = (checked: boolean) => onChange({ usesBoundary: checked, boundaryArn });
+
   return (
     <ExpandableSection
       variant="container"
@@ -32,19 +41,44 @@ export function BoundaryChooser({
       defaultExpanded={usesBoundary}
     >
       <SpaceBetween size="m">
-        <Box>
-          Set a permissions boundary to control the maximum permissions for this {principalLabel}.
-          Use this advanced feature used to delegate permission management to others.
-        </Box>
-        <FormField errorText={errorText}>
-          <Checkbox
-            checked={usesBoundary}
-            description="You can select one of the existing permissions policies to define the boundary."
-            onChange={({ detail }) => onChange({ usesBoundary: detail.checked, boundaryArn })}
-          >
-            Use a permissions boundary to control the maximum permissions
-          </Checkbox>
-        </FormField>
+        {principalLabel === 'role' ? (
+          <>
+            <Box>
+              Set a permissions boundary to control the maximum permissions this role can have. This
+              is not a common setting but can be used to delegate permission management to others.
+            </Box>
+            <FormField errorText={errorText}>
+              <RadioGroup
+                ariaLabel="Permissions boundary"
+                value={usesBoundary ? WITH_BOUNDARY : WITHOUT_BOUNDARY}
+                items={[
+                  { value: WITHOUT_BOUNDARY, label: 'Create role without a permissions boundary' },
+                  {
+                    value: WITH_BOUNDARY,
+                    label: 'Use a permissions boundary to control the maximum role permissions',
+                  },
+                ]}
+                onChange={({ detail }) => setUsesBoundary(detail.value === WITH_BOUNDARY)}
+              />
+            </FormField>
+          </>
+        ) : (
+          <>
+            <Box>
+              Set a permissions boundary to control the maximum permissions for this user. Use this
+              advanced feature used to delegate permission management to others.
+            </Box>
+            <FormField errorText={errorText}>
+              <Checkbox
+                checked={usesBoundary}
+                description="You can select one of the existing permissions policies to define the boundary."
+                onChange={({ detail }) => setUsesBoundary(detail.checked)}
+              >
+                Use a permissions boundary to control the maximum permissions
+              </Checkbox>
+            </FormField>
+          </>
+        )}
         {usesBoundary && (
           <PolicyPickerTable
             title="Permissions policies"
