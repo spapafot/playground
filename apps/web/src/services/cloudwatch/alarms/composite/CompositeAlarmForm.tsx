@@ -33,6 +33,7 @@ import { RuleEditor } from './RuleEditor';
 
 const HTTP_CONFLICT = 409;
 const NO_SUPPRESSOR = '';
+const SUPPRESSOR_PERIOD_CONSTRAINT = `0 to ${MAX_SUPPRESSOR_PERIOD_SECONDS.toLocaleString('en-US')} seconds.`;
 
 interface CompositeAlarmFormProps {
   /** The composite alarm to edit; without one the form creates a composite alarm. */
@@ -74,6 +75,8 @@ export function CompositeAlarmForm({ alarm }: CompositeAlarmFormProps) {
     { value: NO_SUPPRESSOR, label: 'No actions suppressor' },
     ...otherAlarmNames.map((name) => ({ value: name, label: name })),
   ];
+
+  const hasSuppressor = values.actionsSuppressor !== NO_SUPPRESSOR;
 
   function change(changes: Partial<CompositeAlarmValues>): void {
     setValues((current) => ({ ...current, ...changes }));
@@ -166,37 +169,38 @@ export function CompositeAlarmForm({ alarm }: CompositeAlarmFormProps) {
                   }
                 />
               </FormField>
-              {values.actionsSuppressor !== NO_SUPPRESSOR && (
-                <>
-                  <FormField
-                    label="Wait period (seconds)"
-                    description="How long the suppressor alarm can take to go into ALARM after this alarm does, before the actions run."
-                    constraintText={`0 to ${MAX_SUPPRESSOR_PERIOD_SECONDS} seconds.`}
-                    errorText={errors.waitPeriod}
-                  >
-                    <Input
-                      value={values.waitPeriodText}
-                      type="number"
-                      inputMode="numeric"
-                      ariaLabel="Wait period"
-                      onChange={({ detail }) => change({ waitPeriodText: detail.value })}
-                    />
-                  </FormField>
-                  <FormField
-                    label="Extension period (seconds)"
-                    description="How long the actions stay suppressed after the suppressor alarm leaves ALARM."
-                    constraintText={`0 to ${MAX_SUPPRESSOR_PERIOD_SECONDS} seconds.`}
-                    errorText={errors.extensionPeriod}
-                  >
-                    <Input
-                      value={values.extensionPeriodText}
-                      type="number"
-                      inputMode="numeric"
-                      ariaLabel="Extension period"
-                      onChange={({ detail }) => change({ extensionPeriodText: detail.value })}
-                    />
-                  </FormField>
-                </>
+              {/* Separate children, so SpaceBetween spaces them (a fragment is one child) */}
+              {hasSuppressor && (
+                <FormField
+                  label="Wait period (seconds)"
+                  description="How long the suppressor alarm can take to go into ALARM after this alarm does, before the actions run."
+                  constraintText={SUPPRESSOR_PERIOD_CONSTRAINT}
+                  errorText={errors.waitPeriod}
+                >
+                  <Input
+                    value={values.waitPeriodText}
+                    type="number"
+                    inputMode="numeric"
+                    ariaLabel="Wait period"
+                    onChange={({ detail }) => change({ waitPeriodText: detail.value })}
+                  />
+                </FormField>
+              )}
+              {hasSuppressor && (
+                <FormField
+                  label="Extension period (seconds)"
+                  description="How long the actions stay suppressed after the suppressor alarm leaves ALARM."
+                  constraintText={SUPPRESSOR_PERIOD_CONSTRAINT}
+                  errorText={errors.extensionPeriod}
+                >
+                  <Input
+                    value={values.extensionPeriodText}
+                    type="number"
+                    inputMode="numeric"
+                    ariaLabel="Extension period"
+                    onChange={({ detail }) => change({ extensionPeriodText: detail.value })}
+                  />
+                </FormField>
               )}
             </SpaceBetween>
           </Container>

@@ -99,7 +99,7 @@ async function createCompositeAlarm(context) {
   await page.getByRole('heading', { level: 1, name: 'Create composite alarm' }).waitFor();
   await page.getByRole('textbox', { name: 'Alarm name' }).fill(compositeAlarmName);
   await page.getByRole('button', { name: 'Rule editor' }).click();
-  const rule = page.getByRole('textbox', { name: 'Rule', exact: true });
+  const rule = page.getByRole('textbox', { name: 'Alarm rule', exact: true });
   if ((await rule.inputValue()) !== `ALARM("${alarmName}")`) {
     throw new Error(`Unexpected composite rule: ${await rule.inputValue()}`);
   }

@@ -204,9 +204,9 @@ export function RuleEditor({
           </SpaceBetween>
         ) : (
           <FormField
-            label="Rule"
+            label="Alarm rule"
             description='Use ALARM("name"), OK("name") and INSUFFICIENT_DATA("name") with AND, OR, NOT and parentheses. TRUE and FALSE also work.'
-            constraintText="Up to 10240 characters. Alarm names or ARNs."
+            constraintText="Up to 10,240 characters. Alarm names or ARNs."
             errorText={errors.rule}
           >
             <Textarea

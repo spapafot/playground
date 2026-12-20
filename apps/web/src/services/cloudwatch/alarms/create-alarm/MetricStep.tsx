@@ -268,8 +268,9 @@ function MetricFields({
     </Container>
   );
 
+  // Its own SpaceBetween: inside the step's, a fragment would be one child without gaps
   return (
-    <>
+    <SpaceBetween size="l">
       <Container
         header={
           <Header variant="h2" description="Choose the metric type for this alarm.">
@@ -362,6 +363,6 @@ function MetricFields({
           </SpaceBetween>
         </Container>
       )}
-    </>
+    </SpaceBetween>
   );
 }

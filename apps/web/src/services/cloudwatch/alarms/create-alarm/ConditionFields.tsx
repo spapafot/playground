@@ -35,8 +35,9 @@ export function StaticThresholdFields({
   errors,
   onChange,
 }: ConditionFieldsProps & { subject: string }) {
+  // Its own SpaceBetween: inside the caller's, a fragment would be one child without gaps
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField label={`Whenever ${subject} is...`} description="Define the alarm condition.">
         <Tiles
           value={values.comparisonOperator}
@@ -68,7 +69,7 @@ export function StaticThresholdFields({
           />
         </div>
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 
@@ -81,8 +82,9 @@ export function AnomalyThresholdFields({
   errors,
   onChange,
 }: ConditionFieldsProps & { subject: string }) {
+  // Its own SpaceBetween: inside the caller's, a fragment would be one child without gaps
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField label={`Whenever ${subject} is...`} description="Define the alarm condition.">
         <Tiles
           value={values.anomalyOperator}
@@ -109,7 +111,7 @@ export function AnomalyThresholdFields({
           />
         </div>
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 

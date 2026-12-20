@@ -56,8 +56,9 @@ export function LogQueryStep({ values, errors, onChange }: LogQueryStepProps) {
     onChange({ log: { ...log, ...changes } });
   }
 
+  // Its own SpaceBetween: inside the step's, a fragment would be one child without gaps
   return (
-    <>
+    <SpaceBetween size="l">
       <Container
         header={
           <Header
@@ -195,6 +196,6 @@ export function LogQueryStep({ values, errors, onChange }: LogQueryStepProps) {
           />
         </SpaceBetween>
       </Container>
-    </>
+    </SpaceBetween>
   );
 }

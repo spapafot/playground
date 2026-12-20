@@ -209,25 +209,26 @@ export function MuteRuleForm({
                   }
                 />
               </FormField>
+              {/* Separate children, so SpaceBetween spaces them (a fragment is one child) */}
               {isRecurring && (
-                <>
-                  <DateTimeField
-                    label="Start date - optional"
-                    value={values.startDate}
-                    description="The rule mutes nothing before this date."
-                    constraintText="In UTC. Whole minutes."
-                    errorText={errors.startDate}
-                    onChange={(startDate) => change({ startDate })}
-                  />
-                  <DateTimeField
-                    label="Expire date - optional"
-                    value={values.expireDate}
-                    description="The rule mutes nothing after this date."
-                    constraintText="In UTC. Whole minutes."
-                    errorText={errors.expireDate}
-                    onChange={(expireDate) => change({ expireDate })}
-                  />
-                </>
+                <DateTimeField
+                  label="Start date - optional"
+                  value={values.startDate}
+                  description="The rule mutes nothing before this date."
+                  constraintText="In UTC. Whole minutes."
+                  errorText={errors.startDate}
+                  onChange={(startDate) => change({ startDate })}
+                />
+              )}
+              {isRecurring && (
+                <DateTimeField
+                  label="Expire date - optional"
+                  value={values.expireDate}
+                  description="The rule mutes nothing after this date."
+                  constraintText="In UTC. Whole minutes."
+                  errorText={errors.expireDate}
+                  onChange={(expireDate) => change({ expireDate })}
+                />
               )}
             </SpaceBetween>
           </Container>

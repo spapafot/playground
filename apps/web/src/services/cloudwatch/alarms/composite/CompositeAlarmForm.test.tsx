@@ -12,6 +12,14 @@ const latency = createAlarm('orders-latency');
 const errors = createAlarm('orders-errors');
 const deploying = createAlarm('deploying');
 
+/**
+ * The SpaceBetween item an element sits in. A fragment inside a SpaceBetween is one item under
+ * React 19, so fields that share an item lose their gaps.
+ */
+function spaceBetweenItemOf(element: HTMLElement): Element | null {
+  return element.closest('div[class*="awsui_child_18582_"]');
+}
+
 function mockFormApi(createStatus = 201, createBody: unknown = undefined) {
   const composite = createCompositeAlarm(COMPOSITE_NAME);
   return mockApi({
@@ -75,7 +83,7 @@ describe('CompositeAlarmForm', () => {
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Rule editor' }));
-    const rule = screen.getByRole('textbox', { name: /Rule/ });
+    const rule = screen.getByRole('textbox', { name: 'Alarm rule' });
     expect(rule).toHaveValue('ALARM("orders-latency")');
     await user.clear(rule);
     await user.paste('(ALARM("orders-latency") OR ALARM("orders-errors")) AND TRUE');
@@ -170,6 +178,28 @@ describe('CompositeAlarmForm', () => {
     expect(
       screen.queryByRole('button', { name: 'Add Auto Scaling action' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('should space the wait and extension periods apart, with grouped limits', async () => {
+    // Arrange
+    const composite = createCompositeAlarm(COMPOSITE_NAME, { actionsSuppressor: 'deploying' });
+    mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [latency, errors, deploying, composite] } },
+      [cloudwatchApiUrls.alarm(COMPOSITE_NAME)]: { body: { alarm: composite } },
+      [`${cloudwatchApiUrls.alarm(COMPOSITE_NAME)}/children`]: { body: { alarms: [] } },
+      [cloudwatchApiUrls.snsTopics]: { body: { topics: [] } },
+    });
+
+    // Act
+    renderApp(`/cloudwatch/alarms/${COMPOSITE_NAME}/edit`);
+    const wait = await screen.findByRole('spinbutton', { name: 'Wait period' });
+    const extension = screen.getByRole('spinbutton', { name: 'Extension period' });
+
+    // Assert
+    const waitItem = spaceBetweenItemOf(wait);
+    expect(waitItem).not.toBeNull();
+    expect(spaceBetweenItemOf(extension)).not.toBe(waitItem);
+    expect(screen.getAllByText('0 to 86,400 seconds.')).toHaveLength(2);
   });
 
   it('should open without a suppressor and without list key warnings', async () => {
