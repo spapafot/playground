@@ -1,4 +1,5 @@
 import { request } from '../../../../api/client';
+import { graphTimeWindow, type GraphTimeRange } from '../../time-range/graph-time-range';
 import type { WidgetPosition } from '../dashboard-body';
 import { isObject, stringOr, type JsonObject } from '../json-values';
 
@@ -68,6 +69,11 @@ export function customDraftFromProperties(properties: JsonObject): CustomWidgetD
   };
 }
 
+/** Whether a text is a Lambda function name or ARN the API can call. */
+export function isFunctionEndpoint(value: string): boolean {
+  return value !== '' && value.length <= MAX_FUNCTION_LENGTH && FUNCTION_PATTERN.test(value);
+}
+
 export function parseParams(text: string): JsonObject | null {
   if (text.trim() === '') return {};
   try {
@@ -85,7 +91,7 @@ export function validateCustomDraft(
   const endpoint = draft.endpoint.trim();
   if (endpoint === '') {
     errors.endpoint = 'Choose a function or enter its ARN.';
-  } else if (endpoint.length > MAX_FUNCTION_LENGTH || !FUNCTION_PATTERN.test(endpoint)) {
+  } else if (!isFunctionEndpoint(endpoint)) {
     errors.endpoint =
       'Enter a function name or ARN, such as arn:aws:lambda:<region>:<account>:function:<name>.';
   }
@@ -140,27 +146,26 @@ export type CustomWidgetResult =
   | { kind: 'json'; content: string }
   | { kind: 'error'; errorType: string | null; message: string };
 
+/** The time range as the function gets it in widgetContext.timeRange. */
+export function widgetTimeRange(range: GraphTimeRange): CustomWidgetContext['timeRange'] {
+  const window = graphTimeWindow(range);
+  const start = window.startTime.getTime();
+  const end = window.endTime.getTime();
+  return range.kind === 'relative'
+    ? { mode: 'relative', start, end, relativeStart: end - start }
+    : { mode: 'absolute', start, end };
+}
+
 export async function callCustomWidget(input: {
   endpoint: string;
   params: JsonObject;
   widgetContext: CustomWidgetContext;
+  /** The widget's form field values, sent with a cwdb-action's call. */
+  forms?: Record<string, string>;
 }): Promise<CustomWidgetResult> {
   const body = await request<{ result: CustomWidgetResult }>('/cloudwatch/custom-widgets/call', {
     method: 'POST',
     body: input,
   });
   return body.result;
-}
-
-/**
- * HTML gets the dashboard's font and plain table styles, unless it asks for none with an
- * element of class cwdb-no-default-styles, as the console does.
- */
-export function customWidgetDocument(html: string): string {
-  if (html.includes('cwdb-no-default-styles')) return html;
-  const styles =
-    '<style>body{margin:0;font-family:"Open Sans","Helvetica Neue",Roboto,Arial,sans-serif;' +
-    'font-size:14px;line-height:20px;color:#000716}table{border-collapse:collapse}' +
-    'th,td{border-bottom:1px solid #e9ebed;padding:4px 8px;text-align:left}a{color:#006ce0}</style>';
-  return `${styles}${html}`;
 }

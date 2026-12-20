@@ -11,6 +11,7 @@ import type { GraphTimeRange } from '../../time-range/graph-time-range';
 import { EditorModal } from '../editors/EditorModal';
 import { chartHeight } from '../widgets/grid-size';
 import {
+  isFunctionEndpoint,
   parseParams,
   readCustomWidget,
   buildCustomProperties,
@@ -20,8 +21,10 @@ import {
   type CustomWidgetUpdateOn,
 } from './custom-widget';
 import { CustomWidgetBody } from './CustomWidgetBody';
+import { CustomWidgetDocumentation } from './CustomWidgetDocumentation';
 
 const PARAMS_EDITOR_HEIGHT = 120;
+const JSON_INDENT = 2;
 const PREVIEW_COLUMNS = 12;
 const PREVIEW_ROWS = 6;
 const UPDATE_ON_ITEMS: { key: keyof CustomWidgetUpdateOn; label: string; description: string }[] = [
@@ -76,6 +79,13 @@ export function CustomWidgetEditor({
           placeholder="Enter function ARN"
           errorText={shown.endpoint}
         />
+        {isFunctionEndpoint(draft.endpoint.trim()) ? (
+          <CustomWidgetDocumentation
+            endpoint={draft.endpoint.trim()}
+            range={range}
+            onParams={(params) => change({ paramsText: JSON.stringify(params, null, JSON_INDENT) })}
+          />
+        ) : null}
         <FormField
           label="Parameters"
           description="A JSON object the function gets with each call, next to the widget's context."

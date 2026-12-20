@@ -3,34 +3,28 @@ import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../../api/client';
 import { graphTimeWindow, type GraphTimeRange } from '../../time-range/graph-time-range';
-import { MarkdownText } from '../widgets/MarkdownText';
+import type { JsonObject } from '../json-values';
 import {
   callCustomWidget,
-  customWidgetDocument,
+  widgetTimeRange,
   type CustomWidgetContext,
   type CustomWidgetResult,
   type CustomWidgetSettings,
 } from './custom-widget';
+import { CustomWidgetResultView } from './CustomWidgetResultView';
+import { ActionOutcomeView, useWidgetActions, WidgetActionModals } from './widget-actions';
+import type { WidgetFormValues } from './widget-html';
 
 /** Query keys: the dashboard's Refresh calls again only the widgets that update on refresh. */
 export const customWidgetQueryKeys = {
   refreshed: ['cloudwatch', 'custom-widget', 'refresh'] as const,
   fixed: ['cloudwatch', 'custom-widget', 'fixed'] as const,
 };
-
-function timeRangeOf(range: GraphTimeRange): CustomWidgetContext['timeRange'] {
-  const window = graphTimeWindow(range);
-  const start = window.startTime.getTime();
-  const end = window.endTime.getTime();
-  return range.kind === 'relative'
-    ? { mode: 'relative', start, end, relativeStart: end - start }
-    : { mode: 'absolute', start, end };
-}
 
 interface CustomWidgetBodyProps {
   settings: CustomWidgetSettings;
@@ -46,7 +40,8 @@ interface CustomWidgetBodyProps {
 
 /**
  * A custom widget: the API calls its Lambda function and the answer shows here. HTML goes in a
- * sandboxed frame that runs no scripts and can't reach the console.
+ * sandboxed frame that runs no scripts and can't reach the console; its cwdb-action elements
+ * still work (widget-html.ts).
  */
 export function CustomWidgetBody({
   settings,
@@ -64,6 +59,16 @@ export function CustomWidgetBody({
   const prefix = settings.updateOn.refresh
     ? customWidgetQueryKeys.refreshed
     : customWidgetQueryKeys.fixed;
+  const widgetContext = (): CustomWidgetContext => ({
+    dashboardName,
+    widgetId,
+    title: settings.title,
+    timeRange: widgetTimeRange(usedRange),
+    period: graphTimeWindow(usedRange).period,
+    isAutoPeriod: true,
+    width: containerRef.current?.clientWidth ?? 0,
+    height,
+  });
   const result = useQuery<CustomWidgetResult, ApiError>({
     queryKey: [
       ...prefix,
@@ -77,55 +82,68 @@ export function CustomWidgetBody({
       callCustomWidget({
         endpoint: settings.endpoint,
         params: settings.params,
-        widgetContext: {
-          dashboardName,
-          widgetId,
-          title: settings.title,
-          timeRange: timeRangeOf(usedRange),
-          period: graphTimeWindow(usedRange).period,
-          isAutoPeriod: true,
-          width: containerRef.current?.clientWidth ?? 0,
-          height,
-        },
+        widgetContext: widgetContext(),
       }),
     enabled: settings.endpoint !== '',
     retry: false,
   });
+  // A cwdb-action's call gets the widget's context with the action's parameters
+  const actions = useWidgetActions(
+    (endpoint: string, params: JsonObject, forms: WidgetFormValues) =>
+      callCustomWidget({ endpoint, params, forms, widgetContext: widgetContext() }),
+    result.dataUpdatedAt,
+  );
 
   return (
     <div ref={containerRef}>
-      <CustomWidgetResultView
-        result={result.data}
-        error={result.error}
-        isPending={result.isPending && settings.endpoint !== ''}
-        title={settings.title}
-        height={height}
-        onRetry={() => void result.refetch()}
-      />
+      {actions.widgetOutcome !== null ? (
+        <ActionOutcomeView
+          outcome={actions.widgetOutcome}
+          title={settings.title}
+          height={height}
+          onAction={actions.onAction}
+        />
+      ) : (
+        <CustomWidgetState
+          result={result.data}
+          error={result.error}
+          isPending={result.isPending && settings.endpoint !== ''}
+          onRetry={() => void result.refetch()}
+        >
+          {(data) => (
+            <CustomWidgetResultView
+              result={data}
+              title={settings.title}
+              height={height}
+              onAction={actions.onAction}
+            />
+          )}
+        </CustomWidgetState>
+      )}
       {settings.endpoint === '' && (
         <Box color="text-body-secondary">This widget names no Lambda function.</Box>
       )}
+      <WidgetActionModals title={settings.title} actions={actions} />
     </div>
   );
 }
 
-interface CustomWidgetResultViewProps {
+interface CustomWidgetStateProps {
   result: CustomWidgetResult | undefined;
   error: ApiError | null;
   isPending: boolean;
-  title: string;
-  height: number;
   onRetry: () => void;
+  children: (result: CustomWidgetResult) => ReactNode;
 }
 
-function CustomWidgetResultView({
+/** The call's failure or progress, or what the function answered. */
+function CustomWidgetState({
   result,
   error,
   isPending,
-  title,
-  height,
   onRetry,
-}: CustomWidgetResultViewProps) {
+  children,
+}: CustomWidgetStateProps) {
   if (error) {
     return (
       <Alert
@@ -138,28 +156,5 @@ function CustomWidgetResultView({
     );
   }
   if (isPending) return <StatusIndicator type="loading">Calling the function</StatusIndicator>;
-  if (!result) return null;
-  switch (result.kind) {
-    case 'error':
-      return (
-        <Alert type="error" header="The function returned an error.">
-          {result.errorType ? `${result.errorType}: ${result.message}` : result.message}
-        </Alert>
-      );
-    case 'markdown':
-      return <MarkdownText markdown={result.content} />;
-    case 'json':
-      return <pre className="lc-cw-custom-widget-json">{result.content}</pre>;
-    case 'html':
-      return (
-        <iframe
-          className="lc-cw-custom-widget-frame"
-          title={title}
-          // No scripts, no access to the console's origin, no forms or pop-ups
-          sandbox=""
-          srcDoc={customWidgetDocument(result.content)}
-          style={{ height }}
-        />
-      );
-  }
+  return result ? children(result) : null;
 }

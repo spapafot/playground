@@ -28,15 +28,34 @@ interface CallBody {
   endpoint: string;
   params: Record<string, unknown>;
   widgetContext: { dashboardName: string; widgetId: string; title: string };
+  forms?: Record<string, string>;
 }
 
-function mockCustomApi(widgets: unknown[], result: CustomWidgetResult) {
+function widgetWithHtml() {
+  return { ...customWidget, properties: { ...customWidget.properties, endpoint: 'widgetFn' } };
+}
+
+/** jsdom doesn't load srcdoc, so the test puts the frame's document in place as a browser would. */
+async function loadFrame(title: string): Promise<Document> {
+  const frame = (await screen.findByTitle(title)) as HTMLIFrameElement;
+  const doc = frame.contentDocument as Document;
+  const parsed = new DOMParser().parseFromString(frame.getAttribute('srcdoc') ?? '', 'text/html');
+  doc.replaceChild(doc.importNode(parsed.documentElement, true), doc.documentElement);
+  fireEvent.load(frame);
+  return doc;
+}
+
+type CallResponder = (body: CallBody) => CustomWidgetResult;
+
+function mockCustomApi(widgets: unknown[], result: CustomWidgetResult | CallResponder) {
   return mockApi({
     [cloudwatchApiUrls.dashboard(DASHBOARD_NAME)]: {
       body: { dashboard: createDashboardDetail(DASHBOARD_NAME, { widgets }) },
     },
     [`PUT ${cloudwatchApiUrls.dashboard(DASHBOARD_NAME)}`]: { body: { validationMessages: [] } },
-    [`POST ${CALL_URL}`]: { body: { result } },
+    [`POST ${CALL_URL}`]: ({ body }) => ({
+      body: { result: typeof result === 'function' ? result(body as CallBody) : result },
+    }),
     '/api/lambda/functions': {
       body: { functions: [{ functionName: 'customWidgetHello', functionArn: FUNCTION_ARN }] },
     },
@@ -44,7 +63,7 @@ function mockCustomApi(widgets: unknown[], result: CustomWidgetResult) {
 }
 
 describe('Custom widgets', () => {
-  it("should call the widget's function and show its HTML in a sandboxed frame", async () => {
+  it("should call the widget's function and show its HTML in a frame that runs no scripts", async () => {
     // Arrange
     const fetchMock = mockCustomApi([customWidget], { kind: 'html', content: '<h1>Hi</h1>' });
 
@@ -53,7 +72,8 @@ describe('Custom widgets', () => {
 
     // Assert
     const frame = await screen.findByTitle('Hello');
-    expect(frame).toHaveAttribute('sandbox', '');
+    // Same origin lets the console add its action listeners; no allow-scripts keeps scripts off
+    expect(frame).toHaveAttribute('sandbox', 'allow-same-origin');
     expect(frame.getAttribute('srcdoc')).toContain('<h1>Hi</h1>');
     const [body] = getRequestBodies(fetchMock, 'POST', CALL_URL) as CallBody[];
     expect(body).toMatchObject({
@@ -135,5 +155,87 @@ describe('Custom widgets', () => {
         },
       },
     ]);
+  });
+
+  it("should ask for an action's confirmation, call its function and show the answer in a pop-up", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const html =
+      '<input name="region" value="eu-west-1"><a class="btn">Reboot</a>' +
+      '<cwdb-action action="call" endpoint="rebootInstance" display="popup" ' +
+      'confirmation="Reboot the instance?">{ "instanceId": "i-1" }</cwdb-action>';
+    const fetchMock = mockCustomApi([widgetWithHtml()], (body) =>
+      body.endpoint === 'rebootInstance'
+        ? { kind: 'markdown', content: '# Rebooted' }
+        : { kind: 'html', content: html },
+    );
+    renderApp(DASHBOARD_PATH);
+    const doc = await loadFrame('Hello');
+
+    // Act
+    fireEvent.click(within(doc.body).getByRole('button', { name: 'Reboot' }));
+    const confirmation = await screen.findByRole('dialog', { name: 'Confirm action' });
+    expect(within(confirmation).getByText('Reboot the instance?')).toBeInTheDocument();
+    await user.click(within(confirmation).getByRole('button', { name: 'Confirm' }));
+
+    // Assert
+    const popup = await screen.findByRole('dialog', { name: 'Hello' });
+    expect(await within(popup).findByRole('heading', { name: 'Rebooted' })).toBeInTheDocument();
+    const bodies = getRequestBodies(fetchMock, 'POST', CALL_URL) as CallBody[];
+    expect(bodies.at(-1)).toMatchObject({
+      endpoint: 'rebootInstance',
+      params: { instanceId: 'i-1' },
+      forms: { region: 'eu-west-1' },
+      widgetContext: { dashboardName: DASHBOARD_NAME, widgetId: 'widget-1' },
+    });
+  });
+
+  it("should replace the widget's content with what an action's function answers", async () => {
+    mockCustomApi([widgetWithHtml()], (body) =>
+      body.endpoint === 'nextPage'
+        ? { kind: 'markdown', content: '# Page 2' }
+        : {
+            kind: 'html',
+            content:
+              '<a>Next</a><cwdb-action action="call" endpoint="nextPage">{"page": 2}</cwdb-action>',
+          },
+    );
+    renderApp(DASHBOARD_PATH);
+    const doc = await loadFrame('Hello');
+
+    fireEvent.click(within(doc.body).getByRole('button', { name: 'Next' }));
+
+    expect(await screen.findByRole('heading', { name: 'Page 2' })).toBeInTheDocument();
+    expect(screen.queryByTitle('Hello')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it("should show a function's documentation and fill in the parameters from its example", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCustomApi([], {
+      kind: 'html',
+      content: '## Says hello\n\n```yaml\nname: orders\n```',
+    });
+    renderApp(DASHBOARD_PATH);
+    await screen.findByText('This dashboard is empty');
+    await user.click(screen.getAllByRole('button', { name: 'Add widget' })[0] as HTMLElement);
+    const chooser = await screen.findByRole('dialog', { name: 'Add widget' });
+    await user.click(within(chooser).getByText('Custom widget'));
+    await user.click(within(chooser).getByRole('button', { name: 'Next' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add custom widget' });
+
+    // Act
+    await user.type(
+      within(dialog).getByRole('combobox', { name: 'Lambda function' }),
+      FUNCTION_ARN,
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Get documentation' }));
+
+    // Assert
+    expect(await within(dialog).findByRole('heading', { name: 'Says hello' })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Parameters')).toHaveValue('{\n  "name": "orders"\n}');
+    const [body] = getRequestBodies(fetchMock, 'POST', CALL_URL) as CallBody[];
+    expect(body).toMatchObject({ endpoint: FUNCTION_ARN, params: { describe: true } });
   });
 });

@@ -8,6 +8,8 @@ const NUMBERED_PATTERN = /^\s*\d+[.)]\s+(.*)$/;
 /** Links, **bold**, `code`; "[button:Text](url)" is CloudWatch's button link. */
 const INLINE_PATTERN = /\[(?:button:)?([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+)\*\*|`([^`]+)`/g;
 const SAFE_URL_PATTERN = /^(https?:\/\/|\/|#)/i;
+/** A line that opens or closes a fenced code block, with or without a language. */
+const FENCE_PATTERN = /^\s*```/;
 
 /** Text with links, bold and code spans as React nodes; never raw HTML. */
 function renderInline(text: string): ReactNode[] {
@@ -44,14 +46,25 @@ function renderInline(text: string): ReactNode[] {
 }
 
 interface Block {
-  kind: 'heading' | 'bullets' | 'numbers' | 'paragraph';
+  kind: 'heading' | 'bullets' | 'numbers' | 'paragraph' | 'code';
   level: number;
   lines: string[];
 }
 
 function toBlocks(markdown: string): Block[] {
   const blocks: Block[] = [];
+  let code: Block | null = null;
   for (const line of markdown.split(/\r?\n/)) {
+    if (code !== null) {
+      if (FENCE_PATTERN.test(line)) code = null;
+      else code.lines.push(line);
+      continue;
+    }
+    if (FENCE_PATTERN.test(line)) {
+      code = { kind: 'code', level: 0, lines: [] };
+      blocks.push(code);
+      continue;
+    }
     if (line.trim() === '') {
       blocks.push({ kind: 'paragraph', level: 0, lines: [] });
       continue;
@@ -76,7 +89,10 @@ function toBlocks(markdown: string): Block[] {
   return blocks.filter((block) => block.lines.length > 0);
 }
 
-/** A text widget's Markdown: headings, paragraphs, lists, links, bold and code spans. */
+/**
+ * A text widget's Markdown: headings, paragraphs, lists, code blocks, links, bold and code
+ * spans.
+ */
 export function MarkdownText({ markdown }: { markdown: string }) {
   return (
     <div className="lc-cw-markdown">
@@ -86,6 +102,13 @@ export function MarkdownText({ markdown }: { markdown: string }) {
           return (
             <Box key={key} variant={block.level === 1 ? 'h2' : 'h3'}>
               {renderInline(block.lines[0] ?? '')}
+            </Box>
+          );
+        }
+        if (block.kind === 'code') {
+          return (
+            <Box key={key} variant="pre">
+              {block.lines.join('\n')}
             </Box>
           );
         }
