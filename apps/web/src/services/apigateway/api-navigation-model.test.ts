@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildHttpApiNavItems,
   buildRestApiNavItems,
+  buildWebSocketApiNavItems,
   formatApiNavText,
   withApiNameCrumb,
 } from './api-navigation-model';
@@ -101,6 +102,22 @@ describe('buildRestApiNavItems', () => {
       { text: 'API settings', href: `${REST_API_PATH}/settings` },
     ]);
     expect(new Set(links.map((link) => link.href)).size).toBe(links.length);
+  });
+});
+
+describe('buildWebSocketApiNavItems', () => {
+  it('should list the routes, stages and settings of the API after the service links', () => {
+    // Act
+    const links = collectLinks(buildWebSocketApiNavItems(API_ID, 'chat'));
+
+    // Assert
+    const apiPath = `/apigateway/apis/websocket/${API_ID}`;
+    expect(links.slice(-4)).toEqual([
+      { text: `API: chat(${API_ID})`, href: apiPath },
+      { text: 'Routes', href: `${apiPath}/routes` },
+      { text: 'Stages', href: `${apiPath}/stages` },
+      { text: 'API settings', href: `${apiPath}/settings` },
+    ]);
   });
 });
 

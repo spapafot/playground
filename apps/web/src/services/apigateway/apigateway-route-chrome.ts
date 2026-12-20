@@ -4,6 +4,8 @@ import {
   HttpApiNavigation,
   RestApiBreadcrumbs,
   RestApiNavigation,
+  WebSocketApiBreadcrumbs,
+  WebSocketApiNavigation,
 } from './ApiNavigation';
 import { apigatewayPaths } from './apigateway-paths';
 
@@ -30,6 +32,10 @@ export function httpApiBreadcrumbs(params: RouteParams): Breadcrumb[] {
 export const HTTP_API_CHROME = {
   sideNavigation: HttpApiNavigation,
   breadcrumbGroup: HttpApiBreadcrumbs,
+};
+export const WEBSOCKET_API_CHROME = {
+  sideNavigation: WebSocketApiNavigation,
+  breadcrumbGroup: WebSocketApiBreadcrumbs,
 };
 export const REST_API_CHROME = {
   sideNavigation: RestApiNavigation,

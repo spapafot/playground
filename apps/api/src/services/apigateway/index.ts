@@ -25,6 +25,7 @@ import { createVpcLinksService } from './vpc-links/vpc-links-service.js';
 import { createApiKeysService } from './api-keys/api-keys-service.js';
 import { createClientCertificatesService } from './client-certificates/client-certificates-service.js';
 import { createApiImportService } from './api-import/api-import-service.js';
+import { createWebSocketApiService } from './websocket-apis/websocket-api-service.js';
 import { createAccessAssociationsService } from './domain-names/access-associations-service.js';
 import { createApiMappingsService } from './domain-names/api-mappings-service.js';
 import { createDomainNamesService } from './domain-names/domain-names-service.js';
@@ -85,6 +86,7 @@ export const apigatewayModule: ServiceModule = {
         apiMappings,
         accessAssociations,
         apiImport: createApiImportService(context),
+        webSocketApis: createWebSocketApiService(context),
       }),
       countResources: apis.countApis,
     };

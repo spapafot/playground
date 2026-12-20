@@ -3,11 +3,16 @@ export const APIGATEWAY_BASE_PATH = '/apigateway';
 const APIS_PATH = `${APIGATEWAY_BASE_PATH}/apis`;
 const HTTP_APIS_PATH = `${APIGATEWAY_BASE_PATH}/apis/http`;
 const REST_APIS_PATH = `${APIGATEWAY_BASE_PATH}/apis/rest`;
+const WEBSOCKET_APIS_PATH = `${APIGATEWAY_BASE_PATH}/apis/websocket`;
 const LAMBDA_FUNCTIONS_PATH = '/lambda/functions';
 const REST_METHOD_PATTERN = `${REST_APIS_PATH}/:apiId/resources/:resourceId/methods/:httpMethod`;
 
 function httpApiPath(apiId: string): string {
   return `${HTTP_APIS_PATH}/${encodeURIComponent(apiId)}`;
+}
+
+function webSocketApiPath(apiId: string): string {
+  return `${WEBSOCKET_APIS_PATH}/${encodeURIComponent(apiId)}`;
 }
 
 function restApiPath(apiId: string): string {
@@ -32,6 +37,16 @@ export const apigatewayPaths = {
   createHttpApi: `${APIS_PATH}/create/http`,
   createRestApi: `${APIS_PATH}/create/rest`,
   importHttpApi: `${APIS_PATH}/create/http/import`,
+  createWebSocketApi: `${APIS_PATH}/create/websocket`,
+  webSocketApiPattern: `${WEBSOCKET_APIS_PATH}/:apiId`,
+  webSocketRoutesPattern: `${WEBSOCKET_APIS_PATH}/:apiId/routes`,
+  webSocketStagesPattern: `${WEBSOCKET_APIS_PATH}/:apiId/stages`,
+  webSocketSettingsPattern: `${WEBSOCKET_APIS_PATH}/:apiId/settings`,
+  /** Redirects to Routes; the API nav link points here so no two links share an href. */
+  webSocketApi: webSocketApiPath,
+  webSocketRoutes: (apiId: string) => `${webSocketApiPath(apiId)}/routes`,
+  webSocketStages: (apiId: string) => `${webSocketApiPath(apiId)}/stages`,
+  webSocketSettings: (apiId: string) => `${webSocketApiPath(apiId)}/settings`,
   httpApiPattern: `${HTTP_APIS_PATH}/:apiId`,
   httpRoutesPattern: `${HTTP_APIS_PATH}/:apiId/routes`,
   httpCreateRoutePattern: `${HTTP_APIS_PATH}/:apiId/routes/create`,

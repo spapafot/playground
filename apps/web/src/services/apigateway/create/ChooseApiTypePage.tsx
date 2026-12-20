@@ -14,11 +14,10 @@ interface ApiTypeCard {
   description: string;
   worksWith: string;
   href: string;
-  importHref: string;
+  /** WebSocket APIs cannot be imported, as in the console. */
+  importHref: string | null;
 }
 
-// Only the types the emulator serves end to end. WebSocket APIs get an endpoint on a port the
-// container does not publish.
 const API_TYPE_CARDS: ApiTypeCard[] = [
   {
     title: 'HTTP API',
@@ -27,6 +26,14 @@ const API_TYPE_CARDS: ApiTypeCard[] = [
     worksWith: 'Lambda, HTTP backends',
     href: apigatewayPaths.createHttpApi,
     importHref: apigatewayPaths.importHttpApi,
+  },
+  {
+    title: 'WebSocket API',
+    description:
+      'Build a WebSocket API using persistent connections for real-time use cases such as chat applications or dashboards.',
+    worksWith: 'Lambda, HTTP, AWS Services',
+    href: apigatewayPaths.createWebSocketApi,
+    importHref: null,
   },
   {
     title: 'REST API',
@@ -68,12 +75,14 @@ export function ChooseApiTypePage() {
               </div>
               <Box textAlign="right">
                 <SpaceBetween direction="horizontal" size="xs">
-                  <Button
-                    ariaLabel={`Import ${card.title}`}
-                    onClick={() => navigate(card.importHref)}
-                  >
-                    Import
-                  </Button>
+                  {card.importHref && (
+                    <Button
+                      ariaLabel={`Import ${card.title}`}
+                      onClick={() => card.importHref && navigate(card.importHref)}
+                    >
+                      Import
+                    </Button>
+                  )}
                   <Button
                     variant="primary"
                     ariaLabel={`Build ${card.title}`}

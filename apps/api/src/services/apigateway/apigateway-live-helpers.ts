@@ -103,6 +103,11 @@ export async function expectStatus(response: Response, expectedStatus: number): 
   expect(response.status, await response.text()).toBe(expectedStatus);
 }
 
+/** The agent that trusts the emulator's CA, for calls the SDK does not make. */
+export function emulatorHttpsAgent(): https.Agent {
+  return connection.getSession().httpsAgent;
+}
+
 /** A server certificate to trust instead of the emulator's CA, and the name it is for. */
 export interface TrustedServer {
   certificate: string;
@@ -122,7 +127,7 @@ export function invokeDeployedApi(
   const { trustedServer } = options;
   const agent = trustedServer
     ? new https.Agent({ ca: trustedServer.certificate, servername: trustedServer.serverName })
-    : connection.getSession().httpsAgent;
+    : emulatorHttpsAgent();
   return new Promise((resolve, reject) => {
     const request = https.request(
       url,

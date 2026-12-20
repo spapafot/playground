@@ -1,0 +1,132 @@
+import Checkbox from '@cloudscape-design/components/checkbox';
+import FormField from '@cloudscape-design/components/form-field';
+import Input from '@cloudscape-design/components/input';
+import Select from '@cloudscape-design/components/select';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import Textarea from '@cloudscape-design/components/textarea';
+
+import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
+import { ROUTE_METHODS } from '../apigateway-format';
+import {
+  canAnswer,
+  type IntegrationDraft,
+  type IntegrationType,
+  type RouteDraft,
+  type RouteErrors,
+} from './websocket-model';
+
+const INTEGRATION_TYPE_OPTIONS: { value: IntegrationType; label: string; description: string }[] = [
+  { value: 'lambda', label: 'Lambda', description: 'Invoke a Lambda function.' },
+  { value: 'http', label: 'HTTP', description: 'Send the message to an HTTP endpoint.' },
+  {
+    value: 'mock',
+    label: 'Mock',
+    description: 'Answer with a fixed response, without a backend.',
+  },
+];
+// A WebSocket message is forwarded with one concrete method, so ANY does not apply
+const METHOD_OPTIONS = ROUTE_METHODS.filter((method) => method !== 'ANY').map((method) => ({
+  value: method,
+  label: method,
+}));
+
+interface RouteIntegrationFieldsProps {
+  route: RouteDraft;
+  errors: RouteErrors;
+  /** Tells apart the fields of several routes on one page. */
+  labelSuffix?: string;
+  onChange: (changes: Partial<RouteDraft>) => void;
+}
+
+/** Built without a capture: the integration a route invokes and whether it answers. */
+export function RouteIntegrationFields({
+  route,
+  errors,
+  labelSuffix = '',
+  onChange,
+}: RouteIntegrationFieldsProps) {
+  const integration = route.integration;
+
+  function changeIntegration(changes: Partial<IntegrationDraft>): void {
+    onChange({ integration: { ...integration, ...changes } });
+  }
+
+  return (
+    <SpaceBetween size="m">
+      <FormField label="Integration type">
+        <Select
+          selectedOption={
+            INTEGRATION_TYPE_OPTIONS.find((option) => option.value === integration.type) ?? null
+          }
+          options={INTEGRATION_TYPE_OPTIONS}
+          ariaLabel={`Integration type${labelSuffix}`}
+          onChange={({ detail }) =>
+            changeIntegration({ type: detail.selectedOption.value as IntegrationType })
+          }
+        />
+      </FormField>
+      {integration.type === 'lambda' && (
+        <>
+          <LambdaFunctionField
+            value={integration.functionArn}
+            errorText={errors.function}
+            ariaLabel={`Lambda function${labelSuffix}`}
+            onChange={(functionArn) => changeIntegration({ functionArn })}
+          />
+          <Checkbox
+            checked={integration.grantPermission}
+            description="API Gateway needs a resource-based permission on the function to invoke it."
+            onChange={({ detail }) => changeIntegration({ grantPermission: detail.checked })}
+          >
+            Grant API Gateway permission to invoke your Lambda function
+          </Checkbox>
+        </>
+      )}
+      {integration.type === 'http' && (
+        <SpaceBetween size="m" direction="horizontal">
+          <FormField label="HTTP method">
+            <Select
+              selectedOption={{ value: integration.method, label: integration.method }}
+              options={METHOD_OPTIONS}
+              ariaLabel={`HTTP method${labelSuffix}`}
+              onChange={({ detail }) =>
+                changeIntegration({ method: detail.selectedOption.value ?? 'POST' })
+              }
+            />
+          </FormField>
+          <FormField label="URL endpoint" errorText={errors.url}>
+            <Input
+              value={integration.url}
+              placeholder="https://example.com"
+              ariaLabel={`URL endpoint${labelSuffix}`}
+              onChange={({ detail }) => changeIntegration({ url: detail.value })}
+            />
+          </FormField>
+        </SpaceBetween>
+      )}
+      {integration.type === 'mock' && (
+        <FormField
+          label="Response"
+          description="What the route sends back when it answers the client."
+          errorText={errors.responseBody}
+        >
+          <Textarea
+            value={integration.responseBody}
+            ariaLabel={`Response${labelSuffix}`}
+            rows={3}
+            onChange={({ detail }) => changeIntegration({ responseBody: detail.value })}
+          />
+        </FormField>
+      )}
+      {canAnswer(route.routeKey.trim()) && (
+        <Checkbox
+          checked={route.twoWay}
+          description="Adds a route response, so the client receives what the integration returns."
+          onChange={({ detail }) => onChange({ twoWay: detail.checked })}
+        >
+          Send the integration's response to the client
+        </Checkbox>
+      )}
+    </SpaceBetween>
+  );
+}

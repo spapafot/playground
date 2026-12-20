@@ -50,7 +50,7 @@ describe('ApiListPage', () => {
       expect(screen.getByRole('heading', { name: /^APIs/ })).toHaveTextContent('(0/3)');
     });
 
-    it('should list a WebSocket API without a link, since its pages are not built', async () => {
+    it('should link a WebSocket API to its routes', async () => {
       // Arrange
       mockApi({ [APIS_API_PATH]: { body: { apis: [webSocketApi] } } });
 
@@ -58,8 +58,10 @@ describe('ApiListPage', () => {
       renderApp(APIS_PATH);
 
       // Assert
-      expect(await screen.findByText('chat-api')).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'chat-api' })).not.toBeInTheDocument();
+      expect(await screen.findByRole('link', { name: 'chat-api' })).toHaveAttribute(
+        'href',
+        `/apigateway/apis/websocket/${webSocketApi.id}/routes`,
+      );
       expect(within(getRowOf('chat-api')).getByText('WebSocket')).toBeInTheDocument();
     });
 

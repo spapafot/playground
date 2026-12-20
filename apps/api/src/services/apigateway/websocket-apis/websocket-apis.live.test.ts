@@ -1,0 +1,202 @@
+import { afterEach, expect, it } from 'vitest';
+import { describeLive, uniqueName } from '../../../test/live-emulator.js';
+import {
+  app,
+  createTestFunction,
+  emulatorHttpsAgent,
+  expectStatus,
+  LIVE_NAME_PREFIX,
+  readJson,
+  sendJson,
+} from '../apigateway-live-helpers.js';
+import type { WebSocketApiDetail, WebSocketRoute, WebSocketStage } from './websocket-mappers.js';
+import { exchangeWebSocketMessage } from './websocket-test-client.js';
+
+const API_PATH = '/api/apigateway/websocket-apis';
+// A one-way route sends nothing back, so the test waits this long before calling it silent
+const ONE_WAY_WAIT_MS = 1500;
+const ANSWER_WAIT_MS = 5000;
+const PONG = '{"pong": true}';
+const ECHO_FUNCTION_SOURCE = `export const handler = async (event) => ({
+  statusCode: 200,
+  body: JSON.stringify({ route: event.requestContext.routeKey, body: event.body }),
+});`;
+
+const cleanups: (() => unknown)[] = [];
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+function send(url: string, action: string, waitMs = ANSWER_WAIT_MS): Promise<string | null> {
+  return exchangeWebSocketMessage(url, JSON.stringify({ action }), emulatorHttpsAgent(), waitMs);
+}
+
+function stageUrl(stages: WebSocketStage[], name: string): string {
+  const url = stages.find((stage) => stage.name === name)?.url;
+  expect(url, `stage ${name}`).toMatch(/^wss:\/\//);
+  return url ?? '';
+}
+
+describeLive('API Gateway WebSocket APIs (live)', () => {
+  it('should create an API whose routes answer through an auto-deploy stage', async () => {
+    // Arrange
+    const name = uniqueName(`${LIVE_NAME_PREFIX}-ws`);
+    const echo = await createTestFunction(name, ECHO_FUNCTION_SOURCE);
+    cleanups.push(echo.remove);
+
+    // Act
+    const { api } = await readJson<{ api: WebSocketApiDetail }>(
+      await sendJson(API_PATH, 'POST', {
+        name,
+        routeSelectionExpression: '$request.body.action',
+        ipAddressType: 'ipv4',
+        routes: [
+          {
+            routeKey: 'ping',
+            integration: { type: 'mock', responseBody: PONG },
+            twoWay: true,
+          },
+          {
+            routeKey: '$default',
+            integration: { type: 'lambda', functionArn: echo.functionArn, grantPermission: true },
+            twoWay: true,
+          },
+        ],
+        stage: { name: 'production', autoDeploy: true },
+      }),
+      201,
+    );
+    cleanups.push(() => app.request(`/api/apigateway/http-apis/${api.id}`, { method: 'DELETE' }));
+    const { stages } = await readJson<{ stages: WebSocketStage[] }>(
+      await app.request(`${API_PATH}/${api.id}/stages`),
+      200,
+    );
+    const url = stageUrl(stages, 'production');
+
+    // Assert
+    expect(await send(url, 'ping')).toBe(PONG);
+    expect(JSON.parse((await send(url, 'other')) ?? '{}')).toEqual({
+      route: '$default',
+      body: JSON.stringify({ action: 'other' }),
+    });
+  });
+
+  it('should change, deploy and delete routes', async () => {
+    // Arrange
+    const name = uniqueName(`${LIVE_NAME_PREFIX}-ws`);
+    const { api } = await readJson<{ api: WebSocketApiDetail }>(
+      await sendJson(API_PATH, 'POST', {
+        name,
+        description: 'Live test',
+        routeSelectionExpression: '$request.body.action',
+        ipAddressType: 'ipv4',
+        routes: [],
+        stage: null,
+      }),
+      201,
+    );
+    cleanups.push(() => app.request(`/api/apigateway/http-apis/${api.id}`, { method: 'DELETE' }));
+    const created = await readJson<{ routes: WebSocketRoute[] }>(
+      await sendJson(`${API_PATH}/${api.id}/routes`, 'POST', {
+        routeKey: 'ping',
+        integration: { type: 'mock', responseBody: PONG },
+        twoWay: true,
+      }),
+      201,
+    );
+    const ping = created.routes.find((route) => route.routeKey === 'ping');
+    await readJson(
+      await sendJson(`${API_PATH}/${api.id}/stages`, 'POST', {
+        name: 'manual',
+        description: '',
+        autoDeploy: false,
+      }),
+      201,
+    );
+
+    // Act
+    const { stages } = await readJson<{ stages: WebSocketStage[] }>(
+      await sendJson(`${API_PATH}/${api.id}/deployments`, 'POST', {
+        stageName: 'manual',
+        description: 'First',
+      }),
+      201,
+    );
+    const url = stageUrl(stages, 'manual');
+    const twoWayAnswer = await send(url, 'ping');
+    const updated = await readJson<{ routes: WebSocketRoute[] }>(
+      await sendJson(`${API_PATH}/${api.id}/routes/${ping?.id}`, 'PUT', {
+        integration: { type: 'mock', responseBody: PONG },
+        twoWay: false,
+      }),
+      200,
+    );
+    await readJson(
+      await sendJson(`${API_PATH}/${api.id}/deployments`, 'POST', {
+        stageName: 'manual',
+        description: '',
+      }),
+      201,
+    );
+    const oneWayAnswer = await send(url, 'ping', ONE_WAY_WAIT_MS);
+    await expectStatus(
+      await app.request(`${API_PATH}/${api.id}/routes/${ping?.id}`, { method: 'DELETE' }),
+      204,
+    );
+    const { routes: remaining } = await readJson<{ routes: WebSocketRoute[] }>(
+      await app.request(`${API_PATH}/${api.id}/routes`),
+      200,
+    );
+
+    // Assert
+    expect(ping).toMatchObject({
+      twoWay: true,
+      integration: { type: 'mock', responseBody: PONG },
+    });
+    expect(twoWayAnswer).toBe(PONG);
+    expect(updated.routes).toEqual([expect.objectContaining({ routeKey: 'ping', twoWay: false })]);
+    expect(oneWayAnswer).toBeNull();
+    expect(remaining).toEqual([]);
+  });
+
+  it('should rename an API and change its route selection expression', async () => {
+    // Arrange
+    const name = uniqueName(`${LIVE_NAME_PREFIX}-ws`);
+    const { api } = await readJson<{ api: WebSocketApiDetail }>(
+      await sendJson(API_PATH, 'POST', {
+        name,
+        description: 'Before',
+        routeSelectionExpression: '$request.body.action',
+        ipAddressType: 'dualstack',
+        routes: [],
+        stage: null,
+      }),
+      201,
+    );
+    cleanups.push(() => app.request(`/api/apigateway/http-apis/${api.id}`, { method: 'DELETE' }));
+
+    // Act
+    await readJson(
+      await sendJson(`${API_PATH}/${api.id}`, 'PUT', {
+        name: `${name}-renamed`,
+        description: '',
+        routeSelectionExpression: '$request.body.type',
+      }),
+      200,
+    );
+    const { api: loaded } = await readJson<{ api: WebSocketApiDetail }>(
+      await app.request(`${API_PATH}/${api.id}`),
+      200,
+    );
+
+    // Assert
+    expect(loaded).toMatchObject({
+      name: `${name}-renamed`,
+      description: null,
+      routeSelectionExpression: '$request.body.type',
+      ipAddressType: 'dualstack',
+    });
+    expect(loaded.apiEndpoint).toMatch(/^wss:\/\//);
+  });
+});

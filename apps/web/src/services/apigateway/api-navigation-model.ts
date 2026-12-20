@@ -86,6 +86,25 @@ export function buildRestApiNavItems(
   ];
 }
 
+/** Built without a capture: the sections Playground has for a WebSocket API. */
+export function buildWebSocketApiNavItems(
+  apiId: string,
+  apiName: string | undefined,
+): SideNavigationProps.Item[] {
+  return [
+    link('APIs', apigatewayPaths.apis),
+    link('Custom domain names', apigatewayPaths.domainNames),
+    link('Domain name access associations', apigatewayPaths.accessAssociations),
+    link('VPC links', apigatewayPaths.vpcLinks),
+    { type: 'divider' },
+    link(formatApiNavText(apiId, apiName), apigatewayPaths.webSocketApi(apiId)),
+    { type: 'divider' },
+    link('Routes', apigatewayPaths.webSocketRoutes(apiId)),
+    link('Stages', apigatewayPaths.webSocketStages(apiId)),
+    link('API settings', apigatewayPaths.webSocketSettings(apiId)),
+  ];
+}
+
 /** Turns the API crumb, which holds the ID, into the console's "<name> (<id>)" once loaded. */
 export function withApiNameCrumb(
   items: readonly Breadcrumb[],

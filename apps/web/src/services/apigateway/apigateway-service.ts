@@ -24,6 +24,10 @@ import {
   ACCESS_ASSOCIATIONS_TITLE,
 } from './access-associations/access-associations-routes';
 import { DOMAIN_NAME_ROUTES, DOMAIN_NAMES_TITLE } from './domain-names/domain-names-routes';
+import {
+  CREATE_WEBSOCKET_API_ROUTES,
+  WEBSOCKET_API_ROUTES,
+} from './websocket-api/websocket-routes';
 import { VPC_LINK_ROUTES, VPC_LINKS_TITLE } from './vpc-links/vpc-links-routes';
 import {
   apiId,
@@ -176,6 +180,8 @@ export const apigatewayService: ServiceDefinition = {
       ],
       closesNavigation: true,
     },
+    ...CREATE_WEBSOCKET_API_ROUTES,
+    ...WEBSOCKET_API_ROUTES,
     {
       path: apigatewayPaths.httpApiPattern,
       component: HttpApiDetailPage,

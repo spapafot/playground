@@ -1,0 +1,345 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { FUNCTION_ARN, lambdaFunctionOptions } from '../apigateway-test-data';
+import type { WebSocketApiDetail, WebSocketRoute, WebSocketStage } from './websocket-types';
+
+const API_ID = 'ws01chat02';
+const API_PATH = `/api/apigateway/websocket-apis/${API_ID}`;
+const PAGE_PATH = `/apigateway/apis/websocket/${API_ID}`;
+const chatApi: WebSocketApiDetail = {
+  id: API_ID,
+  name: 'chat',
+  description: 'Chat rooms',
+  routeSelectionExpression: '$request.body.action',
+  apiEndpoint: 'wss://127.0.0.1:9301',
+  ipAddressType: 'ipv4',
+  createdDate: '2026-12-01T10:00:00.000Z',
+};
+const routes: WebSocketRoute[] = [
+  {
+    id: 'r1',
+    routeKey: '$connect',
+    integration: {
+      id: 'i1',
+      type: 'lambda',
+      functionArn: FUNCTION_ARN,
+      method: null,
+      url: null,
+      responseBody: null,
+    },
+    twoWay: false,
+  },
+  {
+    id: 'r2',
+    routeKey: 'ping',
+    integration: {
+      id: 'i2',
+      type: 'mock',
+      functionArn: null,
+      method: null,
+      url: null,
+      responseBody: '{"pong": true}',
+    },
+    twoWay: true,
+  },
+];
+const stages: WebSocketStage[] = [
+  {
+    name: 'manual',
+    description: null,
+    autoDeploy: false,
+    deploymentId: null,
+    lastDeploymentStatusMessage: null,
+    createdDate: null,
+    lastUpdatedDate: null,
+    url: 'wss://127.0.0.1:9301/manual',
+  },
+  {
+    name: 'production',
+    description: null,
+    autoDeploy: true,
+    deploymentId: 'dep001',
+    lastDeploymentStatusMessage: null,
+    createdDate: null,
+    lastUpdatedDate: null,
+    url: 'wss://127.0.0.1:9301/production',
+  },
+];
+
+function mockWebSocketApi(overrides: Parameters<typeof mockApi>[0] = {}) {
+  return mockApi({
+    [API_PATH]: { body: { api: chatApi } },
+    [`${API_PATH}/routes`]: { body: { routes } },
+    [`${API_PATH}/stages`]: { body: { stages } },
+    '/api/lambda/functions': { body: { functions: lambdaFunctionOptions } },
+    ...overrides,
+  });
+}
+
+describe('Create WebSocket API page', () => {
+  it('should check the form, then create the API with its routes and stage', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi({
+      'POST /api/apigateway/websocket-apis': { status: 201, body: { api: chatApi } },
+    });
+    renderApp('/apigateway/apis/create/websocket');
+    await user.click(await screen.findByRole('button', { name: 'Add custom route' }));
+    await user.click(screen.getByRole('button', { name: 'Create API' }));
+    expect(await screen.findByText('Enter an API name.')).toBeInTheDocument();
+    expect(screen.getByText('Enter a route key.')).toBeInTheDocument();
+    expect(screen.getByText('Choose a Lambda function or enter its ARN.')).toBeInTheDocument();
+
+    // Act
+    await user.type(screen.getByPlaceholderText('My WebSocket API'), 'chat');
+    await user.type(screen.getByPlaceholderText('sendmessage'), 'ping');
+    // The custom route comes first, so the first integration type belongs to it
+    const [pingIntegrationType] = screen.getAllByRole('button', { name: /^Integration type/ });
+    await user.click(pingIntegrationType as HTMLElement);
+    await user.click(await screen.findByRole('option', { name: /Mock/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Send the integration's response/ }));
+    await user.click(screen.getByRole('button', { name: 'Add $connect' }));
+    await user.type(screen.getByRole('combobox', { name: /Lambda function/ }), 'orders-handler');
+    await user.click(screen.getByRole('button', { name: 'Create API' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully created API chat (${API_ID}).`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', '/api/apigateway/websocket-apis')).toEqual([
+      {
+        name: 'chat',
+        routeSelectionExpression: '$request.body.action',
+        ipAddressType: 'ipv4',
+        routes: [
+          {
+            routeKey: 'ping',
+            integration: {
+              type: 'mock',
+              responseBody: '{"message": "Hello from a mock integration"}',
+            },
+            twoWay: true,
+          },
+          {
+            routeKey: '$connect',
+            integration: { type: 'lambda', functionArn: FUNCTION_ARN, grantPermission: true },
+            twoWay: false,
+          },
+        ],
+        stage: { name: 'production', autoDeploy: true },
+      },
+    ]);
+  });
+
+  it('should not offer a response for $connect, nor add it twice', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockWebSocketApi();
+    renderApp('/apigateway/apis/create/websocket');
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Add $connect' }));
+
+    // Assert
+    expect(screen.queryByRole('button', { name: 'Add $connect' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('checkbox', { name: /Send the integration's response/ }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('WebSocket API routes page', () => {
+  it('should list routes with their integrations', async () => {
+    // Arrange
+    mockWebSocketApi();
+
+    // Act
+    renderApp(`${PAGE_PATH}/routes`);
+
+    // Assert
+    const connectRow = (await screen.findByText('$connect')).closest('tr') as HTMLElement;
+    expect(within(connectRow).getByText('orders-handler (Lambda)')).toBeInTheDocument();
+    const pingRow = screen.getByText('ping').closest('tr') as HTMLElement;
+    expect(within(pingRow).getByText('Mock')).toBeInTheDocument();
+    expect(within(pingRow).getByText('Sent to the client')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'chat' })).toBeInTheDocument();
+  });
+
+  it('should refuse a taken route key and create a route with an HTTP integration', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi({
+      [`POST ${API_PATH}/routes`]: { status: 201, body: { routes } },
+    });
+    renderApp(`${PAGE_PATH}/routes`);
+    await user.click(await screen.findByRole('button', { name: 'Create route' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByPlaceholderText('sendmessage'), 'ping');
+    await user.click(within(dialog).getByRole('button', { name: 'Create route' }));
+    expect(within(dialog).getByText('The API already has a ping route.')).toBeInTheDocument();
+
+    // Act
+    await user.clear(within(dialog).getByPlaceholderText('sendmessage'));
+    await user.type(within(dialog).getByPlaceholderText('sendmessage'), 'notify');
+    await user.click(within(dialog).getByRole('button', { name: /^Integration type/ }));
+    await user.click(await within(dialog).findByRole('option', { name: /HTTP/ }));
+    await user.type(
+      within(dialog).getByPlaceholderText('https://example.com'),
+      'https://example.com/hook',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Create route' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully created route notify.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${API_PATH}/routes`)).toEqual([
+      {
+        routeKey: 'notify',
+        integration: { type: 'http', method: 'POST', url: 'https://example.com/hook' },
+        twoWay: false,
+      },
+    ]);
+  });
+
+  it('should change a route to stop answering the client', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi({
+      [`PUT ${API_PATH}/routes/r2`]: { body: { routes } },
+    });
+    renderApp(`${PAGE_PATH}/routes`);
+    await user.click(await screen.findByRole('radio', { name: /ping/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit route ping' });
+
+    // Act
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: /Send the integration's response/ }),
+    );
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Response' }), {
+      target: { value: 'ok' },
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated route ping.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/routes/r2`)).toEqual([
+      { integration: { type: 'mock', responseBody: 'ok' }, twoWay: false },
+    ]);
+  });
+
+  it('should delete the selected route', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi({ [`DELETE ${API_PATH}/routes/r1`]: { status: 204 } });
+    renderApp(`${PAGE_PATH}/routes`);
+    await user.click(await screen.findByRole('radio', { name: /\$connect/ }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Act
+    await user.type(within(dialog).getByRole('textbox'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText(/\$connect was deleted\./)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${API_PATH}/routes/r1`,
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+  });
+
+  it('should say so when the API does not exist', async () => {
+    // Arrange
+    mockWebSocketApi({
+      [API_PATH]: {
+        status: 404,
+        body: errorBody('NotFoundException', 'Invalid API identifier specified'),
+      },
+    });
+
+    // Act
+    renderApp(`${PAGE_PATH}/routes`);
+
+    // Assert
+    expect(await screen.findByText('API not found')).toBeInTheDocument();
+  });
+});
+
+describe('WebSocket API stages page', () => {
+  it('should show WebSocket URLs and deploy only stages without auto-deploy', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi({
+      [`POST ${API_PATH}/deployments`]: { status: 201, body: { stages } },
+    });
+    renderApp(`${PAGE_PATH}/stages`);
+    expect(await screen.findByText('wss://127.0.0.1:9301/production')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /production/ }));
+    expect(screen.getByRole('button', { name: 'Deploy' })).toHaveAttribute('aria-disabled', 'true');
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: /manual/ }));
+    await user.click(screen.getByRole('button', { name: 'Deploy' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Deploy to stage manual' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Deployment description' }), 'v1');
+    await user.click(within(dialog).getByRole('button', { name: 'Deploy' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully deployed to stage manual.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${API_PATH}/deployments`)).toEqual([
+      { stageName: 'manual', description: 'v1' },
+    ]);
+  });
+
+  it('should refuse a taken stage name and create a stage', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi({
+      [`POST ${API_PATH}/stages`]: { status: 201, body: { stages } },
+    });
+    renderApp(`${PAGE_PATH}/stages`);
+    await user.click(await screen.findByRole('button', { name: 'Create stage' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create stage' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Stage name' }), 'manual');
+    await user.click(within(dialog).getByRole('button', { name: 'Create stage' }));
+    expect(within(dialog).getByText('The API already has a stage manual.')).toBeInTheDocument();
+
+    // Act
+    await user.type(within(dialog).getByRole('textbox', { name: 'Stage name' }), '-2');
+    await user.click(within(dialog).getByRole('checkbox', { name: /Auto-deploy/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Create stage' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully created stage manual-2.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${API_PATH}/stages`)).toEqual([
+      { name: 'manual-2', description: '', autoDeploy: true },
+    ]);
+  });
+});
+
+describe('WebSocket API settings page', () => {
+  it('should show the endpoint and save a cleared description', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi({
+      [`PUT ${API_PATH}`]: { body: { api: { ...chatApi, description: null } } },
+    });
+    renderApp(`${PAGE_PATH}/settings`);
+    expect(await screen.findByText('wss://127.0.0.1:9301')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit API details' });
+
+    // Act
+    await user.clear(within(dialog).getByRole('textbox', { name: 'Description' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated API chat.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', API_PATH)).toEqual([
+      { name: 'chat', description: '', routeSelectionExpression: '$request.body.action' },
+    ]);
+  });
+});

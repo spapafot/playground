@@ -24,16 +24,14 @@ import { DeleteApisModal } from './DeleteApisModal';
 const RESOURCE_LABEL = 'APIs';
 const AVAILABLE_STATUS = 'AVAILABLE';
 
-/** HTTP and REST APIs have their own pages; WebSocket APIs are listed but not built. */
-function apiHref(api: ApiSummary): string | null {
+function apiHref(api: ApiSummary): string {
   if (api.protocol === 'HTTP') return apigatewayPaths.httpApi(api.id);
   if (api.protocol === 'REST') return apigatewayPaths.restResources(api.id);
-  return null;
+  return apigatewayPaths.webSocketRoutes(api.id);
 }
 
 function ApiNameCell({ api }: { api: ApiSummary }) {
-  const href = apiHref(api);
-  return href ? <RouterLink href={href}>{api.name}</RouterLink> : <>{api.name}</>;
+  return <RouterLink href={apiHref(api)}>{api.name}</RouterLink>;
 }
 
 function ApiStatusCell({ apiStatus }: { apiStatus: string | null }) {
