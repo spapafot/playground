@@ -115,6 +115,56 @@ describe('Log Analytics tools', () => {
     expect(sentQueries(fetchMock)[0]?.logGroupNames).toEqual([ESSENTIALS_GROUP_NAME]);
   });
 
+  it('should query only the log groups whose names start with a prefix filter', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(pageRoutes());
+    renderApp(PAGE_PATH);
+    await waitForPage();
+    await user.click(screen.getByRole('button', { name: /Log class/ }));
+    await user.click(await screen.findByRole('option', { name: 'Essentials' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add filter' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Log group name prefix/ }));
+    const prefix = screen.getByRole('textbox', { name: /Log group name prefix/ });
+    await user.type(prefix, '/lc-logs/a, /bad prefix');
+    expect(
+      screen.getByText('Log group names use letters, numbers and the characters . - _ / #.'),
+    ).toBeVisible();
+    await user.clear(prefix);
+    await user.type(prefix, '/lc-logs/ar');
+    await user.click(screen.getByRole('button', { name: 'Run' }));
+
+    // Assert
+    await screen.findByRole('tab', { name: 'Visualization' });
+    expect(sentQueries(fetchMock)[0]?.logGroupNames).toEqual([ESSENTIALS_GROUP_NAME]);
+    await user.click(
+      screen.getByRole('button', { name: 'Remove the log group name prefix filter' }),
+    );
+    expect(screen.queryByRole('textbox', { name: /Log group name prefix/ })).toBeNull();
+  });
+
+  it('should not run when no log group starts with the prefix', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(pageRoutes());
+    renderApp(PAGE_PATH);
+    await waitForPage();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add filter' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Log group name prefix/ }));
+    await user.type(screen.getByRole('textbox', { name: /Log group name prefix/ }), '/nothing');
+    await user.click(screen.getByRole('button', { name: 'Run' }));
+
+    // Assert
+    expect(
+      await screen.findByText('No log group of this log class starts with these prefixes.'),
+    ).toBeVisible();
+    expect(sentQueries(fetchMock)).toHaveLength(0);
+  });
+
   it('should link "Live tail" to live tail with the chosen log groups', async () => {
     // Arrange
     mockApi(pageRoutes());

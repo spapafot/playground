@@ -19,6 +19,45 @@ export function logGroupsOfClass(
   return logGroups.filter((group) => group.logGroupClass === logClass);
 }
 
+/** Logs Insights takes up to five log group name prefixes in a query's scope. */
+export const MAX_NAME_PREFIXES = 5;
+const NAME_PREFIX_PATTERN = /^[\w#./-]+$/;
+
+/** The prefixes of the "Log group name prefix" filter's text: comma-separated, without repeats. */
+export function parseNamePrefixes(text: string): string[] {
+  return [...new Set(text.split(',').map((prefix) => prefix.trim()))].filter(
+    (prefix) => prefix !== '',
+  );
+}
+
+/** Why the prefix filter's text can't scope a query, or null. */
+export function namePrefixError(text: string): string | null {
+  const prefixes = parseNamePrefixes(text);
+  if (prefixes.length === 0) return 'Enter a log group name prefix, or remove the filter.';
+  if (prefixes.length > MAX_NAME_PREFIXES) {
+    return `Enter up to ${MAX_NAME_PREFIXES} prefixes.`;
+  }
+  if (prefixes.some((prefix) => !NAME_PREFIX_PATTERN.test(prefix))) {
+    return 'Log group names use letters, numbers and the characters . - _ / #.';
+  }
+  return null;
+}
+
+/**
+ * The log groups a tab's scope offers: those of its log class, and with the prefix filter
+ * (null when it is not added) those whose names start with one of its prefixes.
+ */
+export function logGroupsInScope(
+  logGroups: readonly LogGroupSummary[],
+  logClass: InsightsLogClass,
+  namePrefixText: string | null,
+): LogGroupSummary[] {
+  const ofClass = logGroupsOfClass(logGroups, logClass);
+  if (namePrefixText === null || namePrefixError(namePrefixText) !== null) return ofClass;
+  const prefixes = parseNamePrefixes(namePrefixText);
+  return ofClass.filter((group) => prefixes.some((prefix) => group.name.startsWith(prefix)));
+}
+
 /** The pipeline's commands, split on pipes outside quotes and regular expressions. */
 export function splitCommands(queryText: string): string[] {
   const commands: string[] = [];

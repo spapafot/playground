@@ -1,4 +1,5 @@
-// Smoke steps for Log Analytics extras: lookup tables, Undo and Redo, and a Top N tab.
+// Smoke steps for Log Analytics extras: lookup tables, Undo and Redo, a Top N tab and the log
+// group name prefix filter.
 // cloudwatch.mjs runs them on its smoke log group, after the other Log Analytics steps. The
 // group holds a JSON event with level ERROR and code 42.
 
@@ -112,6 +113,28 @@ async function runTopNTab(context) {
   await context.screenshot(page, 'logs-insights-top-n');
 }
 
+/**
+ * Scopes a query by the smoke group's name as a prefix, from "All log groups".
+ * @param {InsightsSmokeContext} context
+ */
+async function scopeByNamePrefix(context) {
+  const { page, baseUrl, logGroupName } = context;
+  context.log('Log Analytics: scope a query with a log group name prefix');
+  await context.openPage(
+    page,
+    `${baseUrl}/cloudwatch/logs-insights`,
+    page.getByText('Welcome to Log Analytics'),
+  );
+  await page.getByRole('button', { name: 'Add filter', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^Log group name prefix/ }).click();
+  await page.getByRole('textbox', { name: 'Log group name prefix' }).fill(logGroupName);
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await page
+    .getByText(/^Showing [1-9]\d* of \d+ records? matched/)
+    .waitFor({ timeout: STEP_TIMEOUT_MS });
+  await context.screenshot(page, 'logs-insights-name-prefix');
+}
+
 /** @param {InsightsSmokeContext} context */
 export async function useLogAnalyticsExtras(context) {
   const { page, baseUrl, logGroupName } = context;
@@ -123,6 +146,7 @@ export async function useLogAnalyticsExtras(context) {
   await useLookupTable(context);
   await deleteLookupTable(context);
   await runTopNTab(context);
+  await scopeByNamePrefix(context);
 }
 
 /** Deletes the lookup table when a failed run left it behind. */

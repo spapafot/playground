@@ -1,4 +1,7 @@
+import Button from '@cloudscape-design/components/button';
+import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 import FormField from '@cloudscape-design/components/form-field';
+import Input from '@cloudscape-design/components/input';
 import Multiselect from '@cloudscape-design/components/multiselect';
 import SegmentedControl from '@cloudscape-design/components/segmented-control';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
@@ -8,7 +11,13 @@ import { CustomRangePicker } from '../log-events/CustomRangePicker';
 import type { TimeZoneMode } from '../logs-format';
 import { useLogGroups } from '../logs-queries';
 import { INSIGHTS_RANGES, type QueryTab } from './insights-model';
-import { LOG_CLASS_OPTIONS, logGroupsOfClass, type InsightsLogClass } from './query-commands';
+import {
+  LOG_CLASS_OPTIONS,
+  MAX_NAME_PREFIXES,
+  logGroupsInScope,
+  namePrefixError,
+  type InsightsLogClass,
+} from './query-commands';
 
 const TIME_ZONE_OPTIONS: SelectProps.Option[] = [
   { value: 'utc', label: 'UTC timezone' },
@@ -16,6 +25,7 @@ const TIME_ZONE_OPTIONS: SelectProps.Option[] = [
 ];
 const RANGE_OPTIONS = INSIGHTS_RANGES.map((range) => ({ id: range.id, text: range.label }));
 const LOG_GROUP_TOKEN_LIMIT = 3;
+const NAME_PREFIX_FILTER = 'name-prefix';
 
 interface QueryScopeProps {
   tab: QueryTab;
@@ -24,21 +34,34 @@ interface QueryScopeProps {
   onTimeZoneChange: (timeZone: TimeZoneMode) => void;
 }
 
-/** The query scope: quick or custom range, time zone, log group and log class filters. */
+/**
+ * The query scope: quick or custom range, time zone, the log group and log class filters, and
+ * the filters "Add filter" adds (built without a capture: a log group name prefix).
+ */
 export function QueryScope({ tab, onChange, timeZone, onTimeZoneChange }: QueryScopeProps) {
   const logGroups = useLogGroups();
-  const groupsOfClass = logGroupsOfClass(logGroups.data ?? [], tab.logClass);
-  const logGroupOptions = groupsOfClass.map((group) => ({ value: group.name, label: group.name }));
+  const groupsInScope = logGroupsInScope(logGroups.data ?? [], tab.logClass, tab.namePrefixText);
+  const logGroupOptions = groupsInScope.map((group) => ({ value: group.name, label: group.name }));
+  const prefixError =
+    tab.namePrefixText === null || tab.namePrefixText.trim() === ''
+      ? null
+      : namePrefixError(tab.namePrefixText);
+
+  /** A chosen group the new scope no longer offers leaves the log group filter. */
+  function changeScope(changes: Pick<QueryTab, 'logClass' | 'namePrefixText'>): void {
+    const namesInScope = new Set(
+      logGroupsInScope(logGroups.data ?? [], changes.logClass, changes.namePrefixText).map(
+        (group) => group.name,
+      ),
+    );
+    onChange({
+      ...changes,
+      logGroupNames: tab.logGroupNames.filter((name) => namesInScope.has(name)),
+    });
+  }
 
   function changeLogClass(logClass: InsightsLogClass): void {
-    const namesOfClass = new Set(
-      logGroupsOfClass(logGroups.data ?? [], logClass).map((group) => group.name),
-    );
-    // A chosen group of the other class would no longer be offered, so it leaves the filter
-    onChange({
-      logClass,
-      logGroupNames: tab.logGroupNames.filter((name) => namesOfClass.has(name)),
-    });
+    changeScope({ logClass, namePrefixText: tab.namePrefixText });
   }
 
   return (
@@ -100,6 +123,44 @@ export function QueryScope({ tab, onChange, timeZone, onTimeZoneChange }: QueryS
             }
           />
         </FormField>
+        {tab.namePrefixText !== null ? (
+          <FormField
+            label="Log group name prefix"
+            constraintText={`Up to ${MAX_NAME_PREFIXES} prefixes, separated by commas.`}
+            errorText={prefixError}
+            secondaryControl={
+              <Button
+                variant="icon"
+                iconName="close"
+                ariaLabel="Remove the log group name prefix filter"
+                onClick={() => changeScope({ logClass: tab.logClass, namePrefixText: null })}
+              />
+            }
+          >
+            <Input
+              value={tab.namePrefixText}
+              placeholder="/aws/lambda/, /orders/"
+              onChange={({ detail }) =>
+                changeScope({ logClass: tab.logClass, namePrefixText: detail.value })
+              }
+            />
+          </FormField>
+        ) : null}
+        <div className="lc-insights-add-filter">
+          <ButtonDropdown
+            items={[
+              {
+                id: NAME_PREFIX_FILTER,
+                text: 'Log group name prefix',
+                description: 'Query the log groups whose names start with a prefix.',
+                disabled: tab.namePrefixText !== null,
+              },
+            ]}
+            onItemClick={() => onChange({ namePrefixText: '' })}
+          >
+            Add filter
+          </ButtonDropdown>
+        </div>
       </div>
     </SpaceBetween>
   );

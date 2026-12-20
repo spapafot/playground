@@ -12,7 +12,7 @@ import {
 } from './insights-model';
 import { useQueryResults, useStartQuery, useStopQuery } from './insights-queries';
 import type { QueryResult } from './insights-types';
-import { logGroupsOfClass } from './query-commands';
+import { logGroupsInScope, namePrefixError } from './query-commands';
 
 export interface QueryRun {
   /** Runs `queryText` over the tab's scope; `changes` go into the tab with it. */
@@ -37,12 +37,23 @@ export function useQueryRun(tab: QueryTab, onChange: (changes: QueryTabChanges) 
 
   function run(queryText: string, changes: QueryTabChanges = {}): void {
     if (isRunning || isWaitingForLogGroups) return;
+    const prefixError = tab.namePrefixText === null ? null : namePrefixError(tab.namePrefixText);
+    if (prefixError !== null) {
+      onChange({ ...changes, runError: prefixError });
+      return;
+    }
+    const groupsInScope = logGroupsInScope(logGroups.data ?? [], tab.logClass, tab.namePrefixText);
+    if (tab.namePrefixText !== null && groupsInScope.length === 0) {
+      onChange({
+        ...changes,
+        runError: 'No log group of this log class starts with these prefixes.',
+      });
+      return;
+    }
     const plan = planRun({
       queryText,
       selectedLogGroupNames: tab.logGroupNames,
-      allLogGroupNames: logGroupsOfClass(logGroups.data ?? [], tab.logClass).map(
-        (group) => group.name,
-      ),
+      allLogGroupNames: groupsInScope.map((group) => group.name),
     });
     if ('error' in plan) {
       onChange({ ...changes, runError: plan.error });

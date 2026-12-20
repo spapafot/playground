@@ -216,6 +216,8 @@ export interface QueryTab {
   customRange: AbsoluteRange | null;
   /** The "Log class" filter: which log groups "All log groups" and the log group filter offer. */
   logClass: InsightsLogClass;
+  /** The "Log group name prefix" filter's text (comma-separated); null while it is not added. */
+  namePrefixText: string | null;
   /** The saved query this tab was opened from or saved as; Save updates it. */
   savedQuery: { id: string; name: string } | null;
   /** The last query this tab started; its results are polled by ID. */
@@ -249,6 +251,7 @@ export function createQueryTab(
     rangeId: DEFAULT_RANGE_ID,
     customRange: null,
     logClass: DEFAULT_LOG_CLASS,
+    namePrefixText: null,
     savedQuery: null,
     queryId: null,
     ranQueryText: '',
