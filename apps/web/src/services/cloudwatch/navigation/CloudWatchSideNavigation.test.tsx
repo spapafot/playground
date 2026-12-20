@@ -45,7 +45,7 @@ describe('CloudWatchSideNavigation', () => {
     );
   });
 
-  it('should list favorites and recently visited dashboards above Dashboards', async () => {
+  it('should list favorites and recently visited dashboards above Dashboards, each once', async () => {
     // Arrange
     window.localStorage.setItem(FAVORITE_DASHBOARDS_KEY, '["orders"]');
     window.localStorage.setItem(RECENT_DASHBOARDS_KEY, '["billing","orders"]');
@@ -63,12 +63,28 @@ describe('CloudWatchSideNavigation', () => {
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'))
       .filter((href) => href?.startsWith('/cloudwatch/dashboards/'));
+    // A starred dashboard stays out of Recently visited: Cloudscape needs every href once
     expect(dashboardLinks).toEqual([
       '/cloudwatch/dashboards/orders',
       '/cloudwatch/dashboards/billing',
-      '/cloudwatch/dashboards/orders',
     ]);
     expect(navigation.queryByText('Star or open a dashboard to list it here')).toBeNull();
+  });
+
+  it('should leave out Recently visited when every visited dashboard is starred', async () => {
+    // Arrange
+    window.localStorage.setItem(FAVORITE_DASHBOARDS_KEY, '["orders"]');
+    window.localStorage.setItem(RECENT_DASHBOARDS_KEY, '["orders"]');
+    mockApi(listRoutes());
+
+    // Act
+    renderApp(cloudwatchPaths.dashboards);
+
+    // Assert
+    const navigation = sideNavigation();
+    expect(await navigation.findByText('Favorites')).toBeVisible();
+    expect(navigation.queryByText('Recently visited')).toBeNull();
+    expect(navigation.getAllByRole('link', { name: 'orders' })).toHaveLength(1);
   });
 
   it('should add a dashboard to the recents when its page loads it', async () => {

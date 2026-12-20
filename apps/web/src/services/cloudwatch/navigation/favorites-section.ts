@@ -22,11 +22,13 @@ function namedSection(text: string, names: readonly string[]): SideNavigationPro
 /**
  * The side nav's "Favorites and recents" section: starred dashboards in the order they were
  * starred, then the recently visited ones, newest first. Groups without dashboards are left out.
+ * A starred dashboard is listed only under Favorites: every link in a side nav needs its own href.
  */
 export function favoritesAndRecentsSection(
   favorites: readonly string[],
-  recents: readonly string[],
+  allRecents: readonly string[],
 ): SideNavigationProps.Section {
+  const recents = allRecents.filter((name) => !favorites.includes(name));
   const items: SideNavigationProps.Item[] = [
     ...(favorites.length > 0 ? [namedSection(FAVORITES_TEXT, favorites)] : []),
     ...(recents.length > 0 ? [namedSection(RECENTLY_VISITED_TEXT, recents)] : []),
