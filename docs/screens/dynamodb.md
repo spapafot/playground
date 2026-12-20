@@ -313,7 +313,7 @@ With Customize settings, the containers are, in order: Table class, Read/write c
 
 - A container-variant expandable section, expanded, header h2 "Scan, query or search items" + Info.
 - Tiles, 3 columns, 8 of 12 wide, radio group aria "Operation type: scan or query items": "Scan" (selected), "Query", "Search". Search is disabled with "Needs an active vector index." until the table has an ACTIVE vector index.
-- Search (built without a capture): FormField "Vector index" (select), "Search vector" (textarea, placeholder `[0.1, 0.2, 0.3]`, constraint "A JSON array of numbers, such as [0.1, 0.2, 0.3]."), "Number of results" (default 10, 1-100), then "Run". Results: a table "Search results" with the item attributes and a Score column (rounded to 4 significant digits); empty "No items matched the search vector.". A vector that isn't a JSON array of numbers gives "Enter the vector as a JSON array of numbers, such as [0.1, 0.2, 0.3].".
+- Search (built without a capture): FormField "Vector index" (select), "Search vector" (textarea, placeholder `[0.1, 0.2, 0.3]`, constraint "A JSON array of numbers, such as [0.1, 0.2, 0.3]."), "Number of results" (default 10, 1-100), then "Run". Results: a table "Search results" with the item attributes (without the vector attribute, which the emulator leaves out) and a Score column (rounded to 4 significant digits); empty "No items matched the search vector.". A vector that isn't a JSON array of numbers gives "Enter the vector as a JSON array of numbers, such as [0.1, 0.2, 0.3].".
 - FormField "Select a table or index": select, value "Table - <table name>". Options (built without a capture): "Table - <table name>", then one "Index - <index name>" per index.
 - FormField "Select attribute projection": select, value "All attributes". Options (built without a capture):
   - "All attributes"
@@ -523,7 +523,7 @@ What the emulator does that shapes these screens:
 
 ## Emulator behaviour (probed 2026-12-18)
 
-- **Indexes:** index names need at least 3 characters. A new global index keeps the table UPDATING for about 2 seconds and the index CREATING for about 6. Only one index change runs at a time; a second one fails with `LimitExceededException`. Vector indexes need on-demand capacity and 1 to 4096 dimensions. Vector search returns each item with a score.
+- **Indexes:** index names need at least 3 characters. A new global index keeps the table UPDATING for about 2 seconds and the index CREATING for about 6. Only one index change runs at a time; a second one fails with `LimitExceededException`. Vector indexes need on-demand capacity and 1 to 4096 dimensions. Vector search returns each item with a score. It leaves the vector attribute out, even when the index projects all attributes; the vector comes back only when `ProjectionExpression` names it, and the item then holds only the named attributes.
 - **Encryption:** "AWS managed key" is the `aws/dynamodb` KMS key.
 - **Warm throughput:** defaults to 12,000 reads and 4,000 writes per second, for the table and for each global index (set at create, on a new index, or later). The table's and several indexes' values can change in one `UpdateTable`; an index update keeps the table UPDATING for about 2 seconds. The emulator also accepts lower values; the form only offers increases, as on AWS.
 - **Streams:** turning a stream off keeps `LatestStreamArn`. A Lambda trigger needs a role with `dynamodb:DescribeStream`, `GetRecords`, `GetShardIterator` and `ListStreams`.
