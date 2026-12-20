@@ -62,6 +62,31 @@ describe('AlarmListPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: /Alarms/ })).toHaveTextContent('(3)');
   });
 
+  it('should show Type right after Name, as the spec orders the columns', async () => {
+    // Arrange
+    mockApi({ [cloudwatchApiUrls.alarms]: { body: { alarms: [breachingAlarm] } } });
+
+    // Act
+    renderApp(LIST_PATH);
+    await screen.findByRole('link', { name: 'orders-latency' });
+
+    // Assert
+    const table = screen.getByRole('table', { name: 'Alarms list view table' });
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent?.trim() ?? '')
+      .filter((text) => text !== '');
+    expect(headers).toEqual([
+      'Name',
+      'Type',
+      'State',
+      'Actions',
+      'Actions muted',
+      'Last state update (UTC)',
+      'Conditions',
+    ]);
+  });
+
   it('should show the state counters in the side nav, linking to the filtered list', async () => {
     // Arrange
     const user = userEvent.setup();

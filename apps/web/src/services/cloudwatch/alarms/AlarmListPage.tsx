@@ -42,8 +42,18 @@ const ENABLE_ACTIONS = 'enable-actions';
 const DISABLE_ACTIONS = 'disable-actions';
 const ALL_ALARMS_OPTION = 'all';
 const NO_SELECTION_REASON = 'This action requires an alarm selection.';
-const NAME_COLUMN_WIDTH = 320;
-const STATE_UPDATE_COLUMN_WIDTH = 230;
+/**
+ * Pixels per column, so the table fits the content area at 1440 px with the side navigation
+ * open; cells wrap their text, and Conditions takes the rest.
+ */
+const COLUMN_WIDTHS = {
+  name: 200,
+  type: 125,
+  state: 145,
+  actions: 105,
+  muted: 110,
+  lastStateUpdate: 170,
+} as const;
 
 const QUICK_FILTER_OPTIONS: SelectProps.Option[] = [
   { value: ALL_ALARMS_OPTION, label: 'All alarms' },
@@ -67,7 +77,13 @@ function createColumns(
       ),
       sortingField: 'name',
       isRowHeader: true,
-      width: NAME_COLUMN_WIDTH,
+      width: COLUMN_WIDTHS.name,
+    },
+    {
+      id: 'type',
+      header: 'Type',
+      cell: (alarm) => alarmTypeLabel(alarm.type),
+      width: COLUMN_WIDTHS.type,
     },
     {
       id: 'state',
@@ -77,8 +93,9 @@ function createColumns(
         return <StatusIndicator type={display.statusType}>{display.label}</StatusIndicator>;
       },
       sortingField: 'state',
+      width: COLUMN_WIDTHS.state,
     },
-    { id: 'actions', header: 'Actions', cell: formatActionsStatus },
+    { id: 'actions', header: 'Actions', cell: formatActionsStatus, width: COLUMN_WIDTHS.actions },
     {
       id: 'muted',
       header: 'Actions muted',
@@ -86,15 +103,15 @@ function createColumns(
         const ruleNames = mutedBy.get(alarm.name);
         return ruleNames ? `Muted by ${ruleNames.join(', ')}` : '-';
       },
+      width: COLUMN_WIDTHS.muted,
     },
     {
       id: 'lastStateUpdate',
       header: 'Last state update (UTC)',
       cell: (alarm) => formatUtcDateTime(alarm.stateUpdatedTimestamp),
       sortingField: 'stateUpdatedTimestamp',
-      width: STATE_UPDATE_COLUMN_WIDTH,
+      width: COLUMN_WIDTHS.lastStateUpdate,
     },
-    { id: 'type', header: 'Type', cell: (alarm) => alarmTypeLabel(alarm.type) },
     { id: 'conditions', header: 'Conditions', cell: formatConditions },
   ];
 }
@@ -214,6 +231,7 @@ function AlarmsTable() {
         variant="full-page"
         stickyHeader
         resizableColumns
+        wrapLines
         selectionType="multi"
         trackBy="name"
         loading={isPending}
