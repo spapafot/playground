@@ -11,6 +11,12 @@ import { DeleteResourceModal } from '../../../../components/DeleteResourceModal'
 import { LOG_GROUP_SEARCH_PARAM } from '../../cloudwatch-paths';
 import type { TimeZoneMode } from '../logs-format';
 import { createQueryTab, type QueryTab } from './insights-model';
+import { lookupCommand, withLookupCommand } from './lookup-table-csv';
+import type { LookupTableSummary } from './lookup-tables-api';
+import { useDeleteLookupTable } from './lookup-tables-queries';
+import { LookupTableFormModal } from './LookupTableFormModal';
+import { LookupTableModal } from './LookupTableModal';
+import { LookupTablesModal } from './LookupTablesModal';
 import { QueryHistoryModal } from './QueryHistoryModal';
 import { QueryTabPanel } from './QueryTabPanel';
 import type { SavedQuery } from './saved-queries-api';
@@ -28,6 +34,10 @@ type OpenModal =
   | { kind: 'saved-queries' }
   | { kind: 'save' }
   | { kind: 'delete-saved-query'; savedQuery: SavedQuery }
+  | { kind: 'lookup-tables' }
+  | { kind: 'view-lookup-table'; name: string }
+  | { kind: 'save-lookup-table'; name: string | null }
+  | { kind: 'delete-lookup-table'; name: string }
   | null;
 
 /**
@@ -43,6 +53,7 @@ export function LogsInsightsPage() {
   const [timeZone, setTimeZone] = useState<TimeZoneMode>('utc');
   const [openModal, setOpenModal] = useState<OpenModal>(null);
   const deleteSavedQuery = useDeleteSavedQuery();
+  const deleteLookupTable = useDeleteLookupTable();
   const activeTab = tabs.find((tab) => tab.id === activeTabId);
 
   function updateTab(tabId: string, changes: Partial<QueryTab>): void {
@@ -76,6 +87,12 @@ export function LogsInsightsPage() {
     });
   }
 
+  function addLookupToQuery(table: LookupTableSummary): void {
+    if (!activeTab) return;
+    const command = lookupCommand(table.name, table.fields);
+    updateTab(activeTab.id, { queryText: withLookupCommand(activeTab.queryText, command) });
+  }
+
   function closeTab(tabId: string): void {
     const index = tabs.findIndex((tab) => tab.id === tabId);
     const remaining = tabs.filter((tab) => tab.id !== tabId);
@@ -95,6 +112,7 @@ export function LogsInsightsPage() {
             <SpaceBetween direction="horizontal" size="xs">
               <Button onClick={() => setOpenModal({ kind: 'saved-queries' })}>Saved queries</Button>
               <Button onClick={() => setOpenModal({ kind: 'history' })}>Query history</Button>
+              <Button onClick={() => setOpenModal({ kind: 'lookup-tables' })}>Lookup tables</Button>
             </SpaceBetween>
           }
         >
@@ -187,6 +205,42 @@ export function LogsInsightsPage() {
           }}
           onDismiss={() => setOpenModal({ kind: 'saved-queries' })}
         />
+      )}
+      {openModal?.kind === 'lookup-tables' && (
+        <LookupTablesModal
+          onView={(name) => setOpenModal({ kind: 'view-lookup-table', name })}
+          onCreate={() => setOpenModal({ kind: 'save-lookup-table', name: null })}
+          onEdit={(name) => setOpenModal({ kind: 'save-lookup-table', name })}
+          onDelete={(name) => setOpenModal({ kind: 'delete-lookup-table', name })}
+          onAddToQuery={addLookupToQuery}
+          onDismiss={() => setOpenModal(null)}
+        />
+      )}
+      {openModal?.kind === 'view-lookup-table' && (
+        <LookupTableModal
+          name={openModal.name}
+          onEdit={() => setOpenModal({ kind: 'save-lookup-table', name: openModal.name })}
+          onDismiss={() => setOpenModal({ kind: 'lookup-tables' })}
+        />
+      )}
+      {openModal?.kind === 'save-lookup-table' && (
+        <LookupTableFormModal
+          name={openModal.name}
+          onSaved={(name) => setOpenModal({ kind: 'view-lookup-table', name })}
+          onDismiss={() => setOpenModal({ kind: 'lookup-tables' })}
+        />
+      )}
+      {openModal?.kind === 'delete-lookup-table' && (
+        <DeleteResourceModal
+          resourceType="lookup table"
+          name={openModal.name}
+          deletion={deleteLookupTable}
+          variables={openModal.name}
+          onDismiss={() => setOpenModal({ kind: 'lookup-tables' })}
+        >
+          Queries that use the table in a lookup command fail until a table with this name exists
+          again.
+        </DeleteResourceModal>
       )}
     </ContentLayout>
   );

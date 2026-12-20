@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { InsightsService } from './insights-service.js';
+import { createLookupTableRoutes } from './lookup-tables-routes.js';
 import { logGroupName } from './routes.js';
 
 /** StartQuery's limits: queries up to 10,000 characters over at most 50 log groups. */
@@ -39,5 +40,6 @@ export function createInsightsRoutes(service: InsightsService) {
     .post('/queries/:id/stop', async (context) => {
       await service.stopQuery(context.req.param('id'));
       return context.body(null, 204);
-    });
+    })
+    .route('/', createLookupTableRoutes(service.lookupTables));
 }
