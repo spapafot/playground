@@ -17,12 +17,23 @@
 
 const CHANGED_HEADING = 'Variables work';
 const CUSTOM_WIDGET_TITLE = 'Smoke custom widget';
-// Answers HTML with the parameter and the dashboard it was called from, as the console's samples do
-const CUSTOM_WIDGET_SOURCE = `export const handler = async (event) => {
-  if (event.describe) return 'Says hello.';
-  return '<h1>Hello ' + event.name + '</h1><p>' + event.widgetContext.dashboardName + '</p>';
+const CONFIRMATION = 'Reboot it?';
+/**
+ * Answers as the console's samples do: Markdown documentation with a YAML example for describe,
+ * HTML with the parameter, the dashboard and a cwdb-action that calls the function itself (with
+ * the widget's form field), and Markdown for that action's call.
+ */
+function customWidgetSource(functionName) {
+  return `export const handler = async (event) => {
+  if (event.describe) return ['## Says hello', '', '\`\`\`yaml', 'name: smoke', '\`\`\`'].join('\\n');
+  if (event.action === 'reboot') return { markdown: '# Rebooted ' + event.widgetContext.forms.all.note };
+  return '<h1>Hello ' + event.name + '</h1><p>' + event.widgetContext.dashboardName + '</p>' +
+    '<input name="note" value="now"><a class="btn">Reboot</a>' +
+    '<cwdb-action action="call" display="popup" confirmation="${CONFIRMATION}" ' +
+    'endpoint="${functionName}">{"action": "reboot"}</cwdb-action>';
 };
 `;
+}
 
 let customWidgetRoleName = null;
 
@@ -89,7 +100,7 @@ async function createCustomWidgetFunction(context) {
   const { function: detail } = await created.json();
   customWidgetRoleName = detail.role.split('/').pop();
   const deployed = await api('PUT', `/lambda/functions/${customWidgetFunction}/code`, {
-    files: [{ path: 'index.mjs', content: CUSTOM_WIDGET_SOURCE }],
+    files: [{ path: 'index.mjs', content: customWidgetSource(customWidgetFunction) }],
   });
   if (!deployed.ok)
     throw new Error(`Deploying ${customWidgetFunction} answered ${deployed.status}.`);
@@ -105,9 +116,12 @@ async function useCustomWidget(context) {
   const dialog = page.getByRole('dialog', { name: 'Add custom widget' });
   await dialog.getByRole('combobox', { name: 'Lambda function' }).fill(customWidgetFunction);
   await dialog.getByRole('heading', { name: 'Add custom widget' }).click();
+  // Get documentation shows the function's Markdown and fills in the parameters Preview uses
+  await dialog.getByRole('button', { name: 'Get documentation' }).click();
+  await dialog.getByRole('heading', { name: 'Says hello' }).waitFor();
   await dialog
-    .locator('.ace_editor')
-    .evaluate((element) => element.env.editor.setValue('{"name": "smoke"}'));
+    .getByText("The parameters were filled in from the documentation's example.")
+    .waitFor();
   await dialog.getByRole('textbox', { name: 'Widget title - optional' }).fill(CUSTOM_WIDGET_TITLE);
   await dialog.getByRole('button', { name: 'Preview widget' }).click();
   await dialog
@@ -121,6 +135,25 @@ async function useCustomWidget(context) {
   await frame.getByText(context.dashboardName).waitFor();
   await saveDashboard(context);
   await context.screenshot(page, 'dashboard-custom-widget');
+  await useCustomWidgetAction(context);
+}
+
+/** The widget's cwdb-action: confirm, then the function's answer shows in a pop-up. */
+async function useCustomWidgetAction(context) {
+  const { page } = context;
+  context.log('Custom widget: run its cwdb-action');
+  const frame = page.locator(`iframe[title="${CUSTOM_WIDGET_TITLE}"]`).contentFrame();
+  await frame.getByRole('button', { name: 'Reboot' }).click();
+  const confirmation = page.getByRole('dialog', { name: 'Confirm action' });
+  await confirmation.getByText(CONFIRMATION).waitFor();
+  await confirmation.getByRole('button', { name: 'Confirm' }).click();
+  await confirmation.waitFor({ state: 'detached' });
+  const popup = page.getByRole('dialog', { name: CUSTOM_WIDGET_TITLE });
+  // The function read the widget's form field from widgetContext.forms.all
+  await popup.getByRole('heading', { name: 'Rebooted now' }).waitFor();
+  await context.screenshot(page, 'dashboard-custom-widget-action');
+  await popup.getByRole('button', { name: 'Close' }).click();
+  await popup.waitFor({ state: 'detached' });
 }
 
 /** @param {DashboardWidgetsContext} context */
