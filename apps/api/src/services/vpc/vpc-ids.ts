@@ -9,6 +9,7 @@ export const vpcIdSchema = idSchema('vpc', 'vpc-0123abcd');
 export const subnetIdSchema = idSchema('subnet', 'subnet-0123abcd');
 export const routeTableIdSchema = idSchema('rtb', 'rtb-0123abcd');
 export const internetGatewayIdSchema = idSchema('igw', 'igw-0123abcd');
+export const networkAclIdSchema = idSchema('acl', 'acl-0123abcd');
 export const natGatewayIdSchema = idSchema('nat', 'nat-0123abcd');
 export const allocationIdSchema = idSchema('eipalloc', 'eipalloc-0123abcd');
 export const addressAssociationIdSchema = idSchema('eipassoc', 'eipassoc-0123abcd');
@@ -35,3 +36,6 @@ export const ipv4CidrSchema = z
     /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}\/(\d|[12]\d|3[0-2])$/,
     'Expected an IPv4 CIDR block such as 10.0.0.0/16',
   );
+
+/** An IPv6 CIDR block such as 2001:db8::/64; the emulator checks the size and range. */
+export const ipv6CidrSchema = z.cidrv6({ error: 'Expected an IPv6 CIDR block such as ::/0' });

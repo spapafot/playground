@@ -4,11 +4,13 @@ import { validate } from '../../../validation.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
   ipv4CidrSchema,
+  networkAclIdSchema,
   routeTableIdSchema,
   subnetIdSchema,
   tagsSchema,
   vpcIdSchema,
 } from '../vpc-ids.js';
+import { setSubnetNetworkAcl } from '../network-acls/network-acls-service.js';
 import {
   createSubnets,
   deleteSubnet,
@@ -53,6 +55,7 @@ const settingsSchema = z
   });
 
 const routeTableSchema = z.object({ routeTableId: routeTableIdSchema });
+const networkAclSchema = z.object({ networkAclId: networkAclIdSchema });
 
 /**
  * /api/vpc/subnets. POST creates the subnets in order and answers 201 with the created ones;
@@ -94,6 +97,19 @@ export function createSubnetsRoutes(context: VpcContext) {
           context.ec2(),
           request.req.valid('param').subnetId,
           request.req.valid('json').routeTableId,
+        );
+        return request.body(null, 204);
+      },
+    )
+    .put(
+      '/:subnetId/network-acl',
+      validate('param', subnetParam),
+      validate('json', networkAclSchema),
+      async (request) => {
+        await setSubnetNetworkAcl(
+          context.ec2(),
+          request.req.valid('param').subnetId,
+          request.req.valid('json').networkAclId,
         );
         return request.body(null, 204);
       },

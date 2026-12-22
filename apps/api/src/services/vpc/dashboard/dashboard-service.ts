@@ -4,6 +4,7 @@ import {
   paginateDescribeInstances,
   paginateDescribeInternetGateways,
   paginateDescribeNatGateways,
+  paginateDescribeNetworkAcls,
   paginateDescribeRouteTables,
   paginateDescribeSecurityGroups,
   paginateDescribeSubnets,
@@ -47,6 +48,8 @@ const COUNTERS = {
     (await client.send(new DescribeAddressesCommand({}))).Addresses?.length ?? 0,
   natGateways: (client: EC2Client) =>
     countPages(paginateDescribeNatGateways({ client }, {}), (page) => countLive(page.NatGateways)),
+  networkAcls: (client: EC2Client) =>
+    countPages(paginateDescribeNetworkAcls({ client }, {}), (page) => page.NetworkAcls?.length),
   securityGroups: (client: EC2Client) =>
     countPages(
       paginateDescribeSecurityGroups({ client }, {}),

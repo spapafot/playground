@@ -4,10 +4,11 @@ import type { ServiceDefinition } from '../types';
 import { createVpcRoutes } from './create-vpc/create-vpc-routes';
 import { dashboardRoutes } from './dashboard/dashboard-routes';
 import { internetGatewaysRoutes } from './internet-gateways/internet-gateways-routes';
+import { networkAclsRoutes } from './network-acls/network-acls-routes';
 import { natGatewaysRoutes } from './nat-gateways/nat-gateways-routes';
 import { routeTablesRoutes } from './route-tables/route-tables-routes';
 import { subnetsRoutes } from './subnets/subnets-routes';
-import { natGatewayPaths, VPC_BASE_PATH, vpcPaths } from './vpc-paths';
+import { natGatewayPaths, networkAclPaths, VPC_BASE_PATH, vpcPaths } from './vpc-paths';
 import { vpcsRoutes } from './vpcs/vpcs-routes';
 
 /**
@@ -33,7 +34,10 @@ const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
     type: 'section',
     text: 'Security',
     defaultExpanded: true,
-    items: [{ type: 'link', text: 'Security groups', href: ec2Paths.securityGroups }],
+    items: [
+      { type: 'link', text: 'Network ACLs', href: networkAclPaths.list },
+      { type: 'link', text: 'Security groups', href: ec2Paths.securityGroups },
+    ],
   },
 ];
 
@@ -59,5 +63,6 @@ export const vpcService: ServiceDefinition = {
     ...routeTablesRoutes,
     ...internetGatewaysRoutes,
     ...natGatewaysRoutes,
+    ...networkAclsRoutes,
   ],
 };

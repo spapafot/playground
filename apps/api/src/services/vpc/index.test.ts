@@ -74,6 +74,7 @@ describe('vpcModule', () => {
       'route-tables',
       'internet-gateways',
       'nat-gateways',
+      'network-acls',
     ]);
   });
 });

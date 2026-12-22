@@ -16,6 +16,7 @@ import {
   formatIdWithName,
   formatYesNo,
 } from '../vpc-format';
+import { NetworkAclLink } from '../components/network-links';
 import { vpcPaths } from '../vpc-paths';
 import { formatHostnameType } from './subnet-format';
 import type { SubnetSummary } from './subnet-types';
@@ -54,7 +55,7 @@ export function SubnetDetailsContainer({ subnet }: { subnet: SubnetSummary }) {
                 MISSING_VALUE
               ),
             },
-            { label: 'Network ACL', value: formatValue(subnet.networkAclId) },
+            { label: 'Network ACL', value: <NetworkAclLink networkAclId={subnet.networkAclId} /> },
           ]),
           column([
             { label: 'Subnet ARN', value: copyable('Subnet ARN', subnet.subnetArn) },

@@ -1,6 +1,6 @@
 import { CopyableValue } from '../../../components/CopyableValue';
 import { RouterLink } from '../../../components/RouterLink';
-import { vpcPaths } from '../vpc-paths';
+import { networkAclPaths, vpcPaths } from '../vpc-paths';
 
 const MISSING_VALUE = '-';
 
@@ -27,6 +27,12 @@ export function VpcLink({ vpcId }: VpcLinkProps) {
 export function SubnetLink({ subnetId }: SubnetLinkProps) {
   if (!subnetId) return <>{MISSING_VALUE}</>;
   return <RouterLink href={vpcPaths.subnet(subnetId)}>{subnetId}</RouterLink>;
+}
+
+/** A network ACL ID as a link to its page, or "-". */
+export function NetworkAclLink({ networkAclId }: { networkAclId: string | null | undefined }) {
+  if (!networkAclId) return <>{MISSING_VALUE}</>;
+  return <RouterLink href={networkAclPaths.details(networkAclId)}>{networkAclId}</RouterLink>;
 }
 
 /** VpcLink with a copy button, for key-value pairs that copy their value. */

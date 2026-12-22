@@ -15,6 +15,7 @@ const RESOURCES: VpcDashboardResources = {
   internetGateways: 1,
   elasticIps: 4,
   natGateways: 8,
+  networkAcls: 5,
   securityGroups: 6,
   runningInstances: 7,
 };
@@ -49,6 +50,10 @@ describe('VpcDashboardPage', () => {
       'href',
       '/vpc/nat-gateways',
     );
+    expect(screen.getByRole('link', { name: '5 Network ACLs' })).toHaveAttribute(
+      'href',
+      '/vpc/network-acls',
+    );
     expect(screen.getByRole('link', { name: '6 Security Groups' })).toHaveAttribute(
       'href',
       '/ec2/security-groups',
@@ -68,7 +73,7 @@ describe('VpcDashboardPage', () => {
 
     // Assert
     expect(await screen.findByRole('heading', { name: 'Resources by Region' })).toBeVisible();
-    expect(screen.queryByText('Network ACLs')).not.toBeInTheDocument();
+    expect(screen.queryByText('Customer Gateways')).not.toBeInTheDocument();
   });
 
   it('should open Create VPC from the dashboard button', async () => {

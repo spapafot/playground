@@ -20,6 +20,7 @@ import { Ec2StateIndicator } from '../../ec2/components/Ec2StateIndicator';
 import { useEc2Collection } from '../../ec2/components/use-ec2-collection';
 import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
 import { BlockPublicAccessIndicator } from '../components/BlockPublicAccessIndicator';
+import { NetworkAclLink } from '../components/network-links';
 import { TAG_FILTER_PROPERTY, useTagFilterRows } from '../components/tag-filter';
 import { formatAvailabilityZone, formatIdWithName, formatYesNo } from '../vpc-format';
 import { vpcPaths } from '../vpc-paths';
@@ -122,7 +123,7 @@ const COLUMNS: TableProps.ColumnDefinition<SubnetSummary>[] = [
   {
     id: 'networkAcl',
     header: 'Network ACL',
-    cell: (subnet) => formatValue(subnet.networkAclId),
+    cell: (subnet) => <NetworkAclLink networkAclId={subnet.networkAclId} />,
   },
   {
     id: 'defaultForAz',

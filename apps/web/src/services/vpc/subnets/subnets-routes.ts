@@ -19,6 +19,10 @@ const EditSubnetRouteTablePage = lazy(async () => ({
   default: (await import('./EditSubnetRouteTablePage')).EditSubnetRouteTablePage,
 }));
 
+const EditSubnetNetworkAclPage = lazy(async () => ({
+  default: (await import('./EditSubnetNetworkAclPage')).EditSubnetNetworkAclPage,
+}));
+
 const SUBNETS_BREADCRUMB: Breadcrumb = { text: 'Subnets', href: vpcPaths.subnets };
 
 function subnetIdOf(params: RouteParams): string {
@@ -74,6 +78,20 @@ export const subnetsRoutes: ServiceRoute[] = [
       {
         text: 'Edit route table association',
         href: vpcPaths.editSubnetRouteTable(subnetIdOf(params)),
+      },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: vpcPaths.editSubnetNetworkAclPattern,
+    component: EditSubnetNetworkAclPage,
+    pageTitle: () => 'Edit network ACL association',
+    breadcrumbs: (params) => [
+      SUBNETS_BREADCRUMB,
+      subnetCrumb(params),
+      {
+        text: 'Edit network ACL association',
+        href: vpcPaths.editSubnetNetworkAcl(subnetIdOf(params)),
       },
     ],
     closesNavigation: true,

@@ -3,6 +3,7 @@ import {
   DescribeInstancesCommand,
   DescribeInternetGatewaysCommand,
   DescribeNatGatewaysCommand,
+  DescribeNetworkAclsCommand,
   DescribeRouteTablesCommand,
   DescribeSecurityGroupsCommand,
   DescribeSubnetsCommand,
@@ -38,6 +39,7 @@ describe('GET /api/vpc/dashboard', () => {
         { NatGatewayId: 'nat-2', State: 'deleted' },
       ],
     });
+    ec2Mock.on(DescribeNetworkAclsCommand).resolves({ NetworkAcls: [{ NetworkAclId: 'acl-1' }] });
     ec2Mock
       .on(DescribeSecurityGroupsCommand)
       .resolves({ SecurityGroups: [{ GroupId: 'sg-1' }, { GroupId: 'sg-2' }] });
@@ -59,6 +61,7 @@ describe('GET /api/vpc/dashboard', () => {
           internetGateways: 1,
           elasticIps: 0,
           natGateways: 1,
+          networkAcls: 1,
           securityGroups: 2,
           runningInstances: 2,
         },

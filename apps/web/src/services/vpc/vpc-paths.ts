@@ -7,7 +7,7 @@ const INTERNET_GATEWAYS_PATH = `${VPC_BASE_PATH}/internet-gateways`;
 
 /** Detail page tabs kept in ?tab=, so a tab can be linked. */
 export type VpcDetailTab = 'resource-map' | 'tags';
-export type SubnetDetailTab = 'tags';
+export type SubnetDetailTab = 'route-table' | 'network-acl' | 'tags';
 export type RouteTableDetailTab = 'routes' | 'subnet-associations' | 'tags';
 export type InternetGatewayDetailTab = 'tags';
 
@@ -67,6 +67,9 @@ export const vpcPaths = {
   editSubnetRouteTablePattern: `${SUBNETS_PATH}/:subnetId/edit-route-table-association`,
   editSubnetRouteTable: (subnetId: string) =>
     `${child(SUBNETS_PATH, subnetId)}/edit-route-table-association`,
+  editSubnetNetworkAclPattern: `${SUBNETS_PATH}/:subnetId/edit-network-acl-association`,
+  editSubnetNetworkAcl: (subnetId: string) =>
+    `${child(SUBNETS_PATH, subnetId)}/edit-network-acl-association`,
 
   routeTables: ROUTE_TABLES_PATH,
   createRouteTablePattern: `${ROUTE_TABLES_PATH}/create`,
@@ -124,3 +127,4 @@ function resourcePaths(segment: string, idParam: string): ResourcePaths {
 }
 
 export const natGatewayPaths = resourcePaths('nat-gateways', 'natGatewayId');
+export const networkAclPaths = resourcePaths('network-acls', 'networkAclId');

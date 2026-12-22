@@ -11,7 +11,8 @@ export type VpcQueryArea =
   | 'route-tables'
   | 'internet-gateways'
   | 'availability-zones'
-  | 'nat-gateways';
+  | 'nat-gateways'
+  | 'network-acls';
 
 /** EC2's VPC, subnet and security group pickers, which VPC changes make stale. */
 const EC2_NETWORK_KEY = ['ec2', 'network'] as const;
