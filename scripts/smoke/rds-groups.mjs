@@ -200,6 +200,8 @@ async function editParameter(page) {
   await screenshot(page, 'edit-parameters');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `Successfully modified ${names.parameterGroup}.`);
+  // The edit page stays up for a moment with the same filter; wait until it has gone
+  await page.getByRole('button', { name: 'Save changes' }).waitFor({ state: 'hidden' });
   await page.getByPlaceholder('Filter parameters').fill(PARAMETER_NAME);
   const row = page.getByRole('row').filter({ hasText: PARAMETER_NAME }).first();
   await row.getByText(PARAMETER_VALUE, { exact: true }).waitFor();
