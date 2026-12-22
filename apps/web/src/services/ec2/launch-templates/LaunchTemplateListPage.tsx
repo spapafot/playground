@@ -27,8 +27,6 @@ import { useLaunchTemplate, useLaunchTemplates } from './launch-templates-querie
 import type { LaunchTemplateSummary } from './launch-templates-types';
 import { LaunchTemplatesLanding } from './LaunchTemplatesLanding';
 
-type OpenModal = 'delete' | 'tags' | null;
-
 /** The list rows, with the owner the filter can match. */
 interface TemplateRow extends LaunchTemplateSummary {
   owner: string;
@@ -101,7 +99,8 @@ export function LaunchTemplateListPage() {
   const followLink = useFollowLink();
   const templates = useLaunchTemplates();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [openModal, setOpenModal] = useState<OpenModal>(null);
+  const [deletingTemplate, setDeletingTemplate] = useState<LaunchTemplateSummary | null>(null);
+  const [taggingTemplate, setTaggingTemplate] = useState<LaunchTemplateSummary | null>(null);
   const rows: TemplateRow[] | undefined = templates.data?.map((template) => ({
     ...template,
     owner: ownerOf(template.createdBy),
@@ -150,8 +149,9 @@ export function LaunchTemplateListPage() {
     defaultSorting: { sortingColumn: { sortingField: 'createTime' }, isDescending: true },
   });
   const selected = collection.collectionProps.selectedItems?.[0];
-  // The console shows its landing page instead of an empty table
-  const showsLanding = templates.data?.length === 0;
+  // The console shows its landing page instead of an empty table; it waits for the dialog that
+  // deletes the last template, which would close without its message
+  const showsLanding = templates.data?.length === 0 && !deletingTemplate;
 
   let panel: SplitPanelDefinition | null = {
     header: 'Select a launch template',
@@ -266,7 +266,8 @@ export function LaunchTemplateListPage() {
                     { id: 'tags', text: 'Manage tags' },
                   ]}
                   onItemClick={({ detail }) => {
-                    if (detail.id === 'delete' || detail.id === 'tags') setOpenModal(detail.id);
+                    if (detail.id === 'delete') setDeletingTemplate(selected ?? null);
+                    if (detail.id === 'tags') setTaggingTemplate(selected ?? null);
                   }}
                   onItemFollow={followLink}
                 >
@@ -291,19 +292,19 @@ export function LaunchTemplateListPage() {
           />
         }
       />
-      {openModal === 'delete' && selected && (
+      {deletingTemplate && (
         <DeleteLaunchTemplateModal
-          template={selected}
-          onDismiss={() => setOpenModal(null)}
+          template={deletingTemplate}
+          onDismiss={() => setDeletingTemplate(null)}
           onDeleted={() => collection.actions.setSelectedItems([])}
         />
       )}
-      {openModal === 'tags' && selected && (
+      {taggingTemplate && (
         <ManageTagsModal
-          resourceId={selected.launchTemplateId}
-          tags={selected.tags}
+          resourceId={taggingTemplate.launchTemplateId}
+          tags={taggingTemplate.tags}
           invalidates={['launch-templates']}
-          onDismiss={() => setOpenModal(null)}
+          onDismiss={() => setTaggingTemplate(null)}
         />
       )}
     </>

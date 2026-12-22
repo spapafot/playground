@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
+import { changeSeenByListFirst } from '../row-loss-test-utils';
 import type { PlacementGroupSummary } from './placement-group-types';
 
 const API = '/api/ec2/placement-groups';
@@ -38,9 +39,12 @@ describe('Placement groups', () => {
   it('should delete the selected group after confirming', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockApi({
-      [API]: { body: { placementGroups: [partitionGroup] } },
-      [`DELETE ${API}/hpc`]: { status: 204 },
+      [API]: () => ({ body: { placementGroups: isDeleted ? [] : [partitionGroup] } }),
+      [`DELETE ${API}/hpc`]: changeSeenByListFirst(() => {
+        isDeleted = true;
+      }),
     });
     renderApp(ec2Paths.placementGroups);
     await user.click(await screen.findByRole('radio', { name: 'Select hpc' }));
@@ -54,6 +58,8 @@ describe('Placement groups', () => {
 
     // Assert
     expect(await screen.findByText('Successfully deleted placement group hpc')).toBeInTheDocument();
+    expect(await screen.findByText('No placement groups')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'DELETE', `${API}/hpc`)).toHaveLength(1);
   });
 

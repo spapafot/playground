@@ -46,8 +46,6 @@ const CSV_COLUMNS = [
   'Outbound rules count',
 ];
 
-type ListModal = 'tags' | 'delete' | null;
-
 function toCsv(groups: readonly SecurityGroupSummary[]): string {
   const rows = groups.map((group) =>
     toCsvLine([
@@ -86,7 +84,8 @@ export function SecurityGroupListPage() {
   const groups = useSecurityGroups();
   const saveName = useSaveNameTag('security-groups');
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [modal, setModal] = useState<ListModal>(null);
+  const [deletingGroups, setDeletingGroups] = useState<readonly SecurityGroupSummary[]>([]);
+  const [taggingGroup, setTaggingGroup] = useState<SecurityGroupSummary | null>(null);
   const collection = useEc2Collection(groups.data, {
     filteringProperties: [
       {
@@ -166,12 +165,12 @@ export function SecurityGroupListPage() {
   );
 
   function onAction(id: string): void {
-    if (!selected && id !== 'delete') return;
     if (id === 'view' && selected) navigate(ec2Paths.securityGroup(selected.groupId));
     if (id === 'edit-inbound' && selected) navigate(ec2Paths.editInboundRules(selected.groupId));
     if (id === 'edit-outbound' && selected) navigate(ec2Paths.editOutboundRules(selected.groupId));
     if (id === 'copy' && selected) navigate(copySecurityGroupPath(selected.groupId));
-    if (id === 'tags' || id === 'delete') setModal(id);
+    if (id === 'tags' && selected) setTaggingGroup(selected);
+    if (id === 'delete') setDeletingGroups(selectedItems);
   }
 
   function exportCsv(): void {
@@ -332,18 +331,18 @@ export function SecurityGroupListPage() {
           />
         }
       />
-      {modal === 'tags' && selected && (
+      {taggingGroup && (
         <ManageTagsModal
-          resourceId={selected.groupId}
-          tags={selected.tags}
+          resourceId={taggingGroup.groupId}
+          tags={taggingGroup.tags}
           invalidates={['security-groups']}
-          onDismiss={() => setModal(null)}
+          onDismiss={() => setTaggingGroup(null)}
         />
       )}
-      {modal === 'delete' && selectedItems.length > 0 && (
+      {deletingGroups.length > 0 && (
         <DeleteSecurityGroupsModal
-          groups={selectedItems}
-          onDismiss={() => setModal(null)}
+          groups={deletingGroups}
+          onDismiss={() => setDeletingGroups([])}
           onDeleted={(groupIds) =>
             collection.actions.setSelectedItems(
               selectedItems.filter((group) => !groupIds.includes(group.groupId)),

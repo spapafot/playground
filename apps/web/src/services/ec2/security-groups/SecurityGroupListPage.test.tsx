@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
+import { changeSeenByListFirst } from '../row-loss-test-utils';
 import {
   createGroup,
   GROUP_ID,
@@ -68,10 +69,13 @@ describe('SecurityGroupListPage', () => {
   it('should delete the selected group after the typed confirmation', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockApi({
-      [SECURITY_GROUPS_API]: { body: { securityGroups: [createGroup()] } },
+      [SECURITY_GROUPS_API]: () => ({ body: { securityGroups: isDeleted ? [] : [createGroup()] } }),
       [`${SECURITY_GROUPS_API}/${GROUP_ID}`]: { body: { securityGroup: createGroup() } },
-      [`DELETE ${SECURITY_GROUPS_API}/${GROUP_ID}`]: { status: 204 },
+      [`DELETE ${SECURITY_GROUPS_API}/${GROUP_ID}`]: changeSeenByListFirst(() => {
+        isDeleted = true;
+      }),
     });
     renderApp(ec2Paths.securityGroups);
     await user.click(await screen.findByRole('checkbox', { name: `Select ${GROUP_ID}` }));
@@ -87,6 +91,8 @@ describe('SecurityGroupListPage', () => {
     expect(
       await screen.findByText(`Successfully deleted security group ${GROUP_ID}`),
     ).toBeInTheDocument();
+    expect(await screen.findByText('No security groups')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     const deletes = fetchMock.mock.calls.filter(
       ([, init]) => (init as RequestInit | undefined)?.method === 'DELETE',
     );

@@ -28,15 +28,14 @@ import type { ElasticIpSummary } from './elastic-ip-types';
 import { DisassociateElasticIpModal, ReleaseElasticIpsModal } from './ElasticIpModals';
 import { addressTypeLabel, ElasticIpSummaryContainer } from './ElasticIpSummaryContainer';
 
-type ListModal = 'release' | 'disassociate' | null;
-
 export function ElasticIpListPage() {
   const navigate = useNavigate();
   const reportError = useReportError();
   const addresses = useElasticIps();
   const saveName = useSaveNameTag('elastic-ips');
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [modal, setModal] = useState<ListModal>(null);
+  const [releasingAddresses, setReleasingAddresses] = useState<readonly ElasticIpSummary[]>([]);
+  const [disassociatingAddress, setDisassociatingAddress] = useState<ElasticIpSummary | null>(null);
   const collection = useEc2Collection(addresses.data, {
     filteringProperties: [
       {
@@ -120,7 +119,8 @@ export function ElasticIpListPage() {
   function onAction(id: string): void {
     if (id === 'view' && selected) navigate(ec2Paths.elasticIp(selected.allocationId));
     if (id === 'associate' && selected) navigate(elasticIpPaths.associate(selected.allocationId));
-    if (id === 'release' || id === 'disassociate') setModal(id);
+    if (id === 'release') setReleasingAddresses(selectedItems);
+    if (id === 'disassociate' && selected) setDisassociatingAddress(selected);
   }
 
   const columns: TableProps.ColumnDefinition<ElasticIpSummary>[] = [
@@ -285,13 +285,16 @@ export function ElasticIpListPage() {
           />
         }
       />
-      {modal === 'disassociate' && selected && (
-        <DisassociateElasticIpModal address={selected} onDismiss={() => setModal(null)} />
+      {disassociatingAddress && (
+        <DisassociateElasticIpModal
+          address={disassociatingAddress}
+          onDismiss={() => setDisassociatingAddress(null)}
+        />
       )}
-      {modal === 'release' && selectedItems.length > 0 && (
+      {releasingAddresses.length > 0 && (
         <ReleaseElasticIpsModal
-          addresses={selectedItems}
-          onDismiss={() => setModal(null)}
+          addresses={releasingAddresses}
+          onDismiss={() => setReleasingAddresses([])}
           onReleased={(allocationIds) =>
             collection.actions.setSelectedItems(
               selectedItems.filter((address) => !allocationIds.includes(address.allocationId)),

@@ -1,9 +1,10 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
+import { changeSeenByListFirst } from '../row-loss-test-utils';
 import type { InstanceOption, NetworkInterfaceSummary } from './network-interface-types';
 
 const API = '/api/ec2/network-interfaces';
@@ -134,6 +135,35 @@ describe('Network interfaces', () => {
         'aria-disabled',
         'true',
       );
+    });
+
+    it('should delete the selected interface', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let isDeleted = false;
+      mockApi({
+        [API]: () => ({ body: { networkInterfaces: isDeleted ? [] : [networkInterface()] } }),
+        [`DELETE ${API}/${ENI_ID}`]: changeSeenByListFirst(() => {
+          isDeleted = true;
+        }),
+      });
+      renderApp(ec2Paths.networkInterfaces);
+      await user.click(await screen.findByRole('checkbox', { name: `Select ${ENI_ID}` }));
+      await openAction(user, 'Delete');
+
+      // Act
+      await user.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+      );
+
+      // Assert
+      expect(
+        await screen.findByText(`Successfully deleted network interface ${ENI_ID}`),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.queryByRole('link', { name: ENI_ID })).not.toBeInTheDocument(),
+      );
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('should show the emulator message when an attached interface is deleted', async () => {

@@ -99,7 +99,13 @@ export function DeregisterAmiModal({ image, onDismiss, onDeregistered }: Deregis
   );
 }
 
-type AmiModal = 'deregister' | 'manage-tags';
+type AmiModalId = 'deregister' | 'manage-tags';
+
+/** The dialog keeps its AMI, as the list drops a deregistered one before the dialog is done. */
+interface OpenAmiModal {
+  id: AmiModalId;
+  image: ImageSummary;
+}
 
 interface AmiActionsProps {
   /** The selected AMI, or undefined when nothing is selected. */
@@ -110,7 +116,7 @@ interface AmiActionsProps {
 /** The console's AMIs Actions menu, with the items the emulator supports. */
 export function AmiActions({ image, onDeregistered }: AmiActionsProps) {
   const followLink = useFollowLink();
-  const [openModal, setOpenModal] = useState<AmiModal | null>(null);
+  const [openModal, setOpenModal] = useState<OpenAmiModal | null>(null);
   const isOwned = image !== undefined && isOwnImage(image);
   const isPending = image !== undefined && isImagePending(image);
   const ownedReason = image && !isOwned ? NOT_OWNED_REASON : undefined;
@@ -149,23 +155,23 @@ export function AmiActions({ image, onDeregistered }: AmiActionsProps) {
       <ButtonDropdown
         items={items}
         onItemClick={({ detail }) => {
-          if (!detail.href) setOpenModal(detail.id as AmiModal);
+          if (!detail.href && image) setOpenModal({ id: detail.id as AmiModalId, image });
         }}
         onItemFollow={followLink}
       >
         Actions
       </ButtonDropdown>
-      {openModal === 'deregister' && image && (
+      {openModal?.id === 'deregister' && (
         <DeregisterAmiModal
-          image={image}
+          image={openModal.image}
           onDeregistered={onDeregistered}
           onDismiss={() => setOpenModal(null)}
         />
       )}
-      {openModal === 'manage-tags' && image && (
+      {openModal?.id === 'manage-tags' && (
         <ManageTagsModal
-          resourceId={image.imageId}
-          tags={image.tags}
+          resourceId={openModal.image.imageId}
+          tags={openModal.image.tags}
           invalidates={['images']}
           onDismiss={() => setOpenModal(null)}
         />

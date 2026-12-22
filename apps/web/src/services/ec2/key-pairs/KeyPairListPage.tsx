@@ -17,12 +17,13 @@ import { formatListDate, formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { DeleteKeyPairsModal } from './DeleteKeyPairsModal';
 import { useKeyPairs } from './key-pairs-queries';
+import type { KeyPairSummary } from './key-pair-types';
 
 export function KeyPairListPage() {
   const navigate = useNavigate();
   const keyPairs = useKeyPairs();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [deletingKeyPairs, setDeletingKeyPairs] = useState<readonly KeyPairSummary[]>([]);
   const collection = useEc2Collection(keyPairs.data, {
     filteringProperties: [
       {
@@ -138,7 +139,7 @@ export function KeyPairListPage() {
                   ]}
                   onItemClick={({ detail }) => {
                     if (detail.id === 'import') navigate(ec2Paths.importKeyPair);
-                    if (detail.id === 'delete') setIsDeleting(true);
+                    if (detail.id === 'delete') setDeletingKeyPairs(selectedItems);
                   }}
                 >
                   Actions
@@ -167,10 +168,10 @@ export function KeyPairListPage() {
           />
         }
       />
-      {isDeleting && selectedItems.length > 0 && (
+      {deletingKeyPairs.length > 0 && (
         <DeleteKeyPairsModal
-          keyPairs={selectedItems}
-          onDismiss={() => setIsDeleting(false)}
+          keyPairs={deletingKeyPairs}
+          onDismiss={() => setDeletingKeyPairs([])}
           onDeleted={(keyPairIds) =>
             collection.actions.setSelectedItems(
               selectedItems.filter((keyPair) => !keyPairIds.includes(keyPair.keyPairId)),

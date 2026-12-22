@@ -84,7 +84,7 @@ export function PlacementGroupListPage() {
   const navigate = useNavigate();
   const groups = usePlacementGroups();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [deletingGroup, setDeletingGroup] = useState<PlacementGroupSummary | null>(null);
   const collection = useEc2Collection(groups.data, {
     filteringProperties: [
       {
@@ -205,7 +205,7 @@ export function PlacementGroupListPage() {
                 />
                 <ButtonDropdown
                   items={[{ id: 'delete', text: 'Delete placement group', disabled: !selected }]}
-                  onItemClick={() => setIsDeleting(true)}
+                  onItemClick={() => setDeletingGroup(selected ?? null)}
                 >
                   Actions
                 </ButtonDropdown>
@@ -228,10 +228,10 @@ export function PlacementGroupListPage() {
           />
         }
       />
-      {isDeleting && selected && (
+      {deletingGroup && (
         <DeletePlacementGroupModal
-          group={selected}
-          onDismiss={() => setIsDeleting(false)}
+          group={deletingGroup}
+          onDismiss={() => setDeletingGroup(null)}
           onDeleted={() => collection.actions.setSelectedItems([])}
         />
       )}

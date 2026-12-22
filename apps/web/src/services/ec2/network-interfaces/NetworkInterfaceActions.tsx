@@ -27,6 +27,12 @@ type ActionId =
 
 const PRIMARY_DEVICE_INDEX = 0;
 
+/** The dialog keeps its interfaces, as the list drops deleted ones before the dialog is done. */
+interface OpenAction {
+  id: ActionId;
+  networkInterfaces: readonly NetworkInterfaceSummary[];
+}
+
 interface NetworkInterfaceActionsProps {
   /** The selected interfaces; most actions need exactly one. */
   selected: readonly NetworkInterfaceSummary[];
@@ -46,13 +52,60 @@ function detachDisabledReason(single: NetworkInterfaceSummary | undefined): stri
   return undefined;
 }
 
+interface NetworkInterfaceActionModalProps extends OpenAction {
+  onDismiss: () => void;
+  onDeleted: (networkInterfaceIds: string[]) => void;
+}
+
+function NetworkInterfaceActionModal({
+  id,
+  networkInterfaces,
+  onDismiss,
+  onDeleted,
+}: NetworkInterfaceActionModalProps) {
+  const [networkInterface] = networkInterfaces;
+  if (!networkInterface) return null;
+  const props = { networkInterface, onDismiss };
+  switch (id) {
+    case 'attach':
+      return <AttachNetworkInterfaceModal {...props} />;
+    case 'detach':
+      return <DetachNetworkInterfaceModal {...props} />;
+    case 'security-groups':
+      return <ChangeSecurityGroupsModal {...props} />;
+    case 'source-dest-check':
+      return <ChangeSourceDestCheckModal {...props} />;
+    case 'termination':
+      return <ChangeTerminationBehaviorModal {...props} />;
+    case 'description':
+      return <ChangeDescriptionModal {...props} />;
+    case 'tags':
+      return (
+        <ManageTagsModal
+          resourceId={networkInterface.networkInterfaceId}
+          tags={networkInterface.tags}
+          invalidates={['network-interfaces']}
+          onDismiss={onDismiss}
+        />
+      );
+    case 'delete':
+      return (
+        <DeleteNetworkInterfacesModal
+          networkInterfaces={networkInterfaces}
+          onDismiss={onDismiss}
+          onDeleted={onDeleted}
+        />
+      );
+  }
+}
+
 /** The list's and the detail page's "Actions" menu with its dialogs. */
 export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfaceActionsProps) {
-  const [action, setAction] = useState<ActionId | null>(null);
+  const [openAction, setOpenAction] = useState<OpenAction | null>(null);
   const single = selected.length === 1 ? selected[0] : undefined;
   const isAvailable = single?.status === 'available' && !single.attachment;
   const detachReason = detachDisabledReason(single);
-  const close = () => setAction(null);
+  const close = () => setOpenAction(null);
 
   const items: ButtonDropdownProps.Items = [
     { id: 'attach', text: 'Attach', disabled: !isAvailable },
@@ -85,42 +138,14 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
       <ButtonDropdown
         items={items}
         expandableGroups={false}
-        onItemClick={({ detail }) => setAction(detail.id as ActionId)}
+        onItemClick={({ detail }) =>
+          setOpenAction({ id: detail.id as ActionId, networkInterfaces: [...selected] })
+        }
       >
         Actions
       </ButtonDropdown>
-      {single && action === 'attach' && (
-        <AttachNetworkInterfaceModal networkInterface={single} onDismiss={close} />
-      )}
-      {single && action === 'detach' && (
-        <DetachNetworkInterfaceModal networkInterface={single} onDismiss={close} />
-      )}
-      {single && action === 'security-groups' && (
-        <ChangeSecurityGroupsModal networkInterface={single} onDismiss={close} />
-      )}
-      {single && action === 'source-dest-check' && (
-        <ChangeSourceDestCheckModal networkInterface={single} onDismiss={close} />
-      )}
-      {single && action === 'termination' && (
-        <ChangeTerminationBehaviorModal networkInterface={single} onDismiss={close} />
-      )}
-      {single && action === 'description' && (
-        <ChangeDescriptionModal networkInterface={single} onDismiss={close} />
-      )}
-      {single && action === 'tags' && (
-        <ManageTagsModal
-          resourceId={single.networkInterfaceId}
-          tags={single.tags}
-          invalidates={['network-interfaces']}
-          onDismiss={close}
-        />
-      )}
-      {action === 'delete' && selected.length > 0 && (
-        <DeleteNetworkInterfacesModal
-          networkInterfaces={selected}
-          onDismiss={close}
-          onDeleted={onDeleted}
-        />
+      {openAction && (
+        <NetworkInterfaceActionModal {...openAction} onDismiss={close} onDeleted={onDeleted} />
       )}
     </>
   );

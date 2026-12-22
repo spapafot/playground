@@ -43,13 +43,17 @@ function ownImage(overrides: Partial<ImageSummary> = {}): ImageSummary {
 }
 
 function mockImagesApi() {
+  let isDeregistered = false;
   return mockApi({
-    '/api/ec2/images?scope=self': { body: { images: [ownImage()] } },
+    '/api/ec2/images?scope=self': () => ({ body: { images: isDeregistered ? [] : [ownImage()] } }),
     '/api/ec2/images?scope=public': { body: { images: [image()] } },
     [`/api/ec2/images/${OWN_IMAGE_ID}`]: { body: { image: ownImage() } },
     [`/api/ec2/images/${AMAZON_IMAGE_ID}`]: { body: { image: image() } },
-    [`DELETE /api/ec2/images/${OWN_IMAGE_ID}?deleteSnapshots=true`]: {
-      body: { deletedSnapshots: [{ snapshotId: OWN_SNAPSHOT_ID, returnCode: 'success' }] },
+    [`DELETE /api/ec2/images/${OWN_IMAGE_ID}?deleteSnapshots=true`]: () => {
+      isDeregistered = true;
+      return {
+        body: { deletedSnapshots: [{ snapshotId: OWN_SNAPSHOT_ID, returnCode: 'success' }] },
+      };
     },
     [`DELETE /api/ec2/images/${OWN_IMAGE_ID}?deleteSnapshots=false`]: {
       body: { deletedSnapshots: [] },

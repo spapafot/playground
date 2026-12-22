@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
+import { changeSeenByListFirst } from '../row-loss-test-utils';
 import {
   launchTemplatesApiUrls,
   TEMPLATE_ID,
@@ -138,12 +139,17 @@ describe('LaunchTemplateListPage', () => {
     it('should delete the selected template after the typed confirmation', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi({
-        [launchTemplatesApiUrls.list]: { body: { launchTemplates: [templateSummary()] } },
+        [launchTemplatesApiUrls.list]: () => ({
+          body: { launchTemplates: isDeleted ? [] : [templateSummary()] },
+        }),
         [launchTemplatesApiUrls.detail(TEMPLATE_ID)]: {
           body: { launchTemplate: twoVersionTemplate() },
         },
-        [`DELETE ${launchTemplatesApiUrls.detail(TEMPLATE_ID)}`]: { status: 204 },
+        [`DELETE ${launchTemplatesApiUrls.detail(TEMPLATE_ID)}`]: changeSeenByListFirst(() => {
+          isDeleted = true;
+        }),
       });
       renderApp(ec2Paths.launchTemplates);
       await selectTemplate(user, TEMPLATE_ID);
