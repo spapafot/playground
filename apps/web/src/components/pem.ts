@@ -11,6 +11,8 @@ const OPENSSH_KEY =
 export const PEM_MESSAGES = {
   certificate:
     'Enter one PEM-encoded X.509 certificate, from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----, with nothing else.',
+  certificateChain:
+    'Enter only PEM-encoded X.509 certificates, each from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.',
   privateKey:
     'Choose a file with one unencrypted PEM private key, from -----BEGIN PRIVATE KEY----- to -----END PRIVATE KEY-----, with nothing else.',
   sshPublicKey:
@@ -24,6 +26,18 @@ function singlePemLabel(text: string): string | null {
 
 export function certificateError(text: string): string | undefined {
   return singlePemLabel(text) === 'CERTIFICATE' ? undefined : PEM_MESSAGES.certificate;
+}
+
+const CERTIFICATE_BLOCK = /-----BEGIN CERTIFICATE-----[^-]*-----END CERTIFICATE-----/g;
+
+/** Checks one or more certificates, as in the chain that comes with a server certificate. */
+export function certificateChainError(text: string): string | undefined {
+  const blocks = text.match(CERTIFICATE_BLOCK) ?? [];
+  const isChain =
+    blocks.length > 0 &&
+    text.replace(CERTIFICATE_BLOCK, '').trim() === '' &&
+    blocks.every((block) => certificateError(block) === undefined);
+  return isChain ? undefined : PEM_MESSAGES.certificateChain;
 }
 
 export function privateKeyError(text: string): string | undefined {

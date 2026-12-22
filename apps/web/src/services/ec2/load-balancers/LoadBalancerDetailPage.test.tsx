@@ -10,52 +10,23 @@ import {
   renderApp,
 } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
-import type { ListenerSummary, RuleSummary } from './load-balancer-types';
 import {
-  ALB_ARN,
   createClassicLoadBalancer,
+  createDefaultRule,
   createInstanceOption,
+  createListener,
   createLoadBalancer,
+  createRule,
   createTargetGroup,
   INSTANCE_ID,
+  LISTENER_ID,
   loadBalancingUrls,
   networkLookups,
-  TG_ARN,
+  RULE_ID,
 } from './load-balancing-test-data';
 
-const LISTENER_ID = 'be79804c';
-const LISTENER: ListenerSummary = {
-  listenerId: LISTENER_ID,
-  arn: `${ALB_ARN.replace(':loadbalancer/', ':listener/')}/${LISTENER_ID}`,
-  protocol: 'HTTP',
-  port: 80,
-  defaultActions: [
-    {
-      type: 'forward',
-      targetGroups: [{ arn: TG_ARN, name: 'web-tg', weight: 1 }],
-      redirect: null,
-      fixedResponse: null,
-    },
-  ],
-};
-const RULES: RuleSummary[] = [
-  {
-    ruleId: 'c4c03042',
-    arn: `${LISTENER.arn}/c4c03042`,
-    priority: '10',
-    isDefault: false,
-    conditions: [{ field: 'path-pattern', values: ['/api/*'], headerName: null }],
-    actions: LISTENER.defaultActions,
-  },
-  {
-    ruleId: '96b4d072',
-    arn: `${LISTENER.arn}/96b4d072`,
-    priority: 'default',
-    isDefault: true,
-    conditions: [],
-    actions: LISTENER.defaultActions,
-  },
-];
+const LISTENER = createListener();
+const RULES = [createRule(), createDefaultRule()];
 
 function mockApplicationApi(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
@@ -109,26 +80,36 @@ describe('LoadBalancerDetailPage', () => {
       expect(screen.getByRole('radio', { name: 'Select rule default' })).toBeInTheDocument();
     });
 
-    it('should add a listener that forwards to the chosen target group', async () => {
+    it('should link to the load balancer when its listener answers on this machine', async () => {
       // Arrange
-      const user = userEvent.setup();
-      const fetchMock = mockApplicationApi();
-      renderApp(ec2Paths.loadBalancer('web'));
-      await user.click(await screen.findByRole('button', { name: 'Add listener' }));
-      const dialog = within(await screen.findByRole('dialog', { name: 'Add listener' }));
-      await user.type(dialog.getByLabelText('Port'), '8080');
-      await user.click(dialog.getByRole('button', { name: /Select a target group/ }));
-      await user.click(await screen.findByRole('option', { name: /web-tg/ }));
+      mockApplicationApi({
+        [loadBalancingUrls.elbv2('web', '/url')]: { body: { url: 'http://127.0.0.1:41139' } },
+      });
 
       // Act
-      await user.click(dialog.getByRole('button', { name: 'Add' }));
+      renderApp(ec2Paths.loadBalancer('web'));
 
       // Assert
+      expect(
+        await screen.findByRole('link', { name: /Open http:\/\/127\.0\.0\.1:41139/ }),
+      ).toHaveAttribute('href', 'http://127.0.0.1:41139');
+    });
+
+    it('should show the DNS name without a link when nothing answers there', async () => {
+      // Arrange
+      const fetchMock = mockApplicationApi({
+        [loadBalancingUrls.elbv2('web', '/url')]: { body: { url: null } },
+      });
+
+      // Act
+      renderApp(ec2Paths.loadBalancer('web'));
+
+      // Assert
+      expect(await screen.findByText('127.0.0.1:41139')).toBeInTheDocument();
       await waitFor(() =>
-        expect(
-          getRequestBodies(fetchMock, 'POST', loadBalancingUrls.elbv2('web', '/listeners')),
-        ).toEqual([{ protocol: 'HTTP', port: 8080, targetGroupArn: TG_ARN }]),
+        expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/url'))).toBe(true),
       );
+      expect(screen.queryByRole('link', { name: /^Open / })).not.toBeInTheDocument();
     });
 
     it('should delete the selected listener', async () => {
@@ -174,7 +155,7 @@ describe('LoadBalancerDetailPage', () => {
         [loadBalancingUrls.elbv2('web')]: lateRoute({
           body: { loadBalancer: createLoadBalancer() },
         }),
-        [`DELETE ${loadBalancingUrls.elbv2('web', `${rulesPath}/c4c03042`)}`]: () => {
+        [`DELETE ${loadBalancingUrls.elbv2('web', `${rulesPath}/${RULE_ID}`)}`]: () => {
           isDeleted = true;
           return { status: 204 };
         },
@@ -256,6 +237,7 @@ describe('LoadBalancerDetailPage', () => {
         port,
         instanceProtocol: 'HTTP',
         instancePort: 80,
+        certificateArn: null,
       });
       mockApi({
         ...networkLookups,

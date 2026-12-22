@@ -37,9 +37,26 @@ export function listenerLabel(listener: Pick<ListenerSummary, 'protocol' | 'port
   return listener.protocol ? `${listener.protocol}:${listener.port ?? ''}` : 'IP listener';
 }
 
+/** The part of the traffic a target group gets, for example "25%". */
+export function weightPercent(weights: readonly number[], index: number): string {
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  const share = total === 0 ? 0 : ((weights[index] ?? 0) / total) * 100;
+  return `${Number(share.toFixed(1))}%`;
+}
+
+/** " (weight 1, 25%)" next to a target group that shares the traffic, otherwise nothing. */
+export function weightSuffix(weights: readonly number[], index: number): string {
+  return weights.length > 1
+    ? ` (weight ${weights[index] ?? 0}, ${weightPercent(weights, index)})`
+    : '';
+}
+
 export function describeAction(action: ListenerAction): string {
   if (action.type === 'forward') {
-    const names = action.targetGroups.map((group) => group.name).join(', ');
+    const weights = action.targetGroups.map((group) => group.weight ?? 0);
+    const names = action.targetGroups
+      .map((group, index) => `${group.name}${weightSuffix(weights, index)}`)
+      .join(', ');
     return `Forward to target group: ${names || MISSING_VALUE}`;
   }
   if (action.type === 'redirect' && action.redirect) {
@@ -66,7 +83,11 @@ export function describeCondition(condition: RuleCondition): string {
     condition.field === 'http-header'
       ? `HTTP header ${condition.headerName ?? ''}`
       : (CONDITION_LABELS[condition.field] ?? condition.field);
-  return `${label} is ${condition.values.join(' or ')}`;
+  const values =
+    condition.field === 'query-string'
+      ? condition.queryStrings.map(({ key, value }) => (key ? `${key}=${value}` : value))
+      : condition.values;
+  return `${label} is ${values.join(' or ')}`;
 }
 
 export interface AttributeDefinition {

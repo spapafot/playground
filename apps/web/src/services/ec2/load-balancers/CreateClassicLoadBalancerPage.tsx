@@ -6,7 +6,6 @@ import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useCallback, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -25,10 +24,17 @@ import {
   toClassicHealthCheck,
   validateClassicHealthCheck,
 } from './ClassicHealthCheckFields';
-import { CLASSIC_PROTOCOLS } from './ClassicTabs';
+import {
+  emptyClassicListener,
+  toClassicListenerInput,
+  validateClassicListener,
+  type ClassicListenerDraft,
+  type ClassicListenerErrors,
+} from './classic-listener-draft';
+import { ClassicListenerFields } from './ClassicListenerFields';
 import { fromTagDrafts } from './ElbTags';
 import { InstancePickerModal, InstanceTable } from './InstancePicker';
-import { DEFAULT_LISTENER_PORT, validatePort } from './listener-protocols';
+import { hasMessages } from './listener-draft';
 import type { CreateClassicLoadBalancerInput, LoadBalancerScheme } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
 import { useInstanceOptions, useLoadBalancingMutation } from './load-balancers-queries';
@@ -60,23 +66,18 @@ const STEPS = [
   'The healthy instances receive traffic. You can register or deregister instances to your load balancer either manually or by way of an autoscaling group without disrupting the overall flow of requests to your application.',
 ];
 
-interface ClassicListenerDraft {
+interface ListenerEntry {
   key: number;
-  protocol: string;
-  port: string;
-  instanceProtocol: string;
-  instancePort: string;
+  draft: ClassicListenerDraft;
 }
 
-function listenerErrors(listeners: readonly ClassicListenerDraft[]) {
-  return listeners.map((listener, index) => ({
-    port:
-      validatePort(listener.port) ??
-      (listeners.some((other, otherIndex) => otherIndex < index && other.port === listener.port)
-        ? 'Each listener needs its own port.'
-        : undefined),
-    instancePort: validatePort(listener.instancePort),
-  }));
+function validateEntries(entries: readonly ListenerEntry[]): ClassicListenerErrors[] {
+  return entries.map((entry, index) =>
+    validateClassicListener(
+      entry.draft,
+      new Set(entries.slice(0, index).map((earlier) => Number(earlier.draft.port))),
+    ),
+  );
 }
 
 function validateDrainingTimeout(text: string): string | undefined {
@@ -101,14 +102,8 @@ export function CreateClassicLoadBalancerPage() {
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const groups = useSecurityGroupOptions(vpcId ?? undefined);
   const [nextKey, setNextKey] = useState(1);
-  const [listeners, setListeners] = useState<ClassicListenerDraft[]>([
-    {
-      key: 0,
-      protocol: 'HTTP',
-      port: String(DEFAULT_LISTENER_PORT),
-      instanceProtocol: 'HTTP',
-      instancePort: String(DEFAULT_LISTENER_PORT),
-    },
+  const [listeners, setListeners] = useState<ListenerEntry[]>([
+    { key: 0, draft: emptyClassicListener() },
   ]);
   const [healthCheck, setHealthCheck] = useState(DEFAULT_CLASSIC_HEALTH_CHECK);
   const [instanceIds, setInstanceIds] = useState<string[]>([]);
@@ -130,25 +125,21 @@ export function CreateClassicLoadBalancerPage() {
   const nameError = validateElbName(name);
   const zonesError = validateZones(zones, 1);
   const groupsError = groupIds.length === 0 ? 'Select at least one security group.' : undefined;
-  const errorsByListener = listenerErrors(listeners);
+  const errorsByListener = validateEntries(listeners);
   const healthCheckErrors = validateClassicHealthCheck(healthCheck);
   const drainingError = draining ? validateDrainingTimeout(drainingTimeout) : undefined;
   const tagErrors = validateTags(tags);
   const hasErrors =
     Boolean(nameError || zonesError || groupsError || drainingError) ||
-    errorsByListener.some((errors) => errors.port || errors.instancePort) ||
+    errorsByListener.some(hasMessages) ||
     Object.keys(healthCheckErrors).length > 0 ||
     tagErrors.some(Boolean);
   const chosenInstances = (allInstances.data ?? []).filter((instance) =>
     instanceIds.includes(instance.instanceId),
   );
 
-  function updateListener(index: number, changes: Partial<ClassicListenerDraft>): void {
-    setListeners(
-      listeners.map((listener, other) =>
-        other === index ? { ...listener, ...changes } : listener,
-      ),
-    );
+  function updateListener(key: number, draft: ClassicListenerDraft): void {
+    setListeners(listeners.map((entry) => (entry.key === key ? { key, draft } : entry)));
   }
 
   function submit(event: FormEvent): void {
@@ -161,12 +152,7 @@ export function CreateClassicLoadBalancerPage() {
         scheme,
         subnetIds: Object.values(zones).map((subnetId) => subnetId ?? ''),
         securityGroupIds: groupIds,
-        listeners: listeners.map((listener) => ({
-          protocol: listener.protocol,
-          port: Number(listener.port),
-          instanceProtocol: listener.instanceProtocol,
-          instancePort: Number(listener.instancePort),
-        })),
+        listeners: listeners.map((entry) => toClassicListenerInput(entry.draft)),
         healthCheck: toClassicHealthCheck(healthCheck),
         instanceIds,
         attributes: {
@@ -188,7 +174,6 @@ export function CreateClassicLoadBalancerPage() {
     );
   }
 
-  const protocolOptions = CLASSIC_PROTOCOLS.map((value) => ({ value, label: value }));
   const groupLines = groupIds.map((groupId) => {
     const group = groups.data?.find((candidate) => candidate.groupId === groupId);
     return group ? `${group.groupName} ${groupId}` : groupId;
@@ -262,24 +247,22 @@ export function CreateClassicLoadBalancerPage() {
               }
             >
               <SpaceBetween size="l">
-                {listeners.map((listener, index) => {
-                  const label = `${listener.protocol}:${listener.port}`;
-                  const errors: { port?: string; instancePort?: string } =
-                    (hasSubmitted && errorsByListener[index]) || {};
+                {listeners.map(({ key, draft }, index) => {
+                  const label = `${draft.protocol}:${draft.port}`;
                   return (
                     <Container
-                      key={listener.key}
+                      key={key}
                       header={
                         <Header
                           variant="h3"
-                          description={`Instance ${listener.instanceProtocol}:${listener.instancePort}`}
+                          description={`Instance ${draft.instanceProtocol}:${draft.instancePort}`}
                           actions={
                             <Button
                               formAction="none"
                               disabled={listeners.length === 1}
                               ariaLabel={`Remove listener ${label} on row ${index + 1}`}
                               onClick={() =>
-                                setListeners(listeners.filter((_, other) => other !== index))
+                                setListeners(listeners.filter((entry) => entry.key !== key))
                               }
                             >
                               Remove
@@ -290,70 +273,12 @@ export function CreateClassicLoadBalancerPage() {
                         </Header>
                       }
                     >
-                      <SpaceBetween direction="horizontal" size="m">
-                        <FormField
-                          label="Listener protocol"
-                          controlId={`classic-${listener.key}-protocol`}
-                        >
-                          <Select
-                            controlId={`classic-${listener.key}-protocol`}
-                            options={protocolOptions}
-                            selectedOption={{ value: listener.protocol, label: listener.protocol }}
-                            onChange={({ detail }) =>
-                              updateListener(index, {
-                                protocol: detail.selectedOption.value ?? listener.protocol,
-                              })
-                            }
-                          />
-                        </FormField>
-                        <FormField
-                          label="Listener port"
-                          controlId={`classic-${listener.key}-port`}
-                          constraintText="1-65535"
-                          errorText={errors.port}
-                        >
-                          <Input
-                            controlId={`classic-${listener.key}-port`}
-                            type="number"
-                            value={listener.port}
-                            onChange={({ detail }) => updateListener(index, { port: detail.value })}
-                          />
-                        </FormField>
-                        <FormField
-                          label="Instance protocol"
-                          controlId={`classic-${listener.key}-instance-protocol`}
-                        >
-                          <Select
-                            controlId={`classic-${listener.key}-instance-protocol`}
-                            options={protocolOptions}
-                            selectedOption={{
-                              value: listener.instanceProtocol,
-                              label: listener.instanceProtocol,
-                            }}
-                            onChange={({ detail }) =>
-                              updateListener(index, {
-                                instanceProtocol:
-                                  detail.selectedOption.value ?? listener.instanceProtocol,
-                              })
-                            }
-                          />
-                        </FormField>
-                        <FormField
-                          label="Instance port"
-                          controlId={`classic-${listener.key}-instance-port`}
-                          constraintText="1-65535"
-                          errorText={errors.instancePort}
-                        >
-                          <Input
-                            controlId={`classic-${listener.key}-instance-port`}
-                            type="number"
-                            value={listener.instancePort}
-                            onChange={({ detail }) =>
-                              updateListener(index, { instancePort: detail.value })
-                            }
-                          />
-                        </FormField>
-                      </SpaceBetween>
+                      <ClassicListenerFields
+                        idPrefix={`classic-${key}`}
+                        draft={draft}
+                        errors={(hasSubmitted && errorsByListener[index]) || {}}
+                        onChange={(next) => updateListener(key, next)}
+                      />
                     </Container>
                   );
                 })}
@@ -364,13 +289,7 @@ export function CreateClassicLoadBalancerPage() {
                     onClick={() => {
                       setListeners([
                         ...listeners,
-                        {
-                          key: nextKey,
-                          protocol: 'HTTP',
-                          port: '',
-                          instanceProtocol: 'HTTP',
-                          instancePort: '',
-                        },
+                        { key: nextKey, draft: emptyClassicListener('') },
                       ]);
                       setNextKey(nextKey + 1);
                     }}
@@ -492,9 +411,7 @@ export function CreateClassicLoadBalancerPage() {
                 { title: 'Security groups', lines: groupLines.length > 0 ? groupLines : ['-'] },
                 {
                   title: 'Listeners and routing',
-                  lines: listeners.map(
-                    (listener) => `${listener.protocol}:${listener.port || '-'}`,
-                  ),
+                  lines: listeners.map(({ draft }) => `${draft.protocol}:${draft.port || '-'}`),
                 },
                 {
                   title: 'Health checks',

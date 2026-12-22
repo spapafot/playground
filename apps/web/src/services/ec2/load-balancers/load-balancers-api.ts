@@ -4,17 +4,20 @@ import type {
   ClassicAttributes,
   ClassicHealthCheck,
   ClassicInstanceHealth,
-  ClassicListener,
+  CertificateInput,
+  ClassicListenerInput,
   ClassicLoadBalancerDetail,
   CreateClassicLoadBalancerInput,
   CreateLoadBalancerInput,
-  CreateRuleInput,
   InstanceOption,
   KeyValueAttribute,
+  ListenerCertificate,
   ListenerInput,
   ListenerSummary,
   LoadBalancerSummary,
+  RuleInput,
   RuleSummary,
+  SslPolicySummary,
 } from './load-balancer-types';
 
 const LOAD_BALANCERS_PATH = '/ec2/load-balancers';
@@ -68,14 +71,63 @@ export const loadBalancersApi = {
   addListener: (name: string, listener: ListenerInput): Promise<unknown> =>
     request<unknown>(elbv2Path(name, '/listeners'), { method: 'POST', body: listener }),
 
+  updateListener: (name: string, listenerId: string, listener: ListenerInput): Promise<unknown> =>
+    request<unknown>(listenerPath(name, listenerId), { method: 'PUT', body: listener }),
+
+  listCertificates: async (name: string, listenerId: string): Promise<ListenerCertificate[]> =>
+    (
+      await request<{ certificates: ListenerCertificate[] }>(
+        listenerPath(name, listenerId, '/certificates'),
+      )
+    ).certificates,
+
+  addCertificate: (name: string, listenerId: string, certificate: CertificateInput) =>
+    request<void>(listenerPath(name, listenerId, '/certificates'), {
+      method: 'POST',
+      body: certificate,
+    }),
+
+  removeCertificates: (name: string, listenerId: string, certificateArns: string[]) =>
+    request<void>(listenerPath(name, listenerId, '/certificates/remove'), {
+      method: 'POST',
+      body: { certificateArns },
+    }),
+
+  listSslPolicies: async (type: 'application' | 'network'): Promise<SslPolicySummary[]> =>
+    (
+      await request<{ sslPolicies: SslPolicySummary[] }>(
+        `${LOAD_BALANCERS_PATH}/ssl-policies?type=${type}`,
+      )
+    ).sslPolicies,
+
+  /** The address a browser on this machine can open, or null. */
+  getUrl: async (name: string): Promise<string | null> =>
+    (await request<{ url: string | null }>(elbv2Path(name, '/url'))).url,
+
   deleteListener: (name: string, listenerId: string): Promise<void> =>
     request<void>(listenerPath(name, listenerId), { method: 'DELETE' }),
 
   listRules: async (name: string, listenerId: string): Promise<RuleSummary[]> =>
     (await request<{ rules: RuleSummary[] }>(listenerPath(name, listenerId, '/rules'))).rules,
 
-  createRule: (name: string, listenerId: string, input: CreateRuleInput): Promise<unknown> =>
+  createRule: (name: string, listenerId: string, input: RuleInput): Promise<unknown> =>
     request<unknown>(listenerPath(name, listenerId, '/rules'), { method: 'POST', body: input }),
+
+  updateRule: (name: string, listenerId: string, ruleId: string, input: RuleInput): Promise<void> =>
+    request<void>(listenerPath(name, listenerId, `/rules/${encodeURIComponent(ruleId)}`), {
+      method: 'PUT',
+      body: input,
+    }),
+
+  setRulePriorities: (
+    name: string,
+    listenerId: string,
+    priorities: Array<{ ruleId: string; priority: number }>,
+  ): Promise<void> =>
+    request<void>(listenerPath(name, listenerId, '/rule-priorities'), {
+      method: 'PUT',
+      body: { priorities },
+    }),
 
   deleteRule: (name: string, listenerId: string, ruleId: string): Promise<void> =>
     request<void>(listenerPath(name, listenerId, `/rules/${encodeURIComponent(ruleId)}`), {
@@ -106,8 +158,8 @@ export const loadBalancersApi = {
   deleteClassicLoadBalancer: (name: string): Promise<void> =>
     request<void>(classicPath(name), { method: 'DELETE' }),
 
-  addClassicListener: (name: string, listener: ClassicListener): Promise<unknown> =>
-    request<unknown>(classicPath(name, '/listeners'), { method: 'POST', body: listener }),
+  addClassicListener: (name: string, listener: ClassicListenerInput): Promise<void> =>
+    request<void>(classicPath(name, '/listeners'), { method: 'POST', body: listener }),
 
   deleteClassicListener: (name: string, port: number): Promise<void> =>
     request<void>(classicPath(name, `/listeners/${port}`), { method: 'DELETE' }),

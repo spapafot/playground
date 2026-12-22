@@ -1,0 +1,450 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { ec2Paths } from '../ec2-paths';
+import { listenerPaths } from './listener-paths';
+import {
+  CERTIFICATE_ARN,
+  createClassicLoadBalancer,
+  createDefaultRule,
+  createListener,
+  createLoadBalancer,
+  createRule,
+  createTargetGroup,
+  LISTENER_ID,
+  loadBalancingUrls,
+  networkLookups,
+  RULE_ID,
+  TG_ARN,
+} from './load-balancing-test-data';
+
+const LISTENERS_URL = loadBalancingUrls.elbv2('web', '/listeners');
+const LISTENER_URL = `${LISTENERS_URL}/${LISTENER_ID}`;
+const SECOND_TG_ARN = `${TG_ARN}-2`;
+const SSL_POLICY = 'ELBSecurityPolicy-TLS13-1-2-2021-06';
+const HTTPS_LISTENER = createListener({
+  protocol: 'HTTPS',
+  port: 443,
+  sslPolicy: SSL_POLICY,
+  certificateArn: CERTIFICATE_ARN,
+});
+const PEM = (label: string) => `-----BEGIN ${label}-----\nMIIB\n-----END ${label}-----`;
+
+type User = ReturnType<typeof userEvent.setup>;
+
+function mockListenerApi(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
+  return mockApi({
+    ...networkLookups,
+    [loadBalancingUrls.elbv2('web')]: { body: { loadBalancer: createLoadBalancer() } },
+    [LISTENERS_URL]: { body: { listeners: [createListener()] } },
+    [`${LISTENER_URL}/rules`]: { body: { rules: [createRule(), createDefaultRule()] } },
+    [`POST ${LISTENERS_URL}`]: { status: 201, body: { listener: createListener() } },
+    [`PUT ${LISTENER_URL}`]: { body: { listener: createListener() } },
+    [`POST ${LISTENER_URL}/rules`]: { status: 201, body: { rule: createRule() } },
+    [`PUT ${LISTENER_URL}/rules/${RULE_ID}`]: { status: 204 },
+    [`PUT ${LISTENER_URL}/rule-priorities`]: { status: 204 },
+    [loadBalancingUrls.targetGroups]: {
+      body: {
+        targetGroups: [
+          createTargetGroup(),
+          createTargetGroup({ name: 'canary-tg', arn: SECOND_TG_ARN }),
+        ],
+      },
+    },
+    '/api/ec2/load-balancers/ssl-policies?type=application': {
+      body: { sslPolicies: [{ name: SSL_POLICY, protocols: ['TLSv1.2', 'TLSv1.3'] }] },
+    },
+    [loadBalancingUrls.trustStores]: { body: { trustStores: [] } },
+    '/api/apigateway/domain-names/certificates': {
+      body: {
+        certificates: [{ arn: CERTIFICATE_ARN, domainName: 'app.example.com', status: 'ISSUED' }],
+      },
+    },
+    ...extraRoutes,
+  });
+}
+
+async function chooseTargetGroup(user: User, name: string) {
+  await user.click(await screen.findByRole('button', { name: /Select a target group/ }));
+  await user.click(await screen.findByRole('option', { name: new RegExp(name) }));
+}
+
+function setValue(label: string | RegExp, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+function changeTo(field: HTMLElement, value: string) {
+  fireEvent.change(field, { target: { value } });
+}
+
+async function chooseHttps(user: User) {
+  await user.click(await screen.findByRole('button', { name: /Protocol HTTP/ }));
+  await user.click(await screen.findByRole('option', { name: 'HTTPS' }));
+}
+
+describe('Add listener', () => {
+  it('should share the traffic between two target groups by weight', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockListenerApi();
+    renderApp(listenerPaths.addListener('web'));
+    await user.type(await screen.findByLabelText('Port'), '8080');
+    await chooseTargetGroup(user, 'web-tg');
+    await user.click(screen.getByRole('button', { name: 'Add target group' }));
+    await chooseTargetGroup(user, 'canary-tg');
+    setValue('Weight', '3');
+    await user.click(screen.getByRole('checkbox', { name: /Turn on target group stickiness/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add listener' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully added the listener.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', LISTENERS_URL)).toEqual([
+      {
+        protocol: 'HTTP',
+        port: 8080,
+        action: {
+          type: 'forward',
+          targetGroups: [
+            { arn: TG_ARN, weight: 3 },
+            { arn: SECOND_TG_ARN, weight: 1 },
+          ],
+          stickinessSeconds: 3600,
+        },
+      },
+    ]);
+  });
+
+  it('should send an HTTPS listener with an ACM certificate and a fixed response', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockListenerApi();
+    renderApp(listenerPaths.addListener('web'));
+    await chooseHttps(user);
+    setValue('Port', '443');
+    await user.click(screen.getByRole('radio', { name: 'Return fixed response' }));
+    setValue('Response code', '404');
+    await user.click(await screen.findByRole('button', { name: /Certificate \(from ACM\)/ }));
+    await user.click(await screen.findByRole('option', { name: /app\.example\.com/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add listener' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'POST', LISTENERS_URL)).toEqual([
+        {
+          protocol: 'HTTPS',
+          port: 443,
+          action: { type: 'fixed-response', statusCode: '404', contentType: 'text/plain' },
+          sslPolicy: SSL_POLICY,
+          certificateArn: CERTIFICATE_ARN,
+          mutualAuthentication: { mode: 'off' },
+        },
+      ]),
+    );
+  });
+
+  it('should import a certificate with the listener, after checking its shape', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockListenerApi();
+    renderApp(listenerPaths.addListener('web'));
+    await chooseHttps(user);
+    setValue('Port', '443');
+    await chooseTargetGroup(user, 'web-tg');
+    await user.click(screen.getByRole('button', { name: 'Import certificate' }));
+    setValue('Certificate private key', PEM('PRIVATE KEY'));
+    setValue('Certificate body', '-----BEGIN CERTIFICATE-----\nMIIB');
+    await user.click(screen.getByRole('button', { name: 'Add listener' }));
+    expect(await screen.findByText(/^Enter one PEM-encoded X\.509 certificate/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', LISTENERS_URL)).toEqual([]);
+    setValue('Certificate body', PEM('CERTIFICATE'));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add listener' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'POST', LISTENERS_URL)).toMatchObject([
+        {
+          importedCertificate: {
+            privateKey: PEM('PRIVATE KEY'),
+            certificateBody: PEM('CERTIFICATE'),
+          },
+        },
+      ]),
+    );
+  });
+
+  it('should show the not-found state for a missing load balancer', async () => {
+    // Arrange
+    mockApi({});
+
+    // Act
+    renderApp(listenerPaths.addListener('gone'));
+
+    // Assert
+    expect(await screen.findByText('Load balancer not found')).toBeInTheDocument();
+  });
+});
+
+describe('Edit listener', () => {
+  it('should send the changed action with the other settings of the listener', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockListenerApi({
+      [LISTENERS_URL]: { body: { listeners: [HTTPS_LISTENER] } },
+    });
+    renderApp(listenerPaths.editListener('web', LISTENER_ID));
+    await screen.findByRole('heading', { level: 1, name: 'Edit listener HTTPS:443' });
+    await user.click(screen.getByRole('radio', { name: 'Redirect to URL' }));
+    setValue('Host', 'new.example.com');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully saved listener HTTPS:443.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', LISTENER_URL)).toMatchObject([
+      {
+        protocol: 'HTTPS',
+        port: 443,
+        action: { type: 'redirect', host: 'new.example.com', statusCode: 'HTTP_301' },
+        sslPolicy: SSL_POLICY,
+        certificateArn: CERTIFICATE_ARN,
+      },
+    ]);
+  });
+
+  it('should not offer to edit a listener that signs users in', async () => {
+    // Arrange
+    const [forward] = createListener().defaultActions;
+    const signIn = { ...forward!, type: 'authenticate-oidc', targetGroups: [] };
+    mockListenerApi({
+      [LISTENERS_URL]: {
+        body: { listeners: [createListener({ defaultActions: [signIn, forward!] })] },
+      },
+    });
+
+    // Act
+    renderApp(listenerPaths.editListener('web', LISTENER_ID));
+
+    // Assert
+    expect(await screen.findByText("This listener can't be edited here")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Listener rules', () => {
+  it('should add a rule with a name, a header condition and a query string condition', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockListenerApi();
+    renderApp(listenerPaths.addRule('web', LISTENER_ID));
+    changeTo(await screen.findByLabelText(/^Name/), 'canary');
+    setValue('Priority', '20');
+    await user.click(screen.getByRole('button', { name: 'Remove condition 1, Path' }));
+    await user.click(screen.getByRole('button', { name: 'Add condition' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'HTTP header' }));
+    setValue('HTTP header name', 'User-Agent');
+    setValue('HTTP header value 1', '*Chrome*');
+    await user.click(screen.getByRole('button', { name: 'Add condition' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Query string' }));
+    setValue('Query string key 1', 'version');
+    setValue('Query string value 1', '2');
+    await chooseTargetGroup(user, 'canary-tg');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add rule' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully added the rule.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${LISTENER_URL}/rules`)).toEqual([
+      {
+        name: 'canary',
+        priority: 20,
+        conditions: [
+          { field: 'http-header', headerName: 'User-Agent', values: ['*Chrome*'] },
+          { field: 'query-string', queryStrings: [{ key: 'version', value: '2' }] },
+        ],
+        action: { type: 'forward', targetGroups: [{ arn: SECOND_TG_ARN }] },
+      },
+    ]);
+  });
+
+  it('should refuse a priority that another rule has', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockListenerApi();
+    renderApp(listenerPaths.addRule('web', LISTENER_ID));
+    changeTo(await screen.findByLabelText('Priority'), '10');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add rule' }));
+
+    // Assert
+    expect(await screen.findByText('This priority is in use.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${LISTENER_URL}/rules`)).toEqual([]);
+  });
+
+  it('should save a changed condition of a rule', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockListenerApi();
+    renderApp(listenerPaths.editRule('web', LISTENER_ID, RULE_ID));
+    changeTo(await screen.findByLabelText('Path value 1'), '/v2/*');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully saved the rule.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${LISTENER_URL}/rules/${RULE_ID}`)).toEqual([
+      {
+        priority: 10,
+        conditions: [{ field: 'path-pattern', values: ['/v2/*'] }],
+        action: { type: 'forward', targetGroups: [{ arn: TG_ARN }] },
+      },
+    ]);
+  });
+
+  it('should send only the priorities that changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockListenerApi({
+      [`${LISTENER_URL}/rules`]: {
+        body: {
+          rules: [
+            createRule(),
+            createRule({ ruleId: 'aa01', priority: '20' }),
+            createDefaultRule(),
+          ],
+        },
+      },
+    });
+    renderApp(listenerPaths.reprioritizeRules('web', LISTENER_ID));
+    const second = await screen.findByLabelText('Priority of the rule with priority 20');
+    changeTo(second, '10');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findAllByText('This priority is in use.')).toHaveLength(2);
+    changeTo(second, '5');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully saved the rule priorities.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${LISTENER_URL}/rule-priorities`)).toEqual([
+      { priorities: [{ ruleId: 'aa01', priority: 5 }] },
+    ]);
+  });
+});
+
+describe('Listener certificates', () => {
+  const otherArn = `${CERTIFICATE_ARN}-other`;
+  const certificatesUrl = `${LISTENER_URL}/certificates`;
+
+  function mockHttpsApi() {
+    return mockListenerApi({
+      [LISTENERS_URL]: { body: { listeners: [HTTPS_LISTENER] } },
+      [certificatesUrl]: {
+        body: {
+          certificates: [
+            { certificateArn: CERTIFICATE_ARN, isDefault: true },
+            { certificateArn: otherArn, isDefault: false },
+          ],
+        },
+      },
+      [`POST ${certificatesUrl}`]: { status: 204 },
+      [`POST ${certificatesUrl}/remove`]: { status: 204 },
+    });
+  }
+
+  it('should remove a certificate that is not the default one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockHttpsApi();
+    renderApp(ec2Paths.loadBalancer('web', { listenerId: LISTENER_ID }));
+    await user.click(
+      await screen.findByRole('checkbox', { name: `Select certificate ${otherArn}` }),
+    );
+    expect(
+      screen.getByRole('checkbox', { name: `Select certificate ${CERTIFICATE_ARN}` }),
+    ).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Remove certificates' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Remove' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully removed the certificates.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${certificatesUrl}/remove`)).toEqual([
+      { certificateArns: [otherArn] },
+    ]);
+  });
+
+  it('should refuse to add a certificate that the listener has', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockHttpsApi();
+    renderApp(ec2Paths.loadBalancer('web', { listenerId: LISTENER_ID }));
+    await user.click(await screen.findByRole('button', { name: 'Add certificate' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add certificate' }));
+    await user.click(await dialog.findByRole('button', { name: /Certificate \(from ACM\)/ }));
+    await user.click(await screen.findByRole('option', { name: /app\.example\.com/ }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Add certificate' }));
+
+    // Assert
+    expect(
+      await screen.findByText('The listener already has this certificate.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', certificatesUrl)).toEqual([]);
+  });
+});
+
+describe('Classic listener', () => {
+  it('should add an HTTPS listener and keep the instance protocol on the same layer', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = loadBalancingUrls.classic('old', '/listeners');
+    const fetchMock = mockListenerApi({
+      [loadBalancingUrls.classic('old')]: { body: { loadBalancer: createClassicLoadBalancer() } },
+      [`POST ${url}`]: { status: 204 },
+    });
+    renderApp(ec2Paths.loadBalancer('old', { classic: true }));
+    await user.click(await screen.findByRole('button', { name: 'Add listener' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add listener' }));
+    await user.click(dialog.getByRole('button', { name: /Listener protocol/ }));
+    await user.click(await screen.findByRole('option', { name: 'HTTPS' }));
+    setValue('Listener port', '443');
+    await user.click(await dialog.findByRole('button', { name: /Certificate \(from ACM\)/ }));
+    await user.click(await screen.findByRole('option', { name: /app\.example\.com/ }));
+    await user.click(dialog.getByRole('button', { name: /Instance protocol/ }));
+    expect(await screen.findByRole('option', { name: 'HTTPS' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'TCP' })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Add' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'POST', url)).toEqual([
+        {
+          protocol: 'HTTPS',
+          port: 443,
+          instanceProtocol: 'HTTP',
+          instancePort: 80,
+          certificateArn: CERTIFICATE_ARN,
+        },
+      ]),
+    );
+  });
+});

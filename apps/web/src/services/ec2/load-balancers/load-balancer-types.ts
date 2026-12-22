@@ -37,6 +37,8 @@ export interface ListenerTargetGroup {
 export interface ListenerAction {
   type: string;
   targetGroups: ListenerTargetGroup[];
+  /** How long a client keeps its target group; null when stickiness is off. */
+  stickinessSeconds: number | null;
   redirect: {
     protocol: string | null;
     host: string | null;
@@ -45,7 +47,19 @@ export interface ListenerAction {
     query: string | null;
     statusCode: string | null;
   } | null;
-  fixedResponse: { statusCode: string | null; contentType: string | null } | null;
+  fixedResponse: {
+    statusCode: string | null;
+    contentType: string | null;
+    messageBody: string | null;
+  } | null;
+}
+
+export interface MutualAuthentication {
+  /** off, passthrough or verify */
+  mode: string;
+  trustStoreArn: string | null;
+  ignoreClientCertificateExpiry: boolean;
+  advertiseTrustStoreCaNames: boolean;
 }
 
 export interface ListenerSummary {
@@ -54,17 +68,35 @@ export interface ListenerSummary {
   protocol: string | null;
   port: number | null;
   defaultActions: ListenerAction[];
+  sslPolicy: string | null;
+  certificateArn: string | null;
+  mutualAuthentication: MutualAuthentication | null;
+  alpnPolicy: string | null;
+}
+
+export interface ListenerCertificate {
+  certificateArn: string;
+  isDefault: boolean;
+}
+
+export interface SslPolicySummary {
+  name: string;
+  protocols: string[];
 }
 
 export interface RuleCondition {
   field: string;
   values: string[];
+  /** The pairs of a query-string condition, apart. */
+  queryStrings: Array<{ key: string | null; value: string }>;
   headerName: string | null;
 }
 
 export interface RuleSummary {
   ruleId: string;
   arn: string;
+  /** The Name tag. */
+  name: string | null;
   priority: string;
   isDefault: boolean;
   conditions: RuleCondition[];
@@ -91,6 +123,14 @@ export interface InstanceOption {
 }
 
 export interface ClassicListener {
+  protocol: string;
+  port: number;
+  instanceProtocol: string;
+  instancePort: number;
+  certificateArn: string | null;
+}
+
+export interface ClassicListenerInput extends CertificateInput {
   protocol: string;
   port: number;
   instanceProtocol: string;
@@ -124,10 +164,47 @@ export interface ClassicAttributes {
   idleTimeout: number;
 }
 
-export interface ListenerInput {
+/** Where a secure listener gets its certificate: one of the two. */
+export interface CertificateInput {
+  certificateArn?: string;
+  importedCertificate?: {
+    privateKey: string;
+    certificateBody: string;
+    certificateChain?: string;
+  };
+}
+
+export type ListenerActionInput =
+  | {
+      type: 'forward';
+      targetGroups: Array<{ arn: string; weight?: number }>;
+      stickinessSeconds?: number;
+    }
+  | {
+      type: 'redirect';
+      protocol: string;
+      host: string;
+      port: string;
+      path: string;
+      query: string;
+      statusCode: 'HTTP_301' | 'HTTP_302';
+    }
+  | { type: 'fixed-response'; statusCode: string; contentType?: string; messageBody?: string };
+
+export interface ListenerInput extends CertificateInput {
   protocol?: string;
   port?: number;
-  targetGroupArn: string;
+  action: ListenerActionInput;
+  sslPolicy?: string;
+  mutualAuthentication?:
+    | { mode: 'off' | 'passthrough' }
+    | {
+        mode: 'verify';
+        trustStoreArn: string;
+        ignoreClientCertificateExpiry: boolean;
+        advertiseTrustStoreCaNames: boolean;
+      };
+  alpnPolicy?: string;
 }
 
 export interface CreateLoadBalancerInput {
@@ -146,15 +223,24 @@ export interface CreateClassicLoadBalancerInput {
   scheme: LoadBalancerScheme;
   subnetIds: string[];
   securityGroupIds: string[];
-  listeners: ClassicListener[];
+  listeners: ClassicListenerInput[];
   healthCheck: ClassicHealthCheck;
   instanceIds: string[];
   attributes: Pick<ClassicAttributes, 'crossZoneLoadBalancing' | 'connectionDraining'>;
   tags: Ec2Tag[];
 }
 
-export interface CreateRuleInput {
+export type RuleConditionInput =
+  | {
+      field: 'path-pattern' | 'host-header' | 'http-request-method' | 'source-ip';
+      values: string[];
+    }
+  | { field: 'http-header'; headerName: string; values: string[] }
+  | { field: 'query-string'; queryStrings: Array<{ key?: string; value: string }> };
+
+export interface RuleInput {
+  name?: string;
   priority: number;
-  pathPatterns: string[];
-  targetGroupArn: string;
+  conditions: RuleConditionInput[];
+  action: ListenerActionInput;
 }

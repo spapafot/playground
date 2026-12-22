@@ -101,7 +101,13 @@ describe('Create Application Load Balancer', () => {
         ipAddressType: 'ipv4',
         subnetIds: [SUBNET_A, SUBNET_B],
         securityGroupIds: [GROUP_ID],
-        listeners: [{ protocol: 'HTTP', port: 80, targetGroupArn: TG_ARN }],
+        listeners: [
+          {
+            protocol: 'HTTP',
+            port: 80,
+            action: { type: 'forward', targetGroups: [{ arn: TG_ARN }] },
+          },
+        ],
         tags: [],
       },
     ]);
@@ -123,6 +129,43 @@ describe('Create Application Load Balancer', () => {
     expect(await screen.findByText('Select at least two Availability Zones.')).toBeInTheDocument();
     expect(screen.getByText('Choose a target group.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', loadBalancingUrls.loadBalancers)).toEqual([]);
+  });
+
+  it('should send an HTTP listener that redirects to HTTPS without a target group', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockFormApi();
+    renderApp(ec2Paths.createApplicationLoadBalancer);
+    await user.type(await screen.findByLabelText('Load balancer name'), 'web');
+    await screen.findByRole('checkbox', { name: /us-east-1b/ });
+    await checkZones(user, 'us-east-1a', 'us-east-1b');
+    await screen.findByRole('button', { name: /Remove default/ });
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Redirect to URL' }));
+    await user.click(screen.getByRole('button', { name: 'Create load balancer' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully created load balancer: web')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', loadBalancingUrls.loadBalancers)).toMatchObject([
+      {
+        listeners: [
+          {
+            protocol: 'HTTP',
+            port: 80,
+            action: {
+              type: 'redirect',
+              protocol: 'HTTPS',
+              host: '#{host}',
+              port: '443',
+              path: '/#{path}',
+              query: '#{query}',
+              statusCode: 'HTTP_301',
+            },
+          },
+        ],
+      },
+    ]);
   });
 });
 

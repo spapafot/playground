@@ -16,7 +16,7 @@ const TRUST_STORES_PATH = `${EC2_BASE_PATH}/trust-stores`;
 const AUTO_SCALING_GROUPS_PATH = `${EC2_BASE_PATH}/auto-scaling-groups`;
 
 /** Classic Load Balancers share the detail path; this query value tells the page which API. */
-export const LOAD_BALANCER_SEARCH_PARAMS = { type: 'type' } as const;
+export const LOAD_BALANCER_SEARCH_PARAMS = { type: 'type', listener: 'listener' } as const;
 export const CLASSIC_LOAD_BALANCER_TYPE = 'classic';
 
 /** Query parameters of "Launch an instance"; each one prefills the form. */
@@ -137,9 +137,13 @@ export const ec2Paths = {
   createClassicLoadBalancer: `${LOAD_BALANCERS_PATH}/create/classic`,
   loadBalancerPattern: `${LOAD_BALANCERS_PATH}/:loadBalancerName`,
   /** Classic Load Balancers have no ARN and their own API, so their links add ?type=classic. */
-  loadBalancer: (loadBalancerName: string, options: { classic?: boolean } = {}) =>
+  loadBalancer: (
+    loadBalancerName: string,
+    options: { classic?: boolean; listenerId?: string } = {},
+  ) =>
     withQuery(child(LOAD_BALANCERS_PATH, loadBalancerName), {
       [LOAD_BALANCER_SEARCH_PARAMS.type]: options.classic ? CLASSIC_LOAD_BALANCER_TYPE : undefined,
+      [LOAD_BALANCER_SEARCH_PARAMS.listener]: options.listenerId,
     }),
 
   targetGroups: TARGET_GROUPS_PATH,

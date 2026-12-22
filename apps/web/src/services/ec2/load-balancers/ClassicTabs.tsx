@@ -1,11 +1,8 @@
 import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
-import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
-import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator, {
   type StatusIndicatorProps,
@@ -14,6 +11,7 @@ import Table from '@cloudscape-design/components/table';
 import Tabs, { type TabsProps } from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
 
+import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { RouterLink } from '../../../components/RouterLink';
@@ -30,9 +28,20 @@ import {
 } from './ClassicHealthCheckFields';
 import { ElbTagsTab } from './ElbTags';
 import { InstancePickerModal } from './InstancePicker';
-import { DEFAULT_LISTENER_PORT, validatePort } from './listener-protocols';
+import {
+  emptyClassicListener,
+  toClassicListenerInput,
+  validateClassicListener,
+} from './classic-listener-draft';
+import { ClassicListenerFields } from './ClassicListenerFields';
+import { hasMessages } from './listener-draft';
+import { DEFAULT_LISTENER_PORT } from './listener-protocols';
 import { formatSwitch } from './load-balancer-format';
-import type { ClassicListener, ClassicLoadBalancerDetail } from './load-balancer-types';
+import type {
+  ClassicListener,
+  ClassicListenerInput,
+  ClassicLoadBalancerDetail,
+} from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
 import {
   useClassicAttributes,
@@ -45,7 +54,6 @@ import { LoadBalancerDetails } from './LoadBalancerDetails';
 import { EditClassicAttributesModal } from './LoadBalancerModals';
 import { NetworkMappingTab, SecurityTab } from './LoadBalancerTabs';
 
-export const CLASSIC_PROTOCOLS = ['HTTP', 'TCP'];
 const DETAIL_COLUMNS = 3;
 
 const HEALTH_STATES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
@@ -68,37 +76,27 @@ function AddClassicListenerModal({
   const { notify } = useNotifications();
   const reportError = useReportError();
   const usedPorts = new Set(loadBalancer.listeners.map((listener) => listener.port));
-  const [protocol, setProtocol] = useState('HTTP');
-  const [port, setPort] = useState(
-    usedPorts.has(DEFAULT_LISTENER_PORT) ? '' : String(DEFAULT_LISTENER_PORT),
+  const [draft, setDraft] = useState(() =>
+    emptyClassicListener(usedPorts.has(DEFAULT_LISTENER_PORT) ? '' : String(DEFAULT_LISTENER_PORT)),
   );
-  const [instanceProtocol, setInstanceProtocol] = useState('HTTP');
-  const [instancePort, setInstancePort] = useState(String(DEFAULT_LISTENER_PORT));
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const add = useLoadBalancingMutation((listener: ClassicListener) =>
+  const add = useLoadBalancingMutation((listener: ClassicListenerInput) =>
     loadBalancersApi.addClassicListener(loadBalancer.name, listener),
   );
-  const portError =
-    validatePort(port) ??
-    (usedPorts.has(Number(port)) ? 'Each listener needs its own port.' : undefined);
-  const instancePortError = validatePort(instancePort);
+  const errors = validateClassicListener(draft, usedPorts);
 
   function submit(): void {
     setHasSubmitted(true);
-    if (portError || instancePortError) return;
-    add.mutate(
-      { protocol, port: Number(port), instanceProtocol, instancePort: Number(instancePort) },
-      {
-        onSuccess: () => {
-          notify({ type: 'success', content: 'Successfully added the listener.' });
-          onDismiss();
-        },
-        onError: (error) => reportError(error, 'Failed to add the listener'),
+    if (hasMessages(errors)) return;
+    add.mutate(toClassicListenerInput(draft), {
+      onSuccess: () => {
+        notify({ type: 'success', content: 'Successfully added the listener.' });
+        onDismiss();
       },
-    );
+      onError: (error) => reportError(error, 'Failed to add the listener'),
+    });
   }
 
-  const protocolOptions = CLASSIC_PROTOCOLS.map((value) => ({ value, label: value }));
   return (
     <FormModal
       header="Add listener"
@@ -107,56 +105,12 @@ function AddClassicListenerModal({
       onSave={submit}
       onDismiss={onDismiss}
     >
-      <SpaceBetween size="l">
-        <SpaceBetween direction="horizontal" size="m">
-          <FormField label="Listener protocol" controlId="classic-add-protocol">
-            <Select
-              controlId="classic-add-protocol"
-              options={protocolOptions}
-              selectedOption={{ value: protocol, label: protocol }}
-              onChange={({ detail }) => setProtocol(detail.selectedOption.value ?? protocol)}
-            />
-          </FormField>
-          <FormField
-            label="Listener port"
-            controlId="classic-add-port"
-            constraintText="1-65535"
-            errorText={hasSubmitted ? portError : undefined}
-          >
-            <Input
-              controlId="classic-add-port"
-              type="number"
-              value={port}
-              onChange={({ detail }) => setPort(detail.value)}
-            />
-          </FormField>
-        </SpaceBetween>
-        <SpaceBetween direction="horizontal" size="m">
-          <FormField label="Instance protocol" controlId="classic-add-instance-protocol">
-            <Select
-              controlId="classic-add-instance-protocol"
-              options={protocolOptions}
-              selectedOption={{ value: instanceProtocol, label: instanceProtocol }}
-              onChange={({ detail }) =>
-                setInstanceProtocol(detail.selectedOption.value ?? instanceProtocol)
-              }
-            />
-          </FormField>
-          <FormField
-            label="Instance port"
-            controlId="classic-add-instance-port"
-            constraintText="1-65535"
-            errorText={hasSubmitted ? instancePortError : undefined}
-          >
-            <Input
-              controlId="classic-add-instance-port"
-              type="number"
-              value={instancePort}
-              onChange={({ detail }) => setInstancePort(detail.value)}
-            />
-          </FormField>
-        </SpaceBetween>
-      </SpaceBetween>
+      <ClassicListenerFields
+        idPrefix="classic-add"
+        draft={draft}
+        errors={hasSubmitted ? errors : {}}
+        onChange={setDraft}
+      />
     </FormModal>
   );
 }
@@ -222,6 +176,16 @@ function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
             id: 'instancePort',
             header: 'Instance port',
             cell: (listener) => listener.instancePort,
+          },
+          {
+            id: 'certificate',
+            header: 'SSL certificate',
+            cell: (listener) =>
+              listener.certificateArn ? (
+                <CopyableValue label="Certificate ARN" value={listener.certificateArn} />
+              ) : (
+                'Not applicable'
+              ),
           },
         ]}
       />

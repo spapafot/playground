@@ -1,0 +1,147 @@
+import Alert from '@cloudscape-design/components/alert';
+import Container from '@cloudscape-design/components/container';
+import Form from '@cloudscape-design/components/form';
+import Header from '@cloudscape-design/components/header';
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+import { FormActions } from '../../../components/FormActions';
+import { useNotifications, useReportError } from '../../../shell/notifications';
+import { ec2Paths } from '../ec2-paths';
+import {
+  canEditActions,
+  emptyListenerDraft,
+  hasMessages,
+  toListenerDraft,
+  toListenerInput,
+  validateListener,
+} from './listener-draft';
+import { ListenerFields } from './ListenerFields';
+import { ListenerLoader, LoadBalancerListenersLoader } from './ListenerLoader';
+import { DEFAULT_LISTENER_PORT } from './listener-protocols';
+import { listenerLabel } from './load-balancer-format';
+import type {
+  Elbv2LoadBalancerType,
+  ListenerInput,
+  ListenerSummary,
+  LoadBalancerSummary,
+} from './load-balancer-types';
+import { loadBalancersApi } from './load-balancers-api';
+import { useLoadBalancingMutation } from './load-balancers-queries';
+
+function ListenerForm({
+  loadBalancer,
+  listeners,
+  listener,
+}: {
+  loadBalancer: LoadBalancerSummary;
+  listeners: readonly ListenerSummary[];
+  /** The listener to edit; left out to add one. */
+  listener?: ListenerSummary;
+}) {
+  const type = loadBalancer.type as Elbv2LoadBalancerType;
+  const navigate = useNavigate();
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const usedPorts = new Set(
+    listeners
+      .filter((other) => other.listenerId !== listener?.listenerId)
+      .map((other) => other.port ?? 0),
+  );
+  const [draft, setDraft] = useState(() =>
+    listener
+      ? toListenerDraft(type, listener)
+      : emptyListenerDraft(
+          type,
+          usedPorts.has(DEFAULT_LISTENER_PORT) ? '' : String(DEFAULT_LISTENER_PORT),
+        ),
+  );
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const save = useLoadBalancingMutation<ListenerInput>((input) =>
+    listener
+      ? loadBalancersApi.updateListener(loadBalancer.name, listener.listenerId, input)
+      : loadBalancersApi.addListener(loadBalancer.name, input),
+  );
+  const errors = validateListener(draft, usedPorts);
+  const title = listener ? `Edit listener ${listenerLabel(listener)}` : 'Add listener';
+  const backPath = ec2Paths.loadBalancer(loadBalancer.name, { listenerId: listener?.listenerId });
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    setHasSubmitted(true);
+    if (hasMessages(errors)) return;
+    save.mutate(toListenerInput(draft), {
+      onSuccess: () => {
+        notify({
+          type: 'success',
+          content: listener
+            ? `Successfully saved listener ${listenerLabel(listener)}.`
+            : 'Successfully added the listener.',
+        });
+        navigate(backPath);
+      },
+      onError: (error) =>
+        reportError(error, listener ? 'Failed to save the listener' : 'Failed to add the listener'),
+    });
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <Form
+        header={
+          <Header
+            variant="h1"
+            description={`Load balancer ${loadBalancer.name}. A listener checks for connection requests on its port and protocol.`}
+          >
+            {title}
+          </Header>
+        }
+        actions={
+          <FormActions
+            submitLabel={listener ? 'Save changes' : 'Add listener'}
+            isSubmitting={save.isPending}
+            onCancel={() => navigate(backPath)}
+          />
+        }
+      >
+        <Container header={<Header variant="h2">Listener configuration</Header>}>
+          <ListenerFields
+            idPrefix="listener"
+            type={type}
+            vpcId={loadBalancer.vpcId}
+            draft={draft}
+            errors={hasSubmitted ? errors : {}}
+            onChange={setDraft}
+          />
+        </Container>
+      </Form>
+    </form>
+  );
+}
+
+export function AddListenerPage() {
+  return (
+    <LoadBalancerListenersLoader>
+      {(loadBalancer, listeners) => (
+        <ListenerForm loadBalancer={loadBalancer} listeners={listeners} />
+      )}
+    </LoadBalancerListenersLoader>
+  );
+}
+
+export function EditListenerPage() {
+  return (
+    <ListenerLoader>
+      {(context) =>
+        canEditActions(context.listener.defaultActions) ? (
+          <ListenerForm {...context} />
+        ) : (
+          <Alert type="info" header="This listener can't be edited here">
+            The listener signs users in before it routes the request, and Playground cannot edit
+            that action.
+          </Alert>
+        )
+      }
+    </ListenerLoader>
+  );
+}

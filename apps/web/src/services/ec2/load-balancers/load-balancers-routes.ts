@@ -1,7 +1,9 @@
 import { lazy, type ComponentType } from 'react';
+import { generatePath } from 'react-router-dom';
 
 import type { Breadcrumb, RouteParams, ServiceRoute } from '../../types';
 import { CLASSIC_LOAD_BALANCER_TYPE, ec2Paths, LOAD_BALANCER_SEARCH_PARAMS } from '../ec2-paths';
+import { listenerPathPatterns } from './listener-paths';
 
 const LoadBalancerListPage = lazy(async () => ({
   default: (await import('./LoadBalancerListPage')).LoadBalancerListPage,
@@ -23,6 +25,22 @@ const CreateClassicLoadBalancerPage = lazy(async () => ({
 }));
 const LoadBalancerDetailPage = lazy(async () => ({
   default: (await import('./LoadBalancerDetailPage')).LoadBalancerDetailPage,
+}));
+
+const AddListenerPage = lazy(async () => ({
+  default: (await import('./ListenerFormPages')).AddListenerPage,
+}));
+const EditListenerPage = lazy(async () => ({
+  default: (await import('./ListenerFormPages')).EditListenerPage,
+}));
+const AddRulePage = lazy(async () => ({
+  default: (await import('./RuleFormPages')).AddRulePage,
+}));
+const EditRulePage = lazy(async () => ({
+  default: (await import('./RuleFormPages')).EditRulePage,
+}));
+const ReprioritizeRulesPage = lazy(async () => ({
+  default: (await import('./ReprioritizeRulesPage')).ReprioritizeRulesPage,
 }));
 
 const LOAD_BALANCERS_BREADCRUMB: Breadcrumb = {
@@ -49,6 +67,24 @@ function createRoute(
     component,
     pageTitle: () => title,
     breadcrumbs: () => [LOAD_BALANCERS_BREADCRUMB, { text: breadcrumb, href: path }],
+    closesNavigation: true,
+  };
+}
+
+/** A form page about one listener, under its load balancer. */
+function listenerFormRoute(path: string, component: ComponentType, title: string): ServiceRoute {
+  return {
+    path,
+    component,
+    pageTitle: () => title,
+    breadcrumbs: (params) => {
+      const name = loadBalancerNameOf(params);
+      return [
+        LOAD_BALANCERS_BREADCRUMB,
+        { text: name, href: ec2Paths.loadBalancer(name, { listenerId: params.listenerId }) },
+        { text: title, href: generatePath(path, params) },
+      ];
+    },
     closesNavigation: true,
   };
 }
@@ -106,4 +142,13 @@ export const loadBalancersRoutes: ServiceRoute[] = [
       },
     ],
   },
+  listenerFormRoute(listenerPathPatterns.addListener, AddListenerPage, 'Add listener'),
+  listenerFormRoute(listenerPathPatterns.editListener, EditListenerPage, 'Edit listener'),
+  listenerFormRoute(listenerPathPatterns.addRule, AddRulePage, 'Add rule'),
+  listenerFormRoute(
+    listenerPathPatterns.reprioritizeRules,
+    ReprioritizeRulesPage,
+    'Reprioritize rules',
+  ),
+  listenerFormRoute(listenerPathPatterns.editRule, EditRulePage, 'Edit rule'),
 ];
