@@ -15,7 +15,11 @@ import type { VolumeSummary } from './volumes-types';
 const ROOT_DETACH_REASON =
   'The root volume of an instance that is not stopped cannot be detached: the emulator would leave the instance without block devices.';
 
-type OpenModal = 'delete' | 'detach' | 'force-detach' | 'tags' | null;
+/** An open modal keeps the volumes it was opened for: a delete takes their rows away. */
+type OpenModal =
+  | { action: 'delete'; volumes: readonly VolumeSummary[] }
+  | { action: 'detach' | 'force-detach' | 'tags'; volume: VolumeSummary }
+  | null;
 
 interface VolumeActionsProps {
   /** The selected volumes; most actions need exactly one. */
@@ -77,24 +81,24 @@ export function VolumeActions({ volumes, onDeleted }: VolumeActionsProps) {
 
   function onItemClick(id: string): void {
     if (id === 'create') navigate(ec2Paths.createVolume);
-    if (!single && id !== 'delete') return;
+    if (id === 'delete') setOpenModal({ action: 'delete', volumes });
+    if (!single) return;
     switch (id) {
       case 'modify':
-        navigate(modifyVolumePath(single?.volumeId ?? ''));
+        navigate(modifyVolumePath(single.volumeId));
         break;
       case 'attach':
-        navigate(attachVolumePath({ volumeId: single?.volumeId }));
+        navigate(attachVolumePath({ volumeId: single.volumeId }));
         break;
       case 'create-snapshot':
-        navigate(createSnapshotPath({ volumeId: single?.volumeId }));
+        navigate(createSnapshotPath({ volumeId: single.volumeId }));
         break;
-      case 'delete':
       case 'detach':
       case 'force-detach':
-        setOpenModal(id);
+        setOpenModal({ action: id, volume: single });
         break;
       case 'manage-tags':
-        setOpenModal('tags');
+        setOpenModal({ action: 'tags', volume: single });
         break;
     }
   }
@@ -104,24 +108,24 @@ export function VolumeActions({ volumes, onDeleted }: VolumeActionsProps) {
       <ButtonDropdown items={items} onItemClick={({ detail }) => onItemClick(detail.id)}>
         Actions
       </ButtonDropdown>
-      {openModal === 'delete' && (
+      {openModal?.action === 'delete' && (
         <DeleteVolumesModal
-          volumes={volumes}
+          volumes={openModal.volumes}
           onDeleted={onDeleted}
           onDismiss={() => setOpenModal(null)}
         />
       )}
-      {(openModal === 'detach' || openModal === 'force-detach') && single && (
+      {(openModal?.action === 'detach' || openModal?.action === 'force-detach') && (
         <DetachVolumeModal
-          volume={single}
-          force={openModal === 'force-detach'}
+          volume={openModal.volume}
+          force={openModal.action === 'force-detach'}
           onDismiss={() => setOpenModal(null)}
         />
       )}
-      {openModal === 'tags' && single && (
+      {openModal?.action === 'tags' && (
         <ManageTagsModal
-          resourceId={single.volumeId}
-          tags={single.tags}
+          resourceId={openModal.volume.volumeId}
+          tags={openModal.volume.tags}
           invalidates={['volumes']}
           onDismiss={() => setOpenModal(null)}
         />

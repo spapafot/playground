@@ -58,7 +58,7 @@ const COLUMNS: TableProps.ColumnDefinition<TrustStoreSummary>[] = [
 export function TrustStoreListPage() {
   const trustStores = useTrustStores();
   const navigate = useNavigate();
-  const [deleting, setDeleting] = useState(false);
+  const [deletingTrustStore, setDeletingTrustStore] = useState<TrustStoreSummary | undefined>();
   const [preferences, setPreferences] = useListPreferences(COLUMNS);
   const collection = useEc2Collection(trustStores.data, {
     filteringProperties: [
@@ -129,7 +129,7 @@ export function TrustStoreListPage() {
                     ariaLabel="Refresh Trust stores"
                     onClick={() => void trustStores.refetch()}
                   />
-                  <Button disabled={!selected} onClick={() => setDeleting(true)}>
+                  <Button disabled={!selected} onClick={() => setDeletingTrustStore(selected)}>
                     Delete
                   </Button>
                   <Button variant="primary" onClick={() => navigate(ec2Paths.createTrustStore)}>
@@ -158,10 +158,10 @@ export function TrustStoreListPage() {
           }
         />
       </SpaceBetween>
-      {deleting && selected && (
+      {deletingTrustStore && (
         <DeleteTrustStoreModal
-          trustStore={selected}
-          onDismiss={() => setDeleting(false)}
+          trustStore={deletingTrustStore}
+          onDismiss={() => setDeletingTrustStore(undefined)}
           onDeleted={() => collection.actions.setSelectedItems([])}
         />
       )}

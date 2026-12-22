@@ -6,6 +6,7 @@ import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/t
 import { ec2Paths } from '../ec2-paths';
 import { loadBalancingUrls } from '../load-balancers/load-balancing-test-data';
 import type { TrustStoreSummary } from './trust-stores-api';
+import { CREATING_POLL_INTERVAL_MS } from './trust-stores-queries';
 
 const TRUST_STORE: TrustStoreSummary = {
   name: 'clients',
@@ -38,6 +39,38 @@ describe('TrustStoreListPage', () => {
 
     // Assert
     expect(await screen.findByText('No trust stores')).toBeInTheDocument();
+  });
+
+  it('should delete the selected trust store', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    // A trust store that is still being created makes the list poll
+    const creating: TrustStoreSummary = { ...TRUST_STORE, name: 'creating', status: 'CREATING' };
+    mockApi({
+      [loadBalancingUrls.trustStores]: () => ({
+        body: { trustStores: isDeleted ? [creating] : [TRUST_STORE, creating] },
+      }),
+      [`DELETE ${loadBalancingUrls.trustStore('clients')}`]: async () => {
+        isDeleted = true;
+        // The answer comes after a poll has taken the row away
+        await waitFor(
+          () => expect(screen.queryByRole('link', { name: 'clients', hidden: true })).toBeNull(),
+          { timeout: 2 * CREATING_POLL_INTERVAL_MS },
+        );
+        return { status: 204 };
+      },
+    });
+    renderApp(ec2Paths.trustStores);
+    await user.click(await screen.findByRole('radio', { name: 'Select clients' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Delete trust store' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully deleted trust store clients')).toBeInTheDocument();
   });
 });
 

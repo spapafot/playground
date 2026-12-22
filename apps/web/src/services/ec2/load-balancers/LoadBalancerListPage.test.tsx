@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
+import { TRANSITION_POLL_INTERVAL_MS } from './load-balancers-queries';
 import {
   createClassicLoadBalancer,
   createLoadBalancer,
@@ -15,6 +16,13 @@ function rowOf(name: string): HTMLElement {
   const row = screen.getByRole('link', { name }).closest('tr');
   if (!row) throw new Error(`No row for ${name}`);
   return row;
+}
+
+/** Resolves once a poll has taken the row away, so an answer after it comes too late for it. */
+function waitForRowToGo(name: string): Promise<void> {
+  return waitFor(() => expect(screen.queryByRole('link', { name, hidden: true })).toBeNull(), {
+    timeout: 2 * TRANSITION_POLL_INTERVAL_MS,
+  });
 }
 
 describe('LoadBalancerListPage', () => {
@@ -86,9 +94,18 @@ describe('LoadBalancerListPage', () => {
   it('should delete the selected load balancer after the typed confirmation', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
+    // A load balancer that is still provisioning makes the list poll
+    const starting = createLoadBalancer({ name: 'starting', state: 'provisioning' });
     const fetchMock = mockApi({
-      [loadBalancingUrls.loadBalancers]: { body: { loadBalancers: [createLoadBalancer()] } },
-      [`DELETE ${loadBalancingUrls.elbv2('web')}`]: { status: 204 },
+      [loadBalancingUrls.loadBalancers]: () => ({
+        body: { loadBalancers: isDeleted ? [starting] : [createLoadBalancer(), starting] },
+      }),
+      [`DELETE ${loadBalancingUrls.elbv2('web')}`]: async () => {
+        isDeleted = true;
+        await waitForRowToGo('web');
+        return { status: 204 };
+      },
       [loadBalancingUrls.elbv2('web', '/listeners')]: { body: { listeners: [] } },
     });
     renderApp(ec2Paths.loadBalancers);

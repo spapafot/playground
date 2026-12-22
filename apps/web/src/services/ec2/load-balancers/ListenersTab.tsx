@@ -258,7 +258,8 @@ function RulesTable({
   const { notify } = useNotifications();
   const reportError = useReportError();
   const [selected, setSelected] = useState<RuleSummary | undefined>();
-  const [open, setOpen] = useState<'add' | 'delete' | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
+  const [deletingRule, setDeletingRule] = useState<RuleSummary | undefined>();
   const remove = useLoadBalancingMutation((rule: RuleSummary) =>
     loadBalancersApi.deleteRule(loadBalancer.name, listener.listenerId, rule.ruleId),
   );
@@ -286,11 +287,11 @@ function RulesTable({
               <SpaceBetween direction="horizontal" size="xs">
                 <Button
                   disabled={!selected || selected.isDefault}
-                  onClick={() => setOpen('delete')}
+                  onClick={() => setDeletingRule(selected)}
                 >
                   Delete rule
                 </Button>
-                <Button onClick={() => setOpen('add')}>Add rule</Button>
+                <Button onClick={() => setIsAdding(true)}>Add rule</Button>
               </SpaceBetween>
             }
           >
@@ -327,31 +328,31 @@ function RulesTable({
           },
         ]}
       />
-      {open === 'add' && (
+      {isAdding && (
         <AddRuleModal
           loadBalancer={loadBalancer}
           listener={listener}
-          onDismiss={() => setOpen(null)}
+          onDismiss={() => setIsAdding(false)}
         />
       )}
-      {open === 'delete' && selected && (
+      {deletingRule && (
         <FormModal
           header="Delete rule"
           saveLabel="Delete"
           saving={remove.isPending}
-          onDismiss={() => setOpen(null)}
+          onDismiss={() => setDeletingRule(undefined)}
           onSave={() =>
-            remove.mutate(selected, {
+            remove.mutate(deletingRule, {
               onSuccess: () => {
                 notify({ type: 'success', content: 'Successfully deleted the rule.' });
                 setSelected(undefined);
-                setOpen(null);
+                setDeletingRule(undefined);
               },
               onError: (error) => reportError(error, 'Failed to delete the rule'),
             })
           }
         >
-          Delete the rule with priority {selected.priority}? You can&apos;t undo this action.
+          Delete the rule with priority {deletingRule.priority}? You can&apos;t undo this action.
         </FormModal>
       )}
     </>
@@ -364,7 +365,8 @@ export function ListenersTab({ loadBalancer }: { loadBalancer: LoadBalancerSumma
   const { notify } = useNotifications();
   const reportError = useReportError();
   const [selectedId, setSelectedId] = useState<string | undefined>();
-  const [open, setOpen] = useState<'add' | 'delete' | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
+  const [deletingListener, setDeletingListener] = useState<ListenerSummary | undefined>();
   const remove = useLoadBalancingMutation((listener: ListenerSummary) =>
     loadBalancersApi.deleteListener(loadBalancer.name, listener.listenerId),
   );
@@ -398,10 +400,10 @@ export function ListenersTab({ loadBalancer }: { loadBalancer: LoadBalancerSumma
                   ariaLabel="Refresh listeners"
                   onClick={() => void listeners.refetch()}
                 />
-                <Button disabled={!selected} onClick={() => setOpen('delete')}>
+                <Button disabled={!selected} onClick={() => setDeletingListener(selected)}>
                   Delete
                 </Button>
-                <Button disabled={!canAdd} onClick={() => setOpen('add')}>
+                <Button disabled={!canAdd} onClick={() => setIsAdding(true)}>
                   Add listener
                 </Button>
               </SpaceBetween>
@@ -445,35 +447,35 @@ export function ListenersTab({ loadBalancer }: { loadBalancer: LoadBalancerSumma
       {loadBalancer.type === 'application' && selected && (
         <RulesTable key={selected.listenerId} loadBalancer={loadBalancer} listener={selected} />
       )}
-      {open === 'add' && (
+      {isAdding && (
         <AddListenerModal
           loadBalancer={loadBalancer}
           listeners={listeners.data ?? []}
-          onDismiss={() => setOpen(null)}
+          onDismiss={() => setIsAdding(false)}
         />
       )}
-      {open === 'delete' && selected && (
+      {deletingListener && (
         <FormModal
           header="Delete listener"
           saveLabel="Delete"
           saving={remove.isPending}
-          onDismiss={() => setOpen(null)}
+          onDismiss={() => setDeletingListener(undefined)}
           onSave={() =>
-            remove.mutate(selected, {
+            remove.mutate(deletingListener, {
               onSuccess: () => {
                 notify({
                   type: 'success',
-                  content: `Successfully deleted listener ${listenerLabel(selected)}.`,
+                  content: `Successfully deleted listener ${listenerLabel(deletingListener)}.`,
                 });
                 setSelectedId(undefined);
-                setOpen(null);
+                setDeletingListener(undefined);
               },
               onError: (error) => reportError(error, 'Failed to delete the listener'),
             })
           }
         >
-          Delete the listener {listenerLabel(selected)} and its rules? You can&apos;t undo this
-          action.
+          Delete the listener {listenerLabel(deletingListener)} and its rules? You can&apos;t undo
+          this action.
         </FormModal>
       )}
     </SpaceBetween>

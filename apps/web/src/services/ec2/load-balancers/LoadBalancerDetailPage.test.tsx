@@ -2,7 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import type { ListenerSummary, RuleSummary } from './load-balancer-types';
 import {
@@ -51,7 +57,7 @@ const RULES: RuleSummary[] = [
   },
 ];
 
-function mockApplicationApi() {
+function mockApplicationApi(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     ...networkLookups,
     [loadBalancingUrls.elbv2('web')]: { body: { loadBalancer: createLoadBalancer() } },
@@ -64,6 +70,7 @@ function mockApplicationApi() {
       body: { listener: LISTENER },
     },
     [loadBalancingUrls.targetGroups]: { body: { targetGroups: [createTargetGroup()] } },
+    ...extraRoutes,
   });
 }
 
@@ -124,6 +131,68 @@ describe('LoadBalancerDetailPage', () => {
       );
     });
 
+    it('should delete the selected listener', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let isDeleted = false;
+      mockApplicationApi({
+        [loadBalancingUrls.elbv2('web', '/listeners')]: () => ({
+          body: { listeners: isDeleted ? [] : [LISTENER] },
+        }),
+        // The table drops the row while the load balancer is still on its way
+        [loadBalancingUrls.elbv2('web')]: lateRoute({
+          body: { loadBalancer: createLoadBalancer() },
+        }),
+        [`DELETE ${loadBalancingUrls.elbv2('web', `/listeners/${LISTENER_ID}`)}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
+      });
+      renderApp(ec2Paths.loadBalancer('web'));
+      await user.click(await screen.findByRole('radio', { name: 'Select HTTP:80' }));
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      const dialog = within(screen.getByRole('dialog', { name: 'Delete listener' }));
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText('Successfully deleted listener HTTP:80.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('should delete the selected rule', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let isDeleted = false;
+      const rulesPath = `/listeners/${LISTENER_ID}/rules`;
+      mockApplicationApi({
+        [loadBalancingUrls.elbv2('web', rulesPath)]: () => ({
+          body: { rules: isDeleted ? RULES.slice(1) : RULES },
+        }),
+        // The table drops the row while the load balancer is still on its way
+        [loadBalancingUrls.elbv2('web')]: lateRoute({
+          body: { loadBalancer: createLoadBalancer() },
+        }),
+        [`DELETE ${loadBalancingUrls.elbv2('web', `${rulesPath}/c4c03042`)}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
+      });
+      renderApp(ec2Paths.loadBalancer('web'));
+      await user.click(await screen.findByRole('radio', { name: 'Select HTTP:80' }));
+      await user.click(await screen.findByRole('radio', { name: 'Select rule 10' }));
+      await user.click(screen.getByRole('button', { name: 'Delete rule' }));
+      const dialog = within(screen.getByRole('dialog', { name: 'Delete rule' }));
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText('Successfully deleted the rule.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
     it('should show the not-found state for a missing load balancer', async () => {
       // Arrange
       mockApi({
@@ -176,6 +245,44 @@ describe('LoadBalancerDetailPage', () => {
       // Assert
       expect(await screen.findByText('HTTP:80/index.html')).toBeInTheDocument();
       expect(screen.getByText('2 seconds')).toBeInTheDocument();
+    });
+
+    it('should delete the selected listener', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let isDeleted = false;
+      const listener = (port: number) => ({
+        protocol: 'HTTP',
+        port,
+        instanceProtocol: 'HTTP',
+        instancePort: 80,
+      });
+      mockApi({
+        ...networkLookups,
+        [loadBalancingUrls.classic('old')]: () => ({
+          body: {
+            loadBalancer: createClassicLoadBalancer({
+              listeners: isDeleted ? [listener(80)] : [listener(80), listener(8080)],
+            }),
+          },
+        }),
+        [`DELETE ${loadBalancingUrls.classic('old', '/listeners/8080')}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
+      });
+      renderApp(ec2Paths.loadBalancer('old', { classic: true }));
+      const row = (await screen.findByRole('cell', { name: '8080' })).closest('tr') as HTMLElement;
+      await user.click(within(row).getByRole('radio'));
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      const dialog = within(screen.getByRole('dialog', { name: 'Delete listener' }));
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText(/^Successfully deleted listener .*8080/)).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('should deregister the selected target instances', async () => {

@@ -114,10 +114,14 @@ describe('VolumeListPage', () => {
   it('should delete the selected volume after the typed confirmation', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockApi({
-      [VOLUMES_PATH]: { body: { volumes: [volume()] } },
+      [VOLUMES_PATH]: () => ({ body: { volumes: isDeleted ? [] : [volume()] } }),
       [OWN_SNAPSHOTS_PATH]: { body: { snapshots: [] } },
-      [`DELETE ${VOLUMES_PATH}/${VOLUME_ID}`]: { status: 204 },
+      [`DELETE ${VOLUMES_PATH}/${VOLUME_ID}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
     });
     renderApp(ec2Paths.volumes);
     await user.click(await screen.findByRole('checkbox', { name: VOLUME_ID }));

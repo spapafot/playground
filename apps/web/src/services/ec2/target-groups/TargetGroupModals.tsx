@@ -253,7 +253,8 @@ export function useTargetGroupActions(
   targetGroup: TargetGroupSummary | undefined,
   options: { ariaLabel?: string; onDeleted?: () => void } = {},
 ): { actionsMenu: ReactNode; modal: ReactNode } {
-  const [open, setOpen] = useState<ActionId | null>(null);
+  // The modal keeps its own target group: a delete takes the row, and so the selection, away
+  const [open, setOpen] = useState<{ action: ActionId; target: TargetGroupSummary } | null>(null);
   const close = () => setOpen(null);
   const items: ButtonDropdownProps.Item[] = [
     { id: 'delete', text: 'Delete', disabled: !targetGroup },
@@ -272,27 +273,29 @@ export function useTargetGroupActions(
       ariaLabel={options.ariaLabel ?? 'Actions for target groups'}
       disabled={!targetGroup}
       items={items}
-      onItemClick={({ detail }) => setOpen(detail.id as ActionId)}
+      onItemClick={({ detail }) =>
+        targetGroup && setOpen({ action: detail.id as ActionId, target: targetGroup })
+      }
     >
       Actions
     </ButtonDropdown>
   );
 
   let modal: ReactNode = null;
-  if (targetGroup && open === 'delete') {
+  if (open?.action === 'delete') {
     modal = (
       <DeleteTargetGroupModal
-        targetGroup={targetGroup}
+        targetGroup={open.target}
         onDismiss={close}
         onDeleted={options.onDeleted}
       />
     );
-  } else if (targetGroup && open === 'edit-health-check') {
-    modal = <EditHealthCheckModal targetGroup={targetGroup} onDismiss={close} />;
-  } else if (targetGroup && open === 'edit-attributes') {
-    modal = <EditTargetGroupAttributesModal targetGroup={targetGroup} onDismiss={close} />;
-  } else if (targetGroup && open === 'manage-tags') {
-    modal = <TargetGroupTagsModal targetGroup={targetGroup} onDismiss={close} />;
+  } else if (open?.action === 'edit-health-check') {
+    modal = <EditHealthCheckModal targetGroup={open.target} onDismiss={close} />;
+  } else if (open?.action === 'edit-attributes') {
+    modal = <EditTargetGroupAttributesModal targetGroup={open.target} onDismiss={close} />;
+  } else if (open?.action === 'manage-tags') {
+    modal = <TargetGroupTagsModal targetGroup={open.target} onDismiss={close} />;
   }
   return { actionsMenu, modal };
 }

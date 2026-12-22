@@ -84,6 +84,12 @@ export function DeleteSnapshotsModal({
   );
 }
 
+/** An open modal keeps the snapshots it was opened for: a delete takes their rows away. */
+type OpenModal =
+  | { action: 'delete'; snapshots: readonly SnapshotSummary[] }
+  | { action: 'tags'; snapshot: SnapshotSummary }
+  | null;
+
 interface SnapshotActionsProps {
   snapshots: readonly SnapshotSummary[];
   /** False for Amazon's snapshots (Public snapshots), which cannot be deleted or tagged. */
@@ -94,7 +100,7 @@ interface SnapshotActionsProps {
 /** The console's Snapshots Actions menu, keeping only what the emulator supports. */
 export function SnapshotActions({ snapshots, owned, onDeleted }: SnapshotActionsProps) {
   const navigate = useNavigate();
-  const [openModal, setOpenModal] = useState<'delete' | 'tags' | null>(null);
+  const [openModal, setOpenModal] = useState<OpenModal>(null);
   const single = snapshots.length === 1 ? snapshots[0] : undefined;
   const ownedReason = owned ? undefined : NOT_OWNED_REASON;
 
@@ -118,8 +124,8 @@ export function SnapshotActions({ snapshots, owned, onDeleted }: SnapshotActions
   function onItemClick(id: string): void {
     if (id === 'create') navigate(createSnapshotPath());
     if (id === 'copy' && single) navigate(copySnapshotPath(single.snapshotId));
-    if (id === 'delete') setOpenModal('delete');
-    if (id === 'manage-tags') setOpenModal('tags');
+    if (id === 'delete') setOpenModal({ action: 'delete', snapshots });
+    if (id === 'manage-tags' && single) setOpenModal({ action: 'tags', snapshot: single });
   }
 
   return (
@@ -127,17 +133,17 @@ export function SnapshotActions({ snapshots, owned, onDeleted }: SnapshotActions
       <ButtonDropdown items={items} onItemClick={({ detail }) => onItemClick(detail.id)}>
         Actions
       </ButtonDropdown>
-      {openModal === 'delete' && (
+      {openModal?.action === 'delete' && (
         <DeleteSnapshotsModal
-          snapshots={snapshots}
+          snapshots={openModal.snapshots}
           onDeleted={onDeleted}
           onDismiss={() => setOpenModal(null)}
         />
       )}
-      {openModal === 'tags' && single && (
+      {openModal?.action === 'tags' && (
         <ManageTagsModal
-          resourceId={single.snapshotId}
-          tags={single.tags}
+          resourceId={openModal.snapshot.snapshotId}
+          tags={openModal.snapshot.tags}
           invalidates={['snapshots']}
           onDismiss={() => setOpenModal(null)}
         />

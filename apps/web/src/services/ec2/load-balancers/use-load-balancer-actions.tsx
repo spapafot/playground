@@ -29,7 +29,8 @@ export function useLoadBalancerActions(
   loadBalancer: LoadBalancerSummary | undefined,
   options: { ariaLabel?: string; onDeleted?: () => void } = {},
 ): { actionsMenu: ReactNode; modal: ReactNode } {
-  const [open, setOpen] = useState<ActionId | null>(null);
+  // The modal keeps its own load balancer: a delete takes the row, and so the selection, away
+  const [open, setOpen] = useState<{ action: ActionId; target: LoadBalancerSummary } | null>(null);
   const close = () => setOpen(null);
   // Classic's RemoveTags is a stub on the emulator, so its tags cannot be managed
   const items: ButtonDropdownProps.Item[] = [
@@ -52,32 +53,34 @@ export function useLoadBalancerActions(
       ariaLabel={options.ariaLabel ?? 'Actions for load balancers'}
       disabled={!loadBalancer}
       items={items}
-      onItemClick={({ detail }) => setOpen(detail.id as ActionId)}
+      onItemClick={({ detail }) =>
+        loadBalancer && setOpen({ action: detail.id as ActionId, target: loadBalancer })
+      }
     >
       Actions
     </ButtonDropdown>
   );
 
   let modal: ReactNode = null;
-  if (loadBalancer && open === 'delete') {
+  if (open?.action === 'delete') {
     modal = (
       <DeleteLoadBalancerModal
-        loadBalancer={loadBalancer}
+        loadBalancer={open.target}
         onDismiss={close}
         onDeleted={options.onDeleted}
       />
     );
-  } else if (loadBalancer && open === 'edit-security-groups') {
-    modal = <EditSecurityGroupsModal loadBalancer={loadBalancer} onDismiss={close} />;
-  } else if (loadBalancer && open === 'edit-attributes') {
+  } else if (open?.action === 'edit-security-groups') {
+    modal = <EditSecurityGroupsModal loadBalancer={open.target} onDismiss={close} />;
+  } else if (open?.action === 'edit-attributes') {
     modal =
-      loadBalancer.type === 'classic' ? (
-        <EditClassicAttributesModal loadBalancer={loadBalancer} onDismiss={close} />
+      open.target.type === 'classic' ? (
+        <EditClassicAttributesModal loadBalancer={open.target} onDismiss={close} />
       ) : (
-        <EditLoadBalancerAttributesModal loadBalancer={loadBalancer} onDismiss={close} />
+        <EditLoadBalancerAttributesModal loadBalancer={open.target} onDismiss={close} />
       );
-  } else if (loadBalancer && open === 'manage-tags') {
-    modal = <LoadBalancerTagsModal loadBalancer={loadBalancer} onDismiss={close} />;
+  } else if (open?.action === 'manage-tags') {
+    modal = <LoadBalancerTagsModal loadBalancer={open.target} onDismiss={close} />;
   }
   return { actionsMenu, modal };
 }

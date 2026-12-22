@@ -16,7 +16,7 @@ import {
 } from './trust-stores-api';
 
 /** A trust store is CREATING for about half a second on the emulator. */
-const CREATING_POLL_INTERVAL_MS = 1000;
+export const CREATING_POLL_INTERVAL_MS = 1000;
 const CREATING_STATUS = 'CREATING';
 
 export const trustStoreQueryKeys = {

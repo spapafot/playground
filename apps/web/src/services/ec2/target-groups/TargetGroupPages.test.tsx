@@ -64,6 +64,33 @@ describe('TargetGroupListPage', () => {
     );
   });
 
+  it('should delete the selected target group', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    mockApi({
+      [loadBalancingUrls.targetGroups]: () => ({
+        body: { targetGroups: isDeleted ? [] : [createTargetGroup()] },
+      }),
+      [loadBalancingUrls.targetGroup('web-tg', '/targets')]: { body: { targets: [] } },
+      [`DELETE ${loadBalancingUrls.targetGroup('web-tg')}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
+    });
+    renderApp(ec2Paths.targetGroups);
+    await user.click(await screen.findByRole('checkbox', { name: 'Select web-tg' }));
+    await user.click(screen.getByRole('button', { name: 'Actions for target groups' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Delete target group' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully deleted target group web-tg')).toBeInTheDocument();
+  });
+
   it('should show the error when a listener still uses the group', async () => {
     // Arrange
     const user = userEvent.setup();

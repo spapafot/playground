@@ -164,7 +164,8 @@ function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const [selected, setSelected] = useState<ClassicListener | undefined>();
-  const [open, setOpen] = useState<'add' | 'delete' | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
+  const [deletingListener, setDeletingListener] = useState<ClassicListener | undefined>();
   const remove = useLoadBalancingMutation((port: number) =>
     loadBalancersApi.deleteClassicListener(loadBalancer.name, port),
   );
@@ -189,11 +190,11 @@ function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
               <SpaceBetween direction="horizontal" size="xs">
                 <Button
                   disabled={!selected || loadBalancer.listeners.length < 2}
-                  onClick={() => setOpen('delete')}
+                  onClick={() => setDeletingListener(selected)}
                 >
                   Delete
                 </Button>
-                <Button onClick={() => setOpen('add')}>Add listener</Button>
+                <Button onClick={() => setIsAdding(true)}>Add listener</Button>
               </SpaceBetween>
             }
           >
@@ -223,30 +224,31 @@ function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
           },
         ]}
       />
-      {open === 'add' && (
-        <AddClassicListenerModal loadBalancer={loadBalancer} onDismiss={() => setOpen(null)} />
+      {isAdding && (
+        <AddClassicListenerModal loadBalancer={loadBalancer} onDismiss={() => setIsAdding(false)} />
       )}
-      {open === 'delete' && selected && (
+      {deletingListener && (
         <FormModal
           header="Delete listener"
           saveLabel="Delete"
           saving={remove.isPending}
-          onDismiss={() => setOpen(null)}
+          onDismiss={() => setDeletingListener(undefined)}
           onSave={() =>
-            remove.mutate(selected.port, {
+            remove.mutate(deletingListener.port, {
               onSuccess: () => {
                 notify({
                   type: 'success',
-                  content: `Successfully deleted listener ${classicListenerLabel(selected)}.`,
+                  content: `Successfully deleted listener ${classicListenerLabel(deletingListener)}.`,
                 });
                 setSelected(undefined);
-                setOpen(null);
+                setDeletingListener(undefined);
               },
               onError: (error) => reportError(error, 'Failed to delete the listener'),
             })
           }
         >
-          Delete the listener {classicListenerLabel(selected)}? You can&apos;t undo this action.
+          Delete the listener {classicListenerLabel(deletingListener)}? You can&apos;t undo this
+          action.
         </FormModal>
       )}
     </>
