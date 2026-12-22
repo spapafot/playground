@@ -1,22 +1,15 @@
 import {
   type AuthorizeSecurityGroupIngressRequest,
-  CreateTagsCommand,
   type CreateSecurityGroupRequest,
-  DescribeLaunchTemplateVersionsCommand,
   type EC2Client,
-  type Instance,
   type RunInstancesRequest,
   RunInstancesCommand,
   type Subnet,
-  type Tag,
   paginateDescribeInstanceTypeOfferings,
-  paginateDescribeInstances,
   paginateDescribeSubnets,
 } from '@aws-sdk/client-ec2';
-import { type Ec2Tag, toTags } from '../ec2-mappers.js';
 import {
   type LaunchSettingsInput,
-  type LaunchTagResourceType,
   toRunInstancesFields,
 } from '../launch-templates/launch-settings.js';
 import { ec2Error } from '../security-groups/network-security-helpers.js';
@@ -32,11 +25,6 @@ import {
 
 const HTTP_BAD_REQUEST = 400;
 const DRY_RUN_PASSED = 'DryRunOperation';
-/** The root volume shows about 550 ms after RunInstances; 10 s leaves a wide margin. */
-const DEFAULT_WAIT_TIMEOUT_MS = 10_000;
-const DEFAULT_POLL_INTERVAL_MS = 250;
-/** Volume and interface tags: the emulator drops them from RunInstances, so they are applied after. */
-const LATER_TAGGED_TYPES: readonly LaunchTagResourceType[] = ['volume', 'network-interface'];
 
 export interface LaunchInput {
   count: number;
@@ -52,14 +40,11 @@ export type LaunchStepName =
   | 'Initializing requests'
   | 'Creating security groups'
   | 'Creating security group rules'
-  | 'Launch initiation'
-  | 'Tagging volumes and network interfaces';
+  | 'Launch initiation';
 
 export interface LaunchStep {
   name: LaunchStepName;
-  status: 'succeeded' | 'skipped' | 'failed';
-  /** Why a step failed, for the launch log. */
-  message: string | null;
+  status: 'succeeded' | 'skipped';
 }
 
 export interface LaunchResult {
@@ -76,17 +61,8 @@ export interface LaunchPreview {
   runInstances: RunInstancesRequest;
 }
 
-export interface LaunchServiceOptions {
-  waitTimeoutMs?: number;
-  pollIntervalMs?: number;
-}
-
-function sleep(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
-function step(name: LaunchStepName, status: LaunchStep['status'], message?: string): LaunchStep {
-  return { name, status, message: message ?? null };
+function step(name: LaunchStepName, status: LaunchStep['status']): LaunchStep {
+  return { name, status };
 }
 
 function isDryRunPass(error: unknown): boolean {
@@ -105,32 +81,7 @@ function withSecurityGroup(request: RunInstancesRequest, groupId: string): RunIn
   return { ...request, SecurityGroupIds: [...(request.SecurityGroupIds ?? []), groupId] };
 }
 
-/** Merges tags by resource type; a later list wins for a repeated key. */
-function mergeTags(
-  ...sources: Array<ReadonlyArray<{ resourceType: string; tags: readonly Ec2Tag[] }>>
-): Map<string, Map<string, string>> {
-  const merged = new Map<string, Map<string, string>>();
-  for (const source of sources) {
-    for (const specification of source) {
-      const tags = merged.get(specification.resourceType) ?? new Map<string, string>();
-      for (const tag of specification.tags) tags.set(tag.key, tag.value);
-      merged.set(specification.resourceType, tags);
-    }
-  }
-  return merged;
-}
-
-function toTagList(tags: Map<string, string> | undefined): Tag[] {
-  return [...(tags ?? new Map<string, string>()).entries()].map(([Key, Value]) => ({ Key, Value }));
-}
-
-export function createLaunchService(
-  getClient: () => EC2Client,
-  options: LaunchServiceOptions = {},
-) {
-  const waitTimeoutMs = options.waitTimeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS;
-  const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
-
+export function createLaunchService(getClient: () => EC2Client) {
   async function offeredZones(instanceType: string): Promise<Set<string>> {
     const zones = new Set<string>();
     const pages = paginateDescribeInstanceTypeOfferings(
@@ -216,91 +167,6 @@ export function createLaunchService(
     }
   }
 
-  async function templateTagSpecifications(
-    launchTemplate: LaunchInput['launchTemplate'],
-  ): Promise<Array<{ resourceType: string; tags: Ec2Tag[] }>> {
-    if (!launchTemplate) return [];
-    const response = await getClient().send(
-      new DescribeLaunchTemplateVersionsCommand({
-        LaunchTemplateId: launchTemplate.launchTemplateId,
-        Versions: [launchTemplate.version],
-      }),
-    );
-    const specifications =
-      response.LaunchTemplateVersions?.[0]?.LaunchTemplateData?.TagSpecifications;
-    return (specifications ?? []).map((specification) => ({
-      resourceType: specification.ResourceType ?? '',
-      tags: toTags(specification.Tags),
-    }));
-  }
-
-  async function describeInstances(instanceIds: readonly string[]): Promise<Instance[]> {
-    const instances: Instance[] = [];
-    const pages = paginateDescribeInstances(
-      { client: getClient() },
-      { Filters: [{ Name: 'instance-id', Values: [...instanceIds] }] },
-    );
-    for await (const page of pages) {
-      instances.push(
-        ...(page.Reservations ?? []).flatMap((reservation) => reservation.Instances ?? []),
-      );
-    }
-    return instances;
-  }
-
-  /** RunInstances answers before the root volumes exist; they show on a later read. */
-  async function waitForVolumeIds(instanceIds: readonly string[]): Promise<string[]> {
-    const deadline = Date.now() + waitTimeoutMs;
-    for (;;) {
-      const instances = await describeInstances(instanceIds);
-      const volumeIds = instances.flatMap((instance) =>
-        (instance.BlockDeviceMappings ?? []).flatMap((mapping) =>
-          mapping.Ebs?.VolumeId ? [mapping.Ebs.VolumeId] : [],
-        ),
-      );
-      const everyInstanceHasOne = instances.every((instance) =>
-        (instance.BlockDeviceMappings ?? []).some((mapping) => mapping.Ebs?.VolumeId),
-      );
-      if ((everyInstanceHasOne && instances.length > 0) || Date.now() >= deadline) return volumeIds;
-      await sleep(pollIntervalMs);
-    }
-  }
-
-  /** CreateTags for the volume and interface tags the emulator dropped from RunInstances. */
-  async function tagVolumesAndInterfaces(
-    input: LaunchInput,
-    instances: readonly Instance[],
-  ): Promise<LaunchStep> {
-    const name = 'Tagging volumes and network interfaces';
-    const tags = mergeTags(
-      await templateTagSpecifications(input.launchTemplate),
-      input.settings.tagSpecifications ?? [],
-    );
-    const volumeTags = toTagList(tags.get('volume'));
-    const interfaceTags = toTagList(tags.get('network-interface'));
-    if (!LATER_TAGGED_TYPES.some((type) => (tags.get(type)?.size ?? 0) > 0)) {
-      return step(name, 'skipped');
-    }
-    const client = getClient();
-    const interfaceIds = instances.flatMap((instance) =>
-      (instance.NetworkInterfaces ?? []).flatMap((item) =>
-        item.NetworkInterfaceId ? [item.NetworkInterfaceId] : [],
-      ),
-    );
-    if (interfaceTags.length > 0 && interfaceIds.length > 0) {
-      await client.send(new CreateTagsCommand({ Resources: interfaceIds, Tags: interfaceTags }));
-    }
-    if (volumeTags.length > 0) {
-      const instanceIds = instances.map((instance) => instance.InstanceId ?? '');
-      const volumeIds = await waitForVolumeIds(instanceIds);
-      if (volumeIds.length === 0) {
-        return step(name, 'failed', 'The root volumes did not appear in time to be tagged.');
-      }
-      await client.send(new CreateTagsCommand({ Resources: volumeIds, Tags: volumeTags }));
-    }
-    return step(name, 'succeeded');
-  }
-
   return {
     async previewLaunch(input: LaunchInput): Promise<LaunchPreview> {
       const request = await buildRequest(input);
@@ -337,7 +203,6 @@ export function createLaunchService(
         );
         const instances = response.Instances ?? [];
         steps.push(step('Launch initiation', 'succeeded'));
-        steps.push(await tagVolumesAndInterfaces(input, instances).catch(taggingFailed));
         return {
           instanceIds: instances.map((instance) => instance.InstanceId ?? ''),
           securityGroupId: groupId,
@@ -349,18 +214,6 @@ export function createLaunchService(
       }
     },
   };
-}
-
-/**
- * The instances are running by now, so a tagging error must not fail the launch or roll back
- * the security group they use; the launch log reports it instead.
- */
-function taggingFailed(error: unknown): LaunchStep {
-  return step(
-    'Tagging volumes and network interfaces',
-    'failed',
-    error instanceof Error ? error.message : String(error),
-  );
 }
 
 export type LaunchService = ReturnType<typeof createLaunchService>;

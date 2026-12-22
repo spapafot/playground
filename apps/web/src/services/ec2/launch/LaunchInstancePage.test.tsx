@@ -93,6 +93,67 @@ describe('LaunchInstancePage', () => {
     expect(body?.createSecurityGroup.description).toMatch(/^launch-wizard-2 created \d{4}-/);
   });
 
+  it('should launch with the volumes added to the root volume and without the removed one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      launchFormRoutes({ [`POST ${launchApiUrls.launch}`]: { status: 201, body: LAUNCH_RESULT } }),
+    );
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+    await chooseKeyPair(user, 'deploy');
+    await user.click(screen.getByRole('button', { name: 'Add new volume' }));
+    await user.click(screen.getByRole('button', { name: 'Add new volume' }));
+    await user.click(screen.getByRole('button', { name: 'Remove /dev/sdf' }));
+    const size = screen.getByRole('spinbutton', { name: 'Storage size for /dev/sdg' });
+    await user.clear(size);
+    await user.type(size, '20');
+    expect(screen.getByText('2 volume(s) - 28 GiB')).toBeInTheDocument();
+
+    // Act
+    await launch(user);
+
+    // Assert
+    await screen.findByText(/Successfully initiated launch/);
+    const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.launch) as Array<{
+      settings: Record<string, unknown>;
+    }>;
+    expect(body?.settings.additionalVolumes).toEqual([
+      {
+        deviceName: '/dev/sdg',
+        sizeGiB: 20,
+        volumeType: 'gp3',
+        iops: 3000,
+        throughput: 125,
+        encrypted: false,
+        deleteOnTermination: true,
+      },
+    ]);
+  });
+
+  it('should open the advanced view on a device name that is taken', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(launchFormRoutes());
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    await user.click(screen.getByRole('button', { name: 'Add new volume' }));
+    const device = screen.getByRole('textbox', { name: 'Device name' });
+    await user.clear(device);
+    await user.type(device, '/dev/xvda');
+    await user.click(screen.getByRole('button', { name: 'Simple' }));
+
+    // Act
+    await launch(user);
+
+    // Assert
+    expect(
+      await screen.findByText('Another volume of this instance uses the device name.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
+  });
+
   it('should ask for a key pair and launch without one when told to', async () => {
     // Arrange
     const user = userEvent.setup();

@@ -4,16 +4,24 @@ import type {
   LaunchSettingsInput,
   LaunchTagResourceType,
   LaunchTemplateData,
-  RootVolumeType,
   WizardSecurityGroupInput,
 } from '../launch-templates/launch-templates-types';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
+import type { VolumeSettingsErrors } from '../volumes/volume-type-limits';
 import {
-  limitsOf,
-  validateVolumeSettings,
-  type VolumeSettingsDraft,
-  type VolumeSettingsErrors,
-} from '../volumes/volume-type-limits';
+  defaultRootVolume,
+  hasEbsRoot,
+  imageDataVolumes,
+  minRootSizeOf,
+  toDataVolumeInputs,
+  toRootVolumeInput,
+  validateDataVolumes,
+  validateRootVolume,
+  volumesFromTemplate,
+  type DataVolumeDraft,
+  type DataVolumeErrors,
+  type RootVolumeDraft,
+} from './launch-volumes';
 
 /** The same sections build "Launch an instance" and the launch template forms. */
 export type LaunchFormMode = 'launch' | 'template';
@@ -27,8 +35,6 @@ export const LAUNCH_WIZARD_PREFIX = 'launch-wizard-';
 const DEFAULT_HOP_LIMIT = '2';
 const MIN_HOP_LIMIT = 1;
 const MAX_HOP_LIMIT = 64;
-const DEFAULT_ROOT_DEVICE = '/dev/xvda';
-const DEFAULT_ROOT_SIZE_GIB = 8;
 const MAX_USER_DATA_BYTES = 16 * 1024;
 const SSH_PORT = 22;
 const HTTPS_PORT = 443;
@@ -38,7 +44,6 @@ const AWS_TAG_PREFIX = 'aws:';
 const IPV4_CIDR_PATTERN =
   /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}\/(3[0-2]|[12]?\d)$/;
 const BASE64_PATTERN = /^[A-Za-z0-9+/\s]*={0,2}\s*$/;
-const ROOT_VOLUME_TYPES: readonly RootVolumeType[] = ['gp3', 'gp2', 'io1', 'io2', 'standard'];
 
 export interface LaunchTagDraft {
   key: string;
@@ -56,12 +61,6 @@ export interface WizardRulesDraft {
   sshCidr: string;
   allowHttps: boolean;
   allowHttp: boolean;
-}
-
-export interface RootVolumeDraft extends VolumeSettingsDraft {
-  deviceName: string;
-  encrypted: boolean;
-  deleteOnTermination: boolean;
 }
 
 export type Switch = 'enabled' | 'disabled';
@@ -84,6 +83,7 @@ export interface LaunchDraft {
   securityGroupIds: string[];
   wizardRules: WizardRulesDraft;
   rootVolume: RootVolumeDraft | null;
+  additionalVolumes: DataVolumeDraft[];
   iamInstanceProfileArn: string | null;
   shutdownBehavior: 'stop' | 'terminate' | null;
   hibernation: boolean | null;
@@ -109,6 +109,8 @@ export interface LaunchDraftErrors {
   securityGroupIds?: string;
   sshCidr?: string;
   rootVolume?: VolumeSettingsErrors;
+  /** One entry per additional volume. */
+  additionalVolumes?: Array<DataVolumeErrors | null>;
   metadataHopLimit?: string;
   userData?: string;
   /** One entry per tag row. */
@@ -127,8 +129,8 @@ export interface ValidationContext {
   instanceTypeZones?: readonly string[] | null;
   /** The zone of the chosen subnet. */
   subnetZone?: string | null;
-  /** The size of the AMI's root snapshot. */
-  minRootSizeGiB?: number;
+  /** The chosen AMI: its root snapshot's size and the volumes it adds by itself. */
+  image?: ImageSummary;
   /** The account's key pair names; null while unknown. */
   keyNames?: readonly string[] | null;
 }
@@ -140,59 +142,6 @@ const DEFAULT_WIZARD_RULES: WizardRulesDraft = {
   allowHttps: false,
   allowHttp: false,
 };
-
-function isRootVolumeType(value: string | null | undefined): value is RootVolumeType {
-  return ROOT_VOLUME_TYPES.includes(value as RootVolumeType);
-}
-
-function rootDeviceOf(image: ImageSummary | undefined) {
-  if (!image) return undefined;
-  return (
-    image.blockDevices.find((device) => device.deviceName === image.rootDeviceName) ??
-    image.blockDevices[0]
-  );
-}
-
-/** The size of the AMI's root snapshot, which the root volume cannot go below. */
-export function minRootSizeOf(image: ImageSummary | undefined): number {
-  return rootDeviceOf(image)?.volumeSizeGiB ?? 1;
-}
-
-/** An AMI whose root is an instance store has no EBS root volume to configure. */
-export function hasEbsRoot(image: ImageSummary | undefined): boolean {
-  return !image || image.rootDeviceType !== 'instance-store';
-}
-
-/** The AMI's root volume as the console proposes it: its size and type, 3000 IOPS on gp3. */
-export function defaultRootVolume(image: ImageSummary | undefined): RootVolumeDraft {
-  const device = rootDeviceOf(image);
-  const volumeType = isRootVolumeType(device?.volumeType) ? device.volumeType : 'gp3';
-  const limits = limitsOf(volumeType);
-  return {
-    deviceName: image?.rootDeviceName ?? DEFAULT_ROOT_DEVICE,
-    volumeType,
-    size: String(device?.volumeSizeGiB ?? DEFAULT_ROOT_SIZE_GIB),
-    iops: String(limits.iops?.default ?? ''),
-    throughput: String(limits.throughput?.default ?? ''),
-    encrypted: device?.encrypted ?? false,
-    deleteOnTermination: device?.deleteOnTermination ?? true,
-  };
-}
-
-/** Another AMI keeps the chosen volume but moves it to the AMI's root device and minimum size. */
-export function fitRootVolume(
-  rootVolume: RootVolumeDraft | null,
-  image: ImageSummary | undefined,
-): RootVolumeDraft | null {
-  if (!rootVolume) return null;
-  const minimum = minRootSizeOf(image);
-  const size = Number(rootVolume.size);
-  return {
-    ...rootVolume,
-    deviceName: image?.rootDeviceName ?? rootVolume.deviceName,
-    size: Number.isFinite(size) && size >= minimum ? rootVolume.size : String(minimum),
-  };
-}
 
 export function createLaunchDraft(mode: LaunchFormMode, image?: ImageSummary): LaunchDraft {
   if (mode === 'template') {
@@ -209,6 +158,7 @@ export function createLaunchDraft(mode: LaunchFormMode, image?: ImageSummary): L
       securityGroupIds: [],
       wizardRules: DEFAULT_WIZARD_RULES,
       rootVolume: null,
+      additionalVolumes: [],
       iamInstanceProfileArn: null,
       shutdownBehavior: null,
       hibernation: null,
@@ -237,6 +187,7 @@ export function createLaunchDraft(mode: LaunchFormMode, image?: ImageSummary): L
     securityGroupIds: [],
     wizardRules: DEFAULT_WIZARD_RULES,
     rootVolume: hasEbsRoot(image) ? defaultRootVolume(image) : null,
+    additionalVolumes: [],
     iamInstanceProfileArn: null,
     shutdownBehavior: 'stop',
     hibernation: null,
@@ -337,20 +288,6 @@ function tagSpecificationsOf(tags: readonly LaunchTagDraft[]) {
   return used.length > 0 ? used : undefined;
 }
 
-function rootVolumeSettingsOf(rootVolume: RootVolumeDraft | null) {
-  if (!rootVolume) return undefined;
-  const limits = limitsOf(rootVolume.volumeType);
-  return {
-    deviceName: rootVolume.deviceName,
-    sizeGiB: Number(rootVolume.size),
-    volumeType: rootVolume.volumeType as RootVolumeType,
-    iops: limits.iops ? Number(rootVolume.iops) : undefined,
-    throughput: limits.throughput ? Number(rootVolume.throughput) : undefined,
-    encrypted: rootVolume.encrypted,
-    deleteOnTermination: rootVolume.deleteOnTermination,
-  };
-}
-
 function metadataOptionsOf(draft: LaunchDraft): LaunchSettingsInput['metadataOptions'] {
   const options = {
     httpEndpoint: draft.metadataAccessible ?? undefined,
@@ -370,10 +307,10 @@ function withoutUndefined<Value extends object>(value: Value): Value {
 }
 
 /**
- * The API settings of a valid draft. The template form also writes its Availability Zone; a
- * new security group is added by the API, so only chosen groups are listed here.
+ * The API settings of a valid draft. A new security group is added by the API, so only chosen
+ * groups are listed here.
  */
-export function toLaunchSettings(draft: LaunchDraft, mode: LaunchFormMode): LaunchSettingsInput {
+export function toLaunchSettings(draft: LaunchDraft): LaunchSettingsInput {
   const existingGroups =
     draft.firewall === 'existing' && draft.securityGroupIds.length > 0
       ? draft.securityGroupIds
@@ -384,12 +321,13 @@ export function toLaunchSettings(draft: LaunchDraft, mode: LaunchFormMode): Laun
     keyName: draft.keyName ?? undefined,
     securityGroupIds: existingGroups,
     subnetId: draft.subnetId ?? undefined,
-    availabilityZone:
-      mode === 'template' && !draft.subnetId ? (draft.availabilityZone ?? undefined) : undefined,
+    // A launch has no zone field: it is the zone of the template the launch started from
+    availabilityZone: draft.subnetId ? undefined : (draft.availabilityZone ?? undefined),
     associatePublicIpAddress: draft.autoAssignPublicIp ?? undefined,
     placementGroupName: draft.placementGroupName ?? undefined,
     tenancy: draft.tenancy ?? undefined,
-    rootVolume: rootVolumeSettingsOf(draft.rootVolume),
+    rootVolume: toRootVolumeInput(draft.rootVolume),
+    additionalVolumes: toDataVolumeInputs(draft.additionalVolumes),
     tagSpecifications: tagSpecificationsOf(draft.tags),
     iamInstanceProfileArn: draft.iamInstanceProfileArn ?? undefined,
     shutdownBehavior: draft.shutdownBehavior ?? undefined,
@@ -405,6 +343,17 @@ function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+type SettingName = keyof LaunchSettingsInput;
+
+/**
+ * The settings RunInstances keeps in one member. A request that has the member replaces the
+ * template's as a whole, so a change to one of these sends all of them.
+ */
+const JOINT_SETTINGS: ReadonlyArray<readonly SettingName[]> = [
+  ['rootVolume', 'additionalVolumes'],
+  ['availabilityZone', 'placementGroupName', 'tenancy'],
+];
+
 /**
  * The fields of a launch from a template that differ from the template's own: only those go
  * into RunInstances as overrides.
@@ -413,11 +362,12 @@ export function settingsOverrides(
   current: LaunchSettingsInput,
   base: LaunchSettingsInput,
 ): LaunchSettingsInput {
-  const overrides: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(current)) {
-    if (!sameValue(value, base[key as keyof LaunchSettingsInput])) overrides[key] = value;
-  }
-  return overrides as LaunchSettingsInput;
+  const names = new Set([...Object.keys(current), ...Object.keys(base)] as SettingName[]);
+  const changed = [...names].filter((name) => !sameValue(current[name], base[name]));
+  const sent = changed.flatMap(
+    (name) => JOINT_SETTINGS.find((joint) => joint.includes(name)) ?? [name],
+  );
+  return withoutUndefined(Object.fromEntries(sent.map((name) => [name, current[name]])));
 }
 
 /** The fields the base has and the current settings leave out ("Don't include" chosen). */
@@ -447,27 +397,6 @@ function tagDraftsOf(specifications: LaunchTemplateData['tagSpecifications']): L
   ];
 }
 
-function rootVolumeFromTemplate(
-  data: LaunchTemplateData,
-  image: ImageSummary | undefined,
-): RootVolumeDraft | null {
-  const device =
-    data.blockDevices.find((item) => item.deviceName === image?.rootDeviceName) ??
-    data.blockDevices[0];
-  if (!device) return null;
-  const volumeType = isRootVolumeType(device.volumeType) ? device.volumeType : 'gp3';
-  const limits = limitsOf(volumeType);
-  return {
-    deviceName: device.deviceName ?? image?.rootDeviceName ?? DEFAULT_ROOT_DEVICE,
-    volumeType,
-    size: String(device.volumeSizeGiB ?? minRootSizeOf(image)),
-    iops: String(device.iops ?? limits.iops?.default ?? ''),
-    throughput: String(device.throughput ?? limits.throughput?.default ?? ''),
-    encrypted: device.encrypted ?? false,
-    deleteOnTermination: device.deleteOnTermination ?? true,
-  };
-}
-
 function switchOf(value: string | null | undefined): Switch | null {
   return value === 'enabled' || value === 'disabled' ? value : null;
 }
@@ -479,7 +408,7 @@ export function draftFromTemplateData(
   image?: ImageSummary,
 ): LaunchDraft {
   const userData = data.userData ? decodeBase64(data.userData) : null;
-  const rootVolume = rootVolumeFromTemplate(data, image);
+  const { rootVolume, additionalVolumes } = volumesFromTemplate(data.blockDevices, image);
   return {
     ...createLaunchDraft('template'),
     tags: tagDraftsOf(data.tagSpecifications),
@@ -494,6 +423,7 @@ export function draftFromTemplateData(
     // A launch needs a root volume to show; the template's or the AMI's own
     rootVolume:
       rootVolume ?? (mode === 'launch' && hasEbsRoot(image) ? defaultRootVolume(image) : null),
+    additionalVolumes,
     iamInstanceProfileArn: data.iamInstanceProfileArn,
     shutdownBehavior:
       data.shutdownBehavior === 'stop' || data.shutdownBehavior === 'terminate'
@@ -593,18 +523,6 @@ function validateTagRows(tags: readonly LaunchTagDraft[]): Array<string | null> 
   });
 }
 
-function validateRootVolume(
-  rootVolume: RootVolumeDraft,
-  minRootSizeGiB: number,
-): VolumeSettingsErrors | undefined {
-  const errors = validateVolumeSettings(rootVolume);
-  const size = Number(rootVolume.size);
-  if (!errors.size && size < minRootSizeGiB) {
-    errors.size = `The size must be at least ${minRootSizeGiB} GiB, the size of the AMI's root snapshot.`;
-  }
-  return Object.keys(errors).length > 0 ? errors : undefined;
-}
-
 /** The decoded size of the user data, or null when "already base64 encoded" text is not base64. */
 function userDataBytes(draft: LaunchDraft): number | null {
   if (!draft.userDataEncoded) return new TextEncoder().encode(draft.userData).length;
@@ -669,8 +587,12 @@ export function validateLaunchDraft(
     errors.sshCidr = 'Enter a valid CIDR block, such as 203.0.113.0/24.';
   }
   if (draft.rootVolume) {
-    errors.rootVolume = validateRootVolume(draft.rootVolume, context.minRootSizeGiB ?? 1);
+    errors.rootVolume = validateRootVolume(draft.rootVolume, minRootSizeOf(context.image));
   }
+  errors.additionalVolumes = validateDataVolumes(draft.additionalVolumes, [
+    ...(draft.rootVolume ? [draft.rootVolume.deviceName] : []),
+    ...imageDataVolumes(context.image).map((device) => device.deviceName ?? ''),
+  ]);
   if (draft.metadataHopLimit) {
     const hopLimit = Number(draft.metadataHopLimit);
     if (!Number.isInteger(hopLimit) || hopLimit < MIN_HOP_LIMIT || hopLimit > MAX_HOP_LIMIT) {
@@ -685,9 +607,4 @@ export function validateLaunchDraft(
 
 export function hasDraftErrors(errors: LaunchDraftErrors): boolean {
   return Object.keys(errors).length > 0;
-}
-
-/** The Summary's "Storage (volumes)" line. */
-export function storageSummary(rootVolume: RootVolumeDraft | null): string {
-  return rootVolume ? `1 volume(s) - ${rootVolume.size} GiB` : '-';
 }

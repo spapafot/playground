@@ -32,7 +32,6 @@ Breadcrumbs `EC2 > Instances > Launch an instance`; side navigation closed. Quer
 
 - Container h2 `Name and tags` + Info. `Name`, placeholder `e.g. My Web Server`, and the link `Add additional tags`.
 - Add additional tags (convention): an attribute editor with `Key`, `Value - optional` and `Resource types` (multiselect of `Instances`, `Volumes`, `Network interfaces`), "Add new tag", "Remove", "You can add up to <n> more tags." The Name row is the first row and goes to `Instances` by default.
-- Volume and network interface tags are applied after the launch (see "Emulator behaviour").
 
 ### Application and OS Images (Amazon Machine Image)
 
@@ -91,8 +90,11 @@ Firewall (both views, captured):
 
 - Container h2 `Configure storage` + Info, link `Advanced`.
 - Simple view (captured): `1x` `[size]` `GiB` `[volume type]` "Root volume, 3000 IOPS, Not encrypted" (the IOPS part only for gp3, io1 and io2).
-- Advanced view (convention): `Volume 1 (AMI Root)` with `Size (GiB)`, `Volume type` (`gp3`, `gp2`, `io1`, `io2`, `standard`; st1 and sc1 cannot be root volumes), `IOPS`, `Throughput`, `Delete on termination` (Yes / No) and `Encrypted` (Encrypted / Not encrypted). The size must be at least the AMI's root snapshot size.
-- Left out: `Add new volume` (the emulator creates only the root volume), the free tier alert, the backup information and `File systems`.
+- `Add new volume` (captured) adds a line "EBS volume, 3000 IOPS, Not encrypted" (convention) with `Remove`, on the first free device name from /dev/sdf to /dev/sdp.
+- An AMI that brings data volumes of its own shows (convention) "The AMI also creates <device> (<n> GiB)." The Summary counts them.
+- Advanced view (convention): `Volume 1 (AMI Root)` with `Size (GiB)`, `Volume type` (`gp3`, `gp2`, `io1`, `io2`, `standard`; st1 and sc1 cannot be root volumes), `IOPS`, `Throughput`, `Delete on termination` (Yes / No), `Encrypted` (Encrypted / Not encrypted) and, when encrypted, `KMS key` (empty is the default key). The size must be at least the AMI's root snapshot size.
+- The other volumes are `Volume <n> (Custom)`, with `Remove`, `Device name` and `Snapshot` (`Don't use a snapshot` or an own snapshot, which raises the size to its own) before the same fields, and all volume types. Errors (convention): "Enter a device name.", "Enter a device name such as /dev/sdf or xvdf.", "Another volume of this instance uses the device name." (/dev/sdf and /dev/xvdf are the same device). An error in a field that only the advanced view has opens that view.
+- Left out: the free tier alert, the backup information and `File systems`.
 
 ### Advanced details (expandable, collapsed)
 
@@ -118,14 +120,14 @@ Left out: Domain join directory, Hostname type, DNS Hostname, Instance auto-reco
 ### Summary
 
 - `Number of instances` + Info, number input (1 to 20, the emulator's max-instances).
-- `Software Image (AMI)`: the AMI name, truncated, plus the ID; `Virtual server type (instance type)`; `Firewall (security group)`: `New security group` or the group names; `Storage (volumes)`: `1 volume(s) - <n> GiB`.
+- `Software Image (AMI)`: the AMI name, truncated, plus the ID; `Virtual server type (instance type)`; `Firewall (security group)`: `New security group` or the group names; `Storage (volumes)`: `<n> volume(s) - <total> GiB`.
 - Buttons `Cancel`, `Launch instance` (primary), `Preview code`. The Free tier paragraph is left out (no free tier).
 - Preview code (convention): modal `Preview code` with the equivalent AWS CLI commands against the emulator (`--endpoint-url https://127.0.0.1:9297`): create-security-group and authorize-security-group-ingress when a group is created, then `run-instances --cli-input-json` with the request the API would send. Copy button.
 
 ### Launch result (convention)
 
 - Success alert `Success` / "Successfully initiated launch of instance (<instance id>)" (several: "instances (<id>, <id>)"), each ID linking to the instance.
-- Expandable `Launch log` (expanded): `Initializing requests`, `Creating security groups`, `Creating security group rules`, `Launch initiation`, `Tagging volumes and network interfaces`, each `Succeeded` or `Skipped`.
+- Expandable `Launch log` (expanded): `Initializing requests`, `Creating security groups`, `Creating security group rules`, `Launch initiation`, each `Succeeded` or `Skipped`.
 - Buttons `View all instances` and `Launch another instance`.
 - Failure: the form stays, an error alert at the top shows the emulator's message, and a security group created for this launch is deleted again.
 
@@ -145,7 +147,7 @@ The same section components in template mode. Breadcrumbs `EC2 > Launch template
 - Instance type: as in the launch form, default `Don't include in launch template`.
 - Key pair: `Key pair name` with `Don't include in launch template` and `Create new key pair`.
 - Network settings: `Subnet` (`Don't include in launch template` or a subnet; "When you specify a subnet, a network interface is automatically added to your template."), `Availability Zone` (`Don't include in launch template` or a zone; disabled when a subnet is chosen), `Firewall (security groups)` tiles `Select existing security group` (default) / `Create security group`, `Security groups` multiselect ("Select security groups"). Left out: "Create new subnet", "Enable additional zones", "Compare security group rules", "Advanced network configuration".
-- Storage (volumes): "No volume details are currently included in this template. Add a new volume to include it in the launch template" and `Add new volume`, which adds the root volume (device from the AMI, `/dev/xvda` without one) with `Remove`. One volume only: the emulator ignores more.
+- Storage (volumes): "No volume details are currently included in this template. Add a new volume to include it in the launch template" and `Add new volume`, which adds the root volume (device from the AMI, `/dev/xvda` without one) and then more volumes as in the launch form's advanced view, each with `Remove`.
 - `Resource tags` + Info: "No resource tags are currently included in this template. Add a resource tag to include it in the launch template.", the tag editor with Resource types.
 - Advanced details: the launch form's fields, each with `Don't include in launch template`.
 - Summary: `Software Image (AMI)`, `Virtual server type (instance type)`, `Firewall (security group)`, `Storage (volumes)`, `-` when not included; buttons `Cancel`, `Create launch template`. Success (convention): flash "Successfully created <name> (<lt id>)." and the template's detail page.
@@ -177,7 +179,7 @@ Auto Scaling guidance on (captured 7:26:09):
 | `DELETE /:launchTemplateId/versions/:versionNumber`                                                      | 204; 400 for the default version                                                                      |
 | `DELETE /:launchTemplateId`                                                                              | 204                                                                                                   |
 
-Template tags use the shared `GET` / `PUT /api/ec2/tags/:launchTemplateId`. `data` is one flat settings object (camelCase, every field optional): image, instance type, key, security groups, subnet, Availability Zone, public IP, placement group, tenancy, root volume, tag specifications, IAM profile, shutdown behaviour, hibernation, termination protection, monitoring, metadata options and base64 user data. A subnet or a public IP choice is written as network interface 0, as the console does.
+Template tags use the shared `GET` / `PUT /api/ec2/tags/:launchTemplateId`. `data` is one flat settings object (camelCase, every field optional): image, instance type, key, security groups, subnet, Availability Zone, public IP, placement group, tenancy, root volume, additional volumes, tag specifications, IAM profile, shutdown behaviour, hibernation, termination protection, monitoring, metadata options and base64 user data. A subnet or a public IP choice is written as network interface 0, as the console does.
 
 `/api/ec2/launch`:
 
@@ -186,15 +188,16 @@ Template tags use the shared `GET` / `PUT /api/ec2/tags/:launchTemplateId`. `dat
 | `POST /` `{ count, settings, launchTemplate?, pickSubnet?, createSecurityGroup? }` | 201 `{ launch: { instanceIds, securityGroupId, steps } }`                                       |
 | `POST /preview` (same body)                                                        | `{ preview }`: the CreateSecurityGroup, AuthorizeSecurityGroupIngress and RunInstances requests |
 
-The launch: a DryRun RunInstances ("Initializing requests"), CreateSecurityGroup and AuthorizeSecurityGroupIngress when asked, RunInstances, then CreateTags for the volume and network interface tags (the request's and the template's) once the root volumes exist. Any failure after the group was created deletes the group and answers the emulator's error.
+The launch: a DryRun RunInstances ("Initializing requests"), CreateSecurityGroup and AuthorizeSecurityGroupIngress when asked, RunInstances. Any failure after the group was created deletes the group and answers the emulator's error.
 
 ## Emulator behaviour (probed 2026-11-15)
 
 - **DryRun** answers 412 `DryRunOperation` for a valid request and checks the instance type's zones (`Unsupported`), but not the key name, the AMI or the security groups.
 - **Unknown key names are accepted** by a real RunInstances, so the forms check the key name against the key pairs list.
 - **Zones:** t3.micro is offered only in us-east-1a and us-east-1b. Without a subnet the emulator takes the us-east-1a default subnet, so the API picks a default subnet in a zone that offers the type.
-- **Tags:** volume and network interface tags in `TagSpecifications` are dropped, also from a launch template; Playground applies them with CreateTags after the launch. The network interface ID is in the RunInstances answer; the root volume shows on a later DescribeInstances (the API waits for it up to 10 s).
-- **Storage:** only the root volume is created; extra block device mappings are dropped silently (a template keeps them in its data). Root size, type, IOPS, throughput and encryption are honoured.
+- **Tags:** instance, volume and network interface tags in `TagSpecifications` are applied, also from a launch template.
+- **Storage:** every block device mapping becomes a volume, also from a launch template. The volumes show on a later DescribeInstances, about half a second after RunInstances. A size under the snapshot's answers `InvalidBlockDeviceMapping`; the limits of a volume type (125 GiB for st1) and an unknown snapshot are not checked, so the form checks the first. A KMS key that does not exist, or `alias/aws/ebs`, lets RunInstances succeed and leaves an instance without volumes.
+- **Overrides of a launch template** replace whole members of RunInstances: one changed volume sends all volumes, and a changed tenancy sends the placement group and the zone too.
 - **Public IP:** `NetworkInterfaces[0].AssociatePublicIpAddress=false` launches without a public IP; default subnets map one otherwise.
 - **Tenancy** `dedicated` is honoured (Placement.Tenancy); **Spot** through `InstanceMarketOptions` is accepted but the instance is On-Demand, so Purchasing option is left out. **Credit specification** is accepted but cannot be read back (stub), so it is left out.
 - **Hibernation** needs an encrypted root: otherwise `UnsupportedHibernationConfiguration` "For hibernation, the root device volume must be encrypted."

@@ -7,16 +7,12 @@ import { useInstanceTypes } from '../shared/instance-types-queries';
 import { useSecurityGroupOptions, useSubnets, useVpcs } from '../shared/network-queries';
 import { instanceTypeForArchitecture } from './instance-type-options';
 import {
-  defaultRootVolume,
-  fitRootVolume,
-  hasEbsRoot,
-  minRootSizeOf,
   nextLaunchWizardName,
-  storageSummary,
   validateLaunchDraft,
   type LaunchDraft,
   type LaunchFormMode,
 } from './launch-draft';
+import { defaultRootVolume, fitRootVolume, hasEbsRoot, storageSummary } from './launch-volumes';
 import type { SummaryValues } from './SummaryPanel';
 
 interface LaunchFormOptions {
@@ -86,7 +82,7 @@ export function useLaunchForm(
     autoScalingGuidance: options.autoScalingGuidance,
     instanceTypeZones: selectedType?.availabilityZones ?? null,
     subnetZone: subnet?.availabilityZone ?? null,
-    minRootSizeGiB: minRootSizeOf(image),
+    image,
     keyNames: keyPairs.data?.map((keyPair) => keyPair.keyName) ?? null,
   });
 
@@ -103,7 +99,7 @@ export function useLaunchForm(
         : groupNames.length > 0
           ? groupNames.join(', ')
           : draft.securityGroupIds.join(', ') || '-',
-    storage: storageSummary(draft.rootVolume),
+    storage: storageSummary(draft.rootVolume, draft.additionalVolumes, image),
   };
 
   return {

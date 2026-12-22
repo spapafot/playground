@@ -14,12 +14,11 @@ export interface LaunchInput {
   createSecurityGroup?: WizardSecurityGroupInput;
 }
 
-export type LaunchStepStatus = 'succeeded' | 'skipped' | 'failed';
+export type LaunchStepStatus = 'succeeded' | 'skipped';
 
 export interface LaunchStep {
   name: string;
   status: LaunchStepStatus;
-  message: string | null;
 }
 
 export interface LaunchResult {

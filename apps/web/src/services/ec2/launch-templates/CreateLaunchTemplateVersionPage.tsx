@@ -60,7 +60,7 @@ export function CreateLaunchTemplateVersionPage() {
       const image = images.data?.find((item) => item.imageId === version.data.imageId);
       const base = draftFromTemplateData(version.data, 'template', image);
       setDraft(base);
-      setBaseSettings(toLaunchSettings(base, 'template'));
+      setBaseSettings(toLaunchSettings(base));
     },
     [images.data, setDraft],
   );

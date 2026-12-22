@@ -8,7 +8,7 @@ import {
   vpcIdSchema,
 } from '../launch-templates/launch-settings.js';
 import { wizardSecurityGroupSchema } from './launch-security-group.js';
-import { createLaunchService, type LaunchServiceOptions } from './launch-service.js';
+import { createLaunchService } from './launch-service.js';
 
 /** The emulator's account attribute max-instances. */
 const MAX_INSTANCE_COUNT = 20;
@@ -45,8 +45,8 @@ const launchSchema = z
  * "Launch an instance": the launch with its security group and tags, and the requests it
  * would send for "Preview code".
  */
-export function createLaunchRoutes(clients: Ec2Context, options?: LaunchServiceOptions) {
-  const service = createLaunchService(clients.ec2, options);
+export function createLaunchRoutes(clients: Ec2Context) {
+  const service = createLaunchService(clients.ec2);
   return new Hono()
     .post('/', validate('json', launchSchema), async (context) =>
       context.json({ launch: await service.launchInstances(context.req.valid('json')) }, 201),

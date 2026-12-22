@@ -13,6 +13,7 @@ import {
   launchFormRoutes,
   launchTemplate,
 } from '../launch/launch-test-data';
+import { snapshot } from '../volumes/ebs-test-data';
 import { launchTemplatePaths } from './launch-template-paths';
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -71,6 +72,43 @@ describe('CreateLaunchTemplatePage', () => {
         tags: [],
       },
     ]);
+  });
+
+  it('should include a volume from a snapshot next to the root volume', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      launchFormRoutes({
+        '/api/ec2/snapshots?scope=self': {
+          body: { snapshots: [snapshot({ snapshotId: 'snap-0a', volumeSizeGiB: 30 })] },
+        },
+        [`POST ${launchApiUrls.templates}`]: {
+          status: 201,
+          body: { launchTemplate: CREATED_TEMPLATE },
+        },
+      }),
+    );
+    renderApp(ec2Paths.createLaunchTemplate());
+    await user.type(await screen.findByPlaceholderText('MyTemplate'), 'web-servers');
+    await user.click(screen.getByRole('button', { name: 'Add new volume' }));
+    await user.click(screen.getByRole('button', { name: 'Add new volume' }));
+    await user.click(screen.getByRole('button', { name: /^Snapshot/ }));
+    await user.click(await screen.findByRole('option', { name: /snap-0a/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create launch template' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.templates)).toHaveLength(1),
+    );
+    const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.templates) as Array<{
+      data: Record<string, unknown>;
+    }>;
+    expect(body?.data).toMatchObject({
+      rootVolume: { deviceName: '/dev/xvda', sizeGiB: 8 },
+      additionalVolumes: [{ deviceName: '/dev/sdf', snapshotId: 'snap-0a', sizeGiB: 30 }],
+    });
   });
 
   it('should refuse a name with spaces and a template that includes nothing', async () => {

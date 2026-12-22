@@ -127,4 +127,3 @@ Probed on 2026-11-15:
 - Root volumes stay `in-use` on terminated instances unless Playground's terminate endpoint deleted them, so they count as volumes until they are deleted.
 - Deleted placement groups disappear instead of turning `deleted`.
 - Launch templates: DescribeLaunchTemplates has no owner, so the Owner column and field come from the account in `CreatedBy` (`arn:aws:iam::000000000000:root`). Deleting the default version is refused (`InvalidParameterValue`), so the menus disable it; deleting the latest version lowers the latest version number. A deleted template answers `InvalidLaunchTemplateId.NotFound` (404), so the delete leaves the deleted template's own query alone instead of refetching it.
-- The Storage tab shows every block device a version holds, but RunInstances creates only the root volume and drops the others (see `ec2-launch.md`).

@@ -188,11 +188,10 @@ export const LAUNCH_RESULT = {
     instanceIds: ['i-0000000000000002b'],
     securityGroupId: 'sg-00000000000000120',
     steps: [
-      { name: 'Initializing requests', status: 'succeeded', message: null },
-      { name: 'Creating security groups', status: 'succeeded', message: null },
-      { name: 'Creating security group rules', status: 'succeeded', message: null },
-      { name: 'Launch initiation', status: 'succeeded', message: null },
-      { name: 'Tagging volumes and network interfaces', status: 'skipped', message: null },
+      { name: 'Initializing requests', status: 'succeeded' },
+      { name: 'Creating security groups', status: 'succeeded' },
+      { name: 'Creating security group rules', status: 'succeeded' },
+      { name: 'Launch initiation', status: 'succeeded' },
     ],
   },
 };

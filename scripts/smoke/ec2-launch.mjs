@@ -178,6 +178,14 @@ async function launchInstance(page) {
   await page.getByRole('checkbox', { name: /Allow HTTP traffic/ }).check();
   await screenshot(page, 'network-settings-edit');
 
+  log('Storage: a second volume, then its advanced view');
+  await page.getByRole('button', { name: 'Add new volume' }).click();
+  await page.getByRole('spinbutton', { name: 'Storage size for /dev/sdf' }).fill('5');
+  await page.getByText('2 volume(s) - 13 GiB').waitFor();
+  await page.getByText('Advanced', { exact: true }).click();
+  await page.getByText('Volume 2 (Custom)').waitFor();
+  await screenshot(page, 'storage-advanced');
+
   log('Preview code');
   await page.getByRole('button', { name: 'Preview code' }).click();
   const previewDialog = page.getByRole('dialog', { name: 'Preview code' });
@@ -222,6 +230,9 @@ async function createTemplate(page) {
   await page.getByRole('radio', { name: 'Amazon Linux' }).click();
   await page.getByText('al2023-ami-2023.8.20251104.0-kernel-6.18').first().waitFor();
   await chooseInstanceType(page, 't3.micro');
+  await page.getByRole('button', { name: 'Add new volume' }).click();
+  await page.getByRole('button', { name: 'Add new volume' }).click();
+  await page.getByText('Volume 2 (Custom)').waitFor();
   await screenshot(page, 'create-template-form');
   const responsePromise = page.waitForResponse(
     (response) =>
@@ -292,6 +303,18 @@ async function checkInstances() {
   }
 }
 
+/** Every launch of this script asks for a root volume and one more. */
+async function checkVolumes() {
+  log('Instances have both volumes');
+  for (const instanceId of instanceIds) {
+    const { blockDevices } = await api('GET', `/ec2/instances/${instanceId}/block-devices`);
+    const devices = blockDevices.map((device) => device.deviceName).sort();
+    if (devices.join() !== '/dev/sdf,/dev/xvda') {
+      throw new Error(`${instanceId} has the volumes ${devices.join() || 'none'}`);
+    }
+  }
+}
+
 async function cleanUp() {
   log('Cleaning up');
   if (instanceIds.length > 0) {
@@ -323,6 +346,7 @@ try {
   await launchFromTemplate(page);
   await createVersion(page);
   await checkInstances();
+  await checkVolumes();
 } catch (error) {
   failed = true;
   console.error(error);

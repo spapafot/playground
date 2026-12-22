@@ -7,6 +7,7 @@ import {
   DescribeSecurityGroupsCommand,
   DescribeVolumesCommand,
   EC2Client,
+  type Volume,
 } from '@aws-sdk/client-ec2';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
@@ -73,6 +74,16 @@ async function waitForRunning(instanceId: string): Promise<InstanceDetail> {
     if (instance.state === 'running' || Date.now() > deadline) return instance;
     await sleep(POLL_INTERVAL_MS);
   }
+}
+
+/** The volumes attached to an instance, smallest first; they show shortly after the launch. */
+async function volumesOf(instanceId: string): Promise<Volume[]> {
+  const response = await getSeedClient().send(
+    new DescribeVolumesCommand({
+      Filters: [{ Name: 'attachment.instance-id', Values: [instanceId] }],
+    }),
+  );
+  return (response.Volumes ?? []).sort((a, b) => (a.Size ?? 0) - (b.Size ?? 0));
 }
 
 /** The instances endpoint terminates, waits and deletes the root volumes the emulator keeps. */
@@ -143,6 +154,9 @@ describeLive('EC2 launch against the emulator', () => {
         instanceType: INSTANCE_TYPE,
         associatePublicIpAddress: false,
         rootVolume: { deviceName: '/dev/xvda', sizeGiB: 10, volumeType: 'gp3', encrypted: true },
+        additionalVolumes: [
+          { deviceName: '/dev/sdf', sizeGiB: 5, volumeType: 'gp2', deleteOnTermination: true },
+        ],
         tagSpecifications: [
           { resourceType: 'instance', tags: [{ key: 'Name', value: name }] },
           { resourceType: 'volume', tags: [{ key: 'Name', value: `${name}-root` }] },
@@ -169,7 +183,6 @@ describeLive('EC2 launch against the emulator', () => {
       ['Creating security groups', 'succeeded'],
       ['Creating security group rules', 'succeeded'],
       ['Launch initiation', 'succeeded'],
-      ['Tagging volumes and network interfaces', 'succeeded'],
     ]);
     const instanceId = result.instanceIds[0] ?? '';
     const instance = await waitForRunning(instanceId);
@@ -191,13 +204,12 @@ describeLive('EC2 launch against the emulator', () => {
       .map((rule) => rule.FromPort)
       .sort((a, b) => (a ?? 0) - (b ?? 0));
     expect(ingressPorts).toEqual([22, 80]);
-    const volumes = await getSeedClient().send(
-      new DescribeVolumesCommand({
-        Filters: [{ Name: 'attachment.instance-id', Values: [instanceId] }],
-      }),
-    );
-    expect(volumes.Volumes?.[0]).toMatchObject({ Size: 10, VolumeType: 'gp3', Encrypted: true });
-    expect(volumes.Volumes?.[0]?.Tags).toEqual([{ Key: 'Name', Value: `${name}-root` }]);
+    const volumes = await volumesOf(instanceId);
+    const volumeTags = [{ Key: 'Name', Value: `${name}-root` }];
+    expect(volumes).toMatchObject([
+      { Size: 5, VolumeType: 'gp2', Encrypted: false, Tags: volumeTags },
+      { Size: 10, VolumeType: 'gp3', Encrypted: true, Tags: volumeTags },
+    ]);
     const interfaces = await getSeedClient().send(
       new DescribeNetworkInterfacesCommand({
         Filters: [{ Name: 'attachment.instance-id', Values: [instanceId] }],
@@ -217,6 +229,7 @@ describeLive('EC2 launch against the emulator', () => {
         imageId,
         instanceType: INSTANCE_TYPE,
         availabilityZone: 'us-east-1b',
+        additionalVolumes: [{ deviceName: '/dev/sdf', sizeGiB: 5, volumeType: 'gp3' }],
         tagSpecifications: [
           { resourceType: 'instance', tags: [{ key: 'Name', value: uniqueName(NAME_PREFIX) }] },
           { resourceType: 'volume', tags: [{ key: 'backup', value: 'daily' }] },
@@ -239,12 +252,11 @@ describeLive('EC2 launch against the emulator', () => {
     const instanceId = result.instanceIds[0] ?? '';
     const instance = await waitForRunning(instanceId);
     expect(instance).toMatchObject({ instanceType: 't3.small', availabilityZone: 'us-east-1b' });
-    const volumes = await getSeedClient().send(
-      new DescribeVolumesCommand({
-        Filters: [{ Name: 'attachment.instance-id', Values: [instanceId] }],
-      }),
-    );
-    expect(volumes.Volumes?.[0]?.Tags).toEqual([{ Key: 'backup', Value: 'daily' }]);
+    const volumes = await volumesOf(instanceId);
+    expect(volumes).toHaveLength(2);
+    for (const volume of volumes) {
+      expect(volume.Tags).toEqual([{ Key: 'backup', Value: 'daily' }]);
+    }
 
     await terminate(result.instanceIds);
   });

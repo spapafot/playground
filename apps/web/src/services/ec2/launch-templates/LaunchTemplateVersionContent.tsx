@@ -104,6 +104,7 @@ function Storage({ data }: { data: LaunchTemplateData }) {
           cell: (device) => formatValue(device.throughput),
         },
         { id: 'encrypted', header: 'Encrypted', cell: (device) => enabledLabel(device.encrypted) },
+        { id: 'kmsKey', header: 'KMS key', cell: (device) => formatValue(device.kmsKeyId) },
         {
           id: 'deleteOnTermination',
           header: 'Delete on termination',

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import { createInstanceDetail } from '../instances/instances-test-data';
-import type { LaunchTemplateData } from '../launch-templates/launch-templates-types';
 import { image, windowsImage } from '../volumes/ebs-test-data';
 import {
   createLaunchDraft,
@@ -9,7 +8,6 @@ import {
   draftFromInstance,
   draftFromTemplateData,
   encodeBase64,
-  fitRootVolume,
   nextLaunchWizardName,
   removedSettings,
   settingsOverrides,
@@ -18,40 +16,10 @@ import {
   validateLaunchDraft,
   withName,
 } from './launch-draft';
+import { emptyTemplateData } from './launch-test-data';
 
 const SUBNET_ID = 'subnet-00000000000000007';
 const GROUP_ID = 'sg-0000000000000000d';
-
-function templateData(overrides: Partial<LaunchTemplateData> = {}): LaunchTemplateData {
-  return {
-    imageId: null,
-    instanceType: null,
-    keyName: null,
-    securityGroupIds: [],
-    securityGroupNames: [],
-    subnetId: null,
-    associatePublicIpAddress: null,
-    availabilityZone: null,
-    placementGroupName: null,
-    tenancy: null,
-    networkInterfaces: [],
-    blockDevices: [],
-    tagSpecifications: [],
-    iamInstanceProfileArn: null,
-    iamInstanceProfileName: null,
-    shutdownBehavior: null,
-    hibernation: null,
-    terminationProtection: null,
-    stopProtection: null,
-    monitoring: null,
-    ebsOptimized: null,
-    creditSpecification: null,
-    instanceMarketType: null,
-    metadataOptions: null,
-    userData: null,
-    ...overrides,
-  };
-}
 
 describe('launch-draft', () => {
   describe('toLaunchSettings', () => {
@@ -60,7 +28,7 @@ describe('launch-draft', () => {
       const draft = createLaunchDraft('launch', image());
 
       // Act
-      const settings = toLaunchSettings(draft, 'launch');
+      const settings = toLaunchSettings(draft);
 
       // Assert
       expect(settings).toEqual({
@@ -86,7 +54,7 @@ describe('launch-draft', () => {
 
     it('should leave out everything a new template does not include', () => {
       // Act
-      const settings = toLaunchSettings(createLaunchDraft('template'), 'template');
+      const settings = toLaunchSettings(createLaunchDraft('template'));
 
       // Assert
       expect(settings).toEqual({});
@@ -105,7 +73,7 @@ describe('launch-draft', () => {
       };
 
       // Act
-      const settings = toLaunchSettings(draft, 'template');
+      const settings = toLaunchSettings(draft);
 
       // Assert
       expect(settings.tagSpecifications).toEqual([
@@ -126,7 +94,7 @@ describe('launch-draft', () => {
       };
 
       // Act
-      const settings = toLaunchSettings(draft, 'template');
+      const settings = toLaunchSettings(draft);
 
       // Assert
       expect(settings.userData).toBe('IyEvYmluL2Jhc2g=');
@@ -207,12 +175,43 @@ describe('launch-draft', () => {
       expect(overrides).toEqual({ instanceType: 't3.small', keyName: 'deploy' });
       expect(removed).toEqual(['monitoring']);
     });
+
+    it('should send every volume when one changes, because the request replaces the list', () => {
+      // Arrange
+      const rootVolume = { deviceName: '/dev/xvda', sizeGiB: 8 };
+      const base = { rootVolume, additionalVolumes: [{ deviceName: '/dev/sdf', sizeGiB: 5 }] };
+
+      // Act
+      const resized = settingsOverrides(
+        { rootVolume, additionalVolumes: [{ deviceName: '/dev/sdf', sizeGiB: 9 }] },
+        base,
+      );
+      const removed = settingsOverrides({ rootVolume }, base);
+
+      // Assert
+      expect(resized).toEqual({
+        rootVolume,
+        additionalVolumes: [{ deviceName: '/dev/sdf', sizeGiB: 9 }],
+      });
+      expect(removed).toEqual({ rootVolume });
+    });
+
+    it('should keep the template zone and placement group when the tenancy changes', () => {
+      // Arrange
+      const base = { availabilityZone: 'us-east-1b', placementGroupName: 'web' };
+
+      // Act
+      const overrides = settingsOverrides({ ...base, tenancy: 'dedicated' }, base);
+
+      // Assert
+      expect(overrides).toEqual({ ...base, tenancy: 'dedicated' });
+    });
   });
 
   describe('draftFromTemplateData', () => {
     it('should fill the form from a version, with the template groups chosen', () => {
       // Arrange
-      const data = templateData({
+      const data = emptyTemplateData({
         imageId: 'ami-0000000000000004c',
         instanceType: 't3.small',
         subnetId: SUBNET_ID,
@@ -226,6 +225,7 @@ describe('launch-draft', () => {
             iops: 4000,
             throughput: null,
             encrypted: true,
+            kmsKeyId: null,
             deleteOnTermination: false,
           },
         ],
@@ -281,7 +281,7 @@ describe('launch-draft', () => {
 
     it('should give a launch the AMI root volume when the template has none', () => {
       // Act
-      const draft = draftFromTemplateData(templateData(), 'launch', windowsImage());
+      const draft = draftFromTemplateData(emptyTemplateData(), 'launch', windowsImage());
 
       // Assert
       expect(draft.rootVolume).toMatchObject({ deviceName: '/dev/sda1', size: '8' });
@@ -324,23 +324,6 @@ describe('launch-draft', () => {
     });
   });
 
-  describe('fitRootVolume', () => {
-    it('should move the volume to the new AMI root device and raise it to its size', () => {
-      // Arrange
-      const rootVolume = { ...createLaunchDraft('launch', image()).rootVolume!, size: '8' };
-      const bigger = {
-        ...windowsImage(),
-        blockDevices: [{ ...image().blockDevices[0]!, deviceName: '/dev/sda1', volumeSizeGiB: 30 }],
-      };
-
-      // Act
-      const fitted = fitRootVolume(rootVolume, bigger);
-
-      // Assert
-      expect(fitted).toMatchObject({ deviceName: '/dev/sda1', size: '30' });
-    });
-  });
-
   describe('validateLaunchDraft', () => {
     it('should name the zones that offer the type when the subnet zone does not', () => {
       // Arrange
@@ -351,7 +334,7 @@ describe('launch-draft', () => {
         mode: 'launch',
         instanceTypeZones: ['us-east-1a', 'us-east-1b'],
         subnetZone: 'us-east-1c',
-        minRootSizeGiB: 8,
+        image: image(),
       });
 
       // Assert
@@ -373,7 +356,7 @@ describe('launch-draft', () => {
       draft.rootVolume = { ...draft.rootVolume!, size: '4' };
 
       // Act
-      const errors = validateLaunchDraft(draft, { mode: 'launch', minRootSizeGiB: 8 });
+      const errors = validateLaunchDraft(draft, { mode: 'launch', image: image() });
 
       // Assert
       expect(errors).toEqual({

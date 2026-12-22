@@ -33,6 +33,9 @@ const MAX_SECURITY_GROUPS = 5;
 const MAX_NAME_LENGTH = 255;
 const MAX_INSTANCE_TYPE_LENGTH = 64;
 const MAX_VOLUME_SIZE_GIB = 65_536;
+/** A Nitro instance takes at most 28 attachments: its root volume, one interface and these. */
+const MAX_ADDITIONAL_VOLUMES = 26;
+const MAX_KMS_KEY_ID_LENGTH = 2048;
 /** The console names the instance's first network interface with this index. */
 const PRIMARY_DEVICE_INDEX = 0;
 
@@ -42,6 +45,7 @@ export type LaunchTagResourceType = (typeof LAUNCH_TAG_RESOURCE_TYPES)[number];
 
 /** Root volume types; st1 and sc1 cannot be boot volumes. */
 const ROOT_VOLUME_TYPES = ['gp3', 'gp2', 'io1', 'io2', 'standard'] as const;
+const DATA_VOLUME_TYPES = [...ROOT_VOLUME_TYPES, 'st1', 'sc1'] as const;
 
 const switchSchema = z.enum(['enabled', 'disabled']);
 const tagSchema = z.object({
@@ -63,6 +67,29 @@ export const instanceTypeSchema = z
   .max(MAX_INSTANCE_TYPE_LENGTH)
   .regex(INSTANCE_TYPE_PATTERN, 'Expected an instance type such as t3.micro');
 
+const volumeFields = {
+  deviceName: z.string().min(1).max(MAX_NAME_LENGTH),
+  sizeGiB: z.number().int().min(1).max(MAX_VOLUME_SIZE_GIB).optional(),
+  iops: z.number().int().positive().optional(),
+  throughput: z.number().int().positive().optional(),
+  encrypted: z.boolean().optional(),
+  /** A key ARN, ID or alias; left out, the volume uses the default key. */
+  kmsKeyId: z.string().min(1).max(MAX_KMS_KEY_ID_LENGTH).optional(),
+  deleteOnTermination: z.boolean().optional(),
+};
+const rootVolumeSchema = z.object({
+  ...volumeFields,
+  volumeType: z.enum(ROOT_VOLUME_TYPES).optional(),
+});
+const dataVolumeSchema = z.object({
+  ...volumeFields,
+  volumeType: z.enum(DATA_VOLUME_TYPES).optional(),
+  snapshotId: z
+    .string()
+    .regex(/^snap-[0-9a-f]+$/, 'Expected a snapshot ID such as snap-0abc')
+    .optional(),
+});
+
 /**
  * The settings of a launch or a launch template version, flat as the forms hold them. Every
  * field is optional: a template leaves out what it does not include, and a launch from a
@@ -82,17 +109,9 @@ export const launchSettingsSchema = z.object({
   associatePublicIpAddress: z.boolean().optional(),
   placementGroupName: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
   tenancy: z.enum(['default', 'dedicated']).optional(),
-  rootVolume: z
-    .object({
-      deviceName: z.string().min(1).max(MAX_NAME_LENGTH),
-      sizeGiB: z.number().int().min(1).max(MAX_VOLUME_SIZE_GIB).optional(),
-      volumeType: z.enum(ROOT_VOLUME_TYPES).optional(),
-      iops: z.number().int().positive().optional(),
-      throughput: z.number().int().positive().optional(),
-      encrypted: z.boolean().optional(),
-      deleteOnTermination: z.boolean().optional(),
-    })
-    .optional(),
+  rootVolume: rootVolumeSchema.optional(),
+  /** The volumes besides the root one, each on a device name of its own. */
+  additionalVolumes: z.array(dataVolumeSchema).max(MAX_ADDITIONAL_VOLUMES).optional(),
   tagSpecifications: z
     .array(
       z.object({
@@ -145,6 +164,7 @@ export interface LaunchTemplateBlockDevice {
   iops: number | null;
   throughput: number | null;
   encrypted: boolean | null;
+  kmsKeyId: string | null;
   deleteOnTermination: boolean | null;
 }
 
@@ -227,6 +247,7 @@ function toBlockDevice(mapping: LaunchTemplateBlockDeviceMapping): LaunchTemplat
     iops: mapping.Ebs?.Iops ?? null,
     throughput: mapping.Ebs?.Throughput ?? null,
     encrypted: mapping.Ebs?.Encrypted ?? null,
+    kmsKeyId: mapping.Ebs?.KmsKeyId ?? null,
     deleteOnTermination: mapping.Ebs?.DeleteOnTermination ?? null,
   };
 }
@@ -281,20 +302,32 @@ function toSdkTags(tags: readonly Ec2Tag[]) {
   return tags.map((tag) => ({ Key: tag.key, Value: tag.value }));
 }
 
-function toRootBlockDevice(
-  rootVolume: NonNullable<LaunchSettingsInput['rootVolume']>,
+type VolumeInput = z.infer<typeof rootVolumeSchema> | z.infer<typeof dataVolumeSchema>;
+
+function toBlockDeviceRequest(
+  volume: VolumeInput,
 ): LaunchTemplateBlockDeviceMappingRequest & BlockDeviceMapping {
   return {
-    DeviceName: rootVolume.deviceName,
+    DeviceName: volume.deviceName,
     Ebs: {
-      VolumeSize: rootVolume.sizeGiB,
-      VolumeType: rootVolume.volumeType,
-      Iops: rootVolume.iops,
-      Throughput: rootVolume.throughput,
-      Encrypted: rootVolume.encrypted,
-      DeleteOnTermination: rootVolume.deleteOnTermination,
+      SnapshotId: 'snapshotId' in volume ? volume.snapshotId : undefined,
+      VolumeSize: volume.sizeGiB,
+      VolumeType: volume.volumeType,
+      Iops: volume.iops,
+      Throughput: volume.throughput,
+      Encrypted: volume.encrypted,
+      KmsKeyId: volume.kmsKeyId,
+      DeleteOnTermination: volume.deleteOnTermination,
     },
   };
+}
+
+function toBlockDeviceRequests(settings: LaunchSettingsInput) {
+  const volumes: VolumeInput[] = [
+    ...(settings.rootVolume ? [settings.rootVolume] : []),
+    ...(settings.additionalVolumes ?? []),
+  ];
+  return volumes.length > 0 ? volumes.map(toBlockDeviceRequest) : undefined;
 }
 
 function toPlacement(settings: LaunchSettingsInput) {
@@ -331,7 +364,7 @@ function toCommonFields(settings: LaunchSettingsInput) {
     InstanceType: settings.instanceType as _InstanceType | undefined,
     KeyName: settings.keyName,
     Placement: toPlacement(settings),
-    BlockDeviceMappings: settings.rootVolume ? [toRootBlockDevice(settings.rootVolume)] : undefined,
+    BlockDeviceMappings: toBlockDeviceRequests(settings),
     TagSpecifications: toTagSpecificationRequests(settings.tagSpecifications),
     IamInstanceProfile: settings.iamInstanceProfileArn
       ? { Arn: settings.iamInstanceProfileArn }

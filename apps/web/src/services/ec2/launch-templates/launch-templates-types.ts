@@ -3,10 +3,31 @@
  * (apps/api/src/services/ec2/launch-templates/launch-settings.ts and launch-templates-service.ts).
  */
 import type { Ec2Tag } from '../shared/ec2-shared-types';
+import type { VolumeTypeName } from '../volumes/volumes-types';
 
 export type LaunchTagResourceType = 'instance' | 'volume' | 'network-interface';
 export type RootVolumeType = 'gp3' | 'gp2' | 'io1' | 'io2' | 'standard';
 export type Switch = 'enabled' | 'disabled';
+
+interface VolumeInput {
+  deviceName: string;
+  sizeGiB?: number;
+  iops?: number;
+  throughput?: number;
+  encrypted?: boolean;
+  /** A key ARN, ID or alias; left out, the volume uses the default key. */
+  kmsKeyId?: string;
+  deleteOnTermination?: boolean;
+}
+
+export interface RootVolumeInput extends VolumeInput {
+  volumeType?: RootVolumeType;
+}
+
+export interface DataVolumeInput extends VolumeInput {
+  volumeType?: VolumeTypeName;
+  snapshotId?: string;
+}
 
 /**
  * The settings of a launch or a template version, flat as the forms hold them. Left-out fields
@@ -22,15 +43,8 @@ export interface LaunchSettingsInput {
   associatePublicIpAddress?: boolean;
   placementGroupName?: string;
   tenancy?: 'default' | 'dedicated';
-  rootVolume?: {
-    deviceName: string;
-    sizeGiB?: number;
-    volumeType?: RootVolumeType;
-    iops?: number;
-    throughput?: number;
-    encrypted?: boolean;
-    deleteOnTermination?: boolean;
-  };
+  rootVolume?: RootVolumeInput;
+  additionalVolumes?: DataVolumeInput[];
   tagSpecifications?: Array<{ resourceType: LaunchTagResourceType; tags: Ec2Tag[] }>;
   iamInstanceProfileArn?: string;
   shutdownBehavior?: 'stop' | 'terminate';
@@ -73,6 +87,7 @@ export interface LaunchTemplateBlockDevice {
   iops: number | null;
   throughput: number | null;
   encrypted: boolean | null;
+  kmsKeyId: string | null;
   deleteOnTermination: boolean | null;
 }
 

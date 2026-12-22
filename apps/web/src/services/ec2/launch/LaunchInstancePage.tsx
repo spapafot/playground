@@ -124,7 +124,7 @@ export function LaunchInstancePage() {
     (version: LaunchTemplateVersionSummary) => {
       const base = draftFromTemplateData(version.data, 'launch', imageOf(version.data.imageId));
       setDraft((current) => ({ ...base, vpcId: current.vpcId }));
-      setBaseSettings(toLaunchSettings(base, 'launch'));
+      setBaseSettings(toLaunchSettings(base));
       setTemplateData(version.data);
     },
     [imageOf, setDraft],
@@ -172,7 +172,7 @@ export function LaunchInstancePage() {
   const shownCountError = hasSubmitted ? countError(count) : undefined;
 
   function buildInput(keyName: string | null): LaunchInput {
-    const current = toLaunchSettings({ ...draft, keyName }, 'launch');
+    const current = toLaunchSettings({ ...draft, keyName });
     const vpcId = draft.vpcId ?? form.groupVpcId;
     const templatePlacesInstance = Boolean(
       templateData?.subnetId || templateData?.availabilityZone,
