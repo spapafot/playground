@@ -96,7 +96,8 @@ export function ServicesTable({ cluster }: { cluster: string }) {
   const navigate = useNavigate();
   const { data: services, error, isPending, isFetching, refetch } = useServices(cluster);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Held here, not read from the selection: the refreshed list drops the deleted row
+  const [deletingService, setDeletingService] = useState<string | null>(null);
   const createButton = (
     <Button onClick={() => navigate(ecsPaths.createService(cluster))}>Create</Button>
   );
@@ -159,7 +160,10 @@ export function ServicesTable({ cluster }: { cluster: string }) {
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />
-                <Button disabled={!selected} onClick={() => setIsDeleting(true)}>
+                <Button
+                  disabled={!selected}
+                  onClick={() => selected && setDeletingService(selected.serviceName)}
+                >
                   Delete service
                 </Button>
                 <Button
@@ -205,13 +209,13 @@ export function ServicesTable({ cluster }: { cluster: string }) {
           />
         }
       />
-      {isDeleting && selected && (
+      {deletingService !== null && (
         <DeleteServiceModal
           cluster={cluster}
-          serviceName={selected.serviceName}
-          onDismiss={() => setIsDeleting(false)}
+          serviceName={deletingService}
+          onDismiss={() => setDeletingService(null)}
           onDeleted={() => {
-            setIsDeleting(false);
+            setDeletingService(null);
             actions.setSelectedItems([]);
           }}
         />

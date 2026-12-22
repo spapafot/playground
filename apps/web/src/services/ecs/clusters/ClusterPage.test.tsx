@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { clusterApiUrl, clusterDetail, clusterSummary, serviceSummary } from './clusters-test-data';
 
 const CLUSTER_PATH = '/ecs/clusters/dev';
@@ -83,6 +89,38 @@ describe('ClusterPage', () => {
     expect(getRequestBodies(fetchMock, 'PUT', clusterApiUrl('dev', '/tags'))).toEqual([
       { tags: { team: 'web', env: '' } },
     ]);
+  });
+
+  it('should say a service was deleted from the list, once the list has lost its row', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    mockApi(
+      clusterRoutes({
+        [clusterApiUrl('dev', '/services')]: () => ({
+          body: { services: isDeleted ? [] : [serviceSummary('dev', 'api')] },
+        }),
+        [`DELETE ${clusterApiUrl('dev', '/services/api?force=false')}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
+        // The list drops the row while this query is still on its way
+        '/api/ecs/clusters': lateRoute({ body: { clusters: [clusterSummary('dev')] } }),
+        [clusterApiUrl('dev')]: lateRoute({ body: { cluster: clusterDetail('dev') } }),
+      }),
+    );
+    renderApp(CLUSTER_PATH);
+    await user.click(await screen.findByRole('radio', { name: 'Select api' }));
+    await user.click(screen.getByRole('button', { name: 'Delete service' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete api?' });
+
+    // Act
+    await user.type(within(dialog).getByRole('textbox'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Service api has been deleted.')).toBeInTheDocument();
+    expect(screen.getByText('No services')).toBeInTheDocument();
   });
 
   it('should delete the cluster after typing delete and go back to the list', async () => {

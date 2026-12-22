@@ -94,9 +94,14 @@ describe('RepositoryListPage', () => {
     it('should delete the selected repository after the typed confirmation', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi({
-        [LIST_API_PATH]: { body: { repositories: [web] } },
-        [`DELETE ${repositoryApiUrl('web')}`]: { status: 204 },
+        [LIST_API_PATH]: () => ({ body: { repositories: isDeleted ? [] : [web] } }),
+
+        [`DELETE ${repositoryApiUrl('web')}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
       });
       renderApp(LIST_PATH);
       await user.click(await screen.findByRole('radio', { name: 'Select web' }));
@@ -112,6 +117,7 @@ describe('RepositoryListPage', () => {
         await screen.findByText('Successfully deleted private repository, web.'),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'DELETE', repositoryApiUrl('web'))).toHaveLength(1);
+      expect(screen.queryByRole('link', { name: 'web' })).not.toBeInTheDocument();
     });
 
     it('should open the Permissions tab of the selected repository from Actions', async () => {

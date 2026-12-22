@@ -98,10 +98,15 @@ describe('RepositoryPage', () => {
     it('should delete the selected images in one batch', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi(
         pageRoutes({
-          [`POST ${repositoryApiUrl(NAME, '/images/batch-delete')}`]: {
-            body: { deleted: [tagged.digest, untagged.digest], failures: [] },
+          [repositoryApiUrl(NAME, '/images')]: () => ({
+            body: { images: isDeleted ? [] : [tagged, untagged] },
+          }),
+          [`POST ${repositoryApiUrl(NAME, '/images/batch-delete')}`]: () => {
+            isDeleted = true;
+            return { body: { deleted: [tagged.digest, untagged.digest], failures: [] } };
           },
         }),
       );

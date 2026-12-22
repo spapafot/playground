@@ -20,7 +20,8 @@ import type { RepositorySummary } from '../ecr-types';
 import { PushCommandsModal } from '../PushCommandsModal';
 import { DeleteRepositoryModal } from './DeleteRepositoryModal';
 
-type OpenModal = 'push-commands' | 'delete' | null;
+// The dialogs hold the repository's name: the refreshed list drops the row of a deleted one
+type OpenModal = { kind: 'push-commands' | 'delete'; repositoryName: string } | null;
 type ActionId = 'edit' | 'permissions' | 'tags';
 
 const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<RepositorySummary>[] = [
@@ -100,6 +101,10 @@ export function RepositoryListPage() {
 
   const selected = collectionProps.selectedItems?.[0];
 
+  function openModalForSelected(kind: 'push-commands' | 'delete'): void {
+    if (selected) setOpenModal({ kind, repositoryName: selected.name });
+  }
+
   function runAction(actionId: ActionId): void {
     if (!selected) return;
     if (actionId === 'edit') navigate(ecrPaths.editRepository(selected.name));
@@ -146,10 +151,10 @@ export function RepositoryListPage() {
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />
-                <Button disabled={!selected} onClick={() => setOpenModal('push-commands')}>
+                <Button disabled={!selected} onClick={() => openModalForSelected('push-commands')}>
                   View push commands
                 </Button>
-                <Button disabled={!selected} onClick={() => setOpenModal('delete')}>
+                <Button disabled={!selected} onClick={() => openModalForSelected('delete')}>
                   Delete
                 </Button>
                 <ButtonDropdown
@@ -181,12 +186,15 @@ export function RepositoryListPage() {
           />
         }
       />
-      {openModal === 'push-commands' && selected && (
-        <PushCommandsModal repositoryName={selected.name} onDismiss={() => setOpenModal(null)} />
+      {openModal?.kind === 'push-commands' && (
+        <PushCommandsModal
+          repositoryName={openModal.repositoryName}
+          onDismiss={() => setOpenModal(null)}
+        />
       )}
-      {openModal === 'delete' && selected && (
+      {openModal?.kind === 'delete' && (
         <DeleteRepositoryModal
-          repositoryName={selected.name}
+          repositoryName={openModal.repositoryName}
           onDismiss={() => setOpenModal(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
