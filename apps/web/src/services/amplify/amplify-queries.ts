@@ -9,6 +9,7 @@ import {
 
 import type { ApiError } from '../../api/client';
 import { queryKeys } from '../../api/queries';
+import { refreshAfterDelete } from '../../api/remove-queries-once-unused';
 import { amplifyApi } from './amplify-api';
 import type { AmplifyApp, AmplifyBranch, CreateAppInput, CreateBranchInput } from './amplify-types';
 
@@ -83,10 +84,11 @@ export function useDeleteAmplifyApp(): UseMutationResult<void, ApiError, string>
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, string>({
     mutationFn: amplifyApi.deleteApp,
-    onSuccess: async (_result, appId) => {
-      queryClient.removeQueries({ queryKey: amplifyQueryKeys.app(appId) });
-      await invalidateAmplifyApp(queryClient);
-    },
+    onSuccess: (_result, appId) =>
+      refreshAfterDelete(queryClient, amplifyQueryKeys.app(appId), [
+        amplifyQueryKeys.apps,
+        queryKeys.services,
+      ]),
   });
 }
 

@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import { removeQueriesOnceUnused } from '../remove-queries-once-unused';
+import { removeQueriesOnceUnused } from '../../../api/remove-queries-once-unused';
 import type { UsagePlan } from '../usage-plans/usage-plans-types';
 import { apiKeysApi } from './api-keys-api';
 import type {

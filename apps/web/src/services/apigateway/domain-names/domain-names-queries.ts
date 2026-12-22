@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import { removeQueriesOnceUnused } from '../remove-queries-once-unused';
+import { removeQueriesOnceUnused } from '../../../api/remove-queries-once-unused';
 import { domainNamesApi } from './domain-names-api';
 import type {
   AcmCertificate,

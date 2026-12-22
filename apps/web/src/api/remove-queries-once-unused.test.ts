@@ -1,7 +1,7 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 
-import { removeQueriesOnceUnused } from './remove-queries-once-unused';
+import { refreshAfterDelete, removeQueriesOnceUnused } from './remove-queries-once-unused';
 
 const DETAIL_KEY = ['apigateway', 'api-keys', 'k1'] as const;
 const SUB_KEY = ['apigateway', 'api-keys', 'k1', 'usage-plans'] as const;
@@ -49,5 +49,27 @@ describe('removeQueriesOnceUnused', () => {
     // Assert
     expect(keptWhileShown).toEqual([]);
     expect(queryClient.getQueryCache().findAll({ queryKey: DETAIL_KEY })).toEqual([]);
+  });
+});
+
+describe('refreshAfterDelete', () => {
+  it('should refresh the list but not the queries of the deleted resource', async () => {
+    // Arrange
+    const listKey = ['apigateway', 'api-keys'] as const;
+    const otherKey = [...listKey, 'k2'] as const;
+    const queryClient = createClientWithData();
+    queryClient.setQueryData(listKey, []);
+    queryClient.setQueryData(otherKey, { id: 'k2' });
+    const stopDetail = observe(queryClient, [...DETAIL_KEY]);
+
+    // Act
+    await refreshAfterDelete(queryClient, DETAIL_KEY, [listKey]);
+
+    // Assert
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(otherKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(DETAIL_KEY)?.isInvalidated).toBe(false);
+    stopDetail();
+    expect(queryClient.getQueryState(DETAIL_KEY)).toBeUndefined();
   });
 });

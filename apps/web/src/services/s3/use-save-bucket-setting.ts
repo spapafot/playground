@@ -2,6 +2,7 @@ import { type QueryKey, useMutation, useQueryClient } from '@tanstack/react-quer
 import { useNavigate } from 'react-router-dom';
 
 import type { ApiError } from '../../api/client';
+import { refreshAfterDelete } from '../../api/remove-queries-once-unused';
 import { useNotifications } from '../../shell/notifications';
 import { s3QueryKeys } from './s3-queries';
 
@@ -44,9 +45,10 @@ export function useChangeBucketSetting<Input>({
   const mutation = useMutation<unknown, ApiError, Input>({
     mutationFn: save,
     onSuccess: async () => {
-      if (removedQueryKey) queryClient.removeQueries({ queryKey: removedQueryKey });
+      const bucketKey = s3QueryKeys.bucket(bucketName);
       // Waiting for the refetch keeps the tab from showing the old value for a moment
-      await queryClient.invalidateQueries({ queryKey: s3QueryKeys.bucket(bucketName) });
+      if (removedQueryKey) await refreshAfterDelete(queryClient, removedQueryKey, [bucketKey]);
+      else await queryClient.invalidateQueries({ queryKey: bucketKey });
       notify({ type: 'success', content: successText });
       onSaved();
     },

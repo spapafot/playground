@@ -96,6 +96,8 @@ describe('GeneralSettingsPage', () => {
       await screen.findByRole('heading', { level: 1, name: 'Ship fullstack apps fast' }),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'DELETE', APP_PATH)).toHaveLength(1);
+    // The page is up until the list has loaded, and must not ask for what is gone
+    expect(getRequestBodies(fetchMock, 'GET', APP_PATH)).toHaveLength(1);
   });
 
   it('should show the error in the dialog when the delete fails', async () => {

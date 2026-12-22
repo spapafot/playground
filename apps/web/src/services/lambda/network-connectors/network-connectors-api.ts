@@ -9,6 +9,7 @@ import {
 import { request, type ApiError } from '../../../api/client';
 import { lambdaQueryKeys } from '../lambda-queries';
 import type { ExecutionRoleInput } from '../lambda-types';
+import { useDeleteMutation } from '../use-delete-mutation';
 
 export type ComputeResourceType = 'MicroVm' | 'WebFunction';
 export type NetworkProtocol = 'IPv4' | 'DualStack';
@@ -120,7 +121,9 @@ export function useUpdateNetworkConnector(
 }
 
 export function useDeleteNetworkConnector(): UseMutationResult<void, ApiError, string> {
-  return useConnectorMutation((name: string) =>
-    request<void>(connectorPath(name), { method: 'DELETE' }),
-  );
+  return useDeleteMutation<string>({
+    mutationFn: (name) => request<void>(connectorPath(name), { method: 'DELETE' }),
+    detailKey: (name) => [...CONNECTORS_KEY, name],
+    refreshes: [CONNECTORS_KEY],
+  });
 }

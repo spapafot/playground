@@ -8,6 +8,7 @@ import type {
   EventSourceMapping,
   UpdateEventSourceMappingInput,
 } from '../lambda-types';
+import { useDeleteMutation } from '../use-delete-mutation';
 import type { ApiOption, CreatePushTriggerInput, PushTrigger, Trigger } from './trigger-types';
 
 const MAPPINGS_PATH = '/lambda/event-source-mappings';
@@ -132,10 +133,10 @@ export function useUpdateEventSourceMapping(uuid: string) {
 }
 
 export function useDeleteEventSourceMapping() {
-  const invalidate = useInvalidateTriggers();
-  return useMutation<void, ApiError, string>({
+  return useDeleteMutation<string>({
     mutationFn: (uuid) => lambdaApi.deleteEventSourceMapping(uuid),
-    onSuccess: invalidate,
+    detailKey: (uuid) => [...mappingsKey, uuid],
+    refreshes: [lambdaQueryKeys.all],
   });
 }
 

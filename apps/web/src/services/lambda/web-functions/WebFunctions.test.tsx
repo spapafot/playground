@@ -189,7 +189,7 @@ describe('WebFunctionDetailPage', () => {
     // Arrange
     const user = userEvent.setup();
     let isDeleted = false;
-    mockApi({
+    const fetchMock = mockApi({
       ...SHARED_ROUTES,
       [LIST_URL]: { body: { webFunctions: [] } },
       [FUNCTION_URL]: () =>
@@ -212,6 +212,8 @@ describe('WebFunctionDetailPage', () => {
     // Assert
     expect(await screen.findByText(`The Web Function ${NAME} was deleted.`)).toBeVisible();
     expect(await screen.findByRole('heading', { name: /^Web Functions/, level: 1 })).toBeVisible();
+    // The page is up until the list has loaded, and must not ask for what is gone
+    expect(getRequestBodies(fetchMock, 'GET', FUNCTION_URL)).toHaveLength(1);
   });
 
   it('should save a resource-based policy that starts from an account statement', async () => {

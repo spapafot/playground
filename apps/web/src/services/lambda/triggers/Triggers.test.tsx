@@ -333,3 +333,29 @@ describe('Event source mappings', () => {
     expect(getRequestBodies(fetchMock, 'POST', FUNCTION_MAPPINGS_URL)).toHaveLength(1);
   });
 });
+
+describe('EventSourceMappingPage', () => {
+  it('should delete the mapping and open the list without asking for the mapping again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const mappingUrl = `${MAPPINGS_URL}/${mapping.uuid}`;
+    const fetchMock = mockApi({
+      [MAPPINGS_URL]: { body: { eventSourceMappings: [] } },
+      [mappingUrl]: { body: { eventSourceMapping: mapping } },
+      [`DELETE ${mappingUrl}`]: { status: 204 },
+    });
+    renderApp(`/lambda/event-source-mappings/${mapping.uuid}`);
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+
+    // Act
+    const dialog = screen.getByRole('dialog', { name: 'Delete event source mapping' });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`The event source mapping ${mapping.uuid} was deleted.`),
+    ).toBeVisible();
+    expect(await screen.findByRole('heading', { name: /^Event source mappings/ })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'GET', mappingUrl)).toHaveLength(1);
+  });
+});

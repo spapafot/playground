@@ -12,6 +12,7 @@ import {
 
 import { ApiError } from '../../../api/client';
 import { queryKeys } from '../../../api/queries';
+import { removeQueriesOnceUnused } from '../../../api/remove-queries-once-unused';
 import { logsApi } from './logs-api';
 import type {
   CreatedLogResource,
@@ -123,9 +124,9 @@ export function useDeleteLogGroups(): UseMutationResult<BatchResult, ApiError, s
     mutationFn: (names) => runForEach(names, logsApi.deleteLogGroup),
     onSettled: async (result) => {
       // Refetching a deleted group's own queries would show a 404 on its page before the
-      // page navigates away, so they are dropped instead.
+      // page navigates away, so they are dropped once it did.
       for (const name of result?.succeededNames ?? []) {
-        queryClient.removeQueries({ queryKey: logsQueryKeys.logGroup(name) });
+        removeQueriesOnceUnused(queryClient, logsQueryKeys.logGroup(name));
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: logsQueryKeys.logGroups, exact: true }),

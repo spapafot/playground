@@ -9,6 +9,7 @@ import {
 import { request, type ApiError } from '../../../api/client';
 import { lambdaQueryKeys } from '../lambda-queries';
 import type { ExecutionRoleInput } from '../lambda-types';
+import { useDeleteMutation } from '../use-delete-mutation';
 
 export type WebAuthType = 'ApplicationManaged' | 'IamAuth';
 export type AutoDeploymentMode = 'Disabled' | 'LatestRevision';
@@ -223,9 +224,11 @@ export function useCreateWebFunction() {
 }
 
 export function useDeleteWebFunction() {
-  return useWebMutation((name: string) =>
-    request<void>(webFunctionApiPath(name), { method: 'DELETE' }),
-  );
+  return useDeleteMutation<string>({
+    mutationFn: (name) => request<void>(webFunctionApiPath(name), { method: 'DELETE' }),
+    detailKey: webKeys.detail,
+    refreshes: [WEB_KEY, webKeys.settings],
+  });
 }
 
 export function useCreateWebRevision(name: string) {

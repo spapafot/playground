@@ -9,6 +9,7 @@ import {
 import { request, type ApiError } from '../../../api/client';
 import { functionApiPath } from '../lambda-api';
 import { lambdaQueryKeys } from '../lambda-queries';
+import { useDeleteMutation } from '../use-delete-mutation';
 import { useFunctionMutation } from '../use-function-mutation';
 
 export type UntrustedArtifactPolicy = 'Warn' | 'Enforce';
@@ -96,7 +97,11 @@ export function useUpdateCodeSigningConfig(
 }
 
 export function useDeleteCodeSigningConfig(): UseMutationResult<void, ApiError, string> {
-  return useConfigMutation((arn: string) => request<void>(configPath(arn), { method: 'DELETE' }));
+  return useDeleteMutation<string>({
+    mutationFn: (arn) => request<void>(configPath(arn), { method: 'DELETE' }),
+    detailKey: (arn) => [...CONFIGS_KEY, arn],
+    refreshes: [CONFIGS_KEY],
+  });
 }
 
 /** Null when the function's deployments are not checked. */

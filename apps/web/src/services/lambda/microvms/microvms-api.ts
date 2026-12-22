@@ -9,6 +9,7 @@ import {
 import { request, type ApiError } from '../../../api/client';
 import { lambdaQueryKeys } from '../lambda-queries';
 import type { ExecutionRoleInput } from '../lambda-types';
+import { useDeleteMutation } from '../use-delete-mutation';
 
 export interface MicrovmImageSummary {
   name: string;
@@ -256,9 +257,11 @@ export function useUpdateMicrovmImage(name: string) {
 }
 
 export function useDeleteMicrovmImage() {
-  return useMicrovmMutation((name: string) =>
-    request<void>(imageApiPath(name), { method: 'DELETE' }),
-  );
+  return useDeleteMutation<string>({
+    mutationFn: (name) => request<void>(imageApiPath(name), { method: 'DELETE' }),
+    detailKey: microvmKeys.image,
+    refreshes: [IMAGES_KEY, MICROVMS_KEY],
+  });
 }
 
 export function useSetImageVersionStatus(name: string) {

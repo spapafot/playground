@@ -167,6 +167,30 @@ describe('LogGroupDetailPage', () => {
       ).toEqual([{ name: 'manual' }]);
     });
 
+    it('should delete the group and open the list without asking for the group again', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const groupUrl = logsApiUrls.logGroup(LAMBDA_GROUP_NAME);
+      const fetchMock = mockGroupApi(lambdaGroup, {
+        [`DELETE ${groupUrl}`]: { status: 204 },
+        [logsApiUrls.logGroups]: { body: { logGroups: [] } },
+      });
+      renderApp(DETAIL_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Actions' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Delete log group' }));
+
+      // Act
+      const dialog = screen.getByRole('dialog', { name: 'Delete log group' });
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Log group ${LAMBDA_GROUP_NAME} deleted successfully.`),
+      ).toBeVisible();
+      expect(await screen.findByRole('heading', { name: /^Log groups/ })).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'GET', groupUrl)).toHaveLength(1);
+    });
+
     it('should delete the selected streams after confirmation', async () => {
       // Arrange
       const user = userEvent.setup();

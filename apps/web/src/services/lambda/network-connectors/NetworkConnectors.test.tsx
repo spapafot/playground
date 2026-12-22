@@ -102,7 +102,7 @@ describe('NetworkConnectorDetailPage', () => {
     // Arrange
     const user = userEvent.setup();
     let isDeleted = false;
-    mockApi({
+    const fetchMock = mockApi({
       [CONNECTOR_URL]: () =>
         isDeleted
           ? { status: 404, body: { error: { code: 'NOT_FOUND', message: 'Not found' } } }
@@ -123,6 +123,8 @@ describe('NetworkConnectorDetailPage', () => {
     // Assert
     expect(await screen.findByText(`The network connector ${NAME} was deleted.`)).toBeVisible();
     expect(await screen.findByText('No network connectors')).toBeVisible();
+    // The page is up until the list has loaded, and must not ask for what is gone
+    expect(getRequestBodies(fetchMock, 'GET', CONNECTOR_URL)).toHaveLength(1);
   });
 });
 

@@ -1,4 +1,4 @@
-import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import { partialMatchKey, type QueryClient, type QueryKey } from '@tanstack/react-query';
 
 /**
  * Drops the queries of a deleted resource once no page shows them. Its page stays mounted until
@@ -17,4 +17,24 @@ export function removeQueriesOnceUnused(queryClient: QueryClient, queryKey: Quer
     unsubscribe();
     queryClient.removeQueries({ queryKey });
   });
+}
+
+/**
+ * Refreshes the queries under the given prefixes after a delete, except those of the deleted
+ * resource, which go away with its page.
+ */
+export async function refreshAfterDelete(
+  queryClient: QueryClient,
+  deletedKey: QueryKey,
+  refreshedKeys: readonly QueryKey[],
+): Promise<void> {
+  removeQueriesOnceUnused(queryClient, deletedKey);
+  await Promise.all(
+    refreshedKeys.map((queryKey) =>
+      queryClient.invalidateQueries({
+        queryKey,
+        predicate: (query) => !partialMatchKey(query.queryKey, deletedKey),
+      }),
+    ),
+  );
 }

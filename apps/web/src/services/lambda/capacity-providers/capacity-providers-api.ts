@@ -9,6 +9,7 @@ import {
 import { request, type ApiError } from '../../../api/client';
 import { lambdaQueryKeys } from '../lambda-queries';
 import type { Architecture, ExecutionRoleInput } from '../lambda-types';
+import { useDeleteMutation } from '../use-delete-mutation';
 
 export interface CapacityProvider {
   name: string;
@@ -113,7 +114,9 @@ export function useUpdateCapacityProvider(
 }
 
 export function useDeleteCapacityProvider(): UseMutationResult<void, ApiError, string> {
-  return useProviderMutation((name: string) =>
-    request<void>(providerPath(name), { method: 'DELETE' }),
-  );
+  return useDeleteMutation<string>({
+    mutationFn: (name) => request<void>(providerPath(name), { method: 'DELETE' }),
+    detailKey: (name) => [...PROVIDERS_KEY, name],
+    refreshes: [PROVIDERS_KEY],
+  });
 }
