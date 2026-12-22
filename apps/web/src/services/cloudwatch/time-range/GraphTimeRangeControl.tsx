@@ -9,6 +9,7 @@ import {
   isMetricTimeRangeId,
   type MetricTimeRangeId,
 } from '../../../components/metric-time-range';
+import { DATE_LOCALE } from '../../../utils/date-locale';
 import type { GraphTimeRange } from './graph-time-range';
 
 /** Cloudscape's English date range texts (the app has no I18nProvider). */
@@ -91,6 +92,7 @@ export function GraphTimeRangeControl({
         }}
       />
       <DateRangePicker
+        locale={DATE_LOCALE}
         rangeSelectorMode="absolute-only"
         value={customValue}
         placeholder="Custom"

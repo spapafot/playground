@@ -18,6 +18,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { DATE_LOCALE } from '../../../utils/date-locale';
 import { RdsStatusIndicator } from '../components/RdsStatusIndicator';
 import { formatEngine } from '../rds-format';
 import { useDbInstances } from '../rds-queries';
@@ -121,6 +122,7 @@ function TimeRangeControl({ range, onChange }: TimeRangeControlProps) {
       />
       {range.kind === 'custom' && (
         <DateRangePicker
+          locale={DATE_LOCALE}
           rangeSelectorMode="absolute-only"
           value={customValue}
           placeholder="Choose a date and time range"

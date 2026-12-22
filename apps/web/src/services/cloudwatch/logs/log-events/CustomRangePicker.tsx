@@ -2,6 +2,7 @@ import DateRangePicker, {
   type DateRangePickerProps,
 } from '@cloudscape-design/components/date-range-picker';
 
+import { DATE_LOCALE } from '../../../../utils/date-locale';
 import { DATE_RANGE_I18N, validateAbsoluteRange } from '../../time-range/GraphTimeRangeControl';
 import type { TimeZoneMode } from '../logs-format';
 import type { AbsoluteRange } from './log-events-model';
@@ -29,6 +30,7 @@ function toPickerValue(range: AbsoluteRange | null): DateRangePickerProps.Value 
 export function CustomRangePicker({ value, onChange, timeZone }: CustomRangePickerProps) {
   return (
     <DateRangePicker
+      locale={DATE_LOCALE}
       rangeSelectorMode="absolute-only"
       value={toPickerValue(value)}
       placeholder="Custom"

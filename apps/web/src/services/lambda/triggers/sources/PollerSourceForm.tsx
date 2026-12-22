@@ -6,6 +6,7 @@ import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import { useState } from 'react';
 
 import { TagsEditor } from '../../../../components/TagsEditor';
+import { DATE_LOCALE } from '../../../../utils/date-locale';
 import { type TagDraft, toTagMap, validateTags } from '../../../../utils/tags';
 import { ResourceArnField } from '../../components/ResourceArnField';
 import type { StartingPosition } from '../../lambda-types';
@@ -131,6 +132,7 @@ export function PollerSourceForm({ source, onSubmit }: PollerSourceFormProps) {
           errorText={isSubmitted && isDateMissing ? 'Enter a date.' : undefined}
         >
           <DatePicker
+            locale={DATE_LOCALE}
             value={startingDate}
             placeholder="YYYY/MM/DD"
             ariaLabel="Starting date"

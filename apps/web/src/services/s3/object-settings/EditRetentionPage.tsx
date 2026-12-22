@@ -7,6 +7,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { DATE_LOCALE } from '../../../utils/date-locale';
 import { SettingForm } from '../components/SettingForm';
 import { objectActionsApi } from '../object-actions/object-actions-api';
 import { RETENTION_DESCRIPTION, RETENTION_MODES } from '../object-lock-retention';
@@ -113,6 +114,7 @@ function RetentionForm({ bucketName, object, current }: RetentionFormProps) {
                 errorText={isSubmitted ? dateError : undefined}
               >
                 <DatePicker
+                  locale={DATE_LOCALE}
                   value={date}
                   placeholder="YYYY/MM/DD"
                   openCalendarAriaLabel={() => 'Choose the retain until date'}

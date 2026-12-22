@@ -19,6 +19,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../config';
 import { type SplitPanelDefinition, useSplitPanel } from '../../../shell/split-panel';
+import { DATE_LOCALE } from '../../../utils/date-locale';
 import { formatDateTime } from '../../../utils/format';
 import { PROPERTY_FILTER_I18N_STRINGS } from '../../ec2/components/use-ec2-collection';
 import { formatCounter, NoMatch, PAGINATION_LABELS } from '../groups/components/table-parts';
@@ -300,6 +301,7 @@ export function RecommendationsPage() {
             <SpaceBetween direction="horizontal" size="s" alignItems="center">
               <Box>Last modified</Box>
               <DateRangePicker
+                locale={DATE_LOCALE}
                 value={range}
                 onChange={({ detail }) => setRange(detail.value)}
                 relativeOptions={RELATIVE_RANGES}

@@ -5,6 +5,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import TimeInput from '@cloudscape-design/components/time-input';
 
 import { InfoLink } from '../../../../components/InfoLink';
+import { DATE_LOCALE } from '../../../../utils/date-locale';
 import { formatDateTime } from '../../../../utils/format';
 import type { ResourceKind } from './field-props';
 
@@ -127,6 +128,7 @@ export function RestoreTimeField({
           <SpaceBetween direction="horizontal" size="l">
             <FormField label="Date" controlId="rds-restore-date" constraintText="YYYY/MM/DD">
               <DatePicker
+                locale={DATE_LOCALE}
                 controlId="rds-restore-date"
                 value={value.date}
                 placeholder="YYYY/MM/DD"

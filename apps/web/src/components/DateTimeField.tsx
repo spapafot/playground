@@ -4,6 +4,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import TimeInput from '@cloudscape-design/components/time-input';
 import type { ReactNode } from 'react';
 
+import { DATE_LOCALE } from '../utils/date-locale';
 import type { DateTimeValue } from './date-time-value';
 
 interface DateTimeFieldProps {
@@ -34,6 +35,7 @@ export function DateTimeField({
     >
       <SpaceBetween direction="horizontal" size="xs">
         <DatePicker
+          locale={DATE_LOCALE}
           value={value.date}
           placeholder="YYYY/MM/DD"
           ariaLabel={`${label}: date`}
