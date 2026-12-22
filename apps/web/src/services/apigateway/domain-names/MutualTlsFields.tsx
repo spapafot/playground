@@ -3,7 +3,7 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 
-import { CertificateSelect } from './CertificateSelect';
+import { CertificateSelect } from '../../../components/CertificateSelect';
 import type { MutualTlsFormErrors, MutualTlsFormValues } from './mutual-tls-model';
 
 /** Built without a capture: the console's mutual TLS settings of a regional domain name. */
@@ -67,6 +67,7 @@ export function MutualTlsFields({
             errorText={errors.ownershipVerificationCertificateArn}
           >
             <CertificateSelect
+              notIssuedReason="API Gateway needs an issued certificate."
               certificateArn={values.ownershipVerificationCertificateArn}
               ariaLabel="Ownership verification certificate"
               invalid={errors.ownershipVerificationCertificateArn !== undefined}

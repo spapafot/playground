@@ -73,9 +73,3 @@ export interface ApiMappingInput {
   stage: string;
   path: string;
 }
-
-export interface AcmCertificate {
-  arn: string;
-  domainName: string;
-  status: string | null;
-}

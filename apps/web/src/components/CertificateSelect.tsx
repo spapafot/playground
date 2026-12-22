@@ -1,6 +1,7 @@
 import Select from '@cloudscape-design/components/select';
+import { useQuery } from '@tanstack/react-query';
 
-import { useAcmCertificates } from './domain-names-queries';
+import { certificateOptionsQueryKey, listCertificateOptions } from './certificate-options';
 
 const ISSUED = 'ISSUED';
 
@@ -8,26 +9,32 @@ function statusLabel(status: string | null): string {
   return (status ?? 'Unknown').toLowerCase().replace(/_/g, ' ');
 }
 
-/** The account's ACM certificates; only issued ones can serve a domain name. */
+/** The account's ACM certificates; only issued ones can serve TLS. */
 export function CertificateSelect({
   certificateArn,
   invalid,
   ariaLabel = 'ACM certificate',
+  notIssuedReason = 'Only an issued certificate can be used.',
   onChange,
 }: {
   certificateArn: string | null;
   invalid?: boolean;
   ariaLabel?: string;
+  /** Why a certificate that is not issued cannot be chosen, in the words of the service. */
+  notIssuedReason?: string;
   onChange: (certificateArn: string | null) => void;
 }) {
-  const certificates = useAcmCertificates();
+  const certificates = useQuery({
+    queryKey: certificateOptionsQueryKey,
+    queryFn: listCertificateOptions,
+  });
   const options = (certificates.data ?? []).map((certificate) => ({
     value: certificate.arn,
     label: certificate.domainName,
     description: certificate.arn,
     labelTag: certificate.status === ISSUED ? undefined : statusLabel(certificate.status),
     disabled: certificate.status !== ISSUED,
-    disabledReason: 'API Gateway needs an issued certificate.',
+    disabledReason: notIssuedReason,
   }));
   let statusType: 'loading' | 'error' | 'finished' = 'finished';
   if (certificates.isPending) statusType = 'loading';

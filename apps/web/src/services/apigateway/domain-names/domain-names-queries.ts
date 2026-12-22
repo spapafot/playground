@@ -10,7 +10,6 @@ import type { ApiError } from '../../../api/client';
 import { removeQueriesOnceUnused } from '../../../api/remove-queries-once-unused';
 import { domainNamesApi } from './domain-names-api';
 import type {
-  AcmCertificate,
   ApiMappingInput,
   CreateDomainNameInput,
   DomainKind,
@@ -21,7 +20,6 @@ import type {
 
 export const domainNameKeys = {
   all: ['apigateway', 'domain-names'] as const,
-  certificates: ['apigateway', 'domain-names', 'certificates'] as const,
   detail: (kind: DomainKind, domainKey: string) =>
     ['apigateway', 'domain-names', kind, domainKey] as const,
 };
@@ -35,13 +33,6 @@ export function useDomainNames(): UseQueryResult<DomainNameSummary[], ApiError> 
   return useQuery<DomainNameSummary[], ApiError>({
     queryKey: domainNameKeys.all,
     queryFn: domainNamesApi.list,
-  });
-}
-
-export function useAcmCertificates(): UseQueryResult<AcmCertificate[], ApiError> {
-  return useQuery<AcmCertificate[], ApiError>({
-    queryKey: domainNameKeys.certificates,
-    queryFn: domainNamesApi.listCertificates,
   });
 }
 

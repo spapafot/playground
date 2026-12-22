@@ -9,6 +9,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { privateKeyError } from '../../../components/pem';
 import { EmptyState } from '../../../components/EmptyState';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
@@ -22,7 +23,6 @@ import type {
 } from './identity-providers-api';
 import { useReplaceSamlMetadata, useUpdateSamlEncryption } from './identity-providers-queries';
 import { MAX_PRIVATE_KEYS, validateMetadataDocument } from './identity-provider-model';
-import { privateKeyError } from '../pem';
 
 type OpenModal =
   | { kind: 'metadata' }

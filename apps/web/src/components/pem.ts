@@ -1,5 +1,5 @@
 /**
- * The shape checks of apps/api/src/services/iam/pem.ts, so a form can say what is wrong before
+ * The shape checks of apps/api/src/services/shared/pem.ts, so a form can say what is wrong before
  * the request. The API also parses the key or certificate and sends only its re-encoding.
  */
 const PEM_BLOCK = /^-----BEGIN ([A-Z0-9 ]+)-----\r?\n(?:[A-Za-z0-9+/=]+\r?\n)+-----END \1-----$/;

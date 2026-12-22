@@ -2,9 +2,9 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { PEM_MESSAGES } from '../../../components/pem';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createUserDetail, iamApiUrls } from '../iam-test-data';
-import { PEM_MESSAGES } from '../pem';
 
 const USER_NAME = 'developer';
 const USER_API_PATH = iamApiUrls.user(USER_NAME);

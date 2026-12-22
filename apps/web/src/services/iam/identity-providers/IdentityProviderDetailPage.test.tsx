@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { PEM_MESSAGES } from '../../../components/pem';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createOidcDetail,
@@ -11,7 +12,6 @@ import {
   providerUrl,
   SAML_ARN,
 } from './identity-providers-test-data';
-import { PEM_MESSAGES } from '../pem';
 
 describe('IdentityProviderDetailPage', () => {
   it('should show the not-found state for a provider opened by URL that does not exist', async () => {

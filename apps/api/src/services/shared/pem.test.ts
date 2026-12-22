@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { singlePemLabel, toCertificatePem, toPrivateKeyPem, toSshPublicKey } from './pem.js';
 
 const CERTIFICATE = readFileSync(
-  new URL('./user-credentials/fixtures/test-certificate.pem', import.meta.url),
+  new URL('../iam/user-credentials/fixtures/test-certificate.pem', import.meta.url),
   'utf8',
 );
 const RSA_KEY_BITS = 2048;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestDomainCertificate } from './test-domain-certificate.js';
+import { createTestDomainCertificate } from '../apigateway/domain-names/test-domain-certificate.js';
 import { parseTruststore } from './truststore.js';
 
 const FIRST = createTestDomainCertificate('First CA').certificate;
