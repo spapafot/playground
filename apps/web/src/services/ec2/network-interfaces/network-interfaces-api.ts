@@ -2,6 +2,7 @@ import { request } from '../../../api/client';
 import type {
   CreateNetworkInterfaceInput,
   InstanceOption,
+  IpAddressChange,
   NetworkInterfaceChange,
   NetworkInterfaceSummary,
 } from './network-interface-types';
@@ -59,6 +60,12 @@ export const networkInterfacesApi = {
     change: NetworkInterfaceChange,
   ): Promise<void> =>
     request<void>(interfacePath(networkInterfaceId), { method: 'PATCH', body: change }),
+
+  changeIpAddresses: (networkInterfaceId: string, change: IpAddressChange): Promise<void> =>
+    request<void>(`${interfacePath(networkInterfaceId)}/ip-addresses`, {
+      method: 'PUT',
+      body: change,
+    }),
 
   deleteNetworkInterface: (networkInterfaceId: string): Promise<void> =>
     request<void>(interfacePath(networkInterfaceId), { method: 'DELETE' }),

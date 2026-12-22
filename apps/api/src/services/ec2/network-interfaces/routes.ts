@@ -13,6 +13,8 @@ const IPV4_PATTERN = /^\d{1,3}(\.\d{1,3}){3}$/;
 const MAX_DESCRIPTION_LENGTH = 255;
 // EC2 allows up to 5 security groups per network interface by default
 const MAX_GROUPS = 5;
+// The largest instance types hold 50 addresses on one network interface
+const MAX_ADDRESSES_PER_CHANGE = 50;
 
 const networkInterfaceParam = z.object({
   networkInterfaceId: z
@@ -41,6 +43,25 @@ const changeSchema = z.union([
   z.object({ groupIds: groupIds.min(1, 'Select at least one security group') }).strict(),
   z.object({ deleteOnTermination: z.boolean() }).strict(),
 ]);
+
+const ipv4List = z
+  .array(z.ipv4('Expected an IPv4 address'))
+  .max(MAX_ADDRESSES_PER_CHANGE)
+  .default([]);
+const ipv6List = z
+  .array(z.ipv6('Expected an IPv6 address'))
+  .max(MAX_ADDRESSES_PER_CHANGE)
+  .default([]);
+const addressCount = z.number().int().min(0).max(MAX_ADDRESSES_PER_CHANGE).default(0);
+const ipAddressChangeSchema = z.object({
+  unassignIpv4: ipv4List,
+  unassignIpv6: ipv6List,
+  assignIpv4: ipv4List,
+  assignIpv4Count: addressCount,
+  assignIpv6: ipv6List,
+  assignIpv6Count: addressCount,
+  allowReassignment: z.boolean().default(false),
+});
 
 export function createNetworkInterfacesRoutes(clients: Ec2Context) {
   const service = createNetworkInterfacesService(clients.ec2);
@@ -94,6 +115,18 @@ export function createNetworkInterfacesRoutes(clients: Ec2Context) {
       validate('json', changeSchema),
       async (context) => {
         await service.modifyNetworkInterface(
+          context.req.valid('param').networkInterfaceId,
+          context.req.valid('json'),
+        );
+        return context.body(null, 204);
+      },
+    )
+    .put(
+      '/:networkInterfaceId/ip-addresses',
+      validate('param', networkInterfaceParam),
+      validate('json', ipAddressChangeSchema),
+      async (context) => {
+        await service.changeIpAddresses(
           context.req.valid('param').networkInterfaceId,
           context.req.valid('json'),
         );

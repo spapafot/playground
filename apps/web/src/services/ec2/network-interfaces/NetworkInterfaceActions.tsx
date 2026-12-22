@@ -4,6 +4,7 @@ import ButtonDropdown, {
 import { useState } from 'react';
 
 import { ManageTagsModal } from '../components/ManageTagsModal';
+import { ManageIpAddressesModal } from './ManageIpAddressesModal';
 import {
   AttachNetworkInterfaceModal,
   ChangeDescriptionModal,
@@ -19,6 +20,7 @@ type ActionId =
   | 'attach'
   | 'detach'
   | 'delete'
+  | 'ip-addresses'
   | 'security-groups'
   | 'source-dest-check'
   | 'termination'
@@ -71,6 +73,8 @@ function NetworkInterfaceActionModal({
       return <AttachNetworkInterfaceModal {...props} />;
     case 'detach':
       return <DetachNetworkInterfaceModal {...props} />;
+    case 'ip-addresses':
+      return <ManageIpAddressesModal networkInterfaces={networkInterfaces} onDismiss={onDismiss} />;
     case 'security-groups':
       return <ChangeSecurityGroupsModal {...props} />;
     case 'source-dest-check':
@@ -116,6 +120,10 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
       disabledReason: detachReason,
     },
     { id: 'delete', text: 'Delete', disabled: selected.length === 0 },
+    {
+      text: 'Networking',
+      items: [{ id: 'ip-addresses', text: 'Manage IP addresses', disabled: !single }],
+    },
     {
       text: 'Security',
       items: [

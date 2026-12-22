@@ -40,6 +40,7 @@ import {
 } from '@aws-sdk/client-iam';
 import type { Ec2Context } from '../ec2-context.js';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
+import { describeCpuCredits } from './instance-settings-service.js';
 
 const HTTP_BAD_REQUEST = 400;
 const TERMINATED_STATE = 'terminated';
@@ -198,8 +199,20 @@ export interface InstanceDetail extends InstanceSummary {
   networkInterfaces: InstanceNetworkInterfaceSummary[];
   elasticIps: InstanceElasticIp[];
   terminationProtection: boolean;
+  stopProtection: boolean;
   /** stop or terminate */
   shutdownBehavior: string | null;
+  /** standard or unlimited; null for a type without CPU credits. */
+  cpuCredits: string | null;
+  /** default or disabled */
+  autoRecovery: string | null;
+  /** default or disabled */
+  rebootMigration: string | null;
+  /** default, vpc-1 or ebs-1 */
+  bandwidthWeighting: string | null;
+  /** The reservation the instance must run in, when its setting names one. */
+  capacityReservationTargetId: string | null;
+  spotInstanceRequestId: string | null;
 }
 
 export interface InstanceSecurityGroupRule {
@@ -398,7 +411,9 @@ export interface InstanceDetailExtras {
   status?: InstanceStatus;
   addresses: readonly Address[];
   terminationProtection: boolean;
+  stopProtection: boolean;
   shutdownBehavior: string | null;
+  cpuCredits: string | null;
   imageName: string | null;
   imageLocation: string | null;
   iamRoleName: string | null;
@@ -470,7 +485,16 @@ export function toInstanceDetail(
     networkInterfaces: (instance.NetworkInterfaces ?? []).map(toInstanceNetworkInterface),
     elasticIps,
     terminationProtection: extras.terminationProtection,
+    stopProtection: extras.stopProtection,
     shutdownBehavior: extras.shutdownBehavior,
+    cpuCredits: extras.cpuCredits,
+    autoRecovery: instance.MaintenanceOptions?.AutoRecovery ?? null,
+    rebootMigration: instance.MaintenanceOptions?.RebootMigration ?? null,
+    bandwidthWeighting: instance.NetworkPerformanceOptions?.BandwidthWeighting ?? null,
+    capacityReservationTargetId:
+      instance.CapacityReservationSpecification?.CapacityReservationTarget?.CapacityReservationId ??
+      null,
+    spotInstanceRequestId: emptyToNull(instance.SpotInstanceRequestId),
   };
 }
 
@@ -623,7 +647,8 @@ export function createInstancesService(
 
   async function describeAttribute(
     instanceId: string,
-    attribute: 'disableApiTermination' | 'instanceInitiatedShutdownBehavior' | 'userData',
+    attribute:
+      'disableApiStop' | 'disableApiTermination' | 'instanceInitiatedShutdownBehavior' | 'userData',
   ) {
     return getClient().send(
       new DescribeInstanceAttributeCommand({ InstanceId: instanceId, Attribute: attribute }),
@@ -654,19 +679,24 @@ export function createInstancesService(
 
   async function getInstance(instanceId: string): Promise<InstanceDetail> {
     const { instance, reservation } = await findInstance(instanceId);
-    const [statuses, addresses, termination, shutdown, image, iamRoleName] = await Promise.all([
-      describeStatuses([instanceId]),
-      describeAddresses(idFilter('instance-id', [instanceId])),
-      describeAttribute(instanceId, 'disableApiTermination'),
-      describeAttribute(instanceId, 'instanceInitiatedShutdownBehavior'),
-      findImage(instance.ImageId),
-      findRoleName(instance.IamInstanceProfile?.Arn),
-    ]);
+    const [statuses, addresses, termination, stop, shutdown, cpuCredits, image, iamRoleName] =
+      await Promise.all([
+        describeStatuses([instanceId]),
+        describeAddresses(idFilter('instance-id', [instanceId])),
+        describeAttribute(instanceId, 'disableApiTermination'),
+        describeAttribute(instanceId, 'disableApiStop'),
+        describeAttribute(instanceId, 'instanceInitiatedShutdownBehavior'),
+        describeCpuCredits(getClient(), instanceId, instance.InstanceType),
+        findImage(instance.ImageId),
+        findRoleName(instance.IamInstanceProfile?.Arn),
+      ]);
     return toInstanceDetail(instance, reservation, {
       status: statuses.find((status) => status.InstanceId === instanceId),
       addresses,
       terminationProtection: termination.DisableApiTermination?.Value ?? false,
+      stopProtection: stop.DisableApiStop?.Value ?? false,
       shutdownBehavior: shutdown.InstanceInitiatedShutdownBehavior?.Value ?? null,
+      cpuCredits,
       imageName: emptyToNull(image?.Name),
       imageLocation: emptyToNull(image?.ImageLocation),
       iamRoleName,

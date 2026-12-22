@@ -9,6 +9,7 @@ import { ec2Paths, LAUNCH_INSTANCE_SEARCH_PARAMS } from '../../ec2-paths';
 import { attachVolumePath } from '../../volumes/volumes-routes';
 import { canChangeState } from '../instance-rules';
 import type { InstanceStateAction, InstanceSummary } from '../instances-types';
+import { AssociateElasticIpModal } from './AssociateElasticIpModal';
 import { ChangeInstanceTypeModal } from './ChangeInstanceTypeModal';
 import { ChangeSecurityGroupsModal } from './ChangeSecurityGroupsModal';
 import {
@@ -18,9 +19,18 @@ import {
   DisassociateElasticIpModal,
 } from './CrossAreaModals';
 import { EditUserDataModal } from './EditUserDataModal';
+import { InstanceIpAddressesModal } from './InstanceIpAddressesModal';
 import { InstanceStateModal } from './InstanceStateModal';
+import {
+  AutoRecoveryModal,
+  CreditSpecificationModal,
+  RebootMigrationModal,
+  StopProtectionModal,
+} from './LifecycleSettingModals';
 import { MetadataOptionsModal } from './MetadataOptionsModal';
 import { ModifyIamRoleModal } from './ModifyIamRoleModal';
+import { BandwidthModal, HostnameOptionsModal } from './NetworkSettingModals';
+import { PlacementModal } from './PlacementModal';
 import {
   DetailedMonitoringModal,
   ShutdownBehaviorModal,
@@ -28,21 +38,32 @@ import {
   TerminationProtectionModal,
 } from './SettingModals';
 import { ScreenshotModal, SystemLogModal } from './TroubleshootModals';
+import { WindowsPasswordModal } from './WindowsPasswordModal';
 
 /** The Actions items that open a modal for one instance. */
 type SettingAction =
+  | 'stop-protection'
   | 'termination-protection'
   | 'shutdown-behavior'
+  | 'auto-recovery'
+  | 'reboot-migration'
+  | 'placement'
+  | 'credit-specification'
+  | 'hostname-options'
   | 'instance-type'
   | 'user-data'
   | 'metadata-options'
   | 'manage-tags'
   | 'attach-network-interface'
   | 'detach-network-interface'
+  | 'ip-addresses'
+  | 'associate-elastic-ip'
   | 'disassociate-elastic-ip'
   | 'source-dest-check'
+  | 'bandwidth'
   | 'security-groups'
   | 'iam-role'
+  | 'windows-password'
   | 'detach-volume'
   | 'detailed-monitoring'
   | 'system-log'
@@ -61,6 +82,12 @@ const STATE_ITEMS: ReadonlyArray<{ id: InstanceStateAction; text: string }> = [
 ];
 const STATE_ACTION_IDS = new Set<string>(STATE_ITEMS.map((item) => item.id));
 const STOPPED_ONLY_REASON = 'This action is available when the instance is stopped.';
+const BURSTABLE_ONLY_REASON =
+  'This action is available for burstable instance types, such as t3.micro.';
+const WINDOWS_ONLY_REASON = 'This action is available for Windows instances.';
+/** The families that earn CPU credits: t2, t3, t3a and t4g. */
+const BURSTABLE_TYPE_PATTERN = /^t\d/;
+const WINDOWS_PLATFORM_PREFIX = 'Windows';
 const LAUNCH_MORE_LIKE_THIS_ID = 'launch-more-like-this';
 const CREATE_IMAGE_ID = 'create-image';
 const ATTACH_VOLUME_ID = 'attach-volume';
@@ -95,14 +122,32 @@ function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownPro
     disabledReason: instance && !isStopped ? STOPPED_ONLY_REASON : undefined,
   });
 
+  const onlyFor = (id: SettingAction, text: string, applies: boolean, reason: string) => ({
+    ...item(id, text, isUsable && applies),
+    disabledReason: isUsable && !applies ? reason : undefined,
+  });
+  const isBurstable = BURSTABLE_TYPE_PATTERN.test(instance?.instanceType ?? '');
+  const isWindows = instance?.platformDetails?.startsWith(WINDOWS_PLATFORM_PREFIX) ?? false;
+
   return [
     {
       id: 'instance-settings',
       text: 'Instance settings',
       items: [
+        item('stop-protection', 'Change stop protection'),
         item('termination-protection', 'Change termination protection'),
         item('shutdown-behavior', 'Change shutdown behavior'),
+        item('auto-recovery', 'Change auto-recovery behavior'),
+        item('reboot-migration', 'Change instance migration on reboot'),
         stoppedOnly('instance-type', 'Change instance type'),
+        stoppedOnly('placement', 'Modify instance placement'),
+        onlyFor(
+          'credit-specification',
+          'Change credit specification',
+          isBurstable,
+          BURSTABLE_ONLY_REASON,
+        ),
+        item('hostname-options', 'Change resource based naming options'),
         stoppedOnly('user-data', 'Edit user data'),
         item('metadata-options', 'Modify instance metadata options'),
         item('manage-tags', 'Manage tags', instance !== undefined),
@@ -114,8 +159,11 @@ function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownPro
       items: [
         item('attach-network-interface', 'Attach network interface'),
         item('detach-network-interface', 'Detach network interface'),
+        item('ip-addresses', 'Manage IP addresses'),
+        item('associate-elastic-ip', 'Associate Elastic IP address'),
         item('disassociate-elastic-ip', 'Disassociate Elastic IP address'),
         item('source-dest-check', 'Change source/destination check'),
+        stoppedOnly('bandwidth', 'Manage bandwidth'),
       ],
     },
     {
@@ -124,6 +172,7 @@ function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownPro
       items: [
         item('security-groups', 'Change security groups'),
         item('iam-role', 'Modify IAM role'),
+        onlyFor('windows-password', 'Get Windows password', isWindows, WINDOWS_ONLY_REASON),
       ],
     },
     {
@@ -183,10 +232,22 @@ function SettingModal({
 }) {
   const props = { instance, onDismiss };
   switch (action) {
+    case 'stop-protection':
+      return <StopProtectionModal {...props} />;
     case 'termination-protection':
       return <TerminationProtectionModal {...props} />;
     case 'shutdown-behavior':
       return <ShutdownBehaviorModal {...props} />;
+    case 'auto-recovery':
+      return <AutoRecoveryModal {...props} />;
+    case 'reboot-migration':
+      return <RebootMigrationModal {...props} />;
+    case 'placement':
+      return <PlacementModal {...props} />;
+    case 'credit-specification':
+      return <CreditSpecificationModal {...props} />;
+    case 'hostname-options':
+      return <HostnameOptionsModal {...props} />;
     case 'instance-type':
       return <ChangeInstanceTypeModal {...props} />;
     case 'user-data':
@@ -206,14 +267,22 @@ function SettingModal({
       return <AttachNetworkInterfaceModal {...props} />;
     case 'detach-network-interface':
       return <DetachNetworkInterfaceModal {...props} />;
+    case 'ip-addresses':
+      return <InstanceIpAddressesModal {...props} />;
+    case 'associate-elastic-ip':
+      return <AssociateElasticIpModal {...props} />;
     case 'disassociate-elastic-ip':
       return <DisassociateElasticIpModal {...props} />;
     case 'source-dest-check':
       return <SourceDestCheckModal {...props} />;
+    case 'bandwidth':
+      return <BandwidthModal {...props} />;
     case 'security-groups':
       return <ChangeSecurityGroupsModal {...props} />;
     case 'iam-role':
       return <ModifyIamRoleModal {...props} />;
+    case 'windows-password':
+      return <WindowsPasswordModal {...props} />;
     case 'detach-volume':
       return <DetachVolumeModal {...props} />;
     case 'detailed-monitoring':

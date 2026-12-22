@@ -4,6 +4,7 @@ import { validate } from '../../../validation.js';
 import { metricsQuerySchema, toMetricWindow } from '../../shared/metrics-query.js';
 import type { Ec2Context } from '../ec2-context.js';
 import { getInstanceMetrics } from './instance-metrics.js';
+import { createInstanceSettingsRoutes } from './instance-settings-routes.js';
 import { createInstancesService, type InstancesServiceOptions } from './instances-service.js';
 
 const INSTANCE_ID_PATTERN = /^i-[0-9a-f]+$/;
@@ -57,6 +58,7 @@ const iamInstanceProfileSchema = z.object({
 export function createInstancesRoutes(clients: Ec2Context, options?: InstancesServiceOptions) {
   const service = createInstancesService(clients, options);
   return new Hono()
+    .route('/', createInstanceSettingsRoutes(clients))
     .get('/', async (context) => context.json({ instances: await service.listInstances() }))
     .get('/instance-profiles', async (context) =>
       context.json({ instanceProfiles: await service.listInstanceProfiles() }),

@@ -5,6 +5,7 @@ import {
   DescribeIamInstanceProfileAssociationsCommand,
   DescribeImagesCommand,
   DescribeInstanceAttributeCommand,
+  DescribeInstanceCreditSpecificationsCommand,
   DescribeInstanceStatusCommand,
   DescribeInstancesCommand,
   DescribeSecurityGroupRulesCommand,
@@ -199,10 +200,15 @@ describe('EC2 instances routes', () => {
       ec2Mock
         .on(DescribeInstanceAttributeCommand, { Attribute: 'disableApiTermination' })
         .resolves({ DisableApiTermination: { Value: true } })
+        .on(DescribeInstanceAttributeCommand, { Attribute: 'disableApiStop' })
+        .resolves({ DisableApiStop: { Value: true } })
         .on(DescribeInstanceAttributeCommand, { Attribute: 'instanceInitiatedShutdownBehavior' })
         .resolves({ InstanceInitiatedShutdownBehavior: { Value: 'terminate' } });
       ec2Mock.on(DescribeImagesCommand).resolves({
         Images: [{ Name: 'al2023-ami', ImageLocation: 'amazon/al2023-ami' }],
+      });
+      ec2Mock.on(DescribeInstanceCreditSpecificationsCommand).resolves({
+        InstanceCreditSpecifications: [{ InstanceId: INSTANCE_ID, CpuCredits: 'unlimited' }],
       });
       iamMock.on(ListInstanceProfilesCommand).resolves({
         InstanceProfiles: [
@@ -233,7 +239,9 @@ describe('EC2 instances routes', () => {
           imageName: 'al2023-ami',
           imageLocation: 'amazon/al2023-ami',
           terminationProtection: true,
+          stopProtection: true,
           shutdownBehavior: 'terminate',
+          cpuCredits: 'unlimited',
           iamRoleName: 'web-role',
           elasticIp: '54.0.0.99',
           elasticIps: [expect.objectContaining({ allocationId: 'eipalloc-0001', name: 'front' })],

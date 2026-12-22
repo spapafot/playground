@@ -14,6 +14,7 @@ import { networkInterfacesApi } from './network-interfaces-api';
 import type {
   CreateNetworkInterfaceInput,
   InstanceOption,
+  IpAddressChange,
   NetworkInterfaceChange,
   NetworkInterfaceSummary,
 } from './network-interface-types';
@@ -111,6 +112,17 @@ export function useChangeNetworkInterface(
     mutationFn: (change) => networkInterfacesApi.changeNetworkInterface(networkInterfaceId, change),
     // Security groups of a primary interface are the instance's security groups
     onSuccess: () => invalidateEc2Areas(queryClient, ['network-interfaces', 'instances']),
+  });
+}
+
+export function useChangeIpAddresses(
+  networkInterfaceId: string,
+): UseMutationResult<void, ApiError, IpAddressChange> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, IpAddressChange>({
+    mutationFn: (change) => networkInterfacesApi.changeIpAddresses(networkInterfaceId, change),
+    // An Elastic IP address of an unassigned address loses its association
+    onSuccess: () => invalidateEc2Areas(queryClient, ATTACHMENT_AREAS),
   });
 }
 

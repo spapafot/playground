@@ -25,6 +25,7 @@ import type { InstanceOption, NetworkInterfaceSummary } from './network-interfac
 const NAME_PREFIX = 'lc-ec2-net-eni';
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
+const HTTP_BAD_REQUEST = 400;
 // t3.micro is offered in us-east-1a and us-east-1b only
 const INSTANCE_TYPE = 't3.micro';
 const INSTANCE_ZONE = 'us-east-1a';
@@ -182,6 +183,34 @@ describeLive('EC2 network interfaces against the emulator', () => {
       attachment: null,
       subnetId,
     });
+  });
+
+  it('should swap secondary addresses, and change nothing when a part is refused', async () => {
+    // Arrange
+    const networkInterfaceId = await createInterface();
+    const added = await send(`/${networkInterfaceId}/ip-addresses`, 'PUT', { assignIpv4Count: 1 });
+    const [first = ''] = (await getInterface(networkInterfaceId)).secondaryPrivateIpAddresses;
+
+    // Act
+    const swapped = await send(`/${networkInterfaceId}/ip-addresses`, 'PUT', {
+      unassignIpv4: [first],
+      assignIpv4Count: 2,
+    });
+    const afterSwap = (await getInterface(networkInterfaceId)).secondaryPrivateIpAddresses;
+    // The default subnet has no IPv6 range
+    const refused = await send(`/${networkInterfaceId}/ip-addresses`, 'PUT', {
+      unassignIpv4: afterSwap,
+      assignIpv6Count: 1,
+    });
+
+    // Assert
+    expect(added.status).toBe(HTTP_NO_CONTENT);
+    expect(swapped.status).toBe(HTTP_NO_CONTENT);
+    expect(afterSwap).toHaveLength(2);
+    expect(refused.status).toBe(HTTP_BAD_REQUEST);
+    expect((await getInterface(networkInterfaceId)).secondaryPrivateIpAddresses.sort()).toEqual(
+      afterSwap.sort(),
+    );
   });
 
   it('should offer the running instance with its private address', async () => {

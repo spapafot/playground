@@ -1,4 +1,6 @@
 import {
+  AssignIpv6AddressesCommand,
+  AssignPrivateIpAddressesCommand,
   AttachNetworkInterfaceCommand,
   CreateNetworkInterfaceCommand,
   DeleteNetworkInterfaceCommand,
@@ -10,6 +12,8 @@ import {
   ModifyNetworkInterfaceAttributeCommand,
   type NetworkInterface,
   type NetworkInterfaceCreationType,
+  UnassignIpv6AddressesCommand,
+  UnassignPrivateIpAddressesCommand,
   paginateDescribeInstances,
   paginateDescribeNetworkInterfaces,
 } from '@aws-sdk/client-ec2';
@@ -92,6 +96,19 @@ export type NetworkInterfaceChange =
   | { sourceDestCheck: boolean }
   | { groupIds: string[] }
   | { deleteOnTermination: boolean };
+
+/** The secondary private IPv4 addresses and the IPv6 addresses to take away and to add. */
+export interface IpAddressChange {
+  unassignIpv4: string[];
+  unassignIpv6: string[];
+  assignIpv4: string[];
+  /** How many IPv4 addresses EC2 picks from the subnet, on top of the named ones. */
+  assignIpv4Count: number;
+  assignIpv6: string[];
+  assignIpv6Count: number;
+  /** Takes an address over from another network interface that holds it. */
+  allowReassignment: boolean;
+}
 
 export function toNetworkInterfaceSummary(
   networkInterface: NetworkInterface,
@@ -312,6 +329,97 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     await getClient().send(command);
   }
 
+  async function assignIpv4(
+    networkInterfaceId: string,
+    source: { addresses: string[] } | { count: number },
+    allowReassignment: boolean,
+  ): Promise<string[]> {
+    const response = await getClient().send(
+      new AssignPrivateIpAddressesCommand({
+        NetworkInterfaceId: networkInterfaceId,
+        AllowReassignment: allowReassignment,
+        ...('addresses' in source
+          ? { PrivateIpAddresses: source.addresses }
+          : { SecondaryPrivateIpAddressCount: source.count }),
+      }),
+    );
+    return (response.AssignedPrivateIpAddresses ?? []).flatMap(
+      (address) => address.PrivateIpAddress ?? [],
+    );
+  }
+
+  async function assignIpv6(
+    networkInterfaceId: string,
+    source: { addresses: string[] } | { count: number },
+  ): Promise<string[]> {
+    const response = await getClient().send(
+      new AssignIpv6AddressesCommand({
+        NetworkInterfaceId: networkInterfaceId,
+        ...('addresses' in source
+          ? { Ipv6Addresses: source.addresses }
+          : { Ipv6AddressCount: source.count }),
+      }),
+    );
+    return response.AssignedIpv6Addresses ?? [];
+  }
+
+  async function unassignIpv4(networkInterfaceId: string, addresses: string[]): Promise<void> {
+    await getClient().send(
+      new UnassignPrivateIpAddressesCommand({
+        NetworkInterfaceId: networkInterfaceId,
+        PrivateIpAddresses: addresses,
+      }),
+    );
+  }
+
+  async function unassignIpv6(networkInterfaceId: string, addresses: string[]): Promise<void> {
+    await getClient().send(
+      new UnassignIpv6AddressesCommand({
+        NetworkInterfaceId: networkInterfaceId,
+        Ipv6Addresses: addresses,
+      }),
+    );
+  }
+
+  /**
+   * Applies the whole change, or none of it: EC2 takes each part in a call of its own, so a
+   * refused part puts the earlier ones back. Removals go first to make room for the new ones.
+   */
+  async function changeIpAddresses(
+    networkInterfaceId: string,
+    change: IpAddressChange,
+  ): Promise<void> {
+    const undoSteps: Array<() => Promise<unknown>> = [];
+    const addIpv4 = async (source: { addresses: string[] } | { count: number }) => {
+      const assigned = await assignIpv4(networkInterfaceId, source, change.allowReassignment);
+      undoSteps.push(() => unassignIpv4(networkInterfaceId, assigned));
+    };
+    const addIpv6 = async (source: { addresses: string[] } | { count: number }) => {
+      const assigned = await assignIpv6(networkInterfaceId, source);
+      undoSteps.push(() => unassignIpv6(networkInterfaceId, assigned));
+    };
+    try {
+      if (change.unassignIpv4.length > 0) {
+        await unassignIpv4(networkInterfaceId, change.unassignIpv4);
+        undoSteps.push(() =>
+          assignIpv4(networkInterfaceId, { addresses: change.unassignIpv4 }, false),
+        );
+      }
+      if (change.unassignIpv6.length > 0) {
+        await unassignIpv6(networkInterfaceId, change.unassignIpv6);
+        undoSteps.push(() => assignIpv6(networkInterfaceId, { addresses: change.unassignIpv6 }));
+      }
+      if (change.assignIpv4.length > 0) await addIpv4({ addresses: change.assignIpv4 });
+      if (change.assignIpv4Count > 0) await addIpv4({ count: change.assignIpv4Count });
+      if (change.assignIpv6.length > 0) await addIpv6({ addresses: change.assignIpv6 });
+      if (change.assignIpv6Count > 0) await addIpv6({ count: change.assignIpv6Count });
+    } catch (error) {
+      // The refusal is the error to report, so a failed undo step does not replace it
+      for (const undo of undoSteps.reverse()) await undo().catch(() => undefined);
+      throw error;
+    }
+  }
+
   async function deleteNetworkInterface(networkInterfaceId: string): Promise<void> {
     await getClient().send(
       new DeleteNetworkInterfaceCommand({ NetworkInterfaceId: networkInterfaceId }),
@@ -326,6 +434,7 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     attachNetworkInterface,
     detachNetworkInterface,
     modifyNetworkInterface,
+    changeIpAddresses,
     deleteNetworkInterface,
   };
 }

@@ -2,14 +2,20 @@ import { request } from '../../../api/client';
 import type { MetricSeries } from '../../../components/MetricChart';
 import type { MetricTimeWindow } from '../../../components/metric-time-range';
 import type {
+  BandwidthWeighting,
   ConsoleOutput,
+  CpuCredits,
+  HostnameOptionsInput,
   InstanceBlockDevice,
   InstanceDetail,
   InstanceProfileOption,
   InstanceSecurityGroupRule,
   InstanceStateAction,
   InstanceSummary,
+  MaintenanceOptionsInput,
   MetadataOptionsInput,
+  PasswordData,
+  PlacementInput,
 } from './instances-types';
 
 const INSTANCES_PATH = '/ec2/instances';
@@ -58,6 +64,30 @@ export const instancesApi = {
 
   setDetailedMonitoring: (instanceId: string, enabled: boolean): Promise<void> =>
     put(instanceId, '/monitoring', { enabled }),
+
+  setStopProtection: (instanceId: string, enabled: boolean): Promise<void> =>
+    put(instanceId, '/stop-protection', { enabled }),
+
+  setCpuCredits: (instanceId: string, cpuCredits: CpuCredits): Promise<void> =>
+    put(instanceId, '/credit-specification', { cpuCredits }),
+
+  setMaintenanceOptions: (instanceId: string, options: MaintenanceOptionsInput): Promise<void> =>
+    put(instanceId, '/maintenance-options', options),
+
+  setPlacement: (instanceId: string, placement: PlacementInput): Promise<void> =>
+    put(instanceId, '/placement', placement),
+
+  setHostnameOptions: (instanceId: string, options: HostnameOptionsInput): Promise<void> =>
+    put(instanceId, '/hostname-options', options),
+
+  setBandwidthWeighting: (
+    instanceId: string,
+    bandwidthWeighting: BandwidthWeighting,
+  ): Promise<void> => put(instanceId, '/bandwidth', { bandwidthWeighting }),
+
+  getPasswordData: async (instanceId: string): Promise<PasswordData> =>
+    (await request<{ passwordData: PasswordData }>(instancePath(instanceId, '/password-data')))
+      .passwordData,
 
   /** null removes the instance profile. */
   setIamInstanceProfile: (instanceId: string, instanceProfileArn: string | null): Promise<void> =>

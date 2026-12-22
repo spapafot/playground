@@ -25,6 +25,7 @@ import type {
   InstanceSecurityGroupRule,
   InstanceStateAction,
   InstanceSummary,
+  PasswordData,
 } from './instances-types';
 
 const NAME_TAG_KEY = 'Name';
@@ -42,6 +43,8 @@ export const instanceQueryKeys = {
     [...instanceQueryKeys.detail(instanceId), 'security-group-rules'] as const,
   blockDevices: (instanceId: string) =>
     [...instanceQueryKeys.detail(instanceId), 'block-devices'] as const,
+  passwordData: (instanceId: string) =>
+    [...instanceQueryKeys.detail(instanceId), 'password-data'] as const,
   metrics: (instanceId: string, range: MetricTimeRangeId) =>
     [...instanceQueryKeys.detail(instanceId), 'metrics', range] as const,
   instanceProfiles: [...ec2QueryKeys.area('instances'), 'instance-profiles'] as const,
@@ -124,6 +127,13 @@ export function useInstanceBlockDevices(
   return useQuery<InstanceBlockDevice[], ApiError>({
     queryKey: instanceQueryKeys.blockDevices(instanceId),
     queryFn: () => instancesApi.listBlockDevices(instanceId),
+  });
+}
+
+export function usePasswordData(instanceId: string): UseQueryResult<PasswordData, ApiError> {
+  return useQuery<PasswordData, ApiError>({
+    queryKey: instanceQueryKeys.passwordData(instanceId),
+    queryFn: () => instancesApi.getPasswordData(instanceId),
   });
 }
 

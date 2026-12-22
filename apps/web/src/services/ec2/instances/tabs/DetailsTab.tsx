@@ -12,6 +12,12 @@ interface DetailsTabProps {
   includeSummary?: boolean;
 }
 
+/** "Default" is on, for the types that support it. */
+function formatMaintenanceSetting(setting: string | null, defaultText: string): string {
+  if (setting === 'default') return defaultText;
+  return setting === 'disabled' ? 'Disabled' : formatValue(setting);
+}
+
 export function DetailsTab({ instance, includeSummary = false }: DetailsTabProps) {
   return (
     <SpaceBetween size="l">
@@ -31,8 +37,17 @@ export function DetailsTab({ instance, includeSummary = false }: DetailsTabProps
               label: 'Termination protection',
               value: formatEnabled(instance.terminationProtection),
             },
+            { label: 'Stop protection', value: formatEnabled(instance.stopProtection) },
             { label: 'Launch time', value: formatDetailDateWithAge(instance.launchTime) },
             { label: 'AMI location', value: formatValue(instance.imageLocation) },
+            {
+              label: 'Instance reboot migration',
+              value: formatMaintenanceSetting(instance.rebootMigration, 'Default (On)'),
+            },
+            {
+              label: 'Instance auto-recovery',
+              value: formatMaintenanceSetting(instance.autoRecovery, 'Default'),
+            },
             { label: 'Lifecycle', value: instance.lifecycle },
             {
               label: 'Stop-hibernate behavior',
@@ -44,6 +59,7 @@ export function DetailsTab({ instance, includeSummary = false }: DetailsTabProps
               label: 'State transition reason',
               value: formatValue(instance.stateTransitionReason),
             },
+            { label: 'Credit specification', value: formatValue(instance.cpuCredits) },
             { label: 'State transition message', value: formatValue(instance.stateReasonMessage) },
             { label: 'Usage operation', value: formatValue(instance.usageOperation) },
             { label: 'Kernel ID', value: formatValue(instance.kernelId) },

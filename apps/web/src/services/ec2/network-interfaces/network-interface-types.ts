@@ -64,6 +64,17 @@ export interface CreateNetworkInterfaceInput {
   tags: Ec2Tag[];
 }
 
+/** Every list and count of one "Manage IP addresses" change; the API applies all or none. */
+export interface IpAddressChange {
+  unassignIpv4: string[];
+  unassignIpv6: string[];
+  assignIpv4: string[];
+  assignIpv4Count: number;
+  assignIpv6: string[];
+  assignIpv6Count: number;
+  allowReassignment: boolean;
+}
+
 /** One attribute per request. */
 export type NetworkInterfaceChange =
   | { description: string }

@@ -137,6 +137,31 @@ describe('Network interfaces', () => {
       );
     });
 
+    it('should let EC2 choose a new secondary address', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [API]: { body: { networkInterfaces: [networkInterface()] } },
+        [`PUT ${API}/${ENI_ID}/ip-addresses`]: { status: 204 },
+      });
+      renderApp(ec2Paths.networkInterfaces);
+      await user.click(await screen.findByRole('checkbox', { name: `Select ${ENI_ID}` }));
+      await openAction(user, 'Manage IP addresses');
+      const dialog = within(await screen.findByRole('dialog', { name: 'Manage IP addresses' }));
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Assign new IPv4 address' }));
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Successfully updated the IP addresses of ${ENI_ID}`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PUT', `${API}/${ENI_ID}/ip-addresses`)).toEqual([
+        expect.objectContaining({ assignIpv4: [], assignIpv4Count: 1, unassignIpv4: [] }),
+      ]);
+    });
+
     it('should delete the selected interface', async () => {
       // Arrange
       const user = userEvent.setup();

@@ -1,0 +1,562 @@
+import { constants, generateKeyPairSync, publicEncrypt } from 'node:crypto';
+import { fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { ec2Paths } from '../../ec2-paths';
+import type { ElasticIpSummary } from '../../elastic-ips/elastic-ip-types';
+import type { NetworkInterfaceSummary } from '../../network-interfaces/network-interface-types';
+import type { SubnetSummary } from '../../shared/ec2-shared-types';
+import {
+  createInstanceDetail,
+  createInstanceType,
+  INSTANCE_ID,
+  instancesApiUrls,
+  instanceTypesBody,
+} from '../instances-test-data';
+import type { InstanceDetail } from '../instances-types';
+import { PRIVATE_KEY_MISMATCH_ERROR } from '../windows-password';
+
+const ENI_ID = 'eni-0000000000000000a';
+const SECOND_ENI_ID = 'eni-0000000000000000b';
+const ENI_API = '/api/ec2/network-interfaces';
+const ALLOCATION_ID = 'eipalloc-0000000000000000a';
+const PASSWORD = 'n&Tr7;Kq(2)=x.P@';
+
+type User = ReturnType<typeof userEvent.setup>;
+
+function networkInterface(
+  overrides: Partial<NetworkInterfaceSummary> = {},
+): NetworkInterfaceSummary {
+  return {
+    networkInterfaceId: ENI_ID,
+    name: null,
+    description: '',
+    interfaceType: 'interface',
+    status: 'in-use',
+    subnetId: 'subnet-00000000000000007',
+    vpcId: 'vpc-00000000000000001',
+    availabilityZone: 'us-east-1a',
+    groups: [],
+    attachment: {
+      attachmentId: 'eni-attach-0a',
+      instanceId: INSTANCE_ID,
+      deviceIndex: 0,
+      status: 'attached',
+      deleteOnTermination: true,
+      attachTime: null,
+    },
+    macAddress: null,
+    privateIpAddress: '172.31.0.5',
+    privateDnsName: null,
+    secondaryPrivateIpAddresses: [],
+    publicIp: null,
+    publicDnsName: null,
+    allocationId: null,
+    ipv6Addresses: [],
+    ownerId: null,
+    requesterManaged: false,
+    sourceDestCheck: true,
+    tags: [],
+    ...overrides,
+  };
+}
+
+const subnet: SubnetSummary = {
+  subnetId: 'subnet-00000000000000007',
+  name: null,
+  vpcId: 'vpc-00000000000000001',
+  availabilityZone: 'us-east-1a',
+  availabilityZoneId: null,
+  cidrBlock: '172.31.0.0/20',
+  ipv6CidrBlock: null,
+  availableIpAddressCount: 4091,
+  defaultForAz: true,
+  mapPublicIpOnLaunch: true,
+  state: 'available',
+};
+
+function elasticIp(overrides: Partial<ElasticIpSummary> = {}): ElasticIpSummary {
+  return {
+    allocationId: ALLOCATION_ID,
+    publicIp: '54.0.0.40',
+    name: null,
+    domain: 'vpc',
+    associationId: null,
+    instanceId: null,
+    networkInterfaceId: null,
+    networkInterfaceOwnerId: null,
+    privateIpAddress: null,
+    networkBorderGroup: 'us-east-1',
+    publicIpv4Pool: 'amazon',
+    tags: [],
+    ...overrides,
+  };
+}
+
+/** Opens the item of the details page's Actions menu and returns its dialog. */
+async function openAction(user: User, name: string) {
+  await screen.findByRole('heading', { level: 1, name: /Instance summary/ });
+  await user.click(screen.getByRole('button', { name: 'Actions' }));
+  await user.type(screen.getByRole('combobox', { name: 'Filter actions' }), name);
+  await user.click(await screen.findByRole('menuitem', { name }));
+  return within(await screen.findByRole('dialog', { name }));
+}
+
+function renderInstance(
+  instance: Partial<InstanceDetail>,
+  routes: Parameters<typeof mockApi>[0] = {},
+) {
+  const fetchMock = mockApi({
+    [instancesApiUrls.detail(INSTANCE_ID)]: { body: { instance: createInstanceDetail(instance) } },
+    [ENI_API]: { body: { networkInterfaces: [networkInterface()] } },
+    '/api/ec2/network/subnets?vpcId=vpc-00000000000000001': { body: { subnets: [subnet] } },
+    [`${ENI_API}/instance-options`]: {
+      body: {
+        instances: [
+          {
+            instanceId: INSTANCE_ID,
+            name: null,
+            state: 'running',
+            instanceType: 't3.micro',
+            availabilityZone: 'us-east-1a',
+            vpcId: 'vpc-00000000000000001',
+            privateIpAddresses: ['172.31.0.5'],
+          },
+        ],
+      },
+    },
+    [instancesApiUrls.instanceTypes]: { body: instanceTypesBody([createInstanceType('t3.micro')]) },
+    ...routes,
+  });
+  renderApp(ec2Paths.instance(INSTANCE_ID));
+  return fetchMock;
+}
+
+function settingRoute(setting: string) {
+  return { [`PUT ${instancesApiUrls.setting(INSTANCE_ID, setting)}`]: { status: 204 } };
+}
+
+describe('Instance setting modals', () => {
+  it.each([
+    {
+      action: 'Change stop protection',
+      checkbox: /^Enable/,
+      setting: 'stop-protection',
+      body: { enabled: true },
+      message: 'stop protection',
+    },
+    {
+      action: 'Change credit specification',
+      checkbox: /^Unlimited mode/,
+      setting: 'credit-specification',
+      body: { cpuCredits: 'standard' },
+      message: 'the credit specification',
+    },
+    {
+      action: 'Change auto-recovery behavior',
+      checkbox: /^Default \(On\)/,
+      setting: 'maintenance-options',
+      body: { autoRecovery: 'disabled' },
+      message: 'auto-recovery behavior',
+    },
+    {
+      action: 'Change instance migration on reboot',
+      checkbox: /^Default \(On\)/,
+      setting: 'maintenance-options',
+      body: { rebootMigration: 'disabled' },
+      message: 'instance migration on reboot',
+    },
+  ])('should save "$action"', async ({ action, checkbox, setting, body, message }) => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = renderInstance({}, settingRoute(setting));
+    const dialog = await openAction(user, action);
+
+    // Act
+    await user.click(dialog.getByRole('checkbox', { name: checkbox }));
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully updated ${message} for ${INSTANCE_ID}`),
+    ).toBeInTheDocument();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, setting)),
+    ).toEqual([body]);
+  });
+
+  it('should disable the actions that the running Linux m5 instance cannot use', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    renderInstance({ instanceType: 'm5.large', cpuCredits: null });
+    await screen.findByRole('heading', { level: 1, name: /Instance summary/ });
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    const filter = screen.getByRole('combobox', { name: 'Filter actions' });
+
+    for (const name of [
+      'Change credit specification',
+      'Get Windows password',
+      'Modify instance placement',
+      'Manage bandwidth',
+    ]) {
+      // Act
+      await user.clear(filter);
+      await user.type(filter, name);
+
+      // Assert
+      expect(await screen.findByRole('menuitem', { name: new RegExp(name) })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    }
+  });
+
+  describe('Modify instance placement', () => {
+    const groups = {
+      '/api/ec2/placement-groups': {
+        body: {
+          placementGroups: [
+            {
+              groupId: 'pg-0000000000000000a',
+              groupName: 'parts',
+              strategy: 'partition',
+              state: 'available',
+              partitionCount: 3,
+              spreadLevel: null,
+              groupArn: null,
+              tags: [],
+            },
+          ],
+        },
+      },
+    };
+
+    it('should move a stopped instance to a partition of a placement group', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = renderInstance(
+        { state: 'stopped', statusChecks: null },
+        { ...groups, ...settingRoute('placement') },
+      );
+      const dialog = await openAction(user, 'Modify instance placement');
+      await user.click(dialog.getByRole('button', { name: /Placement group/ }));
+      await user.click(await screen.findByRole('option', { name: /parts/ }));
+      const partition = dialog.getByRole('spinbutton', { name: 'Partition number' });
+
+      // Act
+      await user.type(partition, '4');
+      expect(dialog.getByText('Enter a whole number from 1 to 3.')).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+      await user.clear(partition);
+      await user.type(partition, '2');
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Successfully modified the placement of ${INSTANCE_ID}`),
+      ).toBeInTheDocument();
+      expect(
+        getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, 'placement')),
+      ).toEqual([{ tenancy: 'default', placementGroupName: 'parts', partitionNumber: 2 }]);
+    });
+
+    it('should take the instance out of its placement group', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = renderInstance(
+        { state: 'stopped', statusChecks: null, placementGroupName: 'parts', partitionNumber: 1 },
+        { ...groups, ...settingRoute('placement') },
+      );
+      const dialog = await openAction(user, 'Modify instance placement');
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: /Placement group/ }));
+      await user.click(await screen.findByRole('option', { name: 'None' }));
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(`Successfully modified the placement of ${INSTANCE_ID}`);
+      expect(
+        getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, 'placement')),
+      ).toEqual([{ tenancy: 'default', placementGroupName: null }]);
+    });
+  });
+
+  describe('Change resource based naming options', () => {
+    it('should send only the DNS options of a running instance', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = renderInstance(
+        {
+          hostnameType: 'ip-name',
+          resourceNameDnsARecord: false,
+          resourceNameDnsAaaaRecord: false,
+        },
+        settingRoute('hostname-options'),
+      );
+      const dialog = await openAction(user, 'Change resource based naming options');
+      expect(dialog.getByRole('button', { name: /Hostname type/ })).toBeDisabled();
+
+      // Act
+      await user.click(dialog.getByRole('checkbox', { name: /\(A record\)/ }));
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(
+        `Successfully changed the resource based naming options of ${INSTANCE_ID}`,
+      );
+      expect(
+        getRequestBodies(
+          fetchMock,
+          'PUT',
+          instancesApiUrls.setting(INSTANCE_ID, 'hostname-options'),
+        ),
+      ).toEqual([{ resourceNameDnsARecord: true, resourceNameDnsAaaaRecord: false }]);
+    });
+  });
+
+  describe('Manage bandwidth', () => {
+    it('should give a stopped instance more EBS bandwidth', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = renderInstance(
+        { state: 'stopped', statusChecks: null },
+        settingRoute('bandwidth'),
+      );
+      const dialog = await openAction(user, 'Manage bandwidth');
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: /Instance bandwidth configuration/ }));
+      await user.click(await screen.findByRole('option', { name: /^EBS/ }));
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(`Successfully changed the bandwidth configuration of ${INSTANCE_ID}`);
+      expect(
+        getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, 'bandwidth')),
+      ).toEqual([{ bandwidthWeighting: 'ebs-1' }]);
+    });
+  });
+
+  describe('Associate Elastic IP address', () => {
+    it('should offer only free addresses and associate the chosen one', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const associateUrl = `/api/ec2/elastic-ips/${ALLOCATION_ID}/associate`;
+      const fetchMock = renderInstance(
+        {},
+        {
+          [ENI_API]: {
+            body: {
+              networkInterfaces: [
+                networkInterface({ secondaryPrivateIpAddresses: ['172.31.0.6'] }),
+              ],
+            },
+          },
+          '/api/ec2/elastic-ips': {
+            body: {
+              addresses: [
+                elasticIp(),
+                elasticIp({ allocationId: 'eipalloc-0b', publicIp: '54.0.0.41', name: 'spare' }),
+                elasticIp({
+                  allocationId: 'eipalloc-0c',
+                  publicIp: '54.0.0.42',
+                  associationId: 'eipassoc-0c',
+                }),
+              ],
+            },
+          },
+          [`POST ${associateUrl}`]: { status: 201, body: { associationId: 'eipassoc-0a' } },
+        },
+      );
+      const dialog = await openAction(user, 'Associate Elastic IP address');
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: /^Elastic IP address/ }));
+      expect(await screen.findAllByRole('option')).toHaveLength(2);
+      await user.click(screen.getByRole('option', { name: /54\.0\.0\.40/ }));
+      await user.click(await dialog.findByRole('button', { name: /Private IP address/ }));
+      await user.click(await screen.findByRole('option', { name: '172.31.0.6' }));
+      await user.click(dialog.getByRole('button', { name: 'Associate' }));
+
+      // Assert
+      expect(
+        await screen.findByText(
+          `Successfully associated the Elastic IP address with instance ${INSTANCE_ID}`,
+        ),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', associateUrl)).toEqual([
+        {
+          instanceId: INSTANCE_ID,
+          privateIpAddress: '172.31.0.6',
+          allowReassociation: false,
+        },
+      ]);
+    });
+  });
+
+  describe('Manage IP addresses', () => {
+    it('should unassign one address and assign another within the type’s limit', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const changeUrl = `${ENI_API}/${ENI_ID}/ip-addresses`;
+      const fetchMock = renderInstance(
+        {},
+        {
+          [ENI_API]: {
+            body: {
+              networkInterfaces: [
+                networkInterface({ secondaryPrivateIpAddresses: ['172.31.0.6'] }),
+              ],
+            },
+          },
+          [`PUT ${changeUrl}`]: { status: 204 },
+        },
+      );
+      const dialog = await openAction(user, 'Manage IP addresses');
+      await dialog.findByText(/allows up to 2 IPv4 addresses/);
+      const assignButton = dialog.getByRole('button', { name: 'Assign new IPv4 address' });
+      expect(assignButton).toHaveAttribute('aria-disabled', 'true');
+      expect(await dialog.findByText('The subnet has no IPv6 CIDR block.')).toBeInTheDocument();
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Unassign 172.31.0.6' }));
+      await user.click(assignButton);
+      const address = dialog.getByRole('textbox', { name: 'New IPv4 address 1' });
+      await user.type(address, '10.0.0.9');
+      expect(
+        dialog.getByText("The address must be in the subnet's range, 172.31.0.0/20."),
+      ).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+      await user.clear(address);
+      await user.type(address, '172.31.0.9');
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Successfully updated the IP addresses of ${ENI_ID}`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PUT', changeUrl)).toEqual([
+        {
+          unassignIpv4: ['172.31.0.6'],
+          unassignIpv6: [],
+          assignIpv4: ['172.31.0.9'],
+          assignIpv4Count: 0,
+          assignIpv6: [],
+          assignIpv6Count: 0,
+          allowReassignment: false,
+        },
+      ]);
+    });
+
+    it('should let EC2 choose an address of the chosen interface', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const changeUrl = `${ENI_API}/${SECOND_ENI_ID}/ip-addresses`;
+      const second = networkInterface({
+        networkInterfaceId: SECOND_ENI_ID,
+        privateIpAddress: '172.31.0.20',
+      });
+      const fetchMock = renderInstance(
+        {},
+        {
+          [ENI_API]: {
+            body: {
+              networkInterfaces: [
+                {
+                  ...second,
+                  attachment: { ...second.attachment, deviceIndex: 1 },
+                },
+                networkInterface(),
+              ],
+            },
+          },
+          [`PUT ${changeUrl}`]: { status: 204 },
+        },
+      );
+      const dialog = await openAction(user, 'Manage IP addresses');
+      expect(dialog.getByText('172.31.0.5', { selector: 'div' })).toBeInTheDocument();
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: /Network interface/ }));
+      await user.click(await screen.findByRole('option', { name: new RegExp(SECOND_ENI_ID) }));
+      await user.click(dialog.getByRole('button', { name: 'Assign new IPv4 address' }));
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(`Successfully updated the IP addresses of ${SECOND_ENI_ID}`);
+      expect(getRequestBodies(fetchMock, 'PUT', changeUrl)).toEqual([
+        expect.objectContaining({ assignIpv4: [], assignIpv4Count: 1 }),
+      ]);
+    });
+  });
+
+  describe('Get Windows password', () => {
+    const keyPair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const privateKey = keyPair.privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
+    const windows = { platformDetails: 'Windows' };
+    const passwordUrl = instancesApiUrls.setting(INSTANCE_ID, 'password-data');
+
+    function passwordRoute(encryptedPassword: string) {
+      return { [passwordUrl]: { body: { passwordData: { encryptedPassword, timestamp: null } } } };
+    }
+
+    it('should decrypt the password in the browser and never send the key', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const encrypted = publicEncrypt(
+        { key: keyPair.publicKey, padding: constants.RSA_PKCS1_PADDING },
+        Buffer.from(PASSWORD),
+      ).toString('base64');
+      const fetchMock = renderInstance(windows, passwordRoute(encrypted));
+      const dialog = await openAction(user, 'Get Windows password');
+      const keyField = await dialog.findByRole('textbox', { name: 'Private key' });
+      const otherKey = generateKeyPairSync('rsa', { modulusLength: 2048 })
+        .privateKey.export({ type: 'pkcs1', format: 'pem' })
+        .toString();
+
+      // Act
+      fireEvent.change(keyField, { target: { value: otherKey } });
+      await user.click(dialog.getByRole('button', { name: 'Decrypt password' }));
+      expect(await dialog.findByText(PRIVATE_KEY_MISMATCH_ERROR)).toBeInTheDocument();
+      fireEvent.change(keyField, { target: { value: privateKey } });
+      await user.click(dialog.getByRole('button', { name: 'Decrypt password' }));
+
+      // Assert
+      const result = within(await screen.findByRole('dialog', { name: 'Get Windows password' }));
+      expect(await result.findByText(PASSWORD)).toBeInTheDocument();
+      expect(result.getByText('Administrator')).toBeInTheDocument();
+      const sent = JSON.stringify(fetchMock.mock.calls);
+      expect(sent).not.toContain('PRIVATE KEY');
+    });
+
+    it('should read the key from the chosen file', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderInstance(windows, passwordRoute('AAAA'));
+      const dialog = await openAction(user, 'Get Windows password');
+      await dialog.findByRole('textbox', { name: 'Private key' });
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+
+      // Act
+      await user.upload(fileInput, new File([privateKey], 'my-key.pem'));
+
+      // Assert
+      expect(await dialog.findByDisplayValue(/BEGIN RSA PRIVATE KEY/)).toBeInTheDocument();
+    });
+
+    it('should say why there is no password without a key pair', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderInstance({ ...windows, keyName: null }, passwordRoute(''));
+
+      // Act
+      const dialog = await openAction(user, 'Get Windows password');
+
+      // Assert
+      expect(await dialog.findByText(/launched without a key pair/)).toBeInTheDocument();
+    });
+  });
+});

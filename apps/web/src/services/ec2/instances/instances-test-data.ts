@@ -118,7 +118,14 @@ export function createInstanceDetail(overrides: Partial<InstanceDetail> = {}): I
     ],
     elasticIps: [],
     terminationProtection: false,
+    stopProtection: false,
     shutdownBehavior: 'stop',
+    cpuCredits: 'unlimited',
+    autoRecovery: 'default',
+    rebootMigration: 'default',
+    bandwidthWeighting: 'default',
+    capacityReservationTargetId: null,
+    spotInstanceRequestId: null,
     ...overrides,
   };
 }

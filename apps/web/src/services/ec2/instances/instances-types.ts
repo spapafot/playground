@@ -124,7 +124,17 @@ export interface InstanceDetail extends InstanceSummary {
   networkInterfaces: InstanceNetworkInterfaceSummary[];
   elasticIps: InstanceElasticIp[];
   terminationProtection: boolean;
+  stopProtection: boolean;
   shutdownBehavior: string | null;
+  /** standard or unlimited; null for a type without CPU credits. */
+  cpuCredits: string | null;
+  autoRecovery: string | null;
+  rebootMigration: string | null;
+  /** default, vpc-1 or ebs-1 */
+  bandwidthWeighting: string | null;
+  /** The reservation the instance must run in, when its setting names one. */
+  capacityReservationTargetId: string | null;
+  spotInstanceRequestId: string | null;
 }
 
 export interface InstanceSecurityGroupRule {
@@ -173,6 +183,41 @@ export interface MetadataOptionsInput {
   httpPutResponseHopLimit: number;
   httpProtocolIpv6: 'enabled' | 'disabled';
   instanceMetadataTags: 'enabled' | 'disabled';
+}
+
+export type CpuCredits = 'standard' | 'unlimited';
+
+export interface MaintenanceOptionsInput {
+  autoRecovery?: 'default' | 'disabled';
+  rebootMigration?: 'default' | 'disabled';
+}
+
+export type PlacementTenancy = 'default' | 'dedicated' | 'host';
+
+export interface PlacementInput {
+  tenancy: PlacementTenancy;
+  /** null takes the instance out of its placement group. */
+  placementGroupName: string | null;
+  partitionNumber?: number;
+  hostId?: string;
+  affinity?: 'default' | 'host';
+}
+
+export type HostnameType = 'ip-name' | 'resource-name';
+
+export interface HostnameOptionsInput {
+  /** Left out when it stays the same: it changes only while the instance is stopped. */
+  hostnameType?: HostnameType;
+  resourceNameDnsARecord: boolean;
+  resourceNameDnsAaaaRecord: boolean;
+}
+
+export type BandwidthWeighting = 'default' | 'vpc-1' | 'ebs-1';
+
+export interface PasswordData {
+  /** Base64 text, encrypted with the key pair's public key; empty when there is no password. */
+  encryptedPassword: string;
+  timestamp: string | null;
 }
 
 /** The Instance state items; each is POST /api/ec2/instances/<action>. */
