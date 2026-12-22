@@ -73,6 +73,9 @@ export function serviceSummary(
   };
 }
 
+/** The answer of a service without auto scaling, which Update service reads. */
+export const NO_AUTO_SCALING_ROUTE = { body: { autoScaling: null } };
+
 export function serviceDetail(
   clusterName: string,
   serviceName: string,

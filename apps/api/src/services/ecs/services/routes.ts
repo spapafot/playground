@@ -8,6 +8,7 @@ import {
   tagMapSchema,
   tagsBodySchema,
 } from '../ecs-common.js';
+import { autoScalingSchema } from '../auto-scaling/auto-scaling-schema.js';
 import type { EcsContext } from '../ecs-context.js';
 import { gracePeriodSchema, loadBalancingSchema } from '../load-balancing/load-balancing-schema.js';
 import {
@@ -43,6 +44,7 @@ const createServiceSchema = computeSchema.extend({
   deployment: deploymentSchema,
   network: networkInputSchema.optional(),
   loadBalancing: loadBalancingSchema.optional(),
+  autoScaling: autoScalingSchema.optional(),
   tags: tagMapSchema.default({}),
 });
 

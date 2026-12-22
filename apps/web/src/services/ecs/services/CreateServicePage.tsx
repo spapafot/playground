@@ -11,6 +11,15 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { toTagMap, validateTags, type TagDraft } from '../../../utils/tags';
+import { AutoScalingSection } from '../auto-scaling/AutoScalingSection';
+import {
+  DEFAULT_AUTO_SCALING,
+  hasAutoScalingErrors,
+  NO_AUTO_SCALING_ERRORS,
+  toAutoScalingInput,
+  validateAutoScaling,
+  type AutoScalingValues,
+} from '../auto-scaling/auto-scaling-model';
 import { useCreateService } from '../clusters/clusters-queries';
 import { RequireCluster } from '../clusters/RequireCluster';
 import { TagsSection } from '../clusters/TagsSection';
@@ -37,8 +46,7 @@ import {
 
 /**
  * Create service, built without a capture: a replica service on Fargate with a rolling
- * deployment. Service Connect, service discovery, VPC Lattice, auto scaling and volumes are left
- * out.
+ * deployment. Service Connect, service discovery, VPC Lattice and volumes are left out.
  */
 export function CreateServicePage() {
   const { cluster = '' } = useParams();
@@ -64,11 +72,15 @@ function CreateServiceForm() {
   });
   const [serviceName, setServiceName] = useState('');
   const [deployment, setDeployment] = useState<DeploymentValues>(DEFAULT_DEPLOYMENT);
+  const [autoScaling, setAutoScaling] = useState<AutoScalingValues>(DEFAULT_AUTO_SCALING);
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const workloadErrors = workload.errors(hasSubmitted);
   const nameError = hasSubmitted ? validateServiceName(serviceName) : null;
   const deploymentErrors = hasSubmitted ? validateDeployment(deployment) : null;
+  const autoScalingErrors = hasSubmitted
+    ? validateAutoScaling(autoScaling, deployment.desiredCount)
+    : NO_AUTO_SCALING_ERRORS;
   const tagErrors = hasSubmitted ? validateTags(tags) : [];
 
   function submit(event: FormEvent): void {
@@ -79,6 +91,7 @@ function CreateServiceForm() {
       validateServiceName(serviceName) !== null ||
       hasDeploymentErrors(validateDeployment(deployment)) ||
       !loadBalancing.isValid() ||
+      hasAutoScalingErrors(validateAutoScaling(autoScaling, deployment.desiredCount)) ||
       validateTags(tags).some((message) => message !== null)
     ) {
       return;
@@ -90,6 +103,7 @@ function CreateServiceForm() {
       desiredCount: Number(deployment.desiredCount),
       deployment: toDeploymentInput(deployment),
       loadBalancing: loadBalancing.toInput(),
+      autoScaling: toAutoScalingInput(autoScaling),
       tags: toTagMap(tags),
     };
     createService.mutate(
@@ -187,6 +201,11 @@ function CreateServiceForm() {
               errors={loadBalancing.errors(hasSubmitted)}
             />
           )}
+          <AutoScalingSection
+            values={autoScaling}
+            errors={autoScalingErrors}
+            onChange={(changes) => setAutoScaling((current) => ({ ...current, ...changes }))}
+          />
           <TagsSection
             description="Tags help you to identify and organize your services."
             tags={tags}

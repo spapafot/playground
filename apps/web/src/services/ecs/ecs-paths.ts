@@ -17,7 +17,14 @@ export const CLUSTER_TAB_IDS: readonly ClusterTabId[] = [
 ];
 
 export type ServiceTabId =
-  'tasks' | 'metrics' | 'logs' | 'deployments' | 'events' | 'configuration' | 'tags';
+  | 'tasks'
+  | 'metrics'
+  | 'logs'
+  | 'deployments'
+  | 'events'
+  | 'configuration'
+  | 'autoscaling'
+  | 'tags';
 export const SERVICE_TAB_IDS: readonly ServiceTabId[] = [
   'tasks',
   'metrics',
@@ -25,6 +32,7 @@ export const SERVICE_TAB_IDS: readonly ServiceTabId[] = [
   'deployments',
   'events',
   'configuration',
+  'autoscaling',
   'tags',
 ];
 

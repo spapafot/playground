@@ -19,6 +19,18 @@ import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { lookupStatusProps } from '../../ec2/components/network-select-status';
 import { useSubnets } from '../../ec2/shared/network-queries';
+import { AutoScalingSection } from '../auto-scaling/AutoScalingSection';
+import {
+  fromServiceAutoScaling,
+  hasAutoScalingErrors,
+  isEditablePolicy,
+  NO_AUTO_SCALING_ERRORS,
+  toAutoScalingInput,
+  validateAutoScaling,
+  type AutoScalingValues,
+  type ServiceAutoScaling,
+} from '../auto-scaling/auto-scaling-model';
+import { useAutoScaling, useSaveAutoScaling } from '../auto-scaling/auto-scaling-queries';
 import { splitTaskDefinition } from '../clusters/clusters-format';
 import {
   useService,
@@ -44,12 +56,20 @@ import {
   type DeploymentValues,
 } from './service-form-model';
 
-function UpdateServiceForm({ cluster, service }: { cluster: string; service: ServiceDetail }) {
+interface UpdateServiceFormProps {
+  cluster: string;
+  service: ServiceDetail;
+  /** null while the service has no auto scaling. */
+  currentAutoScaling: ServiceAutoScaling | null;
+}
+
+function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServiceFormProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const revisionControlId = useId();
   const updateService = useUpdateService(cluster, service.serviceName);
+  const saveAutoScaling = useSaveAutoScaling(cluster, service.serviceName);
   const current = splitTaskDefinition(service.taskDefinition);
   const family = current?.family ?? null;
   const revisions = useTaskDefinitionRevisions(family);
@@ -75,6 +95,16 @@ function UpdateServiceForm({ cluster, service }: { cluster: string; service: Ser
   );
   const keepsLoadBalancer = hasLoadBalancer && loadBalancingChange === 'keep';
   const gracePeriodError = keepsLoadBalancer ? validateGracePeriod(gracePeriod) : undefined;
+  const [initialAutoScaling] = useState(() => fromServiceAutoScaling(currentAutoScaling));
+  const [autoScaling, setAutoScaling] = useState<AutoScalingValues>(initialAutoScaling);
+  const otherPolicyNames = (currentAutoScaling?.policies ?? [])
+    .filter((policy) => !isEditablePolicy(policy))
+    .map((policy) => policy.policyName);
+  const autoScalingErrors = validateAutoScaling(
+    autoScaling,
+    deployment.desiredCount,
+    otherPolicyNames,
+  );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const deploymentErrors = hasSubmitted ? validateDeployment(deployment) : null;
   const newestRevision = activeRevisions(revisions.data ?? [])[0];
@@ -90,12 +120,33 @@ function UpdateServiceForm({ cluster, service }: { cluster: string; service: Ser
   }));
   const servicePage = ecsPaths.service(cluster, service.serviceName);
 
+  function finish(): void {
+    notify({ type: 'success', content: `Service ${service.serviceName} has been updated.` });
+    navigate(servicePage);
+  }
+
+  function submitAutoScaling(): void {
+    const input = toAutoScalingInput(autoScaling) ?? null;
+    const isUnchanged =
+      JSON.stringify(input) === JSON.stringify(toAutoScalingInput(initialAutoScaling) ?? null);
+    if (isUnchanged) {
+      finish();
+      return;
+    }
+    saveAutoScaling.mutate(input, {
+      onSuccess: finish,
+      onError: (error) =>
+        reportError(error, 'The service was updated, but its auto scaling was not'),
+    });
+  }
+
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (
       hasDeploymentErrors(validateDeployment(deployment)) ||
       gracePeriodError !== undefined ||
+      hasAutoScalingErrors(autoScalingErrors) ||
       !loadBalancing.isValid()
     ) {
       return;
@@ -111,10 +162,7 @@ function UpdateServiceForm({ cluster, service }: { cluster: string; service: Ser
       healthCheckGracePeriodSeconds: keepsLoadBalancer ? Number(gracePeriod) : undefined,
     };
     updateService.mutate(input, {
-      onSuccess: () => {
-        notify({ type: 'success', content: `Service ${service.serviceName} has been updated.` });
-        navigate(servicePage);
-      },
+      onSuccess: submitAutoScaling,
       onError: (error) => reportError(error, 'Failed to update service'),
     });
   }
@@ -130,7 +178,7 @@ function UpdateServiceForm({ cluster, service }: { cluster: string; service: Ser
         actions={
           <FormActions
             submitLabel="Update"
-            isSubmitting={updateService.isPending}
+            isSubmitting={updateService.isPending || saveAutoScaling.isPending}
             onCancel={() => navigate(servicePage)}
           />
         }
@@ -185,6 +233,12 @@ function UpdateServiceForm({ cluster, service }: { cluster: string; service: Ser
               errors={loadBalancing.errors(hasSubmitted)}
             />
           )}
+          <AutoScalingSection
+            values={autoScaling}
+            errors={hasSubmitted ? autoScalingErrors : NO_AUTO_SCALING_ERRORS}
+            onChange={(changes) => setAutoScaling((value) => ({ ...value, ...changes }))}
+            otherPolicyNames={otherPolicyNames}
+          />
         </SpaceBetween>
       </Form>
     </form>
@@ -193,11 +247,13 @@ function UpdateServiceForm({ cluster, service }: { cluster: string; service: Ser
 
 /**
  * Update service, built without a capture: the revision, a forced deployment, the desired tasks,
- * the deployment settings and load balancing. Networking and the compute options stay as created.
+ * the deployment settings, load balancing and auto scaling. Networking and the compute options
+ * stay as created.
  */
 export function UpdateServicePage() {
   const { cluster = '', service: serviceName = '' } = useParams();
   const { data: service, error, isPending, refetch } = useService(cluster, serviceName);
+  const autoScaling = useAutoScaling(cluster, serviceName);
 
   if (isNotFound(error)) {
     return (
@@ -214,6 +270,19 @@ export function UpdateServicePage() {
       <ResourceErrorAlert error={error} resourceLabel="service" onRetry={() => void refetch()} />
     );
   }
-  if (isPending || !service) return <LoadingState text="Loading service" />;
-  return <UpdateServiceForm cluster={cluster} service={service} />;
+  if (autoScaling.error) {
+    return (
+      <ResourceErrorAlert
+        error={autoScaling.error}
+        resourceLabel="service auto scaling"
+        onRetry={() => void autoScaling.refetch()}
+      />
+    );
+  }
+  if (isPending || !service || autoScaling.isPending) {
+    return <LoadingState text="Loading service" />;
+  }
+  return (
+    <UpdateServiceForm cluster={cluster} service={service} currentAutoScaling={autoScaling.data} />
+  );
 }

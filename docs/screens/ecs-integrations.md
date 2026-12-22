@@ -25,6 +25,16 @@ What the cluster, service and task pages show or set up in other services: logs,
 - Update service of a service without load balancing shows the same section. With it, "Current load balancing" offers "Keep" (default, with the grace period), "Use another target group" and "Turn off load balancing".
 - Left out: HTTPS and TLS listeners, more than one target group, and blue/green deployments.
 
+## Service auto scaling (Create service, Update service, service page)
+
+- Container "Service auto scaling - optional" with "Info" and "Adjust the desired tasks within limits, in response to CloudWatch alarms.", after "Load balancing". Toggle "Use service auto scaling", off by default.
+- "Minimum number of tasks" (1) and "Maximum number of tasks" (10): whole numbers up to 10000, the maximum at least the minimum, and the desired tasks within them.
+- "Add scaling policy", at most one for each metric: "Policy name", "ECS service metric" ("Average CPU utilization", "Average memory utilization"), "Target value" (a percentage above 0, up to 100, decimals allowed, 70), "Scale-out cooldown period" and "Scale-in cooldown period" (seconds, 300), "Turn off scale-in".
+- When auto scaling is refused, a new service is deleted again. Update service saves the service first and then its auto scaling; if only the second fails, it says "The service was updated, but its auto scaling was not".
+- Update service edits target tracking policies for these two metrics. Others, such as step scaling, are named under the policies and stay as they are.
+- Tab "Service auto scaling" after "Configuration and networking", `?tab=autoscaling`: the limits and the desired tasks; table "Scaling policies (<n>)": "Policy name", "Policy type", "Metric", "Target value", "Scale-out cooldown", "Scale-in cooldown", "Scale-in", "CloudWatch alarms" (links); table "Scaling activities (<n>)", newest first: "Start time", "Status", "Description", "Cause", "Status message", "End time". It reads again every 10 seconds. Without auto scaling: "Service auto scaling is turned off" and "Update service".
+- Deleting a service ends its auto scaling first, which also deletes the policies and their alarms.
+
 ## Logs tab (service and task pages)
 
 - Third tab of the task page ("Logs", after "Configuration") and second tab of the service page (after "Tasks"), `?tab=logs`.
@@ -61,4 +71,10 @@ What the cluster, service and task pages show or set up in other services: logs,
   - The tasks register in the target group once they run, and are healthy about five seconds later. The load balancer answers on `127.0.0.1` and a port of its own, which `DNSName` holds, not on the listener port.
   - `UpdateService` takes a new `loadBalancers` list, or an empty one to remove them, and starts a deployment for either.
   - ECS refuses a container that is not in the task definition, a target group that no load balancer uses, and the target type `instance`.
+- **Auto scaling:**
+  - Target tracking policies create their two CloudWatch alarms, and the alarms change the desired count when the metric crosses the target. An alarm state set by hand (`SetAlarmState`) changes nothing.
+  - `CPUUtilization` and `MemoryUtilization` stay far below 1 percent for an idle container, so a policy needs a very small target value to add tasks.
+  - `ALBRequestCountPerTarget` is stored, but its alarms ask for the dimensions `ClusterName` and `ServiceName`, which the metric does not have. They never get data, so the form leaves the metric out.
+  - Registering a minimum above the desired count raises the count within seconds. `UpdateService` still accepts a desired count above the maximum.
+  - Deleting a service leaves its scalable target behind.
 - **Network:** a task's public IP address (3.0.0.x) answers nothing. A load balancer reaches the task on its private address.

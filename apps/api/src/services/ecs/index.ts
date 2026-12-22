@@ -1,3 +1,4 @@
+import { ApplicationAutoScalingClient } from '@aws-sdk/client-application-auto-scaling';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import { EC2Client } from '@aws-sdk/client-ec2';
@@ -20,6 +21,10 @@ export const ecsModule: ServiceModule = {
       cloudWatch: clients.provider(
         'ecs-cloudwatch',
         (baseConfig) => new CloudWatchClient(baseConfig),
+      ),
+      applicationAutoScaling: clients.provider(
+        'ecs-auto-scaling',
+        (baseConfig) => new ApplicationAutoScalingClient(baseConfig),
       ),
       ec2: clients.provider('ecs-ec2', (baseConfig) => new EC2Client(baseConfig)),
       elbv2: clients.provider(

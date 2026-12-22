@@ -1,5 +1,5 @@
 // Browser smoke test for the optional sections of Create service and Update service that reach
-// into other services: load balancing. It makes a cluster and a task definition through the API,
+// into other services: load balancing and auto scaling. It makes a cluster and a task definition through the API,
 // creates and updates the service in the browser, and deletes everything again. Needs the
 // emulator, the API and the web dev server.
 // Usage: node scripts/smoke/ecs-service-settings.mjs [screenshot directory]
@@ -27,9 +27,13 @@ async function walk({ page, log, openPage, screenshot, expectText }) {
   await page.getByRole('textbox', { name: 'Load balancer name' }).fill(loadBalancerName);
   await page.getByRole('spinbutton', { name: 'Listener port' }).fill(LISTENER_PORT);
   await page.getByRole('textbox', { name: 'Target group name' }).fill(targetGroupName);
+  await page.getByRole('checkbox', { name: 'Use service auto scaling' }).click();
+  await page.getByRole('spinbutton', { name: 'Maximum number of tasks' }).fill('3');
+  await page.getByRole('button', { name: 'Add scaling policy' }).click();
+  await page.getByRole('textbox', { name: 'Policy name' }).fill('cpu');
   await screenshot('create-load-balancing');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
-  await page.getByRole('heading', { level: 1, name: serviceName }).waitFor();
+  await page.getByRole('heading', { level: 1, name: serviceName, exact: true }).waitFor();
 
   log('Load balancer health and an answer through the load balancer');
   await page.getByRole('tab', { name: 'Health and metrics' }).click();
@@ -53,13 +57,26 @@ async function walk({ page, log, openPage, screenshot, expectText }) {
   await expectText('Health check grace period');
   await screenshot('service-configuration');
 
+  log('Auto scaling policy, its alarms and a higher minimum');
+  await page.getByRole('tab', { name: 'Service auto scaling' }).click();
+  await page.getByRole('cell', { name: 'Average CPU utilization' }).waitFor();
+  await page.getByRole('link', { name: /AlarmHigh/ }).waitFor();
+  await screenshot('auto-scaling');
+  await openPage(`${servicePath}/update`);
+  await page.getByRole('spinbutton', { name: 'Desired tasks' }).fill('2');
+  await page.getByRole('spinbutton', { name: 'Minimum number of tasks' }).fill('2');
+  await page.getByRole('button', { name: 'Update', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: serviceName, exact: true }).waitFor();
+  const { autoScaling } = await readApi(`${ecs.clusterApi}/services/${serviceName}/auto-scaling`);
+  if (autoScaling?.minCapacity !== 2) throw new Error('The new minimum was not saved');
+
   log('Turn load balancing off');
   await openPage(`${servicePath}/update`);
   await expectText(`Target group ${targetGroupName}, container web:80`);
   await screenshot('update-load-balancing');
   await page.getByRole('radio', { name: /^Turn off load balancing/ }).click();
   await page.getByRole('button', { name: 'Update', exact: true }).click();
-  await page.getByRole('heading', { level: 1, name: serviceName }).waitFor();
+  await page.getByRole('heading', { level: 1, name: serviceName, exact: true }).waitFor();
   await page.getByRole('tab', { name: 'Configuration and networking' }).click();
   await expectText('The service does not use load balancing.');
 }

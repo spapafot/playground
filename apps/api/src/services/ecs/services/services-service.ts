@@ -29,6 +29,8 @@ import {
   type NetworkSettings,
   type TagMap,
 } from '../ecs-common.js';
+import type { AutoScalingInput } from '../auto-scaling/auto-scaling-schema.js';
+import { removeAutoScaling, setAutoScaling } from '../auto-scaling/auto-scaling-service.js';
 import type { EcsContext } from '../ecs-context.js';
 import type { LoadBalancingInput } from '../load-balancing/load-balancing-schema.js';
 import {
@@ -116,6 +118,7 @@ export interface CreateServiceInput extends ComputeInput {
   deployment: DeploymentInput;
   network?: NetworkInput;
   loadBalancing?: LoadBalancingInput;
+  autoScaling?: AutoScalingInput;
   tags: TagMap;
 }
 
@@ -299,6 +302,10 @@ export async function createService(
         tags: toOptionalSdkTags(input.tags),
       }),
     );
+    if (input.autoScaling) {
+      onFailure(() => deleteService(context, clusterName, input.serviceName, true));
+      await setAutoScaling(context, clusterName, input.serviceName, input.autoScaling);
+    }
   });
   return getService(context, clusterName, input.serviceName);
 }
@@ -344,7 +351,8 @@ export async function updateService(
 /**
  * Without force the service is scaled to 0 first, as the console does: DeleteService refuses a
  * service whose desired count is above 0. With force ECS deletes it at once. Either way the
- * service drains its tasks and turns INACTIVE a few seconds later.
+ * service drains its tasks and turns INACTIVE a few seconds later. Auto scaling goes first: it
+ * would raise the desired count again, and it outlives the service.
  */
 export async function deleteService(
   context: EcsContext,
@@ -352,6 +360,7 @@ export async function deleteService(
   serviceName: string,
   force: boolean,
 ): Promise<void> {
+  await removeAutoScaling(context, clusterName, serviceName);
   if (!force) {
     await context
       .ecs()

@@ -1,3 +1,4 @@
+import { ApplicationAutoScalingClient } from '@aws-sdk/client-application-auto-scaling';
 import {
   CreateServiceCommand,
   DeleteServiceCommand,
@@ -24,6 +25,8 @@ import {
 } from './services-service.js';
 
 const ecsMock = mockClient(ECSClient);
+// Deleting a service deregisters its auto scaling first
+mockClient(ApplicationAutoScalingClient);
 const CLUSTER = 'lc-ecs-cl';
 const SERVICE = 'lc-ecs-svc';
 const ARN_PREFIX = 'arn:aws:ecs:us-east-1:000000000000';

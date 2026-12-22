@@ -1,3 +1,4 @@
+import { ApplicationAutoScalingClient } from '@aws-sdk/client-application-auto-scaling';
 import {
   CreateServiceCommand,
   DeleteServiceCommand,
@@ -16,6 +17,8 @@ import { callRoute, createTestEcsContext, ecsError, withApiErrors } from '../ecs
 import { createServicesRoutes } from './routes.js';
 
 const ecsMock = mockClient(ECSClient);
+// Deleting a service deregisters its auto scaling first
+mockClient(ApplicationAutoScalingClient);
 const CLUSTER = 'lc-ecs-cl';
 const SERVICE = 'lc-ecs-svc';
 const SERVICES_PATH = `/clusters/${CLUSTER}/services`;

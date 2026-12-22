@@ -1,3 +1,4 @@
+import type { ApplicationAutoScalingClient } from '@aws-sdk/client-application-auto-scaling';
 import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import type { EC2Client } from '@aws-sdk/client-ec2';
@@ -20,6 +21,8 @@ export interface EcsContext {
   logs: () => CloudWatchLogsClient;
   /** The metrics ECS and Container Insights publish. */
   cloudWatch: () => CloudWatchClient;
+  /** Service auto scaling: the scalable target, its policies and activities. */
+  applicationAutoScaling: () => ApplicationAutoScalingClient;
   /** The EC2 module's load balancer functions run on these three. */
   ec2: () => EC2Client;
   elbv2: () => ElasticLoadBalancingV2Client;

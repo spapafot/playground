@@ -1,3 +1,4 @@
+import { ApplicationAutoScalingClient } from '@aws-sdk/client-application-auto-scaling';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import { EC2Client } from '@aws-sdk/client-ec2';
@@ -13,6 +14,9 @@ const HTTP_NO_CONTENT = 204;
 const TEST_CLIENT_CONFIG = {
   region: 'us-east-1',
   credentials: { accessKeyId: 'key', secretAccessKey: 'secret' },
+  // A command that a test forgot to mock fails here instead of reaching AWS
+  endpoint: 'http://127.0.0.1:1',
+  maxAttempts: 1,
 };
 
 /**
@@ -23,6 +27,7 @@ export function createTestEcsContext(): EcsContext {
   const ecs = new ECSClient(TEST_CLIENT_CONFIG);
   const logs = new CloudWatchLogsClient(TEST_CLIENT_CONFIG);
   const cloudWatch = new CloudWatchClient(TEST_CLIENT_CONFIG);
+  const applicationAutoScaling = new ApplicationAutoScalingClient(TEST_CLIENT_CONFIG);
   const ec2 = new EC2Client(TEST_CLIENT_CONFIG);
   const elbv2 = new ElasticLoadBalancingV2Client(TEST_CLIENT_CONFIG);
   const elb = new ElasticLoadBalancingClient(TEST_CLIENT_CONFIG);
@@ -31,6 +36,7 @@ export function createTestEcsContext(): EcsContext {
     ecs: () => ecs,
     logs: () => logs,
     cloudWatch: () => cloudWatch,
+    applicationAutoScaling: () => applicationAutoScaling,
     ec2: () => ec2,
     elbv2: () => elbv2,
     elb: () => elb,

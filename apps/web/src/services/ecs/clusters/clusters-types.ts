@@ -1,3 +1,4 @@
+import type { AutoScalingInput } from '../auto-scaling/auto-scaling-model';
 import type { LoadBalancingInput } from '../load-balancing/load-balancing-model';
 
 /** The API's shapes for clusters, services and tasks (apps/api/src/services/ecs). */
@@ -155,6 +156,7 @@ export interface CreateServiceInput extends ComputeInput {
   deployment: DeploymentInput;
   network?: NetworkSettings;
   loadBalancing?: LoadBalancingInput;
+  autoScaling?: AutoScalingInput;
   tags: TagMap;
 }
 

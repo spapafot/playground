@@ -12,6 +12,7 @@ import {
   serviceSummary,
   SUBNET_IDS,
   taskSummary,
+  NO_AUTO_SCALING_ROUTE,
   VPC_ID,
   workloadPickerRoutes,
 } from '../clusters/clusters-test-data';
@@ -314,6 +315,7 @@ describe('ServicePage', () => {
     mockApi(
       serviceRoutes(undefined, {
         '/api/ecs/task-definitions/web': { body: { revisions: [] } },
+        [`${SERVICE_API_PATH}/auto-scaling`]: NO_AUTO_SCALING_ROUTE,
       }),
     );
     renderApp(servicePath());

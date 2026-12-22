@@ -30,6 +30,7 @@ import type { ServiceDetail, TaskDefinitionContainer } from '../clusters/cluster
 import { ResourceTagsTab } from '../clusters/ResourceTagsTab';
 import { ecsPaths, readTab, SERVICE_TAB_IDS, type ServiceTabId } from '../ecs-paths';
 import { WorkloadLogsTab, type LoggingContainer } from '../logs/WorkloadLogsTab';
+import { AutoScalingTab } from '../auto-scaling/AutoScalingTab';
 import { HealthAndMetricsTab } from '../metrics/HealthAndMetricsTab';
 import { TasksTable } from '../tasks/TasksTable';
 import { DeleteServiceModal } from './DeleteServiceModal';
@@ -196,6 +197,11 @@ export function ServicePage() {
               id: 'configuration',
               label: 'Configuration and networking',
               content: <ConfigurationTab service={service} />,
+            },
+            {
+              id: 'autoscaling',
+              label: 'Service auto scaling',
+              content: <AutoScalingTab cluster={cluster} service={service} />,
             },
             {
               id: 'tags',
