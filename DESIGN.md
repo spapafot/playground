@@ -220,7 +220,7 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 
 ### Spacing
 
-- Give each item its own place in `SpaceBetween`, `ColumnLayout`, `Grid` and `ControlGroup`. Cloudscape keeps a fragment as one child, so the items in it lose their gaps. Group conditional or mapped items in a nested `SpaceBetween` with the size and direction of the outer one. A guard in the web test setup fails every test that renders such a fragment. Another one fails a test when Cloudscape prints a warning about how a component is used.
+- Give each item its own place in `SpaceBetween`, `ColumnLayout`, `Grid` and `ControlGroup`. Cloudscape keeps a fragment as one child, so the items in it lose their gaps. Group conditional or mapped items in a nested `SpaceBetween` with the size and direction of the outer one. Return null instead of a nested `SpaceBetween` without items: it leaves a second gap. A guard in the web test setup fails every test that renders such a fragment or an empty group. Another one fails a test when Cloudscape prints a warning about how a component is used.
 
 ### Dates
 

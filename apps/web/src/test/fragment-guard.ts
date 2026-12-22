@@ -6,6 +6,9 @@ import { createRequire } from 'node:module';
  * one wrapper element, so a wrapper with several elements in it shows the bug, whether the
  * fragment is written in place or returned by a component.
  *
+ * The usual fix, a nested SpaceBetween, has its own trap: Cloudscape hides a child that renders
+ * nothing, but not one that holds an empty SpaceBetween, which leaves a second gap on the page.
+ *
  * It can't see a fragment whose items are text or portals (modals), or one whose second item no
  * test renders.
  */
@@ -32,6 +35,8 @@ const LAYOUT_NAMES = new Map([
   ],
   [cloudscapeClass('control-group/styles.selectors.js', 'control'), 'ControlGroup'],
 ]);
+
+const SPACE_BETWEEN_CLASS = cloudscapeClass('space-between/styles.selectors.js', 'root');
 
 const CLOUDSCAPE_MARKUP = [
   // KeyValuePairs puts the dt and dd of each pair in one column: they belong together
@@ -60,9 +65,42 @@ function checkWrapper(wrapper: Element, layoutName: string): void {
   found.add(`${layoutName}: ${items.map(describeItem).join(' + ')}`);
 }
 
+function isEmptySpaceBetween(element: Element): boolean {
+  if (!element.classList.contains(SPACE_BETWEEN_CLASS)) return false;
+  return Array.from(element.children).every(
+    ({ childNodes, firstElementChild }) =>
+      childNodes.length === 0 ||
+      (childNodes.length === 1 &&
+        firstElementChild !== null &&
+        isEmptySpaceBetween(firstElementChild)),
+  );
+}
+
+function checkSpaceBetween(spaceBetween: Element): void {
+  const wrapper = spaceBetween.parentElement;
+  if (!wrapper || wrapper.childNodes.length > 1 || !isEmptySpaceBetween(spaceBetween)) return;
+  for (const [className, layoutName] of LAYOUT_NAMES) {
+    if (!wrapper.classList.contains(className)) continue;
+    const previous = wrapper.previousElementSibling;
+    const place = previous ? `after ${describeItem(previous)}` : 'as the first item';
+    found.add(`${layoutName}: an empty SpaceBetween ${place}`);
+  }
+}
+
 function checkMutations(mutations: MutationRecord[]): void {
   for (const { target, addedNodes } of mutations) {
-    if (addedNodes.length === 0 || !(target instanceof Element)) continue;
+    if (!(target instanceof Element)) continue;
+    // Removing the last item empties a SpaceBetween too
+    const changedSpaceBetween = target.closest(`.${SPACE_BETWEEN_CLASS}`);
+    if (changedSpaceBetween) checkSpaceBetween(changedSpaceBetween);
+    for (const node of addedNodes) {
+      if (!(node instanceof Element)) continue;
+      if (node.classList.contains(SPACE_BETWEEN_CLASS)) checkSpaceBetween(node);
+      for (const nested of node.getElementsByClassName(SPACE_BETWEEN_CLASS)) {
+        checkSpaceBetween(nested);
+      }
+    }
+    if (addedNodes.length === 0) continue;
     for (const [className, layoutName] of LAYOUT_NAMES) {
       if (target.classList.contains(className)) checkWrapper(target, layoutName);
       for (const node of addedNodes) {
@@ -83,7 +121,7 @@ export function watchFragments(): void {
   observer.observe(document, { childList: true, subtree: true });
 }
 
-/** The layout children with several items since the last call, which it forgets. */
+/** The layout children with several items or an empty group since the last call, then forgotten. */
 export function takeFlattenedFragments(): string[] {
   checkMutations(observer.takeRecords());
   const fragments = Array.from(found);
@@ -94,8 +132,9 @@ export function takeFlattenedFragments(): string[] {
 export function assertNoFlattenedFragments(fragments: string[]): void {
   if (fragments.length === 0) return;
   throw new Error(
-    'A Cloudscape layout got a fragment as one child, so the items in it have no spacing. Wrap ' +
-      'them in a SpaceBetween with the size and direction of the layout instead of <>...</>:\n' +
+    'The spacing in a Cloudscape layout is wrong. Several items: a fragment is one child, so wrap ' +
+      'them in a SpaceBetween with the size and direction of the layout instead of <>...</>. An ' +
+      'empty SpaceBetween: return null, or leave it out, when it has no items.\n' +
       fragments.map((fragment) => `- ${fragment}`).join('\n'),
   );
 }

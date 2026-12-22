@@ -86,9 +86,11 @@ interface SourceNameFieldsProps {
 }
 
 export function SourceNameFields({ source, names, errors, onChange }: SourceNameFieldsProps) {
+  const fields = NAME_FIELDS[source];
+  if (!fields) return null;
   return (
     <SpaceBetween size="l">
-      {(NAME_FIELDS[source] ?? []).map(({ field, label, description, isOptional }) => (
+      {fields.map(({ field, label, description, isOptional }) => (
         <FormField
           key={field}
           label={isOptional ? <OptionalLabel text={label} /> : label}

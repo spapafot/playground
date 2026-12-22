@@ -134,22 +134,22 @@ export function SettingContainers({ draft, errors, onChange }: SettingContainers
       ),
     },
   ];
+  const shownContainers = containers.filter(({ id }) => isSettingOn(draft, id));
+  if (shownContainers.length === 0) return null;
   return (
     <SpaceBetween size="l">
-      {containers
-        .filter(({ id }) => isSettingOn(draft, id))
-        .map(({ id, title, description, content }) => (
-          <Container
-            key={id}
-            header={
-              <Header variant="h2" description={description}>
-                {title}
-              </Header>
-            }
-          >
-            {content}
-          </Container>
-        ))}
+      {shownContainers.map(({ id, title, description, content }) => (
+        <Container
+          key={id}
+          header={
+            <Header variant="h2" description={description}>
+              {title}
+            </Header>
+          }
+        >
+          {content}
+        </Container>
+      ))}
     </SpaceBetween>
   );
 }

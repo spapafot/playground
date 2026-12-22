@@ -108,6 +108,54 @@ describe('fragment guard', () => {
     expect(takeFlattenedFragments()).toHaveLength(1);
   });
 
+  it('should find a nested SpaceBetween without items, which leaves a second gap', () => {
+    // Act
+    render(
+      <SpaceBetween size="l">
+        <Box>First</Box>
+        <SpaceBetween size="l">{[]}</SpaceBetween>
+        <Box>Second</Box>
+      </SpaceBetween>,
+    );
+
+    // Assert
+    expect(takeFlattenedFragments()).toEqual(['SpaceBetween: an empty SpaceBetween after "First"']);
+  });
+
+  it('should find a nested SpaceBetween that loses its last item', () => {
+    // Arrange
+    const renderGroup = (item: ReactNode) => (
+      <SpaceBetween size="l">
+        <Box>First</Box>
+        <SpaceBetween size="l">{item}</SpaceBetween>
+      </SpaceBetween>
+    );
+    const { rerender } = render(renderGroup(<Box>Second</Box>));
+    expect(takeFlattenedFragments()).toEqual([]);
+
+    // Act
+    rerender(renderGroup(null));
+
+    // Assert
+    expect(takeFlattenedFragments()).toHaveLength(1);
+  });
+
+  it('should accept a component that renders nothing, which Cloudscape hides', () => {
+    // Arrange
+    const Nothing = () => null;
+
+    // Act
+    render(
+      <SpaceBetween size="l">
+        <Box>First</Box>
+        <Nothing />
+      </SpaceBetween>,
+    );
+
+    // Assert
+    expect(takeFlattenedFragments()).toEqual([]);
+  });
+
   it.fails('should fail the test that rendered the fragment', () => {
     render(<SpaceBetween size="l">{FRAGMENT}</SpaceBetween>);
   });
