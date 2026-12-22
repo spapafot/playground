@@ -14,6 +14,7 @@ import {
   type ElasticLoadBalancingClient,
   type HealthCheck,
   type InstanceState,
+  type Listener,
   type LoadBalancerAttributes,
   type LoadBalancerDescription,
   ModifyLoadBalancerAttributesCommand,
@@ -22,6 +23,7 @@ import {
 } from '@aws-sdk/client-elastic-load-balancing';
 import type { Ec2Context } from '../ec2-context.js';
 import { type Ec2Tag, toIsoTime, toTags } from '../ec2-mappers.js';
+import { type CertificateSource, withCertificate } from './listener-certificates.js';
 import type { LoadBalancerSummary, LoadBalancerZone } from './load-balancers-service.js';
 
 /** Classic's API only has CreateLoadBalancer's Scheme "internal"; leaving it out is internet-facing. */
@@ -31,6 +33,15 @@ const DEFAULT_IDLE_TIMEOUT_SECONDS = 60;
 const DEFAULT_DRAINING_TIMEOUT_SECONDS = 300;
 
 export interface ClassicListener {
+  protocol: string;
+  port: number;
+  instanceProtocol: string;
+  instancePort: number;
+  /** The certificate of an HTTPS or SSL listener. */
+  certificateArn: string | null;
+}
+
+export interface ClassicListenerInput extends CertificateSource {
   protocol: string;
   port: number;
   instanceProtocol: string;
@@ -71,7 +82,7 @@ export interface CreateClassicLoadBalancerInput {
   scheme: 'internet-facing' | 'internal';
   subnetIds: string[];
   securityGroupIds: string[];
-  listeners: ClassicListener[];
+  listeners: ClassicListenerInput[];
   healthCheck: ClassicHealthCheck;
   instanceIds: string[];
   attributes: Pick<ClassicAttributes, 'crossZoneLoadBalancing' | 'connectionDraining'>;
@@ -86,6 +97,7 @@ export function toClassicListener(
     port: listener?.LoadBalancerPort ?? 0,
     instanceProtocol: listener?.InstanceProtocol ?? listener?.Protocol ?? '',
     instancePort: listener?.InstancePort ?? 0,
+    certificateArn: listener?.SSLCertificateId ?? null,
   };
 }
 
@@ -175,12 +187,16 @@ export function toClassicAttributes(
   };
 }
 
-function toSdkListener(listener: ClassicListener) {
+function toSdkListener(
+  listener: ClassicListenerInput,
+  certificateArn: string | undefined,
+): Listener {
   return {
     Protocol: listener.protocol,
     LoadBalancerPort: listener.port,
     InstanceProtocol: listener.instanceProtocol,
     InstancePort: listener.instancePort,
+    SSLCertificateId: certificateArn,
   };
 }
 
@@ -195,7 +211,9 @@ function toSdkHealthCheck(healthCheck: ClassicHealthCheck): HealthCheck {
 }
 
 /** Classic Load Balancers, which have their own API, no ARN and are addressed by name. */
-export function createClassicLoadBalancersService(clients: Pick<Ec2Context, 'ec2' | 'elb'>) {
+export function createClassicLoadBalancersService(
+  clients: Pick<Ec2Context, 'ec2' | 'elb' | 'acm'>,
+) {
   const getClient: () => ElasticLoadBalancingClient = clients.elb;
   const getEc2Client: () => EC2Client = clients.ec2;
 
@@ -281,26 +299,49 @@ export function createClassicLoadBalancersService(clients: Pick<Ec2Context, 'ec2
   }
 
   /** CreateLoadBalancer, then the health check, attributes and instances the form sets. */
+  /** Imports the certificates of the listeners one inside the other, so a failure drops all. */
+  async function withListeners<Result>(
+    inputs: readonly ClassicListenerInput[],
+    use: (listeners: Listener[]) => Promise<Result>,
+    ready: Listener[] = [],
+  ): Promise<Result> {
+    const [next, ...rest] = inputs;
+    if (!next) return use(ready);
+    return withCertificate(clients.acm(), next, (certificateArn) =>
+      withListeners(rest, use, [...ready, toSdkListener(next, certificateArn)]),
+    );
+  }
+
   async function createLoadBalancer(
     input: CreateClassicLoadBalancerInput,
   ): Promise<ClassicLoadBalancerDetail> {
-    await getClient().send(
-      new CreateLoadBalancerCommand({
-        LoadBalancerName: input.name,
-        Scheme: input.scheme === INTERNAL_SCHEME ? INTERNAL_SCHEME : undefined,
-        Subnets: input.subnetIds,
-        SecurityGroups: input.securityGroupIds.length > 0 ? input.securityGroupIds : undefined,
-        Listeners: input.listeners.map(toSdkListener),
-        Tags:
-          input.tags.length > 0
-            ? input.tags.map((tag) => ({ Key: tag.key, Value: tag.value }))
-            : undefined,
-      }),
-    );
-    await configureHealthCheck(input.name, input.healthCheck);
-    await setAttributes(input.name, input.attributes);
-    if (input.instanceIds.length > 0) await registerInstances(input.name, input.instanceIds);
-    return getLoadBalancer(input.name);
+    return withListeners(input.listeners, async (listeners) => {
+      await getClient().send(
+        new CreateLoadBalancerCommand({
+          LoadBalancerName: input.name,
+          Scheme: input.scheme === INTERNAL_SCHEME ? INTERNAL_SCHEME : undefined,
+          Subnets: input.subnetIds,
+          SecurityGroups: input.securityGroupIds.length > 0 ? input.securityGroupIds : undefined,
+          Listeners: listeners,
+          Tags:
+            input.tags.length > 0
+              ? input.tags.map((tag) => ({ Key: tag.key, Value: tag.value }))
+              : undefined,
+        }),
+      );
+      try {
+        await configureHealthCheck(input.name, input.healthCheck);
+        await setAttributes(input.name, input.attributes);
+        if (input.instanceIds.length > 0) await registerInstances(input.name, input.instanceIds);
+        return await getLoadBalancer(input.name);
+      } catch (error) {
+        // The form can be sent again under the same name; the first error is the one to show
+        await getClient()
+          .send(new DeleteLoadBalancerCommand({ LoadBalancerName: input.name }))
+          .catch(() => undefined);
+        throw error;
+      }
+    });
   }
 
   async function deleteLoadBalancer(name: string): Promise<void> {
@@ -309,12 +350,11 @@ export function createClassicLoadBalancersService(clients: Pick<Ec2Context, 'ec2
     await getClient().send(new DeleteLoadBalancerCommand({ LoadBalancerName: name }));
   }
 
-  async function addListener(name: string, listener: ClassicListener): Promise<void> {
-    await getClient().send(
-      new CreateLoadBalancerListenersCommand({
-        LoadBalancerName: name,
-        Listeners: [toSdkListener(listener)],
-      }),
+  async function addListener(name: string, input: ClassicListenerInput): Promise<void> {
+    await withListeners([input], (listeners) =>
+      getClient().send(
+        new CreateLoadBalancerListenersCommand({ LoadBalancerName: name, Listeners: listeners }),
+      ),
     );
   }
 

@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { Ec2Context } from '../ec2-context.js';
+import { certificateSourceShape, hasOneCertificate, listenerSchema } from './listener-schemas.js';
+import { createListenersRoutes } from './listeners-routes.js';
 import { createLoadBalancersService } from './load-balancers-service.js';
 import {
   attributesSchema,
@@ -14,13 +16,9 @@ import {
   tagsSchema,
 } from './load-balancing-schemas.js';
 
-// ELB limits: 50 listeners on an Application or Network Load Balancer, 100 on a Classic one,
-// 5 path patterns per rule, rule priorities 1-50000
+// ELB limits: 50 listeners on an Application or Network Load Balancer, 100 on a Classic one
 const MAX_LISTENERS = 50;
 const MAX_CLASSIC_LISTENERS = 100;
-const MAX_PATH_PATTERNS = 5;
-const MAX_PATH_PATTERN_LENGTH = 128;
-const MAX_RULE_PRIORITY = 50_000;
 const MIN_HEALTH_CHECK_TIMEOUT = 2;
 const MAX_HEALTH_CHECK_TIMEOUT = 60;
 const MIN_HEALTH_CHECK_INTERVAL = 5;
@@ -31,27 +29,9 @@ const MAX_DRAINING_TIMEOUT = 3600;
 const MAX_IDLE_TIMEOUT = 4000;
 /** HTTP:80/index.html, HTTPS:443/, TCP:80, SSL:443 */
 const CLASSIC_PING_TARGET_PATTERN = /^(HTTPS?:\d{1,5}\/\S*|(TCP|SSL):\d{1,5})$/;
-/** The hex ID at the end of a listener or rule ARN. */
-const ARN_ID_PATTERN = /^[0-9a-f]+$/;
-
 const nameParam = z.object({ name: loadBalancerNameSchema });
-const listenerParam = nameParam.extend({
-  listenerId: z.string().regex(ARN_ID_PATTERN, 'Expected a listener ID'),
-});
-const ruleParam = listenerParam.extend({
-  ruleId: z.string().regex(ARN_ID_PATTERN, 'Expected a rule ID'),
-});
 const classicPortParam = nameParam.extend({ port: z.coerce.number().int().min(1).max(65535) });
-const targetGroupArnSchema = z
-  .string()
-  .startsWith('arn:', 'Expected a target group ARN')
-  .includes(':targetgroup/', { message: 'Expected a target group ARN' });
-
-const listenerSchema = z.object({
-  protocol: z.enum(['HTTP', 'TCP', 'UDP', 'TCP_UDP']).optional(),
-  port: portSchema.optional(),
-  targetGroupArn: targetGroupArnSchema,
-});
+const sslPoliciesQuery = z.object({ type: z.enum(['application', 'network']) });
 
 const createLoadBalancerSchema = z.object({
   name: loadBalancerNameSchema,
@@ -64,26 +44,41 @@ const createLoadBalancerSchema = z.object({
   tags: tagsSchema.default([]),
 });
 
-const createRuleSchema = z.object({
-  priority: z.number().int().min(1).max(MAX_RULE_PRIORITY),
-  pathPatterns: z
-    .array(z.string().min(1).max(MAX_PATH_PATTERN_LENGTH))
-    .min(1)
-    .max(MAX_PATH_PATTERNS),
-  targetGroupArn: targetGroupArnSchema,
-});
-
 const securityGroupsBodySchema = z.object({
   securityGroupIds: securityGroupIdsSchema.min(1, 'Choose at least one security group'),
 });
 
-const classicProtocolSchema = z.enum(['HTTP', 'TCP']);
-const classicListenerSchema = z.object({
-  protocol: classicProtocolSchema,
-  port: portSchema,
-  instanceProtocol: classicProtocolSchema,
-  instancePort: portSchema,
-});
+const classicProtocolSchema = z.enum(['HTTP', 'HTTPS', 'TCP', 'SSL']);
+const CLASSIC_SECURE_PROTOCOLS = ['HTTPS', 'SSL'];
+const CLASSIC_HTTP_PROTOCOLS = ['HTTP', 'HTTPS'];
+
+const classicListenerSchema = z
+  .object({
+    protocol: classicProtocolSchema,
+    port: portSchema,
+    instanceProtocol: classicProtocolSchema,
+    instancePort: portSchema,
+    ...certificateSourceShape,
+  })
+  .refine(
+    (listener) =>
+      CLASSIC_HTTP_PROTOCOLS.includes(listener.protocol) ===
+      CLASSIC_HTTP_PROTOCOLS.includes(listener.instanceProtocol),
+    {
+      message: 'HTTP and HTTPS go to HTTP or HTTPS instances, TCP and SSL to TCP or SSL ones',
+      path: ['instanceProtocol'],
+    },
+  )
+  .refine(
+    (listener) =>
+      CLASSIC_SECURE_PROTOCOLS.includes(listener.protocol)
+        ? hasOneCertificate(listener)
+        : !listener.certificateArn && !listener.importedCertificate,
+    {
+      message: 'An HTTPS or SSL listener needs one certificate, the others take none',
+      path: ['certificateArn'],
+    },
+  );
 
 const classicHealthCheckSchema = z
   .object({
@@ -140,6 +135,7 @@ export function createLoadBalancersRoutes(clients: Ec2Context) {
   const service = createLoadBalancersService(clients);
   const classic = service.classic;
   return new Hono()
+    .route('/', createListenersRoutes(service.listeners))
     .get('/', async (context) => context.json({ loadBalancers: await service.listLoadBalancers() }))
     .post('/', validate('json', createLoadBalancerSchema), async (context) =>
       context.json(
@@ -153,6 +149,11 @@ export function createLoadBalancersRoutes(clients: Ec2Context) {
         201,
       ),
     )
+    .get('/ssl-policies', validate('query', sslPoliciesQuery), async (context) =>
+      context.json({
+        sslPolicies: await service.listeners.listSslPolicies(context.req.valid('query').type),
+      }),
+    )
     .get('/instances', async (context) =>
       context.json({ instances: await service.listInstanceOptions() }),
     )
@@ -165,59 +166,8 @@ export function createLoadBalancersRoutes(clients: Ec2Context) {
       await service.deleteLoadBalancer(context.req.valid('param').name);
       return context.body(null, 204);
     })
-    .get('/elbv2/:name/listeners', validate('param', nameParam), async (context) =>
-      context.json({ listeners: await service.listListeners(context.req.valid('param').name) }),
-    )
-    .post(
-      '/elbv2/:name/listeners',
-      validate('param', nameParam),
-      validate('json', listenerSchema),
-      async (context) =>
-        context.json(
-          {
-            listener: await service.addListener(
-              context.req.valid('param').name,
-              context.req.valid('json'),
-            ),
-          },
-          201,
-        ),
-    )
-    .delete(
-      '/elbv2/:name/listeners/:listenerId',
-      validate('param', listenerParam),
-      async (context) => {
-        const { name, listenerId } = context.req.valid('param');
-        await service.deleteListener(name, listenerId);
-        return context.body(null, 204);
-      },
-    )
-    .get(
-      '/elbv2/:name/listeners/:listenerId/rules',
-      validate('param', listenerParam),
-      async (context) => {
-        const { name, listenerId } = context.req.valid('param');
-        return context.json({ rules: await service.listRules(name, listenerId) });
-      },
-    )
-    .post(
-      '/elbv2/:name/listeners/:listenerId/rules',
-      validate('param', listenerParam),
-      validate('json', createRuleSchema),
-      async (context) => {
-        const { name, listenerId } = context.req.valid('param');
-        const rule = await service.createRule(name, listenerId, context.req.valid('json'));
-        return context.json({ rule }, 201);
-      },
-    )
-    .delete(
-      '/elbv2/:name/listeners/:listenerId/rules/:ruleId',
-      validate('param', ruleParam),
-      async (context) => {
-        const { name, listenerId, ruleId } = context.req.valid('param');
-        await service.deleteRule(name, listenerId, ruleId);
-        return context.body(null, 204);
-      },
+    .get('/elbv2/:name/url', validate('param', nameParam), async (context) =>
+      context.json({ url: await service.listeners.getUrl(context.req.valid('param').name) }),
     )
     .get('/elbv2/:name/attributes', validate('param', nameParam), async (context) =>
       context.json({ attributes: await service.getAttributes(context.req.valid('param').name) }),
@@ -272,9 +222,8 @@ export function createLoadBalancersRoutes(clients: Ec2Context) {
       validate('param', nameParam),
       validate('json', classicListenerSchema),
       async (context) => {
-        const listener = context.req.valid('json');
-        await classic.addListener(context.req.valid('param').name, listener);
-        return context.json({ listener }, 201);
+        await classic.addListener(context.req.valid('param').name, context.req.valid('json'));
+        return context.body(null, 204);
       },
     )
     .delete(

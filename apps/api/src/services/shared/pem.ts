@@ -19,6 +19,8 @@ const SSH_LENGTH_BYTES = 4;
 export const PEM_MESSAGES = {
   certificate:
     'Enter one PEM-encoded X.509 certificate, from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----, with nothing else.',
+  certificateChain:
+    'Enter only PEM-encoded X.509 certificates, each from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.',
   privateKey:
     'Choose a file with one unencrypted PEM private key, from -----BEGIN PRIVATE KEY----- to -----END PRIVATE KEY-----, with nothing else.',
   sshPublicKey:
@@ -44,6 +46,19 @@ export function toCertificatePem(text: string): string | null {
   return parseOrNull(() => new X509Certificate(text.trim()).toString());
 }
 
+const CERTIFICATE_BLOCK = /-----BEGIN CERTIFICATE-----[^-]*-----END CERTIFICATE-----/g;
+
+/**
+ * One or more certificates as Node re-encodes them, in the order given, or null when the text
+ * holds anything besides them. For the certificate chain that comes with a server certificate.
+ */
+export function toCertificateChainPem(text: string): string | null {
+  const blocks = text.match(CERTIFICATE_BLOCK) ?? [];
+  if (blocks.length === 0 || text.replace(CERTIFICATE_BLOCK, '').trim() !== '') return null;
+  const certificates = blocks.map(toCertificatePem);
+  return certificates.includes(null) ? null : certificates.join('');
+}
+
 /** The key re-exported as PKCS#8 PEM, or null when the text is not one private key. */
 export function toPrivateKeyPem(text: string): string | null {
   const label = singlePemLabel(text);
@@ -51,6 +66,11 @@ export function toPrivateKeyPem(text: string): string | null {
   return parseOrNull(() =>
     createPrivateKey(text.trim()).export({ type: 'pkcs8', format: 'pem' }).toString(),
   );
+}
+
+/** Whether both PEM texts, already checked by the functions above, belong together. */
+export function isKeyOfCertificate(privateKeyPem: string, certificatePem: string): boolean {
+  return new X509Certificate(certificatePem).checkPrivateKey(createPrivateKey(privateKeyPem));
 }
 
 /** The length-prefixed fields of an OpenSSH key blob, or null when the blob is cut off. */

@@ -22,12 +22,9 @@ import type {
   ClassicInstanceHealth,
   ClassicLoadBalancerDetail,
 } from './classic-load-balancers-service.js';
-import type {
-  InstanceOption,
-  ListenerSummary,
-  LoadBalancerSummary,
-  RuleSummary,
-} from './load-balancers-service.js';
+import type { RuleSummary } from './listener-actions.js';
+import type { ListenerSummary } from './listeners-service.js';
+import type { InstanceOption, LoadBalancerSummary } from './load-balancers-service.js';
 
 const NAME_PREFIX = 'lc-ec2-lb';
 const MAX_NAME_LENGTH = 32;
@@ -59,6 +56,10 @@ let subnetIds: string[] = [];
 let groupId = '';
 let targetGroupArn = '';
 let geneveGroupArn = '';
+
+function forwardTo(arn: string) {
+  return { type: 'forward', targetGroups: [{ arn }] };
+}
 
 function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -215,7 +216,7 @@ describeLive('EC2 load balancers against the emulator', () => {
       scheme: 'internet-facing',
       subnetIds: subnetIds.slice(0, 2),
       securityGroupIds: [groupId],
-      listeners: [{ protocol: 'HTTP', port: 80, targetGroupArn }],
+      listeners: [{ protocol: 'HTTP', port: 80, action: forwardTo(targetGroupArn) }],
       tags: [{ key: 'env', value: 'live' }],
     });
     const active = await waitFor(
@@ -235,7 +236,6 @@ describeLive('EC2 load balancers against the emulator', () => {
     expect(group.status).toBe(201);
     expect(created.status).toBe(201);
     expect(active).toMatchObject({ type: 'application', scheme: 'internet-facing', vpcId });
-    // The emulator's address inside its container, not reachable from the host
     expect(active.dnsName).toMatch(/^127\.0\.0\.1:\d+$/);
     expect(loadBalancers.map((loadBalancer) => loadBalancer.name)).toContain(albName);
     expect(targetGroup.loadBalancers.map((loadBalancer) => loadBalancer.name)).toEqual([albName]);
@@ -263,14 +263,14 @@ describeLive('EC2 load balancers against the emulator', () => {
     const added = await send(`/load-balancers/elbv2/${albName}/listeners`, 'POST', {
       protocol: 'HTTP',
       port: 8080,
-      targetGroupArn,
+      action: forwardTo(targetGroupArn),
     });
     const { listener } = (await added.json()) as { listener: ListenerSummary };
     const rulePath = `/load-balancers/elbv2/${albName}/listeners/${listener.listenerId}/rules`;
     const rule = await send(rulePath, 'POST', {
       priority: 10,
-      pathPatterns: ['/api/*'],
-      targetGroupArn,
+      conditions: [{ field: 'path-pattern', values: ['/api/*'] }],
+      action: forwardTo(targetGroupArn),
     });
     const { rules } = await getJson<{ rules: RuleSummary[] }>(rulePath);
     const ruleId = rules[0]?.ruleId ?? '';
@@ -287,7 +287,7 @@ describeLive('EC2 load balancers against the emulator', () => {
     expect(rule.status).toBe(201);
     expect(rules.map((entry) => entry.priority)).toEqual(['10', 'default']);
     expect(rules[0]?.conditions).toEqual([
-      { field: 'path-pattern', values: ['/api/*'], headerName: null },
+      { field: 'path-pattern', values: ['/api/*'], queryStrings: [], headerName: null },
     ]);
     expect(deletedRule.status).toBe(204);
     expect(deletedListener.status).toBe(204);
@@ -358,7 +358,7 @@ describeLive('EC2 load balancers against the emulator', () => {
       name: gatewayName,
       type: 'gateway',
       subnetIds: subnetIds.slice(0, 1),
-      listeners: [{ targetGroupArn: geneveGroupArn }],
+      listeners: [{ action: forwardTo(geneveGroupArn) }],
     });
     const { listeners } = await getJson<{ listeners: ListenerSummary[] }>(
       `/load-balancers/elbv2/${gatewayName}/listeners`,
@@ -449,7 +449,7 @@ describeLive('EC2 load balancers against the emulator', () => {
     const read = await getJson<{ attributes: ClassicAttributes }>(`${path}/attributes`);
     const tags = await getJson<{ tags: unknown }>(`${path}/tags`);
 
-    expect(listener.status).toBe(201);
+    expect(listener.status).toBe(204);
     expect(removedListener.status).toBe(204);
     expect(healthCheck.status).toBe(204);
     expect(attributes.status).toBe(204);

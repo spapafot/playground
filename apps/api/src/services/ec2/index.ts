@@ -1,3 +1,4 @@
+import { ACMClient } from '@aws-sdk/client-acm';
 import { AutoScalingClient } from '@aws-sdk/client-auto-scaling';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { EC2Client } from '@aws-sdk/client-ec2';
@@ -16,7 +17,7 @@ export const ec2Module: ServiceModule = {
   id: 'ec2',
   name: 'EC2',
   resourceLabel: 'Instances',
-  create: ({ clients }) => {
+  create: ({ clients, config }) => {
     const context: Ec2Context = {
       ec2: clients.provider('ec2', (baseConfig) => new EC2Client(baseConfig)),
       elbv2: clients.provider(
@@ -33,6 +34,8 @@ export const ec2Module: ServiceModule = {
         'ec2-cloudwatch',
         (baseConfig) => new CloudWatchClient(baseConfig),
       ),
+      acm: clients.provider('ec2-acm', (baseConfig) => new ACMClient(baseConfig)),
+      apiHost: config.apiHost,
     };
     return {
       routes: createEc2Routes(context),

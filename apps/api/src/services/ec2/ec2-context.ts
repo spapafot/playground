@@ -1,3 +1,4 @@
+import type { ACMClient } from '@aws-sdk/client-acm';
 import type { AutoScalingClient } from '@aws-sdk/client-auto-scaling';
 import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { EC2Client } from '@aws-sdk/client-ec2';
@@ -21,6 +22,10 @@ export interface Ec2Context {
   iam: () => IAMClient;
   /** For the instance Monitoring tab; the CloudWatch module keeps its own client. */
   cloudWatch: () => CloudWatchClient;
+  /** For certificates imported in a listener form. */
+  acm: () => ACMClient;
+  /** The address the API listens on; in a container it is not a loopback one. */
+  apiHost: string;
 }
 
 /** The signature of every routes.ts under ec2/<area>/; mounted at /api/ec2/<area>. */

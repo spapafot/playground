@@ -1,3 +1,4 @@
+import { ACMClient } from '@aws-sdk/client-acm';
 import { AutoScalingClient } from '@aws-sdk/client-auto-scaling';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { EC2Client } from '@aws-sdk/client-ec2';
@@ -21,6 +22,7 @@ export function createTestContext(): Ec2Context {
   const autoScaling = new AutoScalingClient({ region: TEST_REGION });
   const iam = new IAMClient({ region: TEST_REGION });
   const cloudWatch = new CloudWatchClient({ region: TEST_REGION });
+  const acm = new ACMClient({ region: TEST_REGION });
   return {
     ec2: () => ec2,
     elbv2: () => elbv2,
@@ -28,6 +30,8 @@ export function createTestContext(): Ec2Context {
     autoScaling: () => autoScaling,
     iam: () => iam,
     cloudWatch: () => cloudWatch,
+    acm: () => acm,
+    apiHost: '127.0.0.1',
   };
 }
 

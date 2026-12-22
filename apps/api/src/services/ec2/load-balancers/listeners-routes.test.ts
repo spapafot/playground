@@ -1,0 +1,494 @@
+import { ACMClient, DeleteCertificateCommand, ImportCertificateCommand } from '@aws-sdk/client-acm';
+import {
+  CreateListenerCommand,
+  CreateLoadBalancerCommand,
+  CreateRuleCommand,
+  DeleteLoadBalancerCommand,
+  DescribeListenersCommand,
+  DescribeLoadBalancersCommand,
+  DescribeRulesCommand,
+  DescribeTagsCommand,
+  ElasticLoadBalancingV2Client,
+  ElasticLoadBalancingV2ServiceException,
+  ModifyListenerCommand,
+  ModifyRuleCommand,
+  SetRulePrioritiesCommand,
+} from '@aws-sdk/client-elastic-load-balancing-v2';
+import {
+  CreateLoadBalancerListenersCommand,
+  ElasticLoadBalancingClient,
+} from '@aws-sdk/client-elastic-load-balancing';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createTestDomainCertificate } from '../../apigateway/domain-names/test-domain-certificate.js';
+import { callRoutes, createTestContext } from '../ec2-test-context.js';
+import { createLoadBalancersRoutes } from './routes.js';
+
+const ALB_ARN = 'arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer/app/web/91ed53c2';
+const TG_ARN = 'arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/web-tg/c11b0633';
+const OTHER_TG_ARN =
+  'arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/new-tg/d22c1744';
+const LISTENER_ARN = `${ALB_ARN.replace(':loadbalancer/', ':listener/')}/be79804c`;
+const RULE_ARN = `${ALB_ARN.replace(':loadbalancer/', ':listener-rule/')}/be79804c/c4c03042`;
+const OTHER_RULE_ARN = `${ALB_ARN.replace(':loadbalancer/', ':listener-rule/')}/be79804c/d5d14153`;
+const CERTIFICATE_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/1111';
+const TRUST_STORE_ARN =
+  'arn:aws:elasticloadbalancing:us-east-1:000000000000:truststore/clients/abc123';
+const LISTENERS = '/elbv2/web/listeners';
+const LISTENER = `${LISTENERS}/be79804c`;
+const FORWARD = { type: 'forward', targetGroups: [{ arn: TG_ARN }] };
+
+const certificate = createTestDomainCertificate('web.example.com');
+const importedCertificate = {
+  privateKey: certificate.privateKey,
+  certificateBody: certificate.certificate,
+};
+
+const elbv2Mock = mockClient(ElasticLoadBalancingV2Client);
+const classicMock = mockClient(ElasticLoadBalancingClient);
+const acmMock = mockClient(ACMClient);
+const routes = createLoadBalancersRoutes(createTestContext());
+
+function elbError(name: string) {
+  return new ElasticLoadBalancingV2ServiceException({
+    name,
+    message: name,
+    $fault: 'client',
+    $metadata: { httpStatusCode: 400 },
+  });
+}
+
+beforeEach(() => {
+  elbv2Mock.reset();
+  classicMock.reset();
+  acmMock.reset();
+  elbv2Mock.on(DescribeLoadBalancersCommand).resolves({
+    LoadBalancers: [{ LoadBalancerArn: ALB_ARN, LoadBalancerName: 'web', Type: 'application' }],
+  });
+  elbv2Mock.on(DescribeListenersCommand).resolves({ Listeners: [{ ListenerArn: LISTENER_ARN }] });
+  elbv2Mock.on(DescribeRulesCommand).resolves({
+    Rules: [
+      { RuleArn: RULE_ARN, Priority: '10' },
+      { RuleArn: OTHER_RULE_ARN, Priority: '20' },
+    ],
+  });
+  elbv2Mock.on(DescribeTagsCommand).resolves({ TagDescriptions: [] });
+  elbv2Mock.on(CreateListenerCommand).resolves({ Listeners: [{ ListenerArn: LISTENER_ARN }] });
+  elbv2Mock.on(ModifyListenerCommand).resolves({ Listeners: [{ ListenerArn: LISTENER_ARN }] });
+  acmMock.on(ImportCertificateCommand).resolves({ CertificateArn: CERTIFICATE_ARN });
+  acmMock.on(DeleteCertificateCommand).resolves({});
+});
+
+describe('listeners', () => {
+  describe('routing actions', () => {
+    it.each([
+      [
+        'a weighted forward with stickiness',
+        {
+          type: 'forward',
+          targetGroups: [
+            { arn: TG_ARN, weight: 80 },
+            { arn: OTHER_TG_ARN, weight: 20 },
+          ],
+          stickinessSeconds: 3600,
+        },
+        {
+          Type: 'forward',
+          ForwardConfig: {
+            TargetGroups: [
+              { TargetGroupArn: TG_ARN, Weight: 80 },
+              { TargetGroupArn: OTHER_TG_ARN, Weight: 20 },
+            ],
+            TargetGroupStickinessConfig: { Enabled: true, DurationSeconds: 3600 },
+          },
+        },
+      ],
+      [
+        'a redirect',
+        {
+          type: 'redirect',
+          protocol: 'HTTPS',
+          host: '#{host}',
+          port: '443',
+          path: '/#{path}',
+          query: '#{query}',
+          statusCode: 'HTTP_301',
+        },
+        {
+          Type: 'redirect',
+          RedirectConfig: {
+            Protocol: 'HTTPS',
+            Host: '#{host}',
+            Port: '443',
+            Path: '/#{path}',
+            Query: '#{query}',
+            StatusCode: 'HTTP_301',
+          },
+        },
+      ],
+      [
+        'a fixed response',
+        {
+          type: 'fixed-response',
+          statusCode: '503',
+          contentType: 'text/plain',
+          messageBody: 'Back soon',
+        },
+        {
+          Type: 'fixed-response',
+          FixedResponseConfig: {
+            StatusCode: '503',
+            ContentType: 'text/plain',
+            MessageBody: 'Back soon',
+          },
+        },
+      ],
+    ])('should create a listener with %s', async (_label, action, expected) => {
+      // Act
+      const response = await callRoutes(routes, LISTENERS, 'POST', {
+        protocol: 'HTTP',
+        port: 80,
+        action,
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(elbv2Mock.commandCalls(CreateListenerCommand)[0]?.args[0].input).toMatchObject({
+        DefaultActions: [expected],
+      });
+    });
+
+    it.each([
+      ['a 3XX fixed response', { type: 'fixed-response', statusCode: '302' }],
+      [
+        'the same target group twice',
+        { type: 'forward', targetGroups: [{ arn: TG_ARN }, { arn: TG_ARN }] },
+      ],
+      [
+        'a redirect port out of range',
+        {
+          type: 'redirect',
+          protocol: 'HTTPS',
+          host: '#{host}',
+          port: '70000',
+          path: '/',
+          query: '',
+          statusCode: 'HTTP_301',
+        },
+      ],
+    ])('should refuse %s', async (_label, action) => {
+      // Act
+      const response = await callRoutes(routes, LISTENERS, 'POST', {
+        protocol: 'HTTP',
+        port: 80,
+        action,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(elbv2Mock.commandCalls(CreateListenerCommand)).toHaveLength(0);
+    });
+  });
+
+  describe('certificates', () => {
+    it('should create an HTTPS listener with the default policy and mutual authentication', async () => {
+      // Act
+      const response = await callRoutes(routes, LISTENERS, 'POST', {
+        protocol: 'HTTPS',
+        port: 443,
+        action: FORWARD,
+        certificateArn: CERTIFICATE_ARN,
+        mutualAuthentication: { mode: 'verify', trustStoreArn: TRUST_STORE_ARN },
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(elbv2Mock.commandCalls(CreateListenerCommand)[0]?.args[0].input).toMatchObject({
+        Protocol: 'HTTPS',
+        SslPolicy: 'ELBSecurityPolicy-TLS13-1-2-2021-06',
+        Certificates: [{ CertificateArn: CERTIFICATE_ARN }],
+        MutualAuthentication: {
+          Mode: 'verify',
+          TrustStoreArn: TRUST_STORE_ARN,
+          IgnoreClientCertificateExpiry: false,
+          AdvertiseTrustStoreCaNames: 'off',
+        },
+      });
+    });
+
+    it.each([
+      ['an HTTPS listener without a certificate', { protocol: 'HTTPS', port: 443 }],
+      [
+        'an HTTP listener with one',
+        { protocol: 'HTTP', port: 80, certificateArn: CERTIFICATE_ARN },
+      ],
+      [
+        'two certificate sources',
+        { protocol: 'HTTPS', port: 443, certificateArn: CERTIFICATE_ARN, importedCertificate },
+      ],
+    ])('should refuse %s', async (_label, listener) => {
+      // Act
+      const response = await callRoutes(routes, LISTENERS, 'POST', {
+        ...listener,
+        action: FORWARD,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+    });
+
+    it('should import a typed certificate and use it', async () => {
+      // Act
+      const response = await callRoutes(routes, LISTENERS, 'POST', {
+        protocol: 'HTTPS',
+        port: 443,
+        action: FORWARD,
+        importedCertificate,
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(JSON.stringify(response.body)).not.toContain('PRIVATE KEY');
+      expect(elbv2Mock.commandCalls(CreateListenerCommand)[0]?.args[0].input.Certificates).toEqual([
+        { CertificateArn: CERTIFICATE_ARN },
+      ]);
+      expect(acmMock.commandCalls(DeleteCertificateCommand)).toHaveLength(0);
+    });
+
+    it('should delete the imported certificate again when the listener is refused', async () => {
+      // Arrange
+      elbv2Mock.on(CreateListenerCommand).rejects(elbError('DuplicateListener'));
+
+      // Act
+      const response = await callRoutes(routes, LISTENERS, 'POST', {
+        protocol: 'HTTPS',
+        port: 443,
+        action: FORWARD,
+        importedCertificate,
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(acmMock.commandCalls(DeleteCertificateCommand)[0]?.args[0].input).toEqual({
+        CertificateArn: CERTIFICATE_ARN,
+      });
+    });
+
+    it.each([
+      [
+        'a truncated certificate',
+        { ...importedCertificate, certificateBody: certificate.certificate.slice(0, 300) },
+      ],
+      [
+        'a truncated certificate in the chain',
+        {
+          ...importedCertificate,
+          certificateChain: `${certificate.certificate}${certificate.certificate.slice(0, 300)}`,
+        },
+      ],
+      [
+        'the key of another certificate',
+        {
+          ...importedCertificate,
+          privateKey: createTestDomainCertificate('other.example.com').privateKey,
+        },
+      ],
+    ])('should never send %s to the emulator', async (_label, broken) => {
+      // Act
+      const response = await callRoutes(routes, LISTENERS, 'POST', {
+        protocol: 'HTTPS',
+        port: 443,
+        action: FORWARD,
+        importedCertificate: broken,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(acmMock.calls()).toHaveLength(0);
+    });
+  });
+
+  it('should delete a new load balancer when one of its listeners is refused', async () => {
+    // Arrange
+    elbv2Mock
+      .on(CreateLoadBalancerCommand)
+      .resolves({ LoadBalancers: [{ LoadBalancerArn: ALB_ARN, LoadBalancerName: 'web' }] });
+    elbv2Mock.on(CreateListenerCommand).rejects(elbError('UnsupportedCertificate'));
+    elbv2Mock.on(DeleteLoadBalancerCommand).resolves({});
+
+    // Act
+    const response = await callRoutes(routes, '/', 'POST', {
+      name: 'web',
+      type: 'application',
+      scheme: 'internal',
+      subnetIds: ['subnet-00000000000000007'],
+      listeners: [{ protocol: 'HTTP', port: 80, action: FORWARD }],
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ error: { code: 'UnsupportedCertificate' } });
+    expect(elbv2Mock.commandCalls(DeleteLoadBalancerCommand)[0]?.args[0].input).toEqual({
+      LoadBalancerArn: ALB_ARN,
+    });
+  });
+
+  it('should modify a listener', async () => {
+    // Act
+    const response = await callRoutes(routes, LISTENER, 'PUT', {
+      protocol: 'HTTP',
+      port: 8080,
+      action: FORWARD,
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(elbv2Mock.commandCalls(ModifyListenerCommand)[0]?.args[0].input).toMatchObject({
+      ListenerArn: LISTENER_ARN,
+      Protocol: 'HTTP',
+      Port: 8080,
+    });
+  });
+
+  it('should answer no URL for a load balancer that has no address on this machine', async () => {
+    // Act
+    const response = await callRoutes(routes, '/elbv2/web/url');
+
+    // Assert
+    expect(response).toEqual({ status: 200, body: { url: null } });
+  });
+
+  it('should add an HTTPS listener to a Classic Load Balancer', async () => {
+    // Arrange
+    classicMock.on(CreateLoadBalancerListenersCommand).resolves({});
+
+    // Act
+    const response = await callRoutes(routes, '/classic/old/listeners', 'POST', {
+      protocol: 'HTTPS',
+      port: 443,
+      instanceProtocol: 'HTTP',
+      instancePort: 80,
+      certificateArn: CERTIFICATE_ARN,
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(
+      classicMock.commandCalls(CreateLoadBalancerListenersCommand)[0]?.args[0].input.Listeners,
+    ).toEqual([
+      {
+        Protocol: 'HTTPS',
+        LoadBalancerPort: 443,
+        InstanceProtocol: 'HTTP',
+        InstancePort: 80,
+        SSLCertificateId: CERTIFICATE_ARN,
+      },
+    ]);
+  });
+});
+
+describe('listener rules', () => {
+  const rule = {
+    name: 'api',
+    priority: 10,
+    conditions: [{ field: 'host-header', values: ['api.example.com'] }],
+    action: FORWARD,
+  };
+
+  it('should create a rule with every kind of condition and a name', async () => {
+    // Arrange
+    elbv2Mock.on(CreateRuleCommand).resolves({ Rules: [{ RuleArn: RULE_ARN, Priority: '5' }] });
+
+    // Act
+    const response = await callRoutes(routes, `${LISTENER}/rules`, 'POST', {
+      name: 'api',
+      priority: 5,
+      conditions: [
+        { field: 'http-request-method', values: ['GET'] },
+        { field: 'source-ip', values: ['192.0.2.0/24'] },
+        { field: 'http-header', headerName: 'X-Env', values: ['test*'] },
+        { field: 'query-string', queryStrings: [{ key: 'v', value: '2' }, { value: 'beta' }] },
+      ],
+      action: FORWARD,
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(elbv2Mock.commandCalls(CreateRuleCommand)[0]?.args[0].input).toMatchObject({
+      Tags: [{ Key: 'Name', Value: 'api' }],
+      Conditions: [
+        { Field: 'http-request-method', HttpRequestMethodConfig: { Values: ['GET'] } },
+        { Field: 'source-ip', SourceIpConfig: { Values: ['192.0.2.0/24'] } },
+        { Field: 'http-header', HttpHeaderConfig: { HttpHeaderName: 'X-Env', Values: ['test*'] } },
+        {
+          Field: 'query-string',
+          QueryStringConfig: { Values: [{ Key: 'v', Value: '2' }, { Value: 'beta' }] },
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ['more than five values', [{ field: 'path-pattern', values: ['1', '2', '3', '4', '5', '6'] }]],
+    ['a source IP that is no CIDR block', [{ field: 'source-ip', values: ['192.0.2.1'] }]],
+    [
+      'a second path condition',
+      [
+        { field: 'path-pattern', values: ['/a'] },
+        { field: 'path-pattern', values: ['/b'] },
+      ],
+    ],
+  ])('should refuse %s', async (_label, conditions) => {
+    // Act
+    const response = await callRoutes(routes, `${LISTENER}/rules`, 'POST', { ...rule, conditions });
+
+    // Assert
+    expect(response.status).toBe(400);
+  });
+
+  it('should modify a rule and move it to a free priority', async () => {
+    // Act
+    const response = await callRoutes(routes, `${LISTENER}/rules/c4c03042`, 'PUT', {
+      ...rule,
+      priority: 15,
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(elbv2Mock.commandCalls(ModifyRuleCommand)[0]?.args[0].input.RuleArn).toBe(RULE_ARN);
+    expect(elbv2Mock.commandCalls(SetRulePrioritiesCommand)[0]?.args[0].input).toEqual({
+      RulePriorities: [{ RuleArn: RULE_ARN, Priority: 15 }],
+    });
+  });
+
+  it('should leave the rule unchanged when the priority belongs to another rule', async () => {
+    // Act
+    const response = await callRoutes(routes, `${LISTENER}/rules/c4c03042`, 'PUT', {
+      ...rule,
+      priority: 20,
+    });
+
+    // Assert
+    expect(response.body).toMatchObject({ error: { code: 'PriorityInUseException' } });
+    expect(elbv2Mock.commandCalls(ModifyRuleCommand)).toHaveLength(0);
+  });
+
+  it('should swap the priorities of two rules in one call', async () => {
+    // Act
+    const response = await callRoutes(routes, `${LISTENER}/rule-priorities`, 'PUT', {
+      priorities: [
+        { ruleId: 'c4c03042', priority: 20 },
+        { ruleId: 'd5d14153', priority: 10 },
+      ],
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(elbv2Mock.commandCalls(SetRulePrioritiesCommand)[0]?.args[0].input).toEqual({
+      RulePriorities: [
+        { RuleArn: RULE_ARN, Priority: 20 },
+        { RuleArn: OTHER_RULE_ARN, Priority: 10 },
+      ],
+    });
+  });
+});

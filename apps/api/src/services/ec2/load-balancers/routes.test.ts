@@ -39,6 +39,7 @@ const DEFAULT_RULE_ARN = `${ALB_ARN.replace(':loadbalancer/', ':listener-rule/')
 const SUBNET_A = 'subnet-00000000000000007';
 const SUBNET_B = 'subnet-00000000000000009';
 const GROUP_ID = 'sg-0000000000000000d';
+const FORWARD = { type: 'forward', targetGroups: [{ arn: TG_ARN }] };
 const CREATED_TIME = new Date('2026-11-15T12:26:39.251Z');
 
 const elbv2Mock = mockClient(ElasticLoadBalancingV2Client);
@@ -162,7 +163,7 @@ describe('load balancer routes', () => {
         scheme: 'internal',
         subnetIds: [SUBNET_A, SUBNET_B],
         securityGroupIds: [GROUP_ID],
-        listeners: [{ protocol: 'HTTP', port: 80, targetGroupArn: TG_ARN }],
+        listeners: [{ protocol: 'HTTP', port: 80, action: FORWARD }],
         tags: [{ key: 'env', value: 'dev' }],
       });
 
@@ -200,7 +201,7 @@ describe('load balancer routes', () => {
         scheme: 'internet-facing',
         subnetIds: [SUBNET_A],
         securityGroupIds: [GROUP_ID],
-        listeners: [{ targetGroupArn: TG_ARN }],
+        listeners: [{ action: FORWARD }],
       });
 
       // Assert
@@ -316,6 +317,9 @@ describe('load balancer routes', () => {
           },
         ],
       });
+      elbv2Mock.on(DescribeTagsCommand).resolves({
+        TagDescriptions: [{ ResourceArn: RULE_ARN, Tags: [{ Key: 'Name', Value: 'api' }] }],
+      });
 
       // Act
       const response = await callRoutes(routes, '/elbv2/web/listeners/be79804c/rules');
@@ -327,21 +331,31 @@ describe('load balancer routes', () => {
           {
             ruleId: 'c4c03042',
             arn: RULE_ARN,
+            name: 'api',
             priority: '10',
             isDefault: false,
-            conditions: [{ field: 'path-pattern', values: ['/api/*'], headerName: null }],
+            conditions: [
+              {
+                field: 'path-pattern',
+                values: ['/api/*'],
+                queryStrings: [],
+                headerName: null,
+              },
+            ],
             actions: [
               {
                 type: 'fixed-response',
                 targetGroups: [],
+                stickinessSeconds: null,
                 redirect: null,
-                fixedResponse: { statusCode: '404', contentType: 'text/plain' },
+                fixedResponse: { statusCode: '404', contentType: 'text/plain', messageBody: null },
               },
             ],
           },
           {
             ruleId: '96b4d072',
             arn: DEFAULT_RULE_ARN,
+            name: null,
             priority: 'default',
             isDefault: true,
             conditions: [],
@@ -349,6 +363,7 @@ describe('load balancer routes', () => {
               {
                 type: 'forward',
                 targetGroups: [{ arn: TG_ARN, name: 'web-tg', weight: null }],
+                stickinessSeconds: null,
                 redirect: null,
                 fixedResponse: null,
               },
@@ -369,8 +384,8 @@ describe('load balancer routes', () => {
       // Act
       const response = await callRoutes(routes, '/elbv2/web/listeners/be79804c/rules', 'POST', {
         priority: 10,
-        pathPatterns: ['/api/*'],
-        targetGroupArn: TG_ARN,
+        conditions: [{ field: 'path-pattern', values: ['/api/*'] }],
+        action: FORWARD,
       });
 
       // Assert
