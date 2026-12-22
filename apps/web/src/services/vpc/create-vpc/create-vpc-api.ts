@@ -3,7 +3,7 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 import { request, type ApiError } from '../../../api/client';
 import { ec2QueryKeys } from '../../ec2/ec2-query-keys';
 import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
-import { invalidateVpcAreas } from '../vpc-query-keys';
+import { invalidateVpcAreas, VPC_QUERY_AREAS } from '../vpc-query-keys';
 import type { VpcDetail } from '../vpcs/vpcs-types';
 
 export type Tenancy = 'default' | 'dedicated';
@@ -30,6 +30,8 @@ export interface VpcWorkflowRequest {
   privateSubnetCidrs: string[];
   natGateways: 'none' | 'zonal';
   vpcEndpoints: 'none' | 's3-gateway';
+  ipv6: 'none' | 'amazon';
+  egressOnlyInternetGateway: boolean;
   dnsHostnames: boolean;
   dnsResolution: boolean;
   tags: Ec2Tag[];
@@ -67,7 +69,7 @@ export function useCreateVpc(): UseMutationResult<VpcDetail, ApiError, CreateVpc
   const queryClient = useQueryClient();
   return useMutation<VpcDetail, ApiError, CreateVpcRequest>({
     mutationFn: createVpcApi.createVpc,
-    onSuccess: () => invalidateVpcAreas(queryClient, ['vpcs', 'route-tables']),
+    onSuccess: () => invalidateVpcAreas(queryClient, VPC_QUERY_AREAS),
   });
 }
 
@@ -82,7 +84,7 @@ export function useRunVpcWorkflow(): UseMutationResult<
     mutationFn: createVpcApi.runWorkflow,
     onSettled: async () => {
       await Promise.all([
-        invalidateVpcAreas(queryClient, ['vpcs', 'subnets', 'route-tables', 'internet-gateways']),
+        invalidateVpcAreas(queryClient, VPC_QUERY_AREAS),
         // The NAT gateways' Elastic IPs show on EC2's Elastic IPs page
         queryClient.invalidateQueries({ queryKey: ec2QueryKeys.area('elastic-ips') }),
       ]);

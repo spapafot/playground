@@ -75,6 +75,10 @@ export function SubnetDetailsContainer({ subnet }: { subnet: SubnetSummary }) {
             { label: 'State', value: <Ec2StateIndicator state={subnet.state} /> },
             { label: 'IPv6 CIDR', value: formatValue(subnet.ipv6CidrBlock) },
             {
+              label: 'IPv6 CIDR association ID',
+              value: formatValue(subnet.ipv6CidrAssociationId),
+            },
+            {
               label: 'VPC',
               value: subnet.vpcId ? (
                 <RouterLink href={vpcPaths.vpc(subnet.vpcId)}>

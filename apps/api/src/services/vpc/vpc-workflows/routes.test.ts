@@ -2,6 +2,7 @@ import {
   AllocateAddressCommand,
   AssociateRouteTableCommand,
   AttachInternetGatewayCommand,
+  CreateEgressOnlyInternetGatewayCommand,
   CreateInternetGatewayCommand,
   CreateNatGatewayCommand,
   CreateRouteCommand,
@@ -185,6 +186,73 @@ describe('POST /api/vpc/vpc-workflows', () => {
       ServiceName: 'com.amazonaws.us-east-1.s3',
       RouteTableIds: ['rtb-0a', 'rtb-0b'],
     });
+  });
+
+  it('should divide the IPv6 block among the subnets once the VPC has it', async () => {
+    // Arrange
+    mockEmulator();
+    const association = (state: string) => ({
+      Vpcs: [
+        {
+          VpcId: VPC_ID,
+          State: 'available' as const,
+          Ipv6CidrBlockAssociationSet: [
+            { Ipv6CidrBlock: '2600:1f00:4:f00::/56', Ipv6CidrBlockState: { State: state } },
+          ],
+        },
+      ],
+    });
+    ec2Mock
+      .on(DescribeVpcsCommand)
+      .resolvesOnce(association('associating') as object)
+      .resolves(association('associated') as object);
+    ec2Mock
+      .on(CreateEgressOnlyInternetGatewayCommand)
+      .resolves({ EgressOnlyInternetGateway: { EgressOnlyInternetGatewayId: 'eigw-0new' } });
+
+    // Act
+    const response = await callRoutes(
+      routes(),
+      '/',
+      'POST',
+      workflowBody({ natGateways: 'none', ipv6: 'amazon', egressOnlyInternetGateway: true }),
+    );
+
+    // Assert
+    expect((response.body as WorkflowBody).workflow.status).toBe('complete');
+    expect(ec2Mock.commandCalls(CreateVpcCommand)[0]?.args[0].input).toMatchObject({
+      AmazonProvidedIpv6CidrBlock: true,
+    });
+    expect(
+      ec2Mock.commandCalls(CreateSubnetCommand).map((call) => call.args[0].input.Ipv6CidrBlock),
+    ).toEqual([
+      '2600:1f00:4:f00::/64',
+      '2600:1f00:4:f01::/64',
+      '2600:1f00:4:f02::/64',
+      '2600:1f00:4:f03::/64',
+    ]);
+    expect(
+      ec2Mock
+        .commandCalls(CreateRouteCommand)
+        .map((call) => call.args[0].input)
+        .filter((route) => route.DestinationIpv6CidrBlock === '::/0')
+        .map((route) => route.GatewayId ?? route.EgressOnlyInternetGatewayId),
+    ).toEqual(['igw-0new', 'eigw-0new', 'eigw-0new']);
+  });
+
+  it.each([
+    ['no IPv6 block', { egressOnlyInternetGateway: true }],
+    [
+      'no private subnets',
+      { ipv6: 'amazon', egressOnlyInternetGateway: true, privateSubnetCidrs: [] },
+    ],
+  ])('should refuse an egress-only internet gateway with %s', async (_case, overrides) => {
+    // Act
+    const response = await callRoutes(routes(), '/', 'POST', workflowBody(overrides));
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(ec2Mock.commandCalls(CreateVpcCommand)).toHaveLength(0);
   });
 
   it('should stop at a failed step and leave the later steps not started', async () => {

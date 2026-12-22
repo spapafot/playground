@@ -67,3 +67,72 @@ export function formatIpv6Address(address: bigint): string {
 export function formatIpv6Cidr({ address, prefix }: Ipv6Cidr): string {
   return `${formatIpv6Address(address)}/${prefix}`;
 }
+
+/** The size of every subnet's IPv6 block. */
+export const SUBNET_IPV6_PREFIX = 64;
+
+export const IPV6_SUBNET_SIZE_ERROR = 'The size of an IPv6 subnet CIDR block must be /64.';
+
+function ipv6BlockSize(prefix: number): bigint {
+  return 1n << BigInt(ADDRESS_BITS - prefix);
+}
+
+/** The block with its host bits cleared: 2001:db8::1/64 becomes 2001:db8::/64. */
+export function alignIpv6Cidr({ address, prefix }: Ipv6Cidr): Ipv6Cidr {
+  const size = ipv6BlockSize(prefix);
+  return { address: (address / size) * size, prefix };
+}
+
+/** One spelling for equal blocks, without host bits; text that is not a block stays as it is. */
+export function normalizeIpv6Cidr(text: string): string {
+  const cidr = parseIpv6Cidr(text);
+  return cidr ? formatIpv6Cidr(alignIpv6Cidr(cidr)) : text.trim();
+}
+
+export function containsIpv6Cidr(outer: Ipv6Cidr, inner: Ipv6Cidr): boolean {
+  return (
+    inner.prefix >= outer.prefix &&
+    alignIpv6Cidr({ address: inner.address, prefix: outer.prefix }).address ===
+      alignIpv6Cidr(outer).address
+  );
+}
+
+/** The error text for a subnet's IPv6 block, or null when it is a /64 of the VPC's block. */
+export function validateSubnetIpv6Cidr(text: string, vpcCidr: string): string | null {
+  const cidr = parseIpv6Cidr(text);
+  if (!cidr) return IPV6_CIDR_FORMAT_ERROR;
+  if (cidr.prefix !== SUBNET_IPV6_PREFIX) return IPV6_SUBNET_SIZE_ERROR;
+  const vpc = parseIpv6Cidr(vpcCidr);
+  return vpc && !containsIpv6Cidr(vpc, cidr)
+    ? `The subnet CIDR block must be within the VPC CIDR block ${vpcCidr}.`
+    : null;
+}
+
+/** The neighbouring /64 in the VPC's block; null at its ends or while the text is not a /64. */
+export function stepIpv6Subnet(text: string, direction: 1 | -1, vpcCidr: string): string | null {
+  const cidr = parseIpv6Cidr(text);
+  const vpc = parseIpv6Cidr(vpcCidr);
+  if (!cidr || !vpc || cidr.prefix !== SUBNET_IPV6_PREFIX) return null;
+  const address = alignIpv6Cidr(cidr).address + BigInt(direction) * ipv6BlockSize(cidr.prefix);
+  const next = { address, prefix: cidr.prefix };
+  return address >= 0n && containsIpv6Cidr(vpc, next) ? formatIpv6Cidr(next) : null;
+}
+
+/** The first /64 of the VPC's block that no other subnet uses, or null when all are taken. */
+export function firstFreeIpv6Subnet(vpcCidr: string, usedCidrs: readonly string[]): string | null {
+  const vpc = parseIpv6Cidr(vpcCidr);
+  if (!vpc || vpc.prefix > SUBNET_IPV6_PREFIX) return null;
+  const used = new Set(
+    usedCidrs.flatMap((text) => {
+      const cidr = parseIpv6Cidr(text);
+      return cidr ? [alignIpv6Cidr(cidr).address] : [];
+    }),
+  );
+  const start = alignIpv6Cidr(vpc).address;
+  const end = start + ipv6BlockSize(vpc.prefix);
+  const size = ipv6BlockSize(SUBNET_IPV6_PREFIX);
+  for (let address = start; address < end; address += size) {
+    if (!used.has(address)) return formatIpv6Cidr({ address, prefix: SUBNET_IPV6_PREFIX });
+  }
+  return null;
+}

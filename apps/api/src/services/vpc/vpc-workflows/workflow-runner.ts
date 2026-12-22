@@ -2,6 +2,7 @@ import {
   AllocateAddressCommand,
   AssociateRouteTableCommand,
   AttachInternetGatewayCommand,
+  CreateEgressOnlyInternetGatewayCommand,
   CreateInternetGatewayCommand,
   CreateNatGatewayCommand,
   CreateRouteCommand,
@@ -21,14 +22,17 @@ import { VpcRequestError } from '../vpc-errors.js';
 import { createEncryptionControl } from '../vpcs/encryption-controls.js';
 import { toTagSpecifications } from '../vpcs/vpcs-service.js';
 import { waitUntil, type WaitOptions } from '../vpcs/wait.js';
+import { nthIpv6Subnet } from './workflow-cidr.js';
 import {
   buildWorkflowPlan,
   type PlannedStep,
+  type RouteTarget,
   type VpcWorkflowInput,
   type WorkflowAction,
 } from './workflow-plan.js';
 
 const AVAILABLE_STATE = 'available';
+const ASSOCIATED_STATE = 'associated';
 const FAILED_STATE = 'failed';
 const HTTP_CONFLICT = 409;
 
@@ -52,6 +56,8 @@ export interface WorkflowResult {
 class CreatedResources {
   vpcId: string | null = null;
   internetGatewayId: string | null = null;
+  egressOnlyInternetGatewayId: string | null = null;
+  ipv6CidrBlock: string | null = null;
   readonly natGatewayIds: string[] = [];
   readonly routeTableIds: string[] = [];
   private readonly byKey = new Map<string, string>();
@@ -72,6 +78,18 @@ class CreatedResources {
     return this.vpcId;
   }
 
+  requireEgressOnlyInternetGatewayId(): string {
+    if (!this.egressOnlyInternetGatewayId) {
+      throw new Error('The workflow has no egress-only internet gateway yet.');
+    }
+    return this.egressOnlyInternetGatewayId;
+  }
+
+  requireIpv6CidrBlock(): string {
+    if (!this.ipv6CidrBlock) throw new Error('The VPC has no IPv6 CIDR block yet.');
+    return this.ipv6CidrBlock;
+  }
+
   requireInternetGatewayId(): string {
     if (!this.internetGatewayId) throw new Error('The workflow has no internet gateway yet.');
     return this.internetGatewayId;
@@ -86,11 +104,19 @@ interface StepContext {
   waitOptions: WaitOptions;
 }
 
+/** Waits for the VPC and, when it gets one, for its IPv6 block, which the subnets divide. */
 async function waitForVpc(context: StepContext, vpcId: string): Promise<void> {
   await waitUntil(
     async () => {
       const output = await context.client.send(new DescribeVpcsCommand({ VpcIds: [vpcId] }));
-      return output.Vpcs?.[0]?.State === AVAILABLE_STATE;
+      const vpc = output.Vpcs?.[0];
+      if (vpc?.State !== AVAILABLE_STATE) return false;
+      if (context.input.ipv6 === 'none') return true;
+      const block = (vpc.Ipv6CidrBlockAssociationSet ?? []).find(
+        (association) => association.Ipv6CidrBlockState?.State === ASSOCIATED_STATE,
+      );
+      context.created.ipv6CidrBlock = block?.Ipv6CidrBlock ?? null;
+      return context.created.ipv6CidrBlock !== null;
     },
     `${vpcId} to become available`,
     context.waitOptions,
@@ -131,6 +157,17 @@ function notStarted(step: PlannedStep): WorkflowStepResult {
   return { label: step.label, status: 'not-started' };
 }
 
+function routeTargetInput(created: CreatedResources, target: RouteTarget) {
+  switch (target.kind) {
+    case 'internet-gateway':
+      return { GatewayId: created.requireInternetGatewayId() };
+    case 'egress-only-internet-gateway':
+      return { EgressOnlyInternetGatewayId: created.requireEgressOnlyInternetGatewayId() };
+    case 'nat-gateway':
+      return { NatGatewayId: created.get(target.natGatewayKey) };
+  }
+}
+
 /** Runs one step and returns the ID to show next to its label, if it has one. */
 async function runStep(context: StepContext, action: WorkflowAction): Promise<string | undefined> {
   const { client, created, tags } = context;
@@ -139,6 +176,7 @@ async function runStep(context: StepContext, action: WorkflowAction): Promise<st
       const output = await client.send(
         new CreateVpcCommand({
           CidrBlock: context.input.cidrBlock,
+          AmazonProvidedIpv6CidrBlock: context.input.ipv6 === 'amazon' || undefined,
           InstanceTenancy: context.input.tenancy,
           TagSpecifications: toTagSpecifications('vpc', action.name, tags),
         }),
@@ -167,6 +205,10 @@ async function runStep(context: StepContext, action: WorkflowAction): Promise<st
         new CreateSubnetCommand({
           VpcId: created.requireVpcId(),
           CidrBlock: action.cidrBlock,
+          Ipv6CidrBlock:
+            action.ipv6Index === null
+              ? undefined
+              : nthIpv6Subnet(created.requireIpv6CidrBlock(), action.ipv6Index),
           AvailabilityZone: action.availabilityZone,
           TagSpecifications: toTagSpecifications('subnet', action.name, tags),
         }),
@@ -191,6 +233,17 @@ async function runStep(context: StepContext, action: WorkflowAction): Promise<st
       );
       return undefined;
     }
+    case 'create-egress-only-internet-gateway': {
+      const output = await client.send(
+        new CreateEgressOnlyInternetGatewayCommand({
+          VpcId: created.requireVpcId(),
+          TagSpecifications: toTagSpecifications('egress-only-internet-gateway', action.name, tags),
+        }),
+      );
+      created.egressOnlyInternetGatewayId =
+        output.EgressOnlyInternetGateway?.EgressOnlyInternetGatewayId ?? null;
+      return created.requireEgressOnlyInternetGatewayId();
+    }
     case 'create-route-table': {
       const output = await client.send(
         new CreateRouteTableCommand({
@@ -203,15 +256,13 @@ async function runStep(context: StepContext, action: WorkflowAction): Promise<st
       return created.set(action.key, routeTableId);
     }
     case 'create-route': {
-      const target =
-        action.target.kind === 'internet-gateway'
-          ? { GatewayId: created.requireInternetGatewayId() }
-          : { NatGatewayId: created.get(action.target.natGatewayKey) };
       await client.send(
         new CreateRouteCommand({
           RouteTableId: created.get(action.routeTableKey),
-          DestinationCidrBlock: action.destinationCidrBlock,
-          ...target,
+          ...(action.destination.includes(':')
+            ? { DestinationIpv6CidrBlock: action.destination }
+            : { DestinationCidrBlock: action.destination }),
+          ...routeTargetInput(created, action.target),
         }),
       );
       return undefined;

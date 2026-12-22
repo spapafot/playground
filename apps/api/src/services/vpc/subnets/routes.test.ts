@@ -128,6 +128,7 @@ describe('GET /api/vpc/subnets', () => {
             vpcName: 'main-vpc',
             cidrBlock: '10.0.1.0/24',
             ipv6CidrBlock: null,
+            ipv6CidrAssociationId: null,
             availableIpAddressCount: 251,
             availabilityZone: 'us-east-1a',
             availabilityZoneId: 'use1-az1',

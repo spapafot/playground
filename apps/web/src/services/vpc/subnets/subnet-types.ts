@@ -8,7 +8,9 @@ export interface SubnetSummary {
   vpcId: string | null;
   vpcName: string | null;
   cidrBlock: string | null;
+  /** A subnet has at most one IPv6 block, always a /64. */
   ipv6CidrBlock: string | null;
+  ipv6CidrAssociationId: string | null;
   availableIpAddressCount: number | null;
   availabilityZone: string | null;
   availabilityZoneId: string | null;
@@ -39,6 +41,7 @@ export interface NewSubnetInput {
   name?: string;
   availabilityZone?: string;
   cidrBlock: string;
+  ipv6CidrBlock?: string;
   tags: Ec2Tag[];
 }
 
@@ -74,4 +77,29 @@ export interface SubnetSettingsInput {
   mapPublicIpOnLaunch?: boolean;
   hostnameType?: HostnameType;
   enableResourceNameDnsARecord?: boolean;
+  assignIpv6AddressOnCreation?: boolean;
+  enableDns64?: boolean;
+  enableResourceNameDnsAAAARecord?: boolean;
+}
+
+export interface SubnetIpv6CidrBlock {
+  associationId: string;
+  cidrBlock: string;
+}
+
+export type CidrReservationType = 'prefix' | 'explicit';
+
+export interface CidrReservation {
+  reservationId: string;
+  subnetId: string;
+  ipVersion: 'ipv4' | 'ipv6';
+  cidrBlock: string;
+  reservationType: string | null;
+  description: string | null;
+}
+
+export interface CreateCidrReservationInput {
+  reservationType: CidrReservationType;
+  cidrBlock: string;
+  description?: string;
 }

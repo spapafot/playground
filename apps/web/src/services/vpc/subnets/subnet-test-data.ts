@@ -1,4 +1,5 @@
 import type { AvailabilityZoneSummary, VpcSummary } from '../../ec2/shared/ec2-shared-types';
+import { createVpcDetail, defaultVpc, ipv4Block } from '../vpcs/vpc-test-data';
 import type { SubnetSummary } from './subnet-types';
 
 export const SUBNETS_API = '/api/vpc/subnets';
@@ -15,6 +16,7 @@ export function createSubnet(overrides: Partial<SubnetSummary> = {}): SubnetSumm
     vpcName: 'app-vpc',
     cidrBlock: '10.0.1.0/24',
     ipv6CidrBlock: null,
+    ipv6CidrAssociationId: null,
     availableIpAddressCount: 251,
     availabilityZone: 'us-east-1a',
     availabilityZoneId: 'use1-az1',
@@ -82,5 +84,17 @@ export const ZONES: AvailabilityZoneSummary[] = ['a', 'b', 'c'].map((letter, ind
 
 export const NETWORK_MOCKS = {
   '/api/ec2/network/vpcs': { body: { vpcs: VPCS } },
+  [`/api/vpc/vpcs/${VPC_ID}`]: {
+    body: {
+      vpc: createVpcDetail({
+        vpcId: VPC_ID,
+        cidrBlock: '10.0.0.0/16',
+        ipv4CidrBlocks: [ipv4Block('10.0.0.0/16')],
+      }),
+    },
+  },
+  '/api/vpc/vpcs/vpc-0default': {
+    body: { vpc: createVpcDetail({ ...defaultVpc, vpcId: 'vpc-0default' }) },
+  },
   '/api/ec2/network/availability-zones': { body: { availabilityZones: ZONES } },
 };

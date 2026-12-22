@@ -14,8 +14,14 @@ const SINGLE_SELECTION_REASON = 'Select one subnet.';
 /** The items that open a page about one subnet, in the captured order. */
 const PAGE_ACTIONS: ReadonlyArray<{ id: string; text: string; path: (id: string) => string }> = [
   { id: 'edit-settings', text: 'Edit subnet settings', path: vpcPaths.editSubnetSettings },
+  { id: 'edit-ipv6-cidrs', text: 'Edit IPv6 CIDRs', path: vpcPaths.editSubnetIpv6Cidrs },
   { id: 'replace-network-acl', text: 'Replace network ACL', path: vpcPaths.editSubnetNetworkAcl },
   { id: 'replace-route-table', text: 'Replace route table', path: vpcPaths.editSubnetRouteTable },
+  {
+    id: 'edit-cidr-reservations',
+    text: 'Edit CIDR reservations',
+    path: vpcPaths.editCidrReservations,
+  },
 ];
 
 /** An open dialog and the subnets it was opened for, whatever the list shows meanwhile. */

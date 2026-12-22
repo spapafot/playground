@@ -29,6 +29,7 @@ All 11 are saved console pages of 2026-11-14:
 - The Actions menus of the VPC, subnet and route table detail pages (never opened); Playground uses each list's Actions items.
 - Every dropdown option list: Tenancy, Availability Zone, VPC ID, IPv4 VPC CIDR block, "IP version", the first and second AZ selects.
 - The VPC and subnet Tags tabs, the route table Subnet associations and Tags tabs, and every split panel with a row selected.
+- Edit CIDRs, Edit IPv6 CIDRs and Edit CIDR reservations, and the CIDRs and CIDR reservations tabs.
 - Edit VPC settings, Edit subnet settings, Edit route table association, Attach internet gateway (from a VPC).
 - Create route table, Edit routes, Edit subnet associations, Set main route table.
 - The internet gateway detail page, Create internet gateway, Attach to VPC, Detach from VPC.
@@ -66,13 +67,16 @@ Static segments are registered before the ID parameters.
 | `/vpc/vpcs`                                                | Your VPCs                                                                                            |
 | `/vpc/vpcs/create`                                         | Create VPC; `?mode=more` opens "VPC and more"                                                        |
 | `/vpc/vpcs/create/workflow`                                | Create VPC workflow (result of VPC and more)                                                         |
-| `/vpc/vpcs/:vpcId`                                         | VPC details; `?tab=resource-map` (default), `tags`                                                   |
+| `/vpc/vpcs/:vpcId`                                         | VPC details; `?tab=resource-map` (default), `cidrs`, `tags`                                          |
 | `/vpc/vpcs/:vpcId/edit-settings`                           | Edit VPC settings                                                                                    |
+| `/vpc/vpcs/:vpcId/edit-cidrs`                              | Edit CIDRs                                                                                           |
 | `/vpc/vpcs/:vpcId/attach-internet-gateway`                 | Attach internet gateway                                                                              |
 | `/vpc/subnets`                                             | Subnets                                                                                              |
 | `/vpc/subnets/create`                                      | Create subnet; `?vpcId=` preselects the VPC                                                          |
-| `/vpc/subnets/:subnetId`                                   | Subnet details; `?tab=route-table` (default), `network-acl`, `tags`                                  |
+| `/vpc/subnets/:subnetId`                                   | Subnet details; `?tab=route-table` (default), `network-acl`, `cidr-reservations`, `tags`             |
 | `/vpc/subnets/:subnetId/edit-settings`                     | Edit subnet settings                                                                                 |
+| `/vpc/subnets/:subnetId/edit-ipv6-cidrs`                   | Edit IPv6 CIDRs                                                                                      |
+| `/vpc/subnets/:subnetId/edit-cidr-reservations`            | Edit CIDR reservations                                                                               |
 | `/vpc/subnets/:subnetId/edit-route-table-association`      | Edit route table association                                                                         |
 | `/vpc/subnets/:subnetId/edit-network-acl-association`      | Edit network ACL association                                                                         |
 | `/vpc/route-tables`                                        | Route tables                                                                                         |
@@ -107,11 +111,11 @@ Static segments are registered before the ID parameters.
 
 - H1 "Your VPCs". Captured tabs "VPCs" | "VPC encryption controls": Playground shows the list without tabs (the encryption controls tab is not built).
 - Table header "Your VPCs (`<n>`)" + Info. Actions, in order: refresh icon button ("Refresh VPCs"), "Actions", "Create VPC" (primary).
-- **Actions menu**, captured order: Create VPC; Create default VPC; Create flow log; Edit VPC settings; Edit CIDRs; Attach > Internet gateway, Transit gateway, Virtual private gateway; Manage middlebox routes; Create encryption control; Manage tags; Delete VPC. Playground lists: "Create VPC", "Edit VPC settings", "Attach" > "Internet gateway", "Manage tags", "Delete VPC". Single selection; the selection-dependent items stay disabled until a row is selected.
+- **Actions menu**, captured order: Create VPC; Create default VPC; Create flow log; Edit VPC settings; Edit CIDRs; Attach > Internet gateway, Transit gateway, Virtual private gateway; Manage middlebox routes; Create encryption control; Manage tags; Delete VPC. Playground lists: "Create VPC", "Edit VPC settings", "Edit CIDRs", "Attach" > "Internet gateway", "Manage tags", "Delete VPC". Single selection; the selection-dependent items stay disabled until a row is selected.
 - Property filter, placeholder "Filter VPCs by attribute or tag"; pagination and Preferences.
 - **Columns**, captured order: Name | VPC ID | State | Encryption control ID | Encryption control mode | Block Public Access | IPv4 CIDR | IPv6 CIDR | DHCP option set | Main route table | Main network ACL | Tenancy | Default VPC | Owner ID.
   - Name is editable inline in the console (pencil); Playground shows it as text and edits it through Manage tags.
-  - VPC ID links to the details page; Main route table links to its page. DHCP option set and Main network ACL are text (no pages).
+  - VPC ID links to the details page; Main route table links to its page. Main network ACL links to its page. DHCP option set is text (no page).
   - Values: State "Available" / "Pending"; Block Public Access "Off" with the stopped (circle-slash) status icon, as captured (also on Subnets and both details pages); Tenancy "default" / "dedicated" (lower case, as captured); Default VPC "Yes" / "No"; missing values "-".
   - Encryption control mode: "Monitor" / "Enforce" (convention, capitalised).
 - **Split panel:** "Select a VPC above" when nothing is selected, with the hint "Select a VPC above to see its details." (convention); with a VPC selected, header `<vpc id> / <name>` (the bare ID without a name, convention) and the details page's Details container and Resource map.
@@ -129,7 +133,7 @@ Static segments are registered before the ID parameters.
   - DNS hostnames, Main route table, IPv6 pool, Owner ID (copy)
   - Values: "Enabled" / "Disabled"; IPv6 CIDR as `<cidr> (<network border group>)`; IPv6 pool "Amazon" for Amazon-provided blocks.
   - Playground leaves out "Route 53 Resolver DNS Firewall rule groups" (no Route 53 Resolver pages).
-- **Tabs:** captured "Resource map" | "CIDRs" | "Flow logs" | "Tags" | "Related resources" | "Integrations". Playground: "Resource map" and "Tags".
+- **Tabs:** captured "Resource map" | "CIDRs" | "Flow logs" | "Tags" | "Related resources" | "Integrations". Playground: "Resource map", "CIDRs" and "Tags".
 - **Resource map tab:** H2 "Resource map" + Info; one control, the toggle "Show all details". Four columns, each a white card with an h4 title, a count and a description, on a grey canvas that scrolls sideways; node names stay on one line (columns at least 240 px wide):
   - "VPC" - "Your AWS virtual network": one node, the VPC.
   - "Subnets (`<n>`)" - "Subnets within this VPC": grouped by Availability Zone (h5 "us-east-1a"), each node with the zone letter badge (a green circle with "A") and the subnet's name or ID.
@@ -140,6 +144,16 @@ Static segments are registered before the ID parameters.
   - A node with a Playground page (subnet, route table and the connections that have one) has a separate arrow icon link next to its toggle, aria label "Open `<id>`", because a link cannot sit inside a button; the VPC node links only in the split panel.
 - **Tags tab** (built without a capture): `TagsTable` "Tags (`<n>`)" with "Manage tags"; EC2's modal flashes "Tags saved successfully."
 - **Not found** (convention): "VPC not found" / "The VPC `<vpc id>` does not exist in this Region." with "Back to Your VPCs". The subnet, route table and internet gateway pages use the same pattern.
+
+### CIDRs tab and Edit CIDRs (built without a capture)
+
+- **CIDRs tab:** tables "IPv4 CIDRs (`<n>`)" with the button "Edit CIDRs" (columns CIDR | Status | Primary) and "IPv6 CIDRs (`<n>`)" (CIDR | Status | Pool | Network border group), empty "No IPv6 CIDRs". Status "Associated" / "Associating" and so on.
+- **Edit CIDRs:** H1 "Edit CIDRs (`<vpc id>`)", the same tables with "Remove" per row, "Close" below (back to the CIDRs tab). Each Save and Remove takes effect at once.
+  - "Add new IPv4 CIDR" opens a form under the table: "IPv4 CIDR block" with the stepper buttons, "Cancel", "Save". Errors: the format and size texts, and "The CIDR block overlaps `<cidr>`, which the VPC already has." The other rules (same private range as the VPC) are left to the emulator.
+  - "Add new IPv6 CIDR" adds an Amazon-provided /56 at once.
+  - The primary IPv4 block has a disabled "Remove" with the reason "The primary CIDR block of a VPC cannot be removed." A block that a subnet uses is refused by the emulator.
+  - Info alert (deviation): "In the emulator, a new block gets no local route in the route tables that exist already. Route tables created afterwards have one."
+- Flashes: "IPv4 CIDR block `<cidr>` was added to `<vpc id>`.", "IPv6 CIDR block `<cidr>` was added to `<vpc id>`.", "CIDR block `<cidr>` was removed from `<vpc id>`."
 
 ### Edit VPC settings (built without a capture)
 
@@ -187,7 +201,7 @@ Fields in captured order:
 - "Name tag auto-generation" + Info, "Enter a value for the Name tag. This value will be used to auto-generate Name tags for all resources in the VPC.", checkbox "Auto-generate" (checked), input "project".
 - "IPv4 CIDR block" + Info, "Determine the starting IP and the size of your VPC using CIDR notation.", value "10.0.0.0/16", counter "65,536 IPs", icon buttons "Previous address", "Next address", "Next CIDR mask", "Previous CIDR mask", constraint "CIDR block size must be between /16 and /28."
   - "Next CIDR mask" enlarges the block (prefix - 1; disabled at /16, as captured); "Previous CIDR mask" shrinks it (prefix + 1; disabled at /28). The address buttons move by one block of the current size.
-- "IPv6 CIDR block": left out (the emulator cannot give subnets an IPv6 block, see "Emulator behaviour"; the console then creates IPv6 subnets).
+- "IPv6 CIDR block" + Info, radios "No IPv6 CIDR block" (checked) | "Amazon-provided IPv6 CIDR block". With a block every subnet gets a /64, the public subnets first.
 - "Tenancy" + Info, select "Default" | "Dedicated".
 - Expandable "Encryption settings - optional" (collapsed): "VPC encryption control ($)" as segmented "None" | "Monitor mode" | "Enforce mode".
 - "Number of Availability Zones (AZs)" + Info, "Choose the number of AZs in which to provision subnets. We recommend at least two AZs for high availability.", segmented "1" | "2" (default) | "3".
@@ -197,11 +211,12 @@ Fields in captured order:
   - Expandable "Customize subnets CIDR blocks": one field per subnet, "Public subnet CIDR block in us-east-1a" (and "Private ..."), each with its "4,096 IPs" counter and the four stepper buttons.
   - Default layout (captured for 10.0.0.0/16, 2 AZs): public 10.0.0.0/20, 10.0.16.0/20; private 10.0.128.0/20, 10.0.144.0/20. Subnets are 4 bits smaller than the VPC (at most /28); public subnets start at the VPC address, private ones at its second half.
 - "NAT gateways ($) - updated" + Info, "NAT gateway allows private resources to access the internet from any availability zone within a VPC, providing a single managed internet exit point for the entire region. Additional charges apply.", segmented "None" (default) | "Regional - new" | "Zonal". Playground: "None" | "Zonal"; "Regional - new" and the "Introducing regional NAT gateway" alert are left out (501). "Zonal" creates one NAT gateway per AZ in its public subnet (convention: the follow-up choice was not captured) and needs at least one public subnet.
+- "Egress-only internet gateway" + Info (convention), "Lets the private subnets start IPv6 connections to the internet, and blocks the connections that start there.", segmented "No" (default) | "Yes". Shown only with an IPv6 block and private subnets.
 - "VPC endpoints" + Info, "Endpoints can help reduce NAT gateway charges and improve security by accessing S3 directly from the VPC. By default, full access policy is used. You can customize this policy at any time.", segmented "None" | "S3 Gateway" (default).
 - "DNS options" + Info, checkboxes "Enable DNS hostnames" (checked), "Enable DNS resolution" (checked).
 - Expandable "Additional tags": "Add tags to the VPC and all resources within the VPC. Do not set the Name tag here. Set the Name tag under Name tag auto-generation above or directly in the visualizer.", "Add new tag", "You can add 49 more tags."
 - **Preview** (H2 "Preview", next to the form; as captured the form takes a third of the page and the Preview two thirds): the resource map with the resources to create and their generated names. Column titles "VPC" (with a "Show details" link button), "Subnets (`<n>`)", "Route tables (`<n>`)", "Network connections (`<n>`)". Names, as captured for "project": `project-vpc`; `project-subnet-public1-us-east-1a`, `project-subnet-private1-us-east-1a`, `project-subnet-public2-us-east-1b`, `project-subnet-private2-us-east-1b`; `project-rtb-public`, `project-rtb-private1-us-east-1a`, `project-rtb-private2-us-east-1b`; `project-igw`, `project-vpce-s3`. NAT gateways (convention): `project-nat-public1-us-east-1a`, with Elastic IPs `project-eip-us-east-1a`. Without auto-generation the nodes show the resource type only, and connections then have no detail line (convention). Private subnets get a blue square zone badge, public ones the green circle, as captured.
-- **What it creates:** the VPC (DNS settings, tenancy, encryption control); the subnets; with public subnets an internet gateway and one public route table (`0.0.0.0/0` to the gateway) associated with every public subnet; one private route table per private subnet (`0.0.0.0/0` to the NAT gateway of its AZ when NAT is "Zonal"); with "S3 Gateway" an S3 gateway endpoint on the private route tables (else the public one, else none). Private subnets go round the AZs (private3 is in the first AZ). Every resource gets the generated Name and the additional tags.
+- **What it creates:** the VPC (DNS settings, tenancy, encryption control); the subnets; with public subnets an internet gateway and one public route table (`0.0.0.0/0` to the gateway) associated with every public subnet; one private route table per private subnet (`0.0.0.0/0` to the NAT gateway of its AZ when NAT is "Zonal"); with an IPv6 block a `::/0` route to the internet gateway on the public route table and, with "Egress-only internet gateway", that gateway (`project-eigw`) with a `::/0` route on every private route table; with "S3 Gateway" an S3 gateway endpoint on the private route tables (else the public one, else none). Private subnets go round the AZs (private3 is in the first AZ). Every resource gets the generated Name and the additional tags.
 - **Form behaviour (convention):**
   - Unchecking "Auto-generate" disables the value input; errors "Enter a value for the Name tag." and "The value can be up to 200 characters long."
   - AZ counts above the Region's zone count are disabled. "Customize AZs" errors: "Choose a different Availability Zone for each AZ." and "Choose an Availability Zone."
@@ -222,10 +237,10 @@ Fields in captured order:
 ## Subnets (06)
 
 - H1 "Subnets (`<n>`)" + Info. Actions: refresh icon button ("Refresh subnets"), "Actions", "Create subnet" (primary).
-- **Actions menu**, captured order: Create subnet; View details; Create flow log; Edit subnet settings; Edit IPv6 CIDRs; Replace network ACL; Replace route table; Edit CIDR reservations; Share subnet; Manage tags; Delete subnet. Playground lists: "Create subnet", "View details", "Edit subnet settings", "Replace network ACL" (opens Edit network ACL association), "Replace route table" (opens Edit route table association), "Manage tags", "Delete subnet". Multi selection in the console; Playground allows several rows for "Delete subnet" and needs exactly one for the other items.
+- **Actions menu**, captured order: Create subnet; View details; Create flow log; Edit subnet settings; Edit IPv6 CIDRs; Replace network ACL; Replace route table; Edit CIDR reservations; Share subnet; Manage tags; Delete subnet. Playground lists: "Create subnet", "View details", "Edit subnet settings", "Edit IPv6 CIDRs", "Replace network ACL" (opens Edit network ACL association), "Replace route table" (opens Edit route table association), "Edit CIDR reservations", "Manage tags", "Delete subnet". Multi selection in the console; Playground allows several rows for "Delete subnet" and needs exactly one for the other items.
 - Property filter, placeholder "Find subnets by attribute or tag".
 - **Columns**, captured order: Name | Subnet ID | State | VPC | Block Public Access | IPv4 CIDR | IPv6 CIDR | IPv6 CIDR association ID | Available IPv4 addresses | Availability Zone | Network border group | Route table | Internet access | Network ACL | Default subnet | Auto-assign public IPv4 address | Auto-assign customer-owned IPv4 address | Customer-owned IPv4 pool | Auto-assign IPv6 address | Owner ID.
-  - Playground leaves out the columns that are always empty in the emulator: IPv6 CIDR, IPv6 CIDR association ID, Auto-assign customer-owned IPv4 address, Customer-owned IPv4 pool, Auto-assign IPv6 address.
+  - Playground leaves out the columns that are always empty in the emulator: Auto-assign customer-owned IPv4 address, Customer-owned IPv4 pool.
   - VPC shows "`<vpc id>` | `<name>`" (convention) and links to the VPC; Route table "`<rtb id>` | `<name>`" links to the route table (the explicit association or the VPC's main route table). Availability Zone reads "`<zone id>` (`<zone name>`)" as captured. Internet access "Yes (public)" when the subnet's route table has a route to an internet gateway, "No" otherwise (convention). Network ACL links to the network ACL. Network border group comes from DescribeAvailabilityZones (subnets have no such field in the emulator).
 - Split panel "Select a subnet" with the hint "Select a subnet above to see its details."; with one selected, header `<subnet id> / <name>` and the details container; with several, "`<n>` subnets selected" / "Select one subnet to see its details.". The single-subnet Actions items are then disabled with the reason "Select one subnet." (conventions).
 - The list takes `?subnetId=` (repeatable) and `?vpcId=` as URL filters, used after Create subnet.
@@ -237,16 +252,31 @@ Fields in captured order:
 - **Container "Details"** (no Info), 4 columns as captured, without the fields the emulator never fills:
   - Subnet ID (copy), IPv4 CIDR (copy), Availability Zone (copy), Network ACL
   - Subnet ARN (copy), Available IPv4 addresses (copy), Network border group (copy), Default subnet, IPv6-only, DNS64
-  - State, IPv6 CIDR, VPC (link), Auto-assign public IPv4 address, Hostname type ("IP name" / "Resource name"), Owner (copy)
+  - State, IPv6 CIDR, IPv6 CIDR association ID, VPC (link), Auto-assign public IPv4 address, Hostname type ("IP name" / "Resource name"), Owner (copy)
   - Block Public Access, Route table (link), Auto-assign IPv6 address, Resource name DNS A record, Resource name DNS AAAA record
-  - Left out: Auto-assign customer-owned IPv4 address, Customer-owned IPv4 pool, Outpost ID, IPv4 and IPv6 CIDR reservations, IPv6 CIDR association ID.
-- **Tabs:** captured "Flow logs" (selected) | "Route table" | "Network ACL" | "CIDR reservations" | "Sharing" | "Tags" | "Related resources". Playground: "Route table", "Network ACL" (both in `vpc-security.md` "From a subnet") and "Tags".
+  - Left out: Auto-assign customer-owned IPv4 address, Customer-owned IPv4 pool, Outpost ID, IPv4 and IPv6 CIDR reservations (they have their own tab).
+- **Tabs:** captured "Flow logs" (selected) | "Route table" | "Network ACL" | "CIDR reservations" | "Sharing" | "Tags" | "Related resources". Playground: "Route table", "Network ACL" (both in `vpc-security.md` "From a subnet"), "CIDR reservations" and "Tags".
 
 ### Edit subnet settings (built without a capture)
 
 - H1 "Edit subnet settings". Container "Subnet": Subnet ID, Name (text). Container "Auto-assign IP settings": checkbox "Enable auto-assign public IPv4 address". Container "Resource-based name (RBN) settings": "Hostname type" radios "Resource name" | "IP name"; checkbox "Enable resource name DNS A record on launch". Footer "Cancel", "Save".
-- The IPv6 settings (auto-assign IPv6, AAAA record, DNS64) are left out: no subnet has an IPv6 block in the emulator, which accepts them anyway.
+- With an IPv6 block: "Enable auto-assign IPv6 address" (first in "Auto-assign IP settings"), "Enable resource name DNS AAAA record on launch" (last in the RBN container) and a container "DNS64 settings" + Info with "Enable DNS64". The emulator keeps these settings on after the block is removed, so the page also shows them while one of them is on.
 - Only changed settings are sent, one ModifySubnetAttribute each; without changes the page goes back without a request. Flash (convention): "You have successfully modified the settings for `<subnet id>`."
+
+### Edit IPv6 CIDRs (built without a capture)
+
+- H1 "Edit IPv6 CIDRs (`<subnet id>`)". Table "IPv6 CIDRs (`<n>`)", columns CIDR | Association ID | Actions ("Remove"), button "Add IPv6 CIDR", empty "No IPv6 CIDRs" / "This subnet has no IPv6 CIDR block.". Button "Close" below, back to the details page.
+- "Add IPv6 CIDR" opens a form under the table: "IPv6 VPC CIDR block" select and "IPv6 subnet CIDR block" with "Previous IPv6 address" and "Next IPv6 address", filled in with the first /64 that no subnet of the VPC uses. "Cancel", "Save". Each Save and Remove takes effect at once.
+- A subnet has at most one IPv6 block: the button is then disabled with "A subnet can have one IPv6 CIDR block.". For a VPC without an IPv6 block an info alert "The VPC has no IPv6 CIDR block" links to the VPC's Edit CIDRs page.
+- Errors: "Enter an IPv6 CIDR block such as 2001:db8::/64.", "The size of an IPv6 subnet CIDR block must be /64.", "The subnet CIDR block must be within the VPC CIDR block `<cidr>`.", "Another subnet uses this CIDR block."
+- Flashes: "IPv6 CIDR block `<cidr>` was added to `<subnet id>`.", "IPv6 CIDR block `<cidr>` was removed from the subnet."
+
+### CIDR reservations (built without a capture)
+
+- **Tab:** tables "IPv4 CIDR reservations (`<n>`)" with the button "Edit CIDR reservations", and "IPv6 CIDR reservations (`<n>`)". Columns CIDR | Reservation ID | Reservation type ("Prefix" / "Explicit") | Description. Empty "No IPv4 CIDR reservations" / "This subnet reserves no IPv4 addresses." (and the same for IPv6).
+- **Edit CIDR reservations:** H1 "Edit CIDR reservations (`<subnet id>`)", the same tables with "Remove" per row and the buttons "Add IPv4 CIDR reservation" and "Add IPv6 CIDR reservation" (disabled without an IPv6 block: "The subnet has no IPv6 CIDR block."), "Close" below. The form has "Reservation type" ("Prefix", "Only for the prefixes that are assigned to network interfaces." | "Explicit", "Only for the addresses that you assign by hand."), "CIDR block" and "Description - optional" (up to 255 characters). A reservation cannot be changed, only removed.
+- Errors: "Enter an IPv4 CIDR block such as 10.0.0.16/28.", "Enter an IPv6 CIDR block such as 2001:db8::/80.", "The CIDR block must be within the subnet CIDR block `<cidr>`.", "The CIDR block overlaps the reservation `<cidr>`."
+- Flashes: "CIDR reservation `<cidr>` was created.", "CIDR reservation `<cidr>` was removed."
 
 ### Edit route table association (built without a capture)
 
@@ -257,16 +287,17 @@ Fields in captured order:
 ### Create subnet (08)
 
 - H1 "Create subnet" + Info.
-- Container "VPC": "VPC ID", "Create subnets in this VPC.", VPC select; then "Associated VPC CIDRs" with the key "IPv4 CIDRs" and the VPC's blocks.
+- Container "VPC": "VPC ID", "Create subnets in this VPC.", VPC select; then "Associated VPC CIDRs" with the keys "IPv4 CIDRs" and "IPv6 CIDRs" and the VPC's blocks.
 - Container "Subnet settings", "Specify the CIDR blocks and Availability Zone for the subnet." One section per subnet, H4 "Subnet `<i>` of `<n>`":
   - "Subnet name", "Create a tag with a key of 'Name' and a value that you specify.", placeholder "my-subnet-01", constraint "The name can be up to 256 characters long."
   - "Availability Zone" + Info, "Choose the zone in which your subnet will reside, or let Amazon choose one for you.", select "No preference" plus the zones ("`<zone id>` (`<zone name>`)").
   - "IPv4 VPC CIDR block" + Info, "Choose the VPC's IPv4 CIDR block for the subnet. The subnet's IPv4 CIDR must lie within this block.", select of the VPC's blocks.
   - "IPv4 subnet CIDR block", placeholder the VPC block with a /20 (for example "172.31.0.0/20"), with the four stepper buttons (disabled while empty) and the IP counter.
+  - With an IPv6 VPC (convention): "IPv6 VPC CIDR block - optional" + Info, "Choose the VPC's IPv6 CIDR block to give the subnet IPv6 addresses.", select "No IPv6 CIDR block" plus the VPC's blocks; then "IPv6 subnet CIDR block", filled in with the first free /64, with the buttons and errors of Edit IPv6 CIDRs. Two sections with the same block: "Subnet `<j>` uses this CIDR block."
   - Expandable "Tags - optional" (expanded), "No tags associated with the resource.", "Add new tag", "You can add 50 more tags."
   - "Remove" (aria label "Remove subnet `<i>`").
 - "Add new subnet" below the container. Footer "Cancel", "Create subnet".
-- As built: the placeholder is the VPC address with /20 (or the VPC's own size when it is smaller); "IPv4 VPC CIDR block" lists the VPC's primary block (secondary blocks cannot be added in Playground); "Remove" shows from two sections on. Errors (convention): "Select a VPC.", "Enter an IPv4 CIDR block.", the format and size texts, "The subnet CIDR block must be within the VPC CIDR block `<cidr>`.", "This CIDR block overlaps with the CIDR block of subnet `<j>`.", "The name can be up to 256 characters long." Overlap with existing subnets is left to the emulator (`InvalidSubnet.Conflict`, 409).
+- As built: the placeholder is the VPC address with /20 (or the VPC's own size when it is smaller); "IPv4 VPC CIDR block" starts with the VPC's primary block; "Remove" shows from two sections on. Errors (convention): "Select a VPC.", "Enter an IPv4 CIDR block.", the format and size texts, "The subnet CIDR block must be within the VPC CIDR block `<cidr>`.", "This CIDR block overlaps with the CIDR block of subnet `<j>`.", "The name can be up to 256 characters long." Overlap with existing subnets is left to the emulator (`InvalidSubnet.Conflict`, 409).
 - The subnets are created one by one in order (`POST /api/vpc/subnets`, 201 `{ subnets, failure }`); the first failure stops and keeps the ones created. Flash (convention): "You have successfully created `<n>` subnet(s): `<subnet id>`, ..." and the Subnets list filtered to them. On a partial failure: the success flash for the created ones plus the error flash "Failed to create subnet `<cidr>`" with "`<message>` The subnets after it were not created."; the created sections leave the form and the rest stay for another try. When the first subnet fails, nothing is created and the error shows as usual.
 - The page is not a native form, so Enter in a field does nothing.
 
@@ -363,7 +394,7 @@ Release 1.0.553 (commit `d587c760`, 2026-11-21). An operation is a stub when its
 
 ### Source scan (2026-11-21)
 
-`services/service-com-amazonaws-ec2-amazonec2/src/ops` has 815 operation files. Of the VPC operations, two are stubs: `DisassociateVpcCidrBlock` and `EnableVgwRoutePropagation`. Implemented (among others): Describe, Create and Delete for VPCs, subnets, route tables, routes, internet gateways, egress-only internet gateways, NAT gateways, network ACLs, DHCP option sets, VPC endpoints and peering connections; Attach and Detach internet gateway; Associate, Disassociate and ReplaceRouteTableAssociation; ReplaceRoute; Describe and ModifyVpcAttribute; ModifySubnetAttribute; ModifyVpcTenancy; AssociateVpcCidrBlock; Associate and DisassociateSubnetCidrBlock; the subnet CIDR reservation operations; ReplaceNetworkAclAssociation; CreateFlowLogs; DescribeManagedPrefixLists, DescribePrefixLists; the carrier, customer, VPN and transit gateway describes; DescribeVpcBlockPublicAccessOptions; the VPC encryption control operations.
+`services/service-com-amazonaws-ec2-amazonec2/src/ops` has 815 operation files. Of the VPC operations, two were stubs on that release: `DisassociateVpcCidrBlock` and `EnableVgwRoutePropagation`. Both work on 1.0.1341. Implemented (among others): Describe, Create and Delete for VPCs, subnets, route tables, routes, internet gateways, egress-only internet gateways, NAT gateways, network ACLs, DHCP option sets, VPC endpoints and peering connections; Attach and Detach internet gateway; Associate, Disassociate and ReplaceRouteTableAssociation; ReplaceRoute; Describe and ModifyVpcAttribute; ModifySubnetAttribute; ModifyVpcTenancy; AssociateVpcCidrBlock; Associate and DisassociateSubnetCidrBlock; the subnet CIDR reservation operations; ReplaceNetworkAclAssociation; CreateFlowLogs; DescribeManagedPrefixLists, DescribePrefixLists; the carrier, customer, VPN and transit gateway describes; DescribeVpcBlockPublicAccessOptions; the VPC encryption control operations.
 
 ### Read-only probe (2026-11-21)
 
@@ -385,7 +416,7 @@ Probe resources were named `lc-vpc-probe-*` in `10.240.0.0/12` and deleted; no i
 - **Subnets:**
   - Overlap answers `InvalidSubnet.Conflict` (400, mapped to 409); a block outside the VPC or smaller than /28 or larger than /16 answers `InvalidSubnet.Range` (400); an unaligned block is normalised (`10.248.65.5/24` became `10.248.65.0/24`). An unknown zone answers `InvalidParameterValue` naming the three zones. Without a zone the subnet goes to us-east-1a.
   - Available IPv4 addresses are the block minus 5 (4,091 for a /20, 251 for a /24). New subnets join the VPC's default network ACL.
-  - **CreateSubnet with an IPv6 block answers 501** ("CreateSubnet with an IPv6 CIDR block is scaffolded but not implemented"), so no subnet can have IPv6 and "VPC and more" leaves IPv6 out.
+  - CreateSubnet with an IPv6 block answered 501 on this release; it works on 1.0.1341 ("CIDR blocks and IPv6" below). IPv6-only subnets still answer 501.
   - ModifySubnetAttribute works for MapPublicIpOnLaunch, the hostname type and the resource name A record, and also accepts the IPv6 settings (AAAA record, DNS64, AssignIpv6AddressOnCreation) on IPv4-only subnets, which AWS refuses.
 - **Internet gateways:** an attachment reads `available` (the console shows "Attached"). One internet gateway per VPC: a second answers `InvalidParameterValue` "Network `<vpc id>` already has an internet gateway attached". Attaching an attached gateway answers `Resource.AlreadyAssociated`; detaching from the wrong VPC `Gateway.NotAttached`; deleting an attached one `DependencyViolation`. Describing a missing ID answers `InvalidInternetGatewayID.NotFound`, but deleting a missing ID answers `InvalidInternetGatewayId.Malformed` (400).
 - **Route tables and routes:**
@@ -410,3 +441,12 @@ Probe resources were named `lc-vpc-probe-*` in `10.240.0.0/12` and deleted; no i
 - VPC endpoint states come back lower case (`available`), although the SDK enum is capitalised; the internet gateway attachment state `available` is missing from the SDK's `AttachmentStatus` type.
 - ReplaceRouteTableAssociation onto the main table creates an explicit association with it (`Main` false), so Playground uses DisassociateRouteTable to move a subnet back to the main table.
 - A route to an instance reads back with `InstanceId` only, without the interface ID. `::/0` to a network interface is accepted in a VPC without IPv6.
+
+### CIDR blocks and IPv6 (1.0.1341)
+
+- **VPC blocks:** AssociateVpcCidrBlock takes a /16 to /28 from the same private range as the primary block (or 100.64.0.0/10), and normalises an unaligned one. A block that overlaps the VPC answers `InvalidParameterValue`. Removing the primary block answers `OperationNotPermitted`, removing one that a subnet uses `InvalidCidrBlock.InUse`. Removed blocks stay in DescribeVpcs as `disassociated`; Playground hides them.
+- **An existing route table, the main one included, gets no local route for a block added later.** A table created afterwards has it.
+- An Amazon-provided block added later has a network border group only when the request names one, so Playground sends the Region.
+- **Subnet blocks:** one IPv6 /64 per subnet (a second answers `CidrLimitExceeded`); outside the VPC's block `InvalidSubnet.Range`, one that is taken `InvalidSubnet.Conflict`. The block can be removed while auto-assign IPv6 is on, and the setting stays on.
+- **CIDR reservations:** IPv4 and IPv6, both types. One outside the subnet or over another reservation is refused. The available IPv4 address count does not change with a reservation.
+- An IPAM-allocated block for an existing VPC and IPv6-only subnets answer 501.

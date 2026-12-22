@@ -4,15 +4,17 @@ import { queryKeys } from '../../api/queries';
 import { removeQueriesOnceUnused } from '../../api/remove-queries-once-unused';
 
 /** The second segment of every VPC query key; one per area folder with data of its own. */
-export type VpcQueryArea =
-  | 'dashboard'
-  | 'vpcs'
-  | 'subnets'
-  | 'route-tables'
-  | 'internet-gateways'
-  | 'availability-zones'
-  | 'nat-gateways'
-  | 'network-acls';
+export const VPC_QUERY_AREAS = [
+  'dashboard',
+  'vpcs',
+  'subnets',
+  'route-tables',
+  'internet-gateways',
+  'availability-zones',
+  'nat-gateways',
+  'network-acls',
+] as const;
+export type VpcQueryArea = (typeof VPC_QUERY_AREAS)[number];
 
 /** EC2's VPC, subnet and security group pickers, which VPC changes make stale. */
 const EC2_NETWORK_KEY = ['ec2', 'network'] as const;

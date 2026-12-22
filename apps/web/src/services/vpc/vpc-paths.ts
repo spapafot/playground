@@ -6,8 +6,8 @@ const ROUTE_TABLES_PATH = `${VPC_BASE_PATH}/route-tables`;
 const INTERNET_GATEWAYS_PATH = `${VPC_BASE_PATH}/internet-gateways`;
 
 /** Detail page tabs kept in ?tab=, so a tab can be linked. */
-export type VpcDetailTab = 'resource-map' | 'tags';
-export type SubnetDetailTab = 'route-table' | 'network-acl' | 'tags';
+export type VpcDetailTab = 'resource-map' | 'cidrs' | 'tags';
+export type SubnetDetailTab = 'route-table' | 'network-acl' | 'cidr-reservations' | 'tags';
 export type RouteTableDetailTab = 'routes' | 'subnet-associations' | 'tags';
 export type InternetGatewayDetailTab = 'tags';
 
@@ -52,6 +52,8 @@ export const vpcPaths = {
     withQuery(child(VPCS_PATH, vpcId), { [VPC_SEARCH_PARAMS.tab]: tab }),
   editVpcSettingsPattern: `${VPCS_PATH}/:vpcId/edit-settings`,
   editVpcSettings: (vpcId: string) => `${child(VPCS_PATH, vpcId)}/edit-settings`,
+  editVpcCidrsPattern: `${VPCS_PATH}/:vpcId/edit-cidrs`,
+  editVpcCidrs: (vpcId: string) => `${child(VPCS_PATH, vpcId)}/edit-cidrs`,
   attachVpcInternetGatewayPattern: `${VPCS_PATH}/:vpcId/attach-internet-gateway`,
   attachVpcInternetGateway: (vpcId: string) => `${child(VPCS_PATH, vpcId)}/attach-internet-gateway`,
 
@@ -70,6 +72,11 @@ export const vpcPaths = {
   editSubnetNetworkAclPattern: `${SUBNETS_PATH}/:subnetId/edit-network-acl-association`,
   editSubnetNetworkAcl: (subnetId: string) =>
     `${child(SUBNETS_PATH, subnetId)}/edit-network-acl-association`,
+  editSubnetIpv6CidrsPattern: `${SUBNETS_PATH}/:subnetId/edit-ipv6-cidrs`,
+  editSubnetIpv6Cidrs: (subnetId: string) => `${child(SUBNETS_PATH, subnetId)}/edit-ipv6-cidrs`,
+  editCidrReservationsPattern: `${SUBNETS_PATH}/:subnetId/edit-cidr-reservations`,
+  editCidrReservations: (subnetId: string) =>
+    `${child(SUBNETS_PATH, subnetId)}/edit-cidr-reservations`,
 
   routeTables: ROUTE_TABLES_PATH,
   createRouteTablePattern: `${ROUTE_TABLES_PATH}/create`,

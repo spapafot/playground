@@ -37,6 +37,7 @@ const FILTERING_PROPERTIES = [
   { key: 'state', propertyLabel: 'State', operators: [':', '=', '!='] },
   { key: 'vpcId', propertyLabel: 'VPC', operators: [':', '=', '!='] },
   { key: 'cidrBlock', propertyLabel: 'IPv4 CIDR', operators: [':', '=', '!='] },
+  { key: 'ipv6CidrBlock', propertyLabel: 'IPv6 CIDR', operators: [':', '=', '!='] },
   { key: 'availabilityZone', propertyLabel: 'Availability Zone', operators: [':', '=', '!='] },
   { key: 'routeTableId', propertyLabel: 'Route table', operators: [':', '=', '!='] },
   { key: 'networkAclId', propertyLabel: 'Network ACL', operators: [':', '=', '!='] },
@@ -84,6 +85,17 @@ const COLUMNS: TableProps.ColumnDefinition<SubnetSummary>[] = [
     header: 'IPv4 CIDR',
     cell: (subnet) => formatValue(subnet.cidrBlock),
     sortingField: 'cidrBlock',
+  },
+  {
+    id: 'ipv6CidrBlock',
+    header: 'IPv6 CIDR',
+    cell: (subnet) => formatValue(subnet.ipv6CidrBlock),
+    sortingField: 'ipv6CidrBlock',
+  },
+  {
+    id: 'ipv6CidrAssociationId',
+    header: 'IPv6 CIDR association ID',
+    cell: (subnet) => formatValue(subnet.ipv6CidrAssociationId),
   },
   {
     id: 'availableIps',
@@ -134,6 +146,11 @@ const COLUMNS: TableProps.ColumnDefinition<SubnetSummary>[] = [
     id: 'mapPublicIp',
     header: 'Auto-assign public IPv4 address',
     cell: (subnet) => formatYesNo(subnet.mapPublicIpOnLaunch),
+  },
+  {
+    id: 'assignIpv6',
+    header: 'Auto-assign IPv6 address',
+    cell: (subnet) => formatYesNo(subnet.assignIpv6AddressOnCreation),
   },
   { id: 'owner', header: 'Owner ID', cell: (subnet) => formatValue(subnet.ownerId) },
 ];

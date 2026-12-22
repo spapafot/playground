@@ -13,6 +13,12 @@ export const networkAclIdSchema = idSchema('acl', 'acl-0123abcd');
 export const natGatewayIdSchema = idSchema('nat', 'nat-0123abcd');
 export const allocationIdSchema = idSchema('eipalloc', 'eipalloc-0123abcd');
 export const addressAssociationIdSchema = idSchema('eipassoc', 'eipassoc-0123abcd');
+export const vpcCidrAssociationIdSchema = idSchema('vpc-cidr-assoc', 'vpc-cidr-assoc-0123abcd');
+export const subnetCidrAssociationIdSchema = idSchema(
+  'subnet-cidr-assoc',
+  'subnet-cidr-assoc-0123abcd',
+);
+export const cidrReservationIdSchema = idSchema('scr', 'scr-0123abcd');
 export const networkInterfaceIdSchema = idSchema('eni', 'eni-0123abcd');
 export const instanceIdSchema = idSchema('i', 'i-0123abcd');
 
@@ -39,3 +45,9 @@ export const ipv4CidrSchema = z
 
 /** An IPv6 CIDR block such as 2001:db8::/64; the emulator checks the size and range. */
 export const ipv6CidrSchema = z.cidrv6({ error: 'Expected an IPv6 CIDR block such as ::/0' });
+
+/** The only size a subnet's IPv6 block can have in the emulator. */
+export const subnetIpv6CidrSchema = ipv6CidrSchema.refine(
+  (cidr) => cidr.endsWith('/64'),
+  'Expected an IPv6 CIDR block with the size /64',
+);

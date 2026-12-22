@@ -5,6 +5,7 @@ import ExpandableSection from '@cloudscape-design/components/expandable-section'
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
+import RadioGroup from '@cloudscape-design/components/radio-group';
 import SegmentedControl from '@cloudscape-design/components/segmented-control';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
@@ -89,7 +90,7 @@ function SubnetCidrFields({ values, errors, zoneNames, onChange }: SubnetFieldsP
   );
 }
 
-/** "VPC and more" (05) in the captured field order, without IPv6 and Regional NAT (501). */
+/** "VPC and more" (05) in the captured field order, without Regional NAT (501). */
 export function VpcAndMoreFields({
   resourcesField,
   values,
@@ -143,6 +144,19 @@ export function VpcAndMoreFields({
             value={values.cidrBlock}
             onChange={(cidrBlock) => onChange({ cidrBlock, ...resetLayout })}
           />
+          <FormField label="IPv6 CIDR block" info={<InfoLink topic="IPv6 CIDR block" />}>
+            <RadioGroup
+              ariaLabel="IPv6 CIDR block"
+              value={values.ipv6}
+              onChange={({ detail }) =>
+                onChange({ ipv6: detail.value === 'amazon' ? 'amazon' : 'none' })
+              }
+              items={[
+                { value: 'none', label: 'No IPv6 CIDR block' },
+                { value: 'amazon', label: 'Amazon-provided IPv6 CIDR block' },
+              ]}
+            />
+          </FormField>
           <FormField label="Tenancy" info={<InfoLink topic="Tenancy" />}>
             <Select
               selectedOption={
@@ -299,6 +313,25 @@ export function VpcAndMoreFields({
               }
             />
           </FormField>
+          {values.ipv6 === 'amazon' && values.privateSubnetsPerAz > 0 && (
+            <FormField
+              label="Egress-only internet gateway"
+              info={<InfoLink topic="Egress-only internet gateway" />}
+              description="Lets the private subnets start IPv6 connections to the internet, and blocks the connections that start there."
+            >
+              <SegmentedControl
+                label="Egress-only internet gateway"
+                selectedId={values.egressOnlyInternetGateway ? 'yes' : 'no'}
+                options={[
+                  { id: 'no', text: 'No' },
+                  { id: 'yes', text: 'Yes' },
+                ]}
+                onChange={({ detail }) =>
+                  onChange({ egressOnlyInternetGateway: detail.selectedId === 'yes' })
+                }
+              />
+            </FormField>
+          )}
           <FormField
             label="VPC endpoints"
             info={<InfoLink topic="VPC endpoints" />}

@@ -112,7 +112,7 @@ describe('EditSubnetSettingsPage', () => {
     ]);
   });
 
-  it('should leave out the IPv6 settings the emulator cannot use', async () => {
+  it('should leave out the IPv6 settings of a subnet without IPv6', async () => {
     // Arrange
     mockApi({ [SUBNET_API]: { body: { subnet: createSubnet() } } });
 
@@ -125,6 +125,51 @@ describe('EditSubnetSettingsPage', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/AAAA/)).not.toBeInTheDocument();
     expect(screen.queryByText(/DNS64/)).not.toBeInTheDocument();
+  });
+
+  it('should save the IPv6 settings of a subnet with an IPv6 block', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [SUBNET_API]: { body: { subnet: createSubnet({ ipv6CidrBlock: '2600:1f00:4:f01::/64' }) } },
+      [`PATCH ${SUBNET_API}/settings`]: { status: 204 },
+    });
+    renderApp(vpcPaths.editSubnetSettings(SUBNET_ID));
+    await user.click(
+      await screen.findByRole('checkbox', { name: 'Enable auto-assign IPv6 address' }),
+    );
+    await user.click(screen.getByRole('checkbox', { name: 'Enable DNS64' }));
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Enable resource name DNS AAAA record on launch' }),
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`You have successfully modified the settings for ${SUBNET_ID}.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', `${SUBNET_API}/settings`)).toEqual([
+      {
+        assignIpv6AddressOnCreation: true,
+        enableDns64: true,
+        enableResourceNameDnsAAAARecord: true,
+      },
+    ]);
+  });
+
+  it('should still offer an IPv6 setting that stayed on after the block was removed', async () => {
+    // Arrange
+    mockApi({
+      [SUBNET_API]: { body: { subnet: createSubnet({ assignIpv6AddressOnCreation: true }) } },
+    });
+
+    // Act
+    renderApp(vpcPaths.editSubnetSettings(SUBNET_ID));
+
+    // Assert
+    expect(
+      await screen.findByRole('checkbox', { name: 'Enable auto-assign IPv6 address' }),
+    ).toBeChecked();
   });
 
   it('should go back without a request when nothing changed', async () => {

@@ -44,7 +44,7 @@ interface VpcRow extends VpcSummary {
 function toRow(vpc: VpcSummary): VpcRow {
   return {
     ...vpc,
-    ipv4Cidrs: formatList(vpc.ipv4CidrBlocks),
+    ipv4Cidrs: formatList(vpc.ipv4CidrBlocks.map((block) => block.cidrBlock)),
     ipv6Cidrs: formatList(vpc.ipv6CidrBlocks.map((block) => block.cidrBlock)),
     encryptionControlId: formatValue(vpc.encryptionControl?.id),
     encryptionControlMode: formatEncryptionMode(vpc.encryptionControl?.mode),

@@ -17,6 +17,7 @@ import {
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
 import { VpcRequestError } from '../vpc-errors.js';
+import { isActiveCidrState } from '../vpc-cidrs.js';
 import { listNetworkAcls, listRouteTables, mainRouteTable } from '../vpc-lookups.js';
 import {
   createEncryptionControl,
@@ -28,7 +29,6 @@ import {
 const NAME_TAG_KEY = 'Name';
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
-const ACTIVE_CIDR_STATES = new Set(['associating', 'associated']);
 // The console names the pool of Amazon-provided IPv6 blocks "Amazon"; the emulator reports
 // only IpSource "amazon"
 const AMAZON_IPV6_POOL = 'Amazon';
@@ -44,8 +44,19 @@ export interface VpcEncryptionControlSummary {
   state: string | null;
 }
 
-export interface VpcIpv6CidrBlock {
+export interface VpcIpv4CidrBlock {
+  associationId: string;
   cidrBlock: string;
+  /** "associating" or "associated"; removed blocks are left out. */
+  state: string | null;
+  /** The block the VPC was created with, which cannot be removed. */
+  isPrimary: boolean;
+}
+
+export interface VpcIpv6CidrBlock {
+  associationId: string;
+  cidrBlock: string;
+  state: string | null;
   networkBorderGroup: string | null;
   pool: string | null;
 }
@@ -57,7 +68,7 @@ export interface VpcSummary {
   /** The primary IPv4 block. */
   cidrBlock: string | null;
   /** Every associated IPv4 block, the primary one first. */
-  ipv4CidrBlocks: string[];
+  ipv4CidrBlocks: VpcIpv4CidrBlock[];
   ipv6CidrBlocks: VpcIpv6CidrBlock[];
   dhcpOptionsId: string | null;
   mainRouteTableId: string | null;
@@ -86,23 +97,28 @@ interface VpcLookups {
   encryptionControls: readonly VpcEncryptionControl[];
 }
 
-function toIpv6CidrBlocks(vpc: Vpc): VpcIpv6CidrBlock[] {
+export function toIpv6CidrBlocks(vpc: Vpc): VpcIpv6CidrBlock[] {
   return (vpc.Ipv6CidrBlockAssociationSet ?? [])
-    .filter((block) => ACTIVE_CIDR_STATES.has(block.Ipv6CidrBlockState?.State ?? ''))
+    .filter((block) => isActiveCidrState(block.Ipv6CidrBlockState?.State))
     .map((block) => ({
+      associationId: block.AssociationId ?? '',
+      state: block.Ipv6CidrBlockState?.State ?? null,
       cidrBlock: block.Ipv6CidrBlock ?? '',
       networkBorderGroup: block.NetworkBorderGroup ?? null,
       pool: block.Ipv6Pool ?? (block.IpSource === AMAZON_IP_SOURCE ? AMAZON_IPV6_POOL : null),
     }));
 }
 
-function toIpv4CidrBlocks(vpc: Vpc): string[] {
-  const associated = (vpc.CidrBlockAssociationSet ?? [])
-    .filter((block) => ACTIVE_CIDR_STATES.has(block.CidrBlockState?.State ?? ''))
-    .flatMap((block) => (block.CidrBlock ? [block.CidrBlock] : []));
-  const primary = vpc.CidrBlock;
-  if (!primary) return associated;
-  return [primary, ...associated.filter((block) => block !== primary)];
+export function toIpv4CidrBlocks(vpc: Vpc): VpcIpv4CidrBlock[] {
+  const blocks = (vpc.CidrBlockAssociationSet ?? [])
+    .filter((block) => isActiveCidrState(block.CidrBlockState?.State))
+    .map((block) => ({
+      associationId: block.AssociationId ?? '',
+      cidrBlock: block.CidrBlock ?? '',
+      state: block.CidrBlockState?.State ?? null,
+      isPrimary: block.CidrBlock === vpc.CidrBlock,
+    }));
+  return [...blocks.filter((block) => block.isPrimary), ...blocks.filter((b) => !b.isPrimary)];
 }
 
 function toEncryptionControl(

@@ -17,6 +17,7 @@ interface OpenVpcModal {
 const ACTION_IDS = {
   create: 'create',
   editSettings: 'edit-settings',
+  editCidrs: 'edit-cidrs',
   attach: 'attach',
   attachInternetGateway: 'attach-internet-gateway',
   manageTags: 'manage-tags',
@@ -34,15 +35,13 @@ interface VpcActionsOptions {
 interface VpcActions {
   items: ButtonDropdownProps.ItemOrGroup[];
   onItemClick: (id: string) => void;
-  /** For the Tags tab's own "Manage tags" button. */
-  openManageTags: () => void;
   /** The open modal, if any; render it next to the menu. */
   modal: ReactNode;
 }
 
 /**
  * The VPC Actions menu, in the console's order with the items Playground builds: Create VPC,
- * Edit VPC settings, Attach > Internet gateway, Manage tags, Delete VPC.
+ * Edit VPC settings, Edit CIDRs, Attach > Internet gateway, Manage tags, Delete VPC.
  */
 export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptions): VpcActions {
   const navigate = useNavigate();
@@ -52,6 +51,7 @@ export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptio
   const items: ButtonDropdownProps.ItemOrGroup[] = [
     ...(includeCreate ? [{ id: ACTION_IDS.create, text: 'Create VPC' }] : []),
     { id: ACTION_IDS.editSettings, text: 'Edit VPC settings', disabled: noVpc },
+    { id: ACTION_IDS.editCidrs, text: 'Edit CIDRs', disabled: noVpc },
     {
       id: ACTION_IDS.attach,
       text: 'Attach',
@@ -74,6 +74,7 @@ export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptio
     }
     if (!vpc) return;
     if (id === ACTION_IDS.editSettings) navigate(vpcPaths.editVpcSettings(vpc.vpcId));
+    if (id === ACTION_IDS.editCidrs) navigate(vpcPaths.editVpcCidrs(vpc.vpcId));
     if (id === ACTION_IDS.attachInternetGateway) {
       navigate(vpcPaths.attachVpcInternetGateway(vpc.vpcId));
     }
@@ -106,9 +107,5 @@ export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptio
     );
   }
 
-  function openManageTags(): void {
-    if (vpc) setOpenModal({ kind: 'tags', vpc });
-  }
-
-  return { items, onItemClick, openManageTags, modal };
+  return { items, onItemClick, modal };
 }

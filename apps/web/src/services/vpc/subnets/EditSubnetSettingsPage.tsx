@@ -25,13 +25,27 @@ interface SettingsDraft {
   mapPublicIpOnLaunch: boolean;
   hostnameType: HostnameType;
   enableResourceNameDnsARecord: boolean;
+  assignIpv6AddressOnCreation: boolean;
+  enableDns64: boolean;
+  enableResourceNameDnsAAAARecord: boolean;
 }
+
+const SWITCHES = [
+  'mapPublicIpOnLaunch',
+  'enableResourceNameDnsARecord',
+  'assignIpv6AddressOnCreation',
+  'enableDns64',
+  'enableResourceNameDnsAAAARecord',
+] as const;
 
 function draftOf(subnet: SubnetSummary): SettingsDraft {
   return {
     mapPublicIpOnLaunch: subnet.mapPublicIpOnLaunch,
     hostnameType: subnet.hostnameType === 'resource-name' ? 'resource-name' : 'ip-name',
     enableResourceNameDnsARecord: subnet.enableResourceNameDnsARecord,
+    assignIpv6AddressOnCreation: subnet.assignIpv6AddressOnCreation,
+    enableDns64: subnet.enableDns64,
+    enableResourceNameDnsAAAARecord: subnet.enableResourceNameDnsAAAARecord,
   };
 }
 
@@ -39,24 +53,30 @@ function draftOf(subnet: SubnetSummary): SettingsDraft {
 export function changedSettings(subnet: SubnetSummary, draft: SettingsDraft): SubnetSettingsInput {
   const current = draftOf(subnet);
   const changes: SubnetSettingsInput = {};
-  if (draft.mapPublicIpOnLaunch !== current.mapPublicIpOnLaunch) {
-    changes.mapPublicIpOnLaunch = draft.mapPublicIpOnLaunch;
-  }
   if (draft.hostnameType !== current.hostnameType) changes.hostnameType = draft.hostnameType;
-  if (draft.enableResourceNameDnsARecord !== current.enableResourceNameDnsARecord) {
-    changes.enableResourceNameDnsARecord = draft.enableResourceNameDnsARecord;
+  for (const setting of SWITCHES) {
+    if (draft[setting] !== current[setting]) changes[setting] = draft[setting];
   }
   return changes;
+}
+
+/**
+ * The IPv6 settings need an IPv6 block. The emulator keeps them on when the block is removed, so
+ * they stay on the page until they are off.
+ */
+function hasIpv6Settings(subnet: SubnetSummary): boolean {
+  return (
+    subnet.ipv6CidrBlock !== null ||
+    subnet.assignIpv6AddressOnCreation ||
+    subnet.enableDns64 ||
+    subnet.enableResourceNameDnsAAAARecord
+  );
 }
 
 interface SettingsFormProps {
   subnet: SubnetSummary;
 }
 
-/**
- * The IPv4 settings only: no subnet has an IPv6 block in the emulator, which accepts the IPv6
- * settings anyway (docs/screens/vpc.md, "Emulator behaviour").
- */
 function SettingsForm({ subnet }: SettingsFormProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
@@ -64,6 +84,7 @@ function SettingsForm({ subnet }: SettingsFormProps) {
   const save = useUpdateSubnetSettings(subnet.subnetId);
   const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(subnet));
   const detailsPath = vpcPaths.subnet(subnet.subnetId);
+  const showsIpv6 = hasIpv6Settings(subnet);
 
   function update(changes: Partial<SettingsDraft>): void {
     setDraft((current) => ({ ...current, ...changes }));
@@ -117,12 +138,22 @@ function SettingsForm({ subnet }: SettingsFormProps) {
               </Header>
             }
           >
-            <Checkbox
-              checked={draft.mapPublicIpOnLaunch}
-              onChange={({ detail }) => update({ mapPublicIpOnLaunch: detail.checked })}
-            >
-              Enable auto-assign public IPv4 address
-            </Checkbox>
+            <SpaceBetween size="xs">
+              {showsIpv6 && (
+                <Checkbox
+                  checked={draft.assignIpv6AddressOnCreation}
+                  onChange={({ detail }) => update({ assignIpv6AddressOnCreation: detail.checked })}
+                >
+                  Enable auto-assign IPv6 address
+                </Checkbox>
+              )}
+              <Checkbox
+                checked={draft.mapPublicIpOnLaunch}
+                onChange={({ detail }) => update({ mapPublicIpOnLaunch: detail.checked })}
+              >
+                Enable auto-assign public IPv4 address
+              </Checkbox>
+            </SpaceBetween>
           </Container>
           <Container
             header={
@@ -149,8 +180,34 @@ function SettingsForm({ subnet }: SettingsFormProps) {
               >
                 Enable resource name DNS A record on launch
               </Checkbox>
+              {showsIpv6 && (
+                <Checkbox
+                  checked={draft.enableResourceNameDnsAAAARecord}
+                  onChange={({ detail }) =>
+                    update({ enableResourceNameDnsAAAARecord: detail.checked })
+                  }
+                >
+                  Enable resource name DNS AAAA record on launch
+                </Checkbox>
+              )}
             </SpaceBetween>
           </Container>
+          {showsIpv6 && (
+            <Container
+              header={
+                <Header variant="h2" info={<InfoLink topic="DNS64 settings" />}>
+                  DNS64 settings
+                </Header>
+              }
+            >
+              <Checkbox
+                checked={draft.enableDns64}
+                onChange={({ detail }) => update({ enableDns64: detail.checked })}
+              >
+                Enable DNS64
+              </Checkbox>
+            </Container>
+          )}
         </SpaceBetween>
       </Form>
     </form>

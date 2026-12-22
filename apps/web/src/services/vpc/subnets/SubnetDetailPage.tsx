@@ -6,6 +6,7 @@ import { DetailTabs } from '../components/DetailTabs';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { TagsTab } from '../components/TagsTab';
 import { vpcPaths } from '../vpc-paths';
+import { CidrReservationsTab } from './CidrReservationsTab';
 import { useSubnetActions } from './SubnetActions';
 import { SubnetDetailsContainer } from './SubnetDetailsContainer';
 import { SubnetNetworkAclTab, SubnetRouteTableTab } from './SubnetNetworkTabs';
@@ -54,6 +55,11 @@ export function SubnetDetailPage() {
                   id: 'network-acl',
                   label: 'Network ACL',
                   content: <SubnetNetworkAclTab subnet={loaded} />,
+                },
+                {
+                  id: 'cidr-reservations',
+                  label: 'CIDR reservations',
+                  content: <CidrReservationsTab subnetId={loaded.subnetId} />,
                 },
                 {
                   id: 'tags',

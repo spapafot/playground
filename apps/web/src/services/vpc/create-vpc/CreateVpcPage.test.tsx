@@ -206,6 +206,9 @@ describe('CreateVpcPage', () => {
 
       // Act
       await user.click(screen.getByRole('button', { name: 'Zonal' }));
+      await user.click(screen.getByRole('radio', { name: 'Amazon-provided IPv6 CIDR block' }));
+      const egressOnly = screen.getByRole('toolbar', { name: 'Egress-only internet gateway' });
+      await user.click(within(egressOnly).getByRole('button', { name: 'Yes' }));
       await user.click(screen.getByRole('button', { name: 'Create VPC' }));
 
       // Assert
@@ -223,6 +226,8 @@ describe('CreateVpcPage', () => {
           privateSubnetCidrs: ['10.0.128.0/20', '10.0.144.0/20'],
           natGateways: 'zonal',
           vpcEndpoints: 's3-gateway',
+          ipv6: 'amazon',
+          egressOnlyInternetGateway: true,
           dnsHostnames: true,
           dnsResolution: true,
           tags: [],

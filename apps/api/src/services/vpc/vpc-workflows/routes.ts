@@ -32,6 +32,8 @@ const workflowSchema = z
     privateSubnetCidrs: z.array(subnetCidrSchema).default([]),
     natGateways: z.enum(['none', 'zonal']).default('none'),
     vpcEndpoints: z.enum(['none', 's3-gateway']).default('none'),
+    ipv6: z.enum(['none', 'amazon']).default('none'),
+    egressOnlyInternetGateway: z.boolean().default(false),
     dnsHostnames: z.boolean().default(true),
     dnsResolution: z.boolean().default(true),
     tags: otherTagsSchema.default([]),
@@ -56,6 +58,14 @@ const workflowSchema = z
     }
     if (input.natGateways === 'zonal' && input.publicSubnetCidrs.length === 0) {
       issue('natGateways', 'NAT gateways need public subnets');
+    }
+    if (input.egressOnlyInternetGateway) {
+      if (input.ipv6 === 'none') {
+        issue('egressOnlyInternetGateway', 'An egress-only internet gateway needs an IPv6 block');
+      }
+      if (input.privateSubnetCidrs.length === 0) {
+        issue('egressOnlyInternetGateway', 'An egress-only internet gateway needs private subnets');
+      }
     }
     if (input.dnsHostnames && !input.dnsResolution) {
       issue('dnsHostnames', DNS_HOSTNAMES_NEED_RESOLUTION);

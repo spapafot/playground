@@ -14,12 +14,14 @@ import {
   ReplaceRouteTableAssociationCommand,
   type RouteTable,
   type Subnet,
+  type SubnetIpv6CidrBlockAssociation,
   paginateDescribeSubnets,
   paginateDescribeVpcs,
 } from '@aws-sdk/client-ec2';
 import { toApiError } from '../../../emulator/errors.js';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
+import { isActiveCidrState } from '../vpc-cidrs.js';
 import { DEFAULT_VPC_PROTECTED, VpcRequestError } from '../vpc-errors.js';
 import {
   listNetworkAcls,
@@ -41,8 +43,9 @@ export interface SubnetSummary {
   vpcId: string | null;
   vpcName: string | null;
   cidrBlock: string | null;
-  /** The emulator never gives a subnet an IPv6 block (CreateSubnet with one answers 501). */
+  /** A subnet has at most one IPv6 block, always a /64. */
   ipv6CidrBlock: string | null;
+  ipv6CidrAssociationId: string | null;
   availableIpAddressCount: number | null;
   availabilityZone: string | null;
   availabilityZoneId: string | null;
@@ -74,6 +77,8 @@ export interface NewSubnetInput {
   name?: string;
   availabilityZone?: string;
   cidrBlock: string;
+  /** A /64 of the VPC's IPv6 block. */
+  ipv6CidrBlock?: string;
   tags: Ec2Tag[];
 }
 
@@ -106,6 +111,9 @@ export interface SubnetSettingsInput {
   mapPublicIpOnLaunch?: boolean;
   hostnameType?: HostnameType;
   enableResourceNameDnsARecord?: boolean;
+  assignIpv6AddressOnCreation?: boolean;
+  enableDns64?: boolean;
+  enableResourceNameDnsAAAARecord?: boolean;
 }
 
 /** What the list needs besides the subnets: read once for every subnet. */
@@ -120,14 +128,19 @@ function vpcFilter(vpcId: string | undefined): Filter[] | undefined {
   return vpcId ? [{ Name: 'vpc-id', Values: [vpcId] }] : undefined;
 }
 
+/** The subnet's IPv6 block. Removed ones stay in the set as "disassociated". */
+export function activeIpv6Association(subnet: Subnet): SubnetIpv6CidrBlockAssociation | undefined {
+  return (subnet.Ipv6CidrBlockAssociationSet ?? []).find((association) =>
+    isActiveCidrState(association.Ipv6CidrBlockState?.State),
+  );
+}
+
 export function toSubnetSummary(subnet: Subnet, lookups: SubnetLookups): SubnetSummary {
   const subnetId = subnet.SubnetId ?? '';
   const vpcId = subnet.VpcId ?? null;
   const { table, explicit } = routeTableForSubnet(lookups.routeTables, subnetId, vpcId ?? '');
   const dnsOptions = subnet.PrivateDnsNameOptionsOnLaunch;
-  const ipv6Block = (subnet.Ipv6CidrBlockAssociationSet ?? []).find(
-    (association) => association.Ipv6CidrBlockState?.State === 'associated',
-  );
+  const ipv6Block = activeIpv6Association(subnet);
   return {
     subnetId,
     name: nameFromTags(subnet.Tags),
@@ -136,6 +149,7 @@ export function toSubnetSummary(subnet: Subnet, lookups: SubnetLookups): SubnetS
     vpcName: vpcId ? (lookups.vpcNames.get(vpcId) ?? null) : null,
     cidrBlock: subnet.CidrBlock ?? null,
     ipv6CidrBlock: ipv6Block?.Ipv6CidrBlock ?? null,
+    ipv6CidrAssociationId: ipv6Block?.AssociationId ?? null,
     availableIpAddressCount: subnet.AvailableIpAddressCount ?? null,
     availabilityZone: subnet.AvailabilityZone ?? null,
     availabilityZoneId: subnet.AvailabilityZoneId ?? null,
@@ -247,6 +261,7 @@ export async function createSubnets(
         new CreateSubnetCommand({
           VpcId: input.vpcId,
           CidrBlock: subnet.cidrBlock,
+          Ipv6CidrBlock: subnet.ipv6CidrBlock,
           AvailabilityZone: subnet.availabilityZone,
           TagSpecifications: nameTagSpecifications('subnet', subnet.name, subnet.tags),
         }),
@@ -296,6 +311,23 @@ export function settingsToModifications(
     modifications.push({
       SubnetId: subnetId,
       EnableResourceNameDnsARecordOnLaunch: { Value: settings.enableResourceNameDnsARecord },
+    });
+  }
+  if (settings.assignIpv6AddressOnCreation !== undefined) {
+    modifications.push({
+      SubnetId: subnetId,
+      AssignIpv6AddressOnCreation: { Value: settings.assignIpv6AddressOnCreation },
+    });
+  }
+  if (settings.enableDns64 !== undefined) {
+    modifications.push({ SubnetId: subnetId, EnableDns64: { Value: settings.enableDns64 } });
+  }
+  if (settings.enableResourceNameDnsAAAARecord !== undefined) {
+    modifications.push({
+      SubnetId: subnetId,
+      EnableResourceNameDnsAAAARecordOnLaunch: {
+        Value: settings.enableResourceNameDnsAAAARecord,
+      },
     });
   }
   return modifications;

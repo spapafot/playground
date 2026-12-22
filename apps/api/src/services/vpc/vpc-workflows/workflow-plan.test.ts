@@ -12,6 +12,8 @@ function input(overrides: Partial<VpcWorkflowInput> = {}): VpcWorkflowInput {
     privateSubnetCidrs: ['10.0.128.0/20', '10.0.144.0/20'],
     natGateways: 'none',
     vpcEndpoints: 's3-gateway',
+    ipv6: 'none',
+    egressOnlyInternetGateway: false,
     dnsHostnames: true,
     dnsResolution: true,
     tags: [],
@@ -128,6 +130,29 @@ describe('buildWorkflowPlan', () => {
       ['rtb:private:1', 'nat:us-east-1a'],
       ['rtb:private:2', 'nat:us-east-1b'],
     ]);
+  });
+
+  it('should give every subnet its own IPv6 block and route IPv6 traffic out', () => {
+    // Act
+    const plan = buildWorkflowPlan(input({ ipv6: 'amazon', egressOnlyInternetGateway: true }));
+
+    // Assert
+    const actions = plan.map((step) => step.action);
+    expect(
+      actions.flatMap((action) => (action.type === 'create-subnet' ? [action.ipv6Index] : [])),
+    ).toEqual([0, 1, 2, 3]);
+    expect(
+      actions.flatMap((action) =>
+        action.type === 'create-route' && action.destination === '::/0'
+          ? [[action.routeTableKey, action.target.kind]]
+          : [],
+      ),
+    ).toEqual([
+      ['rtb:public', 'internet-gateway'],
+      ['rtb:private:1', 'egress-only-internet-gateway'],
+      ['rtb:private:2', 'egress-only-internet-gateway'],
+    ]);
+    expect(names(plan)).toContain('project-eigw');
   });
 
   it('should attach the S3 endpoint to the private route tables', () => {

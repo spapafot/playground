@@ -15,6 +15,8 @@ export interface VpcAndMoreLayout {
   privateSubnetCidrs: readonly string[];
   natGateways: 'none' | 'zonal';
   vpcEndpoints: 'none' | 's3-gateway';
+  ipv6: 'none' | 'amazon';
+  egressOnlyInternetGateway: boolean;
 }
 
 export type SubnetKind = 'public' | 'private';
@@ -34,7 +36,7 @@ export interface PlannedRouteTable {
   key: string;
   kind: SubnetKind;
   name: string | null;
-  /** The local route plus the default route and the S3 endpoint's prefix list route. */
+  /** The local routes, the default routes and the S3 endpoint's prefix list route. */
   routeCount: number;
   connectionKeys: string[];
 }
@@ -53,9 +55,9 @@ export interface VpcAndMorePlan {
 }
 
 const INTERNET_GATEWAY_KEY = 'igw';
+const EGRESS_ONLY_GATEWAY_KEY = 'eigw';
 const S3_ENDPOINT_KEY = 'vpce-s3';
 const PUBLIC_ROUTE_TABLE_KEY = 'rtb-public';
-const LOCAL_ROUTE_COUNT = 1;
 
 function named(prefix: string | null, suffix: string): string | null {
   return prefix ? `${prefix}-${suffix}` : null;
@@ -96,6 +98,10 @@ export function planVpcAndMore(layout: VpcAndMoreLayout): VpcAndMorePlan {
   const natZones = new Set(
     layout.natGateways === 'zonal' ? publicSubnets.map((subnet) => subnet.zone) : [],
   );
+  const hasIpv6 = layout.ipv6 === 'amazon';
+  const hasEgressOnlyGateway = layout.egressOnlyInternetGateway;
+  // One local route per address family
+  const localRouteCount = hasIpv6 ? 2 : 1;
   const hasEndpoint = layout.vpcEndpoints === 's3-gateway';
   // The endpoint serves the private route tables, or every route table when there are none
   const endpointOnPublic = hasEndpoint && privateSubnets.length === 0;
@@ -117,10 +123,18 @@ export function planVpcAndMore(layout: VpcAndMoreLayout): VpcAndMorePlan {
       name: named(prefix, `rtb-private${subnet.index}-${subnet.zone}`),
       connectionKeys: [
         ...(natZones.has(subnet.zone) ? [natKey(subnet.zone)] : []),
+        ...(hasEgressOnlyGateway ? [EGRESS_ONLY_GATEWAY_KEY] : []),
         ...(hasEndpoint ? [S3_ENDPOINT_KEY] : []),
       ],
     })),
-  ].map((table) => ({ ...table, routeCount: LOCAL_ROUTE_COUNT + table.connectionKeys.length }));
+  ].map((table) => ({
+    ...table,
+    routeCount:
+      localRouteCount +
+      table.connectionKeys.length +
+      // The internet gateway takes "0.0.0.0/0" and "::/0"
+      (hasIpv6 && table.kind === 'public' ? 1 : 0),
+  }));
 
   const connections: PlannedConnection[] = [
     ...(publicSubnets.length > 0
@@ -139,6 +153,15 @@ export function planVpcAndMore(layout: VpcAndMoreLayout): VpcAndMorePlan {
         type: 'nat-gateway' as const,
         name: named(prefix, `nat-public${subnet.index}-${subnet.zone}`),
       })),
+    ...(hasEgressOnlyGateway
+      ? [
+          {
+            key: EGRESS_ONLY_GATEWAY_KEY,
+            type: 'egress-only-internet-gateway' as const,
+            name: named(prefix, 'eigw'),
+          },
+        ]
+      : []),
     ...(hasEndpoint
       ? [{ key: S3_ENDPOINT_KEY, type: 'vpc-endpoint' as const, name: named(prefix, 'vpce-s3') }]
       : []),

@@ -16,6 +16,10 @@ export interface VpcWorkflowInput {
   privateSubnetCidrs: string[];
   natGateways: 'none' | 'zonal';
   vpcEndpoints: 'none' | 's3-gateway';
+  /** An Amazon-provided block for the VPC, with a /64 for every subnet. */
+  ipv6: 'none' | 'amazon';
+  /** Outbound IPv6 for the private subnets. */
+  egressOnlyInternetGateway: boolean;
   dnsHostnames: boolean;
   dnsResolution: boolean;
   /** "Additional tags", added to every resource. */
@@ -33,6 +37,7 @@ export const STEP_LABELS = {
   createSubnet: 'Create subnet',
   createInternetGateway: 'Create internet gateway',
   attachInternetGateway: 'Attach internet gateway to the VPC',
+  createEgressOnlyInternetGateway: 'Create egress-only internet gateway',
   createRouteTable: 'Create route table',
   createRoute: 'Create route',
   associateRouteTable: 'Associate route table',
@@ -44,9 +49,12 @@ export const STEP_LABELS = {
 } as const;
 
 const DEFAULT_ROUTE_DESTINATION = '0.0.0.0/0';
+const DEFAULT_IPV6_ROUTE_DESTINATION = '::/0';
 
 export type RouteTarget =
-  { kind: 'internet-gateway' } | { kind: 'nat-gateway'; natGatewayKey: string };
+  | { kind: 'internet-gateway' }
+  | { kind: 'egress-only-internet-gateway' }
+  | { kind: 'nat-gateway'; natGatewayKey: string };
 
 /** One step; keys name the resources earlier steps created, so the plan needs no IDs. */
 export type WorkflowAction =
@@ -62,16 +70,20 @@ export type WorkflowAction =
       type: 'create-subnet';
       key: string;
       cidrBlock: string;
+      /** Which /64 of the VPC's IPv6 block the subnet gets, or null without IPv6. */
+      ipv6Index: number | null;
       availabilityZone: string;
       name: string | null;
     }
   | { type: 'create-internet-gateway'; name: string | null }
   | { type: 'attach-internet-gateway' }
+  | { type: 'create-egress-only-internet-gateway'; name: string | null }
   | { type: 'create-route-table'; key: string; name: string | null }
   | {
       type: 'create-route';
       routeTableKey: string;
-      destinationCidrBlock: string;
+      /** "0.0.0.0/0" or "::/0". */
+      destination: string;
       target: RouteTarget;
     }
   | { type: 'associate-route-table'; routeTableKey: string; subnetKey: string }
@@ -98,6 +110,7 @@ interface PlannedSubnet {
   index: number;
   zone: string;
   cidrBlock: string;
+  ipv6Index: number | null;
 }
 
 const publicSubnetKey = (index: number) => `subnet:public:${index}`;
@@ -115,17 +128,21 @@ function named(prefix: string | null, suffix: string): string | null {
 function plannedSubnets(input: VpcWorkflowInput) {
   const zones = input.availabilityZones;
   const zoneAt = (position: number) => zones[position % zones.length] ?? '';
+  // The public subnets take the first /64 blocks, the private ones those after them
+  const ipv6IndexAt = (position: number) => (input.ipv6 === 'amazon' ? position : null);
   const publicSubnets: PlannedSubnet[] = input.publicSubnetCidrs.map((cidrBlock, position) => ({
     key: publicSubnetKey(position + 1),
     index: position + 1,
     zone: zoneAt(position),
     cidrBlock,
+    ipv6Index: ipv6IndexAt(position),
   }));
   const privateSubnets: PlannedSubnet[] = input.privateSubnetCidrs.map((cidrBlock, position) => ({
     key: privateSubnetKey(position + 1),
     index: position + 1,
     zone: zoneAt(position),
     cidrBlock,
+    ipv6Index: ipv6IndexAt(publicSubnets.length + position),
   }));
   return { publicSubnets, privateSubnets };
 }
@@ -168,13 +185,25 @@ function subnetSteps(prefix: string | null, subnets: readonly PlannedSubnet[], k
       type: 'create-subnet',
       key: subnet.key,
       cidrBlock: subnet.cidrBlock,
+      ipv6Index: subnet.ipv6Index,
       availabilityZone: subnet.zone,
       name: named(prefix, `subnet-${kind}${subnet.index}-${subnet.zone}`),
     },
   }));
 }
 
-function publicRoutingSteps(prefix: string | null, publicSubnets: readonly PlannedSubnet[]) {
+function routeStep(routeTableKey: string, destination: string, target: RouteTarget): PlannedStep {
+  return {
+    label: STEP_LABELS.createRoute,
+    action: { type: 'create-route', routeTableKey, destination, target },
+  };
+}
+
+function publicRoutingSteps(
+  prefix: string | null,
+  publicSubnets: readonly PlannedSubnet[],
+  hasIpv6: boolean,
+) {
   if (publicSubnets.length === 0) return [];
   return [
     {
@@ -190,15 +219,14 @@ function publicRoutingSteps(prefix: string | null, publicSubnets: readonly Plann
         name: named(prefix, 'rtb-public'),
       },
     },
-    {
-      label: STEP_LABELS.createRoute,
-      action: {
-        type: 'create-route',
-        routeTableKey: PUBLIC_ROUTE_TABLE_KEY,
-        destinationCidrBlock: DEFAULT_ROUTE_DESTINATION,
-        target: { kind: 'internet-gateway' },
-      },
-    },
+    routeStep(PUBLIC_ROUTE_TABLE_KEY, DEFAULT_ROUTE_DESTINATION, { kind: 'internet-gateway' }),
+    ...(hasIpv6
+      ? [
+          routeStep(PUBLIC_ROUTE_TABLE_KEY, DEFAULT_IPV6_ROUTE_DESTINATION, {
+            kind: 'internet-gateway',
+          }),
+        ]
+      : []),
     ...publicSubnets.map((subnet): PlannedStep => ({
       label: STEP_LABELS.associateRouteTable,
       action: {
@@ -243,20 +271,23 @@ function privateRoutingSteps(
   prefix: string | null,
   privateSubnets: readonly PlannedSubnet[],
   natZones: ReadonlySet<string>,
+  hasEgressOnlyGateway: boolean,
 ) {
   return privateSubnets.flatMap((subnet): PlannedStep[] => {
     const routeTableKey = privateRouteTableKey(subnet.index);
-    const natRoute: PlannedStep[] = natZones.has(subnet.zone)
+    const natRoute = natZones.has(subnet.zone)
       ? [
-          {
-            label: STEP_LABELS.createRoute,
-            action: {
-              type: 'create-route',
-              routeTableKey,
-              destinationCidrBlock: DEFAULT_ROUTE_DESTINATION,
-              target: { kind: 'nat-gateway', natGatewayKey: natGatewayKey(subnet.zone) },
-            },
-          },
+          routeStep(routeTableKey, DEFAULT_ROUTE_DESTINATION, {
+            kind: 'nat-gateway',
+            natGatewayKey: natGatewayKey(subnet.zone),
+          }),
+        ]
+      : [];
+    const egressOnlyRoute = hasEgressOnlyGateway
+      ? [
+          routeStep(routeTableKey, DEFAULT_IPV6_ROUTE_DESTINATION, {
+            kind: 'egress-only-internet-gateway',
+          }),
         ]
       : [];
     return [
@@ -269,6 +300,7 @@ function privateRoutingSteps(
         },
       },
       ...natRoute,
+      ...egressOnlyRoute,
       {
         label: STEP_LABELS.associateRouteTable,
         action: { type: 'associate-route-table', routeTableKey, subnetKey: subnet.key },
@@ -279,7 +311,8 @@ function privateRoutingSteps(
 
 /**
  * Every step "VPC and more" runs, in order: the VPC and its settings, the subnets, the public
- * routing (internet gateway, one public route table for all public subnets), the NAT gateways,
+ * routing (internet gateway, one public route table for all public subnets), the NAT gateways, the
+ * egress-only internet gateway,
  * one private route table per private subnet, the S3 endpoint and the final check. Pure, so
  * the order and the generated names can be tested without the emulator.
  */
@@ -287,6 +320,8 @@ export function buildWorkflowPlan(input: VpcWorkflowInput): PlannedStep[] {
   const prefix = input.namePrefix;
   const { publicSubnets, privateSubnets } = plannedSubnets(input);
   const hasNatGateways = input.natGateways === 'zonal' && publicSubnets.length > 0;
+  const hasIpv6 = input.ipv6 === 'amazon';
+  const hasEgressOnlyGateway = input.egressOnlyInternetGateway && privateSubnets.length > 0;
   const natZones = new Set(hasNatGateways ? publicSubnets.map((subnet) => subnet.zone) : []);
   const routeTableKeys = [
     ...(publicSubnets.length > 0 ? [PUBLIC_ROUTE_TABLE_KEY] : []),
@@ -300,9 +335,20 @@ export function buildWorkflowPlan(input: VpcWorkflowInput): PlannedStep[] {
     ...vpcSteps(input),
     ...subnetSteps(prefix, publicSubnets, 'public'),
     ...subnetSteps(prefix, privateSubnets, 'private'),
-    ...publicRoutingSteps(prefix, publicSubnets),
+    ...publicRoutingSteps(prefix, publicSubnets, hasIpv6),
     ...(hasNatGateways ? natGatewaySteps(prefix, publicSubnets) : []),
-    ...privateRoutingSteps(prefix, privateSubnets, natZones),
+    ...(hasEgressOnlyGateway
+      ? [
+          {
+            label: STEP_LABELS.createEgressOnlyInternetGateway,
+            action: {
+              type: 'create-egress-only-internet-gateway',
+              name: named(prefix, 'eigw'),
+            },
+          } satisfies PlannedStep,
+        ]
+      : []),
+    ...privateRoutingSteps(prefix, privateSubnets, natZones, hasEgressOnlyGateway),
     ...(input.vpcEndpoints === 's3-gateway'
       ? [
           {

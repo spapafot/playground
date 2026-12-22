@@ -12,6 +12,9 @@ const VpcDetailPage = lazy(async () => ({
 const EditVpcSettingsPage = lazy(async () => ({
   default: (await import('./EditVpcSettingsPage')).EditVpcSettingsPage,
 }));
+const EditVpcCidrsPage = lazy(async () => ({
+  default: (await import('./EditVpcCidrsPage')).EditVpcCidrsPage,
+}));
 const AttachVpcInternetGatewayPage = lazy(async () => ({
   default: (await import('./AttachVpcInternetGatewayPage')).AttachVpcInternetGatewayPage,
 }));
@@ -49,6 +52,17 @@ export const vpcsRoutes: ServiceRoute[] = [
       VPCS_BREADCRUMB,
       vpcCrumb(params),
       { text: 'Edit VPC settings', href: vpcPaths.editVpcSettings(vpcIdOf(params)) },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: vpcPaths.editVpcCidrsPattern,
+    component: EditVpcCidrsPage,
+    pageTitle: () => 'Edit CIDRs',
+    breadcrumbs: (params) => [
+      VPCS_BREADCRUMB,
+      vpcCrumb(params),
+      { text: 'Edit CIDRs', href: vpcPaths.editVpcCidrs(vpcIdOf(params)) },
     ],
     closesNavigation: true,
   },

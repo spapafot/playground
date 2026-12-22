@@ -7,9 +7,17 @@ import {
 } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import { invalidateVpcAreas, vpcQueryKeys } from '../vpc-query-keys';
+import { useVpcMutation } from '../vpc-mutations';
+import {
+  invalidateAfterDelete,
+  invalidateVpcAreas,
+  VPC_QUERY_AREAS,
+  vpcQueryKeys,
+} from '../vpc-query-keys';
 import { vpcsApi } from './vpcs-api';
 import type {
+  AddedCidrBlock,
+  AddVpcCidrBlockInput,
   InternetGatewayOption,
   VpcDetail,
   VpcResourceMap,
@@ -32,11 +40,21 @@ export function useVpcList(): UseQueryResult<VpcSummary[], ApiError> {
   });
 }
 
+const CIDR_POLL_MS = 1000;
+
+/** A new block takes a moment to become "associated". */
+function hasPendingCidrBlock(vpc: VpcDetail | undefined): boolean {
+  return [...(vpc?.ipv4CidrBlocks ?? []), ...(vpc?.ipv6CidrBlocks ?? [])].some(
+    (block) => block.state === 'associating',
+  );
+}
+
 export function useVpc(vpcId: string): UseQueryResult<VpcDetail, ApiError> {
   return useQuery<VpcDetail, ApiError>({
     queryKey: vpcsQueryKeys.detail(vpcId),
     queryFn: () => vpcsApi.getVpc(vpcId),
     enabled: vpcId !== '',
+    refetchInterval: ({ state }) => (hasPendingCidrBlock(state.data) ? CIDR_POLL_MS : false),
   });
 }
 
@@ -68,25 +86,31 @@ export function useUpdateVpcSettings(): UseMutationResult<void, ApiError, Update
   });
 }
 
-/**
- * Delete VPC removes the subnets, route tables and gateways too, so their lists refresh. The
- * deleted VPC's own queries are left out: the page showing them is still mounted until it
- * moves on, and refetching them would only answer 404.
- */
+export function useAddVpcCidrBlock(
+  vpcId: string,
+): UseMutationResult<AddedCidrBlock, ApiError, AddVpcCidrBlockInput> {
+  return useVpcMutation((input) => vpcsApi.addCidrBlock(vpcId, input), { vpc: ['vpcs'] });
+}
+
+/** Called with the block's association ID. */
+export function useRemoveVpcCidrBlock(vpcId: string): UseMutationResult<void, ApiError, string> {
+  return useVpcMutation((associationId) => vpcsApi.removeCidrBlock(vpcId, associationId), {
+    vpc: ['vpcs'],
+  });
+}
+
+/** Delete VPC removes what is in the VPC too, so the lists of every area refresh. */
 export function useDeleteVpc(): UseMutationResult<void, ApiError, string> {
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, string>({
     mutationFn: vpcsApi.deleteVpc,
-    onSuccess: async (_result, vpcId) => {
-      const deletedKey = vpcsQueryKeys.detail(vpcId);
-      await Promise.all([
-        invalidateVpcAreas(queryClient, ['subnets', 'route-tables', 'internet-gateways']),
-        queryClient.invalidateQueries({
-          queryKey: vpcsQueryKeys.list,
-          predicate: (query) => query.queryKey[deletedKey.length - 1] !== vpcId,
-        }),
-      ]);
-    },
+    onSuccess: (_result, vpcId) =>
+      invalidateAfterDelete(
+        queryClient,
+        'vpcs',
+        [vpcId],
+        VPC_QUERY_AREAS.filter((area) => area !== 'vpcs'),
+      ),
   });
 }
 

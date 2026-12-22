@@ -9,8 +9,18 @@ export interface VpcEncryptionControlSummary {
   state: string | null;
 }
 
-export interface VpcIpv6CidrBlock {
+export interface VpcIpv4CidrBlock {
+  associationId: string;
   cidrBlock: string;
+  /** "associating" or "associated". */
+  state: string | null;
+  isPrimary: boolean;
+}
+
+export interface VpcIpv6CidrBlock {
+  associationId: string;
+  cidrBlock: string;
+  state: string | null;
   networkBorderGroup: string | null;
   pool: string | null;
 }
@@ -20,7 +30,8 @@ export interface VpcSummary {
   name: string | null;
   state: string | null;
   cidrBlock: string | null;
-  ipv4CidrBlocks: string[];
+  /** The primary block first. */
+  ipv4CidrBlocks: VpcIpv4CidrBlock[];
   ipv6CidrBlocks: VpcIpv6CidrBlock[];
   dhcpOptionsId: string | null;
   mainRouteTableId: string | null;
@@ -92,6 +103,14 @@ export interface VpcResourceMap {
   routeTables: ResourceMapRouteTable[];
   connections: ResourceMapConnection[];
   otherResources: ResourceMapOtherResources;
+}
+
+/** An IPv6 block is always Amazon-provided, so it takes no CIDR. */
+export type AddVpcCidrBlockInput = { ipVersion: 'ipv4'; cidrBlock: string } | { ipVersion: 'ipv6' };
+
+export interface AddedCidrBlock {
+  associationId: string;
+  cidrBlock: string;
 }
 
 export interface VpcSettingsInput {

@@ -34,6 +34,8 @@ import {
   ModifyVpcAttributeCommand,
   ModifyVpcEncryptionControlCommand,
   type Vpc,
+  type VpcCidrBlockAssociation,
+  type VpcCidrBlockStateCode,
 } from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -54,15 +56,29 @@ function emulatorError(name: string, message: string, status = 400) {
   });
 }
 
+const PRIMARY_CIDR_ID = 'vpc-cidr-assoc-01';
+
+function cidrAssociation(
+  associationId: string,
+  cidrBlock: string,
+  state: VpcCidrBlockStateCode,
+): VpcCidrBlockAssociation {
+  return {
+    AssociationId: associationId,
+    CidrBlock: cidrBlock,
+    CidrBlockState: { State: state },
+  };
+}
+
 function vpc(overrides: Partial<Vpc> = {}): Vpc {
   return {
     VpcId: VPC_ID,
     State: 'available',
     CidrBlock: '10.200.0.0/16',
     CidrBlockAssociationSet: [
-      { CidrBlock: '10.200.0.0/16', CidrBlockState: { State: 'associated' } },
-      { CidrBlock: '10.201.0.0/16', CidrBlockState: { State: 'associated' } },
-      { CidrBlock: '10.202.0.0/16', CidrBlockState: { State: 'disassociated' } },
+      cidrAssociation('vpc-cidr-assoc-02', '10.201.0.0/16', 'associated'),
+      cidrAssociation(PRIMARY_CIDR_ID, '10.200.0.0/16', 'associated'),
+      cidrAssociation('vpc-cidr-assoc-03', '10.202.0.0/16', 'disassociated'),
     ],
     Ipv6CidrBlockAssociationSet: [],
     DhcpOptionsId: 'dopt-0aaa',
@@ -121,6 +137,7 @@ describe('GET /api/vpc/vpcs', () => {
         vpc({
           Ipv6CidrBlockAssociationSet: [
             {
+              AssociationId: 'vpc-cidr-assoc-06a',
               Ipv6CidrBlock: '2600:1f00:1:7100::/56',
               Ipv6CidrBlockState: { State: 'associated' },
               NetworkBorderGroup: 'us-east-1',
@@ -161,9 +178,28 @@ describe('GET /api/vpc/vpcs', () => {
       name: 'lc-vpc-a-app',
       state: 'available',
       cidrBlock: '10.200.0.0/16',
-      ipv4CidrBlocks: ['10.200.0.0/16', '10.201.0.0/16'],
+      ipv4CidrBlocks: [
+        {
+          associationId: PRIMARY_CIDR_ID,
+          cidrBlock: '10.200.0.0/16',
+          state: 'associated',
+          isPrimary: true,
+        },
+        {
+          associationId: 'vpc-cidr-assoc-02',
+          cidrBlock: '10.201.0.0/16',
+          state: 'associated',
+          isPrimary: false,
+        },
+      ],
       ipv6CidrBlocks: [
-        { cidrBlock: '2600:1f00:1:7100::/56', networkBorderGroup: 'us-east-1', pool: 'Amazon' },
+        {
+          associationId: 'vpc-cidr-assoc-06a',
+          cidrBlock: '2600:1f00:1:7100::/56',
+          state: 'associated',
+          networkBorderGroup: 'us-east-1',
+          pool: 'Amazon',
+        },
       ],
       dhcpOptionsId: 'dopt-0aaa',
       mainRouteTableId: 'rtb-0main',
