@@ -31,6 +31,7 @@ import { encryptionLabel, resourceTitle } from '../volumes/volume-format';
 import { fullSnapshotSize, snapshotProgress, storageTierLabel } from './snapshot-format';
 import { SnapshotActions } from './SnapshotActions';
 import { SnapshotDetails } from './SnapshotDetails';
+import { StorageTierDetails } from './SnapshotSettingsTabs';
 import { useSnapshots } from './snapshots-queries';
 import { createSnapshotPath } from './snapshots-routes';
 import type { SnapshotScope, SnapshotSummary } from './snapshots-types';
@@ -129,6 +130,11 @@ function splitPanelFor(selected: readonly SnapshotSummary[]): SplitPanelDefiniti
         <Tabs
           tabs={[
             { id: 'details', label: 'Details', content: <SnapshotDetails snapshot={first} /> },
+            {
+              id: 'storage-tier',
+              label: 'Storage tier',
+              content: <StorageTierDetails snapshot={first} />,
+            },
             {
               id: 'tags',
               label: 'Tags',

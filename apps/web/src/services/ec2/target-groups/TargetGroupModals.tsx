@@ -8,6 +8,7 @@ import { useState, type ReactNode } from 'react';
 
 import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { FormModal } from '../components/FormModal';
 import { ElbTagsModal } from '../load-balancers/ElbTags';
 import { InstancePickerModal } from '../load-balancers/InstancePicker';
 import { validatePort } from '../load-balancers/listener-protocols';
@@ -16,7 +17,7 @@ import {
   useDeleteLoadBalancingResource,
   useLoadBalancingMutation,
 } from '../load-balancers/load-balancers-queries';
-import { EditAttributesModal, FormModal } from '../load-balancers/LoadBalancerModals';
+import { EditAttributesModal } from '../load-balancers/LoadBalancerModals';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 import {
   HealthCheckFields,

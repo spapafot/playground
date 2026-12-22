@@ -18,6 +18,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { FormModal } from '../components/FormModal';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import {
@@ -41,7 +42,7 @@ import {
   useLoadBalancingMutation,
 } from './load-balancers-queries';
 import { LoadBalancerDetails } from './LoadBalancerDetails';
-import { EditClassicAttributesModal, FormModal } from './LoadBalancerModals';
+import { EditClassicAttributesModal } from './LoadBalancerModals';
 import { NetworkMappingTab, SecurityTab } from './LoadBalancerTabs';
 
 export const CLASSIC_PROTOCOLS = ['HTTP', 'TCP'];

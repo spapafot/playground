@@ -184,10 +184,13 @@ function wholeNumberIn(text: string, min: number, max: number): boolean {
   return text.trim() !== '' && Number.isInteger(value) && value >= min && value <= max;
 }
 
-/** The field errors of a draft; minSizeGiB lets Modify volume refuse a smaller size. */
+/**
+ * The field errors of a draft. minSizeGiB lets Modify volume refuse a smaller size; minSizeSource
+ * names what that size belongs to when it is not the volume itself.
+ */
 export function validateVolumeSettings(
   draft: VolumeSettingsDraft,
-  options: { minSizeGiB?: number } = {},
+  options: { minSizeGiB?: number; minSizeSource?: string } = {},
 ): VolumeSettingsErrors {
   const limits = limitsOf(draft.volumeType);
   const errors: VolumeSettingsErrors = {};
@@ -195,7 +198,9 @@ export function validateVolumeSettings(
   if (!wholeNumberIn(draft.size, minSize, limits.maxSizeGiB)) {
     errors.size =
       options.minSizeGiB !== undefined && Number(draft.size) < options.minSizeGiB
-        ? `The new size must be at least the current size of ${options.minSizeGiB} GiB.`
+        ? options.minSizeSource
+          ? `The size must be at least the ${options.minSizeSource} size of ${options.minSizeGiB} GiB.`
+          : `The new size must be at least the current size of ${options.minSizeGiB} GiB.`
         : `Enter a size from ${limits.minSizeGiB} to ${limits.maxSizeGiB} GiB.`;
   }
   if (limits.iops && !wholeNumberIn(draft.iops, limits.iops.min, limits.iops.max)) {

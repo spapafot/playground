@@ -36,15 +36,15 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 - Empty state, verbatim: `You currently have no volumes in this region`, button `Create volume`.
 - The list polls every second while a volume is `creating` or `deleting`, or an attachment is `attaching` or `detaching`.
 - **Actions** (the captured grouping; items that need one volume are disabled otherwise):
-  - `Create volume`; `Modify volume`; `Delete volume`
+  - `Create volume`; `Modify volume`; `Copy volume`; `Delete volume`
   - **Attachment**: `Attach volume` (available volumes), `Detach volume`, `Force detach volume` (in-use volumes). Both detach items are disabled for the root device of an instance that is not stopped or terminated: the emulator accepts it and leaves the instance without block devices.
   - **Fault tolerance**: `Create snapshot` (opens Create snapshot with the volume preselected).
-  - **Settings**: `Manage tags`.
-  - Left out: Create snapshot lifecycle policy, Copy volume, Share volume (no Data Lifecycle Manager, no CopyVolumes or volume sharing in scope), Manage auto-enabled I/O, the Resilience testing group (Fault Injection Service) and Recycle Bin.
+  - **Settings**: `Manage tags`, `Manage auto-enabled I/O`.
+  - Left out: Create snapshot lifecycle policy (Data Lifecycle Manager, a separate service), Share volume (needs a second account) and the Resilience testing group (Fault Injection Service, a separate service).
 - **Split panel**, nothing selected (captured): h2 `Fault tolerance for all volumes in this Region`; h3 `Snapshot summary`; "Snapshots to back up volumes can be manually created, or created through automation such as Amazon Data Lifecycle Manager, AWS Backup, custom scripts, or third-party tools."; `Volumes backed up in the last 24 hours / Total # volumes` = `x / y`, where x counts the listed volumes with an own snapshot started in the last 24 hours (DescribeSnapshots, Owned by me). The `Data Lifecycle Manager default policy for EBS Snapshots status` row is left out (no Lifecycle Manager).
 - **Split panel**, one volume selected (convention): header `<volume id> (<name>)`; tabs Details, Status checks, Tags. Monitoring is left out (no EBS metrics).
   - Details: Volume ID, Size, Type, Volume status, AWS Compute Optimizer finding is left out; Volume state, IOPS, Throughput, Encryption, KMS key ID, KMS key alias, Snapshot, Availability Zone, Created, Multi-Attach enabled, Attached resources, Fast snapshot restored, Outposts ARN is left out, Managed.
-  - Status checks: Volume status, I/O status (`io-enabled`), I/O performance (`io-performance`), from DescribeVolumeStatus.
+  - Status checks: Volume status, I/O status (`io-enabled`), I/O performance (`io-performance`), from DescribeVolumeStatus, and Auto-enabled I/O (Yes / No).
   - Tags: Key / Value table with `Manage tags`.
 
 ### Delete volume (convention)
@@ -66,7 +66,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
   - `IOPS` + Info. gp3 default 3000, `Min: 3000 IOPS, Max: 80000 IOPS.` (captured); io1 100-64000 and io2 100-256000, default 3000 (convention); gp2 read-only, `Baseline of 3 IOPS per GiB with a minimum of 100 IOPS, burstable to 3000 IOPS.` with the computed value (convention); st1, sc1 and standard `Not applicable` (convention).
   - `Throughput (MiB/s)` + Info: gp3 only, default 125, `Min: 125 MiB, Max: 2000 MiB. Baseline: 125 MiB/s.` (captured); `Not applicable` for the other types (convention).
   - `Availability Zone` + Info: the emulator's zones (`AvailabilityZoneSelect`), default the first zone. The capture shows `<zone id> (<zone name>)`; Playground's shared select shows the name with the ID as a tag.
-  - `Snapshot ID - optional` is left out: CreateVolume from a snapshot is broken in the emulator (see "Emulator behaviour").
+  - `Snapshot ID - optional` + Info (options built without a capture): select, first option `Don't create volume from a snapshot` (default), then your own completed snapshots in the standard tier, or restored for a while, as `<id> (<name>)` with the size. `?snapshotId=` preselects one. Choosing a snapshot sets the size to the snapshot's, which is also the smallest one: "The size must be at least the snapshot size of <n> GiB." An encrypted snapshot checks and disables `Encrypt this volume`: "A volume from an encrypted snapshot is always encrypted." An unknown or archived `?snapshotId=`: "You have no completed snapshot <id> in the standard tier. Choose another one."
   - `Amazon EBS Multi-Attach` (convention, io1 and io2 only): checkbox `Enable Multi-Attach`.
   - `Encryption` + Info: "Use Amazon EBS encryption as an encryption solution for your EBS resources associated with your EC2 instances."; checkbox `Encrypt this volume`, checked and disabled when encryption by default is on (GetEbsEncryptionByDefault), as the console does (convention).
 - Container `Tags - optional` + Info: "A tag is a label that you assign to an AWS resource. Each tag consists of a key and an optional value. You can use tags to search and filter your resources or track your AWS costs."; "No tags associated with the resource."; `Add new tag`; "You can add up to 50 tags." (`TagsEditor`).
@@ -90,6 +90,15 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
   - `Device name`: "Recommended device names for Linux: /dev/sda1 for root volume. /dev/sd[f-p] for data volumes."; prefilled with the first free `/dev/sd[f-p]`.
 - Buttons `Cancel` / `Attach volume`. Flash `Successfully attached volume <id> to instance <id>.`; the page returns to the volume.
 
+## Copy volume (`/ec2/volumes/:volumeId/copy`, built without a capture)
+
+- h1 `Copy volume` + Info, description "Create a volume with the same data in the same Availability Zone." Container `Volume settings`: `Source volume` and `Availability Zone` (read-only), then the Create volume fields with the source's values. The size starts from the source's: "The size must be at least the source volume size of <n> GiB." `Encrypt this volume` is checked and disabled for an encrypted source ("The copy of an encrypted volume is always encrypted.") or with encryption by default. `Tags - optional`.
+- Buttons `Cancel` / `Copy volume`. Flash `Successfully copied volume <source> to <copy>.`; the page returns to the list.
+
+## Manage auto-enabled I/O (built without a capture)
+
+- Modal with the toggle `Auto-enable volume I/O`, "EBS stops I/O to a volume when its data may be inconsistent. With auto-enabled I/O, it turns I/O of <volume> on again by itself." `Cancel` / `Save changes`. Flash `Successfully updated auto-enabled I/O of volume <id>.`
+
 ## Volume detail (`/ec2/volumes/:volumeId`, convention)
 
 - h1 `<volume id> (<name>)` (the ID alone without a Name tag), refresh, `Actions` with the list's items.
@@ -97,16 +106,16 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 
 ## Snapshots (`/ec2/snapshots`, captured empty)
 
-- Header h1 `Snapshots` + Info, counter `(n)`. Buttons: refresh, `Actions`, primary `Create snapshot`. `Recycle Bin` left out.
+- Header h1 `Snapshots` + Info, counter `(n)`. Buttons: refresh, `Actions`, primary `Create snapshot`.
 - `Snapshot scope` select, default `Owned by me`; `Public snapshots` (convention) lists the snapshots owned by `amazon`: the emulator's AMI snapshots.
 - PropertyFilter placeholder `Search`, pagination, Preferences.
 - Columns (captured order): Name, Snapshot ID, Full snapshot size, Volume size, Description, Storage tier, Snapshot status, Started, Progress, Encryption, KMS key ID, KMS key alias, Availability Zone (Local Zone), Outposts ARN. The last four are hidden by default and show `-` (the emulator returns none of them).
   - Formats (convention): sizes `8 GiB`; Storage tier `Standard` / `Archive`; Snapshot status `Completed` / `Pending` / `Error`; Started as the list date; Progress `Available (100%)` when completed, else `Pending (n%)`.
 - Empty state, verbatim: `You currently have no snapshots in this Region.` with `Create snapshot`.
 - Polls every second while a snapshot is `pending`.
-- **Actions** (captured order, only the working items): `Create snapshot`, `Copy snapshot`, `Delete snapshot`, `Manage tags`. Delete and Manage tags are disabled for snapshots of another owner (Public snapshots).
-  - Left out: Create volume from snapshot (broken), Create image from snapshot (no images can be created), Launch copy duration calculator, the Snapshot settings group (sharing permissions are a stub; no snapshot lock or fast snapshot restore), the Archiving group and Recycle Bin.
-- **Split panel**, nothing selected, verbatim: `Select a snapshot above.` One selected (convention): header `<snapshot id> (<name>)`, tabs Details and Tags. Details: Snapshot ID, Owner, Description, Volume, Volume size, Full snapshot size, Snapshot status, Progress, Started, Completed, Storage tier, Encryption, KMS key ID.
+- **Actions** (captured order): `Create snapshot`, `Create volume from snapshot`, `Create image from snapshot`, `Copy snapshot`, `Delete snapshot`, `Manage tags`; group **Snapshot settings**: `Modify permissions`, `Manage fast snapshot restore`, `Manage snapshot lock`; group **Archiving**: `Archive snapshot`, `Restore snapshot from archive` (`Change restore period` while a temporary restore runs). Everything but Create and Copy is disabled for snapshots of another owner (Public snapshots). An archived snapshot offers no volume, AMI or fast restore until it is restored.
+  - Left out: Launch copy duration calculator (an estimate from AWS's own copy history).
+- **Split panel**, nothing selected, verbatim: `Select a snapshot above.` One selected (convention): header `<snapshot id> (<name>)`, tabs Details, Storage tier and Tags. Details: Snapshot ID, Owner, Description, Volume, Volume size, Full snapshot size, Snapshot status, Progress, Started, Completed, Storage tier, Encryption, KMS key ID.
 
 ### Delete snapshot (convention)
 
@@ -130,7 +139,27 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 
 ## Snapshot detail (`/ec2/snapshots/:snapshotId`, convention)
 
-- h1 `<snapshot id> (<name>)`, refresh, `Actions` (Copy snapshot, Delete snapshot, Manage tags). `Details` container and a `Tags` table with `Manage tags`.
+- h1 `<snapshot id> (<name>)`, refresh, `Actions` with the list's items. `Details` container, then for your own snapshots the tabs (built without a capture; a public snapshot shows only the tags):
+  - `Snapshot settings`: containers `Permissions` (Sharing: Private / Private, shared with accounts / Public; Shared accounts; button `Modify permissions`), `Fast snapshot restore` (one state per Availability Zone, or "Fast snapshot restore is not enabled in any Availability Zone."; button `Manage fast snapshot restore`), `Snapshot lock` (Lock state, Lock duration, Cooling-off period ends on, Lock expires on; button `Manage snapshot lock`).
+  - `Storage tier`: Storage tier, Last tiering operation status, Tiering progress, Tiering started on, Archived on, Temporary restore ends on, Status details. Polls while the snapshot moves.
+  - `Tags`: table with `Manage tags`.
+
+## Create image from snapshot (`/ec2/snapshots/:snapshotId/create-image`, built without a capture)
+
+- h1 `Create image from snapshot` + Info. Container `Image settings`: `Image name` (the AMI name rules; a taken name: "An AMI with this name already exists."), `Description - optional`, `Architecture` (x86_64, arm64), `Root device name` (default `/dev/sda1`: "Enter a device name such as /dev/sda1 or /dev/xvda."), `Virtualization type` (read-only `Hardware-assisted virtualization`), `Boot mode` (`Use default`, Legacy BIOS, UEFI, UEFI preferred; an arm64 AMI refuses Legacy BIOS). Container `Block device mappings`: the root volume's type, size (at least the snapshot's), IOPS and throughput, checkbox `Delete on termination` (on). `Tags - optional`.
+- Buttons `Cancel` / `Create image`. Flash `Successfully created AMI <id> from snapshot <id>.`; the page opens the AMI.
+
+## Modify permissions (`/ec2/snapshots/:snapshotId/permissions`, built without a capture)
+
+- h1 `Modify permissions` + Info. Container `Snapshot permissions`: `Sharing options` radios `Private` / `Public`. Public is disabled for an encrypted snapshot ("An encrypted snapshot cannot be public.") and while the EC2 settings block public access. Container `Shared accounts (n)`: rows of `AWS account ID` (12 digits, no duplicates), `Add account ID`, `Remove`.
+- Buttons `Cancel` / `Modify permissions`. Flash `Successfully updated the permissions of snapshot <id>.`; the page returns to the snapshot.
+
+## Snapshot settings and archiving modals (built without a capture)
+
+- `Manage fast snapshot restore`: a checkbox per Availability Zone with its state. `Cancel` / `Save changes`.
+- `Manage snapshot lock`: `Lock mode` radios `Governance mode` / `Compliance mode`; `Lock ends` radios `After a number of days` (`Lock duration (days)`, 1-36500) / `On a date` (`Expiration date`, UTC); for a new compliance lock `Cooling-off period (hours) - optional` (1-72) and a warning whose checkbox must be checked: "I understand that nobody can unlock or delete this snapshot from the end of the cooling-off period until the lock expires." A locked snapshot shows its lock and `Unlock snapshot`, unless a compliance lock is past its cooling-off period: "The cooling-off period is over, so the lock can only be made longer." Buttons `Cancel` / `Lock snapshot` (`Save lock settings`).
+- `Archive snapshot`: "Archiving turns <snapshot> into a full snapshot in the archive tier. You must restore it before you can create volumes from it."
+- `Restore snapshot from archive` / `Change restore period`: `Restore type` radios `Temporary` (`Restore period (days)`, 1-180) / `Permanent`.
 
 ## AMIs (`/ec2/amis`, convention)
 
@@ -209,13 +238,19 @@ Probed on 2026-11-15 (findings shared with `ec2.md`).
   - EnableImageDeprecation and DisableImageDeprecation work (DeprecationTime is rounded to the minute). DisableImage and Enable/DisableImageDeregistrationProtection answer 501 (scaffolded), so those actions are left out.
   - DeregisterImage with `DeleteAssociatedSnapshots` returns a result per snapshot and deletes them; without it the snapshots stay. Deregistering again gives `InvalidAMIID.Malformed` (400, not NotFound); DescribeImages of the ID gives `InvalidAMIID.NotFound`.
 - **Volumes:** every type creates (`creating` to `available` in about 550 ms). Encrypted volumes return no KmsKeyId. `SnapshotId` is an empty string for blank volumes (Playground shows `-`). Validation is partial: st1 below 125 GiB and a missing size are refused, gp3 IOPS above the limit are accepted, so Playground checks the ranges itself.
-- **CreateVolume from a snapshot is broken:** every SnapshotId, own or AMI, answers `InvalidSnapshot.NotFound`. "Snapshot ID - optional" and "Create volume from snapshot" are left out.
+- **CreateVolume from a snapshot:** works for your own snapshots; the size must be at least the snapshot's. The snapshots of public AMIs answer `InvalidSnapshot.NotFound`, so only own snapshots are offered.
+- **CopyVolumes:** the copy is gp2 unless a type is sent, so Playground always sends one. The size must be at least the source's.
+- **AutoEnableIO** is stored and read back. The emulator never stops the I/O of a volume.
+- **Snapshot lock:** governance and compliance locks work, and DeleteSnapshot is refused while a lock lasts. DescribeLockedSnapshots with the ID of an unlocked snapshot answers `SnapshotLockNotFound` (Playground shows "Not locked").
+- **Fast snapshot restore:** `enabled` after about a second. A zone that was turned off stays listed as `disabled`.
+- **Archiving:** ModifySnapshotTier and RestoreSnapshotTier finish in under a second. DescribeSnapshots has no RestoreExpiryTime; DescribeSnapshotTierStatus has it.
+- **RegisterImage** from a snapshot makes an `available` AMI, and the snapshot can't be deleted while the AMI exists. Whether instances start from it depends on what the snapshot holds.
 - **Attach:** works for running and stopped instances (attaching to attached in about 550 ms); another zone gives `InvalidVolume.ZoneMismatch`; any device text is accepted (Playground suggests `/dev/sd[f-p]`).
 - **Detach:** detaching the root volume of a running instance is accepted and leaves the instance with no block device mappings, so Playground disables it. Root volumes stay `in-use` on terminated instances; detaching and deleting them works.
 - **Delete** while attached: `VolumeInUse` (409).
 - **ModifyVolume:** type, size, IOPS and throughput changes apply; DescribeVolumesModifications goes modifying 0 to 42 to optimizing 63 to completed 100 in about a second. No 6-hour cooldown; shrinking is refused. DescribeVolumesModifications with `VolumeIds` of a never-modified volume answers `InvalidVolumeModification.NotFound`; Playground asks with a `volume-id` filter, which answers an empty list.
 - **DescribeVolumeStatus:** `ok` with `io-enabled` passed and `io-performance` not applicable.
-- **Snapshots:** pending to completed/100% in about 625 ms with no intermediate progress, Encrypted copied from the volume, FullSnapshotSizeInBytes present, no KmsKeyId or Availability Zone. CreateSnapshots (Instance) works, including `ExcludeBootVolume`, `ExcludeDataVolumeIds` and `CopyTagsFromSource`. CopySnapshot works and also accepts another SourceRegion (Playground only copies in us-east-1). Like EC2, it refuses `Encrypted=false` ("Invalid value 'false' for encrypted. You cannot set Encrypted to false."), so an unencrypted copy leaves the parameter out. Owner `amazon` lists the AMI snapshots (volume `vol-ffffffff`). DescribeSnapshotAttribute and ModifySnapshotAttribute are stubs (no sharing).
+- **Snapshots:** pending to completed/100% in about 625 ms with no intermediate progress, Encrypted copied from the volume, FullSnapshotSizeInBytes present, no KmsKeyId or Availability Zone. CreateSnapshots (Instance) works, including `ExcludeBootVolume`, `ExcludeDataVolumeIds` and `CopyTagsFromSource`. CopySnapshot works and also accepts another SourceRegion (Playground only copies in us-east-1). Like EC2, it refuses `Encrypted=false` ("Invalid value 'false' for encrypted. You cannot set Encrypted to false."), so an unencrypted copy leaves the parameter out. Owner `amazon` lists the AMI snapshots (volume `vol-ffffffff`). DescribeSnapshotAttribute and ModifySnapshotAttribute store account IDs and the public permission; an encrypted snapshot can't be public.
 - **AMIs:** 62 public Amazon AMIs (41 x86_64, 21 arm64). Images carry FreeTierEligible, BootMode, PublicSsmParameterName and DeregistrationProtection. Before release 1.0.1111, `Owners=self` was always empty because CreateImage, CopyImage and DeregisterImage were stubs.
 - **Settings:** Get/Enable/DisableEbsEncryptionByDefault, Get/Enable/DisableImageBlockPublicAccess, Get/Enable/DisableSnapshotBlockPublicAccess (both block states), Get/Enable/DisableSerialConsoleAccess, Get/ModifyInstanceMetadataDefaults (including HttpTokensEnforced; `-1` hop limit and `no-preference` clear a value) and Get/ModifyDefaultCreditSpecification all work and read back at once. GetEbsDefaultKmsKeyId is a stub. Whether RunInstances applies the IMDS and credit defaults was not checked. All are account-wide on the shared emulator: tests restore them.
 

@@ -1,13 +1,16 @@
 import {
   AttachVolumeCommand,
+  CopyVolumesCommand,
   CreateVolumeCommand,
   DeleteVolumeCommand,
+  DescribeVolumeAttributeCommand,
   DescribeInstancesCommand,
   DescribeVolumeStatusCommand,
   DescribeVolumesCommand,
   DescribeVolumesModificationsCommand,
   DetachVolumeCommand,
   EC2Client,
+  ModifyVolumeAttributeCommand,
   ModifyVolumeCommand,
 } from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -364,6 +367,63 @@ describe('EC2 volumes routes', () => {
         { Name: 'instance-state-name', Values: ['pending', 'running', 'stopping', 'stopped'] },
         { Name: 'availability-zone', Values: ['us-east-1a'] },
       ]);
+    });
+  });
+
+  describe('POST /:volumeId/copy', () => {
+    it('should copy with the chosen type, which the API would default to gp2', async () => {
+      // Arrange
+      ec2Mock.on(CopyVolumesCommand).resolves({
+        Volumes: [{ VolumeId: ROOT_VOLUME_ID, SourceVolumeId: VOLUME_ID, State: 'creating' }],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${VOLUME_ID}/copy`, 'POST', {
+        volumeType: 'gp3',
+        sizeGiB: 20,
+        encrypted: false,
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(response.body).toMatchObject({
+        volume: { volumeId: ROOT_VOLUME_ID, sourceVolumeId: VOLUME_ID },
+      });
+      expect(ec2Mock.commandCalls(CopyVolumesCommand)[0]?.args[0].input).toEqual({
+        SourceVolumeId: VOLUME_ID,
+        VolumeType: 'gp3',
+        Size: 20,
+      });
+    });
+  });
+
+  describe('/:volumeId/auto-enable-io', () => {
+    it('should read the attribute, off when the volume has none', async () => {
+      // Arrange
+      ec2Mock.on(DescribeVolumeAttributeCommand).resolves({ VolumeId: VOLUME_ID });
+
+      // Act
+      const response = await callRoutes(routes, `/${VOLUME_ID}/auto-enable-io`);
+
+      // Assert
+      expect(response.body).toEqual({ autoEnableIo: false });
+    });
+
+    it('should store the attribute', async () => {
+      // Arrange
+      ec2Mock.on(ModifyVolumeAttributeCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${VOLUME_ID}/auto-enable-io`, 'PUT', {
+        autoEnableIo: true,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(ModifyVolumeAttributeCommand)[0]?.args[0].input).toEqual({
+        VolumeId: VOLUME_ID,
+        AutoEnableIO: { Value: true },
+      });
     });
   });
 });

@@ -1,11 +1,14 @@
 import {
   AttachVolumeCommand,
+  CopyVolumesCommand,
   CreateVolumeCommand,
   DeleteVolumeCommand,
+  DescribeVolumeAttributeCommand,
   DescribeVolumesCommand,
   DetachVolumeCommand,
   type EC2Client,
   type Instance,
+  ModifyVolumeAttributeCommand,
   ModifyVolumeCommand,
   type Volume,
   type VolumeAttachment,
@@ -18,10 +21,7 @@ import {
   paginateDescribeVolumesModifications,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
-
-/** The volume types CreateVolume and ModifyVolume accept, in the console's order. */
-export const VOLUME_TYPES = ['gp3', 'gp2', 'io1', 'io2', 'sc1', 'st1', 'standard'] as const;
-export type VolumeTypeName = (typeof VOLUME_TYPES)[number];
+import type { VolumeTypeName } from './ebs-schemas.js';
 
 /** The states an instance can have a volume attached or snapshotted in. */
 const LIVE_INSTANCE_STATES = ['pending', 'running', 'stopping', 'stopped'];
@@ -112,11 +112,23 @@ export interface InstanceOption {
 }
 
 export interface CreateVolumeInput {
+  /** An own snapshot whose data the volume starts with. */
+  snapshotId?: string;
   volumeType: VolumeTypeName;
   sizeGiB: number;
   iops?: number;
   throughput?: number;
   availabilityZone: string;
+  encrypted?: boolean;
+  multiAttachEnabled?: boolean;
+  tags: Ec2Tag[];
+}
+
+export interface CopyVolumeInput {
+  volumeType: VolumeTypeName;
+  sizeGiB: number;
+  iops?: number;
+  throughput?: number;
   encrypted?: boolean;
   multiAttachEnabled?: boolean;
   tags: Ec2Tag[];
@@ -364,6 +376,7 @@ export function createVolumesService(getClient: () => EC2Client) {
   async function createVolume(input: CreateVolumeInput): Promise<VolumeSummary> {
     const response = await getClient().send(
       new CreateVolumeCommand({
+        SnapshotId: input.snapshotId,
         VolumeType: input.volumeType as VolumeType,
         Size: input.sizeGiB,
         Iops: input.iops,
@@ -375,6 +388,36 @@ export function createVolumesService(getClient: () => EC2Client) {
       }),
     );
     return toVolumeSummary(response);
+  }
+
+  /** Copies a volume within its Availability Zone. The type is always sent: it defaults to gp2. */
+  async function copyVolume(volumeId: string, input: CopyVolumeInput): Promise<VolumeSummary> {
+    const response = await getClient().send(
+      new CopyVolumesCommand({
+        SourceVolumeId: volumeId,
+        VolumeType: input.volumeType,
+        Size: input.sizeGiB,
+        Iops: input.iops,
+        Throughput: input.throughput,
+        Encrypted: input.encrypted || undefined,
+        MultiAttachEnabled: input.multiAttachEnabled,
+        TagSpecifications: toSdkTagSpecifications(input.tags),
+      }),
+    );
+    return toVolumeSummary(response.Volumes?.[0] ?? {});
+  }
+
+  async function getAutoEnableIo(volumeId: string): Promise<boolean> {
+    const response = await getClient().send(
+      new DescribeVolumeAttributeCommand({ VolumeId: volumeId, Attribute: 'autoEnableIO' }),
+    );
+    return response.AutoEnableIO?.Value ?? false;
+  }
+
+  async function setAutoEnableIo(volumeId: string, enabled: boolean): Promise<void> {
+    await getClient().send(
+      new ModifyVolumeAttributeCommand({ VolumeId: volumeId, AutoEnableIO: { Value: enabled } }),
+    );
   }
 
   async function modifyVolume(
@@ -424,6 +467,9 @@ export function createVolumesService(getClient: () => EC2Client) {
     listModifications,
     listInstanceOptions,
     createVolume,
+    copyVolume,
+    getAutoEnableIo,
+    setAutoEnableIo,
     modifyVolume,
     deleteVolume,
     attachVolume,

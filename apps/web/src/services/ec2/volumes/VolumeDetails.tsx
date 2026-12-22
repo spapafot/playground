@@ -9,10 +9,11 @@ import { Ec2StateIndicator } from '../components/Ec2StateIndicator';
 import { formatDetailDate, formatGiB, formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { encryptionLabel, statusCheckOf, yesNo } from './volume-format';
+import { useAutoEnableIo } from './volumes-queries';
 import type { VolumeStatusSummary, VolumeSummary } from './volumes-types';
 
 const DETAIL_COLUMNS = 4;
-const STATUS_COLUMNS = 3;
+const STATUS_COLUMNS = 4;
 
 /** "Attached resources": one line per attachment, with a warning for terminated instances. */
 export function AttachedResources({ volume }: { volume: VolumeSummary }) {
@@ -97,6 +98,7 @@ function ioLabel(value: string | null): string {
 
 /** The Status checks tab: the volume status and its I/O checks from DescribeVolumeStatus. */
 export function VolumeStatusChecks({ volume }: { volume: VolumeSummary }) {
+  const autoEnableIo = useAutoEnableIo(volume.volumeId);
   return (
     <KeyValuePairs
       columns={STATUS_COLUMNS}
@@ -104,6 +106,10 @@ export function VolumeStatusChecks({ volume }: { volume: VolumeSummary }) {
         { label: 'Volume status', value: <StatusCheck status={volume.status} /> },
         { label: 'I/O status', value: ioLabel(volume.status?.ioEnabled ?? null) },
         { label: 'I/O performance', value: ioLabel(volume.status?.ioPerformance ?? null) },
+        {
+          label: 'Auto-enabled I/O',
+          value: autoEnableIo.data === undefined ? MISSING_VALUE : yesNo(autoEnableIo.data),
+        },
       ]}
     />
   );

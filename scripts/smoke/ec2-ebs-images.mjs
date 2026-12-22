@@ -199,10 +199,13 @@ async function warmUp(page) {
       '/ec2/volumes/attach',
       '/ec2/volumes/vol-0000000000000ffff',
       '/ec2/volumes/vol-0000000000000ffff/modify',
+      '/ec2/volumes/vol-0000000000000ffff/copy',
       '/ec2/snapshots',
       '/ec2/snapshots/create',
       '/ec2/snapshots/snap-0000000000000ffff',
       '/ec2/snapshots/snap-0000000000000ffff/copy',
+      '/ec2/snapshots/snap-0000000000000ffff/create-image',
+      '/ec2/snapshots/snap-0000000000000ffff/permissions',
       '/ec2/amis',
       '/ec2/amis/ami-0000000000000ffff',
       '/ec2/amis/ami-0000000000000ffff/copy',
@@ -319,6 +322,8 @@ async function createSnapshots(page) {
   snapshotIds.push(...(flash.match(SNAPSHOT_ID_PATTERN) ?? []));
 
   log('Create snapshots from the instance');
+  // The message can show before the form page has gone: its own button would create another one
+  await page.getByRole('heading', { level: 1, name: /Snapshots/ }).waitFor();
   await page.getByRole('button', { name: 'Create snapshot', exact: true }).last().click();
   await page.getByRole('radio', { name: /Instance/ }).check();
   await chooseOption(page, /^Instance ID/, new RegExp(instanceId));
@@ -350,6 +355,106 @@ async function copySnapshot(page) {
   const flash = await flashText(page, /Successfully copied snapshot/);
   const copyId = flash.match(SNAPSHOT_ID_PATTERN)?.[1];
   if (copyId) snapshotIds.push(copyId);
+}
+
+async function openSnapshot(page, snapshotId) {
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/snapshots/${snapshotId}`,
+    page.getByRole('heading', { level: 1, name: new RegExp(snapshotId) }),
+  );
+}
+
+async function createFromSnapshot(page) {
+  const [snapshotId] = snapshotIds;
+  log(`Create a volume and an AMI from ${snapshotId}`);
+  await openSnapshot(page, snapshotId);
+  await chooseAction(page, 'Create volume from snapshot');
+  await page.getByRole('button', { name: new RegExp(snapshotId) }).waitFor();
+  await page.getByRole('button', { name: 'Add new tag' }).click();
+  await page.getByPlaceholder('Enter key').fill('Name');
+  await page.getByPlaceholder('Enter value').fill(`${namePrefix}-restored`);
+  await screenshot(page, 'create-volume-from-snapshot');
+  await page.getByRole('button', { name: 'Create volume', exact: true }).click();
+  await flashText(page, /Successfully created volume/);
+
+  await openSnapshot(page, snapshotId);
+  await chooseAction(page, 'Create image from snapshot');
+  await page.getByRole('heading', { level: 1, name: 'Create image from snapshot' }).waitFor();
+  await page.getByRole('textbox', { name: 'Image name' }).fill(`${namePrefix}-from-snapshot`);
+  await screenshot(page, 'create-image-from-snapshot');
+  await page.getByRole('button', { name: 'Create image', exact: true }).click();
+  const flash = await flashText(page, /Successfully created AMI/);
+  const [imageId] = flash.match(IMAGE_ID_PATTERN) ?? [];
+  if (!imageId) throw new Error(`No AMI ID in the message: ${flash}`);
+  await page.getByRole('heading', { level: 1, name: new RegExp(imageId) }).waitFor();
+  // The AMI would keep the snapshot from being deleted
+  await ec2.send(new DeregisterImageCommand({ ImageId: imageId }));
+}
+
+async function manageSnapshotSettings(page) {
+  const snapshotId = snapshotIds.at(-1);
+  log(`Permissions, fast restore, lock and archive of ${snapshotId}`);
+  await openSnapshot(page, snapshotId);
+  await screenshot(page, 'snapshot-settings');
+  await chooseAction(page, 'Modify permissions');
+  await page.getByRole('button', { name: 'Add account ID' }).click();
+  await page.getByRole('textbox', { name: /AWS account ID/ }).fill(SHARED_ACCOUNT_ID);
+  await screenshot(page, 'snapshot-permissions');
+  await page.getByRole('button', { name: 'Modify permissions', exact: true }).click();
+  await flashText(page, /Successfully updated the permissions/);
+  await page.getByText(SHARED_ACCOUNT_ID).waitFor();
+
+  await chooseAction(page, 'Manage fast snapshot restore');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox', { name: new RegExp(AVAILABILITY_ZONE) }).check();
+  await screenshot(page, 'snapshot-fast-restore');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByText('Enabled', { exact: true }).first().waitFor();
+
+  await chooseAction(page, 'Manage snapshot lock');
+  await dialog.getByRole('spinbutton', { name: 'Lock duration (days)' }).fill('1');
+  await screenshot(page, 'snapshot-lock');
+  await dialog.getByRole('button', { name: 'Lock snapshot' }).click();
+  await page.getByText('Locked in governance mode').first().waitFor();
+  await chooseAction(page, 'Manage snapshot lock');
+  await dialog.getByRole('radio', { name: /Compliance mode/ }).check();
+  await screenshot(page, 'snapshot-lock-compliance');
+  await dialog.getByRole('button', { name: 'Unlock snapshot' }).click();
+  await page.getByText('Not locked').waitFor();
+
+  await chooseAction(page, 'Archive snapshot');
+  await dialog.getByRole('button', { name: 'Archive snapshot' }).click();
+  await page.getByRole('tab', { name: 'Storage tier' }).click();
+  await page.getByText('Archive', { exact: true }).first().waitFor();
+  await screenshot(page, 'snapshot-archived');
+  await chooseAction(page, 'Restore snapshot from archive');
+  await dialog.getByRole('radio', { name: /Permanent/ }).check();
+  await screenshot(page, 'snapshot-restore');
+  await dialog.getByRole('button', { name: 'Restore snapshot' }).click();
+  await page.getByText('Standard', { exact: true }).first().waitFor();
+}
+
+async function copyVolume(page) {
+  log(`Auto-enabled I/O and a copy of ${volumeId}`);
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/volumes/${volumeId}`,
+    page.getByRole('heading', { level: 1, name: new RegExp(volumeId) }),
+  );
+  await chooseAction(page, 'Manage auto-enabled I/O');
+  await page.getByRole('dialog').getByRole('checkbox').check();
+  await screenshot(page, 'volume-auto-enabled-io');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
+  await flashText(page, /Successfully updated auto-enabled I\/O/);
+  await chooseAction(page, 'Copy volume');
+  await page.getByRole('heading', { level: 1, name: 'Copy volume' }).waitFor();
+  await page.getByRole('button', { name: 'Add new tag' }).click();
+  await page.getByPlaceholder('Enter key').fill('Name');
+  await page.getByPlaceholder('Enter value').fill(`${namePrefix}-copy`);
+  await screenshot(page, 'copy-volume');
+  await page.getByRole('button', { name: 'Copy volume', exact: true }).click();
+  await flashText(page, /Successfully copied volume/);
 }
 
 async function deleteSnapshots(page) {
@@ -616,6 +721,9 @@ async function run() {
     await attachVolume(page);
     await createSnapshots(page);
     await copySnapshot(page);
+    await createFromSnapshot(page);
+    await manageSnapshotSettings(page);
+    await copyVolume(page);
     await deleteSnapshots(page);
     await detachAndDeleteVolume(page);
     await manageImages(page);

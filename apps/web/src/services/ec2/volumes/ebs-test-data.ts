@@ -105,6 +105,7 @@ export function snapshot(overrides: Partial<SnapshotSummary> = {}): SnapshotSumm
     ownerAlias: null,
     availabilityZone: null,
     outpostArn: null,
+    tiering: null,
     tags: [{ key: 'Name', value: 'backup' }],
     ...overrides,
   };

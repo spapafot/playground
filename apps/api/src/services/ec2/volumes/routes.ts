@@ -2,36 +2,40 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { Ec2Context } from '../ec2-context.js';
-import { createTagsSchema, instanceIdSchema, volumeIdSchema } from './ebs-schemas.js';
-import { VOLUME_TYPES, createVolumesService } from './volumes-service.js';
+import {
+  VOLUME_TYPES,
+  createTagsSchema,
+  instanceIdSchema,
+  iopsSchema,
+  sizeSchema,
+  snapshotIdSchema,
+  throughputSchema,
+  volumeIdSchema,
+} from './ebs-schemas.js';
+import { createVolumesService } from './volumes-service.js';
 
-// The widest EBS limits over all types; the form checks the limits of the chosen type
-const MIN_SIZE_GIB = 1;
-const MAX_SIZE_GIB = 65_536;
-const MIN_IOPS = 100;
-const MAX_IOPS = 256_000;
-const MIN_THROUGHPUT = 125;
-const MAX_THROUGHPUT = 2000;
 const MAX_DEVICE_NAME_LENGTH = 64;
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 
 const volumeParam = z.object({ volumeId: volumeIdSchema });
 
-const sizeSchema = z.number().int().min(MIN_SIZE_GIB).max(MAX_SIZE_GIB);
-const iopsSchema = z.number().int().min(MIN_IOPS).max(MAX_IOPS);
-const throughputSchema = z.number().int().min(MIN_THROUGHPUT).max(MAX_THROUGHPUT);
-
-const createVolumeSchema = z.object({
+const copyVolumeSchema = z.object({
   volumeType: z.enum(VOLUME_TYPES),
   sizeGiB: sizeSchema,
   iops: iopsSchema.optional(),
   throughput: throughputSchema.optional(),
-  availabilityZone: z.string().min(1),
   encrypted: z.boolean().optional(),
   multiAttachEnabled: z.boolean().optional(),
   tags: createTagsSchema,
 });
+
+const createVolumeSchema = copyVolumeSchema.extend({
+  snapshotId: snapshotIdSchema.optional(),
+  availabilityZone: z.string().min(1),
+});
+
+const autoEnableIoSchema = z.object({ autoEnableIo: z.boolean() });
 
 const modifyVolumeSchema = z
   .object({
@@ -93,6 +97,38 @@ export function createVolumesRoutes(clients: Ec2Context) {
         await service.deleteVolume(context.req.valid('param').volumeId);
         return context.body(null, HTTP_NO_CONTENT);
       })
+      .post(
+        '/:volumeId/copy',
+        validate('param', volumeParam),
+        validate('json', copyVolumeSchema),
+        async (context) =>
+          context.json(
+            {
+              volume: await service.copyVolume(
+                context.req.valid('param').volumeId,
+                context.req.valid('json'),
+              ),
+            },
+            HTTP_CREATED,
+          ),
+      )
+      .get('/:volumeId/auto-enable-io', validate('param', volumeParam), async (context) =>
+        context.json({
+          autoEnableIo: await service.getAutoEnableIo(context.req.valid('param').volumeId),
+        }),
+      )
+      .put(
+        '/:volumeId/auto-enable-io',
+        validate('param', volumeParam),
+        validate('json', autoEnableIoSchema),
+        async (context) => {
+          await service.setAutoEnableIo(
+            context.req.valid('param').volumeId,
+            context.req.valid('json').autoEnableIo,
+          );
+          return context.body(null, HTTP_NO_CONTENT);
+        },
+      )
       .get('/:volumeId/modifications', validate('param', volumeParam), async (context) =>
         context.json({
           modifications: await service.listModifications(context.req.valid('param').volumeId),

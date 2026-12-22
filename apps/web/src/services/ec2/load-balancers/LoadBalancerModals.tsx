@@ -1,20 +1,18 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
 
 import { LoadingState } from '../../../components/LoadingState';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { FormModal } from '../components/FormModal';
 import { SecurityGroupMultiselect } from '../components/SecurityGroupMultiselect';
 import { ElbTagsModal } from './ElbTags';
 import { LOAD_BALANCER_ATTRIBUTES, type AttributeDefinition } from './load-balancer-format';
@@ -41,48 +39,6 @@ const MAX_IDLE_TIMEOUT = 4000;
 interface LoadBalancerModalProps {
   loadBalancer: LoadBalancerSummary;
   onDismiss: () => void;
-}
-
-interface FormModalProps {
-  header: string;
-  saving: boolean;
-  onSave: () => void;
-  onDismiss: () => void;
-  children: ReactNode;
-  saveLabel?: string;
-}
-
-/** A modal with the console's "Cancel" and primary "Save" footer. */
-export function FormModal({
-  header,
-  saving,
-  onSave,
-  onDismiss,
-  children,
-  saveLabel = 'Save changes',
-}: FormModalProps) {
-  return (
-    <Modal
-      visible
-      header={header}
-      closeAriaLabel="Close dialog"
-      onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={saving} onClick={onSave}>
-              {saveLabel}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
-    >
-      {children}
-    </Modal>
-  );
 }
 
 export function DeleteLoadBalancerModal({

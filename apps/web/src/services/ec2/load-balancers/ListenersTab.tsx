@@ -12,6 +12,7 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
 import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { FormModal } from '../components/FormModal';
 import { ec2Paths } from '../ec2-paths';
 import {
   DEFAULT_LISTENER_PORT,
@@ -29,7 +30,6 @@ import type {
 } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
 import { useListeners, useLoadBalancingMutation, useRules } from './load-balancers-queries';
-import { FormModal } from './LoadBalancerModals';
 import { TargetGroupField } from './TargetGroupField';
 
 const MIN_RULE_PRIORITY = 1;

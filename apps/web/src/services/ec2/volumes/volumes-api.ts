@@ -1,5 +1,6 @@
 import { request } from '../../../api/client';
 import type {
+  CopyVolumeInput,
   CreateVolumeInput,
   InstanceOption,
   ModifyVolumeInput,
@@ -40,6 +41,24 @@ export const volumesApi = {
   createVolume: async (input: CreateVolumeInput): Promise<VolumeSummary> =>
     (await request<{ volume: VolumeSummary }>(VOLUMES_API_PATH, { method: 'POST', body: input }))
       .volume,
+
+  copyVolume: async (volumeId: string, input: CopyVolumeInput): Promise<VolumeSummary> =>
+    (
+      await request<{ volume: VolumeSummary }>(`${volumePath(volumeId)}/copy`, {
+        method: 'POST',
+        body: input,
+      })
+    ).volume,
+
+  getAutoEnableIo: async (volumeId: string): Promise<boolean> =>
+    (await request<{ autoEnableIo: boolean }>(`${volumePath(volumeId)}/auto-enable-io`))
+      .autoEnableIo,
+
+  setAutoEnableIo: (volumeId: string, autoEnableIo: boolean): Promise<void> =>
+    request<void>(`${volumePath(volumeId)}/auto-enable-io`, {
+      method: 'PUT',
+      body: { autoEnableIo },
+    }),
 
   modifyVolume: (volumeId: string, input: ModifyVolumeInput): Promise<unknown> =>
     request<unknown>(volumePath(volumeId), { method: 'PATCH', body: input }),

@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
-import { VOLUME_ID, dataProtection, volume } from './ebs-test-data';
+import type { SnapshotSummary } from '../snapshots/snapshots-types';
+import { SNAPSHOT_ID, VOLUME_ID, dataProtection, snapshot, volume } from './ebs-test-data';
 
 const ZONES = {
   availabilityZones: [
@@ -25,7 +26,7 @@ const ZONES = {
   ],
 };
 
-function mockCreateVolumeApi(encryptedByDefault = false) {
+function mockCreateVolumeApi(encryptedByDefault = false, snapshots: SnapshotSummary[] = []) {
   return mockApi({
     '/api/ec2/network/availability-zones': { body: ZONES },
     '/api/ec2/settings/data-protection': {
@@ -33,7 +34,7 @@ function mockCreateVolumeApi(encryptedByDefault = false) {
     },
     'POST /api/ec2/volumes': { status: 201, body: { volume: volume({ state: 'creating' }) } },
     '/api/ec2/volumes': { body: { volumes: [] } },
-    '/api/ec2/snapshots?scope=self': { body: { snapshots: [] } },
+    '/api/ec2/snapshots?scope=self': { body: { snapshots } },
   });
 }
 
@@ -124,5 +125,66 @@ describe('CreateVolumePage', () => {
     // Assert
     expect(await screen.findByText('Enter a size from 1 to 65536 GiB.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', '/api/ec2/volumes')).toEqual([]);
+  });
+
+  describe('from a snapshot', () => {
+    const smallSnapshot = snapshot({ volumeSizeGiB: 8, encrypted: true });
+
+    it('should start from the size of the chosen snapshot and encrypt as it does', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockCreateVolumeApi(false, [smallSnapshot]);
+      renderApp(ec2Paths.createVolume);
+      await waitFor(() => expect(screen.getByText('us-east-1a')).toBeInTheDocument());
+
+      // Act
+      await user.click(screen.getByRole('button', { name: /^Snapshot ID/ }));
+      await user.click(await screen.findByRole('option', { name: new RegExp(SNAPSHOT_ID) }));
+      await user.click(screen.getByRole('button', { name: 'Create volume' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(getRequestBodies(fetchMock, 'POST', '/api/ec2/volumes')).toEqual([
+          expect.objectContaining({ snapshotId: SNAPSHOT_ID, sizeGiB: 8, encrypted: true }),
+        ]),
+      );
+      expect(screen.queryByText(/must be at least/)).not.toBeInTheDocument();
+    });
+
+    it('should preselect the snapshot of the address and refuse a smaller size', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockCreateVolumeApi(false, [smallSnapshot]);
+      renderApp(`${ec2Paths.createVolume}?snapshotId=${SNAPSHOT_ID}`);
+      expect(await screen.findByRole('button', { name: new RegExp(SNAPSHOT_ID) })).toBeVisible();
+      const size = screen.getByRole('spinbutton', { name: 'Size (GiB)' });
+
+      // Act
+      await user.clear(size);
+      await user.type(size, '4');
+      await user.click(screen.getByRole('button', { name: 'Create volume' }));
+
+      // Assert
+      expect(
+        await screen.findByText('The size must be at least the snapshot size of 8 GiB.'),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', '/api/ec2/volumes')).toEqual([]);
+    });
+
+    it('should not offer an archived snapshot', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockCreateVolumeApi(false, [snapshot({ storageTier: 'archive' })]);
+
+      // Act
+      renderApp(`${ec2Paths.createVolume}?snapshotId=${SNAPSHOT_ID}`);
+
+      // Assert
+      expect(
+        await screen.findByText(/You have no completed snapshot .* in the standard tier/),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /^Snapshot ID/ }));
+      expect(screen.getAllByRole('option')).toHaveLength(1);
+    });
   });
 });

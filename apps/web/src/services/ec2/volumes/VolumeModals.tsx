@@ -3,12 +3,21 @@ import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import Toggle from '@cloudscape-design/components/toggle';
+import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
+import { LoadingState } from '../../../components/LoadingState';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { FormModal } from '../components/FormModal';
 import { attachmentText, resourceTitle } from './volume-format';
-import { useDeleteVolume, useDetachVolume } from './volumes-queries';
+import {
+  useAutoEnableIo,
+  useDeleteVolume,
+  useDetachVolume,
+  useSetAutoEnableIo,
+} from './volumes-queries';
 import type { VolumeSummary } from './volumes-types';
 
 const FORCE_DETACH_WARNING =
@@ -131,4 +140,76 @@ export function DetachVolumeModal({ volume, force, onDismiss }: DetachVolumeModa
       </SpaceBetween>
     </Modal>
   );
+}
+
+function AutoEnabledIoForm({
+  volume,
+  current,
+  onDismiss,
+}: {
+  volume: VolumeSummary;
+  current: boolean;
+  onDismiss: () => void;
+}) {
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const save = useSetAutoEnableIo(volume.volumeId);
+  const [isEnabled, setIsEnabled] = useState(current);
+  return (
+    <FormModal
+      header="Manage auto-enabled I/O"
+      saving={save.isPending}
+      onDismiss={onDismiss}
+      onSave={() =>
+        save.mutate(isEnabled, {
+          onSuccess: () => {
+            notify({
+              type: 'success',
+              content: `Successfully updated auto-enabled I/O of volume ${volume.volumeId}.`,
+            });
+            onDismiss();
+          },
+          onError: (error) =>
+            reportError(error, `Failed to update auto-enabled I/O of volume ${volume.volumeId}`),
+        })
+      }
+    >
+      <SpaceBetween size="m">
+        <Box variant="p">
+          EBS stops I/O to a volume when its data may be inconsistent. With auto-enabled I/O, it
+          turns I/O of {resourceTitle(volume.volumeId, volume.name)} on again by itself.
+        </Box>
+        <Toggle checked={isEnabled} onChange={({ detail }) => setIsEnabled(detail.checked)}>
+          Auto-enable volume I/O
+        </Toggle>
+      </SpaceBetween>
+    </FormModal>
+  );
+}
+
+export function AutoEnabledIoModal({
+  volume,
+  onDismiss,
+}: {
+  volume: VolumeSummary;
+  onDismiss: () => void;
+}) {
+  const autoEnableIo = useAutoEnableIo(volume.volumeId);
+  if (autoEnableIo.data === undefined) {
+    return (
+      <FormModal
+        header="Manage auto-enabled I/O"
+        saving={!autoEnableIo.error}
+        onSave={onDismiss}
+        onDismiss={onDismiss}
+      >
+        {autoEnableIo.error ? (
+          <Alert type="error">{autoEnableIo.error.message}</Alert>
+        ) : (
+          <LoadingState text="Loading" />
+        )}
+      </FormModal>
+    );
+  }
+  return <AutoEnabledIoForm volume={volume} current={autoEnableIo.data} onDismiss={onDismiss} />;
 }

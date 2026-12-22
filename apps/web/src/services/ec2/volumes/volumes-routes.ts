@@ -20,7 +20,21 @@ const ModifyVolumePage = lazy(async () => ({
 }));
 
 const ATTACH_VOLUME_PATH = `${ec2Paths.volumes}/attach`;
+const CopyVolumePage = lazy(async () => ({
+  default: (await import('./CopyVolumePage')).CopyVolumePage,
+}));
+
 const MODIFY_VOLUME_PATTERN = `${ec2Paths.volumePattern}/modify`;
+const COPY_VOLUME_PATTERN = `${ec2Paths.volumePattern}/copy`;
+
+/** Query parameters of Create volume; snapshotId preselects the snapshot. */
+export const CREATE_VOLUME_SEARCH_PARAMS = { snapshotId: 'snapshotId' } as const;
+
+export function createVolumePath(options: { snapshotId?: string } = {}): string {
+  return options.snapshotId
+    ? `${ec2Paths.createVolume}?${CREATE_VOLUME_SEARCH_PARAMS.snapshotId}=${encodeURIComponent(options.snapshotId)}`
+    : ec2Paths.createVolume;
+}
 
 /** Query parameters of Attach volume; each one preselects its field. */
 export const ATTACH_VOLUME_SEARCH_PARAMS = {
@@ -38,6 +52,10 @@ export function attachVolumePath(options: { volumeId?: string; instanceId?: stri
   if (options.instanceId) search.set(ATTACH_VOLUME_SEARCH_PARAMS.instanceId, options.instanceId);
   const text = search.toString();
   return text ? `${ATTACH_VOLUME_PATH}?${text}` : ATTACH_VOLUME_PATH;
+}
+
+export function copyVolumePath(volumeId: string): string {
+  return `${ec2Paths.volume(volumeId)}/copy`;
 }
 
 export function modifyVolumePath(volumeId: string): string {
@@ -90,6 +108,17 @@ export const volumesRoutes: ServiceRoute[] = [
       VOLUMES_BREADCRUMB,
       volumeBreadcrumb(params),
       { text: 'Modify volume', href: modifyVolumePath(volumeIdOf(params)) },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: COPY_VOLUME_PATTERN,
+    component: CopyVolumePage,
+    pageTitle: () => 'Copy volume',
+    breadcrumbs: (params) => [
+      VOLUMES_BREADCRUMB,
+      volumeBreadcrumb(params),
+      { text: 'Copy volume', href: copyVolumePath(volumeIdOf(params)) },
     ],
     closesNavigation: true,
   },

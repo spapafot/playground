@@ -5,9 +5,9 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { useState } from 'react';
 
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { FormModal } from '../components/FormModal';
 import { MISSING_VALUE } from '../ec2-format';
 import { useDeleteLoadBalancingResource } from '../load-balancers/load-balancers-queries';
-import { FormModal } from '../load-balancers/LoadBalancerModals';
 import { trustStoresApi, type TrustStoreSummary } from './trust-stores-api';
 import { trustStoreQueryKeys, useTrustStoreMutation } from './trust-stores-queries';
 

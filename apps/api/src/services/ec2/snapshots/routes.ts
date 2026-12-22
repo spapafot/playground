@@ -3,21 +3,33 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { Ec2Context } from '../ec2-context.js';
 import {
-  SNAPSHOT_ID_PATTERN,
+  VOLUME_TYPES,
   createTagsSchema,
   instanceIdSchema,
+  iopsSchema,
+  sizeSchema,
+  snapshotIdSchema,
+  throughputSchema,
   volumeIdSchema,
 } from '../volumes/ebs-schemas.js';
-import { SNAPSHOT_SCOPES, createSnapshotsService } from './snapshots-service.js';
+import { createSnapshotSettingsRoutes } from './snapshot-settings-routes.js';
+import {
+  BOOT_MODES,
+  IMAGE_ARCHITECTURES,
+  SNAPSHOT_SCOPES,
+  createSnapshotsService,
+} from './snapshots-service.js';
 
 // The console's limit for snapshot descriptions
 const MAX_DESCRIPTION_LENGTH = 255;
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 
-const snapshotParam = z.object({
-  snapshotId: z.string().regex(SNAPSHOT_ID_PATTERN, 'Expected a snapshot ID such as snap-0123abcd'),
-});
+// RegisterImage's rule for AMI names
+const IMAGE_NAME_PATTERN = /^[a-zA-Z0-9()[\] ./\-'@_]{3,128}$/;
+const MAX_DEVICE_NAME_LENGTH = 64;
+
+const snapshotParam = z.object({ snapshotId: snapshotIdSchema });
 
 const scopeQuery = z.object({ scope: z.enum(SNAPSHOT_SCOPES).default('self') });
 
@@ -46,10 +58,25 @@ const copySnapshotSchema = z.object({
   tags: createTagsSchema,
 });
 
+const createImageSchema = z.object({
+  name: z.string().regex(IMAGE_NAME_PATTERN, 'Expected an AMI name of 3 to 128 characters'),
+  description: descriptionSchema,
+  architecture: z.enum(IMAGE_ARCHITECTURES),
+  rootDeviceName: z.string().trim().min(1).max(MAX_DEVICE_NAME_LENGTH),
+  bootMode: z.enum(BOOT_MODES).optional(),
+  volumeType: z.enum(VOLUME_TYPES),
+  sizeGiB: sizeSchema,
+  iops: iopsSchema.optional(),
+  throughput: throughputSchema.optional(),
+  deleteOnTermination: z.boolean(),
+  tags: createTagsSchema,
+});
+
 /** Mounted at /api/ec2/snapshots. */
 export function createSnapshotsRoutes(clients: Ec2Context) {
   const service = createSnapshotsService(clients.ec2);
   return new Hono()
+    .route('/', createSnapshotSettingsRoutes(clients))
     .get('/', validate('query', scopeQuery), async (context) =>
       context.json({ snapshots: await service.listSnapshots(context.req.valid('query').scope) }),
     )
@@ -76,6 +103,21 @@ export function createSnapshotsRoutes(clients: Ec2Context) {
         context.json(
           {
             snapshotId: await service.copySnapshot(
+              context.req.valid('param').snapshotId,
+              context.req.valid('json'),
+            ),
+          },
+          HTTP_CREATED,
+        ),
+    )
+    .post(
+      '/:snapshotId/image',
+      validate('param', snapshotParam),
+      validate('json', createImageSchema),
+      async (context) =>
+        context.json(
+          {
+            imageId: await service.createImage(
               context.req.valid('param').snapshotId,
               context.req.valid('json'),
             ),
