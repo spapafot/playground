@@ -18,8 +18,6 @@ const MIN_ALIAS_LENGTH = 3;
 const MAX_ALIAS_LENGTH = 63;
 const ALIAS_RULES = `Use ${MIN_ALIAS_LENGTH} to ${MAX_ALIAS_LENGTH} lowercase letters, numbers and hyphens.`;
 
-type OpenModal = 'edit' | 'delete' | null;
-
 /** A plain message for an alias IAM would refuse, or undefined. */
 export function validateAccountAlias(alias: string): string | undefined {
   if (!alias.trim()) return 'Enter an alias.';
@@ -126,7 +124,9 @@ function DeleteAliasModal({ alias, onDismiss }: { alias: string; onDismiss: () =
 /** "Account Alias" on the dashboard: the alias with Edit and Delete, or Create. */
 export function AccountAliasValue() {
   const { data: alias, error, isPending } = useAccountAlias();
-  const [openModal, setOpenModal] = useState<OpenModal>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  // Kept apart from the alias, which is refreshed to none before the dialog reports success
+  const [deletingAlias, setDeletingAlias] = useState<string | null>(null);
   if (isPending) return <Box color="text-status-inactive">Loading</Box>;
   if (error) return <Box color="text-status-error">{error.message}</Box>;
   return (
@@ -136,7 +136,7 @@ export function AccountAliasValue() {
         <Button
           variant="inline-link"
           ariaLabel={alias ? 'Edit account alias' : 'Create account alias'}
-          onClick={() => setOpenModal('edit')}
+          onClick={() => setIsEditing(true)}
         >
           {alias ? 'Edit' : 'Create'}
         </Button>
@@ -144,17 +144,15 @@ export function AccountAliasValue() {
           <Button
             variant="inline-link"
             ariaLabel="Delete account alias"
-            onClick={() => setOpenModal('delete')}
+            onClick={() => setDeletingAlias(alias)}
           >
             Delete
           </Button>
         )}
       </SpaceBetween>
-      {openModal === 'edit' && (
-        <EditAliasModal alias={alias} onDismiss={() => setOpenModal(null)} />
-      )}
-      {openModal === 'delete' && alias && (
-        <DeleteAliasModal alias={alias} onDismiss={() => setOpenModal(null)} />
+      {isEditing && <EditAliasModal alias={alias} onDismiss={() => setIsEditing(false)} />}
+      {deletingAlias && (
+        <DeleteAliasModal alias={deletingAlias} onDismiss={() => setDeletingAlias(null)} />
       )}
     </>
   );

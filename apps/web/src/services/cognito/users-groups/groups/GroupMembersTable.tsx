@@ -48,7 +48,8 @@ export function GroupMembersTable({ poolId, groupName }: { poolId: string; group
   const members = useGroupMembers(poolId, groupName);
   const allUsers = useUsers(poolId, undefined);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [isRemoveModalOpen, setIsRemoveModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list drops before the dialog reports success
+  const [removing, setRemoving] = useState<CognitoUser | null>(null);
   const { items, actions, collectionProps, paginationProps } = useCollection(members.data ?? [], {
     pagination: { pageSize: DEFAULT_PAGE_SIZE },
     selection: { trackBy: 'userName' },
@@ -103,7 +104,7 @@ export function GroupMembersTable({ poolId, groupName }: { poolId: string; group
             info={<InfoLink topic="Group members" />}
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button disabled={!selectedUser} onClick={() => setIsRemoveModalOpen(true)}>
+                <Button disabled={!selectedUser} onClick={() => setRemoving(selectedUser ?? null)}>
                   Remove user from group
                 </Button>
                 <Button onClick={() => setIsAddModalOpen(true)}>Add user to group</Button>
@@ -126,13 +127,13 @@ export function GroupMembersTable({ poolId, groupName }: { poolId: string; group
           onDismiss={() => setIsAddModalOpen(false)}
         />
       )}
-      {isRemoveModalOpen && selectedUser && (
+      {removing && (
         <RemoveFromGroupModal
           poolId={poolId}
           groupName={groupName}
-          userName={selectedUser.userName}
-          userLabel={userDisplayName(selectedUser)}
-          onDismiss={() => setIsRemoveModalOpen(false)}
+          userName={removing.userName}
+          userLabel={userDisplayName(removing)}
+          onDismiss={() => setRemoving(null)}
           onRemoved={() => actions.setSelectedItems([])}
         />
       )}

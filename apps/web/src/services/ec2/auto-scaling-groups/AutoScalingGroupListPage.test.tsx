@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
   GROUP_NAME,
@@ -87,10 +87,14 @@ describe('AutoScalingGroupListPage', () => {
   it('should delete the selected group after the typed confirmation', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockApi({
-      [GROUPS_PATH]: { body: { autoScalingGroups: [group()] } },
-      [VERSIONS_PATH]: { body: { versions: [templateVersion()] } },
-      [`DELETE ${groupApiPath()}`]: { status: 204 },
+      [GROUPS_PATH]: () => ({ body: { autoScalingGroups: isDeleted ? [] : [group()] } }),
+      [VERSIONS_PATH]: lateRoute({ body: { versions: [templateVersion()] } }),
+      [`DELETE ${groupApiPath()}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
     });
     renderApp(ec2Paths.autoScalingGroups);
     await selectGroup(user);

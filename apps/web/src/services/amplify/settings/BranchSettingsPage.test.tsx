@@ -2,8 +2,14 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
-import { APP_ID, appPath, appRoutes, makeBranch } from '../hosting/hosting-test-fixtures';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
+import { APP_ID, appPath, appRoutes, makeApp, makeBranch } from '../hosting/hosting-test-fixtures';
 import { dismissAmplifyToast, resetNavbarState } from '../ui';
 
 const DEV_PATH = appPath('/branches/dev');
@@ -145,7 +151,18 @@ describe('BranchSettingsPage', () => {
 
   it('should delete the selected branch after typing "delete"', async () => {
     // Arrange
-    const fetchMock = mockApi({ ...appRoutes(), [`DELETE ${DEV_PATH}`]: { status: 204 } });
+    let isDeleted = false;
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      [appPath('')]: lateRoute({ body: { app: makeApp() } }),
+      [appPath('/branches')]: () => ({
+        body: { branches: isDeleted ? [] : [makeBranch({ branchName: 'dev' })] },
+      }),
+      [`DELETE ${DEV_PATH}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
+    });
     const user = userEvent.setup();
     renderApp(`/amplify/apps/${APP_ID}/repository`);
     await selectBranch(user, 'dev');

@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
 import {
   createTestGroup,
@@ -77,7 +83,17 @@ describe('GroupDetailPage', () => {
     // Arrange
     const user = userEvent.setup();
     const memberUrl = usersGroupsApiUrls.member('admins', TEST_SUB);
-    const fetchMock = mockGroupApi({ [`DELETE ${memberUrl}`]: { status: 204 } });
+    let isDeleted = false;
+    const fetchMock = mockGroupApi({
+      [usersGroupsApiUrls.group('admins')]: lateRoute({ body: { group: createTestGroup() } }),
+      [usersGroupsApiUrls.groupMembers('admins')]: () => ({
+        body: { users: isDeleted ? [] : [ana] },
+      }),
+      [`DELETE ${memberUrl}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
+    });
     renderApp(DETAIL_PATH);
     await user.click(await screen.findByRole('radio', { name: `Select ${TEST_SUB}` }));
 

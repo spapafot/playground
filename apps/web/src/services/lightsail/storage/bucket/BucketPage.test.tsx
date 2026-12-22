@@ -2,7 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import { catalogRoutes, testInstance } from '../../lightsail-test-data';
 import {
   BUCKET_BUNDLES_API,
@@ -224,8 +230,16 @@ describe('BucketPage', () => {
     it('should delete the selected object and folder', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockBucketPage(testBucket(), {
-        [`DELETE ${bucketApi(NAME, '/objects')}`]: { body: { deletedCount: 3 } },
+        [bucketApi(NAME)]: lateRoute({ body: { bucket: testBucket() } }),
+        [objectsApi(NAME)]: () => ({
+          body: isDeleted ? { ...testListing(), folders: [], objects: [] } : testListing(),
+        }),
+        [`DELETE ${bucketApi(NAME, '/objects')}`]: () => {
+          isDeleted = true;
+          return { body: { deletedCount: 3 } };
+        },
       });
       renderApp(PAGE);
       await screen.findByText('root.txt');

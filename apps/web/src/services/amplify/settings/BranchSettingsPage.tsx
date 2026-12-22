@@ -63,7 +63,7 @@ const COLUMNS: readonly AmplifyTableColumn<AmplifyBranch>[] = [
   },
 ];
 
-type BranchDialog = 'add' | 'edit' | 'delete' | null;
+type BranchDialog = 'add' | 'edit' | null;
 
 /** Branch settings (capture 14) with Add branch and the Actions menu (built without a capture). */
 export function BranchSettingsPage() {
@@ -75,6 +75,8 @@ function BranchSettings({ app }: AppPageContentProps) {
   const branches = useAmplifyBranches(appId);
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [dialog, setDialog] = useState<BranchDialog>(null);
+  // Kept apart from the selection, which the refreshed list drops before the dialog reports success
+  const [deletingName, setDeletingName] = useState<string | null>(null);
   const selected = branches.data?.find((branch) => branch.branchName === selectedName);
 
   return (
@@ -96,7 +98,7 @@ function BranchSettings({ app }: AppPageContentProps) {
             }
           >
             <MenuItem onClick={() => setDialog('edit')}>Edit</MenuItem>
-            <MenuItem onClick={() => setDialog('delete')}>Delete</MenuItem>
+            <MenuItem onClick={() => setDeletingName(selectedName)}>Delete</MenuItem>
           </Menu>
           <Button onClick={() => setDialog('add')}>Add branch</Button>
         </div>
@@ -132,12 +134,12 @@ function BranchSettings({ app }: AppPageContentProps) {
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog === 'delete' && selected && (
+      {deletingName && (
         <DeleteBranchDialog
           appId={appId}
-          branchName={selected.branchName}
+          branchName={deletingName}
           onClose={(deleted) => {
-            setDialog(null);
+            setDeletingName(null);
             if (deleted) {
               setSelectedName(null);
             }

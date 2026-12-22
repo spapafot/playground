@@ -251,7 +251,7 @@ function DeleteObjectsModal({ bucketName, rows, onDismiss, onDeleted }: DeleteOb
   );
 }
 
-type OpenModal = 'upload' | 'folder' | 'delete' | null;
+type OpenModal = 'upload' | 'folder' | null;
 
 /**
  * Objects (built without a capture): the bucket's folders and objects one folder at a time,
@@ -261,6 +261,8 @@ export function ObjectsTab({ bucketName }: { bucketName: string }) {
   const [prefix, setPrefix] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [openModal, setOpenModal] = useState<OpenModal>(null);
+  // Kept apart from the selection, which the refreshed list drops before the dialog reports success
+  const [deletingRows, setDeletingRows] = useState<readonly ObjectRow[]>([]);
   const listing = useBucketObjects(bucketName, prefix);
 
   const rows: ObjectRow[] = [
@@ -329,7 +331,10 @@ export function ObjectsTab({ bucketName }: { bucketName: string }) {
                     loading={listing.isFetching && !listing.isPending}
                     onClick={() => void listing.refetch()}
                   />
-                  <Button disabled={selected.length === 0} onClick={() => setOpenModal('delete')}>
+                  <Button
+                    disabled={selected.length === 0}
+                    onClick={() => setDeletingRows(selected)}
+                  >
                     Delete
                   </Button>
                   <Button
@@ -406,14 +411,14 @@ export function ObjectsTab({ bucketName }: { bucketName: string }) {
           onDismiss={() => setOpenModal(null)}
         />
       )}
-      {openModal === 'delete' && selected.length > 0 && (
+      {deletingRows.length > 0 && (
         <DeleteObjectsModal
           bucketName={bucketName}
-          rows={selected}
-          onDismiss={() => setOpenModal(null)}
+          rows={deletingRows}
+          onDismiss={() => setDeletingRows([])}
           onDeleted={() => {
             setSelectedIds([]);
-            setOpenModal(null);
+            setDeletingRows([]);
           }}
         />
       )}

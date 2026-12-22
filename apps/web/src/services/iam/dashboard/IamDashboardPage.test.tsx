@@ -2,7 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { iamApiUrls } from '../iam-test-data';
 
 const ALIAS_URL = '/api/iam/account-alias';
@@ -150,10 +156,14 @@ describe('IamDashboardPage', () => {
 
     it('should delete the alias after the confirmation', async () => {
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi({
-        [iamApiUrls.summary]: { body: EMPTY_SUMMARY },
-        [`GET ${ALIAS_URL}`]: { body: { alias: 'my-team' } },
-        [`DELETE ${ALIAS_URL}`]: { status: 204 },
+        [iamApiUrls.summary]: lateRoute({ body: EMPTY_SUMMARY }),
+        [`GET ${ALIAS_URL}`]: () => ({ body: { alias: isDeleted ? null : 'my-team' } }),
+        [`DELETE ${ALIAS_URL}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
       });
       renderApp('/iam/dashboard');
 

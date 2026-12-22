@@ -22,7 +22,8 @@ export interface MockApiRequest {
   body: unknown;
 }
 
-type MockApiRoute = MockApiResponse | ((request: MockApiRequest) => MockApiResponse);
+type MockApiRoute =
+  MockApiResponse | ((request: MockApiRequest) => MockApiResponse | Promise<MockApiResponse>);
 
 export const connectedHealth: Health = {
   status: 'connected',
@@ -70,7 +71,9 @@ export function mockApi(routes: Record<string, MockApiRoute>): Mock {
       return new Response(JSON.stringify(body), { status: HTTP_NOT_FOUND });
     }
     const response =
-      typeof route === 'function' ? route({ method, path, body: parseRequestBody(init) }) : route;
+      typeof route === 'function'
+        ? await route({ method, path, body: parseRequestBody(init) })
+        : route;
     const status = response.status ?? HTTP_OK;
     return status === HTTP_NO_CONTENT
       ? new Response(null, { status })
@@ -78,6 +81,19 @@ export function mockApi(routes: Record<string, MockApiRoute>): Mock {
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
+}
+
+const LATE_ANSWER_MS = 50;
+
+/**
+ * A route that answers after the others. A list that answers first drops a deleted row while its
+ * dialog still waits for the rest, so use it to check that the success message survives that.
+ */
+export function lateRoute(response: MockApiResponse): MockApiRoute {
+  return () =>
+    new Promise((resolve) => {
+      setTimeout(() => resolve(response), LATE_ANSWER_MS);
+    });
 }
 
 /** Returns the parsed JSON bodies of the requests the stub received for a method and path. */
