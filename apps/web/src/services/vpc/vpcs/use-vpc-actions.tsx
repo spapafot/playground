@@ -8,7 +8,11 @@ import { DeleteVpcModal } from './DeleteVpcModal';
 import { DEFAULT_VPC_DELETE_REASON } from './vpc-display';
 import type { VpcSummary } from './vpcs-types';
 
-type VpcModal = 'tags' | 'delete' | null;
+/** The open dialog with its own VPC: the refreshed list drops a deleted row before the dialog ends. */
+interface OpenVpcModal {
+  kind: 'tags' | 'delete';
+  vpc: VpcSummary;
+}
 
 const ACTION_IDS = {
   create: 'create',
@@ -42,7 +46,7 @@ interface VpcActions {
  */
 export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptions): VpcActions {
   const navigate = useNavigate();
-  const [openModal, setOpenModal] = useState<VpcModal>(null);
+  const [openModal, setOpenModal] = useState<OpenVpcModal | null>(null);
   const noVpc = vpc === undefined;
 
   const items: ButtonDropdownProps.ItemOrGroup[] = [
@@ -73,26 +77,26 @@ export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptio
     if (id === ACTION_IDS.attachInternetGateway) {
       navigate(vpcPaths.attachVpcInternetGateway(vpc.vpcId));
     }
-    if (id === ACTION_IDS.manageTags) setOpenModal('tags');
-    if (id === ACTION_IDS.delete && !vpc.isDefault) setOpenModal('delete');
+    if (id === ACTION_IDS.manageTags) setOpenModal({ kind: 'tags', vpc });
+    if (id === ACTION_IDS.delete && !vpc.isDefault) setOpenModal({ kind: 'delete', vpc });
   }
 
   const close = () => setOpenModal(null);
   let modal: ReactNode = null;
-  if (vpc && openModal === 'tags') {
+  if (openModal?.kind === 'tags') {
     modal = (
       <VpcManageTagsModal
-        resourceId={vpc.vpcId}
-        tags={vpc.tags}
+        resourceId={openModal.vpc.vpcId}
+        tags={openModal.vpc.tags}
         invalidates={['vpcs']}
         onDismiss={close}
       />
     );
   }
-  if (vpc && openModal === 'delete') {
+  if (openModal?.kind === 'delete') {
     modal = (
       <DeleteVpcModal
-        vpc={vpc}
+        vpc={openModal.vpc}
         onDismiss={close}
         onDeleted={() => {
           close();
@@ -102,5 +106,9 @@ export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptio
     );
   }
 
-  return { items, onItemClick, openManageTags: () => setOpenModal('tags'), modal };
+  function openManageTags(): void {
+    if (vpc) setOpenModal({ kind: 'tags', vpc });
+  }
+
+  return { items, onItemClick, openManageTags, modal };
 }

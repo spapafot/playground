@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
 import { vpcPaths } from '../vpc-paths';
 import {
+  createOtherResources,
   createResourceMap,
   createVpcDetail,
   createVpcSummary,
@@ -14,6 +15,7 @@ import {
   vpcApi,
   VPCS_API,
 } from './vpc-test-data';
+import type { ResourceMapConnectionType } from './vpcs-types';
 
 function rowOf(vpcId: string): HTMLElement {
   const row = screen.getByRole('link', { name: vpcId }).closest('tr');
@@ -173,11 +175,15 @@ describe('VpcListPage', () => {
   it('should delete a VPC after the typed confirmation and list what goes with it', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockApi({
-      [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
+      [VPCS_API]: () => ({ body: { vpcs: isDeleted ? [] : [createVpcSummary()] } }),
       [vpcApi(VPC_ID)]: { body: { vpc: createVpcDetail() } },
       [vpcApi(VPC_ID, '/resource-map')]: { body: { resourceMap: createResourceMap() } },
-      [`DELETE ${vpcApi(VPC_ID)}`]: { status: 204 },
+      [`DELETE ${vpcApi(VPC_ID)}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
     });
     renderApp(vpcPaths.vpcs);
     await openActions(user, VPC_ID);
@@ -204,6 +210,59 @@ describe('VpcListPage', () => {
     expect(deletes.map(([input]) => String(input))).toEqual([vpcApi(VPC_ID)]);
   });
 
+  it('should list the gateways, peering and flow logs a delete takes with it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const connection = (id: string, type: ResourceMapConnectionType) => ({
+      id,
+      name: null,
+      type,
+      state: null,
+      serviceName: null,
+    });
+    mockApi({
+      [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
+      [vpcApi(VPC_ID)]: { body: { vpc: createVpcDetail() } },
+      [vpcApi(VPC_ID, '/resource-map')]: {
+        body: {
+          resourceMap: createResourceMap({
+            connections: [
+              connection('eigw-0aaa', 'egress-only-internet-gateway'),
+              connection('vgw-0aaa', 'virtual-private-gateway'),
+              connection('pcx-0aaa', 'peering-connection'),
+              connection('pcx-0bbb', 'peering-connection'),
+              connection('tgw-0aaa', 'transit-gateway'),
+            ],
+            otherResources: createOtherResources({ flowLogs: 3, instanceConnectEndpoints: 1 }),
+          }),
+        },
+      },
+    });
+    renderApp(vpcPaths.vpcs);
+
+    // Act
+    await openActions(user, VPC_ID);
+    await user.click(screen.getByRole('menuitem', { name: 'Delete VPC' }));
+
+    // Assert
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('1 egress-only internet gateway')).toBeInTheDocument();
+    expect(
+      within(dialog)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      '1 subnet',
+      '2 route tables',
+      '1 egress-only internet gateway',
+      '1 EC2 Instance Connect endpoint',
+      '2 peering connections',
+      '3 flow logs',
+      '1 virtual private gateway (detached, not deleted)',
+      '1 transit gateway attachment',
+    ]);
+  });
+
   it('should warn about instances and keep the API refusal in the dialog', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -213,7 +272,7 @@ describe('VpcListPage', () => {
       [vpcApi(VPC_ID, '/resource-map')]: {
         body: {
           resourceMap: createResourceMap({
-            otherResources: { securityGroups: 0, instances: 1, networkInterfaces: 0 },
+            otherResources: createOtherResources({ instances: 1 }),
           }),
         },
       },

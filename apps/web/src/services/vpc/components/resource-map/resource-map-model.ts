@@ -58,7 +58,12 @@ const MISSING_ZONE = '-';
 
 export const CONNECTION_TYPE_LABELS: Record<ResourceMapConnectionType, string> = {
   'internet-gateway': 'Internet gateway',
+  'egress-only-internet-gateway': 'Egress-only internet gateway',
+  'carrier-gateway': 'Carrier gateway',
   'nat-gateway': 'NAT gateway',
+  'virtual-private-gateway': 'Virtual private gateway',
+  'transit-gateway': 'Transit gateway',
+  'peering-connection': 'Peering connection',
   'vpc-endpoint': 'VPC endpoint',
 };
 

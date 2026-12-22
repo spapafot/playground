@@ -1,8 +1,22 @@
 import {
+  AcceptVpcPeeringConnectionCommand,
+  AttachVpnGatewayCommand,
+  CreateEgressOnlyInternetGatewayCommand,
+  CreateFlowLogsCommand,
+  CreateSubnetCommand,
+  CreateVpcEndpointCommand,
+  CreateVpcPeeringConnectionCommand,
+  CreateVpnGatewayCommand,
+  DeleteFlowLogsCommand,
   DeleteVpcEncryptionControlCommand,
+  DeleteVpnGatewayCommand,
   DescribeAddressesCommand,
+  DescribeEgressOnlyInternetGatewaysCommand,
+  DescribeFlowLogsCommand,
   DescribeVpcEncryptionControlsCommand,
+  DescribeVpcPeeringConnectionsCommand,
   DescribeVpcsCommand,
+  DescribeVpnGatewaysCommand,
   EC2Client,
   ReleaseAddressCommand,
 } from '@aws-sdk/client-ec2';
@@ -19,6 +33,9 @@ import type { VpcDetail, VpcSummary } from './vpcs-service.js';
 const NAME_PREFIX = 'lc-vpc-a-live';
 const VPC_ONLY_CIDR = '10.210.0.0/16';
 const WORKFLOW_CIDR = '10.211.0.0/16';
+const CONNECTED_CIDR = '10.212.0.0/16';
+const CONNECTED_SUBNET_CIDR = '10.212.1.0/24';
+const PEER_CIDR = '10.213.0.0/16';
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
@@ -51,6 +68,14 @@ async function getResourceMap(vpcId: string): Promise<VpcResourceMap> {
   const response = await send(`/vpcs/${vpcId}/resource-map`);
   expect(response.status).toBe(HTTP_OK);
   return ((await response.json()) as { resourceMap: VpcResourceMap }).resourceMap;
+}
+
+async function createVpcOnly(cidrBlock: string): Promise<string> {
+  const response = await send('/vpcs', 'POST', { name: uniqueName(NAME_PREFIX), cidrBlock });
+  expect(response.status).toBe(HTTP_CREATED);
+  const { vpc } = (await response.json()) as { vpc: VpcDetail };
+  createdVpcIds.add(vpc.vpcId);
+  return vpc.vpcId;
 }
 
 async function listEncryptionControlVpcIds(): Promise<string[]> {
@@ -238,6 +263,8 @@ describeLive('VPCs against the emulator', () => {
       securityGroups: 0,
       instances: 0,
       networkInterfaces: 0,
+      instanceConnectEndpoints: 0,
+      flowLogs: 0,
     });
 
     // Act
@@ -253,6 +280,91 @@ describeLive('VPCs against the emulator', () => {
       (address.Tags ?? []).some((tag) => tag.Value?.startsWith(`${namePrefix}-eip-`)),
     );
     expect(kept.map((address) => address.AssociationId ?? null)).toEqual([null, null]);
+  });
+
+  it('should untangle a VPC from its gateways, peering, endpoints and flow logs', async () => {
+    // Arrange: each of these either blocks DeleteVpc or outlives the VPC
+    const client = getSeedClient();
+    const vpcId = await createVpcOnly(CONNECTED_CIDR);
+    const peerVpcId = await createVpcOnly(PEER_CIDR);
+    const { Subnet } = await client.send(
+      new CreateSubnetCommand({ VpcId: vpcId, CidrBlock: CONNECTED_SUBNET_CIDR }),
+    );
+    const subnetId = Subnet?.SubnetId ?? '';
+    const { VpnGateway } = await client.send(new CreateVpnGatewayCommand({ Type: 'ipsec.1' }));
+    const vpnGatewayId = VpnGateway?.VpnGatewayId ?? '';
+    await client.send(new AttachVpnGatewayCommand({ VpcId: vpcId, VpnGatewayId: vpnGatewayId }));
+    await client.send(new CreateEgressOnlyInternetGatewayCommand({ VpcId: vpcId }));
+    await client.send(
+      new CreateVpcEndpointCommand({
+        VpcId: vpcId,
+        ServiceName: 'com.amazonaws.us-east-1.sqs',
+        VpcEndpointType: 'Interface',
+        SubnetIds: [subnetId],
+        PrivateDnsEnabled: false,
+      }),
+    );
+    const { VpcPeeringConnection } = await client.send(
+      new CreateVpcPeeringConnectionCommand({ VpcId: vpcId, PeerVpcId: peerVpcId }),
+    );
+    const peeringId = VpcPeeringConnection?.VpcPeeringConnectionId ?? '';
+    const readPeeringStatus = async () => {
+      const { VpcPeeringConnections = [] } = await client.send(
+        new DescribeVpcPeeringConnectionsCommand({ VpcPeeringConnectionIds: [peeringId] }),
+      );
+      return VpcPeeringConnections[0]?.Status?.Code;
+    };
+    await expect.poll(readPeeringStatus).toBe('pending-acceptance');
+    await client.send(new AcceptVpcPeeringConnectionCommand({ VpcPeeringConnectionId: peeringId }));
+    const { FlowLogIds = [] } = await client.send(
+      new CreateFlowLogsCommand({
+        ResourceIds: [subnetId],
+        ResourceType: 'Subnet',
+        TrafficType: 'ALL',
+        LogGroupName: `${NAME_PREFIX}-flow-logs`,
+        DeliverLogsPermissionArn: 'arn:aws:iam::000000000000:role/lc-vpc-a-live-flow-logs',
+      }),
+    );
+
+    // Assert: the map counts them for the delete dialog
+    const resourceMap = await getResourceMap(vpcId);
+    expect(resourceMap.connections.map((connection) => connection.type).sort()).toEqual([
+      'egress-only-internet-gateway',
+      'peering-connection',
+      'virtual-private-gateway',
+      'vpc-endpoint',
+    ]);
+    expect(resourceMap.otherResources).toMatchObject({ flowLogs: 1, networkInterfaces: 0 });
+
+    // Act
+    const deleted = await send(`/vpcs/${vpcId}`, 'DELETE');
+
+    // Assert
+    expect(deleted.status).toBe(HTTP_NO_CONTENT);
+    createdVpcIds.delete(vpcId);
+    const { VpnGateways = [] } = await client.send(
+      new DescribeVpnGatewaysCommand({ VpnGatewayIds: [vpnGatewayId] }),
+    );
+    expect(
+      VpnGateways[0]?.VpcAttachments?.map((attachment) => attachment.State) ?? [],
+    ).not.toContain('attached');
+    // The gateway is still usable: the emulator refuses this for one that lost its VPC
+    await client.send(new DeleteVpnGatewayCommand({ VpnGatewayId: vpnGatewayId }));
+    const { EgressOnlyInternetGateways = [] } = await client.send(
+      new DescribeEgressOnlyInternetGatewaysCommand({}),
+    );
+    expect(
+      EgressOnlyInternetGateways.flatMap((gateway) => gateway.Attachments ?? []).map(
+        (attachment) => attachment.VpcId,
+      ),
+    ).not.toContain(vpcId);
+    await expect.poll(readPeeringStatus).toBe('deleted');
+    const { FlowLogs = [] } = await client.send(new DescribeFlowLogsCommand({}));
+    const leftFlowLogs = FlowLogs.filter((flowLog) => FlowLogIds.includes(flowLog.FlowLogId ?? ''));
+    if (leftFlowLogs.length > 0) {
+      await client.send(new DeleteFlowLogsCommand({ FlowLogIds }));
+    }
+    expect(leftFlowLogs).toEqual([]);
   });
 
   it('should refuse a workflow whose subnets overlap before creating anything', async () => {

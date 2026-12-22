@@ -10,7 +10,7 @@ import { useNotifications } from '../../../shell/notifications';
 import { ec2Paths } from '../../ec2/ec2-paths';
 import { pluralize, vpcTitle } from './vpc-display';
 import { useDeleteVpc, useVpcResourceMap } from './vpcs-queries';
-import type { VpcResourceMap, VpcSummary } from './vpcs-types';
+import type { ResourceMapConnectionType, VpcResourceMap, VpcSummary } from './vpcs-types';
 
 const CONFIRMATION_TEXT = 'delete';
 // The API's refusals, shown before the user tries (docs/screens/vpc.md, "Delete VPC")
@@ -23,25 +23,35 @@ interface DeleteVpcModalProps {
   onDeleted: () => void;
 }
 
-/** The resources the cascade deletes, as count lines; types with none are left out. */
+/**
+ * The resources that go with the VPC, as count lines; types with none are left out. A VPN or
+ * transit gateway can serve other networks, so the VPC only leaves it.
+ */
 export function deletedResourceLines(resourceMap: VpcResourceMap): string[] {
-  const count = (type: string) =>
+  const connections = (type: ResourceMapConnectionType) =>
     resourceMap.connections.filter((connection) => connection.type === type).length;
-  const lines: Array<[number, string]> = [
-    [resourceMap.subnets.length, pluralize(resourceMap.subnets.length, 'subnet')],
-    [resourceMap.routeTables.length, pluralize(resourceMap.routeTables.length, 'route table')],
-    [
-      count('internet-gateway'),
-      `${pluralize(count('internet-gateway'), 'internet gateway')} (detached and deleted)`,
-    ],
-    [
-      resourceMap.otherResources.securityGroups,
-      pluralize(resourceMap.otherResources.securityGroups, 'security group'),
-    ],
-    [count('nat-gateway'), pluralize(count('nat-gateway'), 'NAT gateway')],
-    [count('vpc-endpoint'), pluralize(count('vpc-endpoint'), 'VPC endpoint')],
+  const { securityGroups, instanceConnectEndpoints, flowLogs } = resourceMap.otherResources;
+  const lines: Array<[count: number, singular: string, outcome?: string]> = [
+    [resourceMap.subnets.length, 'subnet'],
+    [resourceMap.routeTables.length, 'route table'],
+    [connections('internet-gateway'), 'internet gateway', 'detached and deleted'],
+    [connections('egress-only-internet-gateway'), 'egress-only internet gateway'],
+    [connections('carrier-gateway'), 'carrier gateway'],
+    [securityGroups, 'security group'],
+    [connections('nat-gateway'), 'NAT gateway'],
+    [connections('vpc-endpoint'), 'VPC endpoint'],
+    [instanceConnectEndpoints, 'EC2 Instance Connect endpoint'],
+    [connections('peering-connection'), 'peering connection'],
+    [flowLogs, 'flow log'],
+    [connections('virtual-private-gateway'), 'virtual private gateway', 'detached, not deleted'],
+    [connections('transit-gateway'), 'transit gateway attachment'],
   ];
-  return lines.filter(([total]) => total > 0).map(([, line]) => line);
+  return lines
+    .filter(([count]) => count > 0)
+    .map(
+      ([count, singular, outcome]) =>
+        `${pluralize(count, singular)}${outcome ? ` (${outcome})` : ''}`,
+    );
 }
 
 function blockers(resourceMap: VpcResourceMap | undefined): string[] {

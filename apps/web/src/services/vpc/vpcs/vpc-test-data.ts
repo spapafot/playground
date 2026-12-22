@@ -1,4 +1,10 @@
-import type { InternetGatewayOption, VpcDetail, VpcResourceMap, VpcSummary } from './vpcs-types';
+import type {
+  InternetGatewayOption,
+  ResourceMapOtherResources,
+  VpcDetail,
+  VpcResourceMap,
+  VpcSummary,
+} from './vpcs-types';
 
 export const VPCS_API = '/api/vpc/vpcs';
 export const INTERNET_GATEWAYS_API = '/api/vpc/internet-gateways';
@@ -83,7 +89,20 @@ export function createResourceMap(overrides: Partial<VpcResourceMap> = {}): VpcR
       },
       { id: 'nat-0aaa', name: null, type: 'nat-gateway', state: 'available', serviceName: null },
     ],
-    otherResources: { securityGroups: 2, instances: 0, networkInterfaces: 0 },
+    otherResources: createOtherResources({ securityGroups: 2 }),
+    ...overrides,
+  };
+}
+
+export function createOtherResources(
+  overrides: Partial<ResourceMapOtherResources> = {},
+): ResourceMapOtherResources {
+  return {
+    securityGroups: 0,
+    instances: 0,
+    networkInterfaces: 0,
+    instanceConnectEndpoints: 0,
+    flowLogs: 0,
     ...overrides,
   };
 }

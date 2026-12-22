@@ -57,7 +57,15 @@ export interface ResourceMapRouteTable {
   connectionIds: string[];
 }
 
-export type ResourceMapConnectionType = 'internet-gateway' | 'nat-gateway' | 'vpc-endpoint';
+export type ResourceMapConnectionType =
+  | 'internet-gateway'
+  | 'egress-only-internet-gateway'
+  | 'carrier-gateway'
+  | 'nat-gateway'
+  | 'virtual-private-gateway'
+  | 'transit-gateway'
+  | 'peering-connection'
+  | 'vpc-endpoint';
 
 export interface ResourceMapConnection {
   id: string;
@@ -67,12 +75,23 @@ export interface ResourceMapConnection {
   serviceName: string | null;
 }
 
+/** What Delete VPC removes besides the map's resources, and what blocks it. */
+export interface ResourceMapOtherResources {
+  securityGroups: number;
+  /** Instances that are not terminated; they block the delete. */
+  instances: number;
+  /** Interfaces not attached to an instance; they block the delete. */
+  networkInterfaces: number;
+  instanceConnectEndpoints: number;
+  flowLogs: number;
+}
+
 export interface VpcResourceMap {
   vpcId: string;
   subnets: ResourceMapSubnet[];
   routeTables: ResourceMapRouteTable[];
   connections: ResourceMapConnection[];
-  otherResources: { securityGroups: number; instances: number; networkInterfaces: number };
+  otherResources: ResourceMapOtherResources;
 }
 
 export interface VpcSettingsInput {
