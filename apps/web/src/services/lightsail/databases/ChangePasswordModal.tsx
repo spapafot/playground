@@ -86,7 +86,7 @@ export function ChangePasswordModal({ databaseName, engine, onClose }: ChangePas
           ]}
         />
         {isSpecified && (
-          <>
+          <SpaceBetween size="m">
             <FormField
               label="New password"
               constraintText={passwordConstraint(engine)}
@@ -108,7 +108,7 @@ export function ChangePasswordModal({ databaseName, engine, onClose }: ChangePas
                 onChange={({ detail }) => setConfirmation(detail.value)}
               />
             </FormField>
-          </>
+          </SpaceBetween>
         )}
       </SpaceBetween>
     </Modal>

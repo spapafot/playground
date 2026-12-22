@@ -1,6 +1,7 @@
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { JsonEditor } from '../../../../components/JsonEditor';
@@ -113,7 +114,7 @@ export function EventBridgeSourceForm({ onSubmit }: SourceFormProps) {
         />
       )}
       {draft.intent === 'new' && (
-        <>
+        <SpaceBetween size="l">
           <FormField
             label="Rule name"
             description="Enter a name to uniquely identify your rule."
@@ -148,7 +149,7 @@ export function EventBridgeSourceForm({ onSubmit }: SourceFormProps) {
               onChange={({ detail }) => change({ type: detail.value as RuleDraft['type'] })}
             />
           </FormField>
-        </>
+        </SpaceBetween>
       )}
       {draft.intent === 'new' && draft.type === 'pattern' && (
         <FormField

@@ -137,7 +137,7 @@ function IdleFields({ draft, errors, onChange }: FieldsProps) {
         Suspend when idle
       </Checkbox>
       {draft.suspendsWhenIdle && (
-        <>
+        <SpaceBetween size="l">
           <FormField
             label="Idle time before suspending (seconds)"
             errorText={errors.maxIdleDurationSeconds}
@@ -168,7 +168,7 @@ function IdleFields({ draft, errors, onChange }: FieldsProps) {
           >
             Resume automatically on a request
           </Checkbox>
-        </>
+        </SpaceBetween>
       )}
     </SpaceBetween>
   );

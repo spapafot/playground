@@ -1,5 +1,6 @@
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { OptionalLabel } from '../OptionalLabel';
 import type { PollerSource } from '../poller-form';
@@ -85,18 +86,22 @@ interface SourceNameFieldsProps {
 }
 
 export function SourceNameFields({ source, names, errors, onChange }: SourceNameFieldsProps) {
-  return (NAME_FIELDS[source] ?? []).map(({ field, label, description, isOptional }) => (
-    <FormField
-      key={field}
-      label={isOptional ? <OptionalLabel text={label} /> : label}
-      description={description}
-      errorText={errors[field]}
-    >
-      <Input
-        value={names[field]}
-        ariaLabel={label}
-        onChange={({ detail }) => onChange({ ...names, [field]: detail.value.trim() })}
-      />
-    </FormField>
-  ));
+  return (
+    <SpaceBetween size="l">
+      {(NAME_FIELDS[source] ?? []).map(({ field, label, description, isOptional }) => (
+        <FormField
+          key={field}
+          label={isOptional ? <OptionalLabel text={label} /> : label}
+          description={description}
+          errorText={errors[field]}
+        >
+          <Input
+            value={names[field]}
+            ariaLabel={label}
+            onChange={({ detail }) => onChange({ ...names, [field]: detail.value.trim() })}
+          />
+        </FormField>
+      ))}
+    </SpaceBetween>
+  );
 }

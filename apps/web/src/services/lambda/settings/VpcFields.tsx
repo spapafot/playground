@@ -104,7 +104,7 @@ export function VpcFields({
       </FormField>
       {/* An empty string would reach SpaceBetween as a text child without a key */}
       {value.vpcId !== '' && (
-        <>
+        <SpaceBetween size="l">
           <FormField
             label="Subnets"
             description="Select the VPC subnets for Lambda to use to set up your VPC configuration."
@@ -151,7 +151,7 @@ export function VpcFields({
               }
             />
           </FormField>
-        </>
+        </SpaceBetween>
       )}
     </SpaceBetween>
   );

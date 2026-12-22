@@ -119,7 +119,7 @@ interface CredentialsFieldsProps extends FieldProps {
 
 function PasswordFields({ form, update, errors, mode }: CredentialsFieldsProps) {
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField
         label={mode === 'create' ? 'Master password' : 'New master password'}
         controlId="rds-master-password"
@@ -148,7 +148,7 @@ function PasswordFields({ form, update, errors, mode }: CredentialsFieldsProps) 
           onChange={({ detail }) => update({ confirmPassword: detail.value })}
         />
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 
@@ -194,7 +194,7 @@ export function CredentialsFields(props: CredentialsFieldsProps) {
         </FormField>
       )}
       {form.credentials === 'secrets-manager' && !alreadyManaged && (
-        <>
+        <SpaceBetween size="l">
           <Alert type="info">
             If you manage the master user credentials in AWS Secrets Manager, additional charges
             apply. See AWS Secrets Manager pricing Additionally, some RDS features aren&apos;t
@@ -213,7 +213,7 @@ export function CredentialsFields(props: CredentialsFieldsProps) {
               onChange={(value) => update({ secretKmsKeyId: value })}
             />
           </FormField>
-        </>
+        </SpaceBetween>
       )}
       {form.credentials === 'self-managed' && mode === 'create' && (
         <Checkbox

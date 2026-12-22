@@ -189,7 +189,7 @@ export function CreateSnapshotPage() {
                   </SpaceBetween>
                 </FormField>
               ) : (
-                <>
+                <SpaceBetween size="l">
                   <FormField
                     label="Instance ID"
                     description="The instance from which to create the snapshots."
@@ -227,7 +227,7 @@ export function CreateSnapshotPage() {
                   >
                     Copy tags from source volume
                   </Checkbox>
-                </>
+                </SpaceBetween>
               )}
             </SpaceBetween>
           </Container>

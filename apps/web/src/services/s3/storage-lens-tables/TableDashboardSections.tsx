@@ -101,10 +101,10 @@ function ExportSection({ form, errors, onChange }: SectionProps) {
 /** The settings of a dashboard for table buckets, after "General". */
 export function TableDashboardSections(props: SectionProps) {
   return (
-    <>
+    <SpaceBetween size="l">
       <ScopeSection {...props} />
       <MetricsSection {...props} />
       <ExportSection {...props} />
-    </>
+    </SpaceBetween>
   );
 }

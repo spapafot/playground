@@ -77,7 +77,7 @@ export function FunctionLayersContainer({ functionName, qualifier }: FunctionLay
                 onClick={() => void refetch()}
               />
               {!qualifier && (
-                <>
+                <SpaceBetween direction="horizontal" size="xs">
                   <Button
                     ariaLabel="Edit layers"
                     disabled={!data || data.length === 0}
@@ -88,7 +88,7 @@ export function FunctionLayersContainer({ functionName, qualifier }: FunctionLay
                   <Button onClick={() => navigate(lambdaPaths.addLayer(functionName))}>
                     Add a layer
                   </Button>
-                </>
+                </SpaceBetween>
               )}
             </SpaceBetween>
           }

@@ -160,7 +160,7 @@ export function OAuthClientFields({
                 />
               </FormField>
             ) : (
-              <>
+              <SpaceBetween size="l">
                 <FormField label="Issuer" errorText={errors?.issuer}>
                   <Input
                     value={values.issuer}
@@ -185,7 +185,7 @@ export function OAuthClientFields({
                     onChange={({ detail }) => onChange({ tokenEndpoint: detail.value })}
                   />
                 </FormField>
-              </>
+              </SpaceBetween>
             )}
           </SpaceBetween>
         </Container>

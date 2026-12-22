@@ -119,7 +119,7 @@ function SourceScopeFields({ state, errors, onChange, sourceType, categories }: 
   const sourceOptions = toOptions(withSelected(sources.data ?? [], state.sourceIds));
   const categoryOptions = toOptions(withSelected(categories, state.eventCategories));
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField label={`${names.label} to include`}>
         <RadioGroup
           value={state.allSources ? ALL : SPECIFIC}
@@ -174,7 +174,7 @@ function SourceScopeFields({ state, errors, onChange, sourceType, categories }: 
           />
         </FormField>
       )}
-    </>
+    </SpaceBetween>
   );
 }
 

@@ -194,7 +194,7 @@ export function GuardrailTestPanel({ guardrail }: { guardrail: Guardrail }) {
           </FormField>
         </SpaceBetween>
         {needsGrounding && (
-          <>
+          <SpaceBetween size="l">
             <FormField
               label="Grounding source"
               description="The reference text the contextual grounding check compares the text with."
@@ -212,7 +212,7 @@ export function GuardrailTestPanel({ guardrail }: { guardrail: Guardrail }) {
             >
               <Textarea value={query} onChange={({ detail }) => setQuery(detail.value)} />
             </FormField>
-          </>
+          </SpaceBetween>
         )}
         <FormField label="Text to test" errorText={shownErrors.text}>
           <Textarea

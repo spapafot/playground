@@ -149,7 +149,7 @@ export function EventSourceMappingListPage() {
         createLabel="Create event source mapping"
         createHref={lambdaPaths.createEventSourceMapping}
         rowActions={(selected) => (
-          <>
+          <SpaceBetween direction="horizontal" size="xs">
             <Button
               disabled={!selected}
               onClick={() =>
@@ -161,7 +161,7 @@ export function EventSourceMappingListPage() {
             <Button disabled={!selected} onClick={() => setDeleting(selected ?? null)}>
               Delete
             </Button>
-          </>
+          </SpaceBetween>
         )}
       />
       {deleting && <DeleteMappingModal mapping={deleting} onDismiss={() => setDeleting(null)} />}

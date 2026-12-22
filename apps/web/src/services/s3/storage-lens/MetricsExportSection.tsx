@@ -26,7 +26,7 @@ interface ReportFieldsProps {
 
 function GeneralPurposeBucketFields({ report, errors, onChange }: ReportFieldsProps) {
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField label="Output format">
         <RadioGroup
           value={report.format}
@@ -57,7 +57,7 @@ function GeneralPurposeBucketFields({ report, errors, onChange }: ReportFieldsPr
           onChange={({ detail }) => onChange({ prefix: detail.value })}
         />
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
 

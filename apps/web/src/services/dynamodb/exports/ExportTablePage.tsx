@@ -158,7 +158,7 @@ export function ExportTablePage() {
                 />
               </FormField>
               {draft.type === 'FULL_EXPORT' ? (
-                <>
+                <SpaceBetween size="l">
                   <FormField
                     label="Export from a specific point in time"
                     description={
@@ -188,9 +188,9 @@ export function ExportTablePage() {
                       onChange={(exportTime) => change({ exportTime })}
                     />
                   )}
-                </>
+                </SpaceBetween>
               ) : (
-                <>
+                <SpaceBetween size="l">
                   <DateTimeField
                     label="Export period start"
                     value={draft.fromTime}
@@ -226,7 +226,7 @@ export function ExportTablePage() {
                       ]}
                     />
                   </FormField>
-                </>
+                </SpaceBetween>
               )}
               <FormField label="Output format">
                 <RadioGroup

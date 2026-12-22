@@ -170,11 +170,11 @@ function AggregationSection({ form, errors, onChange }: SettingsSectionProps) {
 /** The settings of a dashboard for general purpose buckets, after "General". */
 export function DashboardSettingsSections(props: SettingsSectionProps) {
   return (
-    <>
+    <SpaceBetween size="l">
       <ScopeSection {...props} />
       <TierSection {...props} />
       {props.form.tier === 'advanced' && <AggregationSection {...props} />}
       <MetricsExportSection {...props} />
-    </>
+    </SpaceBetween>
   );
 }

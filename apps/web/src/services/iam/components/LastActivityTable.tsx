@@ -1,5 +1,6 @@
 import Box from '@cloudscape-design/components/box';
 import Link from '@cloudscape-design/components/link';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 
 import { formatTimeAgo } from '../iam-format';
@@ -24,7 +25,7 @@ const ACTIVITY_NOTE =
 /** The bordered "<name> | Last activity" table and its note, as in the delete dialogs. */
 export function LastActivityTable({ nameHeader, rows }: LastActivityTableProps) {
   return (
-    <>
+    <SpaceBetween size="m">
       <Table
         variant="borderless"
         items={rows}
@@ -44,6 +45,6 @@ export function LastActivityTable({ nameHeader, rows }: LastActivityTableProps) 
           Learn more
         </Link>
       </Box>
-    </>
+    </SpaceBetween>
   );
 }

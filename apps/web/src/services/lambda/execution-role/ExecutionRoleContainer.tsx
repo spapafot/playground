@@ -75,7 +75,7 @@ function ResourceSummary({ statements }: { statements: RoleStatement[] }) {
       {!access ? (
         <Box color="text-body-secondary">This role has no permissions policies.</Box>
       ) : (
-        <>
+        <SpaceBetween size="m">
           <FormField stretch>
             <Select
               selectedOption={{ value: access.service, label: access.label }}
@@ -123,7 +123,7 @@ function ResourceSummary({ statements }: { statements: RoleStatement[] }) {
               ))}
             </ul>
           </Alert>
-        </>
+        </SpaceBetween>
       )}
     </SpaceBetween>
   );

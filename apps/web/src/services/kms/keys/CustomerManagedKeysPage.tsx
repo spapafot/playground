@@ -1,4 +1,5 @@
 import Button from '@cloudscape-design/components/button';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useNavigate } from 'react-router-dom';
 
 import { kmsPaths } from '../kms-paths';
@@ -14,12 +15,12 @@ export function CustomerManagedKeysPage() {
       manager="CUSTOMER"
       title={CUSTOMER_MANAGED_KEYS_TITLE}
       actions={(selectedKeys) => (
-        <>
+        <SpaceBetween direction="horizontal" size="xs">
           <KeyActions keys={selectedKeys} />
           <Button variant="primary" onClick={() => navigate(kmsPaths.createKey)}>
             Create key
           </Button>
-        </>
+        </SpaceBetween>
       )}
     />
   );

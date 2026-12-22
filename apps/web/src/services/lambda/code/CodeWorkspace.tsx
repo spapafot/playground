@@ -190,7 +190,7 @@ export function CodeWorkspace({ functionDetail, qualifier, code, actions }: Code
                 : 'Choose a file to open it in the editor.'}
             </Box>
           ) : (
-            <>
+            <SpaceBetween size="s">
               <div className="lambda-code-editor-tab">{openFile.path}</div>
               <JsonEditor
                 key={openFile.path}
@@ -204,7 +204,7 @@ export function CodeWorkspace({ functionDetail, qualifier, code, actions }: Code
                   setDraft((current) => setFileContent(current, openFile.path, value))
                 }
               />
-            </>
+            </SpaceBetween>
           )}
           {output !== null && (
             <section aria-label="Execution results">

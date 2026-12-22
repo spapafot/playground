@@ -69,7 +69,7 @@ function TargetConfigurationSection({ values, change, errors }: SectionProps) {
           />
         </FormField>
         {values.targetType === 'LAMBDA' && (
-          <>
+          <SpaceBetween size="l">
             <FormField label="Lambda ARN" errorText={errors?.lambdaArn ?? undefined}>
               <Input
                 value={values.lambdaArn}
@@ -92,7 +92,7 @@ function TargetConfigurationSection({ values, change, errors }: SectionProps) {
                 validate
               />
             </FormField>
-          </>
+          </SpaceBetween>
         )}
         {values.targetType === 'OPEN_API_SCHEMA' && (
           <FormField
@@ -133,7 +133,7 @@ function ProviderFields({ values, change, errors }: SectionProps) {
   const type = outboundAuthType(values);
   if (type === 'OAUTH') {
     return (
-      <>
+      <SpaceBetween size="l">
         <FormField
           label="OAuth credential provider ARN"
           errorText={errors?.providerArn ?? undefined}
@@ -152,12 +152,12 @@ function ProviderFields({ values, change, errors }: SectionProps) {
             onChange={({ detail }) => change({ scopes: detail.value })}
           />
         </FormField>
-      </>
+      </SpaceBetween>
     );
   }
   if (type === 'API_KEY') {
     return (
-      <>
+      <SpaceBetween size="l">
         <FormField
           label="API key credential provider ARN"
           errorText={errors?.providerArn ?? undefined}
@@ -206,7 +206,7 @@ function ProviderFields({ values, change, errors }: SectionProps) {
             onChange={({ detail }) => change({ prefix: detail.value })}
           />
         </FormField>
-      </>
+      </SpaceBetween>
     );
   }
   return null;

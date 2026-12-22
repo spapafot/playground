@@ -203,7 +203,7 @@ export function VariableEditorModal({
           </FormField>
         )}
         {draft.inputType !== 'input' && draft.source === 'search' && (
-          <>
+          <SpaceBetween size="l">
             <FormField
               label="Metric search"
               description='A namespace with dimension names, then the metric: {AWS/Lambda,FunctionName} MetricName="Duration".'
@@ -237,7 +237,7 @@ export function VariableEditorModal({
                 }
               />
             </FormField>
-          </>
+          </SpaceBetween>
         )}
         <ExpandableSection headerText="Secondary settings">
           <SpaceBetween size="m">

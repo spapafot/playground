@@ -119,7 +119,7 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
             />
           </FormField>
           {isSes && (
-            <>
+            <SpaceBetween size="l">
               <FormField label="SES Region">
                 <Select
                   selectedOption={REGION_OPTION}
@@ -146,7 +146,7 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
               >
                 <Input value={senderName} onChange={({ detail }) => setSenderName(detail.value)} />
               </FormField>
-            </>
+            </SpaceBetween>
           )}
           <FormField
             label="REPLY-TO email address - optional"

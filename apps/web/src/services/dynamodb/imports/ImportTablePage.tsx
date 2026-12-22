@@ -113,7 +113,7 @@ function ImportOptionsContainer({
           />
         </FormField>
         {isCsv && (
-          <>
+          <SpaceBetween size="l">
             <FormField label="CSV header">
               <RadioGroup
                 ariaLabel="CSV header"
@@ -154,7 +154,7 @@ function ImportOptionsContainer({
                 }
               />
             </FormField>
-          </>
+          </SpaceBetween>
         )}
       </SpaceBetween>
     </Container>

@@ -44,7 +44,7 @@ export function CapacitySettingsFields({ values, errors, onChange }: CapacitySet
         />
       </FormField>
       {values.billingMode === 'PROVISIONED' && (
-        <>
+        <SpaceBetween size="l">
           <FormField
             label="Read capacity units"
             constraintText={CAPACITY_UNITS_CONSTRAINT}
@@ -69,7 +69,7 @@ export function CapacitySettingsFields({ values, errors, onChange }: CapacitySet
               onChange={({ detail }) => onChange({ writeCapacity: detail.value })}
             />
           </FormField>
-        </>
+        </SpaceBetween>
       )}
     </SpaceBetween>
   );

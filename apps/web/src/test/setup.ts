@@ -3,6 +3,12 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
+import {
+  assertNoFlattenedFragments,
+  takeFlattenedFragments,
+  watchFragments,
+} from './fragment-guard';
+
 // Ace needs a real browser and loads lazily; a textarea keeps form tests fast and typeable.
 vi.mock('../components/JsonEditor', () => import('./JsonEditorStub'));
 // CodeMirror measures layout that jsdom lacks; the Amplify kit's stub is a textarea too.
@@ -40,10 +46,14 @@ vi.stubGlobal('ResizeObserver', ResizeObserverShim);
 vi.stubGlobal('matchMedia', matchMediaShim);
 Element.prototype.scrollIntoView = () => {};
 
+watchFragments();
+
 afterEach(() => {
+  const flattenedFragments = takeFlattenedFragments();
   cleanup();
   vi.unstubAllGlobals();
   vi.stubGlobal('ResizeObserver', ResizeObserverShim);
   vi.stubGlobal('matchMedia', matchMediaShim);
   window.localStorage.clear();
+  assertNoFlattenedFragments(flattenedFragments);
 });

@@ -117,54 +117,64 @@ export function TextSearchFieldsSection({
 
   return (
     <>
-      <Table
-        items={fields}
-        trackBy="metadataKey"
-        selectionType="single"
-        selectedItems={selected ? [selected] : []}
-        onSelectionChange={({ detail }) => setSelected(detail.selectedItems[0])}
-        ariaLabels={{
-          itemSelectionLabel: (_, field) => `Select ${field.metadataKey}`,
-          selectionGroupLabel: 'Full-text search fields',
-        }}
-        header={
-          <Header
-            variant="h2"
-            counter={`(${fields.length})`}
-            description="Full-text and hybrid queries search the string values of these metadata keys. A field answers queries when it is active."
-            actions={
-              <SpaceBetween direction="horizontal" size="xs">
-                <Button
-                  disabled={!selected}
-                  loading={removeField.isPending}
-                  onClick={() => selected && remove(selected)}
-                >
-                  Remove
-                </Button>
-                <Button onClick={() => setIsAdding(true)}>Add field</Button>
-              </SpaceBetween>
-            }
-          >
-            Full-text search fields
-          </Header>
-        }
-        empty={
-          <Box textAlign="center" color="inherit">
-            No full-text search fields.
-          </Box>
-        }
-        columnDefinitions={[
-          {
-            id: 'metadataKey',
-            header: 'Metadata key',
-            cell: ({ metadataKey }) => metadataKey,
-            isRowHeader: true,
-          },
-          { id: 'language', header: 'Language', cell: ({ language }) => formatLanguage(language) },
-          { id: 'status', header: 'Status', cell: ({ status }) => <FieldStatus status={status} /> },
-        ]}
-      />
-      {removeField.error && <Box color="text-status-error">{removeField.error.message}</Box>}
+      <SpaceBetween size="l">
+        <Table
+          items={fields}
+          trackBy="metadataKey"
+          selectionType="single"
+          selectedItems={selected ? [selected] : []}
+          onSelectionChange={({ detail }) => setSelected(detail.selectedItems[0])}
+          ariaLabels={{
+            itemSelectionLabel: (_, field) => `Select ${field.metadataKey}`,
+            selectionGroupLabel: 'Full-text search fields',
+          }}
+          header={
+            <Header
+              variant="h2"
+              counter={`(${fields.length})`}
+              description="Full-text and hybrid queries search the string values of these metadata keys. A field answers queries when it is active."
+              actions={
+                <SpaceBetween direction="horizontal" size="xs">
+                  <Button
+                    disabled={!selected}
+                    loading={removeField.isPending}
+                    onClick={() => selected && remove(selected)}
+                  >
+                    Remove
+                  </Button>
+                  <Button onClick={() => setIsAdding(true)}>Add field</Button>
+                </SpaceBetween>
+              }
+            >
+              Full-text search fields
+            </Header>
+          }
+          empty={
+            <Box textAlign="center" color="inherit">
+              No full-text search fields.
+            </Box>
+          }
+          columnDefinitions={[
+            {
+              id: 'metadataKey',
+              header: 'Metadata key',
+              cell: ({ metadataKey }) => metadataKey,
+              isRowHeader: true,
+            },
+            {
+              id: 'language',
+              header: 'Language',
+              cell: ({ language }) => formatLanguage(language),
+            },
+            {
+              id: 'status',
+              header: 'Status',
+              cell: ({ status }) => <FieldStatus status={status} />,
+            },
+          ]}
+        />
+        {removeField.error && <Box color="text-status-error">{removeField.error.message}</Box>}
+      </SpaceBetween>
       {isAdding && (
         <AddFieldModal
           id={id}

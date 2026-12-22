@@ -129,7 +129,7 @@ export function InsightsLogTables({ functionName, logGroup, range, version }: Lo
   const expensive = useExpensiveInvocations(functionName, range, version);
   const failed = useFailedInvocations(functionName, range, version);
   return (
-    <>
+    <SpaceBetween size="l">
       <LogTable
         title="Most expensive invocations in GB-seconds (memory assigned * billed duration)"
         result={expensive}
@@ -140,6 +140,6 @@ export function InsightsLogTables({ functionName, logGroup, range, version }: Lo
         result={failed}
         columns={failedColumns(logGroup)}
       />
-    </>
+    </SpaceBetween>
   );
 }

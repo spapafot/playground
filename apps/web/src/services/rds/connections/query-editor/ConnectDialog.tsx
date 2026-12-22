@@ -242,7 +242,7 @@ export function ConnectDialog({ clusters, current, onDismiss, onConnected }: Con
           />
         </FormField>
         {credentials === NEW_CREDENTIALS && (
-          <>
+          <SpaceBetween size="l">
             <FormField label="Enter database username" errorText={shown(errors.username)}>
               <Input value={username} onChange={({ detail }) => setUsername(detail.value)} />
             </FormField>
@@ -253,7 +253,7 @@ export function ConnectDialog({ clusters, current, onDismiss, onConnected }: Con
                 onChange={({ detail }) => setPassword(detail.value)}
               />
             </FormField>
-          </>
+          </SpaceBetween>
         )}
         {credentials === SECRET_ARN && (
           <FormField label="Secrets manager ARN" errorText={shown(errors.secretArn)}>

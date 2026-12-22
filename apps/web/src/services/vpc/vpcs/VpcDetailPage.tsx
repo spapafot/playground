@@ -87,7 +87,7 @@ export function VpcDetailPage() {
         )}
         {vpc.isPending && <LoadingState text="Loading VPC" />}
         {vpc.data && (
-          <>
+          <SpaceBetween size="l">
             <VpcDetailsContainer vpc={vpc.data} />
             <Tabs
               activeTabId={activeTab}
@@ -110,7 +110,7 @@ export function VpcDetailPage() {
                 },
               ]}
             />
-          </>
+          </SpaceBetween>
         )}
       </SpaceBetween>
       {actions.modal}

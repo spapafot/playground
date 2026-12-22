@@ -149,7 +149,7 @@ export function PollerFields({ capabilities, draft, errors, onChange }: PollerFi
         />
       )}
       {capabilities.shardSettings && (
-        <>
+        <SpaceBetween size="l">
           <NumberInput
             {...shared}
             isRequired
@@ -185,7 +185,7 @@ export function PollerFields({ capabilities, draft, errors, onChange }: PollerFi
             description="The duration of a window that aggregates the state of its batches, in seconds."
             constraintText="Enter 0 to process every batch on its own."
           />
-        </>
+        </SpaceBetween>
       )}
       {capabilities.reportFailures && (
         <FormField

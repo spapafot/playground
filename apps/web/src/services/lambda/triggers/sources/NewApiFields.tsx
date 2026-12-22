@@ -49,7 +49,7 @@ export function NewApiFields({ draft, isSubmitted, onChange }: NewApiFieldsProps
       : undefined;
 
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField label="API type" stretch>
         <Tiles
           value={draft.type}
@@ -99,6 +99,6 @@ export function NewApiFields({ draft, isSubmitted, onChange }: NewApiFieldsProps
           </Checkbox>
         </SpaceBetween>
       </ExpandableSection>
-    </>
+    </SpaceBetween>
   );
 }

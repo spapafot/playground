@@ -222,7 +222,7 @@ export function CreateEvaluationPage() {
                   />
                 </FormField>
               ) : (
-                <>
+                <SpaceBetween size="l">
                   <FormField
                     label="Dataset name"
                     constraintText={DATASET_NAME_CONSTRAINT}
@@ -248,7 +248,7 @@ export function CreateEvaluationPage() {
                       invalid={Boolean(shown?.customDatasetS3Uri)}
                     />
                   </FormField>
-                </>
+                </SpaceBetween>
               )}
             </SpaceBetween>
           </Container>

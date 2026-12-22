@@ -42,7 +42,7 @@ export function BoundaryChooser({
     >
       <SpaceBetween size="m">
         {principalLabel === 'role' ? (
-          <>
+          <SpaceBetween size="m">
             <Box>
               Set a permissions boundary to control the maximum permissions this role can have. This
               is not a common setting but can be used to delegate permission management to others.
@@ -61,9 +61,9 @@ export function BoundaryChooser({
                 onChange={({ detail }) => setUsesBoundary(detail.value === WITH_BOUNDARY)}
               />
             </FormField>
-          </>
+          </SpaceBetween>
         ) : (
-          <>
+          <SpaceBetween size="m">
             <Box>
               Set a permissions boundary to control the maximum permissions for this user. Use this
               advanced feature used to delegate permission management to others.
@@ -77,7 +77,7 @@ export function BoundaryChooser({
                 Use a permissions boundary to control the maximum permissions
               </Checkbox>
             </FormField>
-          </>
+          </SpaceBetween>
         )}
         {usesBoundary && (
           <PolicyPickerTable

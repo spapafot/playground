@@ -143,7 +143,7 @@ export function PolicySimulatorPage() {
                       errorText={errors.identityArn}
                     />
                   ) : (
-                    <>
+                    <SpaceBetween size="l">
                       <FormField
                         label="Identity-based policy"
                         description="The policy that grants the permissions."
@@ -174,7 +174,7 @@ export function PolicySimulatorPage() {
                           }
                         />
                       </FormField>
-                    </>
+                    </SpaceBetween>
                   )}
                 </SpaceBetween>
               </Container>

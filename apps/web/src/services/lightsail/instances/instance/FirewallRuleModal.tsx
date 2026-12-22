@@ -154,7 +154,7 @@ export function FirewallRuleModal({
           />
         </FormField>
         {isCustom && (
-          <>
+          <SpaceBetween size="m">
             <FormField label="Protocol">
               <Select
                 selectedOption={
@@ -178,7 +178,7 @@ export function FirewallRuleModal({
                 ariaLabel="Port or range"
               />
             </FormField>
-          </>
+          </SpaceBetween>
         )}
         <Checkbox
           checked={draft.isRestricted}

@@ -231,7 +231,7 @@ export function PlaygroundPage() {
   );
 
   const alerts = (
-    <>
+    <SpaceBetween size="l">
       <EmulatorNotice />
       {optionsError && (
         <ResourceErrorAlert
@@ -245,7 +245,7 @@ export function PlaygroundPage() {
           The model {requestedModelId} is not in the model catalog or does not generate text.
         </Alert>
       )}
-    </>
+    </SpaceBetween>
   );
 
   if (!selection) {

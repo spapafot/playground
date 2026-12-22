@@ -1,4 +1,5 @@
 import Button from '@cloudscape-design/components/button';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -65,7 +66,7 @@ export function CodeSigningConfigListPage() {
         createLabel="Create configuration"
         createHref={lambdaPaths.createCodeSigningConfig}
         rowActions={(selected) => (
-          <>
+          <SpaceBetween direction="horizontal" size="xs">
             <Button disabled={!selected} onClick={() => setDeleting(selected ?? null)}>
               Delete
             </Button>
@@ -75,7 +76,7 @@ export function CodeSigningConfigListPage() {
             >
               Edit
             </Button>
-          </>
+          </SpaceBetween>
         )}
       />
       {deleting && (

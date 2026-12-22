@@ -136,31 +136,33 @@ function ResourcePolicyContainer({
 
   return (
     <>
-      {error && (
-        <ResourceErrorAlert error={error} resourceLabel="policy" onRetry={() => void refetch()} />
-      )}
-      <Table
-        items={statements}
-        columnDefinitions={STATEMENT_COLUMNS}
-        selectionType="single"
-        selectedItems={selected}
-        trackBy="sid"
-        loading={isPending}
-        loadingText="Loading policy"
-        wrapLines
-        header={header}
-        onSelectionChange={({ detail }) => setSelected(detail.selectedItems)}
-        ariaLabels={{
-          tableLabel: 'Resource-based policy statements',
-          itemSelectionLabel: (_selection, item) => `Select ${item.sid}`,
-          selectionGroupLabel: 'Statement selection',
-        }}
-        empty={
-          <EmptyPolicy
-            onAddPermissions={() => navigate(lambdaPaths.addPermissions(functionName, version))}
-          />
-        }
-      />
+      <SpaceBetween size="l">
+        {error && (
+          <ResourceErrorAlert error={error} resourceLabel="policy" onRetry={() => void refetch()} />
+        )}
+        <Table
+          items={statements}
+          columnDefinitions={STATEMENT_COLUMNS}
+          selectionType="single"
+          selectedItems={selected}
+          trackBy="sid"
+          loading={isPending}
+          loadingText="Loading policy"
+          wrapLines
+          header={header}
+          onSelectionChange={({ detail }) => setSelected(detail.selectedItems)}
+          ariaLabels={{
+            tableLabel: 'Resource-based policy statements',
+            itemSelectionLabel: (_selection, item) => `Select ${item.sid}`,
+            selectionGroupLabel: 'Statement selection',
+          }}
+          empty={
+            <EmptyPolicy
+              onAddPermissions={() => navigate(lambdaPaths.addPermissions(functionName, version))}
+            />
+          }
+        />
+      </SpaceBetween>
       {isDeleteOpen && statement && (
         <ConfirmModal
           title={`Delete statement ${statement.sid}`}

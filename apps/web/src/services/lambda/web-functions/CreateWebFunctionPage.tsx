@@ -78,7 +78,7 @@ function EndpointContainer({ draft, errors, onChange }: FieldsProps) {
           Create an endpoint
         </Checkbox>
         {draft.createsEndpoint && (
-          <>
+          <SpaceBetween size="l">
             <FormField label="Endpoint name" errorText={errors.endpointName}>
               <Input
                 value={draft.endpointName}
@@ -103,7 +103,7 @@ function EndpointContainer({ draft, errors, onChange }: FieldsProps) {
             >
               Deploy new revisions automatically
             </Checkbox>
-          </>
+          </SpaceBetween>
         )}
       </SpaceBetween>
     </Container>

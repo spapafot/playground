@@ -88,7 +88,7 @@ function LoggingForm({ functionDetail }: { functionDetail: FunctionDetail }) {
             />
           </FormField>
           {logFormat === 'JSON' && (
-            <>
+            <SpaceBetween size="l">
               <FormField
                 label="Application log level"
                 description="Lambda keeps the function's own log lines of this level and above."
@@ -115,7 +115,7 @@ function LoggingForm({ functionDetail }: { functionDetail: FunctionDetail }) {
                   }
                 />
               </FormField>
-            </>
+            </SpaceBetween>
           )}
           <FormField label="CloudWatch log group">
             <RadioGroup

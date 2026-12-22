@@ -223,7 +223,7 @@ export function OidcProviderFields(props: FieldsProps & { isEdit: boolean }) {
         onChange={(issuerUrl) => onChange({ issuerUrl })}
       />
       {state.setupMethod === 'manual' && (
-        <>
+        <SpaceBetween size="l">
           <UrlField
             label="Authorization endpoint"
             value={state.authorizeUrl}
@@ -252,7 +252,7 @@ export function OidcProviderFields(props: FieldsProps & { isEdit: boolean }) {
             placeholder="https://example.com/.well-known/jwks.json"
             onChange={(jwksUri) => onChange({ jwksUri })}
           />
-        </>
+        </SpaceBetween>
       )}
     </SpaceBetween>
   );

@@ -100,7 +100,7 @@ export function GatewayFormFields({
             ]}
           />
           {values.authorizerType === 'CUSTOM_JWT' && (
-            <>
+            <SpaceBetween size="l">
               <FormField
                 label="Discovery URL"
                 description="The OpenID Connect discovery URL of your identity provider."
@@ -132,7 +132,7 @@ export function GatewayFormFields({
                   onChange={({ detail }) => onChange({ allowedClients: detail.value })}
                 />
               </FormField>
-            </>
+            </SpaceBetween>
           )}
         </SpaceBetween>
       </Container>

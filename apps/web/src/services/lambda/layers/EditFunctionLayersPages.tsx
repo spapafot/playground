@@ -101,7 +101,7 @@ function AddLayerForm({ functionDetail }: { functionDetail: FunctionDetail }) {
             />
           </FormField>
           {source === 'custom' ? (
-            <>
+            <SpaceBetween size="l">
               <FormField
                 label="Custom layers"
                 constraintText={
@@ -136,7 +136,7 @@ function AddLayerForm({ functionDetail }: { functionDetail: FunctionDetail }) {
                   onChange={({ detail }) => setArn(detail.selectedOption.value ?? '')}
                 />
               </FormField>
-            </>
+            </SpaceBetween>
           ) : (
             <FormField
               label="Layer version ARN"

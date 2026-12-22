@@ -199,6 +199,8 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 
 - Always confirmed. Simple cases use a modal with "Cancel" and a primary button; the console's typed confirmations ("To confirm deletion, type ...") are kept where the console has them.
 - On success: return to the list and show a green flash message.
+- Open the dialog from state that holds the resource to delete, not from the table selection: the refreshed list drops the row, and a dialog that goes with it never shows its message.
+- The page of a deleted resource stays up until the next page is ready. Drop its queries with `removeQueriesOnceUnused` or `refreshAfterDelete` (`apps/web/src/api`), so the page does not ask for it again and get a 404.
 
 ### Feedback states
 
@@ -215,6 +217,14 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 
 - Read-only JSON (policies, message bodies, attributes) in a monospace block with a copy button (`JsonBlock`).
 - Editable JSON uses `JsonEditor`, the Cloudscape code editor with ace loaded on first use. It shows the JSON syntax error under the editor; `language="text"` turns that off for free-form bodies.
+
+### Spacing
+
+- Give each item its own place in `SpaceBetween`, `ColumnLayout`, `Grid` and `ControlGroup`. Cloudscape keeps a fragment as one child, so the items in it lose their gaps. Group conditional or mapped items in a nested `SpaceBetween` with the size and direction of the outer one. A guard in the web test setup fails every test that renders such a fragment.
+
+### Dates
+
+- Pass `locale={DATE_LOCALE}` (`apps/web/src/utils/date-locale.ts`) to every `DatePicker`, `DateRangePicker` and `Calendar`. They reject some locales that browsers report, such as `en-150`.
 
 ### Shared components
 

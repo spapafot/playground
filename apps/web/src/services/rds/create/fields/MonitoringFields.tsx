@@ -110,7 +110,7 @@ export function MonitoringFields({ form, update, showKmsKey = true }: Monitoring
         </FormField>
       )}
       {collecting && showKmsKey && (
-        <>
+        <SpaceBetween size="l">
           <FormField
             label="AWS KMS key"
             controlId="rds-pi-kms-key"
@@ -126,7 +126,7 @@ export function MonitoringFields({ form, update, showKmsKey = true }: Monitoring
           <Alert type="info">
             You can&apos;t change the KMS key after you create your database.
           </Alert>
-        </>
+        </SpaceBetween>
       )}
     </SpaceBetween>
   );

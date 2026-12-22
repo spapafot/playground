@@ -126,12 +126,12 @@ function AdditionalConfiguration(props: VersionFieldProps) {
         <Header variant="h3">Backup</Header>
         <BackupFields {...props} kind={kind} />
         {aurora && (
-          <>
+          <SpaceBetween size="l">
             <Header variant="h3" info={<InfoLink topic="Encryption" />}>
               Encryption
             </Header>
             <AuroraEncryptionFields {...props} />
-          </>
+          </SpaceBetween>
         )}
         <Header variant="h3">Maintenance</Header>
         <MaintenanceFields {...props} />
@@ -176,10 +176,10 @@ export function FullConfigurationSections({ storage, ...props }: FullConfigurati
           <ClusterStorageField {...props} />
         </Container>
       ) : (
-        <>
+        <SpaceBetween size="l">
           <InstanceConfigurationContainer {...props} template={form.template} />
           <StorageContainer {...props} storage={storage} />
-        </>
+        </SpaceBetween>
       )}
       {aurora && (
         <Container header={<Header variant="h2">Availability & durability</Header>}>

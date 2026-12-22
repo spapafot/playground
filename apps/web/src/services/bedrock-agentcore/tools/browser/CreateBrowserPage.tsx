@@ -161,7 +161,7 @@ export function CreateBrowserPage() {
                 Enable session recording
               </Checkbox>
               {values.recordingEnabled && (
-                <>
+                <SpaceBetween size="l">
                   <FormField
                     label="S3 location"
                     constraintText="Enter an S3 URI with a prefix, such as s3://bucket/recordings/."
@@ -186,7 +186,7 @@ export function CreateBrowserPage() {
                       errorText={shownErrors?.role}
                     />
                   </FormField>
-                </>
+                </SpaceBetween>
               )}
             </SpaceBetween>
           </Container>

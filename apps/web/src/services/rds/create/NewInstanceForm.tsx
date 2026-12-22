@@ -187,10 +187,10 @@ export function NewInstanceForm({
               <ParameterGroupField {...props} />
               {restoring && <OptionGroupField {...props} />}
               {restoring && (
-                <>
+                <SpaceBetween size="l">
                   <Header variant="h3">Backup</Header>
                   <BackupFields {...props} kind="instance" />
-                </>
+                </SpaceBetween>
               )}
               <LogExportsField {...props} />
               <MaintenanceFields {...props} showWindow={false} />

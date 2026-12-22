@@ -375,7 +375,7 @@ export function ContainerOptionalSections({
             </Toggle>
           </FormField>
           {container.restartPolicy && (
-            <>
+            <SpaceBetween size="l">
               <FormField
                 label="Ignored exit codes"
                 description="Exit codes that the container will not restart on."
@@ -402,7 +402,7 @@ export function ContainerOptionalSections({
                   onChange={({ detail }) => onChange({ restartAttemptPeriod: detail.value })}
                 />
               </FormField>
-            </>
+            </SpaceBetween>
           )}
         </SpaceBetween>
       </FormSection>

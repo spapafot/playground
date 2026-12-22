@@ -5,6 +5,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import RadioGroup from '@cloudscape-design/components/radio-group';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { UseMutationResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -79,7 +80,7 @@ function EditLoggingModal({
         />
       </FormField>
       {isEnabled && (
-        <>
+        <SpaceBetween size="l">
           <FormField
             label="Destination bucket"
             description="A general purpose bucket in this account and Region that receives the log objects."
@@ -118,7 +119,7 @@ function EditLoggingModal({
               ]}
             />
           </FormField>
-        </>
+        </SpaceBetween>
       )}
     </FormModal>
   );

@@ -151,9 +151,9 @@ export function UploadPage() {
                 </SpaceBetween>
               }
             >
+              {filePickers.inputs}
               <SpaceBetween size="l">
                 <UploadDropZone onFilesSelected={addFiles} />
-                {filePickers.inputs}
                 <UploadFilesTable
                   items={items}
                   onRemove={removeItems}

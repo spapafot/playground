@@ -54,7 +54,7 @@ export function RolePermissionsStep({ values, errors, onChange }: RolePermission
           onSelectionChange={(policyArns) => onChange({ policyArns })}
         />
       ) : (
-        <>
+        <SpaceBetween size="l">
           <PolicyEditorContainer
             document={values.inlinePolicyDocument}
             errorText={errors.inlinePolicyDocument}
@@ -77,7 +77,7 @@ export function RolePermissionsStep({ values, errors, onChange }: RolePermission
               />
             </FormField>
           </Container>
-        </>
+        </SpaceBetween>
       )}
       <BoundaryChooser
         principalLabel="role"

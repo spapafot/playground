@@ -160,7 +160,7 @@ export function AddIdentityProviderPage() {
                 />
               </FormField>
               {form.type === 'SAML' ? (
-                <>
+                <SpaceBetween size="l">
                   <FormField
                     label="Provider name"
                     description="Enter a meaningful name to identify this provider."
@@ -190,9 +190,9 @@ export function AddIdentityProviderPage() {
                       }}
                     />
                   </FormField>
-                </>
+                </SpaceBetween>
               ) : (
-                <>
+                <SpaceBetween size="l">
                   <FormField
                     label="Provider URL"
                     description="Specify the secure OpenID Connect URL for authentication requests."
@@ -214,7 +214,7 @@ export function AddIdentityProviderPage() {
                       onChange={({ detail }) => change({ audience: detail.value })}
                     />
                   </FormField>
-                </>
+                </SpaceBetween>
               )}
             </SpaceBetween>
           </Container>

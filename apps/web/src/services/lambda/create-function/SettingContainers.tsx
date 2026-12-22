@@ -135,7 +135,7 @@ export function SettingContainers({ draft, errors, onChange }: SettingContainers
     },
   ];
   return (
-    <>
+    <SpaceBetween size="l">
       {containers
         .filter(({ id }) => isSettingOn(draft, id))
         .map(({ id, title, description, content }) => (
@@ -150,6 +150,6 @@ export function SettingContainers({ draft, errors, onChange }: SettingContainers
             {content}
           </Container>
         ))}
-    </>
+    </SpaceBetween>
   );
 }

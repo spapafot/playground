@@ -254,7 +254,7 @@ export function BackupFields({ form, update, errors, kind, showEnable }: BackupF
         </Box>
       )}
       {(form.backupEnabled || !withEnable) && (
-        <>
+        <SpaceBetween size="l">
           <FormField
             label="Backup retention period"
             controlId="rds-backup-retention"
@@ -288,7 +288,7 @@ export function BackupFields({ form, update, errors, kind, showEnable }: BackupF
             withDay={false}
             errorText={errors.backupWindow}
           />
-        </>
+        </SpaceBetween>
       )}
       <FormField
         label="Backup tags"

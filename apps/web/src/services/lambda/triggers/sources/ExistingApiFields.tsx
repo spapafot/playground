@@ -1,5 +1,6 @@
 import FormField from '@cloudscape-design/components/form-field';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { useApiOptions } from '../triggers-api';
 import type { ApiOption, ApiType } from '../trigger-types';
@@ -39,7 +40,7 @@ export function ExistingApiFields({ draft, isSubmitted, onChange }: ExistingApiF
   }
 
   return (
-    <>
+    <SpaceBetween size="l">
       <FormField
         label="Existing API"
         errorText={isSubmitted && !draft.api ? 'Choose an API.' : undefined}
@@ -73,6 +74,6 @@ export function ExistingApiFields({ draft, isSubmitted, onChange }: ExistingApiF
           }
         />
       </FormField>
-    </>
+    </SpaceBetween>
   );
 }
