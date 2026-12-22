@@ -60,9 +60,13 @@ describe('RoleListPage', () => {
     it('should ask for the role name, delete the role and confirm with a flash', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi({
-        [iamApiUrls.roles]: { body: { roles: [lambdaRole] } },
-        [`DELETE ${iamApiUrls.role('lambda-role')}`]: { status: 204 },
+        [iamApiUrls.roles]: () => ({ body: { roles: isDeleted ? [] : [lambdaRole] } }),
+        [`DELETE ${iamApiUrls.role('lambda-role')}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
       });
       renderApp(ROLES_PATH);
       await user.click(await screen.findByRole('checkbox', { name: 'Select lambda-role' }));

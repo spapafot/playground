@@ -68,7 +68,8 @@ export function GroupListPage() {
   const navigate = useNavigate();
   const protectedReasons = useProtectedReasons();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list drops before the dialog reports success
+  const [deletingGroups, setDeletingGroups] = useState<readonly GroupSummary[]>([]);
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(groups ?? [], {
@@ -148,7 +149,7 @@ export function GroupListPage() {
                 <Button
                   disabled={selectedGroups.length === 0 || deleteLockedReason !== undefined}
                   disabledReason={deleteLockedReason}
-                  onClick={() => setIsDeleteModalOpen(true)}
+                  onClick={() => setDeletingGroups(selectedGroups)}
                 >
                   Delete
                 </Button>
@@ -178,10 +179,10 @@ export function GroupListPage() {
           />
         }
       />
-      {isDeleteModalOpen && selectedGroups.length > 0 && (
+      {deletingGroups.length > 0 && (
         <DeleteGroupsModal
-          groupNames={selectedGroups.map((group) => group.groupName)}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          groupNames={deletingGroups.map((group) => group.groupName)}
+          onDismiss={() => setDeletingGroups([])}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

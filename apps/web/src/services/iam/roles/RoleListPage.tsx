@@ -74,7 +74,8 @@ export function RoleListPage() {
   const { data: roles, error, isPending, isFetching, refetch } = useRoles();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list drops before the dialog reports success
+  const [deletingRoles, setDeletingRoles] = useState<readonly RoleSummary[]>([]);
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(roles ?? [], {
@@ -149,7 +150,7 @@ export function RoleListPage() {
                 <Button
                   disabled={selectedRoles.length === 0 || deleteLockedReason !== undefined}
                   disabledReason={deleteLockedReason}
-                  onClick={() => setIsDeleteModalOpen(true)}
+                  onClick={() => setDeletingRoles(selectedRoles)}
                 >
                   Delete
                 </Button>
@@ -179,10 +180,10 @@ export function RoleListPage() {
           />
         }
       />
-      {isDeleteModalOpen && selectedRoles.length > 0 && (
+      {deletingRoles.length > 0 && (
         <DeleteRolesModal
-          roles={[...selectedRoles]}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          roles={[...deletingRoles]}
+          onDismiss={() => setDeletingRoles([])}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

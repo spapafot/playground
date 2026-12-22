@@ -210,7 +210,8 @@ export function UserListPage() {
   const navigate = useNavigate();
   const protectedReasons = useProtectedReasons();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list drops before the dialog reports success
+  const [deletingUsers, setDeletingUsers] = useState<readonly UserSummary[]>([]);
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(users ?? [], {
@@ -288,7 +289,7 @@ export function UserListPage() {
                 <Button
                   disabled={selectedUsers.length === 0 || deleteLockedReason !== undefined}
                   disabledReason={deleteLockedReason}
-                  onClick={() => setIsDeleteModalOpen(true)}
+                  onClick={() => setDeletingUsers(selectedUsers)}
                 >
                   Delete user
                 </Button>
@@ -318,10 +319,10 @@ export function UserListPage() {
           />
         }
       />
-      {isDeleteModalOpen && selectedUsers.length > 0 && (
+      {deletingUsers.length > 0 && (
         <DeleteUsersModal
-          users={[...selectedUsers]}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          users={[...deletingUsers]}
+          onDismiss={() => setDeletingUsers([])}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

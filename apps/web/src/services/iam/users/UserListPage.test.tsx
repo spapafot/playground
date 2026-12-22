@@ -2,10 +2,12 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, lateRoute, mockApi, renderApp } from '../../../test/test-utils';
 import { createUserSummary, iamApiUrls } from '../iam-test-data';
 
 const USERS_PATH = '/iam/users';
+const PROTECTED_ENTITIES_URL = '/api/iam/protected-entities';
+const NOTHING_PROTECTED = { protectedEntities: { userName: '-', groupNames: [], policyArns: [] } };
 
 const developer = createUserSummary('developer', {
   groupNames: ['admins', 'readers'],
@@ -71,9 +73,15 @@ describe('UserListPage', () => {
     it('should require the word "confirm" before deleting the selected user', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       mockApi({
-        [iamApiUrls.users]: { body: { users: [developer] } },
-        [`DELETE ${iamApiUrls.user('developer')}`]: { status: 204 },
+        [iamApiUrls.users]: () => ({ body: { users: isDeleted ? [] : [developer] } }),
+        // The list drops the row while this check is still on its way
+        [PROTECTED_ENTITIES_URL]: lateRoute({ body: NOTHING_PROTECTED }),
+        [`DELETE ${iamApiUrls.user('developer')}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
       });
       renderApp(USERS_PATH);
       await user.click(await screen.findByRole('checkbox', { name: 'Select developer' }));

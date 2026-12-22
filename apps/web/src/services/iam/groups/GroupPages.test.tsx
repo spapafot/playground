@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import {
   createAttachedPolicy,
   createAwsPolicy,
@@ -12,6 +18,8 @@ import {
 } from '../iam-test-data';
 
 const GROUPS_PATH = '/iam/groups';
+const PROTECTED_ENTITIES_URL = '/api/iam/protected-entities';
+const NOTHING_PROTECTED = { protectedEntities: { userName: '-', groupNames: [], policyArns: [] } };
 const readOnlyAccess = createAwsPolicy('ReadOnlyAccess');
 const readers = createGroupSummary('readers', {
   userNames: ['developer'],
@@ -48,9 +56,15 @@ describe('GroupListPage', () => {
   it('should delete the selected group once its name is typed', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     mockApi({
-      [iamApiUrls.groups]: { body: { groups: [empty] } },
-      [`DELETE ${iamApiUrls.group('empty-group')}`]: { status: 204 },
+      [iamApiUrls.groups]: () => ({ body: { groups: isDeleted ? [] : [empty] } }),
+      // The list drops the row while this check is still on its way
+      [PROTECTED_ENTITIES_URL]: lateRoute({ body: NOTHING_PROTECTED }),
+      [`DELETE ${iamApiUrls.group('empty-group')}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
     });
     renderApp(GROUPS_PATH);
     await user.click(await screen.findByRole('checkbox', { name: 'Select empty-group' }));
