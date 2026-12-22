@@ -10,6 +10,7 @@ import {
   formatIpCount,
   formatIpv4Cidr,
   isAligned,
+  isAssignableAddress,
   parseIpv4Cidr,
   stepAddress,
   stepPrefix,
@@ -156,5 +157,19 @@ describe('cidr', () => {
         privateCidrs: [],
       });
     });
+  });
+});
+
+describe('isAssignableAddress', () => {
+  it.each([
+    ['10.0.1.4', true],
+    ['10.0.1.254', true],
+    ['10.0.1.3', false],
+    ['10.0.1.255', false],
+    ['10.0.2.4', false],
+    ['10.0.1', false],
+  ])('should answer for %s in 10.0.1.0/24', (address, expected) => {
+    // Act and assert
+    expect(isAssignableAddress(address, '10.0.1.0/24')).toBe(expected);
   });
 });

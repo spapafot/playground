@@ -41,6 +41,11 @@ export function parseIpv4Cidr(text: string): Ipv4Cidr | null {
   return { address, prefix };
 }
 
+/** The address as an unsigned 32-bit number; null for text that is not an IPv4 address. */
+export function parseIpv4Address(text: string): number | null {
+  return parseIpv4Cidr(`${text.trim()}/32`)?.address ?? null;
+}
+
 export function formatIpv4Address(address: number): string {
   const octets: number[] = [];
   let rest = address;
@@ -165,4 +170,17 @@ export function defaultSubnetLayout(
     publicCidrs: Array.from({ length: publicCount }, (_, index) => block(0, index)),
     privateCidrs: Array.from({ length: privateCount }, (_, index) => block(half, index)),
   };
+}
+
+/** AWS keeps the first four addresses of a subnet and its last one. */
+const RESERVED_AT_START = 4;
+const RESERVED_AT_END = 1;
+
+/** Whether a resource can take this address in the subnet. */
+export function isAssignableAddress(addressText: string, subnetCidr: string): boolean {
+  const address = parseIpv4Address(addressText);
+  const subnet = parseIpv4Cidr(subnetCidr);
+  if (address === null || subnet === null) return false;
+  const offset = address - alignCidr(subnet).address;
+  return offset >= RESERVED_AT_START && offset < blockSize(subnet.prefix) - RESERVED_AT_END;
 }

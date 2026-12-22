@@ -1,6 +1,6 @@
 # Amazon VPC screen specs
 
-Amazon Virtual Private Cloud (Wave 4). Labels are verbatim from the real console unless marked "(convention)". VPC calls are EC2 API calls: the API module `vpc` builds its own EC2 client, and the web service `vpc` sits next to EC2. Security groups, Elastic IPs and network interfaces stay in the EC2 service; the VPC side nav links to the EC2 pages. `docs/service-coverage/vpc.md` records what is built.
+Amazon Virtual Private Cloud (Wave 4). Labels are verbatim from the real console unless marked "(convention)". VPC calls are EC2 API calls: the API module `vpc` builds its own EC2 client, and the web service `vpc` sits next to EC2. Security groups, Elastic IPs and network interfaces stay in the EC2 service; the VPC side nav links to the EC2 pages. `docs/service-coverage/vpc.md` records what is built. `vpc-gateways.md` specifies NAT gateways and the other gateways.
 
 ## Captures
 
@@ -54,42 +54,46 @@ All 11 are saved console pages of 2026-11-14:
 - **Lists** (all four): every property offers ":" so the filter's free text searches it, and a "Tag" property matches "key: value" (the placeholders promise "by attribute or tag"). A list that fails to load shows the error with Retry inside the table, without the empty state and the "(0)" count; a failed refetch with data shows the alert above the table.
 - **Side nav** open on lists and details, closed on the form pages (captured closed on 04, 05, 08).
   - Captured: header "VPC dashboard" (link), "Filter by VPC" select ("Choose a VPC"), "AWS Global View" (external), then expandable sections: "Virtual private cloud" (Your VPCs, Subnets, Route tables, Internet gateways, Egress-only internet gateways, Carrier gateways, DHCP option sets, Elastic IPs, Managed prefix lists, NAT gateways, Peering connections, Route servers), "Security" (Network ACLs, Security groups), "PrivateLink and Lattice", "DNS firewall", "Network Firewall", "Virtual private network (VPN)", "AWS Verified Access", "Transit gateways", "Traffic Mirroring", then the external links and "Settings".
-  - Playground: header "VPC dashboard"; section "Virtual private cloud": "Your VPCs", "Subnets", "Route tables", "Internet gateways", "Elastic IPs" (opens the EC2 page `/ec2/elastic-ips`); section "Security": "Security groups" (opens `/ec2/security-groups`). Everything else is left out (`docs/service-coverage/vpc.md`).
+  - Playground: header "VPC dashboard", then the captured sections and items that have a page, in the captured order. "Elastic IPs" and "Security groups" open the EC2 pages. What is left out is in `docs/service-coverage/vpc.md`.
 
 ## Playground routes
 
 Static segments are registered before the ID parameters.
 
-| Route                                                      | Page                                                                        |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `/vpc/home`                                                | VPC dashboard (the service's home)                                          |
-| `/vpc/vpcs`                                                | Your VPCs                                                                   |
-| `/vpc/vpcs/create`                                         | Create VPC; `?mode=more` opens "VPC and more"                               |
-| `/vpc/vpcs/create/workflow`                                | Create VPC workflow (result of VPC and more)                                |
-| `/vpc/vpcs/:vpcId`                                         | VPC details; `?tab=resource-map` (default), `tags`                          |
-| `/vpc/vpcs/:vpcId/edit-settings`                           | Edit VPC settings                                                           |
-| `/vpc/vpcs/:vpcId/attach-internet-gateway`                 | Attach internet gateway                                                     |
-| `/vpc/subnets`                                             | Subnets                                                                     |
-| `/vpc/subnets/create`                                      | Create subnet; `?vpcId=` preselects the VPC                                 |
-| `/vpc/subnets/:subnetId`                                   | Subnet details; `?tab=tags`                                                 |
-| `/vpc/subnets/:subnetId/edit-settings`                     | Edit subnet settings                                                        |
-| `/vpc/subnets/:subnetId/edit-route-table-association`      | Edit route table association                                                |
-| `/vpc/route-tables`                                        | Route tables                                                                |
-| `/vpc/route-tables/create`                                 | Create route table; `?vpcId=`                                               |
-| `/vpc/route-tables/:routeTableId`                          | Route table details; `?tab=routes` (default), `subnet-associations`, `tags` |
-| `/vpc/route-tables/:routeTableId/edit-routes`              | Edit routes                                                                 |
-| `/vpc/route-tables/:routeTableId/edit-subnet-associations` | Edit subnet associations                                                    |
-| `/vpc/internet-gateways`                                   | Internet gateways                                                           |
-| `/vpc/internet-gateways/create`                            | Create internet gateway                                                     |
-| `/vpc/internet-gateways/:internetGatewayId`                | Internet gateway details; `?tab=tags`                                       |
-| `/vpc/internet-gateways/:internetGatewayId/attach`         | Attach to VPC                                                               |
+| Route                                                      | Page                                                                            |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `/vpc/home`                                                | VPC dashboard (the service's home)                                              |
+| `/vpc/vpcs`                                                | Your VPCs                                                                       |
+| `/vpc/vpcs/create`                                         | Create VPC; `?mode=more` opens "VPC and more"                                   |
+| `/vpc/vpcs/create/workflow`                                | Create VPC workflow (result of VPC and more)                                    |
+| `/vpc/vpcs/:vpcId`                                         | VPC details; `?tab=resource-map` (default), `tags`                              |
+| `/vpc/vpcs/:vpcId/edit-settings`                           | Edit VPC settings                                                               |
+| `/vpc/vpcs/:vpcId/attach-internet-gateway`                 | Attach internet gateway                                                         |
+| `/vpc/subnets`                                             | Subnets                                                                         |
+| `/vpc/subnets/create`                                      | Create subnet; `?vpcId=` preselects the VPC                                     |
+| `/vpc/subnets/:subnetId`                                   | Subnet details; `?tab=tags`                                                     |
+| `/vpc/subnets/:subnetId/edit-settings`                     | Edit subnet settings                                                            |
+| `/vpc/subnets/:subnetId/edit-route-table-association`      | Edit route table association                                                    |
+| `/vpc/route-tables`                                        | Route tables                                                                    |
+| `/vpc/route-tables/create`                                 | Create route table; `?vpcId=`                                                   |
+| `/vpc/route-tables/:routeTableId`                          | Route table details; `?tab=routes` (default), `subnet-associations`, `tags`     |
+| `/vpc/route-tables/:routeTableId/edit-routes`              | Edit routes                                                                     |
+| `/vpc/route-tables/:routeTableId/edit-subnet-associations` | Edit subnet associations                                                        |
+| `/vpc/internet-gateways`                                   | Internet gateways                                                               |
+| `/vpc/internet-gateways/create`                            | Create internet gateway                                                         |
+| `/vpc/internet-gateways/:internetGatewayId`                | Internet gateway details; `?tab=tags`                                           |
+| `/vpc/internet-gateways/:internetGatewayId/attach`         | Attach to VPC                                                                   |
+| `/vpc/nat-gateways`                                        | NAT gateways (`vpc-gateways.md`)                                                |
+| `/vpc/nat-gateways/create`                                 | Create NAT gateway                                                              |
+| `/vpc/nat-gateways/:natGatewayId`                          | NAT gateway details; `?tab=secondary-addresses` (default), `monitoring`, `tags` |
+| `/vpc/nat-gateways/:natGatewayId/edit-secondary-addresses` | Edit secondary IP address associations                                          |
 
 ## VPC dashboard (01)
 
 - No H1 (the document title is "Home"). Left column on top: buttons "Create VPC" (primary) and "Launch EC2 Instances" (opens the EC2 launch page; external in the console), then the note "Note: Your Instances will launch in the US East region." (the capture reads "in the Europe region").
 - **Container "Resources by Region"**, header action "Refresh Resources", description "You are using the following Amazon VPC resources". A grid of cards: each card has an h3 title link and one row with the region's short name "N. Virginia" and a count link (aria label "`<n>` `<title>`", for example "3 Subnets").
   - Captured order: VPCs, Subnets, Route Tables, Internet Gateways, Egress-only Internet Gateways, DHCP option sets, Elastic IPs, Endpoints, Instance Connect Endpoints, Endpoint Services, NAT Gateways, VPC Peering Connections, Network ACLs, Security Groups, Customer Gateways, Virtual Private Gateways, Site-to-Site VPN Connections, Running Instances.
-  - Playground shows the cards with a Playground page: VPCs, Subnets, Route Tables, Internet Gateways (VPC pages), Elastic IPs, Security Groups, Running Instances (EC2 pages; Running Instances opens the instance list filtered to running). The others are left out, as on the EC2 dashboard.
+  - Playground shows the cards that have a page, in the captured order. Elastic IPs, Security Groups and Running Instances open the EC2 pages, and Running Instances opens the instance list filtered to running.
 - Left out: "Service Health", "Settings", "Additional Information", "AWS Network Manager", "Site-to-Site VPN Connections", "AWS Firewall Manager" (AWS pages and services Playground does not have).
 
 ## Your VPCs (02)
@@ -126,7 +130,7 @@ Static segments are registered before the ID parameters.
   - "Network Connections (`<n>`)" (capitalised this way on 03) - "Connections to other networks": internet gateways, NAT gateways and VPC endpoints.
   - Nodes are toggle buttons. Hovering, focusing or pressing a node highlights its chain: the node, everything downstream towards the connections and upstream towards the VPC (VPC to every subnet; subnet to its route table; route table to the connections its routes target). At rest the subnet, route table and connection connectors are drawn faintly and the VPC's lines to its subnets are hidden, as captured; the active chain is drawn in the accent blue (VPC lines included) and the other nodes are dimmed. A pressed node keeps its highlight until it is pressed again; hover and focus override it while they last (convention).
   - "Show all details" adds each node's detail line (convention): VPC and subnet CIDR, "`<n>` routes" / "1 route", "Internet gateway" / "NAT gateway" / "VPC endpoint".
-  - A node with a Playground page (subnet, route table, internet gateway) has a separate arrow icon link next to its toggle, aria label "Open `<id>`", because a link cannot sit inside a button; the VPC node links only in the split panel. NAT gateways and endpoints have no link.
+  - A node with a Playground page (subnet, route table and the connections that have one) has a separate arrow icon link next to its toggle, aria label "Open `<id>`", because a link cannot sit inside a button; the VPC node links only in the split panel.
 - **Tags tab** (built without a capture): `TagsTable` "Tags (`<n>`)" with "Manage tags"; EC2's modal flashes "Tags saved successfully."
 - **Not found** (convention): "VPC not found" / "The VPC `<vpc id>` does not exist in this Region." with "Back to Your VPCs". The subnet, route table and internet gateway pages use the same pattern.
 

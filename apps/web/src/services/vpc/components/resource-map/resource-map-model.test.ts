@@ -204,7 +204,7 @@ describe('modelFromVpcResourceMap', () => {
     });
     expect(model.connections.map(({ label, detail, href }) => ({ label, detail, href }))).toEqual([
       { label: 'igw-0aaa', detail: 'Internet gateway', href: '/vpc/internet-gateways/igw-0aaa' },
-      { label: 'nat', detail: 'NAT gateway', href: null },
+      { label: 'nat', detail: 'NAT gateway', href: '/vpc/nat-gateways/nat-0aaa' },
     ]);
   });
 

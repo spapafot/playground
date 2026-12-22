@@ -73,6 +73,7 @@ describe('vpcModule', () => {
       'subnets',
       'route-tables',
       'internet-gateways',
+      'nat-gateways',
     ]);
   });
 });

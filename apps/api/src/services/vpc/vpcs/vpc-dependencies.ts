@@ -4,7 +4,6 @@ import {
   type EC2Client,
   type Ec2InstanceConnectEndpoint,
   type EgressOnlyInternetGateway,
-  type Filter,
   type FlowLog,
   type Instance,
   type InternetGateway,
@@ -30,6 +29,7 @@ import {
   type VpcPeeringConnection,
   type VpnGateway,
 } from '@aws-sdk/client-ec2';
+import { collect, vpcFilter } from '../vpc-pages.js';
 
 /**
  * The resources inside one VPC that the resource map shows and Delete VPC removes or refuses
@@ -52,19 +52,6 @@ const MANAGED_INTERFACE_TYPES = new Set([
   'vpc_endpoint',
   'gateway_load_balancer_endpoint',
 ]);
-
-function vpcFilter(vpcId: string, name = 'vpc-id'): Filter[] {
-  return [{ Name: name, Values: [vpcId] }];
-}
-
-async function collect<Page, Item>(
-  pages: AsyncIterable<Page>,
-  itemsOf: (page: Page) => Item[] | undefined,
-): Promise<Item[]> {
-  const items: Item[] = [];
-  for await (const page of pages) items.push(...(itemsOf(page) ?? []));
-  return items;
-}
 
 export function listVpcSubnets(client: EC2Client, vpcId: string): Promise<Subnet[]> {
   return collect(

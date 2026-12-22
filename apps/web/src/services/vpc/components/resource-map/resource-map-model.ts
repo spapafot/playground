@@ -1,4 +1,4 @@
-import { vpcPaths } from '../../vpc-paths';
+import { natGatewayPaths, vpcPaths } from '../../vpc-paths';
 import type { ResourceMapConnectionType, VpcResourceMap } from '../../vpcs/vpcs-types';
 
 /**
@@ -169,9 +169,11 @@ interface VpcNodeSource {
   cidrBlock: string | null;
 }
 
-function connectionHref(type: ResourceMapConnectionType, id: string): string | null {
-  return type === 'internet-gateway' ? vpcPaths.internetGateway(id) : null;
-}
+/** The page of each connection type that has one. */
+const CONNECTION_PAGES: Partial<Record<ResourceMapConnectionType, (id: string) => string>> = {
+  'internet-gateway': vpcPaths.internetGateway,
+  'nat-gateway': natGatewayPaths.details,
+};
 
 /**
  * The VPC details tab and the list's split panel: the resource-map API's data with Playground's
@@ -203,7 +205,7 @@ export function modelFromVpcResourceMap(
       id: connection.id,
       label: connection.name ?? connection.id,
       detail: CONNECTION_TYPE_LABELS[connection.type],
-      href: connectionHref(connection.type, connection.id),
+      href: CONNECTION_PAGES[connection.type]?.(connection.id) ?? null,
     })),
   });
 }

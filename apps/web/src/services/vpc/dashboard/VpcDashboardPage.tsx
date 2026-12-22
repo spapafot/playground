@@ -12,7 +12,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { ec2Paths } from '../../ec2/ec2-paths';
 import { INSTANCE_STATE_FILTER_KEY } from '../../ec2/instances/instance-columns';
 import { filteredListPath } from '../../ec2/instances/url-filter-query';
-import { vpcPaths } from '../vpc-paths';
+import { natGatewayPaths, vpcPaths } from '../vpc-paths';
 import type { VpcDashboardResources } from './dashboard-api';
 import { useDashboardResources } from './dashboard-queries';
 
@@ -23,17 +23,14 @@ const RUNNING_INSTANCES_PATH = filteredListPath(ec2Paths.instances, {
   [INSTANCE_STATE_FILTER_KEY]: 'running',
 });
 
-/**
- * The captured cards in their order, keeping those with a Playground page: egress-only
- * gateways, DHCP option sets, endpoints, NAT gateways, peering, network ACLs and the VPN
- * resources are left out (docs/screens/vpc.md).
- */
+/** The captured cards in their order, keeping those with a Playground page. */
 const CARDS: ReadonlyArray<{ key: keyof VpcDashboardResources; title: string; href: string }> = [
   { key: 'vpcs', title: 'VPCs', href: vpcPaths.vpcs },
   { key: 'subnets', title: 'Subnets', href: vpcPaths.subnets },
   { key: 'routeTables', title: 'Route Tables', href: vpcPaths.routeTables },
   { key: 'internetGateways', title: 'Internet Gateways', href: vpcPaths.internetGateways },
   { key: 'elasticIps', title: 'Elastic IPs', href: ec2Paths.elasticIps },
+  { key: 'natGateways', title: 'NAT Gateways', href: natGatewayPaths.list },
   { key: 'securityGroups', title: 'Security Groups', href: ec2Paths.securityGroups },
   { key: 'runningInstances', title: 'Running Instances', href: RUNNING_INSTANCES_PATH },
 ];

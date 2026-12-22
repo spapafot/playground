@@ -4,9 +4,10 @@ import type { ServiceDefinition } from '../types';
 import { createVpcRoutes } from './create-vpc/create-vpc-routes';
 import { dashboardRoutes } from './dashboard/dashboard-routes';
 import { internetGatewaysRoutes } from './internet-gateways/internet-gateways-routes';
+import { natGatewaysRoutes } from './nat-gateways/nat-gateways-routes';
 import { routeTablesRoutes } from './route-tables/route-tables-routes';
 import { subnetsRoutes } from './subnets/subnets-routes';
-import { VPC_BASE_PATH, vpcPaths } from './vpc-paths';
+import { natGatewayPaths, VPC_BASE_PATH, vpcPaths } from './vpc-paths';
 import { vpcsRoutes } from './vpcs/vpcs-routes';
 
 /**
@@ -25,6 +26,7 @@ const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
       { type: 'link', text: 'Route tables', href: vpcPaths.routeTables },
       { type: 'link', text: 'Internet gateways', href: vpcPaths.internetGateways },
       { type: 'link', text: 'Elastic IPs', href: ec2Paths.elasticIps },
+      { type: 'link', text: 'NAT gateways', href: natGatewayPaths.list },
     ],
   },
   {
@@ -56,5 +58,6 @@ export const vpcService: ServiceDefinition = {
     ...subnetsRoutes,
     ...routeTablesRoutes,
     ...internetGatewaysRoutes,
+    ...natGatewaysRoutes,
   ],
 };

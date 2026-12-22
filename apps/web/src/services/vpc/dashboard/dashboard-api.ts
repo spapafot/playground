@@ -7,6 +7,7 @@ export interface VpcDashboardResources {
   routeTables: number;
   internetGateways: number;
   elasticIps: number;
+  natGateways: number;
   securityGroups: number;
   runningInstances: number;
 }

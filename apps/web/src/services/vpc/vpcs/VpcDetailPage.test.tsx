@@ -77,7 +77,10 @@ describe('VpcDetailPage', () => {
       'href',
       '/vpc/internet-gateways/igw-0aaa',
     );
-    expect(screen.queryByRole('link', { name: 'Open nat-0aaa' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open nat-0aaa' })).toHaveAttribute(
+      'href',
+      '/vpc/nat-gateways/nat-0aaa',
+    );
   });
 
   it('should show the detail lines with "Show all details"', async () => {

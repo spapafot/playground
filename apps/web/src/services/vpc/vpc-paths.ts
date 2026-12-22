@@ -93,3 +93,34 @@ export const vpcPaths = {
   attachInternetGateway: (internetGatewayId: string) =>
     `${child(INTERNET_GATEWAYS_PATH, internetGatewayId)}/attach`,
 };
+
+/** The routes of an area built from resourceRoutes (resource-routes.ts). */
+export interface ResourcePaths {
+  /** Name of the ID's route parameter. */
+  idParam: string;
+  list: string;
+  createPattern: string;
+  /** The create form, with fields to preselect. */
+  create: (query?: Record<string, string | undefined>) => string;
+  detailsPattern: string;
+  details: (id: string, tab?: string) => string;
+  subpagePattern: (segment: string) => string;
+  subpage: (id: string, segment: string) => string;
+}
+
+function resourcePaths(segment: string, idParam: string): ResourcePaths {
+  const list = `${VPC_BASE_PATH}/${segment}`;
+  const detailsPattern = `${list}/:${idParam}`;
+  return {
+    idParam,
+    list,
+    createPattern: `${list}/create`,
+    create: (query = {}) => withQuery(`${list}/create`, query),
+    detailsPattern,
+    details: (id, tab) => withQuery(child(list, id), { [VPC_SEARCH_PARAMS.tab]: tab }),
+    subpagePattern: (subpage) => `${detailsPattern}/${subpage}`,
+    subpage: (id, subpage) => `${child(list, id)}/${subpage}`,
+  };
+}
+
+export const natGatewayPaths = resourcePaths('nat-gateways', 'natGatewayId');

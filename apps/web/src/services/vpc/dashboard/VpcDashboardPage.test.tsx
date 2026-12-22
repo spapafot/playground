@@ -14,6 +14,7 @@ const RESOURCES: VpcDashboardResources = {
   routeTables: 3,
   internetGateways: 1,
   elasticIps: 4,
+  natGateways: 8,
   securityGroups: 6,
   runningInstances: 7,
 };
@@ -44,6 +45,10 @@ describe('VpcDashboardPage', () => {
       'href',
       '/ec2/elastic-ips',
     );
+    expect(screen.getByRole('link', { name: '8 NAT Gateways' })).toHaveAttribute(
+      'href',
+      '/vpc/nat-gateways',
+    );
     expect(screen.getByRole('link', { name: '6 Security Groups' })).toHaveAttribute(
       'href',
       '/ec2/security-groups',
@@ -63,7 +68,6 @@ describe('VpcDashboardPage', () => {
 
     // Assert
     expect(await screen.findByRole('heading', { name: 'Resources by Region' })).toBeVisible();
-    expect(screen.queryByText('NAT Gateways')).not.toBeInTheDocument();
     expect(screen.queryByText('Network ACLs')).not.toBeInTheDocument();
   });
 

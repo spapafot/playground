@@ -10,6 +10,8 @@ export const subnetIdSchema = idSchema('subnet', 'subnet-0123abcd');
 export const routeTableIdSchema = idSchema('rtb', 'rtb-0123abcd');
 export const internetGatewayIdSchema = idSchema('igw', 'igw-0123abcd');
 export const natGatewayIdSchema = idSchema('nat', 'nat-0123abcd');
+export const allocationIdSchema = idSchema('eipalloc', 'eipalloc-0123abcd');
+export const addressAssociationIdSchema = idSchema('eipassoc', 'eipassoc-0123abcd');
 export const networkInterfaceIdSchema = idSchema('eni', 'eni-0123abcd');
 export const instanceIdSchema = idSchema('i', 'i-0123abcd');
 
@@ -17,6 +19,14 @@ export const instanceIdSchema = idSchema('i', 'i-0123abcd');
 export const tagsSchema = z
   .array(z.object({ key: z.string().min(1).max(128), value: z.string().max(256) }))
   .max(50);
+
+// A tag value holds up to 256 characters, and the Name is one
+const MAX_NAME_LENGTH = 256;
+
+/** The name field of a create form, sent apart from the other tags. */
+export const nameSchema = z.string().trim().max(MAX_NAME_LENGTH);
+
+export const ipv4AddressSchema = z.ipv4({ error: 'Expected an IPv4 address such as 10.0.0.10' });
 
 /** An IPv4 CIDR block such as 10.0.0.0/16; the emulator checks the size and range. */
 export const ipv4CidrSchema = z
