@@ -6,6 +6,7 @@ import {
   UpdateServiceCommand,
   type DeploymentConfiguration,
   type Deployment as SdkDeployment,
+  type LoadBalancer,
   type Service,
   type ServiceEvent as SdkServiceEvent,
 } from '@aws-sdk/client-ecs';
@@ -29,6 +30,13 @@ import {
   type TagMap,
 } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
+import type { LoadBalancingInput } from '../load-balancing/load-balancing-schema.js';
+import {
+  prepareLoadBalancing,
+  toServiceLoadBalancers,
+  type ServiceLoadBalancer,
+} from '../load-balancing/load-balancing-service.js';
+import { withRollback } from '../with-rollback.js';
 
 const DESCRIBE_SERVICES_LIMIT = 10;
 const INACTIVE_STATUS = 'INACTIVE';
@@ -84,6 +92,8 @@ export interface ServiceDetail extends ServiceSummary {
   platformFamily: string | null;
   deploymentConfiguration: DeploymentSettings;
   networkConfiguration: NetworkSettings | null;
+  loadBalancers: ServiceLoadBalancer[];
+  healthCheckGracePeriodSeconds: number | null;
   deployments: ServiceDeployment[];
   /** Newest first, as DescribeServices answers them. */
   events: ServiceEvent[];
@@ -105,6 +115,7 @@ export interface CreateServiceInput extends ComputeInput {
   desiredCount: number;
   deployment: DeploymentInput;
   network?: NetworkInput;
+  loadBalancing?: LoadBalancingInput;
   tags: TagMap;
 }
 
@@ -114,6 +125,10 @@ export interface UpdateServiceInput {
   forceNewDeployment?: boolean;
   deployment?: DeploymentInput;
   network?: NetworkInput;
+  /** null takes the service out of its load balancers; left out, they stay as they are. */
+  loadBalancing?: LoadBalancingInput | null;
+  /** Changes the grace period of a service that keeps its load balancers. */
+  healthCheckGracePeriodSeconds?: number;
 }
 
 function primaryDeployment(service: Service): SdkDeployment | undefined {
@@ -184,6 +199,8 @@ export function toServiceDetail(service: Service): ServiceDetail {
     platformFamily: service.platformFamily ?? null,
     deploymentConfiguration: toDeploymentSettings(service.deploymentConfiguration),
     networkConfiguration: fromSdkNetwork(service.networkConfiguration),
+    loadBalancers: toServiceLoadBalancers(service.loadBalancers),
+    healthCheckGracePeriodSeconds: service.healthCheckGracePeriodSeconds ?? null,
     deployments: (service.deployments ?? []).map(toDeployment).sort(byNewest),
     events: (service.events ?? []).map(toEvent).sort(byNewest),
     createdBy: service.createdBy ?? null,
@@ -264,19 +281,36 @@ export async function createService(
   clusterName: string,
   input: CreateServiceInput,
 ): Promise<ServiceDetail> {
-  await context.ecs().send(
-    new CreateServiceCommand({
-      cluster: clusterName,
-      serviceName: input.serviceName,
-      taskDefinition: input.taskDefinition,
-      desiredCount: input.desiredCount,
-      ...toSdkCompute(input),
-      deploymentConfiguration: toSdkDeploymentConfiguration(input.deployment),
-      networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
-      tags: toOptionalSdkTags(input.tags),
-    }),
-  );
+  await withRollback(async (onFailure) => {
+    const loadBalancers = input.loadBalancing
+      ? await prepareLoadBalancing(context, input.loadBalancing, onFailure)
+      : undefined;
+    await context.ecs().send(
+      new CreateServiceCommand({
+        cluster: clusterName,
+        serviceName: input.serviceName,
+        taskDefinition: input.taskDefinition,
+        desiredCount: input.desiredCount,
+        ...toSdkCompute(input),
+        deploymentConfiguration: toSdkDeploymentConfiguration(input.deployment),
+        networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
+        loadBalancers,
+        healthCheckGracePeriodSeconds: input.loadBalancing?.healthCheckGracePeriodSeconds,
+        tags: toOptionalSdkTags(input.tags),
+      }),
+    );
+  });
   return getService(context, clusterName, input.serviceName);
+}
+
+/** UpdateService replaces the whole list, and an empty one takes the service out of them all. */
+async function loadBalancersUpdate(
+  context: EcsContext,
+  loadBalancing: UpdateServiceInput['loadBalancing'],
+  onFailure: Parameters<typeof prepareLoadBalancing>[2],
+): Promise<LoadBalancer[] | undefined> {
+  if (loadBalancing === undefined) return undefined;
+  return loadBalancing ? prepareLoadBalancing(context, loadBalancing, onFailure) : [];
 }
 
 export async function updateService(
@@ -285,19 +319,25 @@ export async function updateService(
   serviceName: string,
   input: UpdateServiceInput,
 ): Promise<ServiceDetail> {
-  await context.ecs().send(
-    new UpdateServiceCommand({
-      cluster: clusterName,
-      service: serviceName,
-      desiredCount: input.desiredCount,
-      taskDefinition: input.taskDefinition,
-      forceNewDeployment: input.forceNewDeployment,
-      deploymentConfiguration: input.deployment
-        ? toSdkDeploymentConfiguration(input.deployment)
-        : undefined,
-      networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
-    }),
-  );
+  await withRollback(async (onFailure) => {
+    const loadBalancers = await loadBalancersUpdate(context, input.loadBalancing, onFailure);
+    await context.ecs().send(
+      new UpdateServiceCommand({
+        cluster: clusterName,
+        service: serviceName,
+        desiredCount: input.desiredCount,
+        taskDefinition: input.taskDefinition,
+        forceNewDeployment: input.forceNewDeployment,
+        deploymentConfiguration: input.deployment
+          ? toSdkDeploymentConfiguration(input.deployment)
+          : undefined,
+        networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
+        loadBalancers,
+        healthCheckGracePeriodSeconds:
+          input.loadBalancing?.healthCheckGracePeriodSeconds ?? input.healthCheckGracePeriodSeconds,
+      }),
+    );
+  });
   return getService(context, clusterName, serviceName);
 }
 

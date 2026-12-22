@@ -16,6 +16,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
+import { ec2Paths } from '../../ec2/ec2-paths';
 import { useSubnets } from '../../ec2/shared/network-queries';
 import { ecsPaths } from '../ecs-paths';
 import { formatEcsStatus, statusIndicatorType } from '../clusters/clusters-format';
@@ -218,6 +219,43 @@ export function ConfigurationTab({ service }: { service: ServiceDetail }) {
           />
         ) : (
           <Box color="text-body-secondary">The service has no awsvpc network configuration.</Box>
+        )}
+      </Container>
+      <Container header={<Header variant="h2">Load balancing</Header>}>
+        {service.loadBalancers.length > 0 ? (
+          <KeyValuePairs
+            columns={3}
+            items={[
+              {
+                label: 'Target groups',
+                value: (
+                  <SpaceBetween size="xxxs">
+                    {service.loadBalancers.map(({ targetGroupArn, targetGroupName }) => (
+                      <RouterLink key={targetGroupArn} href={ec2Paths.targetGroup(targetGroupName)}>
+                        {targetGroupName}
+                      </RouterLink>
+                    ))}
+                  </SpaceBetween>
+                ),
+              },
+              {
+                label: 'Containers',
+                value: (
+                  <ListValue
+                    values={service.loadBalancers.map(
+                      ({ containerName, containerPort }) => `${containerName}:${containerPort}`,
+                    )}
+                  />
+                ),
+              },
+              {
+                label: 'Health check grace period',
+                value: `${service.healthCheckGracePeriodSeconds ?? 0} seconds`,
+              },
+            ]}
+          />
+        ) : (
+          <Box color="text-body-secondary">The service does not use load balancing.</Box>
         )}
       </Container>
     </SpaceBetween>

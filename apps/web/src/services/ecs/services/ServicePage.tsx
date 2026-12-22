@@ -179,7 +179,7 @@ export function ServicePage() {
             {
               id: 'metrics',
               label: 'Health and metrics',
-              content: <HealthAndMetricsTab cluster={cluster} serviceName={serviceName} />,
+              content: <HealthAndMetricsTab cluster={cluster} service={service} />,
             },
             {
               id: 'logs',

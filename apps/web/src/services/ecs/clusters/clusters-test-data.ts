@@ -93,6 +93,8 @@ export function serviceDetail(
       securityGroups: [DEFAULT_SECURITY_GROUP_ID],
       assignPublicIp: true,
     },
+    loadBalancers: [],
+    healthCheckGracePeriodSeconds: null,
     deployments: [
       {
         id: 'ecs-svc/1111',

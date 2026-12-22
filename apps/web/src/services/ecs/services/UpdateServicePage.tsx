@@ -18,15 +18,23 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { lookupStatusProps } from '../../ec2/components/network-select-status';
+import { useSubnets } from '../../ec2/shared/network-queries';
 import { splitTaskDefinition } from '../clusters/clusters-format';
 import {
   useService,
+  useTaskDefinition,
   useTaskDefinitionRevisions,
   useUpdateService,
 } from '../clusters/clusters-queries';
 import type { ServiceDetail } from '../clusters/clusters-types';
 import { activeRevisions } from '../clusters/workload-form-model';
 import { ecsPaths } from '../ecs-paths';
+import { validateGracePeriod } from '../load-balancing/load-balancing-model';
+import {
+  UpdateLoadBalancingSection,
+  type LoadBalancingChange,
+} from '../load-balancing/UpdateLoadBalancingSection';
+import { useLoadBalancingForm } from '../load-balancing/use-load-balancing-form';
 import { DeploymentSection } from './DeploymentSection';
 import {
   fromDeploymentSettings,
@@ -50,6 +58,23 @@ function UpdateServiceForm({ cluster, service }: { cluster: string; service: Ser
   const [deployment, setDeployment] = useState<DeploymentValues>(() =>
     fromDeploymentSettings(service.desiredCount, service.deploymentConfiguration),
   );
+  const taskDefinition = useTaskDefinition(family, revision);
+  const network = service.networkConfiguration;
+  const subnets = useSubnets();
+  const loadBalancing = useLoadBalancingForm({
+    containers: taskDefinition.data?.containerDefinitions ?? [],
+    vpcId:
+      subnets.data?.find((subnet) => network?.subnets.includes(subnet.subnetId))?.vpcId ?? null,
+    subnetIds: network?.subnets ?? [],
+    securityGroupIds: network?.securityGroups ?? [],
+  });
+  const hasLoadBalancer = service.loadBalancers.length > 0;
+  const [loadBalancingChange, setLoadBalancingChange] = useState<LoadBalancingChange>('keep');
+  const [gracePeriod, setGracePeriod] = useState(
+    String(service.healthCheckGracePeriodSeconds ?? 0),
+  );
+  const keepsLoadBalancer = hasLoadBalancer && loadBalancingChange === 'keep';
+  const gracePeriodError = keepsLoadBalancer ? validateGracePeriod(gracePeriod) : undefined;
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const deploymentErrors = hasSubmitted ? validateDeployment(deployment) : null;
   const newestRevision = activeRevisions(revisions.data ?? [])[0];
@@ -68,13 +93,22 @@ function UpdateServiceForm({ cluster, service }: { cluster: string; service: Ser
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasDeploymentErrors(validateDeployment(deployment))) return;
+    if (
+      hasDeploymentErrors(validateDeployment(deployment)) ||
+      gracePeriodError !== undefined ||
+      !loadBalancing.isValid()
+    ) {
+      return;
+    }
     const isNewRevision = family !== null && revision !== null && revision !== current?.revision;
     const input = {
       desiredCount: Number(deployment.desiredCount),
       taskDefinition: isNewRevision ? `${family}:${revision}` : undefined,
       forceNewDeployment: forceNewDeployment || undefined,
       deployment: toDeploymentInput(deployment),
+      loadBalancing:
+        hasLoadBalancer && loadBalancingChange === 'remove' ? null : loadBalancing.toInput(),
+      healthCheckGracePeriodSeconds: keepsLoadBalancer ? Number(gracePeriod) : undefined,
     };
     updateService.mutate(input, {
       onSuccess: () => {
@@ -139,6 +173,18 @@ function UpdateServiceForm({ cluster, service }: { cluster: string; service: Ser
             errors={deploymentErrors}
             onChange={(changes) => setDeployment((value) => ({ ...value, ...changes }))}
           />
+          {network && (
+            <UpdateLoadBalancingSection
+              current={service.loadBalancers}
+              change={loadBalancingChange}
+              onChange={setLoadBalancingChange}
+              gracePeriod={gracePeriod}
+              gracePeriodError={hasSubmitted ? gracePeriodError : undefined}
+              onGracePeriodChange={setGracePeriod}
+              form={loadBalancing}
+              errors={loadBalancing.errors(hasSubmitted)}
+            />
+          )}
         </SpaceBetween>
       </Form>
     </form>
@@ -146,8 +192,8 @@ function UpdateServiceForm({ cluster, service }: { cluster: string; service: Ser
 }
 
 /**
- * Update service, built without a capture: the revision, a forced deployment, the desired tasks
- * and the deployment settings. Networking and the compute options stay as created.
+ * Update service, built without a capture: the revision, a forced deployment, the desired tasks,
+ * the deployment settings and load balancing. Networking and the compute options stay as created.
  */
 export function UpdateServicePage() {
   const { cluster = '', service: serviceName = '' } = useParams();

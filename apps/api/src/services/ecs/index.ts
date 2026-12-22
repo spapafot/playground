@@ -1,6 +1,9 @@
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import { EC2Client } from '@aws-sdk/client-ec2';
 import { ECSClient } from '@aws-sdk/client-ecs';
+import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
+import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { ServiceModule } from '../service-module.js';
 import { countClusters } from './clusters/clusters-service.js';
 import type { EcsContext } from './ecs-context.js';
@@ -18,6 +21,12 @@ export const ecsModule: ServiceModule = {
         'ecs-cloudwatch',
         (baseConfig) => new CloudWatchClient(baseConfig),
       ),
+      ec2: clients.provider('ecs-ec2', (baseConfig) => new EC2Client(baseConfig)),
+      elbv2: clients.provider(
+        'ecs-elbv2',
+        (baseConfig) => new ElasticLoadBalancingV2Client(baseConfig),
+      ),
+      elb: clients.provider('ecs-elb', (baseConfig) => new ElasticLoadBalancingClient(baseConfig)),
       sts: clients.sts,
       region: config.region,
     };

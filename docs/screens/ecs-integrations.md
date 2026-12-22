@@ -9,6 +9,22 @@ What the cluster, service and task pages show or set up in other services: logs,
 - With Container Insights off, an info alert replaces them: "Container Insights is turned off", "Turn it on under Monitoring to see the CPU, memory, network and storage use of this cluster, and its number of tasks and services.", button "Update cluster".
 - Service page: "Health and metrics" after "Tasks", `?tab=metrics`. "CPU utilization" and "Memory utilization" (Percent) always; with Container Insights on also "Task count" ("Desired", "Running", "Pending"), "CPU", "Memory", "Network" and "Storage". With it off the description says "Turn on Container Insights in the cluster's settings to see task counts, network and storage too."
 
+- "Load balancer health" sits above the graphs of a service that uses load balancing, one block for each target group: "Target group" and "Load balancer" (links to EC2), "DNS name" (copyable), "Container" (`<container>:<port>`), "Healthy targets", "Unhealthy targets" and "Other targets" ("1 Initial, 2 Draining"). It polls while tasks start or drain.
+
+## Load balancing (Create service, Update service)
+
+- Container "Load balancing - optional" with "Info" and "Distribute traffic across the healthy tasks of this service.", after "Networking". Toggle "Use load balancing", off by default.
+- "Load balancer type": "Application Load Balancer" (default, HTTP listeners) or "Network Load Balancer" (TCP listeners).
+- "Container": every TCP port of the task definition as `<container> <port>:<port>`, the first one chosen. "Health check grace period": 0 (default) to 2147483647 seconds.
+- A warning, "The load balancer can't reach the tasks", when no chosen security group has an inbound rule for the container port.
+- "Create a new load balancer" (default): "Load balancer name". It is internet-facing, in one subnet for each Availability Zone of the chosen subnets, with the security groups of the service. An Application Load Balancer needs two zones. "Use an existing load balancer": "Load balancer", those of the chosen type in the VPC.
+- "Create new listener" (default): "Listener port" (80). "Use an existing listener": "Existing listener" (`HTTP:80`), only with an existing load balancer.
+- "Create new target group" (default): "Target group name", and for an Application Load Balancer "Health check path" ("/"). On an existing listener also "Path pattern" and "Evaluation order", the rule that sends traffic to the group. A Network Load Balancer listener has no rules, so there only "Use an existing target group" works.
+- "Use an existing target group": groups with target type IP in the VPC and with the listener's protocol. On an existing listener only the groups of that load balancer, otherwise those that no other load balancer uses.
+- When the service is refused, the load balancer, listener, rule and target group made for it are deleted again. Deleting a service keeps them, as they are ordinary EC2 resources.
+- Update service of a service without load balancing shows the same section. With it, "Current load balancing" offers "Keep" (default, with the grace period), "Use another target group" and "Turn off load balancing".
+- Left out: HTTPS and TLS listeners, more than one target group, and blue/green deployments.
+
 ## Logs tab (service and task pages)
 
 - Third tab of the task page ("Logs", after "Configuration") and second tab of the service page (after "Tasks"), `?tab=logs`.
@@ -41,4 +57,8 @@ What the cluster, service and task pages show or set up in other services: logs,
   - `FilterLogEvents` refuses the whole request when one of the named streams does not exist ("The specified log stream does not exist."), as CloudWatch does. The Logs tab lists the streams first.
   - `FilterLogEvents` answers a page token as long as it answered events, so "Load more" can lead to an empty page.
   - A program the emulator does not provide leaves the container `RUNNING` with the reason "This emulator performs a container's declared program itself and provides no program named ...". The task's Containers table shows it.
+- **Load balancing:**
+  - The tasks register in the target group once they run, and are healthy about five seconds later. The load balancer answers on `127.0.0.1` and a port of its own, which `DNSName` holds, not on the listener port.
+  - `UpdateService` takes a new `loadBalancers` list, or an empty one to remove them, and starts a deployment for either.
+  - ECS refuses a container that is not in the task definition, a target group that no load balancer uses, and the target type `instance`.
 - **Network:** a task's public IP address (3.0.0.x) answers nothing. A load balancer reaches the task on its private address.

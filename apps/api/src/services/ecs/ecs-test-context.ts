@@ -1,6 +1,9 @@
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import { EC2Client } from '@aws-sdk/client-ec2';
 import { ECSClient } from '@aws-sdk/client-ecs';
+import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
+import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { STSClient } from '@aws-sdk/client-sts';
 import type { Hono } from 'hono';
 import { toApiError } from '../../emulator/errors.js';
@@ -20,11 +23,17 @@ export function createTestEcsContext(): EcsContext {
   const ecs = new ECSClient(TEST_CLIENT_CONFIG);
   const logs = new CloudWatchLogsClient(TEST_CLIENT_CONFIG);
   const cloudWatch = new CloudWatchClient(TEST_CLIENT_CONFIG);
+  const ec2 = new EC2Client(TEST_CLIENT_CONFIG);
+  const elbv2 = new ElasticLoadBalancingV2Client(TEST_CLIENT_CONFIG);
+  const elb = new ElasticLoadBalancingClient(TEST_CLIENT_CONFIG);
   const sts = new STSClient(TEST_CLIENT_CONFIG);
   return {
     ecs: () => ecs,
     logs: () => logs,
     cloudWatch: () => cloudWatch,
+    ec2: () => ec2,
+    elbv2: () => elbv2,
+    elb: () => elb,
     sts: () => sts,
     region: 'us-east-1',
   };

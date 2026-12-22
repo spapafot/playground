@@ -1,6 +1,9 @@
 import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ECSClient } from '@aws-sdk/client-ecs';
+import type { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
+import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { STSClient } from '@aws-sdk/client-sts';
 import type { Hono } from 'hono';
 
@@ -17,6 +20,10 @@ export interface EcsContext {
   logs: () => CloudWatchLogsClient;
   /** The metrics ECS and Container Insights publish. */
   cloudWatch: () => CloudWatchClient;
+  /** The EC2 module's load balancer functions run on these three. */
+  ec2: () => EC2Client;
+  elbv2: () => ElasticLoadBalancingV2Client;
+  elb: () => ElasticLoadBalancingClient;
   /** The caller's identity, shown on Account settings. */
   sts: () => STSClient;
   /** The one Region the emulator serves, for example us-east-1. */

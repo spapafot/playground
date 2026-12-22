@@ -9,6 +9,8 @@ import {
 
 import type { ApiError } from '../../../api/client';
 import { queryKeys } from '../../../api/queries';
+import { invalidateEc2Areas } from '../../ec2/ec2-query-keys';
+import { LOAD_BALANCING_AREAS } from '../../ec2/load-balancers/load-balancers-queries';
 import { clustersApi, type TaskListFilter } from './clusters-api';
 import { isServiceMoving, isTaskMoving } from './clusters-format';
 import type {
@@ -175,6 +177,11 @@ async function refreshCluster(queryClient: QueryClient, cluster: string): Promis
   ]);
 }
 
+/** A service can create a load balancer, listener and target group, and changes their targets. */
+async function refreshLoadBalancers(queryClient: QueryClient): Promise<void> {
+  await invalidateEc2Areas(queryClient, LOAD_BALANCING_AREAS);
+}
+
 export function useCreateCluster(): UseMutationResult<ClusterDetail, ApiError, CreateClusterInput> {
   const queryClient = useQueryClient();
   return useMutation<ClusterDetail, ApiError, CreateClusterInput>({
@@ -234,7 +241,11 @@ export function useCreateService(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation<ServiceDetail, ApiError, CreateServiceVariables>({
     mutationFn: ({ cluster, input }) => clustersApi.createService(cluster, input),
-    onSuccess: (_service, { cluster }) => refreshCluster(queryClient, cluster),
+    onSuccess: (_service, { cluster, input }) =>
+      Promise.all([
+        refreshCluster(queryClient, cluster),
+        input.loadBalancing ? refreshLoadBalancers(queryClient) : undefined,
+      ]),
   });
 }
 
@@ -245,7 +256,11 @@ export function useUpdateService(
   const queryClient = useQueryClient();
   return useMutation<ServiceDetail, ApiError, UpdateServiceInput>({
     mutationFn: (input) => clustersApi.updateService(cluster, service, input),
-    onSuccess: () => refreshCluster(queryClient, cluster),
+    onSuccess: (_service, input) =>
+      Promise.all([
+        refreshCluster(queryClient, cluster),
+        input.loadBalancing === undefined ? undefined : refreshLoadBalancers(queryClient),
+      ]),
   });
 }
 

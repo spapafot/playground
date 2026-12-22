@@ -9,6 +9,7 @@ import {
   tagsBodySchema,
 } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
+import { gracePeriodSchema, loadBalancingSchema } from '../load-balancing/load-balancing-schema.js';
 import {
   createService,
   deleteService,
@@ -41,6 +42,7 @@ const createServiceSchema = computeSchema.extend({
   desiredCount: desiredCountSchema,
   deployment: deploymentSchema,
   network: networkInputSchema.optional(),
+  loadBalancing: loadBalancingSchema.optional(),
   tags: tagMapSchema.default({}),
 });
 
@@ -50,6 +52,8 @@ const updateServiceSchema = z.object({
   forceNewDeployment: z.boolean().optional(),
   deployment: deploymentSchema.optional(),
   network: networkInputSchema.optional(),
+  loadBalancing: loadBalancingSchema.nullable().optional(),
+  healthCheckGracePeriodSeconds: gracePeriodSchema.optional(),
 });
 
 const deleteQuerySchema = z.object({

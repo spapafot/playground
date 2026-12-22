@@ -1,3 +1,5 @@
+import type { LoadBalancingInput } from '../load-balancing/load-balancing-model';
+
 /** The API's shapes for clusters, services and tasks (apps/api/src/services/ecs). */
 
 export type TagMap = Record<string, string>;
@@ -118,11 +120,21 @@ export interface DeploymentSettings {
   strategy: string | null;
 }
 
+/** A target group the service registers its tasks in. */
+export interface ServiceLoadBalancer {
+  targetGroupArn: string;
+  targetGroupName: string;
+  containerName: string;
+  containerPort: number | null;
+}
+
 export interface ServiceDetail extends ServiceSummary {
   platformVersion: string | null;
   platformFamily: string | null;
   deploymentConfiguration: DeploymentSettings;
   networkConfiguration: NetworkSettings | null;
+  loadBalancers: ServiceLoadBalancer[];
+  healthCheckGracePeriodSeconds: number | null;
   deployments: ServiceDeployment[];
   events: ServiceEvent[];
   createdBy: string | null;
@@ -142,6 +154,7 @@ export interface CreateServiceInput extends ComputeInput {
   desiredCount: number;
   deployment: DeploymentInput;
   network?: NetworkSettings;
+  loadBalancing?: LoadBalancingInput;
   tags: TagMap;
 }
 
@@ -151,6 +164,10 @@ export interface UpdateServiceInput {
   forceNewDeployment?: boolean;
   deployment?: DeploymentInput;
   network?: NetworkSettings;
+  /** null turns load balancing off; left out, the load balancers stay. */
+  loadBalancing?: LoadBalancingInput | null;
+  /** For a service that keeps its load balancers. */
+  healthCheckGracePeriodSeconds?: number;
 }
 
 export type DesiredStatusFilter = 'RUNNING' | 'STOPPED' | 'ANY';

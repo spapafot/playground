@@ -22,6 +22,8 @@ import {
   TaskDefinitionFields,
 } from '../clusters/WorkloadSections';
 import { ecsPaths } from '../ecs-paths';
+import { LoadBalancingSection } from '../load-balancing/LoadBalancingSection';
+import { useLoadBalancingForm } from '../load-balancing/use-load-balancing-form';
 import { DeploymentSection } from './DeploymentSection';
 import {
   DEFAULT_DEPLOYMENT,
@@ -35,8 +37,8 @@ import {
 
 /**
  * Create service, built without a capture: a replica service on Fargate with a rolling
- * deployment. Service Connect, service discovery, load balancing, VPC Lattice, auto scaling and
- * volumes are left out.
+ * deployment. Service Connect, service discovery, VPC Lattice, auto scaling and volumes are left
+ * out.
  */
 export function CreateServicePage() {
   const { cluster = '' } = useParams();
@@ -54,6 +56,12 @@ function CreateServiceForm() {
   const reportError = useReportError();
   const createService = useCreateService();
   const workload = useWorkloadForm(routeCluster);
+  const loadBalancing = useLoadBalancingForm({
+    containers: workload.taskDefinition?.containerDefinitions ?? [],
+    vpcId: workload.network.vpcId,
+    subnetIds: workload.network.subnetIds ?? [],
+    securityGroupIds: workload.network.securityGroupIds ?? [],
+  });
   const [serviceName, setServiceName] = useState('');
   const [deployment, setDeployment] = useState<DeploymentValues>(DEFAULT_DEPLOYMENT);
   const [tags, setTags] = useState<TagDraft[]>([]);
@@ -70,6 +78,7 @@ function CreateServiceForm() {
       !workload.isValid() ||
       validateServiceName(serviceName) !== null ||
       hasDeploymentErrors(validateDeployment(deployment)) ||
+      !loadBalancing.isValid() ||
       validateTags(tags).some((message) => message !== null)
     ) {
       return;
@@ -80,6 +89,7 @@ function CreateServiceForm() {
       serviceName,
       desiredCount: Number(deployment.desiredCount),
       deployment: toDeploymentInput(deployment),
+      loadBalancing: loadBalancing.toInput(),
       tags: toTagMap(tags),
     };
     createService.mutate(
@@ -169,6 +179,12 @@ function CreateServiceForm() {
               values={workload.network}
               onChange={workload.changeNetwork}
               subnetError={workloadErrors.subnets}
+            />
+          )}
+          {workload.showsNetwork && (
+            <LoadBalancingSection
+              form={loadBalancing}
+              errors={loadBalancing.errors(hasSubmitted)}
             />
           )}
           <TagsSection
