@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
 import type { UserPoolDetail } from '../../cognito-types';
 import type { CognitoUser } from '../users-groups-types';
@@ -267,8 +273,21 @@ describe('UserDetailPage', () => {
   it('should remove the user from the selected group once confirmed', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isMember = true;
     const memberUrl = usersGroupsApiUrls.member('admins', TEST_SUB);
-    const fetchMock = mockDetailApi({ routes: { [`DELETE ${memberUrl}`]: { status: 204 } } });
+    const fetchMock = mockDetailApi({
+      routes: {
+        // The user's groups drop the row while the pool's groups are still being read again
+        [usersGroupsApiUrls.groups()]: lateRoute({ body: { groups: [admins, readers] } }),
+        [usersGroupsApiUrls.userGroups(createTestUser().userName)]: () => ({
+          body: { groups: isMember ? [admins] : [] },
+        }),
+        [`DELETE ${memberUrl}`]: () => {
+          isMember = false;
+          return { status: 204 };
+        },
+      },
+    });
     await openDetail();
     await user.click(await screen.findByRole('radio', { name: 'Select admins' }));
 

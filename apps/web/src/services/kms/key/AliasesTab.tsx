@@ -127,13 +127,13 @@ function DeleteAliasModal({
   );
 }
 
-type OpenModal = 'create' | 'delete' | null;
-
 /** Built without a capture. */
 export function AliasesTab({ keyId, editable }: { keyId: string; editable: boolean }) {
   const { data: aliases, error, isPending, refetch } = useKeyAliases(keyId);
   const [selected, setSelected] = useState<KeyAlias[]>([]);
-  const [openModal, setOpenModal] = useState<OpenModal>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingAlias, setDeletingAlias] = useState<KeyAlias | null>(null);
   const selectedAlias = selected[0];
 
   if (error) {
@@ -167,15 +167,11 @@ export function AliasesTab({ keyId, editable }: { keyId: string; editable: boole
               <SpaceBetween direction="horizontal" size="xs">
                 <Button
                   disabled={!editable || !selectedAlias}
-                  onClick={() => setOpenModal('delete')}
+                  onClick={() => setDeletingAlias(selectedAlias ?? null)}
                 >
                   Delete
                 </Button>
-                <Button
-                  variant="primary"
-                  disabled={!editable}
-                  onClick={() => setOpenModal('create')}
-                >
+                <Button variant="primary" disabled={!editable} onClick={() => setIsCreating(true)}>
                   Create alias
                 </Button>
               </SpaceBetween>
@@ -186,15 +182,13 @@ export function AliasesTab({ keyId, editable }: { keyId: string; editable: boole
         }
         empty={<EmptyState title="No aliases" description="This key has no aliases." />}
       />
-      {openModal === 'create' && (
-        <CreateAliasModal keyId={keyId} onDismiss={() => setOpenModal(null)} />
-      )}
-      {openModal === 'delete' && selectedAlias && (
+      {isCreating && <CreateAliasModal keyId={keyId} onDismiss={() => setIsCreating(false)} />}
+      {deletingAlias && (
         <DeleteAliasModal
           keyId={keyId}
-          alias={selectedAlias.name}
+          alias={deletingAlias.name}
           onDismiss={() => {
-            setOpenModal(null);
+            setDeletingAlias(null);
             setSelected([]);
           }}
         />

@@ -25,8 +25,6 @@ import { useDeleteOptionGroup, useOptionGroups } from '../groups-queries';
 import type { OptionGroup } from '../groups-types';
 import { DeleteOptionModal } from './DeleteOptionModal';
 
-type OpenModal = 'delete-option' | 'delete-group' | null;
-
 const RESOURCE_LABEL = 'option groups';
 
 const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<OptionGroup>[] = [
@@ -60,7 +58,9 @@ export function OptionGroupsPage() {
   const deleteOptionGroup = useDeleteOptionGroup();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [openModal, setOpenModal] = useState<OpenModal>(null);
+  const [isDeletingGroups, setIsDeletingGroups] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingOptionsOf, setDeletingOptionsOf] = useState<OptionGroup | null>(null);
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(groups ?? [], {
@@ -126,11 +126,11 @@ export function OptionGroupsPage() {
                 />
                 <Button
                   disabled={!single || single.options.length === 0}
-                  onClick={() => setOpenModal('delete-option')}
+                  onClick={() => setDeletingOptionsOf(single ?? null)}
                 >
                   Delete option
                 </Button>
-                <Button disabled={!canDeleteGroups} onClick={() => setOpenModal('delete-group')}>
+                <Button disabled={!canDeleteGroups} onClick={() => setIsDeletingGroups(true)}>
                   Delete option group
                 </Button>
                 <Button variant="primary" onClick={() => navigate(rdsPaths.createOptionGroup)}>
@@ -159,20 +159,20 @@ export function OptionGroupsPage() {
           />
         }
       />
-      {openModal === 'delete-option' && single && (
+      {deletingOptionsOf && (
         <DeleteOptionModal
-          group={single}
+          group={deletingOptionsOf}
           initialOptionNames={[]}
-          onDismiss={() => setOpenModal(null)}
+          onDismiss={() => setDeletingOptionsOf(null)}
         />
       )}
-      {openModal === 'delete-group' && (
+      {isDeletingGroups && (
         <DeleteGroupsModal
           resourceLabel="option group"
           groups={selected}
           nameOf={(group) => group.name}
           deleteGroup={(group) => deleteOptionGroup.mutateAsync(group.name)}
-          onDismiss={() => setOpenModal(null)}
+          onDismiss={() => setIsDeletingGroups(false)}
           onDeleted={(deleted) =>
             actions.setSelectedItems(
               selected.filter((group) => !deleted.some((gone) => gone.name === group.name)),

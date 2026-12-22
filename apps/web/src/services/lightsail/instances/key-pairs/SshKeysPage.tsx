@@ -18,7 +18,7 @@ import type { KeyPairSummary } from '../instances-types';
 import { defaultKeyFileName, downloadPrivateKey } from './download-private-key';
 import { CreateKeyPairModal, UploadKeyPairModal } from './KeyPairModals';
 
-type OpenModal = 'create' | 'upload' | 'delete' | null;
+type OpenModal = 'create' | 'upload' | null;
 
 const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<KeyPairSummary>[] = [
   {
@@ -53,6 +53,8 @@ export function SshKeysPage() {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const [openModal, setOpenModal] = useState<OpenModal>(null);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingName, setDeletingName] = useState<string | null>(null);
 
   const { items, collectionProps } = useCollection(keyPairs.data ?? [], {
     sorting: { defaultState: { sortingColumn: { sortingField: 'name' } } },
@@ -72,15 +74,15 @@ export function SshKeysPage() {
   }
 
   function confirmDelete(): void {
-    if (!selected) return;
-    deleteKeyPair.mutate(selected.name, {
+    if (deletingName === null) return;
+    deleteKeyPair.mutate(deletingName, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Deleted the key pair ${selected.name}.` });
-        setOpenModal(null);
+        notify({ type: 'success', content: `Deleted the key pair ${deletingName}.` });
+        setDeletingName(null);
       },
       onError: (error) => {
-        reportError(error, `Failed to delete ${selected.name}`);
-        setOpenModal(null);
+        reportError(error, `Failed to delete ${deletingName}`);
+        setDeletingName(null);
       },
     });
   }
@@ -121,7 +123,10 @@ export function SshKeysPage() {
                   loading={keyPairs.isFetching && !keyPairs.isPending}
                   onClick={() => void keyPairs.refetch()}
                 />
-                <Button disabled={!selected} onClick={() => setOpenModal('delete')}>
+                <Button
+                  disabled={!selected}
+                  onClick={() => setDeletingName(selected?.name ?? null)}
+                >
                   Delete
                 </Button>
                 <Button loading={downloadDefault.isPending} onClick={downloadDefaultKey}>
@@ -147,15 +152,15 @@ export function SshKeysPage() {
       />
       {openModal === 'create' && <CreateKeyPairModal onDismiss={() => setOpenModal(null)} />}
       {openModal === 'upload' && <UploadKeyPairModal onDismiss={() => setOpenModal(null)} />}
-      {openModal === 'delete' && selected && (
+      {deletingName !== null && (
         <Modal
           visible
-          header={`Delete ${selected.name}?`}
-          onDismiss={() => setOpenModal(null)}
+          header={`Delete ${deletingName}?`}
+          onDismiss={() => setDeletingName(null)}
           footer={
             <Box float="right">
               <SpaceBetween direction="horizontal" size="xs">
-                <Button variant="link" onClick={() => setOpenModal(null)}>
+                <Button variant="link" onClick={() => setDeletingName(null)}>
                   Cancel
                 </Button>
                 <Button variant="primary" loading={deleteKeyPair.isPending} onClick={confirmDelete}>
@@ -165,7 +170,7 @@ export function SshKeysPage() {
             </Box>
           }
         >
-          Deleting <strong>{selected.name}</strong> removes its public key from Lightsail. Instances
+          Deleting <strong>{deletingName}</strong> removes its public key from Lightsail. Instances
           created with it keep it, so you can still connect to them with the private key.
         </Modal>
       )}

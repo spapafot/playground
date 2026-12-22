@@ -332,9 +332,13 @@ describe('BucketPage', () => {
     it('should delete the selected access key', async () => {
       // Arrange
       const keyApi = `${ACCESS_KEYS_API}/EMULATORAKR6X2OPIGQ4`;
+      let isDeleted = false;
       const fetchMock = mockBucketPage(testBucket(), {
-        [ACCESS_KEYS_API]: { body: { accessKeys: [testAccessKey()] } },
-        [`DELETE ${keyApi}`]: { status: 204 },
+        [ACCESS_KEYS_API]: () => ({ body: { accessKeys: isDeleted ? [] : [testAccessKey()] } }),
+        [`DELETE ${keyApi}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
       });
       const user = await openTab('Permissions');
       await user.click(await screen.findByRole('radio', { name: 'Select EMULATORAKR6X2OPIGQ4' }));

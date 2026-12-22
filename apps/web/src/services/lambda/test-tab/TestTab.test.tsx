@@ -262,11 +262,17 @@ describe('TestTab', () => {
   it('should delete a shareable event through the API', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const eventsUrl = functionApiUrl(FUNCTION_NAME, '/shareable-test-events');
     const fetchMock = mockApi({
       ...functionPageRoutes(detail),
-      [eventsUrl]: { body: { events: [{ name: 'team-order', event: '{}' }] } },
-      [`DELETE ${eventsUrl}/team-order`]: { status: 204 },
+      [eventsUrl]: () => ({
+        body: { events: isDeleted ? [] : [{ name: 'team-order', event: '{}' }] },
+      }),
+      [`DELETE ${eventsUrl}/team-order`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
     });
     renderApp(TEST_TAB_PATH);
     await screen.findByLabelText('Event JSON');

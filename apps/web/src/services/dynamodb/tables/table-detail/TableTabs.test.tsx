@@ -1,13 +1,8 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  getRequestBodies,
-  mockApi,
-  renderApp,
-  type MockApiResponse,
-} from '../../../../test/test-utils';
+import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { createAlarm, createSeries } from '../../../cloudwatch/cloudwatch-test-data';
 import { createEventSourceMapping } from '../../../lambda/lambda-test-data';
 import {
@@ -24,7 +19,7 @@ const TABLE_API_PATH = tableApiPath('orders');
 const TABLE_ARN = 'arn:aws:dynamodb:us-east-1:000000000000:table/orders';
 const STREAM_ARN = `${TABLE_ARN}/stream/2026-12-19T08:00:00.000`;
 
-function mockTable(table: TableDetail, extraRoutes: Record<string, MockApiResponse> = {}) {
+function mockTable(table: TableDetail, extraRoutes: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [`GET ${TABLES_API_PATH}`]: { body: { tables: [createTableSummary(table)] } },
     [`GET ${TABLE_API_PATH}`]: { body: { table } },
@@ -405,6 +400,46 @@ describe('Table page tabs', () => {
       expect(
         screen.getByText(`There is no Kinesis data stream with ARN ${streamArn}`),
       ).toBeInTheDocument();
+    });
+
+    it('should confirm turning off a Kinesis destination that polling already dropped', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const streamArn = 'arn:aws:kinesis:us-east-1:000000000000:stream/orders-changes';
+      const active = {
+        streamArn,
+        status: 'ACTIVE',
+        statusDescription: null,
+        precision: 'MILLISECOND',
+      };
+      const enabling = { ...active, streamArn: `${streamArn}-copy`, status: 'ENABLING' };
+      const disableUrl = `${TABLE_API_PATH}/kinesis-destinations/disable`;
+      let destinations = [active, enabling];
+      const fetchMock = mockTable(createTableDetail(), {
+        ...streamRoutes,
+        [`GET ${TABLE_API_PATH}/kinesis-destinations`]: () => ({
+          body: { destinations },
+        }),
+        [`POST ${disableUrl}`]: async () => {
+          destinations = [enabling];
+          // The table polls while a destination changes, so the row can go before the answer
+          await waitFor(() => expect(screen.queryByRole('radio', { name: streamArn })).toBeNull());
+          return { status: 204 };
+        },
+      });
+      renderApp('/dynamodb/tables/orders?tab=exports');
+      await user.click(await screen.findByRole('radio', { name: streamArn }));
+
+      // Act
+      await user.click(getContainerButton(/^Amazon Kinesis data stream details/, 'Turn off'));
+      const dialog = await screen.findByRole('dialog', { name: 'Turn off streaming to Kinesis?' });
+      await user.click(within(dialog).getByRole('button', { name: 'Turn off' }));
+
+      // Assert
+      expect(
+        await screen.findByText('Turning off streaming to Kinesis for orders.'),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', disableUrl)).toEqual([{ streamArn }]);
     });
 
     it('should list only the triggers of the table stream', async () => {

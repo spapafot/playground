@@ -71,10 +71,16 @@ describe('InferenceProfilesPage', () => {
     it('should delete the selected profiles after the typed confirmation', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi({
         [API.modelOptions]: { body: MODEL_OPTIONS },
-        [API.applicationProfiles]: { body: { inferenceProfiles: [createApplicationProfile()] } },
-        [`DELETE ${API.profile(APP_PROFILE_ID)}`]: { status: 204 },
+        [API.applicationProfiles]: () => ({
+          body: { inferenceProfiles: isDeleted ? [] : [createApplicationProfile()] },
+        }),
+        [`DELETE ${API.profile(APP_PROFILE_ID)}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
       });
       renderApp(`${PAGE}?tab=application`);
       await user.click(await screen.findByRole('checkbox', { name: 'Select lc-team-chat' }));

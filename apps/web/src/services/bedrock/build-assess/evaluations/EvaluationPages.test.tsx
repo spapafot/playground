@@ -62,14 +62,27 @@ describe('EvaluationsPage', () => {
   it('should stop only running jobs and delete only finished ones', async () => {
     // Arrange
     const user = userEvent.setup();
+    let runningStatus = RUNNING.status;
+    let isDeleted = false;
     const stopPath = `${API.job(RUNNING_ARN)}/stop`;
     const deletePath = `${API.jobs}/batch-delete`;
     const fetchMock = mockApi({
       [API.modelOptions]: { body: MODEL_OPTIONS },
-      [API.jobs]: { body: { evaluationJobs: [RUNNING, createJobSummary()] } },
-      [`POST ${stopPath}`]: { status: 204 },
-      [`POST ${deletePath}`]: {
-        body: { deleted: [{ arn: JOB_ARN, status: 'Deleting' }], errors: [] },
+      [API.jobs]: () => ({
+        body: {
+          evaluationJobs: [
+            { ...RUNNING, status: runningStatus },
+            ...(isDeleted ? [] : [createJobSummary()]),
+          ],
+        },
+      }),
+      [`POST ${stopPath}`]: () => {
+        runningStatus = 'Stopping';
+        return { status: 204 };
+      },
+      [`POST ${deletePath}`]: () => {
+        isDeleted = true;
+        return { body: { deleted: [{ arn: JOB_ARN, status: 'Deleting' }], errors: [] } };
       },
     });
     renderApp(PAGES.evaluations);

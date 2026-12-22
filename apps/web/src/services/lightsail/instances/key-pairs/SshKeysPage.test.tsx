@@ -130,11 +130,15 @@ describe('SshKeysPage', () => {
   it('should delete the selected key pair after confirming', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const deletePath = `${KEY_PAIRS_API}/lc-ls-deploy`;
     const fetchMock = mockApi({
       ...catalogRoutes,
-      [KEY_PAIRS_API]: { body: { keyPairs: [deployKey] } },
-      [`DELETE ${deletePath}`]: { status: 204 },
+      [KEY_PAIRS_API]: () => ({ body: { keyPairs: isDeleted ? [] : [deployKey] } }),
+      [`DELETE ${deletePath}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
     });
     renderApp('/lightsail/instances/ssh-keys');
     await user.click(await screen.findByRole('radio', { name: 'Select lc-ls-deploy' }));

@@ -78,15 +78,16 @@ function AgentRuntimesTable({
   agents,
   isFetching,
   onRefresh,
+  onDelete,
 }: {
   agents: AgentRuntimeSummary[];
   isFetching: boolean;
   onRefresh: () => void;
+  onDelete: (agent: AgentRuntimeSummary) => void;
 }) {
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selected, setSelected] = useState<AgentRuntimeSummary[]>([]);
-  const [isDeleting, setIsDeleting] = useState(false);
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(agents, {
       filtering: {
@@ -158,7 +159,7 @@ function AgentRuntimesTable({
                 />
                 <Button
                   disabled={!selectedAgent || selectedAgent.status === 'DELETING'}
-                  onClick={() => setIsDeleting(true)}
+                  onClick={() => selectedAgent && onDelete(selectedAgent)}
                 >
                   Delete
                 </Button>
@@ -188,22 +189,14 @@ function AgentRuntimesTable({
           />
         }
       />
-      {isDeleting && selectedAgent && (
-        <DeleteAgentModal
-          agent={selectedAgent}
-          onDismiss={() => setIsDeleting(false)}
-          onDeleted={() => {
-            setIsDeleting(false);
-            setSelected([]);
-          }}
-        />
-      )}
     </>
   );
 }
 
 export function AgentsPage() {
   const { data: agents, error, isPending, isFetching, refetch } = useAgentRuntimes();
+  // Kept here, because the table goes away with its last agent before the dialog is done
+  const [deletingAgent, setDeletingAgent] = useState<AgentRuntimeSummary | null>(null);
 
   function renderContent() {
     if (error) {
@@ -222,11 +215,21 @@ export function AgentsPage() {
         agents={agents}
         isFetching={isFetching}
         onRefresh={() => void refetch()}
+        onDelete={setDeletingAgent}
       />
     );
   }
 
   return (
-    <ContentLayout header={<Header variant="h1">Agents</Header>}>{renderContent()}</ContentLayout>
+    <ContentLayout header={<Header variant="h1">Agents</Header>}>
+      {renderContent()}
+      {deletingAgent && (
+        <DeleteAgentModal
+          agent={deletingAgent}
+          onDismiss={() => setDeletingAgent(null)}
+          onDeleted={() => setDeletingAgent(null)}
+        />
+      )}
+    </ContentLayout>
   );
 }

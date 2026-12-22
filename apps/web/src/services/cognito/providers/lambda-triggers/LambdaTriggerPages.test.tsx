@@ -93,10 +93,18 @@ describe('ExtensionsPage', () => {
   it('should delete the selected trigger after confirmation', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockPool(
-      { lambdaTriggers: [TOKEN_TRIGGER] },
-      { [`DELETE ${providersApiUrls.lambdaTrigger('PreTokenGeneration')}`]: { status: 204 } },
-    );
+    let isDeleted = false;
+    const fetchMock = mockPool(undefined, {
+      [cognitoApiUrls.userPool()]: () => ({
+        body: {
+          userPool: createUserPoolDetail({ lambdaTriggers: isDeleted ? [] : [TOKEN_TRIGGER] }),
+        },
+      }),
+      [`DELETE ${providersApiUrls.lambdaTrigger('PreTokenGeneration')}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
+    });
     renderApp(providersPages.extensions);
     await user.click(await screen.findByRole('radio', { name: 'Select Pre token generation' }));
     await user.click(screen.getByRole('button', { name: 'Delete' }));

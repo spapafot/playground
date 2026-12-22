@@ -347,6 +347,36 @@ describe('InstancePage', () => {
       expect(await screen.findByRole('heading', { name: 'Instance snapshot' })).toBeVisible();
     });
 
+    it('should delete the selected snapshot after confirming', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const snapshot = testInstanceSnapshot();
+      const deletePath = `/api/lightsail/instance-snapshots/${snapshot.name}`;
+      let isDeleted = false;
+      const fetchMock = mockApi(
+        pageRoutes(undefined, {
+          '/api/lightsail/instance-snapshots': () => ({
+            body: { instanceSnapshots: isDeleted ? [] : [snapshot] },
+          }),
+          [`DELETE ${deletePath}`]: () => {
+            isDeleted = true;
+            return { status: 204 };
+          },
+        }),
+      );
+      renderApp(`${PAGE_PATH}?tab=snapshots`);
+      await user.click(await screen.findByRole('radio', { name: `Select ${snapshot.name}` }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: `Delete ${snapshot.name}?` });
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText(`Deleted the snapshot ${snapshot.name}.`)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'DELETE', deletePath)).toHaveLength(1);
+    });
+
     it('should create a snapshot with the given name', async () => {
       // Arrange
       const user = userEvent.setup();

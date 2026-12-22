@@ -54,7 +54,8 @@ export function ConfigurationBundlesTable() {
   const deleteBundle = useDeleteConfigurationBundle();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingBundle, setDeletingBundle] = useState<ConfigurationBundleSummary | null>(null);
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(bundles ?? [], {
       filtering: {
@@ -106,7 +107,7 @@ export function ConfigurationBundlesTable() {
             info={<InfoLink topic="Configuration bundles" />}
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button disabled={!selected} onClick={() => setIsDeleting(true)}>
+                <Button disabled={!selected} onClick={() => setDeletingBundle(selected ?? null)}>
                   Delete
                 </Button>
                 <Button variant="primary" onClick={() => navigate(toolsPaths.createBundle)}>
@@ -135,14 +136,14 @@ export function ConfigurationBundlesTable() {
           />
         }
       />
-      {isDeleting && selected && (
+      {deletingBundle && (
         <DeleteResourceModal
           label="configuration bundle"
           title="Configuration bundle"
-          name={selected.name}
+          name={deletingBundle.name}
           isDeleting={deleteBundle.isPending}
-          deleteResource={() => deleteBundle.mutateAsync(selected.id)}
-          onDismiss={() => setIsDeleting(false)}
+          deleteResource={() => deleteBundle.mutateAsync(deletingBundle.id)}
+          onDismiss={() => setDeletingBundle(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

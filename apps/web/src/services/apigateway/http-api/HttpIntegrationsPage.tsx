@@ -71,7 +71,8 @@ function IntegrationsTable({ apiId }: { apiId: string }) {
   const integrations = useHttpIntegrations(apiId);
   const routes = useHttpRoutes(apiId);
   const deleteIntegration = useDeleteIntegration(apiId);
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingIntegration, setDeletingIntegration] = useState<HttpIntegration | null>(null);
   const routeKeysByIntegration = new Map<string, string[]>();
   for (const route of routes.data ?? []) {
     if (!route.integrationId) continue;
@@ -96,8 +97,8 @@ function IntegrationsTable({ apiId }: { apiId: string }) {
     selection: { trackBy: 'id' },
   });
   const selectedIntegration = collectionProps.selectedItems?.[0];
-  const selectedRouteKeys = selectedIntegration
-    ? (routeKeysByIntegration.get(selectedIntegration.id) ?? [])
+  const attachedRouteKeys = deletingIntegration
+    ? (routeKeysByIntegration.get(deletingIntegration.id) ?? [])
     : [];
 
   function confirmDelete(integration: HttpIntegration): void {
@@ -108,7 +109,7 @@ function IntegrationsTable({ apiId }: { apiId: string }) {
         actions.setSelectedItems([]);
       },
       onError: (error) => flash.reportFailure(error, `Failed to delete integration ${label}`),
-      onSettled: () => setIsDeleteOpen(false),
+      onSettled: () => setDeletingIntegration(null),
     });
   }
 
@@ -156,7 +157,10 @@ function IntegrationsTable({ apiId }: { apiId: string }) {
                     void routes.refetch();
                   }}
                 />
-                <Button disabled={!selectedIntegration} onClick={() => setIsDeleteOpen(true)}>
+                <Button
+                  disabled={!selectedIntegration}
+                  onClick={() => setDeletingIntegration(selectedIntegration ?? null)}
+                >
                   Delete
                 </Button>
                 <Button
@@ -172,23 +176,23 @@ function IntegrationsTable({ apiId }: { apiId: string }) {
           </Header>
         }
       />
-      {isDeleteOpen && selectedIntegration && (
+      {deletingIntegration && (
         <ConfirmDeleteModal
           title="Delete integration"
           loading={deleteIntegration.isPending}
-          onConfirm={() => confirmDelete(selectedIntegration)}
-          onDismiss={() => setIsDeleteOpen(false)}
+          onConfirm={() => confirmDelete(deletingIntegration)}
+          onDismiss={() => setDeletingIntegration(null)}
         >
-          {selectedRouteKeys.length > 0 ? (
+          {attachedRouteKeys.length > 0 ? (
             <>
-              The integration <b>{formatIntegrationTarget(selectedIntegration)}</b> is attached to{' '}
-              {selectedRouteKeys.join(', ')}. Detach it from these routes first: API Gateway refuses
+              The integration <b>{formatIntegrationTarget(deletingIntegration)}</b> is attached to{' '}
+              {attachedRouteKeys.join(', ')}. Detach it from these routes first: API Gateway refuses
               to delete an integration that routes still use.
             </>
           ) : (
             <>
               Are you sure you want to delete the integration{' '}
-              <b>{formatIntegrationTarget(selectedIntegration)}</b>?
+              <b>{formatIntegrationTarget(deletingIntegration)}</b>?
             </>
           )}
         </ConfirmDeleteModal>

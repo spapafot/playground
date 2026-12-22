@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -148,9 +148,20 @@ describe('LogGroupListPage', () => {
     it('should confirm in the dialog, delete the selected group and report it', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi({
-        [logsApiUrls.logGroups]: { body: { logGroups: [lambdaGroup] } },
-        [`DELETE ${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}`]: { status: 204 },
+        [logsApiUrls.logGroups]: () => ({ body: { logGroups: isDeleted ? [] : [lambdaGroup] } }),
+        [`DELETE ${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}`]: async () => {
+          isDeleted = true;
+          await waitFor(() =>
+            expect(
+              screen.queryByRole('checkbox', {
+                name: (name) => name.startsWith(LAMBDA_GROUP_NAME),
+              }),
+            ).toBeNull(),
+          );
+          return { status: 204 };
+        },
       });
       renderApp(LIST_PATH);
       await user.click(
@@ -165,6 +176,8 @@ describe('LogGroupListPage', () => {
         within(dialog).getByText('Are you sure you want to delete the following log group(s)?'),
       ).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      // The list is read again before the delete has answered, as polling can do
+      await user.click(screen.getByRole('button', { name: 'Refresh' }));
 
       // Assert
       expect(

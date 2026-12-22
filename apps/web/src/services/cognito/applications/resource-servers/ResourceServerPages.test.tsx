@@ -68,8 +68,15 @@ describe('ResourceServerListPage', () => {
   it('should delete the selected resource server after confirmation', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockPool({
-      [`DELETE ${applicationsApiUrls.resourceServer()}`]: { status: 204 },
+      [applicationsApiUrls.resourceServers]: () => ({
+        body: { resourceServers: isDeleted ? [] : [server] },
+      }),
+      [`DELETE ${applicationsApiUrls.resourceServer()}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
     });
     renderApp(LIST_PAGE);
     await user.click(await screen.findByRole('radio', { name: 'Select lc-cog-apps-api' }));

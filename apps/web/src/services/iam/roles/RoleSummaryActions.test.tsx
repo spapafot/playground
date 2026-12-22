@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createAwsPolicy,
   createCustomerPolicy,
@@ -142,10 +142,25 @@ describe('Role permissions boundary', () => {
   it('should remove the boundary after the confirmation', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isRemoved = false;
     const boundaryPath = `DELETE ${ROLE_API_PATH}/permissions-boundary`;
     const fetchMock = mockRole(
-      { permissionsBoundaryArn: BOUNDARY.arn },
-      { [boundaryPath]: { status: 204 } },
+      {},
+      {
+        [ROLE_API_PATH]: () => ({
+          body: {
+            role: createRoleDetail(ROLE_NAME, {
+              permissionsBoundaryArn: isRemoved ? null : BOUNDARY.arn,
+            }),
+          },
+        }),
+        // The role loses its boundary while its policies are still being read again
+        [`${ROLE_API_PATH}/policies`]: lateRoute({ body: { policies: [] } }),
+        [boundaryPath]: () => {
+          isRemoved = true;
+          return { status: 204 };
+        },
+      },
     );
     renderApp(ROLE_PATH);
 

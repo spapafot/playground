@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -58,8 +58,11 @@ describe('ProjectsPage', () => {
       [API.projects]: () => ({
         body: { projects: deleted ? [] : [createProjectSummary()] },
       }),
-      [`DELETE ${API.project(PROJECT_ARN)}`]: () => {
+      [`DELETE ${API.project(PROJECT_ARN)}`]: async () => {
         deleted = true;
+        await waitFor(() =>
+          expect(screen.queryByRole('radio', { name: 'Select lc-invoices' })).toBeNull(),
+        );
         return { status: 204 };
       },
     });
@@ -71,6 +74,8 @@ describe('ProjectsPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Delete project lc-invoices?' });
     await user.type(within(dialog).getByRole('textbox'), 'delete');
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    // The list is read again before the delete has answered, as polling can do
+    await user.click(screen.getByRole('button', { name: 'Refresh projects' }));
 
     // Assert
     expect(await screen.findByText('Project lc-invoices deleted.')).toBeVisible();

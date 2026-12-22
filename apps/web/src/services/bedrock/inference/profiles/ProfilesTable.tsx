@@ -15,6 +15,7 @@ import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/Tabl
 import { useModelNames } from '../components/use-model-names';
 import { inferencePaths } from '../inference-paths';
 import { useInferenceProfiles } from '../inference-queries';
+import type { InferenceProfile } from '../inference-types';
 import { DeleteInferenceProfilesModal } from './DeleteInferenceProfilesModal';
 import { matchesProfile, profileColumns } from './profile-columns';
 
@@ -123,7 +124,8 @@ export function ApplicationProfilesTable() {
   const names = useModelNames();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingProfiles, setDeletingProfiles] = useState<readonly InferenceProfile[]>([]);
   const columns = profileColumns(names);
   const createButton = (
     <Button onClick={() => navigate(inferencePaths.createProfile)}>Create inference profile</Button>
@@ -195,7 +197,10 @@ export function ApplicationProfilesTable() {
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />
-                <Button disabled={selected.length === 0} onClick={() => setIsDeleting(true)}>
+                <Button
+                  disabled={selected.length === 0}
+                  onClick={() => setDeletingProfiles(selected)}
+                >
                   Delete
                 </Button>
                 <Button variant="primary" onClick={() => navigate(inferencePaths.createProfile)}>
@@ -224,10 +229,10 @@ export function ApplicationProfilesTable() {
           />
         }
       />
-      {isDeleting && selected.length > 0 && (
+      {deletingProfiles.length > 0 && (
         <DeleteInferenceProfilesModal
-          profiles={selected}
-          onDismiss={() => setIsDeleting(false)}
+          profiles={deletingProfiles}
+          onDismiss={() => setDeletingProfiles([])}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

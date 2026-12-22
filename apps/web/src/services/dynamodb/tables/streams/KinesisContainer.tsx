@@ -209,13 +209,15 @@ function TurnOffModal({
   );
 }
 
-type OpenModal = 'none' | 'turn-on' | 'edit' | 'turn-off';
+type OpenModal = 'none' | 'turn-on' | 'edit';
 
 /** Built without a capture: streams the table's item changes to Kinesis data streams. */
 export function KinesisContainer({ table }: { table: TableDetail }) {
   const destinations = useKinesisDestinations(table.name);
   const [selectedArn, setSelectedArn] = useState<string | null>(null);
   const [openModal, setOpenModal] = useState<OpenModal>('none');
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [turningOff, setTurningOff] = useState<KinesisDestination | null>(null);
   const items = destinations.data ?? [];
   const selected = items.filter((destination) => destination.streamArn === selectedArn);
   const isSelectedActive = selected[0]?.status === ACTIVE;
@@ -247,7 +249,10 @@ export function KinesisContainer({ table }: { table: TableDetail }) {
             description="Send the table's item changes to a Kinesis data stream."
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button disabled={!isSelectedActive} onClick={() => setOpenModal('turn-off')}>
+                <Button
+                  disabled={!isSelectedActive}
+                  onClick={() => setTurningOff(selected[0] ?? null)}
+                >
                   Turn off
                 </Button>
                 <Button disabled={!isSelectedActive} onClick={() => setOpenModal('edit')}>
@@ -314,11 +319,11 @@ export function KinesisContainer({ table }: { table: TableDetail }) {
           onDismiss={() => setOpenModal('none')}
         />
       )}
-      {openModal === 'turn-off' && selected[0] && (
+      {turningOff && (
         <TurnOffModal
           table={table}
-          destination={selected[0]}
-          onDismiss={() => setOpenModal('none')}
+          destination={turningOff}
+          onDismiss={() => setTurningOff(null)}
         />
       )}
     </>

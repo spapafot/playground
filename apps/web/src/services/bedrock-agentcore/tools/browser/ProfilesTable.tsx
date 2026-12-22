@@ -59,7 +59,8 @@ export function ProfilesTable() {
   const deleteProfile = useDeleteBrowserProfile();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingProfile, setDeletingProfile] = useState<BrowserProfile | null>(null);
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(profiles ?? [], {
       filtering: {
@@ -113,7 +114,7 @@ export function ProfilesTable() {
             description="Reusable profiles save local storage and cookies across browser sessions."
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button disabled={!selected} onClick={() => setIsDeleting(true)}>
+                <Button disabled={!selected} onClick={() => setDeletingProfile(selected ?? null)}>
                   Delete
                 </Button>
                 <Button variant="primary" onClick={() => navigate(toolsPaths.createProfile)}>
@@ -142,14 +143,14 @@ export function ProfilesTable() {
           />
         }
       />
-      {isDeleting && selected && (
+      {deletingProfile && (
         <DeleteResourceModal
           label="profile"
           title="Profile"
-          name={selected.name}
+          name={deletingProfile.name}
           isDeleting={deleteProfile.isPending}
-          deleteResource={() => deleteProfile.mutateAsync(selected.id)}
-          onDismiss={() => setIsDeleting(false)}
+          deleteResource={() => deleteProfile.mutateAsync(deletingProfile.id)}
+          onDismiss={() => setDeletingProfile(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

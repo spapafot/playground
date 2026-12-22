@@ -99,7 +99,8 @@ export function ExtensionsPage() {
   const navigate = useNavigate();
   const userPool = useUserPool(poolId);
   const [selected, setSelected] = useState<TriggerRow | null>(null);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingRow, setDeletingRow] = useState<TriggerRow | null>(null);
   const addPath = providersPaths.addTrigger(poolId);
 
   if (isNotFound(userPool.error)) return <PoolNotFoundState poolId={poolId} />;
@@ -167,7 +168,7 @@ export function ExtensionsPage() {
                   >
                     Edit
                   </Button>
-                  <Button disabled={!selectedRow} onClick={() => setIsDeleteModalOpen(true)}>
+                  <Button disabled={!selectedRow} onClick={() => setDeletingRow(selectedRow)}>
                     Delete
                   </Button>
                   <Button variant="primary" disabled={!canAdd} onClick={() => navigate(addPath)}>
@@ -181,11 +182,11 @@ export function ExtensionsPage() {
           }
         />
       </SpaceBetween>
-      {isDeleteModalOpen && selectedRow && (
+      {deletingRow && (
         <DeleteTriggerModal
           poolId={poolId}
-          row={selectedRow}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          row={deletingRow}
+          onDismiss={() => setDeletingRow(null)}
           onDeleted={() => setSelected(null)}
         />
       )}

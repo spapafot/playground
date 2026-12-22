@@ -163,7 +163,6 @@ describe('DatabasePage', () => {
           status: 201,
           body: { snapshot: testDatabaseSnapshot({ name: 'lc-ls-db-1-new', state: 'creating' }) },
         },
-        [`DELETE ${databaseSnapshotApi(ownSnapshot.name)}`]: { status: 204 },
       });
     }
 
@@ -242,10 +241,22 @@ describe('DatabasePage', () => {
       ]);
     });
 
-    it('should open the create form from a snapshot and delete one', async () => {
+    it('should confirm the delete of a snapshot that polling already dropped', async () => {
       // Arrange
       const user = userEvent.setup();
-      const fetchMock = mockSnapshotsTab();
+      const creating = testDatabaseSnapshot({ name: 'lc-ls-db-1-new', state: 'creating' });
+      let snapshots = [ownSnapshot, creating];
+      const fetchMock = mockDatabasePage({
+        [DATABASE_SNAPSHOTS_API]: () => ({ body: { snapshots } }),
+        [`DELETE ${databaseSnapshotApi(ownSnapshot.name)}`]: async () => {
+          snapshots = [creating];
+          // The tab polls while a snapshot is being created, so the row can go before the answer
+          await waitFor(() =>
+            expect(screen.queryByRole('radio', { name: `Select ${ownSnapshot.name}` })).toBeNull(),
+          );
+          return { status: 204 };
+        },
+      });
       renderApp(`${PAGE}?tab=snapshots`);
       await user.click(await screen.findByRole('radio', { name: `Select ${ownSnapshot.name}` }));
 
@@ -263,9 +274,16 @@ describe('DatabasePage', () => {
       expect(
         getRequestBodies(fetchMock, 'DELETE', databaseSnapshotApi(ownSnapshot.name)),
       ).toHaveLength(1);
+    });
+
+    it('should open the create form from a snapshot', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockSnapshotsTab();
+      renderApp(`${PAGE}?tab=snapshots`);
+      await user.click(await screen.findByRole('radio', { name: `Select ${ownSnapshot.name}` }));
 
       // Act
-      await user.click(screen.getByRole('radio', { name: `Select ${ownSnapshot.name}` }));
       await user.click(screen.getByRole('button', { name: 'Create new database' }));
 
       // Assert

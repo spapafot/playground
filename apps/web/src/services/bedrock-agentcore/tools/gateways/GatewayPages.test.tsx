@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   API,
   GATEWAY_ID,
@@ -66,10 +66,14 @@ describe('Gateway pages', () => {
     it('should delete a gateway without targets', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi({
-        [API.gateways]: { body: { gateways: [gateway()] } },
+        [API.gateways]: () => ({ body: { gateways: isDeleted ? [] : [gateway()] } }),
         [API.targets(GATEWAY_ID)]: { body: { targets: [] } },
-        [`DELETE ${API.gateway(GATEWAY_ID)}`]: { status: 204 },
+        [`DELETE ${API.gateway(GATEWAY_ID)}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
       });
       renderApp('/bedrock-agentcore/gateways');
       await user.click(await screen.findByRole('radio', { name: 'Select lc-agentcore-tools-gw' }));
@@ -271,6 +275,35 @@ describe('Gateway pages', () => {
       ]);
       expect(screen.getByText('IAM permissions')).toBeVisible();
       expect(screen.getByText('Lambda ARN')).toBeVisible();
+    });
+
+    it('should delete the selected target after the typed confirmation', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const targetPath = API.target(GATEWAY_ID, MCP_TARGET_ID);
+      let isDeleted = false;
+      const fetchMock = mockApi({
+        [API.gateway(GATEWAY_ID)]: lateRoute({ body: { gateway: gateway() } }),
+        [API.targets(GATEWAY_ID)]: () => ({
+          body: { targets: [targetSummary(), ...(isDeleted ? [] : [MCP_TARGET])] },
+        }),
+        [`DELETE ${targetPath}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
+      });
+      renderApp(`/bedrock-agentcore/gateways/${GATEWAY_ID}`);
+      await user.click(await screen.findByRole('radio', { name: `Select ${MCP_TARGET.name}` }));
+      await user.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1) as HTMLElement);
+      const dialog = await screen.findByRole('dialog', { name: `Delete ${MCP_TARGET.name}?` });
+
+      // Act
+      await user.type(within(dialog).getByRole('textbox'), 'delete');
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText(`Target ${MCP_TARGET.name} deleted.`)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'DELETE', targetPath)).toHaveLength(1);
     });
 
     it('should keep Edit and Delete disabled while the gateway is being created', async () => {

@@ -128,7 +128,8 @@ export function ProjectsPage() {
   const { data: projects, error, isPending, isFetching, refetch } = useProjects();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingProject, setDeletingProject] = useState<ProjectSummary | null>(null);
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(projects ?? [], {
       filtering: {
@@ -216,7 +217,7 @@ export function ProjectsPage() {
                   <Button
                     disabled={!selected}
                     disabledReason="Project not selected"
-                    onClick={() => setIsDeleting(true)}
+                    onClick={() => setDeletingProject(selected ?? null)}
                   >
                     Delete
                   </Button>
@@ -253,10 +254,10 @@ export function ProjectsPage() {
           }
         />
       </SpaceBetween>
-      {isDeleting && selected && (
+      {deletingProject && (
         <DeleteProjectModal
-          project={selected}
-          onDismiss={() => setIsDeleting(false)}
+          project={deletingProject}
+          onDismiss={() => setDeletingProject(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

@@ -69,20 +69,24 @@ function ResourcePolicyContainer({
   } = useFunctionPolicy(functionName, version);
   const removeStatement = useRemovePolicyStatement(functionName, version);
   const [selected, setSelected] = useState<PolicyStatement[]>([]);
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [isDocumentOpen, setIsDocumentOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingStatement, setDeletingStatement] = useState<PolicyStatement | null>(null);
+  const [shownDocument, setShownDocument] = useState<string | null>(null);
   const statement = selected[0];
   const statements = policy?.statements ?? [];
 
   function confirmDelete(): void {
-    if (!statement) return;
-    removeStatement.mutate(statement.sid, {
+    if (!deletingStatement) return;
+    removeStatement.mutate(deletingStatement.sid, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Statement ${statement.sid} deleted successfully.` });
+        notify({
+          type: 'success',
+          content: `Statement ${deletingStatement.sid} deleted successfully.`,
+        });
         setSelected([]);
       },
       onError: (deleteError) => reportError(deleteError, 'Failed to delete the statement'),
-      onSettled: () => setIsDeleteOpen(false),
+      onSettled: () => setDeletingStatement(null),
     });
   }
 
@@ -99,7 +103,7 @@ function ResourcePolicyContainer({
             loading={isFetching && !isPending}
             onClick={() => void refetch()}
           />
-          <Button disabled={!statement} onClick={() => setIsDeleteOpen(true)}>
+          <Button disabled={!statement} onClick={() => setDeletingStatement(statement ?? null)}>
             Delete
           </Button>
           <CopyToClipboard
@@ -110,7 +114,10 @@ function ResourcePolicyContainer({
             copyErrorText="Policy failed to copy"
             disabled={!policy?.document}
           />
-          <Button disabled={!policy?.document} onClick={() => setIsDocumentOpen(true)}>
+          <Button
+            disabled={!policy?.document}
+            onClick={() => setShownDocument(policy?.document ?? null)}
+          >
             View policy document
           </Button>
           <Button
@@ -163,30 +170,26 @@ function ResourcePolicyContainer({
           }
         />
       </SpaceBetween>
-      {isDeleteOpen && statement && (
+      {deletingStatement && (
         <ConfirmModal
-          title={`Delete statement ${statement.sid}`}
+          title={`Delete statement ${deletingStatement.sid}`}
           confirmLabel="Delete"
           loading={removeStatement.isPending}
           onConfirm={confirmDelete}
-          onDismiss={() => setIsDeleteOpen(false)}
+          onDismiss={() => setDeletingStatement(null)}
         >
-          Are you sure you want to delete the statement <b>{statement.sid}</b> from the function
-          policy? The principal it allows loses access to the function.
+          Are you sure you want to delete the statement <b>{deletingStatement.sid}</b> from the
+          function policy? The principal it allows loses access to the function.
         </ConfirmModal>
       )}
-      {isDocumentOpen && policy?.document && (
+      {shownDocument && (
         <ConfirmModal
           title="Policy document"
           confirmLabel="Close"
-          onConfirm={() => setIsDocumentOpen(false)}
-          onDismiss={() => setIsDocumentOpen(false)}
+          onConfirm={() => setShownDocument(null)}
+          onDismiss={() => setShownDocument(null)}
         >
-          <JsonBlock
-            text={formatJsonText(policy.document)}
-            label="Policy document"
-            showCopyButton
-          />
+          <JsonBlock text={formatJsonText(shownDocument)} label="Policy document" showCopyButton />
         </ConfirmModal>
       )}
     </>

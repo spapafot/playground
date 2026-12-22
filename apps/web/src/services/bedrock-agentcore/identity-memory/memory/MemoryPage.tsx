@@ -97,7 +97,8 @@ export function MemoryPage() {
   const { data: memories, error, isPending, isFetching, refetch } = useMemories();
   const deleteMemories = useDeleteMemories();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingMemory, setDeletingMemory] = useState<Memory | null>(null);
 
   function openCreateForm(): void {
     navigate(identityMemoryPaths.createMemory);
@@ -206,7 +207,7 @@ export function MemoryPage() {
                   >
                     Edit
                   </Button>
-                  <Button disabled={!canChange} onClick={() => setIsDeleting(true)}>
+                  <Button disabled={!canChange} onClick={() => setDeletingMemory(selected ?? null)}>
                     Delete
                   </Button>
                   <Button variant="primary" onClick={openCreateForm}>
@@ -236,14 +237,14 @@ export function MemoryPage() {
           }
         />
       </SpaceBetween>
-      {isDeleting && selected && (
+      {deletingMemory && (
         <DeleteResourcesModal
-          resources={[{ key: selected.id, name: selected.name || selected.id }]}
+          resources={[{ key: deletingMemory.id, name: deletingMemory.name || deletingMemory.id }]}
           labels={['memory', 'memories']}
           title="Memory"
           isDeleting={deleteMemories.isPending}
           deleteResources={(ids) => deleteMemories.mutateAsync(ids)}
-          onDismiss={() => setIsDeleting(false)}
+          onDismiss={() => setDeletingMemory(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

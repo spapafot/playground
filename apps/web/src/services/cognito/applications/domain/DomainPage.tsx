@@ -73,7 +73,8 @@ function DeleteDomainModal({
 function CognitoDomainContainer({ poolId }: { poolId: string }) {
   const navigate = useNavigate();
   const { data: domain, error, isPending, refetch } = useDomain(poolId);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the query, which has no domain any more before the dialog is done
+  const [deletingDomain, setDeletingDomain] = useState<PoolDomain | null>(null);
 
   const actions = domain ? (
     <SpaceBetween direction="horizontal" size="xs">
@@ -83,7 +84,7 @@ function CognitoDomainContainer({ poolId }: { poolId: string }) {
       >
         Edit
       </Button>
-      <Button ariaLabel="Delete Cognito domain" onClick={() => setIsDeleteModalOpen(true)}>
+      <Button ariaLabel="Delete Cognito domain" onClick={() => setDeletingDomain(domain)}>
         Delete
       </Button>
     </SpaceBetween>
@@ -129,11 +130,11 @@ function CognitoDomainContainer({ poolId }: { poolId: string }) {
           ]}
         />
       )}
-      {isDeleteModalOpen && domain && (
+      {deletingDomain && (
         <DeleteDomainModal
           poolId={poolId}
-          domain={domain}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          domain={deletingDomain}
+          onDismiss={() => setDeletingDomain(null)}
         />
       )}
     </Container>

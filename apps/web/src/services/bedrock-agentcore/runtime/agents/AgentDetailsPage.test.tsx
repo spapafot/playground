@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -178,8 +178,20 @@ describe('AgentDetailsPage', () => {
   it('should delete an endpoint', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const endpointPath = API.endpoint(RUNTIME_ID, ENDPOINT_NAME);
-    const fetchMock = mockDetailsApi({ [`DELETE ${endpointPath}`]: { status: 204 } });
+    const fetchMock = mockDetailsApi({
+      [API.endpoints(RUNTIME_ID)]: () => ({
+        body: { endpoints: [createDefaultEndpoint(), ...(isDeleted ? [] : [createEndpoint()])] },
+      }),
+      [`DELETE ${endpointPath}`]: async () => {
+        isDeleted = true;
+        await waitFor(() =>
+          expect(screen.queryByRole('radio', { name: `Select ${ENDPOINT_NAME}` })).toBeNull(),
+        );
+        return { status: 204 };
+      },
+    });
     renderApp(PAGE);
     await user.click(await screen.findByRole('radio', { name: `Select ${ENDPOINT_NAME}` }));
     await user.click(screen.getByRole('button', { name: 'Delete endpoint' }));
@@ -189,6 +201,8 @@ describe('AgentDetailsPage', () => {
 
     // Act
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    // The list is read again before the delete has answered, as polling can do
+    await user.click(screen.getByRole('button', { name: 'Refresh endpoints' }));
 
     // Assert
     expect(await screen.findByText(`Endpoint ${ENDPOINT_NAME} deleted.`)).toBeVisible();

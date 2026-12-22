@@ -95,7 +95,8 @@ export function ResourceServerListPage() {
   const { poolId = '' } = useParams();
   const navigate = useNavigate();
   const { data: servers, error, isPending, refetch } = useResourceServers(poolId);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingServer, setDeletingServer] = useState<ResourceServer | null>(null);
   const createPath = applicationsPaths.createResourceServer(poolId);
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
@@ -178,7 +179,10 @@ export function ResourceServerListPage() {
                   >
                     Edit
                   </Button>
-                  <Button disabled={!selectedServer} onClick={() => setIsDeleteModalOpen(true)}>
+                  <Button
+                    disabled={!selectedServer}
+                    onClick={() => setDeletingServer(selectedServer ?? null)}
+                  >
                     Delete
                   </Button>
                   <Button variant="primary" onClick={() => navigate(createPath)}>
@@ -201,11 +205,11 @@ export function ResourceServerListPage() {
           pagination={<Pagination {...paginationProps} />}
         />
       </SpaceBetween>
-      {isDeleteModalOpen && selectedServer && (
+      {deletingServer && (
         <DeleteResourceServerModal
           poolId={poolId}
-          server={selectedServer}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          server={deletingServer}
+          onDismiss={() => setDeletingServer(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

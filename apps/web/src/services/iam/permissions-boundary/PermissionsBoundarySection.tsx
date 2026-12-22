@@ -38,7 +38,8 @@ export function PermissionsBoundarySection({
   const { notify } = useNotifications();
   const reportError = useReportError();
   const removeBoundary = useRemovePermissionsBoundary(kind, name);
-  const [isRemoveModalOpen, setIsRemoveModalOpen] = useState(false);
+  // Kept apart from the prop, which is empty before the dialog is done
+  const [removingArn, setRemovingArn] = useState<string | null>(null);
   const setBoundaryPath = iamPaths.setPermissionsBoundary(kind, name);
 
   function remove(): void {
@@ -46,7 +47,7 @@ export function PermissionsBoundarySection({
       onSuccess: () =>
         notify({ type: 'success', content: `Permissions boundary removed from ${name}.` }),
       onError: (error) => reportError(error, 'Failed to remove the permissions boundary'),
-      onSettled: () => setIsRemoveModalOpen(false),
+      onSettled: () => setRemovingArn(null),
     });
   }
 
@@ -62,7 +63,7 @@ export function PermissionsBoundarySection({
               <Button
                 disabled={lockedReason !== undefined}
                 disabledReason={lockedReason}
-                onClick={() => setIsRemoveModalOpen(true)}
+                onClick={() => setRemovingArn(boundaryArn)}
               >
                 Remove boundary
               </Button>
@@ -112,15 +113,15 @@ export function PermissionsBoundarySection({
           </SpaceBetween>
         )}
       </ExpandableSection>
-      {isRemoveModalOpen && boundaryArn && (
+      {removingArn && (
         <ConfirmModal
           title="Remove permissions boundary?"
           confirmLabel="Remove boundary"
           loading={removeBoundary.isPending}
           onConfirm={remove}
-          onDismiss={() => setIsRemoveModalOpen(false)}
+          onDismiss={() => setRemovingArn(null)}
         >
-          Remove <b>{policyNameFromArn(boundaryArn)}</b> as the permissions boundary of {name}? Its
+          Remove <b>{policyNameFromArn(removingArn)}</b> as the permissions boundary of {name}? Its
           permissions policies then apply in full.
         </ConfirmModal>
       )}

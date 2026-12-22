@@ -89,7 +89,8 @@ export function ConfiguredRoutersTable() {
   const names = useModelNames();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingRouters, setDeletingRouters] = useState<readonly PromptRouter[]>([]);
   const configureButton = (
     <Button onClick={() => navigate(inferencePaths.createRouter)}>Configure prompt router</Button>
   );
@@ -160,7 +161,7 @@ export function ConfiguredRoutersTable() {
                   disabled={selected.length === 0}
                   items={[{ id: 'delete', text: 'Delete' }]}
                   onItemClick={({ detail }) => {
-                    if (detail.id === 'delete') setIsDeleting(true);
+                    if (detail.id === 'delete') setDeletingRouters(selected);
                   }}
                 >
                   Actions
@@ -200,10 +201,10 @@ export function ConfiguredRoutersTable() {
           />
         }
       />
-      {isDeleting && selected.length > 0 && (
+      {deletingRouters.length > 0 && (
         <DeletePromptRoutersModal
-          routers={selected}
-          onDismiss={() => setIsDeleting(false)}
+          routers={deletingRouters}
+          onDismiss={() => setDeletingRouters([])}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

@@ -2,7 +2,13 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import {
   activeTabPanel,
   AWS_KEY_ID,
@@ -136,6 +142,44 @@ describe('KeyPage', () => {
       expect(
         getRequestBodies(fetchMock, 'PUT', kmsApiUrls.key(CUSTOMER_KEY_ID, '/policy')),
       ).toEqual([{ policy }]);
+    });
+
+    it('should delete the selected alias after confirmation', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const deleteUrl = '/api/kms/aliases/orders';
+      const alias = {
+        name: 'orders',
+        arn: 'arn:aws:kms:us-east-1:000000000000:alias/orders',
+        creationDate: null,
+      };
+      let isDeleted = false;
+      const fetchMock = mockApi(
+        customerRoutes({
+          // The aliases drop the row while the key is still being read again
+          [kmsApiUrls.key(CUSTOMER_KEY_ID)]: lateRoute({ body: { key: customerKey } }),
+          [kmsApiUrls.key(CUSTOMER_KEY_ID, '/aliases')]: () => ({
+            body: { aliases: isDeleted ? [] : [alias] },
+          }),
+          [`DELETE ${deleteUrl}`]: () => {
+            isDeleted = true;
+            return { status: 204 };
+          },
+        }),
+      );
+      renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
+      await user.click(await screen.findByRole('tab', { name: 'Aliases' }));
+      await user.click(await screen.findByRole('radio', { name: 'Select orders' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Delete alias orders?' });
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText('Deleted the alias orders.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'DELETE', deleteUrl)).toHaveLength(1);
+      expect(await screen.findByText('No aliases')).toBeVisible();
     });
 
     it('should keep the lockout refusal inside the policy dialog', async () => {

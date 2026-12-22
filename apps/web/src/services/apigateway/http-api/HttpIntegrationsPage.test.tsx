@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import {
   createHttpApiDetail,
   createHttpRoute,
@@ -48,7 +54,7 @@ describe('HttpIntegrationsPage', () => {
     mockApi({
       [API_PATH]: { body: { api } },
       [INTEGRATIONS_API_PATH]: () => ({ body: { integrations } }),
-      [ROUTES_API_PATH]: { body: { routes: [] } },
+      [ROUTES_API_PATH]: lateRoute({ body: { routes: [] } }),
       [`DELETE ${INTEGRATIONS_API_PATH}/integ01`]: () => {
         integrations = integrations.filter((integration) => integration.id !== 'integ01');
         return { status: 204 };

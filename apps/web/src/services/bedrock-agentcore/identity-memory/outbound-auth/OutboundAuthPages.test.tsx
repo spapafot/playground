@@ -89,10 +89,16 @@ describe('Outbound Auth', () => {
     it('should delete the selected client after the typed confirmation', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi({
-        [API.oauthClients]: { body: { credentialProviders: [createOAuthClientSummary()] } },
+        [API.oauthClients]: () => ({
+          body: { credentialProviders: isDeleted ? [] : [createOAuthClientSummary()] },
+        }),
         [API.tokenVault]: { body: { tokenVault: TOKEN_VAULT } },
-        [`DELETE ${API.oauthClient(CLIENT_NAME)}`]: { status: 204 },
+        [`DELETE ${API.oauthClient(CLIENT_NAME)}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
       });
       renderApp(PAGE);
       await user.click(await screen.findByRole('radio', { name: `Select ${CLIENT_NAME}` }));

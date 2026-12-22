@@ -217,6 +217,31 @@ describe('DiskPage', () => {
       expect(await screen.findByRole('heading', { name: 'Disk snapshot' })).toBeInTheDocument();
     });
 
+    it('should delete the selected snapshot after confirming', async () => {
+      // Arrange
+      const snapshot = testDiskSnapshot();
+      const deletePath = `${DISK_SNAPSHOTS_API}/${snapshot.name}`;
+      let isDeleted = false;
+      const fetchMock = mockDiskPage(testDisk(), {
+        [DISK_SNAPSHOTS_API]: () => ({ body: { snapshots: isDeleted ? [] : [snapshot] } }),
+        [`DELETE ${deletePath}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
+      });
+      const user = await openTab('Snapshots');
+      await user.click(await screen.findByRole('radio', { name: `Select ${snapshot.name}` }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: `Delete ${snapshot.name}?` });
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText(`Deleted the snapshot ${snapshot.name}.`)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'DELETE', deletePath)).toHaveLength(1);
+    });
+
     it('should create a snapshot of the disk', async () => {
       // Arrange
       const fetchMock = mockDiskPage(testDisk(), {

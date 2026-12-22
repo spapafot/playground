@@ -97,7 +97,9 @@ export function EvaluationsPage() {
   const modelName = useModelName();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [modal, setModal] = useState<'stop' | 'delete' | null>(null);
+  // Kept apart from the selection, which the refreshed list can drop before the dialogs are done
+  const [stoppingJobs, setStoppingJobs] = useState<readonly EvaluationJobSummary[]>([]);
+  const [deletingJobs, setDeletingJobs] = useState<readonly EvaluationJobSummary[]>([]);
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(jobs ?? [], {
       filtering: {
@@ -190,10 +192,10 @@ export function EvaluationsPage() {
                     loading={isFetching && !isPending}
                     onClick={() => void refetch()}
                   />
-                  <Button disabled={!canStop} onClick={() => setModal('stop')}>
+                  <Button disabled={!canStop} onClick={() => setStoppingJobs(selected)}>
                     Stop
                   </Button>
-                  <Button disabled={!canDelete} onClick={() => setModal('delete')}>
+                  <Button disabled={!canDelete} onClick={() => setDeletingJobs(selected)}>
                     Delete
                   </Button>
                   <Button variant="primary" onClick={openCreate}>
@@ -232,17 +234,17 @@ export function EvaluationsPage() {
           }
         />
       </SpaceBetween>
-      {modal === 'stop' && canStop && (
+      {stoppingJobs.length > 0 && (
         <StopEvaluationJobsModal
-          jobs={selected}
-          onDismiss={() => setModal(null)}
+          jobs={stoppingJobs}
+          onDismiss={() => setStoppingJobs([])}
           onStopped={() => actions.setSelectedItems([])}
         />
       )}
-      {modal === 'delete' && canDelete && (
+      {deletingJobs.length > 0 && (
         <DeleteEvaluationJobsModal
-          jobs={selected}
-          onDismiss={() => setModal(null)}
+          jobs={deletingJobs}
+          onDismiss={() => setDeletingJobs([])}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

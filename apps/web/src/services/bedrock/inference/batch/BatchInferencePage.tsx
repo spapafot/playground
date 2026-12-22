@@ -82,7 +82,8 @@ export function BatchInferencePage() {
   const names = useModelNames();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isStopping, setIsStopping] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [stoppingJobs, setStoppingJobs] = useState<readonly BatchInferenceJob[]>([]);
   const createButton = (
     <Button onClick={() => navigate(inferencePaths.createBatchJob)}>Create job</Button>
   );
@@ -177,7 +178,10 @@ export function BatchInferencePage() {
                     loading={isFetching && !isPending}
                     onClick={() => void refetch()}
                   />
-                  <Button disabled={stoppable.length === 0} onClick={() => setIsStopping(true)}>
+                  <Button
+                    disabled={stoppable.length === 0}
+                    onClick={() => setStoppingJobs(stoppable)}
+                  >
                     Stop job
                   </Button>
                   <Button variant="primary" onClick={() => navigate(inferencePaths.createBatchJob)}>
@@ -216,10 +220,10 @@ export function BatchInferencePage() {
           }
         />
       </SpaceBetween>
-      {isStopping && stoppable.length > 0 && (
+      {stoppingJobs.length > 0 && (
         <StopJobsModal
-          jobs={stoppable}
-          onDismiss={() => setIsStopping(false)}
+          jobs={stoppingJobs}
+          onDismiss={() => setStoppingJobs([])}
           onStopped={() => actions.setSelectedItems([])}
         />
       )}

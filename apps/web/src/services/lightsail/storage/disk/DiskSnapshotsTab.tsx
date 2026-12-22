@@ -94,21 +94,23 @@ export function DiskSnapshotsTab({ diskName }: { diskName: string }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const [selectedName, setSelectedName] = useState<string | null>(null);
-  const [openModal, setOpenModal] = useState<'create' | 'delete' | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingName, setDeletingName] = useState<string | null>(null);
   const items = (snapshots.data ?? []).filter((snapshot) => snapshot.fromDiskName === diskName);
   const selected = items.find((snapshot) => snapshot.name === selectedName);
 
   function confirmDelete(): void {
-    if (!selected) return;
-    deleteSnapshot.mutate(selected.name, {
+    if (deletingName === null) return;
+    deleteSnapshot.mutate(deletingName, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Deleted the snapshot ${selected.name}.` });
+        notify({ type: 'success', content: `Deleted the snapshot ${deletingName}.` });
         setSelectedName(null);
-        setOpenModal(null);
+        setDeletingName(null);
       },
       onError: (error) => {
-        reportError(error, `Failed to delete ${selected.name}`);
-        setOpenModal(null);
+        reportError(error, `Failed to delete ${deletingName}`);
+        setDeletingName(null);
       },
     });
   }
@@ -135,7 +137,10 @@ export function DiskSnapshotsTab({ diskName }: { diskName: string }) {
             description="Snapshots you create of this disk. Create new disks from a completed snapshot."
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button disabled={!selected} onClick={() => setOpenModal('delete')}>
+                <Button
+                  disabled={!selected}
+                  onClick={() => setDeletingName(selected?.name ?? null)}
+                >
                   Delete
                 </Button>
                 <Button
@@ -144,7 +149,7 @@ export function DiskSnapshotsTab({ diskName }: { diskName: string }) {
                 >
                   Create new disk
                 </Button>
-                <Button variant="primary" onClick={() => setOpenModal('create')}>
+                <Button variant="primary" onClick={() => setIsCreating(true)}>
                   Create snapshot
                 </Button>
               </SpaceBetween>
@@ -188,23 +193,23 @@ export function DiskSnapshotsTab({ diskName }: { diskName: string }) {
             <EmptyState
               title="No snapshots"
               description="You have not created a snapshot of this disk."
-              action={<Button onClick={() => setOpenModal('create')}>Create snapshot</Button>}
+              action={<Button onClick={() => setIsCreating(true)}>Create snapshot</Button>}
             />
           )
         }
       />
-      {openModal === 'create' && (
-        <CreateSnapshotModal diskName={diskName} onDismiss={() => setOpenModal(null)} />
+      {isCreating && (
+        <CreateSnapshotModal diskName={diskName} onDismiss={() => setIsCreating(false)} />
       )}
-      {openModal === 'delete' && selected && (
+      {deletingName !== null && (
         <Modal
           visible
-          header={`Delete ${selected.name}?`}
-          onDismiss={() => setOpenModal(null)}
+          header={`Delete ${deletingName}?`}
+          onDismiss={() => setDeletingName(null)}
           footer={
             <Box float="right">
               <SpaceBetween direction="horizontal" size="xs">
-                <Button variant="link" onClick={() => setOpenModal(null)}>
+                <Button variant="link" onClick={() => setDeletingName(null)}>
                   Cancel
                 </Button>
                 <Button
@@ -218,7 +223,7 @@ export function DiskSnapshotsTab({ diskName }: { diskName: string }) {
             </Box>
           }
         >
-          Deleting <strong>{selected.name}</strong> is permanent. Disks created from it are kept.
+          Deleting <strong>{deletingName}</strong> is permanent. Disks created from it are kept.
         </Modal>
       )}
     </>

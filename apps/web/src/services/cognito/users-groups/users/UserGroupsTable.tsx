@@ -43,7 +43,8 @@ function columnDefinitions(poolId: string): TableProps.ColumnDefinition<CognitoG
 export function UserGroupsTable({ poolId, user }: { poolId: string; user: CognitoUser }) {
   const memberships = useUserGroups(poolId, user.userName);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [isRemoveModalOpen, setIsRemoveModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [removingGroup, setRemovingGroup] = useState<CognitoGroup | null>(null);
   const allGroups = useGroups(poolId);
   const { items, actions, collectionProps } = useCollection(memberships.data ?? [], {
     selection: { trackBy: 'groupName' },
@@ -99,7 +100,10 @@ export function UserGroupsTable({ poolId, user }: { poolId: string; user: Cognit
             info={<InfoLink topic="Group memberships" />}
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button disabled={!selectedGroup} onClick={() => setIsRemoveModalOpen(true)}>
+                <Button
+                  disabled={!selectedGroup}
+                  onClick={() => setRemovingGroup(selectedGroup ?? null)}
+                >
                   Remove user from group
                 </Button>
                 <Button onClick={() => setIsAddModalOpen(true)}>Add user to group</Button>
@@ -121,13 +125,13 @@ export function UserGroupsTable({ poolId, user }: { poolId: string; user: Cognit
           onDismiss={() => setIsAddModalOpen(false)}
         />
       )}
-      {isRemoveModalOpen && selectedGroup && (
+      {removingGroup && (
         <RemoveFromGroupModal
           poolId={poolId}
-          groupName={selectedGroup.groupName}
+          groupName={removingGroup.groupName}
           userName={user.userName}
           userLabel={userLabel}
-          onDismiss={() => setIsRemoveModalOpen(false)}
+          onDismiss={() => setRemovingGroup(null)}
           onRemoved={() => actions.setSelectedItems([])}
         />
       )}

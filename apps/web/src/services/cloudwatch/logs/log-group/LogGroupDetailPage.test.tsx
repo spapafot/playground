@@ -1,15 +1,9 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { formatDateTime } from '../../../../utils/format';
-import {
-  errorBody,
-  getRequestBodies,
-  mockApi,
-  renderApp,
-  type MockApiResponse,
-} from '../../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   createLogGroupDetail,
   createLogStream,
@@ -29,7 +23,7 @@ const lambdaGroup = createLogGroupDetail(LAMBDA_GROUP_NAME, {
 
 function mockGroupApi(
   logGroup: LogGroupDetail = lambdaGroup,
-  extraRoutes: Record<string, MockApiResponse> = {},
+  extraRoutes: Parameters<typeof mockApi>[0] = {},
 ) {
   return mockApi({
     [`GET ${logsApiUrls.logGroup(logGroup.name)}`]: { body: { logGroup } },
@@ -194,10 +188,29 @@ describe('LogGroupDetailPage', () => {
     it('should delete the selected streams after confirmation', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const streamUrl = `${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}/streams/${encodeURIComponent(
         LAMBDA_STREAM_NAME,
       )}`;
-      mockGroupApi(lambdaGroup, { [`DELETE ${streamUrl}`]: { status: 204 } });
+      mockGroupApi(lambdaGroup, {
+        [logsApiUrls.logStreams(LAMBDA_GROUP_NAME)]: () => ({
+          body: {
+            logStreams: isDeleted ? [] : [createLogStream(LAMBDA_STREAM_NAME)],
+            nextToken: null,
+          },
+        }),
+        [`DELETE ${streamUrl}`]: async () => {
+          isDeleted = true;
+          await waitFor(() =>
+            expect(
+              screen.queryByRole('checkbox', {
+                name: (name) => name.startsWith(LAMBDA_STREAM_NAME),
+              }),
+            ).toBeNull(),
+          );
+          return { status: 204 };
+        },
+      });
       renderApp(DETAIL_PATH);
       await user.click(
         await screen.findByRole('checkbox', { name: `${LAMBDA_STREAM_NAME} is not selected` }),
@@ -208,6 +221,8 @@ describe('LogGroupDetailPage', () => {
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getByText(LAMBDA_STREAM_NAME)).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      // The list is read again before the delete has answered, as polling can do
+      await user.click(screen.getByRole('button', { name: 'Refresh' }));
 
       // Assert
       expect(

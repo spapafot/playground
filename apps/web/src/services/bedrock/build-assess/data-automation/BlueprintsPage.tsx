@@ -116,7 +116,9 @@ export function BlueprintsPage() {
   const { data: blueprints, error, isPending, isFetching, refetch } = useBlueprints();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [modal, setModal] = useState<'delete' | 'add' | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingBlueprints, setDeletingBlueprints] = useState<readonly BlueprintSummary[]>([]);
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(blueprints ?? [], {
       filtering: {
@@ -213,7 +215,7 @@ export function BlueprintsPage() {
                       if (detail.id === ADD_TO_NEW) {
                         navigate(createProjectWithBlueprints(selected.map((item) => item.arn)));
                       } else {
-                        setModal('add');
+                        setIsAdding(true);
                       }
                     }}
                   >
@@ -222,7 +224,7 @@ export function BlueprintsPage() {
                   <Button
                     disabled={selected.length === 0}
                     disabledReason="No blueprint selected"
-                    onClick={() => setModal('delete')}
+                    onClick={() => setDeletingBlueprints(selected)}
                   >
                     Delete
                   </Button>
@@ -259,17 +261,17 @@ export function BlueprintsPage() {
           }
         />
       </SpaceBetween>
-      {modal === 'delete' && selected.length > 0 && (
+      {deletingBlueprints.length > 0 && (
         <DeleteBlueprintsModal
-          blueprints={selected}
-          onDismiss={() => setModal(null)}
+          blueprints={deletingBlueprints}
+          onDismiss={() => setDeletingBlueprints([])}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}
-      {modal === 'add' && selected.length > 0 && (
+      {isAdding && selected.length > 0 && (
         <AddToProjectModal
           blueprints={selected}
-          onDismiss={() => setModal(null)}
+          onDismiss={() => setIsAdding(false)}
           onAdded={() => actions.setSelectedItems([])}
         />
       )}

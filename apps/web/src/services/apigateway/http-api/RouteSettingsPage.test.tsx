@@ -32,16 +32,22 @@ const devStage = createHttpStage({
 });
 
 function mockSettingsApi() {
+  let isDeleted = false;
   return mockApi({
     [API_PATH]: { body: { api } },
-    [STAGES_API_PATH]: { body: { stages: [defaultStage, devStage] } },
+    [STAGES_API_PATH]: () => ({
+      body: {
+        stages: [isDeleted ? { ...defaultStage, routeSettings: [] } : defaultStage, devStage],
+      },
+    }),
     '/api/apigateway/account': {
       body: { account: { throttling: { burstLimit: 5000, rateLimit: 10000 } } },
     },
     [`PUT ${DEFAULT_STAGE_API_PATH}/default-route-settings`]: { body: { stage: defaultStage } },
     [`PUT ${DEFAULT_STAGE_API_PATH}/route-settings`]: { body: { stage: defaultStage } },
-    [`DELETE ${DEFAULT_STAGE_API_PATH}/route-settings/${encodeURIComponent(ORDERS_ROUTE)}`]: {
-      status: 204,
+    [`DELETE ${DEFAULT_STAGE_API_PATH}/route-settings/${encodeURIComponent(ORDERS_ROUTE)}`]: () => {
+      isDeleted = true;
+      return { status: 204 };
     },
   });
 }

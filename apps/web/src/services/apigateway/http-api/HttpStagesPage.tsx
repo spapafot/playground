@@ -91,32 +91,17 @@ function StageList({ apiId, apiName, stages, selectedName, onSelect }: StageList
   );
 }
 
-type StageDialog = 'delete' | 'edit' | null;
-
 /** Built without a capture: the console's stage panel was not captured. */
 function StageDetails({
   apiId,
   stage,
-  onDeleted,
+  onDelete,
 }: {
   apiId: string;
   stage: HttpStage;
-  onDeleted: () => void;
+  onDelete: () => void;
 }) {
-  const flash = useFormFlash('apigateway-http-api-stage-details');
-  const deleteStage = useDeleteHttpStage(apiId);
-  const [dialog, setDialog] = useState<StageDialog>(null);
-
-  function confirmDelete(): void {
-    deleteStage.mutate(stage.name, {
-      onSuccess: () => {
-        flash.reportSuccess(`Successfully deleted stage ${stage.name}.`);
-        onDeleted();
-      },
-      onError: (error) => flash.reportFailure(error, `Failed to delete stage ${stage.name}`),
-      onSettled: () => setDialog(null),
-    });
-  }
+  const [isEditing, setIsEditing] = useState(false);
 
   return (
     <>
@@ -126,8 +111,8 @@ function StageDetails({
             variant="h2"
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button onClick={() => setDialog('delete')}>Delete</Button>
-                <Button onClick={() => setDialog('edit')}>Edit</Button>
+                <Button onClick={onDelete}>Delete</Button>
+                <Button onClick={() => setIsEditing(true)}>Edit</Button>
               </SpaceBetween>
             }
           >
@@ -152,19 +137,8 @@ function StageDetails({
           ]}
         />
       </Container>
-      {dialog === 'delete' && (
-        <ConfirmDeleteModal
-          title="Delete stage"
-          loading={deleteStage.isPending}
-          onConfirm={confirmDelete}
-          onDismiss={() => setDialog(null)}
-        >
-          Are you sure you want to delete the stage <b>{stage.name}</b>? Its invoke URL stops
-          answering.
-        </ConfirmDeleteModal>
-      )}
-      {dialog === 'edit' && (
-        <EditStageModal apiId={apiId} stage={stage} onDismiss={() => setDialog(null)} />
+      {isEditing && (
+        <EditStageModal apiId={apiId} stage={stage} onDismiss={() => setIsEditing(false)} />
       )}
     </>
   );
@@ -173,9 +147,24 @@ function StageDetails({
 /** Captured with the stage list and no stage chosen; the stage panel is built without one. */
 export function HttpStagesPage() {
   const apiId = useParams().apiId ?? '';
+  const flash = useFormFlash('apigateway-http-api-stage-details');
   const stages = useHttpStages(apiId);
+  const deleteStage = useDeleteHttpStage(apiId);
+  // The dialog keeps the name: the refreshed list can drop the stage and its details panel first
+  const [deletingName, setDeletingName] = useState<string | null>(null);
   const { stageName, selectStage } = useStageSelection();
   const selectedStage = stages.data?.find((stage) => stage.name === stageName);
+
+  function confirmDelete(name: string): void {
+    deleteStage.mutate(name, {
+      onSuccess: () => {
+        flash.reportSuccess(`Successfully deleted stage ${name}.`);
+        selectStage(null);
+      },
+      onError: (error) => flash.reportFailure(error, `Failed to delete stage ${name}`),
+      onSettled: () => setDeletingName(null),
+    });
+  }
 
   return (
     <HttpApiLayout
@@ -195,27 +184,40 @@ export function HttpStagesPage() {
             onRetry={() => void stages.refetch()}
           />
         ) : (
-          <Grid gridDefinition={[LIST_COLUMNS, DETAIL_COLUMNS]}>
-            <StageList
-              apiId={apiId}
-              apiName={api?.name ?? apiId}
-              stages={stages.data}
-              selectedName={selectedStage?.name ?? null}
-              onSelect={selectStage}
-            />
-            {selectedStage ? (
-              <StageDetails
-                key={selectedStage.name}
+          <>
+            <Grid gridDefinition={[LIST_COLUMNS, DETAIL_COLUMNS]}>
+              <StageList
                 apiId={apiId}
-                stage={selectedStage}
-                onDeleted={() => selectStage(null)}
+                apiName={api?.name ?? apiId}
+                stages={stages.data}
+                selectedName={selectedStage?.name ?? null}
+                onSelect={selectStage}
               />
-            ) : (
-              <Box textAlign="center" padding={{ top: 'xs' }}>
-                Select a stage
-              </Box>
+              {selectedStage ? (
+                <StageDetails
+                  key={selectedStage.name}
+                  apiId={apiId}
+                  stage={selectedStage}
+                  onDelete={() => setDeletingName(selectedStage.name)}
+                />
+              ) : (
+                <Box textAlign="center" padding={{ top: 'xs' }}>
+                  Select a stage
+                </Box>
+              )}
+            </Grid>
+            {deletingName !== null && (
+              <ConfirmDeleteModal
+                title="Delete stage"
+                loading={deleteStage.isPending}
+                onConfirm={() => confirmDelete(deletingName)}
+                onDismiss={() => setDeletingName(null)}
+              >
+                Are you sure you want to delete the stage <b>{deletingName}</b>? Its invoke URL
+                stops answering.
+              </ConfirmDeleteModal>
             )}
-          </Grid>
+          </>
         )
       }
     </HttpApiLayout>

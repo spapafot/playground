@@ -38,7 +38,8 @@ export function ClientSecretsTable({ poolId, clientId }: ClientSecretsTableProps
   const addSecret = useAddClientSecret(poolId, clientId);
   const deleteSecret = useDeleteClientSecret(poolId, clientId);
   const [selected, setSelected] = useState<ClientSecretSummary[]>([]);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingSecret, setDeletingSecret] = useState<ClientSecretSummary | null>(null);
   const secretCount = secrets?.length ?? 0;
   const [selectedSecret] = selected;
 
@@ -60,14 +61,14 @@ export function ClientSecretsTable({ poolId, clientId }: ClientSecretsTableProps
   }
 
   function confirmDelete(): void {
-    if (!selectedSecret) return;
-    deleteSecret.mutate(selectedSecret.clientSecretId, {
+    if (!deletingSecret) return;
+    deleteSecret.mutate(deletingSecret.clientSecretId, {
       onSuccess: () => {
         notify({ type: 'success', content: 'Client secret deleted.' });
         setSelected([]);
       },
       onError: (deleteError) => reportError(deleteError, 'Failed to delete client secret'),
-      onSettled: () => setIsDeleteModalOpen(false),
+      onSettled: () => setDeletingSecret(null),
     });
   }
 
@@ -118,7 +119,7 @@ export function ClientSecretsTable({ poolId, clientId }: ClientSecretsTableProps
               <SpaceBetween direction="horizontal" size="xs">
                 <Button
                   disabled={!selectedSecret || secretCount <= 1}
-                  onClick={() => setIsDeleteModalOpen(true)}
+                  onClick={() => setDeletingSecret(selectedSecret ?? null)}
                 >
                   Delete
                 </Button>
@@ -136,14 +137,14 @@ export function ClientSecretsTable({ poolId, clientId }: ClientSecretsTableProps
           </Header>
         }
       />
-      {isDeleteModalOpen && selectedSecret && (
+      {deletingSecret && (
         <DeleteConfirmationModal
           title="Delete client secret?"
           loading={deleteSecret.isPending}
           onConfirm={confirmDelete}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          onDismiss={() => setDeletingSecret(null)}
         >
-          Delete the client secret <b>{selectedSecret.clientSecretId}</b>? Apps that use it can no
+          Delete the client secret <b>{deletingSecret.clientSecretId}</b>? Apps that use it can no
           longer authenticate with this app client.
         </DeleteConfirmationModal>
       )}

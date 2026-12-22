@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
 import { applicationsApiUrls, createPoolDomain } from '../applications-test-data';
 
@@ -58,7 +64,18 @@ describe('DomainPage', () => {
   it('should delete the domain once its prefix is typed', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockPool({ [`DELETE ${applicationsApiUrls.domain}`]: { status: 204 } });
+    let isDeleted = false;
+    const fetchMock = mockPool({
+      // The domain is gone from the page while the pool is still being read again
+      [cognitoApiUrls.userPool()]: lateRoute({ body: { userPool: pool } }),
+      [applicationsApiUrls.domain]: () => ({
+        body: { domain: isDeleted ? null : createPoolDomain() },
+      }),
+      [`DELETE ${applicationsApiUrls.domain}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
+    });
     renderApp(DOMAIN_PAGE);
     await user.click(await screen.findByRole('button', { name: 'Delete Cognito domain' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete Cognito domain?' });

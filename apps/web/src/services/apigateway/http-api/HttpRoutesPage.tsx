@@ -82,7 +82,8 @@ function RoutesTable({ apiId }: { apiId: string }) {
   const authorizers = useHttpAuthorizers(apiId);
   const deleteRoute = useDeleteRoute(apiId);
   const updateRoute = useUpdateRoute(apiId);
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingRoute, setDeletingRoute] = useState<HttpRoute | null>(null);
   const integrationsById = new Map(
     (integrations.data ?? []).map((integration) => [integration.id, integration]),
   );
@@ -136,7 +137,7 @@ function RoutesTable({ apiId }: { apiId: string }) {
         actions.setSelectedItems([]);
       },
       onError: (error) => flash.reportFailure(error, `Failed to delete route ${route.routeKey}`),
-      onSettled: () => setIsDeleteOpen(false),
+      onSettled: () => setDeletingRoute(null),
     });
   }
 
@@ -177,7 +178,10 @@ function RoutesTable({ apiId }: { apiId: string }) {
                   loading={routes.isFetching && !routes.isPending}
                   onClick={() => void routes.refetch()}
                 />
-                <Button disabled={!selectedRoute} onClick={() => setIsDeleteOpen(true)}>
+                <Button
+                  disabled={!selectedRoute}
+                  onClick={() => setDeletingRoute(selectedRoute ?? null)}
+                >
                   Delete
                 </Button>
                 <Button
@@ -217,14 +221,14 @@ function RoutesTable({ apiId }: { apiId: string }) {
           />
         }
       />
-      {isDeleteOpen && selectedRoute && (
+      {deletingRoute && (
         <ConfirmDeleteModal
           title="Delete route"
           loading={deleteRoute.isPending}
-          onConfirm={() => confirmDelete(selectedRoute)}
-          onDismiss={() => setIsDeleteOpen(false)}
+          onConfirm={() => confirmDelete(deletingRoute)}
+          onDismiss={() => setDeletingRoute(null)}
         >
-          Are you sure you want to delete the route <b>{selectedRoute.routeKey}</b>? Its integration
+          Are you sure you want to delete the route <b>{deletingRoute.routeKey}</b>? Its integration
           is kept.
         </ConfirmDeleteModal>
       )}

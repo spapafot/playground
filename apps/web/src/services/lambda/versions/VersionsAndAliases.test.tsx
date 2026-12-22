@@ -77,6 +77,35 @@ describe('VersionsTab', () => {
     expect(await screen.findByText(/following aliases reference it/)).toBeVisible();
   });
 
+  it('should delete the selected version after confirming', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let versions = [
+      createFunctionVersion(FUNCTION_NAME, '1'),
+      createFunctionVersion(FUNCTION_NAME, '2'),
+    ];
+    mockApi({
+      ...versionRoutes(),
+      [functionApiUrl(FUNCTION_NAME, '/versions')]: () => ({ body: { versions } }),
+      [`DELETE ${functionApiUrl(FUNCTION_NAME, '/versions/2')}`]: () => {
+        versions = versions.slice(0, 1);
+        return { status: 204 };
+      },
+    });
+    renderApp(`${BASE_PATH}?tab=versions`);
+    await user.click(await screen.findByRole('radio', { name: 'Select version 2' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Delete version' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Version 2 of function ${FUNCTION_NAME} deleted successfully.`),
+    ).toBeVisible();
+    expect(screen.queryByRole('radio', { name: 'Select version 2' })).not.toBeInTheDocument();
+  });
+
   it('should show the empty state without versions', async () => {
     // Arrange
     mockApi({

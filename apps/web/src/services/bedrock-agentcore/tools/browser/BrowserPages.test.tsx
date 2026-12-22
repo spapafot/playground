@@ -35,9 +35,15 @@ describe('Browser pages', () => {
     it('should delete a custom browser after the typed confirmation', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi({
-        [API.browsers]: { body: { browsers: [BUILT_IN_BROWSER, customBrowser()] } },
-        [`DELETE ${API.browser(BROWSER_ID)}`]: { status: 204 },
+        [API.browsers]: () => ({
+          body: { browsers: [BUILT_IN_BROWSER, ...(isDeleted ? [] : [customBrowser()])] },
+        }),
+        [`DELETE ${API.browser(BROWSER_ID)}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
       });
       renderApp('/bedrock-agentcore/browser');
       await user.click(
@@ -70,6 +76,32 @@ describe('Browser pages', () => {
         'aria-selected',
         'true',
       );
+    });
+
+    it('should delete the selected profile after the typed confirmation', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let isDeleted = false;
+      const fetchMock = mockApi({
+        [API.profiles]: () => ({ body: { browserProfiles: isDeleted ? [] : [PROFILE] } }),
+        [`DELETE ${API.profile(PROFILE.id)}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
+      });
+      renderApp('/bedrock-agentcore/browser?tab=profiles');
+      await user.click(await screen.findByRole('radio', { name: `Select ${PROFILE.name}` }));
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: `Delete ${PROFILE.name}?` });
+
+      // Act
+      await user.type(within(dialog).getByRole('textbox'), 'delete');
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText(`Profile ${PROFILE.name} deleted.`)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'DELETE', API.profile(PROFILE.id))).toHaveLength(1);
+      expect(await screen.findByText('No profiles')).toBeVisible();
     });
   });
 

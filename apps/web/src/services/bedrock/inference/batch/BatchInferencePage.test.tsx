@@ -53,13 +53,19 @@ describe('BatchInferencePage', () => {
   it('should stop only the selected jobs that still run', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isStopped = false;
     const running = createJob({ id: 'running00001', name: 'lc-running', status: 'InProgress' });
     const done = createJob();
     const stopPath = `${API.job('running00001')}/stop`;
     const fetchMock = mockApi({
       [API.modelOptions]: { body: MODEL_OPTIONS },
-      [API.jobs]: { body: { jobs: [running, done] } },
-      [`POST ${stopPath}`]: { status: 204 },
+      [API.jobs]: () => ({
+        body: { jobs: [isStopped ? { ...running, status: 'Stopping' } : running, done] },
+      }),
+      [`POST ${stopPath}`]: () => {
+        isStopped = true;
+        return { status: 204 };
+      },
     });
     renderApp(PAGE);
     await user.click(await screen.findByRole('checkbox', { name: 'Select lc-batch-job' }));

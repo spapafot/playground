@@ -18,6 +18,11 @@ type DialogActionId = Extract<
   'stop' | 'reboot' | 'delete' | 'promote' | 'failover'
 >;
 
+interface OpenDialog {
+  id: DialogActionId;
+  target: DatabaseTarget;
+}
+
 interface DatabaseActionsMenuProps {
   /** Null while nothing is selected: the menu is disabled. */
   target: DatabaseTarget | null;
@@ -32,7 +37,8 @@ export function DatabaseActionsMenu({ target, onDeleted }: DatabaseActionsMenuPr
   const reportError = useReportError();
   const startInstance = useStartInstance();
   const startCluster = useStartCluster();
-  const [openDialog, setOpenDialog] = useState<DialogActionId | null>(null);
+  // The dialog keeps its own target: the refreshed list can drop the selection before it is done
+  const [openDialog, setOpenDialog] = useState<OpenDialog | null>(null);
   const actions = target ? databaseActions(target) : [];
 
   function start(database: DatabaseTarget): void {
@@ -53,7 +59,7 @@ export function DatabaseActionsMenu({ target, onDeleted }: DatabaseActionsMenuPr
     } else if (action.id === 'start') {
       start(target);
     } else {
-      setOpenDialog(action.id as DialogActionId);
+      setOpenDialog({ id: action.id as DialogActionId, target });
     }
   }
 
@@ -70,20 +76,24 @@ export function DatabaseActionsMenu({ target, onDeleted }: DatabaseActionsMenuPr
       >
         Actions
       </ButtonDropdown>
-      {target && openDialog === 'stop' && (
-        <StopDatabaseModal target={target} onDismiss={closeDialog} />
+      {openDialog?.id === 'stop' && (
+        <StopDatabaseModal target={openDialog.target} onDismiss={closeDialog} />
       )}
-      {target?.kind === 'instance' && openDialog === 'reboot' && (
-        <RebootInstanceModal instance={target.instance} onDismiss={closeDialog} />
+      {openDialog?.id === 'reboot' && openDialog.target.kind === 'instance' && (
+        <RebootInstanceModal instance={openDialog.target.instance} onDismiss={closeDialog} />
       )}
-      {target?.kind === 'instance' && openDialog === 'promote' && (
-        <PromoteReplicaModal instance={target.instance} onDismiss={closeDialog} />
+      {openDialog?.id === 'promote' && openDialog.target.kind === 'instance' && (
+        <PromoteReplicaModal instance={openDialog.target.instance} onDismiss={closeDialog} />
       )}
-      {target?.kind === 'cluster' && openDialog === 'failover' && (
-        <FailoverClusterModal cluster={target.cluster} onDismiss={closeDialog} />
+      {openDialog?.id === 'failover' && openDialog.target.kind === 'cluster' && (
+        <FailoverClusterModal cluster={openDialog.target.cluster} onDismiss={closeDialog} />
       )}
-      {target && openDialog === 'delete' && (
-        <DeleteDatabaseModal target={target} onDismiss={closeDialog} onDeleted={onDeleted} />
+      {openDialog?.id === 'delete' && (
+        <DeleteDatabaseModal
+          target={openDialog.target}
+          onDismiss={closeDialog}
+          onDeleted={onDeleted}
+        />
       )}
     </>
   );

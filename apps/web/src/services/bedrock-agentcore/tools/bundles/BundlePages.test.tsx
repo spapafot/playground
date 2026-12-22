@@ -18,9 +18,13 @@ describe('Configuration bundle pages', () => {
   it('should list the bundles on the Configuration bundles tab and delete one', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockApi({
-      [API.bundles]: { body: { configurationBundles: [bundle()] } },
-      [`DELETE ${API.bundle(BUNDLE_ID)}`]: { status: 204 },
+      [API.bundles]: () => ({ body: { configurationBundles: isDeleted ? [] : [bundle()] } }),
+      [`DELETE ${API.bundle(BUNDLE_ID)}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
     });
     renderApp('/bedrock-agentcore/gateways?tab=configuration-bundles');
     await user.click(

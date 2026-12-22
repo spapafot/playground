@@ -52,7 +52,8 @@ export function GatewaysTable() {
   const { data: gateways, error, isPending, refetch } = useGateways();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingGateway, setDeletingGateway] = useState<GatewaySummary | null>(null);
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(gateways ?? [], {
       filtering: {
@@ -110,7 +111,7 @@ export function GatewaysTable() {
                 >
                   Edit
                 </Button>
-                <Button disabled={!actionable} onClick={() => setIsDeleting(true)}>
+                <Button disabled={!actionable} onClick={() => setDeletingGateway(actionable)}>
                   Delete
                 </Button>
                 <Button variant="primary" onClick={() => navigate(toolsPaths.createGateway)}>
@@ -139,11 +140,11 @@ export function GatewaysTable() {
           />
         }
       />
-      {isDeleting && actionable && (
+      {deletingGateway && (
         <DeleteGatewayModal
-          gatewayId={actionable.id}
-          gatewayName={actionable.name}
-          onDismiss={() => setIsDeleting(false)}
+          gatewayId={deletingGateway.id}
+          gatewayName={deletingGateway.name}
+          onDismiss={() => setDeletingGateway(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

@@ -172,7 +172,9 @@ export function GuardrailVersionsTable({
 }) {
   const { data: versions, error, isPending, refetch } = useGuardrailVersions(guardrailId);
   const [selected, setSelected] = useState<GuardrailSummary[]>([]);
-  const [modal, setModal] = useState<'create' | 'delete' | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingVersion, setDeletingVersion] = useState<string | null>(null);
   const [first] = selected;
 
   if (error) {
@@ -206,11 +208,11 @@ export function GuardrailVersionsTable({
                 <Button
                   ariaLabel="Delete version"
                   disabled={!first}
-                  onClick={() => setModal('delete')}
+                  onClick={() => setDeletingVersion(first?.version ?? null)}
                 >
                   Delete
                 </Button>
-                <Button onClick={() => setModal('create')}>Create version</Button>
+                <Button onClick={() => setIsCreating(true)}>Create version</Button>
               </SpaceBetween>
             }
           >
@@ -226,19 +228,19 @@ export function GuardrailVersionsTable({
           </Box>
         }
       />
-      {modal === 'create' && (
+      {isCreating && (
         <CreateVersionModal
           guardrailId={guardrailId}
           guardrailName={guardrailName}
-          onDismiss={() => setModal(null)}
+          onDismiss={() => setIsCreating(false)}
         />
       )}
-      {modal === 'delete' && first && (
+      {deletingVersion !== null && (
         <DeleteVersionModal
           guardrailId={guardrailId}
           guardrailName={guardrailName}
-          version={first.version}
-          onDismiss={() => setModal(null)}
+          version={deletingVersion}
+          onDismiss={() => setDeletingVersion(null)}
           onDeleted={() => setSelected([])}
         />
       )}

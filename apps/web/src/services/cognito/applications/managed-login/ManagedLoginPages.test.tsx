@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -86,7 +86,17 @@ describe('ManagedLoginPage', () => {
   it('should delete the selected style after confirmation', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockPool({ [`DELETE ${applicationsApiUrls.style()}`]: { status: 204 } });
+    let isDeleted = false;
+    const fetchMock = mockPool({
+      [applicationsApiUrls.styles]: () => ({ body: { styles: isDeleted ? [] : [createStyle()] } }),
+      [`DELETE ${applicationsApiUrls.style()}`]: async () => {
+        isDeleted = true;
+        await waitFor(() =>
+          expect(screen.queryByRole('radio', { name: `Select ${TEST_STYLE_ID}` })).toBeNull(),
+        );
+        return { status: 204 };
+      },
+    });
     renderApp(PAGE);
     await user.click(await screen.findByRole('radio', { name: `Select ${TEST_STYLE_ID}` }));
     const [deleteStyle] = screen.getAllByRole('button', { name: 'Delete' });
@@ -95,6 +105,8 @@ describe('ManagedLoginPage', () => {
 
     // Act
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    // The list is read again before the delete has answered, as polling can do
+    await user.click(screen.getByRole('button', { name: 'Refresh styles' }));
 
     // Assert
     expect(await screen.findByText(`Style ${TEST_STYLE_ID} deleted.`)).toBeVisible();
@@ -104,8 +116,18 @@ describe('ManagedLoginPage', () => {
   it('should delete the selected terms document after confirmation', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockPool({
-      [`DELETE ${applicationsApiUrls.termsDocument()}`]: { status: 204 },
+      [applicationsApiUrls.terms]: () => ({
+        body: { termsDocuments: isDeleted ? [] : [createTermsDocument()] },
+      }),
+      [`DELETE ${applicationsApiUrls.termsDocument()}`]: async () => {
+        isDeleted = true;
+        await waitFor(() =>
+          expect(screen.queryByRole('radio', { name: `Select ${TEST_TERMS_ID}` })).toBeNull(),
+        );
+        return { status: 204 };
+      },
     });
     renderApp(PAGE);
     await user.click(await screen.findByRole('radio', { name: `Select ${TEST_TERMS_ID}` }));
@@ -115,6 +137,8 @@ describe('ManagedLoginPage', () => {
 
     // Act
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    // The list is read again before the delete has answered, as polling can do
+    await user.click(screen.getByRole('button', { name: 'Refresh terms documents table' }));
 
     // Assert
     expect(await screen.findByText(`Terms document ${TEST_TERMS_ID} deleted.`)).toBeVisible();

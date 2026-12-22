@@ -71,7 +71,8 @@ export function UserPoolListPage() {
   const { data: pools, error, isPending, isFetching, refetch } = useUserPools();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingPool, setDeletingPool] = useState<UserPoolSummary | null>(null);
   const createButton = (
     <Button onClick={() => navigate(cognitoPaths.setUpApplication)}>Create user pool</Button>
   );
@@ -143,7 +144,10 @@ export function UserPoolListPage() {
                     loading={isFetching && !isPending}
                     onClick={() => void refetch()}
                   />
-                  <Button disabled={!selectedPool} onClick={() => setIsDeleteModalOpen(true)}>
+                  <Button
+                    disabled={!selectedPool}
+                    onClick={() => setDeletingPool(selectedPool ?? null)}
+                  >
                     Delete
                   </Button>
                   <Button variant="primary" onClick={() => navigate(cognitoPaths.setUpApplication)}>
@@ -173,12 +177,12 @@ export function UserPoolListPage() {
           }
         />
       </SpaceBetween>
-      {isDeleteModalOpen && selectedPool && (
+      {deletingPool && (
         <DeleteUserPoolModal
-          pool={selectedPool}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          pool={deletingPool}
+          onDismiss={() => setDeletingPool(null)}
           onDeleted={() => {
-            setIsDeleteModalOpen(false);
+            setDeletingPool(null);
             actions.setSelectedItems([]);
           }}
         />

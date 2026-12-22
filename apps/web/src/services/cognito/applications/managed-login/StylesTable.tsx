@@ -75,7 +75,8 @@ export function StylesTable({ poolId }: { poolId: string }) {
   const navigate = useNavigate();
   const { data: styles, error, isPending, isFetching, refetch } = useStyles(poolId);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingStyle, setDeletingStyle] = useState<ManagedLoginStyle | null>(null);
   const createPath = applicationsPaths.createStyle(poolId);
 
   const columnDefinitions: TableProps.ColumnDefinition<ManagedLoginStyle>[] = [
@@ -157,7 +158,10 @@ export function StylesTable({ poolId }: { poolId: string }) {
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />
-                <Button disabled={!selectedStyle} onClick={() => setIsDeleteModalOpen(true)}>
+                <Button
+                  disabled={!selectedStyle}
+                  onClick={() => setDeletingStyle(selectedStyle ?? null)}
+                >
                   Delete
                 </Button>
                 <Button variant="primary" onClick={() => navigate(createPath)}>
@@ -186,11 +190,11 @@ export function StylesTable({ poolId }: { poolId: string }) {
           />
         }
       />
-      {isDeleteModalOpen && selectedStyle && (
+      {deletingStyle && (
         <DeleteStyleModal
           poolId={poolId}
-          style={selectedStyle}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          style={deletingStyle}
+          onDismiss={() => setDeletingStyle(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

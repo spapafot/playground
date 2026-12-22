@@ -101,7 +101,8 @@ export function ApiListPage() {
   const { data: apis, error, isPending, isFetching, refetch } = useApis();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingApis, setDeletingApis] = useState<readonly ApiSummary[]>([]);
   const createApiButton = (
     <Button onClick={() => navigate(apigatewayPaths.createApi)}>Create API</Button>
   );
@@ -171,7 +172,7 @@ export function ApiListPage() {
                 />
                 <Button
                   disabled={selectedApis.length === 0}
-                  onClick={() => setIsDeleteModalOpen(true)}
+                  onClick={() => setDeletingApis(selectedApis)}
                 >
                   Delete
                 </Button>
@@ -210,10 +211,10 @@ export function ApiListPage() {
           />
         }
       />
-      {isDeleteModalOpen && selectedApis.length > 0 && (
+      {deletingApis.length > 0 && (
         <DeleteApisModal
-          apis={selectedApis}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          apis={deletingApis}
+          onDismiss={() => setDeletingApis([])}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

@@ -58,7 +58,8 @@ export function BrowsersTable() {
   const deleteBrowser = useDeleteBrowser();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingBrowser, setDeletingBrowser] = useState<BrowserSummary | null>(null);
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(browsers ?? [], {
       filtering: {
@@ -109,7 +110,7 @@ export function BrowsersTable() {
             description={DESCRIPTION}
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button disabled={!deletable} onClick={() => setIsDeleting(true)}>
+                <Button disabled={!deletable} onClick={() => setDeletingBrowser(deletable)}>
                   Delete
                 </Button>
                 <Button variant="primary" onClick={() => navigate(toolsPaths.createBrowser)}>
@@ -138,14 +139,14 @@ export function BrowsersTable() {
           />
         }
       />
-      {isDeleting && deletable && (
+      {deletingBrowser && (
         <DeleteResourceModal
           label="browser"
           title="Browser"
-          name={deletable.name}
+          name={deletingBrowser.name}
           isDeleting={deleteBrowser.isPending}
-          deleteResource={() => deleteBrowser.mutateAsync(deletable.id)}
-          onDismiss={() => setIsDeleting(false)}
+          deleteResource={() => deleteBrowser.mutateAsync(deletingBrowser.id)}
+          onDismiss={() => setDeletingBrowser(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

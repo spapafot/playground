@@ -14,7 +14,7 @@ import { useAgentRuntimeEndpoints } from '../runtime-queries';
 import type { AgentRuntimeEndpoint } from '../runtime-types';
 import { AddEndpointModal, DeleteEndpointModal, EditEndpointModal } from './EndpointModals';
 
-type EndpointDialog = 'add' | 'edit' | 'delete' | null;
+type EndpointDialog = 'add' | 'edit' | null;
 
 interface EndpointsTableProps {
   agentRuntimeId: string;
@@ -36,6 +36,8 @@ export function EndpointsTable({ agentRuntimeId, latestVersion }: EndpointsTable
   } = useAgentRuntimeEndpoints(agentRuntimeId);
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [dialog, setDialog] = useState<EndpointDialog>(null);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingName, setDeletingName] = useState<string | null>(null);
   const selected = (endpoints ?? []).find((endpoint) => endpoint.name === selectedName);
   const canChange = Boolean(selected) && !isTransitional(selected?.status ?? null);
 
@@ -112,7 +114,7 @@ export function EndpointsTable({ agentRuntimeId, latestVersion }: EndpointsTable
                 <Button
                   ariaLabel="Delete endpoint"
                   disabled={!canChange}
-                  onClick={() => setDialog('delete')}
+                  onClick={() => setDeletingName(selectedName)}
                 >
                   Delete
                 </Button>
@@ -148,13 +150,13 @@ export function EndpointsTable({ agentRuntimeId, latestVersion }: EndpointsTable
           onDismiss={() => setDialog(null)}
         />
       )}
-      {dialog === 'delete' && selected && (
+      {deletingName !== null && (
         <DeleteEndpointModal
           agentRuntimeId={agentRuntimeId}
-          endpointName={selected.name}
-          onDismiss={() => setDialog(null)}
+          endpointName={deletingName}
+          onDismiss={() => setDeletingName(null)}
           onDeleted={() => {
-            setDialog(null);
+            setDeletingName(null);
             setSelectedName(null);
           }}
         />

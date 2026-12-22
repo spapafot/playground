@@ -39,7 +39,8 @@ export function AppClientListPage() {
   const navigate = useNavigate();
   const { data: appClients, error, isPending, isFetching, refetch } = useAppClients(poolId);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingClient, setDeletingClient] = useState<AppClientSummary | null>(null);
   const createAction = (
     <Button onClick={() => navigate(applicationsPaths.createAppClient(poolId))}>
       Create app client
@@ -139,7 +140,10 @@ export function AppClientListPage() {
                     loading={isFetching && !isPending}
                     onClick={() => void refetch()}
                   />
-                  <Button disabled={!selectedClient} onClick={() => setIsDeleteModalOpen(true)}>
+                  <Button
+                    disabled={!selectedClient}
+                    onClick={() => setDeletingClient(selectedClient ?? null)}
+                  >
                     Delete
                   </Button>
                   <Button
@@ -172,11 +176,11 @@ export function AppClientListPage() {
           }
         />
       </SpaceBetween>
-      {isDeleteModalOpen && selectedClient && (
+      {deletingClient && (
         <DeleteAppClientModal
           poolId={poolId}
-          appClient={selectedClient}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          appClient={deletingClient}
+          onDismiss={() => setDeletingClient(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

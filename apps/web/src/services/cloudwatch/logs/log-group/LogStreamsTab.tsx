@@ -74,7 +74,8 @@ export function LogStreamsTab({ logGroupName }: { logGroupName: string }) {
   const [isExactMatch, setIsExactMatch] = useState(false);
   const [pageSize, setPageSize] = useState(LOG_STREAMS_PAGE_SIZE);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingStreams, setDeletingStreams] = useState<readonly LogStreamSummary[]>([]);
   const streamsQuery = useLogStreams(logGroupName, serverPrefix);
   const { error, isPending, isFetching, refetch, hasNextPage, fetchNextPage } = streamsQuery;
   const isFetchingNextPage = streamsQuery.isFetchingNextPage;
@@ -157,7 +158,7 @@ export function LogStreamsTab({ logGroupName }: { logGroupName: string }) {
                 />
                 <Button
                   disabled={selectedStreams.length === 0}
-                  onClick={() => setIsDeleteModalOpen(true)}
+                  onClick={() => setDeletingStreams(selectedStreams)}
                 >
                   Delete
                 </Button>
@@ -241,12 +242,12 @@ export function LogStreamsTab({ logGroupName }: { logGroupName: string }) {
           onDismiss={() => setIsCreateModalOpen(false)}
         />
       )}
-      {isDeleteModalOpen && selectedStreams.length > 0 && (
+      {deletingStreams.length > 0 && (
         <DeleteLogStreamsModal
           logGroupName={logGroupName}
-          logStreamNames={selectedStreams.map((stream) => stream.name)}
+          logStreamNames={deletingStreams.map((stream) => stream.name)}
           onDeleted={() => actions.setSelectedItems([])}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          onDismiss={() => setDeletingStreams([])}
         />
       )}
     </SpaceBetween>

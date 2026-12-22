@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -76,9 +76,18 @@ describe('AppClientListPage', () => {
   it('should delete the selected client once its name is typed', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockPool({
-      [applicationsApiUrls.appClients]: { body: { appClients: [createAppClientSummary()] } },
-      [`DELETE ${applicationsApiUrls.appClient()}`]: { status: 204 },
+      [applicationsApiUrls.appClients]: () => ({
+        body: { appClients: isDeleted ? [] : [createAppClientSummary()] },
+      }),
+      [`DELETE ${applicationsApiUrls.appClient()}`]: async () => {
+        isDeleted = true;
+        await waitFor(() =>
+          expect(screen.queryByRole('radio', { name: 'Select lc-cog-apps-web' })).toBeNull(),
+        );
+        return { status: 204 };
+      },
     });
     renderApp(LIST_PAGE);
     await user.click(await screen.findByRole('radio', { name: 'Select lc-cog-apps-web' }));
@@ -90,6 +99,8 @@ describe('AppClientListPage', () => {
     // Act
     await user.type(within(dialog).getByPlaceholderText('lc-cog-apps-web'), 'lc-cog-apps-web');
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    // The list is read again before the delete has answered, as polling can do
+    await user.click(screen.getByRole('button', { name: 'Refresh app clients' }));
 
     // Assert
     expect(await screen.findByText('App client lc-cog-apps-web deleted.')).toBeInTheDocument();
@@ -328,6 +339,37 @@ describe('AppClientDetailPage', () => {
 
     // Assert: the detail page's only Delete button belongs to the secrets table
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  });
+
+  it('should delete one of two client secrets after confirmation', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const createDate = '2026-11-20T10:00:00.000Z';
+    const secretUrl = `${applicationsApiUrls.clientSecrets()}/${TEST_CLIENT_ID}--1`;
+    let secretIds = [`${TEST_CLIENT_ID}--1`, `${TEST_CLIENT_ID}--2`];
+    const fetchMock = mockDetail({
+      [applicationsApiUrls.clientSecrets()]: () => ({
+        body: {
+          clientSecrets: secretIds.map((clientSecretId) => ({ clientSecretId, createDate })),
+        },
+      }),
+      [`DELETE ${secretUrl}`]: () => {
+        secretIds = secretIds.slice(1);
+        return { status: 204 };
+      },
+    });
+    renderApp(DETAIL_PAGE);
+    await user.click(await screen.findByRole('radio', { name: `Select ${TEST_CLIENT_ID}--1` }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
+
+    // Assert
+    expect(await screen.findByText('Client secret deleted.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'DELETE', secretUrl)).toHaveLength(1);
   });
 
   it('should leave out the client secrets of a public client', async () => {

@@ -29,7 +29,7 @@ import {
 import type { DatabaseSnapshotSummary, DatabaseSummary } from './databases-types';
 import { EditWindowModal } from './EditWindowModal';
 
-type OpenModal = 'backup-window' | 'maintenance-window' | 'create-snapshot' | 'delete-snapshot';
+type OpenModal = 'backup-window' | 'maintenance-window' | 'create-snapshot';
 
 function withUtc(window: string | null): string {
   return window ? `${window} UTC` : EMPTY_VALUE;
@@ -87,6 +87,8 @@ function DeleteSnapshotModal({ snapshotName, onClose }: DeleteSnapshotModalProps
  */
 export function SnapshotsBackupsTab({ database }: { database: DatabaseSummary }) {
   const [openModal, setOpenModal] = useState<OpenModal | null>(null);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingName, setDeletingName] = useState<string | null>(null);
   const [selected, setSelected] = useState<DatabaseSnapshotSummary | null>(null);
   const navigate = useNavigate();
   const snapshots = useDatabaseSnapshots();
@@ -205,7 +207,7 @@ export function SnapshotsBackupsTab({ database }: { database: DatabaseSummary })
                 <SpaceBetween direction="horizontal" size="xs">
                   <Button
                     disabled={!selectedSnapshot}
-                    onClick={() => setOpenModal('delete-snapshot')}
+                    onClick={() => setDeletingName(selectedSnapshot?.name ?? null)}
                   >
                     Delete
                   </Button>
@@ -294,11 +296,11 @@ export function SnapshotsBackupsTab({ database }: { database: DatabaseSummary })
       {openModal === 'create-snapshot' && (
         <CreateSnapshotModal databaseName={database.name} onClose={() => setOpenModal(null)} />
       )}
-      {openModal === 'delete-snapshot' && selectedSnapshot && (
+      {deletingName !== null && (
         <DeleteSnapshotModal
-          snapshotName={selectedSnapshot.name}
+          snapshotName={deletingName}
           onClose={() => {
-            setOpenModal(null);
+            setDeletingName(null);
             setSelected(null);
           }}
         />

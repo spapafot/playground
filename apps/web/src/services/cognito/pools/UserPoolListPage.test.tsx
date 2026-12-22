@@ -92,9 +92,13 @@ describe('UserPoolListPage', () => {
   it('should delete the selected pool once its name is typed', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockApi({
-      [cognitoApiUrls.userPools]: { body: { userPools: [ordersPool] } },
-      [`DELETE ${cognitoApiUrls.userPool()}`]: { status: 204 },
+      [cognitoApiUrls.userPools]: () => ({ body: { userPools: isDeleted ? [] : [ordersPool] } }),
+      [`DELETE ${cognitoApiUrls.userPool()}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
     });
     renderApp(LIST_PATH);
     const radio = await screen.findByRole('radio', { name: 'Select orders-pool' });

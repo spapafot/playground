@@ -169,7 +169,16 @@ describe('GuardrailDetailsPage', () => {
   it('should delete the selected version', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockDetailsApi({ [`DELETE ${VERSIONS_API}/1`]: { status: 204 } });
+    let isDeleted = false;
+    const fetchMock = mockDetailsApi({
+      [`GET ${VERSIONS_API}`]: () => ({
+        body: { versions: isDeleted ? [] : [guardrailSummary({ version: '1' })] },
+      }),
+      [`DELETE ${VERSIONS_API}/1`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
+    });
     renderApp(DETAILS_PATH);
     await user.click(await screen.findByRole('radio', { name: 'Select Version 1' }));
 

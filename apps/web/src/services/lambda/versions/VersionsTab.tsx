@@ -90,7 +90,9 @@ export function VersionsTab({ functionName }: VersionsTabProps) {
   const { data: aliases } = useAliases(functionName);
   const deleteVersion = useDeleteVersion(functionName);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [openModal, setOpenModal] = useState<'publish' | 'delete' | null>(null);
+  const [isPublishing, setIsPublishing] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingVersion, setDeletingVersion] = useState<string | null>(null);
   // Stable column objects: the table matches its sorting column by identity
   const columns = useMemo(() => columnDefinitions(functionName), [functionName]);
   const rows: VersionRow[] = (versions ?? []).map((version) => ({
@@ -109,7 +111,7 @@ export function VersionsTab({ functionName }: VersionsTabProps) {
           <EmptyState
             title="No versions"
             description="This function does not have any published versions."
-            action={<Button onClick={() => setOpenModal('publish')}>Publish new version</Button>}
+            action={<Button onClick={() => setIsPublishing(true)}>Publish new version</Button>}
           />
         ),
         noMatch: <EmptyState title="No matches" description="No versions match the search." />,
@@ -123,18 +125,18 @@ export function VersionsTab({ functionName }: VersionsTabProps) {
   const selected = collectionProps.selectedItems?.[0];
 
   function confirmDelete(): void {
-    if (!selected) return;
-    deleteVersion.mutate(selected.version, {
+    if (deletingVersion === null) return;
+    deleteVersion.mutate(deletingVersion, {
       onSuccess: () => {
         notify({
           type: 'success',
-          content: `Version ${selected.version} of function ${functionName} deleted successfully.`,
+          content: `Version ${deletingVersion} of function ${functionName} deleted successfully.`,
         });
         actions.setSelectedItems([]);
       },
       onError: (deleteError) =>
-        reportError(deleteError, `Failed to delete version ${selected.version}`),
-      onSettled: () => setOpenModal(null),
+        reportError(deleteError, `Failed to delete version ${deletingVersion}`),
+      onSettled: () => setDeletingVersion(null),
     });
   }
 
@@ -173,10 +175,13 @@ export function VersionsTab({ functionName }: VersionsTabProps) {
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />
-                <Button disabled={!selected} onClick={() => setOpenModal('delete')}>
+                <Button
+                  disabled={!selected}
+                  onClick={() => setDeletingVersion(selected?.version ?? null)}
+                >
                   Delete version
                 </Button>
-                <Button onClick={() => setOpenModal('publish')}>Publish new version</Button>
+                <Button onClick={() => setIsPublishing(true)}>Publish new version</Button>
               </SpaceBetween>
             }
           >
@@ -200,16 +205,16 @@ export function VersionsTab({ functionName }: VersionsTabProps) {
           />
         }
       />
-      {openModal === 'publish' && (
-        <PublishVersionModal functionName={functionName} onDismiss={() => setOpenModal(null)} />
+      {isPublishing && (
+        <PublishVersionModal functionName={functionName} onDismiss={() => setIsPublishing(false)} />
       )}
-      {openModal === 'delete' && selected && (
+      {deletingVersion !== null && (
         <ConfirmModal
-          title={`Delete version ${selected.version}`}
+          title={`Delete version ${deletingVersion}`}
           confirmLabel="Delete"
           loading={deleteVersion.isPending}
           onConfirm={confirmDelete}
-          onDismiss={() => setOpenModal(null)}
+          onDismiss={() => setDeletingVersion(null)}
         >
           Deleting a version permanently removes it. Aliases that point to it must be changed first.
         </ConfirmModal>

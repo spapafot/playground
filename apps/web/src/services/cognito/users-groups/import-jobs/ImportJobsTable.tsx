@@ -90,7 +90,8 @@ export function ImportJobsTable({ poolId }: { poolId: string }) {
   const startJob = useStartImportJob(poolId);
   const stopJob = useStopImportJob(poolId);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isStopModalOpen, setIsStopModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [stoppingJob, setStoppingJob] = useState<UserImportJob | null>(null);
   const createJobPath = usersGroupsPaths.createImportJob(poolId);
   useRefreshUsersAfterImport(poolId, jobs.data?.some(isImportJobRunning) ?? false);
 
@@ -135,7 +136,7 @@ export function ImportJobsTable({ poolId }: { poolId: string }) {
     stopJob.mutate(job.jobId, {
       onSuccess: () => notify({ type: 'success', content: `Import job ${job.jobName} stopped.` }),
       onError: (error) => reportError(error, `Failed to stop import job ${job.jobName}`),
-      onSettled: () => setIsStopModalOpen(false),
+      onSettled: () => setStoppingJob(null),
     });
   }
 
@@ -186,7 +187,7 @@ export function ImportJobsTable({ poolId }: { poolId: string }) {
                 </Button>
                 <Button
                   disabled={!selectedJob || !STOPPABLE_STATUSES.has(selectedJob.status)}
-                  onClick={() => setIsStopModalOpen(true)}
+                  onClick={() => setStoppingJob(selectedJob ?? null)}
                 >
                   Stop
                 </Button>
@@ -214,15 +215,15 @@ export function ImportJobsTable({ poolId }: { poolId: string }) {
           />
         }
       />
-      {isStopModalOpen && selectedJob && (
+      {stoppingJob && (
         <ConfirmActionModal
           header="Stop import job?"
           confirmLabel="Stop"
           loading={stopJob.isPending}
-          onConfirm={() => stop(selectedJob)}
-          onDismiss={() => setIsStopModalOpen(false)}
+          onConfirm={() => stop(stoppingJob)}
+          onDismiss={() => setStoppingJob(null)}
         >
-          Stop the import job <b>{selectedJob.jobName}</b>? Users it has already imported stay in
+          Stop the import job <b>{stoppingJob.jobName}</b>? Users it has already imported stay in
           the user pool. A stopped job cannot be started again.
         </ConfirmActionModal>
       )}

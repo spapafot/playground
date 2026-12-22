@@ -2,7 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
 import {
   createTestImportJob,
@@ -186,9 +192,14 @@ describe('UsersPage', () => {
       const user = userEvent.setup();
       const running = createTestImportJob({ status: 'Pending' });
       const stopUrl = usersGroupsApiUrls.importJobAction(running.jobId, 'stop');
+      let job = running;
       const fetchMock = mockUsersApi({
-        [usersGroupsApiUrls.importJobs()]: { body: { importJobs: [running] } },
-        [`POST ${stopUrl}`]: { body: { importJob: { ...running, status: 'Stopping' } } },
+        [usersGroupsApiUrls.users()]: lateRoute({ body: { users: [ana, bob] } }),
+        [usersGroupsApiUrls.importJobs()]: () => ({ body: { importJobs: [job] } }),
+        [`POST ${stopUrl}`]: () => {
+          job = { ...running, status: 'Stopping' };
+          return { body: { importJob: job } };
+        },
       });
       renderApp(USERS_PATH);
       await user.click(await screen.findByRole('radio', { name: `Select ${running.jobName}` }));

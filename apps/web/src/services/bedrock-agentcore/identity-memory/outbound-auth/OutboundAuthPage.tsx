@@ -96,7 +96,8 @@ export function OutboundAuthPage() {
   const { data: clients, error, isPending, isFetching, refetch } = useOAuthClients();
   const deleteClients = useDeleteOAuthClients();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingClient, setDeletingClient] = useState<OAuthClientSummary | null>(null);
 
   function openAddForm(): void {
     navigate(identityMemoryPaths.addOAuthClient);
@@ -194,7 +195,7 @@ export function OutboundAuthPage() {
                     loading={isFetching && !isPending}
                     onClick={() => void refetch()}
                   />
-                  <Button disabled={!selected} onClick={() => setIsDeleting(true)}>
+                  <Button disabled={!selected} onClick={() => setDeletingClient(selected ?? null)}>
                     Delete
                   </Button>
                   <Button
@@ -238,14 +239,14 @@ export function OutboundAuthPage() {
         />
         <TokenVaultContainer />
       </SpaceBetween>
-      {isDeleting && selected && (
+      {deletingClient && (
         <DeleteResourcesModal
-          resources={[{ key: selected.name, name: selected.name }]}
+          resources={[{ key: deletingClient.name, name: deletingClient.name }]}
           labels={['OAuth client', 'OAuth clients']}
           title="OAuth client"
           isDeleting={deleteClients.isPending}
           deleteResources={(names) => deleteClients.mutateAsync(names)}
-          onDismiss={() => setIsDeleting(false)}
+          onDismiss={() => setDeletingClient(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

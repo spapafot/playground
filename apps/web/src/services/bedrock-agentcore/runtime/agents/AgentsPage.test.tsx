@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -82,8 +82,11 @@ describe('AgentsPage', () => {
       [API.runtimes]: () => ({
         body: { agentRuntimes: deleted ? [] : [createSummary()] },
       }),
-      [`DELETE ${API.runtime(RUNTIME_ID)}`]: () => {
+      [`DELETE ${API.runtime(RUNTIME_ID)}`]: async () => {
         deleted = true;
+        await waitFor(() =>
+          expect(screen.queryByRole('radio', { name: `Select ${RUNTIME_NAME}` })).toBeNull(),
+        );
         return { status: 204 };
       },
     });
@@ -95,6 +98,8 @@ describe('AgentsPage', () => {
     // Act
     await user.type(within(dialog).getByRole('textbox'), 'delete');
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    // The list is read again before the delete has answered, as polling can do
+    await user.click(screen.getByRole('button', { name: 'Refresh agents' }));
 
     // Assert
     expect(await screen.findByText(`Agent ${RUNTIME_NAME} deleted.`)).toBeVisible();

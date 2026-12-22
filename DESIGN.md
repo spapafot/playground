@@ -199,7 +199,7 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 
 - Always confirmed. Simple cases use a modal with "Cancel" and a primary button; the console's typed confirmations ("To confirm deletion, type ...") are kept where the console has them.
 - On success: return to the list and show a green flash message.
-- Open the dialog from state that holds the resource to delete, not from the table selection: the refreshed list drops the row, and a dialog that goes with it never shows its message.
+- Open the dialog from state that holds the resource to delete, not from the table selection: the refreshed list drops the row, and a dialog that goes with it never shows its message. Render the dialog on the page, not in a table or panel that an empty list replaces.
 - The page of a deleted resource stays up until the next page is ready. Drop its queries with `removeQueriesOnceUnused` or `refreshAfterDelete` (`apps/web/src/api`), so the page does not ask for it again and get a 404.
 
 ### Feedback states

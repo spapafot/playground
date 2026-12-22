@@ -57,10 +57,16 @@ describe('PromptRoutersPage', () => {
   it('should delete the selected routers from Actions', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockApi({
       [API.modelOptions]: { body: MODEL_OPTIONS },
-      [API.customRouters]: { body: { promptRouters: [createCustomRouter()] } },
-      [`DELETE ${API.router(CUSTOM_ROUTER_ARN)}`]: { status: 204 },
+      [API.customRouters]: () => ({
+        body: { promptRouters: isDeleted ? [] : [createCustomRouter()] },
+      }),
+      [`DELETE ${API.router(CUSTOM_ROUTER_ARN)}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
     });
     renderApp(PAGE);
     await user.click(await screen.findByRole('checkbox', { name: 'Select lc-router' }));

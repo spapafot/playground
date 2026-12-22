@@ -83,7 +83,8 @@ export function AccessKeysSection({ bucketName }: { bucketName: string }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [isConfirmingDelete, setConfirmingDelete] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const items = accessKeys.data ?? [];
   const selected = items.find((accessKey) => accessKey.accessKeyId === selectedId);
   const isAtLimit = items.length >= MAX_ACCESS_KEYS;
@@ -100,16 +101,16 @@ export function AccessKeysSection({ bucketName }: { bucketName: string }) {
   }
 
   function confirmDelete(): void {
-    if (!selected) return;
-    deleteAccessKey.mutate(selected.accessKeyId, {
+    if (deletingId === null) return;
+    deleteAccessKey.mutate(deletingId, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Deleted the access key ${selected.accessKeyId}.` });
+        notify({ type: 'success', content: `Deleted the access key ${deletingId}.` });
         setSelectedId(null);
-        setConfirmingDelete(false);
+        setDeletingId(null);
       },
       onError: (error) => {
-        reportError(error, `Failed to delete the access key ${selected.accessKeyId}`);
-        setConfirmingDelete(false);
+        reportError(error, `Failed to delete the access key ${deletingId}`);
+        setDeletingId(null);
       },
     });
   }
@@ -139,7 +140,10 @@ export function AccessKeysSection({ bucketName }: { bucketName: string }) {
             description="Access keys let software outside Lightsail read and write the bucket. A bucket can have up to two keys."
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button disabled={!selected} onClick={() => setConfirmingDelete(true)}>
+                <Button
+                  disabled={!selected}
+                  onClick={() => setDeletingId(selected?.accessKeyId ?? null)}
+                >
                   Delete
                 </Button>
                 <Button
@@ -196,15 +200,15 @@ export function AccessKeysSection({ bucketName }: { bucketName: string }) {
       {createAccessKey.data && (
         <NewAccessKeyModal accessKey={createAccessKey.data} onClose={closeNewKey} />
       )}
-      {isConfirmingDelete && selected && (
+      {deletingId !== null && (
         <Modal
           visible
-          header={`Delete ${selected.accessKeyId}?`}
-          onDismiss={() => setConfirmingDelete(false)}
+          header={`Delete ${deletingId}?`}
+          onDismiss={() => setDeletingId(null)}
           footer={
             <Box float="right">
               <SpaceBetween direction="horizontal" size="xs">
-                <Button variant="link" onClick={() => setConfirmingDelete(false)}>
+                <Button variant="link" onClick={() => setDeletingId(null)}>
                   Cancel
                 </Button>
                 <Button
@@ -218,7 +222,7 @@ export function AccessKeysSection({ bucketName }: { bucketName: string }) {
             </Box>
           }
         >
-          Software that uses <strong>{selected.accessKeyId}</strong> can no longer reach the bucket.
+          Software that uses <strong>{deletingId}</strong> can no longer reach the bucket.
         </Modal>
       )}
     </>

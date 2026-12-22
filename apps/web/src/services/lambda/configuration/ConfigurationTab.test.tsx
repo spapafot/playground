@@ -164,6 +164,47 @@ describe('ConfigurationTab', () => {
     expect(screen.getByText('apigateway.amazonaws.com')).toBeInTheDocument();
   });
 
+  it('should delete the selected statement after confirming', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const statement = {
+      sid: 'apigw-invoke',
+      effect: 'Allow',
+      principal: 'apigateway.amazonaws.com',
+      action: 'lambda:InvokeFunction',
+      resource: detail.functionArn,
+      condition: null,
+      editable: null,
+    };
+    const deleteUrl = functionApiUrl(FUNCTION_NAME, '/policy/statements/apigw-invoke');
+    let isDeleted = false;
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [functionApiUrl(FUNCTION_NAME, '/policy')]: () => ({
+        body: {
+          policy: createFunctionPolicy(
+            isDeleted ? {} : { document: '{}', statements: [statement] },
+          ),
+        },
+      }),
+      [`DELETE ${deleteUrl}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
+    });
+    renderApp(configurationPath('permissions'));
+    await user.click(await screen.findByRole('radio', { name: /apigw-invoke/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Statement apigw-invoke deleted successfully.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'DELETE', deleteUrl)).toHaveLength(1);
+    expect(await screen.findByText("This Lambda function's policy is empty.")).toBeVisible();
+  });
+
   it('should offer to create a function URL when there is none', async () => {
     // Arrange
     mockApi({

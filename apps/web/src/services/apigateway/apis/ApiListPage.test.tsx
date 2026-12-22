@@ -75,8 +75,11 @@ describe('ApiListPage', () => {
           remainingApis = remainingApis.filter((api) => api.id !== httpApi.id);
           return { status: 204 };
         },
-        'DELETE /api/apigateway/rest-apis/restid0001': () => {
+        'DELETE /api/apigateway/rest-apis/restid0001': async () => {
           remainingApis = remainingApis.filter((api) => api.id !== restApi.id);
+          await waitFor(() =>
+            expect(screen.queryByRole('checkbox', { name: 'Select pets-api' })).toBeNull(),
+          );
           return { status: 204 };
         },
       });
@@ -92,6 +95,8 @@ describe('ApiListPage', () => {
       const dialog = within(await screen.findByRole('dialog'));
       await user.type(dialog.getByRole('textbox'), 'confirm');
       await user.click(dialog.getByRole('button', { name: 'Delete' }));
+      // The list is read again before the delete has answered, as polling can do
+      await user.click(screen.getByRole('button', { name: 'Refresh APIs' }));
 
       // Assert
       expect(await screen.findByText('Successfully deleted 2 APIs.')).toBeInTheDocument();

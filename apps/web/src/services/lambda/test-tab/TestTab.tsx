@@ -122,7 +122,8 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
   const [tenantId, setTenantId] = useState('');
   const [isTenantChecked, setIsTenantChecked] = useState(false);
   const [isNameChecked, setIsNameChecked] = useState(false);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingEvent, setDeletingEvent] = useState<TestEventEntry | null>(null);
   const [executed, setExecuted] = useState<ExecutedResult | null>(null);
   const [isLiveTailShown, setIsLiveTailShown] = useState(false);
   const liveTail = useSplitPanel(isLiveTailShown ? liveTailPanel(functionName) : null);
@@ -213,11 +214,9 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
     });
   }
 
-  function deleteEditedEvent(): void {
-    if (!editedEvent) return;
-    const deleted = editedEvent;
+  function deleteEvent(deleted: TestEventEntry): void {
     const onDeleted = () => {
-      setIsDeleteModalOpen(false);
+      setDeletingEvent(null);
       notify({
         type: 'success',
         content: `The test event "${deleted.name}" was successfully deleted.`,
@@ -295,7 +294,7 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
             actions={
               <SpaceBetween direction="horizontal" size="xs">
                 {action === 'edit' && (
-                  <Button disabled={!editedEvent} onClick={() => setIsDeleteModalOpen(true)}>
+                  <Button disabled={!editedEvent} onClick={() => setDeletingEvent(editedEvent)}>
                     Delete
                   </Button>
                 )}
@@ -462,12 +461,12 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
           )}
         </SpaceBetween>
       </Container>
-      {isDeleteModalOpen && editedEvent && (
+      {deletingEvent && (
         <DeleteEventModal
-          eventName={editedEvent.name}
+          eventName={deletingEvent.name}
           isDeleting={deleteShareable.isPending}
-          onConfirm={deleteEditedEvent}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          onConfirm={() => deleteEvent(deletingEvent)}
+          onDismiss={() => setDeletingEvent(null)}
         />
       )}
     </SpaceBetween>

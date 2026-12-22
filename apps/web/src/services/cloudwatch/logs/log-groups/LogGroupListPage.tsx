@@ -55,7 +55,8 @@ export function LogGroupListPage() {
   const [columnDisplay, setColumnDisplay] = useState(DEFAULT_LOG_GROUP_COLUMNS);
   const [isExactMatch, setIsExactMatch] = useState(true);
   const [retentionEdit, setRetentionEdit] = useState<RetentionEdit | null>(null);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingGroups, setDeletingGroups] = useState<readonly LogGroupSummary[]>([]);
   const settingsSummaries = useLogSettingsSummaries();
   const settingsByName = useMemo(
     () => new Map((settingsSummaries.data ?? []).map((summary) => [summary.name, summary])),
@@ -185,7 +186,7 @@ export function LogGroupListPage() {
                   ]}
                   onItemClick={({ detail }) => {
                     if (detail.id === EDIT_RETENTION_ACTION) editRetentionOf(selectedGroups);
-                    if (detail.id === DELETE_ACTION) setIsDeleteModalOpen(true);
+                    if (detail.id === DELETE_ACTION) setDeletingGroups(selectedGroups);
                   }}
                 >
                   Actions
@@ -289,11 +290,11 @@ export function LogGroupListPage() {
           onDismiss={() => setRetentionEdit(null)}
         />
       )}
-      {isDeleteModalOpen && hasSelection && (
+      {deletingGroups.length > 0 && (
         <DeleteLogGroupsModal
-          logGroupNames={selectedGroups.map((group) => group.name)}
+          logGroupNames={deletingGroups.map((group) => group.name)}
           onDeleted={() => actions.setSelectedItems([])}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          onDismiss={() => setDeletingGroups([])}
         />
       )}
     </SpaceBetween>

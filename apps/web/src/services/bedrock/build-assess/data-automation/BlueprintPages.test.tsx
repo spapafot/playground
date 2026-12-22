@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   API,
   BLUEPRINT_ARN,
@@ -107,9 +107,15 @@ describe('BlueprintsPage', () => {
   it('should delete the selected blueprints after the typed confirmation', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockApi({
-      [API.blueprints]: { body: { blueprints: [createBlueprintSummary()] } },
-      [`DELETE ${API.blueprint(BLUEPRINT_ARN)}`]: { status: 204 },
+      [API.blueprints]: () => ({
+        body: { blueprints: isDeleted ? [] : [createBlueprintSummary()] },
+      }),
+      [`DELETE ${API.blueprint(BLUEPRINT_ARN)}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
     });
     renderApp(PAGES.blueprints);
     await user.click(await screen.findByRole('checkbox', { name: 'Select lc-invoice' }));
@@ -196,15 +202,19 @@ describe('BlueprintDetailsPage', () => {
   it('should create a version and delete one', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const versionsPath = `${API.blueprint(BLUEPRINT_ARN)}/versions`;
     const fetchMock = mockApi({
-      [API.blueprint(BLUEPRINT_ARN)]: { body: { blueprint: createBlueprint() } },
-      [versionsPath]: { body: { versions: [createBlueprintVersion()] } },
+      [API.blueprint(BLUEPRINT_ARN)]: lateRoute({ body: { blueprint: createBlueprint() } }),
+      [versionsPath]: () => ({ body: { versions: isDeleted ? [] : [createBlueprintVersion()] } }),
       [`POST ${versionsPath}`]: {
         status: 201,
         body: { version: createBlueprintVersion({ version: '3' }) },
       },
-      [`DELETE ${versionsPath}/2`]: { status: 204 },
+      [`DELETE ${versionsPath}/2`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
     });
     renderApp(PAGES.blueprint(BLUEPRINT_ARN));
 

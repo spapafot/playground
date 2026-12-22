@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../test/test-utils';
 import { createAuroraCluster, createInstance, createRecommendation } from './databases-test-data';
 
 const LIST_PATH = '/rds/databases';
@@ -152,10 +152,14 @@ describe('DatabasesPage', () => {
     it('should stop the selected instance after the acknowledgement', async () => {
       // Arrange
       const user = userEvent.setup();
+      let status = postgres.status;
       const fetchMock = mockApi({
-        [INSTANCES_API]: { body: { instances: [postgres] } },
-        [CLUSTERS_API]: { body: { clusters: [] } },
-        'POST /api/rds/db-instances/lc-pg/stop': { status: 204 },
+        [INSTANCES_API]: () => ({ body: { instances: [{ ...postgres, status }] } }),
+        [CLUSTERS_API]: lateRoute({ body: { clusters: [] } }),
+        'POST /api/rds/db-instances/lc-pg/stop': () => {
+          status = 'stopping';
+          return { status: 204 };
+        },
       });
       renderApp(LIST_PATH);
       await user.click(await screen.findByRole('radio', { name: 'Select lc-pg' }));
@@ -175,6 +179,38 @@ describe('DatabasesPage', () => {
       // Assert
       expect(await screen.findByText('Stopping lc-pg.')).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'POST', '/api/rds/db-instances/lc-pg/stop')).toEqual([{}]);
+    });
+
+    it('should confirm the delete of an instance that already left the list', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let isDeleted = false;
+      const fetchMock = mockApi({
+        [INSTANCES_API]: () => ({ body: { instances: isDeleted ? [] : [postgres] } }),
+        // The instances drop the row while the clusters are still being read again
+        [CLUSTERS_API]: lateRoute({ body: { clusters: [] } }),
+        'DELETE /api/rds/db-instances/lc-pg': () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
+      });
+      renderApp(LIST_PATH);
+      await user.click(await screen.findByRole('radio', { name: 'Select lc-pg' }));
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+      const dialog = within(await screen.findByRole('dialog'));
+
+      // Act
+      await user.click(
+        dialog.getByRole('checkbox', { name: /I acknowledge that upon instance deletion/ }),
+      );
+      await user.type(dialog.getByPlaceholderText('delete me'), 'delete me');
+      await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText('Deleting lc-pg.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'DELETE', '/api/rds/db-instances/lc-pg')).toHaveLength(1);
+      expect(await screen.findByText('No resources to display')).toBeInTheDocument();
     });
 
     it('should list every database at the top level when Group resources is off', async () => {

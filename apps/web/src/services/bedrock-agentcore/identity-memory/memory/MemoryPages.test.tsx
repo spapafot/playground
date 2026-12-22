@@ -46,9 +46,13 @@ describe('Memory', () => {
     it('should delete the selected memory after the typed confirmation', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi({
-        [`GET ${API.memories}`]: { body: { memories: [createMemory()] } },
-        [`DELETE ${API.memory(MEMORY_ID)}`]: { status: 204 },
+        [`GET ${API.memories}`]: () => ({ body: { memories: isDeleted ? [] : [createMemory()] } }),
+        [`DELETE ${API.memory(MEMORY_ID)}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
       });
       renderApp(PAGE);
       await user.click(await screen.findByRole('radio', { name: `Select ${MEMORY_ID}` }));

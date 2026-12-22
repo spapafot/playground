@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createHttpApiDetail,
   createHttpRoute,
@@ -120,7 +120,7 @@ describe('HttpRoutesPage', () => {
     const fetchMock = mockApi({
       [API_PATH]: { body: { api } },
       [ROUTES_API_PATH]: () => ({ body: { routes } }),
-      [`${API_PATH}/integrations`]: { body: { integrations: [] } },
+      [`${API_PATH}/integrations`]: lateRoute({ body: { integrations: [] } }),
       [`${API_PATH}/stages`]: { body: { stages: [] } },
       [`DELETE ${ROUTES_API_PATH}/route01`]: () => {
         routes = [];

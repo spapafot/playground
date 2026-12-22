@@ -82,7 +82,8 @@ function DeleteTermsModal({
 export function TermsTable({ poolId }: { poolId: string }) {
   const navigate = useNavigate();
   const { data: terms, error, isPending, isFetching, refetch } = useTerms(poolId);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingTerms, setDeletingTerms] = useState<TermsRow | null>(null);
   const createPath = applicationsPaths.createTerms(poolId);
 
   const columnDefinitions: TableProps.ColumnDefinition<TermsRow>[] = [
@@ -178,7 +179,10 @@ export function TermsTable({ poolId }: { poolId: string }) {
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />
-                <Button disabled={!selectedTerms} onClick={() => setIsDeleteModalOpen(true)}>
+                <Button
+                  disabled={!selectedTerms}
+                  onClick={() => setDeletingTerms(selectedTerms ?? null)}
+                >
                   Delete
                 </Button>
                 <Button variant="primary" onClick={() => navigate(createPath)}>
@@ -200,11 +204,11 @@ export function TermsTable({ poolId }: { poolId: string }) {
         }
         pagination={<Pagination {...paginationProps} />}
       />
-      {isDeleteModalOpen && selectedTerms && (
+      {deletingTerms && (
         <DeleteTermsModal
           poolId={poolId}
-          terms={selectedTerms}
-          onDismiss={() => setIsDeleteModalOpen(false)}
+          terms={deletingTerms}
+          onDismiss={() => setDeletingTerms(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

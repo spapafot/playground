@@ -155,7 +155,10 @@ export function UserActions({ pool, user }: UserActionsProps) {
     run(id);
   }
 
-  const confirmation = pendingConfirmation ? CONFIRMATIONS[pendingConfirmation] : null;
+  const confirmation = pendingConfirmation && {
+    action: pendingConfirmation,
+    ...CONFIRMATIONS[pendingConfirmation],
+  };
 
   return (
     <>
@@ -169,12 +172,12 @@ export function UserActions({ pool, user }: UserActionsProps) {
           Actions
         </ButtonDropdown>
       </SpaceBetween>
-      {pendingConfirmation && confirmation && (
+      {confirmation && (
         <ConfirmActionModal
           header={confirmation.header}
           confirmLabel={confirmation.confirmLabel}
           loading={runAction.isPending}
-          onConfirm={() => run(pendingConfirmation)}
+          onConfirm={() => run(confirmation.action)}
           onDismiss={() => setPendingConfirmation(null)}
         >
           {confirmation.body(userLabel)}

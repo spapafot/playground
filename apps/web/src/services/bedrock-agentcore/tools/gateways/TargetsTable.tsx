@@ -64,7 +64,8 @@ export function TargetsTable({ gatewayId, disabled }: { gatewayId: string; disab
   const { notify } = useNotifications();
   const reportError = useReportError();
   const navigate = useNavigate();
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingTarget, setDeletingTarget] = useState<TargetSummary | null>(null);
   const addButton = (
     <Button disabled={disabled} onClick={() => navigate(toolsPaths.addTarget(gatewayId))}>
       Add target
@@ -127,7 +128,7 @@ export function TargetsTable({ gatewayId, disabled }: { gatewayId: string; disab
                 >
                   Synchronize
                 </Button>
-                <Button disabled={!actionable} onClick={() => setIsDeleting(true)}>
+                <Button disabled={!actionable} onClick={() => setDeletingTarget(actionable)}>
                   Delete
                 </Button>
                 <Button
@@ -144,14 +145,14 @@ export function TargetsTable({ gatewayId, disabled }: { gatewayId: string; disab
           </Header>
         }
       />
-      {isDeleting && actionable && (
+      {deletingTarget && (
         <DeleteResourceModal
           label="target"
           title="Target"
-          name={actionable.name}
+          name={deletingTarget.name}
           isDeleting={deleteTarget.isPending}
-          deleteResource={() => deleteTarget.mutateAsync(actionable.id)}
-          onDismiss={() => setIsDeleting(false)}
+          deleteResource={() => deleteTarget.mutateAsync(deletingTarget.id)}
+          onDismiss={() => setDeletingTarget(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

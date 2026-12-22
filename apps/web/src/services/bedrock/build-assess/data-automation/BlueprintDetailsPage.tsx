@@ -72,11 +72,12 @@ function VersionsTable({ blueprint }: { blueprint: Blueprint }) {
   const deleteVersion = useDeleteBlueprintVersion();
   const [selected, setSelected] = useState<BlueprintVersion | null>(null);
   const [viewed, setViewed] = useState<BlueprintVersion | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingVersion, setDeletingVersion] = useState<BlueprintVersion | null>(null);
 
   function confirmDelete(): void {
-    if (!selected) return;
-    const version = selected.version;
+    if (!deletingVersion) return;
+    const version = deletingVersion.version;
     deleteVersion.mutate(
       { arn: blueprint.arn, version },
       {
@@ -89,7 +90,7 @@ function VersionsTable({ blueprint }: { blueprint: Blueprint }) {
         },
         onError: (mutationError) =>
           reportError(mutationError, `Failed to delete version ${version}`),
-        onSettled: () => setIsDeleting(false),
+        onSettled: () => setDeletingVersion(null),
       },
     );
   }
@@ -123,7 +124,7 @@ function VersionsTable({ blueprint }: { blueprint: Blueprint }) {
               <Button
                 disabled={!selected}
                 ariaLabel="Delete version"
-                onClick={() => setIsDeleting(true)}
+                onClick={() => setDeletingVersion(selected)}
               >
                 Delete
               </Button>
@@ -169,15 +170,15 @@ function VersionsTable({ blueprint }: { blueprint: Blueprint }) {
           onDismiss={() => setViewed(null)}
         />
       )}
-      {isDeleting && selected && (
+      {deletingVersion && (
         <DeleteConfirmationModal
-          title={`Delete version ${selected.version}?`}
+          title={`Delete version ${deletingVersion.version}?`}
           isDeleting={deleteVersion.isPending}
           onConfirm={confirmDelete}
-          onDismiss={() => setIsDeleting(false)}
+          onDismiss={() => setDeletingVersion(null)}
         >
-          Delete version <b>{selected.version}</b> of the blueprint <b>{blueprint.name}</b>? You
-          can&apos;t undo this action.
+          Delete version <b>{deletingVersion.version}</b> of the blueprint <b>{blueprint.name}</b>?
+          You can&apos;t undo this action.
         </DeleteConfirmationModal>
       )}
     </>

@@ -142,20 +142,21 @@ function MethodsTable({ apiId, resource }: { apiId: string; resource: RestResour
   const flash = useFormFlash('apigateway-rest-api-methods-table');
   const deleteMethod = useDeleteMethod(apiId, resource.id);
   const [selectedMethods, setSelectedMethods] = useState<RestMethodSummary[]>([]);
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingMethod, setDeletingMethod] = useState<RestMethodSummary | null>(null);
   const selectedMethod = selectedMethods[0];
   const createMethodPath = apigatewayPaths.restCreateMethod(apiId, resource.id);
 
   function confirmDelete(): void {
-    if (!selectedMethod) return;
-    const { httpMethod } = selectedMethod;
+    if (!deletingMethod) return;
+    const { httpMethod } = deletingMethod;
     deleteMethod.mutate(httpMethod, {
       onSuccess: () => {
         flash.reportSuccess(`Method ${httpMethod} on ${resource.path} deleted successfully.`);
         setSelectedMethods([]);
       },
       onError: (error) => flash.reportFailure(error, `Failed to delete method ${httpMethod}`),
-      onSettled: () => setIsDeleteOpen(false),
+      onSettled: () => setDeletingMethod(null),
     });
   }
 
@@ -185,7 +186,10 @@ function MethodsTable({ apiId, resource }: { apiId: string; resource: RestResour
             counter={`(${resource.methods.length})`}
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button disabled={!selectedMethod} onClick={() => setIsDeleteOpen(true)}>
+                <Button
+                  disabled={!selectedMethod}
+                  onClick={() => setDeletingMethod(selectedMethod ?? null)}
+                >
                   Delete
                 </Button>
                 <Button variant="primary" onClick={() => navigate(createMethodPath)}>
@@ -198,14 +202,14 @@ function MethodsTable({ apiId, resource }: { apiId: string; resource: RestResour
           </Header>
         }
       />
-      {isDeleteOpen && selectedMethod && (
+      {deletingMethod && (
         <ConfirmDeleteModal
           title="Delete method?"
           loading={deleteMethod.isPending}
           onConfirm={confirmDelete}
-          onDismiss={() => setIsDeleteOpen(false)}
+          onDismiss={() => setDeletingMethod(null)}
         >
-          Are you sure you want to delete the <b>{selectedMethod.httpMethod}</b> method of{' '}
+          Are you sure you want to delete the <b>{deletingMethod.httpMethod}</b> method of{' '}
           <b>{resource.path}</b>? You can&apos;t undo this action.
         </ConfirmDeleteModal>
       )}

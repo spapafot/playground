@@ -259,7 +259,7 @@ function SettingsEditor({
   );
 }
 
-type Dialog = 'edit-selected' | 'delete-selected' | 'edit-default' | null;
+type Dialog = 'edit-selected' | 'edit-default' | null;
 
 function SettingsPanels({
   kind,
@@ -277,6 +277,8 @@ function SettingsPanels({
   const flash = useFormFlash('apigateway-http-api-settings-panels');
   const deleteSettings = useDeleteRouteSettings(apiId);
   const [dialog, setDialog] = useState<Dialog>(null);
+  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [deletingRouteKey, setDeletingRouteKey] = useState<string | null>(null);
   const text = TEXT[kind];
   const selected = stage.routeSettings.find((entry) => entry.routeKey === selectedRouteKey);
 
@@ -290,7 +292,7 @@ function SettingsPanels({
         },
         onError: (error) =>
           flash.reportFailure(error, `Failed to delete the settings of ${routeKey}`),
-        onSettled: () => setDialog(null),
+        onSettled: () => setDeletingRouteKey(null),
       },
     );
   }
@@ -309,7 +311,7 @@ function SettingsPanels({
                 <SpaceBetween direction="horizontal" size="xs">
                   <Button
                     ariaLabel="Delete route settings"
-                    onClick={() => setDialog('delete-selected')}
+                    onClick={() => setDeletingRouteKey(selected.routeKey)}
                   >
                     Delete
                   </Button>
@@ -383,14 +385,14 @@ function SettingsPanels({
           onDismiss={() => setDialog(null)}
         />
       )}
-      {dialog === 'delete-selected' && selected && (
+      {deletingRouteKey !== null && (
         <ConfirmDeleteModal
           title="Delete route settings"
           loading={deleteSettings.isPending}
-          onConfirm={() => confirmDelete(selected.routeKey)}
-          onDismiss={() => setDialog(null)}
+          onConfirm={() => confirmDelete(deletingRouteKey)}
+          onDismiss={() => setDeletingRouteKey(null)}
         >
-          Are you sure you want to delete the settings of the route <b>{selected.routeKey}</b> on
+          Are you sure you want to delete the settings of the route <b>{deletingRouteKey}</b> on
           stage <b>{stage.name}</b>? Its throttling and metrics settings both go, and the route uses
           the default route settings again.
         </ConfirmDeleteModal>
