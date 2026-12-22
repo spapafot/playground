@@ -1,14 +1,22 @@
 import {
-  DescribeTaskDefinitionCommand,
   DescribeTasksCommand,
   ListTasksCommand,
   RunTaskCommand,
   StopTaskCommand,
+  type Attachment,
   type Container,
   type DesiredStatus,
   type Task,
   type TaskOverride,
 } from '@aws-sdk/client-ecs';
+import {
+  describeTaskSetup,
+  type ContainerLogConfiguration,
+  type ContainerMountPoint,
+  type ContainerPortMapping,
+  type TaskSetup,
+  type TaskVolumeType,
+} from '../container-setup.js';
 import {
   arnName,
   chunk,
@@ -28,6 +36,7 @@ import type { EcsContext } from '../ecs-context.js';
 
 const DESCRIBE_TASKS_LIMIT = 100;
 const ENI_ATTACHMENT_TYPE = 'ElasticNetworkInterface';
+const EBS_ATTACHMENT_TYPE = 'AmazonElasticBlockStorage';
 const CPU_ARCHITECTURE_ATTRIBUTE = 'ecs.cpu-architecture';
 
 export type DesiredStatusFilter = 'RUNNING' | 'STOPPED' | 'ANY';
@@ -64,6 +73,19 @@ export interface TaskContainer {
   reason: string | null;
   /** From the task definition; null when it can no longer be described. */
   essential: boolean | null;
+  /** The awslogs group and stream prefix, or null when the container logs elsewhere. */
+  logConfiguration: ContainerLogConfiguration | null;
+  portMappings: ContainerPortMapping[];
+  mountPoints: ContainerMountPoint[];
+}
+
+export interface TaskVolume {
+  name: string;
+  type: TaskVolumeType;
+  /** The EBS volume or the EFS file system behind it; null for a bind mount. */
+  resourceId: string | null;
+  /** The EBS volume's attachment status. */
+  status: string | null;
 }
 
 export interface TaskNetwork {
@@ -84,6 +106,7 @@ export interface TaskDetail extends TaskSummary {
   stoppedReason: string | null;
   network: TaskNetwork | null;
   containers: TaskContainer[];
+  volumes: TaskVolume[];
   tags: TagMap;
 }
 
@@ -140,22 +163,43 @@ export function toTaskSummary(task: Task): TaskSummary {
   };
 }
 
+function attachmentDetail(attachment: Attachment, name: string): string | null {
+  return attachment.details?.find((candidate) => candidate.name === name)?.value ?? null;
+}
+
 function toTaskNetwork(task: Task): TaskNetwork | null {
   const attachment = task.attachments?.find((candidate) => candidate.type === ENI_ATTACHMENT_TYPE);
   if (!attachment) return null;
-  const detail = (name: string) =>
-    attachment.details?.find((candidate) => candidate.name === name)?.value ?? null;
   return {
-    subnetId: detail('subnetId'),
-    networkInterfaceId: detail('networkInterfaceId'),
-    privateIpv4Address: detail('privateIPv4Address'),
-    macAddress: detail('macAddress'),
+    subnetId: attachmentDetail(attachment, 'subnetId'),
+    networkInterfaceId: attachmentDetail(attachment, 'networkInterfaceId'),
+    privateIpv4Address: attachmentDetail(attachment, 'privateIPv4Address'),
+    macAddress: attachmentDetail(attachment, 'macAddress'),
     attachmentStatus: attachment.status ?? null,
   };
 }
 
-function toTaskContainer(container: Container, essentials: Map<string, boolean>): TaskContainer {
+/** The task definition's volumes, with the EBS volume ECS made for the task from its attachment. */
+function toTaskVolumes(task: Task, setup: TaskSetup | null): TaskVolume[] {
+  const ebsAttachments = (task.attachments ?? []).filter(
+    (attachment) => attachment.type === EBS_ATTACHMENT_TYPE,
+  );
+  return (setup?.volumes ?? []).map(({ name, type, efsFileSystemId }) => {
+    const attachment = ebsAttachments.find(
+      (candidate) => attachmentDetail(candidate, 'volumeName') === name,
+    );
+    return {
+      name,
+      type,
+      resourceId: attachment ? attachmentDetail(attachment, 'volumeId') : efsFileSystemId,
+      status: attachment?.status ?? null,
+    };
+  });
+}
+
+function toTaskContainer(container: Container, setup: TaskSetup | null): TaskContainer {
   const name = container.name ?? '';
+  const definition = setup?.containers.find((candidate) => candidate.name === name);
   return {
     name,
     image: container.image ?? null,
@@ -164,11 +208,14 @@ function toTaskContainer(container: Container, essentials: Map<string, boolean>)
     healthStatus: container.healthStatus ?? null,
     exitCode: container.exitCode ?? null,
     reason: container.reason ?? null,
-    essential: essentials.get(name) ?? null,
+    essential: definition?.essential ?? null,
+    logConfiguration: definition?.logConfiguration ?? null,
+    portMappings: definition?.portMappings ?? [],
+    mountPoints: definition?.mountPoints ?? [],
   };
 }
 
-export function toTaskDetail(task: Task, essentials: Map<string, boolean>): TaskDetail {
+export function toTaskDetail(task: Task, setup: TaskSetup | null): TaskDetail {
   const architecture = task.attributes?.find(
     (attribute) => attribute.name === CPU_ARCHITECTURE_ATTRIBUTE,
   );
@@ -182,7 +229,8 @@ export function toTaskDetail(task: Task, essentials: Map<string, boolean>): Task
     stopCode: task.stopCode ?? null,
     stoppedReason: task.stoppedReason ?? null,
     network: toTaskNetwork(task),
-    containers: (task.containers ?? []).map((container) => toTaskContainer(container, essentials)),
+    containers: (task.containers ?? []).map((container) => toTaskContainer(container, setup)),
+    volumes: toTaskVolumes(task, setup),
     tags: fromSdkTags(task.tags),
   };
 }
@@ -237,28 +285,6 @@ export async function listTasks(
   return (await describeTasks(context, clusterName, arns)).map(toTaskSummary);
 }
 
-/** Which containers are essential, from the task definition; empty when it is gone. */
-async function containerEssentials(
-  context: EcsContext,
-  taskDefinitionArn: string | undefined,
-): Promise<Map<string, boolean>> {
-  if (!taskDefinitionArn) return new Map();
-  try {
-    const response = await context
-      .ecs()
-      .send(new DescribeTaskDefinitionCommand({ taskDefinition: taskDefinitionArn }));
-    return new Map(
-      (response.taskDefinition?.containerDefinitions ?? []).map((container) => [
-        container.name ?? '',
-        container.essential ?? true,
-      ]),
-    );
-  } catch {
-    // A deleted revision cannot be described; the page shows "-" for Essential
-    return new Map();
-  }
-}
-
 /** DescribeTasks answers a MISSING failure for an unknown task ID. */
 async function describeTask(
   context: EcsContext,
@@ -284,7 +310,7 @@ export async function getTask(
   taskId: string,
 ): Promise<TaskDetail> {
   const task = await describeTask(context, clusterName, taskId);
-  return toTaskDetail(task, await containerEssentials(context, task.taskDefinitionArn));
+  return toTaskDetail(task, await describeTaskSetup(context, task.taskDefinitionArn));
 }
 
 function toSdkOverrides(overrides: ContainerOverrideInput[] | undefined): TaskOverride | undefined {

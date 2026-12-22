@@ -174,6 +174,33 @@ export interface TaskSummary {
   memory: string | null;
 }
 
+/** Where a container's awslogs driver writes: the stream is the prefix and the task ID. */
+export interface ContainerLogConfiguration {
+  logGroupName: string;
+  streamPrefix: string;
+}
+
+export interface ContainerPortMapping {
+  containerPort: number | null;
+  protocol: string;
+  name: string | null;
+  appProtocol: string | null;
+}
+
+export interface ContainerMountPoint {
+  volumeName: string;
+  containerPath: string;
+  readOnly: boolean;
+}
+
+export interface TaskVolume {
+  name: string;
+  type: 'bind' | 'efs' | 'ebs';
+  /** The EBS volume or the EFS file system; null for a bind mount. */
+  resourceId: string | null;
+  status: string | null;
+}
+
 export interface TaskContainer {
   name: string;
   image: string | null;
@@ -183,6 +210,9 @@ export interface TaskContainer {
   exitCode: number | null;
   reason: string | null;
   essential: boolean | null;
+  logConfiguration: ContainerLogConfiguration | null;
+  portMappings: ContainerPortMapping[];
+  mountPoints: ContainerMountPoint[];
 }
 
 export interface TaskNetwork {
@@ -203,6 +233,7 @@ export interface TaskDetail extends TaskSummary {
   stoppedReason: string | null;
   network: TaskNetwork | null;
   containers: TaskContainer[];
+  volumes: TaskVolume[];
   tags: TagMap;
 }
 
@@ -253,7 +284,20 @@ export interface TaskDefinitionDetail {
   requiresCompatibilities?: string[];
   cpu?: string;
   memory?: string;
-  containerDefinitions?: { name?: string; image?: string; command?: string[] }[];
+  containerDefinitions?: TaskDefinitionContainer[];
+}
+
+export interface TaskDefinitionContainer {
+  name?: string;
+  image?: string;
+  command?: string[];
+  portMappings?: {
+    containerPort?: number;
+    protocol?: string;
+    name?: string;
+    appProtocol?: string;
+  }[];
+  logConfiguration?: { logDriver?: string; options?: Record<string, string> };
 }
 
 /** A customer managed KMS key, as the KMS area lists it. */

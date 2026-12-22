@@ -179,8 +179,12 @@ export function taskDetail(
         exitCode: null,
         reason: null,
         essential: true,
+        logConfiguration: { logGroupName: '/ecs/web', streamPrefix: 'ecs/web/' },
+        portMappings: [{ containerPort: 80, protocol: 'tcp', name: 'http', appProtocol: null }],
+        mountPoints: [{ volumeName: 'data', containerPath: '/data', readOnly: true }],
       },
     ],
+    volumes: [{ name: 'data', type: 'bind', resourceId: null, status: null }],
     tags: {},
     ...overrides,
   };
@@ -265,7 +269,15 @@ export function workloadPickerRoutes(): Record<string, { body: unknown }> {
           cpu: '256',
           memory: '512',
           containerDefinitions: [
-            { name: 'web', image: 'public.ecr.aws/docker/library/nginx:latest' },
+            {
+              name: 'web',
+              image: 'public.ecr.aws/docker/library/nginx:latest',
+              portMappings: [{ name: 'http', containerPort: 80, protocol: 'tcp' }],
+              logConfiguration: {
+                logDriver: 'awslogs',
+                options: { 'awslogs-group': '/ecs/web', 'awslogs-stream-prefix': 'ecs' },
+              },
+            },
           ],
         },
       },

@@ -25,7 +25,10 @@ import { useSetTaskTags, useTask } from '../clusters/clusters-queries';
 import type { TaskContainer, TaskDetail } from '../clusters/clusters-types';
 import { ResourceTagsTab } from '../clusters/ResourceTagsTab';
 import { ecsPaths, readTab, TASK_TAB_IDS, type TaskTabId } from '../ecs-paths';
+import { WorkloadLogsTab } from '../logs/WorkloadLogsTab';
 import { StopTasksModal } from './StopTasksModal';
+import { TaskNetworkingTab } from './TaskNetworkingTab';
+import { TaskVolumesTab } from './TaskVolumesTab';
 
 const STOPPED = 'STOPPED';
 
@@ -208,6 +211,19 @@ export function TaskPage() {
               label: 'Configuration',
               content: <ConfigurationTab task={task} />,
             },
+            {
+              id: 'logs',
+              label: 'Logs',
+              content: (
+                <WorkloadLogsTab workload={{ cluster, taskId }} containers={task.containers} />
+              ),
+            },
+            {
+              id: 'networking',
+              label: 'Networking',
+              content: <TaskNetworkingTab task={task} />,
+            },
+            { id: 'volumes', label: 'Volumes', content: <TaskVolumesTab task={task} /> },
             { id: 'tags', label: 'Tags', content: <TaskTagsTab cluster={cluster} task={task} /> },
           ]}
         />

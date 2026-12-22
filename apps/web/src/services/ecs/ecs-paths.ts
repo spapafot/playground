@@ -15,17 +15,24 @@ export const CLUSTER_TAB_IDS: readonly ClusterTabId[] = [
   'tags',
 ];
 
-export type ServiceTabId = 'tasks' | 'deployments' | 'events' | 'configuration' | 'tags';
+export type ServiceTabId = 'tasks' | 'logs' | 'deployments' | 'events' | 'configuration' | 'tags';
 export const SERVICE_TAB_IDS: readonly ServiceTabId[] = [
   'tasks',
+  'logs',
   'deployments',
   'events',
   'configuration',
   'tags',
 ];
 
-export type TaskTabId = 'configuration' | 'tags';
-export const TASK_TAB_IDS: readonly TaskTabId[] = ['configuration', 'tags'];
+export type TaskTabId = 'configuration' | 'logs' | 'networking' | 'volumes' | 'tags';
+export const TASK_TAB_IDS: readonly TaskTabId[] = [
+  'configuration',
+  'logs',
+  'networking',
+  'volumes',
+  'tags',
+];
 
 export type RevisionTabId = 'containers' | 'json' | 'storage' | 'tags';
 export const REVISION_TAB_IDS: readonly RevisionTabId[] = ['containers', 'json', 'storage', 'tags'];

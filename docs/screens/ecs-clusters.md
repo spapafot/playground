@@ -142,7 +142,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 
 - **Header:** h1 `<service name>` with "Info"; actions "Delete service", "Update service" (primary, disabled unless the service is Active).
 - **"Service overview"** container: "Status", "ARN" (copyable), "Cluster" (link), "Service type", "Task definition: revision" (link), "Tasks" ("<pending> Pending | <running> Running", with "Desired tasks: <n>"), "Launch type", "Created".
-- **Tabs:** "Tasks", "Deployments", "Events", "Configuration and networking", "Tags" (`?tab=`). The console also has "Health and metrics", "Logs" and "Service Connect"; left out.
+- **Tabs:** "Tasks", "Logs" (`ecs-integrations.md`), "Deployments", "Events", "Configuration and networking", "Tags" (`?tab=`). The console also has "Health and metrics" and "Service Connect"; left out.
 - **Tasks tab:** the cluster's Tasks table filtered to this service (same columns, "Stop" but no "Run new task").
 - **Deployments tab:** table "Deployments (<n>)": "Deployment ID", "Status" ("Primary", "Active", "Inactive"), "Rollout state" ("In progress", "Completed", "Failed"), "Task definition", "Desired", "Pending", "Running", "Failed", "Created at", "Updated at". The newest deployment first.
 - **Events tab:** table "Events (<n>)": "Event ID", "Event time", "Message"; text filter "Filter events"; newest first (`DescribeServices` `events`). Empty "No events", "No events to display."
@@ -165,7 +165,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 
 - **Header:** h1 the task ID with "Info"; action "Stop" (the "Stop task" modal; disabled once the desired status is Stopped). Polls while the task is in a transitional state.
 - **"Task overview"** container: "ARN" (copyable), "Last status", "Desired status", "Health status", "Created at", "Started at", "Stopped at", "Stopped reason" and "Stop code" (stopped tasks only).
-- **Tabs:** "Configuration", "Tags" (`?tab=`). The console's "Logs", "Networking" and "Volumes" tabs are left out; the ENI details join Configuration.
+- **Tabs:** "Configuration", "Logs", "Networking", "Volumes", "Tags" (`?tab=`). The middle three are in `ecs-integrations.md`.
 - **Configuration tab:**
   - "Configuration": "Operating system/Architecture" (`Linux/X86_64`), "CPU | Memory", "Platform version", "Launch type" (the capacity provider, else the launch type), "Task definition: revision" (link), "Cluster" (link), "Started by", "Task group", "Availability Zone", and "Private IP", "Subnet ID" and "ENI ID" when the task has an ENI attachment.
   - "Containers (<n>)": "Container name", "Image URI", "Status", "Health status", "Essential" ("Yes", "No", from the task definition), "Exit code" ("-" until the container exits), "Reason".

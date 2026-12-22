@@ -1,6 +1,6 @@
 # Amazon ECS screen specs
 
-Amazon Elastic Container Service, the core console: clusters, services, tasks, task definitions and account settings. Labels are verbatim from the real console unless marked "(convention)". The area specs hold the screens: `ecs-clusters.md` (clusters, services, tasks) and `ecs-task-definitions.md` (task definitions). Account settings are below. Express Mode, gateways, namespaces and daemon task definitions are out of scope (see "Left out"). `docs/service-coverage/ecs.md` records what is built.
+Amazon Elastic Container Service, the core console: clusters, services, tasks, task definitions and account settings. Labels are verbatim from the real console unless marked "(convention)". The area specs hold the screens: `ecs-clusters.md` (clusters, services, tasks), `ecs-integrations.md` (logs, metrics, load balancing and the other services they use) and `ecs-task-definitions.md` (task definitions). Account settings are below. Express Mode, gateways, namespaces and daemon task definitions are out of scope (see "Left out"). `docs/service-coverage/ecs.md` records what is built.
 
 ## Captures
 
