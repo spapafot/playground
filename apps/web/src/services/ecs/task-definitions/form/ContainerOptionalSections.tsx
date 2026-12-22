@@ -266,6 +266,7 @@ export function ContainerOptionalSections({
                   <SpaceBetween size="m">
                     <FormField label="Destination">
                       <Select
+                        onChange={() => undefined}
                         selectedOption={{ value: 'awslogs', label: 'Amazon CloudWatch' }}
                         options={[{ value: 'awslogs', label: 'Amazon CloudWatch' }]}
                       />

@@ -166,6 +166,7 @@ export function InfrastructureContainer({
             </FormField>
             <FormField label="Network mode" info={<InfoLink topic="Network mode" />}>
               <Select
+                onChange={() => undefined}
                 disabled
                 selectedOption={{ value: 'awsvpc', label: 'awsvpc' }}
                 options={[{ value: 'awsvpc', label: 'awsvpc' }]}

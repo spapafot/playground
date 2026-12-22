@@ -43,7 +43,7 @@ import {
 } from './TargetGroupModals';
 
 const DETAIL_COLUMNS = 4;
-const COUNT_COLUMNS = 6;
+const COUNT_COLUMNS = 4;
 
 interface TargetGroupTabProps {
   targetGroup: TargetGroupSummary;

@@ -109,7 +109,11 @@ export function CreateScalingPolicyPage() {
         <Container header={<Header variant="h2">Dynamic scaling policy</Header>}>
           <SpaceBetween size="l">
             <FormField label="Policy type">
-              <Select options={[TARGET_TRACKING_OPTION]} selectedOption={TARGET_TRACKING_OPTION} />
+              <Select
+                onChange={() => undefined}
+                options={[TARGET_TRACKING_OPTION]}
+                selectedOption={TARGET_TRACKING_OPTION}
+              />
             </FormField>
             <TargetTrackingFields
               draft={draft}

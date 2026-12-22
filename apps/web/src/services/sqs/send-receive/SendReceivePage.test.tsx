@@ -68,6 +68,19 @@ describe('SendReceivePage', () => {
       ]);
     });
 
+    it('should show the Info link of the message attributes', async () => {
+      // Arrange
+      mockSendReceiveApi({});
+
+      // Act
+      renderApp(pagePath('orders'));
+
+      // Assert
+      expect(
+        await screen.findByRole('button', { name: 'Info: Message attributes' }),
+      ).toBeInTheDocument();
+    });
+
     it('should require a message body', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -94,7 +107,7 @@ describe('SendReceivePage', () => {
       // Act
       await user.clear(delayInput);
       await user.type(delayInput, '15');
-      await user.click(screen.getByRole('button', { name: /Message attributes/ }));
+      await user.click(screen.getByRole('button', { name: /^Message attributes/ }));
       await user.click(screen.getByRole('button', { name: 'Add new attribute' }));
       await user.type(screen.getByPlaceholderText('Enter name'), 'source');
       await user.type(screen.getByPlaceholderText('Enter value'), 'checkout');

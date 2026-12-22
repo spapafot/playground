@@ -33,7 +33,7 @@ function SecretValueView({ value }: { value: SecretValue }) {
     label: 'Plaintext',
     content: <JsonBlock text={formatJsonForDisplay(value.secretString)} label="Secret value" />,
   };
-  if (rows === null) return <Tabs activeTabId="plaintext" tabs={[plaintextTab]} />;
+  if (rows === null) return <Tabs tabs={[plaintextTab]} />;
 
   return (
     <Tabs

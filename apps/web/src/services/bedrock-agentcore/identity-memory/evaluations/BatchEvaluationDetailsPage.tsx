@@ -39,7 +39,7 @@ function Results({ results }: { results: BatchEvaluationResults }) {
     <SpaceBetween size="l">
       <Container header={<Header variant="h2">Results</Header>}>
         <KeyValuePairs
-          columns={5}
+          columns={4}
           items={[
             { label: 'Sessions completed', value: formatOptional(results.sessionsCompleted) },
             { label: 'Sessions in progress', value: formatOptional(results.sessionsInProgress) },

@@ -185,7 +185,7 @@ export function SendMessageContainer({ queue }: { queue: QueueDetail }) {
                 Message attributes - <i>optional</i>
               </>
             }
-            headerInfo={<InfoLink topic="Message attributes" />}
+            headerActions={<InfoLink topic="Message attributes" />}
           >
             <SpaceBetween size="m">
               <Box variant="p">

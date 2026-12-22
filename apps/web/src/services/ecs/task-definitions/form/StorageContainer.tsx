@@ -118,6 +118,7 @@ export function StorageContainer({ values, errors, onChange }: StorageContainerP
                   label: 'Volume type',
                   control: () => (
                     <Select
+                      onChange={() => undefined}
                       disabled
                       selectedOption={{ value: 'bind', label: 'Bind mount' }}
                       options={[{ value: 'bind', label: 'Bind mount' }]}

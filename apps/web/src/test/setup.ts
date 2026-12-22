@@ -4,6 +4,11 @@ import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
 import {
+  assertNoCloudscapeWarnings,
+  takeCloudscapeWarnings,
+  watchCloudscapeWarnings,
+} from './cloudscape-warnings';
+import {
   assertNoFlattenedFragments,
   takeFlattenedFragments,
   watchFragments,
@@ -47,13 +52,16 @@ vi.stubGlobal('matchMedia', matchMediaShim);
 Element.prototype.scrollIntoView = () => {};
 
 watchFragments();
+watchCloudscapeWarnings();
 
 afterEach(() => {
   const flattenedFragments = takeFlattenedFragments();
+  const cloudscapeWarnings = takeCloudscapeWarnings();
   cleanup();
   vi.unstubAllGlobals();
   vi.stubGlobal('ResizeObserver', ResizeObserverShim);
   vi.stubGlobal('matchMedia', matchMediaShim);
   window.localStorage.clear();
   assertNoFlattenedFragments(flattenedFragments);
+  assertNoCloudscapeWarnings(cloudscapeWarnings);
 });

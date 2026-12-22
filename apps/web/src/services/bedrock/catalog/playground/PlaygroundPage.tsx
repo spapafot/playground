@@ -86,7 +86,7 @@ interface MetricProps {
 function Metric({ label, help, value }: MetricProps) {
   return (
     <div className="bedrock-playground__metric">
-      <Popover triggerType="text" size="small" content={help}>
+      <Popover triggerType="text" size="small" dismissButton={false} content={help}>
         {label}
       </Popover>
       : <span>{value ?? NO_METRIC}</span>

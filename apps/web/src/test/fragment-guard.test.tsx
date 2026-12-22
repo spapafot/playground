@@ -30,7 +30,7 @@ const LAYOUTS: [string, string, (children: ReactNode) => ReactNode][] = [
   [
     'Grid',
     'Grid or ColumnLayout',
-    (items) => <Grid gridDefinition={[{ colspan: 6 }, { colspan: 6 }]}>{items}</Grid>,
+    (items) => <Grid gridDefinition={[{ colspan: 6 }]}>{items}</Grid>,
   ],
   [
     'ColumnLayout',
@@ -141,6 +141,7 @@ describe('fragment guard', () => {
           relativeOptions={[]}
           rangeSelectorMode="absolute-only"
           isValidRange={() => ({ valid: true })}
+          onChange={() => undefined}
         />
       </>,
     );
