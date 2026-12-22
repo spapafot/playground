@@ -28,6 +28,7 @@ import { cleanUpIngestion, useIngestionAndSetup } from './lib/cloudwatch-ingesti
 import { cleanUpLogAnalyticsExtras, useLogAnalyticsExtras } from './lib/cloudwatch-insights.mjs';
 import { cleanUpLogGroupSettings, useLogGroupSettings } from './lib/cloudwatch-log-settings.mjs';
 import { cleanUpMetricPages, useMetricPages } from './lib/cloudwatch-metric-pages.mjs';
+import { watchConsole } from './lib/watch-console.mjs';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
@@ -175,20 +176,8 @@ async function screenshot(page, label) {
   await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
 }
 
-// Cloudscape reports misuse (duplicate hrefs, bad props) as [AwsUi] warnings. The locale warning
-// comes from the browser's locale reaching DateRangePicker and is fixed app-wide, not here.
-const AWSUI_WARNING = /^\[AwsUi\]/;
-const KNOWN_LOCALE_WARNING = /Invalid locale provided/;
-
 function watchForProblems(page) {
-  page.on('console', (message) => {
-    const text = message.text();
-    if (message.type() === 'error') recordProblem(`console error: ${text}`);
-    if (AWSUI_WARNING.test(text) && !KNOWN_LOCALE_WARNING.test(text)) {
-      recordProblem(`console ${message.type()}: ${text}`);
-    }
-  });
-  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  watchConsole(page, recordProblem);
   page.on('response', (response) => {
     if (response.url().includes('/api/') && response.status() >= 400) {
       const request = response.request();

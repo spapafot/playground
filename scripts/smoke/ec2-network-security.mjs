@@ -10,6 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { watchConsole } from './lib/watch-console.mjs';
+
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const STEP_TIMEOUT_MS = 20_000;
@@ -73,10 +75,7 @@ async function screenshot(page, label) {
 }
 
 function watchForProblems(page) {
-  page.on('console', (message) => {
-    if (message.type() === 'error') recordProblem(`console error: ${message.text()}`);
-  });
-  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  watchConsole(page, recordProblem);
   page.on('response', (response) => {
     if (response.url().includes('/api/') && response.status() >= 400) {
       const request = response.request();

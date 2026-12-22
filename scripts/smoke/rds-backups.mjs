@@ -53,6 +53,8 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { watchConsole } from './lib/watch-console.mjs';
+
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const EMULATOR_ENDPOINT = process.env.EMULATOR_ENDPOINT ?? 'https://127.0.0.1:9297';
 const EMULATOR_PORT = new URL(EMULATOR_ENDPOINT).port;
@@ -150,12 +152,7 @@ async function screenshot(page, label) {
 }
 
 function watchForProblems(page) {
-  page.on('console', (message) => {
-    if (message.type() !== 'error') return;
-    if (message.text().startsWith('Failed to load resource')) return;
-    recordProblem(`console error: ${message.text()}`);
-  });
-  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  watchConsole(page, recordProblem);
   page.on('response', (response) => {
     const url = response.url();
     if (url.includes('/api/') && response.status() >= 400) {

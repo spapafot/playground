@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { watchConsole } from './lib/watch-console.mjs';
+
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const STEP_TIMEOUT_MS = 20_000;
@@ -12,7 +14,6 @@ const ACTIVE_TIMEOUT_MS = 45_000;
 const EDITOR_SETTLE_MS = 600;
 const WARM_UP_SETTLE_MS = 1500;
 const VIEWPORT = { width: 1440, height: 1000 };
-const CLOUDSCAPE_WARNING_PREFIX = '[AwsUi]';
 // Vite re-bundles its dependencies when a page imports one it has not seen before, and pages
 // that are open at that moment fail to load modules until they reload
 const TRANSIENT_DEV_SERVER_ERROR =
@@ -66,14 +67,7 @@ async function screenshot(page, label) {
 }
 
 function watchPage(page) {
-  page.on('console', (message) => {
-    if (message.type() === 'error') recordProblem(`console error: ${message.text()}`);
-    // Cloudscape reports misused components as warnings with this prefix
-    if (message.type() === 'warning' && message.text().includes(CLOUDSCAPE_WARNING_PREFIX)) {
-      recordProblem(`console warning: ${message.text()}`);
-    }
-  });
-  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  watchConsole(page, recordProblem);
   page.on('response', (response) => {
     if (response.url().includes('/api/') && response.status() >= 400) {
       const request = response.request();

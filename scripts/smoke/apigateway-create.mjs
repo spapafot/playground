@@ -39,25 +39,6 @@ const HTTP_DEFINITION = JSON.stringify(
   2,
 );
 /** What the walk created, so clean-up deletes it even when a step fails. */
-// Cloudscape reports misused components as console warnings with this prefix
-const CLOUDSCAPE_WARNING_PREFIX = '[AwsUi]';
-
-/** runSmoke records console errors only, so the walk collects Cloudscape's warnings itself. */
-function collectCloudscapeWarnings(page, log) {
-  const warnings = [];
-  page.on('console', (message) => {
-    if (message.type() !== 'warning' || !message.text().includes(CLOUDSCAPE_WARNING_PREFIX)) return;
-    warnings.push(message.text());
-    log(`Cloudscape warning: ${message.text()}`);
-  });
-  return warnings;
-}
-
-function failOnCloudscapeWarnings(warnings) {
-  if (warnings.length === 0) return;
-  throw new Error(`${warnings.length} Cloudscape warning(s): ${warnings.join(' | ')}`);
-}
-
 const created = { webSocketApiId: null, restApiId: null, httpApiId: null, usagePlanId: null };
 
 function apiIdOf(page) {
@@ -79,7 +60,6 @@ await runSmoke({
     '/apigateway/apis/websocket/lc-apigw-missing/settings',
   ],
   async walk({ page, log, openPage, screenshot, expectText, chooseOption, setEditorText }) {
-    const cloudscapeWarnings = collectCloudscapeWarnings(page, log);
     log('Choose an API type');
     await openPage('/apigateway/apis/create');
     for (const title of ['HTTP API', 'WebSocket API', 'REST API']) {
@@ -289,7 +269,6 @@ await runSmoke({
     await expectText(`Successfully imported API ${importedName}`);
     await page.getByText('/orders').first().waitFor();
     await screenshot('imported-http-api');
-    failOnCloudscapeWarnings(cloudscapeWarnings);
   },
   async cleanUp() {
     if (created.usagePlanId) {

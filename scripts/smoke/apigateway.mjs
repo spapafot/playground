@@ -21,6 +21,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { watchConsole } from './lib/watch-console.mjs';
+
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const EMULATOR_ENDPOINT = process.env.EMULATOR_ENDPOINT ?? 'https://127.0.0.1:9297';
@@ -62,7 +64,6 @@ const HANDLER_SOURCE = `export const handler = async (event) => ({
   body: JSON.stringify({ hello: 'from lambda', path: event.rawPath ?? event.path }),
 });`;
 
-const CLOUDSCAPE_WARNING_PREFIX = '[AwsUi]';
 const problems = [];
 const transientProblems = [];
 let isWarmingUp = false;
@@ -183,14 +184,7 @@ async function screenshot(page, label) {
 }
 
 function watchForProblems(page) {
-  page.on('console', (message) => {
-    if (message.type() === 'error') recordProblem(`console error: ${message.text()}`);
-    // Cloudscape reports misused components as warnings with this prefix
-    if (message.type() === 'warning' && message.text().includes(CLOUDSCAPE_WARNING_PREFIX)) {
-      recordProblem(`console warning: ${message.text()}`);
-    }
-  });
-  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  watchConsole(page, recordProblem);
   page.on('response', (response) => {
     if (response.url().includes('/api/') && response.status() >= 400) {
       const request = response.request();

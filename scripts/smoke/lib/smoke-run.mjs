@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { watchConsole } from './watch-console.mjs';
+
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const STEP_TIMEOUT_MS = 20_000;
@@ -69,10 +71,7 @@ export async function runSmoke({ name, warmUpPaths, walk, cleanUp }) {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   const page = await browser.newPage({ viewport: VIEWPORT });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
-  page.on('console', (message) => {
-    if (message.type() === 'error') recordProblem(`console error: ${message.text()}`);
-  });
-  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  watchConsole(page, recordProblem);
   page.on('response', (response) => {
     if (response.url().includes('/api/') && response.status() >= 400) {
       recordProblem(`API ${response.request().method()} ${response.url()} -> ${response.status()}`);

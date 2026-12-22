@@ -8,6 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { watchConsole } from './lib/watch-console.mjs';
+
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const STEP_TIMEOUT_MS = 20_000;
@@ -18,7 +20,6 @@ const SETTLE_MS = 1500;
 const EDITOR_SETTLE_MS = 600;
 const SCREENSHOT_SETTLE_MS = 400;
 const VIEWPORT = { width: 1440, height: 1000 };
-const CLOUDSCAPE_WARNING_PREFIX = '[AwsUi]';
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 
@@ -324,16 +325,7 @@ async function main() {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   const page = await browser.newPage({ viewport: VIEWPORT, acceptDownloads: true });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
-  page.on('console', (message) => {
-    // Cloudscape reports misused components as warnings with this prefix
-    if (message.type() === 'warning' && message.text().includes(CLOUDSCAPE_WARNING_PREFIX)) {
-      recordProblem(`console warning: ${message.text()}`);
-      return;
-    }
-    if (message.type() !== 'error' || message.text().startsWith('Failed to load resource')) return;
-    recordProblem(`console error: ${message.text()}`);
-  });
-  page.on('pageerror', (error) => recordProblem(`page error: ${error.message}`));
+  watchConsole(page, recordProblem);
   page.on('response', (response) => {
     if (response.url().includes('/api/') && response.status() >= 400) {
       recordProblem(`API ${response.request().method()} ${response.url()} -> ${response.status()}`);
