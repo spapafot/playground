@@ -30,6 +30,7 @@ import type { ServiceDetail, TaskDefinitionContainer } from '../clusters/cluster
 import { ResourceTagsTab } from '../clusters/ResourceTagsTab';
 import { ecsPaths, readTab, SERVICE_TAB_IDS, type ServiceTabId } from '../ecs-paths';
 import { WorkloadLogsTab, type LoggingContainer } from '../logs/WorkloadLogsTab';
+import { HealthAndMetricsTab } from '../metrics/HealthAndMetricsTab';
 import { TasksTable } from '../tasks/TasksTable';
 import { DeleteServiceModal } from './DeleteServiceModal';
 import { ConfigurationTab, DeploymentsTab, EventsTab } from './ServiceTabs';
@@ -174,6 +175,11 @@ export function ServicePage() {
               id: 'tasks',
               label: 'Tasks',
               content: <TasksTable cluster={cluster} serviceName={serviceName} />,
+            },
+            {
+              id: 'metrics',
+              label: 'Health and metrics',
+              content: <HealthAndMetricsTab cluster={cluster} serviceName={serviceName} />,
             },
             {
               id: 'logs',

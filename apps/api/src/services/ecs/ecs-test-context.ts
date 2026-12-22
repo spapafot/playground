@@ -1,3 +1,4 @@
+import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import { ECSClient } from '@aws-sdk/client-ecs';
 import { STSClient } from '@aws-sdk/client-sts';
@@ -18,8 +19,15 @@ const TEST_CLIENT_CONFIG = {
 export function createTestEcsContext(): EcsContext {
   const ecs = new ECSClient(TEST_CLIENT_CONFIG);
   const logs = new CloudWatchLogsClient(TEST_CLIENT_CONFIG);
+  const cloudWatch = new CloudWatchClient(TEST_CLIENT_CONFIG);
   const sts = new STSClient(TEST_CLIENT_CONFIG);
-  return { ecs: () => ecs, logs: () => logs, sts: () => sts, region: 'us-east-1' };
+  return {
+    ecs: () => ecs,
+    logs: () => logs,
+    cloudWatch: () => cloudWatch,
+    sts: () => sts,
+    region: 'us-east-1',
+  };
 }
 
 /** Adds the app's error mapping, so a test sees the status the web would (404, 409). */

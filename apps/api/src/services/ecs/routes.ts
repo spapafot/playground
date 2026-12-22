@@ -3,6 +3,7 @@ import { createAccountSettingsRoutes } from './account-settings/routes.js';
 import { createClustersRoutes } from './clusters/routes.js';
 import type { EcsAreaRoutes, EcsContext } from './ecs-context.js';
 import { createWorkloadLogsRoutes } from './logs/routes.js';
+import { createEcsMetricsRoutes } from './metrics/routes.js';
 import { createServicesRoutes } from './services/routes.js';
 import { createTaskDefinitionsRoutes } from './task-definitions/routes.js';
 import { createTasksRoutes } from './tasks/routes.js';
@@ -16,6 +17,7 @@ const AREA_ROUTES: readonly EcsAreaRoutes[] = [
   createServicesRoutes,
   createTasksRoutes,
   createWorkloadLogsRoutes,
+  createEcsMetricsRoutes,
   createClustersRoutes,
   createTaskDefinitionsRoutes,
   createAccountSettingsRoutes,

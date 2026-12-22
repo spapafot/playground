@@ -2,6 +2,13 @@
 
 What the cluster, service and task pages show or set up in other services: logs, metrics, load balancing, auto scaling, Service Connect, scheduled tasks and event capture. Every screen here is built without a capture, from console conventions. The pages they belong to are in `ecs-clusters.md`.
 
+## Metrics tab (cluster page) and Health and metrics tab (service page)
+
+- Cluster page: "Metrics" after "Infrastructure", `?tab=metrics`. Container "Metrics" with the description "Container Insights sends the metrics of this cluster to Amazon CloudWatch.", the shared time range buttons and "Refresh metrics".
+- Cluster graphs, two in a row: "CPU" (CPU units: "Utilized", "Reserved"), "Memory" (Megabytes: "Utilized", "Reserved"), "Network" (Bytes/Second: "Received", "Sent"), "Storage" (Bytes: "Read", "Written"), "Task count", "Service count".
+- With Container Insights off, an info alert replaces them: "Container Insights is turned off", "Turn it on under Monitoring to see the CPU, memory, network and storage use of this cluster, and its number of tasks and services.", button "Update cluster".
+- Service page: "Health and metrics" after "Tasks", `?tab=metrics`. "CPU utilization" and "Memory utilization" (Percent) always; with Container Insights on also "Task count" ("Desired", "Running", "Pending"), "CPU", "Memory", "Network" and "Storage". With it off the description says "Turn on Container Insights in the cluster's settings to see task counts, network and storage too."
+
 ## Logs tab (service and task pages)
 
 - Third tab of the task page ("Logs", after "Configuration") and second tab of the service page (after "Tasks"), `?tab=logs`.
@@ -25,6 +32,10 @@ What the cluster, service and task pages show or set up in other services: logs,
 
 ## Emulator behaviour (integrations)
 
+- **Metrics:**
+  - `AWS/ECS` has `CPUUtilization` and `MemoryUtilization` for each service, one point a minute, whatever the Container Insights setting.
+  - `ECS/ContainerInsights` has the cluster, service and task definition family dimensions, and only while Container Insights is on. The counts appear at once, the usage metrics once a task runs. A cluster without it has no metrics.
+  - The `enhanced` setting is stored, but no series with a task or container dimension appears.
 - **Logs:**
   - `awslogs` writes standard output to `<prefix>/<container>/<task id>` within seconds. A container that writes nothing gets no stream.
   - `FilterLogEvents` refuses the whole request when one of the named streams does not exist ("The specified log stream does not exist."), as CloudWatch does. The Logs tab lists the streams first.

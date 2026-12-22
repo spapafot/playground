@@ -18,6 +18,7 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
 import { CLUSTER_TAB_IDS, ecsPaths, readTab, type ClusterTabId } from '../ecs-paths';
+import { ClusterMetricsTab } from '../metrics/ClusterMetricsTab';
 import { ServicesTable } from '../services/ServicesTable';
 import { TasksTable } from '../tasks/TasksTable';
 import { formatContainerInsights, formatEcsStatus, statusIndicatorType } from './clusters-format';
@@ -155,6 +156,7 @@ export function ClusterPage() {
               label: 'Infrastructure',
               content: <InfrastructureTab cluster={cluster} />,
             },
+            { id: 'metrics', label: 'Metrics', content: <ClusterMetricsTab cluster={cluster} /> },
             { id: 'tags', label: 'Tags', content: <ClusterTagsTab cluster={cluster} /> },
           ]}
         />

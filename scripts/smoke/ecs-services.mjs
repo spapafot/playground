@@ -1,7 +1,7 @@
-// Browser smoke test for the ECS service and task tabs that read other services: the Logs tab of
-// a service and of a task, and the task's Networking and Volumes tabs. It makes a cluster and a
-// task definition through the API and deletes everything again. Needs the emulator, the API and
-// the web dev server.
+// Browser smoke test for the ECS cluster, service and task tabs that read other services: the
+// metrics of a cluster and a service, the logs of a service and a task, and the task's Networking
+// and Volumes tabs. It makes a cluster and a task definition through the API and deletes
+// everything again. Needs the emulator, the API and the web dev server.
 // Usage: node scripts/smoke/ecs-services.mjs [screenshot directory]
 import { createEcsSmoke, defaultNetwork, waitForValue } from './lib/ecs-smoke.mjs';
 import { api, runSmoke } from './lib/smoke-run.mjs';
@@ -13,7 +13,7 @@ const serviceName = `lc-ecs-services-svc-${ecs.suffix}`;
 const servicePath = `${ecs.clusterPath}/services/${serviceName}`;
 
 async function setUp() {
-  await ecs.setUp();
+  await ecs.setUp({ cluster: { containerInsights: 'enabled' } });
   const { subnetIds } = await defaultNetwork();
   await api('POST', `${ecs.clusterApi}/services`, {
     serviceName,
@@ -35,6 +35,16 @@ async function checkTabs({ page, log, openPage, screenshot, expectText }) {
     'a running task',
     TASK_START_TIMEOUT_MS,
   );
+
+  log('Service and cluster metrics');
+  await openPage(`${servicePath}?tab=metrics`);
+  await page.getByRole('region', { name: 'CPU utilization' }).waitFor();
+  await page.getByRole('region', { name: 'Task count' }).getByText('Desired').waitFor();
+  await screenshot('service-metrics');
+  await openPage(`${ecs.clusterPath}?tab=metrics`);
+  await page.getByRole('region', { name: 'Service count' }).waitFor();
+  await page.getByRole('radio', { name: '3h (3 Hours)' }).or(page.getByText('3h')).first().click();
+  await screenshot('cluster-metrics');
 
   log('Service logs');
   await openPage(`${servicePath}?tab=logs`);

@@ -7,17 +7,20 @@ export const TAB_SEARCH_PARAM = 'tab';
 /** Create service and Run task preselect "<family>:<revision>", or a family's latest revision. */
 export const TASK_DEFINITION_SEARCH_PARAM = 'taskDefinition';
 
-export type ClusterTabId = 'services' | 'tasks' | 'infrastructure' | 'tags';
+export type ClusterTabId = 'services' | 'tasks' | 'infrastructure' | 'metrics' | 'tags';
 export const CLUSTER_TAB_IDS: readonly ClusterTabId[] = [
   'services',
   'tasks',
   'infrastructure',
+  'metrics',
   'tags',
 ];
 
-export type ServiceTabId = 'tasks' | 'logs' | 'deployments' | 'events' | 'configuration' | 'tags';
+export type ServiceTabId =
+  'tasks' | 'metrics' | 'logs' | 'deployments' | 'events' | 'configuration' | 'tags';
 export const SERVICE_TAB_IDS: readonly ServiceTabId[] = [
   'tasks',
+  'metrics',
   'logs',
   'deployments',
   'events',

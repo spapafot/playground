@@ -95,6 +95,11 @@ export function formatContainerInsights(setting: string | null): string {
   return 'Default';
 }
 
+/** Whether Container Insights, with or without enhanced observability, publishes metrics. */
+export function isInsightsOn(setting: string | null): boolean {
+  return setting === 'enabled' || setting === 'enhanced';
+}
+
 export function formatDefaultStrategy(strategy: readonly CapacityProviderStrategyItem[]): string {
   if (strategy.length === 0) return 'No default found';
   return strategy.map((item) => item.capacityProvider).join(', ');

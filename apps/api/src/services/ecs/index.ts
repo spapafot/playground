@@ -1,3 +1,4 @@
+import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import { ECSClient } from '@aws-sdk/client-ecs';
 import type { ServiceModule } from '../service-module.js';
@@ -13,6 +14,10 @@ export const ecsModule: ServiceModule = {
     const context: EcsContext = {
       ecs: clients.provider('ecs', (baseConfig) => new ECSClient(baseConfig)),
       logs: clients.provider('ecs-logs', (baseConfig) => new CloudWatchLogsClient(baseConfig)),
+      cloudWatch: clients.provider(
+        'ecs-cloudwatch',
+        (baseConfig) => new CloudWatchClient(baseConfig),
+      ),
       sts: clients.sts,
       region: config.region,
     };
