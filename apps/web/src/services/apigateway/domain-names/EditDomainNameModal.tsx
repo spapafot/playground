@@ -6,8 +6,8 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useFormFlash } from '../use-form-flash';
 import { CertificateSelect } from '../../../components/CertificateSelect';
+import { useFormFlash } from '../use-form-flash';
 import { useUpdateDomainName } from './domain-names-queries';
 import type { DomainNameDetail, SecurityPolicy } from './domain-names-types';
 import {
