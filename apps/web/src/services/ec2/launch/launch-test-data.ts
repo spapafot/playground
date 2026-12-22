@@ -63,7 +63,13 @@ export function emptyTemplateData(overrides: Partial<LaunchTemplateData> = {}): 
     monitoring: null,
     ebsOptimized: null,
     creditSpecification: null,
+    hostnameOptions: null,
+    autoRecovery: null,
+    bandwidthWeighting: null,
+    nitroEnclave: null,
+    cpuOptions: null,
     instanceMarketType: null,
+    spotOptions: null,
     metadataOptions: null,
     userData: null,
     ...overrides,
@@ -123,6 +129,12 @@ export function launchFormRoutes(routes: Record<string, Route> = {}): Record<str
         createInstanceType('t3.micro', { freeTierEligible: true }),
         createInstanceType('t3.small'),
         createInstanceType('t4g.micro', { architecture: 'arm64' }),
+        createInstanceType('m5.large', {
+          details: {
+            ...createInstanceType('m5.large').details,
+            burstablePerformanceSupport: false,
+          },
+        }),
       ]),
     },
     '/api/ec2/key-pairs': {

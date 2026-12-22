@@ -3,9 +3,11 @@ import { useCallback, useState } from 'react';
 import { useAmiProducts } from '../images/images-queries';
 import type { ImageSummary } from '../images/images-types';
 import { useKeyPairs } from '../key-pairs/key-pairs-queries';
+import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
 import { useInstanceTypes } from '../shared/instance-types-queries';
 import { useSecurityGroupOptions, useSubnets, useVpcs } from '../shared/network-queries';
 import { instanceTypeForArchitecture } from './instance-type-options';
+import { fitAdvancedDraft } from './launch-advanced';
 import {
   nextLaunchWizardName,
   validateLaunchDraft,
@@ -14,6 +16,13 @@ import {
 } from './launch-draft';
 import { defaultRootVolume, fitRootVolume, hasEbsRoot, storageSummary } from './launch-volumes';
 import type { SummaryValues } from './SummaryPanel';
+
+function typeOf(
+  instanceTypes: readonly InstanceTypeSummary[] | undefined,
+  instanceType: string | null,
+): InstanceTypeSummary | undefined {
+  return instanceTypes?.find((type) => type.instanceType === instanceType);
+}
 
 interface LaunchFormOptions {
   fromTemplate?: boolean;
@@ -46,11 +55,19 @@ export function useLaunchForm(
     (groupOptions.data ?? []).map((group) => group.groupName),
   );
   const instanceTypeList = instanceTypes.data?.instanceTypes;
-  const selectedType = instanceTypeList?.find((type) => type.instanceType === draft.instanceType);
+  const selectedType = typeOf(instanceTypeList, draft.instanceType);
 
-  const update = useCallback((changes: Partial<LaunchDraft>) => {
-    setDraft((current) => ({ ...current, ...changes }));
-  }, []);
+  const update = useCallback(
+    (changes: Partial<LaunchDraft>) => {
+      setDraft((current) => {
+        const next = { ...current, ...changes };
+        return next.instanceType === current.instanceType
+          ? next
+          : fitAdvancedDraft(next, typeOf(instanceTypeList, next.instanceType));
+      });
+    },
+    [instanceTypeList],
+  );
 
   const selectImage = useCallback(
     (next: ImageSummary | null) => {
@@ -61,16 +78,15 @@ export function useLaunchForm(
             ? (fitRootVolume(current.rootVolume, next ?? undefined) ??
               defaultRootVolume(next ?? undefined))
             : fitRootVolume(current.rootVolume, next ?? undefined);
-        return {
-          ...current,
-          imageId: next?.imageId ?? null,
-          rootVolume,
-          instanceType: instanceTypeForArchitecture(
-            instanceTypeList ?? [],
-            current.instanceType,
-            next?.architecture ?? null,
-          ),
-        };
+        const instanceType = instanceTypeForArchitecture(
+          instanceTypeList ?? [],
+          current.instanceType,
+          next?.architecture ?? null,
+        );
+        const changed = { ...current, imageId: next?.imageId ?? null, rootVolume, instanceType };
+        return instanceType === current.instanceType
+          ? changed
+          : fitAdvancedDraft(changed, typeOf(instanceTypeList, instanceType));
       });
     },
     [mode, instanceTypeList],
@@ -111,6 +127,7 @@ export function useLaunchForm(
     images,
     products,
     instanceTypes,
+    selectedType,
     errors,
     summary,
     wizardGroupName,

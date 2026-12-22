@@ -154,6 +154,73 @@ describe('LaunchInstancePage', () => {
     expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
   });
 
+  it('should launch as a Spot Instance and forget the credits a new type does not have', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      launchFormRoutes({ [`POST ${launchApiUrls.launch}`]: { status: 201, body: LAUNCH_RESULT } }),
+    );
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+    await chooseKeyPair(user, 'deploy');
+    await user.click(screen.getByText('Advanced details'));
+    await user.click(screen.getByRole('button', { name: /^Credit specification/ }));
+    await user.click(await screen.findByRole('option', { name: 'Unlimited' }));
+    await user.click(screen.getByRole('button', { name: /^Instance type/ }));
+    await user.click(await screen.findByRole('option', { name: /^m5\.large/ }));
+    expect(
+      screen.getByText('Credit specification is not supported with the selected instance type.'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Stop protection/ }));
+    await user.click(await screen.findByRole('option', { name: 'Enable' }));
+    await user.click(screen.getByRole('radio', { name: /^Spot instances/ }));
+    await user.click(screen.getByText('Customize Spot Instance options'));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Maximum price (per instance/hour)' }),
+      '0.05',
+    );
+
+    // Act
+    await launch(user);
+
+    // Assert
+    await screen.findByText(/Successfully initiated launch/);
+    const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.launch) as Array<{
+      settings: Record<string, unknown>;
+    }>;
+    expect(body?.settings).toMatchObject({
+      instanceType: 'm5.large',
+      stopProtection: true,
+      spot: { maxPrice: '0.05' },
+    });
+    expect(body?.settings).not.toHaveProperty('cpuCredits');
+  });
+
+  it('should run fewer threads when CPU options are specified', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      launchFormRoutes({ [`POST ${launchApiUrls.launch}`]: { status: 201, body: LAUNCH_RESULT } }),
+    );
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+    await chooseKeyPair(user, 'deploy');
+    await user.click(screen.getByText('Advanced details'));
+    await user.click(screen.getByRole('radio', { name: 'Specify CPU options' }));
+    await user.click(screen.getByRole('button', { name: /^Threads per core/ }));
+    await user.click(await screen.findByRole('option', { name: '1' }));
+
+    // Act
+    await launch(user);
+
+    // Assert
+    await screen.findByText(/Successfully initiated launch/);
+    const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.launch) as Array<{
+      settings: Record<string, unknown>;
+    }>;
+    expect(body?.settings.cpuOptions).toEqual({ coreCount: 1, threadsPerCore: 1 });
+  });
+
   it('should ask for a key pair and launch without one when told to', async () => {
     // Arrange
     const user = userEvent.setup();

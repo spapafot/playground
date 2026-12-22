@@ -10,12 +10,17 @@ import { ec2Paths } from '../ec2-paths';
 import { decodeBase64 } from '../launch/launch-draft';
 import {
   enabledLabel,
+  formatAutoRecovery,
+  formatBandwidth,
+  formatCpuCounts,
   formatCreditSpecification,
   formatEnabledState,
+  formatHostnameType,
   formatList,
   formatMarketType,
   formatMetadataVersion,
   formatShutdownBehavior,
+  formatSpotOptions,
   formatTenancy,
 } from './launch-template-format';
 import type { LaunchTemplateData } from './launch-templates-types';
@@ -198,17 +203,42 @@ function AdvancedDetails({ data }: { data: LaunchTemplateData }) {
           label: 'IAM instance profile',
           value: formatValue(data.iamInstanceProfileName ?? data.iamInstanceProfileArn),
         },
+        {
+          label: 'Hostname type',
+          value: formatHostnameType(data.hostnameOptions?.hostnameType ?? null),
+        },
+        {
+          label: 'Resource-based IPv4 (A record) DNS requests',
+          value: enabledLabel(data.hostnameOptions?.resourceNameDnsARecord ?? null),
+        },
+        {
+          label: 'Resource-based IPv6 (AAAA record) DNS requests',
+          value: enabledLabel(data.hostnameOptions?.resourceNameDnsAaaaRecord ?? null),
+        },
+        { label: 'Instance auto-recovery', value: formatAutoRecovery(data.autoRecovery) },
         { label: 'Shutdown behavior', value: formatShutdownBehavior(data.shutdownBehavior) },
         { label: 'Stop - Hibernate behavior', value: enabledLabel(data.hibernation) },
         { label: 'Termination protection', value: enabledLabel(data.terminationProtection) },
         { label: 'Stop protection', value: enabledLabel(data.stopProtection) },
         { label: 'Detailed CloudWatch monitoring', value: enabledLabel(data.monitoring) },
-        { label: 'EBS-optimized instance', value: enabledLabel(data.ebsOptimized) },
         {
           label: 'Credit specification',
           value: formatCreditSpecification(data.creditSpecification),
         },
+        { label: 'EBS-optimized instance', value: enabledLabel(data.ebsOptimized) },
+        {
+          label: 'Instance bandwidth configuration',
+          value: formatBandwidth(data.bandwidthWeighting),
+        },
         { label: 'Purchasing option', value: formatMarketType(data.instanceMarketType) },
+        { label: 'Spot Instance options', value: formatSpotOptions(data.spotOptions) },
+        { label: 'Nitro Enclave', value: enabledLabel(data.nitroEnclave) },
+        { label: 'CPU options', value: formatCpuCounts(data.cpuOptions) },
+        {
+          label: 'Nested virtualization',
+          value: formatEnabledState(data.cpuOptions?.nestedVirtualization ?? null),
+        },
+        { label: 'AMD SEV-SNP', value: formatEnabledState(data.cpuOptions?.amdSevSnp ?? null) },
         {
           label: 'Metadata accessible',
           value: formatEnabledState(metadata?.httpEndpoint ?? null),

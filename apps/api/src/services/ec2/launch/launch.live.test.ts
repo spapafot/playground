@@ -261,6 +261,65 @@ describeLive('EC2 launch against the emulator', () => {
     await terminate(result.instanceIds);
   });
 
+  it('should launch with the settings of Advanced details', async () => {
+    // Act
+    const result = await launch({
+      count: 1,
+      settings: {
+        imageId,
+        // Offers the nested virtualization and bandwidth settings that t3.micro lacks
+        instanceType: 'c8i.large',
+        tagSpecifications: [
+          { resourceType: 'instance', tags: [{ key: 'Name', value: uniqueName(NAME_PREFIX) }] },
+        ],
+        hostnameOptions: {
+          hostnameType: 'resource-name',
+          resourceNameDnsARecord: true,
+          resourceNameDnsAaaaRecord: false,
+        },
+        autoRecovery: 'disabled',
+        stopProtection: true,
+        ebsOptimized: true,
+        bandwidthWeighting: 'vpc-1',
+        spot: { maxPrice: '1', requestType: 'one-time', interruptionBehavior: 'terminate' },
+        nitroEnclave: true,
+        cpuOptions: { coreCount: 1, threadsPerCore: 1, nestedVirtualization: 'enabled' },
+        metadataOptions: { httpProtocolIpv6: 'enabled' },
+      },
+      pickSubnet: { vpcId },
+    });
+
+    // Assert
+    expect(await waitForRunning(result.instanceIds[0] ?? '')).toMatchObject({
+      hostnameType: 'resource-name',
+      resourceNameDnsARecord: true,
+      resourceNameDnsAaaaRecord: false,
+      autoRecovery: 'disabled',
+      stopProtection: true,
+      ebsOptimized: true,
+      bandwidthWeighting: 'vpc-1',
+      lifecycle: 'spot',
+      spotInstanceRequestId: expect.stringMatching(/^sir-/),
+      enclaveEnabled: true,
+      vcpus: 1,
+      metadataOptions: { httpProtocolIpv6: 'enabled' },
+    });
+    await terminate(result.instanceIds);
+  });
+
+  it('should launch a burstable instance with the chosen CPU credits', async () => {
+    // Act
+    const result = await launch({
+      count: 1,
+      settings: { imageId, instanceType: INSTANCE_TYPE, cpuCredits: 'standard' },
+      pickSubnet: { vpcId },
+    });
+
+    // Assert
+    expect((await waitForRunning(result.instanceIds[0] ?? '')).cpuCredits).toBe('standard');
+    await terminate(result.instanceIds);
+  });
+
   it('should refuse a subnet whose zone does not offer the type and create no group', async () => {
     // Arrange
     const subnet = subnets.find((item) => item.availabilityZone === NOT_OFFERING_ZONE);

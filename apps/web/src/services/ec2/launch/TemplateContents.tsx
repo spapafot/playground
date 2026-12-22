@@ -63,7 +63,11 @@ export function TemplateContents({ form, errors, autoScalingGuidance }: Template
       />
       <StorageSection {...sectionProps} image={form.image} />
       <ResourceTagsSection {...sectionProps} />
-      <AdvancedDetailsSection {...sectionProps} autoScalingGuidance={autoScalingGuidance} />
+      <AdvancedDetailsSection
+        {...sectionProps}
+        instanceType={form.selectedType}
+        autoScalingGuidance={autoScalingGuidance}
+      />
       {errors.settings && <Box color="text-status-error">{errors.settings}</Box>}
     </SpaceBetween>
   );

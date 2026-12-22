@@ -3,6 +3,7 @@ import type {
   BlockDeviceMapping,
   LaunchTemplateBlockDeviceMapping,
   LaunchTemplateBlockDeviceMappingRequest,
+  LaunchTemplateInstanceMarketOptionsRequest,
   LaunchTemplateInstanceNetworkInterfaceSpecification,
   LaunchTemplateInstanceNetworkInterfaceSpecificationRequest,
   LaunchTemplateTagSpecification,
@@ -90,6 +91,33 @@ const dataVolumeSchema = z.object({
     .optional(),
 });
 
+const MAX_CORES = 1024;
+const MAX_THREADS_PER_CORE = 2;
+/** "0.05": dollars per instance hour. */
+const PRICE_PATTERN = /^\d+(\.\d{1,6})?$/;
+
+const cpuOptionsSchema = z
+  .object({
+    coreCount: z.number().int().min(1).max(MAX_CORES).optional(),
+    threadsPerCore: z.number().int().min(1).max(MAX_THREADS_PER_CORE).optional(),
+    nestedVirtualization: switchSchema.optional(),
+    amdSevSnp: switchSchema.optional(),
+  })
+  .refine(
+    (options) => (options.coreCount === undefined) === (options.threadsPerCore === undefined),
+    {
+      message: 'Choose both the core count and the threads per core',
+    },
+  );
+
+/** "Spot instances" as the purchasing option, with what "Customize" sets. */
+const spotSchema = z.object({
+  maxPrice: z.string().regex(PRICE_PATTERN, 'Expected a price such as 0.05').optional(),
+  requestType: z.enum(['one-time', 'persistent']).optional(),
+  validUntil: z.iso.datetime().optional(),
+  interruptionBehavior: z.enum(['hibernate', 'stop', 'terminate']).optional(),
+});
+
 /**
  * The settings of a launch or a launch template version, flat as the forms hold them. Every
  * field is optional: a template leaves out what it does not include, and a launch from a
@@ -127,10 +155,27 @@ export const launchSettingsSchema = z.object({
   shutdownBehavior: z.enum(['stop', 'terminate']).optional(),
   hibernation: z.boolean().optional(),
   terminationProtection: z.boolean().optional(),
+  stopProtection: z.boolean().optional(),
   monitoring: z.boolean().optional(),
+  hostnameOptions: z
+    .object({
+      hostnameType: z.enum(['ip-name', 'resource-name']).optional(),
+      resourceNameDnsARecord: z.boolean().optional(),
+      resourceNameDnsAaaaRecord: z.boolean().optional(),
+    })
+    .optional(),
+  autoRecovery: z.enum(['default', 'disabled']).optional(),
+  cpuCredits: z.enum(['standard', 'unlimited']).optional(),
+  ebsOptimized: z.boolean().optional(),
+  bandwidthWeighting: z.enum(['default', 'vpc-1', 'ebs-1']).optional(),
+  /** Set: launch as Spot Instances. */
+  spot: spotSchema.optional(),
+  nitroEnclave: z.boolean().optional(),
+  cpuOptions: cpuOptionsSchema.optional(),
   metadataOptions: z
     .object({
       httpEndpoint: switchSchema.optional(),
+      httpProtocolIpv6: switchSchema.optional(),
       httpTokens: z.enum(['optional', 'required']).optional(),
       httpPutResponseHopLimit: z.number().int().min(MIN_HOP_LIMIT).max(MAX_HOP_LIMIT).optional(),
       instanceMetadataTags: switchSchema.optional(),
@@ -181,6 +226,26 @@ export interface LaunchTemplateMetadataOptions {
   instanceMetadataTags: string | null;
 }
 
+export interface LaunchTemplateHostnameOptions {
+  hostnameType: string | null;
+  resourceNameDnsARecord: boolean | null;
+  resourceNameDnsAaaaRecord: boolean | null;
+}
+
+export interface LaunchTemplateCpuOptions {
+  coreCount: number | null;
+  threadsPerCore: number | null;
+  nestedVirtualization: string | null;
+  amdSevSnp: string | null;
+}
+
+export interface LaunchTemplateSpotOptions {
+  maxPrice: string | null;
+  requestType: string | null;
+  validUntil: string | null;
+  interruptionBehavior: string | null;
+}
+
 /** A template version's data; null and empty values are not included in the template. */
 export interface LaunchTemplateData {
   imageId: string | null;
@@ -209,8 +274,14 @@ export interface LaunchTemplateData {
   ebsOptimized: boolean | null;
   /** standard or unlimited. */
   creditSpecification: string | null;
+  hostnameOptions: LaunchTemplateHostnameOptions | null;
+  autoRecovery: string | null;
+  bandwidthWeighting: string | null;
+  nitroEnclave: boolean | null;
+  cpuOptions: LaunchTemplateCpuOptions | null;
   /** spot or capacity-block. */
   instanceMarketType: string | null;
+  spotOptions: LaunchTemplateSpotOptions | null;
   metadataOptions: LaunchTemplateMetadataOptions | null;
   /** Base64, as stored. */
   userData: string | null;
@@ -252,6 +323,41 @@ function toBlockDevice(mapping: LaunchTemplateBlockDeviceMapping): LaunchTemplat
   };
 }
 
+function toHostnameOptions(
+  options: ResponseLaunchTemplateData['PrivateDnsNameOptions'],
+): LaunchTemplateHostnameOptions | null {
+  if (!options) return null;
+  return {
+    hostnameType: options.HostnameType ?? null,
+    resourceNameDnsARecord: options.EnableResourceNameDnsARecord ?? null,
+    resourceNameDnsAaaaRecord: options.EnableResourceNameDnsAAAARecord ?? null,
+  };
+}
+
+function toCpuOptions(
+  options: ResponseLaunchTemplateData['CpuOptions'],
+): LaunchTemplateCpuOptions | null {
+  if (!options) return null;
+  return {
+    coreCount: options.CoreCount ?? null,
+    threadsPerCore: options.ThreadsPerCore ?? null,
+    nestedVirtualization: options.NestedVirtualization ?? null,
+    amdSevSnp: options.AmdSevSnp ?? null,
+  };
+}
+
+function toSpotOptions(
+  options: ResponseLaunchTemplateData['InstanceMarketOptions'],
+): LaunchTemplateSpotOptions | null {
+  if (options?.MarketType !== 'spot') return null;
+  return {
+    maxPrice: options.SpotOptions?.MaxPrice ?? null,
+    requestType: options.SpotOptions?.SpotInstanceType ?? null,
+    validUntil: options.SpotOptions?.ValidUntil?.toISOString() ?? null,
+    interruptionBehavior: options.SpotOptions?.InstanceInterruptionBehavior ?? null,
+  };
+}
+
 function toTagSpecificationSummary(
   specification: LaunchTemplateTagSpecification,
 ): LaunchTemplateTagSpecificationSummary {
@@ -284,7 +390,13 @@ export function toLaunchTemplateData(data: ResponseLaunchTemplateData = {}): Lau
     monitoring: data.Monitoring?.Enabled ?? null,
     ebsOptimized: data.EbsOptimized ?? null,
     creditSpecification: data.CreditSpecification?.CpuCredits ?? null,
+    hostnameOptions: toHostnameOptions(data.PrivateDnsNameOptions),
+    autoRecovery: data.MaintenanceOptions?.AutoRecovery ?? null,
+    bandwidthWeighting: data.NetworkPerformanceOptions?.BandwidthWeighting ?? null,
+    nitroEnclave: data.EnclaveOptions?.Enabled ?? null,
+    cpuOptions: toCpuOptions(data.CpuOptions),
     instanceMarketType: data.InstanceMarketOptions?.MarketType ?? null,
+    spotOptions: toSpotOptions(data.InstanceMarketOptions),
     metadataOptions: metadata
       ? {
           httpEndpoint: metadata.HttpEndpoint ?? null,
@@ -340,9 +452,26 @@ function toMetadataOptions(metadata: LaunchSettingsInput['metadataOptions']) {
   if (!metadata) return undefined;
   return {
     HttpEndpoint: metadata.httpEndpoint,
+    HttpProtocolIpv6: metadata.httpProtocolIpv6,
     HttpTokens: metadata.httpTokens,
     HttpPutResponseHopLimit: metadata.httpPutResponseHopLimit,
     InstanceMetadataTags: metadata.instanceMetadataTags,
+  };
+}
+
+function toMarketOptions(
+  spot: LaunchSettingsInput['spot'],
+): LaunchTemplateInstanceMarketOptionsRequest | undefined {
+  if (!spot) return undefined;
+  const options = withoutUndefined({
+    MaxPrice: spot.maxPrice,
+    SpotInstanceType: spot.requestType,
+    ValidUntil: spot.validUntil ? new Date(spot.validUntil) : undefined,
+    InstanceInterruptionBehavior: spot.interruptionBehavior,
+  });
+  return {
+    MarketType: 'spot',
+    SpotOptions: Object.keys(options).length > 0 ? options : undefined,
   };
 }
 
@@ -373,6 +502,31 @@ function toCommonFields(settings: LaunchSettingsInput) {
     HibernationOptions:
       settings.hibernation === undefined ? undefined : { Configured: settings.hibernation },
     DisableApiTermination: settings.terminationProtection,
+    DisableApiStop: settings.stopProtection,
+    PrivateDnsNameOptions: settings.hostnameOptions
+      ? {
+          HostnameType: settings.hostnameOptions.hostnameType,
+          EnableResourceNameDnsARecord: settings.hostnameOptions.resourceNameDnsARecord,
+          EnableResourceNameDnsAAAARecord: settings.hostnameOptions.resourceNameDnsAaaaRecord,
+        }
+      : undefined,
+    MaintenanceOptions: settings.autoRecovery ? { AutoRecovery: settings.autoRecovery } : undefined,
+    CreditSpecification: settings.cpuCredits ? { CpuCredits: settings.cpuCredits } : undefined,
+    EbsOptimized: settings.ebsOptimized,
+    NetworkPerformanceOptions: settings.bandwidthWeighting
+      ? { BandwidthWeighting: settings.bandwidthWeighting }
+      : undefined,
+    InstanceMarketOptions: toMarketOptions(settings.spot),
+    EnclaveOptions:
+      settings.nitroEnclave === undefined ? undefined : { Enabled: settings.nitroEnclave },
+    CpuOptions: settings.cpuOptions
+      ? {
+          CoreCount: settings.cpuOptions.coreCount,
+          ThreadsPerCore: settings.cpuOptions.threadsPerCore,
+          NestedVirtualization: settings.cpuOptions.nestedVirtualization,
+          AmdSevSnp: settings.cpuOptions.amdSevSnp,
+        }
+      : undefined,
     Monitoring: settings.monitoring === undefined ? undefined : { Enabled: settings.monitoring },
     MetadataOptions: toMetadataOptions(settings.metadataOptions),
     UserData: settings.userData,

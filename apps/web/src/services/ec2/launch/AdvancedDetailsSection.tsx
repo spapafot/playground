@@ -12,9 +12,12 @@ import { useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { ec2Paths } from '../ec2-paths';
+import { BANDWIDTH_OPTIONS } from '../instances/actions/NetworkSettingModals';
 import { useInstanceProfiles } from '../instances/instances-queries';
 import { usePlacementGroups } from '../placement-groups/placement-groups-queries';
-import type { Switch } from './launch-draft';
+import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
+import { CpuOptionsFields } from './CpuOptionsFields';
+import type { Switch } from '../launch-templates/launch-templates-types';
 import {
   booleanValue,
   ChoiceField,
@@ -23,6 +26,7 @@ import {
   toBoolean,
   type LaunchSectionProps,
 } from './launch-fields';
+import { PurchasingOptionField } from './PurchasingOptionField';
 
 const USER_DATA_ROWS = 6;
 const NOT_APPLICABLE_FOR_AUTO_SCALING = 'Not applicable for EC2 Auto Scaling';
@@ -47,13 +51,41 @@ const METADATA_VERSION_OPTIONS: SelectProps.Option[] = [
   { value: 'optional', label: 'V1 and V2 (token optional)' },
   { value: 'required', label: 'V2 only (token required)' },
 ];
-const METADATA_TAGS_OPTIONS: SelectProps.Option[] = [
+const SWITCH_OPTIONS: SelectProps.Option[] = [
   { value: 'enabled', label: 'Enable' },
   { value: 'disabled', label: 'Disable' },
 ];
 
+const HOSTNAME_TYPE_OPTIONS: SelectProps.Option[] = [
+  { value: 'ip-name', label: 'IP name' },
+  { value: 'resource-name', label: 'Resource name' },
+];
+const AUTO_RECOVERY_OPTIONS: SelectProps.Option[] = [
+  { value: 'default', label: 'Default' },
+  { value: 'disabled', label: 'Disabled' },
+];
+const CREDIT_OPTIONS: SelectProps.Option[] = [
+  { value: 'standard', label: 'Standard' },
+  { value: 'unlimited', label: 'Unlimited' },
+];
+
 interface AdvancedDetailsSectionProps extends LaunchSectionProps {
+  /** The chosen type; undefined while none is chosen or the types are loading. */
+  instanceType: InstanceTypeSummary | undefined;
   autoScalingGuidance?: boolean;
+}
+
+/**
+ * The state of a field that needs support from the instance type: without a type every value is
+ * possible, because a template can leave the type to the launch.
+ */
+function supportProps(label: string, isSupported: boolean | undefined) {
+  return isSupported === false
+    ? {
+        disabled: true,
+        constraintText: `${label} is not supported with the selected instance type.`,
+      }
+    : {};
 }
 
 /** "Advanced details", collapsed: only the fields the emulator honours. */
@@ -62,8 +94,12 @@ export function AdvancedDetailsSection({
   draft,
   onChange,
   errors,
+  instanceType,
   autoScalingGuidance = false,
 }: AdvancedDetailsSectionProps) {
+  const support = instanceType?.launchSupport;
+  const ebsSupport = instanceType?.details.ebsOptimizationSupport;
+  const isEbsOptimizedByDefault = ebsSupport === 'default';
   const instanceProfiles = useInstanceProfiles();
   const placementGroups = usePlacementGroups();
   const [files, setFiles] = useState<File[]>([]);
@@ -117,6 +153,37 @@ export function AdvancedDetailsSection({
         />
         <ChoiceField
           mode={mode}
+          label="Hostname type"
+          controlId="launch-hostname-type"
+          value={draft.hostnameType}
+          options={HOSTNAME_TYPE_OPTIONS}
+          placeholder={mode === 'launch' ? 'Use the setting of the subnet' : undefined}
+          onChange={(value) => onChange({ hostnameType: value as typeof draft.hostnameType })}
+        />
+        <FormField label="DNS Hostname" info={<InfoLink topic="DNS Hostname" />}>
+          <Checkbox
+            checked={draft.resourceNameDnsARecord}
+            onChange={({ detail }) => onChange({ resourceNameDnsARecord: detail.checked })}
+          >
+            Enable resource-based IPv4 (A record) DNS requests
+          </Checkbox>
+          <Checkbox
+            checked={draft.resourceNameDnsAaaaRecord}
+            onChange={({ detail }) => onChange({ resourceNameDnsAaaaRecord: detail.checked })}
+          >
+            Enable resource-based IPv6 (AAAA record) DNS requests
+          </Checkbox>
+        </FormField>
+        <ChoiceField
+          mode={mode}
+          label="Instance auto-recovery"
+          controlId="launch-auto-recovery"
+          value={draft.autoRecovery}
+          options={AUTO_RECOVERY_OPTIONS}
+          onChange={(value) => onChange({ autoRecovery: value as typeof draft.autoRecovery })}
+        />
+        <ChoiceField
+          mode={mode}
           label="Shutdown behavior"
           controlId="launch-shutdown"
           value={draft.shutdownBehavior}
@@ -151,11 +218,32 @@ export function AdvancedDetailsSection({
         />
         <ChoiceField
           mode={mode}
+          label="Stop protection"
+          controlId="launch-stop-protection"
+          value={booleanValue(draft.stopProtection)}
+          options={ENABLE_OPTIONS}
+          onChange={(value) => onChange({ stopProtection: toBoolean(value) })}
+        />
+        <ChoiceField
+          mode={mode}
           label="Detailed CloudWatch monitoring"
           controlId="launch-monitoring"
           value={booleanValue(draft.monitoring)}
           options={ENABLE_OPTIONS}
           onChange={(value) => onChange({ monitoring: toBoolean(value) })}
+        />
+        <ChoiceField
+          mode={mode}
+          label="Credit specification"
+          controlId="launch-credits"
+          value={draft.cpuCredits}
+          options={CREDIT_OPTIONS}
+          constraintText={draft.cpuCredits === 'unlimited' ? 'Additional charges apply' : undefined}
+          onChange={(value) => onChange({ cpuCredits: value as typeof draft.cpuCredits })}
+          {...supportProps(
+            'Credit specification',
+            instanceType?.details.burstablePerformanceSupport ?? undefined,
+          )}
         />
         <ChoiceField
           mode={mode}
@@ -180,6 +268,41 @@ export function AdvancedDetailsSection({
         />
         <ChoiceField
           mode={mode}
+          label="EBS-optimized instance"
+          controlId="launch-ebs-optimized"
+          value={isEbsOptimizedByDefault ? 'true' : booleanValue(draft.ebsOptimized)}
+          options={ENABLE_OPTIONS}
+          onChange={(value) => onChange({ ebsOptimized: toBoolean(value) })}
+          {...(isEbsOptimizedByDefault
+            ? { disabled: true, constraintText: 'The instance type is EBS-optimized by default.' }
+            : supportProps(
+                'EBS optimization',
+                ebsSupport ? ebsSupport !== 'unsupported' : undefined,
+              ))}
+        />
+        <ChoiceField
+          mode={mode}
+          label="Instance bandwidth configuration"
+          controlId="launch-bandwidth"
+          value={draft.bandwidthWeighting}
+          options={BANDWIDTH_OPTIONS}
+          onChange={(value) =>
+            onChange({ bandwidthWeighting: value as typeof draft.bandwidthWeighting })
+          }
+          {...supportProps(
+            'Instance bandwidth configuration',
+            support && support.bandwidthWeightings.length > 0,
+          )}
+        />
+        <PurchasingOptionField
+          mode={mode}
+          spot={draft.spot}
+          errors={errors.spot}
+          autoScalingGuidance={autoScalingGuidance}
+          onChange={(spot) => onChange({ spot })}
+        />
+        <ChoiceField
+          mode={mode}
           label="Tenancy"
           controlId="launch-tenancy"
           value={draft.tenancy}
@@ -188,11 +311,52 @@ export function AdvancedDetailsSection({
         />
         <ChoiceField
           mode={mode}
+          label="Nitro Enclave"
+          controlId="launch-nitro-enclave"
+          value={booleanValue(draft.nitroEnclave)}
+          options={ENABLE_OPTIONS}
+          onChange={(value) => onChange({ nitroEnclave: toBoolean(value) })}
+          {...supportProps('Nitro Enclave', support?.nitroEnclaves)}
+        />
+        <CpuOptionsFields
+          instanceType={instanceType}
+          counts={draft.cpuCounts}
+          onChange={(cpuCounts) => onChange({ cpuCounts })}
+        />
+        <ChoiceField
+          mode={mode}
+          label="Nested virtualization"
+          controlId="launch-nested-virtualization"
+          value={draft.nestedVirtualization}
+          options={SWITCH_OPTIONS}
+          onChange={(value) => onChange({ nestedVirtualization: value as Switch | null })}
+          {...supportProps('Nested virtualization', support?.nestedVirtualization)}
+        />
+        {(draft.amdSevSnp || support?.amdSevSnp) && (
+          <ChoiceField
+            mode={mode}
+            label="AMD SEV-SNP"
+            controlId="launch-amd-sev-snp"
+            value={draft.amdSevSnp}
+            options={SWITCH_OPTIONS}
+            onChange={(value) => onChange({ amdSevSnp: value as Switch | null })}
+          />
+        )}
+        <ChoiceField
+          mode={mode}
           label="Metadata accessible"
           controlId="launch-metadata-accessible"
           value={draft.metadataAccessible}
           options={ACCESSIBLE_OPTIONS}
           onChange={(value) => onChange({ metadataAccessible: value as Switch | null })}
+        />
+        <ChoiceField
+          mode={mode}
+          label="Metadata IPv6 endpoint"
+          controlId="launch-metadata-ipv6"
+          value={draft.metadataIpv6}
+          options={SWITCH_OPTIONS}
+          onChange={(value) => onChange({ metadataIpv6: value as Switch | null })}
         />
         <ChoiceField
           mode={mode}
@@ -224,7 +388,7 @@ export function AdvancedDetailsSection({
           label="Allow tags in metadata"
           controlId="launch-metadata-tags"
           value={draft.metadataTags}
-          options={METADATA_TAGS_OPTIONS}
+          options={SWITCH_OPTIONS}
           onChange={(value) => onChange({ metadataTags: value as Switch | null })}
         />
         <FormField

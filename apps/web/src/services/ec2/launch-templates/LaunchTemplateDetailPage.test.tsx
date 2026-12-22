@@ -103,6 +103,55 @@ describe('LaunchTemplateDetailPage', () => {
     expect(screen.getByText('instance, volume')).toBeInTheDocument();
   });
 
+  it('should show the Spot, CPU and hostname settings of a version', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const template = twoVersionTemplate();
+    const data = {
+      ...template.versions[1]!.data,
+      instanceMarketType: 'spot',
+      spotOptions: {
+        maxPrice: '0.05',
+        requestType: 'persistent',
+        validUntil: null,
+        interruptionBehavior: 'stop',
+      },
+      cpuOptions: {
+        coreCount: 2,
+        threadsPerCore: 1,
+        nestedVirtualization: 'enabled',
+        amdSevSnp: null,
+      },
+      hostnameOptions: {
+        hostnameType: 'resource-name',
+        resourceNameDnsARecord: true,
+        resourceNameDnsAaaaRecord: false,
+      },
+    };
+    mockTemplate({
+      [launchTemplatesApiUrls.detail(TEMPLATE_ID)]: {
+        body: {
+          launchTemplate: {
+            ...template,
+            versions: [template.versions[0], { ...template.versions[1], data }],
+          },
+        },
+      },
+    });
+    renderApp(ec2Paths.launchTemplate(TEMPLATE_ID));
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Advanced details' }));
+
+    // Assert
+    expect(screen.getByText('Spot instances')).toBeInTheDocument();
+    expect(
+      screen.getByText('Maximum price: 0.05 USD, Persistent, On interruption: Stop'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('2 cores, 1 thread per core')).toBeInTheDocument();
+    expect(screen.getByText('Resource name')).toBeInTheDocument();
+  });
+
   it('should keep Delete template version off for the default version', async () => {
     // Arrange
     const user = userEvent.setup();

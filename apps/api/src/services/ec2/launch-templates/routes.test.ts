@@ -11,6 +11,7 @@ import {
   EC2Client,
   EC2ServiceException,
   ModifyLaunchTemplateCommand,
+  type RequestLaunchTemplateData,
 } from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -29,6 +30,51 @@ const CREATE_TIME = new Date('2026-11-15T09:22:42.992Z');
 
 const ec2Mock = mockClient(EC2Client);
 const routes = createLaunchTemplatesRoutes(createTestContext());
+
+/** The settings of Advanced details that are not on by default. */
+const ADVANCED_SETTINGS = {
+  hostnameOptions: {
+    hostnameType: 'resource-name',
+    resourceNameDnsARecord: true,
+    resourceNameDnsAaaaRecord: false,
+  },
+  autoRecovery: 'disabled',
+  stopProtection: true,
+  ebsOptimized: true,
+  bandwidthWeighting: 'vpc-1',
+  spot: {
+    maxPrice: '0.05',
+    requestType: 'persistent',
+    validUntil: '2027-01-01T00:00:00.000Z',
+    interruptionBehavior: 'stop',
+  },
+  nitroEnclave: true,
+  cpuOptions: { coreCount: 1, threadsPerCore: 1, nestedVirtualization: 'enabled' },
+  metadataOptions: { httpProtocolIpv6: 'enabled' },
+};
+const ADVANCED_DATA: RequestLaunchTemplateData = {
+  PrivateDnsNameOptions: {
+    HostnameType: 'resource-name',
+    EnableResourceNameDnsARecord: true,
+    EnableResourceNameDnsAAAARecord: false,
+  },
+  MaintenanceOptions: { AutoRecovery: 'disabled' },
+  DisableApiStop: true,
+  EbsOptimized: true,
+  NetworkPerformanceOptions: { BandwidthWeighting: 'vpc-1' },
+  InstanceMarketOptions: {
+    MarketType: 'spot',
+    SpotOptions: {
+      MaxPrice: '0.05',
+      SpotInstanceType: 'persistent',
+      ValidUntil: new Date('2027-01-01T00:00:00.000Z'),
+      InstanceInterruptionBehavior: 'stop',
+    },
+  },
+  EnclaveOptions: { Enabled: true },
+  CpuOptions: { CoreCount: 1, ThreadsPerCore: 1, NestedVirtualization: 'enabled' },
+  MetadataOptions: { HttpProtocolIpv6: 'enabled' },
+};
 
 function serviceError(name: string, message: string) {
   return new EC2ServiceException({
@@ -165,6 +211,29 @@ describe('EC2 launch templates routes', () => {
       });
     });
 
+    it('should read the settings of Advanced details', async () => {
+      // Arrange
+      ec2Mock.on(DescribeLaunchTemplatesCommand).resolves({ LaunchTemplates: [TEMPLATE] });
+      ec2Mock.on(DescribeLaunchTemplateVersionsCommand).resolves({
+        LaunchTemplateVersions: [{ VersionNumber: 1, LaunchTemplateData: ADVANCED_DATA }],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${TEMPLATE_ID}`);
+
+      // Assert
+      const { launchTemplate } = response.body as {
+        launchTemplate: { versions: Array<{ data: object }> };
+      };
+      const { spot, metadataOptions, ...settings } = ADVANCED_SETTINGS;
+      expect(launchTemplate.versions[0]?.data).toMatchObject({
+        ...settings,
+        instanceMarketType: 'spot',
+        spotOptions: spot,
+        metadataOptions: { ...metadataOptions, httpTokens: null },
+      });
+    });
+
     it('should answer 404 for a template that does not exist', async () => {
       // Arrange
       ec2Mock
@@ -241,6 +310,35 @@ describe('EC2 launch templates routes', () => {
           { ResourceType: 'launch-template', Tags: [{ Key: 'team', Value: 'web' }] },
         ],
       });
+    });
+
+    it('should write the settings of Advanced details', async () => {
+      // Arrange
+      ec2Mock.on(CreateLaunchTemplateCommand).resolves({ LaunchTemplate: TEMPLATE });
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        launchTemplateName: TEMPLATE_NAME,
+        data: { ...ADVANCED_SETTINGS, cpuCredits: 'standard' },
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(
+        ec2Mock.commandCalls(CreateLaunchTemplateCommand)[0]?.args[0].input.LaunchTemplateData,
+      ).toEqual({ ...ADVANCED_DATA, CreditSpecification: { CpuCredits: 'standard' } });
+    });
+
+    it('should refuse a core count without the threads per core', async () => {
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        launchTemplateName: TEMPLATE_NAME,
+        data: { cpuOptions: { coreCount: 1 } },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(CreateLaunchTemplateCommand)).toHaveLength(0);
     });
 
     it('should create the launch-wizard group, add it to the template and keep it', async () => {

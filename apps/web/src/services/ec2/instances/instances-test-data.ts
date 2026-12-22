@@ -192,6 +192,16 @@ export function createInstanceType(
       enaExpressSupport: false,
       enaQueuesSupport: false,
     },
+    launchSupport: {
+      validCores: [1],
+      validThreadsPerCore: [1, 2],
+      nitroEnclaves: false,
+      nestedVirtualization: false,
+      amdSevSnp: false,
+      enaExpress: false,
+      elasticFabricAdapter: false,
+      bandwidthWeightings: [],
+    },
     ...overrides,
   };
 }

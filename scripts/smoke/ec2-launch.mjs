@@ -121,6 +121,11 @@ async function chooseInstanceType(page, instanceType) {
     .click();
 }
 
+async function chooseAdvanced(page, field, option) {
+  await page.getByRole('button', { name: new RegExp(`^${field}`) }).click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+}
+
 /** Clicks Launch and records what the API launched, for the clean-up. */
 async function launchAndRecord(page, launchButton) {
   const responsePromise = page.waitForResponse(
@@ -185,6 +190,16 @@ async function launchInstance(page) {
   await page.getByText('Advanced', { exact: true }).click();
   await page.getByText('Volume 2 (Custom)').waitFor();
   await screenshot(page, 'storage-advanced');
+
+  log('Advanced details: stop protection, credits, Spot and one thread per core');
+  await page.getByText('Advanced details', { exact: true }).click();
+  await chooseAdvanced(page, 'Stop protection', 'Enable');
+  await chooseAdvanced(page, 'Credit specification', 'Standard');
+  await page.getByRole('radio', { name: /^Spot instances/ }).check();
+  await page.getByText('Customize Spot Instance options').click();
+  await page.getByRole('radio', { name: 'Specify CPU options' }).check();
+  await chooseAdvanced(page, 'Threads per core', '1');
+  await screenshot(page, 'advanced-details');
 
   log('Preview code');
   await page.getByRole('button', { name: 'Preview code' }).click();
@@ -315,6 +330,21 @@ async function checkVolumes() {
   }
 }
 
+/** What the first launch chose in Advanced details. */
+async function checkAdvancedDetails(instanceId) {
+  log('The instance has the settings of Advanced details');
+  const { instance } = await api('GET', `/ec2/instances/${instanceId}`);
+  const { stopProtection, cpuCredits, lifecycle, vcpus } = instance;
+  const settings = JSON.stringify({ stopProtection, cpuCredits, lifecycle, vcpus });
+  const expected = JSON.stringify({
+    stopProtection: true,
+    cpuCredits: 'standard',
+    lifecycle: 'spot',
+    vcpus: 1,
+  });
+  if (settings !== expected) throw new Error(`${instanceId} has ${settings}`);
+}
+
 async function cleanUp() {
   log('Cleaning up');
   if (instanceIds.length > 0) {
@@ -347,6 +377,7 @@ try {
   await createVersion(page);
   await checkInstances();
   await checkVolumes();
+  await checkAdvancedDetails(instanceId);
 } catch (error) {
   failed = true;
   console.error(error);

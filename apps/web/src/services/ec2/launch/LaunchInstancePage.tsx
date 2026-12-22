@@ -31,6 +31,7 @@ import {
   draftFromInstance,
   draftFromTemplateData,
   hasDraftErrors,
+  keptTemplateSettings,
   settingsOverrides,
   toLaunchSettings,
   toWizardSecurityGroup,
@@ -261,6 +262,12 @@ export function LaunchInstancePage() {
   }
 
   const sectionProps = { mode: 'launch' as const, draft, onChange: update, errors };
+  // A new security group takes the place of the template's groups
+  const keptSettings = isFromTemplate
+    ? keptTemplateSettings(toLaunchSettings(draft), baseSettings).filter(
+        (label) => draft.firewall !== 'create' || label !== 'Security groups',
+      )
+    : [];
 
   return (
     <form onSubmit={submit}>
@@ -299,6 +306,12 @@ export function LaunchInstancePage() {
                 />
               </Container>
             )}
+            {keptSettings.length > 0 && (
+              <Alert type="info">
+                A launch can change the settings of its template but not remove them. The template
+                still sets: {keptSettings.join(', ')}.
+              </Alert>
+            )}
             <NameAndTagsSection {...sectionProps} />
             <ImageSection
               {...sectionProps}
@@ -325,7 +338,7 @@ export function LaunchInstancePage() {
               vpcId={form.groupVpcId}
             />
             <StorageSection {...sectionProps} image={form.image} />
-            <AdvancedDetailsSection {...sectionProps} />
+            <AdvancedDetailsSection {...sectionProps} instanceType={form.selectedType} />
           </SpaceBetween>
           <div className="lc-ec2-launch-summary">
             <SummaryPanel

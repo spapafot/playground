@@ -2,6 +2,7 @@
  * Mirrors of the DTOs of /api/ec2/launch-templates
  * (apps/api/src/services/ec2/launch-templates/launch-settings.ts and launch-templates-service.ts).
  */
+import type { BandwidthWeighting } from '../instances/instances-types';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 import type { VolumeTypeName } from '../volumes/volumes-types';
 
@@ -50,9 +51,34 @@ export interface LaunchSettingsInput {
   shutdownBehavior?: 'stop' | 'terminate';
   hibernation?: boolean;
   terminationProtection?: boolean;
+  stopProtection?: boolean;
   monitoring?: boolean;
+  hostnameOptions?: {
+    hostnameType?: 'ip-name' | 'resource-name';
+    resourceNameDnsARecord?: boolean;
+    resourceNameDnsAaaaRecord?: boolean;
+  };
+  autoRecovery?: 'default' | 'disabled';
+  cpuCredits?: 'standard' | 'unlimited';
+  ebsOptimized?: boolean;
+  bandwidthWeighting?: BandwidthWeighting;
+  /** Set: launch as Spot Instances. */
+  spot?: {
+    maxPrice?: string;
+    requestType?: 'one-time' | 'persistent';
+    validUntil?: string;
+    interruptionBehavior?: 'hibernate' | 'stop' | 'terminate';
+  };
+  nitroEnclave?: boolean;
+  cpuOptions?: {
+    coreCount?: number;
+    threadsPerCore?: number;
+    nestedVirtualization?: Switch;
+    amdSevSnp?: Switch;
+  };
   metadataOptions?: {
     httpEndpoint?: Switch;
+    httpProtocolIpv6?: Switch;
     httpTokens?: 'optional' | 'required';
     httpPutResponseHopLimit?: number;
     instanceMetadataTags?: Switch;
@@ -123,7 +149,28 @@ export interface LaunchTemplateData {
   monitoring: boolean | null;
   ebsOptimized: boolean | null;
   creditSpecification: string | null;
+  hostnameOptions: {
+    hostnameType: string | null;
+    resourceNameDnsARecord: boolean | null;
+    resourceNameDnsAaaaRecord: boolean | null;
+  } | null;
+  autoRecovery: string | null;
+  bandwidthWeighting: string | null;
+  nitroEnclave: boolean | null;
+  cpuOptions: {
+    coreCount: number | null;
+    threadsPerCore: number | null;
+    nestedVirtualization: string | null;
+    amdSevSnp: string | null;
+  } | null;
+  /** spot or capacity-block. */
   instanceMarketType: string | null;
+  spotOptions: {
+    maxPrice: string | null;
+    requestType: string | null;
+    validUntil: string | null;
+    interruptionBehavior: string | null;
+  } | null;
   metadataOptions: LaunchTemplateMetadataOptions | null;
   userData: string | null;
 }

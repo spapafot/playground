@@ -65,6 +65,22 @@ export interface InstanceTypeDetails {
   enaQueuesSupport: boolean | null;
 }
 
+/**
+ * What the emulator accepts for a type at launch. It is read from the emulator for every type,
+ * because the console export has no such columns or, for the valid cores, other values.
+ */
+export interface InstanceTypeLaunchSupport {
+  validCores: number[];
+  validThreadsPerCore: number[];
+  nitroEnclaves: boolean;
+  nestedVirtualization: boolean;
+  amdSevSnp: boolean;
+  enaExpress: boolean;
+  elasticFabricAdapter: boolean;
+  /** For example "default", "vpc-1" and "ebs-1"; empty when the split cannot be changed. */
+  bandwidthWeightings: string[];
+}
+
 export interface InstanceTypeSummary {
   instanceType: string;
   family: string;
@@ -86,6 +102,7 @@ export interface InstanceTypeSummary {
   /** The emulator's zones that offer the type. */
   availabilityZones: string[];
   details: InstanceTypeDetails;
+  launchSupport: InstanceTypeLaunchSupport;
 }
 
 export interface InstanceTypeCounts {
@@ -104,6 +121,20 @@ export interface InstanceTypeList {
   counts: InstanceTypeCounts;
 }
 
+function toLaunchSupport(info: InstanceTypeInfo | undefined): InstanceTypeLaunchSupport {
+  const features: readonly string[] = info?.ProcessorInfo?.SupportedFeatures ?? [];
+  return {
+    validCores: info?.VCpuInfo?.ValidCores ?? [],
+    validThreadsPerCore: info?.VCpuInfo?.ValidThreadsPerCore ?? [],
+    nitroEnclaves: info?.NitroEnclavesSupport === 'supported',
+    nestedVirtualization: features.includes('nested-virtualization'),
+    amdSevSnp: features.includes('amd-sev-snp'),
+    enaExpress: info?.NetworkInfo?.EnaSrdSupported ?? false,
+    elasticFabricAdapter: info?.NetworkInfo?.EfaSupported ?? false,
+    bandwidthWeightings: info?.NetworkInfo?.BandwidthWeightings ?? [],
+  };
+}
+
 function splitInstanceType(instanceType: string): { family: string; size: string } {
   const separatorIndex = instanceType.indexOf('.');
   if (separatorIndex === -1) return { family: instanceType, size: '' };
@@ -116,6 +147,7 @@ function splitInstanceType(instanceType: string): { family: string; size: string
 export function fromCatalogRow(
   instanceType: string,
   row: CatalogRow,
+  info: InstanceTypeInfo | undefined,
   availabilityZones: string[],
 ): InstanceTypeSummary {
   const fallback = splitInstanceType(instanceType);
@@ -176,6 +208,7 @@ export function fromCatalogRow(
       enaExpressSupport: catalogBoolean(row, 'ENA Express support'),
       enaQueuesSupport: catalogBoolean(row, 'ENA queues support'),
     },
+    launchSupport: toLaunchSupport(info),
   };
 }
 
@@ -252,6 +285,7 @@ export function fromEmulatorInfo(
           ? null
           : network.FlexibleEnaQueuesSupport === 'supported',
     },
+    launchSupport: toLaunchSupport(info),
   };
 }
 
@@ -287,9 +321,10 @@ async function describeInstanceTypes(client: EC2Client): Promise<Map<string, Ins
 }
 
 async function buildInstanceTypeList(client: EC2Client): Promise<InstanceTypeList> {
-  const [regionOfferings, zoneOfferings] = await Promise.all([
+  const [regionOfferings, zoneOfferings, described] = await Promise.all([
     listOfferings(client, 'region'),
     listOfferings(client, 'availability-zone'),
+    describeInstanceTypes(client),
   ]);
   const offeredTypes = [...new Set(regionOfferings.map((offering) => offering.instanceType))];
   const zonesByType = new Map<string, string[]>();
@@ -297,15 +332,12 @@ async function buildInstanceTypeList(client: EC2Client): Promise<InstanceTypeLis
     zonesByType.set(instanceType, [...(zonesByType.get(instanceType) ?? []), location]);
   }
 
-  const needsEmulatorValues = offeredTypes.some((type) => !instanceTypeCatalog.has(type));
-  const described = needsEmulatorValues ? await describeInstanceTypes(client) : new Map();
-
   const instanceTypes = offeredTypes
     .map((instanceType) => {
       const zones = (zonesByType.get(instanceType) ?? []).sort();
       const row = instanceTypeCatalog.get(instanceType);
       return row
-        ? fromCatalogRow(instanceType, row, zones)
+        ? fromCatalogRow(instanceType, row, described.get(instanceType), zones)
         : fromEmulatorInfo(instanceType, described.get(instanceType), zones);
     })
     .sort(compareInstanceTypes);

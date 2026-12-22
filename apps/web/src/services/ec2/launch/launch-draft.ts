@@ -4,10 +4,20 @@ import type {
   LaunchSettingsInput,
   LaunchTagResourceType,
   LaunchTemplateData,
+  Switch,
   WizardSecurityGroupInput,
 } from '../launch-templates/launch-templates-types';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 import type { VolumeSettingsErrors } from '../volumes/volume-type-limits';
+import {
+  EMPTY_ADVANCED_DRAFT,
+  advancedDraftFrom,
+  advancedSettingsOf,
+  switchOf,
+  validateSpotDraft,
+  type AdvancedDraft,
+  type SpotDraftErrors,
+} from './launch-advanced';
 import {
   defaultRootVolume,
   hasEbsRoot,
@@ -63,13 +73,11 @@ export interface WizardRulesDraft {
   allowHttp: boolean;
 }
 
-export type Switch = 'enabled' | 'disabled';
-
 /**
  * The form state of every launch section. null means "not chosen": the console's "Select" in
  * the launch form, "Don't include in launch template" in the template forms.
  */
-export interface LaunchDraft {
+export interface LaunchDraft extends AdvancedDraft {
   /** The Name row comes first; it is the Name field. */
   tags: LaunchTagDraft[];
   imageId: string | null;
@@ -92,6 +100,7 @@ export interface LaunchDraft {
   tenancy: 'default' | 'dedicated' | null;
   placementGroupName: string | null;
   metadataAccessible: Switch | null;
+  metadataIpv6: Switch | null;
   metadataVersion: 'optional' | 'required' | null;
   /** As typed; empty is not chosen. */
   metadataHopLimit: string;
@@ -111,6 +120,7 @@ export interface LaunchDraftErrors {
   rootVolume?: VolumeSettingsErrors;
   /** One entry per additional volume. */
   additionalVolumes?: Array<DataVolumeErrors | null>;
+  spot?: SpotDraftErrors;
   metadataHopLimit?: string;
   userData?: string;
   /** One entry per tag row. */
@@ -143,64 +153,49 @@ const DEFAULT_WIZARD_RULES: WizardRulesDraft = {
   allowHttp: false,
 };
 
+const EMPTY_DRAFT: LaunchDraft = {
+  ...EMPTY_ADVANCED_DRAFT,
+  tags: [],
+  imageId: null,
+  instanceType: null,
+  keyName: null,
+  vpcId: null,
+  subnetId: null,
+  availabilityZone: null,
+  autoAssignPublicIp: null,
+  firewall: 'existing',
+  securityGroupIds: [],
+  wizardRules: DEFAULT_WIZARD_RULES,
+  rootVolume: null,
+  additionalVolumes: [],
+  iamInstanceProfileArn: null,
+  shutdownBehavior: null,
+  hibernation: null,
+  terminationProtection: null,
+  monitoring: null,
+  tenancy: null,
+  placementGroupName: null,
+  metadataAccessible: null,
+  metadataIpv6: null,
+  metadataVersion: null,
+  metadataHopLimit: '',
+  metadataTags: null,
+  userData: '',
+  userDataEncoded: false,
+};
+
 export function createLaunchDraft(mode: LaunchFormMode, image?: ImageSummary): LaunchDraft {
-  if (mode === 'template') {
-    return {
-      tags: [],
-      imageId: image?.imageId ?? null,
-      instanceType: null,
-      keyName: null,
-      vpcId: null,
-      subnetId: null,
-      availabilityZone: null,
-      autoAssignPublicIp: null,
-      firewall: 'existing',
-      securityGroupIds: [],
-      wizardRules: DEFAULT_WIZARD_RULES,
-      rootVolume: null,
-      additionalVolumes: [],
-      iamInstanceProfileArn: null,
-      shutdownBehavior: null,
-      hibernation: null,
-      terminationProtection: null,
-      monitoring: null,
-      tenancy: null,
-      placementGroupName: null,
-      metadataAccessible: null,
-      metadataVersion: null,
-      metadataHopLimit: '',
-      metadataTags: null,
-      userData: '',
-      userDataEncoded: false,
-    };
-  }
+  const draft = { ...EMPTY_DRAFT, imageId: image?.imageId ?? null };
+  if (mode === 'template') return draft;
   return {
-    tags: [],
-    imageId: image?.imageId ?? null,
+    ...draft,
     instanceType: DEFAULT_INSTANCE_TYPE,
-    keyName: null,
-    vpcId: null,
-    subnetId: null,
-    availabilityZone: null,
-    autoAssignPublicIp: null,
     firewall: 'create',
-    securityGroupIds: [],
-    wizardRules: DEFAULT_WIZARD_RULES,
     rootVolume: hasEbsRoot(image) ? defaultRootVolume(image) : null,
-    additionalVolumes: [],
-    iamInstanceProfileArn: null,
     shutdownBehavior: 'stop',
-    hibernation: null,
-    terminationProtection: null,
-    monitoring: null,
-    tenancy: null,
-    placementGroupName: null,
     metadataAccessible: 'enabled',
     metadataVersion: 'required',
     metadataHopLimit: DEFAULT_HOP_LIMIT,
-    metadataTags: null,
-    userData: '',
-    userDataEncoded: false,
   };
 }
 
@@ -291,6 +286,7 @@ function tagSpecificationsOf(tags: readonly LaunchTagDraft[]) {
 function metadataOptionsOf(draft: LaunchDraft): LaunchSettingsInput['metadataOptions'] {
   const options = {
     httpEndpoint: draft.metadataAccessible ?? undefined,
+    httpProtocolIpv6: draft.metadataIpv6 ?? undefined,
     httpTokens: draft.metadataVersion ?? undefined,
     httpPutResponseHopLimit: draft.metadataHopLimit ? Number(draft.metadataHopLimit) : undefined,
     instanceMetadataTags: draft.metadataTags ?? undefined,
@@ -334,6 +330,7 @@ export function toLaunchSettings(draft: LaunchDraft): LaunchSettingsInput {
     hibernation: draft.hibernation ?? undefined,
     terminationProtection: draft.terminationProtection ?? undefined,
     monitoring: draft.monitoring ?? undefined,
+    ...advancedSettingsOf(draft),
     metadataOptions: metadataOptionsOf(draft),
     userData: userDataOf(draft),
   });
@@ -397,10 +394,6 @@ function tagDraftsOf(specifications: LaunchTemplateData['tagSpecifications']): L
   ];
 }
 
-function switchOf(value: string | null | undefined): Switch | null {
-  return value === 'enabled' || value === 'disabled' ? value : null;
-}
-
 /** The form filled from a template version; fields it leaves out stay not chosen. */
 export function draftFromTemplateData(
   data: LaunchTemplateData,
@@ -411,6 +404,7 @@ export function draftFromTemplateData(
   const { rootVolume, additionalVolumes } = volumesFromTemplate(data.blockDevices, image);
   return {
     ...createLaunchDraft('template'),
+    ...advancedDraftFrom(data),
     tags: tagDraftsOf(data.tagSpecifications),
     imageId: data.imageId,
     instanceType: data.instanceType,
@@ -435,6 +429,7 @@ export function draftFromTemplateData(
     tenancy: data.tenancy === 'default' || data.tenancy === 'dedicated' ? data.tenancy : null,
     placementGroupName: data.placementGroupName,
     metadataAccessible: switchOf(data.metadataOptions?.httpEndpoint),
+    metadataIpv6: switchOf(data.metadataOptions?.httpProtocolIpv6),
     metadataVersion:
       data.metadataOptions?.httpTokens === 'optional' ||
       data.metadataOptions?.httpTokens === 'required'
@@ -481,8 +476,15 @@ export function draftFromInstance(
     firewall: 'existing',
     securityGroupIds: instance.securityGroups.map((group) => group.groupId),
     iamInstanceProfileArn: instance.iamInstanceProfileArn,
+    placementGroupName: instance.placementGroupName,
+    tenancy: instance.tenancy === 'dedicated' ? 'dedicated' : null,
+    shutdownBehavior: instance.shutdownBehavior === 'terminate' ? 'terminate' : 'stop',
+    terminationProtection: instance.terminationProtection || null,
+    stopProtection: instance.stopProtection || null,
+    ebsOptimized: instance.ebsOptimized || null,
     monitoring: instance.monitoring === 'enabled' || instance.monitoring === 'pending',
     metadataAccessible: switchOf(metadata?.httpEndpoint) ?? 'enabled',
+    metadataIpv6: switchOf(metadata?.httpProtocolIpv6),
     metadataVersion:
       metadata?.httpTokens === 'optional' || metadata?.httpTokens === 'required'
         ? metadata.httpTokens
@@ -593,6 +595,7 @@ export function validateLaunchDraft(
     ...(draft.rootVolume ? [draft.rootVolume.deviceName] : []),
     ...imageDataVolumes(context.image).map((device) => device.deviceName ?? ''),
   ]);
+  errors.spot = validateSpotDraft(draft.spot, new Date());
   if (draft.metadataHopLimit) {
     const hopLimit = Number(draft.metadataHopLimit);
     if (!Number.isInteger(hopLimit) || hopLimit < MIN_HOP_LIMIT || hopLimit > MAX_HOP_LIMIT) {
@@ -603,6 +606,54 @@ export function validateLaunchDraft(
   const tagErrors = validateTagRows(draft.tags);
   if (tagErrors.some(Boolean)) errors.tags = tagErrors;
   return withoutUndefined(errors);
+}
+
+/** How the forms name each setting, for messages about them. */
+const SETTING_LABELS: Readonly<Record<SettingName, string>> = {
+  imageId: 'AMI',
+  instanceType: 'Instance type',
+  keyName: 'Key pair',
+  securityGroupIds: 'Security groups',
+  subnetId: 'Subnet',
+  availabilityZone: 'Availability Zone',
+  associatePublicIpAddress: 'Auto-assign public IP',
+  placementGroupName: 'Placement group',
+  tenancy: 'Tenancy',
+  rootVolume: 'Storage (volumes)',
+  additionalVolumes: 'Storage (volumes)',
+  tagSpecifications: 'Tags',
+  iamInstanceProfileArn: 'IAM instance profile',
+  shutdownBehavior: 'Shutdown behavior',
+  hibernation: 'Stop - Hibernate behavior',
+  terminationProtection: 'Termination protection',
+  stopProtection: 'Stop protection',
+  monitoring: 'Detailed CloudWatch monitoring',
+  hostnameOptions: 'Hostname type',
+  autoRecovery: 'Instance auto-recovery',
+  cpuCredits: 'Credit specification',
+  ebsOptimized: 'EBS-optimized instance',
+  bandwidthWeighting: 'Instance bandwidth configuration',
+  spot: 'Purchasing option',
+  nitroEnclave: 'Nitro Enclave',
+  cpuOptions: 'CPU options',
+  metadataOptions: 'Metadata options',
+  userData: 'User data',
+};
+
+/**
+ * What a launch from a template cannot take away: RunInstances overrides a setting of the
+ * template with another value, but has no way to say "none".
+ */
+export function keptTemplateSettings(
+  current: LaunchSettingsInput,
+  base: LaunchSettingsInput,
+): string[] {
+  const kept = removedSettings(current, base).filter((name) => {
+    const joint = JOINT_SETTINGS.find((names) => names.includes(name)) ?? [];
+    // The member that holds both is sent without it
+    return !joint.some((other) => current[other] !== undefined);
+  });
+  return [...new Set(kept.map((name) => SETTING_LABELS[name]))];
 }
 
 export function hasDraftErrors(errors: LaunchDraftErrors): boolean {

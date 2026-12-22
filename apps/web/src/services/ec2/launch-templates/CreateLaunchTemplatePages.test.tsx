@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -149,7 +149,9 @@ describe('CreateLaunchTemplatePage', () => {
     expect(
       screen.getByText('Application and OS Images (Amazon Machine Image) - required'),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('radio', { name: "Don't include in launch template" })).toBeNull();
+    // Only the AMI is required: other fields can still be left out of the template
+    const images = within(screen.getByRole('radiogroup', { name: 'Quick Start' }));
+    expect(images.queryByRole('radio', { name: "Don't include in launch template" })).toBeNull();
     expect(await screen.findByText('Select an AMI.')).toBeInTheDocument();
     expect(screen.getAllByText('Not applicable for EC2 Auto Scaling').length).toBeGreaterThan(0);
   });

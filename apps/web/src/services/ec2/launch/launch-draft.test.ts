@@ -8,6 +8,7 @@ import {
   draftFromInstance,
   draftFromTemplateData,
   encodeBase64,
+  keptTemplateSettings,
   nextLaunchWizardName,
   removedSettings,
   settingsOverrides,
@@ -196,6 +197,23 @@ describe('launch-draft', () => {
       expect(removed).toEqual({ rootVolume });
     });
 
+    it('should name what a launch cannot remove from its template', () => {
+      // Arrange
+      const rootVolume = { deviceName: '/dev/xvda', sizeGiB: 8 };
+      const base = {
+        userData: 'aGk=',
+        spot: {},
+        rootVolume,
+        additionalVolumes: [{ deviceName: '/dev/sdf', sizeGiB: 5 }],
+      };
+
+      // Act
+      const kept = keptTemplateSettings({ rootVolume }, base);
+
+      // Assert
+      expect(kept).toEqual(['User data', 'Purchasing option']);
+    });
+
     it('should keep the template zone and placement group when the tenancy changes', () => {
       // Arrange
       const base = { availabilityZone: 'us-east-1b', placementGroupName: 'web' };
@@ -293,6 +311,10 @@ describe('launch-draft', () => {
       // Arrange
       const instance = createInstanceDetail({
         monitoring: 'enabled',
+        placementGroupName: 'spread-group',
+        tenancy: 'dedicated',
+        shutdownBehavior: 'terminate',
+        terminationProtection: true,
         tags: [
           { key: 'Name', value: 'web' },
           { key: 'aws:autoscaling:groupName', value: 'asg' },
@@ -313,6 +335,11 @@ describe('launch-draft', () => {
         firewall: 'existing',
         securityGroupIds: [GROUP_ID],
         monitoring: true,
+        placementGroupName: 'spread-group',
+        tenancy: 'dedicated',
+        shutdownBehavior: 'terminate',
+        terminationProtection: true,
+        stopProtection: null,
         metadataVersion: 'required',
         metadataTags: 'disabled',
         userData: '#!/bin/bash',
