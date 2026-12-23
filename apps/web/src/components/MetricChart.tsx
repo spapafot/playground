@@ -43,6 +43,7 @@ interface MetricChartProps {
 const DEFAULT_HEIGHT = 200;
 const MS_PER_DAY = 86_400_000;
 const SMALL_VALUE_DIGITS = 3;
+const MAX_DECIMALS = 2;
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -54,12 +55,14 @@ function formatTick(date: Date, showDate: boolean): string {
   return showDate ? `${pad(date.getUTCMonth() + 1)}/${pad(date.getUTCDate())} ${time}` : time;
 }
 
-/** Two decimals, or as many as a value below one needs: response times are often 0.0025 seconds. */
+/**
+ * Up to two decimals, or as many as a value below one needs: response times are often 0.0025
+ * seconds. Without closing zeros, as on the axes of the console: 0, 0.5, 1, 1.5.
+ */
 export function formatMetricValue(value: number): string {
-  if (Number.isInteger(value)) return String(value);
-  return Math.abs(value) < 1
-    ? String(Number(value.toPrecision(SMALL_VALUE_DIGITS)))
-    : value.toFixed(2);
+  const text =
+    Math.abs(value) < 1 ? value.toPrecision(SMALL_VALUE_DIGITS) : value.toFixed(MAX_DECIMALS);
+  return String(Number(text));
 }
 
 /** A time series line chart in the console's metric graph style. */
