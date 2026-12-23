@@ -1,7 +1,8 @@
 // Browser smoke test for the EC2 Auto Scaling groups screens: the list, the create wizard, the
-// detail page with its tabs, Edit group size (scale out and in), Create dynamic scaling policy
-// and Delete. Needs the API, the web dev server and the emulator running. It creates its own
-// launch template and target group with the SDK and removes everything it made at the end.
+// detail page with its tabs, Edit group size (scale out and in), Create dynamic scaling policy,
+// the features in lib/ec2-auto-scaling-features.mjs and Delete. Needs the API, the web dev server
+// and the emulator running. It creates its own launch template, target group, topic and alarm
+// with the SDK and removes everything it made at the end.
 // Usage: node scripts/smoke/ec2-auto-scaling.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
@@ -14,6 +15,11 @@ import {
   DeleteAutoScalingGroupCommand,
   DescribeAutoScalingGroupsCommand,
 } from '@aws-sdk/client-auto-scaling';
+import {
+  CloudWatchClient,
+  DeleteAlarmsCommand,
+  PutMetricAlarmCommand,
+} from '@aws-sdk/client-cloudwatch';
 import {
   CreateLaunchTemplateCommand,
   DeleteLaunchTemplateCommand,
@@ -31,9 +37,11 @@ import {
   DeleteTargetGroupCommand,
   ElasticLoadBalancingV2Client,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { CreateTopicCommand, DeleteTopicCommand, SNSClient } from '@aws-sdk/client-sns';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { useGroupFeatures } from './lib/ec2-auto-scaling-features.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
@@ -65,6 +73,9 @@ const groupName = `lc-ec2-asg-smoke-${suffix}`;
 const templateName = `lc-ec2-asg-smoke-${suffix}-lt`;
 const targetGroupName = `lc-ec2-asg-${suffix}`.slice(0, MAX_TARGET_GROUP_NAME);
 const policyName = 'lc network out';
+const topicName = `lc-ec2-asg-smoke-${suffix}-topic`;
+const alarmName = `lc-ec2-asg-smoke-${suffix}-alarm`;
+const ALARM_THRESHOLD = 70;
 
 const problems = [];
 const transientProblems = [];
@@ -73,6 +84,7 @@ let transientErrorCount = 0;
 let screenshotIndex = 0;
 let launchTemplateId = '';
 let targetGroupArn = '';
+let topicArn = '';
 const seenInstanceIds = new Set();
 
 function log(message) {
@@ -114,6 +126,8 @@ const clientConfig = {
 const ec2 = new EC2Client(clientConfig);
 const elbv2 = new ElasticLoadBalancingV2Client(clientConfig);
 const autoScaling = new AutoScalingClient(clientConfig);
+const cloudWatch = new CloudWatchClient(clientConfig);
+const sns = new SNSClient(clientConfig);
 
 function sleep(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -170,7 +184,24 @@ async function createFixtures() {
     }),
   );
   targetGroupArn = targetGroup.TargetGroups?.[0]?.TargetGroupArn ?? '';
-  log(`Created launch template ${templateName} and target group ${targetGroupName}`);
+  const topic = await sns.send(new CreateTopicCommand({ Name: topicName }));
+  topicArn = topic.TopicArn ?? '';
+  await cloudWatch.send(
+    new PutMetricAlarmCommand({
+      AlarmName: alarmName,
+      Namespace: 'AWS/EC2',
+      MetricName: 'CPUUtilization',
+      Dimensions: [{ Name: 'AutoScalingGroupName', Value: groupName }],
+      Statistic: 'Average',
+      Period: 60,
+      EvaluationPeriods: 1,
+      Threshold: ALARM_THRESHOLD,
+      ComparisonOperator: 'GreaterThanThreshold',
+      // Without data the alarm stays quiet, so only the test runs the policy
+      TreatMissingData: 'ignore',
+    }),
+  );
+  log(`Created launch template ${templateName}, target group ${targetGroupName}, topic and alarm`);
 }
 
 async function screenshot(page, label) {
@@ -305,6 +336,10 @@ async function createGroup(page) {
   await next(page);
 
   // Step 5
+  await page.getByRole('button', { name: 'Add notification', exact: true }).waitFor();
+  await next(page);
+
+  // Step 6
   await page.getByRole('button', { name: 'Add tag', exact: true }).click();
   await page.getByPlaceholder('Enter key').fill('Name');
   await page.getByPlaceholder('Enter value').fill(`${groupName}-instance`);
@@ -346,7 +381,7 @@ async function showDetail(page) {
 
 async function editGroupSize(page, desiredCapacity) {
   await openTab(page, 'Details');
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit group details' }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit group size' });
   await dialog
     .getByRole('spinbutton', { name: 'Desired capacity', exact: true })
@@ -470,6 +505,14 @@ async function cleanUp() {
         );
     }
   }
+  await cloudWatch
+    .send(new DeleteAlarmsCommand({ AlarmNames: [alarmName] }))
+    .catch((error) => problems.push(`cleanup: alarm not deleted: ${error.message}`));
+  if (topicArn) {
+    await sns
+      .send(new DeleteTopicCommand({ TopicArn: topicArn }))
+      .catch((error) => problems.push(`cleanup: topic not deleted: ${error.message}`));
+  }
   if (targetGroupArn) {
     await elbv2
       .send(new DeleteTargetGroupCommand({ TargetGroupArn: targetGroupArn }))
@@ -495,6 +538,17 @@ async function run() {
     await showDetail(page);
     await scaleOutAndIn(page);
     await createPolicy(page);
+    await useGroupFeatures({
+      page,
+      log,
+      groupName,
+      topicName,
+      alarmName,
+      waitForRunningInstances,
+      readGroup: rememberGroupInstances,
+      flash: (text) => flash(page, text),
+      screenshot: (label) => screenshot(page, label),
+    });
     await deleteGroup(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});

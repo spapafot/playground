@@ -16,6 +16,7 @@ import type {
 
 export const DEFAULT_VERSION = '$Default';
 export const LATEST_VERSION = '$Latest';
+const NUMBERED_VERSION_PATTERN = /^\d+$/;
 export const UPDATING_CAPACITY_LABEL = 'Updating capacity...';
 export const DELETE_IN_PROGRESS_LABEL = 'Delete in progress';
 
@@ -272,6 +273,11 @@ export function resolveVersion(
     );
   }
   return versions.find((item) => String(item.versionNumber) === version);
+}
+
+/** An instance refresh can go back to a version number, not to $Default or $Latest. */
+export function usesNumberedVersion(group: AutoScalingGroupSummary): boolean {
+  return NUMBERED_VERSION_PATTERN.test(group.launchTemplate?.version ?? '');
 }
 
 /** The target group name inside its ARN: arn:...:targetgroup/<name>/<id>. */

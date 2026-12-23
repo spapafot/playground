@@ -38,6 +38,7 @@ export const POLL_INTERVAL_MS = 1000;
 
 const AREA = 'auto-scaling-groups';
 const TRANSITIONAL_LIFECYCLE_PREFIXES = ['Pending', 'Terminating'];
+const STANDBY_STATE = 'Standby';
 const TRANSITIONAL_EC2_STATES = new Set(['pending', 'shutting-down', 'stopping']);
 /** Pending, InProgress, Cancelling, RollbackInProgress, Baking: the refresh still changes. */
 const FINISHED_REFRESH_STATUSES = new Set([
@@ -83,7 +84,9 @@ export const autoScalingGroupQueryKeys = {
 /** A group whose instances are still launching or terminating, so its views keep polling. */
 export function isGroupUpdating(group: AutoScalingGroupSummary): boolean {
   if (group.status) return true;
-  if (group.instances.length !== group.desiredCapacity) return true;
+  // An instance in standby stays in the group without counting towards its capacity
+  const counted = group.instances.filter(({ lifecycleState }) => lifecycleState !== STANDBY_STATE);
+  if (counted.length !== group.desiredCapacity) return true;
   return group.instances.some(
     (instance) =>
       TRANSITIONAL_LIFECYCLE_PREFIXES.some((prefix) =>

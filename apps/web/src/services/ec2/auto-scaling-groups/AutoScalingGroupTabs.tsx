@@ -7,6 +7,7 @@ import { GroupDetailsTab } from './GroupDetailsTab';
 import { GroupMonitoringTab } from './GroupMonitoringTab';
 import { GroupTagsTab } from './GroupTagsTab';
 import { InstanceManagementTab } from './InstanceManagementTab';
+import { InstanceRefreshTab } from './InstanceRefreshTab';
 
 /** The tabs of the detail page, also shown in the list's split panel. */
 export function AutoScalingGroupTabs({ group }: { group: AutoScalingGroupSummary }) {
@@ -24,6 +25,11 @@ export function AutoScalingGroupTabs({ group }: { group: AutoScalingGroupSummary
           id: 'instance-management',
           label: 'Instance management',
           content: <InstanceManagementTab group={group} />,
+        },
+        {
+          id: 'instance-refresh',
+          label: 'Instance refresh',
+          content: <InstanceRefreshTab group={group} />,
         },
         { id: 'monitoring', label: 'Monitoring', content: <GroupMonitoringTab group={group} /> },
         { id: 'tags', label: 'Tags', content: <GroupTagsTab group={group} /> },

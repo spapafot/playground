@@ -19,12 +19,12 @@ Capture values that are account data (the Region, account and role names) are no
 
 - Full-page table, header h1 `Auto Scaling groups` with counter `(n)` and Info.
 - Header buttons in order: refresh (aria "Refresh Auto Scaling groups"), `Actions`, primary `Create Auto Scaling group`. `Launch configurations` and `Launch templates` are left out (launch configurations are not built; Launch Templates is in the side nav).
-- `Actions`: `Edit` (opens the Edit group size dialog), `Delete`. Both need a selected group. Start/cancel instance refresh is left out (not in scope).
+- `Actions`: `Edit` (opens the Edit group size dialog), `Attach instances`, `Start instance refresh`, `Delete`. They need a selected group. The dialogs are described with the detail page.
 - PropertyFilter, placeholder `Search your Auto Scaling groups`; properties Name, Launch template/configuration, Status, Availability Zones. Pagination and Preferences (page size, wrap lines, column visibility).
 - Single selection. Columns: Name (link to the detail page), Launch template/configuration, Instances, Status, Desired capacity, Min, Max, Availability Zones, Creation time. All visible by default.
   - Launch template/configuration: `<template name> | Version <Default, Latest or n>`, the name a link to the launch template; `-` for none.
   - Instances: the number of instances the group lists.
-  - Status: `Updating capacity...` (in progress) while an instance is Pending or Terminating or the group has fewer or more instances than its desired capacity; `Delete in progress` when the group reports it; otherwise `-`.
+  - Status: `Updating capacity...` (in progress) while an instance is Pending or Terminating or the group has fewer or more instances than its desired capacity (instances in Standby do not count); `Delete in progress` when the group reports it; otherwise `-`.
   - Availability Zones: `us-east-1a, us-east-1b`. Creation time: the detail date format (`Sun Nov 15 2026 10:00:00 GMT+0200 (...)`).
 - Empty state: `No Auto Scaling groups`, "You don't have any Auto Scaling groups in this Region.", button `Create Auto Scaling group`.
 - The list polls every second while a group is updating its capacity.
@@ -111,7 +111,7 @@ Cloudscape Wizard. The console's steps, verbatim: `Step 1 Choose launch template
 ## Auto Scaling group detail (`/ec2/auto-scaling-groups/:name`, convention)
 
 - Header h1 `<group name>` + Info, buttons refresh (aria "Refresh Auto Scaling group") and `Delete` (the Delete dialog above). Not found: `Auto Scaling group not found`, "The Auto Scaling group <name> does not exist.", `Go to Auto Scaling groups`.
-- Tabs `Details`, `Activity`, `Automatic scaling`, `Instance management`, `Monitoring`, `Tags`.
+- Tabs `Details`, `Activity`, `Automatic scaling`, `Instance management`, `Instance refresh`, `Monitoring`, `Tags`.
 - The page polls every second while the group is updating its capacity.
 
 ### Details
@@ -158,8 +158,19 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 
 ### Instance management
 
-- Table `Instances (n)`: `Instance ID` (link to the instance), `Lifecycle`, `Instance state` (Playground: the EC2 state from DescribeInstances, with the EC2 state icons), `Instance type`, `Launch template/configuration`, `Availability Zone`, `Health status`, `Protected from` (`Scale-in` or `-`). Empty: `No instances` / "This Auto Scaling group has no instances."
-- DescribeAutoScalingInstances is a stub, so the instances come from DescribeAutoScalingGroups. Instance actions (detach, set scale-in protection, standby) and Lifecycle hooks are left out.
+- Table `Instances (n)` with multiple selection: `Instance ID` (link to the instance), `Lifecycle`, `Instance state` (Playground: the EC2 state from DescribeInstances, with the EC2 state icons), `Instance type`, `Launch template/configuration`, `Availability Zone`, `Health status`, `Protected from` (`Scale-in` or `-`). Empty: `No instances` / "This Auto Scaling group has no instances."
+- `Actions` for the selected instances (up to 20 for the first three):
+  - `Detach` and `Set to Standby` (all InService): a dialog with the checkbox `Launch new instances to replace them`. Without it "The desired capacity goes down by <n>."
+  - `Set to InService` (all Standby), `Set scale-in protection`, `Remove scale-in protection`: at once, with a flash that names the instances.
+- `Attach instances`: dialog with `Instances`, the running instances in the group's Availability Zones that no Auto Scaling group has. Errors "Choose at least one instance.", "The group has room for <n> instances. Raise its max desired capacity first." Flash `Successfully attached <n> instance(s) to Auto Scaling group <name>.`
+- Table `Lifecycle hooks (n)`: `Name`, `Lifecycle transition` (`Instance launch`, `Instance terminate`), `Default result`, `Heartbeat timeout`, `Notification metadata`. `Actions` (`Edit`, `Delete`) and `Create lifecycle hook`. Dialog fields `Lifecycle hook name`, `Lifecycle transition`, `Heartbeat timeout` (30 to 7200 seconds, 3600 at first), `Default result` (`ABANDON`, `CONTINUE`), `Notification metadata - optional`. Empty: `No lifecycle hooks` / "This Auto Scaling group has no lifecycle hooks." The notification target of a hook is left out: the console does not offer it either.
+- Container `Warm pool`: `Create warm pool`, or the settings with `Edit` and `Delete` and the table `Warm pool instances (n)` (`Instance ID`, `Lifecycle`, `Instance type`, `Availability Zone`). Dialog fields `Warm pool instance state` (`Stopped`, `Running`, `Hibernated`), `Minimum warm pool size`, `Maximum prepared capacity - optional` (empty: the group's max desired capacity), checkbox `Reuse on scale in: return instances to the warm pool`. Empty: `No warm pool` / "A warm pool keeps instances prepared, so a scale out is faster."
+
+### Instance refresh
+
+- Table `Instance refreshes (n)`: `Instance refresh ID`, `Status`, `Complete` (percent), `Instances to update`, `Status reason`, `Start time`, `End time`. It polls every second during a refresh. Empty: `No instance refreshes` / "An instance refresh replaces the instances of the group in steps."
+- `Actions`: `Cancel`, `Roll back` (needs a refresh to another launch template, and a group that uses a numbered version). Both apply to the refresh in progress.
+- `Start instance refresh` (one at a time): `Minimum healthy percentage` (90) and `Maximum healthy percentage` (100), `Instance warmup - optional`, `Enable skip matching`, `Update launch template` with the launch template fields of wizard step 1, and with it `Enable auto rollback`. Checkpoints and the other preferences are left out.
 
 ### Monitoring
 
@@ -184,6 +195,10 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 - **Target tracking creates two CloudWatch alarms**, which go away with the policy. For step and simple scaling the alarm must exist: Playground adds the policy to the alarm's actions, and takes it out when the policy is deleted.
 - **PutScalingPolicy** replaces a policy of the same name and enables it again, so Playground refuses a taken name and sends the state with each edit.
 - **Scheduled actions run for real.** An action that runs once leaves the list afterwards. A recurring one reports its next run as the start time. Two actions of a group cannot start at the same time (`AlreadyExistsFault`), and a start in the past is refused.
+- **Lifecycle hooks hold the instance for real** (`Pending:Wait`, `Terminating:Wait`) until the timeout ends or a program calls CompleteLifecycleAction. PutLifecycleHook keeps the metadata when it is left out and refuses an empty text, so metadata cannot be removed.
+- **Warm pools** launch and stop their instances within a few seconds. Playground deletes a pool with ForceDelete; it is gone about 3 seconds later.
+- **Instance refresh** replaces instances in steps, about 20 seconds for two instances at 50 percent. RollbackInstanceRefresh answers `IrreversibleInstanceRefreshFault` when the group uses `$Default` or `$Latest`. Auto rollback without a new launch template is refused.
+- **Attaching an instance** raises the desired capacity. Standby and detach lower it unless the instance is replaced.
 - **Group metrics** have data within a few seconds after collection is turned on.
 - **Deletion protection** is enforced.
 - **Validation:** min greater than max, desired outside min-max, and no subnet are refused with `ValidationError`; an unknown launch template ID is accepted. A duplicate name answers `AlreadyExistsFault`, UpdateAutoScalingGroup of a missing group `ValidationError` "AutoScalingGroup name not found". DescribeAutoScalingGroups of a missing name returns an empty list, which Playground answers with 404.

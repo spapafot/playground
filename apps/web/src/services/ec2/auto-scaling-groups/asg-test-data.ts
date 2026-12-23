@@ -2,12 +2,15 @@ import type { SubnetSummary, VpcSummary } from '../shared/ec2-shared-types';
 import type {
   AutoScalingGroupInstance,
   AutoScalingGroupSummary,
+  InstanceRefreshSummary,
   LaunchTemplateOption,
   LaunchTemplateVersionSummary,
+  LifecycleHookSummary,
   ScalingAlarmOption,
   ScalingPolicySummary,
   ScheduledActionSummary,
   TargetGroupOption,
+  WarmPoolSummary,
 } from './auto-scaling-groups-types';
 
 export const GROUP_NAME = 'lc-ec2-asg-web';
@@ -186,6 +189,57 @@ export function scheduledAction(
     timeZone: 'Europe/Athens',
     startTime: '2026-12-24T07:00:00.000Z',
     endTime: null,
+    ...overrides,
+  };
+}
+
+export function lifecycleHook(overrides: Partial<LifecycleHookSummary> = {}): LifecycleHookSummary {
+  return {
+    name: 'prepare',
+    transition: 'autoscaling:EC2_INSTANCE_LAUNCHING',
+    heartbeatTimeout: 300,
+    defaultResult: 'CONTINUE',
+    notificationMetadata: 'install the agent',
+    ...overrides,
+  };
+}
+
+export function warmPool(overrides: Partial<WarmPoolSummary> = {}): WarmPoolSummary {
+  return {
+    minSize: 1,
+    maxPreparedCapacity: null,
+    poolState: 'Stopped',
+    reuseOnScaleIn: false,
+    status: null,
+    instances: [
+      {
+        instanceId: OTHER_INSTANCE_ID,
+        lifecycleState: 'Warmed:Stopped',
+        availabilityZone: 'us-east-1b',
+        instanceType: 't3.micro',
+      },
+    ],
+    ...overrides,
+  };
+}
+
+export function instanceRefresh(
+  overrides: Partial<InstanceRefreshSummary> = {},
+): InstanceRefreshSummary {
+  return {
+    instanceRefreshId: 'r-1',
+    status: 'Successful',
+    statusReason: null,
+    startTime: CREATED,
+    endTime: CREATED,
+    percentageComplete: 100,
+    instancesToUpdate: 0,
+    minHealthyPercentage: 90,
+    maxHealthyPercentage: 100,
+    instanceWarmup: null,
+    skipMatching: false,
+    autoRollback: false,
+    launchTemplateVersion: null,
     ...overrides,
   };
 }
