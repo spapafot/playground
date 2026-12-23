@@ -1,4 +1,6 @@
 import {
+  CreateLaunchTemplateCommand,
+  DeleteLaunchTemplateCommand,
   DeleteSecurityGroupCommand,
   DescribeSecurityGroupsCommand,
   EC2Client,
@@ -8,6 +10,7 @@ import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { RelatedResource } from './related-resources-service.js';
 import type {
   PrefixListSummary,
   RuleInput,
@@ -178,6 +181,39 @@ describeLive('EC2 security groups against the emulator', () => {
         name: 'office',
         tags: [{ key: 'Name', value: 'office' }],
       }),
+    ]);
+  });
+
+  it('should list a launch template and a referencing group as related resources', async () => {
+    // Arrange
+    const description = 'Playground live test';
+    const groupId = await createGroup({ groupName: uniqueName(NAME_PREFIX), description });
+    const referencingName = uniqueName(NAME_PREFIX);
+    const referencingId = await createGroup({
+      groupName: referencingName,
+      description,
+      outboundRules: [{ ipProtocol: 'tcp', fromPort: 80, toPort: 80, referencedGroupId: groupId }],
+    });
+    const templateName = uniqueName(NAME_PREFIX);
+    const { LaunchTemplate } = await getSeedClient().send(
+      new CreateLaunchTemplateCommand({
+        LaunchTemplateName: templateName,
+        LaunchTemplateData: { SecurityGroupIds: [groupId] },
+      }),
+    );
+
+    // Act
+    const response = await send(`/${groupId}/related-resources`, 'GET');
+    await getSeedClient().send(
+      new DeleteLaunchTemplateCommand({ LaunchTemplateName: templateName }),
+    );
+    await send(`/${referencingId}`, 'DELETE');
+
+    // Assert
+    const { relatedResources } = (await response.json()) as { relatedResources: RelatedResource[] };
+    expect(relatedResources).toEqual([
+      { type: 'launch-template', id: LaunchTemplate?.LaunchTemplateId, name: templateName },
+      { type: 'security-group', id: referencingId, name: referencingName },
     ]);
   });
 

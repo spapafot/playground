@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { Ec2Context } from '../ec2-context.js';
 import { tagListSchema } from './network-security-helpers.js';
+import { createRelatedResourcesService } from './related-resources-service.js';
 import { createSecurityGroupsService } from './security-groups-service.js';
 import { createStaleRulesService } from './stale-rules-service.js';
 import { createVpcAssociationsService } from './vpc-associations-service.js';
@@ -83,6 +84,7 @@ export function createSecurityGroupsRoutes(clients: Ec2Context) {
   const service = createSecurityGroupsService(clients.ec2);
   const staleRules = createStaleRulesService(clients.ec2);
   const vpcAssociations = createVpcAssociationsService(clients.ec2);
+  const relatedResources = createRelatedResourcesService(clients);
   return new Hono()
     .get('/', async (context) =>
       context.json({ securityGroups: await service.listSecurityGroups() }),
@@ -145,6 +147,13 @@ export function createSecurityGroupsRoutes(clients: Ec2Context) {
         await staleRules.revokeRules(context.req.valid('param').groupId, direction, ruleIds);
         return context.body(null, 204);
       },
+    )
+    .get('/:groupId/related-resources', validate('param', groupParam), async (context) =>
+      context.json({
+        relatedResources: await relatedResources.listRelatedResources(
+          context.req.valid('param').groupId,
+        ),
+      }),
     )
     .get('/:groupId/vpc-associations', validate('param', groupParam), async (context) =>
       context.json({

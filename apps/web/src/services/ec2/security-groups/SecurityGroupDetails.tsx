@@ -10,6 +10,7 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { TagsTable } from '../../../components/TagsTable';
 import { CopyableVpcLink } from '../../vpc/components/network-links';
 import { ManageTagsModal } from '../components/ManageTagsModal';
+import { RelatedResourcesTab } from './RelatedResourcesTab';
 import { RulesTable } from './RulesTable';
 import { permissionEntriesLabel } from './security-group-rules';
 import type { SecurityGroupDetail, SecurityGroupSummary } from './security-group-types';
@@ -72,6 +73,11 @@ export function SecurityGroupTabs({ group, onRefresh }: SecurityGroupTabsProps) 
             id: 'vpc-associations',
             label: 'VPC associations',
             content: <VpcAssociationsTab group={group} />,
+          },
+          {
+            id: 'related-resources',
+            label: 'Related resources',
+            content: <RelatedResourcesTab groupId={group.groupId} />,
           },
           {
             id: 'tags',

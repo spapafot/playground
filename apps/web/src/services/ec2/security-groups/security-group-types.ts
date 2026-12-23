@@ -69,6 +69,22 @@ export interface VpcAssociation {
   stateReason: string | null;
 }
 
+export type RelatedResourceType =
+  | 'instance'
+  | 'network-interface'
+  | 'load-balancer'
+  | 'classic-load-balancer'
+  | 'launch-template'
+  | 'security-group';
+
+/** Something that uses a security group, or another group whose rules reference it. */
+export interface RelatedResource {
+  type: RelatedResourceType;
+  /** The ID, or the name of a load balancer. */
+  id: string;
+  name: string | null;
+}
+
 /** What saving the rules would do; new rules have an empty ruleId. */
 export interface RuleChanges {
   added: SecurityGroupRule[];

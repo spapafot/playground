@@ -81,6 +81,39 @@ describe('SecurityGroupDetailPage', () => {
     ]);
   });
 
+  it('should link the resources that use the group or reference it in a rule', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [`${SECURITY_GROUPS_API}/${GROUP_ID}`]: { body: { securityGroup: createGroup() } },
+      [`${SECURITY_GROUPS_API}/${GROUP_ID}/related-resources`]: {
+        body: {
+          relatedResources: [
+            { type: 'instance', id: 'i-0a', name: 'web-1' },
+            { type: 'classic-load-balancer', id: 'old', name: 'old' },
+            { type: 'security-group', id: OTHER_GROUP_ID, name: 'default' },
+          ],
+        },
+      },
+    });
+    renderApp(ec2Paths.securityGroup(GROUP_ID));
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Related resources' }));
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'i-0a' })).toHaveAttribute(
+      'href',
+      ec2Paths.instance('i-0a'),
+    );
+    expect(screen.getByRole('link', { name: 'old' })).toHaveAttribute(
+      'href',
+      ec2Paths.loadBalancer('old', { classic: true }),
+    );
+    const group = screen.getByRole('link', { name: OTHER_GROUP_ID }).closest('tr');
+    expect(group).toHaveTextContent('Has a rule that references this security group');
+  });
+
   it('should say so when the group does not exist', async () => {
     // Arrange
     mockApi({

@@ -142,6 +142,10 @@ async function walk({ page, log, openPage, screenshot, expectText }) {
   await screenshot('network-interface-with-associated-group');
   await page.getByRole('button', { name: 'Create network interface' }).last().click();
   await expectText('Successfully created network interface');
+  await openPage(`/ec2/security-groups/${groupId}`);
+  await page.getByRole('tab', { name: 'Related resources' }).click();
+  await page.getByRole('link', { name: /^eni-/ }).waitFor();
+  await screenshot('related-resources');
 
   log('Disassociate the VPC');
   await deletePeerInterfaces();

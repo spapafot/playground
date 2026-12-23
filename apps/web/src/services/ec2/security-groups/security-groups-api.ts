@@ -2,6 +2,7 @@ import { request } from '../../../api/client';
 import type {
   CreateSecurityGroupInput,
   PrefixListSummary,
+  RelatedResource,
   RuleChanges,
   RuleDirection,
   RuleInput,
@@ -69,6 +70,13 @@ export const securityGroupsApi = {
       method: 'POST',
       body: { direction, ruleIds },
     }),
+
+  listRelatedResources: async (groupId: string): Promise<RelatedResource[]> =>
+    (
+      await request<{ relatedResources: RelatedResource[] }>(
+        `${groupPath(groupId)}/related-resources`,
+      )
+    ).relatedResources,
 
   listVpcAssociations: async (groupId: string): Promise<VpcAssociation[]> =>
     (await request<{ vpcAssociations: VpcAssociation[] }>(`${groupPath(groupId)}/vpc-associations`))

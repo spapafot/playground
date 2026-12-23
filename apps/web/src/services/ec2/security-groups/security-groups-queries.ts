@@ -14,6 +14,7 @@ import { securityGroupsApi } from './security-groups-api';
 import type {
   CreateSecurityGroupInput,
   PrefixListSummary,
+  RelatedResource,
   RuleChanges,
   RuleDirection,
   RuleInput,
@@ -35,6 +36,8 @@ export const securityGroupQueryKeys = {
   prefixLists: [...AREA_KEY, 'prefix-lists'] as const,
   vpcAssociations: (groupId: string) =>
     [...ec2QueryKeys.resource('security-groups', groupId), 'vpc-associations'] as const,
+  relatedResources: (groupId: string) =>
+    [...ec2QueryKeys.resource('security-groups', groupId), 'related-resources'] as const,
   staleRules: (vpcId: string) => [...AREA_KEY, 'stale-rules', vpcId] as const,
 };
 
@@ -121,6 +124,13 @@ export function useChangeVpcAssociation(
         ? securityGroupsApi.associateVpc(groupId, vpcId)
         : securityGroupsApi.disassociateVpc(groupId, vpcId),
     onSuccess: () => invalidateEc2Areas(queryClient, ['security-groups']),
+  });
+}
+
+export function useRelatedResources(groupId: string): UseQueryResult<RelatedResource[], ApiError> {
+  return useQuery<RelatedResource[], ApiError>({
+    queryKey: securityGroupQueryKeys.relatedResources(groupId),
+    queryFn: () => securityGroupsApi.listRelatedResources(groupId),
   });
 }
 
