@@ -67,13 +67,14 @@ Static segments are registered before the ID parameters.
 | `/vpc/vpcs`                                                | Your VPCs                                                                                                    |
 | `/vpc/vpcs/create`                                         | Create VPC; `?mode=more` opens "VPC and more"                                                                |
 | `/vpc/vpcs/create/workflow`                                | Create VPC workflow (result of VPC and more)                                                                 |
-| `/vpc/vpcs/:vpcId`                                         | VPC details; `?tab=resource-map` (default), `cidrs`, `tags`                                                  |
+| `/vpc/vpcs/:vpcId`                                         | VPC details; `?tab=resource-map` (default), `cidrs`, `flow-logs`, `tags`                                     |
 | `/vpc/vpcs/:vpcId/edit-settings`                           | Edit VPC settings                                                                                            |
 | `/vpc/vpcs/:vpcId/edit-cidrs`                              | Edit CIDRs                                                                                                   |
 | `/vpc/vpcs/:vpcId/attach-internet-gateway`                 | Attach internet gateway                                                                                      |
+| `/vpc/flow-logs/create`                                    | Create flow log; `?resourceIds=` one VPC, or subnets separated by commas                                     |
 | `/vpc/subnets`                                             | Subnets                                                                                                      |
 | `/vpc/subnets/create`                                      | Create subnet; `?vpcId=` preselects the VPC                                                                  |
-| `/vpc/subnets/:subnetId`                                   | Subnet details; `?tab=route-table` (default), `network-acl`, `cidr-reservations`, `tags`                     |
+| `/vpc/subnets/:subnetId`                                   | Subnet details; `?tab=flow-logs` (default), `route-table`, `network-acl`, `cidr-reservations`, `tags`        |
 | `/vpc/subnets/:subnetId/edit-settings`                     | Edit subnet settings                                                                                         |
 | `/vpc/subnets/:subnetId/edit-ipv6-cidrs`                   | Edit IPv6 CIDRs                                                                                              |
 | `/vpc/subnets/:subnetId/edit-cidr-reservations`            | Edit CIDR reservations                                                                                       |
@@ -118,7 +119,7 @@ Static segments are registered before the ID parameters.
 
 - H1 "Your VPCs". Captured tabs "VPCs" | "VPC encryption controls": Playground shows the list without tabs (the encryption controls tab is not built).
 - Table header "Your VPCs (`<n>`)" + Info. Actions, in order: refresh icon button ("Refresh VPCs"), "Actions", "Create VPC" (primary).
-- **Actions menu**, captured order: Create VPC; Create default VPC; Create flow log; Edit VPC settings; Edit CIDRs; Attach > Internet gateway, Transit gateway, Virtual private gateway; Manage middlebox routes; Create encryption control; Manage tags; Delete VPC. Playground lists: "Create VPC", "Edit VPC settings", "Edit CIDRs", "Attach" > "Internet gateway", "Manage tags", "Delete VPC". Single selection; the selection-dependent items stay disabled until a row is selected.
+- **Actions menu**, captured order: Create VPC; Create default VPC; Create flow log; Edit VPC settings; Edit CIDRs; Attach > Internet gateway, Transit gateway, Virtual private gateway; Manage middlebox routes; Create encryption control; Manage tags; Delete VPC. Playground lists: "Create VPC", "Create flow log", "Edit VPC settings", "Edit CIDRs", "Attach" > "Internet gateway", "Manage tags", "Delete VPC". Single selection; the selection-dependent items stay disabled until a row is selected.
 - Property filter, placeholder "Filter VPCs by attribute or tag"; pagination and Preferences.
 - **Columns**, captured order: Name | VPC ID | State | Encryption control ID | Encryption control mode | Block Public Access | IPv4 CIDR | IPv6 CIDR | DHCP option set | Main route table | Main network ACL | Tenancy | Default VPC | Owner ID.
   - Name is editable inline in the console (pencil); Playground shows it as text and edits it through Manage tags.
@@ -140,7 +141,7 @@ Static segments are registered before the ID parameters.
   - DNS hostnames, Main route table, IPv6 pool, Owner ID (copy)
   - Values: "Enabled" / "Disabled"; IPv6 CIDR as `<cidr> (<network border group>)`; IPv6 pool "Amazon" for Amazon-provided blocks.
   - Playground leaves out "Route 53 Resolver DNS Firewall rule groups" (no Route 53 Resolver pages).
-- **Tabs:** captured "Resource map" | "CIDRs" | "Flow logs" | "Tags" | "Related resources" | "Integrations". Playground: "Resource map", "CIDRs" and "Tags".
+- **Tabs:** captured "Resource map" | "CIDRs" | "Flow logs" | "Tags" | "Related resources" | "Integrations". Playground: "Resource map", "CIDRs", "Flow logs" and "Tags".
 - **Resource map tab:** H2 "Resource map" + Info; one control, the toggle "Show all details". Four columns, each a white card with an h4 title, a count and a description, on a grey canvas that scrolls sideways; node names stay on one line (columns at least 240 px wide):
   - "VPC" - "Your AWS virtual network": one node, the VPC.
   - "Subnets (`<n>`)" - "Subnets within this VPC": grouped by Availability Zone (h5 "us-east-1a"), each node with the zone letter badge (a green circle with "A") and the subnet's name or ID.
@@ -244,7 +245,7 @@ Fields in captured order:
 ## Subnets (06)
 
 - H1 "Subnets (`<n>`)" + Info. Actions: refresh icon button ("Refresh subnets"), "Actions", "Create subnet" (primary).
-- **Actions menu**, captured order: Create subnet; View details; Create flow log; Edit subnet settings; Edit IPv6 CIDRs; Replace network ACL; Replace route table; Edit CIDR reservations; Share subnet; Manage tags; Delete subnet. Playground lists: "Create subnet", "View details", "Edit subnet settings", "Edit IPv6 CIDRs", "Replace network ACL" (opens Edit network ACL association), "Replace route table" (opens Edit route table association), "Edit CIDR reservations", "Manage tags", "Delete subnet". Multi selection in the console; Playground allows several rows for "Delete subnet" and needs exactly one for the other items.
+- **Actions menu**, captured order: Create subnet; View details; Create flow log; Edit subnet settings; Edit IPv6 CIDRs; Replace network ACL; Replace route table; Edit CIDR reservations; Share subnet; Manage tags; Delete subnet. Playground lists: "Create subnet", "View details", "Create flow log", "Edit subnet settings", "Edit IPv6 CIDRs", "Replace network ACL" (opens Edit network ACL association), "Replace route table" (opens Edit route table association), "Edit CIDR reservations", "Manage tags", "Delete subnet". Multi selection in the console; Playground allows several rows for "Create flow log" and "Delete subnet" and needs exactly one for the other items.
 - Property filter, placeholder "Find subnets by attribute or tag".
 - **Columns**, captured order: Name | Subnet ID | State | VPC | Block Public Access | IPv4 CIDR | IPv6 CIDR | IPv6 CIDR association ID | Available IPv4 addresses | Availability Zone | Network border group | Route table | Internet access | Network ACL | Default subnet | Auto-assign public IPv4 address | Auto-assign customer-owned IPv4 address | Customer-owned IPv4 pool | Auto-assign IPv6 address | Owner ID.
   - Playground leaves out the columns that are always empty in the emulator: Auto-assign customer-owned IPv4 address, Customer-owned IPv4 pool.
@@ -262,7 +263,7 @@ Fields in captured order:
   - State, IPv6 CIDR, IPv6 CIDR association ID, VPC (link), Auto-assign public IPv4 address, Hostname type ("IP name" / "Resource name"), Owner (copy)
   - Block Public Access, Route table (link), Auto-assign IPv6 address, Resource name DNS A record, Resource name DNS AAAA record
   - Left out: Auto-assign customer-owned IPv4 address, Customer-owned IPv4 pool, Outpost ID, IPv4 and IPv6 CIDR reservations (they have their own tab).
-- **Tabs:** captured "Flow logs" (selected) | "Route table" | "Network ACL" | "CIDR reservations" | "Sharing" | "Tags" | "Related resources". Playground: "Route table", "Network ACL" (both in `vpc-security.md` "From a subnet"), "CIDR reservations" and "Tags".
+- **Tabs:** captured "Flow logs" (selected) | "Route table" | "Network ACL" | "CIDR reservations" | "Sharing" | "Tags" | "Related resources". Playground: "Flow logs" (default), "Route table", "Network ACL" (both in `vpc-security.md` "From a subnet"), "CIDR reservations" and "Tags".
 
 ### Edit subnet settings (built without a capture)
 
@@ -311,6 +312,33 @@ Fields in captured order:
 ### Delete subnet (built without a capture)
 
 - Modal "Delete subnet", "Are you sure that you want to delete the following subnets?" with the IDs and names, typed confirmation `To confirm deletion, type "delete" in the field:`, "Cancel", "Delete". A subnet with instances, interfaces or a NAT gateway answers DependencyViolation (409), shown in the modal as "Failed to delete subnet `<subnet id>`" with the emulator's message. Flash "Successfully deleted subnet `<subnet id>`" or "Successfully deleted `<n>` subnets" (conventions).
+
+## Flow logs (built without a capture)
+
+### Flow logs tab
+
+On the VPC details and Subnet details pages. It lists the flow logs made for exactly that resource: a VPC's tab does not repeat the ones of its subnets.
+
+- **Header:** "Flow logs (n)", search "Find flow logs", Refresh, "Actions" > "Manage tags", "Delete flow log", and the button "Create flow log". One row at a time.
+- **Columns:** Name | Flow log ID | Filter (Accept, Reject, All) | Destination type (CloudWatch Logs, S3) | Destination name (link to the log group or the bucket) | IAM role (link) | Maximum aggregation interval | Status | Creation time.
+- **Empty:** "No flow logs", "No flow log records the traffic of this resource.", "Create flow log".
+- **Delete flow log:** the shared delete dialog, with "The records it has already written are kept."
+
+### Create flow log
+
+From "Create flow log" in the Actions menu of a VPC or of one or more subnets, or from the tab. After a create the page returns to the tab, or to the Subnets list for several subnets.
+
+- **Selected resources (n):** Name | Resource ID | State. An ID that is not in the list shows the not-found state.
+- **Flow log settings:**
+  - "Name - optional".
+  - "Filter": "Accept", "Reject", "All" (default).
+  - "Maximum aggregation interval": "10 minutes" (default), "1 minute".
+  - "Destination": "Send to CloudWatch Logs" (default), "Send to an Amazon S3 bucket". The console's Amazon Data Firehose destinations are left out: the emulator writes no records to them.
+  - CloudWatch Logs: "Destination log group" (choose one or enter a new name) and the shared service role field for `vpc-flow-logs.amazonaws.com`, which can create the role.
+  - S3: "S3 bucket ARN" with an optional folder, "Log file format" ("Text (Default)", "Parquet"), "Hive-compatible S3 prefix", "Partition logs by hour".
+- **Log record format:** "AWS default format" (default) or "Custom format" with "Log fields" (the records keep the order of the choice), and "Format preview".
+- **Tags - optional.** Button "Create flow log".
+- Several subnets get one flow log each. When one of them fails, none is kept, and a role made for them is deleted again.
 
 ## Route tables (09)
 
@@ -457,3 +485,12 @@ Probe resources were named `lc-vpc-probe-*` in `10.240.0.0/12` and deleted; no i
 - **Subnet blocks:** one IPv6 /64 per subnet (a second answers `CidrLimitExceeded`); outside the VPC's block `InvalidSubnet.Range`, one that is taken `InvalidSubnet.Conflict`. The block can be removed while auto-assign IPv6 is on, and the setting stays on.
 - **CIDR reservations:** IPv4 and IPv6, both types. One outside the subnet or over another reservation is refused. The available IPv4 address count does not change with a reservation.
 - An IPAM-allocated block for an existing VPC and IPv6-only subnets answer 501.
+
+### Flow logs (1.0.1341)
+
+- A flow log to CloudWatch Logs needs a role ARN, but the emulator does not check it: with a role that does not exist or does not trust `vpc-flow-logs.amazonaws.com` the flow log is ACTIVE and its delivery status SUCCESS. Playground looks the role up first and answers `InvalidRole` when it is missing.
+- The log group is created when it does not exist. Records arrive a few seconds after the interval's traffic, and an interface without traffic gets NODATA records.
+- An S3 destination gets gzip objects, and the emulator writes the bucket policy. A bucket that does not exist comes back in `Unsuccessful` of a 200 response, which Playground turns into an error.
+- A Firehose destination is accepted and shown as active, but no record arrives.
+- The aggregation interval is 60 or 600 seconds. An unknown field in the format is `InvalidParameter`.
+- The same resource, filter and destination again is `FlowLogAlreadyExists`.

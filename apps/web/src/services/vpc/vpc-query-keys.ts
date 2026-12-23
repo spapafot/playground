@@ -14,6 +14,7 @@ export const VPC_QUERY_AREAS = [
   'nat-gateways',
   'network-acls',
   'endpoints',
+  'flow-logs',
 ] as const;
 export type VpcQueryArea = (typeof VPC_QUERY_AREAS)[number];
 

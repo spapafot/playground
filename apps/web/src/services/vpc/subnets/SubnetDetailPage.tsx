@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { DetailTabs } from '../components/DetailTabs';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { TagsTab } from '../components/TagsTab';
+import { FlowLogsTab } from '../flow-logs/FlowLogsTab';
 import { vpcPaths } from '../vpc-paths';
 import { CidrReservationsTab } from './CidrReservationsTab';
 import { useSubnetActions } from './SubnetActions';
@@ -46,6 +47,11 @@ export function SubnetDetailPage() {
             <DetailTabs
               ariaLabel="Subnet details tabs"
               tabs={[
+                {
+                  id: 'flow-logs',
+                  label: 'Flow logs',
+                  content: <FlowLogsTab resourceId={loaded.subnetId} />,
+                },
                 {
                   id: 'route-table',
                   label: 'Route table',

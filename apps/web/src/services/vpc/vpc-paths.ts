@@ -6,8 +6,9 @@ const ROUTE_TABLES_PATH = `${VPC_BASE_PATH}/route-tables`;
 const INTERNET_GATEWAYS_PATH = `${VPC_BASE_PATH}/internet-gateways`;
 
 /** Detail page tabs kept in ?tab=, so a tab can be linked. */
-export type VpcDetailTab = 'resource-map' | 'cidrs' | 'tags';
-export type SubnetDetailTab = 'route-table' | 'network-acl' | 'cidr-reservations' | 'tags';
+export type VpcDetailTab = 'resource-map' | 'cidrs' | 'flow-logs' | 'tags';
+export type SubnetDetailTab =
+  'flow-logs' | 'route-table' | 'network-acl' | 'cidr-reservations' | 'tags';
 export type RouteTableDetailTab = 'routes' | 'subnet-associations' | 'tags';
 export type InternetGatewayDetailTab = 'tags';
 
@@ -17,6 +18,8 @@ export const VPC_SEARCH_PARAMS = {
   mode: 'mode',
   /** Create subnet and Create route table: the VPC to preselect. */
   vpcId: 'vpcId',
+  /** Create flow log: the VPCs or subnets to record, separated by commas. */
+  resourceIds: 'resourceIds',
 } as const;
 
 export const CREATE_VPC_MORE_MODE = 'more';
@@ -90,6 +93,12 @@ export const vpcPaths = {
   editSubnetAssociationsPattern: `${ROUTE_TABLES_PATH}/:routeTableId/edit-subnet-associations`,
   editSubnetAssociations: (routeTableId: string) =>
     `${child(ROUTE_TABLES_PATH, routeTableId)}/edit-subnet-associations`,
+
+  createFlowLogPattern: `${VPC_BASE_PATH}/flow-logs/create`,
+  createFlowLog: (resourceIds: readonly string[]) =>
+    withQuery(`${VPC_BASE_PATH}/flow-logs/create`, {
+      [VPC_SEARCH_PARAMS.resourceIds]: resourceIds.join(','),
+    }),
 
   internetGateways: INTERNET_GATEWAYS_PATH,
   createInternetGatewayPattern: `${INTERNET_GATEWAYS_PATH}/create`,

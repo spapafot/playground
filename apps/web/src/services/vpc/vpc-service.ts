@@ -4,6 +4,7 @@ import type { ServiceDefinition } from '../types';
 import { createVpcRoutes } from './create-vpc/create-vpc-routes';
 import { dashboardRoutes } from './dashboard/dashboard-routes';
 import { endpointsRoutes } from './endpoints/endpoints-routes';
+import { flowLogsRoutes } from './flow-logs/flow-logs-routes';
 import { internetGatewaysRoutes } from './internet-gateways/internet-gateways-routes';
 import { networkAclsRoutes } from './network-acls/network-acls-routes';
 import { natGatewaysRoutes } from './nat-gateways/nat-gateways-routes';
@@ -78,5 +79,6 @@ export const vpcService: ServiceDefinition = {
     ...natGatewaysRoutes,
     ...networkAclsRoutes,
     ...endpointsRoutes,
+    ...flowLogsRoutes,
   ],
 };

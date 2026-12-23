@@ -18,6 +18,7 @@ const ACTION_IDS = {
   create: 'create',
   editSettings: 'edit-settings',
   editCidrs: 'edit-cidrs',
+  createFlowLog: 'create-flow-log',
   attach: 'attach',
   attachInternetGateway: 'attach-internet-gateway',
   manageTags: 'manage-tags',
@@ -41,7 +42,8 @@ interface VpcActions {
 
 /**
  * The VPC Actions menu, in the console's order with the items Playground builds: Create VPC,
- * Edit VPC settings, Edit CIDRs, Attach > Internet gateway, Manage tags, Delete VPC.
+ * Create flow log, Edit VPC settings, Edit CIDRs, Attach > Internet gateway, Manage tags,
+ * Delete VPC.
  */
 export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptions): VpcActions {
   const navigate = useNavigate();
@@ -50,6 +52,7 @@ export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptio
 
   const items: ButtonDropdownProps.ItemOrGroup[] = [
     ...(includeCreate ? [{ id: ACTION_IDS.create, text: 'Create VPC' }] : []),
+    { id: ACTION_IDS.createFlowLog, text: 'Create flow log', disabled: noVpc },
     { id: ACTION_IDS.editSettings, text: 'Edit VPC settings', disabled: noVpc },
     { id: ACTION_IDS.editCidrs, text: 'Edit CIDRs', disabled: noVpc },
     {
@@ -73,6 +76,7 @@ export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptio
       return;
     }
     if (!vpc) return;
+    if (id === ACTION_IDS.createFlowLog) navigate(vpcPaths.createFlowLog([vpc.vpcId]));
     if (id === ACTION_IDS.editSettings) navigate(vpcPaths.editVpcSettings(vpc.vpcId));
     if (id === ACTION_IDS.editCidrs) navigate(vpcPaths.editVpcCidrs(vpc.vpcId));
     if (id === ACTION_IDS.attachInternetGateway) {

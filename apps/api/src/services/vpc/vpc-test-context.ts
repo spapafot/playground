@@ -1,4 +1,5 @@
 import { EC2Client } from '@aws-sdk/client-ec2';
+import { IAMClient } from '@aws-sdk/client-iam';
 import { Hono } from 'hono';
 import { toApiError } from '../../emulator/errors.js';
 import type { VpcContext } from './vpc-context.js';
@@ -9,7 +10,8 @@ import type { VpcContext } from './vpc-context.js';
  */
 export function createTestContext(): VpcContext {
   const ec2 = new EC2Client({ region: 'us-east-1' });
-  return { ec2: () => ec2 };
+  const iam = new IAMClient({ region: 'us-east-1' });
+  return { ec2: () => ec2, iam: () => iam };
 }
 
 /**

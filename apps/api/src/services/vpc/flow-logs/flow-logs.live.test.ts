@@ -1,0 +1,100 @@
+import { expect, it } from 'vitest';
+import { describeLive } from '../../../test/live-emulator.js';
+import { createLiveVpcContext } from '../vpc-live-context.js';
+import type { FlowLogSummary } from './flow-logs-service.js';
+
+const live = createLiveVpcContext('flow-logs');
+
+function createInput(resourceId: string, destination: object): object {
+  return {
+    resourceIds: [resourceId],
+    trafficType: 'ALL',
+    maxAggregationInterval: 60,
+    destination,
+  };
+}
+
+async function list(resourceId: string): Promise<FlowLogSummary[]> {
+  const { body } = await live.send<{ flowLogs: FlowLogSummary[] }>(
+    `vpc/flow-logs?resourceId=${resourceId}`,
+  );
+  return body.flowLogs;
+}
+
+describeLive('Flow logs against the emulator', () => {
+  it('should create a flow log with a new role and refuse the same one again', async () => {
+    // Arrange
+    const vpcId = await live.createVpc('10.77.0.0/16');
+    const logGroupName = `/lc-vpc/${live.name()}`;
+    const roleName = live.name();
+    const secondRoleName = live.name();
+    live.onCleanup(() =>
+      live.send(`cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`, 'DELETE'),
+    );
+    live.onCleanup(() => live.send(`iam/roles/${roleName}`, 'DELETE'));
+    const destination = (newRoleName: string) => ({
+      type: 'cloud-watch-logs',
+      logGroupName,
+      role: { newRoleName },
+    });
+
+    // Act
+    const created = await live.send<{ flowLogIds: string[] }>(
+      'vpc/flow-logs',
+      'POST',
+      createInput(vpcId, destination(roleName)),
+    );
+    const again = await live.send(
+      'vpc/flow-logs',
+      'POST',
+      createInput(vpcId, destination(secondRoleName)),
+    );
+    const { body: roles } = await live.send<{ roles: Array<{ name: string }> }>(
+      'vpc/service-roles',
+    );
+    const flowLogs = await list(vpcId);
+    const deleted = await live.send(`vpc/flow-logs/${created.body.flowLogIds[0]}`, 'DELETE');
+
+    // Assert
+    expect([created.status, again.status, deleted.status]).toEqual([201, 400, 204]);
+    expect(flowLogs).toMatchObject([
+      { resourceId: vpcId, destination: logGroupName, maxAggregationInterval: 60 },
+    ]);
+    const roleNames = roles.roles.map((role) => role.name);
+    expect(roleNames).toContain(roleName);
+    expect(roleNames).not.toContain(secondRoleName);
+    expect(await list(vpcId)).toEqual([]);
+  });
+
+  it('should refuse a missing role and a missing bucket', async () => {
+    // Arrange
+    const vpcId = await live.createVpc('10.77.0.0/16');
+
+    // Act
+    const missingRole = await live.send(
+      'vpc/flow-logs',
+      'POST',
+      createInput(vpcId, {
+        type: 'cloud-watch-logs',
+        logGroupName: '/lc-vpc/none',
+        role: { roleArn: 'arn:aws:iam::000000000000:role/lc-vpc-live-none' },
+      }),
+    );
+    const missingBucket = await live.send(
+      'vpc/flow-logs',
+      'POST',
+      createInput(vpcId, {
+        type: 's3',
+        bucketArn: 'arn:aws:s3:::lc-vpc-live-none',
+        fileFormat: 'plain-text',
+        hiveCompatiblePartitions: false,
+        perHourPartition: false,
+      }),
+    );
+
+    // Assert
+    expect(missingRole).toMatchObject({ status: 400, body: { error: { code: 'InvalidRole' } } });
+    expect(missingBucket.status).toBe(400);
+    expect(await list(vpcId)).toEqual([]);
+  });
+});

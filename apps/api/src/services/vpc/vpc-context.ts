@@ -1,12 +1,15 @@
 import type { EC2Client } from '@aws-sdk/client-ec2';
+import type { IAMClient } from '@aws-sdk/client-iam';
 import type { Hono } from 'hono';
 
 /**
- * What every VPC area router receives. The getter returns a client that is rebuilt after an
- * emulator restart, so call it per request instead of keeping the client.
+ * What every VPC area router receives. The getters return clients that are rebuilt after an
+ * emulator restart, so call them per request instead of keeping a client.
  */
 export interface VpcContext {
   ec2: () => EC2Client;
+  /** For the roles that let VPC Flow Logs write to CloudWatch Logs. */
+  iam: () => IAMClient;
 }
 
 /** The signature of every routes.ts under vpc/<area>/; mounted at /api/vpc/<area>. */

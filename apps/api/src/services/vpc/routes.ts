@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { createDashboardRoutes } from './dashboard/routes.js';
 import { createEndpointsRoutes } from './endpoints/routes.js';
+import { createFlowLogsRoutes, createServiceRolesRoutes } from './flow-logs/routes.js';
 import { createInternetGatewaysRoutes } from './internet-gateways/routes.js';
 import { createNatGatewaysRoutes } from './nat-gateways/routes.js';
 import { createNetworkAclsRoutes } from './network-acls/routes.js';
@@ -21,6 +22,8 @@ const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: VpcAreaRo
   ['nat-gateways', createNatGatewaysRoutes],
   ['network-acls', createNetworkAclsRoutes],
   ['endpoints', createEndpointsRoutes],
+  ['flow-logs', createFlowLogsRoutes],
+  ['service-roles', createServiceRolesRoutes],
 ];
 
 export const VPC_AREAS = AREA_ROUTES.map(([area]) => area);

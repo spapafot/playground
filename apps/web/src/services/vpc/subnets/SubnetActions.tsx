@@ -29,7 +29,7 @@ type OpenDialog =
   { kind: 'tags'; subnet: SubnetSummary } | { kind: 'delete'; subnets: readonly SubnetSummary[] };
 
 interface SubnetActionsOptions {
-  /** The selected subnets; Delete subnet takes several, the other items exactly one. */
+  /** The selected subnets; Create flow log and Delete subnet take several, the rest one. */
   subnets: readonly SubnetSummary[];
   onDeleted: (subnetIds: string[]) => void;
 }
@@ -52,6 +52,7 @@ export function useSubnetActions({ subnets, onDeleted }: SubnetActionsOptions): 
   };
 
   const items: ButtonDropdownProps.Item[] = [
+    { id: 'create-flow-log', text: 'Create flow log', disabled: subnets.length === 0 },
     ...PAGE_ACTIONS.map(({ id, text }) => ({ id, text, ...singleItemProps })),
     { id: 'tags', text: 'Manage tags', ...singleItemProps },
     {
@@ -65,6 +66,9 @@ export function useSubnetActions({ subnets, onDeleted }: SubnetActionsOptions): 
   function onItemClick(id: string): void {
     const page = PAGE_ACTIONS.find((action) => action.id === id);
     if (page && single) navigate(page.path(single.subnetId));
+    if (id === 'create-flow-log' && subnets.length > 0) {
+      navigate(vpcPaths.createFlowLog(subnets.map((subnet) => subnet.subnetId)));
+    }
     if (id === 'tags' && single) setDialog({ kind: 'tags', subnet: single });
     if (id === 'delete' && subnets.length > 0 && !hasDefaultSubnet) {
       setDialog({ kind: 'delete', subnets });

@@ -21,6 +21,8 @@ interface ResourceActionsProps<Resource> {
   /** The selected row, or the page's resource; the menu is disabled without one. */
   resource: Resource | undefined;
   actions: ReadonlyArray<ResourceAction<Resource>>;
+  /** Tells the menu of a tab apart from the page's own, for example "Flow log actions". */
+  ariaLabel?: string;
 }
 
 interface OpenDialog<Resource> {
@@ -32,7 +34,11 @@ interface OpenDialog<Resource> {
  * The Actions menu of a list and of its details page. An open dialog keeps the resource it was
  * opened for, because the refreshed list drops a deleted row before the dialog reports success.
  */
-export function ResourceActions<Resource>({ resource, actions }: ResourceActionsProps<Resource>) {
+export function ResourceActions<Resource>({
+  resource,
+  actions,
+  ariaLabel,
+}: ResourceActionsProps<Resource>) {
   const [openDialog, setOpenDialog] = useState<OpenDialog<Resource> | null>(null);
   const items: ButtonDropdownProps.Item[] = actions.map((action) => {
     const disabledReason =
@@ -61,6 +67,7 @@ export function ResourceActions<Resource>({ resource, actions }: ResourceActions
   return (
     <div>
       <ButtonDropdown
+        ariaLabel={ariaLabel}
         disabled={resource === undefined}
         items={items}
         onItemClick={({ detail }) => selectAction(detail.id)}

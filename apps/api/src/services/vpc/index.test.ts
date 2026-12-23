@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 
 describe('vpcModule', () => {
-  it('should build its own EC2 client under the key "vpc"', () => {
+  it('should build its own clients under keys no other module uses', () => {
     // Arrange
     const { context, providerKeys } = createStubContext();
 
@@ -38,7 +38,7 @@ describe('vpcModule', () => {
     vpcModule.create(context);
 
     // Assert
-    expect(providerKeys).toEqual(['vpc']);
+    expect(providerKeys).toEqual(['vpc', 'vpc-iam']);
   });
 
   it('should count the VPCs across every page', async () => {
@@ -76,6 +76,8 @@ describe('vpcModule', () => {
       'nat-gateways',
       'network-acls',
       'endpoints',
+      'flow-logs',
+      'service-roles',
     ]);
   });
 });
