@@ -11,6 +11,10 @@ import {
   ModifyTransitGatewayPrefixListReferenceCommand,
   ReplaceTransitGatewayRouteCommand,
 } from '@aws-sdk/client-ec2';
+import { VpcRequestError } from '../vpc-errors.js';
+
+const HTTP_NOT_FOUND = 404;
+const ROUTE_NOT_FOUND = 'InvalidRoute.NotFound';
 
 /** What the tabs of a transit gateway route table add to it and take from it. */
 
@@ -76,12 +80,32 @@ export async function deletePropagation(client: EC2Client, input: AttachmentOfTa
   );
 }
 
+/** Says in plain words that a route was deleted elsewhere in the meantime. */
+async function withMissingRouteCheck(
+  { routeTableId, destination }: Pick<StaticRouteInput, 'routeTableId' | 'destination'>,
+  request: Promise<unknown>,
+): Promise<void> {
+  try {
+    await request;
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== ROUTE_NOT_FOUND) throw error;
+    throw new VpcRequestError(
+      ROUTE_NOT_FOUND,
+      `The transit gateway route table ${routeTableId} has no static route for ${destination}.`,
+      HTTP_NOT_FOUND,
+    );
+  }
+}
+
 export async function createStaticRoute(client: EC2Client, input: StaticRouteInput) {
   await client.send(new CreateTransitGatewayRouteCommand(toRouteInput(input)));
 }
 
 export async function replaceStaticRoute(client: EC2Client, input: StaticRouteInput) {
-  await client.send(new ReplaceTransitGatewayRouteCommand(toRouteInput(input)));
+  await withMissingRouteCheck(
+    input,
+    client.send(new ReplaceTransitGatewayRouteCommand(toRouteInput(input))),
+  );
 }
 
 export async function deleteStaticRoute(
@@ -89,11 +113,14 @@ export async function deleteStaticRoute(
   routeTableId: string,
   destination: string,
 ) {
-  await client.send(
-    new DeleteTransitGatewayRouteCommand({
-      TransitGatewayRouteTableId: routeTableId,
-      DestinationCidrBlock: destination,
-    }),
+  await withMissingRouteCheck(
+    { routeTableId, destination },
+    client.send(
+      new DeleteTransitGatewayRouteCommand({
+        TransitGatewayRouteTableId: routeTableId,
+        DestinationCidrBlock: destination,
+      }),
+    ),
   );
 }
 

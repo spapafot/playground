@@ -166,6 +166,33 @@ describe('/api/vpc/transit-gateway-route-tables', () => {
     });
   });
 
+  it('should say in plain words that a route was deleted elsewhere', async () => {
+    // Arrange
+    ec2Mock
+      .on(DeleteTransitGatewayRouteCommand)
+      .rejects(
+        Object.assign(
+          new Error(
+            `Route 10.90.5.0/24 does not exists in Transit Gateway Route Table ${TABLE_ID}.`,
+          ),
+          { name: 'InvalidRoute.NotFound', $metadata: { httpStatusCode: 400 } },
+        ),
+      );
+
+    // Act
+    const response = await call(`/${TABLE_ID}/routes?destination=10.90.5.0%2F24`, 'DELETE');
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 404,
+      body: {
+        error: {
+          message: `The transit gateway route table ${TABLE_ID} has no static route for 10.90.5.0/24.`,
+        },
+      },
+    });
+  });
+
   it('should reference a prefix list', async () => {
     // Arrange
     ec2Mock.on(CreateTransitGatewayPrefixListReferenceCommand).resolves({});

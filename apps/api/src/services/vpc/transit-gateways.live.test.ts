@@ -211,6 +211,14 @@ describeLive('transit gateways (live)', () => {
       live.send(`${tablePath}/associations/${attachmentId}`, 'DELETE'),
     ]);
     expect(removed.map(({ status }) => status)).toEqual([204, 204, 204]);
+    const removedAgain = await live.send(
+      `${tablePath}/routes?destination=${encodeURIComponent('10.51.0.0/16')}`,
+      'DELETE',
+    );
+    expect(removedAgain).toMatchObject({
+      status: 404,
+      body: { error: { message: expect.stringContaining('has no static route for 10.51.0.0/16') } },
+    });
     await waitUntil(
       async () => (await readTable(routeTableId)).associations.length === 0,
       'the association to end',
