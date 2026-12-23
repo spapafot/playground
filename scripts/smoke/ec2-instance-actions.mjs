@@ -1,6 +1,6 @@
 // Browser smoke test for the Actions of an EC2 instance that change its settings: protection,
-// maintenance, credits, placement, naming, bandwidth, IP addresses, Elastic IP association and
-// the Windows password. Needs the API, the web dev server and the emulator running. It launches
+// maintenance, credits, placement, naming, bandwidth, IP addresses, Elastic IP association, the
+// Windows password and a launch template from the instance. Needs the API, the web dev server and the emulator running. It launches
 // one Windows instance with its own key pair through Playground's API and removes everything it
 // made. Usage: node scripts/smoke/ec2-instance-actions.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
@@ -14,12 +14,20 @@ const names = {
   instance: `lc-ec2-actions-${suffix}`,
   keyPair: `lc-ec2-actions-key-${suffix}`,
   placementGroup: `lc-ec2-actions-group-${suffix}`,
+  template: `lc-ec2-actions-template-${suffix}`,
 };
 const WINDOWS_AMI_PREFIX = 'Windows_Server-2022-English-Full-Base';
 const POLL_MS = 500;
 const POLL_ATTEMPTS = 40;
 
-const created = { instanceId: '', keyPairId: '', placementGroup: '', allocationId: '' };
+const created = {
+  instanceId: '',
+  keyPairId: '',
+  placementGroup: '',
+  allocationId: '',
+  launchTemplateId: '',
+  copyId: '',
+};
 let privateKey = '';
 
 const json = async (method, path, body) => (await api(method, path, body)).json();
@@ -70,7 +78,7 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
   await openPage(`/ec2/instances/${created.instanceId}`);
   await page.getByRole('heading', { level: 1, name: /Instance summary/ }).waitFor();
 
-  async function openAction(name) {
+  async function chooseAction(name) {
     log(name);
     await page
       .locator('button[aria-haspopup]')
@@ -79,6 +87,10 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
       .click();
     await page.getByRole('combobox', { name: 'Filter actions' }).fill(name);
     await page.getByRole('menuitem', { name: new RegExp(`^${name}`) }).click();
+  }
+
+  async function openAction(name) {
+    await chooseAction(name);
     const dialog = page.getByRole('dialog', { name });
     await dialog.waitFor();
     return dialog;
@@ -186,6 +198,36 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
 
   await saveCheckbox('Change stop protection', true, `updated stop protection for ${id}`);
   await saveCheckbox('Change stop protection', false, `updated stop protection for ${id}`);
+
+  await createTemplateFromInstance({ page, log, chooseAction, screenshot, expectText });
+}
+
+/** Saves the instance as a launch template and launches from it, which checks every setting. */
+async function createTemplateFromInstance({ page, log, chooseAction, screenshot, expectText }) {
+  await chooseAction('Create template from instance');
+  await page.getByPlaceholder('MyTemplate').fill(names.template);
+  await screenshot('template-from-instance');
+  await page.getByRole('button', { name: 'Create launch template' }).click();
+  await expectText(`Successfully created ${names.template}`);
+  log('Launch from the new template');
+  const { launchTemplates } = await json('GET', '/ec2/launch-templates');
+  const { launchTemplateId } = launchTemplates.find(
+    (template) => template.launchTemplateName === names.template,
+  );
+  created.launchTemplateId = launchTemplateId;
+  const { launch } = await json('POST', '/ec2/launch', {
+    count: 1,
+    launchTemplate: { launchTemplateId, version: '1' },
+    settings: {},
+  });
+  created.copyId = launch.instanceIds[0];
+  const { instance } = await json('GET', `/ec2/instances/${created.copyId}`);
+  const source = await getInstance();
+  for (const field of ['instanceType', 'keyName', 'subnetId', 'placementGroupName']) {
+    if (instance[field] !== source[field]) {
+      throw new Error(`The copy has ${field} ${instance[field]} instead of ${source[field]}`);
+    }
+  }
 }
 
 /** The emulator keeps an address associated with a terminated instance, so this comes first. */
@@ -202,12 +244,21 @@ async function cleanUp() {
   const attempt = (action) =>
     action.catch((error) => console.log(`[ec2-instance-actions smoke] ${error.message}`));
   if (created.allocationId) await attempt(releaseAddress());
-  if (created.instanceId) {
+  const instanceIds = [created.instanceId, created.copyId].filter(Boolean);
+  if (instanceIds.length > 0) {
     await attempt(
-      api('POST', '/ec2/instances/terminate', { instanceIds: [created.instanceId] }).then(() =>
-        waitUntil('the instance ends', async () => (await getInstance()).state === 'terminated'),
+      api('POST', '/ec2/instances/terminate', { instanceIds }).then(() =>
+        waitUntil('the instances end', async () => {
+          const { instances } = await json('GET', '/ec2/instances');
+          return instances.every(
+            (item) => !instanceIds.includes(item.instanceId) || item.state === 'terminated',
+          );
+        }),
       ),
     );
+  }
+  if (created.launchTemplateId) {
+    await attempt(api('DELETE', `/ec2/launch-templates/${created.launchTemplateId}`));
   }
   if (created.placementGroup) {
     await attempt(api('DELETE', `/ec2/placement-groups/${created.placementGroup}`));

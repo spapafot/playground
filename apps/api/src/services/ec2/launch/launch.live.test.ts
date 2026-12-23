@@ -15,6 +15,7 @@ import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { InstanceDetail } from '../instances/instances-service.js';
+import type { LaunchTemplateData } from '../launch-templates/launch-settings.js';
 import type { LaunchTemplateSummary } from '../launch-templates/launch-templates-service.js';
 import type { SubnetSummary, VpcSummary } from '../network/network-service.js';
 import type { LaunchPreview, LaunchResult } from './launch-service.js';
@@ -262,6 +263,51 @@ describeLive('EC2 launch against the emulator', () => {
     }
 
     await terminate(result.instanceIds);
+  });
+
+  it('should launch from a template made of the settings of an instance', async () => {
+    // Arrange
+    const source = await launch({
+      count: 1,
+      settings: {
+        imageId,
+        instanceType: INSTANCE_TYPE,
+        cpuCredits: 'standard',
+        additionalVolumes: [
+          { deviceName: '/dev/sdf', sizeGiB: 3, volumeType: 'gp2', deleteOnTermination: true },
+        ],
+      },
+      pickSubnet: { vpcId },
+    });
+    const instance = await waitForRunning(source.instanceIds[0] ?? '');
+
+    // Act
+    const response = await send(`/launch-templates/instance-data/${instance.instanceId}`, 'GET');
+    const { data } = (await response.json()) as { data: LaunchTemplateData };
+    const launchTemplateId = await createTemplate({
+      imageId: data.imageId,
+      instanceType: data.instanceType,
+      subnetId: data.subnetId,
+      securityGroupIds: data.securityGroupIds,
+      cpuCredits: data.creditSpecification,
+    });
+    const copy = await launch({
+      count: 1,
+      launchTemplate: { launchTemplateId, version: '1' },
+      settings: {},
+    });
+
+    // Assert
+    expect(response.status).toBe(HTTP_OK);
+    expect(data.networkInterfaces[0]).toMatchObject({
+      networkInterfaceId: null,
+      privateIpAddress: null,
+    });
+    expect(data.blockDevices.map((device) => device.deviceName)).toContain('/dev/sdf');
+    const launched = await waitForRunning(copy.instanceIds[0] ?? '');
+    expect(launched.subnetId).toBe(instance.subnetId);
+    expect(launched.cpuCredits).toBe('standard');
+    await terminate([...source.instanceIds, ...copy.instanceIds]);
   });
 
   it('should launch with the settings of Advanced details', async () => {

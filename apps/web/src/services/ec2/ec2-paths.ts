@@ -39,7 +39,10 @@ export const LAUNCH_INSTANCE_SEARCH_PARAMS = {
   hostId: 'hostId',
 } as const satisfies Record<keyof LaunchInstanceOptions, string>;
 
-export const CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS = { imageId: 'imageId' } as const;
+export const CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS = {
+  imageId: 'imageId',
+  fromInstanceId: 'fromInstanceId',
+} as const;
 
 function withQuery(path: string, query: Record<string, string | undefined>): string {
   const search = new URLSearchParams();
@@ -79,9 +82,10 @@ export const ec2Paths = {
 
   launchTemplates: LAUNCH_TEMPLATES_PATH,
   createLaunchTemplatePattern: `${LAUNCH_TEMPLATES_PATH}/create`,
-  createLaunchTemplate: (options: { imageId?: string } = {}) =>
+  createLaunchTemplate: (options: { imageId?: string; fromInstanceId?: string } = {}) =>
     withQuery(`${LAUNCH_TEMPLATES_PATH}/create`, {
       [CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS.imageId]: options.imageId,
+      [CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS.fromInstanceId]: options.fromInstanceId,
     }),
   launchTemplatePattern: `${LAUNCH_TEMPLATES_PATH}/:launchTemplateId`,
   launchTemplate: (launchTemplateId: string) => child(LAUNCH_TEMPLATES_PATH, launchTemplateId),

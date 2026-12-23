@@ -4,6 +4,7 @@ import { validate } from '../../../validation.js';
 import type { Ec2Context } from '../ec2-context.js';
 import { wizardSecurityGroupSchema } from '../launch/launch-security-group.js';
 import { tagListSchema } from '../security-groups/network-security-helpers.js';
+import { readInstanceTemplateData } from './instance-template-data.js';
 import { launchSettingsSchema } from './launch-settings.js';
 import { createLaunchTemplatesService } from './launch-templates-service.js';
 
@@ -17,6 +18,9 @@ const templateParam = z.object({
   launchTemplateId: z
     .string()
     .regex(/^lt-[0-9a-f]+$/, 'Expected a launch template ID such as lt-0abc'),
+});
+const instanceParam = z.object({
+  instanceId: z.string().regex(/^i-[0-9a-f]+$/, 'Expected an instance ID such as i-0abc'),
 });
 const versionParam = templateParam.extend({
   versionNumber: z.coerce.number().int().min(1),
@@ -59,6 +63,11 @@ export function createLaunchTemplatesRoutes(clients: Ec2Context) {
         { launchTemplate: await service.createLaunchTemplate(context.req.valid('json')) },
         201,
       ),
+    )
+    .get('/instance-data/:instanceId', validate('param', instanceParam), async (context) =>
+      context.json({
+        data: await readInstanceTemplateData(clients.ec2(), context.req.valid('param').instanceId),
+      }),
     )
     .get('/:launchTemplateId', validate('param', templateParam), async (context) =>
       context.json({

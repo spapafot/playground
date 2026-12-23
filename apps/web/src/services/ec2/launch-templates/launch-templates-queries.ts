@@ -13,6 +13,7 @@ import { launchTemplatesApi } from './launch-templates-api';
 import type {
   CreateLaunchTemplateInput,
   CreateLaunchTemplateVersionInput,
+  LaunchTemplateData,
   LaunchTemplateDetail,
   LaunchTemplateSummary,
   LaunchTemplateVersionSummary,
@@ -22,6 +23,8 @@ import type {
 export const launchTemplateQueryKeys = {
   list: [...ec2QueryKeys.area('launch-templates'), 'list'] as const,
   detail: (launchTemplateId: string) => ec2QueryKeys.resource('launch-templates', launchTemplateId),
+  instanceData: (instanceId: string) =>
+    [...ec2QueryKeys.area('launch-templates'), 'instance-data', instanceId] as const,
 };
 
 const TEMPLATE_AREAS: readonly Ec2QueryArea[] = ['launch-templates'];
@@ -43,6 +46,17 @@ export function useLaunchTemplate(
     queryKey: launchTemplateQueryKeys.detail(launchTemplateId),
     queryFn: () => launchTemplatesApi.getLaunchTemplate(launchTemplateId),
     enabled: launchTemplateId !== '',
+  });
+}
+
+/** The settings of an instance for a new template; pass an empty ID to skip the request. */
+export function useInstanceTemplateData(
+  instanceId: string,
+): UseQueryResult<LaunchTemplateData, ApiError> {
+  return useQuery<LaunchTemplateData, ApiError>({
+    queryKey: launchTemplateQueryKeys.instanceData(instanceId),
+    queryFn: () => launchTemplatesApi.getInstanceData(instanceId),
+    enabled: instanceId !== '',
   });
 }
 

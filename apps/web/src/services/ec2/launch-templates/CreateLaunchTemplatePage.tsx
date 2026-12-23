@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
@@ -12,6 +13,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
+import { LoadingState } from '../../../components/LoadingState';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateTags, type TagDraft } from '../../../utils/tags';
@@ -22,8 +24,8 @@ import { SummaryPanel } from '../launch/SummaryPanel';
 import { TemplateContents } from '../launch/TemplateContents';
 import { useLaunchForm } from '../launch/use-launch-form';
 import { useSourceTemplate } from '../launch/use-source-template';
-import { useCreateLaunchTemplate } from './launch-templates-queries';
-import type { LaunchTemplateVersionSummary } from './launch-templates-types';
+import { useCreateLaunchTemplate, useInstanceTemplateData } from './launch-templates-queries';
+import type { LaunchTemplateData } from './launch-templates-types';
 import {
   templateRequestOf,
   validateTemplateName,
@@ -38,6 +40,8 @@ export function CreateLaunchTemplatePage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const imageIdParam = searchParams.get(CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS.imageId);
+  const fromInstanceId =
+    searchParams.get(CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS.fromInstanceId) ?? '';
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createTemplate = useCreateLaunchTemplate();
@@ -51,6 +55,8 @@ export function CreateLaunchTemplatePage() {
   });
   const { images, setDraft, selectImage } = form;
   const appliedImageParam = useRef(false);
+  const instanceData = useInstanceTemplateData(fromInstanceId);
+  const [isInstanceApplied, setIsInstanceApplied] = useState(false);
 
   // ?imageId= ("Create Template with AMI") once the AMIs are known
   useEffect(() => {
@@ -60,13 +66,25 @@ export function CreateLaunchTemplatePage() {
     if (image) selectImage(image);
   }, [imageIdParam, images.data, selectImage]);
 
-  const applyVersion = useCallback(
-    (version: LaunchTemplateVersionSummary) => {
-      const image = images.data?.find((item) => item.imageId === version.data.imageId);
-      setDraft(draftFromTemplateData(version.data, 'template', image));
+  const applyData = useCallback(
+    (data: LaunchTemplateData) => {
+      const image = images.data?.find((item) => item.imageId === data.imageId);
+      setDraft(draftFromTemplateData(data, 'template', image));
     },
     [images.data, setDraft],
   );
+  const applyVersion = useCallback(
+    (version: { data: LaunchTemplateData }) => applyData(version.data),
+    [applyData],
+  );
+
+  // "Create template from instance" waits for the AMIs, which tell the root volume from the others
+  useEffect(() => {
+    if (isInstanceApplied || !instanceData.data || !images.data) return;
+    applyData(instanceData.data);
+    setIsInstanceApplied(true);
+  }, [isInstanceApplied, instanceData.data, images.data, applyData]);
+
   const { source, setSource } = useSourceTemplate(
     { launchTemplateId: null, version: null },
     applyVersion,
@@ -112,6 +130,10 @@ export function CreateLaunchTemplatePage() {
     );
   }
 
+  const isWaitingForInstance =
+    fromInstanceId !== '' && !isInstanceApplied && !instanceData.error && !images.error;
+  if (isWaitingForInstance) return <LoadingState text="Loading the settings of the instance" />;
+
   return (
     <form onSubmit={submit}>
       <Form
@@ -125,6 +147,11 @@ export function CreateLaunchTemplatePage() {
         }
       >
         <SpaceBetween size="l">
+          {instanceData.error && (
+            <Alert type="warning">
+              The settings of {fromInstanceId} could not be copied: {instanceData.error.message}
+            </Alert>
+          )}
           <Container
             header={<Header variant="h2">Launch template name and description</Header>}
             footer={

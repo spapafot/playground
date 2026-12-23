@@ -162,9 +162,9 @@ Left out: Domain join directory, RAM disk ID, Kernel ID, License configurations 
 - Buttons `View all instances` and `Launch another instance`.
 - Failure: the form stays, an error alert at the top shows the emulator's message, and a security group created for this launch is deleted again.
 
-## Create launch template (`/ec2/launch-templates/create`, `?imageId=`)
+## Create launch template (`/ec2/launch-templates/create`, `?imageId=`, `?fromInstanceId=`)
 
-The same section components in template mode. Breadcrumbs `EC2 > Launch templates > Create launch template`.
+The same section components in template mode. Breadcrumbs `EC2 > Launch templates > Create launch template`. The instance action `Create template from instance` opens it with `fromInstanceId` and the settings of the instance (convention). If they cannot be read, the form stays empty and a warning names the reason.
 
 - Header h1 `Create launch template`; description "Creating a launch template allows you to create a saved instance configuration that can be reused, shared and launched at a later time. Templates can have multiple versions."
 - Container `Launch template name and description` (full width; the template contents and the Summary sit side by side below it):
@@ -235,4 +235,4 @@ The launch: a DryRun RunInstances ("Initializing requests"), CreateSecurityGroup
 - **Spot** through `InstanceMarketOptions` launches an instance with the lifecycle `spot` and its Spot request. The emulator does not compare the maximum price with the Spot price, and accepts a one-time request with the `stop` behavior, which AWS refuses; the form does not offer that.
 - **Settings the instance type does not support:** bandwidth weighting, nested virtualization, Nitro Enclaves and CPU credits are accepted on any type, so the form checks them with DescribeInstanceTypes. CPU options are checked: both counts are needed, and the core count must be one of the type's valid cores. The valid cores of the console's instance type export differ from the emulator's for some types, so the form offers the emulator's.
 - **Hibernation** needs an encrypted root: otherwise `UnsupportedHibernationConfiguration` "For hibernation, the root device volume must be encrypted."
-- **Launch templates:** names are 3-128 letters, digits and `()./-_` (`InvalidParameterValue` otherwise); a taken name gives `InvalidLaunchTemplateName.AlreadyExistsException` (409); empty data gives `MalformedInput`. A template's network interface 0 (subnet, groups, public IP) and Placement zone are honoured by RunInstances. The default version cannot be deleted (`InvalidParameterValue`). GetLaunchTemplateData is a stub, so there is no "Create template from instance".
+- **Launch templates:** names are 3-128 letters, digits and `()./-_` (`InvalidParameterValue` otherwise); a taken name gives `InvalidLaunchTemplateName.AlreadyExistsException` (409); empty data gives `MalformedInput`. A template's network interface 0 (subnet, groups, public IP) and Placement zone are honoured by RunInstances. The default version cannot be deleted (`InvalidParameterValue`). GetLaunchTemplateData answers every setting of an instance, with its network interface, its private addresses and its zone. A template from that answer is refused at launch, so Playground leaves these out, and asks for as many secondary addresses instead. Default CPU counts and tags with the prefix `aws:` are left out too.

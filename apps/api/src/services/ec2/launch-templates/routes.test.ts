@@ -6,10 +6,12 @@ import {
   DeleteLaunchTemplateCommand,
   DeleteLaunchTemplateVersionsCommand,
   DeleteSecurityGroupCommand,
+  DescribeInstanceTypesCommand,
   DescribeLaunchTemplateVersionsCommand,
   DescribeLaunchTemplatesCommand,
   EC2Client,
   EC2ServiceException,
+  GetLaunchTemplateDataCommand,
   ModifyLaunchTemplateCommand,
   type RequestLaunchTemplateData,
 } from '@aws-sdk/client-ec2';
@@ -252,6 +254,108 @@ describe('EC2 launch templates routes', () => {
 
       // Assert
       expect(response.status).toBe(404);
+    });
+  });
+
+  describe('GET /instance-data/:instanceId', () => {
+    const PATH = '/instance-data/i-0a';
+
+    it('should leave out what belongs to the one instance', async () => {
+      // Arrange
+      ec2Mock.on(GetLaunchTemplateDataCommand).resolves({
+        LaunchTemplateData: {
+          ImageId: IMAGE_ID,
+          InstanceType: 't3.micro',
+          DisableApiStop: true,
+          CpuOptions: { CoreCount: 1, ThreadsPerCore: 2 },
+          Placement: { AvailabilityZone: 'us-east-1a', GroupName: '', Tenancy: 'default' },
+          NetworkInterfaces: [
+            {
+              DeviceIndex: 0,
+              NetworkInterfaceId: 'eni-0a',
+              PrivateIpAddress: '172.31.0.4',
+              PrivateIpAddresses: [
+                { Primary: true, PrivateIpAddress: '172.31.0.4' },
+                { Primary: false, PrivateIpAddress: '172.31.0.5' },
+              ],
+              AssociatePublicIpAddress: true,
+              SubnetId: SUBNET_ID,
+              Groups: [GROUP_ID],
+            },
+          ],
+          TagSpecifications: [
+            {
+              ResourceType: 'instance',
+              Tags: [
+                { Key: 'aws:autoscaling:groupName', Value: 'web' },
+                { Key: 'Name', Value: 'web-1' },
+              ],
+            },
+          ],
+        },
+      });
+      ec2Mock
+        .on(DescribeInstanceTypesCommand, { InstanceTypes: ['t3.micro'] })
+        .resolves({ InstanceTypes: [{ VCpuInfo: { DefaultCores: 1, DefaultThreadsPerCore: 2 } }] });
+
+      // Act
+      const response = await callRoutes(routes, PATH);
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        data: {
+          imageId: IMAGE_ID,
+          stopProtection: true,
+          subnetId: SUBNET_ID,
+          securityGroupIds: [GROUP_ID],
+          associatePublicIpAddress: true,
+          availabilityZone: null,
+          placementGroupName: null,
+          cpuOptions: null,
+          networkInterfaces: [
+            {
+              networkInterfaceId: null,
+              privateIpAddress: null,
+              secondaryPrivateIpAddressCount: 1,
+            },
+          ],
+          tagSpecifications: [
+            { resourceType: 'instance', tags: [{ key: 'Name', value: 'web-1' }] },
+          ],
+        },
+      });
+    });
+
+    it('should keep CPU options that differ from those of the instance type', async () => {
+      ec2Mock.on(GetLaunchTemplateDataCommand).resolves({
+        LaunchTemplateData: {
+          InstanceType: 't3.micro',
+          CpuOptions: { CoreCount: 1, ThreadsPerCore: 1 },
+        },
+      });
+      ec2Mock
+        .on(DescribeInstanceTypesCommand)
+        .resolves({ InstanceTypes: [{ VCpuInfo: { DefaultCores: 1, DefaultThreadsPerCore: 2 } }] });
+
+      const response = await callRoutes(routes, PATH);
+
+      expect(response.body).toMatchObject({
+        data: { cpuOptions: { coreCount: 1, threadsPerCore: 1 } },
+      });
+    });
+
+    it('should answer 404 for an instance that does not exist', async () => {
+      ec2Mock.on(GetLaunchTemplateDataCommand).rejects(
+        new EC2ServiceException({
+          name: 'InvalidInstanceID.NotFound',
+          message: "The instance ID 'i-0a' does not exist",
+          $fault: 'client',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      expect((await callRoutes(routes, PATH)).status).toBe(404);
     });
   });
 

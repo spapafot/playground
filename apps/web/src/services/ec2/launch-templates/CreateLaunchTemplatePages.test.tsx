@@ -75,6 +75,75 @@ describe('CreateLaunchTemplatePage', () => {
     ]);
   });
 
+  it('should start from the settings of the instance it was opened for', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const instanceId = 'i-0000000000000000a';
+    const fetchMock = mockApi(
+      launchFormRoutes({
+        [`${launchApiUrls.templates}/instance-data/${instanceId}`]: {
+          body: {
+            data: emptyTemplateData({
+              imageId: 'ami-0000000000000004c',
+              instanceType: 't3.small',
+              keyName: 'deploy',
+              securityGroupIds: [DEFAULT_GROUP_ID],
+              subnetId: SUBNET_A,
+              stopProtection: true,
+            }),
+          },
+        },
+        [`POST ${launchApiUrls.templates}`]: {
+          status: 201,
+          body: { launchTemplate: CREATED_TEMPLATE },
+        },
+        [launchApiUrls.template(TEMPLATE_ID)]: {
+          body: { launchTemplate: launchTemplate(emptyTemplateData()) },
+        },
+      }),
+    );
+    renderApp(ec2Paths.createLaunchTemplate({ fromInstanceId: instanceId }));
+    await user.type(await screen.findByPlaceholderText('MyTemplate'), 'web-servers');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create launch template' }));
+
+    // Assert
+    await screen.findByText(`Successfully created web-servers (${TEMPLATE_ID}).`);
+    expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.templates)).toMatchObject([
+      {
+        data: {
+          imageId: 'ami-0000000000000004c',
+          instanceType: 't3.small',
+          keyName: 'deploy',
+          subnetId: SUBNET_A,
+          securityGroupIds: [DEFAULT_GROUP_ID],
+          stopProtection: true,
+        },
+      },
+    ]);
+  });
+
+  it('should open an empty form with the reason when the instance cannot be read', async () => {
+    mockApi(
+      launchFormRoutes({
+        [`${launchApiUrls.templates}/instance-data/i-0a`]: {
+          status: 404,
+          body: errorBody('InvalidInstanceID.NotFound', 'The instance does not exist.'),
+        },
+      }),
+    );
+
+    renderApp(ec2Paths.createLaunchTemplate({ fromInstanceId: 'i-0a' }));
+
+    expect(
+      await screen.findByText(
+        'The settings of i-0a could not be copied: The instance does not exist.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('MyTemplate')).toHaveValue('');
+  });
+
   it('should add a network interface with the chosen subnet', async () => {
     // Arrange
     const user = userEvent.setup();

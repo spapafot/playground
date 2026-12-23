@@ -90,6 +90,7 @@ const WINDOWS_ONLY_REASON = 'This action is available for Windows instances.';
 /** The families that earn CPU credits: t2, t3, t3a and t4g. */
 const BURSTABLE_TYPE_PATTERN = /^t\d/;
 const WINDOWS_PLATFORM_PREFIX = 'Windows';
+const CREATE_TEMPLATE_ID = 'create-template';
 const LAUNCH_MORE_LIKE_THIS_ID = 'launch-more-like-this';
 const CREATE_IMAGE_ID = 'create-image';
 const ATTACH_VOLUME_ID = 'attach-volume';
@@ -188,6 +189,14 @@ function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownPro
           disabled: !canCreateImage,
           disabledReason: instance && !canCreateImage ? IMAGE_SOURCE_REASON : undefined,
           href: canCreateImage ? ec2Paths.createImage(instance.instanceId) : undefined,
+        },
+        {
+          id: CREATE_TEMPLATE_ID,
+          text: 'Create template from instance',
+          disabled: !isUsable,
+          href: isUsable
+            ? ec2Paths.createLaunchTemplate({ fromInstanceId: instance.instanceId })
+            : undefined,
         },
         {
           id: LAUNCH_MORE_LIKE_THIS_ID,
