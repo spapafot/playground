@@ -243,13 +243,43 @@ describe('/api/vpc/traffic-mirror-filters', () => {
     expect(ec2Mock.commandCalls(CreateTrafficMirrorFilterCommand)).toHaveLength(0);
   });
 
+  it('should send only the settings of a rule that it gets', async () => {
+    // Arrange
+    ec2Mock.on(ModifyTrafficMirrorFilterRuleCommand).resolves({});
+
+    // Act
+    await call(`/${FILTER_ID}/rules/${RULE_ID}`, 'PATCH', { description: 'Web' });
+
+    // Assert
+    expect(ec2Mock.commandCalls(ModifyTrafficMirrorFilterRuleCommand)[0]?.args[0].input).toEqual({
+      TrafficMirrorFilterRuleId: RULE_ID,
+      Description: 'Web',
+    });
+  });
+
+  it('should remove the ports with a protocol that has none', async () => {
+    // Arrange
+    ec2Mock.on(ModifyTrafficMirrorFilterRuleCommand).resolves({});
+
+    // Act
+    await call(`/${FILTER_ID}/rules/${RULE_ID}`, 'PATCH', { protocol: 1 });
+
+    // Assert
+    expect(ec2Mock.commandCalls(ModifyTrafficMirrorFilterRuleCommand)[0]?.args[0].input).toEqual({
+      TrafficMirrorFilterRuleId: RULE_ID,
+      Protocol: 1,
+      RemoveFields: ['source-port-range', 'destination-port-range'],
+    });
+  });
+
   it('should remove the fields that a changed rule leaves empty', async () => {
     // Arrange
     ec2Mock.on(ModifyTrafficMirrorFilterRuleCommand).resolves({});
 
     // Act
-    const response = await call(`/${FILTER_ID}/rules/${RULE_ID}`, 'PUT', {
+    const response = await call(`/${FILTER_ID}/rules/${RULE_ID}`, 'PATCH', {
       ...HTTPS_RULE,
+      sourcePortRange: null,
       description: '',
     });
 
@@ -349,22 +379,20 @@ describe('/api/vpc/traffic-mirror-sessions', () => {
     ec2Mock.on(ModifyTrafficMirrorSessionCommand).resolves({});
 
     // Act
-    const response = await call(`/${SESSION_ID}`, 'PUT', {
-      ...SETTINGS,
+    const response = await call(`/${SESSION_ID}`, 'PATCH', {
       virtualNetworkId: 0,
+      packetLength: null,
       description: 'web',
     });
 
     // Assert
     expect(response.status).toBe(204);
-    expect(ec2Mock.commandCalls(ModifyTrafficMirrorSessionCommand)[0]?.args[0].input).toMatchObject(
-      {
-        TrafficMirrorSessionId: SESSION_ID,
-        VirtualNetworkId: 0,
-        Description: 'web',
-        RemoveFields: ['packet-length'],
-      },
-    );
+    expect(ec2Mock.commandCalls(ModifyTrafficMirrorSessionCommand)[0]?.args[0].input).toEqual({
+      TrafficMirrorSessionId: SESSION_ID,
+      VirtualNetworkId: 0,
+      Description: 'web',
+      RemoveFields: ['packet-length'],
+    });
   });
 
   it.each([{ sessionNumber: 0 }, { virtualNetworkId: 16_777_216 }, { packetLength: 8_501 }])(
@@ -372,7 +400,7 @@ describe('/api/vpc/traffic-mirror-sessions', () => {
     async (invalid) => {
       const body = { ...SETTINGS, ...invalid };
 
-      expect((await call(`/${SESSION_ID}`, 'PUT', body)).status).toBe(400);
+      expect((await call(`/${SESSION_ID}`, 'PATCH', body)).status).toBe(400);
     },
   );
 

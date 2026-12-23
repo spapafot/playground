@@ -91,7 +91,7 @@ export async function getTrafficMirrorSession(
   return toSessionSummary(session);
 }
 
-function toSettingsInput(settings: TrafficMirrorSessionSettings) {
+function toSettingsInput(settings: Partial<TrafficMirrorSessionSettings>) {
   return {
     TrafficMirrorTargetId: settings.trafficMirrorTargetId,
     TrafficMirrorFilterId: settings.trafficMirrorFilterId,
@@ -117,8 +117,8 @@ export async function createTrafficMirrorSession(
   return toSessionSummary(output.TrafficMirrorSession ?? {});
 }
 
-/** Fields the new settings leave empty; AWS keeps a field that the request only leaves out. */
-function emptyFields(settings: TrafficMirrorSessionSettings): TrafficMirrorSessionField[] {
+/** The fields to empty. AWS keeps a field that the request only leaves out. */
+function emptyFields(settings: Partial<TrafficMirrorSessionSettings>): TrafficMirrorSessionField[] {
   const values = [
     [TrafficMirrorSessionField.virtual_network_id, settings.virtualNetworkId],
     [TrafficMirrorSessionField.packet_length, settings.packetLength],
@@ -130,7 +130,7 @@ function emptyFields(settings: TrafficMirrorSessionSettings): TrafficMirrorSessi
 export async function updateTrafficMirrorSession(
   client: EC2Client,
   sessionId: string,
-  settings: TrafficMirrorSessionSettings,
+  settings: Partial<TrafficMirrorSessionSettings>,
 ): Promise<void> {
   const removeFields = emptyFields(settings);
   await client.send(

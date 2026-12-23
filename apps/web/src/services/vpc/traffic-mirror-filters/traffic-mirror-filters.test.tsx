@@ -152,7 +152,7 @@ describe('Traffic mirror filter rules', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       [FILTER_API]: { body: { trafficMirrorFilter: withRule } },
-      [`PUT ${FILTER_API}/rules/${RULE_ID}`]: { status: 204 },
+      [`PATCH ${FILTER_API}/rules/${RULE_ID}`]: { status: 204 },
     });
     renderApp(DETAILS_PATH);
     expect(await screen.findByRole('cell', { name: 'TCP (6)' })).toBeInTheDocument();
@@ -167,8 +167,8 @@ describe('Traffic mirror filter rules', () => {
 
     // Assert
     expect(await screen.findByText('Rule 100 was modified.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', `${FILTER_API}/rules/${RULE_ID}`)).toEqual([
-      ALL_TRAFFIC,
+    expect(getRequestBodies(fetchMock, 'PATCH', `${FILTER_API}/rules/${RULE_ID}`)).toEqual([
+      { protocol: null, destinationPortRange: null, description: null },
     ]);
   });
 

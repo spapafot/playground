@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { ResourceQuery } from '../../../components/ResourceTable';
 import { formatValue } from '../../ec2/ec2-format';
 import { ActionDialog } from '../components/ActionDialog';
+import { changedValues, orUnchanged, type Unchanged } from '../components/changed-values';
 import { COLUMN_WIDTHS } from '../components/column-widths';
 import { EntriesTable } from '../components/EntriesTable';
 import {
@@ -78,33 +79,39 @@ const COLUMNS: TableProps.ColumnDefinition<MirrorRule>[] = [
   },
 ];
 
-interface RuleDialogProps {
+interface RuleDialogProps<Input> {
   title: string;
   confirmLabel: string;
   initialDraft: MirrorRuleDraft;
   takenNumbers: readonly number[];
-  save: (rule: MirrorRuleSettings) => Promise<unknown>;
+  /** What to save for a rule that is valid. */
+  toInput: (rule: MirrorRuleSettings) => Input | Unchanged;
+  save: (input: Input) => Promise<unknown>;
   /** "added" or "modified". */
   done: string;
   onDismiss: () => void;
 }
 
-function RuleDialog({
+function RuleDialog<Input>({
   title,
   confirmLabel,
   initialDraft,
   takenNumbers,
+  toInput,
   save,
   done,
   onDismiss,
-}: RuleDialogProps) {
+}: RuleDialogProps<Input>) {
   const [draft, setDraft] = useState(initialDraft);
   return (
     <ActionDialog
       title={title}
       confirmLabel={confirmLabel}
       action={useTrafficMirrorFilterChange(save)}
-      toInput={() => toRuleSettings(draft, takenNumbers)}
+      toInput={() => {
+        const rule = toRuleSettings(draft, takenNumbers);
+        return rule && toInput(rule);
+      }}
       successText={`Rule ${draft.ruleNumber} was ${done}.`}
       failureHeader={`Rule ${draft.ruleNumber} was not ${done}`}
       onDismiss={onDismiss}
@@ -122,13 +129,35 @@ function RuleDialog({
   );
 }
 
-interface DeleteRuleDialogProps {
+interface OneRuleDialogProps {
   filterId: string;
   rule: MirrorRule;
   onDismiss: () => void;
 }
 
-function DeleteRuleDialog({ filterId, rule, onDismiss }: DeleteRuleDialogProps) {
+function ModifyRuleDialog({
+  filterId,
+  rule,
+  takenNumbers,
+  onDismiss,
+}: OneRuleDialogProps & { takenNumbers: readonly number[] }) {
+  const [opened] = useState(() => toRuleDraft(rule));
+  const openedSettings = toRuleSettings(opened, []) ?? {};
+  return (
+    <RuleDialog
+      title="Modify rule"
+      confirmLabel="Save changes"
+      initialDraft={opened}
+      takenNumbers={takenNumbers}
+      toInput={(settings) => orUnchanged(changedValues(openedSettings, settings))}
+      save={(changes) => filtersApi.updateRule(filterId, rule.ruleId, changes)}
+      done="modified"
+      onDismiss={onDismiss}
+    />
+  );
+}
+
+function DeleteRuleDialog({ filterId, rule, onDismiss }: OneRuleDialogProps) {
   return (
     <ActionDialog
       title="Delete rule"
@@ -182,6 +211,7 @@ export function MirrorRulesTab({ filterId, direction, query }: MirrorRulesTabPro
             confirmLabel={addLabel}
             initialDraft={newRuleDraft(numbersWithout())}
             takenNumbers={numbersWithout()}
+            toInput={(rule) => rule}
             save={(rule) => filtersApi.addRule(filterId, direction, rule)}
             done="added"
             onDismiss={close}
@@ -193,13 +223,10 @@ export function MirrorRulesTab({ filterId, direction, query }: MirrorRulesTabPro
           id: 'modify',
           text: 'Modify rule',
           renderDialog: (rule, close) => (
-            <RuleDialog
-              title="Modify rule"
-              confirmLabel="Save changes"
-              initialDraft={toRuleDraft(rule)}
+            <ModifyRuleDialog
+              filterId={filterId}
+              rule={rule}
               takenNumbers={numbersWithout(rule.ruleId)}
-              save={(settings) => filtersApi.updateRule(filterId, rule.ruleId, settings)}
-              done="modified"
               onDismiss={close}
             />
           ),

@@ -44,6 +44,7 @@ const resourceApi = createResourceApi<TrafficMirrorSessionSummary, CreateTraffic
 
 export const sessionsApi = {
   ...resourceApi,
-  update: (sessionId: string, settings: TrafficMirrorSessionSettings): Promise<void> =>
-    request<void>(resourceApi.pathOf(sessionId), { method: 'PUT', body: settings }),
+  /** The API keeps the settings that are left out. */
+  update: (sessionId: string, changes: Partial<TrafficMirrorSessionSettings>): Promise<void> =>
+    request<void>(resourceApi.pathOf(sessionId), { method: 'PATCH', body: changes }),
 };

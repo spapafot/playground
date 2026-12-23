@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { ActionDialog } from '../components/ActionDialog';
+import { UNCHANGED } from '../components/changed-values';
 import { manageTagsAction, type ResourceAction } from '../components/ResourceActions';
 import { filtersApi, type TrafficMirrorFilterSummary } from './filters-api';
 import { useDeleteTrafficMirrorFilter, useTrafficMirrorFilterChange } from './filters-queries';
@@ -16,7 +17,8 @@ interface NetworkServicesDialogProps {
 
 function NetworkServicesDialog({ filter, onDismiss }: NetworkServicesDialogProps) {
   const { trafficMirrorFilterId } = filter;
-  const [mirrorsAmazonDns, setMirrorsAmazonDns] = useState(filter.mirrorsAmazonDns);
+  const [didMirrorDns] = useState(filter.mirrorsAmazonDns);
+  const [mirrorsAmazonDns, setMirrorsAmazonDns] = useState(didMirrorDns);
   return (
     <ActionDialog
       title={NETWORK_SERVICES_TITLE}
@@ -24,7 +26,7 @@ function NetworkServicesDialog({ filter, onDismiss }: NetworkServicesDialogProps
       action={useTrafficMirrorFilterChange((change: { mirrorsAmazonDns: boolean }) =>
         filtersApi.updateNetworkServices(trafficMirrorFilterId, change),
       )}
-      toInput={() => ({ mirrorsAmazonDns })}
+      toInput={() => (mirrorsAmazonDns === didMirrorDns ? UNCHANGED : { mirrorsAmazonDns })}
       successText={`The network services of ${trafficMirrorFilterId} were modified.`}
       failureHeader={`Failed to modify ${trafficMirrorFilterId}`}
       onDismiss={onDismiss}

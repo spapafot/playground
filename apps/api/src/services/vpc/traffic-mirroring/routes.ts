@@ -6,6 +6,7 @@ import {
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { changesSchema } from '../changes-schema.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
   ipv4CidrSchema,
@@ -20,12 +21,14 @@ import {
   vpcEndpointIdSchema,
 } from '../vpc-ids.js';
 import {
+  canHavePorts,
   createMirrorRule,
   createTrafficMirrorFilter,
   deleteMirrorRule,
   deleteTrafficMirrorFilter,
   getTrafficMirrorFilter,
   listTrafficMirrorFilters,
+  type MirrorRuleSettings,
   setMirrorsAmazonDns,
   updateMirrorRule,
 } from './filters-service.js';
@@ -53,7 +56,6 @@ const MAX_PROTOCOL_NUMBER = 255;
 const MAX_PORT = 65_535;
 // EC2 limits most descriptions to 255 characters
 const MAX_DESCRIPTION_LENGTH = 255;
-const PROTOCOLS_WITH_PORTS: ReadonlySet<number | null> = new Set([6, 17]);
 
 const targetParam = z.object({ trafficMirrorTargetId: trafficMirrorTargetIdSchema });
 const filterParam = z.object({ trafficMirrorFilterId: trafficMirrorFilterIdSchema });
@@ -63,8 +65,7 @@ const sessionParam = z.object({ trafficMirrorSessionId: trafficMirrorSessionIdSc
 const descriptionSchema = z.string().trim().max(MAX_DESCRIPTION_LENGTH);
 const nullableDescriptionSchema = descriptionSchema
   .transform((description) => description || null)
-  .nullable()
-  .default(null);
+  .nullable();
 const orderNumberSchema = z.number().int().min(1).max(MAX_ORDER_NUMBER);
 const nameAndTags = { name: nameSchema.optional(), tags: tagsSchema.default([]) };
 
@@ -93,26 +94,39 @@ const portSchema = z.number().int().min(0).max(MAX_PORT);
 const portRangeSchema = z
   .object({ from: portSchema, to: portSchema })
   .refine(({ from, to }) => from <= to, 'The first port cannot be above the last')
-  .nullable()
-  .default(null);
+  .nullable();
 const cidrSchema = z.union([ipv4CidrSchema, ipv6CidrSchema]);
+const ruleFields = {
+  ruleNumber: orderNumberSchema,
+  ruleAction: z.enum(TrafficMirrorRuleAction),
+  protocol: z.number().int().min(0).max(MAX_PROTOCOL_NUMBER).nullable(),
+  sourcePortRange: portRangeSchema,
+  destinationPortRange: portRangeSchema,
+  sourceCidrBlock: cidrSchema,
+  destinationCidrBlock: cidrSchema,
+  description: nullableDescriptionSchema,
+};
+const PORTS_NEED_PROTOCOL = 'Ports need the protocol TCP or UDP';
+
+/** Without a protocol, a change is for a rule that has one already. */
+function hasProtocolForPorts(rule: Partial<MirrorRuleSettings>): boolean {
+  return (
+    rule.protocol === undefined ||
+    canHavePorts(rule.protocol) ||
+    (!rule.sourcePortRange && !rule.destinationPortRange)
+  );
+}
+
 const ruleSchema = z
   .object({
-    ruleNumber: orderNumberSchema,
-    ruleAction: z.enum(TrafficMirrorRuleAction),
-    protocol: z.number().int().min(0).max(MAX_PROTOCOL_NUMBER).nullable().default(null),
-    sourcePortRange: portRangeSchema,
-    destinationPortRange: portRangeSchema,
-    sourceCidrBlock: cidrSchema,
-    destinationCidrBlock: cidrSchema,
-    description: nullableDescriptionSchema,
+    ...ruleFields,
+    protocol: ruleFields.protocol.default(null),
+    sourcePortRange: portRangeSchema.default(null),
+    destinationPortRange: portRangeSchema.default(null),
+    description: nullableDescriptionSchema.default(null),
   })
-  .refine(
-    ({ protocol, sourcePortRange, destinationPortRange }) =>
-      PROTOCOLS_WITH_PORTS.has(protocol) ||
-      (sourcePortRange === null && destinationPortRange === null),
-    'Ports need the protocol TCP or UDP',
-  );
+  .refine(hasProtocolForPorts, PORTS_NEED_PROTOCOL);
+const updateRuleSchema = changesSchema(ruleFields).refine(hasProtocolForPorts, PORTS_NEED_PROTOCOL);
 const createRuleSchema = z.object({ direction: z.enum(TrafficDirection), rule: ruleSchema });
 const createFilterSchema = z.object({
   ...nameAndTags,
@@ -127,14 +141,17 @@ const sessionSettings = {
   trafficMirrorTargetId: trafficMirrorTargetIdSchema,
   trafficMirrorFilterId: trafficMirrorFilterIdSchema,
   sessionNumber: orderNumberSchema,
-  virtualNetworkId: z.number().int().min(0).max(MAX_VIRTUAL_NETWORK_ID).nullable().default(null),
-  packetLength: z.number().int().min(1).max(MAX_PACKET_LENGTH).nullable().default(null),
+  virtualNetworkId: z.number().int().min(0).max(MAX_VIRTUAL_NETWORK_ID).nullable(),
+  packetLength: z.number().int().min(1).max(MAX_PACKET_LENGTH).nullable(),
   description: nullableDescriptionSchema,
 };
-const updateSessionSchema = z.object(sessionSettings);
+const updateSessionSchema = changesSchema(sessionSettings);
 const createSessionSchema = z.object({
   ...nameAndTags,
   ...sessionSettings,
+  virtualNetworkId: sessionSettings.virtualNetworkId.default(null),
+  packetLength: sessionSettings.packetLength.default(null),
+  description: nullableDescriptionSchema.default(null),
   networkInterfaceId: networkInterfaceIdSchema,
 });
 
@@ -228,10 +245,10 @@ export function createTrafficMirrorFiltersRoutes(context: VpcContext) {
         return request.json({ rule: created }, HTTP_CREATED);
       },
     )
-    .put(
+    .patch(
       '/:trafficMirrorFilterId/rules/:ruleId',
       validate('param', ruleParam),
-      validate('json', ruleSchema),
+      validate('json', updateRuleSchema),
       async (request) => {
         await updateMirrorRule(
           context.ec2(),
@@ -272,7 +289,7 @@ export function createTrafficMirrorSessionsRoutes(context: VpcContext) {
         ),
       }),
     )
-    .put(
+    .patch(
       '/:trafficMirrorSessionId',
       validate('param', sessionParam),
       validate('json', updateSessionSchema),

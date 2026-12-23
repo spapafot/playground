@@ -119,10 +119,10 @@ describe('Create traffic mirror session', () => {
 });
 
 describe('Modify session', () => {
-  it('should send every setting and return to the session', async () => {
+  it('should send the changed settings and return to the session', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockApi({ ...PICKER_MOCKS, [`PUT ${SESSION_API}`]: { status: 204 } });
+    const fetchMock = mockApi({ ...PICKER_MOCKS, [`PATCH ${SESSION_API}`]: { status: 204 } });
     renderApp(`${DETAILS_PATH}/modify`);
 
     // Act
@@ -139,15 +139,8 @@ describe('Modify session', () => {
       await screen.findByText(`Traffic mirror session ${SESSION_ID} was modified.`),
     ).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1, name: SESSION_ID })).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', SESSION_API)).toEqual([
-      {
-        trafficMirrorTargetId: TARGET_ID,
-        trafficMirrorFilterId: FILTER_ID,
-        sessionNumber: 3,
-        virtualNetworkId: 7,
-        packetLength: null,
-        description: null,
-      },
+    expect(getRequestBodies(fetchMock, 'PATCH', SESSION_API)).toEqual([
+      { sessionNumber: 3, packetLength: null },
     ]);
   });
 

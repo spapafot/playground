@@ -13,7 +13,7 @@ export const {
 
 export function useUpdateTrafficMirrorSession(sessionId: string) {
   return useVpcMutation(
-    (settings: TrafficMirrorSessionSettings) => sessionsApi.update(sessionId, settings),
+    (changes: Partial<TrafficMirrorSessionSettings>) => sessionsApi.update(sessionId, changes),
     { vpc: [AREA] },
   );
 }

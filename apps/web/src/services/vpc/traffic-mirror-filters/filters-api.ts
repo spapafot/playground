@@ -81,8 +81,12 @@ export const filtersApi = {
       method: 'POST',
       body: { direction, rule },
     }),
-  updateRule: (filterId: string, ruleId: string, rule: MirrorRuleSettings): Promise<void> =>
-    request<void>(rulePath(filterId, ruleId), { method: 'PUT', body: rule }),
+  /** The API keeps the settings that are left out. */
+  updateRule: (
+    filterId: string,
+    ruleId: string,
+    changes: Partial<MirrorRuleSettings>,
+  ): Promise<void> => request<void>(rulePath(filterId, ruleId), { method: 'PATCH', body: changes }),
   deleteRule: (filterId: string, ruleId: string): Promise<void> =>
     request<void>(rulePath(filterId, ruleId), { method: 'DELETE' }),
 };

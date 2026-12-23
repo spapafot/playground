@@ -5,6 +5,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { changedValues, orUnchanged } from '../components/changed-values';
 import { DescriptionField } from '../components/DescriptionField';
 import { EditResourceForm } from '../components/EditResourceForm';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
@@ -16,14 +17,21 @@ import { useTrafficMirrorSession, useUpdateTrafficMirrorSession } from './sessio
 
 function ModifyForm({ session }: { session: TrafficMirrorSessionSummary }) {
   const { trafficMirrorSessionId: id } = session;
-  const [draft, setDraft] = useState(() => toSessionDraft(session));
+  const [opened] = useState(() => toSessionDraft(session));
+  const [draft, setDraft] = useState(opened);
   const update = (changes: Partial<SessionDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
+
+  function toInput() {
+    const settings = toSessionSettings(draft);
+    return settings && orUnchanged(changedValues(toSessionSettings(opened) ?? {}, settings));
+  }
+
   return (
     <EditResourceForm
       flashId={`vpc-modify-${id}`}
       update={useUpdateTrafficMirrorSession(id)}
-      toInput={() => toSessionSettings(draft)}
+      toInput={toInput}
       successText={`Traffic mirror session ${id} was modified.`}
       failureHeader={`Failed to modify ${id}`}
       returnPath={trafficMirrorSessionPaths.details(id)}

@@ -26,6 +26,13 @@ export interface PortRange {
   to: number;
 }
 
+const PROTOCOLS_WITH_PORTS: ReadonlySet<number | null> = new Set([6, 17]);
+
+/** Only TCP and UDP have ports. */
+export function canHavePorts(protocol: number | null): boolean {
+  return PROTOCOLS_WITH_PORTS.has(protocol);
+}
+
 export interface MirrorRuleSettings {
   ruleNumber: number;
   ruleAction: TrafficMirrorRuleAction;
@@ -134,11 +141,11 @@ export async function getTrafficMirrorFilter(
   return toFilterSummary(filter);
 }
 
-function toPortRangeInput(range: PortRange | null) {
-  return range === null ? undefined : { FromPort: range.from, ToPort: range.to };
+function toPortRangeInput(range: PortRange | null | undefined) {
+  return !range ? undefined : { FromPort: range.from, ToPort: range.to };
 }
 
-function toRuleInput(rule: MirrorRuleSettings) {
+function toRuleInput(rule: Partial<MirrorRuleSettings>) {
   return {
     RuleNumber: rule.ruleNumber,
     RuleAction: rule.ruleAction,
@@ -167,8 +174,8 @@ export async function createMirrorRule(
   return toRuleSummary(output.TrafficMirrorFilterRule ?? {});
 }
 
-/** Fields the new settings leave empty; AWS keeps a field that the request only leaves out. */
-function emptyFields(rule: MirrorRuleSettings): TrafficMirrorFilterRuleField[] {
+/** The fields to empty. AWS keeps a field that the request only leaves out. */
+function emptyFields(rule: Partial<MirrorRuleSettings>): TrafficMirrorFilterRuleField[] {
   const values = [
     [TrafficMirrorFilterRuleField.protocol, rule.protocol],
     [TrafficMirrorFilterRuleField.source_port_range, rule.sourcePortRange],
@@ -178,11 +185,16 @@ function emptyFields(rule: MirrorRuleSettings): TrafficMirrorFilterRuleField[] {
   return values.flatMap(([field, value]) => (value === null ? [field] : []));
 }
 
+/** Changes the given settings of a rule. The ports go with a protocol that has none. */
 export async function updateMirrorRule(
   client: EC2Client,
   ruleId: string,
-  rule: MirrorRuleSettings,
+  changes: Partial<MirrorRuleSettings>,
 ): Promise<void> {
+  const losesPorts = changes.protocol !== undefined && !canHavePorts(changes.protocol);
+  const rule = losesPorts
+    ? { ...changes, sourcePortRange: null, destinationPortRange: null }
+    : changes;
   const removeFields = emptyFields(rule);
   await client.send(
     new ModifyTrafficMirrorFilterRuleCommand({

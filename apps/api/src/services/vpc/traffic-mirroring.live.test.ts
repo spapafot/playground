@@ -86,8 +86,13 @@ describeLive('Traffic Mirroring (live)', () => {
       (body) => body.trafficMirrorSession.trafficMirrorSessionId,
     );
 
-    const change = { ...settings, sessionNumber: 7, virtualNetworkId: 0, description: 'all' };
-    expect((await live.send(session.path, 'PUT', change)).status).toBe(204);
+    const change = {
+      sessionNumber: 7,
+      virtualNetworkId: 0,
+      packetLength: null,
+      description: 'all',
+    };
+    expect((await live.send(session.path, 'PATCH', change)).status).toBe(204);
     const { body } = await live.send<{ trafficMirrorSession: TrafficMirrorSessionSummary }>(
       session.path,
     );
@@ -125,20 +130,20 @@ describeLive('Traffic Mirroring (live)', () => {
     const plainRule = {
       ruleNumber: 200,
       ruleAction: 'reject',
+      protocol: null,
       sourceCidrBlock: '::/0',
       destinationCidrBlock: '::/0',
+      description: null,
     };
-    expect((await live.send(rulePath, 'PUT', plainRule)).status).toBe(204);
+    expect((await live.send(rulePath, 'PATCH', plainRule)).status).toBe(204);
     // Removing fields that are empty already is accepted
-    expect((await live.send(rulePath, 'PUT', plainRule)).status).toBe(204);
+    expect((await live.send(rulePath, 'PATCH', plainRule)).status).toBe(204);
     expect((await live.send(path, 'PATCH', { mirrorsAmazonDns: false })).status).toBe(204);
 
     expect(await readFilter(path)).toMatchObject({
       mirrorsAmazonDns: false,
       inboundRules: [],
-      outboundRules: [
-        { ...plainRule, protocol: null, destinationPortRange: null, description: null },
-      ],
+      outboundRules: [{ ...plainRule, sourcePortRange: null, destinationPortRange: null }],
     });
     expect((await live.send(rulePath, 'DELETE')).status).toBe(204);
     expect((await readFilter(path)).outboundRules).toEqual([]);
