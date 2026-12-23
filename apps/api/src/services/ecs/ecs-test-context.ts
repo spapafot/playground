@@ -2,13 +2,19 @@ import { ApplicationAutoScalingClient } from '@aws-sdk/client-application-auto-s
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import { EC2Client } from '@aws-sdk/client-ec2';
-import { ECSClient } from '@aws-sdk/client-ecs';
+import {
+  CreateServiceCommand,
+  DescribeServicesCommand,
+  ECSClient,
+  type Service,
+} from '@aws-sdk/client-ecs';
 import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { ServiceDiscoveryClient } from '@aws-sdk/client-servicediscovery';
 import { STSClient } from '@aws-sdk/client-sts';
+import type { AwsClientStub } from 'aws-sdk-client-mock';
 import type { Hono } from 'hono';
 import { toApiError } from '../../emulator/errors.js';
 import { createTestContext } from '../eventbridge/eventbridge-test-context.js';
@@ -22,6 +28,16 @@ const TEST_CLIENT_CONFIG = {
   endpoint: 'http://127.0.0.1:1',
   maxAttempts: 1,
 };
+
+/** A create looks the service name up first, so the mock answers the service only after it. */
+export function answerServiceAfterCreate(
+  ecsMock: AwsClientStub<ECSClient>,
+  service: Service,
+): void {
+  ecsMock.on(DescribeServicesCommand).callsFake(() => ({
+    services: ecsMock.commandCalls(CreateServiceCommand).length > 0 ? [service] : [],
+  }));
+}
 
 /**
  * Real SDK clients for unit tests; mock them with aws-sdk-client-mock's mockClient(ECSClient),

@@ -19,7 +19,13 @@ import {
 } from '@aws-sdk/client-servicediscovery';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callRoute, createTestEcsContext, ecsError, withApiErrors } from '../ecs-test-context.js';
+import {
+  answerServiceAfterCreate,
+  callRoute,
+  createTestEcsContext,
+  ecsError,
+  withApiErrors,
+} from '../ecs-test-context.js';
 import { createServicesRoutes } from '../services/routes.js';
 import { createServiceDiscoveryRoutes } from './routes.js';
 
@@ -35,6 +41,11 @@ const DISCOVERY_SERVICE = {
   Name: 'web',
   NamespaceId: 'ns-1',
   DnsConfig: { DnsRecords: [{ Type: 'A' as const, TTL: 15 }] },
+};
+const REGISTERED_SERVICE = {
+  serviceName: 'web',
+  status: 'ACTIVE',
+  serviceRegistries: [{ registryArn: REGISTRY_ARN, containerName: 'web', containerPort: 80 }],
 };
 const NAMESPACE = { Id: 'ns-1', Name: 'shop.local', Type: 'DNS_PRIVATE' as const };
 const NEW_SERVICE = {
@@ -66,17 +77,7 @@ describe('ECS service discovery', () => {
   beforeEach(() => {
     ecsMock.reset();
     cloudMapMock.reset();
-    ecsMock.on(DescribeServicesCommand).resolves({
-      services: [
-        {
-          serviceName: 'web',
-          status: 'ACTIVE',
-          serviceRegistries: [
-            { registryArn: REGISTRY_ARN, containerName: 'web', containerPort: 80 },
-          ],
-        },
-      ],
-    });
+    ecsMock.on(DescribeServicesCommand).resolves({ services: [REGISTERED_SERVICE] });
     ecsMock.on(CreateServiceCommand).resolves({});
     ecsMock.on(UpdateServiceCommand).resolves({});
     cloudMapMock.on(ListNamespacesCommand).resolves({ Namespaces: [NAMESPACE] });
@@ -85,6 +86,10 @@ describe('ECS service discovery', () => {
   });
 
   describe('POST a service', () => {
+    beforeEach(() => {
+      answerServiceAfterCreate(ecsMock, REGISTERED_SERVICE);
+    });
+
     it('should register the tasks in a new Cloud Map service of an existing namespace', async () => {
       // Act
       const response = await callRoute(services, SERVICES_PATH, 'POST', {

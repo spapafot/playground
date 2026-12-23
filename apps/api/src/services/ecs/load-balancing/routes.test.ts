@@ -25,7 +25,13 @@ import {
 } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callRoute, createTestEcsContext, ecsError, withApiErrors } from '../ecs-test-context.js';
+import {
+  answerServiceAfterCreate,
+  callRoute,
+  createTestEcsContext,
+  ecsError,
+  withApiErrors,
+} from '../ecs-test-context.js';
 import { createServicesRoutes } from '../services/routes.js';
 
 const ecsMock = mockClient(ECSClient);
@@ -52,6 +58,19 @@ const LISTENER = {
 const RULE = {
   RuleArn: `${ELB_ARN}:listener-rule/app/front/1111111111111111/2222222222222222/3333333333333333`,
   Priority: '1',
+};
+
+const BALANCED_SERVICE = {
+  serviceName: 'web',
+  status: 'ACTIVE',
+  healthCheckGracePeriodSeconds: 30,
+  loadBalancers: [
+    {
+      targetGroupArn: TARGET_GROUP.TargetGroupArn,
+      containerName: 'nginx',
+      containerPort: 8080,
+    },
+  ],
 };
 
 const SERVICES_PATH = '/clusters/prod/services';
@@ -130,6 +149,10 @@ function mockExistingLoadBalancer(targetGroups: (typeof TARGET_GROUP)[]): void {
   elbv2Mock.on(DescribeLoadBalancersCommand).resolves({ LoadBalancers: [LOAD_BALANCER] });
 }
 
+function mockExistingService(): void {
+  ecsMock.on(DescribeServicesCommand).resolves({ services: [BALANCED_SERVICE] });
+}
+
 describe('ECS service load balancing', () => {
   beforeEach(() => {
     ecsMock.reset();
@@ -141,22 +164,7 @@ describe('ECS service load balancing', () => {
     elbv2Mock.on(CreateListenerCommand).resolves({ Listeners: [LISTENER] });
     elbv2Mock.on(CreateRuleCommand).resolves({ Rules: [RULE] });
     elbv2Mock.on(DescribeRulesCommand).resolves({ Rules: [RULE] });
-    ecsMock.on(DescribeServicesCommand).resolves({
-      services: [
-        {
-          serviceName: 'web',
-          status: 'ACTIVE',
-          healthCheckGracePeriodSeconds: 30,
-          loadBalancers: [
-            {
-              targetGroupArn: TARGET_GROUP.TargetGroupArn,
-              containerName: 'nginx',
-              containerPort: 8080,
-            },
-          ],
-        },
-      ],
-    });
+    answerServiceAfterCreate(ecsMock, BALANCED_SERVICE);
   });
 
   it('should create the target group, load balancer and listener before the service', async () => {
@@ -203,6 +211,9 @@ describe('ECS service load balancing', () => {
   });
 
   it('should answer the load balancers and the grace period of a service', async () => {
+    // Arrange
+    mockExistingService();
+
     // Act
     const response = await callRoute(routes(), SERVICE_PATH);
 
@@ -325,6 +336,7 @@ describe('ECS service load balancing', () => {
 
   it('should use an existing target group without creating anything', async () => {
     // Arrange
+    mockExistingService();
     mockExistingLoadBalancer([TARGET_GROUP]);
 
     // Act
@@ -342,6 +354,9 @@ describe('ECS service load balancing', () => {
   });
 
   it('should send an empty list when an update turns load balancing off', async () => {
+    // Arrange
+    mockExistingService();
+
     // Act
     await callRoute(routes(), SERVICE_PATH, 'PATCH', { loadBalancing: null });
 
@@ -350,6 +365,9 @@ describe('ECS service load balancing', () => {
   });
 
   it('should leave the load balancers alone when an update does not name them', async () => {
+    // Arrange
+    mockExistingService();
+
     // Act
     await callRoute(routes(), SERVICE_PATH, 'PATCH', { desiredCount: 2 });
 

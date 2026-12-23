@@ -17,7 +17,13 @@ import {
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createClustersRoutes } from '../clusters/routes.js';
-import { callRoute, createTestEcsContext, ecsError, withApiErrors } from '../ecs-test-context.js';
+import {
+  answerServiceAfterCreate,
+  callRoute,
+  createTestEcsContext,
+  ecsError,
+  withApiErrors,
+} from '../ecs-test-context.js';
 import { createServicesRoutes } from '../services/routes.js';
 
 const ecsMock = mockClient(ECSClient);
@@ -53,6 +59,11 @@ const SDK_SERVICE_CONNECT = {
     },
   ],
 };
+const CONNECTED_SERVICE = {
+  serviceName: 'web',
+  status: 'ACTIVE',
+  deployments: [{ status: 'PRIMARY', serviceConnectConfiguration: SDK_SERVICE_CONNECT }],
+};
 const CLUSTER_BODY = { clusterName: 'prod', containerInsights: 'disabled' };
 
 function createServiceInput() {
@@ -71,15 +82,7 @@ describe('ECS Service Connect', () => {
   beforeEach(() => {
     ecsMock.reset();
     cloudMapMock.reset();
-    ecsMock.on(DescribeServicesCommand).resolves({
-      services: [
-        {
-          serviceName: 'web',
-          status: 'ACTIVE',
-          deployments: [{ status: 'PRIMARY', serviceConnectConfiguration: SDK_SERVICE_CONNECT }],
-        },
-      ],
-    });
+    answerServiceAfterCreate(ecsMock, CONNECTED_SERVICE);
     cloudMapMock
       .on(ListNamespacesCommand)
       .resolves({ Namespaces: [{ Id: 'ns-1', Arn: NAMESPACE_ARN, Name: 'shop', Type: 'HTTP' }] });
@@ -247,6 +250,9 @@ describe('ECS Service Connect', () => {
       ['turn Service Connect off for null', null, { enabled: false }],
       ['leave Service Connect alone when it is not sent', undefined, undefined],
     ])('should %s', async (_case, serviceConnect, sent) => {
+      // Arrange
+      ecsMock.on(DescribeServicesCommand).resolves({ services: [CONNECTED_SERVICE] });
+
       // Act
       const response = await callRoute(services, SERVICE_PATH, 'PATCH', { serviceConnect });
 

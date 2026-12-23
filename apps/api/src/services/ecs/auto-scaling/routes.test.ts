@@ -17,7 +17,13 @@ import {
 } from '@aws-sdk/client-ecs';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callRoute, createTestEcsContext, ecsError, withApiErrors } from '../ecs-test-context.js';
+import {
+  answerServiceAfterCreate,
+  callRoute,
+  createTestEcsContext,
+  ecsError,
+  withApiErrors,
+} from '../ecs-test-context.js';
 import { createServicesRoutes } from '../services/routes.js';
 import { createAutoScalingRoutes } from './routes.js';
 
@@ -225,6 +231,7 @@ describe('ECS service auto scaling', () => {
 
   it('should delete a new service again when its auto scaling is refused', async () => {
     // Arrange
+    answerServiceAfterCreate(ecsMock, { serviceName: 'web', status: 'ACTIVE' });
     scalingMock.on(RegisterScalableTargetCommand).rejects(ecsError('ValidationException', 'No.'));
 
     // Act

@@ -1,4 +1,7 @@
-import { ApplicationAutoScalingClient } from '@aws-sdk/client-application-auto-scaling';
+import {
+  ApplicationAutoScalingClient,
+  RegisterScalableTargetCommand,
+} from '@aws-sdk/client-application-auto-scaling';
 import {
   CreateServiceCommand,
   DeleteServiceCommand,
@@ -11,14 +14,24 @@ import {
   UpdateServiceCommand,
   type Service,
 } from '@aws-sdk/client-ecs';
+import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { ServiceDiscoveryClient } from '@aws-sdk/client-servicediscovery';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callRoute, createTestEcsContext, ecsError, withApiErrors } from '../ecs-test-context.js';
+import {
+  answerServiceAfterCreate,
+  callRoute,
+  createTestEcsContext,
+  ecsError,
+  withApiErrors,
+} from '../ecs-test-context.js';
 import { createServicesRoutes } from './routes.js';
 
 const ecsMock = mockClient(ECSClient);
 // Deleting a service deregisters its auto scaling first
-mockClient(ApplicationAutoScalingClient);
+const scalingMock = mockClient(ApplicationAutoScalingClient);
+const elbv2Mock = mockClient(ElasticLoadBalancingV2Client);
+const cloudMapMock = mockClient(ServiceDiscoveryClient);
 const CLUSTER = 'lc-ecs-cl';
 const SERVICE = 'lc-ecs-svc';
 const SERVICES_PATH = `/clusters/${CLUSTER}/services`;
@@ -47,6 +60,36 @@ const CREATE_BODY = {
   network: { subnets: ['subnet-1'], assignPublicIp: true },
 };
 
+const CREATE_BODY_WITH_EVERYTHING = {
+  ...CREATE_BODY,
+  loadBalancing: {
+    type: 'application',
+    containerName: 'web',
+    containerPort: 80,
+    healthCheckGracePeriodSeconds: 0,
+    loadBalancer: {
+      kind: 'new',
+      name: 'front',
+      subnetIds: ['subnet-1', 'subnet-2'],
+      securityGroupIds: ['sg-1'],
+    },
+    listener: { kind: 'new', port: 80 },
+    targetGroup: { kind: 'new', name: 'web', vpcId: 'vpc-1', healthCheckPath: '/' },
+  },
+  serviceConnect: { namespace: 'new-shop', endpoints: [] },
+  serviceDiscovery: {
+    service: {
+      type: 'new',
+      name: 'web',
+      namespace: 'new-shop.local',
+      vpcId: 'vpc-1',
+      recordType: 'A',
+      ttlSeconds: 15,
+    },
+  },
+  autoScaling: { minCapacity: 1, maxCapacity: 2, policies: [] },
+};
+
 function routes() {
   return withApiErrors(createServicesRoutes(createTestEcsContext()));
 }
@@ -54,6 +97,10 @@ function routes() {
 describe('ECS services routes', () => {
   beforeEach(() => {
     ecsMock.reset();
+    ecsMock.on(DescribeServicesCommand).resolves({ services: [] });
+    scalingMock.reset();
+    elbv2Mock.reset();
+    cloudMapMock.reset();
   });
 
   describe('GET /clusters/:cluster/services', () => {
@@ -87,7 +134,7 @@ describe('ECS services routes', () => {
     it('should answer 201 with the created service', async () => {
       // Arrange
       ecsMock.on(CreateServiceCommand).resolves({});
-      ecsMock.on(DescribeServicesCommand).resolves({ services: [ACTIVE_SERVICE] });
+      answerServiceAfterCreate(ecsMock, ACTIVE_SERVICE);
 
       // Act
       const response = await callRoute(routes(), SERVICES_PATH, 'POST', CREATE_BODY);
@@ -156,7 +203,53 @@ describe('ECS services routes', () => {
       });
     });
 
-    it('should answer 409 with the name for a taken service name', async () => {
+    it.each(['ACTIVE', 'DRAINING'])(
+      'should answer 409, and create and delete nothing, when a service with the name is %s',
+      async (status) => {
+        // Arrange: ECS can answer a repeated create with the service that exists
+        ecsMock.on(DescribeServicesCommand).resolves({ services: [{ ...ACTIVE_SERVICE, status }] });
+        ecsMock.on(CreateServiceCommand).resolves({ service: ACTIVE_SERVICE });
+        scalingMock
+          .on(RegisterScalableTargetCommand)
+          .rejects(ecsError('ValidationException', 'No.'));
+
+        // Act
+        const response = await callRoute(
+          routes(),
+          SERVICES_PATH,
+          'POST',
+          CREATE_BODY_WITH_EVERYTHING,
+        );
+
+        // Assert
+        expect(response).toMatchObject({
+          status: 409,
+          body: { error: { code: 'ServiceAlreadyExistsException' } },
+        });
+        expect(ecsMock.calls()).toHaveLength(ecsMock.commandCalls(DescribeServicesCommand).length);
+        for (const mock of [scalingMock, elbv2Mock, cloudMapMock]) {
+          expect(mock.calls()).toHaveLength(0);
+        }
+      },
+    );
+
+    it('should create a service with the name of a deleted (INACTIVE) one', async () => {
+      // Arrange
+      ecsMock
+        .on(DescribeServicesCommand)
+        .resolvesOnce({ services: [{ ...ACTIVE_SERVICE, status: 'INACTIVE' }] })
+        .resolves({ services: [ACTIVE_SERVICE] });
+      ecsMock.on(CreateServiceCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes(), SERVICES_PATH, 'POST', CREATE_BODY);
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(ecsMock.commandCalls(CreateServiceCommand)).toHaveLength(1);
+    });
+
+    it('should answer 409 with the name when ECS finds the name taken', async () => {
       // Arrange
       ecsMock
         .on(CreateServiceCommand)

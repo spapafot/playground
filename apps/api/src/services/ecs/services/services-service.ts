@@ -276,11 +276,11 @@ export async function listServices(
  * DescribeServices answers a MISSING failure for an unknown name, and a deleted service stays
  * described as INACTIVE for a while; both read as not found.
  */
-async function describeService(
+async function findService(
   context: EcsContext,
   clusterName: string,
   serviceName: string,
-): Promise<Service> {
+): Promise<Service | undefined> {
   const response = await context.ecs().send(
     new DescribeServicesCommand({
       cluster: clusterName,
@@ -288,7 +288,15 @@ async function describeService(
       include: ['TAGS'],
     }),
   );
-  const service = response.services?.find((candidate) => candidate.status !== INACTIVE_STATUS);
+  return response.services?.find((candidate) => candidate.status !== INACTIVE_STATUS);
+}
+
+async function describeService(
+  context: EcsContext,
+  clusterName: string,
+  serviceName: string,
+): Promise<Service> {
+  const service = await findService(context, clusterName, serviceName);
   if (!service) {
     throw notFound(
       'ServiceNotFoundException',
@@ -319,6 +327,13 @@ function toSdkDeploymentConfiguration(deployment: DeploymentInput): DeploymentCo
 
 const NAME_TAKEN_MESSAGE = 'Creation of service was not idempotent.';
 
+function nameTaken(serviceName: string | undefined): Error {
+  return conflict(
+    'ServiceAlreadyExistsException',
+    `The cluster already has a service named ${serviceName}.`,
+  );
+}
+
 async function sendCreateService(
   context: EcsContext,
   input: CreateServiceCommandInput,
@@ -327,10 +342,7 @@ async function sendCreateService(
     await context.ecs().send(new CreateServiceCommand(input));
   } catch (error) {
     if (error instanceof Error && error.message === NAME_TAKEN_MESSAGE) {
-      throw conflict(
-        'ServiceAlreadyExistsException',
-        `The cluster already has a service named ${input.serviceName}.`,
-      );
+      throw nameTaken(input.serviceName);
     }
     throw explainEmulatorLimit(error);
   }
@@ -341,6 +353,10 @@ export async function createService(
   clusterName: string,
   input: CreateServiceInput,
 ): Promise<ServiceDetail> {
+  // ECS can answer a repeated create with the service that exists, which an undo would then delete
+  if (await findService(context, clusterName, input.serviceName)) {
+    throw nameTaken(input.serviceName);
+  }
   await withRollback(async (onFailure) => {
     const loadBalancers = input.loadBalancing
       ? await prepareLoadBalancing(context, input.loadBalancing, onFailure)

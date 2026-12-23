@@ -191,7 +191,7 @@ Probed against the running emulator on 2026-12-08 (`lc-ecs-e-*` resources, all d
   - The rolling deployment settings and the circuit breaker are stored and returned.
   - `UpdateService` with a new revision and `forceNewDeployment` answers at least two deployments, the new `PRIMARY` one first.
   - A deleted service turns `DRAINING`, then `INACTIVE` within a few seconds, and leaves the list. `ListServices` on a missing cluster answers 404; `CreateService` or `RunTask` with a missing task definition answers 404.
-  - `CreateService` with a taken name answers `InvalidParameterException` "Creation of service was not idempotent.", also with the same settings. Playground answers 409 `ServiceAlreadyExistsException`, and Create service shows "A service with this name already exists in the cluster." at "Service name".
+  - `CreateService` with a taken name answers `InvalidParameterException` "Creation of service was not idempotent.", also with the same settings, but the same client token answers the existing service. Playground sends no token and looks the name up before it creates anything; a draining service still has its name, a deleted one does not. Playground answers 409 `ServiceAlreadyExistsException`, and Create service shows "A service with this name already exists in the cluster." at "Service name".
   - Service tasks carry the `aws:ecs:*` tags of their service; Playground's tag editors keep `aws:` keys out.
 - **Tasks:**
   - Task IDs are 32-digit counters (`000...045`), not random hex.
