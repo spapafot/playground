@@ -34,6 +34,7 @@ const PULL_COUNT_SERIES_ID = 'pullCount';
 const PULL_COUNT_SERIES_LABEL = 'Repository pull count';
 const POLICY_NOT_FOUND = 'RepositoryPolicyNotFoundException';
 const WILDCARD_FILTER = 'WILDCARD' as const;
+const EXCLUSION_SUFFIX = '_WITH_EXCLUSION';
 // BatchGetImage answers a manifest only in a media type the caller accepts
 const ACCEPTED_MANIFEST_MEDIA_TYPES = [
   'application/vnd.docker.distribution.manifest.v1+json',
@@ -139,22 +140,33 @@ export function registryHostOf(endpoint: string): string {
   return new URL(endpoint).host;
 }
 
+export function toTagMutability(mutability: ImageTagMutability | undefined): TagMutability {
+  return mutability?.startsWith('IMMUTABLE') ? 'IMMUTABLE' : 'MUTABLE';
+}
+
+/** The emulator keeps the filters of a template whose tag setting no longer uses them. */
+export function toExclusionFilters(
+  settings: Pick<Repository, 'imageTagMutability' | 'imageTagMutabilityExclusionFilters'>,
+): string[] {
+  if (!settings.imageTagMutability?.endsWith(EXCLUSION_SUFFIX)) return [];
+  return (settings.imageTagMutabilityExclusionFilters ?? [])
+    .map(({ filter }) => filter ?? '')
+    .filter(Boolean);
+}
+
 export function toRepositorySummary(
   repository: Repository,
   registryHost: string,
 ): RepositorySummary {
   const name = repository.repositoryName ?? '';
-  const mutability: ImageTagMutability | undefined = repository.imageTagMutability;
   return {
     name,
     arn: repository.repositoryArn ?? '',
     uri: `${registryHost}/${name}`,
     emulatorUri: repository.repositoryUri ?? null,
     createdAt: toIso(repository.createdAt),
-    tagMutability: mutability?.startsWith('IMMUTABLE') ? 'IMMUTABLE' : 'MUTABLE',
-    tagMutabilityExclusions: (repository.imageTagMutabilityExclusionFilters ?? [])
-      .map((filter) => filter.filter ?? '')
-      .filter(Boolean),
+    tagMutability: toTagMutability(repository.imageTagMutability),
+    tagMutabilityExclusions: toExclusionFilters(repository),
     encryptionType: repository.encryptionConfiguration?.encryptionType ?? 'AES256',
     kmsKey: repository.encryptionConfiguration?.kmsKey ?? null,
     scanOnPush: repository.imageScanningConfiguration?.scanOnPush ?? false,

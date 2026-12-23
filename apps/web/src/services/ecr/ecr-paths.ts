@@ -3,6 +3,7 @@ export const ECR_BASE_PATH = '/ecr';
 const REPOSITORIES_PATH = `${ECR_BASE_PATH}/private-registry/repositories`;
 const FEATURES_SETTINGS_PATH = `${ECR_BASE_PATH}/private-registry/features-settings`;
 const CACHE_RULES_PATH = `${FEATURES_SETTINGS_PATH}/pull-through-cache`;
+const TEMPLATES_PATH = `${FEATURES_SETTINGS_PATH}/creation-templates`;
 export const REPOSITORY_TAB_SEARCH_PARAM = 'tab';
 
 export type RepositoryTabId = 'summary' | 'images' | 'lifecycle' | 'permissions' | 'tags';
@@ -21,6 +22,10 @@ export const ecrPaths = {
   editScanning: `${FEATURES_SETTINGS_PATH}/scanning/edit`,
   cacheRules: CACHE_RULES_PATH,
   createCacheRule: `${CACHE_RULES_PATH}/create`,
+  creationTemplates: TEMPLATES_PATH,
+  createCreationTemplate: `${TEMPLATES_PATH}/create`,
+  editCreationTemplatePattern: `${TEMPLATES_PATH}/edit/:prefix`,
+  editCreationTemplate: (prefix: string) => `${TEMPLATES_PATH}/edit/${encodeURIComponent(prefix)}`,
   repositories: REPOSITORIES_PATH,
   // "create" is not a valid target for the :name routes; register it before them
   createRepository: `${REPOSITORIES_PATH}/create`,

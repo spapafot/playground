@@ -5,39 +5,24 @@ import { metricsQuerySchema, toMetricWindow } from '../shared/metrics-query.js';
 import { spoolToTemporaryFile } from '../shared/temporary-file.js';
 import type { EcrService } from './ecr-service.js';
 import { policyTextSchema } from './policy-text.js';
+import {
+  MAX_KMS_KEY_LENGTH,
+  MAX_REPOSITORY_POLICY_LENGTH,
+  tagMutabilityFields,
+} from './repository-schema.js';
 
 const MIN_REPOSITORY_NAME_LENGTH = 2;
 const MAX_REPOSITORY_NAME_LENGTH = 256;
 // AWS's pattern: lowercase path components separated by "/", each joined by ".", "_", "__" or "-"
 const REPOSITORY_NAME_PATTERN =
   /^[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*(?:\/[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*)*$/;
-const MAX_EXCLUSION_FILTERS = 5;
-const MAX_EXCLUSION_FILTER_LENGTH = 128;
-const MAX_FILTER_WILDCARDS = 2;
-const EXCLUSION_FILTER_PATTERN = /^[A-Za-z0-9._*-]+$/;
 const IMAGE_TAG_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
 const DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/;
 const MAX_IMAGES_PER_DELETE = 100;
-const MAX_POLICY_LENGTH = 10240;
-const MAX_KMS_KEY_LENGTH = 2048;
 const HTTP_UNSUPPORTED_MEDIA_TYPE = 415;
 // Not a CORS-safelisted type, so a web page on another origin cannot send it without a preflight,
 // which the API never answers: only curl and Playground's own pages can import
 const ARCHIVE_CONTENT_TYPES = new Set(['application/x-tar', 'application/octet-stream']);
-
-const exclusionFilter = z
-  .string()
-  .min(1)
-  .max(MAX_EXCLUSION_FILTER_LENGTH)
-  .regex(EXCLUSION_FILTER_PATTERN, 'Filters use letters, numbers and ._*-')
-  .refine((filter) => (filter.match(/\*/g) ?? []).length <= MAX_FILTER_WILDCARDS, {
-    message: `A filter has at most ${MAX_FILTER_WILDCARDS} wildcards`,
-  });
-
-const tagMutabilityFields = {
-  tagMutability: z.enum(['MUTABLE', 'IMMUTABLE']),
-  exclusionFilters: z.array(exclusionFilter).max(MAX_EXCLUSION_FILTERS).default([]),
-};
 
 const createRepositorySchema = z
   .object({
@@ -72,7 +57,7 @@ const importQuerySchema = z.object({
   tag: z.string().regex(IMAGE_TAG_PATTERN, 'Not a valid image tag').optional(),
 });
 
-const policySchema = z.object({ policy: policyTextSchema(MAX_POLICY_LENGTH) });
+const policySchema = z.object({ policy: policyTextSchema(MAX_REPOSITORY_POLICY_LENGTH) });
 
 const tagsSchema = z.object({ tags: z.record(z.string().min(1), z.string()) });
 

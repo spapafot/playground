@@ -52,6 +52,7 @@ Repository names can hold `/` (namespaces), so each name is one URL-encoded path
 | `/ecr/private-registry/features-settings/replication`        | Replication rules (built without a capture)                                             |
 | `/ecr/private-registry/features-settings/scanning/edit`      | Edit scanning configuration (built without a capture)                                   |
 | `/ecr/private-registry/features-settings/pull-through-cache` | Pull through cache rules; `/create` adds one (built without a capture)                  |
+| `/ecr/private-registry/features-settings/creation-templates` | Repository creation templates; `/create` and `/edit/:prefix` (built without a capture)  |
 
 The console opens a repository on its Images tab: the Images capture was taken first, right after the list, and both tabs share one URL. Playground keeps the tab in `?tab=` so a tab can be linked.
 
@@ -168,6 +169,11 @@ The settings of the whole private registry. "Features & Settings", "These settin
   - The page is the table "Replication rules (<n>)" with "Edit", "Delete" and "Create rule" (primary). ECR gives a rule no name, so the first column "Rule" is its place in the list. Then "Destination registries" ("Europe (Ireland) eu-west-1", with ", account `<account id>`" for another account) and "Repository filters" (prefixes, or "All repositories"). Up to 10 rules.
   - Info alert: "Playground shows one Region and one account, so the copies are not visible here. The details of an image show where it was replicated to."
   - "Create replication rule" / "Edit replication rule `<n>`" dialog: "Destination registries" with rows of "Destination Region" and "Account ID" (this account filled in), up to 25, and "Repository filters - optional" with "Add filter". This Region of this account is refused: "This is the source registry. Choose another Region or another account."
+- **"Repository creation templates"** ("View"): "Templates", the number of them.
+  - The page is the table "Repository creation templates (<n>)" with "Edit", "Delete" and "Create template" (primary). Columns: "Prefix" (link to the edit page; "Any prefix (ROOT)"), "Applied for", "Tag mutability", "Encryption type", "Description", "Updated at".
+  - Info alert: "Templates apply only to repositories that ECR creates itself. A repository that you create, or that you import an image into, does not use them."
+  - The form has "Template details" ("A specific prefix" or "Any prefix in your ECR registry", "Description - optional", "Applied for" with "Pull through cache", "Replication" and "Create on push", all on for a new template), the "Image tag settings" and "Encryption settings" of the repository form, "Repository policy - optional" and "Lifecycle policy - optional" as JSON, and "Repository tags - optional". The prefix can't change later. A taken prefix shows on its field.
+  - AWS asks for a repository creation role for templates with a KMS key or tags. The emulator applies both without one, so the form has no role.
 - **"Scanning configuration"** ("Edit"): "Scan type", "Scan on push" and, for enhanced scanning, "Continuous scan": "All repositories", the filters, or "None".
   - The form has "Basic scanning" and "Enhanced scanning". "Scan on push" and, for enhanced scanning, "Continuous scan" each have a checkbox for all repositories, or filters with `*` as a wildcard. Up to 100 filters together.
 
@@ -197,6 +203,7 @@ Probe resources were named `lc-ecr-probe-*` and deleted; the probe logged docker
   - Registry scan rules win over a repository's scan on push setting. A filter without a wildcard matches only the exact name; AWS matches every name that contains it. ENHANCED takes `CONTINUOUS_SCAN` and `SCAN_ON_PUSH`, BASIC takes `SCAN_ON_PUSH` and `MANUAL`, and both types scan alike.
   - Replication to another Region of the account makes a real copy there, and creates the repository. For another account only the status reads `COMPLETE`. The Region and account of the registry itself are refused with `InvalidParameterException`, and so is an unknown Region.
   - Pull through cache rules take the registries in the form; Chainguard (`cgr.dev`) is refused. The registries with credentials need the ARN of a secret named `ecr-pullthroughcache/...` (`UnsupportedUpstreamRegistryException` without one). `ValidatePullThroughCacheRule` answers the reason as JSON text in `failure`. A pull through a rule creates the repository and an image that docker refuses ("invalid rootfs in image configuration").
+  - Creation templates apply to repositories made by a pull through the cache and by `InitiateLayerUpload` ("create on push"), with every setting. `kmsKey` must be a key ARN: an alias or key ID is refused. A policy is stored without a check. `UpdateRepositoryCreationTemplate` keeps what it does not get, an empty text clears a policy, and exclusion filters stay in the answer after a change to plain `MUTABLE` or `IMMUTABLE`, where Playground hides them. A "/" at the end of a prefix is dropped.
 - **Repositories:**
   - `repositoryUri` is `000000000000.dkr.ecr.us-east-1.amazonaws.com/<name>`, a host that does not resolve. Playground shows `127.0.0.1:9297/<name>` instead: the host from `proxyEndpoint`, where login and pull work.
   - Names follow AWS's pattern and 2-256 characters (`InvalidParameterException` otherwise); namespaced names such as `team/app` work.

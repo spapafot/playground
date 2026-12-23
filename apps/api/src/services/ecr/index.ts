@@ -1,6 +1,8 @@
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { ECRClient } from '@aws-sdk/client-ecr';
 import type { ServiceModule } from '../service-module.js';
+import { createTemplatesRoutes } from './creation-templates/routes.js';
+import { createTemplatesService } from './creation-templates/templates-service.js';
 import { createEcrService } from './ecr-service.js';
 import { createLifecycleService } from './lifecycle/lifecycle-service.js';
 import { createLifecycleRoutes } from './lifecycle/routes.js';
@@ -34,7 +36,8 @@ export const ecrModule: ServiceModule = {
       .route('/', createLifecycleRoutes(createLifecycleService(getClient)))
       .route('/', createScanningRoutes(createScanningService(getClient)))
       .route('/', createRegistrySettingsRoutes(createRegistrySettingsService(getClient)))
-      .route('/', createCacheRulesRoutes(createCacheRulesService(getClient)));
+      .route('/', createCacheRulesRoutes(createCacheRulesService(getClient)))
+      .route('/', createTemplatesRoutes(createTemplatesService(getClient)));
     return { routes, countResources: service.countRepositories };
   },
 };

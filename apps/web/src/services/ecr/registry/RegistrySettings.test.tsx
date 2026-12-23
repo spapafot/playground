@@ -59,6 +59,7 @@ function mockSettings(settings: Settings = {}) {
     },
     [`PUT ${REPLICATION_URL}`]: { status: 204 },
     '/api/ecr/registry/cache-rules': { body: { cacheRules: [] } },
+    '/api/ecr/registry/creation-templates': { body: { creationTemplates: [] } },
   });
 }
 

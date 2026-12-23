@@ -42,6 +42,16 @@ const CacheRulesPage = lazy(async () => ({
 const CreateCacheRulePage = lazy(async () => ({
   default: (await import('./pull-through-cache/CreateCacheRulePage')).CreateCacheRulePage,
 }));
+const CreationTemplatesPage = lazy(async () => ({
+  default: (await import('./creation-templates/CreationTemplatesPage')).CreationTemplatesPage,
+}));
+const CreateCreationTemplatePage = lazy(async () => ({
+  default: (await import('./creation-templates/CreateCreationTemplatePage'))
+    .CreateCreationTemplatePage,
+}));
+const EditCreationTemplatePage = lazy(async () => ({
+  default: (await import('./creation-templates/EditCreationTemplatePage')).EditCreationTemplatePage,
+}));
 const EditScanningPage = lazy(async () => ({
   default: (await import('./registry/EditScanningPage')).EditScanningPage,
 }));
@@ -58,6 +68,10 @@ const FEATURES_SETTINGS_BREADCRUMB: Breadcrumb = {
 const CACHE_RULES_BREADCRUMB: Breadcrumb = {
   text: 'Pull through cache',
   href: ecrPaths.cacheRules,
+};
+const TEMPLATES_BREADCRUMB: Breadcrumb = {
+  text: 'Repository creation templates',
+  href: ecrPaths.creationTemplates,
 };
 const REPOSITORIES_BREADCRUMB: Breadcrumb = {
   text: REPOSITORIES_TITLE,
@@ -174,6 +188,34 @@ export const ecrService: ServiceDefinition = {
         featureBreadcrumbs(CACHE_RULES_BREADCRUMB, {
           text: 'Add rule',
           href: ecrPaths.createCacheRule,
+        }),
+      closesNavigation: true,
+    },
+    {
+      path: ecrPaths.creationTemplates,
+      component: CreationTemplatesPage,
+      pageTitle: () => 'Repository creation templates',
+      breadcrumbs: () => featureBreadcrumbs(TEMPLATES_BREADCRUMB),
+    },
+    {
+      path: ecrPaths.createCreationTemplate,
+      component: CreateCreationTemplatePage,
+      pageTitle: () => 'Create repository creation template',
+      breadcrumbs: () =>
+        featureBreadcrumbs(TEMPLATES_BREADCRUMB, {
+          text: 'Create template',
+          href: ecrPaths.createCreationTemplate,
+        }),
+      closesNavigation: true,
+    },
+    {
+      path: ecrPaths.editCreationTemplatePattern,
+      component: EditCreationTemplatePage,
+      pageTitle: ({ prefix = '' }) => `Edit | ${prefix} | Repository creation template`,
+      breadcrumbs: ({ prefix = '' }) =>
+        featureBreadcrumbs(TEMPLATES_BREADCRUMB, {
+          text: `Edit ${prefix}`,
+          href: ecrPaths.editCreationTemplate(prefix),
         }),
       closesNavigation: true,
     },

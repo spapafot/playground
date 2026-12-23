@@ -2,6 +2,7 @@ import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { useCreationTemplates } from '../creation-templates/creation-templates-queries';
 import { countPolicyStatements } from '../ecr-format';
 import { ecrPaths } from '../ecr-paths';
 import { useCacheRules } from '../pull-through-cache/cache-rules-queries';
@@ -13,6 +14,7 @@ import { formatScanFilters, scanTypeLabel } from './scanning-form-model';
 export function FeaturesSettingsPage() {
   const policy = useRegistryPolicy();
   const cacheRules = useCacheRules();
+  const templates = useCreationTemplates();
   const scanning = useRegistryScanning();
   const replication = useReplication();
 
@@ -56,6 +58,14 @@ export function FeaturesSettingsPage() {
           href={ecrPaths.replication}
           query={replication}
           toStatus={({ rules }) => [{ label: 'Replication rules', value: rules.length }]}
+        />
+        <FeatureCard
+          title="Repository creation templates"
+          description="Templates set up the repositories that ECR creates for you."
+          actionLabel="View"
+          href={ecrPaths.creationTemplates}
+          query={templates}
+          toStatus={(items) => [{ label: 'Templates', value: items.length }]}
         />
         <FeatureCard
           title="Scanning configuration"
