@@ -8,7 +8,7 @@ import { ManageEndpointForm, ManageEndpointPage } from './ManageEndpointPage';
 import { PolicyContainer } from './PolicyContainer';
 
 function PolicyForm({ endpoint }: { endpoint: EndpointSummary }) {
-  const { policyDocument } = endpoint;
+  const [policyDocument] = useState(endpoint.policyDocument);
   const [policy, setPolicy] = useState<PolicyDraft>(() => ({
     isCustom: !isFullAccessPolicy(policyDocument),
     text: policyDocument === null ? NEW_POLICY_TEXT : formatPolicy(policyDocument),
@@ -22,7 +22,9 @@ function PolicyForm({ endpoint }: { endpoint: EndpointSummary }) {
       settingLabel="policy settings"
       toInput={() => {
         setShowErrors(true);
-        return error ? null : { policyDocument: policy.isCustom ? policy.text : null };
+        if (error) return null;
+        const document = policy.isCustom ? policy.text : null;
+        return { policy: { document, previous: policyDocument } };
       }}
     >
       <PolicyContainer

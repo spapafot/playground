@@ -100,7 +100,7 @@ describeLive('transit gateways (live)', () => {
       description: 'changed',
       amazonSideAsn: 64555,
       dnsSupport: false,
-      cidrBlocks: ['10.98.0.0/24'],
+      cidrBlocks: { add: ['10.98.0.0/24'], remove: ['10.99.0.0/24'] },
       encryptionSupport: true,
       associationDefaultRouteTableId: created.propagationDefaultRouteTableId,
     });
@@ -130,7 +130,7 @@ describeLive('transit gateways (live)', () => {
     const updated = await live.send(attachmentPath, 'PUT', {
       ...ATTACHMENT_SETTINGS,
       applianceModeSupport: true,
-      subnetIds: [second, third],
+      subnetIds: { add: [second, third], remove: [first] },
     });
 
     expect(updated).toMatchObject({ status: 204 });

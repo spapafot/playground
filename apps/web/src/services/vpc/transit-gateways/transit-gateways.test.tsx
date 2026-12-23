@@ -166,7 +166,7 @@ describe('Modify transit gateway', () => {
         associationDefaultRouteTableId: ROUTE_TABLE_ID,
         defaultRouteTablePropagation: true,
         propagationDefaultRouteTableId: ROUTE_TABLE_ID,
-        cidrBlocks: ['10.99.0.0/24'],
+        cidrBlocks: { add: [], remove: [] },
         encryptionSupport: true,
       },
     ]);

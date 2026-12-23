@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { listEditSchema } from '../list-edits.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
   nameSchema,
@@ -23,20 +24,22 @@ const HTTP_NO_CONTENT = 204;
 
 const attachmentParam = z.object({ attachmentId: transitGatewayAttachmentIdSchema });
 
-const settingsSchema = z.object({
-  subnetIds: z.array(subnetIdSchema).min(1),
+const optionsSchema = z.object({
   dnsSupport: z.boolean(),
   securityGroupReferencing: z.boolean(),
   ipv6Support: z.boolean(),
   applianceModeSupport: z.boolean(),
 });
 
-const createSchema = settingsSchema.extend({
+const createSchema = optionsSchema.extend({
+  subnetIds: z.array(subnetIdSchema).min(1),
   name: nameSchema.optional(),
   transitGatewayId: transitGatewayIdSchema,
   vpcId: vpcIdSchema,
   tags: tagsSchema.default([]),
 });
+
+const updateSchema = optionsSchema.extend({ subnetIds: listEditSchema(subnetIdSchema) });
 
 /** /api/vpc/transit-gateway-attachments: list, details, and create, modify, delete for VPCs. */
 export function createTransitGatewayAttachmentsRoutes(context: VpcContext) {
@@ -68,7 +71,7 @@ export function createTransitGatewayAttachmentsRoutes(context: VpcContext) {
     .put(
       '/:attachmentId',
       validate('param', attachmentParam),
-      validate('json', settingsSchema),
+      validate('json', updateSchema),
       async (request) => {
         await updateVpcAttachment(
           context.ec2(),

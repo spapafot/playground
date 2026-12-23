@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { listEditSchema } from '../list-edits.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
   ipv4CidrSchema,
@@ -33,10 +34,12 @@ const optionsSchema = z.object({
   securityGroupReferencing: z.boolean(),
   defaultRouteTableAssociation: z.boolean(),
   defaultRouteTablePropagation: z.boolean(),
-  cidrBlocks: z.array(z.union([ipv4CidrSchema, ipv6CidrSchema])).max(MAX_CIDR_BLOCKS),
 });
 
+const cidrBlockSchema = z.union([ipv4CidrSchema, ipv6CidrSchema]);
+
 const createSchema = optionsSchema.extend({
+  cidrBlocks: z.array(cidrBlockSchema).max(MAX_CIDR_BLOCKS),
   name: nameSchema.optional(),
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   amazonSideAsn: asnSchema.optional(),
@@ -44,6 +47,7 @@ const createSchema = optionsSchema.extend({
 });
 
 const updateSchema = optionsSchema.extend({
+  cidrBlocks: listEditSchema(cidrBlockSchema),
   description: z.string().max(MAX_DESCRIPTION_LENGTH),
   amazonSideAsn: asnSchema,
   encryptionSupport: z.boolean(),

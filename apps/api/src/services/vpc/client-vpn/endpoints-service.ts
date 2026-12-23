@@ -13,6 +13,8 @@ import {
   type TransportProtocol,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
+import { editedList, type ListEdit } from '../list-edits.js';
+import { assertUnchanged } from '../stale-edits.js';
 import { invalidInputError, notFoundError, VpcRequestError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
@@ -254,12 +256,27 @@ async function assertCanUseVpc(
   await assertClientCidrFitsVpc(client, endpoint.clientCidrBlock ?? '', vpcId);
 }
 
+export interface ModifyClientVpnEndpointInput extends Omit<ClientVpnSettings, 'securityGroupIds'> {
+  securityGroupIds: ListEdit;
+  /** The servers that the page showed when it opened. */
+  previousDnsServers: string[];
+}
+
+/** ModifyClientVpnEndpoint takes whole lists, so the edit is applied to what EC2 has now. */
 export async function modifyClientVpnEndpoint(
   client: EC2Client,
   endpointId: string,
-  settings: ClientVpnSettings,
+  input: ModifyClientVpnEndpointInput,
 ): Promise<void> {
-  await assertCanUseVpc(client, await describeEndpoint(client, endpointId), settings);
+  const endpoint = await describeEndpoint(client, endpointId);
+  const { previousDnsServers, ...shown } = input;
+  assertUnchanged(`The DNS servers of ${endpointId}`, endpoint.dnsServers, previousDnsServers);
+  const securityGroupIds = editedList(endpoint.securityGroupIds, input.securityGroupIds);
+  const settings: ClientVpnSettings = { ...shown, securityGroupIds };
+  if (settings.vpcId === null && securityGroupIds.length > 0) {
+    throw invalidInputError('Security groups need a VPC.');
+  }
+  await assertCanUseVpc(client, endpoint, settings);
   const { dnsServers } = settings;
   await client.send(
     new ModifyClientVpnEndpointCommand({

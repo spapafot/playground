@@ -8,7 +8,7 @@ import {
   attachmentsApi,
   type TransitGatewayAttachmentDetail,
   type TransitGatewayAttachmentSummary,
-  type VpcAttachmentSettings,
+  type UpdateVpcAttachmentInput,
 } from './attachments-api';
 
 const AREA = 'transit-gateway-attachments';
@@ -50,7 +50,7 @@ export function useTransitGatewayAttachment(id: string) {
 }
 
 export function useUpdateVpcAttachment(id: string) {
-  return useVpcMutation((settings: VpcAttachmentSettings) => attachmentsApi.update(id, settings), {
+  return useVpcMutation((input: UpdateVpcAttachmentInput) => attachmentsApi.update(id, input), {
     vpc: [AREA],
   });
 }

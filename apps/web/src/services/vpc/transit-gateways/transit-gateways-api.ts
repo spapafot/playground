@@ -1,5 +1,6 @@
 import { request } from '../../../api/client';
 import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
+import type { ListEdit } from '../components/list-edit';
 import { createResourceApi } from '../resource-api';
 
 export type TransitGatewayOption =
@@ -41,7 +42,8 @@ export interface CreateTransitGatewayInput extends TransitGatewaySettings {
   tags: Ec2Tag[];
 }
 
-export interface UpdateTransitGatewayInput extends TransitGatewaySettings {
+export interface UpdateTransitGatewayInput extends Omit<TransitGatewaySettings, 'cidrBlocks'> {
+  cidrBlocks: ListEdit;
   amazonSideAsn: number;
   encryptionSupport: boolean;
   associationDefaultRouteTableId?: string;

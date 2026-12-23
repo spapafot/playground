@@ -7,6 +7,7 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
 import { ActionDialog } from '../components/ActionDialog';
+import { toListEdit } from '../components/list-edit';
 import {
   getAddressTypesError,
   getPrivateDnsError,
@@ -80,7 +81,8 @@ function isAddressType(value: string): value is ServiceIpAddressType {
 export function AddressTypesDialog(props: ServiceDialogProps) {
   const { supportedIpAddressTypes, loadBalancerArns } = props.service;
   const { data: loadBalancers = [] } = useServiceLoadBalancers();
-  const [values, setValues] = useState(supportedIpAddressTypes.filter(isAddressType));
+  const [previousTypes] = useState(supportedIpAddressTypes);
+  const [values, setValues] = useState(previousTypes.filter(isAddressType));
   const errorText = getAddressTypesError(
     values,
     selectedLoadBalancers(loadBalancers, loadBalancerArns),
@@ -89,7 +91,9 @@ export function AddressTypesDialog(props: ServiceDialogProps) {
     <ActionDialog
       {...useSettingDialog(props)}
       title="Modify supported IP address types"
-      toInput={() => (errorText ? null : { supportedIpAddressTypes: values })}
+      toInput={() =>
+        errorText ? null : { supportedIpAddressTypes: toListEdit(previousTypes, values) }
+      }
     >
       {(showErrors) => (
         <AddressTypesField

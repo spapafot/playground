@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { EditResourceForm } from '../components/EditResourceForm';
+import { toListEdit } from '../components/list-edit';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { transitGatewayAttachmentPaths } from '../vpc-paths';
 import {
@@ -22,6 +23,7 @@ interface ModifyFormProps {
 
 function ModifyForm({ attachment, vpcSettings }: ModifyFormProps) {
   const { attachmentId: id, resourceId } = attachment;
+  const [previousSubnetIds] = useState(vpcSettings.subnetIds);
   const [draft, setDraft] = useState(() => toVpcAttachmentDraft(vpcSettings));
   const update = (changes: Partial<VpcAttachmentDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
@@ -29,7 +31,15 @@ function ModifyForm({ attachment, vpcSettings }: ModifyFormProps) {
     <EditResourceForm
       flashId={`vpc-modify-${id}`}
       update={useUpdateVpcAttachment(id)}
-      toInput={() => toVpcAttachmentSettings(draft)}
+      toInput={() => {
+        const settings = toVpcAttachmentSettings(draft);
+        return (
+          settings && {
+            ...settings,
+            subnetIds: toListEdit(previousSubnetIds, settings.subnetIds),
+          }
+        );
+      }}
       successText={`Transit gateway attachment ${id} was modified.`}
       failureHeader={`Failed to modify ${id}`}
       returnPath={transitGatewayAttachmentPaths.details(id)}

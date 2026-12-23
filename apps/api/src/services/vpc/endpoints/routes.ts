@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { listEditSchema } from '../list-edits.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
   instanceConnectEndpointIdSchema,
@@ -83,10 +84,12 @@ const createSchema = z.discriminatedUnion('type', [
 
 const updateSchema = z
   .strictObject({
-    routeTableIds: z.array(routeTableIdSchema).optional(),
-    subnetIds: z.array(subnetIdSchema).optional(),
-    securityGroupIds: securityGroupIdsSchema.min(1).optional(),
-    policyDocument: policySchema.nullable().optional(),
+    routeTableIds: listEditSchema(routeTableIdSchema).optional(),
+    subnetIds: listEditSchema(subnetIdSchema).optional(),
+    securityGroupIds: listEditSchema(securityGroupIdSchema).optional(),
+    policy: z
+      .object({ document: policySchema.nullable(), previous: z.string().nullable() })
+      .optional(),
     privateDnsEnabled: z.boolean().optional(),
     preserveClientIp: z.boolean().optional(),
   })

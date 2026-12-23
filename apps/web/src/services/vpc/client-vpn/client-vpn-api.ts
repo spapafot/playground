@@ -1,6 +1,7 @@
 import { request } from '../../../api/client';
 import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
 import type { NameAndTagsInput } from '../components/CreateResourceForm';
+import type { ListEdit } from '../components/list-edit';
 import { createResourceApi } from '../resource-api';
 
 export type ClientVpnIpAddressType = 'ipv4' | 'dual-stack';
@@ -60,6 +61,12 @@ export interface QuickstartSetup {
   serverCertificateArn: string;
 }
 
+export interface ModifyClientVpnInput extends Omit<ClientVpnSettings, 'securityGroupIds'> {
+  securityGroupIds: ListEdit;
+  /** What the page showed when it opened: the API refuses the save when the servers changed. */
+  previousDnsServers: string[];
+}
+
 export type ClientVpnSetup = StandardSetup | QuickstartSetup;
 
 export interface TargetNetwork {
@@ -114,8 +121,8 @@ export const clientVpnApi = {
     );
     return clientVpnEndpoint;
   },
-  modify: (endpointId: string, settings: ClientVpnSettings): Promise<void> =>
-    request<void>(resourceApi.pathOf(endpointId), { method: 'PUT', body: settings }),
+  modify: (endpointId: string, input: ModifyClientVpnInput): Promise<void> =>
+    request<void>(resourceApi.pathOf(endpointId), { method: 'PUT', body: input }),
   getConfiguration: async (endpointId: string): Promise<string> =>
     (await request<{ clientConfiguration: string }>(partPath(endpointId, 'client-configuration')))
       .clientConfiguration,
@@ -129,7 +136,7 @@ export const clientVpnApi = {
     request<void>(partPath(endpointId, `target-networks/${encodeURIComponent(associationId)}`), {
       method: 'DELETE',
     }),
-  applySecurityGroups: (endpointId: string, securityGroupIds: string[]): Promise<void> =>
+  applySecurityGroups: (endpointId: string, securityGroupIds: ListEdit): Promise<void> =>
     request<void>(partPath(endpointId, 'security-groups'), {
       method: 'PUT',
       body: { securityGroupIds },

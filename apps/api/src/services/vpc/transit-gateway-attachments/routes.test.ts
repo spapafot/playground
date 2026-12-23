@@ -111,7 +111,10 @@ describe('/api/vpc/transit-gateway-attachments', () => {
     ec2Mock.on(ModifyTransitGatewayVpcAttachmentCommand).resolves({});
 
     // Act
-    const response = await call(`/${ATTACHMENT_ID}`, 'PUT', SETTINGS);
+    const response = await call(`/${ATTACHMENT_ID}`, 'PUT', {
+      ...SETTINGS,
+      subnetIds: { add: ['subnet-0b', 'subnet-0c'], remove: ['subnet-0a'] },
+    });
 
     // Assert
     expect(response.status).toBe(204);
@@ -126,11 +129,18 @@ describe('/api/vpc/transit-gateway-attachments', () => {
   });
 
   it('should refuse to keep an attachment without a subnet', async () => {
+    // Arrange
+    mockAttachment(VPC_ATTACHMENT);
+
     // Act
-    const response = await call(`/${ATTACHMENT_ID}`, 'PUT', { ...SETTINGS, subnetIds: [] });
+    const response = await call(`/${ATTACHMENT_ID}`, 'PUT', {
+      ...SETTINGS,
+      subnetIds: { add: [], remove: ['subnet-0a', 'subnet-0b'] },
+    });
 
     // Assert
     expect(response.status).toBe(400);
+    expect(ec2Mock.commandCalls(ModifyTransitGatewayVpcAttachmentCommand)).toHaveLength(0);
   });
 
   it('should not delete an attachment of another type', async () => {

@@ -10,6 +10,7 @@ import {
 } from '@aws-sdk/client-ec2';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
+import { editedList, type ListEdit, pendingEdit } from '../list-edits.js';
 import {
   assertAllDeleted,
   invalidInputError,
@@ -163,27 +164,26 @@ export async function createEndpointService(
 
 /** The settings of the "Modify ..." actions; only what changes is sent. */
 export interface UpdateEndpointServiceInput {
-  loadBalancerArns?: string[];
+  loadBalancerArns?: ListEdit;
   acceptanceRequired?: boolean;
   /** null removes the name. */
   privateDnsName?: string | null;
-  supportedIpAddressTypes?: ServiceIpAddressType[];
+  supportedIpAddressTypes?: ListEdit<ServiceIpAddressType>;
 }
 
-function missingFrom(from: readonly string[], other: readonly string[]): string[] | undefined {
-  const missing = from.filter((value) => !other.includes(value));
-  return missing.length > 0 ? missing : undefined;
-}
-
-/** EC2 takes what to add and what to remove, so the current service is read first. */
+/** Reads the current service first, to check the load balancers and address types it ends up with. */
 export async function updateEndpointService(
   clients: Clients,
   serviceId: string,
   input: UpdateEndpointServiceInput,
 ): Promise<void> {
   const current = await getEndpointService(clients.ec2, serviceId);
-  const arns = input.loadBalancerArns ?? current.loadBalancerArns;
-  const addressTypes = input.supportedIpAddressTypes ?? current.supportedIpAddressTypes;
+  const arns = editedList(current.loadBalancerArns, input.loadBalancerArns);
+  const addressTypes = editedList(current.supportedIpAddressTypes, input.supportedIpAddressTypes);
+  if (arns.length === 0) throw invalidInputError('An endpoint service needs a load balancer.');
+  if (addressTypes.length === 0) {
+    throw invalidInputError('An endpoint service needs an IP address type.');
+  }
   const currentType = current.serviceType === GATEWAY_SERVICE_TYPE ? 'gateway' : 'network';
   if (input.loadBalancerArns || input.supportedIpAddressTypes) {
     const type = checkLoadBalancers(await listLoadBalancers(clients), {
@@ -197,8 +197,11 @@ export async function updateEndpointService(
     }
   }
   if (input.privateDnsName) assertPrivateDnsAllowed(currentType);
-  const added = missingFrom(arns, current.loadBalancerArns);
-  const removed = missingFrom(current.loadBalancerArns, arns);
+  const { add: added, remove: removed } = pendingEdit(
+    current.loadBalancerArns,
+    input.loadBalancerArns,
+  );
+  const types = pendingEdit(current.supportedIpAddressTypes, input.supportedIpAddressTypes);
   await clients.ec2.send(
     new ModifyVpcEndpointServiceConfigurationCommand({
       ServiceId: serviceId,
@@ -208,8 +211,8 @@ export async function updateEndpointService(
       AcceptanceRequired: input.acceptanceRequired,
       PrivateDnsName: input.privateDnsName ?? undefined,
       RemovePrivateDnsName: input.privateDnsName === null || undefined,
-      AddSupportedIpAddressTypes: missingFrom(addressTypes, current.supportedIpAddressTypes),
-      RemoveSupportedIpAddressTypes: missingFrom(current.supportedIpAddressTypes, addressTypes),
+      AddSupportedIpAddressTypes: types.add,
+      RemoveSupportedIpAddressTypes: types.remove,
     }),
   );
 }

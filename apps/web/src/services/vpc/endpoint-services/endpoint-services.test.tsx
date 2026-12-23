@@ -374,7 +374,7 @@ describe('Associate or disassociate load balancers', () => {
       await screen.findByText(`The load balancers of ${SERVICE_ID} were saved.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', SERVICE_API)).toEqual([
-      { loadBalancerArns: [FREE_NLB_ARN] },
+      { loadBalancerArns: { add: [FREE_NLB_ARN], remove: [NLB_ARN] } },
     ]);
   });
 
@@ -398,7 +398,7 @@ describe('Associate or disassociate load balancers', () => {
     // Assert
     await screen.findByText(`The load balancers of ${SERVICE_ID} were saved.`);
     expect(getRequestBodies(fetchMock, 'PATCH', SERVICE_API)).toEqual([
-      { loadBalancerArns: [FREE_NLB_ARN] },
+      { loadBalancerArns: { add: [FREE_NLB_ARN], remove: [deletedArn] } },
     ]);
   });
 });

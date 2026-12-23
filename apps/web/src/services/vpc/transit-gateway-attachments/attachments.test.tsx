@@ -159,7 +159,7 @@ describe('Modify transit gateway attachment', () => {
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', ATTACHMENT_API)).toEqual([
       {
-        subnetIds: [SUBNET_ID, 'subnet-0bbb'],
+        subnetIds: { add: ['subnet-0bbb'], remove: [] },
         dnsSupport: false,
         securityGroupReferencing: false,
         ipv6Support: false,

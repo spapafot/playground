@@ -4,6 +4,7 @@ import Header from '@cloudscape-design/components/header';
 import { useState } from 'react';
 
 import { SecurityGroupMultiselect } from '../../ec2/components/SecurityGroupMultiselect';
+import { toListEdit } from '../components/list-edit';
 import { MANAGE_SECURITY_GROUPS } from './endpoint-pages';
 import type { EndpointSummary } from './endpoints-api';
 import { ManageEndpointForm, ManageEndpointPage } from './ManageEndpointPage';
@@ -11,7 +12,8 @@ import { ManageEndpointForm, ManageEndpointPage } from './ManageEndpointPage';
 const CONTROL_ID = 'endpoint-security-groups';
 
 function SecurityGroupsForm({ endpoint }: { endpoint: EndpointSummary }) {
-  const [groupIds, setGroupIds] = useState(endpoint.securityGroupIds);
+  const [previousIds] = useState(endpoint.securityGroupIds);
+  const [groupIds, setGroupIds] = useState(previousIds);
   const [showErrors, setShowErrors] = useState(false);
   const error = groupIds.length === 0 ? 'Choose at least one security group.' : undefined;
   const shownError = showErrors ? error : undefined;
@@ -22,7 +24,7 @@ function SecurityGroupsForm({ endpoint }: { endpoint: EndpointSummary }) {
       settingLabel="security groups"
       toInput={() => {
         setShowErrors(true);
-        return error ? null : { securityGroupIds: groupIds };
+        return error ? null : { securityGroupIds: toListEdit(previousIds, groupIds) };
       }}
     >
       <Container header={<Header variant="h2">Security groups</Header>}>

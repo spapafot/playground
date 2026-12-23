@@ -1,18 +1,20 @@
 import { useState } from 'react';
 
+import { toListEdit } from '../components/list-edit';
 import { MANAGE_ROUTE_TABLES } from './endpoint-pages';
 import type { EndpointSummary } from './endpoints-api';
 import { ManageEndpointForm, ManageEndpointPage } from './ManageEndpointPage';
 import { RouteTablesTable } from './RouteTablesTable';
 
 function RouteTablesForm({ endpoint }: { endpoint: EndpointSummary }) {
-  const [routeTableIds, setRouteTableIds] = useState(endpoint.routeTableIds);
+  const [previousIds] = useState(endpoint.routeTableIds);
+  const [routeTableIds, setRouteTableIds] = useState(previousIds);
   return (
     <ManageEndpointForm
       endpointId={endpoint.endpointId}
       page={MANAGE_ROUTE_TABLES}
       settingLabel="route tables"
-      toInput={() => ({ routeTableIds })}
+      toInput={() => ({ routeTableIds: toListEdit(previousIds, routeTableIds) })}
     >
       <RouteTablesTable
         vpcId={endpoint.vpcId}

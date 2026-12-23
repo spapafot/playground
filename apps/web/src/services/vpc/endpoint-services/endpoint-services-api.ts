@@ -1,6 +1,7 @@
 import { request } from '../../../api/client';
 import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
 import type { NameAndTagsInput } from '../components/CreateResourceForm';
+import type { ListEdit } from '../components/list-edit';
 import { createResourceApi } from '../resource-api';
 
 export type LoadBalancerType = 'network' | 'gateway';
@@ -62,11 +63,11 @@ export interface EndpointServiceSettings {
 
 /** Only what changes is sent. */
 export interface UpdateEndpointServiceInput {
-  loadBalancerArns?: string[];
+  loadBalancerArns?: ListEdit;
   acceptanceRequired?: boolean;
   /** null removes the name. */
   privateDnsName?: string | null;
-  supportedIpAddressTypes?: ServiceIpAddressType[];
+  supportedIpAddressTypes?: ListEdit;
 }
 
 export type ConnectionAnswer = 'accept' | 'reject';

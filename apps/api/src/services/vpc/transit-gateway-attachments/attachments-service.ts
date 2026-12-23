@@ -9,8 +9,9 @@ import {
   type TransitGatewayAttachment,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../../ec2/ec2-mappers.js';
+import { editedList, type ListEdit, pendingEdit } from '../list-edits.js';
 import { isSupported, toSupportValue } from '../transit-gateways/support-values.js';
-import { notFoundError, VpcRequestError } from '../vpc-errors.js';
+import { invalidInputError, notFoundError, VpcRequestError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
 
@@ -67,7 +68,7 @@ function toSummary(attachment: TransitGatewayAttachment): TransitGatewayAttachme
   };
 }
 
-function toOptionValues(settings: VpcAttachmentSettings) {
+function toOptionValues(settings: Omit<VpcAttachmentSettings, 'subnetIds'>) {
   return {
     DnsSupport: toSupportValue(settings.dnsSupport),
     SecurityGroupReferencingSupport: toSupportValue(settings.securityGroupReferencing),
@@ -176,20 +177,26 @@ export async function createVpcAttachment(
   return getTransitGatewayAttachment(client, attachmentId);
 }
 
+export interface UpdateVpcAttachmentInput extends Omit<VpcAttachmentSettings, 'subnetIds'> {
+  subnetIds: ListEdit;
+}
+
 export async function updateVpcAttachment(
   client: EC2Client,
   attachmentId: string,
-  settings: VpcAttachmentSettings,
+  { subnetIds, ...options }: UpdateVpcAttachmentInput,
 ): Promise<void> {
-  const { subnetIds: current } = await getVpcAttachmentSettings(client, attachmentId);
-  const added = settings.subnetIds.filter((id) => !current.includes(id));
-  const removed = current.filter((id) => !settings.subnetIds.includes(id));
+  const current = await getVpcAttachmentSettings(client, attachmentId);
+  if (editedList(current.subnetIds, subnetIds).length === 0) {
+    throw invalidInputError('An attachment needs at least one subnet.');
+  }
+  const subnets = pendingEdit(current.subnetIds, subnetIds);
   await client.send(
     new ModifyTransitGatewayVpcAttachmentCommand({
       TransitGatewayAttachmentId: attachmentId,
-      AddSubnetIds: added.length > 0 ? added : undefined,
-      RemoveSubnetIds: removed.length > 0 ? removed : undefined,
-      Options: toOptionValues(settings),
+      AddSubnetIds: subnets.add,
+      RemoveSubnetIds: subnets.remove,
+      Options: toOptionValues(options),
     }),
   );
 }

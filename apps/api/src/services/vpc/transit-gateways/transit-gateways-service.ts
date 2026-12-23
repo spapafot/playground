@@ -9,6 +9,7 @@ import {
   type TransitGateway,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../../ec2/ec2-mappers.js';
+import { type ListEdit, pendingEdit } from '../list-edits.js';
 import { notFoundError, VpcRequestError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
@@ -52,7 +53,8 @@ export interface CreateTransitGatewayInput extends TransitGatewayOptions {
   tags: Ec2Tag[];
 }
 
-export interface UpdateTransitGatewayInput extends TransitGatewayOptions {
+export interface UpdateTransitGatewayInput extends Omit<TransitGatewayOptions, 'cidrBlocks'> {
+  cidrBlocks: ListEdit;
   description: string;
   amazonSideAsn: number;
   encryptionSupport: boolean;
@@ -85,7 +87,7 @@ function toSummary(gateway: TransitGateway): TransitGatewaySummary {
   };
 }
 
-function toOptionValues(options: TransitGatewayOptions) {
+function toOptionValues(options: Omit<TransitGatewayOptions, 'cidrBlocks'>) {
   return {
     DnsSupport: toSupportValue(options.dnsSupport),
     VpnEcmpSupport: toSupportValue(options.vpnEcmpSupport),
@@ -143,8 +145,7 @@ export async function updateTransitGateway(
   input: UpdateTransitGatewayInput,
 ): Promise<void> {
   const current = await getTransitGateway(client, gatewayId);
-  const added = input.cidrBlocks.filter((cidr) => !current.cidrBlocks.includes(cidr));
-  const removed = current.cidrBlocks.filter((cidr) => !input.cidrBlocks.includes(cidr));
+  const cidrBlocks = pendingEdit(current.cidrBlocks, input.cidrBlocks);
   const isEncrypted = current.encryptionState?.startsWith('enabl') ?? false;
   await client.send(
     new ModifyTransitGatewayCommand({
@@ -155,8 +156,8 @@ export async function updateTransitGateway(
         AmazonSideAsn: input.amazonSideAsn,
         AssociationDefaultRouteTableId: input.associationDefaultRouteTableId,
         PropagationDefaultRouteTableId: input.propagationDefaultRouteTableId,
-        AddTransitGatewayCidrBlocks: added.length > 0 ? added : undefined,
-        RemoveTransitGatewayCidrBlocks: removed.length > 0 ? removed : undefined,
+        AddTransitGatewayCidrBlocks: cidrBlocks.add,
+        RemoveTransitGatewayCidrBlocks: cidrBlocks.remove,
         EncryptionSupport:
           input.encryptionSupport === isEncrypted
             ? undefined

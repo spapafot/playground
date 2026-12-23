@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { EditResourceForm } from '../components/EditResourceForm';
+import { toListEdit } from '../components/list-edit';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { endpointServicePaths } from '../vpc-paths';
 import { loadBalancerTypeOf } from './endpoint-service-format';
@@ -17,13 +18,16 @@ import { LoadBalancersTable } from './LoadBalancersTable';
 function LoadBalancersForm({ service }: { service: EndpointServiceSummary }) {
   const { serviceId } = service;
   const { data: loadBalancers } = useServiceLoadBalancers();
-  const [arns, setArns] = useState<readonly string[]>(service.loadBalancerArns);
+  const [previousArns] = useState(service.loadBalancerArns);
+  const [arns, setArns] = useState<readonly string[]>(previousArns);
 
   /** Saves the load balancers in the table; one that was deleted leaves the service. */
   function toInput(): UpdateEndpointServiceInput | null {
     const existingArns = (loadBalancers ?? []).map((item) => item.loadBalancerArn);
-    const loadBalancerArns = arns.filter((arn) => existingArns.includes(arn));
-    return loadBalancerArns.length > 0 ? { loadBalancerArns } : null;
+    const wantedArns = arns.filter((arn) => existingArns.includes(arn));
+    return wantedArns.length > 0
+      ? { loadBalancerArns: toListEdit(previousArns, wantedArns) }
+      : null;
   }
 
   return (

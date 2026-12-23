@@ -116,7 +116,7 @@ describe('/api/vpc/transit-gateways', () => {
       description: '',
       amazonSideAsn: 64555,
       associationDefaultRouteTableId: TABLE_ID,
-      cidrBlocks: ['10.99.0.0/24', '10.97.0.0/24'],
+      cidrBlocks: { add: ['10.97.0.0/24'], remove: ['10.98.0.0/24'] },
     };
 
     // Act

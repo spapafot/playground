@@ -276,7 +276,7 @@ describe('Endpoint settings', () => {
     // Assert
     expect(await screen.findByText(/The route tables of endpoint .* were updated/)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', ENDPOINT_API)).toEqual([
-      { routeTableIds: ['rtb-0data'] },
+      { routeTableIds: { add: ['rtb-0data'], remove: [TABLE_ID] } },
     ]);
   });
 
@@ -295,7 +295,7 @@ describe('Endpoint settings', () => {
     // Assert
     expect(await screen.findByText(/The subnets of endpoint .* were updated/)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', ENDPOINT_API)).toEqual([
-      { subnetIds: [SECOND_SUBNET_ID, OTHER_ZONE_SUBNET_ID] },
+      { subnetIds: { add: [SECOND_SUBNET_ID, OTHER_ZONE_SUBNET_ID], remove: [SUBNET_ID] } },
     ]);
   });
 
@@ -339,7 +339,9 @@ describe('Endpoint settings', () => {
     expect(
       await screen.findByText(/The policy settings of endpoint .* were updated/),
     ).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'PATCH', ENDPOINT_API)).toEqual([{ policyDocument: null }]);
+    expect(getRequestBodies(fetchMock, 'PATCH', ENDPOINT_API)).toEqual([
+      { policy: { document: null, previous: policyDocument } },
+    ]);
   });
 
   it('should explain why a page does not fit the endpoint type', async () => {

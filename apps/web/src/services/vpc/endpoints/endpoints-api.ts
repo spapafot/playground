@@ -1,5 +1,6 @@
 import { request } from '../../../api/client';
 import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
+import type { ListEdit } from '../components/list-edit';
 
 export type EndpointType = 'Gateway' | 'Interface' | 'GatewayLoadBalancer' | 'InstanceConnect';
 export type EndpointIpAddressType = 'ipv4' | 'ipv6' | 'dualstack';
@@ -71,13 +72,15 @@ export type CreateEndpointInput =
       ipAddressType: EndpointIpAddressType;
     });
 
-/** The API works out what to add and what to remove. */
 export interface UpdateEndpointInput {
-  routeTableIds?: string[];
-  subnetIds?: string[];
-  securityGroupIds?: string[];
-  /** null puts the full access policy back. */
-  policyDocument?: string | null;
+  routeTableIds?: ListEdit;
+  subnetIds?: ListEdit;
+  securityGroupIds?: ListEdit;
+  /**
+   * null puts the full access policy back. The API refuses the save when `previous` is no longer
+   * the policy of the endpoint.
+   */
+  policy?: { document: string | null; previous: string | null };
   privateDnsEnabled?: boolean;
   preserveClientIp?: boolean;
 }

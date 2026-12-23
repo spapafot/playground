@@ -9,6 +9,7 @@ import { useParams } from 'react-router-dom';
 import { DescriptionField } from '../components/DescriptionField';
 import { EditResourceForm } from '../components/EditResourceForm';
 import { isGone } from '../components/gone-resource';
+import { toListEdit } from '../components/list-edit';
 import { LookupSelect } from '../components/LookupSelect';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { useTransitGatewayRouteTables } from '../transit-gateway-route-tables/route-tables-queries';
@@ -67,6 +68,7 @@ function DefaultRouteTableField({
 
 function ModifyForm({ gateway }: { gateway: TransitGatewaySummary }) {
   const { transitGatewayId: id } = gateway;
+  const [previousCidrBlocks] = useState(gateway.cidrBlocks);
   const [draft, setDraft] = useState(() => toTransitGatewayDraft(gateway));
   const [associationTableId, setAssociationTableId] = useState(
     gateway.associationDefaultRouteTableId,
@@ -89,6 +91,7 @@ function ModifyForm({ gateway }: { gateway: TransitGatewaySummary }) {
     return {
       ...settings,
       amazonSideAsn: settings.amazonSideAsn,
+      cidrBlocks: toListEdit(previousCidrBlocks, settings.cidrBlocks),
       encryptionSupport: isEncrypted,
       ...(defaultRouteTableAssociation && associationTableId
         ? { associationDefaultRouteTableId: associationTableId }

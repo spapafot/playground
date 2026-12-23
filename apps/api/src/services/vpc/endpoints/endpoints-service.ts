@@ -15,6 +15,8 @@ import {
   type VpcEndpoint,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../../ec2/ec2-mappers.js';
+import { editedList, type ListEdit, pendingEdit } from '../list-edits.js';
+import { assertUnchanged } from '../stale-edits.js';
 import { assertAllDeleted, invalidInputError, notFoundError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
@@ -238,17 +240,22 @@ export async function createEndpoint(
 
 /** The settings of the "Manage ..." and "Modify ..." actions; only what changes is sent. */
 export interface UpdateEndpointInput {
-  routeTableIds?: string[];
-  subnetIds?: string[];
-  securityGroupIds?: string[];
-  /** null puts the full access policy back. */
-  policyDocument?: string | null;
+  routeTableIds?: ListEdit;
+  subnetIds?: ListEdit;
+  securityGroupIds?: ListEdit;
+  /** null puts the full access policy back. `previous` is the policy that the page showed. */
+  policy?: { document: string | null; previous: string | null };
   privateDnsEnabled?: boolean;
   preserveClientIp?: boolean;
 }
 
-function difference(from: readonly string[], without: readonly string[]): string[] | undefined {
-  return orUndefined(from.filter((id) => !without.includes(id)));
+/** The groups after the edit. An endpoint with network interfaces needs at least one. */
+function editedGroups(current: EndpointSummary, edit: ListEdit): string[] {
+  const groupIds = editedList(current.securityGroupIds, edit);
+  if (groupIds.length === 0) {
+    throw invalidInputError('An endpoint needs at least one security group.');
+  }
+  return groupIds;
 }
 
 async function updateInstanceConnectEndpoint(
@@ -259,23 +266,25 @@ async function updateInstanceConnectEndpoint(
   if (
     input.routeTableIds !== undefined ||
     input.subnetIds !== undefined ||
-    input.policyDocument !== undefined ||
+    input.policy !== undefined ||
     input.privateDnsEnabled !== undefined
   ) {
     throw invalidInputError(
       'An EC2 Instance Connect Endpoint has only security groups and the client IP setting.',
     );
   }
+  const { securityGroupIds } = input;
   await client.send(
     new ModifyInstanceConnectEndpointCommand({
       InstanceConnectEndpointId: endpointId,
-      SecurityGroupIds: input.securityGroupIds,
+      SecurityGroupIds:
+        securityGroupIds && editedGroups(await getEndpoint(client, endpointId), securityGroupIds),
       PreserveClientIp: input.preserveClientIp,
     }),
   );
 }
 
-/** ModifyVpcEndpoint takes what to add and what to remove, so the current endpoint is read first. */
+/** Reads the current endpoint first, to leave out what is already so and to compare the policy. */
 export async function updateEndpoint(
   client: EC2Client,
   endpointId: string,
@@ -289,19 +298,29 @@ export async function updateEndpoint(
     throw invalidInputError('Only an EC2 Instance Connect Endpoint can preserve the client IP.');
   }
   const current = await getEndpoint(client, endpointId);
-  const { routeTableIds, subnetIds, securityGroupIds, policyDocument } = input;
+  const { policy } = input;
+  if (policy) {
+    assertUnchanged(
+      `The policy of ${endpointId}`,
+      [String(current.policyDocument)],
+      [String(policy.previous)],
+    );
+  }
+  if (input.securityGroupIds) editedGroups(current, input.securityGroupIds);
+  const routeTables = pendingEdit(current.routeTableIds, input.routeTableIds);
+  const subnets = pendingEdit(current.subnetIds, input.subnetIds);
+  const securityGroups = pendingEdit(current.securityGroupIds, input.securityGroupIds);
   await client.send(
     new ModifyVpcEndpointCommand({
       VpcEndpointId: endpointId,
-      AddRouteTableIds: difference(routeTableIds ?? [], current.routeTableIds),
-      RemoveRouteTableIds: routeTableIds && difference(current.routeTableIds, routeTableIds),
-      AddSubnetIds: difference(subnetIds ?? [], current.subnetIds),
-      RemoveSubnetIds: subnetIds && difference(current.subnetIds, subnetIds),
-      AddSecurityGroupIds: difference(securityGroupIds ?? [], current.securityGroupIds),
-      RemoveSecurityGroupIds:
-        securityGroupIds && difference(current.securityGroupIds, securityGroupIds),
-      PolicyDocument: policyDocument ?? undefined,
-      ResetPolicy: policyDocument === null || undefined,
+      AddRouteTableIds: routeTables.add,
+      RemoveRouteTableIds: routeTables.remove,
+      AddSubnetIds: subnets.add,
+      RemoveSubnetIds: subnets.remove,
+      AddSecurityGroupIds: securityGroups.add,
+      RemoveSecurityGroupIds: securityGroups.remove,
+      PolicyDocument: policy?.document ?? undefined,
+      ResetPolicy: policy?.document === null || undefined,
       PrivateDnsEnabled: input.privateDnsEnabled,
     }),
   );

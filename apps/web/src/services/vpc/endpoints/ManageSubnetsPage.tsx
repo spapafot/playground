@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { toListEdit } from '../components/list-edit';
 import type { SubnetChoice } from './endpoint-form';
 import { MANAGE_SUBNETS } from './endpoint-pages';
 import type { EndpointSummary } from './endpoints-api';
@@ -7,8 +8,9 @@ import { ManageEndpointForm, ManageEndpointPage } from './ManageEndpointPage';
 import { ZoneSubnetsTable } from './ZoneSubnetsTable';
 
 function SubnetsForm({ endpoint }: { endpoint: EndpointSummary }) {
+  const [previousIds] = useState(endpoint.subnetIds);
   const [choices, setChoices] = useState<SubnetChoice[]>(() =>
-    endpoint.subnetIds.map((subnetId) => ({ subnetId, ipv4Address: '' })),
+    previousIds.map((subnetId) => ({ subnetId, ipv4Address: '' })),
   );
   const [showErrors, setShowErrors] = useState(false);
   const error = choices.length === 0 ? 'Choose at least one subnet.' : undefined;
@@ -19,7 +21,9 @@ function SubnetsForm({ endpoint }: { endpoint: EndpointSummary }) {
       settingLabel="subnets"
       toInput={() => {
         setShowErrors(true);
-        return error ? null : { subnetIds: choices.map((choice) => choice.subnetId) };
+        if (error) return null;
+        const subnetIds = choices.map((choice) => choice.subnetId);
+        return { subnetIds: toListEdit(previousIds, subnetIds) };
       }}
     >
       <ZoneSubnetsTable

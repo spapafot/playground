@@ -42,6 +42,7 @@ The "PrivateLink and Lattice" pages of the VPC console. They are built without a
 
 - "Manage route tables", "Manage subnets", "Manage security groups" and "Manage policy" show the create form's control with the current values, "Cancel" and "Save changes". They return to the setting's tab.
 - An interface endpoint keeps at least one subnet and one security group: "Choose at least one subnet.", "Choose at least one security group."
+- "Manage policy" refuses the save when the policy changed after the page opened (see "Edits" in `vpc.md`).
 - Opened for a type that does not have the setting, a page says so instead of showing the form.
 - "Modify private DNS name" and "Modify client IP preservation" are dialogs with one checkbox. Private DNS cannot be turned on while the VPC has DNS resolution or DNS hostnames off.
 

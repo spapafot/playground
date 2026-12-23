@@ -90,7 +90,7 @@ describeLive('VPC endpoint services against the emulator', () => {
       loadBalancerArns: [firstArn],
     });
     const change = await live.send(path, 'PATCH', {
-      loadBalancerArns: [secondArn],
+      loadBalancerArns: { add: [secondArn], remove: [firstArn] },
       acceptanceRequired: false,
     });
     const verification = await live.send(`${path}/private-dns-verification`, 'POST');

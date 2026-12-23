@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { listEditSchema } from '../list-edits.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
   endpointServiceIdSchema,
@@ -28,8 +29,10 @@ const HTTP_NO_CONTENT = 204;
 const serviceParam = z.object({ serviceId: endpointServiceIdSchema });
 const connectionParam = serviceParam.extend({ endpointId: vpcEndpointIdSchema });
 
-const loadBalancerArnsSchema = z.array(z.string().trim().min(1)).min(1);
-const addressTypesSchema = z.array(z.enum(['ipv4', 'ipv6'])).min(1);
+const loadBalancerArnSchema = z.string().trim().min(1);
+const loadBalancerArnsSchema = z.array(loadBalancerArnSchema).min(1);
+const addressTypeSchema = z.enum(['ipv4', 'ipv6']);
+const addressTypesSchema = z.array(addressTypeSchema).min(1);
 const privateDnsNameSchema = z.string().trim().min(1);
 
 const createSchema = z.object({
@@ -43,10 +46,10 @@ const createSchema = z.object({
 
 const updateSchema = z
   .strictObject({
-    loadBalancerArns: loadBalancerArnsSchema.optional(),
+    loadBalancerArns: listEditSchema(loadBalancerArnSchema).optional(),
     acceptanceRequired: z.boolean().optional(),
     privateDnsName: privateDnsNameSchema.nullable().optional(),
-    supportedIpAddressTypes: addressTypesSchema.optional(),
+    supportedIpAddressTypes: listEditSchema(addressTypeSchema).optional(),
   })
   .refine((input) => Object.values(input).some((value) => value !== undefined), {
     message: 'Expected at least one setting to change',

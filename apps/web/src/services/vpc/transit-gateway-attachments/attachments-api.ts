@@ -1,5 +1,6 @@
 import { request } from '../../../api/client';
 import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
+import type { ListEdit } from '../components/list-edit';
 import { createResourceApi } from '../resource-api';
 
 export const VPC_RESOURCE_TYPE = 'vpc';
@@ -11,6 +12,10 @@ export type AttachmentOptions = Record<AttachmentOption, boolean>;
 export interface VpcAttachmentSettings extends AttachmentOptions {
   /** One per Availability Zone. */
   subnetIds: string[];
+}
+
+export interface UpdateVpcAttachmentInput extends AttachmentOptions {
+  subnetIds: ListEdit;
 }
 
 /** Mirrors TransitGatewayAttachmentSummary of /api/vpc/transit-gateway-attachments. */
@@ -52,6 +57,6 @@ export const attachmentsApi = {
   getDetail: async (id: string): Promise<TransitGatewayAttachmentDetail> =>
     (await request<{ transitGatewayAttachment: TransitGatewayAttachmentDetail }>(pathOf(id)))
       .transitGatewayAttachment,
-  update: (id: string, settings: VpcAttachmentSettings): Promise<void> =>
-    request<void>(pathOf(id), { method: 'PUT', body: settings }),
+  update: (id: string, input: UpdateVpcAttachmentInput): Promise<void> =>
+    request<void>(pathOf(id), { method: 'PUT', body: input }),
 };

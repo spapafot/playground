@@ -6,13 +6,14 @@ import { useParams } from 'react-router-dom';
 
 import { DescriptionField } from '../components/DescriptionField';
 import { EditResourceForm } from '../components/EditResourceForm';
+import { toListEdit } from '../components/list-edit';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { clientVpnEndpointPaths } from '../vpc-paths';
 import { CertificateField } from './ArnFields';
 import {
   clientVpnApi,
   type ClientVpnEndpointSummary,
-  type ClientVpnSettings,
+  type ModifyClientVpnInput,
 } from './client-vpn-api';
 import {
   isValid,
@@ -32,7 +33,8 @@ function getVpcChoice({ state, vpcId }: ClientVpnEndpointSummary): VpcChoice {
 
 function ModifyForm({ endpoint }: { endpoint: ClientVpnEndpointSummary }) {
   const { clientVpnEndpointId: id } = endpoint;
-  const [draft, setDraft] = useState(() => toSettingsDraft(endpoint));
+  const [saved] = useState(endpoint);
+  const [draft, setDraft] = useState(() => toSettingsDraft(saved));
   const onChange = (changes: Partial<SettingsDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
   // EC2 keeps the groups of the old VPC when a change names none
@@ -40,13 +42,22 @@ function ModifyForm({ endpoint }: { endpoint: ClientVpnEndpointSummary }) {
     draft.vpcId !== null &&
     (draft.vpcId !== endpoint.vpcId || endpoint.securityGroupIds.length > 0);
   const errors = validateSettings(draft, { needsSecurityGroup });
+
+  function toInput(): ModifyClientVpnInput | null {
+    if (!isValid(errors)) return null;
+    const settings = toSettings(draft);
+    return {
+      ...settings,
+      securityGroupIds: toListEdit(saved.securityGroupIds, settings.securityGroupIds),
+      previousDnsServers: saved.dnsServers,
+    };
+  }
+
   return (
     <EditResourceForm
       flashId={`vpc-modify-${id}`}
-      update={useClientVpnChange((settings: ClientVpnSettings) =>
-        clientVpnApi.modify(id, settings),
-      )}
-      toInput={() => (isValid(errors) ? toSettings(draft) : null)}
+      update={useClientVpnChange((input: ModifyClientVpnInput) => clientVpnApi.modify(id, input))}
+      toInput={toInput}
       successText={`Client VPN endpoint ${id} was modified.`}
       failureHeader={`Failed to modify ${id}`}
       returnPath={clientVpnEndpointPaths.details(id)}

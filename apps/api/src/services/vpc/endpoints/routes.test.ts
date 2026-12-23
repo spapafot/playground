@@ -257,13 +257,13 @@ describe('POST /api/vpc/endpoints', () => {
 });
 
 describe('PATCH /api/vpc/endpoints/:endpointId', () => {
-  it('should send only the subnets and groups that change', async () => {
+  it('should change only the subnets and groups of the edit that still differ', async () => {
     // Arrange
     ec2Mock.on(DescribeVpcEndpointsCommand).resolves({
       VpcEndpoints: [
         {
           VpcEndpointId: ENDPOINT_ID,
-          SubnetIds: ['subnet-0a', 'subnet-0b'],
+          SubnetIds: ['subnet-0a', 'subnet-0b', 'subnet-0c'],
           Groups: [{ GroupId: 'sg-0a' }],
           RouteTableIds: ['rtb-0a'],
         },
@@ -273,15 +273,16 @@ describe('PATCH /api/vpc/endpoints/:endpointId', () => {
 
     // Act
     const response = await callRoutes(routes, `/${ENDPOINT_ID}`, 'PATCH', {
-      subnetIds: ['subnet-0b', 'subnet-0c'],
-      securityGroupIds: ['sg-0a', 'sg-0b'],
+      // Another page added subnet-0c and removed subnet-0d already
+      subnetIds: { add: ['subnet-0b', 'subnet-0e'], remove: ['subnet-0a', 'subnet-0d'] },
+      securityGroupIds: { add: ['sg-0b'], remove: [] },
     });
 
     // Assert
     expect(response.status).toBe(204);
     expect(ec2Mock.commandCalls(ModifyVpcEndpointCommand)[0]?.args[0].input).toEqual({
       VpcEndpointId: ENDPOINT_ID,
-      AddSubnetIds: ['subnet-0c'],
+      AddSubnetIds: ['subnet-0e'],
       RemoveSubnetIds: ['subnet-0a'],
       AddSecurityGroupIds: ['sg-0b'],
     });
@@ -295,12 +296,73 @@ describe('PATCH /api/vpc/endpoints/:endpointId', () => {
     ec2Mock.on(ModifyVpcEndpointCommand).resolves({ Return: true });
 
     // Act
-    await callRoutes(routes, `/${ENDPOINT_ID}`, 'PATCH', { policyDocument: null });
+    await callRoutes(routes, `/${ENDPOINT_ID}`, 'PATCH', {
+      policy: { document: null, previous: null },
+    });
 
     // Assert
     expect(ec2Mock.commandCalls(ModifyVpcEndpointCommand)[0]?.args[0].input).toEqual({
       VpcEndpointId: ENDPOINT_ID,
       ResetPolicy: true,
+    });
+  });
+
+  it('should answer 409 when the policy changed after the page opened', async () => {
+    // Arrange
+    ec2Mock.on(DescribeVpcEndpointsCommand).resolves({
+      VpcEndpoints: [{ VpcEndpointId: ENDPOINT_ID, PolicyDocument: '{"Statement":[]}' }],
+    });
+
+    // Act
+    const response = await callRoutes(routes, `/${ENDPOINT_ID}`, 'PATCH', {
+      policy: { document: null, previous: '{"Statement":[{"Effect":"Allow"}]}' },
+    });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+    });
+    expect(ec2Mock.commandCalls(ModifyVpcEndpointCommand)).toHaveLength(0);
+  });
+
+  it('should refuse to remove the last security group', async () => {
+    // Arrange
+    ec2Mock.on(DescribeVpcEndpointsCommand).resolves({
+      VpcEndpoints: [{ VpcEndpointId: ENDPOINT_ID, Groups: [{ GroupId: 'sg-0a' }] }],
+    });
+
+    // Act
+    const response = await callRoutes(routes, `/${ENDPOINT_ID}`, 'PATCH', {
+      securityGroupIds: { add: [], remove: ['sg-0a'] },
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(ec2Mock.commandCalls(ModifyVpcEndpointCommand)).toHaveLength(0);
+  });
+
+  it('should keep a group of an Instance Connect endpoint that was added elsewhere', async () => {
+    // Arrange
+    ec2Mock.on(DescribeInstanceConnectEndpointsCommand).resolves({
+      InstanceConnectEndpoints: [
+        {
+          InstanceConnectEndpointId: INSTANCE_CONNECT_ID,
+          SecurityGroupIds: ['sg-0a', 'sg-0e'],
+        },
+      ],
+    });
+    ec2Mock.on(ModifyInstanceConnectEndpointCommand).resolves({ Return: true });
+
+    // Act
+    await callRoutes(routes, `/${INSTANCE_CONNECT_ID}`, 'PATCH', {
+      securityGroupIds: { add: ['sg-0b'], remove: ['sg-0a'] },
+    });
+
+    // Assert
+    expect(ec2Mock.commandCalls(ModifyInstanceConnectEndpointCommand)[0]?.args[0].input).toEqual({
+      InstanceConnectEndpointId: INSTANCE_CONNECT_ID,
+      SecurityGroupIds: ['sg-0e', 'sg-0b'],
     });
   });
 
@@ -313,7 +375,7 @@ describe('PATCH /api/vpc/endpoints/:endpointId', () => {
       preserveClientIp: true,
     });
     const refused = await callRoutes(routes, `/${INSTANCE_CONNECT_ID}`, 'PATCH', {
-      policyDocument: null,
+      policy: { document: null, previous: null },
     });
 
     // Assert

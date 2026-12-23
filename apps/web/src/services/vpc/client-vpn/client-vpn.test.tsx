@@ -342,7 +342,8 @@ describe('Modify Client VPN endpoint', () => {
         dnsServers: ['10.0.0.2'],
         vpnPort: 1194,
         vpcId: VPC_ID,
-        securityGroupIds: [GROUP_ID],
+        securityGroupIds: { add: [], remove: [] },
+        previousDnsServers: [],
         connectionLog: { logGroupName: '/vpn/deleted', logStreamName: null },
       }),
     ]);
@@ -520,7 +521,7 @@ describe('Client VPN endpoint details', () => {
       await screen.findByText(`The security groups were applied to ${ENDPOINT_ID}.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${ENDPOINT_API}/security-groups`)).toEqual([
-      { securityGroupIds: [GROUP_ID] },
+      { securityGroupIds: { add: [], remove: [] } },
     ]);
   });
 

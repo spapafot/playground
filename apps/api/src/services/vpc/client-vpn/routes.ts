@@ -6,7 +6,7 @@ import {
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { VpcRequestError } from '../vpc-errors.js';
+import { listEditSchema } from '../list-edits.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
   clientVpnAssociationIdSchema,
@@ -122,7 +122,12 @@ const createSchema = settingsSchema
     ({ clientCertificateArn, samlProviderArn }) => clientCertificateArn ?? samlProviderArn,
     'Choose at least one authentication method',
   );
-const modifySchema = settingsSchema.refine(hasVpcForGroups, GROUPS_NEED_VPC);
+const securityGroupsSchema = z.object({ securityGroupIds: listEditSchema(securityGroupIdSchema) });
+const modifySchema = settingsSchema.extend({
+  securityGroupIds: listEditSchema(securityGroupIdSchema),
+  /** The servers that the page showed when it opened. */
+  previousDnsServers: z.array(z.string()),
+});
 const quickstartSchema = z.object({
   name: nameSchema.optional(),
   clientCidrBlock: ipv4CidrSchema,
@@ -133,7 +138,6 @@ const quickstartSchema = z.object({
 });
 
 const associateSchema = z.object({ subnetId: subnetIdSchema });
-const securityGroupsSchema = z.object({ securityGroupIds: z.array(securityGroupIdSchema).min(1) });
 const routeKeySchema = z.object({
   destinationCidrBlock: ipv4CidrSchema,
   targetSubnetId: z.union([z.literal(LOCAL_TARGET), subnetIdSchema]),
@@ -240,12 +244,8 @@ export function createClientVpnEndpointsRoutes(context: VpcContext) {
       async (request) => {
         const client = context.ec2();
         const { endpointId } = request.req.valid('param');
-        const { vpcId } = await getClientVpnEndpoint(client, endpointId);
-        if (vpcId === null) {
-          throw new VpcRequestError('ClientVpnWithoutVpc', 'Associate a target network first.');
-        }
-        const { securityGroupIds } = request.req.valid('json');
-        await applySecurityGroups(client, endpointId, vpcId, securityGroupIds);
+        const endpoint = await getClientVpnEndpoint(client, endpointId);
+        await applySecurityGroups(client, endpoint, request.req.valid('json').securityGroupIds);
         return noContent(request);
       },
     )

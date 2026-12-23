@@ -6,7 +6,8 @@ import {
   type EC2Client,
   paginateDescribeClientVpnTargetNetworks,
 } from '@aws-sdk/client-ec2';
-import { notFoundError } from '../vpc-errors.js';
+import { editedList, type ListEdit } from '../list-edits.js';
+import { invalidInputError, notFoundError, VpcRequestError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
 import { waitUntil } from '../vpcs/wait.js';
 import { assertClientCidrFitsVpc } from './client-cidr.js';
@@ -87,12 +88,18 @@ export async function disassociateTargetNetwork(
   );
 }
 
+/** The call takes the whole list, so the edit is applied to the groups that EC2 has now. */
 export async function applySecurityGroups(
   client: EC2Client,
-  endpointId: string,
-  vpcId: string,
-  securityGroupIds: string[],
+  endpoint: { clientVpnEndpointId: string; vpcId: string | null; securityGroupIds: string[] },
+  edit: ListEdit,
 ): Promise<void> {
+  const { clientVpnEndpointId: endpointId, vpcId } = endpoint;
+  if (vpcId === null) {
+    throw new VpcRequestError('ClientVpnWithoutVpc', 'Associate a target network first.');
+  }
+  const securityGroupIds = editedList(endpoint.securityGroupIds, edit);
+  if (securityGroupIds.length === 0) throw invalidInputError('Choose at least one security group.');
   await client.send(
     new ApplySecurityGroupsToClientVpnTargetNetworkCommand({
       ClientVpnEndpointId: endpointId,

@@ -273,8 +273,8 @@ describe('/api/vpc/endpoint-services', () => {
 
       // Act
       const response = await call(`/${SERVICE_ID}`, 'PATCH', {
-        loadBalancerArns: [NLB_V6_ARN],
-        supportedIpAddressTypes: ['ipv6'],
+        loadBalancerArns: { add: [NLB_V6_ARN], remove: [NLB_ARN] },
+        supportedIpAddressTypes: { add: ['ipv6'], remove: ['ipv4'] },
       });
 
       // Assert
@@ -288,14 +288,14 @@ describe('/api/vpc/endpoint-services', () => {
       });
     });
 
-    it('should keep a load balancer that was deleted when another one is added', async () => {
+    it('should keep a load balancer that the edit does not name, also a deleted one', async () => {
       // Arrange
       const deletedArn = `${NLB_ARN}9`;
       givenServices(service({ NetworkLoadBalancerArns: [deletedArn] }));
 
       // Act
       const response = await call(`/${SERVICE_ID}`, 'PATCH', {
-        loadBalancerArns: [deletedArn, NLB_ARN],
+        loadBalancerArns: { add: [NLB_ARN], remove: [] },
       });
 
       // Assert
@@ -326,8 +326,23 @@ describe('/api/vpc/endpoint-services', () => {
 
       // Act
       const response = await call(`/${SERVICE_ID}`, 'PATCH', {
-        loadBalancerArns: [NLB_ARN, GWLB_ARN],
+        loadBalancerArns: { add: [GWLB_ARN], remove: [] },
       });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(ModifyVpcEndpointServiceConfigurationCommand)).toHaveLength(0);
+    });
+
+    it.each([
+      ['load balancer', { loadBalancerArns: { add: [], remove: [NLB_ARN] } }],
+      ['address type', { supportedIpAddressTypes: { add: [], remove: ['ipv4'] } }],
+    ])('should refuse to remove the last %s', async (_setting, change) => {
+      // Arrange
+      givenServices(service());
+
+      // Act
+      const response = await call(`/${SERVICE_ID}`, 'PATCH', change);
 
       // Assert
       expect(response.status).toBe(400);
@@ -339,7 +354,9 @@ describe('/api/vpc/endpoint-services', () => {
       givenServices(service());
 
       // Act
-      const response = await call(`/${SERVICE_ID}`, 'PATCH', { loadBalancerArns: [GWLB_ARN] });
+      const response = await call(`/${SERVICE_ID}`, 'PATCH', {
+        loadBalancerArns: { add: [GWLB_ARN], remove: [NLB_ARN] },
+      });
 
       // Assert
       expect(response.status).toBe(400);

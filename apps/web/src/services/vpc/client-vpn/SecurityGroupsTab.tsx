@@ -12,6 +12,7 @@ import { useSecurityGroupOptions } from '../../ec2/shared/network-queries';
 import { ActionDialog } from '../components/ActionDialog';
 import { COLUMN_WIDTHS } from '../components/column-widths';
 import { getGoneReason } from '../components/gone-resource';
+import { type ListEdit, toListEdit } from '../components/list-edit';
 import { clientVpnApi, type ClientVpnEndpointSummary } from './client-vpn-api';
 import { useClientVpnChange } from './client-vpn-queries';
 
@@ -54,14 +55,15 @@ interface EndpointProps {
 
 function ApplyDialog({ endpoint, onDismiss }: EndpointProps & { onDismiss: () => void }) {
   const { clientVpnEndpointId: id, vpcId } = endpoint;
-  const [groupIds, setGroupIds] = useState(endpoint.securityGroupIds);
+  const [previousIds] = useState(endpoint.securityGroupIds);
+  const [groupIds, setGroupIds] = useState(previousIds);
   const hasError = groupIds.length === 0;
   return (
     <ActionDialog
       title={APPLY}
       confirmLabel={APPLY}
-      action={useClientVpnChange((ids: string[]) => clientVpnApi.applySecurityGroups(id, ids))}
-      toInput={() => (hasError ? null : groupIds)}
+      action={useClientVpnChange((edit: ListEdit) => clientVpnApi.applySecurityGroups(id, edit))}
+      toInput={() => (hasError ? null : toListEdit(previousIds, groupIds))}
       successText={`The security groups were applied to ${id}.`}
       failureHeader={`Failed to apply the security groups to ${id}`}
       onDismiss={onDismiss}

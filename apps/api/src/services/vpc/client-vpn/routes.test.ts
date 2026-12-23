@@ -349,12 +349,18 @@ describe('POST /quickstart', () => {
 });
 
 describe('PUT /:endpointId', () => {
+  const EDIT = {
+    ...SETTINGS,
+    securityGroupIds: { add: [], remove: [] },
+    previousDnsServers: [],
+  };
+
   beforeEach(() => {
     ec2Mock.on(ModifyClientVpnEndpointCommand).resolves({ Return: true });
   });
 
   it('should turn the settings off that are null', async () => {
-    const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', SETTINGS);
+    const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', EDIT);
 
     expect(response).toEqual({ status: 204, body: null });
     expect(sentInput(ModifyClientVpnEndpointCommand)).toMatchObject({
@@ -369,10 +375,10 @@ describe('PUT /:endpointId', () => {
 
   it('should change the VPC of an endpoint without a target network', async () => {
     const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', {
-      ...SETTINGS,
+      ...EDIT,
       dnsServers: ['10.60.0.2'],
       vpcId: VPC_ID,
-      securityGroupIds: [GROUP_ID],
+      securityGroupIds: { add: [GROUP_ID], remove: [] },
     });
 
     expect(response.status).toBe(204);
@@ -391,12 +397,38 @@ describe('PUT /:endpointId', () => {
     mockEndpoint({ Status: { Code: state }, VpcId: 'vpc-0bbb' });
 
     const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', {
-      ...SETTINGS,
+      ...EDIT,
       vpcId,
-      securityGroupIds,
+      securityGroupIds: { add: securityGroupIds, remove: [] },
     });
 
     expect(response.status).toBe(status);
+    expect(ec2Mock.commandCalls(ModifyClientVpnEndpointCommand)).toHaveLength(0);
+  });
+
+  it('should keep a security group that was added elsewhere', async () => {
+    mockEndpoint({ VpcId: VPC_ID, SecurityGroupIds: ['sg-0e', 'sg-0f'] });
+
+    await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', {
+      ...EDIT,
+      vpcId: VPC_ID,
+      securityGroupIds: { add: [GROUP_ID], remove: ['sg-0f'] },
+    });
+
+    expect(sentInput(ModifyClientVpnEndpointCommand)).toMatchObject({
+      SecurityGroupIds: ['sg-0e', GROUP_ID],
+    });
+  });
+
+  it('should answer 409 when the DNS servers changed after the page opened', async () => {
+    mockEndpoint({ DnsServers: ['10.60.0.2'] });
+
+    const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', EDIT);
+
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+    });
     expect(ec2Mock.commandCalls(ModifyClientVpnEndpointCommand)).toHaveLength(0);
   });
 });
@@ -457,7 +489,7 @@ describe('the rest of an endpoint', () => {
     ec2Mock.on(ApplySecurityGroupsToClientVpnTargetNetworkCommand).resolves({});
 
     const response = await callRoutes(routes(), `/${ENDPOINT_ID}/security-groups`, 'PUT', {
-      securityGroupIds: [GROUP_ID],
+      securityGroupIds: { add: [GROUP_ID], remove: [] },
     });
 
     expect(response.status).toBe(204);
@@ -470,7 +502,7 @@ describe('the rest of an endpoint', () => {
 
   it('should answer 409 for security groups of an endpoint without a VPC', async () => {
     const response = await callRoutes(routes(), `/${ENDPOINT_ID}/security-groups`, 'PUT', {
-      securityGroupIds: [GROUP_ID],
+      securityGroupIds: { add: [GROUP_ID], remove: [] },
     });
 
     expect(response.status).toBe(409);

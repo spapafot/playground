@@ -59,10 +59,17 @@ describeLive('VPC endpoints against the emulator', () => {
 
     // Act
     const endpointId = await create({ type: 'Gateway', vpcId, serviceName: S3 });
-    await update(endpointId, { routeTableIds: [routeTableId] });
-    await update(endpointId, { policyDocument: POLICY });
+    await update(endpointId, { routeTableIds: { add: [routeTableId], remove: [] } });
+    const { policyDocument: previous } = await read(endpointId);
+    await update(endpointId, { policy: { document: POLICY, previous } });
     const changed = await read(endpointId);
-    await update(endpointId, { routeTableIds: [], policyDocument: null });
+    const stale = await live.send(`vpc/endpoints/${endpointId}`, 'PATCH', {
+      policy: { document: null, previous },
+    });
+    await update(endpointId, {
+      routeTableIds: { add: [], remove: [routeTableId] },
+      policy: { document: null, previous: changed.policyDocument },
+    });
     const reset = await read(endpointId);
     const deleted = await live.send(`vpc/endpoints/${endpointId}`, 'DELETE');
     const missing = await live.send(`vpc/endpoints/${endpointId}`);
@@ -70,6 +77,7 @@ describeLive('VPC endpoints against the emulator', () => {
     // Assert
     expect(changed).toMatchObject({ endpointType: 'Gateway', routeTableIds: [routeTableId] });
     expect(changed.policyDocument).toContain('s3:*');
+    expect(stale).toMatchObject({ status: 409, body: { error: { code: 'CHANGED_SINCE_OPENED' } } });
     expect(reset.routeTableIds).toEqual([]);
     expect(reset.policyDocument).not.toContain('s3:*');
     expect([deleted.status, missing.status]).toEqual([204, 404]);
@@ -90,7 +98,7 @@ describeLive('VPC endpoints against the emulator', () => {
     });
     await expect.poll(async () => (await read(endpointId)).state).toBe('available');
     const created = await read(endpointId);
-    await update(endpointId, { subnetIds: [second] });
+    await update(endpointId, { subnetIds: { add: [second], remove: [first] } });
 
     // Assert
     expect(created).toMatchObject({ subnetIds: [first], privateDnsEnabled: false });
