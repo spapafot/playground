@@ -1,6 +1,3 @@
-import FormField from '@cloudscape-design/components/form-field';
-import Input from '@cloudscape-design/components/input';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { useState } from 'react';
 
@@ -8,16 +5,20 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { FormModal } from '../components/FormModal';
 import { MISSING_VALUE } from '../ec2-format';
 import { useDeleteLoadBalancingResource } from '../load-balancers/load-balancers-queries';
-import { trustStoresApi, type TrustStoreSummary } from './trust-stores-api';
+import {
+  EMPTY_PEM_OBJECT,
+  invalidFileMessage,
+  PemObjectFields,
+  toPemObjectInput,
+  validateS3Uri,
+} from './PemObjectFields';
+import {
+  type PemObjectInput,
+  type TrustStoreRevocation,
+  trustStoresApi,
+  type TrustStoreSummary,
+} from './trust-stores-api';
 import { trustStoreQueryKeys, useTrustStoreMutation } from './trust-stores-queries';
-
-const S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\/.+$/;
-
-export function validateS3Uri(uri: string): string | undefined {
-  return S3_URI_PATTERN.test(uri.trim())
-    ? undefined
-    : 'Enter an S3 URI such as s3://bucket/prefix/object.';
-}
 
 export function TrustStoreStatus({ status }: { status: string | null }) {
   if (!status) return <>{MISSING_VALUE}</>;
@@ -26,54 +27,64 @@ export function TrustStoreStatus({ status }: { status: string | null }) {
   return <StatusIndicator type="info">{status}</StatusIndicator>;
 }
 
-interface CaBundleFieldsProps {
-  s3Uri: string;
-  objectVersion: string;
-  onS3UriChange: (value: string) => void;
-  onObjectVersionChange: (value: string) => void;
-  s3UriError?: string;
+interface PemObjectModalProps<Result> {
+  header: string;
+  saveLabel: string;
+  /** What to do, for the title of an error: "Failed to update the CA bundle". */
+  failure: string;
+  save: (input: PemObjectInput) => Promise<Result>;
+  successMessage: (result: Result) => string;
+  onDismiss: () => void;
 }
 
-/** "S3 URI" and "Object version - optional" of the CA bundle. */
-export function CaBundleFields({
-  s3Uri,
-  objectVersion,
-  onS3UriChange,
-  onObjectVersionChange,
-  s3UriError,
-}: CaBundleFieldsProps) {
+/** The dialog that hands a trust store one more PEM file from S3. */
+function PemObjectModal<Result>({
+  header,
+  saveLabel,
+  failure,
+  save,
+  successMessage,
+  onDismiss,
+}: PemObjectModalProps<Result>) {
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const [file, setFile] = useState(EMPTY_PEM_OBJECT);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const mutation = useTrustStoreMutation(save);
+  const s3UriError = validateS3Uri(file.s3Uri);
+
+  function submit(): void {
+    setHasSubmitted(true);
+    if (s3UriError) return;
+    mutation.mutate(toPemObjectInput(file), {
+      onSuccess: (result) => {
+        notify({ type: 'success', content: successMessage(result) });
+        onDismiss();
+      },
+      onError: (error) => {
+        if (!invalidFileMessage(error)) reportError(error, failure);
+      },
+    });
+  }
+
   return (
-    <SpaceBetween size="l">
-      <FormField
-        label="S3 URI"
-        controlId="ca-bundle-s3-uri"
-        constraintText="Format: s3://bucket/prefix/object"
-        errorText={s3UriError}
-      >
-        <Input
-          controlId="ca-bundle-s3-uri"
-          type="search"
-          placeholder="s3://bucket/prefix/object"
-          value={s3Uri}
-          onChange={({ detail }) => onS3UriChange(detail.value)}
-        />
-      </FormField>
-      <FormField
-        label={
-          <>
-            Object version - <i>optional</i>
-          </>
-        }
-        controlId="ca-bundle-object-version"
-        description="Leave empty to use the latest version of the object."
-      >
-        <Input
-          controlId="ca-bundle-object-version"
-          value={objectVersion}
-          onChange={({ detail }) => onObjectVersionChange(detail.value)}
-        />
-      </FormField>
-    </SpaceBetween>
+    <FormModal
+      header={header}
+      saveLabel={saveLabel}
+      saving={mutation.isPending}
+      onDismiss={onDismiss}
+      onSave={submit}
+    >
+      <PemObjectFields
+        value={file}
+        onChange={(next) => {
+          setFile(next);
+          // The message is about the file that was named before
+          mutation.reset();
+        }}
+        s3UriError={hasSubmitted ? (s3UriError ?? invalidFileMessage(mutation.error)) : undefined}
+      />
+    </FormModal>
   );
 }
 
@@ -84,46 +95,75 @@ export function UpdateCaBundleModal({
   trustStore: TrustStoreSummary;
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
-  const [s3Uri, setS3Uri] = useState('');
-  const [objectVersion, setObjectVersion] = useState('');
-  const [hasSubmitted, setHasSubmitted] = useState(false);
-  const update = useTrustStoreMutation(() =>
-    trustStoresApi.updateCaBundle(trustStore.name, {
-      s3Uri: s3Uri.trim(),
-      objectVersion: objectVersion.trim() || undefined,
-    }),
-  );
-  const s3UriError = validateS3Uri(s3Uri);
   return (
-    <FormModal
+    <PemObjectModal
       header="Update CA bundle"
       saveLabel="Update"
-      saving={update.isPending}
+      failure="Failed to update the CA bundle"
+      save={(input) => trustStoresApi.updateCaBundle(trustStore.name, input)}
+      successMessage={() => `Successfully updated the CA bundle of ${trustStore.name}.`}
       onDismiss={onDismiss}
-      onSave={() => {
-        setHasSubmitted(true);
-        if (s3UriError) return;
-        update.mutate(undefined, {
+    />
+  );
+}
+
+export function AddRevocationModal({
+  trustStore,
+  onDismiss,
+}: {
+  trustStore: TrustStoreSummary;
+  onDismiss: () => void;
+}) {
+  return (
+    <PemObjectModal
+      header="Add certificate revocation list"
+      saveLabel="Add CRL"
+      failure="Failed to add the certificate revocation list"
+      save={(input) => trustStoresApi.addRevocation(trustStore.name, input)}
+      successMessage={({ revocationId }) =>
+        `Successfully added certificate revocation list ${revocationId}.`
+      }
+      onDismiss={onDismiss}
+    />
+  );
+}
+
+export function RemoveRevocationModal({
+  trustStore,
+  revocation,
+  onDismiss,
+}: {
+  trustStore: TrustStoreSummary;
+  revocation: TrustStoreRevocation;
+  onDismiss: () => void;
+}) {
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const remove = useTrustStoreMutation(() =>
+    trustStoresApi.removeRevocation(trustStore.name, revocation.revocationId),
+  );
+  return (
+    <FormModal
+      header="Remove certificate revocation list"
+      saveLabel="Remove"
+      saving={remove.isPending}
+      onDismiss={onDismiss}
+      onSave={() =>
+        remove.mutate(undefined, {
           onSuccess: () => {
             notify({
               type: 'success',
-              content: `Successfully updated the CA bundle of ${trustStore.name}.`,
+              content: `Successfully removed certificate revocation list ${revocation.revocationId}.`,
             });
             onDismiss();
           },
-          onError: (error) => reportError(error, 'Failed to update the CA bundle'),
-        });
-      }}
+          onError: (error) =>
+            reportError(error, 'Failed to remove the certificate revocation list'),
+        })
+      }
     >
-      <CaBundleFields
-        s3Uri={s3Uri}
-        objectVersion={objectVersion}
-        onS3UriChange={setS3Uri}
-        onObjectVersionChange={setObjectVersion}
-        s3UriError={hasSubmitted ? s3UriError : undefined}
-      />
+      Remove certificate revocation list <b>{revocation.revocationId}</b> from {trustStore.name}?
+      The certificates it revokes are trusted again.
     </FormModal>
   );
 }

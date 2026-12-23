@@ -15,22 +15,25 @@ import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { useReportError } from '../../../shell/notifications';
 import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { ElbTagsModal, ElbTagsTab } from '../load-balancers/ElbTags';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 import { trustStoresApi, type TrustStoreSummary } from './trust-stores-api';
 import {
+  useDownloadPemFile,
   useTrustStore,
   useTrustStoreAssociations,
   useTrustStoreMutation,
   useTrustStoreTags,
 } from './trust-stores-queries';
+import { RevocationsTab } from './RevocationsTab';
 import { DeleteTrustStoreModal, TrustStoreStatus, UpdateCaBundleModal } from './TrustStoreParts';
 
 const DETAIL_COLUMNS = 3;
 
-type ActionId = 'update-ca-bundle' | 'manage-tags' | 'delete';
+type ActionId = 'update-ca-bundle' | 'download-ca-bundle' | 'manage-tags' | 'delete';
 
 function AssociationsTab({ trustStore }: { trustStore: TrustStoreSummary }) {
   const associations = useTrustStoreAssociations(trustStore.name);
@@ -77,6 +80,8 @@ export function TrustStoreDetailPage() {
   const saveTags = useTrustStoreMutation((next: Ec2Tag[]) =>
     trustStoresApi.setTags(trustStoreName, next),
   );
+  const download = useDownloadPemFile();
+  const reportError = useReportError();
   const [open, setOpen] = useState<ActionId | null>(null);
   const close = () => setOpen(null);
 
@@ -89,6 +94,16 @@ export function TrustStoreDetailPage() {
         backText="Go to Trust stores"
       />
     );
+  }
+
+  function runAction(id: ActionId): void {
+    if (id !== 'download-ca-bundle') {
+      setOpen(id);
+      return;
+    }
+    download.mutate(() => trustStoresApi.getCaBundle(trustStoreName), {
+      onError: (error) => reportError(error, 'Failed to download the CA bundle'),
+    });
   }
 
   const data = trustStore.data;
@@ -109,10 +124,11 @@ export function TrustStoreDetailPage() {
                 disabled={!data}
                 items={[
                   { id: 'update-ca-bundle', text: 'Update CA bundle' },
+                  { id: 'download-ca-bundle', text: 'Download CA bundle' },
                   { id: 'manage-tags', text: 'Manage tags', disabled: !tags.data },
                   { id: 'delete', text: 'Delete trust store' },
                 ]}
-                onItemClick={({ detail }) => setOpen(detail.id as ActionId)}
+                onItemClick={({ detail }) => runAction(detail.id as ActionId)}
               >
                 Actions
               </ButtonDropdown>
@@ -157,6 +173,11 @@ export function TrustStoreDetailPage() {
                 id: 'associations',
                 label: 'Associations',
                 content: <AssociationsTab trustStore={data} />,
+              },
+              {
+                id: 'revocations',
+                label: 'Certificate revocation lists',
+                content: <RevocationsTab trustStore={data} />,
               },
               {
                 id: 'tags',

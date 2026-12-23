@@ -18,34 +18,43 @@ import {
   MAX_NAME_LENGTH,
   validateElbName,
 } from '../load-balancers/LoadBalancerFormSections';
+import {
+  CreateS3BucketLink,
+  EMPTY_PEM_OBJECT,
+  type PemObjectDraft,
+  PemObjectFields,
+  RevocationsSection,
+  toPemObjectInput,
+  validateS3Uri,
+} from './PemObjectFields';
 import { trustStoresApi, type CreateTrustStoreInput } from './trust-stores-api';
 import { useTrustStoreMutation } from './trust-stores-queries';
-import { CaBundleFields, validateS3Uri } from './TrustStoreParts';
 
 export function CreateTrustStorePage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const [name, setName] = useState('');
-  const [s3Uri, setS3Uri] = useState('');
-  const [objectVersion, setObjectVersion] = useState('');
+  const [caBundle, setCaBundle] = useState(EMPTY_PEM_OBJECT);
+  const [revocations, setRevocations] = useState<PemObjectDraft[]>([]);
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const create = useTrustStoreMutation((input: CreateTrustStoreInput) =>
     trustStoresApi.createTrustStore(input),
   );
   const nameError = validateElbName(name, 'trust store');
-  const s3UriError = validateS3Uri(s3Uri);
+  const s3UriError = validateS3Uri(caBundle.s3Uri);
+  const hasRevocationError = revocations.some(({ s3Uri }) => validateS3Uri(s3Uri));
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (nameError || s3UriError || validateTags(tags).some(Boolean)) return;
+    if (nameError || s3UriError || hasRevocationError || validateTags(tags).some(Boolean)) return;
     create.mutate(
       {
         name,
-        s3Uri: s3Uri.trim(),
-        objectVersion: objectVersion.trim() || undefined,
+        ...toPemObjectInput(caBundle),
+        revocations: revocations.map(toPemObjectInput),
         tags: fromTagDrafts(tags),
       },
       {
@@ -100,16 +109,22 @@ export function CreateTrustStorePage() {
                 description="Choose the location where your certificate authority (CA) PEM formatted file is currently stored. The ELB service will get the file once. This URI isn't saved in the trust store configuration."
                 stretch
               >
-                <CaBundleFields
-                  s3Uri={s3Uri}
-                  objectVersion={objectVersion}
-                  onS3UriChange={setS3Uri}
-                  onObjectVersionChange={setObjectVersion}
-                  s3UriError={hasSubmitted ? s3UriError : undefined}
-                />
+                <SpaceBetween size="l">
+                  <CreateS3BucketLink />
+                  <PemObjectFields
+                    value={caBundle}
+                    onChange={setCaBundle}
+                    s3UriError={hasSubmitted ? s3UriError : undefined}
+                  />
+                </SpaceBetween>
               </FormField>
             </SpaceBetween>
           </Container>
+          <RevocationsSection
+            revocations={revocations}
+            onChange={setRevocations}
+            showErrors={hasSubmitted}
+          />
           <LoadBalancerTagsSection
             title="Trust store tags"
             description="Tags can help you manage, identify, organize, search for and filter resources."

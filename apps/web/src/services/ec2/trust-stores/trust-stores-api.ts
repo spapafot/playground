@@ -15,13 +15,27 @@ export interface TrustStoreAssociation {
   resourceArn: string;
 }
 
-export interface CaBundleInput {
+export interface TrustStoreRevocation {
+  revocationId: number;
+  /** CRL is the only type. */
+  type: string;
+  numberOfRevokedEntries: number | null;
+}
+
+export interface PemFile {
+  fileName: string;
+  content: string;
+}
+
+/** A PEM file in S3. */
+export interface PemObjectInput {
   s3Uri: string;
   objectVersion?: string;
 }
 
-export interface CreateTrustStoreInput extends CaBundleInput {
+export interface CreateTrustStoreInput extends PemObjectInput {
   name: string;
+  revocations: PemObjectInput[];
   tags: Ec2Tag[];
 }
 
@@ -49,8 +63,33 @@ export const trustStoresApi = {
   deleteTrustStore: (name: string): Promise<void> =>
     request<void>(trustStorePath(name), { method: 'DELETE' }),
 
-  updateCaBundle: (name: string, input: CaBundleInput): Promise<void> =>
+  updateCaBundle: (name: string, input: PemObjectInput): Promise<void> =>
     request<void>(trustStorePath(name, '/ca-bundle'), { method: 'PUT', body: input }),
+
+  getCaBundle: async (name: string): Promise<PemFile> =>
+    (await request<{ caBundle: PemFile }>(trustStorePath(name, '/ca-bundle'))).caBundle,
+
+  listRevocations: async (name: string): Promise<TrustStoreRevocation[]> =>
+    (await request<{ revocations: TrustStoreRevocation[] }>(trustStorePath(name, '/revocations')))
+      .revocations,
+
+  addRevocation: async (name: string, input: PemObjectInput): Promise<TrustStoreRevocation> =>
+    (
+      await request<{ revocation: TrustStoreRevocation }>(trustStorePath(name, '/revocations'), {
+        method: 'POST',
+        body: input,
+      })
+    ).revocation,
+
+  getRevocationList: async (name: string, revocationId: number): Promise<PemFile> =>
+    (
+      await request<{ revocationList: PemFile }>(
+        trustStorePath(name, `/revocations/${revocationId}/content`),
+      )
+    ).revocationList,
+
+  removeRevocation: (name: string, revocationId: number): Promise<void> =>
+    request<void>(trustStorePath(name, `/revocations/${revocationId}`), { method: 'DELETE' }),
 
   listAssociations: async (name: string): Promise<TrustStoreAssociation[]> =>
     (

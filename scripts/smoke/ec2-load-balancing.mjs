@@ -6,8 +6,6 @@
 // up what is left. Usage: node scripts/smoke/ec2-load-balancing.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
-import { Buffer } from 'node:buffer';
-import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
@@ -26,6 +24,7 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { createCaCertificate, createRevocationList } from './lib/test-certificates.mjs';
 import { createWebAcl, useLoadBalancerFeatures } from './lib/ec2-load-balancing-features.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -43,6 +42,8 @@ const VIEWPORT = { width: 1440, height: 1000 };
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const CA_KEY = 'ca/bundle.pem';
+const CRL_KEY = 'crl/revoked.pem';
+const CA_NAME = 'lc-ec2-lb-smoke-ca';
 
 const emulatorDirectory = path.join(
   process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
@@ -117,74 +118,6 @@ function sleep(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-// A minimal DER encoder for one self-signed CA certificate (the CA bundle of the trust store);
-// apps/api/src/services/ec2/trust-stores/test-ca-certificate.ts is the typed twin
-function tlv(tag, ...contents) {
-  const content = Buffer.concat(contents);
-  const length =
-    content.length < 0x80
-      ? Buffer.from([content.length])
-      : Buffer.from([0x82, content.length >> 8, content.length & 0xff]);
-  return Buffer.concat([Buffer.from([tag]), length, content]);
-}
-
-function oid(dotted) {
-  const [first, second, ...rest] = dotted.split('.').map(Number);
-  const bytes = [first * 40 + second];
-  for (const arc of rest) {
-    const groups = [];
-    for (let value = arc; ; value = Math.floor(value / 0x80)) {
-      groups.unshift(value % 0x80);
-      if (value < 0x80) break;
-    }
-    bytes.push(...groups.map((group, index) => (index < groups.length - 1 ? group | 0x80 : group)));
-  }
-  return tlv(0x06, Buffer.from(bytes));
-}
-
-/** A self-signed CA certificate, which can also serve a listener, with its private key. */
-function createCaCertificate(commonName) {
-  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const algorithm = tlv(0x30, oid('1.2.840.113549.1.1.11'), tlv(0x05));
-  const name = tlv(0x30, tlv(0x31, tlv(0x30, oid('2.5.4.3'), tlv(0x0c, Buffer.from(commonName)))));
-  const utcTime = (date) =>
-    tlv(0x17, Buffer.from(`${date.toISOString().replace(/[-:T]/g, '').slice(2, 14)}Z`));
-  const now = new Date();
-  const info = tlv(
-    0x30,
-    tlv(0xa0, tlv(0x02, Buffer.from([2]))),
-    tlv(0x02, Buffer.from([1])),
-    algorithm,
-    name,
-    tlv(0x30, utcTime(now), utcTime(new Date(now.getTime() + 86_400_000))),
-    name,
-    publicKey.export({ type: 'spki', format: 'der' }),
-    tlv(
-      0xa3,
-      tlv(
-        0x30,
-        tlv(
-          0x30,
-          oid('2.5.29.19'),
-          tlv(0x01, Buffer.from([0xff])),
-          tlv(0x04, tlv(0x30, tlv(0x01, Buffer.from([0xff])))),
-        ),
-      ),
-    ),
-  );
-  const certificate = tlv(
-    0x30,
-    info,
-    algorithm,
-    tlv(0x03, Buffer.from([0]), sign('sha256', info, privateKey)),
-  );
-  const lines = certificate.toString('base64').match(/.{1,64}/g) ?? [];
-  return {
-    certificate: `-----BEGIN CERTIFICATE-----\n${lines.join('\n')}\n-----END CERTIFICATE-----\n`,
-    privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }),
-  };
-}
-
 async function api(method, apiPath, body, contentType = 'application/json') {
   const response = await fetch(`${API_URL}${apiPath}`, {
     method,
@@ -197,6 +130,16 @@ async function api(method, apiPath, body, contentType = 'application/json') {
           : body,
   });
   return response;
+}
+
+async function uploadPem(key, text) {
+  const response = await api(
+    'PUT',
+    `/s3/buckets/${bucketName}/object?key=${encodeURIComponent(key)}`,
+    text,
+    'application/x-pem-file',
+  );
+  if (!response.ok) throw new Error(`${key} was refused: ${await response.text()}`);
 }
 
 async function prepare() {
@@ -233,16 +176,12 @@ async function prepare() {
   log(`Launched ${instanceId} with root volume ${rootVolumeId}`);
 
   const bucket = await api('POST', '/s3/buckets', { name: bucketName });
-  if (bucket.status !== 201) throw new Error(`Creating the bucket answered ${bucket.status}`);
+  if (!bucket.ok) throw new Error(`The bucket was refused: ${await bucket.text()}`);
   bucketCreated = true;
-  const upload = await api(
-    'PUT',
-    `/s3/buckets/${bucketName}/object?key=${encodeURIComponent(CA_KEY)}`,
-    createCaCertificate('lc-ec2-lb-smoke-ca').certificate,
-    'application/x-pem-file',
-  );
-  if (upload.status !== 201) throw new Error(`Uploading the CA bundle answered ${upload.status}`);
-  log(`Uploaded a CA bundle to s3://${bucketName}/${CA_KEY}`);
+  const ca = createCaCertificate(CA_NAME);
+  await uploadPem(CA_KEY, ca.certificate);
+  await uploadPem(CRL_KEY, createRevocationList(CA_NAME, ca.privateKey, [7, 9]));
+  log(`Uploaded a CA bundle and a revocation list to s3://${bucketName}`);
 }
 
 async function screenshot(page, label) {
@@ -517,13 +456,39 @@ async function createTrustStore(page) {
     page.getByRole('heading', { level: 1, name: 'Create trust store' }),
   );
   await page.getByPlaceholder('Enter trust store name').fill(trustStoreName);
-  await page.getByPlaceholder('s3://bucket/prefix/object').fill(`s3://${bucketName}/${CA_KEY}`);
+  await page.getByRole('textbox', { name: 'S3 URI' }).fill(`s3://${bucketName}/${CA_KEY}`);
+  await page.getByRole('button', { name: 'Add new CRL' }).click();
+  const crlUri = `s3://${bucketName}/${CRL_KEY}`;
+  await page.getByRole('textbox', { name: 'S3 URI of CRL 1' }).fill(crlUri);
   await screenshot(page, 'create-trust-store');
   await page.getByRole('button', { name: 'Create trust store', exact: true }).click();
   await expectFlash(page, `Successfully created trust store: ${trustStoreName}`);
   await page.getByRole('heading', { level: 1, name: trustStoreName }).waitFor();
   await page.getByText('Active', { exact: true }).waitFor();
   await screenshot(page, 'trust-store-details');
+
+  log('Download the CA bundle, then add and remove a revocation list');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Download CA bundle' }).click();
+  const fileName = (await download).suggestedFilename();
+  if (fileName !== `${trustStoreName}-ca-bundle.pem`) problems.push(`downloaded ${fileName}`);
+  await page.getByRole('tab', { name: 'Certificate revocation lists' }).click();
+  await page.getByRole('radio', { name: 'Select revocation 1' }).waitFor();
+  await page.getByRole('button', { name: 'Add CRL', exact: true }).click();
+  const addDialog = page.getByRole('dialog', { name: 'Add certificate revocation list' });
+  await addDialog.getByRole('textbox', { name: 'S3 URI' }).fill(crlUri);
+  await screenshot(page, 'add-revocation-list');
+  await addDialog.getByRole('button', { name: 'Add CRL', exact: true }).click();
+  await expectFlash(page, 'Successfully added certificate revocation list 2.');
+  await page.getByRole('radio', { name: 'Select revocation 2' }).check();
+  await screenshot(page, 'revocation-lists');
+  await page.getByRole('button', { name: 'Remove CRL' }).click();
+  await page
+    .getByRole('dialog', { name: 'Remove certificate revocation list' })
+    .getByRole('button', { name: 'Remove', exact: true })
+    .click();
+  await expectFlash(page, 'Successfully removed certificate revocation list 2.');
   await openPage(
     page,
     `${BASE_URL}/ec2/trust-stores`,
