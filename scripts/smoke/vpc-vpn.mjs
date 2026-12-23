@@ -1,0 +1,134 @@
+// Browser smoke test for the VPN pages of the VPC console. Needs the API, the web dev server and
+// the emulator running.
+// Usage: node scripts/smoke/vpc-vpn.mjs [screenshot directory]
+//
+// It creates a VPC in 10.190.0.0/16-10.199.0.0/16 through the API. From the pages it creates a
+// customer gateway and a virtual private gateway, attaches the second one to the VPC, turns route
+// propagation on, and then detaches and deletes both.
+import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
+
+const FIRST_SECOND_OCTET = 190;
+const OCTET_COUNT = 10;
+const MAX_HOST = 254;
+
+const prefix = `lc-vpc-smoke-vpn-${uniqueSuffix()}`;
+const vpcCidr = `10.${FIRST_SECOND_OCTET + Math.floor(Math.random() * OCTET_COUNT)}.0.0/16`;
+// EC2 answers the same settings with the existing gateway, so every run has its own address
+const customerAddress = `198.51.100.${1 + Math.floor(Math.random() * MAX_HOST)}`;
+
+/** What the walk created, so clean-up deletes it even when a step fails. */
+const created = { vpcId: null, customerGatewayId: null, virtualPrivateGatewayId: null };
+
+function idFromUrl(page) {
+  return new URL(page.url()).pathname.split('/').pop();
+}
+
+async function chooseAction({ page }, action) {
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: action }).click();
+}
+
+async function createCustomerGateway(tools) {
+  const { page, log, openPage, screenshot, expectText } = tools;
+  await openPage('/vpc/customer-gateways/create');
+  await page.getByRole('textbox', { name: 'Name' }).fill(`${prefix}-cgw`);
+  await page.getByRole('textbox', { name: 'BGP ASN' }).fill('65010');
+  await page.getByRole('textbox', { name: 'IP address' }).fill(customerAddress);
+  await page.getByRole('textbox', { name: /^Device/ }).fill(`${prefix}-router`);
+  await screenshot('create-customer-gateway');
+  await page.getByRole('button', { name: 'Create customer gateway', exact: true }).click();
+  await expectText(/Customer gateway cgw-\w+ was created\./);
+  created.customerGatewayId = idFromUrl(page);
+  await screenshot('customer-gateway-details');
+  log(`Created ${created.customerGatewayId}`);
+}
+
+async function createVirtualPrivateGateway(tools) {
+  const { page, log, openPage, screenshot, expectText, chooseOption } = tools;
+  await openPage('/vpc/virtual-private-gateways/create');
+  await page.getByRole('textbox', { name: 'Name' }).fill(`${prefix}-vgw`);
+  await page.getByRole('radio', { name: 'Custom ASN' }).check();
+  await page.getByRole('textbox', { name: 'Enter custom ASN' }).fill('64555');
+  await screenshot('create-virtual-private-gateway');
+  await page.getByRole('button', { name: 'Create virtual private gateway', exact: true }).click();
+  await expectText(/Virtual private gateway vgw-\w+ was created\./);
+  created.virtualPrivateGatewayId = idFromUrl(page);
+
+  await openPage(`/vpc/vpcs/${created.vpcId}`);
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Attach' }).click();
+  await page.getByRole('menuitem', { name: 'Virtual private gateway' }).click();
+  await chooseOption(/^Virtual private gateway/, new RegExp(created.virtualPrivateGatewayId));
+  await screenshot('attach-virtual-private-gateway');
+  await page.getByRole('button', { name: 'Attach virtual private gateway' }).click();
+  await expectText(/Virtual private gateway vgw-\w+ was attached to vpc-\w+\./);
+  await page.getByRole('link', { name: new RegExp(created.virtualPrivateGatewayId) }).waitFor();
+  await screenshot('vpc-with-virtual-private-gateway');
+  log(`Attached ${created.virtualPrivateGatewayId} to ${created.vpcId}`);
+}
+
+async function enablePropagation(tools) {
+  const { page, log, openPage, screenshot, expectText } = tools;
+  const response = await api('GET', `/vpc/route-tables?vpcId=${created.vpcId}`);
+  const [{ routeTableId }] = (await response.json()).routeTables;
+  await openPage(`/vpc/route-tables/${routeTableId}?tab=route-propagation`);
+  await page.getByRole('cell', { name: 'No', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Edit route propagation' }).click();
+  await page.getByRole('checkbox', { name: /Enable/ }).check();
+  await screenshot('edit-route-propagation');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectText(`You have successfully updated route propagation for ${routeTableId}.`);
+  await page.getByRole('cell', { name: 'Yes', exact: true }).waitFor();
+  await screenshot('route-propagation');
+  log(`Turned route propagation on in ${routeTableId}`);
+}
+
+async function removeGateways(tools) {
+  const { page, log, openPage, screenshot, expectText, confirmDeletion } = tools;
+  await openPage('/vpc/virtual-private-gateways');
+  await page.getByRole('searchbox').fill(created.virtualPrivateGatewayId);
+  await page.getByRole('radio', { name: `Select ${created.virtualPrivateGatewayId}` }).check();
+  await screenshot('virtual-private-gateways');
+  await chooseAction(tools, 'Detach from VPC');
+  await screenshot('detach-from-vpc');
+  await page.getByRole('button', { name: 'Detach virtual private gateway' }).click();
+  await expectText(/Virtual private gateway vgw-\w+ was detached from vpc-\w+\./);
+  await page.getByText('Detached', { exact: true }).waitFor();
+  await chooseAction(tools, 'Delete virtual private gateway');
+  await confirmDeletion();
+  await expectText(`Virtual private gateway ${created.virtualPrivateGatewayId} was deleted.`);
+
+  await openPage('/vpc/customer-gateways');
+  await page.getByRole('searchbox').fill(created.customerGatewayId);
+  await page.getByRole('radio', { name: `Select ${created.customerGatewayId}` }).check();
+  await screenshot('customer-gateways');
+  await chooseAction(tools, 'Delete customer gateway');
+  await confirmDeletion();
+  await expectText(`Customer gateway ${created.customerGatewayId} was deleted.`);
+  log('Deleted both gateways');
+}
+
+async function cleanUp() {
+  // Delete VPC detaches the gateway. A gateway that the walk deleted takes a second delete
+  if (created.vpcId) await api('DELETE', `/vpc/vpcs/${created.vpcId}`);
+  for (const [segment, id] of [
+    ['virtual-private-gateways', created.virtualPrivateGatewayId],
+    ['customer-gateways', created.customerGatewayId],
+  ]) {
+    if (id) await api('DELETE', `/vpc/${segment}/${id}`);
+  }
+}
+
+await runSmoke({
+  name: 'vpc-vpn',
+  warmUpPaths: ['/vpc/customer-gateways/create', '/vpc/virtual-private-gateways/create'],
+  async walk(tools) {
+    const response = await api('POST', '/vpc/vpcs', { name: prefix, cidrBlock: vpcCidr });
+    created.vpcId = (await response.json()).vpc.vpcId;
+    await createCustomerGateway(tools);
+    await createVirtualPrivateGateway(tools);
+    await enablePropagation(tools);
+    await removeGateways(tools);
+  },
+  cleanUp,
+});

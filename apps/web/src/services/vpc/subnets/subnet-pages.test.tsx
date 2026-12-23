@@ -19,6 +19,7 @@ function routeTable(overrides: Partial<RouteTableSummary>): RouteTableSummary {
     mainAssociationId: null,
     subnetAssociations: [],
     edgeAssociations: [],
+    propagatingGatewayIds: [],
     routes: [
       {
         destination: '10.0.0.0/16',

@@ -197,6 +197,60 @@ describe('EditEdgeAssociationsPage', () => {
   });
 });
 
+describe('EditRoutePropagationPage', () => {
+  const GATEWAYS_API = '/api/vpc/virtual-private-gateways';
+  const GATEWAY = {
+    virtualPrivateGatewayId: 'vgw-0a',
+    name: 'hub',
+    state: 'available',
+    type: 'ipsec.1',
+    vpcId: routeTable().vpcId,
+    attachmentState: 'attached',
+    amazonSideAsn: 64512,
+    tags: [],
+  };
+
+  it('should turn propagation on for the gateway of the VPC', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [TABLE_API]: { body: { routeTable: routeTable() } },
+      [GATEWAYS_API]: { body: { virtualPrivateGateways: [GATEWAY] } },
+      [`PUT ${TABLE_API}/route-propagation`]: { status: 204 },
+    });
+    renderApp(vpcPaths.editRoutePropagation(TABLE_ID));
+
+    // Act
+    await user.click(await screen.findByRole('checkbox', { name: /Enable/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`You have successfully updated route propagation for ${TABLE_ID}.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API}/route-propagation`)).toEqual([
+      { gatewayIds: ['vgw-0a'] },
+    ]);
+  });
+
+  it('should say that the VPC has no gateway', async () => {
+    // Arrange
+    mockApi({
+      [TABLE_API]: { body: { routeTable: routeTable() } },
+      [GATEWAYS_API]: { body: { virtualPrivateGateways: [{ ...GATEWAY, vpcId: 'vpc-0other' }] } },
+    });
+
+    // Act
+    renderApp(vpcPaths.editRoutePropagation(TABLE_ID));
+
+    // Assert
+    expect(
+      await screen.findByText(/This VPC has no virtual private gateway\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Enable/ })).not.toBeInTheDocument();
+  });
+});
+
 describe('EditSubnetAssociationsPage', () => {
   it("should preselect the table's subnets and save the new selection", async () => {
     // Arrange

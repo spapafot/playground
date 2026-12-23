@@ -81,6 +81,8 @@ describe('vpcModule', () => {
       'peering-connections',
       'network-acls',
       'endpoints',
+      'customer-gateways',
+      'virtual-private-gateways',
       'flow-logs',
       'service-roles',
     ]);

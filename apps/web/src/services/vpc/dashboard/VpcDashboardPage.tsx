@@ -13,12 +13,14 @@ import { ec2Paths } from '../../ec2/ec2-paths';
 import { INSTANCE_STATE_FILTER_KEY } from '../../ec2/instances/instance-columns';
 import { filteredListPath } from '../../ec2/instances/url-filter-query';
 import {
+  customerGatewayPaths,
   dhcpOptionSetPaths,
   egressOnlyGatewayPaths,
   endpointPaths,
   natGatewayPaths,
   networkAclPaths,
   peeringConnectionPaths,
+  virtualPrivateGatewayPaths,
   vpcPaths,
 } from '../vpc-paths';
 import type { VpcDashboardResources } from './dashboard-api';
@@ -58,6 +60,12 @@ const CARDS: ReadonlyArray<{ key: keyof VpcDashboardResources; title: string; hr
   },
   { key: 'networkAcls', title: 'Network ACLs', href: networkAclPaths.list },
   { key: 'securityGroups', title: 'Security Groups', href: ec2Paths.securityGroups },
+  { key: 'customerGateways', title: 'Customer Gateways', href: customerGatewayPaths.list },
+  {
+    key: 'virtualPrivateGateways',
+    title: 'Virtual Private Gateways',
+    href: virtualPrivateGatewayPaths.list,
+  },
   { key: 'runningInstances', title: 'Running Instances', href: RUNNING_INSTANCES_PATH },
 ];
 

@@ -7,8 +7,10 @@ import {
   type DeleteRouteCommandInput,
   DeleteRouteTableCommand,
   DescribeRouteTablesCommand,
+  DisableVgwRoutePropagationCommand,
   DisassociateRouteTableCommand,
   type EC2Client,
+  EnableVgwRoutePropagationCommand,
   ReplaceRouteCommand,
   ReplaceRouteTableAssociationCommand,
   type Route,
@@ -85,6 +87,8 @@ export interface RouteTableSummary {
   mainAssociationId: string | null;
   subnetAssociations: SubnetAssociation[];
   edgeAssociations: EdgeAssociation[];
+  /** The virtual private gateways that may add their routes to the table. */
+  propagatingGatewayIds: string[];
   routes: RouteSummary[];
   ownerId: string | null;
   tags: Ec2Tag[];
@@ -209,6 +213,9 @@ export function toRouteTableSummary(
             },
           ]
         : [],
+    ),
+    propagatingGatewayIds: (table.PropagatingVgws ?? []).flatMap(
+      ({ GatewayId }) => GatewayId ?? [],
     ),
     routes: (table.Routes ?? []).map(toRouteSummary),
     ownerId: table.OwnerId ?? null,
@@ -599,4 +606,24 @@ export async function setMainRouteTable(client: EC2Client, routeTableId: string)
       RouteTableId: routeTableId,
     }),
   );
+}
+
+/** Edit route propagation: the listed gateways add their routes to the table, the others stop. */
+export async function saveRoutePropagation(
+  client: EC2Client,
+  routeTableId: string,
+  gatewayIds: readonly string[],
+): Promise<void> {
+  const table = await describeRouteTable(client, routeTableId);
+  const current = (table.PropagatingVgws ?? []).flatMap(({ GatewayId }) => GatewayId ?? []);
+  for (const gatewayId of current.filter((id) => !gatewayIds.includes(id))) {
+    await client.send(
+      new DisableVgwRoutePropagationCommand({ RouteTableId: routeTableId, GatewayId: gatewayId }),
+    );
+  }
+  for (const gatewayId of gatewayIds.filter((id) => !current.includes(id))) {
+    await client.send(
+      new EnableVgwRoutePropagationCommand({ RouteTableId: routeTableId, GatewayId: gatewayId }),
+    );
+  }
 }

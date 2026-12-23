@@ -16,8 +16,10 @@ import {
   DescribeVpcPeeringConnectionsCommand,
   DescribeVpcsCommand,
   DescribeVpnGatewaysCommand,
+  DisableVgwRoutePropagationCommand,
   DisassociateRouteTableCommand,
   EC2Client,
+  EnableVgwRoutePropagationCommand,
   ReplaceRouteCommand,
   ReplaceRouteTableAssociationCommand,
   type RouteTable,
@@ -149,6 +151,7 @@ describe('GET /api/vpc/route-tables', () => {
       mainAssociationId: 'rtbassoc-0main',
       subnetAssociations: [],
       edgeAssociations: [],
+      propagatingGatewayIds: [],
       routes: [
         {
           destination: '10.0.0.0/16',
@@ -593,6 +596,29 @@ describe('PUT /api/vpc/route-tables/:routeTableId/edge-associations', () => {
     expect(table.body).toMatchObject({ routeTables: [{ edgeAssociations: [] }] });
     // The subnets of the table keep their associations
     expect(ec2Mock.commandCalls(DisassociateRouteTableCommand)).toHaveLength(0);
+  });
+});
+
+describe('PUT /api/vpc/route-tables/:routeTableId/route-propagation', () => {
+  it('should turn propagation on for a new gateway and off for the one that left', async () => {
+    // Arrange
+    mockTables([{ ...TABLE, PropagatingVgws: [{ GatewayId: 'vgw-0a' }, { GatewayId: 'vgw-0b' }] }]);
+    ec2Mock.on(EnableVgwRoutePropagationCommand).resolves({});
+    ec2Mock.on(DisableVgwRoutePropagationCommand).resolves({});
+
+    // Act
+    const response = await callRoutes(routes(), `/${TABLE_ID}/route-propagation`, 'PUT', {
+      gatewayIds: ['vgw-0b', 'vgw-0c'],
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(
+      ec2Mock.commandCalls(DisableVgwRoutePropagationCommand).map(({ args }) => args[0].input),
+    ).toEqual([{ RouteTableId: TABLE_ID, GatewayId: 'vgw-0a' }]);
+    expect(
+      ec2Mock.commandCalls(EnableVgwRoutePropagationCommand).map(({ args }) => args[0].input),
+    ).toEqual([{ RouteTableId: TABLE_ID, GatewayId: 'vgw-0c' }]);
   });
 });
 

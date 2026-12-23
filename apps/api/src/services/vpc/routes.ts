@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { createDashboardRoutes } from './dashboard/routes.js';
+import { createCustomerGatewaysRoutes } from './customer-gateways/routes.js';
 import { createDhcpOptionSetsRoutes } from './dhcp-option-sets/routes.js';
 import { createEgressOnlyGatewaysRoutes } from './egress-only-gateways/routes.js';
 import { createEncryptionControlsRoutes } from './encryption-controls/routes.js';
@@ -12,6 +13,7 @@ import { createPeeringConnectionsRoutes } from './peering-connections/routes.js'
 import { createPrefixListsRoutes } from './prefix-lists/routes.js';
 import { createRouteTablesRoutes } from './route-tables/routes.js';
 import { createSubnetsRoutes } from './subnets/routes.js';
+import { createVirtualPrivateGatewaysRoutes } from './virtual-private-gateways/routes.js';
 import type { VpcAreaRoutes, VpcContext } from './vpc-context.js';
 import { createVpcWorkflowsRoutes } from './vpc-workflows/routes.js';
 import { createVpcsRoutes } from './vpcs/routes.js';
@@ -32,6 +34,8 @@ const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: VpcAreaRo
   ['peering-connections', createPeeringConnectionsRoutes],
   ['network-acls', createNetworkAclsRoutes],
   ['endpoints', createEndpointsRoutes],
+  ['customer-gateways', createCustomerGatewaysRoutes],
+  ['virtual-private-gateways', createVirtualPrivateGatewaysRoutes],
   ['flow-logs', createFlowLogsRoutes],
   ['service-roles', createServiceRolesRoutes],
 ];

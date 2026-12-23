@@ -19,6 +19,7 @@ import { useRouteTableActions } from './RouteTableActions';
 import { RouteTableDetailsContainer } from './RouteTableDetailsContainer';
 import type { RouteTableDetail } from './route-table-types';
 import { useRouteTable } from './route-tables-queries';
+import { RoutePropagationTab } from './RoutePropagationTab';
 import { RoutesTable } from './RoutesTable';
 import { SubnetAssociationsTab } from './SubnetAssociationsTab';
 
@@ -26,6 +27,7 @@ const TAB_IDS: readonly RouteTableDetailTab[] = [
   'routes',
   'subnet-associations',
   'edge-associations',
+  'route-propagation',
   'tags',
 ];
 const DEFAULT_TAB: RouteTableDetailTab = 'routes';
@@ -56,8 +58,8 @@ function TagsTab({ routeTable }: { routeTable: RouteTableDetail }) {
 }
 
 /**
- * Route table details: Details, then the Routes, Subnet associations, Edge associations and Tags
- * tabs (the captured Route propagation and Related resources tabs are not built).
+ * Route table details: Details, then the Routes, Subnet associations, Edge associations, Route
+ * propagation and Tags tabs (the captured Related resources tab is not built).
  */
 export function RouteTableDetailPage() {
   const { routeTableId = '' } = useParams();
@@ -131,6 +133,11 @@ export function RouteTableDetailPage() {
                 id: 'edge-associations',
                 label: 'Edge associations',
                 content: <EdgeAssociationsTab routeTable={data} />,
+              },
+              {
+                id: 'route-propagation',
+                label: 'Route propagation',
+                content: <RoutePropagationTab routeTable={data} />,
               },
               { id: 'tags', label: 'Tags', content: <TagsTab routeTable={data} /> },
             ]}

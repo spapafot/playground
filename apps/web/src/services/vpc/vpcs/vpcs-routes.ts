@@ -19,6 +19,11 @@ const AttachVpcInternetGatewayPage = lazy(async () => ({
   default: (await import('./AttachVpcInternetGatewayPage')).AttachVpcInternetGatewayPage,
 }));
 
+const AttachVpcVirtualPrivateGatewayPage = lazy(async () => ({
+  default: (await import('./AttachVpcVirtualPrivateGatewayPage'))
+    .AttachVpcVirtualPrivateGatewayPage,
+}));
+
 export const VPCS_BREADCRUMB: Breadcrumb = { text: 'Your VPCs', href: vpcPaths.vpcs };
 
 function vpcIdOf(params: RouteParams): string {
@@ -76,6 +81,20 @@ export const vpcsRoutes: ServiceRoute[] = [
       {
         text: 'Attach internet gateway',
         href: vpcPaths.attachVpcInternetGateway(vpcIdOf(params)),
+      },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: vpcPaths.attachVpcVirtualPrivateGatewayPattern,
+    component: AttachVpcVirtualPrivateGatewayPage,
+    pageTitle: () => 'Attach virtual private gateway',
+    breadcrumbs: (params) => [
+      VPCS_BREADCRUMB,
+      vpcCrumb(params),
+      {
+        text: 'Attach virtual private gateway',
+        href: vpcPaths.attachVpcVirtualPrivateGateway(vpcIdOf(params)),
       },
     ],
     closesNavigation: true,

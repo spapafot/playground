@@ -20,6 +20,7 @@ const ACTION_IDS = {
   createFlowLog: 'create-flow-log',
   attach: 'attach',
   attachInternetGateway: 'attach-internet-gateway',
+  attachVirtualPrivateGateway: 'attach-virtual-private-gateway',
   createEncryptionControl: 'create-encryption-control',
   manageTags: 'manage-tags',
   delete: 'delete',
@@ -45,7 +46,8 @@ interface VpcActions {
 
 /**
  * The VPC Actions menu, in the console's order with the items Playground builds: Create VPC,
- * Create default VPC, Create flow log, Edit VPC settings, Edit CIDRs, Attach > Internet gateway,
+ * Create default VPC, Create flow log, Edit VPC settings, Edit CIDRs, Attach > Internet
+ * gateway and Virtual private gateway,
  * Create encryption control, Manage tags, Delete VPC.
  */
 export function useVpcActions({ vpc, creation, onDeleted }: VpcActionsOptions): VpcActions {
@@ -74,7 +76,14 @@ export function useVpcActions({ vpc, creation, onDeleted }: VpcActionsOptions): 
       id: ACTION_IDS.attach,
       text: 'Attach',
       disabled: noVpc,
-      items: [{ id: ACTION_IDS.attachInternetGateway, text: 'Internet gateway', disabled: noVpc }],
+      items: [
+        { id: ACTION_IDS.attachInternetGateway, text: 'Internet gateway', disabled: noVpc },
+        {
+          id: ACTION_IDS.attachVirtualPrivateGateway,
+          text: 'Virtual private gateway',
+          disabled: noVpc,
+        },
+      ],
     },
     {
       id: ACTION_IDS.createEncryptionControl,
@@ -108,6 +117,9 @@ export function useVpcActions({ vpc, creation, onDeleted }: VpcActionsOptions): 
     if (id === ACTION_IDS.editCidrs) navigate(vpcPaths.editVpcCidrs(vpc.vpcId));
     if (id === ACTION_IDS.attachInternetGateway) {
       navigate(vpcPaths.attachVpcInternetGateway(vpc.vpcId));
+    }
+    if (id === ACTION_IDS.attachVirtualPrivateGateway) {
+      navigate(vpcPaths.attachVpcVirtualPrivateGateway(vpc.vpcId));
     }
     if (id === ACTION_IDS.createEncryptionControl) {
       navigate(encryptionControlPaths.create({ [VPC_SEARCH_PARAMS.vpcId]: vpc.vpcId }));

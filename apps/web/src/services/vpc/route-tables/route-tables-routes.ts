@@ -19,6 +19,9 @@ const EditSubnetAssociationsPage = lazy(async () => ({
   default: (await import('./EditSubnetAssociationsPage')).EditSubnetAssociationsPage,
 }));
 
+const EditRoutePropagationPage = lazy(async () => ({
+  default: (await import('./EditRoutePropagationPage')).EditRoutePropagationPage,
+}));
 const EditEdgeAssociationsPage = lazy(async () => ({
   default: (await import('./EditEdgeAssociationsPage')).EditEdgeAssociationsPage,
 }));
@@ -92,6 +95,20 @@ export const routeTablesRoutes: ServiceRoute[] = [
       {
         text: 'Edit edge associations',
         href: vpcPaths.editEdgeAssociations(routeTableIdOf(params)),
+      },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: vpcPaths.editRoutePropagationPattern,
+    component: EditRoutePropagationPage,
+    pageTitle: () => 'Edit route propagation',
+    breadcrumbs: (params) => [
+      ROUTE_TABLES_BREADCRUMB,
+      routeTableCrumb(params),
+      {
+        text: 'Edit route propagation',
+        href: vpcPaths.editRoutePropagation(routeTableIdOf(params)),
       },
     ],
     closesNavigation: true,

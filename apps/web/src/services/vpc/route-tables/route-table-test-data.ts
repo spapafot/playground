@@ -52,6 +52,7 @@ export function routeTable(overrides: Partial<RouteTableDetail> = {}): RouteTabl
     mainAssociationId: null,
     subnetAssociations: [{ subnetId: 'subnet-0a', associationId: 'rtbassoc-0a' }],
     edgeAssociations: [],
+    propagatingGatewayIds: [],
     routes: [route(), IGW_ROUTE],
     ownerId: '000000000000',
     tags: [{ key: 'Name', value: 'public' }],

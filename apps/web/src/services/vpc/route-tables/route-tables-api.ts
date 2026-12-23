@@ -52,6 +52,13 @@ export const routeTablesApi = {
       body: { gatewayIds },
     }),
 
+  /** The virtual private gateways that add their routes to the table. */
+  saveRoutePropagation: (routeTableId: string, gatewayIds: string[]): Promise<void> =>
+    request<void>(`${routeTablePath(routeTableId)}/route-propagation`, {
+      method: 'PUT',
+      body: { gatewayIds },
+    }),
+
   setMain: (routeTableId: string): Promise<void> =>
     request<void>(`${routeTablePath(routeTableId)}/main`, { method: 'POST' }),
 

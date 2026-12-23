@@ -2,6 +2,7 @@ import { SERVICE_ICONS } from '../../components/service-icons';
 import { ec2Paths } from '../ec2/ec2-paths';
 import type { ServiceDefinition } from '../types';
 import { createVpcRoutes } from './create-vpc/create-vpc-routes';
+import { customerGatewaysRoutes } from './customer-gateways/customer-gateways-routes';
 import { dashboardRoutes } from './dashboard/dashboard-routes';
 import { dhcpOptionSetsRoutes } from './dhcp-option-sets/dhcp-option-sets-routes';
 import { egressOnlyGatewaysRoutes } from './egress-only-gateways/egress-only-gateways-routes';
@@ -15,8 +16,10 @@ import { peeringConnectionsRoutes } from './peering-connections/peering-connecti
 import { prefixListsRoutes } from './prefix-lists/prefix-lists-routes';
 import { routeTablesRoutes } from './route-tables/route-tables-routes';
 import { subnetsRoutes } from './subnets/subnets-routes';
+import { virtualPrivateGatewaysRoutes } from './virtual-private-gateways/virtual-private-gateways-routes';
 import { VpcFilterSlot } from './vpc-filter/VpcFilterSlot';
 import {
+  customerGatewayPaths,
   dhcpOptionSetPaths,
   egressOnlyGatewayPaths,
   endpointPaths,
@@ -24,6 +27,7 @@ import {
   networkAclPaths,
   peeringConnectionPaths,
   prefixListPaths,
+  virtualPrivateGatewayPaths,
   VPC_BASE_PATH,
   vpcPaths,
 } from './vpc-paths';
@@ -71,6 +75,15 @@ const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
     defaultExpanded: true,
     items: [{ type: 'link', text: 'Endpoints', href: endpointPaths.list }],
   },
+  {
+    type: 'section',
+    text: 'Virtual private network (VPN)',
+    defaultExpanded: true,
+    items: [
+      { type: 'link', text: 'Customer gateways', href: customerGatewayPaths.list },
+      { type: 'link', text: 'Virtual private gateways', href: virtualPrivateGatewayPaths.list },
+    ],
+  },
 ];
 
 export const vpcService: ServiceDefinition = {
@@ -103,6 +116,8 @@ export const vpcService: ServiceDefinition = {
     ...peeringConnectionsRoutes,
     ...networkAclsRoutes,
     ...endpointsRoutes,
+    ...customerGatewaysRoutes,
+    ...virtualPrivateGatewaysRoutes,
     ...flowLogsRoutes,
   ],
 };

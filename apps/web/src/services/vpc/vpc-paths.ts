@@ -9,7 +9,8 @@ const INTERNET_GATEWAYS_PATH = `${VPC_BASE_PATH}/internet-gateways`;
 export type VpcDetailTab = 'resource-map' | 'cidrs' | 'flow-logs' | 'tags';
 export type SubnetDetailTab =
   'flow-logs' | 'route-table' | 'network-acl' | 'cidr-reservations' | 'tags';
-export type RouteTableDetailTab = 'routes' | 'subnet-associations' | 'edge-associations' | 'tags';
+export type RouteTableDetailTab =
+  'routes' | 'subnet-associations' | 'edge-associations' | 'route-propagation' | 'tags';
 export type InternetGatewayDetailTab = 'tags';
 
 export const VPC_SEARCH_PARAMS = {
@@ -59,6 +60,9 @@ export const vpcPaths = {
   editVpcCidrs: (vpcId: string) => `${child(VPCS_PATH, vpcId)}/edit-cidrs`,
   attachVpcInternetGatewayPattern: `${VPCS_PATH}/:vpcId/attach-internet-gateway`,
   attachVpcInternetGateway: (vpcId: string) => `${child(VPCS_PATH, vpcId)}/attach-internet-gateway`,
+  attachVpcVirtualPrivateGatewayPattern: `${VPCS_PATH}/:vpcId/attach-virtual-private-gateway`,
+  attachVpcVirtualPrivateGateway: (vpcId: string) =>
+    `${child(VPCS_PATH, vpcId)}/attach-virtual-private-gateway`,
 
   subnets: SUBNETS_PATH,
   createSubnetPattern: `${SUBNETS_PATH}/create`,
@@ -96,6 +100,9 @@ export const vpcPaths = {
   editEdgeAssociationsPattern: `${ROUTE_TABLES_PATH}/:routeTableId/edit-edge-associations`,
   editEdgeAssociations: (routeTableId: string) =>
     `${child(ROUTE_TABLES_PATH, routeTableId)}/edit-edge-associations`,
+  editRoutePropagationPattern: `${ROUTE_TABLES_PATH}/:routeTableId/edit-route-propagation`,
+  editRoutePropagation: (routeTableId: string) =>
+    `${child(ROUTE_TABLES_PATH, routeTableId)}/edit-route-propagation`,
 
   createFlowLogPattern: `${VPC_BASE_PATH}/flow-logs/create`,
   createFlowLog: (resourceIds: readonly string[]) =>
@@ -159,4 +166,9 @@ export const encryptionControlPaths = resourcePaths(
 );
 export const natGatewayPaths = resourcePaths('nat-gateways', 'natGatewayId');
 export const networkAclPaths = resourcePaths('network-acls', 'networkAclId');
+export const customerGatewayPaths = resourcePaths('customer-gateways', 'customerGatewayId');
+export const virtualPrivateGatewayPaths = resourcePaths(
+  'virtual-private-gateways',
+  'virtualPrivateGatewayId',
+);
 export const endpointPaths = resourcePaths('endpoints', 'endpointId');

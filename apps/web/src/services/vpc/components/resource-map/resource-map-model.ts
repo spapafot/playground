@@ -3,6 +3,7 @@ import {
   endpointPaths,
   natGatewayPaths,
   peeringConnectionPaths,
+  virtualPrivateGatewayPaths,
   vpcPaths,
 } from '../../vpc-paths';
 import type { ResourceMapConnectionType, VpcResourceMap } from '../../vpcs/vpcs-types';
@@ -181,6 +182,7 @@ const CONNECTION_PAGES: Partial<Record<ResourceMapConnectionType, (id: string) =
   'egress-only-internet-gateway': egressOnlyGatewayPaths.details,
   'peering-connection': peeringConnectionPaths.details,
   'nat-gateway': natGatewayPaths.details,
+  'virtual-private-gateway': virtualPrivateGatewayPaths.details,
   'vpc-endpoint': endpointPaths.details,
 };
 

@@ -51,6 +51,8 @@ export interface RouteTableSummary {
   mainAssociationId: string | null;
   subnetAssociations: SubnetAssociation[];
   edgeAssociations: EdgeAssociation[];
+  /** The virtual private gateways that may add their routes to the table. */
+  propagatingGatewayIds: string[];
   routes: RouteSummary[];
   ownerId: string | null;
   tags: Ec2Tag[];

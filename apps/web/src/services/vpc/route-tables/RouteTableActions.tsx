@@ -133,8 +133,8 @@ interface RouteTableActions {
 
 /**
  * The route table items of the Actions menu, shared by the list and the details page: "Set
- * main route table", "Edit subnet associations", "Edit edge associations", "Edit routes", "Manage
- * tags", "Delete route table", with their dialogs.
+ * main route table", "Edit subnet associations", "Edit edge associations", "Edit route propagation",
+ * "Edit routes", "Manage tags", "Delete route table", with their dialogs.
  */
 export function useRouteTableActions({
   routeTable,
@@ -157,6 +157,7 @@ export function useRouteTableActions({
     },
     { id: 'edit-associations', text: 'Edit subnet associations', disabled: !routeTable },
     { id: 'edit-edge-associations', text: 'Edit edge associations', disabled: !routeTable },
+    { id: 'edit-route-propagation', text: 'Edit route propagation', disabled: !routeTable },
     { id: 'edit-routes', text: 'Edit routes', disabled: !routeTable },
     { id: 'tags', text: 'Manage tags', disabled: !routeTable },
     {
@@ -174,6 +175,9 @@ export function useRouteTableActions({
     }
     if (id === 'edit-edge-associations') {
       navigate(vpcPaths.editEdgeAssociations(routeTable.routeTableId));
+    }
+    if (id === 'edit-route-propagation') {
+      navigate(vpcPaths.editRoutePropagation(routeTable.routeTableId));
     }
     if (id === 'edit-routes') navigate(vpcPaths.editRoutes(routeTable.routeTableId));
     if (id === 'set-main' || id === 'delete' || id === 'tags') setDialog({ kind: id, routeTable });

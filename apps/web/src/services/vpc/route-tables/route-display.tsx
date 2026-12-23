@@ -11,6 +11,7 @@ import {
   natGatewayPaths,
   peeringConnectionPaths,
   prefixListPaths,
+  virtualPrivateGatewayPaths,
   vpcPaths,
 } from '../vpc-paths';
 import type { RouteSummary } from './route-table-types';
@@ -25,6 +26,7 @@ const TARGET_PATHS: Readonly<Record<string, (id: string) => string>> = {
   'egress-only-internet-gateway': egressOnlyGatewayPaths.details,
   'peering-connection': peeringConnectionPaths.details,
   'nat-gateway': natGatewayPaths.details,
+  'virtual-private-gateway': virtualPrivateGatewayPaths.details,
   'gateway-endpoint': endpointPaths.details,
   'gateway-load-balancer-endpoint': endpointPaths.details,
   'network-interface': ec2Paths.networkInterface,

@@ -30,6 +30,7 @@ import {
   isPrefixListId,
   listRouteTableSummaries,
   saveEdgeAssociations,
+  saveRoutePropagation,
   saveRoutes,
   saveSubnetAssociations,
   setMainRouteTable,
@@ -125,7 +126,18 @@ const edgeAssociationsSchema = z.object({
     }),
 });
 
-/** /api/vpc/route-tables: list, details, create, delete, routes, associations, main. */
+const propagationSchema = z.object({
+  gatewayIds: z
+    .array(virtualPrivateGatewayIdSchema)
+    .max(MAX_EDGE_GATEWAYS)
+    .refine((gatewayIds) => new Set(gatewayIds).size === gatewayIds.length, {
+      message: 'Each gateway can be listed once',
+    }),
+});
+
+/**
+ * /api/vpc/route-tables: list, details, create, delete, routes, associations, propagation, main.
+ */
 export function createRouteTablesRoutes(context: VpcContext) {
   return new Hono()
     .get('/', validate('query', vpcQuery), async (request) =>
@@ -180,6 +192,20 @@ export function createRouteTablesRoutes(context: VpcContext) {
       async (request) => {
         const { routeTableId } = request.req.valid('param');
         await saveEdgeAssociations(
+          context.ec2(),
+          routeTableId,
+          request.req.valid('json').gatewayIds,
+        );
+        return request.body(null, 204);
+      },
+    )
+    .put(
+      '/:routeTableId/route-propagation',
+      validate('param', routeTableParam),
+      validate('json', propagationSchema),
+      async (request) => {
+        const { routeTableId } = request.req.valid('param');
+        await saveRoutePropagation(
           context.ec2(),
           routeTableId,
           request.req.valid('json').gatewayIds,

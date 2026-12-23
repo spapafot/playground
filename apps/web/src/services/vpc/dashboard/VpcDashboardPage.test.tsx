@@ -22,6 +22,8 @@ const RESOURCES: VpcDashboardResources = {
   peeringConnections: 12,
   networkAcls: 5,
   securityGroups: 6,
+  customerGateways: 13,
+  virtualPrivateGateways: 14,
   runningInstances: 7,
 };
 
@@ -95,7 +97,7 @@ describe('VpcDashboardPage', () => {
 
     // Assert
     expect(await screen.findByRole('heading', { name: 'Resources by Region' })).toBeVisible();
-    expect(screen.queryByText('Customer Gateways')).not.toBeInTheDocument();
+    expect(screen.queryByText('Site-to-Site VPN Connections')).not.toBeInTheDocument();
   });
 
   it('should open Create VPC from the dashboard button', async () => {

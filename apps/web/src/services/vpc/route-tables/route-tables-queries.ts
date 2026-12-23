@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import { useVpcMutation } from '../vpc-mutations';
 import { invalidateAfterDelete, invalidateVpcAreas, vpcQueryKeys } from '../vpc-query-keys';
 import { routeTablesApi } from './route-tables-api';
 import type {
@@ -91,6 +92,13 @@ export function useSaveEdgeAssociations(
     mutationFn: (gatewayIds) => routeTablesApi.saveEdgeAssociations(routeTableId, gatewayIds),
     onSettled: () => invalidateVpcAreas(queryClient, ['route-tables']),
   });
+}
+
+export function useSaveRoutePropagation(routeTableId: string) {
+  return useVpcMutation<void, string[]>(
+    (gatewayIds) => routeTablesApi.saveRoutePropagation(routeTableId, gatewayIds),
+    { vpc: ['route-tables', 'subnets', 'vpcs'] },
+  );
 }
 
 export function useSetMainRouteTable(): UseMutationResult<void, ApiError, string> {

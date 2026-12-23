@@ -19,6 +19,8 @@ export const VPC_QUERY_AREAS = [
   'peering-connections',
   'network-acls',
   'endpoints',
+  'customer-gateways',
+  'virtual-private-gateways',
   'flow-logs',
 ] as const;
 export type VpcQueryArea = (typeof VPC_QUERY_AREAS)[number];

@@ -15,6 +15,8 @@ export interface VpcDashboardResources {
   peeringConnections: number;
   networkAcls: number;
   securityGroups: number;
+  customerGateways: number;
+  virtualPrivateGateways: number;
   runningInstances: number;
 }
 
