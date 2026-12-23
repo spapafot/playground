@@ -17,6 +17,7 @@ import {
   dhcpOptionSetPaths,
   egressOnlyGatewayPaths,
   endpointPaths,
+  endpointServicePaths,
   natGatewayPaths,
   networkAclPaths,
   peeringConnectionPaths,
@@ -53,6 +54,7 @@ const CARDS: ReadonlyArray<{ key: keyof VpcDashboardResources; title: string; hr
     title: 'Instance Connect Endpoints',
     href: endpointPaths.list,
   },
+  { key: 'endpointServices', title: 'Endpoint Services', href: endpointServicePaths.list },
   { key: 'natGateways', title: 'NAT Gateways', href: natGatewayPaths.list },
   {
     key: 'peeringConnections',

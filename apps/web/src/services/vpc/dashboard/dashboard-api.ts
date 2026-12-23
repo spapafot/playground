@@ -12,6 +12,7 @@ export interface VpcDashboardResources {
   natGateways: number;
   endpoints: number;
   instanceConnectEndpoints: number;
+  endpointServices: number;
   peeringConnections: number;
   networkAcls: number;
   securityGroups: number;

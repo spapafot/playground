@@ -15,8 +15,8 @@ The "PrivateLink and Lattice" pages of the VPC console. They are built without a
 ### Create endpoint
 
 - "Endpoint settings": "Name - optional" and "Type": "AWS services" (default), "EC2 Instance Connect Endpoint", "Endpoint services that use NLBs and GWLBs".
-- "Services" (AWS services): a table with a search and one selection: Service name, Owner, Type. S3 is there twice, as a gateway and as an interface service.
-- "Service settings" (endpoint services): "Service name" with the button "Verify service". A found service shows "Service name verified. Type: `<type>`"; an unknown one "No endpoint service has this name."
+- "Services" (AWS services): a table with a search and one selection: Service name, Owner, Type. S3 is there twice, as a gateway and as an interface service. Endpoint services of the account are not in it.
+- "Service settings" (endpoint services): "Service name" with the button "Verify service". A found service shows "Service name verified. Type: `<type>`"; an unknown one "No endpoint service has this name." With `?serviceName=` the form opens on this type with the name filled in.
 - "Network settings": "VPC". Changing it clears the subnets, security groups and route tables. For an interface endpoint of a service with a private name "Enable DNS name" (on by default); for Instance Connect "Preserve Client IP" (off).
 - The rest follows the type of the chosen service:
   - Gateway: "Route tables", a table with checkboxes. None is allowed.
@@ -29,7 +29,7 @@ The "PrivateLink and Lattice" pages of the VPC console. They are built without a
 
 ### Details
 
-- Details: Endpoint ID, Status, Status message, Creation time, Endpoint type, VPC ID, Service name; for every type but gateway also IP address type and DNS names; "Private DNS names enabled" for interface endpoints and "Preserve Client IP" for Instance Connect.
+- Details: Endpoint ID, Status, Status message, Creation time, Endpoint type, VPC ID, Service name (a link to the endpoint service when it is one of the account); for every type but gateway also IP address type and DNS names; "Private DNS names enabled" for interface endpoints and "Preserve Client IP" for Instance Connect.
 - Tabs by type:
   - Gateway: "Route tables", "Policy", "Tags".
   - Interface: "Subnets", "Security groups", "Policy", "Tags".

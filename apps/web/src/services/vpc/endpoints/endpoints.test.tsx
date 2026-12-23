@@ -16,6 +16,7 @@ import {
   createEndpoint,
   createGatewayEndpoint,
   createInstanceConnectEndpoint,
+  createService,
   ENDPOINT_ID,
   ENDPOINTS_API,
   INSTANCE_CONNECT_ID,
@@ -138,6 +139,21 @@ describe('Endpoint details', () => {
       'Policy',
       'Tags',
     ]);
+  });
+
+  it('should link the endpoint service of the account that an endpoint uses', async () => {
+    // Arrange
+    const serviceName = 'com.amazonaws.vpce.us-east-1.vpce-svc-0aaa';
+    mockEndpoint(createEndpoint({ serviceName }));
+
+    // Act
+    renderApp(`/vpc/endpoints/${ENDPOINT_ID}`);
+
+    // Assert
+    expect(await screen.findByRole('link', { name: serviceName })).toHaveAttribute(
+      'href',
+      '/vpc/endpoint-services/vpce-svc-0aaa',
+    );
   });
 
   it('should show the route tables and no addresses of a gateway endpoint', async () => {
@@ -353,6 +369,29 @@ describe('Create endpoint', () => {
     expect(await screen.findByText('Choose a service.')).toBeInTheDocument();
     expect(screen.getByText('Choose a VPC.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', ENDPOINTS_API)).toEqual([]);
+  });
+
+  it('should list the services of AWS without the endpoint services of the account', async () => {
+    // Arrange
+    const ownName = 'com.amazonaws.vpce.us-east-1.vpce-svc-0aaa';
+    mockApi({
+      ...LOOKUP_MOCKS,
+      [`${ENDPOINTS_API}/services`]: {
+        body: {
+          services: [
+            createService(),
+            createService({ serviceName: ownName, owner: '000000000000' }),
+          ],
+        },
+      },
+    });
+
+    // Act
+    renderApp('/vpc/endpoints/create');
+
+    // Assert
+    expect(await screen.findByText(createService().serviceName)).toBeInTheDocument();
+    expect(screen.queryByText(ownName)).not.toBeInTheDocument();
   });
 
   it('should create an interface endpoint in a zone of the service', async () => {

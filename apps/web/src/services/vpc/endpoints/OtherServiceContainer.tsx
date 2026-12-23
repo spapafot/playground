@@ -15,6 +15,8 @@ const UNKNOWN_SERVICE_CODE = 'InvalidServiceName';
 
 interface OtherServiceContainerProps {
   service: EndpointService | null;
+  /** The name the field starts with. It is verified like a typed one. */
+  initialServiceName: string;
   errorText?: string;
   onChange: (service: EndpointService | null) => void;
 }
@@ -22,11 +24,12 @@ interface OtherServiceContainerProps {
 /** "Service settings": an endpoint service that is known by its name, checked before use. */
 export function OtherServiceContainer({
   service,
+  initialServiceName,
   errorText,
   onChange,
 }: OtherServiceContainerProps) {
   const verification = useVerifyEndpointService();
-  const [serviceName, setServiceName] = useState(service?.serviceName ?? '');
+  const [serviceName, setServiceName] = useState(service?.serviceName ?? initialServiceName);
   const [nameError, setNameError] = useState<string>();
 
   function verify(): void {

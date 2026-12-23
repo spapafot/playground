@@ -8,6 +8,7 @@ import type { TabsProps } from '@cloudscape-design/components/tabs';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
+import { RouterLink } from '../../../components/RouterLink';
 import { formatDetailDate, formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
 import { DetailTabs } from '../components/DetailTabs';
 import { CopyableVpcLink } from '../components/network-links';
@@ -16,9 +17,9 @@ import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { TagsTab } from '../components/TagsTab';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
 import { formatYesNo } from '../vpc-format';
-import { endpointPaths } from '../vpc-paths';
+import { endpointPaths, endpointServicePaths } from '../vpc-paths';
 import { useEndpointActions } from './endpoint-actions';
-import { formatEndpointType, formatIpAddressType } from './endpoint-format';
+import { endpointServiceIdOf, formatEndpointType, formatIpAddressType } from './endpoint-format';
 import {
   MANAGE_POLICY,
   MANAGE_ROUTE_TABLES,
@@ -61,6 +62,19 @@ function getAddressItems(endpoint: EndpointSummary): KeyValuePairsProps.Item[] {
   return items;
 }
 
+/** An endpoint service of this account links its own page. */
+function ServiceName({ serviceName }: { serviceName: string | null }) {
+  if (!serviceName) return <>{MISSING_VALUE}</>;
+  const serviceId = endpointServiceIdOf(serviceName);
+  return (
+    <CopyableValue label="Service name" value={serviceName}>
+      {serviceId && (
+        <RouterLink href={endpointServicePaths.details(serviceId)}>{serviceName}</RouterLink>
+      )}
+    </CopyableValue>
+  );
+}
+
 function DetailsContainer({ endpoint }: { endpoint: EndpointSummary }) {
   return (
     <Container header={<Header variant="h2">Details</Header>}>
@@ -78,11 +92,7 @@ function DetailsContainer({ endpoint }: { endpoint: EndpointSummary }) {
           { label: 'VPC ID', value: <CopyableVpcLink vpcId={endpoint.vpcId} /> },
           {
             label: 'Service name',
-            value: endpoint.serviceName ? (
-              <CopyableValue label="Service name" value={endpoint.serviceName} />
-            ) : (
-              MISSING_VALUE
-            ),
+            value: <ServiceName serviceName={endpoint.serviceName} />,
           },
           ...getAddressItems(endpoint),
         ]}

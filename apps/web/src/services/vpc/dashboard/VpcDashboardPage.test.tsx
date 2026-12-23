@@ -19,6 +19,7 @@ const RESOURCES: VpcDashboardResources = {
   natGateways: 8,
   endpoints: 9,
   instanceConnectEndpoints: 10,
+  endpointServices: 16,
   peeringConnections: 12,
   networkAcls: 5,
   securityGroups: 6,
@@ -75,6 +76,10 @@ describe('VpcDashboardPage', () => {
       '/vpc/endpoints',
     );
     expect(screen.getByRole('link', { name: '10 Instance Connect Endpoints' })).toBeVisible();
+    expect(screen.getByRole('link', { name: '16 Endpoint Services' })).toHaveAttribute(
+      'href',
+      '/vpc/endpoint-services',
+    );
     expect(screen.getByRole('link', { name: '5 Network ACLs' })).toHaveAttribute(
       'href',
       '/vpc/network-acls',
@@ -91,18 +96,6 @@ describe('VpcDashboardPage', () => {
       'href',
       '/ec2/instances?state=running',
     );
-  });
-
-  it('should leave out the cards Playground has no page for', async () => {
-    // Arrange
-    mockApi({ [DASHBOARD_URL]: { body: { resources: RESOURCES } } });
-
-    // Act
-    renderApp(vpcPaths.dashboard);
-
-    // Assert
-    expect(await screen.findByRole('heading', { name: 'Resources by Region' })).toBeVisible();
-    expect(screen.queryByText('Endpoint Services')).not.toBeInTheDocument();
   });
 
   it('should open Create VPC from the dashboard button', async () => {

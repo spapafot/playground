@@ -7,6 +7,7 @@ import { dashboardRoutes } from './dashboard/dashboard-routes';
 import { dhcpOptionSetsRoutes } from './dhcp-option-sets/dhcp-option-sets-routes';
 import { egressOnlyGatewaysRoutes } from './egress-only-gateways/egress-only-gateways-routes';
 import { encryptionControlsRoutes } from './encryption-controls/encryption-controls-routes';
+import { endpointServicesRoutes } from './endpoint-services/endpoint-services-routes';
 import { endpointsRoutes } from './endpoints/endpoints-routes';
 import { flowLogsRoutes } from './flow-logs/flow-logs-routes';
 import { internetGatewaysRoutes } from './internet-gateways/internet-gateways-routes';
@@ -27,6 +28,7 @@ import {
   dhcpOptionSetPaths,
   egressOnlyGatewayPaths,
   endpointPaths,
+  endpointServicePaths,
   natGatewayPaths,
   networkAclPaths,
   peeringConnectionPaths,
@@ -81,7 +83,10 @@ const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
     type: 'section',
     text: 'PrivateLink and Lattice',
     defaultExpanded: true,
-    items: [{ type: 'link', text: 'Endpoints', href: endpointPaths.list }],
+    items: [
+      { type: 'link', text: 'Endpoints', href: endpointPaths.list },
+      { type: 'link', text: 'Endpoint services', href: endpointServicePaths.list },
+    ],
   },
   {
     type: 'section',
@@ -143,6 +148,7 @@ export const vpcService: ServiceDefinition = {
     ...peeringConnectionsRoutes,
     ...networkAclsRoutes,
     ...endpointsRoutes,
+    ...endpointServicesRoutes,
     ...customerGatewaysRoutes,
     ...virtualPrivateGatewaysRoutes,
     ...vpnConnectionsRoutes,

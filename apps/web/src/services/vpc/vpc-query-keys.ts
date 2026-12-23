@@ -19,6 +19,7 @@ export const VPC_QUERY_AREAS = [
   'peering-connections',
   'network-acls',
   'endpoints',
+  'endpoint-services',
   'customer-gateways',
   'virtual-private-gateways',
   'vpn-connections',

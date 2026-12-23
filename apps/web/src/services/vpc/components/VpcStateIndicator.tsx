@@ -20,6 +20,8 @@ const INDICATOR_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
   // Endpoints; Instance Connect endpoints and prefix lists name the operation in their state
   'pending-acceptance': 'pending',
   rejected: 'error',
+  'pending-verification': 'pending',
+  verified: 'success',
   expired: 'stopped',
   'create-in-progress': 'in-progress',
   'create-complete': 'success',

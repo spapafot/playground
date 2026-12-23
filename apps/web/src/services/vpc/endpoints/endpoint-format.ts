@@ -31,6 +31,13 @@ export function formatIpAddressType(type: string | null): string {
   return formatValue(IP_ADDRESS_TYPE_LABELS[type as EndpointIpAddressType] ?? type);
 }
 
+const ENDPOINT_SERVICE_ID_PATTERN = /vpce-svc-[0-9a-f]+$/;
+
+/** The ID in "com.amazonaws.vpce.us-east-1.vpce-svc-0abc", or null for a service of AWS. */
+export function endpointServiceIdOf(serviceName: string | null): string | null {
+  return serviceName?.match(ENDPOINT_SERVICE_ID_PATTERN)?.[0] ?? null;
+}
+
 export function isEndpointChanging(endpoint: EndpointSummary): boolean {
   return CHANGING_STATES.has(endpoint.state?.toLowerCase() ?? '');
 }

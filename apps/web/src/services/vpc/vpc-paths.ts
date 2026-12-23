@@ -21,6 +21,8 @@ export const VPC_SEARCH_PARAMS = {
   vpcId: 'vpcId',
   /** Create transit gateway attachment and route table: the gateway to preselect. */
   transitGatewayId: 'transitGatewayId',
+  /** Create endpoint: the endpoint service to connect to. */
+  serviceName: 'serviceName',
   /** Create flow log: the VPCs or subnets to record, separated by commas. */
   resourceIds: 'resourceIds',
 } as const;
@@ -184,3 +186,4 @@ export const transitGatewayRouteTablePaths = resourcePaths(
   'transitGatewayRouteTableId',
 );
 export const endpointPaths = resourcePaths('endpoints', 'endpointId');
+export const endpointServicePaths = resourcePaths('endpoint-services', 'serviceId');

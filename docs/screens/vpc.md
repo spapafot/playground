@@ -1,6 +1,6 @@
 # Amazon VPC screen specs
 
-Amazon Virtual Private Cloud (Wave 4). Labels are verbatim from the real console unless marked "(convention)". VPC calls are EC2 API calls: the API module `vpc` builds its own EC2 client, and the web service `vpc` sits next to EC2. Security groups, Elastic IPs and network interfaces stay in the EC2 service; the VPC side nav links to the EC2 pages. `docs/service-coverage/vpc.md` records what is built. `vpc-gateways.md` specifies NAT gateways and the other gateways, `vpc-security.md` network ACLs, `vpc-endpoints.md` endpoints, `vpc-vpn.md` the VPN pages, `vpc-transit-gateways.md` transit gateways.
+Amazon Virtual Private Cloud (Wave 4). Labels are verbatim from the real console unless marked "(convention)". VPC calls are EC2 API calls: the API module `vpc` builds its own EC2 client, and the web service `vpc` sits next to EC2. Security groups, Elastic IPs and network interfaces stay in the EC2 service; the VPC side nav links to the EC2 pages. `docs/service-coverage/vpc.md` records what is built. `vpc-gateways.md` specifies NAT gateways and the other gateways, `vpc-security.md` network ACLs, `vpc-endpoints.md` endpoints, `vpc-endpoint-services.md` endpoint services, `vpc-vpn.md` the VPN pages, `vpc-transit-gateways.md` transit gateways.
 
 ## Captures
 
@@ -129,6 +129,10 @@ Static segments are registered before the ID parameters.
 | `/vpc/endpoints/:endpointId/manage-subnets`                           | Manage subnets                                                                                               |
 | `/vpc/endpoints/:endpointId/manage-security-groups`                   | Manage security groups                                                                                       |
 | `/vpc/endpoints/:endpointId/manage-policy`                            | Manage policy                                                                                                |
+| `/vpc/endpoint-services`                                              | Endpoint services (`vpc-endpoint-services.md`)                                                               |
+| `/vpc/endpoint-services/create`                                       | Create endpoint service                                                                                      |
+| `/vpc/endpoint-services/:serviceId`                                   | Endpoint service details; `?tab=load-balancers` (default), `endpoint-connections`, `tags`                    |
+| `/vpc/endpoint-services/:serviceId/load-balancers`                    | Associate or disassociate load balancers                                                                     |
 | `/vpc/customer-gateways`                                              | Customer gateways (`vpc-vpn.md`)                                                                             |
 | `/vpc/customer-gateways/create`                                       | Create customer gateway                                                                                      |
 | `/vpc/customer-gateways/:customerGatewayId`                           | Customer gateway details                                                                                     |

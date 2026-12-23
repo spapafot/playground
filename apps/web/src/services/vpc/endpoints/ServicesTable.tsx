@@ -13,6 +13,7 @@ import type { EndpointService } from './endpoints-api';
 import { useEndpointServices } from './endpoints-queries';
 
 const PAGE_SIZE = 10;
+const AWS_OWNER = 'amazon';
 
 const COLUMNS: TableProps.ColumnDefinition<EndpointService>[] = [
   {
@@ -45,7 +46,8 @@ interface ServicesTableProps {
 /** "Services" of the create form: the AWS services an endpoint can connect to. */
 export function ServicesTable({ selected, errorText, onChange }: ServicesTableProps) {
   const services = useEndpointServices();
-  const all = services.data ?? [];
+  // The endpoint services of this account have a category of their own
+  const all = (services.data ?? []).filter(({ owner }) => owner === AWS_OWNER);
   const collection = useCollection(all, {
     filtering: {
       empty: <EmptyState title="No services" description="This Region offers no services." />,

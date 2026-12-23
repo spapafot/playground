@@ -5,7 +5,7 @@ import Header from '@cloudscape-design/components/header';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
@@ -13,7 +13,7 @@ import { NameTagField, TagsContainer } from '../components/NameAndTagsFields';
 import { useFormFlash } from '../components/use-form-flash';
 import { useNameAndTags } from '../components/use-name-and-tags';
 import { useVpcSubnets } from '../subnets/subnets-queries';
-import { endpointPaths } from '../vpc-paths';
+import { endpointPaths, VPC_SEARCH_PARAMS } from '../vpc-paths';
 import { useVpc } from '../vpcs/vpcs-queries';
 import {
   EMPTY_ENDPOINT_DRAFT,
@@ -69,7 +69,12 @@ export function CreateEndpointPage() {
   const flash = useFormFlash('vpc-create-endpoint');
   const createEndpoint = useCreateEndpoint();
   const nameAndTags = useNameAndTags();
-  const [draft, setDraft] = useState<EndpointDraft>(EMPTY_ENDPOINT_DRAFT);
+  const [searchParams] = useSearchParams();
+  const requestedService = searchParams.get(VPC_SEARCH_PARAMS.serviceName) ?? '';
+  const [draft, setDraft] = useState<EndpointDraft>({
+    ...EMPTY_ENDPOINT_DRAFT,
+    category: requestedService ? 'other-services' : EMPTY_ENDPOINT_DRAFT.category,
+  });
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const vpc = useVpc(draft.vpcId ?? '');
   const subnets = useVpcSubnets(draft.vpcId ?? undefined, { enabled: draft.vpcId !== null });
@@ -154,6 +159,7 @@ export function CreateEndpointPage() {
           {draft.category === 'other-services' && (
             <OtherServiceContainer
               service={draft.service}
+              initialServiceName={requestedService}
               errorText={shownErrors.service && 'Enter a service name and verify it.'}
               onChange={selectService}
             />
