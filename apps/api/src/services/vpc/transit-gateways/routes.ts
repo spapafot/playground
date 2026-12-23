@@ -1,0 +1,91 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { validate } from '../../../validation.js';
+import type { VpcContext } from '../vpc-context.js';
+import {
+  ipv4CidrSchema,
+  ipv6CidrSchema,
+  nameSchema,
+  tagsSchema,
+  transitGatewayIdSchema,
+  transitGatewayRouteTableIdSchema,
+} from '../vpc-ids.js';
+import {
+  createTransitGateway,
+  deleteTransitGateway,
+  getTransitGateway,
+  listTransitGateways,
+  updateTransitGateway,
+} from './transit-gateways-service.js';
+
+const HTTP_CREATED = 201;
+const HTTP_NO_CONTENT = 204;
+const MAX_DESCRIPTION_LENGTH = 255;
+const MAX_CIDR_BLOCKS = 5;
+
+const gatewayParam = z.object({ gatewayId: transitGatewayIdSchema });
+// EC2 checks the private ranges
+const asnSchema = z.number().int().positive();
+
+const optionsSchema = z.object({
+  dnsSupport: z.boolean(),
+  vpnEcmpSupport: z.boolean(),
+  securityGroupReferencing: z.boolean(),
+  defaultRouteTableAssociation: z.boolean(),
+  defaultRouteTablePropagation: z.boolean(),
+  cidrBlocks: z.array(z.union([ipv4CidrSchema, ipv6CidrSchema])).max(MAX_CIDR_BLOCKS),
+});
+
+const createSchema = optionsSchema.extend({
+  name: nameSchema.optional(),
+  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+  amazonSideAsn: asnSchema.optional(),
+  tags: tagsSchema.default([]),
+});
+
+const updateSchema = optionsSchema.extend({
+  description: z.string().max(MAX_DESCRIPTION_LENGTH),
+  amazonSideAsn: asnSchema,
+  encryptionSupport: z.boolean(),
+  associationDefaultRouteTableId: transitGatewayRouteTableIdSchema.optional(),
+  propagationDefaultRouteTableId: transitGatewayRouteTableIdSchema.optional(),
+});
+
+/** /api/vpc/transit-gateways: list, details, create, modify, delete. */
+export function createTransitGatewaysRoutes(context: VpcContext) {
+  return new Hono()
+    .get('/', async (request) =>
+      request.json({ transitGateways: await listTransitGateways(context.ec2()) }),
+    )
+    .post('/', validate('json', createSchema), async (request) =>
+      request.json(
+        { transitGateway: await createTransitGateway(context.ec2(), request.req.valid('json')) },
+        HTTP_CREATED,
+      ),
+    )
+    .get('/:gatewayId', validate('param', gatewayParam), async (request) =>
+      request.json({
+        transitGateway: await getTransitGateway(
+          context.ec2(),
+          request.req.valid('param').gatewayId,
+        ),
+      }),
+    )
+    .put(
+      '/:gatewayId',
+      validate('param', gatewayParam),
+      validate('json', updateSchema),
+      async (request) => {
+        await updateTransitGateway(
+          context.ec2(),
+          request.req.valid('param').gatewayId,
+          request.req.valid('json'),
+        );
+        return request.body(null, HTTP_NO_CONTENT);
+      },
+    )
+    .delete('/:gatewayId', validate('param', gatewayParam), async (request) => {
+      await deleteTransitGateway(context.ec2(), request.req.valid('param').gatewayId);
+      return request.body(null, HTTP_NO_CONTENT);
+    });
+}

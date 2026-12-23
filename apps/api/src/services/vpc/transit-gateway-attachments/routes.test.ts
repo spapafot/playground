@@ -1,0 +1,147 @@
+import {
+  CreateTransitGatewayVpcAttachmentCommand,
+  DeleteTransitGatewayVpcAttachmentCommand,
+  DescribeTransitGatewayAttachmentsCommand,
+  DescribeTransitGatewayVpcAttachmentsCommand,
+  EC2Client,
+  ModifyTransitGatewayVpcAttachmentCommand,
+  type TransitGatewayAttachment,
+} from '@aws-sdk/client-ec2';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoutes, createTestContext } from '../vpc-test-context.js';
+import { createTransitGatewayAttachmentsRoutes } from './routes.js';
+
+const ec2Mock = mockClient(EC2Client);
+const ATTACHMENT_ID = 'tgw-attach-0abc';
+const VPC_ATTACHMENT: TransitGatewayAttachment = {
+  TransitGatewayAttachmentId: ATTACHMENT_ID,
+  TransitGatewayId: 'tgw-0abc',
+  ResourceType: 'vpc',
+  ResourceId: 'vpc-0abc',
+  State: 'available',
+  Association: { TransitGatewayRouteTableId: 'tgw-rtb-0abc', State: 'associated' },
+};
+const SETTINGS = {
+  subnetIds: ['subnet-0b', 'subnet-0c'],
+  dnsSupport: true,
+  securityGroupReferencing: false,
+  ipv6Support: false,
+  applianceModeSupport: true,
+};
+const OPTION_VALUES = {
+  DnsSupport: 'enable',
+  SecurityGroupReferencingSupport: 'disable',
+  Ipv6Support: 'disable',
+  ApplianceModeSupport: 'enable',
+};
+
+function call(path: string, method?: string, body?: unknown) {
+  return callRoutes(createTransitGatewayAttachmentsRoutes(createTestContext()), path, method, body);
+}
+
+function mockAttachment(attachment: TransitGatewayAttachment): void {
+  ec2Mock
+    .on(DescribeTransitGatewayAttachmentsCommand)
+    .resolves({ TransitGatewayAttachments: [attachment] });
+  ec2Mock.on(DescribeTransitGatewayVpcAttachmentsCommand).resolves({
+    TransitGatewayVpcAttachments: [
+      { SubnetIds: ['subnet-0a', 'subnet-0b'], Options: { DnsSupport: 'enable' } },
+    ],
+  });
+}
+
+beforeEach(() => {
+  ec2Mock.reset();
+});
+
+describe('/api/vpc/transit-gateway-attachments', () => {
+  it('should show a VPC attachment with its association and its options', async () => {
+    // Arrange
+    mockAttachment(VPC_ATTACHMENT);
+
+    // Act
+    const response = await call(`/${ATTACHMENT_ID}`);
+
+    // Assert
+    expect(response.body).toMatchObject({
+      transitGatewayAttachment: {
+        attachmentId: ATTACHMENT_ID,
+        resourceId: 'vpc-0abc',
+        associationRouteTableId: 'tgw-rtb-0abc',
+        associationState: 'associated',
+        vpcSettings: {
+          subnetIds: ['subnet-0a', 'subnet-0b'],
+          dnsSupport: true,
+          ipv6Support: false,
+        },
+      },
+    });
+  });
+
+  it('should attach a VPC', async () => {
+    // Arrange
+    mockAttachment(VPC_ATTACHMENT);
+    ec2Mock.on(CreateTransitGatewayVpcAttachmentCommand).resolves({
+      TransitGatewayVpcAttachment: { TransitGatewayAttachmentId: ATTACHMENT_ID },
+    });
+
+    // Act
+    const response = await call('/', 'POST', {
+      ...SETTINGS,
+      transitGatewayId: 'tgw-0abc',
+      vpcId: 'vpc-0abc',
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(
+      ec2Mock.commandCalls(CreateTransitGatewayVpcAttachmentCommand)[0]?.args[0].input,
+    ).toMatchObject({
+      TransitGatewayId: 'tgw-0abc',
+      VpcId: 'vpc-0abc',
+      SubnetIds: SETTINGS.subnetIds,
+      Options: OPTION_VALUES,
+    });
+  });
+
+  it('should add and remove only the subnets that changed', async () => {
+    // Arrange
+    mockAttachment(VPC_ATTACHMENT);
+    ec2Mock.on(ModifyTransitGatewayVpcAttachmentCommand).resolves({});
+
+    // Act
+    const response = await call(`/${ATTACHMENT_ID}`, 'PUT', SETTINGS);
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(
+      ec2Mock.commandCalls(ModifyTransitGatewayVpcAttachmentCommand)[0]?.args[0].input,
+    ).toEqual({
+      TransitGatewayAttachmentId: ATTACHMENT_ID,
+      AddSubnetIds: ['subnet-0c'],
+      RemoveSubnetIds: ['subnet-0a'],
+      Options: OPTION_VALUES,
+    });
+  });
+
+  it('should refuse to keep an attachment without a subnet', async () => {
+    // Act
+    const response = await call(`/${ATTACHMENT_ID}`, 'PUT', { ...SETTINGS, subnetIds: [] });
+
+    // Assert
+    expect(response.status).toBe(400);
+  });
+
+  it('should not delete an attachment of another type', async () => {
+    // Arrange
+    mockAttachment({ ...VPC_ATTACHMENT, ResourceType: 'peering', ResourceId: 'tgw-0def' });
+
+    // Act
+    const response = await call(`/${ATTACHMENT_ID}`, 'DELETE');
+
+    // Assert
+    expect(response.status).toBe(409);
+    expect(ec2Mock.commandCalls(DeleteTransitGatewayVpcAttachmentCommand)).toHaveLength(0);
+  });
+});
