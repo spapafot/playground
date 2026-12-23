@@ -36,7 +36,7 @@ describe('applyAllOrNothing', () => {
 
     await expect(
       applyAllOrNothing([async () => firstUndo, async () => secondUndo, fail]),
-    ).rejects.toThrow('no such target Some changes before the failure could not be taken back.');
+    ).rejects.toThrow('no such target. Some changes before the failure could not be taken back.');
 
     expect(firstUndo).toHaveBeenCalledTimes(1);
   });

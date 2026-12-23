@@ -1,3 +1,5 @@
+import { addToMessage } from './vpc-errors.js';
+
 /** Takes one change back. */
 type Undo = () => Promise<unknown>;
 
@@ -16,9 +18,7 @@ export async function applyAllOrNothing(changes: readonly Change[]): Promise<voi
   try {
     for (const change of changes) undos.push(await change());
   } catch (error) {
-    if (!(await takeBack(undos)) && error instanceof Error) {
-      error.message = `${error.message} ${NOT_RESTORED}`;
-    }
+    if (!(await takeBack(undos))) addToMessage(error, NOT_RESTORED);
     throw error;
   }
 }

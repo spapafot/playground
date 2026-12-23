@@ -39,6 +39,13 @@ export function assertAllDeleted(
   );
 }
 
+/** Adds a sentence to the message of an error, which keeps its code and its status. */
+export function addToMessage(error: unknown, sentence: string): void {
+  if (!(error instanceof Error)) return;
+  const message = error.message.trimEnd();
+  error.message = `${/[.!?]$/.test(message) ? message : `${message}.`} ${sentence}`;
+}
+
 /** 400 for input the request schemas cannot check on their own. */
 export function invalidInputError(message: string): VpcRequestError {
   return new VpcRequestError('VALIDATION_ERROR', message, HTTP_BAD_REQUEST);
