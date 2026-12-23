@@ -110,17 +110,17 @@ describe('CreateLaunchTemplatePage', () => {
 
     // Assert
     await screen.findByText(`Successfully created web-servers (${TEMPLATE_ID}).`);
+    const settings = {
+      imageId: 'ami-0000000000000004c',
+      instanceType: 't3.small',
+      keyName: 'deploy',
+      subnetId: SUBNET_A,
+      securityGroupIds: [DEFAULT_GROUP_ID],
+      stopProtection: true,
+    };
+    // The source lets the API keep what the form has no field for
     expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.templates)).toMatchObject([
-      {
-        data: {
-          imageId: 'ami-0000000000000004c',
-          instanceType: 't3.small',
-          keyName: 'deploy',
-          subnetId: SUBNET_A,
-          securityGroupIds: [DEFAULT_GROUP_ID],
-          stopProtection: true,
-        },
-      },
+      { source: { instanceId, settings }, data: settings },
     ]);
   });
 
@@ -330,7 +330,16 @@ describe('CreateLaunchTemplateVersionPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.versions(TEMPLATE_ID))).toEqual([
       {
         versionDescription: 'bigger',
-        sourceVersion: '1',
+        source: {
+          launchTemplateId: TEMPLATE_ID,
+          version: '1',
+          settings: {
+            imageId: 'ami-0000000000000004c',
+            instanceType: 't3.micro',
+            securityGroupIds: [DEFAULT_GROUP_ID],
+            monitoring: true,
+          },
+        },
         data: {
           imageId: 'ami-0000000000000004c',
           instanceType: 't3.small',
@@ -341,7 +350,7 @@ describe('CreateLaunchTemplateVersionPage', () => {
     ]);
   });
 
-  it('should drop the source version when a field of it is no longer included', async () => {
+  it('should name the source also when a field of it is no longer included', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockVersionApi();
@@ -360,6 +369,17 @@ describe('CreateLaunchTemplateVersionPage', () => {
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.versions(TEMPLATE_ID))).toEqual([
         {
+          // The API takes the monitoring away, and keeps what the form has no field for
+          source: {
+            launchTemplateId: TEMPLATE_ID,
+            version: '1',
+            settings: {
+              imageId: 'ami-0000000000000004c',
+              instanceType: 't3.micro',
+              securityGroupIds: [DEFAULT_GROUP_ID],
+              monitoring: true,
+            },
+          },
           data: {
             imageId: 'ami-0000000000000004c',
             instanceType: 't3.micro',

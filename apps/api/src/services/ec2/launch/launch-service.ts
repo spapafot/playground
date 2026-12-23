@@ -8,10 +8,8 @@ import {
   paginateDescribeInstanceTypeOfferings,
   paginateDescribeSubnets,
 } from '@aws-sdk/client-ec2';
-import {
-  type LaunchSettingsInput,
-  toRunInstancesFields,
-} from '../launch-templates/launch-settings.js';
+import type { LaunchSettingsInput } from '../launch-templates/launch-settings.js';
+import { type SettingsSource, toLaunchFieldsFrom } from '../launch-templates/settings-source.js';
 import { ec2Error } from '../security-groups/network-security-helpers.js';
 import {
   NEW_SECURITY_GROUP_PLACEHOLDER,
@@ -29,8 +27,11 @@ const DRY_RUN_PASSED = 'DryRunOperation';
 export interface LaunchInput {
   count: number;
   settings: LaunchSettingsInput;
-  /** Launch from this template version; settings then hold only the overrides. */
-  launchTemplate?: { launchTemplateId: string; version: string };
+  /**
+   * What the form started from: the version of a template to launch from, or the instance of
+   * "Launch more like this".
+   */
+  source?: SettingsSource;
   /**
    * "No preference": a default subnet of this VPC in a zone that offers the type. The zone is
    * given when the launch uses capacity that exists in one zone only.
@@ -72,16 +73,12 @@ function isDryRunPass(error: unknown): boolean {
   return error instanceof Error && error.name === DRY_RUN_PASSED;
 }
 
-/** Adds a group to the request, on network interface 0 when the request uses one. */
-function withSecurityGroup(request: RunInstancesRequest, groupId: string): RunInstancesRequest {
-  const [primary, ...others] = request.NetworkInterfaces ?? [];
-  if (primary) {
-    return {
-      ...request,
-      NetworkInterfaces: [{ ...primary, Groups: [...(primary.Groups ?? []), groupId] }, ...others],
-    };
-  }
-  return { ...request, SecurityGroupIds: [...(request.SecurityGroupIds ?? []), groupId] };
+function withSecurityGroup(
+  settings: LaunchSettingsInput,
+  groupId: string | null,
+): LaunchSettingsInput {
+  if (!groupId) return settings;
+  return { ...settings, securityGroupIds: [...(settings.securityGroupIds ?? []), groupId] };
 }
 
 export function createLaunchService(getClient: () => EC2Client) {
@@ -145,27 +142,31 @@ export function createLaunchService(getClient: () => EC2Client) {
     return subnet.SubnetId;
   }
 
-  async function buildRequest(input: LaunchInput): Promise<RunInstancesRequest> {
-    const settings = input.pickSubnet
-      ? {
-          ...input.settings,
-          subnetId: await pickSubnet(
-            input.pickSubnet.vpcId,
-            input.settings.instanceType ?? input.pickSubnet.instanceType,
-            input.pickSubnet.availabilityZone,
-          ),
-        }
-      : input.settings;
+  async function withSubnet(input: LaunchInput): Promise<LaunchSettingsInput> {
+    if (!input.pickSubnet) return input.settings;
+    return {
+      ...input.settings,
+      subnetId: await pickSubnet(
+        input.pickSubnet.vpcId,
+        input.settings.instanceType ?? input.pickSubnet.instanceType,
+        input.pickSubnet.availabilityZone,
+      ),
+    };
+  }
+
+  async function buildRequest(
+    input: LaunchInput,
+    settings: LaunchSettingsInput,
+  ): Promise<RunInstancesRequest> {
+    const { source } = input;
     return {
       MinCount: input.count,
       MaxCount: input.count,
-      LaunchTemplate: input.launchTemplate
-        ? {
-            LaunchTemplateId: input.launchTemplate.launchTemplateId,
-            Version: input.launchTemplate.version,
-          }
-        : undefined,
-      ...toRunInstancesFields(settings),
+      LaunchTemplate:
+        source && 'launchTemplateId' in source
+          ? { LaunchTemplateId: source.launchTemplateId, Version: source.version }
+          : undefined,
+      ...(await toLaunchFieldsFrom(getClient(), source, settings)),
     };
   }
 
@@ -180,21 +181,24 @@ export function createLaunchService(getClient: () => EC2Client) {
 
   return {
     async previewLaunch(input: LaunchInput): Promise<LaunchPreview> {
-      const request = await buildRequest(input);
       const group = input.createSecurityGroup;
+      const settings = await withSubnet(input);
       return {
         createSecurityGroup: group ? toCreateSecurityGroupRequest(group) : null,
         authorizeSecurityGroupIngress: group
           ? toAuthorizeIngressRequest(group, NEW_SECURITY_GROUP_PLACEHOLDER)
           : null,
-        runInstances: group ? withSecurityGroup(request, NEW_SECURITY_GROUP_PLACEHOLDER) : request,
+        runInstances: await buildRequest(
+          input,
+          withSecurityGroup(settings, group ? NEW_SECURITY_GROUP_PLACEHOLDER : null),
+        ),
       };
     },
 
     async launchInstances(input: LaunchInput): Promise<LaunchResult> {
       const client = getClient();
-      const request = await buildRequest(input);
-      await dryRun(request);
+      const settings = await withSubnet(input);
+      await dryRun(await buildRequest(input, settings));
       const steps: LaunchStep[] = [step('Initializing requests', 'succeeded')];
 
       const group = input.createSecurityGroup;
@@ -210,7 +214,7 @@ export function createLaunchService(getClient: () => EC2Client) {
           steps.push(step('Creating security group rules', 'skipped'));
         }
         const response = await client.send(
-          new RunInstancesCommand(groupId ? withSecurityGroup(request, groupId) : request),
+          new RunInstancesCommand(await buildRequest(input, withSecurityGroup(settings, groupId))),
         );
         const instances = response.Instances ?? [];
         steps.push(step('Launch initiation', 'succeeded'));

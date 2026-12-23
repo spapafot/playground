@@ -2,7 +2,6 @@ import type { CapacityReservationSummary } from '../capacity-reservations/capaci
 import { HOST_TENANCY } from '../dedicated-hosts/dedicated-host-rules';
 import type { DedicatedHost } from '../dedicated-hosts/dedicated-host-types';
 import type { ImageSummary } from '../images/images-types';
-import type { InstanceDetail } from '../instances/instances-types';
 import type {
   LaunchSettingsInput,
   LaunchTagResourceType,
@@ -10,7 +9,6 @@ import type {
   Switch,
   WizardSecurityGroupInput,
 } from '../launch-templates/launch-templates-types';
-import type { Ec2Tag } from '../shared/ec2-shared-types';
 import type { VolumeSettingsErrors } from '../volumes/volume-type-limits';
 import {
   EMPTY_ADVANCED_DRAFT,
@@ -64,8 +62,11 @@ const MAX_HOP_LIMIT = 64;
 const SSH_PORT = 22;
 const HTTPS_PORT = 443;
 const HTTP_PORT = 80;
-/** Tags that AWS services own, which "Launch more like this" does not copy. */
-const AWS_TAG_PREFIX = 'aws:';
+const LAUNCH_TAG_RESOURCE_TYPES: readonly LaunchTagResourceType[] = [
+  'instance',
+  'volume',
+  'network-interface',
+];
 const IPV4_CIDR_PATTERN =
   /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}\/(3[0-2]|[12]?\d)$/;
 
@@ -286,14 +287,12 @@ export function opensToAnywhere(rules: WizardRulesDraft): boolean {
 }
 
 function tagSpecificationsOf(tags: readonly LaunchTagDraft[]) {
-  const specifications = (['instance', 'volume', 'network-interface'] as const).map(
-    (resourceType) => ({
-      resourceType,
-      tags: tags
-        .filter((tag) => tag.key.trim() && tag.resourceTypes.includes(resourceType))
-        .map((tag) => ({ key: tag.key.trim(), value: tag.value })),
-    }),
-  );
+  const specifications = LAUNCH_TAG_RESOURCE_TYPES.map((resourceType) => ({
+    resourceType,
+    tags: tags
+      .filter((tag) => tag.key.trim() && tag.resourceTypes.includes(resourceType))
+      .map((tag) => ({ key: tag.key.trim(), value: tag.value })),
+  }));
   const used = specifications.filter((specification) => specification.tags.length > 0);
   return used.length > 0 ? used : undefined;
 }
@@ -361,10 +360,6 @@ export function toLaunchSettings(draft: LaunchDraft): LaunchSettingsInput {
   });
 }
 
-function sameValue(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
 type SettingName = keyof LaunchSettingsInput;
 
 /**
@@ -390,33 +385,8 @@ function hasInterfaces(settings: LaunchSettingsInput): boolean {
   return settings.primaryInterface !== undefined || settings.associatePublicIpAddress !== undefined;
 }
 
-/**
- * The fields of a launch from a template that differ from the template's own: only those go
- * into RunInstances as overrides. `placesInstance`: the API adds a subnet or a security group,
- * which must land on the template's network interface when it has one.
- */
-export function settingsOverrides(
-  current: LaunchSettingsInput,
-  base: LaunchSettingsInput,
-  placesInstance = false,
-): LaunchSettingsInput {
-  const areInterfacesJoint = hasInterfaces(current) || hasInterfaces(base);
-  const jointSettings = areInterfacesJoint ? [...JOINT_SETTINGS, NETWORK_SETTINGS] : JOINT_SETTINGS;
-  const names = new Set([...Object.keys(current), ...Object.keys(base)] as SettingName[]);
-  const changed = [...names].filter((name) => !sameValue(current[name], base[name]));
-  if (placesInstance && hasInterfaces(base)) changed.push('primaryInterface');
-  const sent = changed.flatMap(
-    (name) => jointSettings.find((joint) => joint.includes(name)) ?? [name],
-  );
-  const overrides = Object.fromEntries(sent.map((name) => [name, current[name]]));
-  if (areInterfacesJoint && sent.includes('primaryInterface')) {
-    overrides.primaryInterface ??= {};
-  }
-  return withoutUndefined(overrides);
-}
-
 /** The fields the base has and the current settings leave out ("Don't include" chosen). */
-export function removedSettings(
+function removedSettings(
   current: LaunchSettingsInput,
   base: LaunchSettingsInput,
 ): Array<keyof LaunchSettingsInput> {
@@ -432,7 +402,11 @@ function tenancyOf(value: string | null): LaunchTenancy | null {
 function tagDraftsOf(specifications: LaunchTemplateData['tagSpecifications']): LaunchTagDraft[] {
   const rows: LaunchTagDraft[] = [];
   for (const specification of specifications) {
-    const resourceType = specification.resourceType as LaunchTagResourceType;
+    const resourceType = LAUNCH_TAG_RESOURCE_TYPES.find(
+      (type) => type === specification.resourceType,
+    );
+    // The API keeps the tags of the types that the form does not offer
+    if (!resourceType) continue;
     for (const tag of specification.tags) {
       const row = rows.find((item) => item.key === tag.key && item.value === tag.value);
       if (row) row.resourceTypes.push(resourceType);
@@ -495,59 +469,6 @@ export function draftFromTemplateData(
     metadataTags: switchOf(data.metadataOptions?.instanceMetadataTags),
     userData: userData ?? data.userData ?? '',
     userDataEncoded: data.userData !== null && userData === null,
-  };
-}
-
-function userTags(tags: readonly Ec2Tag[]): LaunchTagDraft[] {
-  const copied = tags
-    .filter((tag) => !tag.key.startsWith(AWS_TAG_PREFIX))
-    .map((tag): LaunchTagDraft => ({ ...tag, resourceTypes: ['instance'] }));
-  return [
-    ...copied.filter((tag) => tag.key === NAME_TAG_KEY),
-    ...copied.filter((tag) => tag.key !== NAME_TAG_KEY),
-  ];
-}
-
-/**
- * "Launch more like this": the AMI, type, key, security groups, subnet, tags, user data,
- * monitoring, IAM profile and metadata options of the instance.
- */
-export function draftFromInstance(
-  instance: InstanceDetail,
-  userData: string,
-  image?: ImageSummary,
-): LaunchDraft {
-  const metadata = instance.metadataOptions;
-  const hopLimit = metadata?.httpPutResponseHopLimit;
-  return {
-    ...createLaunchDraft('launch', image),
-    tags: userTags(instance.tags),
-    imageId: instance.imageId,
-    instanceType: instance.instanceType ?? DEFAULT_INSTANCE_TYPE,
-    keyName: instance.keyName,
-    vpcId: instance.vpcId,
-    subnetId: instance.subnetId,
-    firewall: 'existing',
-    securityGroupIds: instance.securityGroups.map((group) => group.groupId),
-    iamInstanceProfileArn: instance.iamInstanceProfileArn,
-    placementGroupName: instance.placementGroupName,
-    tenancy: instance.tenancy === 'default' ? null : tenancyOf(instance.tenancy),
-    hostId: instance.hostId,
-    shutdownBehavior: instance.shutdownBehavior === 'terminate' ? 'terminate' : 'stop',
-    terminationProtection: instance.terminationProtection || null,
-    stopProtection: instance.stopProtection || null,
-    ebsOptimized: instance.ebsOptimized || null,
-    monitoring: instance.monitoring === 'enabled' || instance.monitoring === 'pending',
-    metadataAccessible: switchOf(metadata?.httpEndpoint) ?? 'enabled',
-    metadataIpv6: switchOf(metadata?.httpProtocolIpv6),
-    metadataVersion:
-      metadata?.httpTokens === 'optional' || metadata?.httpTokens === 'required'
-        ? metadata.httpTokens
-        : 'required',
-    metadataHopLimit: hopLimit ? String(hopLimit) : DEFAULT_HOP_LIMIT,
-    metadataTags: switchOf(metadata?.instanceMetadataTags),
-    userData,
-    userDataEncoded: false,
   };
 }
 

@@ -16,6 +16,8 @@ export type InterfaceType = 'interface' | 'efa' | 'efa-only';
 export interface NetworkInterfaceDraft {
   /** Names the row while interfaces are added and removed. */
   id: string;
+  /** The position in the source of the form; null for an interface added here. */
+  sourceIndex: number | null;
   /** An existing interface to attach; null creates a new one. */
   networkInterfaceId: string | null;
   description: string;
@@ -44,6 +46,7 @@ export interface NetworkInterfaceErrors {
 export function newInterface(deleteOnTermination: boolean | null): NetworkInterfaceDraft {
   return {
     id: crypto.randomUUID(),
+    sourceIndex: null,
     networkInterfaceId: null,
     description: '',
     subnetId: null,
@@ -87,8 +90,10 @@ export function fitInterfaces(
 }
 
 function toInterfaceInput(item: NetworkInterfaceDraft): NetworkInterfaceInput {
-  if (item.networkInterfaceId) return { networkInterfaceId: item.networkInterfaceId };
+  const source = item.sourceIndex === null ? {} : { sourceIndex: item.sourceIndex };
+  if (item.networkInterfaceId) return { ...source, networkInterfaceId: item.networkInterfaceId };
   return {
+    ...source,
     ...(item.description ? { description: item.description } : {}),
     ...(item.subnetId ? { subnetId: item.subnetId } : {}),
     ...(item.securityGroupIds.length > 0 ? { securityGroupIds: item.securityGroupIds } : {}),
@@ -120,10 +125,12 @@ export function toInterfaceInputs(interfaces: readonly NetworkInterfaceDraft[]):
 export function interfacesFromTemplate(
   interfaces: readonly LaunchTemplateNetworkInterface[],
 ): NetworkInterfaceDraft[] {
-  return [...interfaces]
+  return interfaces
+    .map((item, sourceIndex) => ({ ...item, sourceIndex }))
     .sort((a, b) => (a.deviceIndex ?? 0) - (b.deviceIndex ?? 0))
     .map((item, index) => ({
       ...newInterface(item.deleteOnTermination),
+      sourceIndex: item.sourceIndex,
       networkInterfaceId: item.networkInterfaceId,
       description: item.description ?? '',
       // The form's own Subnet and Firewall fields hold those of the primary interface

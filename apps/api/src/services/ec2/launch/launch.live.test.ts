@@ -248,7 +248,7 @@ describeLive('EC2 launch against the emulator', () => {
     // Act
     const result = await launch({
       count: 1,
-      launchTemplate: { launchTemplateId: launchTemplateId, version: '$Default' },
+      source: { launchTemplateId, version: '$Default', settings: {} },
       settings: { instanceType: 't3.small' },
     });
 
@@ -293,7 +293,7 @@ describeLive('EC2 launch against the emulator', () => {
     });
     const copy = await launch({
       count: 1,
-      launchTemplate: { launchTemplateId, version: '1' },
+      source: { launchTemplateId, version: '1', settings: {} },
       settings: {},
     });
 
@@ -427,7 +427,7 @@ describeLive('EC2 launch against the emulator', () => {
     const fromTemplate = await launch({
       count: 1,
       settings: {},
-      launchTemplate: { launchTemplateId: templateId, version: '1' },
+      source: { launchTemplateId: templateId, version: '1', settings: {} },
       pickSubnet,
     });
     const instanceIds = [...direct.instanceIds, ...fromTemplate.instanceIds];
@@ -505,10 +505,11 @@ describeLive('EC2 launch against the emulator', () => {
     });
 
     // Act
+    const settings = { primaryInterface: { sourceIndex: 0 }, associatePublicIpAddress: false };
     const result = await launch({
       count: 1,
-      settings: { primaryInterface: {}, associatePublicIpAddress: false },
-      launchTemplate: { launchTemplateId, version: '1' },
+      settings,
+      source: { launchTemplateId, version: '1', settings },
       pickSubnet: { vpcId, instanceType: INSTANCE_TYPE },
       createSecurityGroup: { groupName: name, description: name, vpcId, ingress: [] },
     });

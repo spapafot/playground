@@ -19,6 +19,7 @@ export const AL2023_TITLE = 'al2023-ami-2023.8.20251104.0-kernel-6.18';
 export const launchApiUrls = {
   launch: '/api/ec2/launch',
   preview: '/api/ec2/launch/preview',
+  instanceData: (instanceId: string) => `/api/ec2/launch/instance-data/${instanceId}`,
   templates: '/api/ec2/launch-templates',
   template: (launchTemplateId: string) => `/api/ec2/launch-templates/${launchTemplateId}`,
   versions: (launchTemplateId: string) => `/api/ec2/launch-templates/${launchTemplateId}/versions`,

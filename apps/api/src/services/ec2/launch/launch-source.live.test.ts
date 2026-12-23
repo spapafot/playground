@@ -1,0 +1,317 @@
+import {
+  CreateLaunchTemplateCommand,
+  DeleteLaunchTemplateCommand,
+  DescribeImagesCommand,
+  DescribeInstanceAttributeCommand,
+  DescribeInstancesCommand,
+  DescribeLaunchTemplateVersionsCommand,
+  DescribeSecurityGroupsCommand,
+  DescribeSubnetsCommand,
+  EC2Client,
+  type Instance,
+  type RequestLaunchTemplateData,
+  RunInstancesCommand,
+} from '@aws-sdk/client-ec2';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { loadConfig } from '../../../config.js';
+import { ClientFactory } from '../../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../../emulator/connection.js';
+import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { LaunchTemplateData } from '../launch-templates/launch-settings.js';
+import type { LaunchTemplateVersionSummary } from '../launch-templates/launch-templates-service.js';
+import type { LaunchResult } from './launch-service.js';
+
+const NAME_PREFIX = 'lc-ec2-source';
+const HTTP_CREATED = 201;
+const STATE_TIMEOUT_MS = 10_000;
+const POLL_INTERVAL_MS = 250;
+const ROOT_DEVICE = '/dev/xvda';
+/** A gzip header: user data that is not text. */
+const BINARY_USER_DATA = Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0xff, 0xfe]).toString('base64');
+
+const app = liveApp();
+const config = loadConfig();
+const getClient = new ClientFactory(config, new EmulatorConnection(config)).provider(
+  'ec2-source-live',
+  (base) => new EC2Client(base),
+);
+const templateIds: string[] = [];
+const instanceIds: string[] = [];
+let imageId = '';
+let subnetId = '';
+let groupId = '';
+
+function send(path: string, body?: unknown) {
+  return app.request(`/api/ec2${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function createTemplate(data: RequestLaunchTemplateData): Promise<string> {
+  const response = await getClient().send(
+    new CreateLaunchTemplateCommand({
+      LaunchTemplateName: uniqueName(NAME_PREFIX),
+      LaunchTemplateData: data,
+    }),
+  );
+  const launchTemplateId = response.LaunchTemplate?.LaunchTemplateId ?? '';
+  templateIds.push(launchTemplateId);
+  return launchTemplateId;
+}
+
+async function readVersion(launchTemplateId: string, version: number) {
+  const response = await getClient().send(
+    new DescribeLaunchTemplateVersionsCommand({
+      LaunchTemplateId: launchTemplateId,
+      Versions: [String(version)],
+    }),
+  );
+  return response.LaunchTemplateVersions?.[0]?.LaunchTemplateData;
+}
+
+/** The volumes and the addresses show once the instance runs. */
+async function waitForRunning(instanceId: string): Promise<Instance | undefined> {
+  const deadline = Date.now() + STATE_TIMEOUT_MS;
+  for (;;) {
+    const response = await getClient().send(
+      new DescribeInstancesCommand({ InstanceIds: [instanceId] }),
+    );
+    const instance = response.Reservations?.[0]?.Instances?.[0];
+    if (instance?.State?.Name === 'running' || Date.now() > deadline) return instance;
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+}
+
+async function launch(body: object): Promise<Instance | undefined> {
+  const response = await send('/launch', body);
+  const json = (await response.json()) as { launch: LaunchResult };
+  expect(response.status, JSON.stringify(json)).toBe(HTTP_CREATED);
+  instanceIds.push(...json.launch.instanceIds);
+  return waitForRunning(json.launch.instanceIds[0] ?? '');
+}
+
+beforeAll(async () => {
+  const client = getClient();
+  const images = await client.send(
+    new DescribeImagesCommand({
+      Owners: ['amazon'],
+      Filters: [
+        { Name: 'name', Values: ['al2023-ami-2023*'] },
+        { Name: 'architecture', Values: ['x86_64'] },
+      ],
+    }),
+  );
+  imageId = images.Images?.[0]?.ImageId ?? '';
+  const subnets = await client.send(
+    new DescribeSubnetsCommand({
+      Filters: [
+        { Name: 'default-for-az', Values: ['true'] },
+        { Name: 'availability-zone', Values: ['us-east-1a'] },
+      ],
+    }),
+  );
+  subnetId = subnets.Subnets?.[0]?.SubnetId ?? '';
+  const groups = await client.send(
+    new DescribeSecurityGroupsCommand({
+      Filters: [
+        { Name: 'group-name', Values: ['default'] },
+        { Name: 'vpc-id', Values: [subnets.Subnets?.[0]?.VpcId ?? ''] },
+      ],
+    }),
+  );
+  groupId = groups.SecurityGroups?.[0]?.GroupId ?? '';
+});
+
+afterAll(async () => {
+  if (instanceIds.length > 0) await send('/instances/terminate', { instanceIds });
+  for (const launchTemplateId of templateIds) {
+    await getClient().send(new DeleteLaunchTemplateCommand({ LaunchTemplateId: launchTemplateId }));
+  }
+});
+
+describeLive('EC2 launches and templates that start from a source', () => {
+  it('should keep what the form lacks in a new version that also leaves a setting out', async () => {
+    // Arrange
+    const stored: RequestLaunchTemplateData = {
+      ImageId: imageId,
+      InstanceType: 't3.micro',
+      KeyName: 'deploy',
+      KernelId: 'aki-0123456789abcdef0',
+      LicenseSpecifications: [
+        {
+          LicenseConfigurationArn:
+            'arn:aws:license-manager:us-east-1:000000000000:license-configuration:lic-0a',
+        },
+      ],
+      NetworkInterfaces: [
+        {
+          DeviceIndex: 0,
+          SubnetId: subnetId,
+          Groups: [groupId],
+          Ipv6AddressCount: 1,
+          ConnectionTrackingSpecification: { TcpEstablishedTimeout: 600 },
+        },
+      ],
+      BlockDeviceMappings: [
+        { DeviceName: '/dev/sdb', VirtualName: 'ephemeral0' },
+        { DeviceName: ROOT_DEVICE, Ebs: { VolumeSize: 9, VolumeInitializationRate: 200 } },
+      ],
+      TagSpecifications: [
+        { ResourceType: 'spot-instances-request', Tags: [{ Key: 'team', Value: 'ops' }] },
+      ],
+    };
+    const launchTemplateId = await createTemplate(stored);
+    const settings = {
+      imageId,
+      instanceType: 't3.micro',
+      keyName: 'deploy',
+      subnetId,
+      securityGroupIds: [groupId],
+      primaryInterface: { sourceIndex: 0 },
+      rootVolume: { sourceIndex: 1, deviceName: ROOT_DEVICE, sizeGiB: 9 },
+    };
+
+    // Act
+    const response = await send(`/launch-templates/${launchTemplateId}/versions`, {
+      source: { launchTemplateId, version: '1', settings },
+      data: {
+        ...settings,
+        keyName: undefined,
+        rootVolume: { ...settings.rootVolume, sizeGiB: 12 },
+        primaryInterface: { sourceIndex: 0, description: 'web' },
+      },
+    });
+
+    // Assert
+    expect(response.status).toBe(HTTP_CREATED);
+    const { launchTemplateVersion } = (await response.json()) as {
+      launchTemplateVersion: LaunchTemplateVersionSummary;
+    };
+    const { KeyName: storedKey, ...kept } = stored;
+    expect(storedKey).toBe('deploy');
+    expect(await readVersion(launchTemplateId, launchTemplateVersion.versionNumber)).toEqual({
+      ...kept,
+      NetworkInterfaces: [{ ...stored.NetworkInterfaces?.[0], Description: 'web' }],
+      BlockDeviceMappings: [
+        stored.BlockDeviceMappings?.[0],
+        { DeviceName: ROOT_DEVICE, Ebs: { VolumeSize: 12, VolumeInitializationRate: 200 } },
+      ],
+    });
+  });
+
+  it('should launch from a template without losing the addresses and volumes it sets', async () => {
+    // Arrange
+    const launchTemplateId = await createTemplate({
+      ImageId: imageId,
+      InstanceType: 't3.micro',
+      NetworkInterfaces: [
+        {
+          DeviceIndex: 0,
+          SubnetId: subnetId,
+          Groups: [groupId],
+          SecondaryPrivateIpAddressCount: 2,
+        },
+      ],
+      BlockDeviceMappings: [
+        { DeviceName: ROOT_DEVICE, Ebs: { VolumeSize: 9 } },
+        { DeviceName: '/dev/sdf', Ebs: { VolumeSize: 3, DeleteOnTermination: true } },
+      ],
+    });
+    const settings = {
+      imageId,
+      instanceType: 't3.micro',
+      subnetId,
+      securityGroupIds: [groupId],
+      primaryInterface: { sourceIndex: 0, secondaryPrivateIpAddressCount: 2 },
+      rootVolume: { sourceIndex: 0, deviceName: ROOT_DEVICE, sizeGiB: 9 },
+      additionalVolumes: [{ sourceIndex: 1, deviceName: '/dev/sdf', sizeGiB: 3 }],
+    };
+
+    // Act
+    const instance = await launch({
+      count: 1,
+      source: { launchTemplateId, version: '1', settings },
+      settings: {
+        ...settings,
+        primaryInterface: { ...settings.primaryInterface, description: 'web' },
+        rootVolume: { ...settings.rootVolume, sizeGiB: 10 },
+      },
+    });
+
+    // Assert
+    const primary = instance?.NetworkInterfaces?.[0];
+    expect(primary?.Description).toBe('web');
+    expect(primary?.PrivateIpAddresses).toHaveLength(3);
+    expect(instance?.BlockDeviceMappings?.map((device) => device.DeviceName).sort()).toEqual([
+      '/dev/sdf',
+      ROOT_DEVICE,
+    ]);
+  });
+
+  it('should launch an instance like another one, with the settings that the form lacks', async () => {
+    // Arrange
+    const run = await getClient().send(
+      new RunInstancesCommand({
+        ImageId: imageId,
+        InstanceType: 't3.micro',
+        MinCount: 1,
+        MaxCount: 1,
+        NetworkInterfaces: [
+          {
+            DeviceIndex: 0,
+            SubnetId: subnetId,
+            Groups: [groupId],
+            SecondaryPrivateIpAddressCount: 1,
+            AssociatePublicIpAddress: true,
+          },
+        ],
+        BlockDeviceMappings: [{ DeviceName: '/dev/sdf', Ebs: { VolumeSize: 2 } }],
+        CreditSpecification: { CpuCredits: 'standard' },
+        MaintenanceOptions: { AutoRecovery: 'disabled' },
+        UserData: BINARY_USER_DATA,
+      }),
+    );
+    const sourceId = run.Instances?.[0]?.InstanceId ?? '';
+    instanceIds.push(sourceId);
+
+    // Act
+    const response = await send(`/launch/instance-data/${sourceId}`);
+    const { data } = (await response.json()) as { data: LaunchTemplateData };
+    const settings = {
+      imageId: data.imageId,
+      instanceType: data.instanceType,
+      subnetId: data.subnetId,
+      securityGroupIds: data.securityGroupIds,
+      associatePublicIpAddress: data.associatePublicIpAddress,
+      primaryInterface: { sourceIndex: 0 },
+      userData: data.userData,
+    };
+    const instance = await launch({
+      count: 1,
+      source: { instanceId: sourceId, settings },
+      settings: { ...settings, instanceType: 't3.small' },
+    });
+
+    // Assert
+    expect(data.blockDevices).toEqual([]);
+    expect(data.userData).toBe(BINARY_USER_DATA);
+    expect(instance).toMatchObject({
+      InstanceType: 't3.small',
+      MaintenanceOptions: { AutoRecovery: 'disabled' },
+    });
+    expect(instance?.NetworkInterfaces?.[0]?.PrivateIpAddresses).toHaveLength(2);
+    expect(instance?.PublicIpAddress).toBeTruthy();
+    expect(instance?.BlockDeviceMappings?.map((device) => device.DeviceName)).toEqual([
+      ROOT_DEVICE,
+    ]);
+    const userData = await getClient().send(
+      new DescribeInstanceAttributeCommand({
+        InstanceId: instance?.InstanceId,
+        Attribute: 'userData',
+      }),
+    );
+    expect(userData.UserData?.Value).toBe(BINARY_USER_DATA);
+  });
+});

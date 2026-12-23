@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createHost, HOST_ID } from '../dedicated-hosts/dedicated-hosts-test-data';
 import { EMPTY_SPOT_DRAFT } from './launch-advanced';
-import {
-  createLaunchDraft,
-  settingsOverrides,
-  toLaunchSettings,
-  type LaunchDraft,
-} from './launch-draft';
+import { createLaunchDraft, toLaunchSettings, type LaunchDraft } from './launch-draft';
 import { validateHost } from './launch-host';
 
 function hostDraft(overrides: Partial<LaunchDraft> = {}): LaunchDraft {
@@ -63,16 +58,11 @@ describe('launch onto a Dedicated Host', () => {
     expect(hostError({ hostId: null }, template)).toBe('Select a Dedicated Host.');
   });
 
-  it('should send the host with its tenancy only, and replace the placement as a whole', () => {
+  it('should send the host with its tenancy only', () => {
     const base = toLaunchSettings(hostDraft());
     const shared = toLaunchSettings(hostDraft({ tenancy: 'default' }));
 
     expect(base).toMatchObject({ tenancy: 'host', hostId: HOST_ID });
     expect(shared).not.toHaveProperty('hostId');
-    expect(settingsOverrides(shared, base)).toEqual({ tenancy: 'default' });
-    expect(settingsOverrides({ ...base, hostId: 'h-0b' }, base)).toEqual({
-      tenancy: 'host',
-      hostId: 'h-0b',
-    });
   });
 });

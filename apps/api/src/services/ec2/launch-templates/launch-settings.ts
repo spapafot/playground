@@ -20,6 +20,8 @@ import { type Ec2Tag, toTags } from '../ec2-mappers.js';
 /** Family, a dot, then the size: t3.micro, m7i-flex.large, u-6tb1.112xlarge. */
 const INSTANCE_TYPE_PATTERN = /^[a-z0-9-]+\.[a-z0-9-]+$/;
 const HOST_ID_PATTERN = /^h-[0-9a-f]+$/;
+/** An AMI ID, or the Systems Manager parameter that a launch template can name instead. */
+const IMAGE_ID_PATTERN = /^(ami-[0-9a-f]+|resolve:ssm:\S+)$/;
 const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
 // EC2 limits: 16 KB of user data before encoding, hop limit 1-64, 50 tags, 5 security groups
 const MAX_USER_DATA_BYTES = 16 * 1024;
@@ -70,7 +72,11 @@ export const instanceTypeSchema = z
   .max(MAX_INSTANCE_TYPE_LENGTH)
   .regex(INSTANCE_TYPE_PATTERN, 'Expected an instance type such as t3.micro');
 
+/** The position in the source of the form (a template version or an instance); new ones have none. */
+const sourceIndexSchema = z.number().int().min(0).optional();
+
 const volumeFields = {
+  sourceIndex: sourceIndexSchema,
   deviceName: z.string().min(1).max(MAX_NAME_LENGTH),
   sizeGiB: z.number().int().min(1).max(MAX_VOLUME_SIZE_GIB).optional(),
   iops: z.number().int().positive().optional(),
@@ -102,6 +108,7 @@ const MAX_ENA_QUEUES = 128;
 
 /** What "Advanced network configuration" sets on one interface. */
 const interfaceSchema = z.object({
+  sourceIndex: sourceIndexSchema,
   /** Attaches an existing interface, which keeps its own subnet, addresses and groups. */
   networkInterfaceId: z
     .string()
@@ -177,10 +184,7 @@ const capacityReservationSchema = z.union([
  */
 export const launchSettingsSchema = z
   .object({
-    imageId: z
-      .string()
-      .regex(/^ami-[0-9a-f]+$/, 'Expected an AMI ID such as ami-0abc')
-      .optional(),
+    imageId: z.string().regex(IMAGE_ID_PATTERN, 'Expected an AMI ID such as ami-0abc').optional(),
     instanceType: instanceTypeSchema.optional(),
     keyName: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
     securityGroupIds: z.array(securityGroupIdSchema).max(MAX_SECURITY_GROUPS).optional(),
@@ -288,6 +292,8 @@ export interface LaunchTemplateBlockDevice {
   encrypted: boolean | null;
   kmsKeyId: string | null;
   deleteOnTermination: boolean | null;
+  /** False for an instance store volume, or a device that the template takes out of the AMI. */
+  isEbs: boolean;
 }
 
 export interface LaunchTemplateTagSpecificationSummary {
@@ -407,6 +413,7 @@ function toBlockDevice(mapping: LaunchTemplateBlockDeviceMapping): LaunchTemplat
     encrypted: mapping.Ebs?.Encrypted ?? null,
     kmsKeyId: mapping.Ebs?.KmsKeyId ?? null,
     deleteOnTermination: mapping.Ebs?.DeleteOnTermination ?? null,
+    isEbs: mapping.VirtualName === undefined && mapping.NoDevice === undefined,
   };
 }
 

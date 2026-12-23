@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { createInstanceDetail } from '../instances/instances-test-data';
 import { image, windowsImage } from '../volumes/ebs-test-data';
 import {
   createLaunchDraft,
-  draftFromInstance,
   draftFromTemplateData,
   keptTemplateSettings,
   nextLaunchWizardName,
-  removedSettings,
-  settingsOverrides,
   toLaunchSettings,
   toWizardSecurityGroup,
   validateLaunchDraft,
@@ -162,77 +158,13 @@ describe('launch-draft', () => {
     });
   });
 
-  describe('settingsOverrides and removedSettings', () => {
-    it('should keep only the fields that differ from the template', () => {
-      // Arrange
-      const base = { imageId: 'ami-1', instanceType: 't3.micro', monitoring: true };
-      const current = { imageId: 'ami-1', instanceType: 't3.small', keyName: 'deploy' };
-
-      // Act
-      const overrides = settingsOverrides(current, base);
-      const removed = removedSettings(current, base);
-
-      // Assert
-      expect(overrides).toEqual({ instanceType: 't3.small', keyName: 'deploy' });
-      expect(removed).toEqual(['monitoring']);
-    });
-
-    it('should send every volume when one changes, because the request replaces the list', () => {
-      // Arrange
-      const rootVolume = { deviceName: '/dev/xvda', sizeGiB: 8 };
-      const base = { rootVolume, additionalVolumes: [{ deviceName: '/dev/sdf', sizeGiB: 5 }] };
-
-      // Act
-      const resized = settingsOverrides(
-        { rootVolume, additionalVolumes: [{ deviceName: '/dev/sdf', sizeGiB: 9 }] },
-        base,
-      );
-      const removed = settingsOverrides({ rootVolume }, base);
-
-      // Assert
-      expect(resized).toEqual({
-        rootVolume,
-        additionalVolumes: [{ deviceName: '/dev/sdf', sizeGiB: 9 }],
-      });
-      expect(removed).toEqual({ rootVolume });
-    });
-
-    it('should send every network setting on the interface of the template', () => {
-      // Arrange
-      const base = { subnetId: SUBNET_ID, securityGroupIds: [GROUP_ID], primaryInterface: {} };
-
-      // Act
-      const changedGroups = settingsOverrides({ ...base, securityGroupIds: ['sg-0b'] }, base);
-      const unchanged = settingsOverrides(base, base);
-      const placed = settingsOverrides(base, base, true);
-
-      // Assert
-      expect(changedGroups).toEqual({ ...base, securityGroupIds: ['sg-0b'] });
-      expect(unchanged).toEqual({});
-      expect(placed).toEqual(base);
-    });
-
+  describe('keptTemplateSettings', () => {
     it('should keep the settings on an interface when the form drops its details', () => {
       // Arrange
       const base = { subnetId: SUBNET_ID, primaryInterface: { description: 'web' } };
 
-      // Act
-      const overrides = settingsOverrides({ subnetId: SUBNET_ID }, base);
-
-      // Assert
-      expect(overrides).toEqual({ subnetId: SUBNET_ID, primaryInterface: {} });
+      // Act and assert
       expect(keptTemplateSettings({ subnetId: SUBNET_ID }, base)).toEqual([]);
-    });
-
-    it('should send only the changed groups when the template has no interface', () => {
-      // Act
-      const overrides = settingsOverrides(
-        { securityGroupIds: ['sg-0b'], subnetId: SUBNET_ID },
-        { securityGroupIds: [GROUP_ID], subnetId: SUBNET_ID },
-      );
-
-      // Assert
-      expect(overrides).toEqual({ securityGroupIds: ['sg-0b'] });
     });
 
     it('should name what a launch cannot remove from its template', () => {
@@ -250,17 +182,6 @@ describe('launch-draft', () => {
 
       // Assert
       expect(kept).toEqual(['User data', 'Purchasing option']);
-    });
-
-    it('should keep the template zone and placement group when the tenancy changes', () => {
-      // Arrange
-      const base = { availabilityZone: 'us-east-1b', placementGroupName: 'web' };
-
-      // Act
-      const overrides = settingsOverrides({ ...base, tenancy: 'dedicated' }, base);
-
-      // Assert
-      expect(overrides).toEqual({ ...base, tenancy: 'dedicated' });
     });
   });
 
@@ -283,9 +204,23 @@ describe('launch-draft', () => {
             encrypted: true,
             kmsKeyId: null,
             deleteOnTermination: false,
+            isEbs: true,
+          },
+          {
+            deviceName: '/dev/sdb',
+            snapshotId: null,
+            volumeSizeGiB: null,
+            volumeType: null,
+            iops: null,
+            throughput: null,
+            encrypted: null,
+            kmsKeyId: null,
+            deleteOnTermination: null,
+            isEbs: false,
           },
         ],
         tagSpecifications: [
+          { resourceType: 'spot-instances-request', tags: [{ key: 'cost', value: '1' }] },
           { resourceType: 'instance', tags: [{ key: 'team', value: 'ops' }] },
           {
             resourceType: 'volume',
@@ -321,7 +256,10 @@ describe('launch-draft', () => {
           iops: '4000',
           encrypted: true,
           deleteOnTermination: false,
+          sourceIndex: 0,
         },
+        // The API keeps the instance store device and the tags of the Spot request
+        additionalVolumes: [],
         tags: [
           { key: 'Name', value: 'x', resourceTypes: ['volume'] },
           { key: 'team', value: 'ops', resourceTypes: ['instance', 'volume'] },
@@ -364,51 +302,6 @@ describe('launch-draft', () => {
       expect(settings).not.toHaveProperty('securityGroupIds');
       expect(settings).not.toHaveProperty('associatePublicIpAddress');
       expect(validateLaunchDraft(draft, { mode: 'launch', image: image() })).toEqual({});
-    });
-  });
-
-  describe('draftFromInstance', () => {
-    it('should copy what "Launch more like this" copies and skip AWS tags', () => {
-      // Arrange
-      const instance = createInstanceDetail({
-        monitoring: 'enabled',
-        placementGroupName: 'spread-group',
-        tenancy: 'dedicated',
-        shutdownBehavior: 'terminate',
-        terminationProtection: true,
-        tags: [
-          { key: 'Name', value: 'web' },
-          { key: 'aws:autoscaling:groupName', value: 'asg' },
-          { key: 'team', value: 'ops' },
-        ],
-      });
-
-      // Act
-      const draft = draftFromInstance(instance, '#!/bin/bash', image());
-
-      // Assert
-      expect(draft).toMatchObject({
-        imageId: 'ami-0000000000000003c',
-        instanceType: 't3.micro',
-        keyName: 'my-key',
-        vpcId: 'vpc-00000000000000001',
-        subnetId: SUBNET_ID,
-        firewall: 'existing',
-        securityGroupIds: [GROUP_ID],
-        monitoring: true,
-        placementGroupName: 'spread-group',
-        tenancy: 'dedicated',
-        shutdownBehavior: 'terminate',
-        terminationProtection: true,
-        stopProtection: null,
-        metadataVersion: 'required',
-        metadataTags: 'disabled',
-        userData: '#!/bin/bash',
-        tags: [
-          { key: 'Name', value: 'web', resourceTypes: ['instance'] },
-          { key: 'team', value: 'ops', resourceTypes: ['instance'] },
-        ],
-      });
     });
   });
 

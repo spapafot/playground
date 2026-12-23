@@ -1,7 +1,14 @@
-import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseMutationResult,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { invalidateEc2Areas, type Ec2QueryArea } from '../ec2-query-keys';
+import type { LaunchTemplateData } from '../launch-templates/launch-templates-types';
 import { launchApi } from './launch-api';
 import type { LaunchInput, LaunchPreview, LaunchResult } from './launch-types';
 
@@ -12,6 +19,15 @@ const LAUNCH_AREAS: readonly Ec2QueryArea[] = [
   'network-interfaces',
   'security-groups',
 ];
+
+export function useInstanceLaunchData(
+  instanceId: string,
+): UseQueryResult<LaunchTemplateData, ApiError> {
+  return useQuery<LaunchTemplateData, ApiError>({
+    queryKey: ['ec2', 'instances', 'launch-data', instanceId],
+    queryFn: () => launchApi.getInstanceData(instanceId),
+  });
+}
 
 export function useLaunchInstances(): UseMutationResult<LaunchResult, ApiError, LaunchInput> {
   const queryClient = useQueryClient();

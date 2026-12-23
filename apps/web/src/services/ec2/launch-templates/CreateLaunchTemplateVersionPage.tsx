@@ -21,7 +21,6 @@ import {
   createLaunchDraft,
   draftFromTemplateData,
   hasDraftErrors,
-  removedSettings,
   toLaunchSettings,
 } from '../launch/launch-draft';
 import { SourceTemplateFields } from '../launch/SourceTemplateFields';
@@ -31,7 +30,7 @@ import { useLaunchForm } from '../launch/use-launch-form';
 import { useSourceTemplate } from '../launch/use-source-template';
 import { CREATE_VERSION_SEARCH_PARAMS } from './launch-template-paths';
 import { useCreateLaunchTemplateVersion } from './launch-templates-queries';
-import type { LaunchSettingsInput, LaunchTemplateVersionSummary } from './launch-templates-types';
+import type { LaunchTemplateVersionSummary, TemplateSource } from './launch-templates-types';
 import { templateRequestOf, validateVersionDescription } from './template-form';
 
 import '../launch/launch.css';
@@ -49,7 +48,7 @@ export function CreateLaunchTemplateVersionPage() {
   const [versionDescription, setVersionDescription] = useState('');
   const [autoScalingGuidance, setAutoScalingGuidance] = useState(false);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [baseSettings, setBaseSettings] = useState<LaunchSettingsInput>({});
+  const [loadedSource, setLoadedSource] = useState<TemplateSource>();
   const form = useLaunchForm('template', () => createLaunchDraft('template'), {
     autoScalingGuidance,
   });
@@ -60,7 +59,11 @@ export function CreateLaunchTemplateVersionPage() {
       const image = images.data?.find((item) => item.imageId === version.data.imageId);
       const base = draftFromTemplateData(version.data, 'template', image);
       setDraft(base);
-      setBaseSettings(toLaunchSettings(base));
+      setLoadedSource({
+        launchTemplateId: version.launchTemplateId,
+        version: String(version.versionNumber),
+        settings: toLaunchSettings(base),
+      });
     },
     [images.data, setDraft],
   );
@@ -101,15 +104,12 @@ export function CreateLaunchTemplateVersionPage() {
     event.preventDefault();
     setHasSubmitted(true);
     if (descriptionError || hasDraftErrors(form.errors) || request.emptyError) return;
-    // A source version would bring back a field set to "Don't include", so then the full data
-    // goes without one
-    const keepsSourceFields = removedSettings(request.data, baseSettings).length === 0;
     createVersion.mutate(
       {
         launchTemplateId,
         input: {
           versionDescription: versionDescription || undefined,
-          sourceVersion: keepsSourceFields ? (source.version ?? undefined) : undefined,
+          source: loadedSource,
           data: request.data,
           createSecurityGroup: request.createSecurityGroup,
         },

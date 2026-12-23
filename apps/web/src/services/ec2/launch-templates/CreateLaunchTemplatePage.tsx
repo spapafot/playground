@@ -18,14 +18,24 @@ import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateTags, type TagDraft } from '../../../utils/tags';
 import { CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS, ec2Paths } from '../ec2-paths';
-import { createLaunchDraft, draftFromTemplateData, hasDraftErrors } from '../launch/launch-draft';
+import {
+  createLaunchDraft,
+  draftFromTemplateData,
+  hasDraftErrors,
+  toLaunchSettings,
+} from '../launch/launch-draft';
 import { SourceTemplateFields } from '../launch/SourceTemplateFields';
 import { SummaryPanel } from '../launch/SummaryPanel';
 import { TemplateContents } from '../launch/TemplateContents';
 import { useLaunchForm } from '../launch/use-launch-form';
 import { useSourceTemplate } from '../launch/use-source-template';
 import { useCreateLaunchTemplate, useInstanceTemplateData } from './launch-templates-queries';
-import type { LaunchTemplateData } from './launch-templates-types';
+import type {
+  LaunchSettingsInput,
+  LaunchTemplateData,
+  LaunchTemplateVersionSummary,
+  SettingsSource,
+} from './launch-templates-types';
 import {
   templateRequestOf,
   validateTemplateName,
@@ -57,6 +67,7 @@ export function CreateLaunchTemplatePage() {
   const appliedImageParam = useRef(false);
   const instanceData = useInstanceTemplateData(fromInstanceId);
   const [isInstanceApplied, setIsInstanceApplied] = useState(false);
+  const [loadedSource, setLoadedSource] = useState<SettingsSource>();
 
   // ?imageId= ("Create Template with AMI") once the AMIs are known
   useEffect(() => {
@@ -67,23 +78,30 @@ export function CreateLaunchTemplatePage() {
   }, [imageIdParam, images.data, selectImage]);
 
   const applyData = useCallback(
-    (data: LaunchTemplateData) => {
+    (data: LaunchTemplateData): LaunchSettingsInput => {
       const image = images.data?.find((item) => item.imageId === data.imageId);
-      setDraft(draftFromTemplateData(data, 'template', image));
+      const base = draftFromTemplateData(data, 'template', image);
+      setDraft(base);
+      return toLaunchSettings(base);
     },
     [images.data, setDraft],
   );
   const applyVersion = useCallback(
-    (version: { data: LaunchTemplateData }) => applyData(version.data),
+    (version: LaunchTemplateVersionSummary) =>
+      setLoadedSource({
+        launchTemplateId: version.launchTemplateId,
+        version: String(version.versionNumber),
+        settings: applyData(version.data),
+      }),
     [applyData],
   );
 
   // "Create template from instance" waits for the AMIs, which tell the root volume from the others
   useEffect(() => {
     if (isInstanceApplied || !instanceData.data || !images.data) return;
-    applyData(instanceData.data);
+    setLoadedSource({ instanceId: fromInstanceId, settings: applyData(instanceData.data) });
     setIsInstanceApplied(true);
-  }, [isInstanceApplied, instanceData.data, images.data, applyData]);
+  }, [isInstanceApplied, instanceData.data, images.data, applyData, fromInstanceId]);
 
   const { source, setSource } = useSourceTemplate(
     { launchTemplateId: null, version: null },
@@ -113,6 +131,7 @@ export function CreateLaunchTemplatePage() {
       {
         launchTemplateName: templateName,
         versionDescription: versionDescription || undefined,
+        source: loadedSource,
         data: request.data,
         tags: templateTags.map((tag) => ({ key: tag.key.trim(), value: tag.value })),
         createSecurityGroup: request.createSecurityGroup,

@@ -5,11 +5,13 @@ import {
   GetLaunchTemplateDataCommand,
   type _InstanceType,
   type LaunchTemplateInstanceNetworkInterfaceSpecification,
+  type RequestLaunchTemplateData,
   type ResponseLaunchTemplateData,
 } from '@aws-sdk/client-ec2';
 import { type LaunchTemplateData, toLaunchTemplateData } from './launch-settings.js';
 
 const RESERVED_TAG_PREFIX = 'aws:';
+const PRIMARY_DEVICE_INDEX = 0;
 
 /** An interface and its addresses belong to the one instance; a template asks for new ones. */
 function withoutAddresses(
@@ -36,14 +38,19 @@ function toReusableData(
 ): ResponseLaunchTemplateData {
   const interfaces = data.NetworkInterfaces ?? [];
   const hasSubnet = interfaces.some((item) => item.SubnetId);
+  const { Placement: placement, MetadataOptions: metadataOptions } = data;
   return {
     ...data,
+    MetadataOptions: metadataOptions && { ...metadataOptions, State: undefined },
     NetworkInterfaces: interfaces.map((item) => withoutAddresses(item, interfaces.length === 1)),
     Placement: {
-      ...data.Placement,
-      GroupName: data.Placement?.GroupName || undefined,
+      ...placement,
+      GroupName: placement?.GroupName || undefined,
       // The subnet decides the zone
-      AvailabilityZone: hasSubnet ? undefined : data.Placement?.AvailabilityZone,
+      AvailabilityZone: hasSubnet ? undefined : placement?.AvailabilityZone,
+      // IDs that stand next to the name they belong to
+      AvailabilityZoneId: undefined,
+      GroupId: undefined,
     },
     CpuOptions: hasDefaultCpus ? undefined : data.CpuOptions,
     TagSpecifications: data.TagSpecifications?.map((specification) => ({
@@ -70,15 +77,49 @@ async function areDefaultCpus(
   );
 }
 
+async function readReusableData(
+  client: EC2Client,
+  instanceId: string,
+  select: (data: ResponseLaunchTemplateData) => ResponseLaunchTemplateData = (data) => data,
+): Promise<ResponseLaunchTemplateData> {
+  const response = await client.send(new GetLaunchTemplateDataCommand({ InstanceId: instanceId }));
+  const data = select(response.LaunchTemplateData ?? {});
+  const { AmdSevSnp, NestedVirtualization, ...cpus } = data.CpuOptions ?? {};
+  const hasDefaultCpus =
+    !AmdSevSnp && !NestedVirtualization && (await areDefaultCpus(client, data.InstanceType, cpus));
+  return toReusableData(data, hasDefaultCpus);
+}
+
+/** Every setting of an instance that a launch template can hold. */
+export async function readInstanceData(
+  client: EC2Client,
+  instanceId: string,
+): Promise<RequestLaunchTemplateData> {
+  return (await readReusableData(client, instanceId)) as RequestLaunchTemplateData;
+}
+
+/**
+ * What "Launch more like this" copies: like the console, everything except the volumes, which the
+ * AMI decides, and the network interfaces besides the primary one.
+ */
+export async function readInstanceLaunchData(
+  client: EC2Client,
+  instanceId: string,
+): Promise<RequestLaunchTemplateData> {
+  const data = await readReusableData(client, instanceId, (all) => ({
+    ...all,
+    BlockDeviceMappings: undefined,
+    NetworkInterfaces: all.NetworkInterfaces?.filter(
+      (item) => (item.DeviceIndex ?? PRIMARY_DEVICE_INDEX) === PRIMARY_DEVICE_INDEX,
+    ),
+  }));
+  return data as RequestLaunchTemplateData;
+}
+
 /** The settings of an instance as launch template data, for "Create template from instance". */
 export async function readInstanceTemplateData(
   client: EC2Client,
   instanceId: string,
 ): Promise<LaunchTemplateData> {
-  const response = await client.send(new GetLaunchTemplateDataCommand({ InstanceId: instanceId }));
-  const data = response.LaunchTemplateData ?? {};
-  const { AmdSevSnp, NestedVirtualization, ...cpus } = data.CpuOptions ?? {};
-  const hasDefaultCpus =
-    !AmdSevSnp && !NestedVirtualization && (await areDefaultCpus(client, data.InstanceType, cpus));
-  return toLaunchTemplateData(toReusableData(data, hasDefaultCpus));
+  return toLaunchTemplateData(await readReusableData(client, instanceId));
 }

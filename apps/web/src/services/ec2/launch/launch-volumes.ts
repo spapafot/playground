@@ -31,6 +31,8 @@ export const ROOT_VOLUME_TYPES: readonly RootVolumeType[] = [
 const DEVICE_NAME_PATTERN = /^(\/dev\/[a-z][a-z0-9]*|xvd[a-z]{1,2})$/;
 
 export interface RootVolumeDraft extends VolumeSettingsDraft {
+  /** The position in the source of the form; null for a volume added here. */
+  sourceIndex: number | null;
   deviceName: string;
   encrypted: boolean;
   /** A key ARN or alias; empty is the default key. */
@@ -89,6 +91,7 @@ export function defaultRootVolume(image: ImageSummary | undefined): RootVolumeDr
   const volumeType = isRootVolumeType(device?.volumeType) ? device.volumeType : 'gp3';
   const limits = limitsOf(volumeType);
   return {
+    sourceIndex: null,
     deviceName: image?.rootDeviceName ?? DEFAULT_ROOT_DEVICE,
     volumeType,
     size: String(device?.volumeSizeGiB ?? DEFAULT_VOLUME_SIZE_GIB),
@@ -120,6 +123,7 @@ export function newDataVolume(usedDeviceNames: readonly string[]): DataVolumeDra
   const limits = limitsOf('gp3');
   return {
     id: crypto.randomUUID(),
+    sourceIndex: null,
     deviceName: nextDeviceName(usedDeviceNames),
     snapshotId: null,
     volumeType: 'gp3',
@@ -135,6 +139,7 @@ export function newDataVolume(usedDeviceNames: readonly string[]): DataVolumeDra
 function volumeSettingsOf(volume: RootVolumeDraft) {
   const limits = limitsOf(volume.volumeType);
   return {
+    sourceIndex: volume.sourceIndex ?? undefined,
     deviceName: volume.deviceName.trim(),
     sizeGiB: volume.size ? Number(volume.size) : undefined,
     iops: limits.iops ? Number(volume.iops) : undefined,
@@ -167,7 +172,7 @@ export function toDataVolumeInputs(
 function draftFromBlockDevice(
   device: LaunchTemplateBlockDevice,
   volumeType: VolumeTypeName,
-): Omit<RootVolumeDraft, 'deviceName' | 'size'> {
+): Omit<RootVolumeDraft, 'sourceIndex' | 'deviceName' | 'size'> {
   const limits = limitsOf(volumeType);
   return {
     volumeType,
@@ -185,21 +190,27 @@ export function volumesFromTemplate(
   image: ImageSummary | undefined,
 ): { rootVolume: RootVolumeDraft | null; additionalVolumes: DataVolumeDraft[] } {
   const rootDevices = image?.rootDeviceName ? [image.rootDeviceName] : COMMON_ROOT_DEVICES;
-  const root = blockDevices.find((device) => rootDevices.includes(device.deviceName ?? ''));
+  // The form has no fields for the others, which the API keeps as they are
+  const volumes = blockDevices
+    .map((device, sourceIndex) => ({ ...device, sourceIndex }))
+    .filter((device) => device.isEbs);
+  const root = volumes.find((device) => rootDevices.includes(device.deviceName ?? ''));
   const rootType = isRootVolumeType(root?.volumeType) ? root.volumeType : 'gp3';
   return {
     rootVolume: root
       ? {
           ...draftFromBlockDevice(root, rootType),
+          sourceIndex: root.sourceIndex,
           deviceName: root.deviceName ?? DEFAULT_ROOT_DEVICE,
           size: String(root.volumeSizeGiB ?? minRootSizeOf(image)),
         }
       : null,
-    additionalVolumes: blockDevices
+    additionalVolumes: volumes
       .filter((device) => device !== root)
       .map((device) => ({
         ...draftFromBlockDevice(device, volumeTypeOf(device.volumeType)),
         id: crypto.randomUUID(),
+        sourceIndex: device.sourceIndex,
         deviceName: device.deviceName ?? '',
         snapshotId: device.snapshotId,
         size: device.volumeSizeGiB === null ? '' : String(device.volumeSizeGiB),

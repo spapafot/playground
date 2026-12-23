@@ -3,6 +3,7 @@ import {
   CreateSecurityGroupCommand,
   DeleteSecurityGroupCommand,
   DescribeInstanceTypeOfferingsCommand,
+  DescribeLaunchTemplateVersionsCommand,
   DescribeSubnetsCommand,
   EC2Client,
   EC2ServiceException,
@@ -362,13 +363,22 @@ describe('EC2 launch routes', () => {
 
     it('should send only the overrides of a launch from a template', async () => {
       // Arrange
+      ec2Mock.on(DescribeLaunchTemplateVersionsCommand).resolves({
+        LaunchTemplateVersions: [
+          { LaunchTemplateData: { InstanceType: 't3.micro', ImageId: IMAGE_ID } },
+        ],
+      });
       mockRunInstances();
 
       // Act
       const response = await callRoutes(routes, '/', 'POST', {
         count: 1,
-        launchTemplate: { launchTemplateId: TEMPLATE_ID, version: '2' },
-        settings: { instanceType: 't3.small' },
+        source: {
+          launchTemplateId: TEMPLATE_ID,
+          version: '2',
+          settings: { instanceType: 't3.micro', imageId: IMAGE_ID },
+        },
+        settings: { instanceType: 't3.small', imageId: IMAGE_ID },
       });
 
       // Assert

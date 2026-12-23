@@ -581,8 +581,22 @@ describe('EC2 launch templates routes', () => {
   });
 
   describe('POST /:launchTemplateId/versions', () => {
-    it('should create a version from a source version with the given overrides', async () => {
+    it('should create a version with all the data of its source and the changed settings', async () => {
       // Arrange
+      ec2Mock.on(DescribeLaunchTemplateVersionsCommand).resolves({
+        LaunchTemplateVersions: [
+          {
+            LaunchTemplateId: TEMPLATE_ID,
+            VersionNumber: 1,
+            LaunchTemplateData: {
+              InstanceType: 't3.micro',
+              ImageId: IMAGE_ID,
+              KeyName: 'deploy',
+              KernelId: 'aki-0a',
+            },
+          },
+        ],
+      });
       ec2Mock.on(CreateLaunchTemplateVersionCommand).resolves({
         LaunchTemplateVersion: {
           LaunchTemplateId: TEMPLATE_ID,
@@ -597,8 +611,12 @@ describe('EC2 launch templates routes', () => {
       // Act
       const response = await callRoutes(routes, `/${TEMPLATE_ID}/versions`, 'POST', {
         versionDescription: 'bigger',
-        sourceVersion: '1',
-        data: { instanceType: 't3.small' },
+        source: {
+          launchTemplateId: TEMPLATE_ID,
+          version: '1',
+          settings: { instanceType: 't3.micro', imageId: IMAGE_ID, keyName: 'deploy' },
+        },
+        data: { instanceType: 't3.small', imageId: IMAGE_ID },
       });
 
       // Assert
@@ -613,9 +631,18 @@ describe('EC2 launch templates routes', () => {
       expect(ec2Mock.commandCalls(CreateLaunchTemplateVersionCommand)[0]?.args[0].input).toEqual({
         LaunchTemplateId: TEMPLATE_ID,
         VersionDescription: 'bigger',
-        SourceVersion: '1',
-        LaunchTemplateData: { InstanceType: 't3.small' },
+        LaunchTemplateData: {
+          InstanceType: 't3.small',
+          ImageId: IMAGE_ID,
+          KernelId: 'aki-0a',
+        },
       });
+      expect(ec2Mock.commandCalls(DescribeLaunchTemplateVersionsCommand)[0]?.args[0].input).toEqual(
+        {
+          LaunchTemplateId: TEMPLATE_ID,
+          Versions: ['1'],
+        },
+      );
     });
   });
 

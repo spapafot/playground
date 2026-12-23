@@ -28,6 +28,11 @@ Breadcrumbs `EC2 > Instances > Launch an instance`; side navigation closed. Quer
 - Container h2 `Source template`. `Launch template` select ("Select a launch template", options `<name>` with the ID as tag) and `Source template version` select (options `<n> (Default)` and `<n>`, with the version description). Choosing a version fills every section from the template data; the "Launch instance" request then sends `LaunchTemplate { Id, Version }` plus only the fields the user changed afterwards.
 - Error (convention): "Select a launch template."
 
+### Launch more like this (convention)
+
+- Every setting of the instance is copied except its storage and its additional network interfaces, as in the console. Settings that the form has no field for go into the launch as they are.
+- Info alert above the sections: "The settings are those of <instance ID>. Its storage and its additional network interfaces are not copied."
+
 ### Name and tags
 
 - Container h2 `Name and tags` + Info. `Name`, placeholder `e.g. My Web Server`, and the link `Add additional tags`.
@@ -194,30 +199,34 @@ Auto Scaling guidance on (captured 7:26:09):
 - Breadcrumbs `EC2 > Launch templates > <lt id> > Modify template (Create new version)`; h1 `Modify template (Create new version)`.
 - Container `Launch template name and description`: the template name read-only, `Template version description`, `Auto Scaling guidance`, and `Source template version` (the template's versions, default the default version) that refills the form.
 - The template sections as on Create launch template. Button `Create template version`; success flash "Successfully created version <n> of <name>." and the template's detail page.
-- The request carries `SourceVersion` unless a field the source version has was set to `Don't include in launch template`; then the full form data goes without a source version, because a source version would bring the field back.
+- The new version has every setting of its source, also those that the form has no field for (license configurations, IPv6 addresses, instance store devices and so on), with the changes of the user. The API merges them: a source version in the EC2 call would bring back a field set to `Don't include in launch template`, and would lose the hidden settings of a changed volume or interface. A template made from another one or from an instance works the same way.
+- A change that contradicts a hidden setting is refused with the reason: a subnet next to security groups given by name, and another private IP address for an interface that lists its addresses one by one.
 
 ## API
 
+`source` is what a form started from: `{ launchTemplateId, version, settings }` or `{ instanceId, settings }`, where `settings` is the form as it was filled. The API reads the source again and changes only what differs between `settings` and what the form sends.
+
 `/api/ec2/launch-templates`:
 
-| Method and path                                                                                          | Answer                                                                                                |
-| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `GET /`                                                                                                  | `{ launchTemplates }`: ID, name, default and latest version, created, created by, tags                |
-| `GET /:launchTemplateId`                                                                                 | `{ launchTemplate }`: the summary plus `versions` (newest first, each with its `data`); 404 when gone |
-| `POST /` `{ launchTemplateName, versionDescription?, data, tags, createSecurityGroup? }`                 | 201 `{ launchTemplate }`; 409 for a taken name                                                        |
-| `POST /:launchTemplateId/versions` `{ data, versionDescription?, sourceVersion?, createSecurityGroup? }` | 201 `{ launchTemplateVersion }`                                                                       |
-| `PUT /:launchTemplateId/default-version` `{ versionNumber }`                                             | 204                                                                                                   |
-| `DELETE /:launchTemplateId/versions/:versionNumber`                                                      | 204; 400 for the default version                                                                      |
-| `DELETE /:launchTemplateId`                                                                              | 204                                                                                                   |
+| Method and path                                                                                   | Answer                                                                                                |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `GET /`                                                                                           | `{ launchTemplates }`: ID, name, default and latest version, created, created by, tags                |
+| `GET /:launchTemplateId`                                                                          | `{ launchTemplate }`: the summary plus `versions` (newest first, each with its `data`); 404 when gone |
+| `POST /` `{ launchTemplateName, versionDescription?, source?, data, tags, createSecurityGroup? }` | 201 `{ launchTemplate }`; 409 for a taken name                                                        |
+| `POST /:launchTemplateId/versions` `{ data, versionDescription?, source?, createSecurityGroup? }` | 201 `{ launchTemplateVersion }`                                                                       |
+| `PUT /:launchTemplateId/default-version` `{ versionNumber }`                                      | 204                                                                                                   |
+| `DELETE /:launchTemplateId/versions/:versionNumber`                                               | 204; 400 for the default version                                                                      |
+| `DELETE /:launchTemplateId`                                                                       | 204                                                                                                   |
 
 Template tags use the shared `GET` / `PUT /api/ec2/tags/:launchTemplateId`. `data` is one flat settings object (camelCase, every field optional): image, instance type, key, security groups, subnet, Availability Zone, public IP, primary and additional network interfaces, placement group, tenancy, root volume, additional volumes, tag specifications, IAM profile, shutdown behaviour, hibernation, termination and stop protection, monitoring, hostname options, auto-recovery, CPU credits, EBS optimization, bandwidth weighting, Spot options, Nitro Enclave, CPU options, metadata options and base64 user data. A subnet, a public IP choice or `primaryInterface` is written as network interface 0, as the console does; it then carries the subnet and the security groups.
 
 `/api/ec2/launch`:
 
-| Method and path                                                                    | Answer                                                                                          |
-| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `POST /` `{ count, settings, launchTemplate?, pickSubnet?, createSecurityGroup? }` | 201 `{ launch: { instanceIds, securityGroupId, steps } }`                                       |
-| `POST /preview` (same body)                                                        | `{ preview }`: the CreateSecurityGroup, AuthorizeSecurityGroupIngress and RunInstances requests |
+| Method and path                                                            | Answer                                                                                          |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `GET /instance-data/:instanceId`                                           | `{ data }`: what "Launch more like this" copies                                                 |
+| `POST /` `{ count, settings, source?, pickSubnet?, createSecurityGroup? }` | 201 `{ launch: { instanceIds, securityGroupId, steps } }`                                       |
+| `POST /preview` (same body)                                                | `{ preview }`: the CreateSecurityGroup, AuthorizeSecurityGroupIngress and RunInstances requests |
 
 The launch: a DryRun RunInstances ("Initializing requests"), CreateSecurityGroup and AuthorizeSecurityGroupIngress when asked, RunInstances. Any failure after the group was created deletes the group and answers the emulator's error.
 

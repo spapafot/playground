@@ -56,6 +56,7 @@ export function twoVersionTemplate(
         encrypted: null,
         kmsKeyId: null,
         deleteOnTermination: true,
+        isEbs: true,
       },
     ],
     tagSpecifications: [

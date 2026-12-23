@@ -14,7 +14,6 @@ import {
   createGroup,
 } from '../security-groups/security-group-test-data';
 import { armImage } from '../volumes/ebs-test-data';
-import { encodeBase64 } from './user-data';
 import {
   AL2023_TITLE,
   DEFAULT_GROUP_ID,
@@ -58,6 +57,20 @@ async function waitForTemplateVersion() {
     ),
   );
 }
+
+/** A gzip header: user data that is not text. */
+const BINARY_USER_DATA = 'H4sIAP/+';
+const INSTANCE_DATA = emptyTemplateData({
+  imageId: 'ami-0000000000000004c',
+  instanceType: 't3.micro',
+  keyName: 'deploy',
+  subnetId: SUBNET_A,
+  securityGroupIds: [DEFAULT_GROUP_ID],
+  monitoring: false,
+  autoRecovery: 'disabled',
+  tagSpecifications: [{ resourceType: 'instance', tags: [{ key: 'Name', value: 'web' }] }],
+  userData: BINARY_USER_DATA,
+});
 
 describe('LaunchInstancePage', () => {
   it('should launch the default AMI and type into a new launch-wizard group', async () => {
@@ -479,14 +492,17 @@ describe('LaunchInstancePage', () => {
     const fetchMock = mockApi(
       launchFormRoutes({
         [`/api/ec2/instances/${INSTANCE_ID}`]: {
-          body: { instance: createInstanceDetail({ imageId: 'ami-0000000000000004c' }) },
+          body: { instance: createInstanceDetail({ vpcId: VPC_ID }) },
         },
-        [`/api/ec2/instances/${INSTANCE_ID}/user-data`]: { body: { userData: 'echo hi' } },
+        [launchApiUrls.instanceData(INSTANCE_ID)]: { body: { data: INSTANCE_DATA } },
         [`POST ${launchApiUrls.launch}`]: { status: 201, body: LAUNCH_RESULT },
       }),
     );
     renderApp(ec2Paths.launchInstance({ fromInstanceId: INSTANCE_ID }));
     await screen.findByText(AL2023_TITLE);
+    expect(
+      screen.getByText(/Its storage and its additional network interfaces are not copied/),
+    ).toBeInTheDocument();
 
     // Act
     await launch(user);
@@ -495,18 +511,22 @@ describe('LaunchInstancePage', () => {
     await screen.findByText(/Successfully initiated launch/);
     const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.launch) as Array<{
       settings: Record<string, unknown>;
+      source: { instanceId: string; settings: Record<string, unknown> };
       createSecurityGroup?: unknown;
       pickSubnet?: unknown;
     }>;
     expect(body?.settings).toMatchObject({
       imageId: 'ami-0000000000000004c',
-      keyName: 'my-key',
+      keyName: 'deploy',
       subnetId: SUBNET_A,
       securityGroupIds: [DEFAULT_GROUP_ID],
       tagSpecifications: [{ resourceType: 'instance', tags: [{ key: 'Name', value: 'web' }] }],
-      userData: encodeBase64('echo hi'),
+      userData: BINARY_USER_DATA,
       monitoring: false,
+      autoRecovery: 'disabled',
     });
+    // The source lets the API keep what the form has no field for
+    expect(body?.source).toEqual({ instanceId: INSTANCE_ID, settings: body?.settings });
     expect(body?.createSecurityGroup).toBeUndefined();
     expect(body?.pickSubnet).toBeUndefined();
   });
@@ -517,14 +537,11 @@ describe('LaunchInstancePage', () => {
     const fetchMock = mockApi(
       launchFormRoutes({
         [`/api/ec2/instances/${INSTANCE_ID}`]: {
-          body: {
-            instance: createInstanceDetail({
-              imageId: 'ami-0000000000000004c',
-              keyName: 'deleted-key',
-            }),
-          },
+          body: { instance: createInstanceDetail({ vpcId: VPC_ID }) },
         },
-        [`/api/ec2/instances/${INSTANCE_ID}/user-data`]: { body: { userData: '' } },
+        [launchApiUrls.instanceData(INSTANCE_ID)]: {
+          body: { data: { ...INSTANCE_DATA, keyName: 'deleted-key' } },
+        },
       }),
     );
     renderApp(ec2Paths.launchInstance({ fromInstanceId: INSTANCE_ID }));
@@ -542,7 +559,7 @@ describe('LaunchInstancePage', () => {
     expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
   });
 
-  it('should launch from a template with only the changed fields as overrides', async () => {
+  it('should launch from a template with its settings and the changed ones', async () => {
     // Arrange
     const user = userEvent.setup();
     const data = emptyTemplateData({
@@ -562,11 +579,19 @@ describe('LaunchInstancePage', () => {
 
     // Assert
     await screen.findByText(/Successfully initiated launch/);
+    // The API compares the two and sends only the differences to EC2
+    const settings = {
+      imageId: 'ami-0000000000000004c',
+      instanceType: 't3.micro',
+      keyName: 'deploy',
+      securityGroupIds: [DEFAULT_GROUP_ID],
+      rootVolume: expect.objectContaining({ deviceName: '/dev/xvda', sizeGiB: 8 }) as object,
+    };
     expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([
       {
         count: 1,
-        settings: { instanceType: 't3.small' },
-        launchTemplate: { launchTemplateId: TEMPLATE_ID, version: '1' },
+        settings: { ...settings, instanceType: 't3.small' },
+        source: { launchTemplateId: TEMPLATE_ID, version: '1', settings },
         pickSubnet: { vpcId: VPC_ID, instanceType: 't3.small' },
       },
     ]);
@@ -707,9 +732,9 @@ describe('LaunchInstancePage', () => {
       settings: Record<string, unknown>;
       createSecurityGroup?: object;
     }>;
-    expect(body?.settings).toEqual({
+    expect(body?.settings).toMatchObject({
       associatePublicIpAddress: false,
-      primaryInterface: { deleteOnTermination: true },
+      primaryInterface: { sourceIndex: 0, deleteOnTermination: true },
     });
     expect(body?.createSecurityGroup).toBeDefined();
   });

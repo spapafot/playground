@@ -7,12 +7,11 @@ import { tagListSchema } from '../security-groups/network-security-helpers.js';
 import { readInstanceTemplateData } from './instance-template-data.js';
 import { launchSettingsSchema } from './launch-settings.js';
 import { createLaunchTemplatesService } from './launch-templates-service.js';
+import { settingsSourceSchema, templateSourceSchema } from './settings-source.js';
 
 /** EC2's rule, as the emulator words it. */
 const TEMPLATE_NAME_PATTERN = /^[A-Za-z0-9()./_-]{3,128}$/;
 const MAX_DESCRIPTION_LENGTH = 255;
-/** A version number, or the $Latest and $Default aliases. */
-const VERSION_PATTERN = /^(\d+|\$Latest|\$Default)$/;
 
 const templateParam = z.object({
   launchTemplateId: z
@@ -34,6 +33,7 @@ const createTemplateSchema = z.object({
       'A launch template name is 3 to 128 characters of letters, digits and the characters ()./-_',
     ),
   versionDescription: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+  source: settingsSourceSchema.optional(),
   data: launchSettingsSchema,
   tags: tagListSchema,
   createSecurityGroup: wizardSecurityGroupSchema.optional(),
@@ -41,7 +41,7 @@ const createTemplateSchema = z.object({
 
 const createVersionSchema = z.object({
   versionDescription: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
-  sourceVersion: z.string().regex(VERSION_PATTERN, 'Expected a version number').optional(),
+  source: templateSourceSchema.optional(),
   data: launchSettingsSchema,
   createSecurityGroup: wizardSecurityGroupSchema.optional(),
 });

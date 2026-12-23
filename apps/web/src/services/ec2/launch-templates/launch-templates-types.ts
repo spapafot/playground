@@ -11,6 +11,8 @@ export type RootVolumeType = 'gp3' | 'gp2' | 'io1' | 'io2' | 'standard';
 export type Switch = 'enabled' | 'disabled';
 
 interface VolumeInput {
+  /** The position in the source of the form; a new volume has none. */
+  sourceIndex?: number;
   deviceName: string;
   sizeGiB?: number;
   iops?: number;
@@ -30,12 +32,10 @@ export interface DataVolumeInput extends VolumeInput {
   snapshotId?: string;
 }
 
-/**
- * The settings of a launch or a template version, flat as the forms hold them. Left-out fields
- * are not included (template) or not overridden (launch from a template).
- */
 /** One interface of "Advanced network configuration"; the primary one has no subnet or groups. */
 export interface NetworkInterfaceInput {
+  /** The position in the source of the form; a new interface has none. */
+  sourceIndex?: number;
   networkInterfaceId?: string;
   description?: string;
   subnetId?: string;
@@ -49,6 +49,10 @@ export interface NetworkInterfaceInput {
   deleteOnTermination?: boolean;
 }
 
+/**
+ * The settings of a launch or a template version, flat as the forms hold them. A left-out field
+ * is not included in the template, or has the default of EC2 in a launch.
+ */
 export interface LaunchSettingsInput {
   imageId?: string;
   instanceType?: string;
@@ -143,6 +147,8 @@ export interface LaunchTemplateBlockDevice {
   encrypted: boolean | null;
   kmsKeyId: string | null;
   deleteOnTermination: boolean | null;
+  /** False for an instance store volume, or a device that the template takes out of the AMI. */
+  isEbs: boolean;
 }
 
 export interface LaunchTemplateMetadataOptions {
@@ -233,9 +239,27 @@ export interface LaunchTemplateDetail extends LaunchTemplateSummary {
   versions: LaunchTemplateVersionSummary[];
 }
 
+/**
+ * What a form started from, with the settings as the form showed them: the API keeps everything
+ * else of the source, because the form has no field for some of its settings.
+ */
+export interface TemplateSource {
+  launchTemplateId: string;
+  version: string;
+  settings: LaunchSettingsInput;
+}
+
+export interface InstanceSource {
+  instanceId: string;
+  settings: LaunchSettingsInput;
+}
+
+export type SettingsSource = TemplateSource | InstanceSource;
+
 export interface CreateLaunchTemplateInput {
   launchTemplateName: string;
   versionDescription?: string;
+  source?: SettingsSource;
   data: LaunchSettingsInput;
   tags: Ec2Tag[];
   createSecurityGroup?: WizardSecurityGroupInput;
@@ -243,8 +267,7 @@ export interface CreateLaunchTemplateInput {
 
 export interface CreateLaunchTemplateVersionInput {
   versionDescription?: string;
-  /** The version the new one starts from; data overrides its fields. */
-  sourceVersion?: string;
+  source?: TemplateSource;
   data: LaunchSettingsInput;
   createSecurityGroup?: WizardSecurityGroupInput;
 }

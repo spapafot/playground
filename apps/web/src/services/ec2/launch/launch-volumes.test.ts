@@ -27,6 +27,7 @@ function blockDevice(overrides: Partial<LaunchTemplateBlockDevice>): LaunchTempl
   return {
     deviceName: '/dev/xvda',
     snapshotId: null,
+    isEbs: true,
     volumeSizeGiB: null,
     volumeType: null,
     iops: null,
