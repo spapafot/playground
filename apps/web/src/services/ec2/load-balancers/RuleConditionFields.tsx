@@ -8,6 +8,7 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { plural } from '../ec2-format';
 import {
   CONDITION_TYPES,
   conditionTypeOf,
@@ -200,7 +201,11 @@ export function RuleConditionFields({
           />
         ))}
         <FormField
-          constraintText={`You can add up to ${Math.max(remaining, 0)} more condition values.`}
+          constraintText={
+            remaining > 0
+              ? `You can add up to ${plural(remaining, 'more condition value')}.`
+              : `A rule can have up to ${MAX_CONDITION_VALUES} condition values.`
+          }
           errorText={errorText}
         >
           <ButtonDropdown

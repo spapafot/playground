@@ -173,7 +173,9 @@ export function ResourceTable<Item>({
               {...filterProps}
               filteringPlaceholder={`Find ${resourceLabel}`}
               filteringAriaLabel={`Find ${resourceLabel}`}
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={
+                filteredItemsCount === 1 ? '1 match' : `${filteredItemsCount ?? 0} matches`
+              }
             />
             {filters}
           </SpaceBetween>

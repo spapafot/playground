@@ -43,7 +43,7 @@ Capture limitations, not features: the captures show account values (account ID,
 
 ## Compare and select load balancer type (`/ec2/load-balancers/create`, captured)
 
-- h1 "Compare and select load balancer type", description "A complete feature-by-feature comparison along with detailed highlights is also available." ("Learn more" is left out).
+- h1 "Compare and select load balancer type". The console's description leads to a feature-by-feature comparison in the AWS documentation; it is left out with its "Learn more" link.
 - Container h2 "Load balancer types": three columns, each an h3 with Info, the description and a "Create" button (aria-labels "Create Application Load Balancer", "Create Network Load Balancer", "Create Gateway Load Balancer"):
   - "Application Load Balancer": "Choose an Application Load Balancer when you need a flexible feature set for your applications with HTTP and HTTPS traffic. Operating at the request level, Application Load Balancers provide advanced routing and visibility features targeted at application architectures, including microservices and containers."
   - "Network Load Balancer": "Choose a Network Load Balancer when you need ultra-high performance, TLS offloading at scale, centralized certificate deployment, support for UDP, and static IP addresses for your applications. Operating at the connection level, Network Load Balancers are capable of handling millions of requests per second securely while maintaining ultra-low latencies."

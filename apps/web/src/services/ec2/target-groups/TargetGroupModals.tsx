@@ -8,6 +8,7 @@ import { useState, type ReactNode } from 'react';
 
 import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { plural } from '../ec2-format';
 import { FormModal } from '../components/FormModal';
 import { ElbTagsModal } from '../load-balancers/ElbTags';
 import { InstancePickerModal } from '../load-balancers/InstancePicker';
@@ -242,7 +243,10 @@ function RegisterPendingTargetsModal({
       ids.map((id) => ({ id, port: Number(port) })),
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully registered ${ids.length} targets.` });
+          notify({
+            type: 'success',
+            content: `Successfully registered ${plural(ids.length, 'target')}.`,
+          });
           onDismiss();
         },
         onError: (error) => reportError(error, 'Failed to register targets'),

@@ -77,6 +77,11 @@ function ListenerForm({
   const save = listener ? update : add;
   const errors = validateListener(draft, usedPorts);
   const title = listener ? `Edit listener ${listenerLabel(listener)}` : 'Add listener';
+  // A Gateway Load Balancer has one listener without a protocol or port
+  const savedLabel = listenerLabel({
+    protocol: listener?.protocol ? draft.protocol : null,
+    port: Number(draft.port),
+  });
   const backPath = ec2Paths.loadBalancer(loadBalancer.name, { listenerId: listener?.listenerId });
 
   function submit(event: FormEvent<HTMLFormElement>): void {
@@ -89,7 +94,7 @@ function ListenerForm({
         notify({
           type: 'success',
           content: listener
-            ? `Successfully saved listener ${listenerLabel(listener)}.`
+            ? `Successfully saved listener ${savedLabel}.`
             : 'Successfully added the listener.',
         });
         navigate(backPath);

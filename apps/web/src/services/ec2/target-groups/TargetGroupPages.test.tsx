@@ -448,6 +448,7 @@ describe('TargetGroupDetailPage', () => {
         ),
       ).toEqual([{ targets: [{ id: INSTANCE_ID, port: 80 }] }]),
     );
+    expect(await screen.findByText('Successfully deregistered 1 target.')).toBeInTheDocument();
   });
 
   describe('with a Lambda function as the target', () => {

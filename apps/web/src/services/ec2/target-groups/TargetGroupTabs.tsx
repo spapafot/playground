@@ -15,7 +15,7 @@ import { LoadingState } from '../../../components/LoadingState';
 import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { VpcLink } from '../../vpc/components/network-links';
-import { formatValue, MISSING_VALUE } from '../ec2-format';
+import { formatValue, MISSING_VALUE, plural } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { ElbTagsTab } from '../load-balancers/ElbTags';
 import { formatAttribute } from '../load-balancers/load-balancer-format';
@@ -175,7 +175,7 @@ function TargetsTab({ targetGroup }: TargetGroupTabProps) {
                       onSuccess: () => {
                         notify({
                           type: 'success',
-                          content: `Successfully deregistered ${selected.length} targets.`,
+                          content: `Successfully deregistered ${plural(selected.length, 'target')}.`,
                         });
                         setSelected([]);
                       },

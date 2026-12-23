@@ -152,6 +152,14 @@ describe('useEc2Collection', () => {
     expect(screen.getAllByText('2 matches').length).toBeGreaterThan(0);
   });
 
+  it('should count a single match in the singular', () => {
+    // Act
+    render(<VolumeTable items={VOLUMES.slice(0, 2)} defaultQuery={IN_USE_QUERY} />);
+
+    // Assert
+    expect(screen.getAllByText('1 match').length).toBeGreaterThan(0);
+  });
+
   it('should show the empty state without items and no match with a clear action', async () => {
     // Arrange
     const user = userEvent.setup();

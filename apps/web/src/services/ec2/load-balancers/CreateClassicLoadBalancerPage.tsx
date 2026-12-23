@@ -16,6 +16,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { type TagDraft } from '../../../utils/tags';
 import { focusInvalidField } from '../components/focus-invalid-field';
+import { plural } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import {
   isCertificateRefused,
@@ -322,7 +323,7 @@ export function CreateClassicLoadBalancerPage() {
                     Add listener
                   </Button>
                   <Box variant="small" color="text-body-secondary">
-                    You can add up to {MAX_LISTENERS - listeners.length} more listeners.
+                    You can add up to {plural(MAX_LISTENERS - listeners.length, 'more listener')}.
                   </Box>
                 </SpaceBetween>
               </SpaceBetween>

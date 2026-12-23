@@ -259,6 +259,23 @@ describe('Edit listener', () => {
     ]);
   });
 
+  it('should name the new port after it was changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockListenerApi({
+      [LISTENERS_URL]: { body: { listeners: [HTTPS_LISTENER] } },
+    });
+    renderApp(listenerPaths.editListener('web', LISTENER_ID));
+    changeTo(await screen.findByLabelText('Port'), '444');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully saved listener HTTPS:444.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', LISTENER_URL)).toEqual([{ port: 444 }]);
+  });
+
   it('should not offer to edit a listener that signs users in', async () => {
     // Arrange
     const [forward] = createListener().defaultActions;
@@ -436,6 +453,31 @@ describe('Listener rules', () => {
         conditions: [{ field: 'path-pattern', values: ['^/v[0-9]+$', '^/beta/'], isRegex: true }],
       },
     ]);
+  });
+
+  it('should say the limit once a rule has all the condition values it can have', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockListenerApi({
+      [`${LISTENER_URL}/rules`]: {
+        body: {
+          rules: [
+            createRule({
+              conditions: [{ ...createRule().conditions[0]!, values: ['/1', '/2', '/3', '/4'] }],
+            }),
+            createDefaultRule(),
+          ],
+        },
+      },
+    });
+    renderApp(listenerPaths.editRule('web', LISTENER_ID, RULE_ID));
+    expect(await screen.findByText('You can add up to 1 more condition value.')).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^Add .*value/ }));
+
+    // Assert
+    expect(screen.getByText('A rule can have up to 5 condition values.')).toBeVisible();
   });
 
   it('should send only the priorities that changed', async () => {
