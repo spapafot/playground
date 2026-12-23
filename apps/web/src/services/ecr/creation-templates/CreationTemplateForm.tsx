@@ -1,4 +1,3 @@
-import Alert from '@cloudscape-design/components/alert';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
@@ -10,6 +9,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { FormActions } from '../../../components/FormActions';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { TagsEditor } from '../../../components/TagsEditor';
@@ -97,8 +97,9 @@ export function CreationTemplateForm({ template }: CreationTemplateFormProps) {
     });
   }
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
     if (!isTemplateFormValid(values)) return;
     saveTemplate.mutate(
@@ -112,8 +113,11 @@ export function CreationTemplateForm({ template }: CreationTemplateFormProps) {
           navigate(ecrPaths.creationTemplates);
         },
         onError: (error) => {
-          if (isNew && error.status === HTTP_CONFLICT) setTakenPrefix(prefix);
-          else reportError(error, `Failed to ${isNew ? 'create' : 'update'} creation template`);
+          // "Any prefix" has no field that could show it
+          if (isNew && error.status === HTTP_CONFLICT && !values.prefix.isRoot) {
+            setTakenPrefix(prefix);
+            focusInvalidField(form);
+          } else reportError(error, `Failed to ${isNew ? 'create' : 'update'} creation template`);
         },
       },
     );
@@ -157,7 +161,6 @@ export function CreationTemplateForm({ template }: CreationTemplateFormProps) {
                   items={[{ label: 'Prefix', value: formatTemplatePrefix(template.prefix) }]}
                 />
               )}
-              {takenError && values.prefix.isRoot && <Alert type="error">{takenError}</Alert>}
               <FormField
                 label="Description - optional"
                 constraintText={`Up to ${MAX_DESCRIPTION_LENGTH} characters.`}

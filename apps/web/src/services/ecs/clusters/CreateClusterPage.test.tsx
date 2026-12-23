@@ -144,6 +144,7 @@ describe('CreateClusterPage', () => {
     await waitFor(() =>
       expect(nameInput).toHaveAccessibleDescription(/A cluster named dev already exists\./),
     );
+    await waitFor(() => expect(nameInput).toHaveFocus());
     expect(screen.queryByText('Failed to create cluster')).not.toBeInTheDocument();
     await user.type(nameInput, '2');
     expect(nameInput).not.toHaveAccessibleDescription(/already exists/);

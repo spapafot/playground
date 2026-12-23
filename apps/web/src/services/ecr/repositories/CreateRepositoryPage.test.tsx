@@ -117,6 +117,7 @@ describe('CreateRepositoryPage', () => {
     await waitFor(() =>
       expect(nameInput).toHaveAccessibleDescription(/A repository with this name already exists\./),
     );
+    await waitFor(() => expect(nameInput).toHaveFocus());
     expect(screen.queryByText('Failed to create repository')).not.toBeInTheDocument();
     await user.type(nameInput, '2');
     expect(nameInput).not.toHaveAccessibleDescription(/already exists/);
@@ -150,6 +151,7 @@ describe('CreateRepositoryPage', () => {
     await user.type(keyField, 'alias/none');
     await user.click(screen.getByRole('button', { name: 'Create' }));
     expect(await screen.findByText('Alias alias/none is not found.')).toBeInTheDocument();
+    await waitFor(() => expect(keyField).toHaveFocus());
     expect(screen.queryByText('Failed to create repository')).not.toBeInTheDocument();
     await user.type(keyField, '2');
     expect(screen.queryByText('Alias alias/none is not found.')).not.toBeInTheDocument();

@@ -79,6 +79,7 @@ async function expectTakenNameAtField(user: User): Promise<void> {
       /shop\.local already has a service with this name/,
     ),
   );
+  await waitFor(() => expect(nameInput).toHaveFocus());
   expect(screen.queryByText(/^Failed to/)).not.toBeInTheDocument();
   await user.type(nameInput, '-2');
   expect(nameInput).not.toHaveAccessibleDescription(/already has/);

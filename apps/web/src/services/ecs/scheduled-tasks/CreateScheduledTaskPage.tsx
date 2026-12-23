@@ -1,5 +1,6 @@
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { RequireCluster } from '../clusters/RequireCluster';
 import { ecsPaths } from '../ecs-paths';
@@ -26,7 +27,7 @@ export function CreateScheduledTaskPage() {
         error={createScheduledTask.error}
         isSubmitting={createScheduledTask.isPending}
         onCancel={() => navigate(listPath)}
-        onSubmit={(ruleName, input) =>
+        onSubmit={(ruleName, input, form) =>
           createScheduledTask.mutate(
             { ruleName, ...input },
             {
@@ -36,9 +37,8 @@ export function CreateScheduledTaskPage() {
               },
               onError: (error) => {
                 // A taken name shows on its field
-                if (error.status !== HTTP_CONFLICT) {
-                  reportError(error, 'Failed to create scheduled task');
-                }
+                if (error.status === HTTP_CONFLICT) focusInvalidField(form);
+                else reportError(error, 'Failed to create scheduled task');
               },
             },
           )

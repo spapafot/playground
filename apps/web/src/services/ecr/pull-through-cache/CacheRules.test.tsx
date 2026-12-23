@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -12,6 +12,13 @@ const HUB_URL = `${RULES_URL}/hub`;
 const SECRET_PREFIX = 'arn:aws:secretsmanager:us-east-1:000000000000:secret:';
 const HUB_SECRET_ARN = `${SECRET_PREFIX}ecr-pullthroughcache/hub-AbCdEf`;
 const NEW_SECRET_ARN = `${SECRET_PREFIX}ecr-pullthroughcache/new-AbCdEf`;
+
+const TAKEN = {
+  [`POST ${RULES_URL}`]: {
+    status: 409,
+    body: errorBody('PullThroughCacheRuleAlreadyExistsException', 'The rule exists.'),
+  },
+};
 
 const publicRule: CacheRule = {
   cachePrefix: 'ecr-public',
@@ -160,15 +167,25 @@ describe('pull through cache rules', () => {
     ]);
   });
 
+  it('should show in a flash that the rule without a prefix exists, as it has no field', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockRules(TAKEN);
+    renderApp(`${PAGE_PATH}/create`);
+    await user.click(await screen.findByRole('radio', { name: /^No prefix/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add rule' }));
+
+    // Assert
+    expect(await screen.findByText('Failed to add cache rule')).toBeInTheDocument();
+    expect(screen.getByText('The rule exists.')).toBeInTheDocument();
+  });
+
   it('should show a taken prefix on its field', async () => {
     // Arrange
     const user = userEvent.setup();
-    mockRules({
-      [`POST ${RULES_URL}`]: {
-        status: 409,
-        body: errorBody('PullThroughCacheRuleAlreadyExistsException', 'exists'),
-      },
-    });
+    mockRules(TAKEN);
     renderApp(`${PAGE_PATH}/create`);
     const prefix = await screen.findByRole('textbox', { name: 'Cache repository prefix' });
     expect(await screen.findByText('127.0.0.1:9297/ecr-public/<repository>:<tag>')).toBeVisible();
@@ -180,6 +197,7 @@ describe('pull through cache rules', () => {
     expect(
       await screen.findByText('A rule with this cache namespace already exists.'),
     ).toBeInTheDocument();
+    await waitFor(() => expect(prefix).toHaveFocus());
     await user.type(prefix, '2');
     expect(
       screen.queryByText('A rule with this cache namespace already exists.'),

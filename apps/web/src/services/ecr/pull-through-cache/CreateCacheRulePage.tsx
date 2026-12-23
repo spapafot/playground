@@ -1,4 +1,3 @@
-import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
@@ -10,6 +9,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ecrPaths } from '../ecr-paths';
@@ -67,8 +67,9 @@ export function CreateCacheRulePage() {
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
     if (Object.values(formErrors).some((error) => error !== null)) return;
     createRule.mutate(input, {
@@ -77,8 +78,11 @@ export function CreateCacheRulePage() {
         navigate(ecrPaths.cacheRules);
       },
       onError: (error) => {
-        if (error.status === HTTP_CONFLICT) setTakenPrefix(input.cachePrefix);
-        else reportError(error, 'Failed to add cache rule');
+        // "No prefix" has no field that could show it
+        if (error.status === HTTP_CONFLICT && !values.cachePrefix.isRoot) {
+          setTakenPrefix(input.cachePrefix);
+          focusInvalidField(form);
+        } else reportError(error, 'Failed to add cache rule');
       },
     });
   }
@@ -159,7 +163,6 @@ export function CreateCacheRulePage() {
                 error={takenError ?? shownErrors?.cachePrefix ?? null}
                 onChange={(cachePrefix) => change({ cachePrefix })}
               />
-              {takenError && values.cachePrefix.isRoot && <Alert type="error">{takenError}</Alert>}
               <PrefixChoiceField
                 label="Upstream namespace"
                 description="The part of the upstream registry that the rule caches."

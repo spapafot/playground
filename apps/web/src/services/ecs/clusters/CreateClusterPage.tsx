@@ -9,6 +9,7 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
@@ -61,8 +62,9 @@ export function CreateClusterPage() {
   const namespaceError = hasSubmitted ? validateDefaultNamespace(settings) : null;
   const tagErrors = hasSubmitted ? validateTags(tags) : [];
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
     if (
       validateClusterName(clusterName) !== null ||
@@ -86,7 +88,8 @@ export function CreateClusterPage() {
         navigate(ecsPaths.cluster(cluster.clusterName));
       },
       onError: (error) => {
-        if (error.code !== NAME_TAKEN_CODE) reportError(error, 'Failed to create cluster');
+        if (error.code === NAME_TAKEN_CODE) focusInvalidField(form);
+        else reportError(error, 'Failed to create cluster');
       },
     });
   }

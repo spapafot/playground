@@ -58,7 +58,8 @@ interface ScheduledTaskFormProps {
   initialNetwork?: NetworkValues;
   error: ApiError | null;
   isSubmitting: boolean;
-  onSubmit: (ruleName: string, input: ScheduledTaskInput) => void;
+  /** The form element is for the focus, when the API refuses what a field holds. */
+  onSubmit: (ruleName: string, input: ScheduledTaskInput, form: HTMLFormElement) => void;
   onCancel: () => void;
 }
 
@@ -117,8 +118,9 @@ export function ScheduledTaskForm({
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
     if (
       hasScheduleErrors(validateSchedule(values)) ||
@@ -130,7 +132,7 @@ export function ScheduledTaskForm({
     const { taskDefinition, network } = workload.toInput();
     const ruleName = values.ruleName.trim();
     setTakenName(ruleName);
-    onSubmit(ruleName, {
+    const input = {
       description: values.description.trim() || undefined,
       scheduleExpression: toScheduleExpression(values),
       taskDefinition,
@@ -138,7 +140,8 @@ export function ScheduledTaskForm({
       network,
       containerOverrides: toContainerOverrides(overrideDrafts),
       roleArn: values.roleArn ?? undefined,
-    });
+    };
+    onSubmit(ruleName, input, form);
   }
 
   return (

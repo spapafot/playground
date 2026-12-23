@@ -271,6 +271,7 @@ describe('CreateScheduledTaskPage', () => {
     // Assert
     const message = 'A rule named nightly already exists on the default event bus.';
     expect(await screen.findByText(message)).toBeInTheDocument();
+    await waitFor(() => expect(nameField).toHaveFocus());
     await user.type(nameField, '-2');
     expect(screen.queryByText(message)).not.toBeInTheDocument();
   });

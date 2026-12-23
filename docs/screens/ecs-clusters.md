@@ -78,7 +78,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 ### After Create (convention)
 
 - Playground creates the cluster with `CreateCluster` (name, Container Insights setting, configuration, tags), the capacity providers `FARGATE` and `FARGATE_SPOT`, and the default strategy `FARGATE` with base 0 and weight 1. It opens the cluster page with the green flash "Cluster <cluster name> has been created successfully."
-- A taken name answers 409 "A cluster named <cluster name> already exists." (the API checks for an active cluster of that name first), shown at the "Cluster name" field. Other API errors show in a red flash, as other Playground forms do.
+- A taken name answers 409 "A cluster named <cluster name> already exists." (the API checks for an active cluster of that name first), shown at the "Cluster name" field, which gets the focus, as in every ECS and ECR form where the answer of the API belongs at a field. Other API errors show in a red flash, as other Playground forms do.
 
 ## Cluster page (built without a capture)
 

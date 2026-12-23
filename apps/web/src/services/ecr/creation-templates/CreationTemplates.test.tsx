@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -30,6 +30,13 @@ const rootTemplate: CreationTemplate = {
   appliedFor: ['REPLICATION'],
   tagMutability: 'MUTABLE',
   exclusionFilters: [],
+};
+
+const TAKEN = {
+  [`POST ${TEMPLATES_URL}`]: {
+    status: 409,
+    body: errorBody('TemplateAlreadyExistsException', 'The template exists.'),
+  },
 };
 
 function mockTemplates(extra: Parameters<typeof mockApi>[0] = {}) {
@@ -96,14 +103,10 @@ describe('repository creation templates', () => {
   it('should show a taken prefix on its field', async () => {
     // Arrange
     const user = userEvent.setup();
-    mockTemplates({
-      [`POST ${TEMPLATES_URL}`]: {
-        status: 409,
-        body: errorBody('TemplateAlreadyExistsException', 'exists'),
-      },
-    });
+    mockTemplates(TAKEN);
     renderApp(`${PAGE_PATH}/create`);
-    await user.type(await screen.findByRole('textbox', { name: 'Prefix' }), 'team/web');
+    const prefix = await screen.findByRole('textbox', { name: 'Prefix' });
+    await user.type(prefix, 'team/web');
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create template' }));
@@ -112,6 +115,24 @@ describe('repository creation templates', () => {
     expect(
       await screen.findByText('A template with this prefix already exists.'),
     ).toBeInTheDocument();
+    await waitFor(() => expect(prefix).toHaveFocus());
+  });
+
+  it('should show in a flash that any prefix already has a template, as it has no field', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockTemplates(TAKEN);
+    renderApp(`${PAGE_PATH}/create`);
+    await user.click(
+      await screen.findByRole('radio', { name: /^Any prefix in your ECR registry/ }),
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create template' }));
+
+    // Assert
+    expect(await screen.findByText('Failed to create creation template')).toBeInTheDocument();
+    expect(screen.getByText('The template exists.')).toBeInTheDocument();
   });
 
   it('should clear the settings that were removed on the edit page', async () => {

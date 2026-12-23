@@ -8,6 +8,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ecrPaths } from '../ecr-paths';
@@ -59,8 +60,9 @@ export function CreateRepositoryPage() {
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
     const errors = [
       validateRepositoryName(values.name),
@@ -85,8 +87,9 @@ export function CreateRepositoryPage() {
         navigate(ecrPaths.repository(repository.name));
       },
       onError: (error) => {
-        if (error.code === NAME_TAKEN_CODE || error.code === KEY_REFUSED_CODE) return;
-        reportError(error, 'Failed to create repository');
+        if (error.code === NAME_TAKEN_CODE || error.code === KEY_REFUSED_CODE) {
+          focusInvalidField(form);
+        } else reportError(error, 'Failed to create repository');
       },
     });
   }

@@ -11,6 +11,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
@@ -166,8 +167,9 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
     });
   }
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
     if (
       hasDeploymentErrors(validateDeployment(deployment)) ||
@@ -194,7 +196,8 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
     updateService.mutate(input, {
       onSuccess: submitAutoScaling,
       onError: (error) => {
-        if (!isDiscoveryNameTaken(error)) reportError(error, 'Failed to update service');
+        if (isDiscoveryNameTaken(error)) focusInvalidField(form);
+        else reportError(error, 'Failed to update service');
       },
     });
   }

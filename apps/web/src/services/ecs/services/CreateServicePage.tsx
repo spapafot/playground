@@ -8,6 +8,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
@@ -113,8 +114,9 @@ function CreateServiceForm() {
     : NO_AUTO_SCALING_ERRORS;
   const tagErrors = hasSubmitted ? validateTags(tags) : [];
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
     if (
       !workload.isValid() ||
@@ -151,8 +153,9 @@ function CreateServiceForm() {
           navigate(ecsPaths.service(cluster, service.serviceName));
         },
         onError: (error) => {
-          if (error.code === NAME_TAKEN_CODE || isDiscoveryNameTaken(error)) return;
-          reportError(error, 'Failed to create service');
+          if (error.code === NAME_TAKEN_CODE || isDiscoveryNameTaken(error)) {
+            focusInvalidField(form);
+          } else reportError(error, 'Failed to create service');
         },
       },
     );

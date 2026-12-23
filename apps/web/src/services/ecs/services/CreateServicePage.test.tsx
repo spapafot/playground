@@ -301,6 +301,7 @@ describe('CreateServicePage', () => {
     await waitFor(() =>
       expect(nameInput).toHaveAccessibleDescription(/A service with this name already exists/),
     );
+    await waitFor(() => expect(nameInput).toHaveFocus());
     expect(screen.queryByText('Failed to create service')).not.toBeInTheDocument();
     await user.type(nameInput, '-2');
     expect(nameInput).not.toHaveAccessibleDescription(/already exists/);
