@@ -10,6 +10,7 @@ import {
   createListener,
   createLoadBalancer,
   createRule,
+  GROUP_ID,
   loadBalancingUrls,
   networkLookups,
   SUBNET_A,
@@ -62,12 +63,138 @@ async function openAction(user: User, name: string) {
   return within(await screen.findByRole('dialog', { name }));
 }
 
+describe('Edit security groups', () => {
+  it.each([
+    { type: 'application', url: loadBalancingUrls.elbv2('web', '/security-groups') },
+    { type: 'classic', url: loadBalancingUrls.classic('old', '/security-groups') },
+  ])('should send only the added and removed groups of $type', async ({ type, url }) => {
+    // Arrange
+    const user = userEvent.setup();
+    const isClassic = type === 'classic';
+    const loadBalancer = createClassicLoadBalancer({ securityGroups: ['sg-0a'] });
+    const fetchMock = mockDetailApi(
+      {
+        [loadBalancingUrls.classic('old')]: { body: { loadBalancer } },
+        [`PATCH ${url}`]: { status: 204 },
+      },
+      { securityGroups: ['sg-0a'] },
+    );
+    renderApp(ec2Paths.loadBalancer(isClassic ? 'old' : 'web', { classic: isClassic }));
+    const dialog = await openAction(user, 'Edit security groups');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: /Security groups/ }));
+    await user.click(await screen.findByRole('option', { name: new RegExp(GROUP_ID) }));
+    await user.click(dialog.getByRole('button', { name: /Remove sg-0a/ }));
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated security groups.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', url)).toEqual([
+      { addedGroupIds: [GROUP_ID], removedGroupIds: ['sg-0a'] },
+    ]);
+  });
+});
+
+describe('Edit attributes', () => {
+  it('should leave an attribute alone that changed since the page loaded', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const attributesUrl = loadBalancingUrls.elbv2('web', '/attributes');
+    let idleTimeout = '60';
+    const fetchMock = mockDetailApi({
+      [attributesUrl]: () => ({
+        body: { attributes: [{ key: 'idle_timeout.timeout_seconds', value: idleTimeout }] },
+      }),
+      [`PUT ${attributesUrl}`]: { status: 204 },
+    });
+    renderApp(ec2Paths.loadBalancer('web'));
+    await user.click(await screen.findByRole('tab', { name: 'Attributes' }));
+    await screen.findByText('60 seconds');
+    idleTimeout = '90';
+    const dialog = await openAction(user, 'Edit load balancer attributes');
+    await screen.findByText('90 seconds');
+
+    // Act
+    const [deletionProtection] = dialog.getAllByRole('checkbox');
+    await user.click(deletionProtection!);
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated the attributes.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', attributesUrl)).toEqual([
+      { attributes: [{ key: 'deletion_protection.enabled', value: 'true' }] },
+    ]);
+  });
+
+  it('should send only the changed setting of a Classic Load Balancer', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const attributesUrl = loadBalancingUrls.classic('old', '/attributes');
+    const fetchMock = mockDetailApi({
+      [loadBalancingUrls.classic('old')]: { body: { loadBalancer: createClassicLoadBalancer() } },
+      [attributesUrl]: {
+        body: {
+          attributes: {
+            crossZoneLoadBalancing: true,
+            connectionDraining: { enabled: true, timeout: 300 },
+            idleTimeout: 60,
+          },
+        },
+      },
+      [`PATCH ${attributesUrl}`]: { status: 204 },
+    });
+    renderApp(ec2Paths.loadBalancer('old', { classic: true }));
+    const dialog = await openAction(user, 'Edit load balancer attributes');
+    const idleTimeout = await dialog.findByLabelText(/idle timeout/i);
+
+    // Act
+    await user.clear(idleTimeout);
+    await user.type(idleTimeout, '90');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', attributesUrl)).toEqual([{ idleTimeout: 90 }]),
+    );
+  });
+});
+
+describe('Edit health check of a Classic Load Balancer', () => {
+  it('should send only the changed setting', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const healthCheckUrl = loadBalancingUrls.classic('old', '/health-check');
+    const fetchMock = mockDetailApi({
+      [loadBalancingUrls.classic('old')]: { body: { loadBalancer: createClassicLoadBalancer() } },
+      [`PATCH ${healthCheckUrl}`]: { status: 204 },
+    });
+    renderApp(ec2Paths.loadBalancer('old', { classic: true }));
+    await user.click(await screen.findByRole('tab', { name: 'Health checks' }));
+    await user.click(await screen.findByRole('button', { name: /^Edit/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: /health check/i }));
+    const interval = dialog.getByLabelText(/^Interval/);
+
+    // Act
+    await user.clear(interval);
+    await user.type(interval, '30');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', healthCheckUrl)).toEqual([
+        { healthCheck: { interval: 30 } },
+      ]),
+    );
+  });
+});
+
 describe('Edit subnets', () => {
-  it('should save the zones that are left in order', async () => {
+  it('should send only the subnet of the zone that was cleared', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockDetailApi(
-      { [`PUT ${loadBalancingUrls.elbv2('web', '/subnets')}`]: { status: 204 } },
+      { [`PATCH ${loadBalancingUrls.elbv2('web', '/subnets')}`]: { status: 204 } },
       { type: 'network' },
     );
     renderApp(ec2Paths.loadBalancer('web'));
@@ -79,9 +206,9 @@ describe('Edit subnets', () => {
 
     // Assert
     expect(await screen.findByText('Successfully updated subnets.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', loadBalancingUrls.elbv2('web', '/subnets'))).toEqual([
-      { subnetIds: [SUBNET_B] },
-    ]);
+    expect(
+      getRequestBodies(fetchMock, 'PATCH', loadBalancingUrls.elbv2('web', '/subnets')),
+    ).toEqual([{ addedSubnetIds: [], removedSubnetIds: [SUBNET_A] }]);
   });
 
   it('should keep two zones for an Application Load Balancer', async () => {
@@ -97,9 +224,9 @@ describe('Edit subnets', () => {
 
     // Assert
     expect(await dialog.findByText('Select at least two Availability Zones.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', loadBalancingUrls.elbv2('web', '/subnets'))).toEqual(
-      [],
-    );
+    expect(
+      getRequestBodies(fetchMock, 'PATCH', loadBalancingUrls.elbv2('web', '/subnets')),
+    ).toEqual([]);
   });
 
   it('should edit the subnets of a Classic Load Balancer, which has no IP address type', async () => {
@@ -108,7 +235,7 @@ describe('Edit subnets', () => {
     const subnetsPath = loadBalancingUrls.classic('old', '/subnets');
     const fetchMock = mockDetailApi({
       [loadBalancingUrls.classic('old')]: { body: { loadBalancer: createClassicLoadBalancer() } },
-      [`PUT ${subnetsPath}`]: { status: 204 },
+      [`PATCH ${subnetsPath}`]: { status: 204 },
     });
     renderApp(ec2Paths.loadBalancer('old', { classic: true }));
     const dialog = await openAction(user, 'Edit subnets');
@@ -119,7 +246,9 @@ describe('Edit subnets', () => {
 
     // Assert
     expect(await screen.findByText('Successfully updated subnets.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', subnetsPath)).toEqual([{ subnetIds: [SUBNET_A] }]);
+    expect(getRequestBodies(fetchMock, 'PATCH', subnetsPath)).toEqual([
+      { addedSubnetIds: [], removedSubnetIds: [SUBNET_B] },
+    ]);
   });
 
   it('should not let a Gateway Load Balancer lose a zone', async () => {

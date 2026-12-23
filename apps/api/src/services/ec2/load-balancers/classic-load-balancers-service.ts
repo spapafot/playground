@@ -27,7 +27,12 @@ import type { Ec2Context } from '../ec2-context.js';
 import { type Ec2Tag, toIsoTime, toTags } from '../ec2-mappers.js';
 import { type CertificateSource, withCertificate } from './listener-certificates.js';
 import type { LoadBalancerSummary, LoadBalancerZone } from './load-balancers-service.js';
-import { assertNameIsFree, LOAD_BALANCER_NAME } from './load-balancing-helpers.js';
+import {
+  assertNameIsFree,
+  changedIds,
+  LOAD_BALANCER_NAME,
+  LoadBalancingRequestError,
+} from './load-balancing-helpers.js';
 
 /** Classic's API only has CreateLoadBalancer's Scheme "internal"; leaving it out is internet-facing. */
 const INTERNAL_SCHEME = 'internal';
@@ -303,6 +308,19 @@ export function createClassicLoadBalancersService(
     );
   }
 
+  /** ConfigureHealthCheck replaces the health check, so the current settings go along. */
+  async function changeHealthCheck(name: string, changes: Partial<ClassicHealthCheck>) {
+    const current = toClassicHealthCheck((await describe(name)).HealthCheck);
+    const next = { ...current, ...changes } as ClassicHealthCheck;
+    if (next.timeout >= next.interval) {
+      throw new LoadBalancingRequestError(
+        'ValidationError',
+        'The timeout must be less than the interval.',
+      );
+    }
+    await configureHealthCheck(name, next);
+  }
+
   /** Imports the certificates of the listeners one inside the other, so a failure drops all. */
   async function withListeners<Result>(
     inputs: readonly ClassicListenerInput[],
@@ -393,11 +411,16 @@ export function createClassicLoadBalancersService(
     return toClassicAttributes(response.LoadBalancerAttributes);
   }
 
-  async function setSecurityGroups(name: string, securityGroupIds: string[]): Promise<void> {
+  async function changeSecurityGroups(
+    name: string,
+    added: string[],
+    removed: string[],
+  ): Promise<void> {
+    const current = (await describe(name)).SecurityGroups ?? [];
     await getClient().send(
       new ApplySecurityGroupsToLoadBalancerCommand({
         LoadBalancerName: name,
-        SecurityGroups: securityGroupIds,
+        SecurityGroups: changedIds(current, added, removed, 'security group'),
       }),
     );
   }
@@ -406,10 +429,15 @@ export function createClassicLoadBalancersService(
    * Classic attaches and detaches subnets apart. It takes one subnet per zone and never zero
    * subnets, so new zones come first and the subnet of a zone is detached before its replacement.
    */
-  async function setSubnets(name: string, subnetIds: string[]): Promise<void> {
+  async function changeSubnets(
+    name: string,
+    addedIds: string[],
+    removedIds: string[],
+  ): Promise<void> {
     const current = (await describe(name)).Subnets ?? [];
-    const removed = current.filter((subnetId) => !subnetIds.includes(subnetId));
-    const added = subnetIds.filter((subnetId) => !current.includes(subnetId));
+    const next = changedIds(current, addedIds, removedIds, 'subnet');
+    const removed = current.filter((subnetId) => !next.includes(subnetId));
+    const added = next.filter((subnetId) => !current.includes(subnetId));
     const zones = await readSubnetZones([...removed, ...added]);
     const removedZones = new Set(removed.map((subnetId) => zones.get(subnetId)));
     const isReplacement = (subnetId: string) => removedZones.has(zones.get(subnetId));
@@ -441,14 +469,14 @@ export function createClassicLoadBalancersService(
     deleteLoadBalancer,
     addListener,
     deleteListener,
-    configureHealthCheck,
+    changeHealthCheck,
     registerInstances,
     deregisterInstances,
     listInstanceHealth,
     getAttributes,
     setAttributes,
-    setSecurityGroups,
-    setSubnets,
+    changeSecurityGroups,
+    changeSubnets,
     getTags,
   };
 }

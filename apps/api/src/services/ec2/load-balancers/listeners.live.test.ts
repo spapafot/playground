@@ -203,7 +203,7 @@ describeLive('EC2 listeners against the emulator', () => {
     const byHeader = await requestUrl(url, { headers: { 'X-Env': 'test' } });
     const taken = await send(rulesPath, 'POST', { ...redirectRule, priority: 20 });
 
-    const updated = await send(`${rulesPath}/${rule.ruleId}`, 'PUT', {
+    const updated = await send(`${rulesPath}/${rule.ruleId}`, 'PATCH', {
       name: 'renamed',
       priority: 30,
       conditions: [{ field: 'source-ip', values: ['203.0.113.0/24'] }],
@@ -217,6 +217,9 @@ describeLive('EC2 listeners against the emulator', () => {
       },
     });
     const { rules } = await readJson<{ rules: RuleSummary[] }>(await send(rulesPath));
+    const renamed = await send(`${rulesPath}/${rule.ruleId}`, 'PATCH', { name: 'last' });
+    const answered = await send(`${rulesPath}/${rule.ruleId}`, 'PATCH', { action: OK_RESPONSE });
+    const { rules: afterRename } = await readJson<{ rules: RuleSummary[] }>(await send(rulesPath));
     const swapped = await send(`${LISTENERS}/${listener?.listenerId}/rule-priorities`, 'PUT', {
       priorities: [
         { ruleId: rules[0]?.ruleId, priority: 30 },
@@ -231,6 +234,13 @@ describeLive('EC2 listeners against the emulator', () => {
     expect(byHeader).toMatchObject({ status: 418, body: 'header rule' });
     expect(await readJson(taken, 400)).toMatchObject({ error: { code: 'PriorityInUseException' } });
     expect(updated.status).toBe(204);
+    expect([renamed.status, answered.status]).toEqual([204, 204]);
+    expect(afterRename[1]).toMatchObject({
+      name: 'last',
+      priority: '30',
+      conditions: rules[1]?.conditions,
+      actions: [{ type: 'fixed-response' }],
+    });
     expect(rules.map((entry) => entry.priority)).toEqual(['20', '30', 'default']);
     expect(rules[1]).toMatchObject({
       name: 'renamed',
@@ -246,7 +256,7 @@ describeLive('EC2 listeners against the emulator', () => {
       ],
     });
     expect(swapped.status).toBe(204);
-    expect(afterSwap[0]?.name).toBe('renamed');
+    expect(afterSwap[0]?.name).toBe('last');
   });
 
   it('should serve HTTPS with an imported certificate, then drop TLS again', async () => {
@@ -286,10 +296,13 @@ describeLive('EC2 listeners against the emulator', () => {
         .filter((entry) => !entry.isDefault)
         .map((e) => e.certificateArn),
     });
-    const plain = await send(`${LISTENERS}/${listener.listenerId}`, 'PUT', {
+    const moved = await send(`${LISTENERS}/${listener.listenerId}`, 'PATCH', { port: 8444 });
+    const afterMove = (await listListeners()).find(
+      (candidate) => candidate.listenerId === listener.listenerId,
+    );
+    const plain = await send(`${LISTENERS}/${listener.listenerId}`, 'PATCH', {
       protocol: 'HTTP',
       port: 8080,
-      action: OK_RESPONSE,
     });
     const listeners = await listListeners();
 
@@ -302,6 +315,14 @@ describeLive('EC2 listeners against the emulator', () => {
     expect(certificates[0]?.certificateArn).toBe(listener.certificateArn);
     expect(answer).toMatchObject({ status: 200, body: 'over TLS' });
     expect(removed.status).toBe(204);
+    expect(moved.status).toBe(200);
+    expect(afterMove).toMatchObject({
+      port: 8444,
+      protocol: 'HTTPS',
+      sslPolicy: listener.sslPolicy,
+      certificateArn: listener.certificateArn,
+      defaultActions: listener.defaultActions,
+    });
     expect(plain.status).toBe(200);
     expect(listeners[1]).toMatchObject({
       protocol: 'HTTP',
@@ -369,12 +390,12 @@ describeLive('EC2 listeners against the emulator', () => {
 
     const { rules } = await readJson<{ rules: RuleSummary[] }>(await send(`${listenerPath}/rules`));
     const listed = (await listListeners()).find((item) => item.listenerId === listener.listenerId);
-    const changedListener = await send(listenerPath, 'PUT', {
+    const changedListener = await send(listenerPath, 'PATCH', {
       protocol: 'HTTP',
       port: 8081,
       action: OK_RESPONSE,
     });
-    const changedRule = await send(`${listenerPath}/rules/${rules[0]?.ruleId}`, 'PUT', {
+    const changedRule = await send(`${listenerPath}/rules/${rules[0]?.ruleId}`, 'PATCH', {
       priority: 20,
       conditions: [{ field: 'path-pattern', values: ['/private/*'] }],
       action: OK_RESPONSE,

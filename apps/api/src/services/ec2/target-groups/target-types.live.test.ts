@@ -164,14 +164,14 @@ describeLive('EC2 target types against the emulator', () => {
       interval: 40,
       successCodes: '200',
     };
-    const turnedOn = await send(`/target-groups/${names.lambdaGroup}/health-check`, 'PUT', {
+    const turnedOn = await send(`/target-groups/${names.lambdaGroup}/health-check`, 'PATCH', {
       healthCheck,
     });
     const on = await readJson<{ targetGroup: TargetGroupSummary }>(
       await send(`/target-groups/${names.lambdaGroup}`),
     );
-    const turnedOff = await send(`/target-groups/${names.lambdaGroup}/health-check`, 'PUT', {
-      healthCheck: { ...healthCheck, enabled: false },
+    const turnedOff = await send(`/target-groups/${names.lambdaGroup}/health-check`, 'PATCH', {
+      healthCheck: { enabled: false },
     });
     const off = await readJson<{ targetGroup: TargetGroupSummary }>(
       await send(`/target-groups/${names.lambdaGroup}`),

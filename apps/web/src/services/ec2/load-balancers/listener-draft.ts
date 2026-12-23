@@ -15,6 +15,7 @@ import type {
   Elbv2LoadBalancerType,
   ListenerAction,
   ListenerActionInput,
+  ListenerChanges,
   ListenerInput,
   ListenerSummary,
 } from './load-balancer-types';
@@ -371,5 +372,32 @@ export function toListenerInput(draft: ListenerDraft): ListenerInput {
               ? { mode, trustStoreArn: trustStoreArn ?? '', ...verifyOptions }
               : { mode },
         }),
+  };
+}
+
+function isSame(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+/** Only the settings that differ from the loaded ones. Another protocol brings all its settings. */
+export function toListenerChanges(
+  draft: ListenerDraft,
+  loadedDraft: ListenerDraft,
+): ListenerChanges {
+  const next = toListenerInput(draft);
+  const loaded = toListenerInput(loadedDraft);
+  const action = isSame(next.action, loaded.action) ? undefined : next.action;
+  const port = next.port === loaded.port ? undefined : next.port;
+  if (next.protocol !== loaded.protocol) return { ...next, port, action };
+  return {
+    port,
+    action,
+    sslPolicy: next.sslPolicy === loaded.sslPolicy ? undefined : next.sslPolicy,
+    certificateArn: next.certificateArn === loaded.certificateArn ? undefined : next.certificateArn,
+    importedCertificate: next.importedCertificate,
+    mutualAuthentication: isSame(next.mutualAuthentication, loaded.mutualAuthentication)
+      ? undefined
+      : next.mutualAuthentication,
+    alpnPolicy: next.alpnPolicy === loaded.alpnPolicy ? undefined : next.alpnPolicy,
   };
 }

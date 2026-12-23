@@ -10,7 +10,9 @@ import {
   DescribeTargetHealthCommand,
   ElasticLoadBalancingV2Client,
   ElasticLoadBalancingV2ServiceException,
+  type LoadBalancer,
   SetIpAddressTypeCommand,
+  SetSecurityGroupsCommand,
   SetSubnetsCommand,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
 import {
@@ -40,7 +42,10 @@ const wafMock = mockClient(WAFV2Client);
 const cloudWatchMock = mockClient(CloudWatchClient);
 const routes = createLoadBalancersRoutes(createTestContext());
 
-function mockLoadBalancer(type: 'application' | 'network'): void {
+function mockLoadBalancer(
+  type: 'application' | 'network',
+  settings: Partial<LoadBalancer> = {},
+): void {
   const isApplication = type === 'application';
   elbv2Mock.on(DescribeLoadBalancersCommand).resolves({
     LoadBalancers: [
@@ -48,6 +53,7 @@ function mockLoadBalancer(type: 'application' | 'network'): void {
         LoadBalancerArn: isApplication ? ALB_ARN : NLB_ARN,
         LoadBalancerName: isApplication ? 'web' : 'front',
         Type: type,
+        ...settings,
       },
     ],
   });
@@ -70,24 +76,46 @@ beforeEach(() => {
 
 describe('load balancer settings routes', () => {
   describe('network settings', () => {
-    it('should replace the subnets and the IP address type together', async () => {
+    it('should add and remove subnets and keep the others', async () => {
       // Arrange
-      mockLoadBalancer('application');
+      const [kept, removed, added] = ['subnet-0a', 'subnet-0b', 'subnet-0c'];
+      mockLoadBalancer('application', {
+        AvailabilityZones: [{ SubnetId: kept }, { SubnetId: removed }],
+      });
       elbv2Mock.on(SetSubnetsCommand).resolves({});
 
       // Act
-      const response = await callRoutes(routes, '/elbv2/web/subnets', 'PUT', {
-        subnetIds: SUBNETS,
-        ipAddressType: 'dualstack',
+      const response = await callRoutes(routes, '/elbv2/web/subnets', 'PATCH', {
+        addedSubnetIds: [added],
+        removedSubnetIds: [removed],
       });
 
       // Assert
       expect(response.status).toBe(204);
       expect(elbv2Mock.commandCalls(SetSubnetsCommand)[0]?.args[0].input).toEqual({
         LoadBalancerArn: ALB_ARN,
-        Subnets: SUBNETS,
-        IpAddressType: 'dualstack',
+        Subnets: [kept, added],
       });
+    });
+
+    it('should keep a security group that was added meanwhile, and one at least', async () => {
+      // Arrange
+      mockLoadBalancer('application', { SecurityGroups: ['sg-0a', 'sg-0b'] });
+      elbv2Mock.on(SetSecurityGroupsCommand).resolves({});
+
+      // Act
+      const changed = await callRoutes(routes, '/elbv2/web/security-groups', 'PATCH', {
+        addedGroupIds: ['sg-0c'],
+        removedGroupIds: ['sg-0a'],
+      });
+      const emptied = await callRoutes(routes, '/elbv2/web/security-groups', 'PATCH', {
+        removedGroupIds: ['sg-0a', 'sg-0b'],
+      });
+
+      // Assert
+      expect([changed.status, emptied.status]).toEqual([204, 400]);
+      const calls = elbv2Mock.commandCalls(SetSecurityGroupsCommand);
+      expect(calls.map((call) => call.args[0].input.SecurityGroups)).toEqual([['sg-0b', 'sg-0c']]);
     });
 
     it('should pass on why the emulator refuses an IP address type', async () => {

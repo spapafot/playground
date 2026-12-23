@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import {
   listenerCertificateSchema,
+  listenerChangesSchema,
   listenerSchema,
   removeCertificatesSchema,
   rulePrioritiesSchema,
@@ -40,10 +41,10 @@ export function createListenersRoutes(service: ReturnType<typeof createListeners
         return context.json({ listener }, 201);
       },
     )
-    .put(
+    .patch(
       LISTENER,
       validate('param', listenerParam),
-      validate('json', listenerSchema),
+      validate('json', listenerChangesSchema),
       async (context) => {
         const { name, listenerId } = context.req.valid('param');
         const listener = await service.updateListener(name, listenerId, context.req.valid('json'));
@@ -105,10 +106,10 @@ export function createListenersRoutes(service: ReturnType<typeof createListeners
         return context.body(null, 204);
       },
     )
-    .put(
+    .patch(
       `${LISTENER}/rules/:ruleId`,
       validate('param', ruleParam),
-      validate('json', ruleSchema),
+      validate('json', ruleSchema.partial()),
       async (context) => {
         const { name, listenerId, ruleId } = context.req.valid('param');
         await service.updateRule(name, listenerId, ruleId, context.req.valid('json'));

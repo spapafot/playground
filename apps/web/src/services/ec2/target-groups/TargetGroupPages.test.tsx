@@ -493,7 +493,7 @@ describe('TargetGroupDetailPage', () => {
         [loadBalancingUrls.targetGroup('web-tg')]: { body: { targetGroup: lambdaGroup } },
         [loadBalancingUrls.instances]: { body: { instances: [] } },
         [loadBalancingUrls.targetGroup('web-tg', '/targets')]: { body: { targets: [] } },
-        [`PUT ${loadBalancingUrls.targetGroup('web-tg', '/health-check')}`]: { status: 204 },
+        [`PATCH ${loadBalancingUrls.targetGroup('web-tg', '/health-check')}`]: { status: 204 },
       });
       renderApp(ec2Paths.targetGroup('web-tg'));
       await user.click(await screen.findByRole('tab', { name: 'Health checks' }));
@@ -509,22 +509,10 @@ describe('TargetGroupDetailPage', () => {
         expect(
           getRequestBodies(
             fetchMock,
-            'PUT',
+            'PATCH',
             loadBalancingUrls.targetGroup('web-tg', '/health-check'),
           ),
-        ).toEqual([
-          {
-            healthCheck: {
-              enabled: true,
-              path: '/',
-              healthyThreshold: 5,
-              unhealthyThreshold: 2,
-              timeout: 30,
-              interval: 35,
-              successCodes: '200',
-            },
-          },
-        ]),
+        ).toEqual([{ healthCheck: { enabled: true } }]),
       );
     });
   });

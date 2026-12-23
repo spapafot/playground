@@ -41,9 +41,9 @@ function mockListenerApi(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
     [LISTENERS_URL]: { body: { listeners: [createListener()] } },
     [`${LISTENER_URL}/rules`]: { body: { rules: [createRule(), createDefaultRule()] } },
     [`POST ${LISTENERS_URL}`]: { status: 201, body: { listener: createListener() } },
-    [`PUT ${LISTENER_URL}`]: { body: { listener: createListener() } },
+    [`PATCH ${LISTENER_URL}`]: { body: { listener: createListener() } },
     [`POST ${LISTENER_URL}/rules`]: { status: 201, body: { rule: createRule() } },
-    [`PUT ${LISTENER_URL}/rules/${RULE_ID}`]: { status: 204 },
+    [`PATCH ${LISTENER_URL}/rules/${RULE_ID}`]: { status: 204 },
     [`PUT ${LISTENER_URL}/rule-priorities`]: { status: 204 },
     [loadBalancingUrls.targetGroups]: {
       body: {
@@ -193,7 +193,7 @@ describe('Add listener', () => {
 });
 
 describe('Edit listener', () => {
-  it('should send the changed action with the other settings of the listener', async () => {
+  it('should send only the changed action of a listener', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockListenerApi({
@@ -209,13 +209,17 @@ describe('Edit listener', () => {
 
     // Assert
     expect(await screen.findByText('Successfully saved listener HTTPS:443.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', LISTENER_URL)).toMatchObject([
+    expect(getRequestBodies(fetchMock, 'PATCH', LISTENER_URL)).toEqual([
       {
-        protocol: 'HTTPS',
-        port: 443,
-        action: { type: 'redirect', host: 'new.example.com', statusCode: 'HTTP_301' },
-        sslPolicy: SSL_POLICY,
-        certificateArn: CERTIFICATE_ARN,
+        action: {
+          type: 'redirect',
+          protocol: 'HTTPS',
+          host: 'new.example.com',
+          port: '443',
+          path: '/#{path}',
+          query: '#{query}',
+          statusCode: 'HTTP_301',
+        },
       },
     ]);
   });
@@ -327,12 +331,8 @@ describe('Listener rules', () => {
 
     // Assert
     expect(await screen.findByText('Successfully saved the rule.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', `${LISTENER_URL}/rules/${RULE_ID}`)).toEqual([
-      {
-        priority: 10,
-        conditions: [{ field: 'path-pattern', values: ['/v2/*'] }],
-        action: { type: 'forward', targetGroups: [{ arn: TG_ARN }] },
-      },
+    expect(getRequestBodies(fetchMock, 'PATCH', `${LISTENER_URL}/rules/${RULE_ID}`)).toEqual([
+      { conditions: [{ field: 'path-pattern', values: ['/v2/*'] }] },
     ]);
   });
 

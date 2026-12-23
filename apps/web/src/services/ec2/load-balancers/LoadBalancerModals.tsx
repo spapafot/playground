@@ -21,6 +21,7 @@ import type {
   Elbv2LoadBalancerType,
   KeyValueAttribute,
   LoadBalancerSummary,
+  SecurityGroupChanges,
 } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
 import {
@@ -91,12 +92,14 @@ export function DeleteLoadBalancerModal({
 export function EditSecurityGroupsModal({ loadBalancer, onDismiss }: LoadBalancerModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [groupIds, setGroupIds] = useState<string[]>(loadBalancer.securityGroups);
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loadedIds] = useState(loadBalancer.securityGroups);
+  const [groupIds, setGroupIds] = useState<string[]>(loadedIds);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const save = useLoadBalancingMutation((ids: string[]) =>
+  const save = useLoadBalancingMutation((changes: SecurityGroupChanges) =>
     loadBalancer.type === 'classic'
-      ? loadBalancersApi.setClassicSecurityGroups(loadBalancer.name, ids)
-      : loadBalancersApi.setSecurityGroups(loadBalancer.name, ids),
+      ? loadBalancersApi.changeClassicSecurityGroups(loadBalancer.name, changes)
+      : loadBalancersApi.changeSecurityGroups(loadBalancer.name, changes),
   );
   const error = groupIds.length === 0 ? 'Select at least one security group.' : undefined;
 
@@ -108,13 +111,19 @@ export function EditSecurityGroupsModal({ loadBalancer, onDismiss }: LoadBalance
       onSave={() => {
         setHasSubmitted(true);
         if (error) return;
-        save.mutate(groupIds, {
-          onSuccess: () => {
-            notify({ type: 'success', content: 'Successfully updated security groups.' });
-            onDismiss();
+        save.mutate(
+          {
+            addedGroupIds: groupIds.filter((id) => !loadedIds.includes(id)),
+            removedGroupIds: loadedIds.filter((id) => !groupIds.includes(id)),
           },
-          onError: (failure) => reportError(failure, 'Failed to update security groups'),
-        });
+          {
+            onSuccess: () => {
+              notify({ type: 'success', content: 'Successfully updated security groups.' });
+              onDismiss();
+            },
+            onError: (failure) => reportError(failure, 'Failed to update security groups'),
+          },
+        );
       }}
     >
       <FormField
@@ -221,7 +230,8 @@ function AttributesForm({
 }: AttributesFormProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [values, setValues] = useState<Record<string, string>>(() =>
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loadedValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       definitions.map((definition) => [
         definition.key,
@@ -229,6 +239,7 @@ function AttributesForm({
       ]),
     ),
   );
+  const [values, setValues] = useState(loadedValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const errors = Object.fromEntries(
@@ -243,10 +254,7 @@ function AttributesForm({
     if (Object.values(errors).some(Boolean)) return;
     const changed = definitions
       .map((definition) => ({ key: definition.key, value: values[definition.key] ?? '' }))
-      .filter(
-        (attribute) =>
-          attributes.find((existing) => existing.key === attribute.key)?.value !== attribute.value,
-      );
+      .filter((attribute) => attribute.value !== loadedValues[attribute.key]);
     if (changed.length === 0) {
       onDismiss();
       return;
@@ -334,15 +342,16 @@ function ClassicAttributesForm({
 }: LoadBalancerModalProps & { attributes: ClassicAttributes }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [crossZone, setCrossZone] = useState(attributes.crossZoneLoadBalancing);
-  const [draining, setDraining] = useState(attributes.connectionDraining.enabled);
-  const [drainingTimeout, setDrainingTimeout] = useState(
-    String(attributes.connectionDraining.timeout),
-  );
-  const [idleTimeout, setIdleTimeout] = useState(String(attributes.idleTimeout));
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loaded] = useState(attributes);
+  const loadedDraining = loaded.connectionDraining;
+  const [crossZone, setCrossZone] = useState(loaded.crossZoneLoadBalancing);
+  const [draining, setDraining] = useState(loadedDraining.enabled);
+  const [drainingTimeout, setDrainingTimeout] = useState(String(loadedDraining.timeout));
+  const [idleTimeout, setIdleTimeout] = useState(String(loaded.idleTimeout));
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const save = useLoadBalancingMutation((input: ClassicAttributes) =>
-    loadBalancersApi.setClassicAttributes(loadBalancer.name, input),
+  const save = useLoadBalancingMutation((changes: Partial<ClassicAttributes>) =>
+    loadBalancersApi.changeClassicAttributes(loadBalancer.name, changes),
   );
   const drainingError = inRange(drainingTimeout, MIN_DRAINING_TIMEOUT, MAX_DRAINING_TIMEOUT)
     ? undefined
@@ -354,11 +363,15 @@ function ClassicAttributesForm({
   function submit(): void {
     setHasSubmitted(true);
     if (drainingError || idleError) return;
+    const isDrainingChanged =
+      draining !== loadedDraining.enabled || Number(drainingTimeout) !== loadedDraining.timeout;
     save.mutate(
       {
-        crossZoneLoadBalancing: crossZone,
-        connectionDraining: { enabled: draining, timeout: Number(drainingTimeout) },
-        idleTimeout: Number(idleTimeout),
+        crossZoneLoadBalancing: crossZone === loaded.crossZoneLoadBalancing ? undefined : crossZone,
+        connectionDraining: isDrainingChanged
+          ? { enabled: draining, timeout: Number(drainingTimeout) }
+          : undefined,
+        idleTimeout: Number(idleTimeout) === loaded.idleTimeout ? undefined : Number(idleTimeout),
       },
       {
         onSuccess: () => {

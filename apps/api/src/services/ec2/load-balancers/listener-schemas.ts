@@ -122,10 +122,16 @@ export const certificateSourceShape = {
   importedCertificate: importedCertificateSchema.optional(),
 };
 
-export function hasOneCertificate(input: {
+interface CertificateChoice {
   certificateArn?: string;
   importedCertificate?: unknown;
-}): boolean {
+}
+
+function hasTwoCertificates(input: CertificateChoice): boolean {
+  return input.certificateArn !== undefined && input.importedCertificate !== undefined;
+}
+
+export function hasOneCertificate(input: CertificateChoice): boolean {
   return (input.certificateArn === undefined) !== (input.importedCertificate === undefined);
 }
 
@@ -140,36 +146,51 @@ const mutualAuthenticationSchema = z.discriminatedUnion('mode', [
   }),
 ]);
 
-export const listenerSchema = z
-  .object({
-    /** Left out for a Gateway Load Balancer, whose listener takes every IP packet. */
-    protocol: z.enum(['HTTP', 'HTTPS', 'TCP', 'UDP', 'TCP_UDP', 'TLS']).optional(),
-    port: portSchema.optional(),
-    action: listenerActionSchema,
-    sslPolicy: z
-      .string()
-      .regex(/^[A-Za-z0-9-]+$/, 'Expected a security policy name')
-      .optional(),
-    ...certificateSourceShape,
-    mutualAuthentication: mutualAuthenticationSchema.optional(),
-    alpnPolicy: z
-      .enum(['None', 'HTTP1Only', 'HTTP2Only', 'HTTP2Optional', 'HTTP2Preferred'])
-      .optional(),
-  })
-  .superRefine((listener, context) => {
-    const isSecure = SECURE_PROTOCOLS.includes(listener.protocol ?? '');
-    if (isSecure && !hasOneCertificate(listener)) {
+const listenerShape = {
+  /** Left out for a Gateway Load Balancer, whose listener takes every IP packet. */
+  protocol: z.enum(['HTTP', 'HTTPS', 'TCP', 'UDP', 'TCP_UDP', 'TLS']).optional(),
+  port: portSchema.optional(),
+  action: listenerActionSchema,
+  sslPolicy: z
+    .string()
+    .regex(/^[A-Za-z0-9-]+$/, 'Expected a security policy name')
+    .optional(),
+  ...certificateSourceShape,
+  mutualAuthentication: mutualAuthenticationSchema.optional(),
+  alpnPolicy: z
+    .enum(['None', 'HTTP1Only', 'HTTP2Only', 'HTTP2Optional', 'HTTP2Preferred'])
+    .optional(),
+};
+
+export const listenerSchema = z.object(listenerShape).superRefine((listener, context) => {
+  const isSecure = SECURE_PROTOCOLS.includes(listener.protocol ?? '');
+  if (isSecure && !hasOneCertificate(listener)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['certificateArn'],
+      message: 'Choose or import one certificate',
+    });
+  }
+  if (!isSecure && (listener.certificateArn || listener.importedCertificate)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['protocol'],
+      message: 'Only an HTTPS or TLS listener has a certificate',
+    });
+  }
+});
+
+/** An edit sends what it changes. Another protocol comes with everything that it needs. */
+export const listenerChangesSchema = z
+  .object(listenerShape)
+  .partial()
+  .superRefine((changes, context) => {
+    const isSecure = SECURE_PROTOCOLS.includes(changes.protocol ?? '');
+    if (isSecure ? !hasOneCertificate(changes) : hasTwoCertificates(changes)) {
       context.addIssue({
         code: 'custom',
         path: ['certificateArn'],
         message: 'Choose or import one certificate',
-      });
-    }
-    if (!isSecure && (listener.certificateArn || listener.importedCertificate)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['protocol'],
-        message: 'Only an HTTPS or TLS listener has a certificate',
       });
     }
   });

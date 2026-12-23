@@ -22,7 +22,7 @@ import { ec2Paths } from '../ec2-paths';
 import {
   ClassicHealthCheckFields,
   DEFAULT_CLASSIC_HEALTH_CHECK,
-  toClassicHealthCheck,
+  toClassicHealthCheckChanges,
   toClassicHealthCheckDraft,
   validateClassicHealthCheck,
 } from './ClassicHealthCheckFields';
@@ -226,15 +226,18 @@ function EditHealthCheckModal({
 }: ClassicTabProps & { onDismiss: () => void }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loaded] = useState(loadBalancer.healthCheck);
   const [draft, setDraft] = useState(() =>
-    loadBalancer.healthCheck
-      ? toClassicHealthCheckDraft(loadBalancer.healthCheck)
-      : DEFAULT_CLASSIC_HEALTH_CHECK,
+    loaded ? toClassicHealthCheckDraft(loaded) : DEFAULT_CLASSIC_HEALTH_CHECK,
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateClassicHealthCheck(draft);
   const save = useLoadBalancingMutation(() =>
-    loadBalancersApi.setClassicHealthCheck(loadBalancer.name, toClassicHealthCheck(draft)),
+    loadBalancersApi.changeClassicHealthCheck(
+      loadBalancer.name,
+      toClassicHealthCheckChanges(draft, loaded),
+    ),
   );
 
   return (

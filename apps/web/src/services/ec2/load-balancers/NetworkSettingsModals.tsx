@@ -6,7 +6,11 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { FormModal } from '../components/FormModal';
 import { useSubnets } from '../shared/network-queries';
 import { IpAddressTypeField } from './IpAddressTypeField';
-import type { LoadBalancerIpAddressType, LoadBalancerSummary } from './load-balancer-types';
+import type {
+  LoadBalancerIpAddressType,
+  LoadBalancerSummary,
+  SubnetChanges,
+} from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
 import { useLoadBalancingMutation } from './load-balancers-queries';
 import {
@@ -27,17 +31,19 @@ interface NetworkSettingsModalProps {
 export function EditSubnetsModal({ loadBalancer, onDismiss }: NetworkSettingsModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [zones, setZones] = useState<ZoneSubnets>(() =>
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loadedZones] = useState<ZoneSubnets>(() =>
     Object.fromEntries(
       loadBalancer.availabilityZones.map((zone) => [zone.zoneName, zone.subnetId]),
     ),
   );
+  const [zones, setZones] = useState(loadedZones);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const save = useLoadBalancingMutation(
-    (subnetIds: string[]) =>
+    (changes: SubnetChanges) =>
       loadBalancer.type === 'classic'
-        ? loadBalancersApi.setClassicSubnets(loadBalancer.name, subnetIds)
-        : loadBalancersApi.setSubnets(loadBalancer.name, subnetIds),
+        ? loadBalancersApi.changeClassicSubnets(loadBalancer.name, changes)
+        : loadBalancersApi.changeSubnets(loadBalancer.name, changes),
     ['load-balancers'],
   );
   const isApplication = loadBalancer.type === 'application';
@@ -54,13 +60,21 @@ export function EditSubnetsModal({ loadBalancer, onDismiss }: NetworkSettingsMod
       onSave={() => {
         setHasSubmitted(true);
         if (error) return;
-        save.mutate(chosenSubnetIds(zones), {
-          onSuccess: () => {
-            notify({ type: 'success', content: 'Successfully updated subnets.' });
-            onDismiss();
+        const subnetIds = chosenSubnetIds(zones);
+        const loadedIds = chosenSubnetIds(loadedZones);
+        save.mutate(
+          {
+            addedSubnetIds: subnetIds.filter((id) => !loadedIds.includes(id)),
+            removedSubnetIds: loadedIds.filter((id) => !subnetIds.includes(id)),
           },
-          onError: (failure) => reportError(failure, 'Failed to update subnets'),
-        });
+          {
+            onSuccess: () => {
+              notify({ type: 'success', content: 'Successfully updated subnets.' });
+              onDismiss();
+            },
+            onError: (failure) => reportError(failure, 'Failed to update subnets'),
+          },
+        );
       }}
     >
       <ZoneSubnetsField

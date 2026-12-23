@@ -12,6 +12,7 @@ import {
   canEditActions,
   emptyListenerDraft,
   hasMessages,
+  toListenerChanges,
   toListenerDraft,
   toListenerInput,
   validateListener,
@@ -22,7 +23,6 @@ import { DEFAULT_LISTENER_PORT } from './listener-protocols';
 import { listenerLabel } from './load-balancer-format';
 import type {
   Elbv2LoadBalancerType,
-  ListenerInput,
   ListenerSummary,
   LoadBalancerSummary,
 } from './load-balancer-types';
@@ -48,7 +48,8 @@ function ListenerForm({
       .filter((other) => other.listenerId !== listener?.listenerId)
       .map((other) => other.port ?? 0),
   );
-  const [draft, setDraft] = useState(() =>
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loaded] = useState(() =>
     listener
       ? toListenerDraft(type, listener)
       : emptyListenerDraft(
@@ -56,11 +57,16 @@ function ListenerForm({
           usedPorts.has(DEFAULT_LISTENER_PORT) ? '' : String(DEFAULT_LISTENER_PORT),
         ),
   );
+  const [draft, setDraft] = useState(loaded);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const save = useLoadBalancingMutation<ListenerInput>((input) =>
+  const save = useLoadBalancingMutation(() =>
     listener
-      ? loadBalancersApi.updateListener(loadBalancer.name, listener.listenerId, input)
-      : loadBalancersApi.addListener(loadBalancer.name, input),
+      ? loadBalancersApi.updateListener(
+          loadBalancer.name,
+          listener.listenerId,
+          toListenerChanges(draft, loaded),
+        )
+      : loadBalancersApi.addListener(loadBalancer.name, toListenerInput(draft)),
   );
   const errors = validateListener(draft, usedPorts);
   const title = listener ? `Edit listener ${listenerLabel(listener)}` : 'Add listener';
@@ -70,7 +76,7 @@ function ListenerForm({
     event.preventDefault();
     setHasSubmitted(true);
     if (hasMessages(errors)) return;
-    save.mutate(toListenerInput(draft), {
+    save.mutate(undefined, {
       onSuccess: () => {
         notify({
           type: 'success',

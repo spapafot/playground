@@ -45,8 +45,8 @@ export const targetGroupsApi = {
   deregisterTargets: (name: string, targets: TargetInput[]): Promise<void> =>
     request<void>(groupPath(name, '/targets/deregister'), { method: 'POST', body: { targets } }),
 
-  setHealthCheck: (name: string, healthCheck: HealthCheckInput): Promise<void> =>
-    request<void>(groupPath(name, '/health-check'), { method: 'PUT', body: { healthCheck } }),
+  changeHealthCheck: (name: string, healthCheck: Partial<HealthCheckInput>): Promise<void> =>
+    request<void>(groupPath(name, '/health-check'), { method: 'PATCH', body: { healthCheck } }),
 
   getAttributes: async (name: string): Promise<KeyValueAttribute[]> =>
     (await request<{ attributes: KeyValueAttribute[] }>(groupPath(name, '/attributes'))).attributes,

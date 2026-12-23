@@ -12,7 +12,9 @@ import {
   ipAddressTypeSchema,
   loadBalancerNameSchema,
   portSchema,
+  securityGroupChangesSchema,
   securityGroupIdsSchema,
+  subnetChangesSchema,
   subnetIdsSchema,
   tagsBodySchema,
   tagsSchema,
@@ -53,10 +55,6 @@ const createLoadBalancerSchema = z
     path: ['webAclArn'],
   });
 
-const securityGroupsBodySchema = z.object({
-  securityGroupIds: securityGroupIdsSchema.min(1, 'Choose at least one security group'),
-});
-
 const classicProtocolSchema = z.enum(['HTTP', 'HTTPS', 'TCP', 'SSL']);
 const CLASSIC_SECURE_PROTOCOLS = ['HTTPS', 'SSL'];
 const CLASSIC_HTTP_PROTOCOLS = ['HTTP', 'HTTPS'];
@@ -89,16 +87,17 @@ const classicListenerSchema = z
     },
   );
 
+const classicHealthCheckShape = {
+  target: z
+    .string()
+    .regex(CLASSIC_PING_TARGET_PATTERN, 'Expected a ping target such as HTTP:80/index.html'),
+  interval: z.number().int().min(MIN_HEALTH_CHECK_INTERVAL).max(MAX_HEALTH_CHECK_INTERVAL),
+  timeout: z.number().int().min(MIN_HEALTH_CHECK_TIMEOUT).max(MAX_HEALTH_CHECK_TIMEOUT),
+  unhealthyThreshold: z.number().int().min(MIN_THRESHOLD).max(MAX_THRESHOLD),
+  healthyThreshold: z.number().int().min(MIN_THRESHOLD).max(MAX_THRESHOLD),
+};
 const classicHealthCheckSchema = z
-  .object({
-    target: z
-      .string()
-      .regex(CLASSIC_PING_TARGET_PATTERN, 'Expected a ping target such as HTTP:80/index.html'),
-    interval: z.number().int().min(MIN_HEALTH_CHECK_INTERVAL).max(MAX_HEALTH_CHECK_INTERVAL),
-    timeout: z.number().int().min(MIN_HEALTH_CHECK_TIMEOUT).max(MAX_HEALTH_CHECK_TIMEOUT),
-    unhealthyThreshold: z.number().int().min(MIN_THRESHOLD).max(MAX_THRESHOLD),
-    healthyThreshold: z.number().int().min(MIN_THRESHOLD).max(MAX_THRESHOLD),
-  })
+  .object(classicHealthCheckShape)
   .refine((healthCheck) => healthCheck.timeout < healthCheck.interval, {
     message: 'The timeout must be less than the interval',
     path: ['timeout'],
@@ -194,14 +193,16 @@ export function createLoadBalancersRoutes(clients: Ec2Context) {
         return context.body(null, 204);
       },
     )
-    .put(
+    .patch(
       '/elbv2/:name/security-groups',
       validate('param', nameParam),
-      validate('json', securityGroupsBodySchema),
+      validate('json', securityGroupChangesSchema),
       async (context) => {
-        await service.setSecurityGroups(
+        const { addedGroupIds, removedGroupIds } = context.req.valid('json');
+        await service.changeSecurityGroups(
           context.req.valid('param').name,
-          context.req.valid('json').securityGroupIds,
+          addedGroupIds,
+          removedGroupIds,
         );
         return context.body(null, 204);
       },
@@ -245,12 +246,12 @@ export function createLoadBalancersRoutes(clients: Ec2Context) {
         return context.body(null, 204);
       },
     )
-    .put(
+    .patch(
       '/classic/:name/health-check',
       validate('param', nameParam),
-      validate('json', z.object({ healthCheck: classicHealthCheckSchema })),
+      validate('json', z.object({ healthCheck: z.object(classicHealthCheckShape).partial() })),
       async (context) => {
-        await classic.configureHealthCheck(
+        await classic.changeHealthCheck(
           context.req.valid('param').name,
           context.req.valid('json').healthCheck,
         );
@@ -289,35 +290,39 @@ export function createLoadBalancersRoutes(clients: Ec2Context) {
     .get('/classic/:name/attributes', validate('param', nameParam), async (context) =>
       context.json({ attributes: await classic.getAttributes(context.req.valid('param').name) }),
     )
-    .put(
+    .patch(
       '/classic/:name/attributes',
       validate('param', nameParam),
-      validate('json', classicAttributesSchema),
+      validate('json', classicAttributesSchema.partial()),
       async (context) => {
         await classic.setAttributes(context.req.valid('param').name, context.req.valid('json'));
         return context.body(null, 204);
       },
     )
-    .put(
+    .patch(
       '/classic/:name/security-groups',
       validate('param', nameParam),
-      validate('json', securityGroupsBodySchema),
+      validate('json', securityGroupChangesSchema),
       async (context) => {
-        await classic.setSecurityGroups(
+        const { addedGroupIds, removedGroupIds } = context.req.valid('json');
+        await classic.changeSecurityGroups(
           context.req.valid('param').name,
-          context.req.valid('json').securityGroupIds,
+          addedGroupIds,
+          removedGroupIds,
         );
         return context.body(null, 204);
       },
     )
-    .put(
+    .patch(
       '/classic/:name/subnets',
       validate('param', nameParam),
-      validate('json', z.object({ subnetIds: subnetIdsSchema })),
+      validate('json', subnetChangesSchema),
       async (context) => {
-        await classic.setSubnets(
+        const { addedSubnetIds, removedSubnetIds } = context.req.valid('json');
+        await classic.changeSubnets(
           context.req.valid('param').name,
-          context.req.valid('json').subnetIds,
+          addedSubnetIds,
+          removedSubnetIds,
         );
         return context.body(null, 204);
       },

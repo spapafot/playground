@@ -1,6 +1,7 @@
 import { connect } from 'node:net';
 import {
   AddListenerCertificatesCommand,
+  AddTagsCommand,
   CreateListenerCommand,
   CreateRuleCommand,
   DeleteListenerCommand,
@@ -15,6 +16,7 @@ import {
   ModifyRuleCommand,
   type MutualAuthenticationAttributes,
   RemoveListenerCertificatesCommand,
+  RemoveTagsCommand,
   type Rule,
   SetRulePrioritiesCommand,
   paginateDescribeListenerCertificates,
@@ -36,12 +38,7 @@ import {
 } from './listener-actions.js';
 import { type CertificateSource, withCertificate } from './listener-certificates.js';
 import { SECURE_PROTOCOLS } from './listener-schemas.js';
-import {
-  arnId,
-  getElbv2Tags,
-  LoadBalancingRequestError,
-  setElbv2Tags,
-} from './load-balancing-helpers.js';
+import { arnId, LoadBalancingRequestError } from './load-balancing-helpers.js';
 
 // Without a policy the API falls back to ELBSecurityPolicy-2016-08, which still allows TLS 1.0
 const DEFAULT_SSL_POLICY = 'ELBSecurityPolicy-TLS13-1-2-2021-06';
@@ -103,12 +100,18 @@ export interface ListenerInput extends CertificateSource {
   alpnPolicy?: string;
 }
 
+/** Only what is present changes. A listener that becomes secure needs all its TLS settings. */
+export type ListenerChanges = Partial<ListenerInput>;
+
 export interface RuleInput {
   name?: string;
   priority: number;
   conditions: RuleConditionInput[];
   action: ListenerActionInput;
 }
+
+/** Only what is present changes; an empty name takes the Name tag away. */
+export type RuleChanges = Partial<RuleInput>;
 
 function toMutualAuthentication(
   attributes: MutualAuthenticationAttributes | undefined,
@@ -164,6 +167,20 @@ function toSdkListener(input: ListenerInput, certificateArn: string | undefined)
         ? toSdkMutualAuthentication(input.mutualAuthentication)
         : undefined,
     AlpnPolicy: input.protocol === 'TLS' && input.alpnPolicy ? [input.alpnPolicy] : undefined,
+  };
+}
+
+/** ModifyListener keeps what is left out, and drops the TLS settings of one that turns plain. */
+function toSdkListenerChanges(changes: ListenerChanges, certificateArn: string | undefined) {
+  const becomesSecure = SECURE_PROTOCOLS.includes(changes.protocol ?? '');
+  return {
+    Protocol: changes.protocol as Listener['Protocol'],
+    Port: changes.port,
+    DefaultActions: changes.action && toSdkActions(changes.action),
+    SslPolicy: changes.sslPolicy ?? (becomesSecure ? DEFAULT_SSL_POLICY : undefined),
+    Certificates: certificateArn ? [{ CertificateArn: certificateArn }] : undefined,
+    MutualAuthentication: toSdkMutualAuthentication(changes.mutualAuthentication),
+    AlpnPolicy: changes.alpnPolicy ? [changes.alpnPolicy] : undefined,
   };
 }
 
@@ -249,18 +266,15 @@ export function createListenersService(
   async function updateListener(
     name: string,
     listenerId: string,
-    input: ListenerInput,
+    changes: ListenerChanges,
   ): Promise<ListenerSummary> {
-    const { Type: type } = await findLoadBalancer(name);
     const listener = await findListener(name, listenerId);
-    assertOnlyRoutingAction(listener.DefaultActions);
-    return withCertificate(clients.acm(), input, async (certificateArn) => {
+    if (changes.action) assertOnlyRoutingAction(listener.DefaultActions);
+    return withCertificate(clients.acm(), changes, async (certificateArn) => {
       const response = await getClient().send(
         new ModifyListenerCommand({
           ListenerArn: listener.ListenerArn,
-          ...(type === 'gateway'
-            ? { DefaultActions: toSdkActions(input.action) }
-            : toSdkListener(input, certificateArn)),
+          ...toSdkListenerChanges(changes, certificateArn),
         }),
       );
       return toListenerSummary(response.Listeners?.[0] ?? {});
@@ -429,42 +443,54 @@ export function createListenersService(
     return { ...rule, RuleArn: rule.RuleArn };
   }
 
+  async function setRuleName(ruleArn: string, name: string): Promise<void> {
+    const ResourceArns = [ruleArn];
+    if (name === '') {
+      await getClient().send(new RemoveTagsCommand({ ResourceArns, TagKeys: [NAME_TAG_KEY] }));
+      return;
+    }
+    await getClient().send(
+      new AddTagsCommand({ ResourceArns, Tags: [{ Key: NAME_TAG_KEY, Value: name }] }),
+    );
+  }
+
   async function updateRule(
     name: string,
     listenerId: string,
     ruleId: string,
-    input: RuleInput,
+    changes: RuleChanges,
   ): Promise<void> {
     const rules = await describeRules(name, listenerId);
     const rule = findRule(rules, ruleId);
-    assertOnlyRoutingAction(rule.Actions);
-    const priority = String(input.priority);
+    const { priority } = changes;
+    if (changes.action) assertOnlyRoutingAction(rule.Actions);
     // The priority has its own call: check it first, so a taken one leaves the rule unchanged
-    if (rules.some((other) => other.Priority === priority && other.RuleArn !== rule.RuleArn)) {
+    const isTaken = rules.some(
+      (other) => other.Priority === String(priority) && other.RuleArn !== rule.RuleArn,
+    );
+    if (priority !== undefined && isTaken) {
       throw new LoadBalancingRequestError(
         'PriorityInUseException',
         `Priority '${priority}' is in use`,
       );
     }
-    await getClient().send(
-      new ModifyRuleCommand({
-        RuleArn: rule.RuleArn,
-        Conditions: input.conditions.map(toSdkCondition),
-        Actions: toSdkActions(input.action),
-      }),
-    );
-    if (rule.Priority !== priority) {
+    if (changes.conditions || changes.action) {
       await getClient().send(
-        new SetRulePrioritiesCommand({
-          RulePriorities: [{ RuleArn: rule.RuleArn, Priority: input.priority }],
+        new ModifyRuleCommand({
+          RuleArn: rule.RuleArn,
+          Conditions: changes.conditions?.map(toSdkCondition),
+          Actions: changes.action && toSdkActions(changes.action),
         }),
       );
     }
-    const otherTags = (await getElbv2Tags(getClient(), rule.RuleArn)).filter(
-      (tag) => tag.key !== NAME_TAG_KEY,
-    );
-    const nameTag = input.name ? [{ key: NAME_TAG_KEY, value: input.name }] : [];
-    await setElbv2Tags(getClient(), rule.RuleArn, [...otherTags, ...nameTag]);
+    if (priority !== undefined && rule.Priority !== String(priority)) {
+      await getClient().send(
+        new SetRulePrioritiesCommand({
+          RulePriorities: [{ RuleArn: rule.RuleArn, Priority: priority }],
+        }),
+      );
+    }
+    if (changes.name !== undefined) await setRuleName(rule.RuleArn, changes.name);
   }
 
   async function setRulePriorities(

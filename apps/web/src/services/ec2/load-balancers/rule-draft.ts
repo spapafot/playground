@@ -8,7 +8,12 @@ import {
   type ActionErrors,
   type ListenerDraft,
 } from './listener-draft';
-import type { RuleConditionInput, RuleInput, RuleSummary } from './load-balancer-types';
+import type {
+  RuleChanges,
+  RuleConditionInput,
+  RuleInput,
+  RuleSummary,
+} from './load-balancer-types';
 
 // The limits of CreateRule
 export const MAX_CONDITION_VALUES = 5;
@@ -249,5 +254,18 @@ export function toRuleInput(draft: RuleDraft): RuleInput {
     priority: Number(draft.priority),
     conditions: draft.conditions.map(toConditionInput),
     action: toActionInput(draft.action),
+  };
+}
+
+/** Only the parts that differ from the loaded ones: each of them is saved as a whole. */
+export function toRuleChanges(draft: RuleDraft, loadedDraft: RuleDraft): RuleChanges {
+  const next = toRuleInput(draft);
+  const loaded = toRuleInput(loadedDraft);
+  const isSame = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+  return {
+    name: next.name === loaded.name ? undefined : (next.name ?? ''),
+    priority: next.priority === loaded.priority ? undefined : next.priority,
+    conditions: isSame(next.conditions, loaded.conditions) ? undefined : next.conditions,
+    action: isSame(next.action, loaded.action) ? undefined : next.action,
   };
 }

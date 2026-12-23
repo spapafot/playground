@@ -79,6 +79,23 @@ export function toClassicHealthCheck(draft: ClassicHealthCheckDraft): ClassicHea
   };
 }
 
+/** Only the settings that differ from the loaded ones. */
+export function toClassicHealthCheckChanges(
+  draft: ClassicHealthCheckDraft,
+  loaded: ClassicHealthCheck | null,
+): Partial<ClassicHealthCheck> {
+  const next = toClassicHealthCheck(draft);
+  return {
+    target: next.target === loaded?.target ? undefined : next.target,
+    timeout: next.timeout === loaded?.timeout ? undefined : next.timeout,
+    interval: next.interval === loaded?.interval ? undefined : next.interval,
+    unhealthyThreshold:
+      next.unhealthyThreshold === loaded?.unhealthyThreshold ? undefined : next.unhealthyThreshold,
+    healthyThreshold:
+      next.healthyThreshold === loaded?.healthyThreshold ? undefined : next.healthyThreshold,
+  };
+}
+
 export type ClassicHealthCheckErrors = Partial<Record<keyof ClassicHealthCheckDraft, string>>;
 
 export function validateClassicHealthCheck(

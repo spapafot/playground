@@ -206,7 +206,7 @@ describeLive('EC2 load balancer settings against the emulator', () => {
   });
 
   it('should add a subnet, then change the IP address type', async () => {
-    const subnets = await send(`${ALB}/subnets`, 'PUT', { subnetIds });
+    const subnets = await send(`${ALB}/subnets`, 'PATCH', { addedSubnetIds: subnetIds });
     const type = await send(`${ALB}/ip-address-type`, 'PUT', { ipAddressType: 'ipv4' });
     const loadBalancer = await getLoadBalancer();
 

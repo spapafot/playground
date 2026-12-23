@@ -27,21 +27,22 @@ const TRAFFIC_PORT = 'traffic-port';
 
 const nameParam = z.object({ name: loadBalancerNameSchema });
 
+const healthCheckShape = {
+  /** Only Lambda target groups can turn their health checks off. */
+  enabled: z.boolean().optional(),
+  protocol: z.enum(['HTTP', 'HTTPS', 'TCP']).optional(),
+  port: z
+    .union([z.literal(TRAFFIC_PORT), z.string().regex(/^\d{1,5}$/, 'Expected a port')])
+    .optional(),
+  path: z.string().startsWith('/', 'The path must start with /').max(MAX_PATH_LENGTH).optional(),
+  healthyThreshold: z.number().int().min(MIN_THRESHOLD).max(MAX_THRESHOLD),
+  unhealthyThreshold: z.number().int().min(MIN_THRESHOLD).max(MAX_THRESHOLD),
+  timeout: z.number().int().min(MIN_TIMEOUT).max(MAX_TIMEOUT),
+  interval: z.number().int().min(MIN_INTERVAL).max(MAX_INTERVAL),
+  successCodes: z.string().min(1).max(MAX_SUCCESS_CODES_LENGTH).optional(),
+};
 const healthCheckSchema = z
-  .object({
-    /** Only Lambda target groups can turn their health checks off. */
-    enabled: z.boolean().optional(),
-    protocol: z.enum(['HTTP', 'HTTPS', 'TCP']).optional(),
-    port: z
-      .union([z.literal(TRAFFIC_PORT), z.string().regex(/^\d{1,5}$/, 'Expected a port')])
-      .optional(),
-    path: z.string().startsWith('/', 'The path must start with /').max(MAX_PATH_LENGTH).optional(),
-    healthyThreshold: z.number().int().min(MIN_THRESHOLD).max(MAX_THRESHOLD),
-    unhealthyThreshold: z.number().int().min(MIN_THRESHOLD).max(MAX_THRESHOLD),
-    timeout: z.number().int().min(MIN_TIMEOUT).max(MAX_TIMEOUT),
-    interval: z.number().int().min(MIN_INTERVAL).max(MAX_INTERVAL),
-    successCodes: z.string().min(1).max(MAX_SUCCESS_CODES_LENGTH).optional(),
-  })
+  .object(healthCheckShape)
   .refine((healthCheck) => healthCheck.timeout < healthCheck.interval, {
     message: 'The timeout must be less than the interval',
     path: ['timeout'],
@@ -123,12 +124,12 @@ export function createTargetGroupsRoutes(clients: Ec2Context) {
         return context.body(null, 204);
       },
     )
-    .put(
+    .patch(
       '/:name/health-check',
       validate('param', nameParam),
-      validate('json', z.object({ healthCheck: healthCheckSchema })),
+      validate('json', z.object({ healthCheck: z.object(healthCheckShape).partial() })),
       async (context) => {
-        await service.setHealthCheck(
+        await service.changeHealthCheck(
           context.req.valid('param').name,
           context.req.valid('json').healthCheck,
         );

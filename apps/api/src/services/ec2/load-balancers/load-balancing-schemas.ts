@@ -38,6 +38,17 @@ export const securityGroupIdsSchema = z
   .array(z.string().regex(/^sg-[0-9a-f]+$/, 'Expected a security group ID'))
   .max(MAX_SECURITY_GROUPS);
 
+/** What an edit adds and removes: the page can be older than the list it changes. */
+export const securityGroupChangesSchema = z.object({
+  addedGroupIds: securityGroupIdsSchema.default([]),
+  removedGroupIds: securityGroupIdsSchema.default([]),
+});
+
+export const subnetChangesSchema = z.object({
+  addedSubnetIds: z.array(subnetIdSchema).default([]),
+  removedSubnetIds: z.array(subnetIdSchema).default([]),
+});
+
 export const instanceIdsSchema = z
   .array(z.string().regex(/^i-[0-9a-f]+$/, 'Expected an instance ID such as i-0123abcd'))
   .max(MAX_INSTANCES);

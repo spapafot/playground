@@ -6,15 +6,11 @@ import type { LoadBalancersService } from './load-balancers-service.js';
 import {
   ipAddressTypeSchema,
   loadBalancerNameSchema,
-  subnetIdsSchema,
+  subnetChangesSchema,
   webAclArnSchema,
 } from './load-balancing-schemas.js';
 
 const nameParam = z.object({ name: loadBalancerNameSchema });
-const subnetsBody = z.object({
-  subnetIds: subnetIdsSchema,
-  ipAddressType: ipAddressTypeSchema.optional(),
-});
 const ipAddressTypeBody = z.object({ ipAddressType: ipAddressTypeSchema });
 /** null takes the web ACL off. */
 const webAclBody = z.object({ webAclArn: webAclArnSchema.nullable() });
@@ -26,13 +22,17 @@ const webAclBody = z.object({ webAclArn: webAclArnSchema.nullable() });
 export function createLoadBalancerSettingsRoutes(service: LoadBalancersService) {
   const LOAD_BALANCER = '/elbv2/:name';
   return new Hono()
-    .put(
+    .patch(
       `${LOAD_BALANCER}/subnets`,
       validate('param', nameParam),
-      validate('json', subnetsBody),
+      validate('json', subnetChangesSchema),
       async (context) => {
-        const { subnetIds, ipAddressType } = context.req.valid('json');
-        await service.setSubnets(context.req.valid('param').name, subnetIds, ipAddressType);
+        const { addedSubnetIds, removedSubnetIds } = context.req.valid('json');
+        await service.changeSubnets(
+          context.req.valid('param').name,
+          addedSubnetIds,
+          removedSubnetIds,
+        );
         return context.body(null, 204);
       },
     )

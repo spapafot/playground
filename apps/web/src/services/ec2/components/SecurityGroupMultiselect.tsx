@@ -40,6 +40,10 @@ export function SecurityGroupMultiselect({
 }: SecurityGroupMultiselectProps) {
   const groups = useSecurityGroupOptions(vpcId);
   const options = (groups.data ?? []).map(toSecurityGroupOption);
+  // A group outside the list stays visible: hidden, it would get lost with the next choice
+  const selectedOptions = selectedGroupIds.map(
+    (groupId) => options.find((option) => option.value === groupId) ?? { value: groupId },
+  );
 
   return (
     <Multiselect
@@ -54,7 +58,7 @@ export function SecurityGroupMultiselect({
       i18nStrings={{ tokenLimitShowMore: 'Show more', tokenLimitShowFewer: 'Show fewer' }}
       deselectAriaLabel={(option) => `Remove ${option.label ?? option.value ?? ''}`}
       options={options}
-      selectedOptions={options.filter((option) => selectedGroupIds.includes(option.value ?? ''))}
+      selectedOptions={selectedOptions}
       onChange={({ detail }) =>
         onChange(detail.selectedOptions.map((option) => option.value ?? '').filter(Boolean))
       }

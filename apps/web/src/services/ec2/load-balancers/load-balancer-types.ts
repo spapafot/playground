@@ -274,3 +274,20 @@ export interface RuleInput {
   conditions: RuleConditionInput[];
   action: ListenerActionInput;
 }
+
+/** What the user changed since the form loaded. */
+export interface SecurityGroupChanges {
+  addedGroupIds: string[];
+  removedGroupIds: string[];
+}
+
+export interface SubnetChanges {
+  addedSubnetIds: string[];
+  removedSubnetIds: string[];
+}
+
+/** What the user changed since the form loaded. Another protocol comes with all its settings. */
+export type ListenerChanges = Partial<ListenerInput>;
+
+/** What the user changed since the form loaded; an empty name takes the name away. */
+export type RuleChanges = Partial<RuleInput>;

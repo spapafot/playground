@@ -4,6 +4,7 @@ import { createRule, TG_ARN } from './load-balancing-test-data';
 import {
   emptyCondition,
   emptyRuleDraft,
+  toRuleChanges,
   toRuleDraft,
   toRuleInput,
   validateRule,
@@ -100,5 +101,32 @@ describe('toRuleInput', () => {
       ],
       action: { type: 'forward', targetGroups: [{ arn: TG_ARN }] },
     });
+  });
+});
+
+describe('toRuleChanges', () => {
+  const LOADED = toRuleDraft(createRule({ name: 'api' }));
+
+  it.each([
+    { part: 'nothing', edit: {}, expected: {} },
+    { part: 'a new name', edit: { name: 'web' }, expected: { name: 'web' } },
+    { part: 'an emptied name', edit: { name: '' }, expected: { name: '' } },
+    { part: 'the priority', edit: { priority: '11' }, expected: { priority: 11 } },
+    {
+      part: 'the conditions as a whole',
+      edit: { conditions: [...LOADED.conditions, condition('path-pattern', '/b')] },
+      expected: {
+        conditions: [
+          { field: 'path-pattern', values: ['/api/*'] },
+          { field: 'path-pattern', values: ['/b'] },
+        ],
+      },
+    },
+  ])('should send $part', ({ edit, expected }) => {
+    // Act
+    const changes = toRuleChanges({ ...LOADED, ...edit }, LOADED);
+
+    // Assert
+    expect(changes).toEqual(expected);
   });
 });

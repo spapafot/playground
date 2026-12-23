@@ -362,7 +362,7 @@ describe('target group routes', () => {
       elbv2Mock.on(ModifyTargetGroupCommand).resolves({});
 
       // Act
-      await callRoutes(routes, '/web-tg/health-check', 'PUT', {
+      await callRoutes(routes, '/web-tg/health-check', 'PATCH', {
         healthCheck: {
           enabled: true,
           path: '/health',
@@ -498,24 +498,16 @@ describe('target group routes', () => {
     elbv2Mock.on(ModifyTargetGroupCommand).resolves({});
 
     // Act
-    const response = await callRoutes(routes, '/web-tg/health-check', 'PUT', {
-      healthCheck: { ...HEALTH_CHECK, successCodes: '0-99' },
+    const response = await callRoutes(routes, '/web-tg/health-check', 'PATCH', {
+      healthCheck: { successCodes: '0-99' },
     });
 
     // Assert
     expect(response.status).toBe(204);
-    expect(elbv2Mock.commandCalls(ModifyTargetGroupCommand)[0]?.args[0].input.Matcher).toEqual({
-      GrpcCode: '0-99',
+    const input = elbv2Mock.commandCalls(ModifyTargetGroupCommand)[0]?.args[0].input;
+    expect(JSON.parse(JSON.stringify(input))).toEqual({
+      TargetGroupArn: TG_ARN,
+      Matcher: { GrpcCode: '0-99' },
     });
-  });
-
-  it('should refuse a health check timeout that is not less than the interval', async () => {
-    // Act
-    const response = await callRoutes(routes, '/web-tg/health-check', 'PUT', {
-      healthCheck: { ...HEALTH_CHECK, timeout: 30, interval: 30 },
-    });
-
-    // Assert
-    expect(response.status).toBe(400);
   });
 });

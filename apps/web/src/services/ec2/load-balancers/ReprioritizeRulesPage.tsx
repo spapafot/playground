@@ -32,9 +32,12 @@ function ReprioritizeForm({
   const { notify } = useNotifications();
   const reportError = useReportError();
   const ordered = rules.filter((rule) => !rule.isDefault);
-  const [priorities, setPriorities] = useState<Record<string, string>>(() =>
-    Object.fromEntries(ordered.map((rule) => [rule.ruleId, rule.priority])),
-  );
+  // Only what the user typed: the other rules follow the list, which can change meanwhile
+  const [changed, setChanged] = useState<Record<string, string>>({});
+  const priorities: Record<string, string> = {
+    ...Object.fromEntries(ordered.map((rule) => [rule.ruleId, rule.priority])),
+    ...changed,
+  };
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const save = useLoadBalancingMutation((changes: Array<{ ruleId: string; priority: number }>) =>
     loadBalancersApi.setRulePriorities(loadBalancer.name, listener.listenerId, changes),
@@ -116,7 +119,7 @@ function ReprioritizeForm({
                     inputMode="numeric"
                     value={priorities[rule.ruleId] ?? ''}
                     onChange={({ detail }) =>
-                      setPriorities({ ...priorities, [rule.ruleId]: detail.value })
+                      setChanged({ ...changed, [rule.ruleId]: detail.value })
                     }
                   />
                 </FormField>

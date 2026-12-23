@@ -21,6 +21,7 @@ import { createListenersService, type ListenerInput } from './listeners-service.
 import { getLoadBalancerMetrics } from './load-balancer-metrics.js';
 import {
   assertNameIsFree,
+  changedIds,
   getElbv2Tags,
   type KeyValueAttribute,
   LOAD_BALANCER_NAME,
@@ -228,16 +229,15 @@ export function createLoadBalancersService(clients: Ec2Context) {
   }
 
   /** Replaces the subnets, one per Availability Zone, and can change the IP address type too. */
-  async function setSubnets(
-    name: string,
-    subnetIds: string[],
-    ipAddressType?: IpAddressType,
-  ): Promise<void> {
+  async function changeSubnets(name: string, added: string[], removed: string[]): Promise<void> {
+    const loadBalancer = await findLoadBalancer(name);
+    const current = (loadBalancer.AvailabilityZones ?? []).flatMap((zone) =>
+      zone.SubnetId ? [zone.SubnetId] : [],
+    );
     await getClient().send(
       new SetSubnetsCommand({
-        LoadBalancerArn: await loadBalancerArn(name),
-        Subnets: subnetIds,
-        IpAddressType: ipAddressType,
+        LoadBalancerArn: loadBalancer.LoadBalancerArn,
+        Subnets: changedIds(current, added, removed, 'subnet'),
       }),
     );
   }
@@ -308,11 +308,17 @@ export function createLoadBalancersService(clients: Ec2Context) {
     );
   }
 
-  async function setSecurityGroups(name: string, securityGroupIds: string[]): Promise<void> {
+  async function changeSecurityGroups(
+    name: string,
+    added: string[],
+    removed: string[],
+  ): Promise<void> {
+    const loadBalancer = await findLoadBalancer(name);
+    const current = loadBalancer.SecurityGroups ?? [];
     await getClient().send(
       new SetSecurityGroupsCommand({
-        LoadBalancerArn: await loadBalancerArn(name),
-        SecurityGroups: securityGroupIds,
+        LoadBalancerArn: loadBalancer.LoadBalancerArn,
+        SecurityGroups: changedIds(current, added, removed, 'security group'),
       }),
     );
   }
@@ -345,8 +351,8 @@ export function createLoadBalancersService(clients: Ec2Context) {
     deleteLoadBalancer,
     getAttributes,
     setAttributes,
-    setSecurityGroups,
-    setSubnets,
+    changeSecurityGroups,
+    changeSubnets,
     setIpAddressType,
     listWebAcls: () => listWebAcls(clients.wafv2()),
     getWebAcl,

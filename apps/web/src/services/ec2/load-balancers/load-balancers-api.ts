@@ -15,14 +15,18 @@ import type {
   InstanceOption,
   KeyValueAttribute,
   ListenerCertificate,
+  ListenerChanges,
   ListenerInput,
   ListenerSummary,
   LoadBalancerIpAddressType,
   LoadBalancerResourceMap,
   LoadBalancerSummary,
+  RuleChanges,
   RuleInput,
   RuleSummary,
+  SecurityGroupChanges,
   SslPolicySummary,
+  SubnetChanges,
   WebAclSummary,
 } from './load-balancer-types';
 
@@ -77,8 +81,8 @@ export const loadBalancersApi = {
   addListener: (name: string, listener: ListenerInput): Promise<unknown> =>
     request<unknown>(elbv2Path(name, '/listeners'), { method: 'POST', body: listener }),
 
-  updateListener: (name: string, listenerId: string, listener: ListenerInput): Promise<unknown> =>
-    request<unknown>(listenerPath(name, listenerId), { method: 'PUT', body: listener }),
+  updateListener: (name: string, listenerId: string, changes: ListenerChanges): Promise<unknown> =>
+    request<unknown>(listenerPath(name, listenerId), { method: 'PATCH', body: changes }),
 
   listCertificates: async (name: string, listenerId: string): Promise<ListenerCertificate[]> =>
     (
@@ -119,10 +123,15 @@ export const loadBalancersApi = {
   createRule: (name: string, listenerId: string, input: RuleInput): Promise<unknown> =>
     request<unknown>(listenerPath(name, listenerId, '/rules'), { method: 'POST', body: input }),
 
-  updateRule: (name: string, listenerId: string, ruleId: string, input: RuleInput): Promise<void> =>
+  updateRule: (
+    name: string,
+    listenerId: string,
+    ruleId: string,
+    changes: RuleChanges,
+  ): Promise<void> =>
     request<void>(listenerPath(name, listenerId, `/rules/${encodeURIComponent(ruleId)}`), {
-      method: 'PUT',
-      body: input,
+      method: 'PATCH',
+      body: changes,
     }),
 
   setRulePriorities: (
@@ -146,14 +155,11 @@ export const loadBalancersApi = {
   setAttributes: (name: string, attributes: KeyValueAttribute[]): Promise<void> =>
     request<void>(elbv2Path(name, '/attributes'), { method: 'PUT', body: { attributes } }),
 
-  setSecurityGroups: (name: string, securityGroupIds: string[]): Promise<void> =>
-    request<void>(elbv2Path(name, '/security-groups'), {
-      method: 'PUT',
-      body: { securityGroupIds },
-    }),
+  changeSecurityGroups: (name: string, changes: SecurityGroupChanges): Promise<void> =>
+    request<void>(elbv2Path(name, '/security-groups'), { method: 'PATCH', body: changes }),
 
-  setSubnets: (name: string, subnetIds: string[]): Promise<void> =>
-    request<void>(elbv2Path(name, '/subnets'), { method: 'PUT', body: { subnetIds } }),
+  changeSubnets: (name: string, changes: SubnetChanges): Promise<void> =>
+    request<void>(elbv2Path(name, '/subnets'), { method: 'PATCH', body: changes }),
 
   setIpAddressType: (name: string, ipAddressType: LoadBalancerIpAddressType): Promise<void> =>
     request<void>(elbv2Path(name, '/ip-address-type'), { method: 'PUT', body: { ipAddressType } }),
@@ -197,8 +203,11 @@ export const loadBalancersApi = {
   deleteClassicListener: (name: string, port: number): Promise<void> =>
     request<void>(classicPath(name, `/listeners/${port}`), { method: 'DELETE' }),
 
-  setClassicHealthCheck: (name: string, healthCheck: ClassicHealthCheck): Promise<void> =>
-    request<void>(classicPath(name, '/health-check'), { method: 'PUT', body: { healthCheck } }),
+  changeClassicHealthCheck: (
+    name: string,
+    healthCheck: Partial<ClassicHealthCheck>,
+  ): Promise<void> =>
+    request<void>(classicPath(name, '/health-check'), { method: 'PATCH', body: { healthCheck } }),
 
   listClassicInstanceHealth: async (name: string): Promise<ClassicInstanceHealth[]> =>
     (await request<{ instances: ClassicInstanceHealth[] }>(classicPath(name, '/instance-health')))
@@ -216,17 +225,14 @@ export const loadBalancersApi = {
   getClassicAttributes: async (name: string): Promise<ClassicAttributes> =>
     (await request<{ attributes: ClassicAttributes }>(classicPath(name, '/attributes'))).attributes,
 
-  setClassicAttributes: (name: string, attributes: ClassicAttributes): Promise<void> =>
-    request<void>(classicPath(name, '/attributes'), { method: 'PUT', body: attributes }),
+  changeClassicAttributes: (name: string, changes: Partial<ClassicAttributes>): Promise<void> =>
+    request<void>(classicPath(name, '/attributes'), { method: 'PATCH', body: changes }),
 
-  setClassicSecurityGroups: (name: string, securityGroupIds: string[]): Promise<void> =>
-    request<void>(classicPath(name, '/security-groups'), {
-      method: 'PUT',
-      body: { securityGroupIds },
-    }),
+  changeClassicSecurityGroups: (name: string, changes: SecurityGroupChanges): Promise<void> =>
+    request<void>(classicPath(name, '/security-groups'), { method: 'PATCH', body: changes }),
 
-  setClassicSubnets: (name: string, subnetIds: string[]): Promise<void> =>
-    request<void>(classicPath(name, '/subnets'), { method: 'PUT', body: { subnetIds } }),
+  changeClassicSubnets: (name: string, changes: SubnetChanges): Promise<void> =>
+    request<void>(classicPath(name, '/subnets'), { method: 'PATCH', body: changes }),
 
   getClassicTags: async (name: string): Promise<Ec2Tag[]> =>
     (await request<{ tags: Ec2Tag[] }>(classicPath(name, '/tags'))).tags,

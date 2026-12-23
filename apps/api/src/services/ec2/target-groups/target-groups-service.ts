@@ -159,7 +159,7 @@ export function toRegisteredTarget(description: TargetHealthDescription): Regist
 }
 
 /** The ModifyTargetGroup / CreateTargetGroup health check fields of a form's settings. */
-function healthCheckFields(healthCheck: HealthCheckInput, protocolVersion?: string) {
+function healthCheckFields(healthCheck: Partial<HealthCheckInput>, protocolVersion?: string) {
   // Without a protocol it is a Lambda target group, which is checked with an HTTP-like event
   const isHttp = healthCheck.protocol !== 'TCP';
   const matcher = healthCheck.successCodes
@@ -301,12 +301,16 @@ export function createTargetGroupsService(
     );
   }
 
-  async function setHealthCheck(name: string, healthCheck: HealthCheckInput): Promise<void> {
+  /** ModifyTargetGroup keeps what is left out, and checks the times against the current ones. */
+  async function changeHealthCheck(
+    name: string,
+    changes: Partial<HealthCheckInput>,
+  ): Promise<void> {
     const group = await findTargetGroup(name);
     await getClient().send(
       new ModifyTargetGroupCommand({
         TargetGroupArn: group.TargetGroupArn,
-        ...healthCheckFields(healthCheck, group.ProtocolVersion),
+        ...healthCheckFields(changes, group.ProtocolVersion),
       }),
     );
   }
@@ -355,7 +359,7 @@ export function createTargetGroupsService(
     listTargets,
     registerTargets,
     deregisterTargets,
-    setHealthCheck,
+    changeHealthCheck,
     getAttributes,
     setAttributes,
     getMetrics,

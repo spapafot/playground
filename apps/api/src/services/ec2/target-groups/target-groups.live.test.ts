@@ -108,18 +108,21 @@ describeLive('EC2 target groups against the emulator', () => {
   });
 
   it('should change the health check and the attributes', async () => {
-    const healthCheck = await send(`/${name}/health-check`, 'PUT', {
+    const healthCheck = await send(`/${name}/health-check`, 'PATCH', {
       healthCheck: {
         protocol: 'HTTP',
         port: '8081',
         path: '/ready',
-        healthyThreshold: 4,
         unhealthyThreshold: 3,
         timeout: 6,
         interval: 20,
         successCodes: '200',
       },
     });
+    const secondHealthCheck = await send(`/${name}/health-check`, 'PATCH', {
+      healthCheck: { healthyThreshold: 4 },
+    });
+    const refused = await send(`/${name}/health-check`, 'PATCH', { healthCheck: { timeout: 25 } });
     const attributes = await send(`/${name}/attributes`, 'PUT', {
       attributes: [
         { key: 'deregistration_delay.timeout_seconds', value: '10' },
@@ -131,9 +134,17 @@ describeLive('EC2 target groups against the emulator', () => {
       `/${name}/attributes`,
     );
 
-    expect(healthCheck.status).toBe(204);
+    expect([healthCheck.status, secondHealthCheck.status]).toEqual([204, 204]);
+    // The current interval is 20 seconds
+    expect(refused.status).toBe(400);
     expect(attributes.status).toBe(204);
-    expect(targetGroup.healthCheck).toMatchObject({ port: '8081', path: '/ready', interval: 20 });
+    expect(targetGroup.healthCheck).toMatchObject({
+      port: '8081',
+      path: '/ready',
+      healthyThreshold: 4,
+      unhealthyThreshold: 3,
+      interval: 20,
+    });
     expect(read.attributes).toEqual(
       expect.arrayContaining([
         { key: 'deregistration_delay.timeout_seconds', value: '10' },

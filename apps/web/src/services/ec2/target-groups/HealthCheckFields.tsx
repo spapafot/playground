@@ -114,6 +114,19 @@ export function toHealthCheckInput(draft: HealthCheckDraft): HealthCheckInput {
   };
 }
 
+/** Only the settings that differ from the loaded ones. */
+export function toHealthCheckChanges(
+  draft: HealthCheckDraft,
+  loadedDraft: HealthCheckDraft,
+): Partial<HealthCheckInput> {
+  const loaded = toHealthCheckInput(loadedDraft);
+  return Object.fromEntries(
+    Object.entries(toHealthCheckInput(draft)).filter(
+      ([setting, value]) => value !== loaded[setting as keyof HealthCheckInput],
+    ),
+  );
+}
+
 export function validateHealthCheck(draft: HealthCheckDraft): HealthCheckErrors {
   const errors: HealthCheckErrors = {};
   if (hasPath(draft)) {

@@ -1,6 +1,7 @@
 import { DescribeInstancesCommand, DescribeSubnetsCommand, EC2Client } from '@aws-sdk/client-ec2';
 import {
   AttachLoadBalancerToSubnetsCommand,
+  ApplySecurityGroupsToLoadBalancerCommand,
   ConfigureHealthCheckCommand,
   CreateLoadBalancerCommand as CreateClassicCommand,
   DeleteLoadBalancerCommand as DeleteClassicCommand,
@@ -630,8 +631,9 @@ describe('load balancer routes', () => {
       classicMock.on(DetachLoadBalancerFromSubnetsCommand).resolves({});
 
       // Act
-      const response = await callRoutes(routes, '/classic/old/subnets', 'PUT', {
-        subnetIds: [kept, replacement, added],
+      const response = await callRoutes(routes, '/classic/old/subnets', 'PATCH', {
+        addedSubnetIds: [replacement, added],
+        removedSubnetIds: [replaced],
       });
 
       // Assert
@@ -641,6 +643,58 @@ describe('load balancer routes', () => {
         { LoadBalancerName: 'old', Subnets: [added] },
         { LoadBalancerName: 'old', Subnets: [replaced] },
         { LoadBalancerName: 'old', Subnets: [replacement] },
+      ]);
+    });
+
+    it('should add and remove security groups and keep the others', async () => {
+      // Arrange
+      classicMock.on(DescribeClassicCommand).resolves({
+        LoadBalancerDescriptions: [
+          { LoadBalancerName: 'old', SecurityGroups: ['sg-0a', 'sg-0b', 'sg-0c'] },
+        ],
+      });
+      classicMock.on(ApplySecurityGroupsToLoadBalancerCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, '/classic/old/security-groups', 'PATCH', {
+        addedGroupIds: ['sg-0d'],
+        removedGroupIds: ['sg-0a'],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        classicMock.commandCalls(ApplySecurityGroupsToLoadBalancerCommand)[0]?.args[0].input,
+      ).toEqual({ LoadBalancerName: 'old', SecurityGroups: ['sg-0b', 'sg-0c', 'sg-0d'] });
+    });
+
+    it('should send the current health check along with the changed setting', async () => {
+      // Arrange
+      const healthCheck = {
+        Target: 'TCP:80',
+        Interval: 30,
+        Timeout: 5,
+        UnhealthyThreshold: 2,
+        HealthyThreshold: 10,
+      };
+      classicMock.on(DescribeClassicCommand).resolves({
+        LoadBalancerDescriptions: [{ LoadBalancerName: 'old', HealthCheck: healthCheck }],
+      });
+      classicMock.on(ConfigureHealthCheckCommand).resolves({});
+
+      // Act
+      const changed = await callRoutes(routes, '/classic/old/health-check', 'PATCH', {
+        healthCheck: { healthyThreshold: 3 },
+      });
+      const refused = await callRoutes(routes, '/classic/old/health-check', 'PATCH', {
+        healthCheck: { interval: 5 },
+      });
+
+      // Assert
+      expect([changed.status, refused.status]).toEqual([204, 400]);
+      const calls = classicMock.commandCalls(ConfigureHealthCheckCommand);
+      expect(calls.map((call) => call.args[0].input.HealthCheck)).toEqual([
+        { ...healthCheck, HealthyThreshold: 3 },
       ]);
     });
 

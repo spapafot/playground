@@ -1,5 +1,6 @@
 import { ACMClient, DeleteCertificateCommand, ImportCertificateCommand } from '@aws-sdk/client-acm';
 import {
+  AddTagsCommand,
   CreateListenerCommand,
   CreateLoadBalancerCommand,
   CreateRuleCommand,
@@ -12,6 +13,7 @@ import {
   ElasticLoadBalancingV2ServiceException,
   ModifyListenerCommand,
   ModifyRuleCommand,
+  RemoveTagsCommand,
   SetRulePrioritiesCommand,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
 import {
@@ -334,21 +336,23 @@ describe('listeners', () => {
     });
   });
 
-  it('should modify a listener', async () => {
+  it('should change only the sent setting of a listener', async () => {
     // Act
-    const response = await callRoutes(routes, LISTENER, 'PUT', {
-      protocol: 'HTTP',
-      port: 8080,
-      action: FORWARD,
-    });
+    const response = await callRoutes(routes, LISTENER, 'PATCH', { port: 8080 });
 
     // Assert
     expect(response.status).toBe(200);
-    expect(elbv2Mock.commandCalls(ModifyListenerCommand)[0]?.args[0].input).toMatchObject({
-      ListenerArn: LISTENER_ARN,
-      Protocol: 'HTTP',
-      Port: 8080,
-    });
+    const input = elbv2Mock.commandCalls(ModifyListenerCommand)[0]?.args[0].input;
+    expect(JSON.parse(JSON.stringify(input))).toEqual({ ListenerArn: LISTENER_ARN, Port: 8080 });
+  });
+
+  it('should refuse a change to HTTPS without a certificate', async () => {
+    // Act
+    const response = await callRoutes(routes, LISTENER, 'PATCH', { protocol: 'HTTPS' });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(elbv2Mock.commandCalls(ModifyListenerCommand)).toHaveLength(0);
   });
 
   describe('with a sign-in action made outside Playground', () => {
@@ -388,7 +392,7 @@ describe('listeners', () => {
       ],
     ])('should refuse a change of the %s, which would drop it', async (_label, path, body) => {
       // Act
-      const response = await callRoutes(routes, path, 'PUT', body);
+      const response = await callRoutes(routes, path, 'PATCH', body);
 
       // Assert
       expect(response.status).toBe(400);
@@ -497,7 +501,7 @@ describe('listener rules', () => {
 
   it('should modify a rule and move it to a free priority', async () => {
     // Act
-    const response = await callRoutes(routes, `${LISTENER}/rules/c4c03042`, 'PUT', {
+    const response = await callRoutes(routes, `${LISTENER}/rules/c4c03042`, 'PATCH', {
       ...rule,
       priority: 15,
     });
@@ -510,9 +514,36 @@ describe('listener rules', () => {
     });
   });
 
+  it('should leave the parts of a rule alone that an edit does not name', async () => {
+    // Act
+    const renamed = await callRoutes(routes, `${LISTENER}/rules/c4c03042`, 'PATCH', {
+      name: 'api',
+    });
+    const unnamed = await callRoutes(routes, `${LISTENER}/rules/c4c03042`, 'PATCH', { name: '' });
+    const redirected = await callRoutes(routes, `${LISTENER}/rules/c4c03042`, 'PATCH', {
+      action: FORWARD,
+    });
+
+    // Assert
+    expect([renamed.status, unnamed.status, redirected.status]).toEqual([204, 204, 204]);
+    expect(elbv2Mock.commandCalls(AddTagsCommand)[0]?.args[0].input).toEqual({
+      ResourceArns: [RULE_ARN],
+      Tags: [{ Key: 'Name', Value: 'api' }],
+    });
+    expect(elbv2Mock.commandCalls(RemoveTagsCommand)[0]?.args[0].input).toEqual({
+      ResourceArns: [RULE_ARN],
+      TagKeys: ['Name'],
+    });
+    const changes = elbv2Mock.commandCalls(ModifyRuleCommand).map((call) => call.args[0].input);
+    expect(JSON.parse(JSON.stringify(changes))).toEqual([
+      { RuleArn: RULE_ARN, Actions: [{ Type: 'forward', TargetGroupArn: TG_ARN }] },
+    ]);
+    expect(elbv2Mock.commandCalls(SetRulePrioritiesCommand)).toHaveLength(0);
+  });
+
   it('should leave the rule unchanged when the priority belongs to another rule', async () => {
     // Act
-    const response = await callRoutes(routes, `${LISTENER}/rules/c4c03042`, 'PUT', {
+    const response = await callRoutes(routes, `${LISTENER}/rules/c4c03042`, 'PATCH', {
       ...rule,
       priority: 20,
     });

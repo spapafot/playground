@@ -4,6 +4,7 @@ import {
   emptyActionDraft,
   emptyListenerDraft,
   hasMessages,
+  toListenerChanges,
   toListenerDraft,
   toListenerInput,
   validateAction,
@@ -149,5 +150,50 @@ describe('toListenerInput', () => {
 
     // Assert
     expect(input).toEqual({ action: { type: 'forward', targetGroups: [{ arn: TG_ARN }] } });
+  });
+});
+
+describe('toListenerChanges', () => {
+  const HTTPS_DRAFT = toListenerDraft(
+    'application',
+    createListener({
+      protocol: 'HTTPS',
+      port: 443,
+      sslPolicy: 'ELBSecurityPolicy-TLS13-1-3-2021-06',
+      certificateArn: CERTIFICATE_ARN,
+    }),
+  );
+
+  it.each([
+    { setting: 'nothing', edit: {}, expected: {} },
+    { setting: 'the port', edit: { port: '8443' }, expected: { port: 8443 } },
+    { setting: 'the policy', edit: { sslPolicy: 'other' }, expected: { sslPolicy: 'other' } },
+    {
+      setting: 'the target group',
+      edit: { action: forwardTo({ arn: `${TG_ARN}2`, weight: '1' }) },
+      expected: { action: { type: 'forward', targetGroups: [{ arn: `${TG_ARN}2` }] } },
+    },
+  ])('should send $setting', ({ edit, expected }) => {
+    // Act
+    const changes = toListenerChanges({ ...HTTPS_DRAFT, ...edit }, HTTPS_DRAFT);
+
+    // Assert
+    expect(changes).toEqual(expected);
+  });
+
+  it('should send the TLS settings with a protocol that needs them', () => {
+    // Arrange
+    const loaded = toListenerDraft('application', createListener());
+
+    // Act
+    const changes = toListenerChanges({ ...HTTPS_DRAFT, port: '80' }, loaded);
+
+    // Assert
+    expect(changes).toEqual({
+      protocol: 'HTTPS',
+      sslPolicy: 'ELBSecurityPolicy-TLS13-1-3-2021-06',
+      certificateArn: CERTIFICATE_ARN,
+      mutualAuthentication: { mode: 'off' },
+    });
   });
 });

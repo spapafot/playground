@@ -21,8 +21,8 @@ import { EditAttributesModal } from '../load-balancers/LoadBalancerModals';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 import {
   HealthCheckFields,
+  toHealthCheckChanges,
   toHealthCheckDraft,
-  toHealthCheckInput,
   validateHealthCheck,
 } from './HealthCheckFields';
 import {
@@ -94,11 +94,13 @@ export function DeleteTargetGroupModal({
 export function EditHealthCheckModal({ targetGroup, onDismiss }: TargetGroupModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [draft, setDraft] = useState(() => toHealthCheckDraft(targetGroup.healthCheck));
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loaded] = useState(() => toHealthCheckDraft(targetGroup.healthCheck));
+  const [draft, setDraft] = useState(loaded);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateHealthCheck(draft);
   const save = useLoadBalancingMutation(() =>
-    targetGroupsApi.setHealthCheck(targetGroup.name, toHealthCheckInput(draft)),
+    targetGroupsApi.changeHealthCheck(targetGroup.name, toHealthCheckChanges(draft, loaded)),
   );
   return (
     <FormModal

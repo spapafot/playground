@@ -111,6 +111,24 @@ export async function setElbv2Tags(
   }
 }
 
+/** The current IDs with the changes of an edit. A load balancer cannot do without any of them. */
+export function changedIds(
+  current: readonly string[],
+  added: readonly string[],
+  removed: readonly string[],
+  label: string,
+): string[] {
+  const kept = current.filter((id) => !removed.includes(id));
+  const next = [...new Set([...kept, ...added])];
+  if (next.length === 0) {
+    throw new LoadBalancingRequestError(
+      'ValidationError',
+      `The load balancer needs at least one ${label}.`,
+    );
+  }
+  return next;
+}
+
 export interface KeyValueAttribute {
   key: string;
   value: string;

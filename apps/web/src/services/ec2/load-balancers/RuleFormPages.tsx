@@ -15,17 +15,19 @@ import { ec2Paths } from '../ec2-paths';
 import { canEditActions, hasMessages } from './listener-draft';
 import { RulesLoader } from './ListenerLoader';
 import { listenerLabel } from './load-balancer-format';
-import type {
-  ListenerSummary,
-  LoadBalancerSummary,
-  RuleInput,
-  RuleSummary,
-} from './load-balancer-types';
+import type { ListenerSummary, LoadBalancerSummary, RuleSummary } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
 import { useLoadBalancingMutation } from './load-balancers-queries';
 import { RoutingActionFields } from './RoutingActionFields';
 import { RuleConditionFields } from './RuleConditionFields';
-import { emptyRuleDraft, MAX_PRIORITY, toRuleDraft, toRuleInput, validateRule } from './rule-draft';
+import {
+  emptyRuleDraft,
+  MAX_PRIORITY,
+  toRuleChanges,
+  toRuleDraft,
+  toRuleInput,
+  validateRule,
+} from './rule-draft';
 
 function RuleForm({
   loadBalancer,
@@ -42,12 +44,19 @@ function RuleForm({
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [draft, setDraft] = useState(() => (rule ? toRuleDraft(rule) : emptyRuleDraft()));
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loaded] = useState(() => (rule ? toRuleDraft(rule) : emptyRuleDraft()));
+  const [draft, setDraft] = useState(loaded);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const save = useLoadBalancingMutation<RuleInput>((input) =>
+  const save = useLoadBalancingMutation<void, unknown>(() =>
     rule
-      ? loadBalancersApi.updateRule(loadBalancer.name, listener.listenerId, rule.ruleId, input)
-      : loadBalancersApi.createRule(loadBalancer.name, listener.listenerId, input),
+      ? loadBalancersApi.updateRule(
+          loadBalancer.name,
+          listener.listenerId,
+          rule.ruleId,
+          toRuleChanges(draft, loaded),
+        )
+      : loadBalancersApi.createRule(loadBalancer.name, listener.listenerId, toRuleInput(draft)),
   );
   const usedPriorities = new Set(
     rules.filter((other) => other.ruleId !== rule?.ruleId).map((other) => Number(other.priority)),
@@ -64,7 +73,7 @@ function RuleForm({
     event.preventDefault();
     setHasSubmitted(true);
     if (hasMessages(errors)) return;
-    save.mutate(toRuleInput(draft), {
+    save.mutate(undefined, {
       onSuccess: () => {
         notify({
           type: 'success',
