@@ -4,6 +4,8 @@ import type { ServiceModule } from '../service-module.js';
 import { createEcrService } from './ecr-service.js';
 import { createLifecycleService } from './lifecycle/lifecycle-service.js';
 import { createLifecycleRoutes } from './lifecycle/routes.js';
+import { createCacheRulesService } from './pull-through-cache/cache-rules-service.js';
+import { createCacheRulesRoutes } from './pull-through-cache/routes.js';
 import { createRegistrySettingsService } from './registry-settings/registry-settings-service.js';
 import { createRegistrySettingsRoutes } from './registry-settings/routes.js';
 import { createEcrRoutes } from './routes.js';
@@ -31,7 +33,8 @@ export const ecrModule: ServiceModule = {
     const routes = createEcrRoutes(service)
       .route('/', createLifecycleRoutes(createLifecycleService(getClient)))
       .route('/', createScanningRoutes(createScanningService(getClient)))
-      .route('/', createRegistrySettingsRoutes(createRegistrySettingsService(getClient)));
+      .route('/', createRegistrySettingsRoutes(createRegistrySettingsService(getClient)))
+      .route('/', createCacheRulesRoutes(createCacheRulesService(getClient)));
     return { routes, countResources: service.countRepositories };
   },
 };

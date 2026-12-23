@@ -58,6 +58,7 @@ function mockSettings(settings: Settings = {}) {
       body: { replication: { registryId: REGISTRY_ID, rules: settings.rules ?? [] } },
     },
     [`PUT ${REPLICATION_URL}`]: { status: 204 },
+    '/api/ecr/registry/cache-rules': { body: { cacheRules: [] } },
   });
 }
 

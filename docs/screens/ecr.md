@@ -40,17 +40,18 @@ Built without a capture (from console conventions):
 
 Repository names can hold `/` (namespaces), so each name is one URL-encoded path segment, as CloudWatch log group names are.
 
-| Route                                                     | Page                                                                                    |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `/ecr/private-registry/repositories`                      | Private repositories list                                                               |
-| `/ecr/private-registry/repositories/create`               | Create private repository (registered before `:name`)                                   |
-| `/ecr/private-registry/repositories/:name`                | Repository page; `?tab=images` (default), `summary`, `lifecycle`, `permissions`, `tags` |
-| `/ecr/private-registry/repositories/:name/edit`           | Edit repository (built without a capture)                                               |
-| `/ecr/private-registry/repositories/:name/images/:digest` | Image details (built without a capture)                                                 |
-| `/ecr/private-registry/features-settings`                 | Features & Settings (built without a capture)                                           |
-| `/ecr/private-registry/features-settings/permissions`     | Registry permissions (built without a capture)                                          |
-| `/ecr/private-registry/features-settings/replication`     | Replication rules (built without a capture)                                             |
-| `/ecr/private-registry/features-settings/scanning/edit`   | Edit scanning configuration (built without a capture)                                   |
+| Route                                                        | Page                                                                                    |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `/ecr/private-registry/repositories`                         | Private repositories list                                                               |
+| `/ecr/private-registry/repositories/create`                  | Create private repository (registered before `:name`)                                   |
+| `/ecr/private-registry/repositories/:name`                   | Repository page; `?tab=images` (default), `summary`, `lifecycle`, `permissions`, `tags` |
+| `/ecr/private-registry/repositories/:name/edit`              | Edit repository (built without a capture)                                               |
+| `/ecr/private-registry/repositories/:name/images/:digest`    | Image details (built without a capture)                                                 |
+| `/ecr/private-registry/features-settings`                    | Features & Settings (built without a capture)                                           |
+| `/ecr/private-registry/features-settings/permissions`        | Registry permissions (built without a capture)                                          |
+| `/ecr/private-registry/features-settings/replication`        | Replication rules (built without a capture)                                             |
+| `/ecr/private-registry/features-settings/scanning/edit`      | Edit scanning configuration (built without a capture)                                   |
+| `/ecr/private-registry/features-settings/pull-through-cache` | Pull through cache rules; `/create` adds one (built without a capture)                  |
 
 The console opens a repository on its Images tab: the Images capture was taken first, right after the list, and both tabs share one URL. Playground keeps the tab in `?tab=` so a tab can be linked.
 
@@ -158,6 +159,11 @@ The settings of the whole private registry. "Features & Settings", "These settin
 - **"Permissions"** ("View"): "Policy statements", the number of them or "No registry policy".
   - The page has "Delete policy" and "Edit policy JSON", a table "Policy statements (<n>)" with "Statement ID", "Effect", "Principals", "Actions", "Resources", and the container "Policy JSON".
   - Empty state: "No registry policy", "Only this account can use the registry.", "Edit policy JSON". The editor then starts with a policy that lets another account replicate.
+- **"Pull through cache"** ("View"): "Cache rules", the number of them.
+  - The page is the table "Pull through cache rules (<n>)" with "Validate", "Edit credentials", "Delete" and "Add rule" (primary). Columns: "Cache namespace" (a prefix, or "No prefix (ROOT)"), "Upstream registry" ("Docker Hub (registry-1.docker.io)"), "Upstream namespace" (a prefix, or "All"), "AWS secret" (link), "Created at".
+  - Info alert: "A pull through a rule creates its repository, but the emulator stores a placeholder image without the upstream layers. Docker refuses to run it."
+  - "Validate" says that the rule is valid, or why ECR cannot reach the upstream registry. "Edit credentials" is for rules with a secret: nothing else in a rule can change.
+  - "Add pull through cache rule" form: "Upstream registry" (Amazon ECR Public, Kubernetes, Quay, Docker Hub, GitHub Container Registry, GitLab Container Registry, Microsoft Azure Container Registry with its own "Upstream registry URL"), "Authentication" with "AWS secret" for the last four, "Cache namespace" ("A specific prefix" or "No prefix"), "Upstream namespace" ("A specific namespace" or "All namespaces") and the resulting "Image URI". The cache prefix starts as the name of the registry. Prefixes have 2 to 30 characters. A taken prefix shows on its field.
 - **"Replication"** ("View"): "Replication rules", the number of them.
   - The page is the table "Replication rules (<n>)" with "Edit", "Delete" and "Create rule" (primary). ECR gives a rule no name, so the first column "Rule" is its place in the list. Then "Destination registries" ("Europe (Ireland) eu-west-1", with ", account `<account id>`" for another account) and "Repository filters" (prefixes, or "All repositories"). Up to 10 rules.
   - Info alert: "Playground shows one Region and one account, so the copies are not visible here. The details of an image show where it was replicated to."
@@ -190,6 +196,7 @@ Probe resources were named `lc-ecr-probe-*` and deleted; the probe logged docker
   - `GetRegistryPolicy` without a policy is `RegistryPolicyNotFoundException`. A policy with one resource in a list comes back with the resource as a text.
   - Registry scan rules win over a repository's scan on push setting. A filter without a wildcard matches only the exact name; AWS matches every name that contains it. ENHANCED takes `CONTINUOUS_SCAN` and `SCAN_ON_PUSH`, BASIC takes `SCAN_ON_PUSH` and `MANUAL`, and both types scan alike.
   - Replication to another Region of the account makes a real copy there, and creates the repository. For another account only the status reads `COMPLETE`. The Region and account of the registry itself are refused with `InvalidParameterException`, and so is an unknown Region.
+  - Pull through cache rules take the registries in the form; Chainguard (`cgr.dev`) is refused. The registries with credentials need the ARN of a secret named `ecr-pullthroughcache/...` (`UnsupportedUpstreamRegistryException` without one). `ValidatePullThroughCacheRule` answers the reason as JSON text in `failure`. A pull through a rule creates the repository and an image that docker refuses ("invalid rootfs in image configuration").
 - **Repositories:**
   - `repositoryUri` is `000000000000.dkr.ecr.us-east-1.amazonaws.com/<name>`, a host that does not resolve. Playground shows `127.0.0.1:9297/<name>` instead: the host from `proxyEndpoint`, where login and pull work.
   - Names follow AWS's pattern and 2-256 characters (`InvalidParameterException` otherwise); namespaced names such as `team/app` work.

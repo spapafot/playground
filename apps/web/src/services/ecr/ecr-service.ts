@@ -36,6 +36,12 @@ const RegistryPermissionsPage = lazy(async () => ({
 const ReplicationPage = lazy(async () => ({
   default: (await import('./registry/ReplicationPage')).ReplicationPage,
 }));
+const CacheRulesPage = lazy(async () => ({
+  default: (await import('./pull-through-cache/CacheRulesPage')).CacheRulesPage,
+}));
+const CreateCacheRulePage = lazy(async () => ({
+  default: (await import('./pull-through-cache/CreateCacheRulePage')).CreateCacheRulePage,
+}));
 const EditScanningPage = lazy(async () => ({
   default: (await import('./registry/EditScanningPage')).EditScanningPage,
 }));
@@ -48,6 +54,10 @@ const PRIVATE_REGISTRY_BREADCRUMB: Breadcrumb = {
 const FEATURES_SETTINGS_BREADCRUMB: Breadcrumb = {
   text: FEATURES_SETTINGS_TITLE,
   href: ecrPaths.featuresSettings,
+};
+const CACHE_RULES_BREADCRUMB: Breadcrumb = {
+  text: 'Pull through cache',
+  href: ecrPaths.cacheRules,
 };
 const REPOSITORIES_BREADCRUMB: Breadcrumb = {
   text: REPOSITORIES_TITLE,
@@ -149,6 +159,23 @@ export const ecrService: ServiceDefinition = {
       component: ReplicationPage,
       pageTitle: () => 'Replication',
       breadcrumbs: () => featureBreadcrumbs({ text: 'Replication', href: ecrPaths.replication }),
+    },
+    {
+      path: ecrPaths.cacheRules,
+      component: CacheRulesPage,
+      pageTitle: () => 'Pull through cache',
+      breadcrumbs: () => featureBreadcrumbs(CACHE_RULES_BREADCRUMB),
+    },
+    {
+      path: ecrPaths.createCacheRule,
+      component: CreateCacheRulePage,
+      pageTitle: () => 'Add pull through cache rule',
+      breadcrumbs: () =>
+        featureBreadcrumbs(CACHE_RULES_BREADCRUMB, {
+          text: 'Add rule',
+          href: ecrPaths.createCacheRule,
+        }),
+      closesNavigation: true,
     },
     {
       path: ecrPaths.editScanning,

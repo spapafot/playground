@@ -4,6 +4,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { countPolicyStatements } from '../ecr-format';
 import { ecrPaths } from '../ecr-paths';
+import { useCacheRules } from '../pull-through-cache/cache-rules-queries';
 import { FeatureCard } from './FeatureCard';
 import { useRegistryPolicy, useRegistryScanning, useReplication } from './registry-queries';
 import { formatScanFilters, scanTypeLabel } from './scanning-form-model';
@@ -11,6 +12,7 @@ import { formatScanFilters, scanTypeLabel } from './scanning-form-model';
 /** The settings of the whole private registry, built without a capture. */
 export function FeaturesSettingsPage() {
   const policy = useRegistryPolicy();
+  const cacheRules = useCacheRules();
   const scanning = useRegistryScanning();
   const replication = useReplication();
 
@@ -38,6 +40,14 @@ export function FeaturesSettingsPage() {
               value: text === null ? 'No registry policy' : countPolicyStatements(text),
             },
           ]}
+        />
+        <FeatureCard
+          title="Pull through cache"
+          description="Cache rules let you pull images from upstream registries through your private registry."
+          actionLabel="View"
+          href={ecrPaths.cacheRules}
+          query={cacheRules}
+          toStatus={(rules) => [{ label: 'Cache rules', value: rules.length }]}
         />
         <FeatureCard
           title="Replication"
