@@ -70,6 +70,10 @@ export function useInlineNameEdit<Resource extends NamedResource>(
     submitEdit: async (resource, _column, value) => {
       // Undefined when the edit is confirmed without a change
       if (value === undefined) return;
+      // The table shows the error of a name but submits it all the same. A failed submit keeps the
+      // editor open.
+      const nameError = validateNameTag(String(value));
+      if (nameError) throw new Error(nameError);
       try {
         await saveName.mutateAsync({ resourceId: getId(resource), name: String(value) });
       } catch (error) {

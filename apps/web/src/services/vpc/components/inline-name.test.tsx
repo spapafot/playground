@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -36,6 +36,51 @@ describe('Name edited in a list', () => {
     // Assert
     expect(await screen.findByText('new-name')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', VPC_NAME_API)).toEqual([{ name: 'new-name' }]);
+  });
+
+  it.each(['Enter', 'the button'])(
+    'should send nothing with %s while the field shows an error',
+    async (submitWith) => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
+        [`PUT ${VPC_NAME_API}`]: { status: 204 },
+      });
+      renderApp('/vpc/vpcs');
+      await user.click(await screen.findByRole('button', { name: `Edit Name of ${VPC_ID}` }));
+      const input = screen.getByRole('textbox', { name: 'Name' });
+      await user.click(input);
+      await user.paste('n'.repeat(257));
+
+      // Act
+      if (submitWith === 'Enter') await user.type(input, '{Enter}');
+      else await user.click(screen.getByRole('button', { name: 'Save Name' }));
+
+      // Assert
+      expect(screen.getByRole('textbox', { name: 'Name' })).toBeInvalid();
+      expect(getRequestBodies(fetchMock, 'PUT', VPC_NAME_API)).toEqual([]);
+    },
+  );
+
+  it('should send nothing when the edit is confirmed without a change', async () => {
+    // Arrange: a rename made elsewhere must not be undone
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
+      [`PUT ${VPC_NAME_API}`]: { status: 204 },
+    });
+    renderApp('/vpc/vpcs');
+    await user.click(await screen.findByRole('button', { name: `Edit Name of ${VPC_ID}` }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save Name' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument(),
+    );
+    expect(getRequestBodies(fetchMock, 'PUT', VPC_NAME_API)).toEqual([]);
   });
 
   it('should send an empty name when the name is cleared', async () => {
