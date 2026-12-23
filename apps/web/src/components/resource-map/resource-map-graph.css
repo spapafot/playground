@@ -25,6 +25,11 @@
   stroke: var(--playground-color-border-control);
   stroke-width: 1;
   opacity: 0.6;
+  transition: stroke 135ms cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+.playground-map-graph-line[data-only-highlighted='true']:not([data-highlighted='true']) {
+  opacity: 0;
 }
 
 .playground-map-graph-line[data-highlighted='true'] {
@@ -36,9 +41,14 @@
 .playground-map-graph-columns {
   position: relative;
   display: grid;
-  column-gap: 32px;
+  grid-auto-columns: minmax(240px, max-content);
+  grid-auto-flow: column;
+  column-gap: 56px;
   align-items: start;
-  justify-content: space-between;
+}
+
+.playground-map-graph[data-narrow='true'] .playground-map-graph-columns {
+  column-gap: 36px;
 }
 
 .playground-map-graph-column {
@@ -48,11 +58,20 @@
   background: var(--playground-color-background-surface);
 }
 
+.playground-map-graph-column-header {
+  min-height: 48px;
+  margin-bottom: 12px;
+}
+
+.playground-map-graph-group + .playground-map-graph-group {
+  margin-top: 12px;
+}
+
 .playground-map-graph-nodes {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin: 12px 0 0;
+  gap: 8px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -96,6 +115,27 @@
   box-sizing: border-box;
   width: 0;
   min-width: 100%;
-  padding: 4px 0 0 12px;
+  padding: 2px 0 0 12px;
   overflow-wrap: anywhere;
+}
+
+.playground-map-graph-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--playground-color-status-success);
+  color: var(--playground-color-background-surface);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.playground-map-graph-badge[data-kind='private'] {
+  border-radius: 3px;
+  background: var(--playground-color-accent);
 }

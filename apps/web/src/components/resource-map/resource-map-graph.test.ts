@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   connectedNodeIds,
+  groupNodes,
   onlyConnectedTo,
   type ResourceMapGraphModel,
 } from './resource-map-graph';
@@ -36,6 +37,25 @@ describe('connectedNodeIds', () => {
     ];
 
     expect([...connectedNodeIds(edges, 'a')].sort()).toEqual(['a', 'b']);
+  });
+});
+
+describe('groupNodes', () => {
+  it('should keep the nodes of one group together and those without a group apart', () => {
+    const nodes = [
+      { ...createNode('a'), group: 'zone-1' },
+      { ...createNode('b'), group: 'zone-1' },
+      { ...createNode('c'), group: 'zone-2' },
+      createNode('d'),
+    ];
+
+    expect(
+      groupNodes(nodes).map((group) => [group.heading, group.nodes.map((node) => node.id)]),
+    ).toEqual([
+      ['zone-1', ['a', 'b']],
+      ['zone-2', ['c']],
+      [undefined, ['d']],
+    ]);
   });
 });
 

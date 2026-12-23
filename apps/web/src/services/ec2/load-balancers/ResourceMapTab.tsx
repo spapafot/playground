@@ -78,7 +78,7 @@ export function ResourceMapTab({ loadBalancer }: { loadBalancer: LoadBalancerSum
             description="No target of this load balancer fails its health check."
           />
         ) : (
-          <ResourceMapGraph model={model} />
+          <ResourceMapGraph model={model} isNarrow />
         ))}
     </Container>
   );

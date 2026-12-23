@@ -363,7 +363,7 @@ describe('Resource map tab', () => {
     mockDetailApi({ [loadBalancingUrls.elbv2('web', '/resource-map')]: { body } });
     renderApp(ec2Paths.loadBalancer('web'));
     await user.click(await screen.findByRole('tab', { name: 'Resource map' }));
-    return within(await screen.findByRole('region', { name: 'Targets' }));
+    return within(await screen.findByRole('region', { name: /^Targets \(/ }));
   }
 
   it('should list the listeners, rules, target groups and targets with their health', async () => {
@@ -374,7 +374,7 @@ describe('Resource map tab', () => {
     const targets = await openMap(user);
 
     // Assert
-    const rules = within(screen.getByRole('region', { name: 'Rules' }));
+    const rules = within(screen.getByRole('region', { name: /^Rules \(/ }));
     expect(rules.getByRole('button', { name: 'HTTP:80 priority 10' })).toBeInTheDocument();
     expect(rules.getByText('Return fixed response: 404')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open web-tg' })).toHaveAttribute(
@@ -396,7 +396,7 @@ describe('Resource map tab', () => {
     // Assert
     expect(targets.queryByRole('button', { name: '172.31.0.5:80' })).not.toBeInTheDocument();
     expect(targets.getByRole('button', { name: '172.31.0.6:80' })).toBeInTheDocument();
-    const rules = within(screen.getByRole('region', { name: 'Rules' }));
+    const rules = within(screen.getByRole('region', { name: /^Rules \(/ }));
     expect(rules.getByRole('button', { name: 'HTTP:80 priority 10' })).toBeInTheDocument();
     expect(rules.queryByRole('button', { name: 'HTTP:80 default' })).not.toBeInTheDocument();
   });

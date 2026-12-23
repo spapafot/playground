@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 /** A resource map as data: columns of nodes and the edges between them. */
 
 export interface GraphNode {
@@ -8,26 +10,54 @@ export interface GraphNode {
   detail: string | null;
   /** The resource's page, where there is one. */
   href: string | null;
-  /** A state next to the detail, for example the health of a target. */
+  /** What the link says it opens; the label when missing. */
+  linkName?: string;
+  /** The heading the node is under. The nodes of a group follow each other. */
+  group?: string;
+  /** A mark before the label: a green circle for public, a blue square for private. */
+  badge?: { text: string; kind: 'public' | 'private' };
+  /** A state above the detail, for example the health of a target. */
   status?: { type: 'success' | 'error' | 'warning' | 'info' | 'pending' | 'stopped'; text: string };
 }
 
 export interface GraphColumn {
   title: string;
+  /** Adds the number of nodes to the title. */
+  showCount?: boolean;
   description?: string;
+  /** A control next to the title. */
+  titleAction?: ReactNode;
   nodes: readonly GraphNode[];
   /** Shown when the column has no nodes. */
-  empty: string;
+  empty?: string;
 }
 
 export interface GraphEdge {
   from: string;
   to: string;
+  /** Drawn only while it is part of the highlighted chain. */
+  onlyWhenHighlighted?: boolean;
 }
 
 export interface ResourceMapGraphModel {
   columns: readonly GraphColumn[];
   edges: readonly GraphEdge[];
+}
+
+export interface NodeGroup {
+  heading: string | undefined;
+  nodes: GraphNode[];
+}
+
+/** The nodes of a column under their headings, in the order they come. */
+export function groupNodes(nodes: readonly GraphNode[]): NodeGroup[] {
+  const groups: NodeGroup[] = [];
+  for (const node of nodes) {
+    const last = groups.at(-1);
+    if (last && last.heading === node.group) last.nodes.push(node);
+    else groups.push({ heading: node.group, nodes: [node] });
+  }
+  return groups;
 }
 
 function reachable(start: string, next: (id: string) => string[]): Set<string> {

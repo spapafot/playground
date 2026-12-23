@@ -1,22 +1,27 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import ToggleButton from '@cloudscape-design/components/toggle-button';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { useFollowLink } from '../RouterLink';
 import {
   connectedNodeIds,
   type GraphColumn,
+  type GraphEdge,
   type GraphNode,
+  groupNodes,
   type ResourceMapGraphModel,
 } from './resource-map-graph';
+import { ResourceMapNode } from './ResourceMapNode';
 import './resource-map-graph.css';
 
-interface Line {
-  from: string;
-  to: string;
+interface ResourceMapGraphProps {
+  model: ResourceMapGraphModel;
+  /** The detail line and the status of each node. */
+  showDetails?: boolean;
+  /** Columns closer together, for a map that shares the page with a form or has long labels. */
+  isNarrow?: boolean;
+}
+
+interface Line extends GraphEdge {
   path: string;
 }
 
@@ -32,92 +37,60 @@ function curveBetween(from: DOMRect, to: DOMRect, origin: DOMRect): string {
   return `M ${startX} ${startY} C ${startX + bend} ${startY}, ${endX - bend} ${endY}, ${endX} ${endY}`;
 }
 
-interface MapNodeProps {
-  node: GraphNode;
-  highlighted: boolean;
-  pressed: boolean;
-  registerElement: (id: string, element: HTMLDivElement | null) => void;
-  onActiveChange: (id: string | null) => void;
-  onPress: (pressed: boolean) => void;
+interface MapColumnProps {
+  column: GraphColumn;
+  renderNode: (node: GraphNode) => ReactNode;
 }
 
-function MapNode({
-  node,
-  highlighted,
-  pressed,
-  registerElement,
-  onActiveChange,
-  onPress,
-}: MapNodeProps) {
-  const followLink = useFollowLink();
+function MapColumn({ column, renderNode }: MapColumnProps) {
+  const title = column.showCount ? `${column.title} (${column.nodes.length})` : column.title;
   return (
-    <li
-      className="playground-map-graph-node"
-      data-highlighted={highlighted}
-      data-status={node.status?.type}
-      onMouseEnter={() => onActiveChange(node.id)}
-      onMouseLeave={() => onActiveChange(null)}
-      onFocus={() => onActiveChange(node.id)}
-      onBlur={() => onActiveChange(null)}
-    >
-      <div
-        className="playground-map-graph-node-control"
-        ref={(element) => registerElement(node.id, element)}
-      >
-        <ToggleButton pressed={pressed} onChange={({ detail }) => onPress(detail.pressed)}>
-          {node.label}
-        </ToggleButton>
-        {node.href && (
-          <Button
-            variant="inline-icon"
-            iconName="arrow-right"
-            href={node.href}
-            ariaLabel={`Open ${node.label}`}
-            onFollow={followLink}
-          />
+    <section className="playground-map-graph-column" aria-label={title}>
+      <div className="playground-map-graph-column-header">
+        <SpaceBetween direction="horizontal" size="xs" alignItems="center">
+          <Box variant="h4" padding="n">
+            {title}
+          </Box>
+          {column.titleAction}
+        </SpaceBetween>
+        {column.description && (
+          <Box variant="small" color="text-body-secondary">
+            {column.description}
+          </Box>
         )}
       </div>
-      {(node.status || node.detail) && (
-        <div className="playground-map-graph-node-detail">
-          {node.status && (
-            <StatusIndicator type={node.status.type}>{node.status.text}</StatusIndicator>
-          )}
-          {node.detail && (
-            <Box variant="small" color="text-body-secondary" display="block">
-              {node.detail}
+      {column.nodes.length === 0 && column.empty && (
+        <Box color="text-body-secondary">{column.empty}</Box>
+      )}
+      {groupNodes(column.nodes).map(({ heading, nodes }) => (
+        <div key={heading ?? ''} className="playground-map-graph-group">
+          {heading && (
+            <Box variant="h5" padding={{ bottom: 'xxs' }}>
+              {heading}
             </Box>
           )}
+          <ul className="playground-map-graph-nodes">{nodes.map(renderNode)}</ul>
         </div>
-      )}
-    </li>
-  );
-}
-
-function ColumnHeader({ column }: { column: GraphColumn }) {
-  return (
-    <SpaceBetween size="xxs">
-      <Box variant="h4" padding="n">
-        {column.title} ({column.nodes.length})
-      </Box>
-      {column.description && (
-        <Box variant="small" color="text-body-secondary">
-          {column.description}
-        </Box>
-      )}
-    </SpaceBetween>
+      ))}
+    </section>
   );
 }
 
 /**
- * Columns of toggle-button nodes with curved connector lines. Hovering, focusing or pressing a
- * node highlights its chain. The lines are measured from the nodes' positions and drawn again
- * when the map resizes.
+ * The console's resource map: columns of toggle-button nodes with curved connector lines.
+ * Hovering, focusing or pressing a node highlights its chain (connectedNodeIds). The lines are
+ * measured from the nodes' positions and drawn again when the map resizes.
  */
-export function ResourceMapGraph({ model }: { model: ResourceMapGraphModel }) {
+export function ResourceMapGraph({
+  model,
+  showDetails = true,
+  isNarrow = false,
+}: ResourceMapGraphProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const elementsRef = useRef(new Map<string, HTMLDivElement>());
   const [lines, setLines] = useState<Line[]>([]);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
   const [pressedId, setPressedId] = useState<string | null>(null);
 
   const registerElement = useCallback((id: string, element: HTMLDivElement | null) => {
@@ -140,8 +113,12 @@ export function ResourceMapGraph({ model }: { model: ResourceMapGraphModel }) {
     );
   }, [model]);
 
+  // The details move the nodes, and the map itself keeps its size when another column is taller
   useLayoutEffect(() => {
     measureLines();
+  }, [measureLines, showDetails]);
+
+  useLayoutEffect(() => {
     const container = containerRef.current;
     // jsdom has no ResizeObserver; the lines there are not drawn anyway
     if (!container || typeof ResizeObserver === 'undefined') return undefined;
@@ -150,7 +127,7 @@ export function ResourceMapGraph({ model }: { model: ResourceMapGraphModel }) {
     return () => observer.disconnect();
   }, [measureLines]);
 
-  const activeId = hoveredId ?? pressedId;
+  const activeId = hoveredId ?? focusedId ?? pressedId;
   const highlighted = useMemo(
     () => (activeId ? connectedNodeIds(model.edges, activeId) : NO_NODES),
     [model, activeId],
@@ -159,50 +136,42 @@ export function ResourceMapGraph({ model }: { model: ResourceMapGraphModel }) {
   return (
     // The console keeps every node on one line and lets the map scroll sideways
     <div className="playground-map-graph-scroll">
-      <div className="playground-map-graph" ref={containerRef} data-active={activeId !== null}>
+      <div
+        className="playground-map-graph"
+        ref={containerRef}
+        data-active={activeId !== null}
+        data-narrow={isNarrow}
+      >
         <svg className="playground-map-graph-lines" aria-hidden="true">
           {lines.map((line) => (
             <path
               key={`${line.from}->${line.to}`}
               className="playground-map-graph-line"
               data-highlighted={highlighted.has(line.from) && highlighted.has(line.to)}
+              data-only-highlighted={line.onlyWhenHighlighted === true}
               d={line.path}
             />
           ))}
         </svg>
-        <div
-          className="playground-map-graph-columns"
-          style={{
-            gridTemplateColumns: `repeat(${model.columns.length}, minmax(184px, max-content))`,
-          }}
-        >
+        <div className="playground-map-graph-columns">
           {model.columns.map((column) => (
-            <section
+            <MapColumn
               key={column.title}
-              className="playground-map-graph-column"
-              aria-label={column.title}
-            >
-              <ColumnHeader column={column} />
-              {column.nodes.length === 0 ? (
-                <Box color="text-body-secondary" padding={{ top: 's' }}>
-                  {column.empty}
-                </Box>
-              ) : (
-                <ul className="playground-map-graph-nodes">
-                  {column.nodes.map((node) => (
-                    <MapNode
-                      key={node.id}
-                      node={node}
-                      highlighted={highlighted.has(node.id)}
-                      pressed={pressedId === node.id}
-                      registerElement={registerElement}
-                      onActiveChange={setHoveredId}
-                      onPress={(pressed) => setPressedId(pressed ? node.id : null)}
-                    />
-                  ))}
-                </ul>
+              column={column}
+              renderNode={(node) => (
+                <ResourceMapNode
+                  key={node.id}
+                  node={node}
+                  isHighlighted={highlighted.has(node.id)}
+                  isPressed={pressedId === node.id}
+                  showDetails={showDetails}
+                  registerElement={registerElement}
+                  onHover={setHoveredId}
+                  onFocusChange={setFocusedId}
+                  onPress={setPressedId}
+                />
               )}
-            </section>
+            />
           ))}
         </div>
       </div>

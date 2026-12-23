@@ -88,6 +88,7 @@ export function buildLoadBalancerMap(
     columns: [
       {
         title: 'Listeners',
+        showCount: true,
         description: 'Check for connection requests',
         empty: 'No listeners',
         nodes: listeners.map((listener) => ({
@@ -101,6 +102,7 @@ export function buildLoadBalancerMap(
         ? [
             {
               title: 'Rules',
+              showCount: true,
               description: 'Decide where requests go',
               empty: 'No rules',
               nodes: listeners.flatMap((listener) =>
@@ -111,12 +113,14 @@ export function buildLoadBalancerMap(
         : []),
       {
         title: 'Target groups',
+        showCount: true,
         description: 'Route requests to targets',
         empty: 'No target groups',
         nodes: targetGroups.map(targetGroupNode),
       },
       {
         title: 'Targets',
+        showCount: true,
         description: 'Receive the traffic',
         empty: 'No targets',
         nodes: targetGroups.flatMap((group) =>
