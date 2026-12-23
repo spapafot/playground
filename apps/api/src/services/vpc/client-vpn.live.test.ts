@@ -158,6 +158,37 @@ describeLive('Client VPN (live)', () => {
     expect(await read(path)).toMatchObject(plain);
   });
 
+  it('should keep both kinds of authentication after a change and in the configuration', async () => {
+    // Arrange
+    const certificateArn = await importCertificate();
+    const samlProviderArn = `arn:aws:iam::000000000000:saml-provider/${live.name()}`;
+    const path = await create(AREA_PATH, {
+      ...settings(certificateArn),
+      clientCidrBlock: CLIENT_CIDR,
+      endpointIpAddressType: 'ipv4',
+      trafficIpAddressType: 'ipv4',
+      transportProtocol: 'udp',
+      clientCertificateArn: certificateArn,
+      samlProviderArn,
+    });
+
+    // Act
+    const changed = await live.send(path, 'PATCH', { description: 'Changed' });
+    const { body } = await live.send<{ clientConfiguration: string }>(
+      `${path}/client-configuration`,
+    );
+
+    // Assert
+    expect(changed.status).toBe(204);
+    expect(await read(path)).toMatchObject({
+      description: 'Changed',
+      clientCertificateArn: certificateArn,
+      samlProviderArn,
+    });
+    expect(body.clientConfiguration).toContain('auth-federate');
+    expect(body.clientConfiguration).toContain('-----BEGIN CERTIFICATE-----');
+  });
+
   it('should set up an endpoint with the quickstart and manage its routes and rules', async () => {
     // Arrange
     const certificateArn = await importCertificate();
