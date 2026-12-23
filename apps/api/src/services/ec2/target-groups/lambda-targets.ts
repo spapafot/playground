@@ -1,12 +1,7 @@
-import {
-  AddPermissionCommand,
-  type LambdaClient,
-  RemovePermissionCommand,
-  ResourceConflictException,
-} from '@aws-sdk/client-lambda';
+import { type LambdaClient, RemovePermissionCommand } from '@aws-sdk/client-lambda';
+import { grantInvokePermission } from '../../shared/lambda-permission.js';
 
 const LOAD_BALANCING_PRINCIPAL = 'elasticloadbalancing.amazonaws.com';
-const INVOKE_ACTION = 'lambda:InvokeFunction';
 
 /** The statement ID the console uses: one per target group, so a second register finds it. */
 function statementId(targetGroupArn: string): string {
@@ -16,31 +11,22 @@ function statementId(targetGroupArn: string): string {
 
 /**
  * Lets a target group invoke a function; without it RegisterTargets answers AccessDenied.
- * Returns false when the function had the permission already.
+ * Answers false when the function had the permission already.
  */
-export async function grantInvoke(
+export function grantTargetInvoke(
   client: LambdaClient,
   functionArn: string,
   targetGroupArn: string,
 ): Promise<boolean> {
-  try {
-    await client.send(
-      new AddPermissionCommand({
-        FunctionName: functionArn,
-        StatementId: statementId(targetGroupArn),
-        Action: INVOKE_ACTION,
-        Principal: LOAD_BALANCING_PRINCIPAL,
-        SourceArn: targetGroupArn,
-      }),
-    );
-    return true;
-  } catch (error) {
-    if (error instanceof ResourceConflictException) return false;
-    throw error;
-  }
+  return grantInvokePermission(client, {
+    functionArn,
+    principal: LOAD_BALANCING_PRINCIPAL,
+    sourceArn: targetGroupArn,
+    statementId: statementId(targetGroupArn),
+  });
 }
 
-export async function revokeInvoke(
+export async function revokeTargetInvoke(
   client: LambdaClient,
   functionArn: string,
   targetGroupArn: string,

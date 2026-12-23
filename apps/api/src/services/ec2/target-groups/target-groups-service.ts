@@ -26,7 +26,7 @@ import {
   toElbv2Tags,
   toKeyValueAttributes,
 } from '../load-balancers/load-balancing-helpers.js';
-import { grantInvoke, revokeInvoke } from './lambda-targets.js';
+import { grantTargetInvoke, revokeTargetInvoke } from './lambda-targets.js';
 
 export type TargetType = 'instance' | 'ip' | 'lambda' | 'alb';
 
@@ -217,7 +217,8 @@ export function createTargetGroupsService(clients: Pick<Ec2Context, 'elbv2' | 'l
     try {
       if (group.TargetType === 'lambda') {
         for (const target of targets) {
-          if (await grantInvoke(clients.lambda(), target.id, groupArn)) granted.push(target.id);
+          if (await grantTargetInvoke(clients.lambda(), target.id, groupArn))
+            granted.push(target.id);
         }
       }
       await getClient().send(
@@ -226,7 +227,7 @@ export function createTargetGroupsService(clients: Pick<Ec2Context, 'elbv2' | 'l
     } catch (error) {
       // The failed register is what the user needs to read, not a failed clean-up
       await Promise.allSettled(
-        granted.map((functionArn) => revokeInvoke(clients.lambda(), functionArn, groupArn)),
+        granted.map((functionArn) => revokeTargetInvoke(clients.lambda(), functionArn, groupArn)),
       );
       throw error;
     }

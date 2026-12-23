@@ -98,9 +98,10 @@ describe('grantInvokePermission', () => {
     lambdaMock.on(AddPermissionCommand).resolves({});
 
     // Act
-    await grantInvokePermission(client, PERMISSION);
+    const isAdded = await grantInvokePermission(client, PERMISSION);
 
     // Assert
+    expect(isAdded).toBe(true);
     expect(lambdaMock.commandCalls(AddPermissionCommand)[0]?.args[0].input).toEqual({
       FunctionName: FUNCTION_ARN,
       StatementId: 'playground-events-orders',
@@ -110,7 +111,7 @@ describe('grantInvokePermission', () => {
     });
   });
 
-  it('should succeed when the statement for the source already exists', async () => {
+  it('should answer that it added nothing when the statement already exists', async () => {
     // Arrange
     lambdaMock.on(AddPermissionCommand).rejects(awsError('ResourceConflictException', 409));
 
@@ -118,7 +119,7 @@ describe('grantInvokePermission', () => {
     const result = grantInvokePermission(client, PERMISSION);
 
     // Assert
-    await expect(result).resolves.toBeUndefined();
+    await expect(result).resolves.toBe(false);
   });
 
   it('should rethrow any other error, such as a missing function', async () => {

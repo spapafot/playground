@@ -62,11 +62,13 @@ function isStatementExistsError(error: unknown): boolean {
  * as the console does when it connects a function to API Gateway, EventBridge or SNS. The
  * emulator does not deliver without it: API Gateway answers 500, and EventBridge and SNS drop
  * the event silently (probed on release 1.0.1111).
+ *
+ * Answers whether it added the statement, so a caller that fails afterwards takes back only that.
  */
 export async function grantInvokePermission(
   client: LambdaClient,
   permission: InvokePermission,
-): Promise<void> {
+): Promise<boolean> {
   try {
     await client.send(
       new AddPermissionCommand({
@@ -77,9 +79,10 @@ export async function grantInvokePermission(
         SourceArn: permission.sourceArn,
       }),
     );
+    return true;
   } catch (error) {
     // The statement ID names the source, so an existing statement already grants what is asked
-    if (isStatementExistsError(error)) return;
+    if (isStatementExistsError(error)) return false;
     throw error;
   }
 }
