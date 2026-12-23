@@ -42,7 +42,8 @@ const COLUMNS: TableProps.ColumnDefinition<EndpointSummary>[] = [
   {
     id: 'state',
     header: 'Status',
-    minWidth: COLUMN_WIDTHS.state,
+    // Wide enough for "Delete complete" on one line
+    minWidth: COLUMN_WIDTHS.address,
     cell: (endpoint) => <VpcStateIndicator state={endpoint.state} />,
     sortingField: 'state',
   },

@@ -145,6 +145,8 @@ async function walkList({ page, openPage, screenshot, expectText, confirmDeletio
   await openPage(`/vpc/vpcs/${created.vpcId}`);
   await screenshot('vpc-with-endpoints');
   await openPage('/vpc/endpoints');
+  // Deleted Instance Connect endpoints stay in the list, so the row can be on a later page
+  await page.getByRole('searchbox', { name: 'Find endpoints' }).fill(endpointId);
   await page.getByRole('radio', { name: `Select ${endpointId}` }).check();
   await screenshot('endpoints');
   await page.getByRole('button', { name: 'Actions' }).click();
