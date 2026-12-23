@@ -18,6 +18,7 @@ import { createPlacementGroupsRoutes } from './placement-groups/routes.js';
 import { createSecurityGroupsRoutes } from './security-groups/routes.js';
 import { createSettingsRoutes } from './settings/routes.js';
 import { createSnapshotsRoutes } from './snapshots/routes.js';
+import { createSpotRequestsRoutes } from './spot-requests/routes.js';
 import { createTagsRoutes } from './tags/routes.js';
 import { createTargetGroupsRoutes } from './target-groups/routes.js';
 import { createTrustStoresRoutes } from './trust-stores/routes.js';
@@ -30,6 +31,7 @@ const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: Ec2AreaRo
   ['instance-types', createInstanceTypesRoutes],
   ['instances', createInstancesRoutes],
   ['launch', createLaunchRoutes],
+  ['spot-requests', createSpotRequestsRoutes],
   ['dedicated-hosts', createDedicatedHostsRoutes],
   ['capacity-reservations', createCapacityReservationsRoutes],
   ['images', createImagesRoutes],

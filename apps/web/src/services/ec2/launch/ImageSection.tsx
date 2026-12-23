@@ -6,7 +6,6 @@ import FormField from '@cloudscape-design/components/form-field';
 import Grid from '@cloudscape-design/components/grid';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs from '@cloudscape-design/components/tabs';
@@ -14,12 +13,11 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
-import { EmptyState } from '../../../components/EmptyState';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import type { AmiProduct } from '../images/ami-catalog';
-import { AmiCatalogBrowser } from '../images/AmiCatalogBrowser';
 import type { ImageSummary } from '../images/images-types';
+import { BrowseAmisModal } from './BrowseAmisModal';
 import {
   QUICK_START_FAMILIES,
   creationDateOf,
@@ -57,48 +55,6 @@ interface ImageSectionProps extends Omit<LaunchSectionProps, 'onChange'> {
   onSelectImage: (image: ImageSummary | null) => void;
   /** Create launch template's Auto Scaling guidance makes the AMI required. */
   autoScalingGuidance?: boolean;
-}
-
-function BrowseAmisModal({
-  products,
-  loading,
-  selectedImageId,
-  initialSearch,
-  onSelect,
-  onDismiss,
-}: {
-  products: readonly AmiProduct[];
-  loading: boolean;
-  selectedImageId: string | null;
-  /** The text typed in the form's search field, which the console carries into the catalog. */
-  initialSearch: string;
-  onSelect: (image: ImageSummary) => void;
-  onDismiss: () => void;
-}) {
-  return (
-    <Modal
-      visible
-      size="max"
-      header="Choose an Amazon Machine Image (AMI)"
-      onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <Button variant="link" onClick={onDismiss}>
-            Cancel
-          </Button>
-        </Box>
-      }
-    >
-      <AmiCatalogBrowser
-        products={products}
-        loading={loading}
-        selectedImageId={selectedImageId}
-        initialSearch={initialSearch}
-        onSelect={onSelect}
-        empty={<EmptyState title="No AMIs" description="The emulator has no public AMIs." />}
-      />
-    </Modal>
-  );
 }
 
 function ImageDetails({

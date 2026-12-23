@@ -31,7 +31,7 @@ Shown instead of the table once the list has loaded empty, as the console does.
 - Full-page table, header `Launch templates` with the counter `(n)` and Info. Actions in order: refresh icon `Refresh launch templates`, `Actions` dropdown, primary `Create launch template`.
 - Property filter, placeholder `Filter launch templates`; properties Launch template ID, Launch template name, Created by, Owner.
 - Single selection. Columns: `Launch template ID` (link to the detail page) · `Launch template name` · `Default version` · `Latest version` · `Create time` (the EC2 list format, "2026/11/15 10:02 GMT+2") · `Created by` (the creator's ARN) · `Owner` (the account ID, taken from the creator's ARN; DescribeLaunchTemplates has no owner field). Default sort: Create time, newest first.
-- Actions, disabled without a selection: `Launch instance from template` (to the launch page with `launchTemplateId`), `Modify template (Create new version)` (to the Create new version form from the default version), `Delete template`, `Manage tags`.
+- Actions, disabled without a selection: `Launch instance from template` (to the launch page with `launchTemplateId`), `Modify template (Create new version)` (to the Create new version form from the default version), `Delete template`, `Manage tags`, `Create Spot Fleet` and `Create Auto Scaling group` (each opens its form with `launchTemplateId`).
 - Split panel: header `<launch template ID> (<name>)`; `Launch template details` (Launch template ID, Launch template name, Default version, Latest version, Owner, Create time, Created by) and a `Versions` table (Version, Version description, Create time, Created by; the default version is marked "(Default)"). Nothing selected: `Select a launch template`.
 
 ### Dialogs (convention)
@@ -43,7 +43,7 @@ Shown instead of the table once the list has loaded empty, as the console does.
 
 ## Launch template details (`/ec2/launch-templates/:launchTemplateId`) (convention)
 
-- h1 `<launch template ID> (<name>)`. Actions: refresh icon `Refresh launch template`, `Delete template`, `Actions` dropdown: `Launch instance from template`, `Modify template (Create new version)`, `Set default version`, `Delete template version`, `Manage tags`. The version items act on the version chosen below; Launch instance and Modify template pass it on (`version`, `sourceVersion`).
+- h1 `<launch template ID> (<name>)`. Actions: refresh icon `Refresh launch template`, `Delete template`, `Actions` dropdown: `Launch instance from template`, `Modify template (Create new version)`, `Set default version`, `Delete template version`, `Manage tags`, `Create Spot Fleet`, `Create Auto Scaling group`. The version items act on the version chosen below; the items that open a form pass it on (`version`, `sourceVersion`).
 - Container `Launch template details`: Launch template ID (copy), Launch template name, Default version, Owner.
 - Container `Launch template version details`, with a `Version` select in its header (`<n> (Default)` for the default version; the default version is chosen first). Key-value pairs: Version, Version description, Date created, Created by. Then tabs:
   - `Instance details`: AMI ID (link to the AMI), Instance type, Key pair name, Security groups, Security group IDs, Availability Zone, Subnet ID, Auto-assign public IP, Placement group, Tenancy, Tenancy host ID (link to the host).

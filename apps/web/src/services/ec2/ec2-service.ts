@@ -20,13 +20,15 @@ import { placementGroupsRoutes } from './placement-groups/placement-groups-route
 import { securityGroupsRoutes } from './security-groups/security-groups-routes';
 import { settingsRoutes } from './settings/settings-routes';
 import { snapshotsRoutes } from './snapshots/snapshots-routes';
+import { spotRequestPaths } from './spot-requests/spot-requests-paths';
+import { spotRequestsRoutes } from './spot-requests/spot-requests-routes';
 import { targetGroupsRoutes } from './target-groups/target-groups-routes';
 import { trustStoresRoutes } from './trust-stores/trust-stores-routes';
 import { volumesRoutes } from './volumes/volumes-routes';
 
 /**
  * The console's side navigation, keeping only what Playground builds: AWS Global View, Events,
- * Spot Requests, Savings Plans, Reserved Instances, UltraServers, Capacity Manager and Lifecycle
+ * Savings Plans, Reserved Instances, UltraServers, Capacity Manager and Lifecycle
  * Manager are left out (docs/screens/ec2.md).
  */
 const EC2_NAV_ITEMS: ServiceDefinition['navItems'] = [
@@ -39,6 +41,7 @@ const EC2_NAV_ITEMS: ServiceDefinition['navItems'] = [
       { type: 'link', text: 'Instances', href: ec2Paths.instances },
       { type: 'link', text: 'Instance Types', href: ec2Paths.instanceTypes },
       { type: 'link', text: 'Launch Templates', href: ec2Paths.launchTemplates },
+      { type: 'link', text: 'Spot Requests', href: spotRequestPaths.list },
       { type: 'link', text: 'Dedicated Hosts', href: dedicatedHostPaths.list },
       { type: 'link', text: 'Capacity Reservations', href: capacityReservationPaths.list },
     ],
@@ -112,6 +115,7 @@ export const ec2Service: ServiceDefinition = {
     ...instancesRoutes,
     ...instanceTypesRoutes,
     ...launchTemplatesRoutes,
+    ...spotRequestsRoutes,
     ...dedicatedHostsRoutes,
     ...capacityReservationsRoutes,
     ...imagesRoutes,

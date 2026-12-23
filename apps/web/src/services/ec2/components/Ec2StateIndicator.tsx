@@ -47,6 +47,14 @@ const INDICATOR_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
   expired: 'stopped',
   'payment-failed': 'error',
   unsupported: 'error',
+
+  // Spot requests
+  open: 'pending',
+  submitted: 'in-progress',
+  disabled: 'stopped',
+  closed: 'stopped',
+  cancelled_running: 'warning',
+  cancelled_terminating: 'in-progress',
 };
 
 interface Ec2StateIndicatorProps {

@@ -12,4 +12,10 @@ export const launchTemplatePaths = {
       ? path
       : `${path}?${CREATE_VERSION_SEARCH_PARAMS.sourceVersion}=${options.sourceVersion}`;
   },
+  /** The Create Auto Scaling group wizard with this template, and its version, chosen. */
+  createAutoScalingGroup: (launchTemplateId: string, version?: number) => {
+    const query = new URLSearchParams({ launchTemplateId });
+    if (version !== undefined) query.set('version', String(version));
+    return `${ec2Paths.createAutoScalingGroup}?${query.toString()}`;
+  },
 };

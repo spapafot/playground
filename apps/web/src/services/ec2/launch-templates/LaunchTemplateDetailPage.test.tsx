@@ -60,7 +60,7 @@ describe('LaunchTemplateDetailPage', () => {
     );
   });
 
-  it('should show the chosen version and pass it on to the launch and new version forms', async () => {
+  it('should show the chosen version and pass it on to the forms of its actions', async () => {
     // Arrange
     const user = userEvent.setup();
     mockTemplate();
@@ -81,6 +81,14 @@ describe('LaunchTemplateDetailPage', () => {
     ).toHaveAttribute(
       'href',
       `/ec2/launch-templates/${TEMPLATE_ID}/create-version?sourceVersion=2`,
+    );
+    expect(screen.getByRole('menuitem', { name: 'Create Spot Fleet' })).toHaveAttribute(
+      'href',
+      `/ec2/spot-requests/create-fleet?launchTemplateId=${TEMPLATE_ID}&version=2`,
+    );
+    expect(screen.getByRole('menuitem', { name: 'Create Auto Scaling group' })).toHaveAttribute(
+      'href',
+      `/ec2/auto-scaling-groups/create?launchTemplateId=${TEMPLATE_ID}&version=2`,
     );
   });
 

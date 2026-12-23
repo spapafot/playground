@@ -10,7 +10,7 @@ import { preferenceLabel } from '../capacity-reservations/capacity-reservation-r
 import { DedicatedHostLink } from '../dedicated-hosts/DedicatedHostLink';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
-import { decodeBase64 } from '../launch/launch-draft';
+import { decodeBase64 } from '../launch/user-data';
 import {
   enabledLabel,
   formatAutoRecovery,

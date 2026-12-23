@@ -1,13 +1,11 @@
 import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
-import FileInput from '@cloudscape-design/components/file-input';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Link from '@cloudscape-design/components/link';
 import type { SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
@@ -32,8 +30,8 @@ import {
 } from './launch-fields';
 import { PurchasingOptionField } from './PurchasingOptionField';
 import { TenancyFields } from './TenancyFields';
+import { UserDataField } from './UserDataField';
 
-const USER_DATA_ROWS = 6;
 const NOT_APPLICABLE_FOR_AUTO_SCALING = 'Not applicable for EC2 Auto Scaling';
 const NOT_APPLICABLE_FOR_HIBERNATE = 'Not applicable for Amazon EC2 Auto Scaling.';
 const HIBERNATION_ENCRYPTS = 'To enable hibernation, the root volume is encrypted.';
@@ -106,7 +104,6 @@ export function AdvancedDetailsSection({
   const isEbsOptimizedByDefault = ebsSupport === 'default';
   const instanceProfiles = useInstanceProfiles();
   const placementGroups = usePlacementGroups();
-  const [files, setFiles] = useState<File[]>([]);
   // "Launch instance(s) onto host" starts with its host in view
   const [isExpanded, setIsExpanded] = useState(draft.tenancy === HOST_TENANCY);
   const hasErrors = Boolean(
@@ -126,12 +123,6 @@ export function AdvancedDetailsSection({
     label: group.groupName,
     tags: group.strategy ? [group.strategy] : undefined,
   }));
-
-  async function chooseFile(chosen: File[]): Promise<void> {
-    setFiles(chosen);
-    const [file] = chosen;
-    if (file) onChange({ userData: await file.text() });
-  }
 
   function setHibernation(value: string | null): void {
     const hibernation = toBoolean(value);
@@ -409,42 +400,7 @@ export function AdvancedDetailsSection({
           options={SWITCH_OPTIONS}
           onChange={(value) => onChange({ metadataTags: value as Switch | null })}
         />
-        <FormField
-          label={
-            <>
-              User data - <i>optional</i>
-            </>
-          }
-          info={<InfoLink topic="User data" />}
-          description="Upload a file with your user data or enter it in the field."
-          controlId="launch-user-data"
-          errorText={errors.userData}
-          stretch
-        >
-          <SpaceBetween size="xs">
-            <FileInput
-              value={files}
-              ariaLabel="User data file upload button"
-              onChange={({ detail }) => void chooseFile(detail.value)}
-            >
-              Choose file
-            </FileInput>
-            <Textarea
-              controlId="launch-user-data"
-              value={draft.userData}
-              rows={USER_DATA_ROWS}
-              spellcheck={false}
-              invalid={Boolean(errors.userData)}
-              onChange={({ detail }) => onChange({ userData: detail.value })}
-            />
-            <Checkbox
-              checked={draft.userDataEncoded}
-              onChange={({ detail }) => onChange({ userDataEncoded: detail.checked })}
-            >
-              User data has already been base64 encoded
-            </Checkbox>
-          </SpaceBetween>
-        </FormField>
+        <UserDataField value={draft} errorText={errors.userData} onChange={onChange} />
       </SpaceBetween>
     </ExpandableSection>
   );

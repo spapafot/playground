@@ -47,6 +47,7 @@ import {
   type DataVolumeErrors,
   type RootVolumeDraft,
 } from './launch-volumes';
+import { decodeBase64, toUserData, userDataError } from './user-data';
 
 /** The same sections build "Launch an instance" and the launch template forms. */
 export type LaunchFormMode = 'launch' | 'template';
@@ -60,7 +61,6 @@ export const LAUNCH_WIZARD_PREFIX = 'launch-wizard-';
 const DEFAULT_HOP_LIMIT = '2';
 const MIN_HOP_LIMIT = 1;
 const MAX_HOP_LIMIT = 64;
-const MAX_USER_DATA_BYTES = 16 * 1024;
 const SSH_PORT = 22;
 const HTTPS_PORT = 443;
 const HTTP_PORT = 80;
@@ -68,7 +68,6 @@ const HTTP_PORT = 80;
 const AWS_TAG_PREFIX = 'aws:';
 const IPV4_CIDR_PATTERN =
   /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}\/(3[0-2]|[12]?\d)$/;
-const BASE64_PATTERN = /^[A-Za-z0-9+/\s]*={0,2}\s*$/;
 
 export type LaunchTenancy = NonNullable<LaunchSettingsInput['tenancy']>;
 
@@ -253,28 +252,6 @@ export function withName(tags: readonly LaunchTagDraft[], name: string): LaunchT
   return [{ key: NAME_TAG_KEY, value: name, resourceTypes: ['instance'] }, ...tags];
 }
 
-/** Base64 of the UTF-8 text, as EC2 stores user data. */
-export function encodeBase64(text: string): string {
-  let binary = '';
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
-
-/** The text of base64 user data, or null when it is not UTF-8 text. */
-export function decodeBase64(base64: string): string | null {
-  try {
-    const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return null;
-  }
-}
-
-function userDataOf(draft: LaunchDraft): string | undefined {
-  if (!draft.userData) return undefined;
-  return draft.userDataEncoded ? draft.userData.replace(/\s/g, '') : encodeBase64(draft.userData);
-}
-
 /** The lowest launch-wizard-<n> that is not taken. */
 export function nextLaunchWizardName(groupNames: readonly string[]): string {
   const taken = new Set(groupNames);
@@ -380,7 +357,7 @@ export function toLaunchSettings(draft: LaunchDraft): LaunchSettingsInput {
     monitoring: draft.monitoring ?? undefined,
     ...advancedSettingsOf(draft),
     metadataOptions: metadataOptionsOf(draft),
-    userData: userDataOf(draft),
+    userData: toUserData(draft),
   });
 }
 
@@ -603,24 +580,6 @@ function validateTagRows(tags: readonly LaunchTagDraft[]): Array<string | null> 
   });
 }
 
-/** The decoded size of the user data, or null when "already base64 encoded" text is not base64. */
-function userDataBytes(draft: LaunchDraft): number | null {
-  if (!draft.userDataEncoded) return new TextEncoder().encode(draft.userData).length;
-  if (!BASE64_PATTERN.test(draft.userData)) return null;
-  try {
-    return atob(draft.userData.replace(/\s/g, '')).length;
-  } catch {
-    return null;
-  }
-}
-
-function validateUserData(draft: LaunchDraft): string | undefined {
-  if (!draft.userData) return undefined;
-  const bytes = userDataBytes(draft);
-  if (bytes === null) return 'The user data is not valid base64.';
-  return bytes > MAX_USER_DATA_BYTES ? 'User data is limited to 16 KB.' : undefined;
-}
-
 export function validateLaunchDraft(
   draft: LaunchDraft,
   context: ValidationContext,
@@ -701,7 +660,7 @@ export function validateLaunchDraft(
       errors.metadataHopLimit = 'Enter a hop limit from 1 to 64.';
     }
   }
-  errors.userData = validateUserData(draft);
+  errors.userData = userDataError(draft);
   const tagErrors = validateTagRows(draft.tags);
   if (tagErrors.some(Boolean)) errors.tags = tagErrors;
   return withoutUndefined(errors);

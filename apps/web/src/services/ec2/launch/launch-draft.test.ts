@@ -4,10 +4,8 @@ import { createInstanceDetail } from '../instances/instances-test-data';
 import { image, windowsImage } from '../volumes/ebs-test-data';
 import {
   createLaunchDraft,
-  decodeBase64,
   draftFromInstance,
   draftFromTemplateData,
-  encodeBase64,
   keptTemplateSettings,
   nextLaunchWizardName,
   removedSettings,
@@ -17,6 +15,7 @@ import {
   validateLaunchDraft,
   withName,
 } from './launch-draft';
+import { decodeBase64, encodeBase64 } from './user-data';
 import { newInterface } from './launch-interfaces';
 import { emptyTemplateData } from './launch-test-data';
 

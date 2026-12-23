@@ -14,7 +14,7 @@ import {
   createGroup,
 } from '../security-groups/security-group-test-data';
 import { armImage } from '../volumes/ebs-test-data';
-import { encodeBase64 } from './launch-draft';
+import { encodeBase64 } from './user-data';
 import {
   AL2023_TITLE,
   DEFAULT_GROUP_ID,

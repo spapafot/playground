@@ -20,6 +20,7 @@ import { ManageTagsModal } from '../components/ManageTagsModal';
 import { useEc2Collection } from '../components/use-ec2-collection';
 import { formatListDate, formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
+import { spotRequestPaths } from '../spot-requests/spot-requests-paths';
 import { launchTemplatePaths } from './launch-template-paths';
 import { ownerOf, templateTitle, versionLabel } from './launch-template-format';
 import { DeleteLaunchTemplateModal } from './LaunchTemplateModals';
@@ -264,6 +265,16 @@ export function LaunchTemplateListPage() {
                     },
                     { id: 'delete', text: 'Delete template' },
                     { id: 'tags', text: 'Manage tags' },
+                    {
+                      id: 'spot-fleet',
+                      text: 'Create Spot Fleet',
+                      href: spotRequestPaths.createFleet({ launchTemplateId }),
+                    },
+                    {
+                      id: 'auto-scaling-group',
+                      text: 'Create Auto Scaling group',
+                      href: launchTemplatePaths.createAutoScalingGroup(launchTemplateId),
+                    },
                   ]}
                   onItemClick={({ detail }) => {
                     if (detail.id === 'delete') setDeletingTemplate(selected ?? null);

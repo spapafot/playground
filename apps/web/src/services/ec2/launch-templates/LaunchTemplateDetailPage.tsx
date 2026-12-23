@@ -19,6 +19,7 @@ import { useFollowLink } from '../../../components/RouterLink';
 import { ManageTagsModal } from '../components/ManageTagsModal';
 import { formatDetailDate, formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
+import { spotRequestPaths } from '../spot-requests/spot-requests-paths';
 import { launchTemplatePaths } from './launch-template-paths';
 import { ownerOf, templateTitle, versionLabel } from './launch-template-format';
 import {
@@ -113,6 +114,22 @@ function TemplateDetailContent({ template, isRefreshing, onRefresh }: TemplateDe
                     disabledReason: isDefault ? DEFAULT_VERSION_REASON : undefined,
                   },
                   { id: 'tags', text: 'Manage tags' },
+                  {
+                    id: 'spot-fleet',
+                    text: 'Create Spot Fleet',
+                    href: spotRequestPaths.createFleet({
+                      launchTemplateId: template.launchTemplateId,
+                      version: versionNumber === undefined ? undefined : String(versionNumber),
+                    }),
+                  },
+                  {
+                    id: 'auto-scaling-group',
+                    text: 'Create Auto Scaling group',
+                    href: launchTemplatePaths.createAutoScalingGroup(
+                      template.launchTemplateId,
+                      versionNumber,
+                    ),
+                  },
                 ]}
                 onItemClick={({ detail }) => {
                   if (detail.id === 'tags') setOpenModal('tags');

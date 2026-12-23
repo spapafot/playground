@@ -20,7 +20,7 @@ The saved pages are kept private. They hold account IDs, ARNs, resource names an
   | Load balancing          | Load balancers (7:23:22); Compare and select load balancer (7:23:36); Create application / network / gateway / classic load balancer (7:23:46, 7:24:03, 7:24:13, 7:24:25); Target groups (7:24:36); Step 1 Create target group (7:24:44); Create trust store (7:25:24)           |
   | Auto Scaling            | Create Auto Scaling group (7:25:53)                                                                                                                                                                                                                                              |
   | Settings                | Settings (7:29:20)                                                                                                                                                                                                                                                               |
-  | Left out (not in scope) | Allocate Dedicated Host, Dedicated Hosts, Reserved Instances (2), Spot Requests, Create Spot Fleet request                                                                                                                                                                       |
+  | Left out (not in scope) | Reserved Instances (2)                                                                                                                                                                                                                                                           |
 
 - **Older set `ec2/01-21`** (saved console pages of 2026-11-14): empty Instances list, Launch instance, empty Volumes and Snapshots with their create forms, Security groups list, inbound and outbound rules, both edit-rules pages, Create security group, empty Key pairs and Create key pair, empty Network interfaces and Create network interface (expanded), Launch templates landing page and Create launch template, empty Elastic IPs and Allocate Elastic IP address, and an access-limited Dashboard. Use them for empty states; the main set wins where both exist.
 
@@ -45,14 +45,14 @@ The sections are Cloudscape `section` items (expandable, all expanded). Link tex
 
 ### Playground side navigation
 
-Header "EC2", then Dashboard; Instances: Instances, Instance Types, Launch Templates, Dedicated Hosts, Capacity Reservations; Images: AMIs, AMI Catalog; Elastic Block Store: Volumes, Snapshots; Network & Security: Security Groups, Elastic IPs, Placement Groups, Key Pairs, Network Interfaces; Load Balancing: Load Balancers, Target Groups, Trust Stores; Auto Scaling: Auto Scaling Groups; divider; Settings. Defined in `apps/web/src/services/ec2/ec2-service.ts`. The service name links to the Instances list (`homePath`).
+Header "EC2", then Dashboard; Instances: Instances, Instance Types, Launch Templates, Spot Requests, Dedicated Hosts, Capacity Reservations; Images: AMIs, AMI Catalog; Elastic Block Store: Volumes, Snapshots; Network & Security: Security Groups, Elastic IPs, Placement Groups, Key Pairs, Network Interfaces; Load Balancing: Load Balancers, Target Groups, Trust Stores; Auto Scaling: Auto Scaling Groups; divider; Settings. Defined in `apps/web/src/services/ec2/ec2-service.ts`. The service name links to the Instances list (`homePath`).
 
 Left out:
 
 | Item                                          | Why                                                                                    |
 | --------------------------------------------- | -------------------------------------------------------------------------------------- |
 | AWS Global View, Events                       | Cross-Region and scheduled-event views; the emulator runs one Region and has no events |
-| Spot Requests, Reserved Instances             | They work in the emulator but are not in this wave's scope (user decision 2026-11-15)  |
+| Reserved Instances                            | Not built yet                                                                          |
 | Savings Plans, UltraServers, Capacity Manager | Billing and capacity products the emulator does not model                              |
 | Lifecycle Manager                             | Amazon Data Lifecycle Manager is a separate service the emulator does not have         |
 
@@ -83,6 +83,8 @@ All paths come from `apps/web/src/services/ec2/ec2-paths.ts`. Each area folder h
 | `/ec2/launch-templates`                                                                         | `LaunchTemplateListPage`                                                                        | Launch templates                                                     | launch-templates    |
 | `/ec2/launch-templates/create` (`?imageId`)                                                     | `CreateLaunchTemplatePage`                                                                      | Create launch template                                               | launch-templates    |
 | `/ec2/launch-templates/:launchTemplateId`                                                       | `LaunchTemplateDetailPage`                                                                      | the template ID                                                      | launch-templates    |
+| `/ec2/spot-requests`, `/create-fleet` (`?launchTemplateId`), `/:requestId`                      | `SpotRequestListPage`, `CreateSpotFleetPage`, `SpotRequestDetailPage`                           | Spot Requests, Create Spot Fleet request, the ID                     |
+| `/ec2/spot-requests/pricing-history`, `/placement-score`                                        | `SpotPricingHistoryPage`, `SpotPlacementScorePage`                                              | Pricing history, Spot placement score                                |
 | `/ec2/dedicated-hosts`, `/allocate`, `/:hostId`                                                 | `DedicatedHostListPage`, `AllocateDedicatedHostPage`, `DedicatedHostDetailPage`                 | Dedicated Hosts, Allocate Dedicated Host, the ID                     |
 | `/ec2/capacity-reservations`, `/create`, `/:capacityReservationId`                              | `CapacityReservationListPage`, `CreateCapacityReservationPage`, `CapacityReservationDetailPage` | Capacity Reservations, Create Capacity Reservation, the ID           |
 | `/ec2/capacity-reservations/purchase-capacity-block`                                            | `PurchaseCapacityBlockPage`                                                                     | Purchase Capacity Blocks for ML                                      |
@@ -127,7 +129,8 @@ Each builder writes its area's spec with the captured labels, a "built without a
 - `ec2-network-security.md`: Security Groups, Key Pairs, Elastic IPs, Network Interfaces, Placement Groups.
 - `ec2-ebs-images.md`: Volumes, Snapshots, AMIs, AMI Catalog, Settings.
 - `ec2-launch.md`: Launch an instance, launch from a template, Launch more like this.
-- `ec2-capacity.md`: Capacity Reservations and Capacity Blocks.
+- `ec2-capacity.md`: Capacity Reservations, Capacity Blocks and Dedicated Hosts.
+- `ec2-spot.md`: Spot Requests, Create Spot Fleet request, pricing history and Spot placement score.
 - `ec2-launch-templates.md`: Launch templates list, create, detail and versions, Dashboard.
 - `ec2-load-balancing.md`: Load balancers, Target groups, Trust stores.
 - `ec2-auto-scaling.md`: Auto Scaling groups.

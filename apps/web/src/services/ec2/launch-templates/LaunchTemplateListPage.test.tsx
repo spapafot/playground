@@ -134,6 +134,14 @@ describe('LaunchTemplateListPage', () => {
       expect(
         screen.getByRole('menuitem', { name: 'Modify template (Create new version)' }),
       ).toHaveAttribute('href', `/ec2/launch-templates/${TEMPLATE_ID}/create-version`);
+      expect(screen.getByRole('menuitem', { name: 'Create Spot Fleet' })).toHaveAttribute(
+        'href',
+        `/ec2/spot-requests/create-fleet?launchTemplateId=${TEMPLATE_ID}`,
+      );
+      expect(screen.getByRole('menuitem', { name: 'Create Auto Scaling group' })).toHaveAttribute(
+        'href',
+        `/ec2/auto-scaling-groups/create?launchTemplateId=${TEMPLATE_ID}`,
+      );
     });
 
     it('should delete the selected template after the typed confirmation', async () => {
