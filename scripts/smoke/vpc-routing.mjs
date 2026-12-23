@@ -212,7 +212,7 @@ async function createSubnets(page) {
   await heading(page, 'Create subnet').waitFor();
   await screenshot(page, 'create-subnet');
   await page.getByRole('button', { name: 'Create subnet', exact: true }).last().click();
-  await expectFlash(page, 'You have successfully created 2 subnet(s)');
+  await expectFlash(page, 'You have successfully created 2 subnets');
   const { subnets = [] } = (await api('GET', `/vpc/subnets?vpcId=${created.vpcId}`)) ?? {};
   created.subnetIds = names.subnets.map(
     (name) => subnets.find((subnet) => subnet.name === name)?.subnetId ?? '',

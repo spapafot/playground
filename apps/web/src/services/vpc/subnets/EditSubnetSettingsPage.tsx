@@ -14,8 +14,8 @@ import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatValue } from '../../ec2/ec2-format';
+import { useFormFlash } from '../components/use-form-flash';
 import { changedValues } from '../components/changed-values';
 import { isMissingResource } from '../components/missing-resource';
 import { vpcPaths } from '../vpc-paths';
@@ -61,8 +61,7 @@ interface SettingsFormProps {
 
 function SettingsForm({ subnet }: SettingsFormProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash(`vpc-edit-subnet-settings-${subnet.subnetId}`);
   const save = useUpdateSubnetSettings(subnet.subnetId);
   const [opened] = useState(() => draftOf(subnet));
   const [draft, setDraft] = useState(opened);
@@ -82,13 +81,10 @@ function SettingsForm({ subnet }: SettingsFormProps) {
     }
     save.mutate(changes, {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `You have successfully modified the settings for ${subnet.subnetId}.`,
-        });
+        flash.reportSuccess(`You have successfully modified the settings for ${subnet.subnetId}.`);
         navigate(detailsPath);
       },
-      onError: (error) => reportError(error, 'Failed to modify subnet settings'),
+      onError: (error) => flash.reportFailure(error, 'Failed to modify subnet settings'),
     });
   }
 

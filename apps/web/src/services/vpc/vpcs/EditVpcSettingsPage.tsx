@@ -12,7 +12,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../components/use-form-flash';
 import { changedValues } from '../components/changed-values';
 import { isMissingResource } from '../components/missing-resource';
 import { NO_DHCP_OPTION_SET } from '../components/network-links';
@@ -44,8 +44,7 @@ interface SettingsFormProps {
 
 function SettingsForm({ vpc }: SettingsFormProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash(`vpc-edit-settings-${vpc.vpcId}`);
   const updateSettings = useUpdateVpcSettings();
   const [opened] = useState(() => currentSettings(vpc));
   const [settings, setSettings] = useState(opened);
@@ -64,10 +63,7 @@ function SettingsForm({ vpc }: SettingsFormProps) {
     event.preventDefault();
     const changes: VpcSettingsInput = changedValues(opened, settings);
     const done = () => {
-      notify({
-        type: 'success',
-        content: `You have successfully modified the settings for ${vpc.vpcId}.`,
-      });
+      flash.reportSuccess(`You have successfully modified the settings for ${vpc.vpcId}.`);
       navigate(detailsPath);
     };
     if (Object.keys(changes).length === 0) {
@@ -78,7 +74,8 @@ function SettingsForm({ vpc }: SettingsFormProps) {
       { vpcId: vpc.vpcId, settings: changes },
       {
         onSuccess: done,
-        onError: (error) => reportError(error, `Failed to modify the settings for ${vpc.vpcId}`),
+        onError: (error) =>
+          flash.reportFailure(error, `Failed to modify the settings for ${vpc.vpcId}`),
       },
     );
   }

@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createSubnet } from '../subnets/subnet-test-data';
 import { vpcPaths } from '../vpc-paths';
 import { prefixList } from '../prefix-lists/prefix-list-test-data';
@@ -134,6 +134,32 @@ describe('EditRoutesPage', () => {
 });
 
 describe('EditRoutesPage when the routes change elsewhere', () => {
+  it('should take the message of a failed save away when the next one works', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isRefused = true;
+    mockApi({
+      [TABLE_API]: { body: { routeTable: routeTable({ routes: [route(), IGW_ROUTE] }) } },
+      [`${TABLE_API}/targets`]: { body: { targets: TARGETS } },
+      '/api/vpc/managed-prefix-lists': { body: { prefixLists: [] } },
+      [`PUT ${TABLE_API}/routes`]: () =>
+        isRefused ? { status: 409, body: errorBody('Conflict', 'Changed') } : { status: 204 },
+    });
+    renderApp(vpcPaths.editRoutes(TABLE_ID));
+    await screen.findByRole('combobox', { name: 'Route 2 destination' });
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Failed to update routes')).toBeInTheDocument();
+
+    // Act
+    isRefused = false;
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText(`Updated routes for ${TABLE_ID} successfully.`);
+    expect(screen.queryByText('Failed to update routes')).not.toBeInTheDocument();
+  });
+
   it('should send the routes that it showed first, also after a reload in the background', async () => {
     // Arrange
     const user = userEvent.setup();

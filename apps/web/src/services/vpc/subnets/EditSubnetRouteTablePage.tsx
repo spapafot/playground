@@ -14,8 +14,8 @@ import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { lookupStatusProps } from '../../ec2/components/network-select-status';
+import { useFormFlash } from '../components/use-form-flash';
 import { isMissingResource } from '../components/missing-resource';
 import { RouteTarget } from '../route-tables/route-display';
 import { useRouteTables } from '../route-tables/route-tables-queries';
@@ -28,8 +28,7 @@ const SELECT_ID = 'subnet-route-table';
 
 function RouteTableForm({ subnet }: { subnet: SubnetSummary }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash(`vpc-edit-route-table-association-${subnet.subnetId}`);
   const routeTables = useRouteTables(subnet.vpcId ?? undefined);
   const save = useSetSubnetRouteTable(subnet.subnetId);
   const [openedId] = useState(subnet.routeTableId);
@@ -51,13 +50,13 @@ function RouteTableForm({ subnet }: { subnet: SubnetSummary }) {
     }
     save.mutate(routeTableId, {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `You have successfully changed the route table association of ${subnet.subnetId} to ${routeTableId}.`,
-        });
+        flash.reportSuccess(
+          `You have successfully changed the route table association of ${subnet.subnetId} to ${routeTableId}.`,
+        );
         navigate(detailsPath);
       },
-      onError: (error) => reportError(error, 'Failed to change the route table association'),
+      onError: (error) =>
+        flash.reportFailure(error, 'Failed to change the route table association'),
     });
   }
 

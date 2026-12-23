@@ -10,9 +10,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateTags, type TagDraft } from '../../../utils/tags';
 import { VpcSelect } from '../../ec2/components/VpcSelect';
+import { useFormFlash } from '../components/use-form-flash';
 import { formatIdWithName } from '../vpc-format';
 import { VPC_SEARCH_PARAMS, vpcPaths } from '../vpc-paths';
 import { useCreateRouteTable } from './route-tables-queries';
@@ -24,8 +24,7 @@ const NAME_TOO_LONG = 'The name can be up to 256 characters long.';
 export function CreateRouteTablePage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('vpc-create-route-table');
   const createTable = useCreateRouteTable();
   const presetVpcId = searchParams.get(VPC_SEARCH_PARAMS.vpcId);
   const [name, setName] = useState('');
@@ -50,13 +49,12 @@ export function CreateRouteTablePage() {
       },
       {
         onSuccess: ({ routeTableId }) => {
-          notify({
-            type: 'success',
-            content: `Route table ${formatIdWithName(routeTableId, trimmedName)} was created successfully.`,
-          });
+          flash.reportSuccess(
+            `Route table ${formatIdWithName(routeTableId, trimmedName)} was created successfully.`,
+          );
           navigate(vpcPaths.routeTable(routeTableId));
         },
-        onError: (error) => reportError(error, 'Failed to create route table'),
+        onError: (error) => flash.reportFailure(error, 'Failed to create route table'),
       },
     );
   }

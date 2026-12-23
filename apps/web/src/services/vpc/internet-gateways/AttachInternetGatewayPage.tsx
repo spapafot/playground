@@ -12,10 +12,10 @@ import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { lookupStatusProps } from '../../ec2/components/network-select-status';
 import { toVpcOption } from '../../ec2/components/VpcSelect';
 import { useVpcs } from '../../ec2/shared/network-queries';
+import { useFormFlash } from '../components/use-form-flash';
 import { isMissingResource } from '../components/missing-resource';
 import { vpcPaths } from '../vpc-paths';
 import {
@@ -47,8 +47,7 @@ function useAvailableVpcOptions() {
 export function AttachInternetGatewayPage() {
   const { internetGatewayId = '' } = useParams();
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash(`vpc-attach-internet-gateway-${internetGatewayId}`);
   const gateway = useInternetGateway(internetGatewayId);
   const attach = useAttachInternetGateway();
   const { options, statusProps } = useAvailableVpcOptions();
@@ -65,13 +64,12 @@ export function AttachInternetGatewayPage() {
       { internetGatewayId, vpcId },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Internet gateway ${internetGatewayId} successfully attached to ${vpcId}`,
-          });
+          flash.reportSuccess(
+            `Internet gateway ${internetGatewayId} successfully attached to ${vpcId}`,
+          );
           navigate(vpcPaths.internetGateway(internetGatewayId));
         },
-        onError: (error) => reportError(error, 'Failed to attach internet gateway'),
+        onError: (error) => flash.reportFailure(error, 'Failed to attach internet gateway'),
       },
     );
   }

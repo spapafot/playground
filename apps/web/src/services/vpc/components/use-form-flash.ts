@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import { type ApiError, isUnsupported } from '../../../api/client';
+import { isUnsupported } from '../../../api/client';
 import { type NotificationInput, useNotifications } from '../../../shell/notifications';
 
 /**
@@ -11,7 +11,7 @@ export function useFormFlash(formId: string) {
   const { notify } = useNotifications();
   return useMemo(
     () => ({
-      reportFailure: (error: ApiError, failureHeader: string) => {
+      reportFailure: (error: Pick<Error, 'message'>, failureHeader: string) => {
         const unsupported = isUnsupported(error);
         notify({
           id: formId,

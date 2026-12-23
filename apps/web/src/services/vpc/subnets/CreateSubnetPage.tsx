@@ -15,11 +15,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { lookupStatusProps } from '../../ec2/components/network-select-status';
 import { NO_PREFERENCE_LABEL } from '../../ec2/components/SubnetSelect';
 import { VpcSelect } from '../../ec2/components/VpcSelect';
 import { useAvailabilityZones } from '../../ec2/shared/network-queries';
+import { useFormFlash } from '../components/use-form-flash';
 import { CidrBlockField } from '../components/CidrBlockField';
 import { firstFreeIpv6Subnet } from '../components/ipv6-cidr';
 import { Ipv6SubnetField } from '../components/Ipv6SubnetField';
@@ -219,7 +220,7 @@ function useVpcBlocks(vpcId: string | null) {
 
 function createdMessage(result: CreateSubnetsResult): string {
   const ids = result.subnets.map((subnet) => subnet.subnetId);
-  return `You have successfully created ${ids.length} subnet(s): ${ids.join(', ')}`;
+  return `You have successfully created ${ids.length} ${ids.length === 1 ? 'subnet' : 'subnets'}: ${ids.join(', ')}`;
 }
 
 /**
@@ -232,7 +233,7 @@ export function CreateSubnetPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('vpc-create-subnet');
   const createSubnets = useCreateSubnets();
   const zones = useZoneOptions();
   const presetVpcId = searchParams.get(VPC_SEARCH_PARAMS.vpcId);
@@ -275,20 +276,21 @@ export function CreateSubnetPage() {
         onSuccess: (result) => {
           const { failure } = result;
           if (!failure) {
-            notify({ type: 'success', content: createdMessage(result) });
+            flash.reportSuccess(createdMessage(result));
             navigate(subnetsFilteredPath(result.subnets.map((subnet) => subnet.subnetId)));
             return;
           }
           notify({ type: 'success', content: createdMessage(result) });
-          notify({
-            type: 'error',
-            header: `Failed to create subnet ${failure.cidrBlock}`,
-            // The emulator's messages end without a period
-            content: `${failure.message.replace(/\.?\s*$/, '.')} The subnets after it were not created.`,
-          });
+          flash.reportFailure(
+            {
+              // The emulator's messages end without a period
+              message: `${failure.message.replace(/\.?\s*$/, '.')} The subnets after it were not created.`,
+            },
+            `Failed to create subnet ${failure.cidrBlock}`,
+          );
           setDrafts((current) => current.slice(failure.index));
         },
-        onError: (error) => reportError(error, 'Failed to create subnet'),
+        onError: (error) => flash.reportFailure(error, 'Failed to create subnet'),
       },
     );
   }

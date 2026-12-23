@@ -13,8 +13,8 @@ import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { lookupStatusProps } from '../../ec2/components/network-select-status';
+import { useFormFlash } from '../components/use-form-flash';
 import { isMissingResource } from '../components/missing-resource';
 import { formatYesNo } from '../vpc-format';
 import { vpcPaths } from '../vpc-paths';
@@ -52,8 +52,7 @@ function toDestinationOptions(prefixLists: readonly PrefixListSummary[]): Autosu
 
 function RoutesForm({ routeTable }: { routeTable: RouteTableDetail }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash(`vpc-edit-routes-${routeTable.routeTableId}`);
   const targets = useRouteTargets(routeTable.routeTableId);
   const save = useSaveRoutes(routeTable.routeTableId);
   const [savedDrafts] = useState(() => routeTable.routes.map(toRouteDraft));
@@ -78,13 +77,10 @@ function RoutesForm({ routeTable }: { routeTable: RouteTableDetail }) {
     const input = { routes: toRouteInputs(drafts), previousRoutes: toRouteInputs(savedDrafts) };
     save.mutate(input, {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Updated routes for ${routeTable.routeTableId} successfully.`,
-        });
+        flash.reportSuccess(`Updated routes for ${routeTable.routeTableId} successfully.`);
         navigate(detailsPath);
       },
-      onError: (error) => reportError(error, 'Failed to update routes'),
+      onError: (error) => flash.reportFailure(error, 'Failed to update routes'),
     });
   }
 

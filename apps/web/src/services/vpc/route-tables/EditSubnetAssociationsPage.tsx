@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../components/use-form-flash';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { SubnetAssociationsForm } from '../components/SubnetAssociationsForm';
 import type { SaveSubnetAssociationsInput } from '../subnets/subnet-types';
@@ -15,8 +15,7 @@ import { useRouteTable, useSaveSubnetAssociations } from './route-tables-queries
 export function EditSubnetAssociationsPage() {
   const { routeTableId = '' } = useParams();
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash(`vpc-edit-subnet-associations-${routeTableId}`);
   const routeTable = useRouteTable(routeTableId);
   const save = useSaveSubnetAssociations(routeTableId);
   const detailsPath = vpcPaths.routeTable(routeTableId, 'subnet-associations');
@@ -24,13 +23,12 @@ export function EditSubnetAssociationsPage() {
   function saveSubnets(input: SaveSubnetAssociationsInput): void {
     save.mutate(input, {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `You have successfully updated subnet associations for ${routeTableId}.`,
-        });
+        flash.reportSuccess(
+          `You have successfully updated subnet associations for ${routeTableId}.`,
+        );
         navigate(detailsPath);
       },
-      onError: (error) => reportError(error, 'Failed to update subnet associations'),
+      onError: (error) => flash.reportFailure(error, 'Failed to update subnet associations'),
     });
   }
 
