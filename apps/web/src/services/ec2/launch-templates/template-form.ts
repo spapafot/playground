@@ -1,4 +1,8 @@
-import { toLaunchSettings, toWizardSecurityGroup } from '../launch/launch-draft';
+import {
+  toLaunchSettings,
+  toWizardSecurityGroup,
+  usesExistingInterface,
+} from '../launch/launch-draft';
 import type { LaunchForm } from '../launch/use-launch-form';
 import type { LaunchSettingsInput, WizardSecurityGroupInput } from './launch-templates-types';
 
@@ -32,7 +36,7 @@ export interface TemplateRequestParts {
 export function templateRequestOf(form: LaunchForm, now: Date): TemplateRequestParts {
   const data = toLaunchSettings(form.draft);
   const createSecurityGroup =
-    form.draft.firewall === 'create' && form.groupVpcId
+    !usesExistingInterface(form.draft) && form.draft.firewall === 'create' && form.groupVpcId
       ? toWizardSecurityGroup(form.draft, form.wizardGroupName, form.groupVpcId, now)
       : undefined;
   const isEmpty = Object.keys(data).length === 0 && !createSecurityGroup;

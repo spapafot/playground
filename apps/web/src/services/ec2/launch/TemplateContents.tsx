@@ -59,6 +59,8 @@ export function TemplateContents({ form, errors, autoScalingGuidance }: Template
         {...sectionProps}
         wizardGroupName={form.wizardGroupName}
         vpcId={form.groupVpcId}
+        subnetZone={form.subnetZone}
+        instanceType={form.selectedType}
         autoScalingGuidance={autoScalingGuidance}
       />
       <StorageSection {...sectionProps} image={form.image} />

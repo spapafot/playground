@@ -66,6 +66,16 @@ async function launch(body: object): Promise<LaunchResult> {
   return json.launch;
 }
 
+async function createTemplate(data: object): Promise<string> {
+  const response = await send('/launch-templates', 'POST', {
+    launchTemplateName: uniqueName(NAME_PREFIX),
+    data,
+  });
+  const { launchTemplate } = (await response.json()) as { launchTemplate: LaunchTemplateSummary };
+  createdTemplateIds.add(launchTemplate.launchTemplateId);
+  return launchTemplate.launchTemplateId;
+}
+
 async function waitForRunning(instanceId: string): Promise<InstanceDetail> {
   const deadline = Date.now() + STATE_TIMEOUT_MS;
   for (;;) {
@@ -223,28 +233,21 @@ describeLive('EC2 launch against the emulator', () => {
 
   it('should launch from a template with an override and the template volume tags', async () => {
     // Arrange
-    const templateResponse = await send('/launch-templates', 'POST', {
-      launchTemplateName: uniqueName(NAME_PREFIX),
-      data: {
-        imageId,
-        instanceType: INSTANCE_TYPE,
-        availabilityZone: 'us-east-1b',
-        additionalVolumes: [{ deviceName: '/dev/sdf', sizeGiB: 5, volumeType: 'gp3' }],
-        tagSpecifications: [
-          { resourceType: 'instance', tags: [{ key: 'Name', value: uniqueName(NAME_PREFIX) }] },
-          { resourceType: 'volume', tags: [{ key: 'backup', value: 'daily' }] },
-        ],
-      },
+    const launchTemplateId = await createTemplate({
+      imageId,
+      instanceType: INSTANCE_TYPE,
+      availabilityZone: 'us-east-1b',
+      additionalVolumes: [{ deviceName: '/dev/sdf', sizeGiB: 5, volumeType: 'gp3' }],
+      tagSpecifications: [
+        { resourceType: 'instance', tags: [{ key: 'Name', value: uniqueName(NAME_PREFIX) }] },
+        { resourceType: 'volume', tags: [{ key: 'backup', value: 'daily' }] },
+      ],
     });
-    const { launchTemplate } = (await templateResponse.json()) as {
-      launchTemplate: LaunchTemplateSummary;
-    };
-    createdTemplateIds.add(launchTemplate.launchTemplateId);
 
     // Act
     const result = await launch({
       count: 1,
-      launchTemplate: { launchTemplateId: launchTemplate.launchTemplateId, version: '$Default' },
+      launchTemplate: { launchTemplateId: launchTemplateId, version: '$Default' },
       settings: { instanceType: 't3.small' },
     });
 
@@ -304,6 +307,73 @@ describeLive('EC2 launch against the emulator', () => {
       vcpus: 1,
       metadataOptions: { httpProtocolIpv6: 'enabled' },
     });
+    await terminate(result.instanceIds);
+  });
+
+  it('should launch with two network interfaces set up as asked', async () => {
+    // Act
+    const result = await launch({
+      count: 1,
+      settings: {
+        imageId,
+        // Offers ENA Express, which most types lack
+        instanceType: 'c6i.32xlarge',
+        tagSpecifications: [
+          { resourceType: 'instance', tags: [{ key: 'Name', value: uniqueName(NAME_PREFIX) }] },
+        ],
+        primaryInterface: {
+          description: 'first',
+          secondaryPrivateIpAddressCount: 2,
+          enaExpress: true,
+          enaExpressUdp: false,
+        },
+        additionalInterfaces: [{ description: 'second', interfaceType: 'efa' }],
+      },
+      pickSubnet: { vpcId },
+    });
+
+    // Assert
+    const instance = await waitForRunning(result.instanceIds[0] ?? '');
+    const [first, second] = [...instance.networkInterfaces].sort(
+      (a, b) => (a.deviceIndex ?? 0) - (b.deviceIndex ?? 0),
+    );
+    expect(first).toMatchObject({
+      deviceIndex: 0,
+      description: 'first',
+      interfaceType: 'interface',
+    });
+    expect(first?.secondaryPrivateIpAddresses).toHaveLength(2);
+    expect(second).toMatchObject({
+      deviceIndex: 1,
+      description: 'second',
+      interfaceType: 'efa',
+      subnetId: first?.subnetId,
+    });
+    await terminate(result.instanceIds);
+  });
+
+  it('should put a new security group on the interface of the launch template', async () => {
+    // Arrange
+    const name = uniqueName(NAME_PREFIX);
+    const launchTemplateId = await createTemplate({
+      imageId,
+      instanceType: INSTANCE_TYPE,
+      associatePublicIpAddress: false,
+    });
+
+    // Act
+    const result = await launch({
+      count: 1,
+      settings: { primaryInterface: {}, associatePublicIpAddress: false },
+      launchTemplate: { launchTemplateId, version: '1' },
+      pickSubnet: { vpcId, instanceType: INSTANCE_TYPE },
+      createSecurityGroup: { groupName: name, description: name, vpcId, ingress: [] },
+    });
+
+    // Assert
+    const instance = await waitForRunning(result.instanceIds[0] ?? '');
+    expect(instance.securityGroups.map((group) => group.groupId)).toEqual([result.securityGroupId]);
+    expect(instance.publicIpAddress).toBeNull();
     await terminate(result.instanceIds);
   });
 

@@ -7,6 +7,7 @@ import { ec2Paths } from '../ec2-paths';
 import {
   AL2023_TITLE,
   DEFAULT_GROUP_ID,
+  SUBNET_A,
   TEMPLATE_ID,
   emptyTemplateData,
   launchApiUrls,
@@ -71,6 +72,37 @@ describe('CreateLaunchTemplatePage', () => {
         data: { imageId: 'ami-0000000000000004c', instanceType: 't3.small' },
         tags: [],
       },
+    ]);
+  });
+
+  it('should add a network interface with the chosen subnet', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      launchFormRoutes({
+        [`POST ${launchApiUrls.templates}`]: {
+          status: 201,
+          body: { launchTemplate: CREATED_TEMPLATE },
+        },
+        [launchApiUrls.template(TEMPLATE_ID)]: {
+          body: { launchTemplate: launchTemplate(emptyTemplateData()) },
+        },
+      }),
+    );
+    renderApp(ec2Paths.createLaunchTemplate());
+    await user.type(await screen.findByPlaceholderText('MyTemplate'), 'web-servers');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^Subnet/ }));
+    await user.click(await screen.findByRole('option', { name: new RegExp(`^${SUBNET_A}`) }));
+    await user.click(screen.getByText('Advanced network configuration'));
+    await user.type(screen.getByRole('spinbutton', { name: 'Secondary IP' }), '2');
+    await user.click(screen.getByRole('button', { name: 'Create launch template' }));
+
+    // Assert
+    await screen.findByText(`Successfully created web-servers (${TEMPLATE_ID}).`);
+    expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.templates)).toMatchObject([
+      { data: { subnetId: SUBNET_A, primaryInterface: { secondaryPrivateIpAddressCount: 2 } } },
     ]);
   });
 

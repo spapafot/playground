@@ -183,6 +183,15 @@ async function launchInstance(page) {
   await page.getByRole('checkbox', { name: /Allow HTTP traffic/ }).check();
   await screenshot(page, 'network-settings-edit');
 
+  log('Advanced network configuration: a described interface with a second address, and one more');
+  await page.getByText('Advanced network configuration', { exact: true }).click();
+  await page.getByRole('button', { name: 'Add network interface' }).click();
+  await page.getByRole('textbox', { name: 'Description' }).fill('web');
+  await page.getByRole('spinbutton', { name: 'Secondary IP' }).fill('1');
+  await page.getByRole('button', { name: 'Add network interface' }).click();
+  await page.getByText('t3.micro supports up to 2 network interfaces.').waitFor();
+  await screenshot(page, 'network-interfaces');
+
   log('Storage: a second volume, then its advanced view');
   await page.getByRole('button', { name: 'Add new volume' }).click();
   await page.getByRole('spinbutton', { name: 'Storage size for /dev/sdf' }).fill('5');
@@ -345,6 +354,18 @@ async function checkAdvancedDetails(instanceId) {
   if (settings !== expected) throw new Error(`${instanceId} has ${settings}`);
 }
 
+/** The two interfaces of the first launch. */
+async function checkInterfaces(instanceId) {
+  log('The instance has both network interfaces');
+  const { instance } = await api('GET', `/ec2/instances/${instanceId}`);
+  const interfaces = instance.networkInterfaces
+    .sort((a, b) => a.deviceIndex - b.deviceIndex)
+    .map((item) => `${item.description || '-'}:${item.secondaryPrivateIpAddresses.length}`);
+  if (interfaces.join() !== 'web:1,-:0') {
+    throw new Error(`${instanceId} has the network interfaces ${interfaces.join()}`);
+  }
+}
+
 async function cleanUp() {
   log('Cleaning up');
   if (instanceIds.length > 0) {
@@ -378,6 +399,7 @@ try {
   await checkInstances();
   await checkVolumes();
   await checkAdvancedDetails(instanceId);
+  await checkInterfaces(instanceId);
 } catch (error) {
   failed = true;
   console.error(error);

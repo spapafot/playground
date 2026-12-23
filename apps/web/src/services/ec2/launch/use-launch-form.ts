@@ -8,8 +8,10 @@ import { useInstanceTypes } from '../shared/instance-types-queries';
 import { useSecurityGroupOptions, useSubnets, useVpcs } from '../shared/network-queries';
 import { instanceTypeForArchitecture } from './instance-type-options';
 import { fitAdvancedDraft } from './launch-advanced';
+import { fitInterfaces } from './launch-interfaces';
 import {
   nextLaunchWizardName,
+  usesExistingInterface,
   validateLaunchDraft,
   type LaunchDraft,
   type LaunchFormMode,
@@ -22,6 +24,17 @@ function typeOf(
   instanceType: string | null,
 ): InstanceTypeSummary | undefined {
   return instanceTypes?.find((type) => type.instanceType === instanceType);
+}
+
+/** Clears what the chosen instance type does not support. */
+function fitToInstanceType(
+  draft: LaunchDraft,
+  instanceType: InstanceTypeSummary | undefined,
+): LaunchDraft {
+  return {
+    ...fitAdvancedDraft(draft, instanceType),
+    interfaces: fitInterfaces(draft.interfaces, instanceType),
+  };
 }
 
 interface LaunchFormOptions {
@@ -63,7 +76,7 @@ export function useLaunchForm(
         const next = { ...current, ...changes };
         return next.instanceType === current.instanceType
           ? next
-          : fitAdvancedDraft(next, typeOf(instanceTypeList, next.instanceType));
+          : fitToInstanceType(next, typeOf(instanceTypeList, next.instanceType));
       });
     },
     [instanceTypeList],
@@ -86,7 +99,7 @@ export function useLaunchForm(
         const changed = { ...current, imageId: next?.imageId ?? null, rootVolume, instanceType };
         return instanceType === current.instanceType
           ? changed
-          : fitAdvancedDraft(changed, typeOf(instanceTypeList, instanceType));
+          : fitToInstanceType(changed, typeOf(instanceTypeList, instanceType));
       });
     },
     [mode, instanceTypeList],
@@ -98,6 +111,12 @@ export function useLaunchForm(
     autoScalingGuidance: options.autoScalingGuidance,
     instanceTypeZones: selectedType?.availabilityZones ?? null,
     subnetZone: subnet?.availabilityZone ?? null,
+    interfaces: {
+      instanceType: selectedType,
+      cidrBlockOf: (item) =>
+        subnets.data?.find(({ subnetId }) => subnetId === (item.subnetId ?? draft.subnetId))
+          ?.cidrBlock ?? null,
+    },
     image,
     keyNames: keyPairs.data?.map((keyPair) => keyPair.keyName) ?? null,
   });
@@ -109,8 +128,9 @@ export function useLaunchForm(
     imageName: image?.name ?? null,
     imageId: draft.imageId,
     instanceType: draft.instanceType,
-    firewall:
-      draft.firewall === 'create'
+    firewall: usesExistingInterface(draft)
+      ? `The groups of ${draft.interfaces[0]?.networkInterfaceId}`
+      : draft.firewall === 'create'
         ? 'New security group'
         : groupNames.length > 0
           ? groupNames.join(', ')
@@ -132,6 +152,7 @@ export function useLaunchForm(
     summary,
     wizardGroupName,
     groupVpcId,
+    subnetZone: subnet?.availabilityZone ?? null,
   };
 }
 

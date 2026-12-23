@@ -5,6 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import { createInstanceDetail, INSTANCE_ID } from '../instances/instances-test-data';
+import type { LaunchTemplateData } from '../launch-templates/launch-templates-types';
+import {
+  allTrafficFromDefault,
+  allTrafficOut,
+  createGroup,
+} from '../security-groups/security-group-test-data';
 import { encodeBase64 } from './launch-draft';
 import {
   AL2023_TITLE,
@@ -29,6 +35,25 @@ async function chooseKeyPair(user: User, keyName: string): Promise<void> {
 
 async function launch(user: User): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'Launch instance' }));
+}
+
+function templateLaunchRoutes(data: LaunchTemplateData) {
+  return launchFormRoutes({
+    [launchApiUrls.templates]: {
+      body: { launchTemplates: [{ ...launchTemplate(data), versions: undefined }] },
+    },
+    [launchApiUrls.template(TEMPLATE_ID)]: { body: { launchTemplate: launchTemplate(data) } },
+    [`POST ${launchApiUrls.launch}`]: { status: 201, body: LAUNCH_RESULT },
+  });
+}
+
+async function waitForTemplateVersion() {
+  await screen.findByText(AL2023_TITLE);
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: /^Source template version/ })).toHaveTextContent(
+      '1 (Default)',
+    ),
+  );
 }
 
 describe('LaunchInstancePage', () => {
@@ -370,22 +395,9 @@ describe('LaunchInstancePage', () => {
       keyName: 'deploy',
       securityGroupIds: [DEFAULT_GROUP_ID],
     });
-    const fetchMock = mockApi(
-      launchFormRoutes({
-        [launchApiUrls.templates]: {
-          body: { launchTemplates: [{ ...launchTemplate(data), versions: undefined }] },
-        },
-        [launchApiUrls.template(TEMPLATE_ID)]: { body: { launchTemplate: launchTemplate(data) } },
-        [`POST ${launchApiUrls.launch}`]: { status: 201, body: LAUNCH_RESULT },
-      }),
-    );
+    const fetchMock = mockApi(templateLaunchRoutes(data));
     renderApp(ec2Paths.launchInstance({ launchTemplateId: TEMPLATE_ID }));
-    await screen.findByText(AL2023_TITLE);
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /^Source template version/ })).toHaveTextContent(
-        '1 (Default)',
-      ),
-    );
+    await waitForTemplateVersion();
     await user.click(screen.getByRole('button', { name: /^Instance type/ }));
     await user.click(await screen.findByRole('option', { name: /^t3\.small/ }));
 
@@ -402,6 +414,171 @@ describe('LaunchInstancePage', () => {
         pickSubnet: { vpcId: VPC_ID, instanceType: 't3.small' },
       },
     ]);
+  });
+
+  it('should launch with a described interface and an existing one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      launchFormRoutes({ [`POST ${launchApiUrls.launch}`]: { status: 201, body: LAUNCH_RESULT } }),
+    );
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+    await chooseKeyPair(user, 'deploy');
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByText('Advanced network configuration'));
+    const addButton = screen.getByRole('button', { name: 'Add network interface' });
+    await user.click(addButton);
+    await user.type(screen.getByRole('textbox', { name: 'Description' }), 'web');
+    await user.click(addButton);
+    const selects = screen
+      .getAllByRole('button', { name: /^Network interface/ })
+      .filter((button) => button.hasAttribute('aria-haspopup'));
+    await user.click(selects[1]!);
+    await user.click(await screen.findByRole('option', { name: /^eni-0000000000000000a/ }));
+
+    // Act
+    await launch(user);
+
+    // Assert
+    await screen.findByText(/Successfully initiated launch/);
+    const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.launch) as Array<{
+      settings: Record<string, unknown>;
+    }>;
+    expect(body?.settings.primaryInterface).toEqual({
+      description: 'web',
+      deleteOnTermination: true,
+    });
+    expect(body?.settings.additionalInterfaces).toEqual([
+      { networkInterfaceId: 'eni-0000000000000000a' },
+    ]);
+  });
+
+  it('should show an error of a hidden network interface field', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(launchFormRoutes());
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+    await chooseKeyPair(user, 'deploy');
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByText('Advanced network configuration'));
+    await user.click(screen.getByRole('button', { name: 'Add network interface' }));
+    await user.type(screen.getByRole('textbox', { name: 'Primary IP' }), 'web');
+    // The first Cancel closes the edit view, the second leaves the page
+    await user.click(screen.getAllByRole('button', { name: 'Cancel' })[0]!);
+
+    // Act
+    await launch(user);
+
+    // Assert
+    expect(
+      await screen.findByText('Enter an IPv4 address, such as 172.31.0.10.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
+  });
+
+  it('should compare the rules of the chosen security groups', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const group = createGroup({
+      groupId: DEFAULT_GROUP_ID,
+      groupName: 'default',
+      inboundRules: [allTrafficFromDefault],
+      outboundRules: [allTrafficOut],
+    });
+    mockApi(
+      launchFormRoutes({
+        [`/api/ec2/security-groups/${DEFAULT_GROUP_ID}`]: { body: { securityGroup: group } },
+      }),
+    );
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+    await user.click(screen.getByRole('radio', { name: 'Select existing security group' }));
+    expect(screen.getByRole('button', { name: 'Compare security group rules' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: /^Common security groups/ }));
+    await user.click(await screen.findByRole('option', { name: /^default/ }));
+    await user.keyboard('{Escape}');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Compare security group rules' }));
+
+    // Assert
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Compare security group rules' }),
+    );
+    expect(await dialog.findByText('Inbound')).toBeInTheDocument();
+    expect(dialog.getAllByText(`default (${DEFAULT_GROUP_ID})`).length).toBeGreaterThan(0);
+  });
+
+  it('should put a new security group on the interface of the template', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const data = emptyTemplateData({
+      imageId: 'ami-0000000000000004c',
+      instanceType: 't3.micro',
+      keyName: 'deploy',
+      associatePublicIpAddress: false,
+      networkInterfaces: [
+        {
+          deviceIndex: 0,
+          networkInterfaceId: null,
+          subnetId: null,
+          groupIds: [],
+          associatePublicIpAddress: false,
+          deleteOnTermination: true,
+          description: null,
+          interfaceType: null,
+          privateIpAddress: null,
+          secondaryPrivateIpAddressCount: null,
+          enaExpress: null,
+          enaExpressUdp: null,
+        },
+      ],
+    });
+    const fetchMock = mockApi(templateLaunchRoutes(data));
+    renderApp(ec2Paths.launchInstance({ launchTemplateId: TEMPLATE_ID }));
+    await waitForTemplateVersion();
+    await user.click(screen.getByRole('radio', { name: 'Create security group' }));
+
+    // Act
+    await launch(user);
+
+    // Assert
+    await screen.findByText(/Successfully initiated launch/);
+    const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.launch) as Array<{
+      settings: Record<string, unknown>;
+      createSecurityGroup?: object;
+    }>;
+    expect(body?.settings).toEqual({
+      associatePublicIpAddress: false,
+      primaryInterface: { deleteOnTermination: true },
+    });
+    expect(body?.createSecurityGroup).toBeDefined();
+  });
+
+  it('should not offer interfaces for a template that sets groups on the instance', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const data = emptyTemplateData({
+      imageId: 'ami-0000000000000004c',
+      instanceType: 't3.micro',
+      securityGroupIds: [DEFAULT_GROUP_ID],
+    });
+    mockApi(templateLaunchRoutes(data));
+    renderApp(ec2Paths.launchInstance({ launchTemplateId: TEMPLATE_ID }));
+    await waitForTemplateVersion();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByText('Advanced network configuration'));
+
+    // Assert
+    expect(screen.getByRole('button', { name: 'Add network interface' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Auto-assign public IP/ })).toBeDisabled();
+    expect(
+      screen.getByText(/The launch template sets security groups without a network interface/),
+    ).toBeInTheDocument();
   });
 
   it('should ask for a template when launched from an empty template choice', async () => {

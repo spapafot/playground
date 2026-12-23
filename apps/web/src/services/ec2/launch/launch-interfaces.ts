@@ -1,0 +1,200 @@
+import type {
+  LaunchTemplateNetworkInterface,
+  NetworkInterfaceInput,
+} from '../launch-templates/launch-templates-types';
+import { DUPLICATE_ADDRESS_ERROR, validateNewIpv4 } from '../network-interfaces/ip-address-drafts';
+import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
+
+const MAX_DESCRIPTION_LENGTH = 255;
+const MAX_SECURITY_GROUPS = 5;
+/** EC2's own limit, for a launch whose instance type is not chosen yet. */
+const MAX_SECONDARY_IP_COUNT = 63;
+
+export type InterfaceType = 'interface' | 'efa' | 'efa-only';
+
+/** "Network interface <n>" of Advanced network configuration; the first is the primary one. */
+export interface NetworkInterfaceDraft {
+  /** Names the row while interfaces are added and removed. */
+  id: string;
+  /** An existing interface to attach; null creates a new one. */
+  networkInterfaceId: string | null;
+  description: string;
+  /** null: the subnet of the primary interface, whose subnet is the form's Subnet field. */
+  subnetId: string | null;
+  /** Not used on the primary interface, which has the groups of the form's Firewall fields. */
+  securityGroupIds: string[];
+  privateIpAddress: string;
+  secondaryIpCount: string;
+  interfaceType: InterfaceType | null;
+  enaExpress: boolean | null;
+  enaExpressUdp: boolean | null;
+  deleteOnTermination: boolean | null;
+}
+
+export interface NetworkInterfaceErrors {
+  description?: string;
+  securityGroupIds?: string;
+  privateIpAddress?: string;
+  secondaryIpCount?: string;
+  interfaceType?: string;
+}
+
+export function newInterface(deleteOnTermination: boolean | null): NetworkInterfaceDraft {
+  return {
+    id: crypto.randomUUID(),
+    networkInterfaceId: null,
+    description: '',
+    subnetId: null,
+    securityGroupIds: [],
+    privateIpAddress: '',
+    secondaryIpCount: '',
+    interfaceType: null,
+    enaExpress: null,
+    enaExpressUdp: null,
+    deleteOnTermination,
+  };
+}
+
+/** Without a row; the next one becomes the primary interface when the first is removed. */
+export function removeInterface(
+  interfaces: readonly NetworkInterfaceDraft[],
+  id: string,
+): NetworkInterfaceDraft[] {
+  return interfaces
+    .filter((item) => item.id !== id)
+    .map((item, index) => (index === 0 ? { ...item, subnetId: null, securityGroupIds: [] } : item));
+}
+
+/** Clears what the new instance type does not support. */
+export function fitInterfaces(
+  interfaces: readonly NetworkInterfaceDraft[],
+  instanceType: InstanceTypeSummary | undefined,
+): NetworkInterfaceDraft[] {
+  if (!instanceType) return [...interfaces];
+  const { elasticFabricAdapter, enaExpress } = instanceType.launchSupport;
+  return interfaces.map((item) => ({
+    ...item,
+    interfaceType:
+      elasticFabricAdapter || item.interfaceType === 'interface' ? item.interfaceType : null,
+    enaExpress: enaExpress ? item.enaExpress : null,
+    enaExpressUdp: enaExpress ? item.enaExpressUdp : null,
+  }));
+}
+
+function toInterfaceInput(item: NetworkInterfaceDraft): NetworkInterfaceInput {
+  if (item.networkInterfaceId) return { networkInterfaceId: item.networkInterfaceId };
+  return {
+    ...(item.description ? { description: item.description } : {}),
+    ...(item.subnetId ? { subnetId: item.subnetId } : {}),
+    ...(item.securityGroupIds.length > 0 ? { securityGroupIds: item.securityGroupIds } : {}),
+    ...(item.privateIpAddress ? { privateIpAddress: item.privateIpAddress } : {}),
+    ...(item.secondaryIpCount
+      ? { secondaryPrivateIpAddressCount: Number(item.secondaryIpCount) }
+      : {}),
+    ...(item.interfaceType ? { interfaceType: item.interfaceType } : {}),
+    ...(item.enaExpress === null ? {} : { enaExpress: item.enaExpress }),
+    ...(item.enaExpress && item.enaExpressUdp !== null
+      ? { enaExpressUdp: item.enaExpressUdp }
+      : {}),
+    ...(item.deleteOnTermination === null ? {} : { deleteOnTermination: item.deleteOnTermination }),
+  };
+}
+
+export function toInterfaceInputs(interfaces: readonly NetworkInterfaceDraft[]): {
+  primaryInterface?: NetworkInterfaceInput;
+  additionalInterfaces?: NetworkInterfaceInput[];
+} {
+  const [primary, ...additional] = interfaces.map(toInterfaceInput);
+  return {
+    primaryInterface: primary,
+    additionalInterfaces: additional.length > 0 ? additional : undefined,
+  };
+}
+
+export function interfacesFromTemplate(
+  interfaces: readonly LaunchTemplateNetworkInterface[],
+): NetworkInterfaceDraft[] {
+  return [...interfaces]
+    .sort((a, b) => (a.deviceIndex ?? 0) - (b.deviceIndex ?? 0))
+    .map((item, index) => ({
+      ...newInterface(item.deleteOnTermination),
+      networkInterfaceId: item.networkInterfaceId,
+      description: item.description ?? '',
+      // The form's own Subnet and Firewall fields hold those of the primary interface
+      subnetId: index === 0 ? null : item.subnetId,
+      securityGroupIds: index === 0 ? [] : item.groupIds,
+      privateIpAddress: item.privateIpAddress ?? '',
+      secondaryIpCount: item.secondaryPrivateIpAddressCount
+        ? String(item.secondaryPrivateIpAddressCount)
+        : '',
+      interfaceType:
+        (['interface', 'efa', 'efa-only'] as const).find((type) => type === item.interfaceType) ??
+        null,
+      enaExpress: item.enaExpress,
+      enaExpressUdp: item.enaExpressUdp,
+    }));
+}
+
+/** A network interface or an address can be on one instance only. */
+export function allowsOneInstanceOnly(interfaces: readonly NetworkInterfaceDraft[]): boolean {
+  return interfaces.some((item) => item.networkInterfaceId ?? item.privateIpAddress);
+}
+
+export interface InterfaceContext {
+  instanceType: InstanceTypeSummary | undefined;
+  /** The address block of the interface's subnet, or null while no subnet is chosen. */
+  cidrBlockOf: (item: NetworkInterfaceDraft) => string | null;
+}
+
+function validateInterface(
+  item: NetworkInterfaceDraft,
+  isPrimary: boolean,
+  { instanceType, cidrBlockOf }: InterfaceContext,
+  otherAddresses: readonly string[],
+): NetworkInterfaceErrors {
+  if (item.networkInterfaceId) return {};
+  const errors: NetworkInterfaceErrors = {};
+  if (item.description.length > MAX_DESCRIPTION_LENGTH) {
+    errors.description = `Descriptions can have up to ${MAX_DESCRIPTION_LENGTH} characters.`;
+  }
+  if (item.securityGroupIds.length > MAX_SECURITY_GROUPS) {
+    errors.securityGroupIds = `Choose up to ${MAX_SECURITY_GROUPS} security groups.`;
+  }
+  if (item.privateIpAddress) {
+    const addressError = otherAddresses.includes(item.privateIpAddress)
+      ? DUPLICATE_ADDRESS_ERROR
+      : validateNewIpv4(item.privateIpAddress, cidrBlockOf(item));
+    if (addressError) errors.privateIpAddress = addressError;
+  }
+  if (item.secondaryIpCount) {
+    const count = Number(item.secondaryIpCount);
+    // One address of the interface is its primary one
+    const limit = (instanceType?.details.ipv4AddressesPerInterface ?? 0) - 1;
+    const maximum = limit > 0 ? limit : MAX_SECONDARY_IP_COUNT;
+    if (!Number.isInteger(count) || count < 1 || count > maximum) {
+      const range = maximum === 1 ? '1' : `a number from 1 to ${maximum}`;
+      errors.secondaryIpCount = `Enter ${range}, or leave the field empty.`;
+    }
+  }
+  if (isPrimary && item.interfaceType === 'efa-only') {
+    errors.interfaceType = 'The first network interface cannot be EFA-only.';
+  }
+  return errors;
+}
+
+/** One entry per interface, undefined when all of them are valid. */
+export function validateInterfaces(
+  interfaces: readonly NetworkInterfaceDraft[],
+  context: InterfaceContext,
+): NetworkInterfaceErrors[] | undefined {
+  const addresses = interfaces.map((item) => item.privateIpAddress);
+  const errors = interfaces.map((item, index) =>
+    validateInterface(item, index === 0, context, addresses.slice(0, index)),
+  );
+  return errors.some((entry) => Object.keys(entry).length > 0) ? errors : undefined;
+}
+
+/** null: no limit is known, because no type is chosen. */
+export function interfaceLimitOf(instanceType: InstanceTypeSummary | undefined): number | null {
+  return instanceType?.details.maximumNetworkInterfaces ?? null;
+}

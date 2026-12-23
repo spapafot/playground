@@ -34,6 +34,20 @@ export interface DataVolumeInput extends VolumeInput {
  * The settings of a launch or a template version, flat as the forms hold them. Left-out fields
  * are not included (template) or not overridden (launch from a template).
  */
+/** One interface of "Advanced network configuration"; the primary one has no subnet or groups. */
+export interface NetworkInterfaceInput {
+  networkInterfaceId?: string;
+  description?: string;
+  subnetId?: string;
+  securityGroupIds?: string[];
+  privateIpAddress?: string;
+  secondaryPrivateIpAddressCount?: number;
+  interfaceType?: 'interface' | 'efa' | 'efa-only';
+  enaExpress?: boolean;
+  enaExpressUdp?: boolean;
+  deleteOnTermination?: boolean;
+}
+
 export interface LaunchSettingsInput {
   imageId?: string;
   instanceType?: string;
@@ -42,6 +56,9 @@ export interface LaunchSettingsInput {
   subnetId?: string;
   availabilityZone?: string;
   associatePublicIpAddress?: boolean;
+  /** Set, even empty: the subnet, groups and public IP go on this network interface. */
+  primaryInterface?: NetworkInterfaceInput;
+  additionalInterfaces?: NetworkInterfaceInput[];
   placementGroupName?: string;
   tenancy?: 'default' | 'dedicated';
   rootVolume?: RootVolumeInput;
@@ -103,6 +120,11 @@ export interface LaunchTemplateNetworkInterface {
   associatePublicIpAddress: boolean | null;
   deleteOnTermination: boolean | null;
   description: string | null;
+  interfaceType: string | null;
+  privateIpAddress: string | null;
+  secondaryPrivateIpAddressCount: number | null;
+  enaExpress: boolean | null;
+  enaExpressUdp: boolean | null;
 }
 
 export interface LaunchTemplateBlockDevice {

@@ -19,6 +19,15 @@ import {
   type SpotDraftErrors,
 } from './launch-advanced';
 import {
+  interfaceLimitOf,
+  interfacesFromTemplate,
+  toInterfaceInputs,
+  validateInterfaces,
+  type InterfaceContext,
+  type NetworkInterfaceDraft,
+  type NetworkInterfaceErrors,
+} from './launch-interfaces';
+import {
   defaultRootVolume,
   hasEbsRoot,
   imageDataVolumes,
@@ -87,6 +96,8 @@ export interface LaunchDraft extends AdvancedDraft {
   subnetId: string | null;
   availabilityZone: string | null;
   autoAssignPublicIp: boolean | null;
+  /** "Advanced network configuration"; empty leaves the one interface to EC2. */
+  interfaces: NetworkInterfaceDraft[];
   firewall: FirewallChoice;
   securityGroupIds: string[];
   wizardRules: WizardRulesDraft;
@@ -120,6 +131,8 @@ export interface LaunchDraftErrors {
   rootVolume?: VolumeSettingsErrors;
   /** One entry per additional volume. */
   additionalVolumes?: Array<DataVolumeErrors | null>;
+  interfaces?: NetworkInterfaceErrors[];
+  interfaceLimit?: string;
   spot?: SpotDraftErrors;
   metadataHopLimit?: string;
   userData?: string;
@@ -141,9 +154,16 @@ export interface ValidationContext {
   subnetZone?: string | null;
   /** The chosen AMI: its root snapshot's size and the volumes it adds by itself. */
   image?: ImageSummary;
+  /** What the network interfaces are checked against: the instance type and the subnets. */
+  interfaces?: InterfaceContext;
   /** The account's key pair names; null while unknown. */
   keyNames?: readonly string[] | null;
 }
+
+const NO_INTERFACE_CONTEXT: InterfaceContext = {
+  instanceType: undefined,
+  cidrBlockOf: () => null,
+};
 
 const DEFAULT_WIZARD_RULES: WizardRulesDraft = {
   allowSsh: true,
@@ -163,6 +183,7 @@ const EMPTY_DRAFT: LaunchDraft = {
   subnetId: null,
   availabilityZone: null,
   autoAssignPublicIp: null,
+  interfaces: [],
   firewall: 'existing',
   securityGroupIds: [],
   wizardRules: DEFAULT_WIZARD_RULES,
@@ -306,20 +327,29 @@ function withoutUndefined<Value extends object>(value: Value): Value {
  * The API settings of a valid draft. A new security group is added by the API, so only chosen
  * groups are listed here.
  */
+/** The first interface exists already, with a subnet, security groups and addresses of its own. */
+export function usesExistingInterface(draft: LaunchDraft): boolean {
+  return Boolean(draft.interfaces[0]?.networkInterfaceId);
+}
+
 export function toLaunchSettings(draft: LaunchDraft): LaunchSettingsInput {
+  const placesInterface = !usesExistingInterface(draft);
   const existingGroups =
-    draft.firewall === 'existing' && draft.securityGroupIds.length > 0
+    placesInterface && draft.firewall === 'existing' && draft.securityGroupIds.length > 0
       ? draft.securityGroupIds
       : undefined;
+  // EC2 refuses a public IP choice for an instance with several interfaces
+  const canChoosePublicIp = placesInterface && draft.interfaces.length <= 1;
   return withoutUndefined({
     imageId: draft.imageId ?? undefined,
     instanceType: draft.instanceType ?? undefined,
     keyName: draft.keyName ?? undefined,
     securityGroupIds: existingGroups,
-    subnetId: draft.subnetId ?? undefined,
+    subnetId: (placesInterface && draft.subnetId) || undefined,
     // A launch has no zone field: it is the zone of the template the launch started from
     availabilityZone: draft.subnetId ? undefined : (draft.availabilityZone ?? undefined),
-    associatePublicIpAddress: draft.autoAssignPublicIp ?? undefined,
+    associatePublicIpAddress: (canChoosePublicIp ? draft.autoAssignPublicIp : null) ?? undefined,
+    ...toInterfaceInputs(draft.interfaces),
     placementGroupName: draft.placementGroupName ?? undefined,
     tenancy: draft.tenancy ?? undefined,
     rootVolume: toRootVolumeInput(draft.rootVolume),
@@ -351,20 +381,42 @@ const JOINT_SETTINGS: ReadonlyArray<readonly SettingName[]> = [
   ['availabilityZone', 'placementGroupName', 'tenancy'],
 ];
 
+/** Joint too, once one side has network interfaces: EC2 refuses them next to a subnet or groups. */
+const NETWORK_SETTINGS: readonly SettingName[] = [
+  'subnetId',
+  'securityGroupIds',
+  'associatePublicIpAddress',
+  'primaryInterface',
+  'additionalInterfaces',
+];
+
+function hasInterfaces(settings: LaunchSettingsInput): boolean {
+  return settings.primaryInterface !== undefined || settings.associatePublicIpAddress !== undefined;
+}
+
 /**
  * The fields of a launch from a template that differ from the template's own: only those go
- * into RunInstances as overrides.
+ * into RunInstances as overrides. `placesInstance`: the API adds a subnet or a security group,
+ * which must land on the template's network interface when it has one.
  */
 export function settingsOverrides(
   current: LaunchSettingsInput,
   base: LaunchSettingsInput,
+  placesInstance = false,
 ): LaunchSettingsInput {
+  const areInterfacesJoint = hasInterfaces(current) || hasInterfaces(base);
+  const jointSettings = areInterfacesJoint ? [...JOINT_SETTINGS, NETWORK_SETTINGS] : JOINT_SETTINGS;
   const names = new Set([...Object.keys(current), ...Object.keys(base)] as SettingName[]);
   const changed = [...names].filter((name) => !sameValue(current[name], base[name]));
+  if (placesInstance && hasInterfaces(base)) changed.push('primaryInterface');
   const sent = changed.flatMap(
-    (name) => JOINT_SETTINGS.find((joint) => joint.includes(name)) ?? [name],
+    (name) => jointSettings.find((joint) => joint.includes(name)) ?? [name],
   );
-  return withoutUndefined(Object.fromEntries(sent.map((name) => [name, current[name]])));
+  const overrides = Object.fromEntries(sent.map((name) => [name, current[name]]));
+  if (areInterfacesJoint && sent.includes('primaryInterface')) {
+    overrides.primaryInterface ??= {};
+  }
+  return withoutUndefined(overrides);
 }
 
 /** The fields the base has and the current settings leave out ("Don't include" chosen). */
@@ -412,6 +464,7 @@ export function draftFromTemplateData(
     subnetId: data.subnetId,
     availabilityZone: data.availabilityZone,
     autoAssignPublicIp: data.associatePublicIpAddress,
+    interfaces: interfacesFromTemplate(data.networkInterfaces),
     firewall: 'existing',
     securityGroupIds: data.securityGroupIds,
     // A launch needs a root volume to show; the template's or the AMI's own
@@ -574,6 +627,7 @@ export function validateLaunchDraft(
   if (
     isLaunch &&
     !context.fromTemplate &&
+    !usesExistingInterface(draft) &&
     draft.firewall === 'existing' &&
     draft.securityGroupIds.length === 0
   ) {
@@ -595,6 +649,12 @@ export function validateLaunchDraft(
     ...(draft.rootVolume ? [draft.rootVolume.deviceName] : []),
     ...imageDataVolumes(context.image).map((device) => device.deviceName ?? ''),
   ]);
+  const interfaceContext = context.interfaces ?? NO_INTERFACE_CONTEXT;
+  errors.interfaces = validateInterfaces(draft.interfaces, interfaceContext);
+  const interfaceLimit = interfaceLimitOf(interfaceContext.instanceType);
+  if (interfaceLimit !== null && draft.interfaces.length > interfaceLimit) {
+    errors.interfaceLimit = `${draft.instanceType} supports up to ${interfaceLimit} network interfaces.`;
+  }
   errors.spot = validateSpotDraft(draft.spot, new Date());
   if (draft.metadataHopLimit) {
     const hopLimit = Number(draft.metadataHopLimit);
@@ -617,6 +677,8 @@ const SETTING_LABELS: Readonly<Record<SettingName, string>> = {
   subnetId: 'Subnet',
   availabilityZone: 'Availability Zone',
   associatePublicIpAddress: 'Auto-assign public IP',
+  primaryInterface: 'Network interfaces',
+  additionalInterfaces: 'Network interfaces',
   placementGroupName: 'Placement group',
   tenancy: 'Tenancy',
   rootVolume: 'Storage (volumes)',
@@ -649,6 +711,7 @@ export function keptTemplateSettings(
   base: LaunchSettingsInput,
 ): string[] {
   const kept = removedSettings(current, base).filter((name) => {
+    if (hasInterfaces(base) && NETWORK_SETTINGS.includes(name)) return false;
     const joint = JOINT_SETTINGS.find((names) => names.includes(name)) ?? [];
     // The member that holds both is sent without it
     return !joint.some((other) => current[other] !== undefined);

@@ -1,6 +1,7 @@
 import type {
   _InstanceType,
   BlockDeviceMapping,
+  InstanceNetworkInterfaceSpecification,
   LaunchTemplateBlockDeviceMapping,
   LaunchTemplateBlockDeviceMappingRequest,
   LaunchTemplateInstanceMarketOptionsRequest,
@@ -91,6 +92,38 @@ const dataVolumeSchema = z.object({
     .optional(),
 });
 
+const MAX_INTERFACE_DESCRIPTION_LENGTH = 255;
+/** The most any instance type allows, without the primary interface and its primary address. */
+const MAX_ADDITIONAL_INTERFACES = 67;
+const MAX_SECONDARY_IP_ADDRESSES = 63;
+
+/** What "Advanced network configuration" sets on one interface. */
+const interfaceSchema = z.object({
+  /** Attaches an existing interface, which keeps its own subnet, addresses and groups. */
+  networkInterfaceId: z
+    .string()
+    .regex(/^eni-[0-9a-f]+$/, 'Expected a network interface ID')
+    .optional(),
+  description: z.string().max(MAX_INTERFACE_DESCRIPTION_LENGTH).optional(),
+  interfaceType: z.enum(['interface', 'efa', 'efa-only']).optional(),
+  privateIpAddress: z.ipv4('Expected an IPv4 address').optional(),
+  secondaryPrivateIpAddressCount: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_SECONDARY_IP_ADDRESSES)
+    .optional(),
+  enaExpress: z.boolean().optional(),
+  enaExpressUdp: z.boolean().optional(),
+  deleteOnTermination: z.boolean().optional(),
+});
+
+const additionalInterfaceSchema = interfaceSchema.extend({
+  /** Left out: the subnet of the primary interface. */
+  subnetId: subnetIdSchema.optional(),
+  securityGroupIds: z.array(securityGroupIdSchema).max(MAX_SECURITY_GROUPS).optional(),
+});
+
 const MAX_CORES = 1024;
 const MAX_THREADS_PER_CORE = 2;
 /** "0.05": dollars per instance hour. */
@@ -135,6 +168,15 @@ export const launchSettingsSchema = z.object({
   availabilityZone: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
   /** Set when the form chose; written as network interface 0. */
   associatePublicIpAddress: z.boolean().optional(),
+  /**
+   * The primary network interface. When set, even empty, the subnet, the security groups and the
+   * public IP choice go on it instead of on the instance.
+   */
+  primaryInterface: interfaceSchema.optional(),
+  additionalInterfaces: z
+    .array(additionalInterfaceSchema)
+    .max(MAX_ADDITIONAL_INTERFACES)
+    .optional(),
   placementGroupName: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
   tenancy: z.enum(['default', 'dedicated']).optional(),
   rootVolume: rootVolumeSchema.optional(),
@@ -199,6 +241,11 @@ export interface LaunchTemplateNetworkInterface {
   associatePublicIpAddress: boolean | null;
   deleteOnTermination: boolean | null;
   description: string | null;
+  interfaceType: string | null;
+  privateIpAddress: string | null;
+  secondaryPrivateIpAddressCount: number | null;
+  enaExpress: boolean | null;
+  enaExpressUdp: boolean | null;
 }
 
 export interface LaunchTemplateBlockDevice {
@@ -306,6 +353,11 @@ function toNetworkInterface(
     associatePublicIpAddress: item.AssociatePublicIpAddress ?? null,
     deleteOnTermination: item.DeleteOnTermination ?? null,
     description: item.Description ?? null,
+    interfaceType: item.InterfaceType ?? null,
+    privateIpAddress: item.PrivateIpAddress ?? null,
+    secondaryPrivateIpAddressCount: item.SecondaryPrivateIpAddressCount ?? null,
+    enaExpress: item.EnaSrdSpecification?.EnaSrdEnabled ?? null,
+    enaExpressUdp: item.EnaSrdSpecification?.EnaSrdUdpSpecification?.EnaSrdUdpEnabled ?? null,
   };
 }
 
@@ -533,23 +585,71 @@ function toCommonFields(settings: LaunchSettingsInput) {
   };
 }
 
-function primaryInterfaceRequest(
-  settings: LaunchSettingsInput,
-): LaunchTemplateInstanceNetworkInterfaceSpecificationRequest {
-  return {
-    DeviceIndex: PRIMARY_DEVICE_INDEX,
-    SubnetId: settings.subnetId,
-    Groups: settings.securityGroupIds,
-    AssociatePublicIpAddress: settings.associatePublicIpAddress,
-    DeleteOnTermination: true,
-  };
-}
-
 /** Drops the undefined fields, so "not included" never reaches the request. */
 function withoutUndefined<Value extends object>(value: Value): Value {
   return Object.fromEntries(
     Object.entries(value).filter(([, field]) => field !== undefined),
   ) as Value;
+}
+
+type InterfaceRequest = LaunchTemplateInstanceNetworkInterfaceSpecificationRequest &
+  InstanceNetworkInterfaceSpecification;
+
+/** Interface numbers follow the order of the settings: 0 is the primary interface. */
+function toInterfaceRequest(
+  deviceIndex: number,
+  networkInterface: z.infer<typeof additionalInterfaceSchema>,
+  associatePublicIpAddress?: boolean,
+): InterfaceRequest {
+  const { networkInterfaceId, enaExpress, enaExpressUdp } = networkInterface;
+  // An existing interface has its subnet, groups and addresses; EC2 refuses to set them here
+  if (networkInterfaceId) {
+    return { DeviceIndex: deviceIndex, NetworkInterfaceId: networkInterfaceId };
+  }
+  return withoutUndefined({
+    DeviceIndex: deviceIndex,
+    SubnetId: networkInterface.subnetId,
+    Groups: networkInterface.securityGroupIds,
+    AssociatePublicIpAddress: associatePublicIpAddress,
+    Description: networkInterface.description,
+    InterfaceType: networkInterface.interfaceType,
+    PrivateIpAddress: networkInterface.privateIpAddress,
+    SecondaryPrivateIpAddressCount: networkInterface.secondaryPrivateIpAddressCount,
+    EnaSrdSpecification:
+      enaExpress === undefined
+        ? undefined
+        : {
+            EnaSrdEnabled: enaExpress,
+            EnaSrdUdpSpecification:
+              enaExpressUdp === undefined ? undefined : { EnaSrdUdpEnabled: enaExpressUdp },
+          },
+    DeleteOnTermination: networkInterface.deleteOnTermination ?? true,
+  });
+}
+
+function toInterfaceRequests(settings: LaunchSettingsInput): InterfaceRequest[] {
+  const { subnetId, securityGroupIds, associatePublicIpAddress } = settings;
+  const primary = { ...settings.primaryInterface, subnetId, securityGroupIds };
+  const additional = (settings.additionalInterfaces ?? []).map((networkInterface, index) =>
+    toInterfaceRequest(PRIMARY_DEVICE_INDEX + 1 + index, {
+      ...networkInterface,
+      // All interfaces must be in one zone, which the primary one decides
+      subnetId: networkInterface.subnetId ?? subnetId,
+    }),
+  );
+  return [
+    toInterfaceRequest(PRIMARY_DEVICE_INDEX, primary, associatePublicIpAddress),
+    ...additional,
+  ];
+}
+
+/** A public IP choice and the advanced network configuration exist only on interfaces. */
+function needsInterfaces(settings: LaunchSettingsInput): boolean {
+  return (
+    settings.associatePublicIpAddress !== undefined ||
+    settings.primaryInterface !== undefined ||
+    Boolean(settings.additionalInterfaces?.length)
+  );
 }
 
 /**
@@ -560,25 +660,24 @@ function withoutUndefined<Value extends object>(value: Value): Value {
 export function toRequestLaunchTemplateData(
   settings: LaunchSettingsInput,
 ): RequestLaunchTemplateData {
-  const usesInterface =
-    settings.subnetId !== undefined || settings.associatePublicIpAddress !== undefined;
+  const usesInterface = settings.subnetId !== undefined || needsInterfaces(settings);
   return withoutUndefined({
     ...toCommonFields(settings),
     SecurityGroupIds: usesInterface ? undefined : settings.securityGroupIds,
-    NetworkInterfaces: usesInterface ? [primaryInterfaceRequest(settings)] : undefined,
+    NetworkInterfaces: usesInterface ? toInterfaceRequests(settings) : undefined,
   });
 }
 
 /**
- * The RunInstances fields of the settings. A public IP choice needs network interface 0, which
- * then carries the subnet and the security groups.
+ * The RunInstances fields of the settings. With network interfaces, the primary one carries the
+ * subnet and the security groups: EC2 refuses them on the instance at the same time.
  */
 export function toRunInstancesFields(settings: LaunchSettingsInput): Partial<RunInstancesRequest> {
-  const usesInterface = settings.associatePublicIpAddress !== undefined;
+  const usesInterface = needsInterfaces(settings);
   return withoutUndefined({
     ...toCommonFields(settings),
     SubnetId: usesInterface ? undefined : settings.subnetId,
     SecurityGroupIds: usesInterface ? undefined : settings.securityGroupIds,
-    NetworkInterfaces: usesInterface ? [primaryInterfaceRequest(settings)] : undefined,
+    NetworkInterfaces: usesInterface ? toInterfaceRequests(settings) : undefined,
   });
 }

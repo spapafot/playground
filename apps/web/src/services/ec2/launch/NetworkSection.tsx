@@ -7,21 +7,25 @@ import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
+import Link from '@cloudscape-design/components/link';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 import { useEffect, useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
+import { vpcPaths } from '../../vpc/vpc-paths';
 import { lookupStatusProps } from '../components/network-select-status';
 import { SecurityGroupMultiselect } from '../components/SecurityGroupMultiselect';
 import { SubnetSelect, toSubnetOption } from '../components/SubnetSelect';
 import { VpcSelect } from '../components/VpcSelect';
-import type { SubnetSummary } from '../shared/ec2-shared-types';
+import type { InstanceTypeSummary, SubnetSummary } from '../shared/ec2-shared-types';
 import { useAvailabilityZones, useSubnets, useVpcs } from '../shared/network-queries';
+import { CompareRulesModal } from './CompareRulesModal';
 import {
   ANYWHERE_CIDR,
   opensToAnywhere,
+  usesExistingInterface,
   type FirewallChoice,
   type SshSource,
 } from './launch-draft';
@@ -35,10 +39,14 @@ import {
   withDontInclude,
   type LaunchSectionProps,
 } from './launch-fields';
+import { newInterface, type NetworkInterfaceDraft } from './launch-interfaces';
+import { AdvancedNetworkFields } from './NetworkInterfaceFields';
 
 const FIREWALL_COLUMNS = 2;
 const NO_PREFERENCE_TEXT = 'No preference (Default subnet in any availability zone)';
 const NOT_APPLICABLE_FOR_AUTO_SCALING = 'Not applicable for EC2 Auto Scaling';
+const INTERFACES_LOCKED_TEXT =
+  'The launch template sets security groups without a network interface. A launch from it cannot set up network interfaces or the public IP.';
 const SSH_SOURCE_OPTIONS: SelectProps.Option[] = [
   { value: 'anywhere', label: 'Anywhere', description: ANYWHERE_CIDR },
   { value: 'custom', label: 'Custom' },
@@ -49,7 +57,46 @@ interface NetworkSectionProps extends LaunchSectionProps {
   wizardGroupName: string;
   /** The VPC the groups belong to: the chosen one, the subnet's or the default VPC. */
   vpcId: string | undefined;
+  /** The zone of the chosen subnet, which every other interface must be in. */
+  subnetZone: string | null;
+  instanceType: InstanceTypeSummary | undefined;
+  /** The launch template has security groups without a network interface. */
+  interfacesLocked?: boolean;
   autoScalingGuidance?: boolean;
+}
+
+/** The console's "Create new subnet": the VPC form in a new tab, then a refresh. */
+function CreateSubnetControls({
+  vpcId,
+  onRefresh,
+}: {
+  vpcId: string | undefined;
+  onRefresh: () => void;
+}) {
+  return (
+    <SpaceBetween direction="horizontal" size="xs" alignItems="center">
+      <Button iconName="refresh" ariaLabel="Refresh Subnet" formAction="none" onClick={onRefresh} />
+      <Link href={vpcPaths.createSubnet(vpcId)} external>
+        Create new subnet
+      </Link>
+    </SpaceBetween>
+  );
+}
+
+function AdvancedNetworkSettings(props: NetworkSectionProps) {
+  const { mode, draft, onChange, errors, vpcId, subnetZone, instanceType } = props;
+  return (
+    <AdvancedNetworkFields
+      mode={mode}
+      draft={draft}
+      onChange={onChange}
+      errors={errors}
+      vpcId={vpcId}
+      availabilityZone={subnetZone}
+      instanceType={instanceType}
+      lockedText={props.interfacesLocked ? INTERFACES_LOCKED_TEXT : undefined}
+    />
+  );
 }
 
 function FirewallFields({
@@ -61,6 +108,7 @@ function FirewallFields({
   vpcId,
 }: NetworkSectionProps) {
   const [isWarningDismissed, setIsWarningDismissed] = useState(false);
+  const [isComparing, setIsComparing] = useState(false);
   const { wizardRules } = draft;
   const firewallItems = [
     { value: 'create', label: 'Create security group' },
@@ -91,6 +139,15 @@ function FirewallFields({
           info={<InfoLink topic="Security groups" />}
           controlId="launch-security-groups"
           errorText={errors.securityGroupIds}
+          secondaryControl={
+            <Button
+              formAction="none"
+              disabled={draft.securityGroupIds.length === 0}
+              onClick={() => setIsComparing(true)}
+            >
+              Compare security group rules
+            </Button>
+          }
           stretch
         >
           <SecurityGroupMultiselect
@@ -166,12 +223,37 @@ function FirewallFields({
           )}
         </SpaceBetween>
       )}
+      {isComparing && (
+        <CompareRulesModal
+          groupIds={draft.securityGroupIds}
+          onDismiss={() => setIsComparing(false)}
+        />
+      )}
     </SpaceBetween>
+  );
+}
+
+/** Takes the place of the fields that an existing primary interface makes meaningless. */
+function ExistingInterfaceNote({ networkInterfaceId }: { networkInterfaceId: string | null }) {
+  return (
+    <Box color="text-body-secondary">
+      The subnet, the security groups and the addresses are those of {networkInterfaceId}, which is
+      network interface 1.
+    </Box>
   );
 }
 
 function subnetLabel(subnetId: string | null): string {
   return subnetId ?? NO_PREFERENCE_TEXT;
+}
+
+/** A subnet of another zone or VPC would not fit the new choice. */
+function withoutSubnet(item: NetworkInterfaceDraft): NetworkInterfaceDraft {
+  return { ...item, subnetId: null };
+}
+
+function withoutPlace(item: NetworkInterfaceDraft): NetworkInterfaceDraft {
+  return { ...item, networkInterfaceId: null, subnetId: null, securityGroupIds: [] };
 }
 
 function publicIpDefault(subnet: SubnetSummary | undefined): boolean {
@@ -180,11 +262,18 @@ function publicIpDefault(subnet: SubnetSummary | undefined): boolean {
 }
 
 function LaunchNetworkFields(props: NetworkSectionProps & { isEditing: boolean }) {
-  const { draft, onChange, errors, isEditing } = props;
+  const { draft, onChange, errors, isEditing, interfacesLocked } = props;
   const subnets = useSubnets(draft.vpcId ?? undefined);
   const subnet = subnets.data?.find((item) => item.subnetId === draft.subnetId);
-  const autoAssign = draft.autoAssignPublicIp ?? publicIpDefault(subnet);
+  const hasSeveralInterfaces = draft.interfaces.length > 1;
+  const autoAssign = hasSeveralInterfaces
+    ? false
+    : (draft.autoAssignPublicIp ?? publicIpDefault(subnet));
+  const existingInterfaceNote = usesExistingInterface(draft) && (
+    <ExistingInterfaceNote networkInterfaceId={draft.interfaces[0]?.networkInterfaceId ?? null} />
+  );
 
+  if (!isEditing && existingInterfaceNote) return existingInterfaceNote;
   if (!isEditing) {
     return (
       <SpaceBetween size="l">
@@ -201,6 +290,11 @@ function LaunchNetworkFields(props: NetworkSectionProps & { isEditing: boolean }
           >
             <Box>{autoAssign ? 'Enable' : 'Disable'}</Box>
           </FormField>
+          {draft.interfaces.length > 0 && (
+            <FormField label="Network interfaces">
+              <Box>{draft.interfaces.length} configured</Box>
+            </FormField>
+          )}
         </ColumnLayout>
         <FirewallFields {...props} />
       </SpaceBetween>
@@ -223,46 +317,72 @@ function LaunchNetworkFields(props: NetworkSectionProps & { isEditing: boolean }
           controlId="launch-vpc"
           selectedVpcId={draft.vpcId}
           selectDefault
-          onChange={(vpcId) => onChange({ vpcId, subnetId: null, securityGroupIds: [] })}
-        />
-      </FormField>
-      <FormField
-        label="Subnet"
-        info={<InfoLink topic="Subnet" />}
-        controlId="launch-subnet"
-        errorText={errors.subnetId}
-        stretch
-      >
-        <SubnetSelect
-          controlId="launch-subnet"
-          vpcId={draft.vpcId ?? undefined}
-          allowNoPreference
-          selectedSubnetId={draft.subnetId}
-          invalid={Boolean(errors.subnetId)}
-          onChange={(subnetId) => onChange({ subnetId })}
-        />
-      </FormField>
-      <FormField
-        label="Auto-assign public IP"
-        info={<InfoLink topic="Auto-assign public IP" />}
-        controlId="launch-public-ip"
-      >
-        <Select
-          controlId="launch-public-ip"
-          options={ENABLE_OPTIONS}
-          selectedOption={selectedOptionOf(ENABLE_OPTIONS, booleanValue(autoAssign))}
-          onChange={({ detail }) =>
-            onChange({ autoAssignPublicIp: toBoolean(chosenValue(detail.selectedOption)) })
+          onChange={(vpcId) =>
+            onChange({
+              vpcId,
+              subnetId: null,
+              securityGroupIds: [],
+              interfaces: draft.interfaces.map(withoutPlace),
+            })
           }
         />
       </FormField>
-      <FirewallFields {...props} />
+      {existingInterfaceNote || (
+        <SpaceBetween size="l">
+          <FormField
+            label="Subnet"
+            info={<InfoLink topic="Subnet" />}
+            controlId="launch-subnet"
+            errorText={errors.subnetId}
+            secondaryControl={
+              <CreateSubnetControls
+                vpcId={draft.vpcId ?? undefined}
+                onRefresh={() => void subnets.refetch()}
+              />
+            }
+            stretch
+          >
+            <SubnetSelect
+              controlId="launch-subnet"
+              vpcId={draft.vpcId ?? undefined}
+              allowNoPreference
+              selectedSubnetId={draft.subnetId}
+              invalid={Boolean(errors.subnetId)}
+              onChange={(subnetId) =>
+                onChange({ subnetId, interfaces: draft.interfaces.map(withoutSubnet) })
+              }
+            />
+          </FormField>
+          <FormField
+            label="Auto-assign public IP"
+            info={<InfoLink topic="Auto-assign public IP" />}
+            controlId="launch-public-ip"
+            constraintText={
+              hasSeveralInterfaces
+                ? 'An instance with several network interfaces gets no public IP at launch.'
+                : undefined
+            }
+          >
+            <Select
+              controlId="launch-public-ip"
+              disabled={hasSeveralInterfaces || interfacesLocked}
+              options={ENABLE_OPTIONS}
+              selectedOption={selectedOptionOf(ENABLE_OPTIONS, booleanValue(autoAssign))}
+              onChange={({ detail }) =>
+                onChange({ autoAssignPublicIp: toBoolean(chosenValue(detail.selectedOption)) })
+              }
+            />
+          </FormField>
+          <FirewallFields {...props} />
+        </SpaceBetween>
+      )}
+      <AdvancedNetworkSettings {...props} />
     </SpaceBetween>
   );
 }
 
 function TemplateNetworkFields(props: NetworkSectionProps) {
-  const { mode, draft, onChange, errors, autoScalingGuidance } = props;
+  const { mode, draft, onChange, errors, vpcId, autoScalingGuidance } = props;
   const subnets = useSubnets();
   const zones = useAvailabilityZones();
   const subnetOptions = withDontInclude(mode, (subnets.data ?? []).map(toSubnetOption));
@@ -283,6 +403,9 @@ function TemplateNetworkFields(props: NetworkSectionProps) {
         controlId="template-subnet"
         constraintText="When you specify a subnet, a network interface is automatically added to your template."
         errorText={errors.subnetId}
+        secondaryControl={
+          <CreateSubnetControls vpcId={vpcId} onRefresh={() => void subnets.refetch()} />
+        }
         stretch
       >
         <Select
@@ -294,7 +417,12 @@ function TemplateNetworkFields(props: NetworkSectionProps) {
           invalid={Boolean(errors.subnetId)}
           onChange={({ detail }) => {
             const subnetId = chosenValue(detail.selectedOption);
-            onChange({ subnetId, availabilityZone: subnetId ? null : draft.availabilityZone });
+            const interfaces = draft.interfaces.map(withoutSubnet);
+            onChange({
+              subnetId,
+              availabilityZone: subnetId ? null : draft.availabilityZone,
+              interfaces: subnetId && interfaces.length === 0 ? [newInterface(null)] : interfaces,
+            });
           }}
           {...lookupStatusProps(subnets, 'Loading subnets')}
         />
@@ -320,7 +448,14 @@ function TemplateNetworkFields(props: NetworkSectionProps) {
           {...lookupStatusProps(zones, 'Loading Availability Zones')}
         />
       </FormField>
-      <FirewallFields {...props} />
+      {usesExistingInterface(draft) ? (
+        <ExistingInterfaceNote
+          networkInterfaceId={draft.interfaces[0]?.networkInterfaceId ?? null}
+        />
+      ) : (
+        <FirewallFields {...props} />
+      )}
+      <AdvancedNetworkSettings {...props} />
     </SpaceBetween>
   );
 }
@@ -338,8 +473,9 @@ export function NetworkSection(props: NetworkSectionProps) {
       onChange({ vpcId: defaultVpcId });
   }, [mode, draft.vpcId, defaultVpcId, onChange]);
 
-  // A subnet error must be visible, so it opens the edit view
-  const showEditor = isEditing || Boolean(errors.subnetId);
+  // An error of a hidden field must be visible, so it opens the edit view
+  const showEditor =
+    isEditing || Boolean(errors.subnetId ?? errors.interfaces ?? errors.interfaceLimit);
 
   return (
     <Container

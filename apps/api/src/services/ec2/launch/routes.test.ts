@@ -178,6 +178,60 @@ describe('EC2 launch routes', () => {
       });
     });
 
+    it('should put the network settings on interfaces and fill in the subnet of the others', async () => {
+      // Arrange
+      mockRunInstances();
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        count: 1,
+        settings: {
+          imageId: IMAGE_ID,
+          subnetId: SUBNET_A,
+          securityGroupIds: ['sg-0a'],
+          primaryInterface: {
+            description: 'first',
+            privateIpAddress: '172.31.0.50',
+            secondaryPrivateIpAddressCount: 2,
+            enaExpress: true,
+            enaExpressUdp: false,
+          },
+          additionalInterfaces: [
+            { interfaceType: 'efa', securityGroupIds: ['sg-0b'], deleteOnTermination: false },
+            { networkInterfaceId: 'eni-0c', description: 'not sent' },
+          ],
+        },
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(realRunInput()?.SubnetId).toBeUndefined();
+      expect(realRunInput()?.SecurityGroupIds).toBeUndefined();
+      expect(realRunInput()?.NetworkInterfaces).toEqual([
+        {
+          DeviceIndex: 0,
+          SubnetId: SUBNET_A,
+          Groups: ['sg-0a'],
+          Description: 'first',
+          PrivateIpAddress: '172.31.0.50',
+          SecondaryPrivateIpAddressCount: 2,
+          EnaSrdSpecification: {
+            EnaSrdEnabled: true,
+            EnaSrdUdpSpecification: { EnaSrdUdpEnabled: false },
+          },
+          DeleteOnTermination: true,
+        },
+        {
+          DeviceIndex: 1,
+          SubnetId: SUBNET_A,
+          Groups: ['sg-0b'],
+          InterfaceType: 'efa',
+          DeleteOnTermination: false,
+        },
+        { DeviceIndex: 2, NetworkInterfaceId: 'eni-0c' },
+      ]);
+    });
+
     it('should send every volume and the tags of volumes and interfaces with the launch', async () => {
       // Arrange
       mockRunInstances();

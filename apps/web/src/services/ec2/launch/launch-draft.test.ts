@@ -17,6 +17,7 @@ import {
   validateLaunchDraft,
   withName,
 } from './launch-draft';
+import { newInterface } from './launch-interfaces';
 import { emptyTemplateData } from './launch-test-data';
 
 const SUBNET_ID = 'subnet-00000000000000007';
@@ -197,6 +198,44 @@ describe('launch-draft', () => {
       expect(removed).toEqual({ rootVolume });
     });
 
+    it('should send every network setting on the interface of the template', () => {
+      // Arrange
+      const base = { subnetId: SUBNET_ID, securityGroupIds: [GROUP_ID], primaryInterface: {} };
+
+      // Act
+      const changedGroups = settingsOverrides({ ...base, securityGroupIds: ['sg-0b'] }, base);
+      const unchanged = settingsOverrides(base, base);
+      const placed = settingsOverrides(base, base, true);
+
+      // Assert
+      expect(changedGroups).toEqual({ ...base, securityGroupIds: ['sg-0b'] });
+      expect(unchanged).toEqual({});
+      expect(placed).toEqual(base);
+    });
+
+    it('should keep the settings on an interface when the form drops its details', () => {
+      // Arrange
+      const base = { subnetId: SUBNET_ID, primaryInterface: { description: 'web' } };
+
+      // Act
+      const overrides = settingsOverrides({ subnetId: SUBNET_ID }, base);
+
+      // Assert
+      expect(overrides).toEqual({ subnetId: SUBNET_ID, primaryInterface: {} });
+      expect(keptTemplateSettings({ subnetId: SUBNET_ID }, base)).toEqual([]);
+    });
+
+    it('should send only the changed groups when the template has no interface', () => {
+      // Act
+      const overrides = settingsOverrides(
+        { securityGroupIds: ['sg-0b'], subnetId: SUBNET_ID },
+        { securityGroupIds: [GROUP_ID], subnetId: SUBNET_ID },
+      );
+
+      // Assert
+      expect(overrides).toEqual({ securityGroupIds: ['sg-0b'] });
+    });
+
     it('should name what a launch cannot remove from its template', () => {
       // Arrange
       const rootVolume = { deviceName: '/dev/xvda', sizeGiB: 8 };
@@ -303,6 +342,29 @@ describe('launch-draft', () => {
 
       // Assert
       expect(draft.rootVolume).toMatchObject({ deviceName: '/dev/sda1', size: '8' });
+    });
+  });
+
+  describe('an existing primary interface', () => {
+    it('should replace the subnet, the groups and the public IP choice', () => {
+      // Arrange
+      const draft = {
+        ...createLaunchDraft('launch', image()),
+        subnetId: SUBNET_ID,
+        autoAssignPublicIp: true,
+        firewall: 'existing' as const,
+        interfaces: [{ ...newInterface(true), networkInterfaceId: 'eni-0a' }],
+      };
+
+      // Act
+      const settings = toLaunchSettings(draft);
+
+      // Assert
+      expect(settings.primaryInterface).toEqual({ networkInterfaceId: 'eni-0a' });
+      expect(settings).not.toHaveProperty('subnetId');
+      expect(settings).not.toHaveProperty('securityGroupIds');
+      expect(settings).not.toHaveProperty('associatePublicIpAddress');
+      expect(validateLaunchDraft(draft, { mode: 'launch', image: image() })).toEqual({});
     });
   });
 

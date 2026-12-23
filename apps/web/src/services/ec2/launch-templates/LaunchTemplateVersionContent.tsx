@@ -178,6 +178,26 @@ function NetworkInterfaces({ data }: { data: LaunchTemplateData }) {
           cell: (networkInterface) => enabledLabel(networkInterface.associatePublicIpAddress),
         },
         {
+          id: 'privateIp',
+          header: 'Primary IP',
+          cell: (networkInterface) => formatValue(networkInterface.privateIpAddress),
+        },
+        {
+          id: 'secondaryIps',
+          header: 'Secondary IPs',
+          cell: (networkInterface) => formatValue(networkInterface.secondaryPrivateIpAddressCount),
+        },
+        {
+          id: 'interfaceType',
+          header: 'Interface type',
+          cell: (networkInterface) => formatValue(networkInterface.interfaceType),
+        },
+        {
+          id: 'enaExpress',
+          header: 'ENA Express',
+          cell: (networkInterface) => enabledLabel(networkInterface.enaExpress),
+        },
+        {
           id: 'deleteOnTermination',
           header: 'Delete on termination',
           cell: (networkInterface) => enabledLabel(networkInterface.deleteOnTermination),

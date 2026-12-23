@@ -35,10 +35,12 @@ import {
   settingsOverrides,
   toLaunchSettings,
   toWizardSecurityGroup,
+  usesExistingInterface,
 } from './launch-draft';
 import { useLaunchInstances, usePreviewLaunch } from './launch-queries';
 import { LaunchResultView } from './LaunchResultView';
 import type { LaunchInput, LaunchResult } from './launch-types';
+import { allowsOneInstanceOnly } from './launch-interfaces';
 import { NameAndTagsSection } from './NameAndTagsSection';
 import { NetworkSection } from './NetworkSection';
 import { PreviewCodeModal } from './PreviewCodeModal';
@@ -54,11 +56,14 @@ import './launch.css';
 const FORM_LAYOUT = [{ colspan: { default: 12, m: 8 } }, { colspan: { default: 12, m: 4 } }];
 const DEFAULT_COUNT = '1';
 
-function countError(count: string): string | undefined {
+function countError(count: string, allowsOneOnly: boolean): string | undefined {
   const value = Number(count);
-  return Number.isInteger(value) && value >= 1 && value <= MAX_INSTANCE_COUNT
-    ? undefined
-    : `Enter a number of instances from 1 to ${MAX_INSTANCE_COUNT}.`;
+  if (!Number.isInteger(value) || value < 1 || value > MAX_INSTANCE_COUNT) {
+    return `Enter a number of instances from 1 to ${MAX_INSTANCE_COUNT}.`;
+  }
+  return allowsOneOnly && value > 1
+    ? 'Launch 1 instance: an existing network interface or a primary IP address works only once.'
+    : undefined;
 }
 
 /** Loads the instance of "Launch more like this" and hands it over once, with its user data. */
@@ -170,30 +175,31 @@ export function LaunchInstancePage() {
       ? 'Select a launch template.'
       : undefined;
   const errors = hasSubmitted ? form.errors : {};
-  const shownCountError = hasSubmitted ? countError(count) : undefined;
+  const invalidCount = countError(count, allowsOneInstanceOnly(draft.interfaces));
+  const shownCountError = hasSubmitted ? invalidCount : undefined;
 
   function buildInput(keyName: string | null): LaunchInput {
     const current = toLaunchSettings({ ...draft, keyName });
     const vpcId = draft.vpcId ?? form.groupVpcId;
-    const templatePlacesInstance = Boolean(
-      templateData?.subnetId || templateData?.availabilityZone,
-    );
+    const placesInterface = !usesExistingInterface(draft);
     const pickSubnet =
-      !draft.subnetId && vpcId && !(isFromTemplate && templatePlacesInstance)
+      placesInterface && !draft.subnetId && vpcId && !templateData?.availabilityZone
         ? { vpcId, instanceType: draft.instanceType ?? undefined }
         : undefined;
+    const createSecurityGroup =
+      placesInterface && draft.firewall === 'create' && vpcId
+        ? toWizardSecurityGroup(draft, form.wizardGroupName, vpcId, new Date())
+        : undefined;
+    const placesInstance = Boolean(pickSubnet ?? createSecurityGroup);
     return {
       count: Number(count),
-      settings: isFromTemplate ? settingsOverrides(current, baseSettings) : current,
+      settings: isFromTemplate ? settingsOverrides(current, baseSettings, placesInstance) : current,
       launchTemplate:
         isFromTemplate && source.launchTemplateId && source.version
           ? { launchTemplateId: source.launchTemplateId, version: source.version }
           : undefined,
       pickSubnet,
-      createSecurityGroup:
-        draft.firewall === 'create' && vpcId
-          ? toWizardSecurityGroup(draft, form.wizardGroupName, vpcId, new Date())
-          : undefined,
+      createSecurityGroup,
     };
   }
 
@@ -216,7 +222,7 @@ export function LaunchInstancePage() {
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasDraftErrors(form.errors) || countError(count) || templateError) return;
+    if (hasDraftErrors(form.errors) || invalidCount || templateError) return;
     if (draft.keyName) launch(draft.keyName);
     else setIsKeyModalOpen(true);
   }
@@ -262,6 +268,12 @@ export function LaunchInstancePage() {
   }
 
   const sectionProps = { mode: 'launch' as const, draft, onChange: update, errors };
+  // EC2 refuses a network interface next to security groups that are set for the instance
+  const templateHasGroupsOnly = Boolean(
+    templateData &&
+    templateData.networkInterfaces.length === 0 &&
+    (templateData.securityGroupIds.length > 0 || templateData.securityGroupNames.length > 0),
+  );
   // A new security group takes the place of the template's groups
   const keptSettings = isFromTemplate
     ? keptTemplateSettings(toLaunchSettings(draft), baseSettings).filter(
@@ -336,6 +348,9 @@ export function LaunchInstancePage() {
               {...sectionProps}
               wizardGroupName={form.wizardGroupName}
               vpcId={form.groupVpcId}
+              subnetZone={form.subnetZone}
+              instanceType={form.selectedType}
+              interfacesLocked={templateHasGroupsOnly}
             />
             <StorageSection {...sectionProps} image={form.image} />
             <AdvancedDetailsSection {...sectionProps} instanceType={form.selectedType} />
