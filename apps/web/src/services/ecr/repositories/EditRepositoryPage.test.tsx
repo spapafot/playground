@@ -28,6 +28,7 @@ describe('EditRepositoryPage', () => {
     // Act
     await user.click(screen.getByRole('radio', { name: /^Mutable/ }));
     await user.click(screen.getByRole('button', { name: 'Remove filter latest' }));
+    await user.click(screen.getByRole('checkbox', { name: /Scan on push$/ }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Assert
@@ -35,7 +36,7 @@ describe('EditRepositoryPage', () => {
       await screen.findByText('Successfully updated private repository, web.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', repositoryApiUrl('web'))).toEqual([
-      { tagMutability: 'MUTABLE', exclusionFilters: [] },
+      { tagMutability: 'MUTABLE', exclusionFilters: [], scanOnPush: true },
     ]);
   });
 

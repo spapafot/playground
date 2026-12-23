@@ -20,6 +20,8 @@ import { usePolicy, useRepositoryTags } from '../ecr-queries';
 import type { RepositorySummary } from '../ecr-types';
 import { formatRuleCount, lifecycleRulesOf } from '../lifecycle/lifecycle-model';
 import { useLifecyclePolicy } from '../lifecycle/lifecycle-queries';
+import { formatScanFrequency } from '../scanning/scan-format';
+import { useScanSettings } from '../scanning/scanning-queries';
 import { PullCountsContainer } from './PullCountsContainer';
 
 interface SummaryTabProps {
@@ -81,6 +83,7 @@ function ConfigurationContainer({ repositoryName }: { repositoryName: string }) 
 export function SummaryTab({ repository, onRefresh }: SummaryTabProps) {
   const navigate = useNavigate();
   const exclusions = repository.tagMutabilityExclusions;
+  const scanSettings = useScanSettings(repository.name);
 
   return (
     <SpaceBetween size="l">
@@ -101,7 +104,6 @@ export function SummaryTab({ repository, onRefresh }: SummaryTabProps) {
           </Header>
         }
       >
-        {/* "Scan frequency" is left out: scanning is out of scope */}
         <KeyValuePairs
           columns={3}
           items={[
@@ -124,6 +126,20 @@ export function SummaryTab({ repository, onRefresh }: SummaryTabProps) {
               value: exclusions.length > 0 ? exclusions.join(', ') : EMPTY_VALUE,
             },
             { label: 'Encryption type', value: formatEncryptionType(repository.encryptionType) },
+            {
+              label: 'Scan frequency',
+              value: scanSettings.data
+                ? formatScanFrequency(scanSettings.data.scanFrequency)
+                : EMPTY_VALUE,
+            },
+            ...(repository.kmsKey
+              ? [
+                  {
+                    label: 'AWS KMS key',
+                    value: <CopyableValue label="AWS KMS key" value={repository.kmsKey} />,
+                  },
+                ]
+              : []),
           ]}
         />
       </Container>

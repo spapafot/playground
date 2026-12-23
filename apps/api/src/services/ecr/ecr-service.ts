@@ -13,6 +13,7 @@ import {
   type ImageDetail as SdkImageDetail,
   type ImageTagMutability,
   ListTagsForResourceCommand,
+  PutImageScanningConfigurationCommand,
   PutImageTagMutabilityCommand,
   type Repository,
   SetRepositoryPolicyCommand,
@@ -67,6 +68,8 @@ export interface RepositorySummary {
   tagMutabilityExclusions: string[];
   encryptionType: string;
   kmsKey: string | null;
+  /** The repository's own setting; the registry's scan rules can turn scan on push on as well. */
+  scanOnPush: boolean;
 }
 
 export interface ImageSummary {
@@ -89,11 +92,19 @@ export interface CreateRepositoryInput {
   tagMutability: TagMutability;
   exclusionFilters: string[];
   encryptionType: EncryptionType;
+  /** Key ARN, ID or alias; the AWS managed key when left out. */
+  kmsKey?: string;
+  scanOnPush: boolean;
 }
 
 export interface TagMutabilityInput {
   tagMutability: TagMutability;
   exclusionFilters: string[];
+}
+
+export interface UpdateRepositoryInput extends TagMutabilityInput {
+  /** Kept as it is when left out. */
+  scanOnPush?: boolean;
 }
 
 export interface DeleteImagesResult {
@@ -146,6 +157,7 @@ export function toRepositorySummary(
       .filter(Boolean),
     encryptionType: repository.encryptionConfiguration?.encryptionType ?? 'AES256',
     kmsKey: repository.encryptionConfiguration?.kmsKey ?? null,
+    scanOnPush: repository.imageScanningConfiguration?.scanOnPush ?? false,
   };
 }
 
@@ -233,15 +245,23 @@ export function createEcrService(options: EcrServiceOptions) {
       new CreateRepositoryCommand({
         repositoryName: input.name,
         ...toSdkTagMutability(input),
-        encryptionConfiguration: { encryptionType: input.encryptionType },
+        encryptionConfiguration: { encryptionType: input.encryptionType, kmsKey: input.kmsKey },
+        imageScanningConfiguration: { scanOnPush: input.scanOnPush },
       }),
     );
     return toRepositorySummary(response.repository ?? { repositoryName: input.name }, registryHost);
   }
 
-  async function updateTagMutability(name: string, input: TagMutabilityInput): Promise<void> {
+  async function updateRepository(name: string, input: UpdateRepositoryInput): Promise<void> {
     await getClient().send(
       new PutImageTagMutabilityCommand({ repositoryName: name, ...toSdkTagMutability(input) }),
+    );
+    if (input.scanOnPush === undefined) return;
+    await getClient().send(
+      new PutImageScanningConfigurationCommand({
+        repositoryName: name,
+        imageScanningConfiguration: { scanOnPush: input.scanOnPush },
+      }),
     );
   }
 
@@ -402,7 +422,7 @@ export function createEcrService(options: EcrServiceOptions) {
     countRepositories,
     getRepository,
     createRepository,
-    updateTagMutability,
+    updateRepository,
     deleteRepository,
     listImages,
     getImage,

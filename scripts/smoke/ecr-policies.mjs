@@ -1,6 +1,6 @@
 // Browser smoke test for the ECR pages around a repository's images: the lifecycle policy with
-// its preview. It imports two small images through the API, so it needs no Docker CLI, and
-// deletes everything it makes.
+// its preview, and scanning. It creates a repository with a KMS key and scan on push, imports two
+// small images through the API, so it needs no Docker CLI, and deletes everything it makes.
 // Usage: node scripts/smoke/ecr-policies.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -24,6 +24,34 @@ async function importImage(tag) {
 
 async function walk(smoke) {
   const { page, log, openPage, screenshot, expectText, confirmDeletion } = smoke;
+
+  log('Create a repository with a KMS key and scan on push');
+  await openPage('/ecr/private-registry/repositories/create');
+  await page.getByRole('textbox', { name: 'Repository name' }).fill(repositoryName);
+  await page.getByRole('radio', { name: /^AWS KMS/ }).click();
+  await page.getByRole('combobox', { name: 'AWS KMS key' }).waitFor();
+  await page.getByRole('checkbox', { name: /Scan on push$/ }).click();
+  await screenshot('create-with-kms-and-scan');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await expectText(`Successfully created private repository, ${repositoryName}.`);
+  await importImage('v1');
+
+  log('Scan on push, and a second scan refused for a day');
+  await page.getByRole('button', { name: 'refresh images' }).click();
+  await page.getByRole('link', { name: 'v1', exact: true }).click();
+  // The image holds no operating system, which the scanner does not support
+  await expectText(/UnsupportedImageError/);
+  await screenshot('image-scan');
+  await openPage(`${repositoryPath}/edit`);
+  await page.getByRole('checkbox', { name: /Scan on push$/ }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByText('Manual', { exact: true }).waitFor();
+  await screenshot('summary');
+  await importImage('v2');
+  await openPage(repositoryPath);
+  await page.getByRole('checkbox', { name: 'Select v2' }).click();
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expectText(/^The scan of v2 was started/);
 
   log('Create, preview, edit and delete lifecycle rules');
   await openPage(`${repositoryPath}?tab=lifecycle`);
@@ -70,12 +98,9 @@ async function cleanUp() {
   await api('DELETE', repositoryApi);
 }
 
-await api('POST', '/ecr/repositories', { name: repositoryName, tagMutability: 'MUTABLE' });
-await importImage('v1');
-await importImage('v2');
 await runSmoke({
   name: 'ecr-policies',
-  warmUpPaths: [`${repositoryPath}?tab=lifecycle`, `${repositoryPath}?tab=summary`],
+  warmUpPaths: ['/ecr/private-registry/repositories/create', '/ecr/private-registry/repositories'],
   walk,
   cleanUp,
 });

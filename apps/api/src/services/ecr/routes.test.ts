@@ -12,7 +12,7 @@ function createStubService() {
     listRepositories: vi.fn(async () => [REPOSITORY]),
     getRepository: vi.fn(async () => REPOSITORY),
     createRepository: vi.fn(async () => REPOSITORY),
-    updateTagMutability: vi.fn(async () => undefined),
+    updateRepository: vi.fn(async () => undefined),
     deleteRepository: vi.fn(async () => undefined),
     listImages: vi.fn(async () => [IMAGE]),
     getImage: vi.fn(async () => ({ ...IMAGE, manifest: '{}' })),
@@ -56,7 +56,25 @@ describe('ECR routes', () => {
         tagMutability: 'MUTABLE',
         exclusionFilters: [],
         encryptionType: 'AES256',
+        scanOnPush: false,
       });
+    });
+
+    it('should take a KMS key only with KMS encryption', async () => {
+      // Arrange
+      const body = { name: 'team/app', tagMutability: 'MUTABLE', kmsKey: 'alias/images' };
+
+      // Act
+      const withKms = await routes.request(
+        '/repositories',
+        json('POST', { ...body, encryptionType: 'KMS' }),
+      );
+      const withoutKms = await routes.request('/repositories', json('POST', body));
+
+      // Assert
+      expect(withKms.status).toBe(201);
+      expect(withoutKms.status).toBe(400);
+      expect(service.createRepository).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -112,7 +130,7 @@ describe('ECR routes', () => {
 
     // Assert
     expect(response.status).toBe(204);
-    expect(service.updateTagMutability).toHaveBeenCalledWith('app', {
+    expect(service.updateRepository).toHaveBeenCalledWith('app', {
       tagMutability: 'IMMUTABLE',
       exclusionFilters: ['latest'],
     });

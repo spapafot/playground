@@ -31,6 +31,9 @@ function pageRoutes(extra: Parameters<typeof mockApi>[0] = {}) {
     [repositoryApiUrl(NAME)]: { body: { repository } },
     [repositoryApiUrl(NAME, '/images')]: { body: { images: [tagged, untagged] } },
     [repositoryApiUrl(NAME, '/policy')]: { body: { policy: POLICY } },
+    [repositoryApiUrl(NAME, '/scan-settings')]: {
+      body: { scanSettings: { scanFrequency: 'SCAN_ON_PUSH', appliedFilters: [] } },
+    },
     [repositoryApiUrl(NAME, '/lifecycle-policy')]: { body: { policy: '{"rules":[{},{}]}' } },
     [repositoryApiUrl(NAME, '/tags')]: { body: { tags: { env: 'dev', team: 'web' } } },
     [pullCountsUrl(3, 60)]: {
@@ -146,6 +149,22 @@ describe('RepositoryPage', () => {
     });
   });
 
+  it('should start a scan of the selected image from the Images tab', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const scanUrl = repositoryApiUrl(NAME, `/images/${encodeURIComponent(tagged.digest)}/scan`);
+    const fetchMock = mockApi(pageRoutes({ [`POST ${scanUrl}`]: { status: 204 } }));
+    renderApp(PAGE_PATH);
+    await user.click(await screen.findByRole('checkbox', { name: 'Select v1' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+
+    // Assert
+    expect(await screen.findByText(/^The scan of v1 was started/)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', scanUrl)).toHaveLength(1);
+  });
+
   describe('Summary tab', () => {
     it('should show the repository details, configuration counts and pull counts', async () => {
       // Arrange
@@ -172,7 +191,7 @@ describe('RepositoryPage', () => {
         'href',
         `${PAGE_PATH}?tab=lifecycle`,
       );
-      expect(screen.queryByText('Scan frequency')).not.toBeInTheDocument();
+      expect(await screen.findByText('Scan on push')).toBeInTheDocument();
     });
   });
 

@@ -23,6 +23,7 @@ import { ecrPaths } from '../ecr-paths';
 import { useImages } from '../ecr-queries';
 import type { ImageSummary, RepositorySummary } from '../ecr-types';
 import { PushCommandsModal } from '../PushCommandsModal';
+import { useStartScan } from '../scanning/scanning-queries';
 import { DeleteImagesModal } from './DeleteImagesModal';
 
 function imageName(image: ImageSummary): string {
@@ -106,6 +107,7 @@ function matchesImage(image: ImageSummary, filteringText: string): boolean {
 export function ImagesTab({ repository }: { repository: RepositorySummary }) {
   const { data: images, error, isPending, isFetching, refetch } = useImages(repository.name);
   const navigate = useNavigate();
+  const startScan = useStartScan(repository.name);
   const [isShowingPushCommands, setIsShowingPushCommands] = useState(false);
   // Held here, not read from the selection: the refreshed list drops the deleted rows
   const [deletingImages, setDeletingImages] = useState<readonly ImageSummary[]>([]);
@@ -198,6 +200,16 @@ export function ImagesTab({ repository }: { repository: RepositorySummary }) {
                   }
                 >
                   Details
+                </Button>
+                <Button
+                  disabled={!singleImage}
+                  loading={startScan.isPending}
+                  onClick={() =>
+                    singleImage &&
+                    startScan.mutate({ digest: singleImage.digest, label: imageName(singleImage) })
+                  }
+                >
+                  Scan
                 </Button>
                 <Button variant="primary" onClick={() => setIsShowingPushCommands(true)}>
                   View push commands

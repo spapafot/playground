@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +9,11 @@ const CREATE_PATH = '/ecr/private-registry/repositories/create';
 const CREATE_API = 'POST /api/ecr/repositories';
 
 function baseRoutes(extra: Parameters<typeof mockApi>[0] = {}) {
-  return { '/api/ecr/registry': { body: { registry: registryInfo } }, ...extra };
+  return {
+    '/api/ecr/registry': { body: { registry: registryInfo } },
+    '/api/kms/keys': { body: { keys: [] } },
+    ...extra,
+  };
 }
 
 describe('CreateRepositoryPage', () => {
@@ -72,6 +76,7 @@ describe('CreateRepositoryPage', () => {
     // A filter typed but not added yet is sent too
     await user.type(screen.getByRole('textbox', { name: 'Immutable tag exclusions' }), 'qa');
     await user.click(screen.getByRole('radio', { name: /^AWS KMS/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Scan on push$/ }));
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create' }));
@@ -86,6 +91,8 @@ describe('CreateRepositoryPage', () => {
         tagMutability: 'IMMUTABLE',
         exclusionFilters: ['dev-*', 'qa'],
         encryptionType: 'KMS',
+        kmsKey: 'alias/aws/ecr',
+        scanOnPush: true,
       },
     ]);
     expect(await screen.findByRole('heading', { level: 1, name: 'team/app' })).toBeInTheDocument();
@@ -108,8 +115,43 @@ describe('CreateRepositoryPage', () => {
     // Assert
     expect(await screen.findByText('Failed to create repository')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', '/api/ecr/repositories')).toEqual([
-      { name: 'web', tagMutability: 'MUTABLE', exclusionFilters: [], encryptionType: 'AES256' },
+      {
+        name: 'web',
+        tagMutability: 'MUTABLE',
+        exclusionFilters: [],
+        encryptionType: 'AES256',
+        scanOnPush: false,
+      },
     ]);
+  });
+
+  it('should ask for a key and send a customer managed one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(baseRoutes());
+    renderApp(CREATE_PATH);
+    await user.type(await screen.findByRole('textbox', { name: 'Repository name' }), 'web');
+    await user.click(screen.getByRole('radio', { name: /^AWS KMS/ }));
+    const keyField = screen.getByRole('combobox', { name: 'AWS KMS key' });
+    await user.clear(keyField);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    // Assert
+    expect(await screen.findAllByText('Choose a key or enter its ARN or alias.')).toHaveLength(2);
+    expect(getRequestBodies(fetchMock, 'POST', '/api/ecr/repositories')).toHaveLength(0);
+
+    // Act
+    await user.type(keyField, 'alias/images');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'POST', '/api/ecr/repositories')).toMatchObject([
+        { encryptionType: 'KMS', kmsKey: 'alias/images' },
+      ]),
+    );
   });
 
   it('should refuse to add a filter with three wildcards', async () => {

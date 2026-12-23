@@ -15,6 +15,8 @@ export interface RepositorySummary {
   tagMutabilityExclusions: string[];
   encryptionType: string;
   kmsKey: string | null;
+  /** The repository's own setting; the registry's scan rules can turn scan on push on as well. */
+  scanOnPush: boolean;
 }
 
 export interface ImageSummary {
@@ -40,6 +42,13 @@ export interface TagMutabilityInput {
 export interface CreateRepositoryInput extends TagMutabilityInput {
   name: string;
   encryptionType: EncryptionType;
+  /** Only with KMS encryption. */
+  kmsKey?: string;
+  scanOnPush: boolean;
+}
+
+export interface UpdateRepositoryInput extends TagMutabilityInput {
+  scanOnPush: boolean;
 }
 
 export interface DeleteImagesResult {

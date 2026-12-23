@@ -22,10 +22,17 @@ import {
 } from '../ecr-format';
 import { ecrPaths } from '../ecr-paths';
 import { useImage, useRepository } from '../ecr-queries';
-import type { ImageDetail } from '../ecr-types';
+import type { ImageDetail, RepositorySummary } from '../ecr-types';
+import { ImageScanContainer } from '../scanning/ImageScanContainer';
 
-function ImageDetails({ image, repositoryUri }: { image: ImageDetail; repositoryUri: string }) {
-  const uri = imageUri(repositoryUri, image);
+function ImageDetails({
+  image,
+  repository,
+}: {
+  image: ImageDetail;
+  repository: RepositorySummary;
+}) {
+  const uri = imageUri(repository.uri, image);
   return (
     <SpaceBetween size="l">
       <Container header={<Header variant="h2">Details</Header>}>
@@ -47,6 +54,11 @@ function ImageDetails({ image, repositoryUri }: { image: ImageDetail; repository
           ]}
         />
       </Container>
+      <ImageScanContainer
+        repositoryName={repository.name}
+        digest={image.digest}
+        imageLabel={image.tags[0] ?? shortDigest(image.digest)}
+      />
       <Container header={<Header variant="h2">Image manifest</Header>}>
         {image.manifest ? (
           // The manifest is shown re-indented; its digest covers the bytes as pushed
@@ -90,7 +102,7 @@ export function ImageDetailPage() {
           }}
         />
       ) : image.data && repository.data ? (
-        <ImageDetails image={image.data} repositoryUri={repository.data.uri} />
+        <ImageDetails image={image.data} repository={repository.data} />
       ) : (
         <LoadingState text="Loading image" />
       )}

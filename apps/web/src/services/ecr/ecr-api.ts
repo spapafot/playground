@@ -8,7 +8,7 @@ import type {
   ImageSummary,
   RegistryInfo,
   RepositorySummary,
-  TagMutabilityInput,
+  UpdateRepositoryInput,
 } from './ecr-types';
 
 /** API paths address a repository by its URL-encoded name, which can hold "/". */
@@ -40,7 +40,7 @@ export const ecrApi = {
     return body.repository;
   },
 
-  updateTagMutability: (name: string, input: TagMutabilityInput): Promise<void> =>
+  updateRepository: (name: string, input: UpdateRepositoryInput): Promise<void> =>
     request<void>(repositoryApiPath(name), { method: 'PATCH', body: input }),
 
   deleteRepository: (name: string): Promise<void> =>

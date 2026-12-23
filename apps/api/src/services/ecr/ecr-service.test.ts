@@ -9,6 +9,7 @@ import {
   ECRClient,
   GetRepositoryPolicyCommand,
   ListTagsForResourceCommand,
+  PutImageScanningConfigurationCommand,
   PutImageTagMutabilityCommand,
   RepositoryPolicyNotFoundException,
   TagResourceCommand,
@@ -66,6 +67,7 @@ describe('toRepositorySummary', () => {
       tagMutabilityExclusions: ['latest'],
       encryptionType: 'AES256',
       kmsKey: null,
+      scanOnPush: false,
     });
   });
 
@@ -146,6 +148,8 @@ describe('createEcrService', () => {
       tagMutability: 'IMMUTABLE',
       exclusionFilters: ['latest'],
       encryptionType: 'KMS',
+      kmsKey: 'alias/images',
+      scanOnPush: true,
     });
 
     // Assert
@@ -153,7 +157,8 @@ describe('createEcrService', () => {
       repositoryName: 'team/app',
       imageTagMutability: 'IMMUTABLE_WITH_EXCLUSION',
       imageTagMutabilityExclusionFilters: [{ filterType: 'WILDCARD', filter: 'latest' }],
-      encryptionConfiguration: { encryptionType: 'KMS' },
+      encryptionConfiguration: { encryptionType: 'KMS', kmsKey: 'alias/images' },
+      imageScanningConfiguration: { scanOnPush: true },
     });
     expect(repository.uri).toBe('127.0.0.1:9297/team/app');
   });
@@ -163,13 +168,30 @@ describe('createEcrService', () => {
     ecrMock.on(PutImageTagMutabilityCommand).resolves({});
 
     // Act
-    await service.updateTagMutability('web', { tagMutability: 'IMMUTABLE', exclusionFilters: [] });
+    await service.updateRepository('web', { tagMutability: 'IMMUTABLE', exclusionFilters: [] });
 
     // Assert
     expect(ecrMock.commandCalls(PutImageTagMutabilityCommand)[0]?.args[0].input).toEqual({
       repositoryName: 'web',
       imageTagMutability: 'IMMUTABLE',
     });
+  });
+
+  it('should change scan on push only when it is given', async () => {
+    // Arrange
+    ecrMock.on(PutImageTagMutabilityCommand).resolves({});
+    ecrMock.on(PutImageScanningConfigurationCommand).resolves({});
+    const input = { tagMutability: 'MUTABLE' as const, exclusionFilters: [] };
+
+    // Act
+    await service.updateRepository('web', input);
+    await service.updateRepository('web', { ...input, scanOnPush: false });
+
+    // Assert
+    const calls = ecrMock.commandCalls(PutImageScanningConfigurationCommand);
+    expect(calls.map((call) => call.args[0].input)).toEqual([
+      { repositoryName: 'web', imageScanningConfiguration: { scanOnPush: false } },
+    ]);
   });
 
   it('should delete a repository together with its images', async () => {

@@ -25,6 +25,7 @@ export function createRepository(
     tagMutabilityExclusions: [],
     encryptionType: 'AES256',
     kmsKey: null,
+    scanOnPush: false,
     ...overrides,
   };
 }

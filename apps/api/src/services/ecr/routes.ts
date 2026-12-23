@@ -19,6 +19,7 @@ const IMAGE_TAG_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
 const DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/;
 const MAX_IMAGES_PER_DELETE = 100;
 const MAX_POLICY_LENGTH = 10240;
+const MAX_KMS_KEY_LENGTH = 2048;
 const HTTP_UNSUPPORTED_MEDIA_TYPE = 415;
 // Not a CORS-safelisted type, so a web page on another origin cannot send it without a preflight,
 // which the API never answers: only curl and Playground's own pages can import
@@ -38,17 +39,27 @@ const tagMutabilityFields = {
   exclusionFilters: z.array(exclusionFilter).max(MAX_EXCLUSION_FILTERS).default([]),
 };
 
-const createRepositorySchema = z.object({
-  name: z
-    .string()
-    .min(MIN_REPOSITORY_NAME_LENGTH)
-    .max(MAX_REPOSITORY_NAME_LENGTH)
-    .regex(REPOSITORY_NAME_PATTERN, 'Use lowercase letters, numbers, and ._-/ between them'),
-  ...tagMutabilityFields,
-  encryptionType: z.enum(['AES256', 'KMS']).default('AES256'),
-});
+const createRepositorySchema = z
+  .object({
+    name: z
+      .string()
+      .min(MIN_REPOSITORY_NAME_LENGTH)
+      .max(MAX_REPOSITORY_NAME_LENGTH)
+      .regex(REPOSITORY_NAME_PATTERN, 'Use lowercase letters, numbers, and ._-/ between them'),
+    ...tagMutabilityFields,
+    encryptionType: z.enum(['AES256', 'KMS']).default('AES256'),
+    kmsKey: z.string().min(1).max(MAX_KMS_KEY_LENGTH).optional(),
+    scanOnPush: z.boolean().default(false),
+  })
+  .refine((input) => input.kmsKey === undefined || input.encryptionType === 'KMS', {
+    path: ['kmsKey'],
+    message: 'A key needs the encryption type KMS',
+  });
 
-const updateRepositorySchema = z.object(tagMutabilityFields);
+const updateRepositorySchema = z.object({
+  ...tagMutabilityFields,
+  scanOnPush: z.boolean().optional(),
+});
 
 const deleteImagesSchema = z.object({
   digests: z
@@ -83,7 +94,7 @@ export function createEcrRoutes(service: EcrService) {
       context.json({ repository: await service.getRepository(context.req.param('name')) }),
     )
     .patch('/repositories/:name', validate('json', updateRepositorySchema), async (context) => {
-      await service.updateTagMutability(context.req.param('name'), context.req.valid('json'));
+      await service.updateRepository(context.req.param('name'), context.req.valid('json'));
       return context.body(null, 204);
     })
     .delete('/repositories/:name', async (context) => {

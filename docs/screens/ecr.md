@@ -1,6 +1,6 @@
 # Amazon ECR screen specs
 
-Amazon Elastic Container Registry, private repositories (Wave 4). Labels are verbatim from the real console unless marked "(convention)". Public registry, scanning, replication, pull through cache and the other "Features & Settings" pages are out of scope. `docs/service-coverage/ecr.md` records what is built.
+Amazon Elastic Container Registry, private repositories (Wave 4). Labels are verbatim from the real console unless marked "(convention)". Public registry, replication, pull through cache and the other "Features & Settings" pages are out of scope. `docs/service-coverage/ecr.md` records what is built.
 
 ## Captures
 
@@ -76,8 +76,9 @@ The console opens a repository on its Images tab: the Images capture was taken f
 ### Images tab
 
 - **Header:** "Images" with the counter "(1)" and an "Info" link ("More information about images").
-- **Actions, in order:** refresh icon button ("refresh images"), "Delete", "Copy URI" (with a copy icon), "Details", "Scan", "View push commands" (primary). Playground leaves out "Scan" (scanning is out of scope).
-  - Selection is multiple (checkboxes, "select all active images", rows "Select `<tag>`"). "Delete" takes one or more images; "Copy URI" and "Details" take one.
+- **Actions, in order:** refresh icon button ("refresh images"), "Delete", "Copy URI" (with a copy icon), "Details", "Scan", "View push commands" (primary).
+  - Selection is multiple (checkboxes, "select all active images", rows "Select `<tag>`"). "Delete" takes one or more images; "Copy URI", "Details" and "Scan" take one.
+  - "Scan" starts a basic scan (convention): "The scan of `<tag>` was started. The image's page shows its result." A second scan within 24 hours fails with "`<tag>` was already scanned in the last 24 hours. An image can be scanned once in 24 hours."
   - "Copy URI" copies `<repository uri>:<first tag>`, or `<repository uri>@<digest>` for an untagged image (convention).
 - **Filter:** placeholder "Filter active images".
 - **Columns:** "Image tags" (comma separated: "`<tag>`, latest", a link to the image), "Type" ("Image"), "Created at" (push time), "Image size (MB)" ("420.85": two decimals, bytes / 1,048,576), "Image digest" (`sha256:<digest>` with a copy button, "Copy Digest for `<tag>`"), "Last pulled at".
@@ -91,7 +92,7 @@ The console opens a repository on its Images tab: the Images capture was taken f
 
 - **"Repository details"** container with a refresh icon button ("refresh repository") and "Edit".
   - "Repository name", "Created at", "Repository ARN" (`arn:aws:ecr:<region>:<account>:repository/<repository>`), "Repository URI", "Tag mutability" ("Mutable"), "Tag mutability exclusions" ("-"), "Encryption type" ("AES-256"), "Scan frequency" ("Scan on push").
-  - Three columns: name, created at, ARN; URI, tag mutability, exclusions; encryption type, scan frequency. Playground leaves out "Scan frequency" (scanning is out of scope). Exclusions are listed comma separated.
+  - Three columns: name, created at, ARN; URI, tag mutability, exclusions; encryption type, scan frequency. "Scan frequency" is "Scan on push", "Manual" or "Continuous scan", after the registry's scan rules. Playground adds "AWS KMS key" (the ARN, with a copy button) for KMS encryption. Exclusions are listed comma separated.
 - **"Configuration"** container: "Lifecycle policy" ("2 rules"), "Permissions" ("1 statement"), "AWS tags" ("2 repository tags"). Each is a link to its tab; "No rules", "No statements" and "No repository tags" when empty (convention).
 - **"Pull counts"** container with "Info", the console's time range control "1h 3h 12h 1d 3d 1w Custom" and "UTC timezone", and one widget "`<repository>` pull counts" with the series "Repository pull count". The empty widget reads "No data available." / "Try adjusting the dashboard time range." Playground uses `MetricChart` and `MetricTimeRangeControl` (no "Custom", no "Investigate with AI", no "Explore related"), reading `AWS/ECR` `RepositoryPullCount` (Sum).
 
@@ -117,6 +118,7 @@ The console opens a repository on its Images tab: the Images capture was taken f
 
 - Title: the first tag, or the short digest for an untagged image.
 - "Details" container: "Image tags", "Image digest" (copy), "Image URI" (copy), "Type", "Pushed at", "Image size (MB)", "Last pulled at", "Manifest media type", "Artifact media type".
+- "Scanning and vulnerabilities" container with "Scan": "Scan status" with the reason of a scan that did not complete, "Scan completed at", "Severity counts" ("1 Critical, 2 High", "None") and, when there are any, the table "Vulnerabilities (<n>)" with "Name", "Package", "Severity", "Description", the most severe first. "The emulator has no vulnerability data, so a completed scan never finds anything." is its description. An image that was never scanned shows "Not scanned". It reads again every 2 seconds while a scan runs.
 - "Image manifest" container: the manifest JSON in a read-only block.
 
 ## Create private repository
@@ -138,8 +140,8 @@ The console opens a repository on its Images tab: the Images capture was taken f
   - "Encryption configuration", "By default, repositories use the industry standard Advanced Encryption Standard (AES) encryption. You can optionally choose to use a key stored in the AWS Key Management Service (KMS) to encrypt the images in your repository."
     - "AES-256", "Industry standard Advanced Encryption Standard (AES) encryption" (default)
     - "AWS KMS", "AWS Key Management Service (KMS)"
-  - Playground's AWS KMS option uses the AWS managed key; the console's key choice under it was not captured.
-- **"Image scanning settings - deprecated"** (deprecation warning, "Scan on push"): left out, scanning is out of scope.
+  - The console's key choice under "AWS KMS" was not captured. Playground shows the shared AWS KMS key field with "(Default) aws/ecr" filled in.
+- **"Image scanning settings - deprecated"**: the deprecation warning and the toggle "Scan on push", off by default. Edit private repository has it too.
 - **Footer:** "Cancel", "Create".
 - On success (convention): green flash "Successfully created private repository, `<repository>`." and the repository page.
 
@@ -168,7 +170,7 @@ Probe resources were named `lc-ecr-probe-*` and deleted; the probe logged docker
   - `repositoryUri` is `000000000000.dkr.ecr.us-east-1.amazonaws.com/<name>`, a host that does not resolve. Playground shows `127.0.0.1:9297/<name>` instead: the host from `proxyEndpoint`, where login and pull work.
   - Names follow AWS's pattern and 2-256 characters (`InvalidParameterException` otherwise); namespaced names such as `team/app` work.
   - All four tag mutabilities work, and so do `imageTagMutabilityExclusionFilters` (`WILDCARD` filters), in CreateRepository and PutImageTagMutability.
-  - `encryptionType` `KMS` without a key works and reports no key; a missing key ARN fails with `KmsException` (400).
+  - `encryptionType` `KMS` takes a key ARN, key ID or alias, and reports the key's ARN. Without a key it uses the AWS managed key `aws/ecr`. A missing key fails with `KmsException` (400).
   - A duplicate name is `RepositoryAlreadyExistsException` (400; Playground answers 409). Deleting a repository with images without `force` is `RepositoryNotEmptyException` (400; Playground answers 409). A missing repository is `RepositoryNotFoundException` (404 in Playground). `DescribeRepositories` pages with `nextToken`.
 - **Images:**
   - DescribeImages returns tags, `imageSizeInBytes` (config plus layers), `imagePushedAt`, `imageManifestMediaType`, `artifactMediaType` and `imageStatus` `ACTIVE`.
@@ -176,8 +178,11 @@ Probe resources were named `lc-ecr-probe-*` and deleted; the probe logged docker
   - Putting a new manifest under an existing tag moves the tag; the old image stays, untagged. Putting the same manifest and tag again is `ImageAlreadyExistsException` (400; Playground answers 409). On an immutable repository another manifest under a used tag is `ImageTagAlreadyExistsException` (400; 409 in Playground); a second tag on the same digest works.
   - `PutImage` with a missing layer is `LayersNotFoundException`. `BatchDeleteImage` deletes by tag or digest and reports missing ones as `failures` (`ImageNotFound`). A missing image in DescribeImages is `ImageNotFoundException`.
 - **Policies and tags:** `SetRepositoryPolicy` stores the policy re-formatted (pretty-printed with spaces around colons, and a one-item list such as `"Action": ["ecr:BatchGetImage"]` written as a plain string), refuses invalid JSON (`InvalidParameterException`), and `GetRepositoryPolicy` on none is `RepositoryPolicyNotFoundException`. Tags round-trip through `ListTagsForResource`, `TagResource` and `UntagResource`.
+- **Lifecycle policies:** they store and preview (`StartLifecyclePolicyPreview`, then `GetLifecyclePolicyPreview` until COMPLETE), but are never run. The text needs at least 100 characters, so the API pads a shorter one with spaces. Only `imageCountMoreThan` and `sinceImagePushed` pass the validation: `sinceImagePulled` and the archive transition are refused.
+- **Scanning:**
+  - `StartImageScan` and scan on push run a basic scan. An Alpine image ends COMPLETE without a finding, and an image with BusyBox only or no operating system ends `FAILED` "UnsupportedImageError". The emulator holds no vulnerability data, so no scan reports a finding.
+  - A second scan of the same image within 24 hours is `LimitExceededException`. An image that was never scanned is `ScanNotFoundException`.
+  - `DescribeImages` carries no scan status, so the Images tab cannot show one.
 - **Recorded only (out of scope):**
-  - Lifecycle policies store and preview (`StartLifecyclePolicyPreview`, then `GetLifecyclePolicyPreview` until COMPLETE), but are never run. The text needs at least 100 characters, so the API pads a shorter one with spaces. Only `imageCountMoreThan` and `sinceImagePushed` pass the validation: `sinceImagePulled` and the archive transition are refused.
-  - `StartImageScan` runs: a `FROM scratch` image ends `FAILED` "UnsupportedImageError"; images with an OS were not tried.
-  - `PutReplicationConfiguration`, `DescribeRegistry`, `GetRegistryScanningConfiguration` (BASIC), `DescribePullThroughCacheRules` and `ecr-public describe-repositories` answer.
+  - `ecr-public describe-repositories` answers.
 - **AWS CLI:** the emulator refuses any other credentials ("Sign the request with the emulator credentials") and the CLI needs its CA (`--ca-bundle`): without it, "certificate verify failed: self-signed certificate". The emulator's `config` file names the CA by its path inside the container, so the command passes `--ca-bundle` with the host path.

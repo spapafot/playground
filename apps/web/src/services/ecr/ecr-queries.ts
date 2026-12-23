@@ -22,7 +22,7 @@ import type {
   ImageSummary,
   RegistryInfo,
   RepositorySummary,
-  TagMutabilityInput,
+  UpdateRepositoryInput,
 } from './ecr-types';
 
 export const ecrQueryKeys = {
@@ -35,6 +35,7 @@ export const ecrQueryKeys = {
   image: (name: string, digest: string) => ['ecr', 'repositories', name, 'images', digest] as const,
   policy: (name: string) => ['ecr', 'repositories', name, 'policy'] as const,
   tags: (name: string) => ['ecr', 'repositories', name, 'tags'] as const,
+  scanSettings: (name: string) => ['ecr', 'repositories', name, 'scan-settings'] as const,
   pullCounts: (name: string, range: MetricTimeRangeId) =>
     ['ecr', 'repositories', name, 'pull-counts', range] as const,
 };
@@ -124,16 +125,17 @@ export function useCreateRepository(): UseMutationResult<
   });
 }
 
-export function useUpdateTagMutability(
+export function useUpdateRepository(
   name: string,
-): UseMutationResult<void, ApiError, TagMutabilityInput> {
+): UseMutationResult<void, ApiError, UpdateRepositoryInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, TagMutabilityInput>({
-    mutationFn: (input) => ecrApi.updateTagMutability(name, input),
+  return useMutation<void, ApiError, UpdateRepositoryInput>({
+    mutationFn: (input) => ecrApi.updateRepository(name, input),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ecrQueryKeys.repositories, exact: true }),
         queryClient.invalidateQueries({ queryKey: ecrQueryKeys.repository(name), exact: true }),
+        queryClient.invalidateQueries({ queryKey: ecrQueryKeys.scanSettings(name) }),
       ]);
     },
   });
