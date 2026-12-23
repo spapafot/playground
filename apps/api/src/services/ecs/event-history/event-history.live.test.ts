@@ -123,6 +123,30 @@ describeLive('ECS event history (live)', () => {
     );
   });
 
+  it(
+    'should be off without its log group, and make it again when it is turned on',
+    async () => {
+      // Arrange
+      const [captureRule] = (await readCapture()).rules;
+      await sendOk(`/api/eventbridge/buses/default/rules/${captureRule?.name}/disable`, 'POST');
+      await sendOk(`/api/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`, 'DELETE');
+
+      // Act
+      const { isOn: wasOn } = await readCapture();
+      await sendOk(capturePath, 'PUT');
+
+      // Assert
+      expect(wasOn).toBe(false);
+      expect(await readCapture()).toMatchObject({
+        isOn: true,
+        rules: [{ name: captureRule?.name }],
+      });
+      await sendOk(`${fixture.clusterPath}/services/web`, 'PATCH', { desiredCount: 2 });
+      await waitUntil(listEvents, (events) => events.length > 0);
+    },
+    SLOW_TEST_TIMEOUT_MS,
+  );
+
   it('should keep the saved events when it is turned off', async () => {
     // Act
     await sendOk(capturePath, 'DELETE');

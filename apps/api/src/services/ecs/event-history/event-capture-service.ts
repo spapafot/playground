@@ -9,8 +9,8 @@ import {
   removeTargets,
   type RuleDetail,
 } from '../../eventbridge/rules/rule-service.js';
-import { logGroupArn } from '../../eventbridge/targets/log-group.js';
-import { withRollback } from '../../shared/with-rollback.js';
+import { ensureLogGroup, logGroupArn } from '../../eventbridge/targets/log-group.js';
+import { withRollback, type OnFailure } from '../../shared/with-rollback.js';
 import { getClusterArn } from '../clusters/clusters-service.js';
 import { invalidParameter } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
@@ -22,9 +22,10 @@ const HASH_LENGTH = 8;
 const CLUSTER_ARN_PART = ':cluster/';
 
 export interface EventCapture {
+  /** Events are saved only with both an enabled rule and the log group. */
   isOn: boolean;
   logGroupName: string;
-  /** The EventBridge rules that write the events; none while event capture is off. */
+  /** The enabled EventBridge rules that send the events to the log group. */
   rules: EventCaptureRule[];
 }
 
@@ -81,19 +82,6 @@ async function findCaptureRules(context: EcsContext, clusterName: string): Promi
   );
 }
 
-export async function getEventCapture(
-  context: EcsContext,
-  clusterName: string,
-): Promise<EventCapture> {
-  await getClusterArn(context, clusterName);
-  const rules = await findCaptureRules(context, clusterName);
-  return {
-    isOn: rules.length > 0,
-    logGroupName: eventLogGroupName(clusterName),
-    rules: rules.map(({ name, isDeletedWhenOff }) => ({ name, isDeletedWhenOff })),
-  };
-}
-
 async function logGroupExists(context: EcsContext, logGroupName: string): Promise<boolean> {
   const { logGroups = [] } = await context
     .logs()
@@ -101,54 +89,80 @@ async function logGroupExists(context: EcsContext, logGroupName: string): Promis
   return logGroups.some((logGroup) => logGroup.logGroupName === logGroupName);
 }
 
+export async function getEventCapture(
+  context: EcsContext,
+  clusterName: string,
+): Promise<EventCapture> {
+  await getClusterArn(context, clusterName);
+  const logGroupName = eventLogGroupName(clusterName);
+  const [rules, hasLogGroup] = await Promise.all([
+    findCaptureRules(context, clusterName),
+    logGroupExists(context, logGroupName),
+  ]);
+  return {
+    isOn: rules.length > 0 && hasLogGroup,
+    logGroupName,
+    rules: rules.map(({ name, isDeletedWhenOff }) => ({ name, isDeletedWhenOff })),
+  };
+}
+
 /** Playground's rule is still there when it was disabled, or kept for its other targets. */
 async function useOwnRuleAgain(
   context: EcsContext,
   rule: RuleDetail,
   targetArn: string,
+  onFailure: OnFailure,
 ): Promise<void> {
   const { eventBridge } = context;
-  await withRollback(async (onFailure) => {
-    if (!rule.targets.some(({ arn }) => arn === targetArn)) {
-      const targetId = await addRuleTarget(eventBridge, DEFAULT_EVENT_BUS_NAME, rule.name, {
-        arn: targetArn,
-      });
-      onFailure(() => removeTargets(eventBridge, DEFAULT_EVENT_BUS_NAME, rule.name, [targetId]));
-    }
-    await enableRule(eventBridge, DEFAULT_EVENT_BUS_NAME, rule.name);
+  if (!rule.targets.some(({ arn }) => arn === targetArn)) {
+    const targetId = await addRuleTarget(eventBridge, DEFAULT_EVENT_BUS_NAME, rule.name, {
+      arn: targetArn,
+    });
+    onFailure(() => removeTargets(eventBridge, DEFAULT_EVENT_BUS_NAME, rule.name, [targetId]));
+  }
+  await enableRule(eventBridge, DEFAULT_EVENT_BUS_NAME, rule.name);
+}
+
+/** The EventBridge module also lets EventBridge write to the log group. */
+async function createCaptureRule(
+  context: EcsContext,
+  clusterName: string,
+  clusterArn: string,
+  targetArn: string,
+  onFailure: OnFailure,
+): Promise<void> {
+  const ruleName = captureRuleName(clusterName);
+  const { targetError } = await createRule(context.eventBridge, DEFAULT_EVENT_BUS_NAME, {
+    name: ruleName,
+    description: `Saves the Amazon ECS events of the cluster ${clusterName}`,
+    state: 'ENABLED',
+    eventPattern: captureEventPattern(clusterArn),
+    targets: [{ arn: targetArn }],
   });
+  if (targetError) {
+    onFailure(() => deleteRule(context.eventBridge, DEFAULT_EVENT_BUS_NAME, ruleName));
+    throw invalidParameter(targetError);
+  }
 }
 
 /**
- * Makes the log group, its access policy and the rule; the EventBridge module does the first two.
- * A disabled rule with another name stays as it is: enabling it would start its other targets too.
+ * Makes sure of both the log group and an enabled rule: a rule from before can have lost its log
+ * group, which EventBridge does not report. A disabled rule with another name stays as it is:
+ * enabling it would start its other targets too.
  */
 export async function turnOnEventCapture(context: EcsContext, clusterName: string): Promise<void> {
   const clusterArn = await getClusterArn(context, clusterName);
-  if ((await findCaptureRules(context, clusterName)).length > 0) return;
   const logGroupName = eventLogGroupName(clusterName);
   const targetArn = await logGroupArn(context.eventBridge, logGroupName);
-  const ruleName = captureRuleName(clusterName);
-  const ownRule = await findRule(context, ruleName);
-  if (ownRule) {
-    await useOwnRuleAgain(context, ownRule, targetArn);
-    return;
-  }
   await withRollback(async (onFailure) => {
     if (!(await logGroupExists(context, logGroupName))) {
+      await ensureLogGroup(context.eventBridge, logGroupName);
       onFailure(() => context.logs().send(new DeleteLogGroupCommand({ logGroupName })));
     }
-    const { targetError } = await createRule(context.eventBridge, DEFAULT_EVENT_BUS_NAME, {
-      name: ruleName,
-      description: `Saves the Amazon ECS events of the cluster ${clusterName}`,
-      state: 'ENABLED',
-      eventPattern: captureEventPattern(clusterArn),
-      targets: [{ arn: targetArn }],
-    });
-    if (targetError) {
-      onFailure(() => deleteRule(context.eventBridge, DEFAULT_EVENT_BUS_NAME, ruleName));
-      throw invalidParameter(targetError);
-    }
+    if ((await findCaptureRules(context, clusterName)).length > 0) return;
+    const ownRule = await findRule(context, captureRuleName(clusterName));
+    if (ownRule) await useOwnRuleAgain(context, ownRule, targetArn, onFailure);
+    else await createCaptureRule(context, clusterName, clusterArn, targetArn, onFailure);
   });
 }
 

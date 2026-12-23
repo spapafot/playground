@@ -24,6 +24,7 @@ export interface EventCaptureRule {
 }
 
 export interface EventCapture {
+  /** Events are saved only with both an enabled rule and the log group. */
   isOn: boolean;
   logGroupName: string;
   /** The rules that write the events; none while event capture is off. */

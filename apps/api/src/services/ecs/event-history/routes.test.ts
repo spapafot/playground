@@ -81,19 +81,21 @@ describe('ECS event history routes', () => {
 
   describe('event capture', () => {
     it.each([
-      ['ENABLED', true, [{ name: RULE_NAME, isDeletedWhenOff: true }]],
-      ['DISABLED', false, []],
-    ] as const)('should read a rule that is %s as on: %s', async (state, isOn, rules) => {
+      ['on with an enabled rule', 'ENABLED', [{ logGroupName: LOG_GROUP }], true],
+      ['off with a disabled rule', 'DISABLED', [{ logGroupName: LOG_GROUP }], false],
+      ['off without the log group', 'ENABLED', [], false],
+    ] as const)('should be %s', async (_case, state, logGroups, isOn) => {
       // Arrange
       mockCaptureRule(state);
+      logsMock.on(DescribeLogGroupsCommand).resolves({ logGroups: [...logGroups] });
 
       // Act
       const response = await callRoute(routes, CAPTURE_PATH);
 
       // Assert
-      expect(response).toEqual({
+      expect(response).toMatchObject({
         status: 200,
-        body: { eventCapture: { isOn, logGroupName: LOG_GROUP, rules } },
+        body: { eventCapture: { isOn, logGroupName: LOG_GROUP } },
       });
     });
 
@@ -121,16 +123,42 @@ describe('ECS event history routes', () => {
       ]);
     });
 
-    it('should enable a rule that was only disabled', async () => {
+    it.each([
+      ['enable a rule that was only disabled', 'DISABLED', [{ logGroupName: LOG_GROUP }], 1, 0],
+      ['enable the rule and make its missing log group', 'DISABLED', [], 1, 1],
+      ['make the missing log group of an enabled rule', 'ENABLED', [], 0, 1],
+    ] as const)('should %s', async (_case, state, logGroups, enabledRules, newGroups) => {
       // Arrange
-      mockCaptureRule('DISABLED');
+      mockCaptureRule(state);
+      logsMock.on(DescribeLogGroupsCommand).resolves({ logGroups: [...logGroups] });
 
       // Act
-      await callRoute(routes, CAPTURE_PATH, 'PUT');
+      const response = await callRoute(routes, CAPTURE_PATH, 'PUT');
 
       // Assert
-      expect(eventsMock.commandCalls(EnableRuleCommand)[0]?.args[0].input.Name).toBe(RULE_NAME);
+      expect(response.status).toBe(204);
+      expect(eventsMock.commandCalls(EnableRuleCommand, { Name: RULE_NAME })).toHaveLength(
+        enabledRules,
+      );
+      expect(
+        logsMock.commandCalls(CreateLogGroupCommand, { logGroupName: LOG_GROUP }),
+      ).toHaveLength(newGroups);
       expect(eventsMock.commandCalls(PutRuleCommand)).toHaveLength(0);
+    });
+
+    it('should fail and take the new log group back when the rule can not be enabled', async () => {
+      // Arrange
+      mockCaptureRule('DISABLED');
+      eventsMock.on(EnableRuleCommand).rejects(ecsError('ManagedRuleException', 'Managed.'));
+
+      // Act
+      const response = await callRoute(routes, CAPTURE_PATH, 'PUT');
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(
+        logsMock.commandCalls(DeleteLogGroupCommand, { logGroupName: LOG_GROUP }),
+      ).toHaveLength(1);
     });
 
     it.each([
