@@ -289,7 +289,9 @@ export function AlarmPolicyFields({
           <StepFields draft={draft} errors={errors} onChange={onChange} alarm={alarm} />
         ) : (
           <Box color="text-body-secondary">
-            Choose a CloudWatch alarm to add steps: they start at its threshold.
+            {isNameFixed
+              ? 'Choose a CloudWatch alarm to change the steps: they start at its threshold. Without one, their bounds and amounts stay as they are.'
+              : 'Choose a CloudWatch alarm to add steps: they start at its threshold.'}
           </Box>
         ))}
       {isPercent && (

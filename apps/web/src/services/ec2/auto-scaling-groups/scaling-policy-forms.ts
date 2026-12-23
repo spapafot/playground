@@ -218,14 +218,15 @@ function stepError(draft: AlarmPolicyDraft, index: number): string | undefined {
   return undefined;
 }
 
+/** A new policy needs an alarm. One that lost its alarm can be saved without another. */
 export function validateAlarmPolicy(
   type: AlarmPolicyType,
   draft: AlarmPolicyDraft,
-  existingPolicyNames: readonly string[],
+  { isNew, takenNames }: { isNew: boolean; takenNames: readonly string[] },
 ): AlarmPolicyErrors {
   const errors: AlarmPolicyErrors = { steps: [] };
-  errors.policyName = policyNameError(draft.policyName, existingPolicyNames);
-  if (!draft.alarmName) errors.alarmName = 'Choose a CloudWatch alarm.';
+  errors.policyName = policyNameError(draft.policyName, takenNames);
+  if (isNew && !draft.alarmName) errors.alarmName = 'Choose a CloudWatch alarm.';
   if (
     draft.unit === 'percent' &&
     draft.action !== 'set' &&

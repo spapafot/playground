@@ -437,6 +437,34 @@ describe('EC2 Auto Scaling groups routes', () => {
       });
     });
 
+    it('should say in plain words that a number cannot be read', async () => {
+      // Arrange
+      autoScalingMock
+        .on(DescribeAutoScalingGroupsCommand)
+        .resolves({ AutoScalingGroups: [group()] });
+      autoScalingMock.on(UpdateAutoScalingGroupCommand).rejects(
+        new AutoScalingServiceException({
+          name: 'MalformedInput',
+          message: 'Unknown',
+          $fault: 'client',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/settings`, 'PUT', {
+        defaultCooldown: 99_999_999_999,
+      });
+
+      // Assert
+      expect(response).toEqual({
+        status: 400,
+        body: {
+          error: { code: 'MalformedInput', message: expect.stringMatching(/enter a smaller one/) },
+        },
+      });
+    });
+
     it('should update the size and delete the root volumes of the scaled-in instance', async () => {
       // Arrange
       const staying = {

@@ -416,6 +416,39 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
     });
   });
 
+  it('should change a step scaling policy that has no alarm', async () => {
+    await getAutoScaling().send(
+      new PutScalingPolicyCommand({
+        AutoScalingGroupName: groupName,
+        PolicyName: 'silent',
+        PolicyType: 'StepScaling',
+        AdjustmentType: 'ChangeInCapacity',
+        StepAdjustments: [{ MetricIntervalLowerBound: 0, ScalingAdjustment: 2 }],
+      }),
+    );
+    const changed = await statusOf('/policies/silent', 'PATCH', {
+      policyType: 'StepScaling',
+      instanceWarmup: 60,
+    });
+    const { policies } = await read<{ policies: ScalingPolicySummary[] }>('/policies');
+    const deleted = await statusOf('/policies/silent', 'DELETE');
+
+    expect([changed, deleted]).toEqual([200, 204]);
+    expect(policies.find(({ policyName }) => policyName === 'silent')).toMatchObject({
+      steps: [{ lowerBound: 0, upperBound: null, adjustment: 2 }],
+      estimatedInstanceWarmup: 60,
+      alarmNames: [],
+    });
+  });
+
+  it('should say in plain words that a time is too large to be read', async () => {
+    const refused = await statusOf('/settings', 'PUT', { healthCheckGracePeriod: 99_999_999_999 });
+
+    expect(refused).toEqual({
+      error: { code: 'MalformedInput', message: expect.stringMatching(/enter a smaller one/) },
+    });
+  });
+
   it('should keep the settings of a predictive policy, which has no forecast at first', async () => {
     const policy = {
       policyType: 'PredictiveScaling',

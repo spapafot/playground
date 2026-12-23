@@ -110,7 +110,9 @@ export function ScalingPolicyForm({
     const isInvalid =
       type === TARGET_TRACKING
         ? hasErrors(trackingErrors)
-        : hasAlarmPolicyErrors(validateAlarmPolicy(type, alarmPolicy, takenNames));
+        : hasAlarmPolicyErrors(
+            validateAlarmPolicy(type, alarmPolicy, { isNew: !isEdit, takenNames }),
+          );
     if (!isInvalid) save();
   }
 
@@ -157,7 +159,9 @@ export function ScalingPolicyForm({
                 type={type}
                 draft={alarmPolicy}
                 errors={
-                  isSubmitted ? validateAlarmPolicy(type, alarmPolicy, takenNames) : { steps: [] }
+                  isSubmitted
+                    ? validateAlarmPolicy(type, alarmPolicy, { isNew: !isEdit, takenNames })
+                    : { steps: [] }
                 }
                 isNameFixed={isEdit}
                 otherAlarmNames={alarmNames.filter(

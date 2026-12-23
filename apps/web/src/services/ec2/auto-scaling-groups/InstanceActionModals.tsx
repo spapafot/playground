@@ -11,7 +11,7 @@ import { useInstances } from '../instances/instances-queries';
 import { autoScalingGroupsApi } from './auto-scaling-groups-api';
 import { useAutoScalingGroups } from './auto-scaling-groups-queries';
 import type { AutoScalingGroupSummary, LeavingInstancesInput } from './auto-scaling-groups-types';
-import { deselectLabel } from './GroupFields';
+import { chosenOptions, deselectLabel } from './GroupFields';
 import { useGroupDialogChange } from './use-group-change';
 
 /** Auto Scaling moves at most this many instances per call. */
@@ -198,7 +198,11 @@ export function AttachInstancesModal({ group, onDismiss }: AttachInstancesModalP
           deselectAriaLabel={deselectLabel}
           empty="No instances to attach"
           options={options}
-          selectedOptions={options.filter((option) => instanceIds.includes(option.value ?? ''))}
+          selectedOptions={chosenOptions(
+            options,
+            instanceIds,
+            instances.isSuccess && groups.isSuccess,
+          )}
           onChange={({ detail }) =>
             setInstanceIds(detail.selectedOptions.map((option) => option.value ?? ''))
           }

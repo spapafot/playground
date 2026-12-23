@@ -82,15 +82,20 @@ function OnlyZonesNote({ group }: { group: AutoScalingGroupSummary }) {
 
 export function EditLaunchTemplateModal({ group, onDismiss }: GroupModalProps) {
   const { save, isSaving, error: saveError } = useSaveSettings({ group, onDismiss });
-  const [launchTemplateId, setLaunchTemplateId] = useState(
-    group.launchTemplate?.launchTemplateId ?? null,
-  );
-  const [version, setVersion] = useState(group.launchTemplate?.version ?? DEFAULT_VERSION);
+  const [loaded] = useState({
+    launchTemplateId: group.launchTemplate?.launchTemplateId ?? null,
+    version: group.launchTemplate?.version ?? DEFAULT_VERSION,
+  });
+  const [launchTemplateId, setLaunchTemplateId] = useState(loaded.launchTemplateId);
+  const [version, setVersion] = useState(loaded.version);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   function submit(): void {
     setIsSubmitted(true);
-    if (launchTemplateId) save({ launchTemplate: { launchTemplateId, version } });
+    if (!launchTemplateId) return;
+    // Another template can be in use by now, and an untouched form must not take it away
+    if (launchTemplateId === loaded.launchTemplateId && version === loaded.version) onDismiss();
+    else save({ launchTemplate: { launchTemplateId, version } });
   }
 
   return (

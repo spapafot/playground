@@ -115,6 +115,22 @@ describe('Auto Scaling group settings', () => {
     ]);
   });
 
+  it('should not send a launch template that the user did not change', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup();
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit launch template');
+    await dialog.findByRole('button', { name: /^Version/ });
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([]);
+  });
+
   it('should show a mixed instances policy and say that it stays', async () => {
     // Arrange
     const user = userEvent.setup();

@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../test/test-utils';
 import { createScalingPolicyPath, editScalingPolicyPath } from './auto-scaling-groups-routes';
 import {
   ALARMS_PATH,
@@ -32,6 +32,7 @@ const STEP_POLICY = policy({
 function mockPolicyApi(
   targetGroupArns: string[] = [],
   policies = [policy({ policyName: 'cpu50' }), STEP_POLICY],
+  extraRoutes: Parameters<typeof mockApi>[0] = {},
 ) {
   return mockApi({
     [groupApiPath()]: { body: { autoScalingGroup: group({ targetGroupArns }) } },
@@ -48,6 +49,7 @@ function mockPolicyApi(
     [TARGET_GROUPS_PATH]: { body: { targetGroups: [targetGroup()] } },
     [VERSIONS_PATH]: { body: { versions: [templateVersion()] } },
     [`${groupApiPath()}/activities`]: { body: { activities: [] } },
+    ...extraRoutes,
   });
 }
 
@@ -207,6 +209,56 @@ describe('edit', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', `${POLICIES_PATH}/steps`)).toEqual([
       { policyType: 'StepScaling' },
     ]);
+  });
+
+  it('should save the other settings of a policy that has no alarm', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPolicyApi([], [{ ...STEP_POLICY, alarmNames: [] }]);
+    renderApp(editScalingPolicyPath(GROUP_NAME, 'steps'));
+    fireEvent.change(await screen.findByRole('spinbutton', { name: /Instance warmup/ }), {
+      target: { value: '60' },
+    });
+    expect(screen.getByText(/Without one, their bounds and amounts stay/)).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated scaling policy steps.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', `${POLICIES_PATH}/steps`)).toEqual([
+      { policyType: 'StepScaling', instanceWarmup: 60 },
+    ]);
+  });
+
+  it('should report a saved edit of a policy that cannot be edited any more', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isSaved = false;
+    const changedElsewhere = {
+      ...STEP_POLICY,
+      steps: [
+        { lowerBound: null, upperBound: 0, adjustment: -1 },
+        { lowerBound: 0, upperBound: null, adjustment: 2 },
+      ],
+    };
+    mockPolicyApi([], [STEP_POLICY], {
+      [POLICIES_PATH]: () => ({ body: { policies: [isSaved ? changedElsewhere : STEP_POLICY] } }),
+      // Answers last, so the page changes before the refresh after the save is over
+      [groupApiPath()]: lateRoute({ body: { autoScalingGroup: group({ targetGroupArns: [] }) } }),
+      [`PATCH ${POLICIES_PATH}/steps`]: () => {
+        isSaved = true;
+        return { body: { policy: changedElsewhere } };
+      },
+    });
+    renderApp(editScalingPolicyPath(GROUP_NAME, 'steps'));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText("This policy can't be edited here")).toBeVisible();
+    expect(screen.getByText('Successfully updated scaling policy steps.')).toBeVisible();
   });
 
   it('should name the other alarms of a policy and replace only the one in the form', async () => {

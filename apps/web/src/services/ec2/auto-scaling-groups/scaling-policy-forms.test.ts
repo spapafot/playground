@@ -21,6 +21,8 @@ const LOW = scalingAlarm({
   threshold: 30,
 });
 
+const NEW_POLICY = { isNew: true, takenNames: [] };
+
 function stepDraft(alarm = HIGH, changes: Partial<AlarmPolicyDraft> = {}): AlarmPolicyDraft {
   return {
     ...withAlarm(createAlarmPolicyDraft(), alarm),
@@ -30,7 +32,7 @@ function stepDraft(alarm = HIGH, changes: Partial<AlarmPolicyDraft> = {}): Alarm
 }
 
 function stepErrors(draft: AlarmPolicyDraft) {
-  return validateAlarmPolicy('StepScaling', draft, []).steps;
+  return validateAlarmPolicy('StepScaling', draft, NEW_POLICY).steps;
 }
 
 describe('withAlarm', () => {
@@ -174,9 +176,9 @@ describe('validateAlarmPolicy', () => {
   it('should refuse to add 0 instances but allow a group of 0', () => {
     const draft = stepDraft(HIGH, { adjustment: '0' });
 
-    expect(validateAlarmPolicy('SimpleScaling', draft, []).adjustment).toBeDefined();
+    expect(validateAlarmPolicy('SimpleScaling', draft, NEW_POLICY).adjustment).toBeDefined();
     expect(
-      validateAlarmPolicy('SimpleScaling', { ...draft, action: 'set' }, []).adjustment,
+      validateAlarmPolicy('SimpleScaling', { ...draft, action: 'set' }, NEW_POLICY).adjustment,
     ).toBeUndefined();
   });
 });

@@ -162,9 +162,9 @@ export function deselectLabel(option: MultiselectProps.Option): string {
 
 /**
  * The options of the chosen values. A value without an option, such as a deleted subnet, still
- * shows: hidden, the next change of the field would drop it without a word.
+ * shows: hidden, a save would send it, or the next change of the field drop it, without a word.
  */
-function chosenOptions(
+export function chosenOptions(
   options: readonly MultiselectProps.Option[],
   values: readonly string[],
   isLoaded: boolean,

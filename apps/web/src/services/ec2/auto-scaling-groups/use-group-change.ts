@@ -26,17 +26,14 @@ function useSaveChange<Input>(
   onError?: (error: ApiError) => void,
 ) {
   const { notify } = useNotifications();
-  const mutation = useGroupMutation<Input, unknown>(change);
-  const save = (input: Input) =>
-    mutation.mutate(input, {
-      onSuccess: () => {
-        const content = typeof success === 'string' ? success : success(input);
-        // The text is the id, so the same change made twice does not stack two equal messages
-        notify({ id: content, type: 'success', content });
-        onDone();
-      },
-      onError,
-    });
+  const mutation = useGroupMutation<Input, void>(async (input) => {
+    await change(input);
+    const content = typeof success === 'string' ? success : success(input);
+    // Not in an onSuccess of mutate: that one is lost when the refresh takes the form away. The
+    // text is the id, so the same change made twice does not stack two equal messages
+    notify({ id: content, type: 'success', content });
+  });
+  const save = (input: Input) => mutation.mutate(input, { onSuccess: onDone, onError });
   return { isSaving: mutation.isPending, save, error: mutation.error };
 }
 

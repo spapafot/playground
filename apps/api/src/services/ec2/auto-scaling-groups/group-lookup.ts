@@ -19,6 +19,20 @@ export class AutoScalingRequestError extends Error {
   }
 }
 
+const UNREAD_INPUT_ERROR = 'MalformedInput';
+
+/**
+ * The emulator answers "Unknown" to a value it cannot read. The routes check every value but the
+ * size of the numbers: the API reference names no maximum for most of them.
+ */
+export function withPlainInputError(error: Error): Error {
+  if (error.name !== UNREAD_INPUT_ERROR) return error;
+  return new AutoScalingRequestError(
+    UNREAD_INPUT_ERROR,
+    'Auto Scaling could not read one of the values. If you entered a very large number, enter a smaller one.',
+  );
+}
+
 export async function describeGroup(
   client: AutoScalingClient,
   name: string,

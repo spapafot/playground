@@ -17,6 +17,7 @@ import {
   subnetIdsSchema,
   wholeNumberSchema,
 } from './group-schemas.js';
+import { withPlainInputError } from './group-lookup.js';
 import { createGroupInstancesRoutes } from './instance-routes.js';
 import { createScalingRoutes, targetTrackingSchema } from './scaling-routes.js';
 import { createGroupSettingsRoutes, notificationSchema } from './settings-routes.js';
@@ -77,6 +78,9 @@ export function createAutoScalingGroupsRoutes(
 ) {
   const service = createAutoScalingGroupsService(clients, options);
   return new Hono()
+    .onError((error) => {
+      throw withPlainInputError(error);
+    })
     .get('/', async (context) =>
       context.json({ autoScalingGroups: await service.listAutoScalingGroups() }),
     )

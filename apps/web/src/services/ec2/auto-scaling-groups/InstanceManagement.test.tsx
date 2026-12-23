@@ -1,8 +1,8 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
   GROUP_NAME,
@@ -35,13 +35,19 @@ interface MockOptions {
   overrides?: Parameters<typeof group>[0];
   pool?: ReturnType<typeof warmPool> | null;
   refreshes?: Array<ReturnType<typeof instanceRefresh>>;
+  extraRoutes?: Parameters<typeof mockApi>[0];
 }
 
 function ec2Instance(instanceId: string, availabilityZone: string, state = 'running') {
   return { instanceId, name: null, state, availabilityZone, tags: [] };
 }
 
-function mockGroup({ overrides = {}, pool = null, refreshes = [] }: MockOptions = {}) {
+function mockGroup({
+  overrides = {},
+  pool = null,
+  refreshes = [],
+  extraRoutes = {},
+}: MockOptions = {}) {
   const current = group(overrides);
   return mockApi({
     [groupApiPath()]: { body: { autoScalingGroup: current } },
@@ -78,6 +84,7 @@ function mockGroup({ overrides = {}, pool = null, refreshes = [] }: MockOptions 
     [`POST ${INSTANCES_PATH}/detach`]: { status: 204 },
     [`POST ${INSTANCES_PATH}/exit-standby`]: { status: 204 },
     [`PUT ${INSTANCES_PATH}/scale-in-protection`]: { status: 204 },
+    ...extraRoutes,
   });
 }
 
@@ -247,6 +254,38 @@ describe('instances of a group', () => {
     expect(getRequestBodies(fetchMock, 'POST', `${INSTANCES_PATH}/attach`)).toEqual([
       { instanceIds: [FREE_INSTANCE_ID] },
     ]);
+  });
+
+  it('should show a chosen instance that is gone, so that it can be removed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isGone = false;
+    mockGroup({
+      extraRoutes: {
+        '/api/ec2/instances': () => ({
+          body: { instances: isGone ? [] : [ec2Instance(FREE_INSTANCE_ID, 'us-east-1b')] },
+        }),
+        [`POST ${INSTANCES_PATH}/attach`]: () => {
+          isGone = true;
+          return { status: 400, body: errorBody('ValidationError', 'The instance is gone.') };
+        },
+      },
+    });
+    await openTab(user);
+    await user.click(await screen.findByRole('button', { name: 'Attach instances' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: /^Instances/ }));
+    await user.click(await screen.findByRole('option', { name: new RegExp(FREE_INSTANCE_ID) }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Attach' }));
+    await user.click(dialog.getByRole('button', { name: /^Instances/ }));
+    await waitFor(() => expect(screen.queryByRole('option')).not.toBeInTheDocument());
+
+    // Assert
+    await user.click(dialog.getByRole('button', { name: `Remove ${FREE_INSTANCE_ID}` }));
+    await user.click(dialog.getByRole('button', { name: 'Attach' }));
+    expect(dialog.getByText('Choose at least one instance.')).toBeInTheDocument();
   });
 
   it('should not attach an instance to a full group', async () => {
