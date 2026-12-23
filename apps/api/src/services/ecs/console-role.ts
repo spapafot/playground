@@ -6,7 +6,7 @@ import {
   type IAMClient,
 } from '@aws-sdk/client-iam';
 import { createServiceRole } from '../shared/service-role.js';
-import type { OnFailure } from './with-rollback.js';
+import type { OnFailure } from '../shared/with-rollback.js';
 
 /** A role the console makes once and then uses for every resource of the account. */
 export interface ConsoleRole {

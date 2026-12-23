@@ -10,6 +10,7 @@ import {
   type TaskOverride,
   type TaskVolumeConfiguration,
 } from '@aws-sdk/client-ecs';
+import { withRollback, type OnFailure } from '../../shared/with-rollback.js';
 import {
   describeTaskSetup,
   type ContainerLogConfiguration,
@@ -36,7 +37,6 @@ import {
   type TagMap,
 } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
-import { withRollback, type OnFailure } from '../with-rollback.js';
 
 const DESCRIBE_TASKS_LIMIT = 100;
 const ENI_ATTACHMENT_TYPE = 'ElasticNetworkInterface';

@@ -1,9 +1,9 @@
 import type { LoadBalancer } from '@aws-sdk/client-ecs';
 import { createLoadBalancersService } from '../../ec2/load-balancers/load-balancers-service.js';
 import { createTargetGroupsService } from '../../ec2/target-groups/target-groups-service.js';
+import type { OnFailure } from '../../shared/with-rollback.js';
 import { conflict } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
-import type { OnFailure } from '../with-rollback.js';
 import type { LoadBalancingInput } from './load-balancing-schema.js';
 
 /** Fargate tasks have their own network interface, so they register by IP address. */

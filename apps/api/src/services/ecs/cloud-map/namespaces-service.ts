@@ -8,9 +8,9 @@ import {
   type NamespaceSummary as SdkNamespaceSummary,
 } from '@aws-sdk/client-servicediscovery';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { OnFailure } from '../../shared/with-rollback.js';
 import { arnName, invalidParameter } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
-import type { OnFailure } from '../with-rollback.js';
 
 /** Cloud Map makes and deletes a namespace in the background, on the emulator within a second. */
 const OPERATION_POLL_INTERVAL_MS = 200;

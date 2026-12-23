@@ -10,6 +10,7 @@ import {
   type HttpInstanceSummary,
   type ServiceSummary as SdkServiceSummary,
 } from '@aws-sdk/client-servicediscovery';
+import type { OnFailure } from '../../shared/with-rollback.js';
 import {
   ensureDnsNamespace,
   listNamespaces,
@@ -17,7 +18,6 @@ import {
 } from '../cloud-map/namespaces-service.js';
 import { arnName, conflict, notFound } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
-import type { OnFailure } from '../with-rollback.js';
 import type {
   NewDiscoveryServiceInput,
   ServiceDiscoveryInput,

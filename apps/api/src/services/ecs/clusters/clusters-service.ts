@@ -11,9 +11,9 @@ import {
   type ClusterSetting,
   type ExecuteCommandLogging,
 } from '@aws-sdk/client-ecs';
+import { withRollback } from '../../shared/with-rollback.js';
 import { ensureNamespace } from '../cloud-map/namespaces-service.js';
 import type { EcsContext } from '../ecs-context.js';
-import { withRollback } from '../with-rollback.js';
 import {
   arnName,
   chunk,

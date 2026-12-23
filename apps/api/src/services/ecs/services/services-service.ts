@@ -12,6 +12,7 @@ import {
   type ServiceEvent as SdkServiceEvent,
   type ServiceRegistry,
 } from '@aws-sdk/client-ecs';
+import { withRollback, type OnFailure } from '../../shared/with-rollback.js';
 import {
   arnName,
   chunk,
@@ -52,7 +53,6 @@ import {
   toServiceDiscoverySettings,
   type ServiceDiscoverySettings,
 } from '../service-discovery/service-discovery-service.js';
-import { withRollback, type OnFailure } from '../with-rollback.js';
 
 const DESCRIBE_SERVICES_LIMIT = 10;
 const INACTIVE_STATUS = 'INACTIVE';

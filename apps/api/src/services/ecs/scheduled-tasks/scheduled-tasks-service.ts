@@ -10,6 +10,7 @@ import {
   type RuleState,
 } from '../../eventbridge/rules/rule-service.js';
 import type { RuleTarget, RuleTargetInput } from '../../eventbridge/rules/rule-target.js';
+import { withRollback } from '../../shared/with-rollback.js';
 import { getClusterArn } from '../clusters/clusters-service.js';
 import {
   invalidParameter,
@@ -22,7 +23,6 @@ import {
 import { ensureConsoleRole, EVENTS_ROLE } from '../console-role.js';
 import type { EcsContext } from '../ecs-context.js';
 import { listRuleNamesByTarget } from '../rules-by-target.js';
-import { withRollback } from '../with-rollback.js';
 import { readContainerOverrides, toOverrideInput } from './override-input.js';
 
 const FARGATE = 'FARGATE';

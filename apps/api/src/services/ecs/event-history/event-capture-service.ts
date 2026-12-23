@@ -9,11 +9,11 @@ import {
   type RuleState,
 } from '../../eventbridge/rules/rule-service.js';
 import { logGroupArn } from '../../eventbridge/targets/log-group.js';
+import { withRollback } from '../../shared/with-rollback.js';
 import { getClusterArn } from '../clusters/clusters-service.js';
 import { invalidParameter } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
 import { listRuleNamesByTarget } from '../rules-by-target.js';
-import { withRollback } from '../with-rollback.js';
 
 const RULE_NAME_PREFIX = 'ecs-event-capture-';
 const MAX_RULE_NAME_LENGTH = 64;

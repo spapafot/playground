@@ -1,7 +1,11 @@
-import type { Service, ServiceConnectConfiguration } from '@aws-sdk/client-ecs';
+import type {
+  Service,
+  ServiceConnectConfiguration,
+  ServiceConnectService,
+} from '@aws-sdk/client-ecs';
+import type { OnFailure } from '../../shared/with-rollback.js';
 import { ensureNamespace } from '../cloud-map/namespaces-service.js';
 import type { EcsContext } from '../ecs-context.js';
-import type { OnFailure } from '../with-rollback.js';
 import type { ServiceConnectInput } from './service-connect-schema.js';
 
 const PRIMARY_DEPLOYMENT = 'PRIMARY';
