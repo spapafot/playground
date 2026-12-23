@@ -22,6 +22,7 @@ Left out: Connect and peering attachments, multicast, policy tables, metering an
 - **List:** H1 "Transit gateway attachments", columns Name, Transit gateway attachment ID, Transit gateway ID, Resource type, Resource ID, State, Association route table ID, Association state. "Filter by VPC" keeps the attachments of the VPC. Actions: "Modify transit gateway attachment", "Manage tags", "Delete transit gateway attachment".
 - **Create:** "Name - optional", "Transit gateway ID" (the available gateways), "Attachment type" with the text "VPC", "VPC ID", then "VPC attachment options" and "Subnets".
   - Checkboxes: "DNS support" (selected at first), "Security Group Referencing support", "IPv6 support", "Appliance Mode support".
+  - IPv6 support needs a VPC with an IPv6 block. Otherwise the options show "The VPC has no IPv6 CIDR block. Add one to the VPC, or clear IPv6 support." An attachment that has the support already keeps it.
   - "Subnets" has one row per Availability Zone of the VPC, with one subnet each. At least one is needed: "Select at least one subnet."
   - A VPC can have one attachment per transit gateway. A second one is refused with the ID of the first.
   - `?transitGatewayId=` and `?vpcId=` preselect both. Actions > Attach > "Transit gateway" of a VPC and the action of a transit gateway use them.
@@ -52,8 +53,8 @@ Left out: Connect and peering attachments, multicast, policy tables, metering an
 - A flow log for a gateway or an attachment is accepted without a traffic type and shows as active, but no record arrives. Playground offers none.
 - `DeleteSubnet` and `DeleteVpc` succeed while an attachment uses the resource, and leave the attachment available. Delete VPC of Playground removes the attachments first, and Delete subnet refuses with the ID of the attachment.
 - `DeleteTransitGateway` succeeds while a VPN connection uses the gateway. Playground refuses it with the ID of the connection.
-- Static routes to a deleted attachment stay active. AWS shows them as a blackhole.
+- Static routes to a deleted attachment stay active. AWS shows them as a blackhole. The dialog "Delete transit gateway attachment" says that they stay in the route tables.
 - The CIDR blocks of a referenced prefix list do not show up in the routes of the table.
-- "IPv6 support" is accepted for a VPC without an IPv6 block.
+- "IPv6 support" is accepted for a VPC without an IPv6 block. Playground refuses it.
 - An attachment cannot be modified again until it is back to available, and it takes one or two seconds to disassociate.
 - Deleted gateways and attachments stay listed. Deleted route tables do not.

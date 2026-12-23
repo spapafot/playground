@@ -3,6 +3,7 @@ import {
   DeleteTransitGatewayVpcAttachmentCommand,
   DescribeTransitGatewayAttachmentsCommand,
   DescribeTransitGatewayVpcAttachmentsCommand,
+  DescribeVpcsCommand,
   type EC2Client,
   ModifyTransitGatewayVpcAttachmentCommand,
   paginateDescribeTransitGatewayAttachments,
@@ -14,6 +15,7 @@ import { isSupported, toSupportChange } from '../transit-gateways/support-values
 import { invalidInputError, notFoundError, VpcRequestError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
+import { toIpv6CidrBlocks } from '../vpcs/vpcs-service.js';
 
 export const VPC_RESOURCE_TYPE = 'vpc';
 
@@ -141,24 +143,35 @@ export async function getTransitGatewayAttachment(
 }
 
 /** Peering and Connect attachments made outside Playground have operations of their own. */
-async function getVpcAttachmentSettings(
+async function getVpcAttachment(
   client: EC2Client,
   attachmentId: string,
-): Promise<VpcAttachmentSettings> {
-  const { vpcSettings } = await getTransitGatewayAttachment(client, attachmentId);
+): Promise<{ vpcId: string; vpcSettings: VpcAttachmentSettings }> {
+  const { resourceId, vpcSettings } = await getTransitGatewayAttachment(client, attachmentId);
   if (!vpcSettings) {
     throw new VpcRequestError(
       'OperationNotPermitted',
       'Playground changes and deletes VPC attachments only.',
     );
   }
-  return vpcSettings;
+  return { vpcId: resourceId ?? '', vpcSettings };
+}
+
+/** The emulator stores IPv6 support for every VPC, also for one that has no IPv6 addresses. */
+async function assertHasIpv6Block(client: EC2Client, vpcId: string): Promise<void> {
+  const { Vpcs: [vpc] = [] } = await client.send(new DescribeVpcsCommand({ VpcIds: [vpcId] }));
+  if (vpc && toIpv6CidrBlocks(vpc).length === 0) {
+    throw invalidInputError(
+      `IPv6 support needs an IPv6 CIDR block, and the VPC ${vpcId} has none.`,
+    );
+  }
 }
 
 export async function createVpcAttachment(
   client: EC2Client,
   input: CreateVpcAttachmentInput,
 ): Promise<TransitGatewayAttachmentDetail> {
+  if (input.ipv6Support) await assertHasIpv6Block(client, input.vpcId);
   const output = await client.send(
     new CreateTransitGatewayVpcAttachmentCommand({
       TransitGatewayId: input.transitGatewayId,
@@ -189,10 +202,11 @@ export async function updateVpcAttachment(
   attachmentId: string,
   { subnetIds, ...options }: UpdateVpcAttachmentInput,
 ): Promise<void> {
-  const current = await getVpcAttachmentSettings(client, attachmentId);
+  const { vpcId, vpcSettings: current } = await getVpcAttachment(client, attachmentId);
   if (editedList(current.subnetIds, subnetIds).length === 0) {
     throw invalidInputError('An attachment needs at least one subnet.');
   }
+  if (options.ipv6Support) await assertHasIpv6Block(client, vpcId);
   const subnets = pendingEdit(current.subnetIds, subnetIds);
   // Another user made the same change already; EC2 refuses a request without one
   if (!subnets.add && !subnets.remove && Object.keys(options).length === 0) return;
@@ -207,7 +221,7 @@ export async function updateVpcAttachment(
 }
 
 export async function deleteVpcAttachment(client: EC2Client, attachmentId: string): Promise<void> {
-  await getVpcAttachmentSettings(client, attachmentId);
+  await getVpcAttachment(client, attachmentId);
   await client.send(
     new DeleteTransitGatewayVpcAttachmentCommand({ TransitGatewayAttachmentId: attachmentId }),
   );

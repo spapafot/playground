@@ -137,6 +137,22 @@ describe('Create transit gateway attachment', () => {
 });
 
 describe('Modify transit gateway attachment', () => {
+  it('should show the not-found state for a deleted attachment', async () => {
+    // Arrange
+    mockApi({
+      [ATTACHMENT_API]: {
+        body: { transitGatewayAttachment: attachmentDetail({ state: 'deleted' }) },
+      },
+    });
+
+    // Act
+    renderApp(`${DETAILS_PATH}/modify`);
+
+    // Assert
+    expect(await screen.findByText('Transit gateway attachment not found')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+  });
+
   it('should start from the saved subnets and options', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -151,6 +167,14 @@ describe('Modify transit gateway attachment', () => {
     // Act
     await user.click(screen.getByRole('checkbox', { name: 'Select us-east-1b' }));
     await user.click(screen.getByRole('checkbox', { name: /^DNS support/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^IPv6 support/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText(
+        'The VPC has no IPv6 CIDR block. Add one to the VPC, or clear IPv6 support.',
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /^IPv6 support/ }));
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert

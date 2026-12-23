@@ -12,6 +12,7 @@ import {
   type VpcAttachmentDraft,
 } from './attachment-form';
 import { useCreateVpcAttachment } from './attachments-queries';
+import { useMissingIpv6Block } from './use-missing-ipv6-block';
 import { VpcAttachmentSections } from './VpcAttachmentSections';
 
 export function CreateAttachmentPage() {
@@ -24,7 +25,10 @@ export function CreateAttachmentPage() {
   const update = (changes: Partial<VpcAttachmentDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
 
+  const isMissingIpv6Block = useMissingIpv6Block(vpcId, draft.options.ipv6Support);
+
   function toSettings() {
+    if (isMissingIpv6Block) return null;
     const settings = toVpcAttachmentSettings(draft);
     return settings && transitGatewayId && vpcId ? { ...settings, transitGatewayId, vpcId } : null;
   }
@@ -43,6 +47,7 @@ export function CreateAttachmentPage() {
           vpcId={vpcId}
           draft={draft}
           showErrors={showErrors}
+          isMissingIpv6Block={isMissingIpv6Block}
           onChange={update}
         />
       )}

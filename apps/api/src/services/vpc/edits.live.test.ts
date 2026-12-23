@@ -169,6 +169,8 @@ describeLive('edits of resources made elsewhere (live)', () => {
     const changedGateway = await live.send(path, 'PATCH', { vpnEcmpSupport: false });
     const changedOption = await live.send(attachmentPath, 'PATCH', { dnsSupport: false });
     await waitForAttachment();
+    const ipv6Support = await live.send(attachmentPath, 'PATCH', { ipv6Support: true });
+    expect(ipv6Support.status).toBe(400);
     const addedSubnet = await live.send(attachmentPath, 'PATCH', {
       subnetIds: { add: [otherSubnetId], remove: [] },
     });

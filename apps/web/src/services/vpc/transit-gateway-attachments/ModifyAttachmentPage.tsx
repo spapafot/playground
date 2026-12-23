@@ -15,6 +15,7 @@ import {
 import { MODIFY_TITLE } from './attachment-pages';
 import type { TransitGatewayAttachmentDetail, VpcAttachmentSettings } from './attachments-api';
 import { useTransitGatewayAttachment, useUpdateVpcAttachment } from './attachments-queries';
+import { useMissingIpv6Block } from './use-missing-ipv6-block';
 import { VpcAttachmentSections } from './VpcAttachmentSections';
 
 interface ModifyFormProps {
@@ -29,7 +30,14 @@ function ModifyForm({ attachment, vpcSettings }: ModifyFormProps) {
   const update = (changes: Partial<VpcAttachmentDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
 
+  // An attachment that has the support already keeps it
+  const isMissingIpv6Block = useMissingIpv6Block(
+    resourceId,
+    draft.options.ipv6Support && !opened.ipv6Support,
+  );
+
   function toInput() {
+    if (isMissingIpv6Block) return null;
     const settings = toVpcAttachmentSettings(draft);
     if (!settings) return null;
     const { subnetIds, ...options } = changedValues(opened, settings);
@@ -53,6 +61,7 @@ function ModifyForm({ attachment, vpcSettings }: ModifyFormProps) {
           vpcId={resourceId}
           draft={draft}
           showErrors={showErrors}
+          isMissingIpv6Block={isMissingIpv6Block}
           onChange={update}
         />
       )}

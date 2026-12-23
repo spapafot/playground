@@ -24,7 +24,7 @@ function DeleteDialog({ attachment, onDismiss, onDeleted }: DeleteDialogProps) {
       onDismiss={onDismiss}
       onDeleted={onDeleted}
     >
-      The VPC {attachment.resourceId} no longer reaches the other networks of the transit gateway.
+      {`The VPC ${attachment.resourceId} no longer reaches the other networks of the transit gateway. Static routes to the attachment stay in the route tables.`}
     </DeleteResourceModal>
   );
 }

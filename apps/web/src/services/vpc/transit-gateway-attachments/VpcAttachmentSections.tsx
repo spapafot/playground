@@ -1,4 +1,5 @@
 import Container from '@cloudscape-design/components/container';
+import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
@@ -10,6 +11,8 @@ interface VpcAttachmentSectionsProps {
   vpcId: string | null;
   draft: VpcAttachmentDraft;
   showErrors: boolean;
+  /** The VPC has no IPv6 block, which IPv6 support needs. */
+  isMissingIpv6Block: boolean;
   onChange: (changes: Partial<VpcAttachmentDraft>) => void;
 }
 
@@ -18,17 +21,27 @@ export function VpcAttachmentSections({
   vpcId,
   draft,
   showErrors,
+  isMissingIpv6Block,
   onChange,
 }: VpcAttachmentSectionsProps) {
   const { options, subnets } = draft;
   return (
     <SpaceBetween size="l">
       <Container header={<Header variant="h2">VPC attachment options</Header>}>
-        <OptionCheckboxes
-          options={ATTACHMENT_OPTIONS}
-          values={options}
-          onChange={(key, isEnabled) => onChange({ options: { ...options, [key]: isEnabled } })}
-        />
+        <FormField
+          stretch
+          errorText={
+            showErrors && isMissingIpv6Block
+              ? 'The VPC has no IPv6 CIDR block. Add one to the VPC, or clear IPv6 support.'
+              : undefined
+          }
+        >
+          <OptionCheckboxes
+            options={ATTACHMENT_OPTIONS}
+            values={options}
+            onChange={(key, isEnabled) => onChange({ options: { ...options, [key]: isEnabled } })}
+          />
+        </FormField>
       </Container>
       <ZoneSubnetsTable
         vpcId={vpcId}

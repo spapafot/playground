@@ -3,6 +3,7 @@ import {
   DeleteTransitGatewayVpcAttachmentCommand,
   DescribeTransitGatewayAttachmentsCommand,
   DescribeTransitGatewayVpcAttachmentsCommand,
+  DescribeVpcsCommand,
   EC2Client,
   ModifyTransitGatewayVpcAttachmentCommand,
   type TransitGatewayAttachment,
@@ -143,6 +144,42 @@ describe('/api/vpc/transit-gateway-attachments', () => {
       TransitGatewayAttachmentId: ATTACHMENT_ID,
       Options: { ApplianceModeSupport: 'enable' },
     });
+  });
+
+  it('should refuse IPv6 support for a VPC without an IPv6 block', async () => {
+    // Arrange
+    mockAttachment(VPC_ATTACHMENT);
+    ec2Mock.on(DescribeVpcsCommand).resolves({
+      Vpcs: [
+        {
+          VpcId: 'vpc-0abc',
+          Ipv6CidrBlockAssociationSet: [{ Ipv6CidrBlockState: { State: 'disassociated' } }],
+        },
+      ],
+    });
+
+    // Act
+    const created = await call('/', 'POST', {
+      ...SETTINGS,
+      ipv6Support: true,
+      transitGatewayId: 'tgw-0abc',
+      vpcId: 'vpc-0abc',
+    });
+    const changed = await call(`/${ATTACHMENT_ID}`, 'PATCH', { ipv6Support: true });
+
+    // Assert
+    const refusal = {
+      status: 400,
+      body: {
+        error: {
+          message: 'IPv6 support needs an IPv6 CIDR block, and the VPC vpc-0abc has none.',
+        },
+      },
+    };
+    expect(created).toMatchObject(refusal);
+    expect(changed).toMatchObject(refusal);
+    expect(ec2Mock.commandCalls(CreateTransitGatewayVpcAttachmentCommand)).toHaveLength(0);
+    expect(ec2Mock.commandCalls(ModifyTransitGatewayVpcAttachmentCommand)).toHaveLength(0);
   });
 
   it('should send nothing when the subnets were changed the same way elsewhere', async () => {
