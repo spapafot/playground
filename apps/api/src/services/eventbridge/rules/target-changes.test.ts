@@ -91,6 +91,28 @@ describe('diffTargets', () => {
       expect(toPut[0]?.EcsParameters?.CapacityProviderStrategy).toBeUndefined();
     });
 
+    it.each([
+      ['FARGATE', '1.4.0'],
+      ['EC2', undefined],
+      ['EXTERNAL', undefined],
+    ] as const)(
+      'should send the platform version with %s as %s, as only Fargate has one',
+      (launchType, platformVersion) => {
+        // Arrange
+        const withVersion: Target = {
+          ...current,
+          EcsParameters: { ...current.EcsParameters!, PlatformVersion: '1.4.0' },
+        };
+        const ecsTask = { ...task, launchType };
+
+        // Act
+        const { toPut } = diffTargets([withVersion], [{ id: 'Target1', arn: clusterArn, ecsTask }]);
+
+        // Assert
+        expect(toPut[0]?.EcsParameters?.PlatformVersion).toBe(platformVersion);
+      },
+    );
+
     it('should keep the EXTERNAL launch type', () => {
       const external: Target = {
         ...current,

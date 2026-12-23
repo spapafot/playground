@@ -183,8 +183,8 @@ describe('schedules', () => {
         ecsTask: {
           taskDefinitionArn: 'arn:aws:ecs:new',
           taskCount: 2,
-          launchType: 'EC2',
-          subnets: [],
+          launchType: 'FARGATE',
+          subnets: ['subnet-1'],
           securityGroups: [],
           assignPublicIp: false,
         },

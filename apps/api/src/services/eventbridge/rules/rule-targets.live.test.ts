@@ -218,13 +218,20 @@ describeLive('Rule targets against the live emulator', () => {
     const refused = await update({ ...task, launchType: 'FARGATE' }, [{ arn: queueArn }]);
     const afterRefusal = await live.sendJson<{ rule: RuleDetail }>('GET', taskRulePath);
     const accepted = await update({ ...task, taskCount: 2 });
+    const acceptedTargets = await readTargets();
+    // EventBridge takes a platform version with Fargate only
+    const switched = await update({ ...task, launchType: 'EC2' });
 
     // Assert
     expect(refused.status).toBe(400);
     expect(afterRefusal.rule).toEqual(saved);
     expect(accepted.status).toBe(200);
-    expect(await readTargets()).toMatchObject([
+    expect(acceptedTargets).toMatchObject([
       { ...target, EcsParameters: { ...target.EcsParameters, TaskCount: 2 } },
     ]);
+    expect(switched.status).toBe(200);
+    const [switchedTarget] = await readTargets();
+    expect(switchedTarget?.EcsParameters).toMatchObject({ LaunchType: 'EC2', Group: 'reports' });
+    expect(switchedTarget?.EcsParameters).not.toHaveProperty('PlatformVersion');
   });
 });

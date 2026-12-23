@@ -26,6 +26,7 @@ interface EcsParameters {
   TaskDefinitionArn: string | undefined;
   TaskCount?: number;
   LaunchType?: 'EC2' | 'EXTERNAL' | 'FARGATE';
+  PlatformVersion?: string;
   CapacityProviderStrategy?: Array<{
     capacityProvider: string | undefined;
     weight?: number;
@@ -48,6 +49,8 @@ export function toEcsParameters(task: EcsTask): EcsParameters {
     LaunchType: task.launchType ?? undefined,
     // ECS takes a launch type or a strategy, not both
     ...(task.launchType && { CapacityProviderStrategy: undefined }),
+    // Only Fargate has platform versions, and EventBridge refuses one with the other launch types
+    ...(task.launchType && task.launchType !== 'FARGATE' && { PlatformVersion: undefined }),
     NetworkConfiguration:
       task.subnets.length > 0
         ? {
