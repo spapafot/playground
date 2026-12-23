@@ -11,7 +11,14 @@ import StatusIndicator, {
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { RouterLink } from '../../../components/RouterLink';
-import { vpcPaths } from '../vpc-paths';
+import { ec2Paths } from '../../ec2/ec2-paths';
+import {
+  egressOnlyGatewayPaths,
+  encryptionControlPaths,
+  endpointPaths,
+  natGatewayPaths,
+  vpcPaths,
+} from '../vpc-paths';
 import type { WorkflowStep, WorkflowStepStatus } from './create-vpc-api';
 import { workflowFromState } from './workflow-state';
 import './create-vpc-workflow.css';
@@ -23,13 +30,41 @@ const STEP_STATUS: Record<WorkflowStepStatus, { type: StatusIndicatorProps.Type;
     'not-started': { type: 'pending', label: 'Not started' },
   };
 
-/** The pages Playground has for the IDs a step reports; NAT gateways and endpoints have none. */
+/** The details page of each kind of resource that a step can create, by the prefix of its ID. */
+const DETAILS_PATHS: Readonly<Record<string, (id: string) => string>> = {
+  vpc: vpcPaths.vpc,
+  subnet: vpcPaths.subnet,
+  rtb: vpcPaths.routeTable,
+  igw: vpcPaths.internetGateway,
+  eigw: egressOnlyGatewayPaths.details,
+  eipalloc: ec2Paths.elasticIp,
+  nat: natGatewayPaths.details,
+  vpce: endpointPaths.details,
+  vec: encryptionControlPaths.details,
+};
+
 function resourceHref(resourceId: string): string | null {
-  if (resourceId.startsWith('vpc-')) return vpcPaths.vpc(resourceId);
-  if (resourceId.startsWith('subnet-')) return vpcPaths.subnet(resourceId);
-  if (resourceId.startsWith('rtb-')) return vpcPaths.routeTable(resourceId);
-  if (resourceId.startsWith('igw-')) return vpcPaths.internetGateway(resourceId);
-  return null;
+  const [prefix = ''] = resourceId.split('-');
+  return DETAILS_PATHS[prefix]?.(resourceId) ?? null;
+}
+
+const ELASTIC_IP_PREFIX = 'eipalloc-';
+
+/** A failed run removes nothing, and Delete VPC does not release its Elastic IPs. */
+function StoppedAlert({ steps }: { steps: readonly WorkflowStep[] }) {
+  const hasElasticIp = steps.some((step) => step.resourceId?.startsWith(ELASTIC_IP_PREFIX));
+  return (
+    <Alert type="warning" header="The workflow stopped at the failed step">
+      The resources of the steps before it were created and stay. To remove them, delete the VPC
+      {hasElasticIp && (
+        <span>
+          , then release the Elastic IP addresses on the{' '}
+          <RouterLink href={ec2Paths.elasticIps}>Elastic IPs</RouterLink> page
+        </span>
+      )}
+      .
+    </Alert>
+  );
 }
 
 function StepRow({ step }: { step: WorkflowStep }) {
@@ -87,6 +122,7 @@ export function CreateVpcWorkflowPage() {
             ) : (
               <StatusIndicator type="error">Failed</StatusIndicator>
             )}
+            {workflow.status === 'failed' && <StoppedAlert steps={workflow.steps} />}
             <ol className="playground-workflow-steps" aria-label="Workflow steps">
               {workflow.steps.map((step, index) => (
                 <StepRow key={`${index}-${step.label}`} step={step} />
