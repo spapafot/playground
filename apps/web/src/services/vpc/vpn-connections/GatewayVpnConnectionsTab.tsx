@@ -4,12 +4,17 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { BlocksTable } from '../components/BlocksTable';
 import { ResourceLink } from '../components/network-links';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
-import { customerGatewayPaths, virtualPrivateGatewayPaths, vpnConnectionPaths } from '../vpc-paths';
+import {
+  customerGatewayPaths,
+  transitGatewayPaths,
+  virtualPrivateGatewayPaths,
+  vpnConnectionPaths,
+} from '../vpc-paths';
 import { formatRouting } from './vpn-connection-format';
 import type { VpnConnectionSummary } from './vpn-connections-api';
 import { useVpnConnections } from './vpn-connections-queries';
 
-type GatewayKey = 'customerGatewayId' | 'virtualPrivateGatewayId';
+type GatewayKey = 'customerGatewayId' | 'virtualPrivateGatewayId' | 'transitGatewayId';
 
 const COLUMNS: TableProps.ColumnDefinition<VpnConnectionSummary>[] = [
   { id: 'name', header: 'Name', cell: (connection) => connection.name ?? '-' },
@@ -25,25 +30,30 @@ const COLUMNS: TableProps.ColumnDefinition<VpnConnectionSummary>[] = [
     cell: (connection) => <VpcStateIndicator state={connection.state} />,
   },
 ];
+const CUSTOMER_GATEWAY_COLUMN: TableProps.ColumnDefinition<VpnConnectionSummary> = {
+  id: 'customerGatewayId',
+  header: 'Customer gateway',
+  cell: (connection) => (
+    <ResourceLink paths={customerGatewayPaths} id={connection.customerGatewayId} />
+  ),
+};
 /** The gateway on the other side of the connection. */
 const OTHER_GATEWAY_COLUMNS: Record<
   GatewayKey,
   TableProps.ColumnDefinition<VpnConnectionSummary>
 > = {
   customerGatewayId: {
-    id: 'virtualPrivateGatewayId',
-    header: 'Virtual private gateway',
-    cell: (connection) => (
-      <ResourceLink paths={virtualPrivateGatewayPaths} id={connection.virtualPrivateGatewayId} />
-    ),
+    id: 'targetGatewayId',
+    header: 'Target gateway',
+    cell: ({ virtualPrivateGatewayId, transitGatewayId }) =>
+      transitGatewayId ? (
+        <ResourceLink paths={transitGatewayPaths} id={transitGatewayId} />
+      ) : (
+        <ResourceLink paths={virtualPrivateGatewayPaths} id={virtualPrivateGatewayId} />
+      ),
   },
-  virtualPrivateGatewayId: {
-    id: 'customerGatewayId',
-    header: 'Customer gateway',
-    cell: (connection) => (
-      <ResourceLink paths={customerGatewayPaths} id={connection.customerGatewayId} />
-    ),
-  },
+  virtualPrivateGatewayId: CUSTOMER_GATEWAY_COLUMN,
+  transitGatewayId: CUSTOMER_GATEWAY_COLUMN,
 };
 
 interface GatewayVpnConnectionsTabProps {
@@ -52,7 +62,7 @@ interface GatewayVpnConnectionsTabProps {
   gatewayId: string;
 }
 
-/** The "Site-to-Site VPN connections" tab of a customer or virtual private gateway. */
+/** The "Site-to-Site VPN connections" tab of a customer, virtual private or transit gateway. */
 export function GatewayVpnConnectionsTab({ gatewayKey, gatewayId }: GatewayVpnConnectionsTabProps) {
   const { data = [], error, isPending, refetch } = useVpnConnections();
   if (error) {

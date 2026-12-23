@@ -3,7 +3,12 @@ import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { VpcManageTagsModal } from '../components/VpcManageTagsModal';
-import { encryptionControlPaths, VPC_SEARCH_PARAMS, vpcPaths } from '../vpc-paths';
+import {
+  encryptionControlPaths,
+  transitGatewayAttachmentPaths,
+  VPC_SEARCH_PARAMS,
+  vpcPaths,
+} from '../vpc-paths';
 import { CREATE_DEFAULT_VPC_TITLE, CreateDefaultVpcDialog } from './CreateDefaultVpcDialog';
 import { DeleteVpcModal } from './DeleteVpcModal';
 import { DEFAULT_VPC_DELETE_REASON } from './vpc-display';
@@ -20,6 +25,7 @@ const ACTION_IDS = {
   createFlowLog: 'create-flow-log',
   attach: 'attach',
   attachInternetGateway: 'attach-internet-gateway',
+  attachTransitGateway: 'attach-transit-gateway',
   attachVirtualPrivateGateway: 'attach-virtual-private-gateway',
   createEncryptionControl: 'create-encryption-control',
   manageTags: 'manage-tags',
@@ -47,8 +53,7 @@ interface VpcActions {
 /**
  * The VPC Actions menu, in the console's order with the items Playground builds: Create VPC,
  * Create default VPC, Create flow log, Edit VPC settings, Edit CIDRs, Attach > Internet
- * gateway and Virtual private gateway,
- * Create encryption control, Manage tags, Delete VPC.
+ * gateway, Transit gateway and Virtual private gateway, Create encryption control, Manage tags, Delete VPC.
  */
 export function useVpcActions({ vpc, creation, onDeleted }: VpcActionsOptions): VpcActions {
   const navigate = useNavigate();
@@ -78,6 +83,7 @@ export function useVpcActions({ vpc, creation, onDeleted }: VpcActionsOptions): 
       disabled: noVpc,
       items: [
         { id: ACTION_IDS.attachInternetGateway, text: 'Internet gateway', disabled: noVpc },
+        { id: ACTION_IDS.attachTransitGateway, text: 'Transit gateway', disabled: noVpc },
         {
           id: ACTION_IDS.attachVirtualPrivateGateway,
           text: 'Virtual private gateway',
@@ -117,6 +123,9 @@ export function useVpcActions({ vpc, creation, onDeleted }: VpcActionsOptions): 
     if (id === ACTION_IDS.editCidrs) navigate(vpcPaths.editVpcCidrs(vpc.vpcId));
     if (id === ACTION_IDS.attachInternetGateway) {
       navigate(vpcPaths.attachVpcInternetGateway(vpc.vpcId));
+    }
+    if (id === ACTION_IDS.attachTransitGateway) {
+      navigate(transitGatewayAttachmentPaths.create({ [VPC_SEARCH_PARAMS.vpcId]: vpc.vpcId }));
     }
     if (id === ACTION_IDS.attachVirtualPrivateGateway) {
       navigate(vpcPaths.attachVpcVirtualPrivateGateway(vpc.vpcId));

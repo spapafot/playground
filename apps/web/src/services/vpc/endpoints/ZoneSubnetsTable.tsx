@@ -53,6 +53,8 @@ interface ZoneSubnetsTableProps {
   vpcId: string | null;
   choices: readonly SubnetChoice[];
   onChange: (choices: SubnetChoice[]) => void;
+  /** What the resource does with the subnets. */
+  description?: string;
   /** The zones the service is in; every zone when it is left out. */
   serviceZones?: readonly string[];
   /** Adds the column for a fixed address, with its errors by subnet ID. */
@@ -60,11 +62,12 @@ interface ZoneSubnetsTableProps {
   errorText?: string;
 }
 
-/** The subnets of an interface endpoint: one per Availability Zone, as EC2 allows. */
+/** The subnets of an endpoint or an attachment: one per Availability Zone, as EC2 allows. */
 export function ZoneSubnetsTable({
   vpcId,
   choices,
   onChange,
+  description = 'The endpoint gets a network interface in each of these subnets, one per Availability Zone.',
   serviceZones,
   addressErrors,
   errorText,
@@ -168,11 +171,7 @@ export function ZoneSubnetsTable({
         itemSelectionLabel: (_selection, row) => `Select ${row.zone}`,
       }}
       header={
-        <Header
-          variant="h2"
-          counter={`(${choices.length})`}
-          description="The endpoint gets a network interface in each of these subnets, one per Availability Zone."
-        >
+        <Header variant="h2" counter={`(${choices.length})`} description={description}>
           Subnets
         </Header>
       }

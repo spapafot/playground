@@ -11,6 +11,7 @@ import {
   natGatewayPaths,
   peeringConnectionPaths,
   prefixListPaths,
+  transitGatewayPaths,
   virtualPrivateGatewayPaths,
   vpcPaths,
 } from '../vpc-paths';
@@ -27,6 +28,7 @@ const TARGET_PATHS: Readonly<Record<string, (id: string) => string>> = {
   'peering-connection': peeringConnectionPaths.details,
   'nat-gateway': natGatewayPaths.details,
   'virtual-private-gateway': virtualPrivateGatewayPaths.details,
+  'transit-gateway': transitGatewayPaths.details,
   'gateway-endpoint': endpointPaths.details,
   'gateway-load-balancer-endpoint': endpointPaths.details,
   'network-interface': ec2Paths.networkInterface,

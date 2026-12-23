@@ -13,10 +13,19 @@ import {
   type TunnelDraft,
   validateTunnels,
 } from './tunnel-form';
-import type { VpnConnectionSettings, VpnNetworkCidrs } from './vpn-connections-api';
+import type {
+  InsideIpVersion,
+  VpnConnectionSettings,
+  VpnNetworkCidrs,
+  VpnTargetGateway,
+} from './vpn-connections-api';
+
+export type TargetGatewayType = 'virtual-private-gateway' | 'transit-gateway';
 
 export interface VpnConnectionDraft {
+  targetType: TargetGatewayType;
   virtualPrivateGatewayId: string | null;
+  transitGatewayId: string | null;
   /** Whether the form also creates the customer gateway. */
   isNewCustomerGateway: boolean;
   customerGatewayId: string | null;
@@ -24,17 +33,24 @@ export interface VpnConnectionDraft {
   staticRoutesOnly: boolean;
   staticPrefixes: readonly string[];
   networkCidrs: VpnNetworkCidrs;
+  /** Only for a transit gateway, like the acceleration. */
+  insideIpVersion: InsideIpVersion;
+  enableAcceleration: boolean;
   tunnels: readonly TunnelDraft[];
 }
 
 export const EMPTY_VPN_CONNECTION: VpnConnectionDraft = {
+  targetType: 'virtual-private-gateway',
   virtualPrivateGatewayId: null,
+  transitGatewayId: null,
   isNewCustomerGateway: false,
   customerGatewayId: null,
   newCustomerGateway: EMPTY_CUSTOMER_GATEWAY,
   staticRoutesOnly: false,
   staticPrefixes: [],
   networkCidrs: EMPTY_NETWORK_CIDRS,
+  insideIpVersion: 'ipv4',
+  enableAcceleration: false,
   tunnels: [DEFAULT_TUNNEL, DEFAULT_TUNNEL],
 };
 
@@ -45,21 +61,41 @@ function toCustomerGateway(
   return draft.customerGatewayId ? { id: draft.customerGatewayId } : null;
 }
 
+function toTarget(draft: VpnConnectionDraft): VpnTargetGateway | null {
+  const { transitGatewayId, virtualPrivateGatewayId } = draft;
+  if (draft.targetType === 'transit-gateway') return transitGatewayId ? { transitGatewayId } : null;
+  return virtualPrivateGatewayId ? { virtualPrivateGatewayId } : null;
+}
+
+/** The IP version inside the tunnels, which only a transit gateway lets you choose. */
+export function insideIpVersionOf(draft: VpnConnectionDraft): InsideIpVersion {
+  return draft.targetType === 'transit-gateway' ? draft.insideIpVersion : 'ipv4';
+}
+
+/** The static routes of a transit gateway are in its route tables. */
+export function hasStaticPrefixes(draft: VpnConnectionDraft): boolean {
+  return draft.staticRoutesOnly && draft.targetType === 'virtual-private-gateway';
+}
+
 /** Null while a field is invalid. */
 export function toVpnConnectionSettings(draft: VpnConnectionDraft): VpnConnectionSettings | null {
-  const { virtualPrivateGatewayId, staticRoutesOnly, tunnels } = draft;
+  const { staticRoutesOnly, tunnels } = draft;
+  const target = toTarget(draft);
+  const insideIpVersion = insideIpVersionOf(draft);
   const customerGateway = toCustomerGateway(draft);
-  const networkCidrs = toNetworkCidrs(draft.networkCidrs, 'ipv4');
+  const networkCidrs = toNetworkCidrs(draft.networkCidrs, insideIpVersion);
   // The prefixes are kept but not sent when the routing changes back to dynamic
-  const staticRoutes = staticRoutesOnly ? toStaticRoutes(draft.staticPrefixes) : [];
-  if (!virtualPrivateGatewayId || !customerGateway || !networkCidrs || !staticRoutes) return null;
-  if (validateTunnels(tunnels).some(hasTunnelErrors)) return null;
+  const staticRoutes = hasStaticPrefixes(draft) ? toStaticRoutes(draft.staticPrefixes) : [];
+  if (!target || !customerGateway || !networkCidrs || !staticRoutes) return null;
+  if (validateTunnels(tunnels, insideIpVersion).some(hasTunnelErrors)) return null;
   return {
-    target: { virtualPrivateGatewayId },
+    target,
     customerGateway,
     staticRoutesOnly,
     staticRoutes,
     ...networkCidrs,
+    insideIpVersion,
+    enableAcceleration: draft.targetType === 'transit-gateway' && draft.enableAcceleration,
     tunnels: tunnels.map(toTunnelSettings),
   };
 }

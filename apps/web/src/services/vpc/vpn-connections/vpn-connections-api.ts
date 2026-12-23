@@ -75,12 +75,16 @@ export interface VpnNetworkCidrs {
   remoteNetworkCidr: string;
 }
 
+export type VpnTargetGateway = { virtualPrivateGatewayId: string } | { transitGatewayId: string };
+
 /** The request without the name and the tags. */
 export interface VpnConnectionSettings extends VpnNetworkCidrs {
-  target: { virtualPrivateGatewayId: string };
+  target: VpnTargetGateway;
   customerGateway: { id: string } | CustomerGatewaySettings;
   staticRoutesOnly: boolean;
   staticRoutes: string[];
+  insideIpVersion: InsideIpVersion;
+  enableAcceleration: boolean;
   tunnels: TunnelSettings[];
 }
 

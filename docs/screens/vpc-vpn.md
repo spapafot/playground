@@ -8,7 +8,7 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
 - **Create:** "Name - optional", "BGP ASN" (65000 at first), "IP address", "Certificate ARN - optional", "Device - optional".
   - The ASN is a whole number from 1 to 4294967294. The IP address is an IPv4 or IPv6 address and may stay empty with a certificate.
   - Messages: "Enter a whole number from 1 to 4294967294.", "Enter an IP address such as 203.0.113.10, or a certificate ARN below.", "Enter the ARN of an ACM certificate.", "Enter up to 255 characters."
-- **Details:** Customer gateway ID, State, Type, IP address, BGP ASN, Device, Certificate ARN. Tabs "Site-to-Site VPN connections" and "Tags".
+- **Details:** Customer gateway ID, State, Type, IP address, BGP ASN, Device, Certificate ARN. Tabs "Site-to-Site VPN connections" (with the column "Target gateway", a virtual private gateway or a transit gateway) and "Tags".
 - The delete is refused while a VPN connection uses the gateway; the message names the connection.
 
 ## Virtual private gateways
@@ -29,8 +29,9 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
 
 - **List:** H1 "Site-to-Site VPN connections", columns Name, VPN ID, State, Virtual private gateway, Transit gateway, Customer gateway, Customer gateway address, Routing, Type. Actions: "Download configuration", "Edit static routes" (only with static routing on a virtual private gateway), "Modify VPN connection options", "Modify VPN tunnel options", "Modify VPN tunnel certificate", "Manage tags", "Delete VPN connection".
 - **Create VPN connection:**
-  - "Name - optional", "Virtual private gateway", "Customer gateway" ("Existing", "New"). "Existing" has "Customer gateway ID"; "New" has the fields of Create customer gateway. A new customer gateway is deleted again when the connection fails.
-  - "Routing options": "Dynamic (requires BGP)", "Static". Static shows "Static IP prefixes", one CIDR block per row, with "Add static route" and "Remove".
+  - "Name - optional", "Target gateway type" ("Virtual private gateway", "Transit gateway"), the gateway of that type, "Customer gateway" ("Existing", "New"). "Existing" has "Customer gateway ID"; "New" has the fields of Create customer gateway. A new customer gateway is deleted again when the connection fails.
+  - "Routing options": "Dynamic (requires BGP)", "Static". Static shows "Static IP prefixes", one CIDR block per row, with "Add static route" and "Remove". With a transit gateway it shows none, because the static routes are in the transit gateway route table.
+  - Only with a transit gateway: "Tunnel inside IP version" ("IPv4", "IPv6") and the checkbox "Enable acceleration".
   - "Local IPv4 network CIDR - optional", "Remote IPv4 network CIDR - optional", both `0.0.0.0/0` when empty.
   - "Tunnel 1 options - optional" and "Tunnel 2 options - optional", closed until opened or until a field inside has an error. The fields are the ones of "Tunnel options" below, filled with the defaults of EC2.
   - One connection per pair of gateways: a second one is refused with the ID of the first.

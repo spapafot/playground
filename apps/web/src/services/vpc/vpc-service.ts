@@ -16,6 +16,9 @@ import { peeringConnectionsRoutes } from './peering-connections/peering-connecti
 import { prefixListsRoutes } from './prefix-lists/prefix-lists-routes';
 import { routeTablesRoutes } from './route-tables/route-tables-routes';
 import { subnetsRoutes } from './subnets/subnets-routes';
+import { transitGatewayAttachmentsRoutes } from './transit-gateway-attachments/attachments-routes';
+import { transitGatewayRouteTablesRoutes } from './transit-gateway-route-tables/route-tables-routes';
+import { transitGatewaysRoutes } from './transit-gateways/transit-gateways-routes';
 import { virtualPrivateGatewaysRoutes } from './virtual-private-gateways/virtual-private-gateways-routes';
 import { vpnConnectionsRoutes } from './vpn-connections/vpn-connections-routes';
 import { VpcFilterSlot } from './vpc-filter/VpcFilterSlot';
@@ -28,6 +31,9 @@ import {
   networkAclPaths,
   peeringConnectionPaths,
   prefixListPaths,
+  transitGatewayAttachmentPaths,
+  transitGatewayPaths,
+  transitGatewayRouteTablePaths,
   virtualPrivateGatewayPaths,
   vpnConnectionPaths,
   VPC_BASE_PATH,
@@ -87,6 +93,24 @@ const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
       { type: 'link', text: 'Site-to-Site VPN connections', href: vpnConnectionPaths.list },
     ],
   },
+  {
+    type: 'section',
+    text: 'Transit gateways',
+    defaultExpanded: true,
+    items: [
+      { type: 'link', text: 'Transit gateways', href: transitGatewayPaths.list },
+      {
+        type: 'link',
+        text: 'Transit gateway attachments',
+        href: transitGatewayAttachmentPaths.list,
+      },
+      {
+        type: 'link',
+        text: 'Transit gateway route tables',
+        href: transitGatewayRouteTablePaths.list,
+      },
+    ],
+  },
 ];
 
 export const vpcService: ServiceDefinition = {
@@ -122,6 +146,9 @@ export const vpcService: ServiceDefinition = {
     ...customerGatewaysRoutes,
     ...virtualPrivateGatewaysRoutes,
     ...vpnConnectionsRoutes,
+    ...transitGatewaysRoutes,
+    ...transitGatewayAttachmentsRoutes,
+    ...transitGatewayRouteTablesRoutes,
     ...flowLogsRoutes,
   ],
 };

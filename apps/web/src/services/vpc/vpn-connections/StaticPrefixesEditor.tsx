@@ -1,6 +1,4 @@
-import AttributeEditor from '@cloudscape-design/components/attribute-editor';
-import Input from '@cloudscape-design/components/input';
-
+import { CidrListEditor } from '../components/CidrListEditor';
 import { MAX_STATIC_PREFIXES, validateStaticPrefixes } from './static-prefixes';
 
 interface StaticPrefixesEditorProps {
@@ -15,37 +13,18 @@ export function StaticPrefixesEditor({
   showErrors,
   onChange,
 }: StaticPrefixesEditorProps) {
-  const errors = showErrors ? validateStaticPrefixes(prefixes) : [];
-  const isFull = prefixes.length >= MAX_STATIC_PREFIXES;
   return (
-    <AttributeEditor
-      items={prefixes.map((cidr) => ({ cidr }))}
-      definition={[
-        {
-          label: 'Static IP prefixes',
-          errorText: (_item, index) => errors[index],
-          control: ({ cidr }, index) => (
-            <Input
-              value={cidr}
-              placeholder="192.168.0.0/24"
-              ariaLabel={`Static IP prefix ${index + 1}`}
-              onChange={({ detail }) =>
-                onChange(prefixes.map((prefix, item) => (item === index ? detail.value : prefix)))
-              }
-            />
-          ),
-        },
-      ]}
+    <CidrListEditor
+      label="Static IP prefixes"
+      itemLabel="Static IP prefix"
+      cidrs={prefixes}
+      errors={showErrors ? validateStaticPrefixes(prefixes) : undefined}
+      maxCount={MAX_STATIC_PREFIXES}
+      placeholder="192.168.0.0/24"
       addButtonText="Add static route"
-      disableAddButton={isFull}
-      additionalInfo={isFull ? 'The connection has its maximum number of routes.' : undefined}
-      removeButtonText="Remove"
-      removeButtonAriaLabel={({ cidr }) => `Remove static route ${cidr}`}
-      empty="No static routes."
-      onAddButtonClick={() => onChange([...prefixes, ''])}
-      onRemoveButtonClick={({ detail }) =>
-        onChange(prefixes.filter((_prefix, index) => index !== detail.itemIndex))
-      }
+      fullText="The connection has its maximum number of routes."
+      emptyText="No static routes."
+      onChange={onChange}
     />
   );
 }

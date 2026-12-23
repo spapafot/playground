@@ -1,6 +1,6 @@
 # Amazon VPC screen specs
 
-Amazon Virtual Private Cloud (Wave 4). Labels are verbatim from the real console unless marked "(convention)". VPC calls are EC2 API calls: the API module `vpc` builds its own EC2 client, and the web service `vpc` sits next to EC2. Security groups, Elastic IPs and network interfaces stay in the EC2 service; the VPC side nav links to the EC2 pages. `docs/service-coverage/vpc.md` records what is built. `vpc-gateways.md` specifies NAT gateways and the other gateways, `vpc-security.md` network ACLs, `vpc-endpoints.md` endpoints.
+Amazon Virtual Private Cloud (Wave 4). Labels are verbatim from the real console unless marked "(convention)". VPC calls are EC2 API calls: the API module `vpc` builds its own EC2 client, and the web service `vpc` sits next to EC2. Security groups, Elastic IPs and network interfaces stay in the EC2 service; the VPC side nav links to the EC2 pages. `docs/service-coverage/vpc.md` records what is built. `vpc-gateways.md` specifies NAT gateways and the other gateways, `vpc-security.md` network ACLs, `vpc-endpoints.md` endpoints, `vpc-vpn.md` the VPN pages, `vpc-transit-gateways.md` transit gateways.
 
 ## Captures
 
@@ -62,86 +62,97 @@ All 11 are saved console pages of 2026-11-14:
 
 Static segments are registered before the ID parameters.
 
-| Route                                                             | Page                                                                                                         |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `/vpc/home`                                                       | VPC dashboard (the service's home)                                                                           |
-| `/vpc/vpcs`                                                       | Your VPCs                                                                                                    |
-| `/vpc/vpcs/encryption-controls`                                   | VPC encryption controls                                                                                      |
-| `/vpc/vpcs/encryption-controls/create`                            | Create encryption control                                                                                    |
-| `/vpc/vpcs/encryption-controls/:encryptionControlId`              | Encryption control details, `?tab=exclusions` (default), `blocking-resources`, `tags`                        |
-| `/vpc/vpcs/encryption-controls/:encryptionControlId/modify`       | Modify encryption control                                                                                    |
-| `/vpc/vpcs/create`                                                | Create VPC; `?mode=more` opens "VPC and more"                                                                |
-| `/vpc/vpcs/create/workflow`                                       | Create VPC workflow (result of VPC and more)                                                                 |
-| `/vpc/vpcs/:vpcId`                                                | VPC details; `?tab=resource-map` (default), `cidrs`, `flow-logs`, `tags`                                     |
-| `/vpc/vpcs/:vpcId/edit-settings`                                  | Edit VPC settings                                                                                            |
-| `/vpc/vpcs/:vpcId/edit-cidrs`                                     | Edit CIDRs                                                                                                   |
-| `/vpc/vpcs/:vpcId/attach-internet-gateway`                        | Attach internet gateway                                                                                      |
-| `/vpc/vpcs/:vpcId/attach-virtual-private-gateway`                 | Attach virtual private gateway (`vpc-vpn.md`)                                                                |
-| `/vpc/flow-logs/create`                                           | Create flow log; `?resourceIds=` one VPC, or subnets separated by commas                                     |
-| `/vpc/subnets`                                                    | Subnets                                                                                                      |
-| `/vpc/subnets/create`                                             | Create subnet; `?vpcId=` preselects the VPC                                                                  |
-| `/vpc/subnets/:subnetId`                                          | Subnet details; `?tab=flow-logs` (default), `route-table`, `network-acl`, `cidr-reservations`, `tags`        |
-| `/vpc/subnets/:subnetId/edit-settings`                            | Edit subnet settings                                                                                         |
-| `/vpc/subnets/:subnetId/edit-ipv6-cidrs`                          | Edit IPv6 CIDRs                                                                                              |
-| `/vpc/subnets/:subnetId/edit-cidr-reservations`                   | Edit CIDR reservations                                                                                       |
-| `/vpc/subnets/:subnetId/edit-route-table-association`             | Edit route table association                                                                                 |
-| `/vpc/subnets/:subnetId/edit-network-acl-association`             | Edit network ACL association                                                                                 |
-| `/vpc/route-tables`                                               | Route tables                                                                                                 |
-| `/vpc/route-tables/create`                                        | Create route table; `?vpcId=`                                                                                |
-| `/vpc/route-tables/:routeTableId`                                 | Route table details; `?tab=routes` (default), `subnet-associations`, `edge-associations`, `tags`             |
-| `/vpc/route-tables/:routeTableId/edit-routes`                     | Edit routes                                                                                                  |
-| `/vpc/route-tables/:routeTableId/edit-subnet-associations`        | Edit subnet associations                                                                                     |
-| `/vpc/route-tables/:routeTableId/edit-edge-associations`          | Edit edge associations                                                                                       |
-| `/vpc/route-tables/:routeTableId/edit-route-propagation`          | Edit route propagation (`vpc-vpn.md`)                                                                        |
-| `/vpc/internet-gateways`                                          | Internet gateways                                                                                            |
-| `/vpc/internet-gateways/create`                                   | Create internet gateway                                                                                      |
-| `/vpc/internet-gateways/:internetGatewayId`                       | Internet gateway details; `?tab=tags`                                                                        |
-| `/vpc/internet-gateways/:internetGatewayId/attach`                | Attach to VPC                                                                                                |
-| `/vpc/nat-gateways`                                               | NAT gateways (`vpc-gateways.md`)                                                                             |
-| `/vpc/nat-gateways/create`                                        | Create NAT gateway                                                                                           |
-| `/vpc/nat-gateways/:natGatewayId`                                 | NAT gateway details; `?tab=secondary-addresses` (default), `monitoring`, `tags`                              |
-| `/vpc/nat-gateways/:natGatewayId/edit-secondary-addresses`        | Edit secondary IP address associations                                                                       |
-| `/vpc/egress-only-internet-gateways`                              | Egress-only internet gateways (`vpc-gateways.md`)                                                            |
-| `/vpc/egress-only-internet-gateways/create`                       | Create egress-only internet gateway                                                                          |
-| `/vpc/egress-only-internet-gateways/:egressOnlyInternetGatewayId` | Egress-only internet gateway details                                                                         |
-| `/vpc/dhcp-option-sets`                                           | DHCP option sets (`vpc-gateways.md`)                                                                         |
-| `/vpc/dhcp-option-sets/create`                                    | Create DHCP option set                                                                                       |
-| `/vpc/dhcp-option-sets/:dhcpOptionsId`                            | DHCP option set details                                                                                      |
-| `/vpc/managed-prefix-lists`                                       | Managed prefix lists (`vpc-gateways.md`)                                                                     |
-| `/vpc/managed-prefix-lists/create`                                | Create prefix list                                                                                           |
-| `/vpc/managed-prefix-lists/:prefixListId`                         | Prefix list details; `?tab=entries` (default), `associations`, `tags`                                        |
-| `/vpc/managed-prefix-lists/:prefixListId/modify`                  | Modify prefix list                                                                                           |
-| `/vpc/managed-prefix-lists/:prefixListId/restore`                 | Restore prefix list                                                                                          |
-| `/vpc/peering-connections`                                        | Peering connections (`vpc-gateways.md`)                                                                      |
-| `/vpc/peering-connections/create`                                 | Create peering connection; `?vpcId=` preselects the requester                                                |
-| `/vpc/peering-connections/:peeringConnectionId`                   | Peering connection details; `?tab=` `dns` (default), `route-tables`, `tags`                                  |
-| `/vpc/peering-connections/:peeringConnectionId/edit-dns-settings` | Edit DNS settings                                                                                            |
-| `/vpc/network-acls`                                               | Network ACLs (`vpc-security.md`)                                                                             |
-| `/vpc/network-acls/create`                                        | Create network ACL; `?vpcId=`                                                                                |
-| `/vpc/network-acls/:networkAclId`                                 | Network ACL details; `?tab=inbound-rules` (default), `outbound-rules`, `subnet-associations`, `tags`         |
-| `/vpc/network-acls/:networkAclId/edit-inbound-rules`              | Edit inbound rules                                                                                           |
-| `/vpc/network-acls/:networkAclId/edit-outbound-rules`             | Edit outbound rules                                                                                          |
-| `/vpc/network-acls/:networkAclId/edit-subnet-associations`        | Edit subnet associations                                                                                     |
-| `/vpc/endpoints`                                                  | Endpoints (`vpc-endpoints.md`)                                                                               |
-| `/vpc/endpoints/create`                                           | Create endpoint                                                                                              |
-| `/vpc/endpoints/:endpointId`                                      | Endpoint details; `?tab=` `route-tables` or `subnets` (default by type), `security-groups`, `policy`, `tags` |
-| `/vpc/endpoints/:endpointId/manage-route-tables`                  | Manage route tables                                                                                          |
-| `/vpc/endpoints/:endpointId/manage-subnets`                       | Manage subnets                                                                                               |
-| `/vpc/endpoints/:endpointId/manage-security-groups`               | Manage security groups                                                                                       |
-| `/vpc/endpoints/:endpointId/manage-policy`                        | Manage policy                                                                                                |
-| `/vpc/customer-gateways`                                          | Customer gateways (`vpc-vpn.md`)                                                                             |
-| `/vpc/customer-gateways/create`                                   | Create customer gateway                                                                                      |
-| `/vpc/customer-gateways/:customerGatewayId`                       | Customer gateway details                                                                                     |
-| `/vpc/virtual-private-gateways`                                   | Virtual private gateways (`vpc-vpn.md`)                                                                      |
-| `/vpc/virtual-private-gateways/create`                            | Create virtual private gateway                                                                               |
-| `/vpc/virtual-private-gateways/:virtualPrivateGatewayId`          | Virtual private gateway details                                                                              |
-| `/vpc/virtual-private-gateways/:virtualPrivateGatewayId/attach`   | Attach to VPC                                                                                                |
-| `/vpc/vpn-connections`                                            | Site-to-Site VPN connections (`vpc-vpn.md`)                                                                  |
-| `/vpc/vpn-connections/create`                                     | Create VPN connection                                                                                        |
-| `/vpc/vpn-connections/:vpnConnectionId`                           | VPN connection details                                                                                       |
-| `/vpc/vpn-connections/:vpnConnectionId/edit-static-routes`        | Edit static routes                                                                                           |
-| `/vpc/vpn-connections/:vpnConnectionId/modify-options`            | Modify VPN connection options                                                                                |
-| `/vpc/vpn-connections/:vpnConnectionId/modify-tunnel-options`     | Modify VPN tunnel options                                                                                    |
+| Route                                                                 | Page                                                                                                         |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `/vpc/home`                                                           | VPC dashboard (the service's home)                                                                           |
+| `/vpc/vpcs`                                                           | Your VPCs                                                                                                    |
+| `/vpc/vpcs/encryption-controls`                                       | VPC encryption controls                                                                                      |
+| `/vpc/vpcs/encryption-controls/create`                                | Create encryption control                                                                                    |
+| `/vpc/vpcs/encryption-controls/:encryptionControlId`                  | Encryption control details, `?tab=exclusions` (default), `blocking-resources`, `tags`                        |
+| `/vpc/vpcs/encryption-controls/:encryptionControlId/modify`           | Modify encryption control                                                                                    |
+| `/vpc/vpcs/create`                                                    | Create VPC; `?mode=more` opens "VPC and more"                                                                |
+| `/vpc/vpcs/create/workflow`                                           | Create VPC workflow (result of VPC and more)                                                                 |
+| `/vpc/vpcs/:vpcId`                                                    | VPC details; `?tab=resource-map` (default), `cidrs`, `flow-logs`, `tags`                                     |
+| `/vpc/vpcs/:vpcId/edit-settings`                                      | Edit VPC settings                                                                                            |
+| `/vpc/vpcs/:vpcId/edit-cidrs`                                         | Edit CIDRs                                                                                                   |
+| `/vpc/vpcs/:vpcId/attach-internet-gateway`                            | Attach internet gateway                                                                                      |
+| `/vpc/vpcs/:vpcId/attach-virtual-private-gateway`                     | Attach virtual private gateway (`vpc-vpn.md`)                                                                |
+| `/vpc/flow-logs/create`                                               | Create flow log; `?resourceIds=` one VPC, or subnets separated by commas                                     |
+| `/vpc/subnets`                                                        | Subnets                                                                                                      |
+| `/vpc/subnets/create`                                                 | Create subnet; `?vpcId=` preselects the VPC                                                                  |
+| `/vpc/subnets/:subnetId`                                              | Subnet details; `?tab=flow-logs` (default), `route-table`, `network-acl`, `cidr-reservations`, `tags`        |
+| `/vpc/subnets/:subnetId/edit-settings`                                | Edit subnet settings                                                                                         |
+| `/vpc/subnets/:subnetId/edit-ipv6-cidrs`                              | Edit IPv6 CIDRs                                                                                              |
+| `/vpc/subnets/:subnetId/edit-cidr-reservations`                       | Edit CIDR reservations                                                                                       |
+| `/vpc/subnets/:subnetId/edit-route-table-association`                 | Edit route table association                                                                                 |
+| `/vpc/subnets/:subnetId/edit-network-acl-association`                 | Edit network ACL association                                                                                 |
+| `/vpc/route-tables`                                                   | Route tables                                                                                                 |
+| `/vpc/route-tables/create`                                            | Create route table; `?vpcId=`                                                                                |
+| `/vpc/route-tables/:routeTableId`                                     | Route table details; `?tab=routes` (default), `subnet-associations`, `edge-associations`, `tags`             |
+| `/vpc/route-tables/:routeTableId/edit-routes`                         | Edit routes                                                                                                  |
+| `/vpc/route-tables/:routeTableId/edit-subnet-associations`            | Edit subnet associations                                                                                     |
+| `/vpc/route-tables/:routeTableId/edit-edge-associations`              | Edit edge associations                                                                                       |
+| `/vpc/route-tables/:routeTableId/edit-route-propagation`              | Edit route propagation (`vpc-vpn.md`)                                                                        |
+| `/vpc/internet-gateways`                                              | Internet gateways                                                                                            |
+| `/vpc/internet-gateways/create`                                       | Create internet gateway                                                                                      |
+| `/vpc/internet-gateways/:internetGatewayId`                           | Internet gateway details; `?tab=tags`                                                                        |
+| `/vpc/internet-gateways/:internetGatewayId/attach`                    | Attach to VPC                                                                                                |
+| `/vpc/nat-gateways`                                                   | NAT gateways (`vpc-gateways.md`)                                                                             |
+| `/vpc/nat-gateways/create`                                            | Create NAT gateway                                                                                           |
+| `/vpc/nat-gateways/:natGatewayId`                                     | NAT gateway details; `?tab=secondary-addresses` (default), `monitoring`, `tags`                              |
+| `/vpc/nat-gateways/:natGatewayId/edit-secondary-addresses`            | Edit secondary IP address associations                                                                       |
+| `/vpc/egress-only-internet-gateways`                                  | Egress-only internet gateways (`vpc-gateways.md`)                                                            |
+| `/vpc/egress-only-internet-gateways/create`                           | Create egress-only internet gateway                                                                          |
+| `/vpc/egress-only-internet-gateways/:egressOnlyInternetGatewayId`     | Egress-only internet gateway details                                                                         |
+| `/vpc/dhcp-option-sets`                                               | DHCP option sets (`vpc-gateways.md`)                                                                         |
+| `/vpc/dhcp-option-sets/create`                                        | Create DHCP option set                                                                                       |
+| `/vpc/dhcp-option-sets/:dhcpOptionsId`                                | DHCP option set details                                                                                      |
+| `/vpc/managed-prefix-lists`                                           | Managed prefix lists (`vpc-gateways.md`)                                                                     |
+| `/vpc/managed-prefix-lists/create`                                    | Create prefix list                                                                                           |
+| `/vpc/managed-prefix-lists/:prefixListId`                             | Prefix list details; `?tab=entries` (default), `associations`, `tags`                                        |
+| `/vpc/managed-prefix-lists/:prefixListId/modify`                      | Modify prefix list                                                                                           |
+| `/vpc/managed-prefix-lists/:prefixListId/restore`                     | Restore prefix list                                                                                          |
+| `/vpc/peering-connections`                                            | Peering connections (`vpc-gateways.md`)                                                                      |
+| `/vpc/peering-connections/create`                                     | Create peering connection; `?vpcId=` preselects the requester                                                |
+| `/vpc/peering-connections/:peeringConnectionId`                       | Peering connection details; `?tab=` `dns` (default), `route-tables`, `tags`                                  |
+| `/vpc/peering-connections/:peeringConnectionId/edit-dns-settings`     | Edit DNS settings                                                                                            |
+| `/vpc/network-acls`                                                   | Network ACLs (`vpc-security.md`)                                                                             |
+| `/vpc/network-acls/create`                                            | Create network ACL; `?vpcId=`                                                                                |
+| `/vpc/network-acls/:networkAclId`                                     | Network ACL details; `?tab=inbound-rules` (default), `outbound-rules`, `subnet-associations`, `tags`         |
+| `/vpc/network-acls/:networkAclId/edit-inbound-rules`                  | Edit inbound rules                                                                                           |
+| `/vpc/network-acls/:networkAclId/edit-outbound-rules`                 | Edit outbound rules                                                                                          |
+| `/vpc/network-acls/:networkAclId/edit-subnet-associations`            | Edit subnet associations                                                                                     |
+| `/vpc/endpoints`                                                      | Endpoints (`vpc-endpoints.md`)                                                                               |
+| `/vpc/endpoints/create`                                               | Create endpoint                                                                                              |
+| `/vpc/endpoints/:endpointId`                                          | Endpoint details; `?tab=` `route-tables` or `subnets` (default by type), `security-groups`, `policy`, `tags` |
+| `/vpc/endpoints/:endpointId/manage-route-tables`                      | Manage route tables                                                                                          |
+| `/vpc/endpoints/:endpointId/manage-subnets`                           | Manage subnets                                                                                               |
+| `/vpc/endpoints/:endpointId/manage-security-groups`                   | Manage security groups                                                                                       |
+| `/vpc/endpoints/:endpointId/manage-policy`                            | Manage policy                                                                                                |
+| `/vpc/customer-gateways`                                              | Customer gateways (`vpc-vpn.md`)                                                                             |
+| `/vpc/customer-gateways/create`                                       | Create customer gateway                                                                                      |
+| `/vpc/customer-gateways/:customerGatewayId`                           | Customer gateway details                                                                                     |
+| `/vpc/virtual-private-gateways`                                       | Virtual private gateways (`vpc-vpn.md`)                                                                      |
+| `/vpc/virtual-private-gateways/create`                                | Create virtual private gateway                                                                               |
+| `/vpc/virtual-private-gateways/:virtualPrivateGatewayId`              | Virtual private gateway details                                                                              |
+| `/vpc/virtual-private-gateways/:virtualPrivateGatewayId/attach`       | Attach to VPC                                                                                                |
+| `/vpc/vpn-connections`                                                | Site-to-Site VPN connections (`vpc-vpn.md`)                                                                  |
+| `/vpc/vpn-connections/create`                                         | Create VPN connection                                                                                        |
+| `/vpc/vpn-connections/:vpnConnectionId`                               | VPN connection details                                                                                       |
+| `/vpc/vpn-connections/:vpnConnectionId/edit-static-routes`            | Edit static routes                                                                                           |
+| `/vpc/vpn-connections/:vpnConnectionId/modify-options`                | Modify VPN connection options                                                                                |
+| `/vpc/vpn-connections/:vpnConnectionId/modify-tunnel-options`         | Modify VPN tunnel options                                                                                    |
+| `/vpc/transit-gateways`                                               | Transit gateways (`vpc-transit-gateways.md`)                                                                 |
+| `/vpc/transit-gateways/create`                                        | Create transit gateway                                                                                       |
+| `/vpc/transit-gateways/:transitGatewayId`                             | Transit gateway details                                                                                      |
+| `/vpc/transit-gateways/:transitGatewayId/modify`                      | Modify transit gateway                                                                                       |
+| `/vpc/transit-gateway-attachments`                                    | Transit gateway attachments                                                                                  |
+| `/vpc/transit-gateway-attachments/create`                             | Create transit gateway attachment, `?transitGatewayId=` and `?vpcId=` preselect                              |
+| `/vpc/transit-gateway-attachments/:transitGatewayAttachmentId`        | Transit gateway attachment details                                                                           |
+| `/vpc/transit-gateway-attachments/:transitGatewayAttachmentId/modify` | Modify transit gateway attachment                                                                            |
+| `/vpc/transit-gateway-route-tables`                                   | Transit gateway route tables                                                                                 |
+| `/vpc/transit-gateway-route-tables/create`                            | Create transit gateway route table, `?transitGatewayId=` preselects                                          |
+| `/vpc/transit-gateway-route-tables/:transitGatewayRouteTableId`       | Transit gateway route table details                                                                          |
 
 ## VPC dashboard (01)
 
@@ -155,7 +166,7 @@ Static segments are registered before the ID parameters.
 
 - H1 "Your VPCs". Tabs "VPCs" | "VPC encryption controls" (captured). Each tab has its own path.
 - Table header "Your VPCs (`<n>`)" + Info. Actions, in order: refresh icon button ("Refresh VPCs"), "Actions", "Create VPC" (primary).
-- **Actions menu**, captured order: Create VPC; Create default VPC; Create flow log; Edit VPC settings; Edit CIDRs; Attach > Internet gateway, Transit gateway, Virtual private gateway; Manage middlebox routes; Create encryption control; Manage tags; Delete VPC. Playground lists: "Create VPC", "Create default VPC" (disabled while the Region has a default VPC: "This Region already has a default VPC."), "Create flow log", "Edit VPC settings", "Edit CIDRs", "Attach" > "Internet gateway" and "Virtual private gateway", "Create encryption control" (disabled when the VPC has one: "This VPC already has an encryption control."), "Manage tags", "Delete VPC". Single selection; the selection-dependent items stay disabled until a row is selected.
+- **Actions menu**, captured order: Create VPC; Create default VPC; Create flow log; Edit VPC settings; Edit CIDRs; Attach > Internet gateway, Transit gateway, Virtual private gateway; Manage middlebox routes; Create encryption control; Manage tags; Delete VPC. Playground lists: "Create VPC", "Create default VPC" (disabled while the Region has a default VPC: "This Region already has a default VPC."), "Create flow log", "Edit VPC settings", "Edit CIDRs", "Attach" > "Internet gateway", "Transit gateway" (opens Create transit gateway attachment) and "Virtual private gateway", "Create encryption control" (disabled when the VPC has one: "This VPC already has an encryption control."), "Manage tags", "Delete VPC". Single selection; the selection-dependent items stay disabled until a row is selected.
 - **Create default VPC** (built without a capture): a dialog with the button "Create default VPC" and the text "This Region has no default VPC. A new one gets:" with a list of the VPC (`172.31.0.0/16`), a default subnet in each Availability Zone, an internet gateway with its route, the default security group and the default network ACL. Flash "The default VPC was created.". Playground never deletes the default VPC, so the action is for one deleted with another tool.
 - Property filter, placeholder "Filter VPCs by attribute or tag"; pagination and Preferences.
 - **Columns**, captured order: Name | VPC ID | State | Encryption control ID | Encryption control mode | Block Public Access | IPv4 CIDR | IPv6 CIDR | DHCP option set | Main route table | Main network ACL | Tenancy | Default VPC | Owner ID.

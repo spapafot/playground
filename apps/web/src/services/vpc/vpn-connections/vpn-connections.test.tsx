@@ -11,6 +11,11 @@ import {
 } from '../../../test/test-utils';
 import { downloadTextFile } from '../../../utils/download-text-file';
 import {
+  transitGateway,
+  TRANSIT_GATEWAY_ID,
+  TRANSIT_GATEWAYS_API,
+} from '../transit-gateways/transit-gateway-test-data';
+import {
   CONNECTION_API,
   CONNECTION_ID,
   CONNECTIONS_API,
@@ -156,6 +161,43 @@ describe('Create VPN connection', () => {
       localNetworkCidr: '0.0.0.0/0',
       remoteNetworkCidr: '0.0.0.0/0',
       tunnels: [{ ikeVersions: ['ikev1', 'ikev2'] }, { startupAction: 'add' }],
+    });
+  });
+
+  it('should create a connection to a transit gateway with IPv6 inside the tunnels', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...GATEWAY_MOCKS,
+      [TRANSIT_GATEWAYS_API]: { body: { transitGateways: [transitGateway()] } },
+      [`POST ${CONNECTIONS_API}`]: { status: 201, body: { vpnConnection: vpnConnection() } },
+      [CONNECTION_API]: { body: { vpnConnection: vpnConnection() } },
+    });
+    renderApp(`${LIST_PATH}/create`);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: 'Transit gateway' }));
+    await user.click(screen.getByRole('button', { name: /^Transit gateway/ }));
+    await user.click(await screen.findByRole('option', { name: new RegExp(TRANSIT_GATEWAY_ID) }));
+    await user.click(screen.getByRole('button', { name: /^Customer gateway ID/ }));
+    await user.click(await screen.findByRole('option', { name: /cgw-0aaa/ }));
+    await user.click(screen.getByRole('radio', { name: 'Static' }));
+    expect(screen.queryByRole('button', { name: 'Add static route' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'IPv6' }));
+    await user.click(screen.getByRole('checkbox', { name: /^Enable acceleration/ }));
+    await user.click(screen.getByRole('button', { name: 'Create VPN connection' }));
+
+    // Assert
+    await screen.findByRole('heading', { level: 1, name: CONNECTION_ID });
+    const [body] = getRequestBodies(fetchMock, 'POST', CONNECTIONS_API);
+    expect(body).toMatchObject({
+      target: { transitGatewayId: TRANSIT_GATEWAY_ID },
+      staticRoutesOnly: true,
+      staticRoutes: [],
+      insideIpVersion: 'ipv6',
+      enableAcceleration: true,
+      localNetworkCidr: '::/0',
+      remoteNetworkCidr: '::/0',
     });
   });
 
@@ -308,7 +350,7 @@ describe('changes of a VPN connection', () => {
     await user.type(screen.getByRole('textbox', { name: /Static IP prefix 2/ }), '192.168.0.0/24');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText('This prefix is already in the list.')).toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: /^Remove static route/ })[1]!);
+    await user.click(screen.getAllByRole('button', { name: /^Remove Static IP prefix/ })[1]!);
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert

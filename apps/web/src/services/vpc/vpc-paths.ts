@@ -19,6 +19,8 @@ export const VPC_SEARCH_PARAMS = {
   mode: 'mode',
   /** Create subnet and Create route table: the VPC to preselect. */
   vpcId: 'vpcId',
+  /** Create transit gateway attachment and route table: the gateway to preselect. */
+  transitGatewayId: 'transitGatewayId',
   /** Create flow log: the VPCs or subnets to record, separated by commas. */
   resourceIds: 'resourceIds',
 } as const;
@@ -172,4 +174,13 @@ export const virtualPrivateGatewayPaths = resourcePaths(
   'virtualPrivateGatewayId',
 );
 export const vpnConnectionPaths = resourcePaths('vpn-connections', 'vpnConnectionId');
+export const transitGatewayPaths = resourcePaths('transit-gateways', 'transitGatewayId');
+export const transitGatewayAttachmentPaths = resourcePaths(
+  'transit-gateway-attachments',
+  'transitGatewayAttachmentId',
+);
+export const transitGatewayRouteTablePaths = resourcePaths(
+  'transit-gateway-route-tables',
+  'transitGatewayRouteTableId',
+);
 export const endpointPaths = resourcePaths('endpoints', 'endpointId');

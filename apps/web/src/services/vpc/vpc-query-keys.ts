@@ -22,6 +22,9 @@ export const VPC_QUERY_AREAS = [
   'customer-gateways',
   'virtual-private-gateways',
   'vpn-connections',
+  'transit-gateways',
+  'transit-gateway-attachments',
+  'transit-gateway-route-tables',
   'flow-logs',
 ] as const;
 export type VpcQueryArea = (typeof VPC_QUERY_AREAS)[number];

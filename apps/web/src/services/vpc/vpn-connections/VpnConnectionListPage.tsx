@@ -6,7 +6,12 @@ import { editableNameColumn, useInlineNameEdit } from '../components/inline-name
 import { ResourceLink } from '../components/network-links';
 import { VpcResourceList } from '../components/VpcResourceList';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
-import { customerGatewayPaths, virtualPrivateGatewayPaths, vpnConnectionPaths } from '../vpc-paths';
+import {
+  customerGatewayPaths,
+  transitGatewayPaths,
+  virtualPrivateGatewayPaths,
+  vpnConnectionPaths,
+} from '../vpc-paths';
 import { useVpnConnectionActions } from './vpn-connection-actions';
 import { formatRouting } from './vpn-connection-format';
 import type { VpnConnectionSummary } from './vpn-connections-api';
@@ -41,7 +46,9 @@ const COLUMNS: TableProps.ColumnDefinition<VpnConnectionSummary>[] = [
   {
     id: 'transitGatewayId',
     header: 'Transit gateway',
-    cell: (connection) => formatValue(connection.transitGatewayId),
+    cell: (connection) => (
+      <ResourceLink paths={transitGatewayPaths} id={connection.transitGatewayId} />
+    ),
     sortingField: 'transitGatewayId',
   },
   {

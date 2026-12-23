@@ -14,7 +14,12 @@ import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { TagsTab } from '../components/TagsTab';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
 import { formatYesNo } from '../vpc-format';
-import { customerGatewayPaths, virtualPrivateGatewayPaths, vpnConnectionPaths } from '../vpc-paths';
+import {
+  customerGatewayPaths,
+  transitGatewayPaths,
+  virtualPrivateGatewayPaths,
+  vpnConnectionPaths,
+} from '../vpc-paths';
 import { TunnelDetailsTab } from './TunnelDetailsTab';
 import { getNoStaticRoutesReason, useVpnConnectionActions } from './vpn-connection-actions';
 import { formatRouting } from './vpn-connection-format';
@@ -76,7 +81,10 @@ function VpnConnectionDetails({ connection }: { connection: VpnConnectionDetail 
               />
             ),
           },
-          { label: 'Transit gateway', value: formatValue(connection.transitGatewayId) },
+          {
+            label: 'Transit gateway',
+            value: <ResourceLink paths={transitGatewayPaths} id={connection.transitGatewayId} />,
+          },
           {
             label: 'Customer gateway',
             value: <ResourceLink paths={customerGatewayPaths} id={connection.customerGatewayId} />,

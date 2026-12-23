@@ -1,6 +1,8 @@
+import Checkbox from '@cloudscape-design/components/checkbox';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import RadioGroup from '@cloudscape-design/components/radio-group';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { CreateResourceForm } from '../components/CreateResourceForm';
@@ -8,6 +10,7 @@ import { isGone } from '../components/gone-resource';
 import { LookupSelect } from '../components/LookupSelect';
 import { CustomerGatewayFields } from '../customer-gateways/CustomerGatewayFields';
 import { useCustomerGateways } from '../customer-gateways/customer-gateways-queries';
+import { TransitGatewayField } from '../transit-gateways/TransitGatewayField';
 import { useVirtualPrivateGateways } from '../virtual-private-gateways/virtual-private-gateways-queries';
 import { formatIdWithName } from '../vpc-format';
 import { vpnConnectionPaths } from '../vpc-paths';
@@ -22,12 +25,18 @@ import {
 import { TunnelFields } from './TunnelFields';
 import {
   EMPTY_VPN_CONNECTION,
+  hasStaticPrefixes,
+  insideIpVersionOf,
+  type TargetGatewayType,
   toVpnConnectionSettings,
   type VpnConnectionDraft,
 } from './vpn-connection-form';
+import type { InsideIpVersion } from './vpn-connections-api';
 import { useCreateVpnConnection } from './vpn-connections-queries';
 
 const TARGET_CONTROL_ID = 'vpn-virtual-private-gateway';
+const TRANSIT_GATEWAY_CONTROL_ID = 'vpn-transit-gateway';
+const TARGET_DESCRIPTION = 'The gateway on the AWS side of the connection.';
 const CUSTOMER_CONTROL_ID = 'vpn-customer-gateway';
 
 interface SectionProps {
@@ -36,12 +45,12 @@ interface SectionProps {
   onChange: (changes: Partial<VpnConnectionDraft>) => void;
 }
 
-function TargetGatewayField({ draft, showErrors, onChange }: SectionProps) {
+function VirtualPrivateGatewayField({ draft, showErrors, onChange }: SectionProps) {
   const gateways = useVirtualPrivateGateways();
   return (
     <FormField
       label="Virtual private gateway"
-      description="The gateway on the AWS side of the connection."
+      description={TARGET_DESCRIPTION}
       controlId={TARGET_CONTROL_ID}
       errorText={
         showErrors && !draft.virtualPrivateGatewayId
@@ -64,6 +73,48 @@ function TargetGatewayField({ draft, showErrors, onChange }: SectionProps) {
         placeholder="Select a virtual private gateway"
       />
     </FormField>
+  );
+}
+
+function TargetGatewayField(props: SectionProps) {
+  const { draft, showErrors, onChange } = props;
+  if (draft.targetType === 'virtual-private-gateway') {
+    return <VirtualPrivateGatewayField {...props} />;
+  }
+  return (
+    <TransitGatewayField
+      label="Transit gateway"
+      description={TARGET_DESCRIPTION}
+      controlId={TRANSIT_GATEWAY_CONTROL_ID}
+      transitGatewayId={draft.transitGatewayId}
+      showErrors={showErrors}
+      onChange={(transitGatewayId) => onChange({ transitGatewayId })}
+    />
+  );
+}
+
+/** What only a connection to a transit gateway can have. */
+function TransitGatewayOptions({ draft, onChange }: Omit<SectionProps, 'showErrors'>) {
+  return (
+    <SpaceBetween size="l">
+      <FormField label="Tunnel inside IP version">
+        <RadioGroup
+          value={draft.insideIpVersion}
+          items={[
+            { value: 'ipv4', label: 'IPv4' },
+            { value: 'ipv6', label: 'IPv6' },
+          ]}
+          onChange={({ detail }) => onChange({ insideIpVersion: detail.value as InsideIpVersion })}
+        />
+      </FormField>
+      <Checkbox
+        checked={draft.enableAcceleration}
+        description="Send the traffic over the AWS network from the edge location that is nearest to your device."
+        onChange={({ detail }) => onChange({ enableAcceleration: detail.checked })}
+      >
+        Enable acceleration
+      </Checkbox>
+    </SpaceBetween>
   );
 }
 
@@ -110,12 +161,19 @@ function CustomerGatewaySection(props: SectionProps) {
 interface TunnelSectionProps {
   tunnelNumber: number;
   draft: TunnelDraft;
+  insideIpVersion: InsideIpVersion;
   errors: TunnelErrors;
   onChange: (draft: TunnelDraft) => void;
 }
 
 /** Closed at first. It opens for an error, which would stay unseen in a closed section. */
-function TunnelSection({ tunnelNumber, draft, errors, onChange }: TunnelSectionProps) {
+function TunnelSection({
+  tunnelNumber,
+  draft,
+  insideIpVersion,
+  errors,
+  onChange,
+}: TunnelSectionProps) {
   const [isOpened, setOpened] = useState(false);
   const isExpanded = isOpened || hasTunnelErrors(errors);
   return (
@@ -129,6 +187,7 @@ function TunnelSection({ tunnelNumber, draft, errors, onChange }: TunnelSectionP
         <TunnelFields
           tunnelNumber={tunnelNumber}
           draft={draft}
+          insideIpVersion={insideIpVersion}
           errors={errors}
           onChange={onChange}
         />
@@ -141,11 +200,12 @@ export function CreateVpnConnectionPage() {
   const [draft, setDraft] = useState(EMPTY_VPN_CONNECTION);
   const update = (changes: Partial<VpnConnectionDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
-  const tunnelErrors = validateTunnels(draft.tunnels);
+  const insideIpVersion = insideIpVersionOf(draft);
+  const tunnelErrors = validateTunnels(draft.tunnels, insideIpVersion);
   return (
     <CreateResourceForm
       resourceType="VPN connection"
-      description="A Site-to-Site VPN connection joins your network to a VPC over two encrypted tunnels."
+      description="A Site-to-Site VPN connection joins your network to AWS over two encrypted tunnels."
       paths={vpnConnectionPaths}
       namePlaceholder="my-vpn-connection-01"
       creation={useCreateVpnConnection()}
@@ -157,6 +217,7 @@ export function CreateVpnConnectionPage() {
             key={index}
             tunnelNumber={index + 1}
             draft={tunnel}
+            insideIpVersion={insideIpVersion}
             errors={(showErrors && tunnelErrors[index]) || {}}
             onChange={(changed) =>
               update({
@@ -168,6 +229,16 @@ export function CreateVpnConnectionPage() {
       }
     >
       {(showErrors) => [
+        <FormField key="target-type" label="Target gateway type">
+          <RadioGroup
+            value={draft.targetType}
+            items={[
+              { value: 'virtual-private-gateway', label: 'Virtual private gateway' },
+              { value: 'transit-gateway', label: 'Transit gateway' },
+            ]}
+            onChange={({ detail }) => update({ targetType: detail.value as TargetGatewayType })}
+          />
+        </FormField>,
         <TargetGatewayField key="target" draft={draft} showErrors={showErrors} onChange={update} />,
         <FormField key="customer-gateway" label="Customer gateway">
           <RadioGroup
@@ -195,7 +266,7 @@ export function CreateVpnConnectionPage() {
             onChange={({ detail }) => update({ staticRoutesOnly: detail.value === 'static' })}
           />
         </FormField>,
-        draft.staticRoutesOnly && (
+        hasStaticPrefixes(draft) && (
           <StaticPrefixesEditor
             key="static-prefixes"
             prefixes={draft.staticPrefixes}
@@ -203,10 +274,13 @@ export function CreateVpnConnectionPage() {
             onChange={(staticPrefixes) => update({ staticPrefixes })}
           />
         ),
+        draft.targetType === 'transit-gateway' && (
+          <TransitGatewayOptions key="transit-gateway" draft={draft} onChange={update} />
+        ),
         <NetworkCidrFields
           key="network-cidrs"
           draft={draft.networkCidrs}
-          insideIpVersion="ipv4"
+          insideIpVersion={insideIpVersion}
           showErrors={showErrors}
           onChange={(networkCidrs) => update({ networkCidrs })}
         />,

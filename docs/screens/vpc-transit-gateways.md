@@ -48,7 +48,8 @@ Left out: Connect and peering attachments, multicast, policy tables, metering an
 
 ## Emulator behaviour
 
-- Nothing carries traffic between the VPCs of a transit gateway.
+- A transit gateway carries traffic between instances of its VPCs. The VPC route tables need a route to the gateway, and the attachment of the sender needs an association with a route table that has an active route to the destination. A blackhole route drops the traffic.
+- A flow log for a gateway or an attachment is accepted without a traffic type and shows as active, but no record arrives. Playground offers none.
 - `DeleteSubnet` and `DeleteVpc` succeed while an attachment uses the resource, and leave the attachment available. Delete VPC of Playground removes the attachments first.
 - `DeleteTransitGateway` succeeds while a VPN connection uses the gateway. Playground refuses it with the ID of the connection.
 - Static routes to a deleted attachment stay active. AWS shows them as a blackhole.

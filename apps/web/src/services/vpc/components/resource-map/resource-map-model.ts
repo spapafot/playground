@@ -3,6 +3,7 @@ import {
   endpointPaths,
   natGatewayPaths,
   peeringConnectionPaths,
+  transitGatewayPaths,
   virtualPrivateGatewayPaths,
   vpcPaths,
 } from '../../vpc-paths';
@@ -183,6 +184,7 @@ const CONNECTION_PAGES: Partial<Record<ResourceMapConnectionType, (id: string) =
   'peering-connection': peeringConnectionPaths.details,
   'nat-gateway': natGatewayPaths.details,
   'virtual-private-gateway': virtualPrivateGatewayPaths.details,
+  'transit-gateway': transitGatewayPaths.details,
   'vpc-endpoint': endpointPaths.details,
 };
 

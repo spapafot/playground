@@ -44,7 +44,7 @@ The pages next to the ones in `vpc.md`: NAT gateways first, then the other gatew
 - `AvailabilityMode=regional` and secondary private addresses at creation answer 501.
 - The primary address cannot be disassociated.
 - The gateway's network interface is not listed and cannot be described, so Playground shows its ID as text.
-- An available gateway publishes its metrics every minute, and every value is 0: nothing in the emulator sends traffic through a gateway.
+- An available gateway publishes its metrics every minute, and every value is 0, whatever goes through the gateway.
 
 ## Egress-only internet gateways
 
