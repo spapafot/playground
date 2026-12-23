@@ -66,6 +66,7 @@ describe('ec2Module', () => {
       'ec2-lambda',
       'ec2-wafv2',
       'ec2-s3',
+      'ec2-rbin',
     ]);
   });
 

@@ -6,6 +6,7 @@ import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balanci
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
+import { RbinClient } from '@aws-sdk/client-rbin';
 import { S3Client } from '@aws-sdk/client-s3';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { WAFV2Client } from '@aws-sdk/client-wafv2';
@@ -46,6 +47,7 @@ export const ec2Module: ServiceModule = {
         'ec2-s3',
         (baseConfig) => new S3Client({ ...baseConfig, forcePathStyle: true }),
       ),
+      rbin: clients.provider('ec2-rbin', (baseConfig) => new RbinClient(baseConfig)),
       apiHost: config.apiHost,
     };
     return {
