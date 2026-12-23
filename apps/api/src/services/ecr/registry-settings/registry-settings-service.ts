@@ -13,6 +13,7 @@ import {
   type ReplicationRule as SdkReplicationRule,
   type ScanFrequency,
 } from '@aws-sdk/client-ecr';
+import { withPlainErrors } from '../error-cause.js';
 import { requireLoadedState } from '../loaded-state.js';
 
 const REGISTRY_POLICY_NOT_FOUND = 'RegistryPolicyNotFoundException';
@@ -106,7 +107,7 @@ export function createRegistrySettingsService(getClient: () => ECRClient) {
   }
 
   async function setRegistryPolicy(policyText: string): Promise<void> {
-    await getClient().send(new PutRegistryPolicyCommand({ policyText }));
+    await withPlainErrors(getClient().send(new PutRegistryPolicyCommand({ policyText })));
   }
 
   async function deleteRegistryPolicy(): Promise<void> {

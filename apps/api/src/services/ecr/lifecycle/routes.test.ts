@@ -87,6 +87,32 @@ describe('ECR lifecycle policy routes', () => {
     },
   );
 
+  it('should answer only the cause when ECR refuses the policy', async () => {
+    // Arrange
+    ecrMock.on(GetLifecyclePolicyCommand).rejects(sdkError('LifecyclePolicyNotFoundException'));
+    const cause =
+      'Lifecycle policy validation failure: object has missing required properties (["rulePriority"])';
+    ecrMock
+      .on(PutLifecyclePolicyCommand)
+      .rejects(
+        Object.assign(
+          new Error(
+            `Invalid parameter at 'LifecyclePolicyText' failed to satisfy constraint: '${cause}\n'`,
+          ),
+          { name: 'InvalidParameterException', $metadata: { httpStatusCode: 400 } },
+        ),
+      );
+
+    // Act
+    const response = await send('PUT', { policy: POLICY, loaded: null });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: { code: 'InvalidParameterException', message: cause },
+    });
+  });
+
   it('should delete the policy', async () => {
     // Arrange
     ecrMock.on(GetLifecyclePolicyCommand).resolves({ lifecyclePolicyText: POLICY });

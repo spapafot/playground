@@ -26,6 +26,7 @@ import { getResourceMetrics, type MetricSeries, type MetricWindow } from '../sha
 import { diffTags } from '../shared/tags.js';
 
 export type { MetricWindow } from '../shared/metric-data.js';
+import { withPlainErrors } from './error-cause.js';
 import { importImageArchive, type ImportedImage } from './image-import.js';
 
 const ECR_NAMESPACE = 'AWS/ECR';
@@ -54,7 +55,7 @@ const IMAGE_CONFIG_MEDIA_TYPES = new Set([
 
 /** The console's two choices; the exclusion filters turn either into its *_WITH_EXCLUSION form. */
 export type TagMutability = 'MUTABLE' | 'IMMUTABLE';
-export type EncryptionType = 'AES256' | 'KMS';
+export type EncryptionType = 'AES256' | 'KMS' | 'KMS_DSSE';
 export type ImageType = 'Image' | 'Image Index' | 'Artifact';
 
 export interface RepositorySummary {
@@ -253,14 +254,13 @@ export function createEcrService(options: EcrServiceOptions) {
   }
 
   async function createRepository(input: CreateRepositoryInput): Promise<RepositorySummary> {
-    const response = await getClient().send(
-      new CreateRepositoryCommand({
-        repositoryName: input.name,
-        ...toSdkTagMutability(input),
-        encryptionConfiguration: { encryptionType: input.encryptionType, kmsKey: input.kmsKey },
-        imageScanningConfiguration: { scanOnPush: input.scanOnPush },
-      }),
-    );
+    const command = new CreateRepositoryCommand({
+      repositoryName: input.name,
+      ...toSdkTagMutability(input),
+      encryptionConfiguration: { encryptionType: input.encryptionType, kmsKey: input.kmsKey },
+      imageScanningConfiguration: { scanOnPush: input.scanOnPush },
+    });
+    const response = await withPlainErrors(getClient().send(command));
     return toRepositorySummary(response.repository ?? { repositoryName: input.name }, registryHost);
   }
 
@@ -365,7 +365,9 @@ export function createEcrService(options: EcrServiceOptions) {
   }
 
   async function setPolicy(repositoryName: string, policyText: string): Promise<void> {
-    await getClient().send(new SetRepositoryPolicyCommand({ repositoryName, policyText }));
+    await withPlainErrors(
+      getClient().send(new SetRepositoryPolicyCommand({ repositoryName, policyText })),
+    );
   }
 
   async function deletePolicy(repositoryName: string): Promise<void> {

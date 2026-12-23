@@ -8,10 +8,13 @@ import {
   DescribeRepositoriesCommand,
   ECRClient,
   GetRepositoryPolicyCommand,
+  InvalidParameterException,
+  KmsException,
   ListTagsForResourceCommand,
   PutImageScanningConfigurationCommand,
   PutImageTagMutabilityCommand,
   RepositoryPolicyNotFoundException,
+  SetRepositoryPolicyCommand,
   TagResourceCommand,
   UntagResourceCommand,
 } from '@aws-sdk/client-ecr';
@@ -49,6 +52,52 @@ const appRepository = {
 beforeEach(() => {
   ecrMock.reset();
   cloudWatchMock.reset();
+});
+
+describe('the message of a refused request', () => {
+  it('should name only the cause when ECR can not use the KMS key', async () => {
+    // Arrange
+    ecrMock.on(CreateRepositoryCommand).rejects(
+      new KmsException({
+        message:
+          "The Amazon ECR action failed due to a KMS exception: Key 'arn:key' does not exist (Service: AWSKMS; Status Code: 400; Error Code: NotFoundException; Request ID: 1; Proxy: null)",
+        $metadata: { httpStatusCode: 400 },
+      }),
+    );
+
+    // Act
+    const creation = service.createRepository({
+      name: 'team/app',
+      tagMutability: 'MUTABLE',
+      exclusionFilters: [],
+      encryptionType: 'KMS',
+      kmsKey: 'arn:key',
+      scanOnPush: false,
+    });
+
+    // Assert
+    await expect(creation).rejects.toMatchObject({
+      name: 'KmsException',
+      message: "Key 'arn:key' does not exist",
+      $metadata: { httpStatusCode: 400 },
+    });
+  });
+
+  it('should name only the cause when ECR refuses a repository policy', async () => {
+    // Arrange
+    ecrMock.on(SetRepositoryPolicyCommand).rejects(
+      new InvalidParameterException({
+        message:
+          "Invalid parameter at 'PolicyText' failed to satisfy constraint: 'Invalid repository policy provided'",
+        $metadata: { httpStatusCode: 400 },
+      }),
+    );
+
+    // Act and assert
+    await expect(service.setPolicy('team/app', '{}')).rejects.toThrow(
+      /^Invalid repository policy provided$/,
+    );
+  });
 });
 
 describe('toRepositorySummary', () => {

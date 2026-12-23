@@ -4,6 +4,7 @@ import {
   ECRClient,
   GetRegistryPolicyCommand,
   GetRegistryScanningConfigurationCommand,
+  PutRegistryPolicyCommand,
   PutRegistryScanningConfigurationCommand,
   PutReplicationConfigurationCommand,
 } from '@aws-sdk/client-ecr';
@@ -76,6 +77,28 @@ describe('ECR registry settings routes', () => {
 
   it('should refuse a registry policy that is no JSON object', async () => {
     expect((await put('/registry/policy', { policy: '[]' })).status).toBe(400);
+  });
+
+  it('should answer only the cause when ECR refuses the registry policy', async () => {
+    // Arrange
+    ecrMock
+      .on(PutRegistryPolicyCommand)
+      .rejects(
+        Object.assign(
+          new Error(
+            "Invalid parameter at 'PolicyText' failed to satisfy constraint: 'Invalid registry policy provided'",
+          ),
+          { name: 'InvalidParameterException', $metadata: { httpStatusCode: 400 } },
+        ),
+      );
+
+    // Act
+    const response = await put('/registry/policy', { policy: '{}' });
+
+    // Assert
+    expect(await response.json()).toEqual({
+      error: { code: 'InvalidParameterException', message: 'Invalid registry policy provided' },
+    });
   });
 
   describe('scanning', () => {
