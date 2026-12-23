@@ -182,6 +182,7 @@ describe('Endpoint details', () => {
 
     // Assert
     expect(await screen.findByLabelText('Endpoint policy')).toHaveTextContent('"Effect": "Allow"');
+    expect(screen.getByText(/without applying it/)).toBeInTheDocument();
   });
 
   it('should say when the endpoint does not exist', async () => {

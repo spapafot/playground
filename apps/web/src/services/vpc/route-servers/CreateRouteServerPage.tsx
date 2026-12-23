@@ -20,6 +20,7 @@ export function CreateRouteServerPage() {
       resourceType="route server"
       description="A route server learns routes from the network appliances of a VPC and puts them into its route tables."
       paths={routeServerPaths}
+      emulatorLimit="route-servers"
       namePlaceholder="my-route-server-01"
       creation={useCreateRouteServer()}
       toSettings={toSettings}

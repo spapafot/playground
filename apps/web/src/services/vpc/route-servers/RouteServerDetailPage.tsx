@@ -5,6 +5,7 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { formatValue } from '../../ec2/ec2-format';
 import { DetailsContainer } from '../components/DetailsContainer';
 import { DetailTabs } from '../components/DetailTabs';
+import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { CopyableVpcLink } from '../components/network-links';
 import { ResourceActions } from '../components/ResourceActions';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
@@ -27,6 +28,7 @@ function RouteServerDetails({ routeServer }: { routeServer: RouteServerSummary }
   const { routeServerId } = routeServer;
   return (
     <SpaceBetween size="l">
+      <EmulatorLimitAlert limit="route-servers" />
       <DetailsContainer
         items={[
           { label: ID_LABEL, value: <CopyableValue label={ID_LABEL} value={routeServerId} /> },

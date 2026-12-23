@@ -1,9 +1,11 @@
 import Button from '@cloudscape-design/components/button';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { useNavigate } from 'react-router-dom';
 
 import { EmptyState } from '../../../components/EmptyState';
+import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { VirtualPrivateGatewayLink } from '../components/network-links';
 import { useVirtualPrivateGateways } from '../virtual-private-gateways/virtual-private-gateways-queries';
 import { formatYesNo } from '../vpc-format';
@@ -42,32 +44,35 @@ export function RoutePropagationTab({ routeTable }: { routeTable: RouteTableSumm
     isPropagating: propagatingGatewayIds.includes(gatewayId),
   }));
   return (
-    <Table
-      items={rows}
-      trackBy="gatewayId"
-      columnDefinitions={COLUMNS}
-      loading={gateways.isPending}
-      loadingText="Loading virtual private gateways"
-      ariaLabels={{ tableLabel: 'Route propagation' }}
-      header={
-        <Header
-          counter={`(${rows.length})`}
-          description="A gateway with propagation adds the routes of its VPN connections to this table."
-          actions={
-            <Button onClick={() => navigate(vpcPaths.editRoutePropagation(routeTableId))}>
-              Edit route propagation
-            </Button>
-          }
-        >
-          Route propagation
-        </Header>
-      }
-      empty={
-        <EmptyState
-          title="No virtual private gateway"
-          description="No virtual private gateway is attached to this VPC."
-        />
-      }
-    />
+    <SpaceBetween size="l">
+      <EmulatorLimitAlert limit="route-propagation" />
+      <Table
+        items={rows}
+        trackBy="gatewayId"
+        columnDefinitions={COLUMNS}
+        loading={gateways.isPending}
+        loadingText="Loading virtual private gateways"
+        ariaLabels={{ tableLabel: 'Route propagation' }}
+        header={
+          <Header
+            counter={`(${rows.length})`}
+            description="A gateway with propagation adds the routes of its VPN connections to this table."
+            actions={
+              <Button onClick={() => navigate(vpcPaths.editRoutePropagation(routeTableId))}>
+                Edit route propagation
+              </Button>
+            }
+          >
+            Route propagation
+          </Header>
+        }
+        empty={
+          <EmptyState
+            title="No virtual private gateway"
+            description="No virtual private gateway is attached to this VPC."
+          />
+        }
+      />
+    </SpaceBetween>
   );
 }

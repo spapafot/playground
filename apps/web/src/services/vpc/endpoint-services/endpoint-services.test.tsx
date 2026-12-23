@@ -222,6 +222,7 @@ describe('Endpoint service details', () => {
     // Act
     const dialog = await openDialog(user, 'Verify domain ownership for private DNS name');
     expect(dialog.getByText('vpce:123')).toBeInTheDocument();
+    expect(screen.getByText(/The emulator looks up no DNS record/)).toBeInTheDocument();
     await user.click(dialog.getByRole('button', { name: 'Verify' }));
 
     // Assert

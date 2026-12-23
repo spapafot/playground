@@ -13,6 +13,7 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
+import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { useFormFlash } from '../components/use-form-flash';
 import { networkAclPaths } from '../vpc-paths';
@@ -32,7 +33,6 @@ import {
 } from './network-acl-rules';
 import type { NetworkAclRuleDirection, NetworkAclSummary } from './network-acls-api';
 import { useNetworkAcl, useSaveNetworkAclRules } from './network-acls-queries';
-import { RulesNotFilteredAlert } from './RulesNotFilteredAlert';
 
 /** AWS raises the quota of 20 rules in one direction up to 40. */
 const MAX_RULES = 40;
@@ -276,7 +276,7 @@ function EditNetworkAclRulesPage({ direction }: { direction: NetworkAclRuleDirec
     >
       {(acl) => (
         <SpaceBetween size="l">
-          <RulesNotFilteredAlert />
+          <EmulatorLimitAlert limit="network-acl-rules" />
           <RulesForm networkAcl={acl} direction={direction} />
         </SpaceBetween>
       )}

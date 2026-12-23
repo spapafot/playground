@@ -383,6 +383,7 @@ describe('Client VPN endpoint details', () => {
       '/lambda/functions/AWSClientVPN-check',
     );
     expect(screen.getByText('Mutual authentication, Federated authentication')).toBeInTheDocument();
+    expect(screen.getByText(/no client can connect to them/)).toBeInTheDocument();
     expect(screen.getByText('Dual-stack')).toBeInTheDocument();
   });
 

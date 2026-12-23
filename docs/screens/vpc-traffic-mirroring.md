@@ -42,7 +42,7 @@ Traffic Mirroring copies the traffic of a network interface to a monitoring appl
 
 ## Emulator behaviour
 
-- Targets, filters, rules and sessions are stored. An instance has no tool that captures packets and cannot listen on UDP, so mirrored traffic cannot be seen.
+- Targets, filters, rules and sessions are stored, but no traffic is mirrored.
 - A target or filter that a session uses cannot be deleted (`TrafficMirrorTargetInUse`, `TrafficMirrorFilterInUse`).
 - Deleting the network interface of a source or target succeeds. The session and the target stay. On AWS the session goes with its source.
 - A mirror source can be a target at the same time, and the ARN of a load balancer that does not exist is accepted.

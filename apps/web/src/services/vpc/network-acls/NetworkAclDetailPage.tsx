@@ -11,6 +11,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { formatValue } from '../../ec2/ec2-format';
 import { DetailTabs } from '../components/DetailTabs';
+import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { CopyableVpcLink, SubnetLink } from '../components/network-links';
 import { ResourceActions } from '../components/ResourceActions';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
@@ -24,7 +25,6 @@ import { EDIT_RULES_PAGES, EDIT_SUBNETS_PAGE } from './network-acl-pages';
 import { NetworkAclRulesTable } from './NetworkAclRulesTable';
 import type { NetworkAclRuleDirection, NetworkAclSummary } from './network-acls-api';
 import { useNetworkAcl } from './network-acls-queries';
-import { RulesNotFilteredAlert } from './RulesNotFilteredAlert';
 
 const DETAILS_COLUMNS = 3;
 
@@ -154,7 +154,7 @@ export function NetworkAclDetailPage() {
     >
       {(acl) => (
         <SpaceBetween size="l">
-          <RulesNotFilteredAlert />
+          <EmulatorLimitAlert limit="network-acl-rules" />
           <DetailsContainer networkAcl={acl} />
           <DetailTabs
             ariaLabel="Network ACL details tabs"

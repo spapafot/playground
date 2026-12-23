@@ -291,6 +291,7 @@ describe('Route server endpoints', () => {
 
     // Assert
     expect(await screen.findByText('No route server endpoints')).toBeInTheDocument();
+    expect(screen.getByText(/it opens no BGP session/)).toBeInTheDocument();
     for (const button of screen.getAllByRole('button', { name: 'Create route server endpoint' })) {
       expect(button).toHaveAttribute('aria-disabled', 'true');
     }

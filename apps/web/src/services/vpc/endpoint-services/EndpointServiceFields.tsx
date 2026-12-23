@@ -3,6 +3,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { getPrivateDnsError, type PrivateDnsDraft } from './endpoint-service-form';
 import type { ServiceIpAddressType } from './endpoint-services-api';
 
@@ -53,6 +54,7 @@ export function PrivateDnsFields({ value, showErrors, onChange }: PrivateDnsFiel
           Associate a private DNS name with the service
         </Checkbox>
       </FormField>
+      {value.isEnabled && <EmulatorLimitAlert limit="domain-verification" />}
       {value.isEnabled && (
         <FormField
           label="Private DNS name"

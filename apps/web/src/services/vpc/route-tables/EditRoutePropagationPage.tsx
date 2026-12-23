@@ -9,6 +9,7 @@ import { useParams } from 'react-router-dom';
 
 import { RouterLink } from '../../../components/RouterLink';
 import { EditResourceForm } from '../components/EditResourceForm';
+import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import type { VirtualPrivateGatewaySummary } from '../virtual-private-gateways/virtual-private-gateways-api';
 import { useVirtualPrivateGateways } from '../virtual-private-gateways/virtual-private-gateways-queries';
@@ -66,6 +67,7 @@ function PropagationForm({ routeTable, gateways }: PropagationFormProps) {
         <Container header={<Header variant="h2">Route table {routeTableId}</Header>}>
           {gateways.length > 0 ? (
             <SpaceBetween size="l">
+              <EmulatorLimitAlert limit="route-propagation" />
               {gateways.map(({ id, name }) => (
                 <FormField
                   key={id}

@@ -229,6 +229,7 @@ export function CreateVpnConnectionPage() {
       resourceType="VPN connection"
       description="A Site-to-Site VPN connection joins your network to AWS over two encrypted tunnels."
       paths={vpnConnectionPaths}
+      emulatorLimit="vpn-connections"
       namePlaceholder="my-vpn-connection-01"
       creation={useCreateVpnConnection()}
       toSettings={() => toVpnConnectionSettings(draft)}

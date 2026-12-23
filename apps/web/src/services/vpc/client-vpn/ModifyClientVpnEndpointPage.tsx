@@ -7,6 +7,7 @@ import { useParams } from 'react-router-dom';
 import { changedValues, orUnchanged, type Unchanged } from '../components/changed-values';
 import { DescriptionField } from '../components/DescriptionField';
 import { EditResourceForm } from '../components/EditResourceForm';
+import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { toListEdit } from '../components/list-edit';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { clientVpnEndpointPaths } from '../vpc-paths';
@@ -41,8 +42,7 @@ function ModifyForm({ endpoint }: { endpoint: ClientVpnEndpointSummary }) {
     setDraft((current) => ({ ...current, ...changes }));
   // EC2 keeps the groups of the old VPC when a change names none
   const needsSecurityGroup =
-    draft.vpcId !== null &&
-    (draft.vpcId !== opened.vpcId || opened.securityGroupIds.length > 0);
+    draft.vpcId !== null && (draft.vpcId !== opened.vpcId || opened.securityGroupIds.length > 0);
   const errors = validateSettings(draft, {
     needsSecurityGroup,
     takesIpv6: hasIpv6Traffic(endpoint.trafficIpAddressType),
@@ -73,6 +73,7 @@ function ModifyForm({ endpoint }: { endpoint: ClientVpnEndpointSummary }) {
     >
       {(showErrors) => (
         <SpaceBetween size="l">
+          <EmulatorLimitAlert limit="client-vpn" />
           <Container header={<Header variant="h2">Client VPN endpoint settings</Header>}>
             <SpaceBetween size="l">
               <DescriptionField

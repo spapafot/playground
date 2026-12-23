@@ -240,6 +240,7 @@ export function CreateClientVpnEndpointPage() {
       resourceType="Client VPN endpoint"
       description="A Client VPN endpoint lets single computers connect to a VPC with an OpenVPN client."
       paths={clientVpnEndpointPaths}
+      emulatorLimit="client-vpn"
       namePlaceholder="my-client-vpn-endpoint"
       creation={useCreateClientVpnEndpoint()}
       toSettings={toSetup}

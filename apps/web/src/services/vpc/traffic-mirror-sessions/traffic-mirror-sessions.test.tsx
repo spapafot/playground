@@ -139,6 +139,7 @@ describe('Modify session', () => {
       await screen.findByText(`Traffic mirror session ${SESSION_ID} was modified.`),
     ).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1, name: SESSION_ID })).toBeInTheDocument();
+    expect(screen.getByText(/it mirrors no traffic/)).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', SESSION_API)).toEqual([
       { sessionNumber: 3, packetLength: null },
     ]);

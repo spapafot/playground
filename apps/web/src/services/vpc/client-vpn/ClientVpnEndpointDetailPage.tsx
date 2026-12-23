@@ -9,6 +9,7 @@ import { formatDetailDate, formatValue, MISSING_VALUE } from '../../ec2/ec2-form
 import { lambdaPaths } from '../../lambda/lambda-paths';
 import { DetailsContainer } from '../components/DetailsContainer';
 import { DetailTabs } from '../components/DetailTabs';
+import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { CopyableVpcLink } from '../components/network-links';
 import { ResourceActions } from '../components/ResourceActions';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
@@ -87,6 +88,7 @@ function toItems(endpoint: ClientVpnEndpointSummary): KeyValuePairsProps.Item[] 
 function ClientVpnEndpointDetails({ endpoint }: { endpoint: ClientVpnEndpointSummary }) {
   return (
     <SpaceBetween size="l">
+      <EmulatorLimitAlert limit="client-vpn" />
       <DetailsContainer items={toItems(endpoint)} />
       <DetailTabs
         ariaLabel="Client VPN endpoint details tabs"

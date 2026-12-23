@@ -24,6 +24,7 @@ export function CreateTrafficMirrorSessionPage() {
       resourceType="traffic mirror session"
       description="A traffic mirror session copies the traffic of a mirror source to a mirror target."
       paths={trafficMirrorSessionPaths}
+      emulatorLimit="traffic-mirroring"
       namePlaceholder="my-traffic-mirror-session-01"
       creation={useCreateTrafficMirrorSession()}
       toSettings={toSettings}

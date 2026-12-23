@@ -240,13 +240,20 @@ export function SecurityGroupsTab({ endpoint }: EndpointTabProps) {
   );
 }
 
+const POLICY_DESCRIPTION = 'Controls the access to the service through this endpoint.';
+const INTERFACE_POLICY_DESCRIPTION = `${POLICY_DESCRIPTION} The emulator stores the policy of an interface endpoint without applying it.`;
+
 export function PolicyTab({ endpoint }: EndpointTabProps) {
   return (
     <Container
       header={
         <Header
           variant="h2"
-          description="Controls the access to the service through this endpoint."
+          description={
+            endpoint.endpointType === 'Interface'
+              ? INTERFACE_POLICY_DESCRIPTION
+              : POLICY_DESCRIPTION
+          }
           actions={<ManageButton endpoint={endpoint} page={MANAGE_POLICY} />}
         >
           Policy

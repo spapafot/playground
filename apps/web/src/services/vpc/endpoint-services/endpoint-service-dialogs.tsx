@@ -8,6 +8,7 @@ import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
 import { ActionDialog } from '../components/ActionDialog';
 import { UNCHANGED } from '../components/changed-values';
+import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { toListEdit } from '../components/list-edit';
 import {
   getAddressTypesError,
@@ -117,6 +118,7 @@ export function VerifyDomainDialog({ service, onDismiss }: ServiceDialogProps) {
       onDismiss={onDismiss}
     >
       <SpaceBetween size="m">
+        <EmulatorLimitAlert limit="domain-verification" />
         <Box>Add this record to the DNS server of {privateDnsName}, then start the check.</Box>
         <KeyValuePairs
           columns={1}

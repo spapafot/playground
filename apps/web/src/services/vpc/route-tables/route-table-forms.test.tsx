@@ -273,6 +273,7 @@ describe('EditRoutePropagationPage', () => {
 
     // Act
     await user.click(await screen.findByRole('checkbox', { name: /Enable/ }));
+    expect(screen.getByText(/it adds no route of a VPN connection/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert

@@ -32,7 +32,7 @@ The "PrivateLink and Lattice" pages of the VPC console. They are built without a
 - Details: Endpoint ID, Status, Status message, Creation time, Endpoint type, VPC ID, Service name (a link to the endpoint service when it is one of the account); for every type but gateway also IP address type and DNS names; "Private DNS names enabled" for interface endpoints and "Preserve Client IP" for Instance Connect.
 - Tabs by type:
   - Gateway: "Route tables", "Policy", "Tags".
-  - Interface: "Subnets", "Security groups", "Policy", "Tags".
+  - Interface: "Subnets", "Security groups", "Policy", "Tags". The policy tab says that the emulator stores the policy of an interface endpoint without applying it.
   - Gateway Load Balancer: "Subnets", "Tags".
   - Instance Connect: "Subnets", "Security groups", "Tags".
 - "Subnets" lists Name, Subnet ID, Availability Zone, IPv4 addresses, IPv6 addresses and Network interface ID.

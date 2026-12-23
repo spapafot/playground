@@ -5,6 +5,7 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { formatValue } from '../../ec2/ec2-format';
 import { DetailsContainer } from '../components/DetailsContainer';
 import { DetailTabs } from '../components/DetailTabs';
+import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { ResourceLink } from '../components/network-links';
 import { ResourceActions } from '../components/ResourceActions';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
@@ -26,6 +27,7 @@ function SessionDetails({ session }: { session: TrafficMirrorSessionSummary }) {
   const { trafficMirrorSessionId } = session;
   return (
     <SpaceBetween size="l">
+      <EmulatorLimitAlert limit="traffic-mirroring" />
       <DetailsContainer
         items={[
           {

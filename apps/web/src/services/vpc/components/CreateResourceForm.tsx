@@ -11,6 +11,7 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
 import type { ResourcePaths } from '../vpc-paths';
+import { type EmulatorLimit, EmulatorLimitAlert } from './EmulatorLimitAlert';
 import { NameTagField, TagsContainer } from './NameAndTagsFields';
 import { useFormFlash } from './use-form-flash';
 import { useNameAndTags } from './use-name-and-tags';
@@ -31,6 +32,8 @@ interface CreateResourceFormProps<Settings, Created> {
   /** The request without the name and the tags, or null while a field is invalid. */
   toSettings: () => Settings | null;
   getId: (created: Created) => string;
+  /** Shown above the form: what the emulator stores without acting on it. */
+  emulatorLimit?: EmulatorLimit;
   /** A container above the settings, for a choice that changes the fields. */
   leadingSection?: ReactNode;
   /** The fields of the settings container. Errors show after the first submit. */
@@ -52,6 +55,7 @@ export function CreateResourceForm<Settings, Created>({
   creation,
   toSettings,
   getId,
+  emulatorLimit,
   leadingSection,
   children,
   renderSections,
@@ -97,6 +101,7 @@ export function CreateResourceForm<Settings, Created>({
         }
       >
         <SpaceBetween size="l">
+          {emulatorLimit && <EmulatorLimitAlert limit={emulatorLimit} />}
           {leadingSection}
           <Container
             header={<Header variant="h2">{`${capitalize(resourceType)} settings`}</Header>}

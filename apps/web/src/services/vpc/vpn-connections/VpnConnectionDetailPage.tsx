@@ -7,6 +7,7 @@ import { formatValue } from '../../ec2/ec2-format';
 import { BlocksTable } from '../components/BlocksTable';
 import { DetailsContainer } from '../components/DetailsContainer';
 import { DetailTabs } from '../components/DetailTabs';
+import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { isGone } from '../components/gone-resource';
 import { ResourceLink } from '../components/network-links';
 import { ResourceActions } from '../components/ResourceActions';
@@ -72,6 +73,7 @@ function VpnConnectionDetails({ connection }: { connection: VpnConnectionDetail 
   const family = insideIpVersion === 'ipv6' ? 'IPv6' : 'IPv4';
   return (
     <SpaceBetween size="l">
+      <EmulatorLimitAlert limit="vpn-connections" />
       <DetailsContainer
         items={[
           { label: ID_LABEL, value: <CopyableValue label={ID_LABEL} value={id} /> },

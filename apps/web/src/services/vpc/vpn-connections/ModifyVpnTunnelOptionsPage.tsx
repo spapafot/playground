@@ -5,6 +5,7 @@ import { useParams } from 'react-router-dom';
 
 import { orUnchanged } from '../components/changed-values';
 import { EditResourceForm } from '../components/EditResourceForm';
+import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { vpnConnectionPaths } from '../vpc-paths';
 import {
@@ -60,6 +61,7 @@ function TunnelOptionsForm({ connection }: { connection: VpnConnectionDetail }) 
       returnPath={vpnConnectionPaths.details(connectionId)}
     >
       {(showErrors) => [
+        <EmulatorLimitAlert key="limit" limit="vpn-connections" />,
         <Container
           key="tunnel"
           header={<Header variant="h2">VPN connection {connectionId}</Header>}
