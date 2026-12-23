@@ -167,6 +167,14 @@ export async function associateRouteServer(
   routeServerId: string,
   vpcId: string,
 ): Promise<void> {
+  // EC2 answers a second association with the same VPC as if it had made one
+  const existing = await getAssociation(client, routeServerId);
+  if (existing?.VpcId === vpcId && existing.State === ASSOCIATED) {
+    throw new VpcRequestError(
+      'RouteServerAlreadyAssociated',
+      `The route server ${routeServerId} is already associated with ${vpcId}.`,
+    );
+  }
   await client.send(
     new AssociateRouteServerCommand({ RouteServerId: routeServerId, VpcId: vpcId }),
   );

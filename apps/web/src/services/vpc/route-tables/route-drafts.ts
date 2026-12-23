@@ -121,7 +121,7 @@ function targetDestinationError({ destination, targetType }: RouteDraft): string
 
 /**
  * Checks the editable rows. A destination may appear once across all rows, the read-only ones
- * included: the emulator silently replaces a duplicate route instead of refusing it.
+ * included.
  */
 export function validateRouteDrafts(drafts: readonly RouteDraft[]): RouteDraftErrors[] {
   return drafts.map((draft, index) => {

@@ -444,6 +444,23 @@ describe('changes of a VPN connection', () => {
     ]);
   });
 
+  it('should keep a static route that is sent with host bits', async () => {
+    // Arrange
+    ec2Mock.on(CreateVpnConnectionRouteCommand).resolves({});
+    ec2Mock.on(DeleteVpnConnectionRouteCommand).resolves({});
+
+    // Act
+    const response = await call(`/${CONNECTION_ID}/static-routes`, 'PUT', {
+      cidrBlocks: ['192.168.0.7/24'],
+      previousCidrBlocks: ['192.168.0.0/24'],
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(ec2Mock.commandCalls(CreateVpnConnectionRouteCommand)).toHaveLength(0);
+    expect(ec2Mock.commandCalls(DeleteVpnConnectionRouteCommand)).toHaveLength(0);
+  });
+
   it('should answer 409 when a static route was added after the page opened', async () => {
     // Act
     const response = await call(`/${CONNECTION_ID}/static-routes`, 'PUT', {

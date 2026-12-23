@@ -22,6 +22,7 @@ import { applyAllOrNothing, type Change } from '../all-or-nothing.js';
 import { assertUnchanged } from '../stale-edits.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
 import { describeSubnets, listVpcNames } from '../subnets/subnets-service.js';
+import { alignIpv4Cidr } from '../vpc-cidrs.js';
 import { VpcRequestError } from '../vpc-errors.js';
 import { listRouteTables, mainRouteTable } from '../vpc-lookups.js';
 import { waitUntil } from '../vpcs/wait.js';
@@ -325,9 +326,12 @@ export function isPrefixListId(destination: string): boolean {
   return destination.startsWith('pl-');
 }
 
-/** IPv6 blocks compare in lower case; IPv4 blocks as typed. */
+const IPV4_BLOCK = /^[\d.]+\/\d+$/;
+
+/** IPv4 blocks compare by their network, IPv6 blocks and prefix lists in lower case. */
 export function destinationKey(destination: string): string {
-  return destination.trim().toLowerCase();
+  const text = destination.trim().toLowerCase();
+  return IPV4_BLOCK.test(text) ? alignIpv4Cidr(text) : text;
 }
 
 /** A propagated route comes and goes with the propagation, whatever its target. */
@@ -347,8 +351,7 @@ export interface RouteChanges {
  * What saving Edit routes takes: DeleteRoute for the editable routes that are gone, ReplaceRoute
  * for a destination whose target changed, CreateRoute for new destinations. The local route,
  * gateway endpoint routes and other read-only routes are never touched; a desired route that
- * reuses one of their destinations is refused, as is a repeated destination, because the
- * emulator silently replaces a duplicate CreateRoute.
+ * reuses one of their destinations is refused, as is a repeated destination.
  */
 export function planRouteChanges(
   current: readonly RouteSummary[],

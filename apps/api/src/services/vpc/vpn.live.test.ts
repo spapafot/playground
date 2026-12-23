@@ -130,6 +130,12 @@ describeLive('VPN (live)', () => {
       cidrBlocks: ['192.168.20.0/24'],
       previousCidrBlocks: ['192.168.10.0/24'],
     });
+    // The saved route in another spelling stays: it is not a new one next to one that left
+    const sameRoute = await live.send(`${connectionPath}/static-routes`, 'PUT', {
+      cidrBlocks: ['192.168.20.9/24'],
+      previousCidrBlocks: ['192.168.20.0/24'],
+    });
+    expect(sameRoute.status).toBe(204);
     const options = await live.send(`${connectionPath}/options`, 'PUT', {
       localNetworkCidr: '192.168.0.0/16',
       remoteNetworkCidr: '10.0.0.0/8',

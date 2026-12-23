@@ -40,6 +40,7 @@ describeLive('Route servers (live)', () => {
 
     expect((await live.send(`${path}/endpoints`, 'POST', endpointInput)).status).toBe(409);
     expect((await live.send(`${path}/association`, 'PUT', { vpcId })).status).toBe(204);
+    expect((await live.send(`${path}/association`, 'PUT', { vpcId })).status).toBe(409);
     expect(await readRouteServer(path)).toMatchObject({ vpcId, associationState: 'associated' });
 
     const { endpoint } = (

@@ -526,6 +526,17 @@ describe('PUT /api/vpc/route-tables/:routeTableId/routes', () => {
     expect(ec2Mock.commandCalls(DescribeRouteTablesCommand)).toHaveLength(0);
   });
 
+  it('should answer 400 for one network that is written in two ways', async () => {
+    const response = await save({
+      routes: [
+        { destination: '10.1.0.0/16', targetType: 'internet-gateway', targetId: 'igw-0a' },
+        { destination: '10.1.0.5/16', targetType: 'nat-gateway', targetId: 'nat-0a' },
+      ],
+    });
+
+    expect(response).toMatchObject({ status: 400, body: { error: { code: 'VALIDATION_ERROR' } } });
+  });
+
   it('should answer 400 for a target ID of the wrong type or a destination that is not a block', async () => {
     // Act
     const wrongTarget = await save({

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { customerGatewaySettingsSchema } from '../customer-gateways/customer-gateway-schema.js';
+import { alignIpv4Cidr } from '../vpc-cidrs.js';
 import {
   customerGatewayIdSchema,
   ipv4CidrSchema,
@@ -73,7 +74,7 @@ export const connectionOptionsSchema = networkCidrsSchema.extend({
 });
 
 export const staticRoutesSchema = z.object({
-  cidrBlocks: z.array(ipv4CidrSchema).max(MAX_STATIC_ROUTES),
+  cidrBlocks: z.array(ipv4CidrSchema.transform(alignIpv4Cidr)).max(MAX_STATIC_ROUTES),
   /** The prefixes that the page showed when it opened. */
   previousCidrBlocks: z.array(z.string()),
 });

@@ -172,6 +172,7 @@ describe('/api/vpc/route-servers/:routeServerId/association', () => {
     ec2Mock.on(AssociateRouteServerCommand).resolves({});
     ec2Mock
       .on(GetRouteServerAssociationsCommand)
+      .resolvesOnce({ RouteServerAssociations: [] })
       .resolvesOnce({ RouteServerAssociations: [{ ...ASSOCIATION, State: 'associating' }] })
       .resolves({ RouteServerAssociations: [ASSOCIATION] });
 
@@ -180,7 +181,20 @@ describe('/api/vpc/route-servers/:routeServerId/association', () => {
 
     // Assert
     expect(response.status).toBe(204);
-    expect(ec2Mock.commandCalls(GetRouteServerAssociationsCommand)).toHaveLength(2);
+    expect(ec2Mock.commandCalls(GetRouteServerAssociationsCommand)).toHaveLength(3);
+  });
+
+  it('should answer 409 for a VPC that was associated before', async () => {
+    // Arrange
+    mockAssociated();
+    ec2Mock.on(AssociateRouteServerCommand).resolves({});
+
+    // Act
+    const response = await call(`/${ROUTE_SERVER_ID}/association`, 'PUT', { vpcId: VPC_ID });
+
+    // Assert
+    expect(response.status).toBe(409);
+    expect(ec2Mock.commandCalls(AssociateRouteServerCommand)).toHaveLength(0);
   });
 
   it('should refuse to disassociate a route server that has endpoints', async () => {
