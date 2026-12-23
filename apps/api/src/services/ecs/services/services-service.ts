@@ -4,6 +4,7 @@ import {
   DescribeServicesCommand,
   ListServicesCommand,
   UpdateServiceCommand,
+  type CreateServiceCommandInput,
   type DeploymentConfiguration,
   type Deployment as SdkDeployment,
   type LoadBalancer,
@@ -16,6 +17,7 @@ import { withRollback, type OnFailure } from '../../shared/with-rollback.js';
 import {
   arnName,
   chunk,
+  conflict,
   fromSdkNetwork,
   fromSdkStrategy,
   fromSdkTags,
@@ -35,6 +37,7 @@ import {
 import type { AutoScalingInput } from '../auto-scaling/auto-scaling-schema.js';
 import { removeAutoScaling, setAutoScaling } from '../auto-scaling/auto-scaling-service.js';
 import type { EcsContext } from '../ecs-context.js';
+import { explainEmulatorLimit } from '../emulator-limit.js';
 import type { LoadBalancingInput } from '../load-balancing/load-balancing-schema.js';
 import {
   prepareLoadBalancing,
@@ -314,6 +317,25 @@ function toSdkDeploymentConfiguration(deployment: DeploymentInput): DeploymentCo
   };
 }
 
+const NAME_TAKEN_MESSAGE = 'Creation of service was not idempotent.';
+
+async function sendCreateService(
+  context: EcsContext,
+  input: CreateServiceCommandInput,
+): Promise<void> {
+  try {
+    await context.ecs().send(new CreateServiceCommand(input));
+  } catch (error) {
+    if (error instanceof Error && error.message === NAME_TAKEN_MESSAGE) {
+      throw conflict(
+        'ServiceAlreadyExistsException',
+        `The cluster already has a service named ${input.serviceName}.`,
+      );
+    }
+    throw explainEmulatorLimit(error);
+  }
+}
+
 export async function createService(
   context: EcsContext,
   clusterName: string,
@@ -329,22 +351,20 @@ export async function createService(
     const serviceRegistries = input.serviceDiscovery
       ? await prepareServiceDiscovery(context, input.serviceDiscovery, onFailure)
       : undefined;
-    await context.ecs().send(
-      new CreateServiceCommand({
-        cluster: clusterName,
-        serviceName: input.serviceName,
-        taskDefinition: input.taskDefinition,
-        desiredCount: input.desiredCount,
-        ...toSdkCompute(input),
-        deploymentConfiguration: toSdkDeploymentConfiguration(input.deployment),
-        networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
-        loadBalancers,
-        healthCheckGracePeriodSeconds: input.loadBalancing?.healthCheckGracePeriodSeconds,
-        serviceConnectConfiguration,
-        serviceRegistries,
-        tags: toOptionalSdkTags(input.tags),
-      }),
-    );
+    await sendCreateService(context, {
+      cluster: clusterName,
+      serviceName: input.serviceName,
+      taskDefinition: input.taskDefinition,
+      desiredCount: input.desiredCount,
+      ...toSdkCompute(input),
+      deploymentConfiguration: toSdkDeploymentConfiguration(input.deployment),
+      networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
+      loadBalancers,
+      healthCheckGracePeriodSeconds: input.loadBalancing?.healthCheckGracePeriodSeconds,
+      serviceConnectConfiguration,
+      serviceRegistries,
+      tags: toOptionalSdkTags(input.tags),
+    });
     if (input.autoScaling) {
       onFailure(() => deleteService(context, clusterName, input.serviceName, true));
       await setAutoScaling(context, clusterName, input.serviceName, input.autoScaling);

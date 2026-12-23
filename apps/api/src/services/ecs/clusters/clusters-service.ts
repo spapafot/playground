@@ -15,6 +15,7 @@ import {
 import { withRollback } from '../../shared/with-rollback.js';
 import { ensureNamespace } from '../cloud-map/namespaces-service.js';
 import type { EcsContext } from '../ecs-context.js';
+import { explainEmulatorLimit } from '../emulator-limit.js';
 import {
   arnName,
   chunk,
@@ -323,17 +324,20 @@ export async function createCluster(
   const { defaultNamespace } = input;
   await withRollback(async (onFailure) => {
     if (defaultNamespace) await ensureNamespace(context, defaultNamespace, onFailure);
-    await context.ecs().send(
-      new CreateClusterCommand({
-        clusterName: input.clusterName,
-        settings: toSdkSettings(input),
-        configuration: toSdkConfiguration(input),
-        capacityProviders: FARGATE_CAPACITY_PROVIDERS,
-        defaultCapacityProviderStrategy: FARGATE_DEFAULT_STRATEGY,
-        serviceConnectDefaults: defaultNamespace ? { namespace: defaultNamespace } : undefined,
-        tags: toOptionalSdkTags(input.tags),
-      }),
-    );
+    const command = new CreateClusterCommand({
+      clusterName: input.clusterName,
+      settings: toSdkSettings(input),
+      configuration: toSdkConfiguration(input),
+      capacityProviders: FARGATE_CAPACITY_PROVIDERS,
+      defaultCapacityProviderStrategy: FARGATE_DEFAULT_STRATEGY,
+      serviceConnectDefaults: defaultNamespace ? { namespace: defaultNamespace } : undefined,
+      tags: toOptionalSdkTags(input.tags),
+    });
+    try {
+      await context.ecs().send(command);
+    } catch (error) {
+      throw explainEmulatorLimit(error);
+    }
   });
   return getCluster(context, input.clusterName);
 }

@@ -185,6 +185,7 @@ Probed against the running emulator on 2026-12-08 (`lc-ecs-e-*` resources, all d
   - A cluster with running tasks refuses `DeleteCluster` with `ClusterContainsTasksException` (409) until every task has stopped; active services give `ClusterContainsServicesException`.
   - A bad name answers `InvalidParameterException` "Cluster name must match ^[a-zA-Z0-9\-_]{1,255}$, but was <name>".
   - Deleted clusters stay listed as `INACTIVE` for a while; Playground filters them out and answers 404 for them.
+  - The emulator holds at most 64 clusters and 64 services, deleted ones included. Its `ClientException` says to delete one, which does not help, so Playground answers "The emulator holds at most 64 clusters, and deleted ones count too. Only a new emulator, which starts empty, clears them." (400, in the flash).
 - **Services:**
   - `DAEMON` services are refused on Fargate: "The daemon scheduling strategy does not support the FARGATE launch type. Change the launch type and try again".
   - The rolling deployment settings and the circuit breaker are stored and returned.

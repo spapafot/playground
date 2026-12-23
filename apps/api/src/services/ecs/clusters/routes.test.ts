@@ -105,6 +105,37 @@ describe('ECS clusters routes', () => {
       });
     });
 
+    it('should say that deleted clusters count too when the emulator is full', async () => {
+      // Arrange
+      ecsMock.on(DescribeClustersCommand).resolves({ clusters: [] });
+      ecsMock
+        .on(CreateClusterCommand)
+        .rejects(
+          ecsError(
+            'ClientException',
+            'this emulator holds at most 64 clusters; delete one before creating another',
+          ),
+        );
+
+      // Act
+      const response = await callRoute(routes(), '/clusters', 'POST', {
+        clusterName: NAME,
+        containerInsights: 'disabled',
+      });
+
+      // Assert
+      expect(response).toEqual({
+        status: 400,
+        body: {
+          error: {
+            code: 'LimitExceededException',
+            message:
+              'The emulator holds at most 64 clusters, and deleted ones count too. Only a new emulator, which starts empty, clears them.',
+          },
+        },
+      });
+    });
+
     it.each([
       ['a name with spaces', { clusterName: 'bad name', containerInsights: 'disabled' }],
       ['an unknown Container Insights level', { clusterName: NAME, containerInsights: 'on' }],
@@ -189,37 +220,6 @@ describe('ECS clusters routes', () => {
       });
     });
 
-    it('should answer 400 without Container Insights', async () => {
-      const response = await callRoute(routes(), `/clusters/${NAME}`, 'PATCH', {});
-
-      expect(response.status).toBe(400);
-    });
-
-    it('should answer 404 for a missing cluster', async () => {
-      ecsMock.on(DescribeClustersCommand).resolves({ clusters: [] });
-
-      const response = await callRoute(routes(), `/clusters/${NAME}`, 'PATCH', {
-        containerInsights: 'disabled',
-      });
-
-      expect(response.status).toBe(404);
-      expect(ecsMock.commandCalls(UpdateClusterCommand)).toHaveLength(0);
-    });
-  });
-
-  describe('DELETE /clusters/:cluster', () => {
-    it('should answer 204 when the cluster is deleted', async () => {
-      ecsMock.on(DeleteClusterCommand).resolves({});
-
-      const response = await callRoute(routes(), `/clusters/${NAME}`, 'DELETE');
-
-      expect(response).toEqual({ status: 204, body: null });
-    });
-
-    it.each([
-      [
-        'ClusterContainsServicesException',
-        'The Cluster cannot be deleted while Services are active.',
     it('should keep the encryption of the ECS Exec logs, which the form does not show', async () => {
       // Arrange
       const logConfiguration = {
@@ -260,6 +260,37 @@ describe('ECS clusters routes', () => {
       );
     });
 
+    it('should answer 400 without Container Insights', async () => {
+      const response = await callRoute(routes(), `/clusters/${NAME}`, 'PATCH', {});
+
+      expect(response.status).toBe(400);
+    });
+
+    it('should answer 404 for a missing cluster', async () => {
+      ecsMock.on(DescribeClustersCommand).resolves({ clusters: [] });
+
+      const response = await callRoute(routes(), `/clusters/${NAME}`, 'PATCH', {
+        containerInsights: 'disabled',
+      });
+
+      expect(response.status).toBe(404);
+      expect(ecsMock.commandCalls(UpdateClusterCommand)).toHaveLength(0);
+    });
+  });
+
+  describe('DELETE /clusters/:cluster', () => {
+    it('should answer 204 when the cluster is deleted', async () => {
+      ecsMock.on(DeleteClusterCommand).resolves({});
+
+      const response = await callRoute(routes(), `/clusters/${NAME}`, 'DELETE');
+
+      expect(response).toEqual({ status: 204, body: null });
+    });
+
+    it.each([
+      [
+        'ClusterContainsServicesException',
+        'The Cluster cannot be deleted while Services are active.',
       ],
       ['ClusterContainsTasksException', "You can't delete a cluster that has active tasks."],
       ['UpdateInProgressException', 'The specified cluster is in a busy state.'],

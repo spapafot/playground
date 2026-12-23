@@ -133,7 +133,30 @@ describe('ECS services routes', () => {
       expect(ecsMock.commandCalls(CreateServiceCommand)).toHaveLength(0);
     });
 
-    it('should answer 400 with the emulator message for a taken service name', async () => {
+    it('should say that deleted services count too when the emulator is full', async () => {
+      // Arrange
+      ecsMock
+        .on(CreateServiceCommand)
+        .rejects(
+          ecsError(
+            'ClientException',
+            'this emulator holds at most 64 services; delete one before creating another',
+          ),
+        );
+
+      // Act
+      const response = await callRoute(routes(), SERVICES_PATH, 'POST', CREATE_BODY);
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 400,
+        body: {
+          error: { message: expect.stringMatching(/at most 64 services, and deleted ones count/) },
+        },
+      });
+    });
+
+    it('should answer 409 with the name for a taken service name', async () => {
       // Arrange
       ecsMock
         .on(CreateServiceCommand)
@@ -143,11 +166,11 @@ describe('ECS services routes', () => {
       const response = await callRoute(routes(), SERVICES_PATH, 'POST', CREATE_BODY);
 
       // Assert
-      expect(response.status).toBe(400);
+      expect(response.status).toBe(409);
       expect(response.body).toEqual({
         error: {
-          code: 'InvalidParameterException',
-          message: 'Creation of service was not idempotent.',
+          code: 'ServiceAlreadyExistsException',
+          message: `The cluster already has a service named ${CREATE_BODY.serviceName}.`,
         },
       });
     });
