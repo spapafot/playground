@@ -92,7 +92,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 
 - Route `/ecs/clusters/:cluster/update`, title and h1 "Update cluster"; breadcrumbs "Clusters", `<cluster name>`, "Update cluster" (convention).
 - The "Monitoring - optional" and "Encryption - optional" sections of Create cluster, expanded and prefilled from the cluster, then "Tags - optional" with the cluster's own tags (`aws:` tags are kept out of the editor and left alone).
-- Footer "Cancel", "Update". Saves with `UpdateCluster` (settings and configuration), then the tags only if they changed. Flash "Cluster <cluster name> has been updated." on the cluster page.
+- Footer "Cancel", "Update". Saves with `UpdateCluster` (settings and configuration), then the tags. The encryption of the ECS Exec logs (`cloudWatchEncryptionEnabled`, `s3EncryptionEnabled`) has no field and is kept as long as its log group or bucket stays. The tags are saved only if they changed. Flash "Cluster <cluster name> has been updated." on the cluster page.
 
 ### Services tab
 

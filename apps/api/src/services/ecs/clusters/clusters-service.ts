@@ -9,6 +9,7 @@ import {
   type ClusterConfiguration,
   type ClusterField,
   type ClusterSetting,
+  type ExecuteCommandLogConfiguration,
   type ExecuteCommandLogging,
 } from '@aws-sdk/client-ecs';
 import { withRollback } from '../../shared/with-rollback.js';
@@ -217,11 +218,6 @@ async function describeCluster(
   return cluster;
 }
 
-/** Throws the 404 the cluster's pages show when the cluster does not exist. */
-async function assertClusterExists(context: EcsContext, clusterName: string): Promise<void> {
-  await describeCluster(context, clusterName, []);
-}
-
 /** Events and rules name a cluster by its ARN. Throws the same 404. */
 export async function getClusterArn(context: EcsContext, clusterName: string): Promise<string> {
   return (await describeCluster(context, clusterName, [])).clusterArn ?? '';
@@ -256,22 +252,40 @@ function toSdkSettings(input: ClusterSettingsInput): ClusterSetting[] {
   return [{ name: CONTAINER_INSIGHTS_SETTING, value: input.containerInsights }];
 }
 
-function toSdkConfiguration(input: ClusterSettingsInput): ClusterConfiguration | undefined {
+/** The two encryption settings have no field, so an update keeps them with their destination. */
+function toSdkLogConfiguration(
+  { cloudWatchLogGroupName, s3BucketName, s3KeyPrefix }: ExecuteCommandSettings,
+  current: ExecuteCommandLogConfiguration | undefined,
+): ExecuteCommandLogConfiguration {
+  return {
+    cloudWatchLogGroupName: cloudWatchLogGroupName ?? undefined,
+    cloudWatchEncryptionEnabled: cloudWatchLogGroupName
+      ? current?.cloudWatchEncryptionEnabled
+      : undefined,
+    s3BucketName: s3BucketName ?? undefined,
+    s3EncryptionEnabled: s3BucketName ? current?.s3EncryptionEnabled : undefined,
+    s3KeyPrefix: s3KeyPrefix ?? undefined,
+  };
+}
+
+function toSdkConfiguration(
+  input: ClusterSettingsInput,
+  current?: ClusterConfiguration,
+): ClusterConfiguration | undefined {
   const { executeCommand, managedStorage } = input;
   if (!executeCommand && !managedStorage) return undefined;
-  const isOverride = executeCommand?.logging === 'OVERRIDE';
   return {
     executeCommandConfiguration: executeCommand
       ? {
           kmsKeyId: executeCommand.kmsKeyId ?? undefined,
           logging: executeCommand.logging as ExecuteCommandLogging,
-          logConfiguration: isOverride
-            ? {
-                cloudWatchLogGroupName: executeCommand.cloudWatchLogGroupName ?? undefined,
-                s3BucketName: executeCommand.s3BucketName ?? undefined,
-                s3KeyPrefix: executeCommand.s3KeyPrefix ?? undefined,
-              }
-            : undefined,
+          logConfiguration:
+            executeCommand.logging === 'OVERRIDE'
+              ? toSdkLogConfiguration(
+                  executeCommand,
+                  current?.executeCommandConfiguration?.logConfiguration,
+                )
+              : undefined,
         }
       : undefined,
     managedStorageConfiguration: managedStorage
@@ -330,7 +344,7 @@ export async function updateCluster(
   clusterName: string,
   input: ClusterSettingsInput,
 ): Promise<ClusterDetail> {
-  await assertClusterExists(context, clusterName);
+  const { configuration } = await describeCluster(context, clusterName, ['CONFIGURATIONS']);
   const { defaultNamespace } = input;
   await withRollback(async (onFailure) => {
     if (defaultNamespace) await ensureNamespace(context, defaultNamespace, onFailure);
@@ -338,7 +352,7 @@ export async function updateCluster(
       new UpdateClusterCommand({
         cluster: clusterName,
         settings: toSdkSettings(input),
-        configuration: toSdkConfiguration(input),
+        configuration: toSdkConfiguration(input, configuration),
         // An empty name takes the default namespace away
         serviceConnectDefaults:
           defaultNamespace === undefined ? undefined : { namespace: defaultNamespace ?? '' },

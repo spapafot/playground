@@ -220,6 +220,46 @@ describe('ECS clusters routes', () => {
       [
         'ClusterContainsServicesException',
         'The Cluster cannot be deleted while Services are active.',
+    it('should keep the encryption of the ECS Exec logs, which the form does not show', async () => {
+      // Arrange
+      const logConfiguration = {
+        cloudWatchLogGroupName: 'exec',
+        cloudWatchEncryptionEnabled: true,
+        s3BucketName: 'exec-logs',
+        s3EncryptionEnabled: true,
+      };
+      ecsMock.on(DescribeClustersCommand).resolves({
+        clusters: [
+          {
+            ...ACTIVE_CLUSTER,
+            configuration: {
+              executeCommandConfiguration: { logging: 'OVERRIDE', logConfiguration },
+            },
+          },
+        ],
+      });
+      ecsMock.on(UpdateClusterCommand).resolves({});
+
+      // Act
+      await callRoute(routes(), `/clusters/${NAME}`, 'PATCH', {
+        containerInsights: 'enhanced',
+        executeCommand: {
+          logging: 'OVERRIDE',
+          cloudWatchLogGroupName: 'exec',
+          s3BucketName: 'exec-logs',
+        },
+      });
+
+      // Assert
+      const [update] = ecsMock.commandCalls(UpdateClusterCommand);
+      expect(
+        update?.args[0].input.configuration?.executeCommandConfiguration?.logConfiguration,
+      ).toEqual(logConfiguration);
+      expect(ecsMock.commandCalls(DescribeClustersCommand)[0]?.args[0].input.include).toContain(
+        'CONFIGURATIONS',
+      );
+    });
+
       ],
       ['ClusterContainsTasksException', "You can't delete a cluster that has active tasks."],
       ['UpdateInProgressException', 'The specified cluster is in a busy state.'],
