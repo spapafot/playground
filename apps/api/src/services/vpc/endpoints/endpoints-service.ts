@@ -258,6 +258,13 @@ function editedGroups(current: EndpointSummary, edit: ListEdit): string[] {
   return groupIds;
 }
 
+/** The emulator takes the last subnet away and leaves the endpoint without an address. */
+function assertSubnetsLeft(current: EndpointSummary, edit: ListEdit): void {
+  if (edit.remove.length > 0 && editedList(current.subnetIds, edit).length === 0) {
+    throw invalidInputError('An endpoint needs at least one subnet.');
+  }
+}
+
 async function updateInstanceConnectEndpoint(
   client: EC2Client,
   endpointId: string,
@@ -307,6 +314,7 @@ export async function updateEndpoint(
     );
   }
   if (input.securityGroupIds) editedGroups(current, input.securityGroupIds);
+  if (input.subnetIds) assertSubnetsLeft(current, input.subnetIds);
   const routeTables = pendingEdit(current.routeTableIds, input.routeTableIds);
   const subnets = pendingEdit(current.subnetIds, input.subnetIds);
   const securityGroups = pendingEdit(current.securityGroupIds, input.securityGroupIds);

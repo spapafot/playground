@@ -379,9 +379,15 @@ describeLive('edits of resources made elsewhere (live)', () => {
       securityGroupIds: { add: [addedHere], remove: [shown] },
     });
 
+    const withoutSubnet = await live.send(`vpc/endpoints/${id}`, 'PATCH', {
+      subnetIds: { add: [], remove: [subnetId] },
+    });
+
     // Assert
     expect(status).toBe(204);
+    expect(withoutSubnet.status).toBe(400);
     const after = await describe();
+    expect(after?.SubnetIds).toEqual([subnetId]);
     expect(after?.Groups?.map(({ GroupId }) => GroupId).toSorted()).toEqual(
       [addedElsewhere, addedHere].toSorted(),
     );

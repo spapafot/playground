@@ -342,6 +342,25 @@ describe('PATCH /api/vpc/endpoints/:endpointId', () => {
     expect(ec2Mock.commandCalls(ModifyVpcEndpointCommand)).toHaveLength(0);
   });
 
+  it('should refuse to remove the only subnet that is left', async () => {
+    // Arrange
+    ec2Mock.on(DescribeVpcEndpointsCommand).resolves({
+      VpcEndpoints: [{ VpcEndpointId: ENDPOINT_ID, SubnetIds: ['subnet-0a'] }],
+    });
+
+    // Act: the page still showed subnet-0b, which was removed elsewhere
+    const response = await callRoutes(routes, `/${ENDPOINT_ID}`, 'PATCH', {
+      subnetIds: { add: [], remove: ['subnet-0a'] },
+    });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 400,
+      body: { error: { message: 'An endpoint needs at least one subnet.' } },
+    });
+    expect(ec2Mock.commandCalls(ModifyVpcEndpointCommand)).toHaveLength(0);
+  });
+
   it('should keep a group of an Instance Connect endpoint that was added elsewhere', async () => {
     // Arrange
     ec2Mock.on(DescribeInstanceConnectEndpointsCommand).resolves({
