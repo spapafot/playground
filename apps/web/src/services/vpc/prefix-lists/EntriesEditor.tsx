@@ -5,6 +5,7 @@ import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 
+import { OptionalLabel } from '../components/OptionalLabel';
 import { type EntryDraft, type EntryErrors } from './prefix-list-form';
 import type { PrefixListAddressFamily } from './prefix-lists-api';
 
@@ -43,7 +44,7 @@ export function EntriesEditor({
       ),
     },
     {
-      label: 'Description - optional',
+      label: <OptionalLabel text="Description" />,
       errorText: (_entry, index) => errors?.[index]?.description,
       control: (entry, index) => (
         <Input

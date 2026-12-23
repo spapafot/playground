@@ -5,6 +5,7 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { ReactNode } from 'react';
 
+import { OptionalLabel } from '../components/OptionalLabel';
 import { AMAZON_SIDE_ASN_ERROR, parseAmazonSideAsn } from '../components/amazon-side-asn';
 import { CidrListEditor } from '../components/CidrListEditor';
 import { OptionCheckboxes } from '../components/OptionCheckboxes';
@@ -45,7 +46,7 @@ export function TransitGatewaySections({
       <Container header={<Header variant="h2">Configure the transit gateway</Header>}>
         <SpaceBetween size="l">
           <FormField
-            label={isAsnOptional ? `${asnLabel} - optional` : asnLabel}
+            label={isAsnOptional ? <OptionalLabel text={asnLabel} /> : asnLabel}
             description="A private ASN, from 64512 to 65534 or from 4200000000 to 4294967294."
             errorText={showErrors && !isAsnValid ? AMAZON_SIDE_ASN_ERROR : undefined}
           >
@@ -69,7 +70,7 @@ export function TransitGatewaySections({
             variant="h2"
             description="Addresses that the transit gateway can use itself. An IPv4 block is /24 or larger, an IPv6 block /64 or larger."
           >
-            Transit gateway CIDR blocks - optional
+            <OptionalLabel text="Transit gateway CIDR blocks" />
           </Header>
         }
       >

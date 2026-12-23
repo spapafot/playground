@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 
+import { OptionalLabel } from '../components/OptionalLabel';
 import { DescriptionField } from '../components/DescriptionField';
 import type { MirrorRuleAction } from './filters-api';
 import {
@@ -19,7 +21,7 @@ const ACTION_OPTIONS = [
 ];
 
 interface TextFieldProps {
-  label: string;
+  label: ReactNode;
   value: string;
   errorText: string | undefined;
   placeholder?: string;
@@ -92,7 +94,7 @@ export function MirrorRuleFields({
         />
       )}
       <TextField
-        label="Source port range - optional"
+        label={<OptionalLabel text="Source port range" />}
         value={hasNoPorts ? '' : draft.sourcePorts}
         placeholder={hasNoPorts ? 'Not for this protocol' : 'All ports'}
         disabled={hasNoPorts}
@@ -100,7 +102,7 @@ export function MirrorRuleFields({
         onChange={(sourcePorts) => onChange({ sourcePorts })}
       />
       <TextField
-        label="Destination port range - optional"
+        label={<OptionalLabel text="Destination port range" />}
         value={hasNoPorts ? '' : draft.destinationPorts}
         placeholder={hasNoPorts ? 'Not for this protocol' : 'All ports'}
         disabled={hasNoPorts}

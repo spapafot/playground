@@ -5,6 +5,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { OptionalLabel } from '../components/OptionalLabel';
 import { CreateResourceForm } from '../components/CreateResourceForm';
 import { isGone } from '../components/gone-resource';
 import { LookupSelect } from '../components/LookupSelect';
@@ -202,7 +203,7 @@ function TunnelSection({
   return (
     <ExpandableSection
       variant="container"
-      headerText={`Tunnel ${tunnelNumber} options - optional`}
+      headerText={<OptionalLabel text={`Tunnel ${tunnelNumber} options`} />}
       expanded={isExpanded}
       onChange={({ detail }) => setOpened(detail.expanded)}
     >

@@ -4,6 +4,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { OptionalLabel } from '../components/OptionalLabel';
 import { LookupSelect } from '../components/LookupSelect';
 import { useTrafficMirrorFilters } from '../traffic-mirror-filters/filters-queries';
 import { useTrafficMirrorTargets } from '../traffic-mirror-targets/targets-queries';
@@ -68,7 +69,7 @@ export function AdditionalSettings({ draft, showErrors, onChange }: SessionField
           />
         </FormField>
         <FormField
-          label="VNI - optional"
+          label={<OptionalLabel text="VNI" />}
           description="The VXLAN ID of the session. Without a value, the session gets one."
           constraintText="From 0 to 16777215."
           errorText={errors.virtualNetworkId}
@@ -80,7 +81,7 @@ export function AdditionalSettings({ draft, showErrors, onChange }: SessionField
           />
         </FormField>
         <FormField
-          label="Packet length - optional"
+          label={<OptionalLabel text="Packet length" />}
           description="How many bytes of each packet are mirrored. Without a value, the entire packet is mirrored."
           constraintText="From 1 to 8500."
           errorText={errors.packetLength}

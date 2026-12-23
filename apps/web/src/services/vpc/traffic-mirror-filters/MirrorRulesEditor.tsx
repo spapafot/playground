@@ -4,6 +4,7 @@ import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { OptionalLabel } from '../components/OptionalLabel';
 import { type MirrorRuleDraft, newRuleDraft, otherNumbers } from './mirror-rules';
 import { MirrorRuleFields } from './MirrorRuleFields';
 
@@ -39,7 +40,7 @@ export function MirrorRulesEditor({
           variant="h2"
           description={`Which ${lowerCaseDirection} traffic is mirrored. The rule with the lowest number that matches decides.`}
         >
-          {`${direction} rules - optional`}
+          <OptionalLabel text={`${direction} rules`} />
         </Header>
       }
     >

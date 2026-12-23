@@ -8,6 +8,7 @@ import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { MISSING_VALUE } from '../../ec2/ec2-format';
+import { OptionalLabel } from '../components/OptionalLabel';
 import type { SubnetSummary } from '../subnets/subnet-types';
 import { useVpcSubnets } from '../subnets/subnets-queries';
 import { formatAvailabilityZone } from '../vpc-format';
@@ -124,7 +125,7 @@ export function ZoneSubnetsTable({
     },
     {
       id: 'ipv4Address',
-      header: 'IPv4 address - optional',
+      header: <OptionalLabel text="IPv4 address" />,
       cell: ({ zone, choice }) =>
         choice ? (
           <FormField errorText={addressErrors?.[choice.subnetId]}>

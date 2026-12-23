@@ -2,6 +2,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { OptionalLabel } from '../components/OptionalLabel';
 import { ANY_NETWORK, validateNetworkCidrs } from './network-cidrs';
 import type { InsideIpVersion, VpnNetworkCidrs } from './vpn-connections-api';
 
@@ -31,7 +32,7 @@ export function NetworkCidrFields({
       {SIDES.map(({ key, side, owner }) => (
         <FormField
           key={key}
-          label={`${side} ${family} network CIDR - optional`}
+          label={<OptionalLabel text={`${side} ${family} network CIDR`} />}
           description={`The ${family} CIDR block on ${owner} that can use the tunnels. An empty field allows ${ANY_NETWORK[insideIpVersion]}.`}
           errorText={showErrors ? errors[key] : undefined}
         >

@@ -1,12 +1,14 @@
+import type { ReactNode } from 'react';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { OptionalLabel } from '../components/OptionalLabel';
 import { type CustomerGatewayDraft, validateCustomerGateway } from './customer-gateway-form';
 
 interface TextField {
   key: keyof CustomerGatewayDraft;
-  label: string;
+  label: ReactNode;
   description: string;
   placeholder: string;
 }
@@ -27,13 +29,13 @@ const FIELDS: readonly TextField[] = [
   },
   {
     key: 'certificateArn',
-    label: 'Certificate ARN - optional',
+    label: <OptionalLabel text="Certificate ARN" />,
     description: 'The ACM certificate your device authenticates with, instead of a pre-shared key.',
     placeholder: 'arn:aws:acm:us-east-1:000000000000:certificate/example',
   },
   {
     key: 'deviceName',
-    label: 'Device - optional',
+    label: <OptionalLabel text="Device" />,
     description: 'A name for the device.',
     placeholder: 'office-router',
   },

@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 
 import { SecurityGroupMultiselect } from '../../ec2/components/SecurityGroupMultiselect';
 import { VpcSelect } from '../../ec2/components/VpcSelect';
+import { OptionalLabel } from '../components/OptionalLabel';
 import { LogGroupField } from '../components/LogGroupField';
 import { ConnectHandlerField } from './ArnFields';
 import {
@@ -62,7 +63,7 @@ function ConnectionLogContainer({ draft, errors, onChange }: SectionProps) {
         )}
         {draft.logsConnections && (
           <FormField
-            label="CloudWatch Logs log stream name - optional"
+            label={<OptionalLabel text="CloudWatch Logs log stream name" />}
             description="Client VPN creates a log stream when you leave it empty."
             errorText={errors.logStreamName}
           >
@@ -119,7 +120,7 @@ function VpcFields({
         </FormField>
       ) : (
         <FormField
-          label={vpcChoice === 'optional' ? 'VPC ID - optional' : 'VPC ID'}
+          label={vpcChoice === 'optional' ? <OptionalLabel text="VPC ID" /> : 'VPC ID'}
           description="The VPC of the target networks. The first target network sets it when you choose none."
           controlId={VPC_CONTROL_ID}
           secondaryControl={
@@ -134,7 +135,13 @@ function VpcFields({
         </FormField>
       )}
       <FormField
-        label={vpcChoice === 'optional' ? 'Security group IDs - optional' : 'Security group IDs'}
+        label={
+          vpcChoice === 'optional' ? (
+            <OptionalLabel text="Security group IDs" />
+          ) : (
+            'Security group IDs'
+          )
+        }
         description={
           vpcChoice === 'optional'
             ? "The groups that control the traffic of the clients to the VPC. The VPC's default group is used when you choose none."
@@ -234,7 +241,7 @@ export function SettingsSections({
       <Container header={<Header variant="h2">Other parameters</Header>}>
         <SpaceBetween size="l">
           <FormField
-            label="DNS server 1 IP address - optional"
+            label={<OptionalLabel text="DNS server 1 IP address" />}
             description="Clients use the DNS server of their device when you enter none."
             errorText={errors.firstDnsServer}
           >
@@ -244,7 +251,10 @@ export function SettingsSections({
               onChange={({ detail }) => onChange({ firstDnsServer: detail.value })}
             />
           </FormField>
-          <FormField label="DNS server 2 IP address - optional" errorText={errors.secondDnsServer}>
+          <FormField
+            label={<OptionalLabel text="DNS server 2 IP address" />}
+            errorText={errors.secondDnsServer}
+          >
             <Input
               value={draft.secondDnsServer}
               onChange={({ detail }) => onChange({ secondDnsServer: detail.value })}
