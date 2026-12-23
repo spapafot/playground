@@ -15,6 +15,7 @@ import { resourceTitle } from '../volumes/volume-format';
 import { isOwnImage } from './ami-rules';
 import { isImagePending, useDeregisterImage } from './images-queries';
 import type { DeletedSnapshotResult, ImageSummary } from './images-types';
+import { ManageDeprecationModal } from './ManageDeprecationModal';
 
 const NOT_OWNED_REASON = 'Only AMIs that you own can be changed.';
 const PENDING_REASON = 'This action is available when the AMI is available.';
@@ -99,7 +100,7 @@ export function DeregisterAmiModal({ image, onDismiss, onDeregistered }: Deregis
   );
 }
 
-type AmiModalId = 'deregister' | 'manage-tags';
+type AmiModalId = 'deregister' | 'deprecation' | 'manage-tags';
 
 /** The dialog keeps its AMI, as the list drops a deregistered one before the dialog is done. */
 interface OpenAmiModal {
@@ -137,6 +138,12 @@ export function AmiActions({ image, onDeregistered }: AmiActionsProps) {
       href: image && !isPending ? ec2Paths.copyAmi(image.imageId) : undefined,
     },
     {
+      id: 'deprecation',
+      text: 'Manage AMI deprecation',
+      disabled: !isOwned,
+      disabledReason: ownedReason,
+    },
+    {
       id: 'deregister',
       text: 'Deregister AMI',
       disabled: !isOwned,
@@ -167,6 +174,9 @@ export function AmiActions({ image, onDeregistered }: AmiActionsProps) {
           onDeregistered={onDeregistered}
           onDismiss={() => setOpenModal(null)}
         />
+      )}
+      {openModal?.id === 'deprecation' && (
+        <ManageDeprecationModal image={openModal.image} onDismiss={() => setOpenModal(null)} />
       )}
       {openModal?.id === 'manage-tags' && (
         <ManageTagsModal

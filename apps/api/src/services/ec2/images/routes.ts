@@ -63,6 +63,11 @@ const launchPermissionsSchema = z.object({
 });
 
 /** Mounted at /api/ec2/images. */
+const deprecationSchema = z.object({
+  /** Null disables the deprecation. */
+  deprecateAt: z.iso.datetime().nullable(),
+});
+
 export function createImagesRoutes(clients: Ec2Context) {
   const service = createImagesService(clients.ec2);
   return (
@@ -106,6 +111,18 @@ export function createImagesRoutes(clients: Ec2Context) {
             },
             HTTP_CREATED,
           ),
+      )
+      .put(
+        '/:imageId/deprecation',
+        validate('param', imageParam),
+        validate('json', deprecationSchema),
+        async (context) => {
+          await service.setDeprecationTime(
+            context.req.valid('param').imageId,
+            context.req.valid('json').deprecateAt,
+          );
+          return context.body(null, HTTP_NO_CONTENT);
+        },
       )
       .get('/:imageId/launch-permissions', validate('param', imageParam), async (context) =>
         context.json({

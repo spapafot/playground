@@ -4,7 +4,9 @@ import {
   DeregisterImageCommand,
   DescribeImageAttributeCommand,
   DescribeImagesCommand,
+  DisableImageDeprecationCommand,
   EC2Client,
+  EnableImageDeprecationCommand,
   ModifyImageAttributeCommand,
 } from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -291,6 +293,52 @@ describe('EC2 images routes', () => {
 
       // Assert
       expect(response.status).toBe(400);
+    });
+  });
+
+  describe('deprecation', () => {
+    it('should deprecate the image at the given time', async () => {
+      // Arrange
+      ec2Mock.on(EnableImageDeprecationCommand).resolves({ Return: true });
+
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/deprecation`, 'PUT', {
+        deprecateAt: '2030-01-08T10:00:00Z',
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(EnableImageDeprecationCommand)[0]?.args[0].input).toEqual({
+        ImageId: IMAGE_ID,
+        DeprecateAt: new Date('2030-01-08T10:00:00Z'),
+      });
+    });
+
+    it('should take the deprecation back when the time is null', async () => {
+      // Arrange
+      ec2Mock.on(DisableImageDeprecationCommand).resolves({ Return: true });
+
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/deprecation`, 'PUT', {
+        deprecateAt: null,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(DisableImageDeprecationCommand)[0]?.args[0].input).toEqual({
+        ImageId: IMAGE_ID,
+      });
+    });
+
+    it('should refuse a time that is not an ISO date', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/deprecation`, 'PUT', {
+        deprecateAt: 'tomorrow',
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.calls()).toHaveLength(0);
     });
   });
 

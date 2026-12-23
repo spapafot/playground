@@ -20,6 +20,7 @@ const ACCOUNT_ID = '000000000000';
 const SHARED_ACCOUNT = '111122223333';
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
+const ONE_DAY_MS = 86_400_000;
 
 function send(path: string, method: string, body?: unknown) {
   return app.request(`/api/ec2/images${path}`, {
@@ -169,6 +170,26 @@ describeLive('EC2 image writes against the emulator', () => {
     expect(publicImage.public).toBe(true);
     expect(restored.status).toBe(HTTP_NO_CONTENT);
     expect(await getLaunchPermissions(imageId)).toEqual({ public: false, accountIds: [] });
+  });
+
+  it('should deprecate the image at a time, refuse one in the past and take it back', async () => {
+    const tomorrow = new Date(Date.now() + ONE_DAY_MS);
+    tomorrow.setUTCSeconds(0, 0);
+
+    const enabled = await send(`/${imageId}/deprecation`, 'PUT', {
+      deprecateAt: tomorrow.toISOString(),
+    });
+    const deprecated = await getImage(imageId);
+    const past = await send(`/${imageId}/deprecation`, 'PUT', {
+      deprecateAt: '2020-01-01T00:00:00Z',
+    });
+    const disabled = await send(`/${imageId}/deprecation`, 'PUT', { deprecateAt: null });
+
+    expect(enabled.status).toBe(HTTP_NO_CONTENT);
+    expect(Date.parse(deprecated.deprecationTime ?? '')).toBe(tomorrow.getTime());
+    expect(past.status).toBe(400);
+    expect(disabled.status).toBe(HTTP_NO_CONTENT);
+    expect((await getImage(imageId)).deprecationTime).toBeNull();
   });
 
   it('should copy the image with its tags in the same Region', async () => {

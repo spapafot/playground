@@ -41,6 +41,7 @@ const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const VOLUME_ID_PATTERN = /vol-[0-9a-f]+/;
 const SNAPSHOT_ID_PATTERN = /snap-[0-9a-f]+/g;
+const ONE_YEAR_MS = 365 * 86_400_000;
 const IMAGE_ID_PATTERN = /ami-[0-9a-f]+/g;
 const SHARED_ACCOUNT_ID = '111122223333';
 
@@ -428,6 +429,21 @@ async function manageImages(page) {
   await row.getByText('Available').waitFor();
   await row.getByRole('radio').check();
   await screenshot(page, 'amis-own');
+
+  await page.getByRole('button', { name: 'Recycle Bin' }).waitFor();
+
+  log(`Deprecate ${imageId}`);
+  await chooseAction(page, 'Manage AMI deprecation');
+  const deprecation = page.getByRole('dialog', { name: 'Manage AMI deprecation' });
+  await deprecation.getByRole('checkbox', { name: /Enable/ }).check();
+  const [nextYear] = new Date(Date.now() + ONE_YEAR_MS).toISOString().split('-');
+  const dateTimeInput = (part) =>
+    deprecation.locator(`input[aria-label="Deprecation date and time: ${part}"]`);
+  await dateTimeInput('date').fill(`${nextYear}/12/31`);
+  await dateTimeInput('time').fill('10:00:00');
+  await screenshot(page, 'manage-ami-deprecation');
+  await deprecation.getByRole('button', { name: 'Save', exact: true }).click();
+  await flashText(page, `Successfully set the deprecation time of AMI ${imageId}.`);
 
   log(`Copy ${imageId}`);
   await chooseAction(page, 'Copy AMI');

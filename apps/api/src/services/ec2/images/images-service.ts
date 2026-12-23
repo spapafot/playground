@@ -5,7 +5,9 @@ import {
   DescribeImageAttributeCommand,
   DescribeImagesCommand,
   type DescribeImagesCommandInput,
+  DisableImageDeprecationCommand,
   type EC2Client,
+  EnableImageDeprecationCommand,
   type Image,
   type LaunchPermission,
   ModifyImageAttributeCommand,
@@ -245,6 +247,20 @@ export function createImagesService(getClient: () => EC2Client) {
    * Deregisters the AMI and, when asked, deletes its snapshots in the same call. Answers the
    * result for each snapshot, so a snapshot that stayed can be reported.
    */
+  /** Null takes the deprecation back. EC2 rounds the time to the minute. */
+  async function setDeprecationTime(imageId: string, deprecateAt: string | null): Promise<void> {
+    if (deprecateAt === null) {
+      await getClient().send(new DisableImageDeprecationCommand({ ImageId: imageId }));
+      return;
+    }
+    await getClient().send(
+      new EnableImageDeprecationCommand({
+        ImageId: imageId,
+        DeprecateAt: new Date(deprecateAt),
+      }),
+    );
+  }
+
   async function deregisterImage(
     imageId: string,
     deleteSnapshots: boolean,
@@ -289,6 +305,7 @@ export function createImagesService(getClient: () => EC2Client) {
     createImage,
     copyImage,
     deregisterImage,
+    setDeprecationTime,
     getLaunchPermissions,
     setLaunchPermissions,
   };

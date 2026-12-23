@@ -104,6 +104,17 @@ export function useDeregisterImage(): UseMutationResult<
   });
 }
 
+/** Null takes the deprecation back. */
+export function useSetDeprecationTime(
+  imageId: string,
+): UseMutationResult<void, ApiError, string | null> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string | null>({
+    mutationFn: (deprecateAt) => imagesApi.setDeprecationTime(imageId, deprecateAt),
+    onSuccess: () => invalidateEc2Areas(queryClient, ['images']),
+  });
+}
+
 /** Making an AMI public or private changes its Visibility in the lists, so they refresh too. */
 export function useSetLaunchPermissions(
   imageId: string,

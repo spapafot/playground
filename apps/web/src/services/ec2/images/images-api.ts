@@ -47,6 +47,10 @@ export const imagesApi = {
       )
     ).deletedSnapshots,
 
+  /** Null takes the deprecation back. */
+  setDeprecationTime: (imageId: string, deprecateAt: string | null): Promise<void> =>
+    request<void>(imagePath(imageId, '/deprecation'), { method: 'PUT', body: { deprecateAt } }),
+
   getLaunchPermissions: async (imageId: string): Promise<LaunchPermissions> =>
     (
       await request<{ launchPermissions: LaunchPermissions }>(

@@ -134,17 +134,23 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 
 ## AMIs (`/ec2/amis`, convention)
 
-- Header h1 `Amazon Machine Images (AMIs)` + Info, counter `(n)`. Buttons: refresh, `Actions`, primary `Launch instance from AMI` (disabled until one is selected and while it is pending; links to `ec2Paths.launchInstance({ imageId })`). EC2 Image Builder is left out.
+- Header h1 `Amazon Machine Images (AMIs)` + Info, counter `(n)`. Buttons: refresh, `Recycle Bin` (to `/ec2/recycle-bin`), `Actions`, primary `Launch instance from AMI` (disabled until one is selected and while it is pending; links to `ec2Paths.launchInstance({ imageId })`). EC2 Image Builder is left out.
 - Scope select before the filter: `Owned by me` (default) and `Public images`. Owned by me lists the AMIs made with Create image (instance Actions, see `ec2-instances.md`) and Copy AMI; empty state `No AMIs found` / "You don't own any AMIs in this Region." Public images lists every public image (the 62 Amazon AMIs and any AMI made public). The list polls every second while an AMI is `Pending`.
-- `Actions` (convention), for the selected AMI: `Edit AMI permissions`, `Copy AMI`, `Deregister AMI`, `Manage tags`. On an AMI another account owns (the Amazon AMIs) every item but Copy AMI is disabled with "Only AMIs that you own can be changed."; Copy AMI is disabled while the AMI is pending ("This action is available when the AMI is available."). Left out: copying to another Region, deprecation, disabling, deregistration protection, Create template from AMI, sharing with organizations or OUs and separate snapshot permissions.
+- `Actions` (convention), for the selected AMI: `Edit AMI permissions`, `Copy AMI`, `Manage AMI deprecation`, `Deregister AMI`, `Manage tags`. On an AMI another account owns (the Amazon AMIs) every item but Copy AMI is disabled with "Only AMIs that you own can be changed."; Copy AMI is disabled while the AMI is pending ("This action is available when the AMI is available."). Left out: copying to another Region, disabling, deregistration protection, Create template from AMI, sharing with organizations or OUs and separate snapshot permissions.
 - PropertyFilter placeholder `Search`, single selection, pagination, Preferences.
-- Columns: Name, AMI ID, AMI name, Source, Owner, Visibility, Status, Creation date, Platform, Root device name, Root device type, Block devices, Virtualization, Architecture, Boot mode, Deregistration protection, Usage operation, Description. Visible by default: Name to Block devices.
+- Columns: Name, AMI ID, AMI name, Source, Owner, Visibility, Status, Creation date, Platform, Root device name, Root device type, Block devices, Virtualization, Architecture, Boot mode, Deregistration protection, Usage operation, Description, Deprecation time. Visible by default: Name to Block devices.
   - Formats: Name is the Name tag or `-`; Visibility `Public` / `Private`; Status `Available`; Platform the platform details (`Linux/UNIX`, `Windows`); Block devices `<device>=<snapshot>:<size>:<delete on termination>:<type>`.
 - Split panel: `Select an AMI` / "Select an AMI above." or the selected AMI's details.
 
 ## AMI detail (`/ec2/amis/:imageId`, convention)
 
 - h1 `<ami id>` with refresh (`Refresh AMI details`), the same `Actions` menu and `Launch instance from AMI`. Container `Details` (the split panel's key-values), table `Block devices` (Device name, Snapshot ID, Size, Volume type, Delete on termination, Encrypted), `Tags` with `Manage tags` for own AMIs (the shared EC2 Manage tags modal). Deregistering from here returns to the AMIs list.
+
+### Manage AMI deprecation (built without a capture, labels from the AWS guide)
+
+- Modal `Manage AMI deprecation`: AMI ID and AMI name; `AMI deprecation` with the checkbox `Enable`; when it is on, `Deprecation date and time` in UTC. Buttons `Cancel`, `Save`. The dialog stays open with the error.
+- Errors: "Enter a date and a time.", "Enter a date and time in the future.", "The deprecation time can be up to 10 years from now."
+- Flashes `Successfully set the deprecation time of AMI <id>.` and `Successfully disabled the deprecation of AMI <id>.` The details show it as `Deprecation time`.
 
 ### Deregister AMI (convention)
 
@@ -206,7 +212,7 @@ Probed on 2026-11-15 (findings shared with `ec2.md`).
   - CopyImage: `pending` to `available` in about 1 s; `Encrypted: true` gives encrypted snapshots; `CopyImageTags` copies the tags; the description is empty when omitted. Copying an Amazon AMI works, and the copy is owned by the account.
   - ModifyImageAttribute launch permissions: Add and Remove of a `UserId` or of `Group: all` (public) in one call work and DescribeImageAttribute reads them back; a public AMI shows in the `is-public` list. Removing an account that has no permission succeeds. A malformed account ID gives `InvalidUserID.Malformed`. Adding `all` while ImageBlockPublicAccess blocks new sharing gives `OperationNotPermitted`. Works on pending images.
   - Amazon AMIs: ModifyImageAttribute and DeregisterImage answer `AuthFailure` ("Not authorized for images").
-  - EnableImageDeprecation and DisableImageDeprecation work (DeprecationTime is rounded to the minute). DisableImage and Enable/DisableImageDeregistrationProtection answer 501 (scaffolded), so those actions are left out.
+  - EnableImageDeprecation and DisableImageDeprecation work (DeprecationTime is rounded to the minute; a time in the past or more than 10 years ahead is `InvalidParameterValue`). DisableImage and Enable/DisableImageDeregistrationProtection answer 501 (scaffolded), so those actions are left out.
   - DeregisterImage with `DeleteAssociatedSnapshots` returns a result per snapshot and deletes them; without it the snapshots stay. Deregistering again gives `InvalidAMIID.Malformed` (400, not NotFound); DescribeImages of the ID gives `InvalidAMIID.NotFound`.
 - **Volumes:** every type creates (`creating` to `available` in about 550 ms). Encrypted volumes return no KmsKeyId. `SnapshotId` is an empty string for blank volumes (Playground shows `-`). Validation is partial: st1 below 125 GiB and a missing size are refused, gp3 IOPS above the limit are accepted, so Playground checks the ranges itself.
 - **CreateVolume from a snapshot is broken:** every SnapshotId, own or AMI, answers `InvalidSnapshot.NotFound`. "Snapshot ID - optional" and "Create volume from snapshot" are left out.
@@ -227,4 +233,5 @@ Probed on 2026-11-15 (findings shared with `ec2.md`).
 | `POST /` with `{ instanceId, name, description?, noReboot, tags }`              | 201 `{ imageId }` (CreateImage; the tags go to the image and its snapshots) |
 | `POST /:imageId/copy` with `{ name, description?, copyTags, encrypted?, tags }` | 201 `{ imageId }` (CopyImage in us-east-1)                                  |
 | `DELETE /:imageId?deleteSnapshots=true\|false`                                  | `{ deletedSnapshots: [{ snapshotId, returnCode }] }`                        |
+| `PUT /:imageId/deprecation` (`{ deprecateAt }`, null disables it)               | 204                                                                         |
 | `GET` / `PUT /:imageId/launch-permissions` (`{ public, accountIds }`)           | `{ launchPermissions }` / 204 (one ModifyImageAttribute with the changes)   |
