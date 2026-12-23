@@ -240,6 +240,34 @@ describe('listeners', () => {
       expect(response.status).toBe(400);
     });
 
+    it('should name the target group that belongs to another load balancer', async () => {
+      // Arrange
+      elbv2Mock.on(CreateListenerCommand).rejects(
+        new ElasticLoadBalancingV2ServiceException({
+          name: 'TargetGroupAssociationLimitException',
+          message: `The following target groups cannot be associated with more than one load balancer: ${TG_ARN}`,
+          $fault: 'client',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoutes(routes, LISTENERS, 'POST', {
+        protocol: 'HTTP',
+        port: 80,
+        action: FORWARD,
+      });
+
+      // Assert
+      expect(response.body).toEqual({
+        error: {
+          code: 'TargetGroupAssociationLimitException',
+          message:
+            'Another load balancer uses web-tg, and a target group can have only one. Choose another target group.',
+        },
+      });
+    });
+
     it('should import a typed certificate and use it', async () => {
       // Act
       const response = await callRoutes(routes, LISTENERS, 'POST', {
@@ -674,6 +702,32 @@ describe('listener rules', () => {
     // Assert
     expect(response.body).toMatchObject({ error: { code: 'PriorityInUseException' } });
     expect(elbv2Mock.commandCalls(ModifyRuleCommand)).toHaveLength(0);
+  });
+
+  it('should refuse to move a rule to the priority of one that stays', async () => {
+    // Act
+    const response = await callRoutes(routes, `${LISTENER}/rule-priorities`, 'PUT', {
+      priorities: [{ ruleId: 'c4c03042', priority: 20 }],
+    });
+
+    // Assert
+    expect(response.body).toEqual({
+      error: { code: 'PriorityInUseException', message: 'Another rule has the priority 20.' },
+    });
+    expect(elbv2Mock.commandCalls(SetRulePrioritiesCommand)).toHaveLength(0);
+  });
+
+  it('should refuse a rule name with characters that a tag cannot have', async () => {
+    // Act
+    const response = await callRoutes(routes, `${LISTENER}/rules/c4c03042`, 'PATCH', {
+      name: '<api>',
+    });
+
+    // Assert
+    expect(response.body).toMatchObject({
+      error: { message: 'name: Use only letters, numbers, spaces and + - = . _ : / @.' },
+    });
+    expect(elbv2Mock.commandCalls(AddTagsCommand)).toHaveLength(0);
   });
 
   it('should swap the priorities of two rules in one call', async () => {

@@ -3,6 +3,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Table from '@cloudscape-design/components/table';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -21,7 +22,7 @@ import {
 } from './load-balancer-format';
 import type { ListenerSummary, LoadBalancerSummary, RuleSummary } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
-import { useLoadBalancingMutation } from './load-balancers-queries';
+import { loadBalancerQueryKeys, useLoadBalancingMutation } from './load-balancers-queries';
 import { MAX_PRIORITY, priorityError } from './rule-draft';
 
 function ReprioritizeForm({
@@ -34,6 +35,7 @@ function ReprioritizeForm({
   rules: readonly RuleSummary[];
 }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const ordered = rules.filter((rule) => !rule.isDefault);
@@ -75,7 +77,13 @@ function ReprioritizeForm({
         notify({ type: 'success', content: 'Successfully saved the rule priorities.' });
         navigate(backPath);
       },
-      onError: (error) => reportError(error, 'Failed to save the rule priorities'),
+      onError: (error) => {
+        reportError(error, 'Failed to save the rule priorities');
+        // Another rule can have the priority since the page loaded: the new list shows which one
+        void queryClient.invalidateQueries({
+          queryKey: loadBalancerQueryKeys.rules(loadBalancer.name, listener.listenerId),
+        });
+      },
     });
   }
 

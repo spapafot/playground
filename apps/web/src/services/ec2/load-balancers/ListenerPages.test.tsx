@@ -470,6 +470,34 @@ describe('Listener rules', () => {
   });
 });
 
+describe('Reprioritize rules', () => {
+  it('should show the current rules when another one has got the priority meanwhile', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let rules = [createRule(), createDefaultRule()];
+    mockListenerApi({
+      [`${LISTENER_URL}/rules`]: () => ({ body: { rules } }),
+      [`PUT ${LISTENER_URL}/rule-priorities`]: () => {
+        rules = [createRule({ ruleId: 'aa01', priority: '5' }), ...rules];
+        return {
+          status: 400,
+          body: errorBody('PriorityInUseException', 'Another rule has the priority 5.'),
+        };
+      },
+    });
+    renderApp(listenerPaths.reprioritizeRules('web', LISTENER_ID));
+    changeTo(await screen.findByLabelText('Priority of the rule with priority 10'), '5');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Another rule has the priority 5.')).toBeInTheDocument();
+    expect(await screen.findAllByText('This priority is in use.')).toHaveLength(2);
+    expect(screen.getByLabelText('Priority of the rule with priority 5')).toHaveValue(5);
+  });
+});
+
 describe('Listener certificates', () => {
   const otherArn = `${CERTIFICATE_ARN}-other`;
   const certificatesUrl = `${LISTENER_URL}/certificates`;

@@ -17,7 +17,7 @@ import { VpcSelect } from '../components/VpcSelect';
 import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { ElbNameField, isNameTaken, takenNameError } from '../load-balancers/ElbNameField';
 import { fromTagDrafts } from '../load-balancers/ElbTags';
 import { validatePort } from '../load-balancers/listener-protocols';
@@ -28,6 +28,7 @@ import {
   tagLines,
   validateElbName,
 } from '../load-balancers/LoadBalancerFormSections';
+import { validatePlainTags } from '../shared/plain-tags';
 import {
   defaultHealthCheck,
   HealthCheckFields,
@@ -179,7 +180,7 @@ function validateSettings(settings: Settings) {
       ? validatePort(settings.targetControlPort)
       : undefined,
     healthCheck: validateHealthCheck(settings.healthCheck, settings),
-    tags: validateTags(settings.tags),
+    tags: validatePlainTags(settings.tags),
   };
 }
 

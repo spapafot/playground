@@ -448,7 +448,7 @@ describe('target group routes', () => {
     elbv2Mock.on(DeleteTargetGroupCommand).rejects(
       new ElasticLoadBalancingV2ServiceException({
         name: 'ResourceInUseException',
-        message: 'Target group is currently in use by a listener or a rule',
+        message: `Target group '${TG_ARN}' is currently in use by a listener or a rule`,
         $fault: 'client',
         $metadata: { httpStatusCode: 400 },
       }),
@@ -458,7 +458,15 @@ describe('target group routes', () => {
     const response = await callRoutes(routes, '/web-tg', 'DELETE');
 
     // Assert
-    expect(response.status).toBe(409);
+    expect(response).toEqual({
+      status: 409,
+      body: {
+        error: {
+          code: 'ResourceInUseException',
+          message: 'A listener or a rule forwards to web-tg. Change that listener or rule first.',
+        },
+      },
+    });
   });
 
   it('should answer 404 for a missing target group', async () => {

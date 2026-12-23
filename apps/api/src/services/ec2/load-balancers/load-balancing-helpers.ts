@@ -25,6 +25,23 @@ export class LoadBalancingRequestError extends Error {
 }
 
 /**
+ * Runs a request and replaces one error of the emulator, whose text names resources by their
+ * ARNs, with a message in plain words. The code stays, and with it the status of the answer.
+ */
+export async function withPlainError<Result>(
+  errorName: string,
+  toMessage: (emulatorMessage: string) => string,
+  request: () => Promise<Result>,
+): Promise<Result> {
+  try {
+    return await request();
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== errorName) throw error;
+    throw new LoadBalancingRequestError(errorName, toMessage(error.message));
+  }
+}
+
+/**
  * Answers 409 when a resource has the name already. The create operations return an existing load
  * balancer or target group when its settings match, so the caller could change it, or delete it
  * in a clean-up, as if it were new.

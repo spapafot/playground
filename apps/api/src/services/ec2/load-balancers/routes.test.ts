@@ -455,6 +455,21 @@ describe('load balancer routes', () => {
       });
     });
 
+    it('should refuse a tag with characters that load balancing does not accept', async () => {
+      // Act
+      const response = await callRoutes(routes, '/elbv2/web/tags', 'PUT', {
+        tags: [{ key: 'env', value: '<b>' }],
+      });
+
+      // Assert
+      expect(response.body).toMatchObject({
+        error: {
+          message: 'tags.0.value: Use only letters, numbers, spaces and + - = . _ : / @.',
+        },
+      });
+      expect(elbv2Mock.commandCalls(AddTagsCommand)).toHaveLength(0);
+    });
+
     it('should send only the changed tags', async () => {
       // Arrange
       elbv2Mock.on(DescribeLoadBalancersCommand).resolves({ LoadBalancers: [application()] });

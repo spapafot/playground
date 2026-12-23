@@ -257,6 +257,9 @@ describeLive('EC2 load balancers against the emulator', () => {
     const response = await send(`/target-groups/${targetGroupName}`, 'DELETE');
 
     expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: { message: expect.stringContaining(`forwards to ${targetGroupName}.`) as string },
+    });
   });
 
   it('should add a listener with a path rule, then delete the rule and the listener', async () => {

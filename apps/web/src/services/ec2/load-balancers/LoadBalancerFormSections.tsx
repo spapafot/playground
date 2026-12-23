@@ -11,11 +11,12 @@ import { useEffect, useRef, type ReactNode } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { MAX_TAG_COUNT, validateTags, type TagDraft } from '../../../utils/tags';
+import { MAX_TAG_COUNT, type TagDraft } from '../../../utils/tags';
 import { SecurityGroupMultiselect } from '../components/SecurityGroupMultiselect';
 import { VpcSelect } from '../components/VpcSelect';
 import { ec2Paths } from '../ec2-paths';
 import { useSecurityGroupOptions } from '../shared/network-queries';
+import { validatePlainTags } from '../shared/plain-tags';
 import { ElbNameField } from './ElbNameField';
 import type { LoadBalancerScheme } from './load-balancer-types';
 import { ZoneSubnetsField, type ZoneSubnets } from './ZoneSubnetsField';
@@ -293,7 +294,7 @@ export function LoadBalancerTagsSection({
       <TagsEditor
         tags={tags}
         onChange={onChange}
-        keyErrors={showErrors ? validateTags(tags) : {}}
+        keyErrors={showErrors ? validatePlainTags(tags) : {}}
         empty={empty}
         additionalInfo={(remaining) =>
           remaining === MAX_TAG_COUNT

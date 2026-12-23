@@ -9,7 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { focusInvalidField } from '../components/focus-invalid-field';
 import { ec2Paths } from '../ec2-paths';
 import { ElbNameField, isNameTaken, takenNameError } from '../load-balancers/ElbNameField';
@@ -19,6 +19,7 @@ import {
   MAX_NAME_LENGTH,
   validateElbName,
 } from '../load-balancers/LoadBalancerFormSections';
+import { validatePlainTags } from '../shared/plain-tags';
 import {
   CreateS3BucketLink,
   EMPTY_PEM_OBJECT,
@@ -52,7 +53,7 @@ export function CreateTrustStorePage() {
     event.preventDefault();
     const form = event.currentTarget;
     setHasSubmitted(true);
-    if (nameError || hasFileError || validateTags(tags).some(Boolean)) return;
+    if (nameError || hasFileError || validatePlainTags(tags).some(Boolean)) return;
     create.mutate(
       {
         name,

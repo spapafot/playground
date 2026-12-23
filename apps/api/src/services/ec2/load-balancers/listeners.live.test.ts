@@ -227,6 +227,9 @@ describeLive('EC2 listeners against the emulator', () => {
       ],
     });
     const { rules: afterSwap } = await readJson<{ rules: RuleSummary[] }>(await send(rulesPath));
+    const onTaken = await send(`${rulesPath.replace(/rules$/, 'rule-priorities')}`, 'PUT', {
+      priorities: [{ ruleId: rules[0]?.ruleId, priority: 20 }],
+    });
 
     expect(second.status).toBe(201);
     expect(redirected.status).toBe(302);
@@ -257,6 +260,9 @@ describeLive('EC2 listeners against the emulator', () => {
     });
     expect(swapped.status).toBe(204);
     expect(afterSwap[0]?.name).toBe('last');
+    expect(await readJson(onTaken, 400)).toMatchObject({
+      error: { code: 'PriorityInUseException', message: 'Another rule has the priority 20.' },
+    });
   });
 
   it('should route by a regular expression and keep it on an edit', async () => {

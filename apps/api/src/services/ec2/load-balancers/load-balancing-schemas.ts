@@ -53,11 +53,15 @@ export const instanceIdsSchema = z
   .array(z.string().regex(/^i-[0-9a-f]+$/, 'Expected an instance ID such as i-0123abcd'))
   .max(MAX_INSTANCES);
 
+/** The characters that Elastic Load Balancing and the Recycle Bin accept in a tag. */
+export const TAG_TEXT_PATTERN = /^[\p{L}\p{Z}\p{N}_.:/=+\-@]*$/u;
+export const TAG_TEXT_MESSAGE = 'Use only letters, numbers, spaces and + - = . _ : / @.';
+
 export const tagsSchema = z
   .array(
     z.object({
-      key: z.string().min(1).max(MAX_TAG_KEY_LENGTH),
-      value: z.string().max(MAX_TAG_VALUE_LENGTH),
+      key: z.string().min(1).max(MAX_TAG_KEY_LENGTH).regex(TAG_TEXT_PATTERN, TAG_TEXT_MESSAGE),
+      value: z.string().max(MAX_TAG_VALUE_LENGTH).regex(TAG_TEXT_PATTERN, TAG_TEXT_MESSAGE),
     }),
   )
   .max(MAX_TAGS);

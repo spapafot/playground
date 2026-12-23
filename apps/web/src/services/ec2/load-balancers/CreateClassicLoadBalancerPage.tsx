@@ -14,7 +14,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { focusInvalidField } from '../components/focus-invalid-field';
 import { ec2Paths } from '../ec2-paths';
 import {
@@ -23,6 +23,7 @@ import {
   withCertificateErrors,
 } from './certificate-draft';
 import { useSecurityGroupOptions } from '../shared/network-queries';
+import { validatePlainTags } from '../shared/plain-tags';
 import {
   ClassicHealthCheckFields,
   DEFAULT_CLASSIC_HEALTH_CHECK,
@@ -134,7 +135,7 @@ export function CreateClassicLoadBalancerPage() {
   const errorsByListener = validateEntries(listeners);
   const healthCheckErrors = validateClassicHealthCheck(healthCheck);
   const drainingError = draining ? validateDrainingTimeout(drainingTimeout) : undefined;
-  const tagErrors = validateTags(tags);
+  const tagErrors = validatePlainTags(tags);
   const hasErrors =
     Boolean(nameError || zonesError || groupsError || drainingError) ||
     errorsByListener.some(hasMessages) ||

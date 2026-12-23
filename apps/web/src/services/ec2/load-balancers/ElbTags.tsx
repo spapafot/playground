@@ -11,19 +11,9 @@ import { LoadingState } from '../../../components/LoadingState';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { TagsTable } from '../../../components/TagsTable';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import type { TagDraft } from '../../../utils/tags';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
-
-/** ELB accepts tag keys of up to 128 characters. */
-const MAX_KEY_LENGTH = 128;
-
-function validateElbTags(tags: TagDraft[]): Array<string | null> {
-  return validateTags(tags).map((error, index) => {
-    if (error) return error;
-    const key = tags[index]?.key.trim() ?? '';
-    return key.length > MAX_KEY_LENGTH ? `Keys can have up to ${MAX_KEY_LENGTH} characters.` : null;
-  });
-}
+import { validatePlainTags } from '../shared/plain-tags';
 
 export function toTagDrafts(tags: readonly Ec2Tag[]): TagDraft[] {
   return tags.map((tag) => ({ key: tag.key, value: tag.value }));
@@ -47,7 +37,7 @@ export function ElbTagsModal({ tags, onSave, onDismiss }: ElbTagsModalProps) {
   const [drafts, setDrafts] = useState<TagDraft[]>(() => toTagDrafts(tags));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
-  const errors = validateElbTags(drafts);
+  const errors = validatePlainTags(drafts);
 
   async function save(): Promise<void> {
     setHasSubmitted(true);

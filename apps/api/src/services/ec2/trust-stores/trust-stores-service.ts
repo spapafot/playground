@@ -28,6 +28,7 @@ import {
   LoadBalancingRequestError,
   setElbv2Tags,
   toElbv2Tags,
+  withPlainError,
 } from '../load-balancers/load-balancing-helpers.js';
 import { checkRevocationList, MAX_REVOCATION_LIST_BYTES, pemFileError } from './revocation-list.js';
 
@@ -307,8 +308,11 @@ export function createTrustStoresService(clients: Pick<Ec2Context, 'elbv2' | 's3
   }
 
   async function deleteTrustStore(name: string): Promise<void> {
-    await getClient().send(
-      new DeleteTrustStoreCommand({ TrustStoreArn: await trustStoreArn(name) }),
+    const arn = await trustStoreArn(name);
+    await withPlainError(
+      'TrustStoreInUseException',
+      () => `A listener verifies its clients with ${name}. Change that listener first.`,
+      () => getClient().send(new DeleteTrustStoreCommand({ TrustStoreArn: arn })),
     );
   }
 

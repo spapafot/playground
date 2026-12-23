@@ -12,7 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { focusInvalidField } from '../components/focus-invalid-field';
 import { ec2Paths } from '../ec2-paths';
 import {
@@ -22,6 +22,7 @@ import {
 } from './certificate-draft';
 import { useSecurityGroupOptions, useSubnets } from '../shared/network-queries';
 import { useTargetGroups } from '../target-groups/target-groups-queries';
+import { validatePlainTags } from '../shared/plain-tags';
 import { isNameTaken, takenNameError } from './ElbNameField';
 import { fromTagDrafts } from './ElbTags';
 import {
@@ -278,7 +279,7 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
       : undefined;
   const firewallError = validateFirewall(firewall);
   const listenerErrors = validateEntries(listeners);
-  const tagErrors = validateTags(tags);
+  const tagErrors = validatePlainTags(tags);
   const hasErrors =
     Boolean(nameError || zonesError || groupsError || firewallError) ||
     listenerErrors.some(hasMessages) ||

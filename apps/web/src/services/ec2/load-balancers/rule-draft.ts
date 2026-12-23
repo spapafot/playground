@@ -1,4 +1,5 @@
 import { isValidSource } from '../security-groups/security-group-rules';
+import { isPlainTagText, PLAIN_TAG_TEXT_ERROR } from '../shared/plain-tags';
 import {
   emptyActionDraft,
   toActionDraft,
@@ -230,7 +231,9 @@ export function validateRule(
     name:
       draft.name.length > MAX_NAME_LENGTH
         ? `Enter up to ${MAX_NAME_LENGTH} characters.`
-        : undefined,
+        : isPlainTagText(draft.name)
+          ? undefined
+          : PLAIN_TAG_TEXT_ERROR,
     priority: priorityError(draft.priority, usedPriorities),
     conditionsSummary:
       valueCount === 0

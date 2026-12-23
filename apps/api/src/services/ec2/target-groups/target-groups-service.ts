@@ -28,6 +28,7 @@ import {
   setElbv2Tags,
   toElbv2Tags,
   toKeyValueAttributes,
+  withPlainError,
 } from '../load-balancers/load-balancing-helpers.js';
 import { grantTargetInvoke, revokeTargetInvoke } from './lambda-targets.js';
 
@@ -288,7 +289,11 @@ export function createTargetGroupsService(
     const group = await findTargetGroup(name);
     const groupArn = group.TargetGroupArn ?? '';
     const functions = group.TargetType === 'lambda' ? await describeTargets(groupArn) : [];
-    await getClient().send(new DeleteTargetGroupCommand({ TargetGroupArn: groupArn }));
+    await withPlainError(
+      'ResourceInUseException',
+      () => `A listener or a rule forwards to ${name}. Change that listener or rule first.`,
+      () => getClient().send(new DeleteTargetGroupCommand({ TargetGroupArn: groupArn })),
+    );
     await revokeInvoke(
       functions.map((target) => target.id),
       groupArn,

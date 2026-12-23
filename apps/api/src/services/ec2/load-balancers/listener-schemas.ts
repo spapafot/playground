@@ -8,7 +8,7 @@ import {
   isKeyOfCertificate,
   toPrivateKeyPem,
 } from '../../shared/pem.js';
-import { portSchema } from './load-balancing-schemas.js';
+import { portSchema, TAG_TEXT_MESSAGE, TAG_TEXT_PATTERN } from './load-balancing-schemas.js';
 
 // The limits of CreateListener, CreateRule and ImportCertificate
 const MAX_TARGET_GROUPS_PER_ACTION = 5;
@@ -281,7 +281,7 @@ function countValues(condition: RuleConditionBody): number {
 const prioritySchema = z.number().int().min(1).max(MAX_RULE_PRIORITY);
 
 export const ruleSchema = z.object({
-  name: z.string().max(MAX_NAME_TAG_LENGTH).optional(),
+  name: z.string().max(MAX_NAME_TAG_LENGTH).regex(TAG_TEXT_PATTERN, TAG_TEXT_MESSAGE).optional(),
   priority: prioritySchema,
   conditions: z
     .array(ruleConditionSchema)

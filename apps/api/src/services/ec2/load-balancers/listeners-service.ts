@@ -38,7 +38,7 @@ import {
 } from './listener-actions.js';
 import { type CertificateSource, withCertificate } from './listener-certificates.js';
 import { SECURE_PROTOCOLS } from './listener-schemas.js';
-import { arnId, LoadBalancingRequestError } from './load-balancing-helpers.js';
+import { arnId, LoadBalancingRequestError, withPlainError } from './load-balancing-helpers.js';
 
 // Without a policy the API falls back to ELBSecurityPolicy-2016-08, which still allows TLS 1.0
 const DEFAULT_SSL_POLICY = 'ELBSecurityPolicy-TLS13-1-2-2021-06';
@@ -197,6 +197,38 @@ function acceptsConnections(host: string, port: number): Promise<boolean> {
   });
 }
 
+const TARGET_GROUP_NAMES = /:targetgroup\/([^/]+)\//g;
+
+/** A target group belongs to one load balancer; the emulator names the group by its ARN. */
+function withPlainAssociationError<Result>(request: () => Promise<Result>): Promise<Result> {
+  return withPlainError(
+    'TargetGroupAssociationLimitException',
+    (message) => {
+      const names = [...message.matchAll(TARGET_GROUP_NAMES)].map(([, name]) => name);
+      return `Another load balancer uses ${names.join(', ')}, and a target group can have only one. Choose another target group.`;
+    },
+    request,
+  );
+}
+
+/** Refuses a priority that a rule has which is not among the changed ones. */
+function assertPrioritiesAreFree(
+  rules: readonly Rule[],
+  changes: ReadonlyArray<{ ruleId: string; priority: number }>,
+): void {
+  const changedIds = new Set(changes.map(({ ruleId }) => ruleId));
+  const taken = new Set(
+    rules.filter((rule) => !changedIds.has(arnId(rule.RuleArn ?? ''))).map((rule) => rule.Priority),
+  );
+  const priority = changes.map((change) => String(change.priority)).find((it) => taken.has(it));
+  if (priority !== undefined) {
+    throw new LoadBalancingRequestError(
+      'PriorityInUseException',
+      `Another rule has the priority ${priority}.`,
+    );
+  }
+}
+
 /** Listeners, their certificates and their rules, for Application, Network and Gateway. */
 export function createListenersService(
   clients: Pick<Ec2Context, 'elbv2' | 'acm' | 'apiHost'>,
@@ -210,15 +242,14 @@ export function createListenersService(
     input: ListenerInput,
   ): Promise<ListenerSummary> {
     return withCertificate(clients.acm(), input, async (certificateArn) => {
-      const response = await getClient().send(
-        new CreateListenerCommand({
-          LoadBalancerArn: loadBalancerArn,
-          // A Gateway Load Balancer's listener has no protocol or port: it takes every IP packet
-          ...(type === 'gateway'
-            ? { DefaultActions: toSdkActions(input.action) }
-            : toSdkListener(input, certificateArn)),
-        }),
-      );
+      const command = new CreateListenerCommand({
+        LoadBalancerArn: loadBalancerArn,
+        // A Gateway Load Balancer's listener has no protocol or port: it takes every IP packet
+        ...(type === 'gateway'
+          ? { DefaultActions: toSdkActions(input.action) }
+          : toSdkListener(input, certificateArn)),
+      });
+      const response = await withPlainAssociationError(() => getClient().send(command));
       return toListenerSummary(response.Listeners?.[0] ?? {});
     });
   }
@@ -271,12 +302,11 @@ export function createListenersService(
     const listener = await findListener(name, listenerId);
     if (changes.action) assertOnlyRoutingAction(listener.DefaultActions);
     return withCertificate(clients.acm(), changes, async (certificateArn) => {
-      const response = await getClient().send(
-        new ModifyListenerCommand({
-          ListenerArn: listener.ListenerArn,
-          ...toSdkListenerChanges(changes, certificateArn),
-        }),
-      );
+      const command = new ModifyListenerCommand({
+        ListenerArn: listener.ListenerArn,
+        ...toSdkListenerChanges(changes, certificateArn),
+      });
+      const response = await withPlainAssociationError(() => getClient().send(command));
       return toListenerSummary(response.Listeners?.[0] ?? {});
     });
   }
@@ -465,15 +495,7 @@ export function createListenersService(
     const { priority } = changes;
     if (changes.action) assertOnlyRoutingAction(rule.Actions);
     // The priority has its own call: check it first, so a taken one leaves the rule unchanged
-    const isTaken = rules.some(
-      (other) => other.Priority === String(priority) && other.RuleArn !== rule.RuleArn,
-    );
-    if (priority !== undefined && isTaken) {
-      throw new LoadBalancingRequestError(
-        'PriorityInUseException',
-        `Priority '${priority}' is in use`,
-      );
-    }
+    if (priority !== undefined) assertPrioritiesAreFree(rules, [{ ruleId, priority }]);
     if (changes.conditions || changes.action) {
       await getClient().send(
         new ModifyRuleCommand({
@@ -499,6 +521,7 @@ export function createListenersService(
     priorities: ReadonlyArray<{ ruleId: string; priority: number }>,
   ): Promise<void> {
     const rules = await describeRules(name, listenerId);
+    assertPrioritiesAreFree(rules, priorities);
     await getClient().send(
       new SetRulePrioritiesCommand({
         RulePriorities: priorities.map(({ ruleId, priority }) => ({

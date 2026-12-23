@@ -308,6 +308,32 @@ describe('trust store routes', () => {
   });
 });
 
+describe('DELETE /trust-stores/:name', () => {
+  it('should say in plain words that a listener uses the trust store', async () => {
+    // Arrange
+    elbv2Mock.on(DescribeTrustStoresCommand).resolves({ TrustStores: [trustStore] });
+    elbv2Mock.on(DeleteTrustStoreCommand).rejects(
+      new ElasticLoadBalancingV2ServiceException({
+        name: 'TrustStoreInUseException',
+        message: `Trust store '${TS_ARN}' is currently in use by a listener`,
+        $fault: 'client',
+        $metadata: { httpStatusCode: 400 },
+      }),
+    );
+
+    // Act
+    const response = await callRoutes(routes, '/clients', 'DELETE');
+
+    // Assert
+    expect(response.body).toEqual({
+      error: {
+        code: 'TrustStoreInUseException',
+        message: 'A listener verifies its clients with clients. Change that listener first.',
+      },
+    });
+  });
+});
+
 describe('trust store revocation routes', () => {
   beforeEach(() => {
     elbv2Mock.on(CreateTrustStoreCommand).resolves({ TrustStores: [trustStore] });

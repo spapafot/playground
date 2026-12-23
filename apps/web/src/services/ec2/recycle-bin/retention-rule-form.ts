@@ -2,6 +2,7 @@ import type { RecycleBinResourceType } from '../ec2-paths';
 import { fromTagDrafts } from '../load-balancers/ElbTags';
 import { isWholeNumberIn } from '../shared/whole-number';
 import { validateTags, type TagDraft } from '../../../utils/tags';
+import { validatePlainTags } from '../shared/plain-tags';
 import type {
   CreateRetentionRuleInput,
   RetentionRule,
@@ -126,7 +127,7 @@ export function validateRetentionRule(draft: RetentionRuleDraft): RetentionRuleE
     unlockDelayDays: isLocking ? validateUnlockDelay(draft.unlockDelayDays) : undefined,
     lockAcknowledgement:
       isLocking && !draft.isLockAcknowledged ? LOCK_ACKNOWLEDGEMENT_ERROR : undefined,
-    tagRows: validateTags(draft.tags),
+    tagRows: validatePlainTags(draft.tags),
   };
 }
 
