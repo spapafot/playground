@@ -45,35 +45,48 @@ function PoliciesTable({ policies }: { policies: ServiceScalingPolicy[] }) {
           header: 'Policy name',
           cell: (policy) => policy.policyName,
           isRowHeader: true,
+          width: 120,
         },
         {
           id: 'policyType',
           header: 'Policy type',
           cell: (policy) => formatPolicyType(policy.policyType),
+          width: 100,
         },
-        { id: 'metric', header: 'Metric', cell: (policy) => formatScalingMetric(policy.metric) },
+        {
+          id: 'metric',
+          header: 'Metric',
+          cell: (policy) => formatScalingMetric(policy.metric),
+          width: 130,
+        },
         {
           id: 'targetValue',
           header: 'Target value',
           cell: (policy) => policy.targetValue ?? EMPTY_VALUE,
+          width: 90,
         },
         {
           id: 'scaleOutCooldown',
           header: 'Scale-out cooldown',
           cell: (policy) => formatSeconds(policy.scaleOutCooldown),
+          width: 115,
         },
         {
           id: 'scaleInCooldown',
           header: 'Scale-in cooldown',
           cell: (policy) => formatSeconds(policy.scaleInCooldown),
+          width: 115,
         },
         {
           id: 'scaleIn',
           header: 'Scale-in',
           cell: (policy) => (policy.disableScaleIn ? 'Turned off' : 'Turned on'),
+          width: 110,
         },
         {
+          // The last column takes the width that is left; an alarm name has about 90 characters
           id: 'alarms',
+          minWidth: 300,
           header: 'CloudWatch alarms',
           cell: (policy) =>
             policy.alarmNames.length > 0 ? (

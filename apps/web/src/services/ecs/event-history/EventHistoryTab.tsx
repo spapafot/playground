@@ -57,6 +57,7 @@ function columnDefinitions(cluster: string): TableProps.ColumnDefinition<Cluster
       header: 'Time',
       cell: ({ time }) => formatDateTime(time),
       sortingField: 'time',
+      width: 180,
       isRowHeader: true,
     },
     {
@@ -64,12 +65,14 @@ function columnDefinitions(cluster: string): TableProps.ColumnDefinition<Cluster
       header: 'Event type',
       cell: ({ eventType }) => formatEcsStatus(eventType),
       sortingField: 'eventType',
+      width: 170,
     },
     {
       id: 'resource',
       header: 'Resource',
       cell: (event) => <ResourceCell cluster={cluster} event={event} />,
       sortingField: 'resourceName',
+      width: 190,
     },
     {
       id: 'status',
@@ -83,8 +86,15 @@ function columnDefinitions(cluster: string): TableProps.ColumnDefinition<Cluster
           EMPTY_VALUE
         ),
       sortingField: 'status',
+      width: 170,
     },
-    { id: 'reason', header: 'Reason', cell: ({ reason }) => reason ?? EMPTY_VALUE },
+    // The last column takes the width that is left; an error of a container can be long
+    {
+      id: 'reason',
+      header: 'Reason',
+      cell: ({ reason }) => reason ?? EMPTY_VALUE,
+      minWidth: 300,
+    },
   ];
 }
 
