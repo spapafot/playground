@@ -137,8 +137,8 @@ export function EditListenerPage() {
           <ListenerForm {...context} />
         ) : (
           <Alert type="info" header="This listener can't be edited here">
-            The listener signs users in before it routes the request, and Playground cannot edit
-            that action.
+            The listener authenticates users or validates tokens before it routes the request.
+            Playground cannot edit that action, and a change here would remove it.
           </Alert>
         )
       }

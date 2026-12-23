@@ -2,6 +2,13 @@ import http from 'node:http';
 import https from 'node:https';
 import { ACMClient, DeleteCertificateCommand, ListCertificatesCommand } from '@aws-sdk/client-acm';
 import { DescribeSubnetsCommand, EC2Client } from '@aws-sdk/client-ec2';
+import {
+  type Action,
+  CreateRuleCommand,
+  DescribeRulesCommand,
+  ElasticLoadBalancingV2Client,
+  ModifyListenerCommand,
+} from '@aws-sdk/client-elastic-load-balancing-v2';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
@@ -22,6 +29,10 @@ const config = loadConfig();
 const clients = new ClientFactory(config, new EmulatorConnection(config));
 const getEc2 = clients.provider('live-listeners-ec2', (base) => new EC2Client(base));
 const getAcm = clients.provider('live-listeners-acm', (base) => new ACMClient(base));
+const getElbv2 = clients.provider(
+  'live-listeners-elbv2',
+  (base) => new ElasticLoadBalancingV2Client(base),
+);
 
 const suffix = uniqueName('l').slice(-10);
 const albName = `lc-ec2s-${suffix}-alb`;
@@ -298,6 +309,102 @@ describeLive('EC2 listeners against the emulator', () => {
       sslPolicy: null,
       certificateArn: null,
     });
+  });
+
+  it('should keep the sign-in actions that a listener and a rule got outside Playground', async () => {
+    const certificate = createTestDomainCertificate(domainName);
+    const { listener } = await readJson<{ listener: ListenerSummary }>(
+      await send(LISTENERS, 'POST', {
+        protocol: 'HTTPS',
+        port: 8443,
+        action: OK_RESPONSE,
+        importedCertificate: {
+          privateKey: certificate.privateKey,
+          certificateBody: certificate.certificate,
+        },
+      }),
+      201,
+    );
+    const listenerPath = `${LISTENERS}/${listener.listenerId}`;
+    const forward: Action = { Type: 'forward', Order: 2, TargetGroupArn: groupArns[0] };
+    await getElbv2().send(
+      new ModifyListenerCommand({
+        ListenerArn: listener.arn,
+        DefaultActions: [
+          forward,
+          {
+            Type: 'authenticate-oidc',
+            Order: 1,
+            AuthenticateOidcConfig: {
+              Issuer: 'https://idp.example.com',
+              AuthorizationEndpoint: 'https://idp.example.com/authorize',
+              TokenEndpoint: 'https://idp.example.com/token',
+              UserInfoEndpoint: 'https://idp.example.com/userinfo',
+              ClientId: 'client',
+              ClientSecret: 'secret',
+            },
+          },
+        ],
+      }),
+    );
+    await getElbv2().send(
+      new CreateRuleCommand({
+        ListenerArn: listener.arn,
+        Priority: 10,
+        Conditions: [{ Field: 'path-pattern', Values: ['/private/*'] }],
+        Actions: [
+          forward,
+          {
+            Type: 'authenticate-cognito',
+            Order: 1,
+            AuthenticateCognitoConfig: {
+              UserPoolArn: 'arn:aws:cognito-idp:us-east-1:000000000000:userpool/us-east-1_example',
+              UserPoolClientId: 'client',
+              UserPoolDomain: 'example',
+            },
+          },
+        ],
+      }),
+    );
+
+    const { rules } = await readJson<{ rules: RuleSummary[] }>(await send(`${listenerPath}/rules`));
+    const listed = (await listListeners()).find((item) => item.listenerId === listener.listenerId);
+    const changedListener = await send(listenerPath, 'PUT', {
+      protocol: 'HTTP',
+      port: 8081,
+      action: OK_RESPONSE,
+    });
+    const changedRule = await send(`${listenerPath}/rules/${rules[0]?.ruleId}`, 'PUT', {
+      priority: 20,
+      conditions: [{ field: 'path-pattern', values: ['/private/*'] }],
+      action: OK_RESPONSE,
+    });
+    const moved = await send(`${listenerPath}/rule-priorities`, 'PUT', {
+      priorities: [{ ruleId: rules[0]?.ruleId, priority: 30 }],
+    });
+    const stored = await getElbv2().send(new DescribeRulesCommand({ ListenerArn: listener.arn }));
+    const removed = await send(listenerPath, 'DELETE');
+
+    expect(listed?.defaultActions.map((action) => action.type)).toEqual([
+      'authenticate-oidc',
+      'forward',
+    ]);
+    expect(rules[0]?.actions.map((action) => action.type)).toEqual([
+      'authenticate-cognito',
+      'forward',
+    ]);
+    expect(changedListener.status).toBe(400);
+    expect(changedRule.status).toBe(400);
+    expect(moved.status).toBe(204);
+    const actionTypes = (stored.Rules ?? []).map((rule) => [
+      rule.Priority,
+      (rule.Actions ?? []).map((action) => action.Type).sort(),
+    ]);
+    expect(actionTypes).toEqual([
+      ['30', ['authenticate-cognito', 'forward']],
+      ['default', ['authenticate-oidc', 'forward']],
+    ]);
+    expect(removed.status).toBe(204);
   });
 
   it('should leave no certificate behind when a listener is refused', async () => {

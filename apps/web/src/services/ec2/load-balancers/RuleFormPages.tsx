@@ -183,8 +183,8 @@ export function EditRulePage() {
         if (!canEditActions(rule.actions)) {
           return (
             <Alert type="info" header="This rule can't be edited here">
-              The rule signs users in before it routes the request, and Playground cannot edit that
-              action.
+              The rule authenticates users or validates tokens before it routes the request.
+              Playground cannot edit that action, and a change here would remove it.
             </Alert>
           );
         }

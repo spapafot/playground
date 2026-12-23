@@ -5,7 +5,7 @@ import type {
   Rule,
   RuleCondition,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
-import { arnId, nameFromArn } from './load-balancing-helpers.js';
+import { arnId, LoadBalancingRequestError, nameFromArn } from './load-balancing-helpers.js';
 
 const NAME_TAG_KEY = 'Name';
 
@@ -64,6 +64,12 @@ export interface FixedResponseActionInput {
 
 export type ListenerActionInput =
   ForwardActionInput | RedirectActionInput | FixedResponseActionInput;
+
+const ROUTING_ACTION_TYPES: ReadonlySet<string> = new Set([
+  'forward',
+  'redirect',
+  'fixed-response',
+] satisfies Array<ListenerActionInput['type']>);
 
 export interface QueryStringPair {
   key: string | null;
@@ -132,7 +138,7 @@ function toFixedResponse(response: FixedResponseActionConfig) {
   };
 }
 
-export function toListenerAction(action: Action): ListenerAction {
+function toListenerAction(action: Action): ListenerAction {
   const stickiness = action.ForwardConfig?.TargetGroupStickinessConfig;
   return {
     type: action.Type ?? '',
@@ -141,6 +147,26 @@ export function toListenerAction(action: Action): ListenerAction {
     redirect: action.RedirectConfig ? toRedirect(action.RedirectConfig) : null,
     fixedResponse: action.FixedResponseConfig ? toFixedResponse(action.FixedResponseConfig) : null,
   };
+}
+
+/** In the order they run: the emulator answers them in the order they were sent. */
+export function toListenerActions(actions: readonly Action[] = []): ListenerAction[] {
+  return [...actions]
+    .sort((left, right) => (left.Order ?? 0) - (right.Order ?? 0))
+    .map(toListenerAction);
+}
+
+/**
+ * Playground writes one routing action. A sign-in or token action before it can only come from
+ * outside Playground, and a change would drop it.
+ */
+export function assertOnlyRoutingAction(actions: readonly Action[] = []): void {
+  const other = actions.find((action) => !ROUTING_ACTION_TYPES.has(action.Type ?? ''));
+  if (!other) return;
+  throw new LoadBalancingRequestError(
+    'UnsupportedAction',
+    `Playground cannot change this: saving would remove its ${other.Type} action.`,
+  );
 }
 
 function toForwardAction(input: ForwardActionInput): Action {
@@ -258,6 +284,6 @@ export function toRuleSummary(
     priority: rule.Priority ?? '',
     isDefault: rule.IsDefault ?? false,
     conditions: (rule.Conditions ?? []).map(toRuleCondition),
-    actions: (rule.Actions ?? []).map(toListenerAction),
+    actions: toListenerActions(rule.Actions),
   };
 }

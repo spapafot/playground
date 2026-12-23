@@ -350,6 +350,54 @@ describe('listeners', () => {
     });
   });
 
+  describe('with a sign-in action made outside Playground', () => {
+    const signIn = { Type: 'authenticate-oidc', Order: 1 } as const;
+    const forward = { Type: 'forward', Order: 2, TargetGroupArn: TG_ARN } as const;
+
+    beforeEach(() => {
+      elbv2Mock.on(DescribeListenersCommand).resolves({
+        Listeners: [{ ListenerArn: LISTENER_ARN, DefaultActions: [forward, signIn] }],
+      });
+      elbv2Mock.on(DescribeRulesCommand).resolves({
+        Rules: [{ RuleArn: RULE_ARN, Priority: '10', Actions: [forward, signIn] }],
+      });
+    });
+
+    it('should list the actions of listeners and rules in the order they run', async () => {
+      // Act
+      const listeners = await callRoutes(routes, LISTENERS);
+      const rules = await callRoutes(routes, `${LISTENER}/rules`);
+
+      // Assert
+      const actions = [{ type: 'authenticate-oidc' }, { type: 'forward' }];
+      expect(listeners.body).toMatchObject({ listeners: [{ defaultActions: actions }] });
+      expect(rules.body).toMatchObject({ rules: [{ actions }] });
+    });
+
+    it.each([
+      ['listener', LISTENER, { protocol: 'HTTP', port: 8080, action: FORWARD }],
+      [
+        'rule',
+        `${LISTENER}/rules/c4c03042`,
+        {
+          priority: 15,
+          conditions: [{ field: 'host-header', values: ['api.example.com'] }],
+          action: FORWARD,
+        },
+      ],
+    ])('should refuse a change of the %s, which would drop it', async (_label, path, body) => {
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', body);
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ error: { code: 'UnsupportedAction' } });
+      expect(elbv2Mock.commandCalls(ModifyListenerCommand)).toHaveLength(0);
+      expect(elbv2Mock.commandCalls(ModifyRuleCommand)).toHaveLength(0);
+      expect(elbv2Mock.commandCalls(SetRulePrioritiesCommand)).toHaveLength(0);
+    });
+  });
+
   it('should answer no URL for a load balancer that has no address on this machine', async () => {
     // Act
     const response = await callRoutes(routes, '/elbv2/web/url');

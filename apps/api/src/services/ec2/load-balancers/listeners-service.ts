@@ -24,11 +24,12 @@ import {
 import type { Ec2Context } from '../ec2-context.js';
 import { type Ec2Tag, toTags } from '../ec2-mappers.js';
 import {
+  assertOnlyRoutingAction,
   type ListenerAction,
   type ListenerActionInput,
   type RuleConditionInput,
   type RuleSummary,
-  toListenerAction,
+  toListenerActions,
   toRuleSummary,
   toSdkActions,
   toSdkCondition,
@@ -128,7 +129,7 @@ export function toListenerSummary(listener: Listener): ListenerSummary {
     arn,
     protocol: listener.Protocol ?? null,
     port: listener.Port ?? null,
-    defaultActions: (listener.DefaultActions ?? []).map(toListenerAction),
+    defaultActions: toListenerActions(listener.DefaultActions),
     sslPolicy: listener.SslPolicy ?? null,
     certificateArn: listener.Certificates?.[0]?.CertificateArn ?? null,
     mutualAuthentication: toMutualAuthentication(listener.MutualAuthentication),
@@ -228,14 +229,21 @@ export function createListenersService(
     return createListener(loadBalancer.LoadBalancerArn ?? '', loadBalancer.Type ?? '', input);
   }
 
-  async function findListenerArn(name: string, listenerId: string): Promise<string> {
+  async function findListener(
+    name: string,
+    listenerId: string,
+  ): Promise<Listener & { ListenerArn: string }> {
     const listener = (await describeListeners(name)).find(
       (candidate) => arnId(candidate.ListenerArn ?? '') === listenerId,
     );
     if (!listener?.ListenerArn) {
       throw new LoadBalancingRequestError('ListenerNotFound', `Listener '${listenerId}' not found`);
     }
-    return listener.ListenerArn;
+    return { ...listener, ListenerArn: listener.ListenerArn };
+  }
+
+  async function findListenerArn(name: string, listenerId: string): Promise<string> {
+    return (await findListener(name, listenerId)).ListenerArn;
   }
 
   async function updateListener(
@@ -244,11 +252,12 @@ export function createListenersService(
     input: ListenerInput,
   ): Promise<ListenerSummary> {
     const { Type: type } = await findLoadBalancer(name);
-    const listenerArn = await findListenerArn(name, listenerId);
+    const listener = await findListener(name, listenerId);
+    assertOnlyRoutingAction(listener.DefaultActions);
     return withCertificate(clients.acm(), input, async (certificateArn) => {
       const response = await getClient().send(
         new ModifyListenerCommand({
-          ListenerArn: listenerArn,
+          ListenerArn: listener.ListenerArn,
           ...(type === 'gateway'
             ? { DefaultActions: toSdkActions(input.action) }
             : toSdkListener(input, certificateArn)),
@@ -428,6 +437,7 @@ export function createListenersService(
   ): Promise<void> {
     const rules = await describeRules(name, listenerId);
     const rule = findRule(rules, ruleId);
+    assertOnlyRoutingAction(rule.Actions);
     const priority = String(input.priority);
     // The priority has its own call: check it first, so a taken one leaves the rule unchanged
     if (rules.some((other) => other.Priority === priority && other.RuleArn !== rule.RuleArn)) {

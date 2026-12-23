@@ -240,6 +240,30 @@ describe('Edit listener', () => {
 });
 
 describe('Listener rules', () => {
+  it('should show a sign-in action of a rule by name and not offer to edit the rule', async () => {
+    // Arrange
+    const [forward] = createListener().defaultActions;
+    const signIn = { ...forward!, type: 'authenticate-cognito', targetGroups: [] };
+    const rule = createRule({ actions: [signIn, forward!] });
+    mockListenerApi({
+      [`${LISTENER_URL}/rules`]: { body: { rules: [rule, createDefaultRule()] } },
+    });
+    const user = userEvent.setup();
+    renderApp(ec2Paths.loadBalancer('web', { listenerId: LISTENER_ID }));
+    const row = (await screen.findByRole('radio', { name: 'Select rule 10' })).closest('tr')!;
+    expect(row).toHaveTextContent(
+      'Authenticate users: Amazon CognitoForward to target group: web-tg',
+    );
+
+    // Act
+    await user.click(within(row).getByRole('radio'));
+    await user.click(screen.getByRole('button', { name: 'Edit rule' }));
+
+    // Assert
+    expect(await screen.findByText("This rule can't be edited here")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+  });
+
   it('should add a rule with a name, a header condition and a query string condition', async () => {
     // Arrange
     const user = userEvent.setup();

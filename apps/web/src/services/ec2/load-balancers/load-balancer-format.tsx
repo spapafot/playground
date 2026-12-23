@@ -51,6 +51,13 @@ export function weightSuffix(weights: readonly number[], index: number): string 
     : '';
 }
 
+/** Actions that run before the routing action. Playground shows them and cannot write them. */
+const PRE_ROUTING_ACTION_LABELS: Readonly<Record<string, string>> = {
+  'authenticate-oidc': 'Authenticate users: OpenID Connect',
+  'authenticate-cognito': 'Authenticate users: Amazon Cognito',
+  'jwt-validation': 'Validate tokens: JSON web token (JWT)',
+};
+
 export function describeAction(action: ListenerAction): string {
   if (action.type === 'forward') {
     const weights = action.targetGroups.map((group) => group.weight ?? 0);
@@ -67,7 +74,7 @@ export function describeAction(action: ListenerAction): string {
   if (action.type === 'fixed-response' && action.fixedResponse) {
     return `Return fixed response: ${action.fixedResponse.statusCode ?? ''}`;
   }
-  return action.type;
+  return PRE_ROUTING_ACTION_LABELS[action.type] ?? action.type;
 }
 
 const CONDITION_LABELS: Readonly<Record<string, string>> = {
