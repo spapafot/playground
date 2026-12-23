@@ -1,6 +1,7 @@
 import { request } from '../../../api/client';
 import type {
   CreateSecurityGroupInput,
+  GroupRule,
   PrefixListSummary,
   RelatedResource,
   RuleChanges,
@@ -25,6 +26,11 @@ export const securityGroupsApi = {
 
   getSecurityGroup: async (groupId: string): Promise<SecurityGroupDetail> =>
     (await request<{ securityGroup: SecurityGroupDetail }>(groupPath(groupId))).securityGroup,
+
+  /** The rules of every group. */
+  listRules: async (): Promise<GroupRule[]> =>
+    (await request<{ securityGroupRules: GroupRule[] }>(`${SECURITY_GROUPS_API_PATH}/rules`))
+      .securityGroupRules,
 
   listPrefixLists: async (): Promise<PrefixListSummary[]> =>
     (

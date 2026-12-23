@@ -35,6 +35,12 @@ export interface SecurityGroupRule {
   tags: Ec2Tag[];
 }
 
+/** A rule in the list of the rules of every group. */
+export interface GroupRule extends SecurityGroupRule {
+  groupId: string;
+  direction: RuleDirection;
+}
+
 export interface SecurityGroupDetail extends SecurityGroupSummary {
   inboundRules: SecurityGroupRule[];
   outboundRules: SecurityGroupRule[];

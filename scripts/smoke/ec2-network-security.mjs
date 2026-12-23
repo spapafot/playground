@@ -5,7 +5,7 @@
 // and http://127.0.0.1:8787/api).
 import { Buffer } from 'node:buffer';
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
@@ -246,6 +246,19 @@ async function deleteSecurityGroup(page) {
     .waitFor()
     .catch(() => {});
   await screenshot(page, 'security-groups-split-panel');
+
+  log('Export the rules of the group');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'More export options' }).click();
+  await screenshot(page, 'security-groups-export-menu');
+  await page
+    .getByRole('menuitem', { name: 'Export security groups inbound/outbound rules to CSV' })
+    .click();
+  const lines = readFileSync(await (await download).path(), 'utf8').split('\r\n');
+  const areAllOfGroup = lines.slice(1).every((line) => line.startsWith(`${created.groupId},`));
+  if (!areAllOfGroup || !lines.some((line) => line.includes('8000 - 8100'))) {
+    throw new Error(`The CSV file does not hold the rules of the group: ${lines.join(' | ')}`);
+  }
   await clickAction(page, 'Delete security groups');
   const dialog = page.getByRole('dialog');
   await dialog.getByPlaceholder('delete').fill('delete');

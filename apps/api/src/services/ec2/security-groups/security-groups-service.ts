@@ -58,6 +58,12 @@ export interface SecurityGroupRuleSummary {
   tags: Ec2Tag[];
 }
 
+/** A rule in the list of the rules of every group. */
+export interface GroupRuleSummary extends SecurityGroupRuleSummary {
+  groupId: string;
+  direction: RuleDirection;
+}
+
 export interface SecurityGroupDetail extends SecurityGroupSummary {
   inboundRules: SecurityGroupRuleSummary[];
   outboundRules: SecurityGroupRuleSummary[];
@@ -346,11 +352,12 @@ export function createSecurityGroupsService(getClient: () => EC2Client) {
     return group;
   }
 
-  async function describeRules(groupId: string): Promise<SecurityGroupRule[]> {
+  /** The rules of one group, or of every group. */
+  async function describeRules(groupId?: string): Promise<SecurityGroupRule[]> {
     const rules: SecurityGroupRule[] = [];
     const pages = paginateDescribeSecurityGroupRules(
       { client: getClient() },
-      { Filters: [{ Name: 'group-id', Values: [groupId] }] },
+      groupId ? { Filters: [{ Name: 'group-id', Values: [groupId] }] } : {},
     );
     for await (const page of pages) {
       rules.push(...(page.SecurityGroupRules ?? []));
@@ -364,6 +371,17 @@ export function createSecurityGroupsService(getClient: () => EC2Client) {
       (rule) => (rule.IsEgress ?? false) === isEgress,
     );
     return rules.map((rule) => toRuleSummary(rule, new Map()));
+  }
+
+  async function listAllRules(): Promise<GroupRuleSummary[]> {
+    const rules = await describeRules();
+    const referencedIds = rules.flatMap((rule) => rule.ReferencedGroupInfo?.GroupId ?? []);
+    const names = await describeGroupNames(getClient(), referencedIds);
+    return rules.map((rule) => ({
+      groupId: rule.GroupId ?? '',
+      direction: rule.IsEgress ? 'outbound' : 'inbound',
+      ...toRuleSummary(rule, names),
+    }));
   }
 
   async function getSecurityGroup(groupId: string): Promise<SecurityGroupDetail> {
@@ -487,6 +505,7 @@ export function createSecurityGroupsService(getClient: () => EC2Client) {
   return {
     listSecurityGroups,
     getSecurityGroup,
+    listAllRules,
     listPrefixLists,
     createSecurityGroup,
     saveRules,

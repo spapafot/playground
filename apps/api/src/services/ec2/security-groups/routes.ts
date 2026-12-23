@@ -92,6 +92,9 @@ export function createSecurityGroupsRoutes(clients: Ec2Context) {
     .get('/prefix-lists', async (context) =>
       context.json({ prefixLists: await service.listPrefixLists() }),
     )
+    .get('/rules', async (context) =>
+      context.json({ securityGroupRules: await service.listAllRules() }),
+    )
     .get('/stale-rules', validate('query', vpcSchema), async (context) =>
       context.json({
         staleRules: await staleRules.listStaleRules(context.req.valid('query').vpcId),

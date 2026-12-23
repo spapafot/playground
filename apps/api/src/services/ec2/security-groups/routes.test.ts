@@ -171,6 +171,54 @@ describe('EC2 security groups routes', () => {
     });
   });
 
+  describe('GET /rules', () => {
+    it('should answer the rules of every group with the names of referenced groups', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeSecurityGroupsCommand)
+        .resolves({ SecurityGroups: [{ GroupId: OTHER_GROUP_ID, GroupName: 'default' }] });
+      ec2Mock.on(DescribeSecurityGroupRulesCommand).resolves({
+        SecurityGroupRules: [
+          {
+            SecurityGroupRuleId: 'sgr-0000000000000000c',
+            GroupId: GROUP_ID,
+            IsEgress: false,
+            IpProtocol: 'tcp',
+            FromPort: 443,
+            ToPort: 443,
+            ReferencedGroupInfo: { GroupId: OTHER_GROUP_ID },
+          },
+          { ...defaultEgressRule, GroupId: OTHER_GROUP_ID },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, '/rules');
+
+      // Assert
+      expect(response).toEqual({
+        status: 200,
+        body: {
+          securityGroupRules: [
+            expect.objectContaining({
+              groupId: GROUP_ID,
+              direction: 'inbound',
+              ruleId: 'sgr-0000000000000000c',
+              fromPort: 443,
+              referencedGroupName: 'default',
+            }),
+            expect.objectContaining({
+              groupId: OTHER_GROUP_ID,
+              direction: 'outbound',
+              cidrIpv4: '0.0.0.0/0',
+            }),
+          ],
+        },
+      });
+      expect(ec2Mock.commandCalls(DescribeSecurityGroupRulesCommand)[0]?.args[0].input).toEqual({});
+    });
+  });
+
   describe('POST /', () => {
     it('should create the group, keep the default egress rule and authorize the inbound rules', async () => {
       // Arrange

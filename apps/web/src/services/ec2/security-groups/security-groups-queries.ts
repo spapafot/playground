@@ -13,6 +13,7 @@ import { runEach, type BatchResult } from './run-each';
 import { securityGroupsApi } from './security-groups-api';
 import type {
   CreateSecurityGroupInput,
+  GroupRule,
   PrefixListSummary,
   RelatedResource,
   RuleChanges,
@@ -65,6 +66,11 @@ export function usePrefixLists(): UseQueryResult<PrefixListSummary[], ApiError> 
     queryFn: securityGroupsApi.listPrefixLists,
     staleTime: Infinity,
   });
+}
+
+/** The rules of every group, read when they are exported. */
+export function useListRules(): UseMutationResult<GroupRule[], ApiError, void> {
+  return useMutation<GroupRule[], ApiError, void>({ mutationFn: securityGroupsApi.listRules });
 }
 
 export function useCreateSecurityGroup(): UseMutationResult<

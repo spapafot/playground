@@ -26,41 +26,17 @@ import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { DeleteSecurityGroupsModal } from './DeleteSecurityGroupsModal';
 import { downloadTextFile } from '../../../utils/download-text-file';
-import { toCsvLine } from './csv-line';
 import { useSaveNameTag, validateNameTag } from './name-tag';
 import { SecurityGroupOverview } from './SecurityGroupDetails';
+import { toGroupsCsv, toRulesCsv } from './security-group-csv';
 import { copySecurityGroupPath, staleRulesPath } from './security-group-paths';
 import { permissionEntriesLabel } from './security-group-rules';
-import { useSecurityGroup, useSecurityGroups } from './security-groups-queries';
+import { useListRules, useSecurityGroup, useSecurityGroups } from './security-groups-queries';
 import type { SecurityGroupSummary } from './security-group-types';
 
-const CSV_FILE_NAME = 'security-groups.csv';
-const CSV_COLUMNS = [
-  'Name',
-  'Security group ID',
-  'Security group name',
-  'VPC ID',
-  'Description',
-  'Owner',
-  'Inbound rules count',
-  'Outbound rules count',
-];
-
-function toCsv(groups: readonly SecurityGroupSummary[]): string {
-  const rows = groups.map((group) =>
-    toCsvLine([
-      formatValue(group.name),
-      group.groupId,
-      group.groupName,
-      formatValue(group.vpcId),
-      group.description,
-      formatValue(group.ownerId),
-      permissionEntriesLabel(group.inboundRuleCount),
-      permissionEntriesLabel(group.outboundRuleCount),
-    ]),
-  );
-  return [toCsvLine(CSV_COLUMNS), ...rows].join('\r\n');
-}
+const GROUPS_FILE_NAME = 'security-groups.csv';
+const RULES_FILE_NAME = 'security-group-rules.csv';
+const CSV_TYPE = 'text/csv';
 
 /** The split panel's content loads the group's rules. */
 function SecurityGroupPanel({ groupId }: { groupId: string }) {
@@ -82,6 +58,7 @@ export function SecurityGroupListPage() {
   const navigate = useNavigate();
   const reportError = useReportError();
   const groups = useSecurityGroups();
+  const listRules = useListRules();
   const saveName = useSaveNameTag('security-groups');
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [deletingGroups, setDeletingGroups] = useState<readonly SecurityGroupSummary[]>([]);
@@ -174,9 +151,18 @@ export function SecurityGroupListPage() {
     if (id === 'delete') setDeletingGroups(selectedItems);
   }
 
-  function exportCsv(): void {
-    const items = selectedItems.length > 0 ? selectedItems : (groups.data ?? []);
-    downloadTextFile(CSV_FILE_NAME, toCsv(items), 'text/csv');
+  const exportedGroups = selectedItems.length > 0 ? selectedItems : (groups.data ?? []);
+
+  function exportGroups(): void {
+    downloadTextFile(GROUPS_FILE_NAME, toGroupsCsv(exportedGroups), CSV_TYPE);
+  }
+
+  function exportRules(): void {
+    listRules.mutate(undefined, {
+      onSuccess: (rules) =>
+        downloadTextFile(RULES_FILE_NAME, toRulesCsv(exportedGroups, rules), CSV_TYPE),
+      onError: (error) => reportError(error, 'Failed to export the security group rules'),
+    });
   }
 
   const columns: TableProps.ColumnDefinition<SecurityGroupSummary>[] = [
@@ -311,9 +297,20 @@ export function SecurityGroupListPage() {
                 >
                   Actions
                 </ButtonDropdown>
-                <Button disabled={total === 0} onClick={exportCsv}>
-                  Export security groups to CSV
-                </Button>
+                <ButtonDropdown
+                  ariaLabel="More export options"
+                  disabled={total === 0}
+                  loading={listRules.isPending}
+                  loadingText="Exporting"
+                  mainAction={{ text: 'Export security groups to CSV', onClick: exportGroups }}
+                  items={[
+                    {
+                      id: 'rules',
+                      text: 'Export security groups inbound/outbound rules to CSV',
+                    },
+                  ]}
+                  onItemClick={exportRules}
+                />
                 <Button variant="primary" onClick={() => navigate(ec2Paths.createSecurityGroup)}>
                   Create security group
                 </Button>
