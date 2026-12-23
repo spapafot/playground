@@ -17,12 +17,23 @@ export const OS_CATEGORY_LABELS: ReadonlyArray<readonly [category: OsCategory, l
 ];
 
 // The architecture word in AMI names and descriptions; variants differ only by it
-const ARCHITECTURE_WORD = /\b(?:x86_64|arm64|aarch64)\b/g;
-const ARCHITECTURE_NAME_PART = /[-_](?:x86_64|arm64|aarch64)(?=[-_.]|$)/g;
+const ARCHITECTURE_WORD = /\b(?:x86_64|amd64|arm64|aarch64)\b|\b64-bit \((?:x86|Arm)\)/g;
+const ARCHITECTURE_NAME_PART = /[-_](?:x86_64|amd64|arm64|aarch64)(?=[-_.]|$)/g;
 const AMAZON_LINUX_NAME = /^(?:amzn|al20|aws-pcs)/;
 const BOTTLEROCKET_NAME = /^bottlerocket/;
+const UBUNTU_NAME = /^ubuntu\//;
+const RED_HAT_NAME = /^RHEL-/;
+const SUSE_NAME = /^suse-/;
 // The console lists Amazon Linux first; x86 comes before Arm in the radios
-const OS_ORDER = ['Amazon Linux', 'Bottlerocket', 'Other Linux', 'Windows'];
+const OS_ORDER = [
+  'Amazon Linux',
+  'Ubuntu',
+  'Red Hat',
+  'SUSE Linux',
+  'Bottlerocket',
+  'Other Linux',
+  'Windows',
+];
 const ARCHITECTURE_ORDER = ['x86_64', 'arm64'];
 
 export interface AmiVariant {
@@ -36,9 +47,9 @@ export interface AmiProduct {
   key: string;
   /** The AMI name without the architecture. */
   title: string;
-  /** "Amazon Linux", "Bottlerocket", "Windows" or "Other Linux". */
+  /** One of OS_ORDER, for example "Amazon Linux" or "Ubuntu". */
   osLabel: string;
-  /** The card's "Platform:" value: amazon, bottlerocket, windows or linux. */
+  /** The card's "Platform:" value, for example amazon, ubuntu or windows. */
   platform: string;
   osCategory: OsCategory;
   freeTierEligible: boolean;
@@ -71,9 +82,42 @@ export function variantLabel(image: ImageSummary): string {
   return image.bootMode ? `${label}, ${image.bootMode}` : label;
 }
 
-function productKey(image: ImageSummary): string {
+function descriptionKey(image: ImageSummary): string {
   const text = image.description ?? image.name ?? image.imageId;
   return text.replace(ARCHITECTURE_WORD, '').replace(/\s+/g, ' ').trim();
+}
+
+/** The AMI name without the architecture, or the ID of an AMI without a name. */
+function titleOf(image: ImageSummary): string {
+  return (image.name ?? image.imageId).replace(ARCHITECTURE_NAME_PART, '');
+}
+
+function groupBy(
+  images: readonly ImageSummary[],
+  keyOf: (image: ImageSummary) => string,
+): Array<[key: string, images: ImageSummary[]]> {
+  const groups = new Map<string, ImageSummary[]>();
+  for (const image of images) {
+    const key = keyOf(image);
+    groups.set(key, [...(groups.get(key) ?? []), image]);
+  }
+  return [...groups.entries()];
+}
+
+function hasOneImagePerArchitecture(images: readonly ImageSummary[]): boolean {
+  return new Set(images.map((image) => image.architecture)).size === images.length;
+}
+
+/**
+ * Images with the same description are the builds of one AMI. A publisher that describes all its
+ * AMIs alike ("Provided by Red Hat, Inc.") tells them apart by name only.
+ */
+function groupBuilds(images: readonly ImageSummary[]): Array<[string, ImageSummary[]]> {
+  return groupBy(images, descriptionKey).flatMap(([key, group]) =>
+    hasOneImagePerArchitecture(group)
+      ? [[key, group] as [string, ImageSummary[]]]
+      : groupBy(group, titleOf),
+  );
 }
 
 /** The emulator answers Platform "Windows" where EC2 answers "windows". */
@@ -86,11 +130,17 @@ function osLabelOf(image: ImageSummary): string {
   const name = image.name ?? '';
   if (BOTTLEROCKET_NAME.test(name)) return 'Bottlerocket';
   if (AMAZON_LINUX_NAME.test(name)) return 'Amazon Linux';
+  if (UBUNTU_NAME.test(name)) return 'Ubuntu';
+  if (RED_HAT_NAME.test(name)) return 'Red Hat';
+  if (SUSE_NAME.test(name)) return 'SUSE Linux';
   return 'Other Linux';
 }
 
 const PLATFORM_BY_OS: Readonly<Record<string, string>> = {
   'Amazon Linux': 'amazon',
+  Ubuntu: 'ubuntu',
+  'Red Hat': 'redhat',
+  'SUSE Linux': 'suse',
   Bottlerocket: 'bottlerocket',
   Windows: 'windows',
   'Other Linux': 'linux',
@@ -106,18 +156,13 @@ function architectureRank(image: ImageSummary): number {
  * are one card, as the console pairs the x86 and Arm builds of an AMI.
  */
 export function groupAmiProducts(images: readonly ImageSummary[]): AmiProduct[] {
-  const groups = new Map<string, ImageSummary[]>();
-  for (const image of images) {
-    const key = productKey(image);
-    groups.set(key, [...(groups.get(key) ?? []), image]);
-  }
-  const products = [...groups.entries()].map(([key, group]): AmiProduct => {
+  const products = groupBuilds(images).map(([key, group]): AmiProduct => {
     const sorted = [...group].sort((a, b) => architectureRank(a) - architectureRank(b));
     const first = sorted[0] as ImageSummary;
     const osLabel = osLabelOf(first);
     return {
       key,
-      title: (first.name ?? first.imageId).replace(ARCHITECTURE_NAME_PART, ''),
+      title: titleOf(first),
       osLabel,
       platform: PLATFORM_BY_OS[osLabel] ?? 'linux',
       osCategory: isWindows(first) ? 'windows' : 'linux',

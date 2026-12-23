@@ -172,11 +172,11 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 - Search placeholder `Search for an AMI by entering a search term e.g. "Windows"` (matches title, description, AMI name and AMI ID).
 - `Refine results` with `Clear all filters`: checkbox `Free tier only` + Info; `OS category`: `All Linux/Unix`, `All Windows`; `Architecture`: only the architectures the emulator has, `64-bit (Arm)` and `64-bit (x86)` (32-bit (x86), 64-bit (Mac) and 64-bit (Mac-Arm) are left out: no such AMIs).
 - Container `All products (x filtered, y unfiltered)` with pagination (50 per page) in its header, then one row per product, rows split by a divider, in three columns:
-  - The OS label (`Amazon Linux`, `Bottlerocket`, `Windows`; convention) with `Free tier eligible` (the image's FreeTierEligible) and `Verified provider` (owner alias `amazon`) under it in green.
+  - The OS label (`Amazon Linux`, `Ubuntu`, `Red Hat`, `SUSE Linux`, `Bottlerocket`, `Other Linux`, `Windows`; convention) with `Free tier eligible` (the image's FreeTierEligible) and `Verified provider` (owner alias `amazon`) under it in green.
   - Title: the AMI name without the architecture (`al2023-ami-2023.8.20251104.0-kernel-6.18`). IDs: `<ami id> (64-bit (x86), uefi-preferred) / <ami id> (64-bit (Arm), uefi)`. Description: the image's Description field.
-  - `Platform: <amazon | bottlerocket | windows>`, `Root device type: ebs`, `Virtualization: hvm`, `ENA enabled: Yes`.
+  - `Platform: <amazon | ubuntu | redhat | suse | bottlerocket | linux | windows>`, `Root device type: ebs`, `Virtualization: hvm`, `ENA enabled: Yes`.
   - `Select` and the architecture radios (`64-bit (x86), uefi-preferred` / `64-bit (Arm), uefi`; the x86 variant first and selected).
-  - Products: images whose Descriptions are equal once the architecture word (`x86_64`, `arm64`, `aarch64`) is removed are one product. The 62 images give 41 products (21 pairs and 20 x86-only images), so the tab reads `Quick Start AMIs (41)`. The console lists a curated set; Playground lists every public image.
+  - Products: images whose Descriptions are equal once the architecture words (`x86_64`, `amd64`, `arm64`, `aarch64`, `64-bit (x86)`, `64-bit (Arm)`) are removed are one product. When that puts two builds of one architecture together, as for the Red Hat AMIs that are all "Provided by Red Hat, Inc.", the AMI names without the architecture decide. The console lists a curated set; Playground lists every public image.
 - My AMIs tab (convention): the own AMIs as products, or the empty state `No AMIs` / "You don't own any AMIs in this Region."
 - B4 reuses `AmiCatalogBrowser` (the product rows with search and filters, `onSelect(imageId)`) and `useImages` / `imagesApi` for "Browse more AMIs".
 

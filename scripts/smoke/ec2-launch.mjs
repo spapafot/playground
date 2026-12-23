@@ -251,6 +251,14 @@ async function createTemplate(page) {
   await expectTitle(page, 'Create launch template | EC2');
   await page.getByPlaceholder('MyTemplate').fill(templateName);
   await page.getByPlaceholder('A prod webserver for MyApp').fill('smoke');
+  log('Quick Start tiles');
+  await page.getByRole('radio', { name: 'Red Hat' }).click();
+  await page.getByText('RHEL-10.0.0_HVM-20250513-0-Hourly2-GP3').first().waitFor();
+  await page.getByRole('radio', { name: 'SUSE Linux' }).click();
+  await page.getByText('suse-sles-16-0-v20251104-hvm-ssd').first().waitFor();
+  await page.getByRole('radio', { name: 'Ubuntu' }).click();
+  await page.getByText('ubuntu', { exact: true }).waitFor();
+  await screenshot(page, 'ubuntu-tile');
   await page.getByRole('radio', { name: 'Amazon Linux' }).click();
   await page.getByText('al2023-ami-2023.8.20251104.0-kernel-6.18').first().waitFor();
   await chooseInstanceType(page, 't3.micro');

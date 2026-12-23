@@ -130,4 +130,31 @@ describe('image-choices', () => {
     expect(defaultImage?.imageId).toBe('ami-0000000000000004c');
     expect(windows && usernameOf(windows)).toBe('Administrator');
   });
+
+  it.each([
+    ['ubuntu', 'ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-20250620', 'ubuntu'],
+    ['red-hat', 'RHEL-10.0.0_HVM-20250513-x86_64-0-Hourly2-GP3', 'ec2-user'],
+    ['suse', 'suse-sles-16-0-v20251104-hvm-ssd-x86_64', 'ec2-user'],
+  ] as const)('should start the %s tile on %s with the user %s', (family, name, username) => {
+    // Arrange: a newer build that the tile must not start on
+    const other = { ubuntu: null, 'red-hat': 'RHEL-9.6.0_HVM-x86_64', suse: 'suse-sles-sap-16-0' };
+    const products = groupAmiProducts([
+      image(),
+      image({ imageId: 'ami-0a', name, description: 'first' }),
+      image({
+        imageId: 'ami-0b',
+        name: other[family] ?? 'ubuntu/images/hvm-ssd/ubuntu-focal-20.04-amd64-server',
+        description: 'second',
+        creationDate: other[family] ? '2026-01-01T00:00:00.000Z' : '2020-01-01T00:00:00.000Z',
+      }),
+    ]);
+
+    // Act
+    const defaultImage = defaultImageOf(products, family);
+    const [product] = quickStartProducts(products, family);
+
+    // Assert
+    expect(defaultImage?.imageId).toBe('ami-0a');
+    expect(product && usernameOf(product)).toBe(username);
+  });
 });

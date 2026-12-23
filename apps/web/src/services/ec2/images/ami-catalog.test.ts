@@ -29,6 +29,50 @@ describe('AMI Catalog products', () => {
     });
   });
 
+  it('should pair builds whose descriptions name the architecture in other words', () => {
+    // Arrange
+    const suse = (architecture: string, word: string) =>
+      image({
+        imageId: `ami-${architecture}`,
+        name: `suse-sles-16-0-v20251104-hvm-ssd-${architecture}`,
+        description: `SUSE Linux Enterprise Server 16.0 (HVM, 64-bit (${word}), SSD-Backed AMI)`,
+        architecture,
+      });
+
+    // Act
+    const products = groupAmiProducts([suse('x86_64', 'x86'), suse('arm64', 'Arm')]);
+
+    // Assert
+    expect(products).toHaveLength(1);
+    expect(products[0]).toMatchObject({ osLabel: 'SUSE Linux', platform: 'suse' });
+    expect(products[0]?.variants).toHaveLength(2);
+  });
+
+  it('should tell AMIs apart by name when they share one description', () => {
+    // Arrange
+    const redHat = (version: string, architecture: string) =>
+      image({
+        imageId: `ami-${version}-${architecture}`,
+        name: `RHEL-${version}_HVM-20250513-${architecture}-0-Hourly2-GP3`,
+        description: 'Provided by Red Hat, Inc.',
+        architecture,
+      });
+
+    // Act
+    const products = groupAmiProducts([
+      redHat('10.0.0', 'x86_64'),
+      redHat('10.0.0', 'arm64'),
+      redHat('9.6.0', 'x86_64'),
+      redHat('9.6.0', 'arm64'),
+    ]);
+
+    // Assert
+    expect(products.map((product) => [product.title, product.variants.length])).toEqual([
+      ['RHEL-10.0.0_HVM-20250513-0-Hourly2-GP3', 2],
+      ['RHEL-9.6.0_HVM-20250513-0-Hourly2-GP3', 2],
+    ]);
+  });
+
   it('should filter by free tier, OS category and search text', () => {
     // Arrange
     const products = groupAmiProducts([image(), armImage(), windowsImage()]);

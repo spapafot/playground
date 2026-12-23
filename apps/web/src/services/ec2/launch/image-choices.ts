@@ -4,7 +4,7 @@ import type { AmiProduct, AmiVariant } from '../images/ami-catalog';
 import type { ImageSummary } from '../images/images-types';
 
 /** The Quick Start tiles: only the OS families the emulator has AMIs for. */
-export type QuickStartFamily = 'amazon-linux' | 'windows';
+export type QuickStartFamily = 'amazon-linux' | 'ubuntu' | 'windows' | 'red-hat' | 'suse';
 
 export const QUICK_START_FAMILIES: ReadonlyArray<{
   family: QuickStartFamily;
@@ -12,14 +12,28 @@ export const QUICK_START_FAMILIES: ReadonlyArray<{
   osLabel: string;
 }> = [
   { family: 'amazon-linux', label: 'Amazon Linux', osLabel: 'Amazon Linux' },
+  { family: 'ubuntu', label: 'Ubuntu', osLabel: 'Ubuntu' },
   { family: 'windows', label: 'Windows', osLabel: 'Windows' },
+  { family: 'red-hat', label: 'Red Hat', osLabel: 'Red Hat' },
+  { family: 'suse', label: 'SUSE Linux', osLabel: 'SUSE Linux' },
 ];
 
-// The console starts on Amazon Linux 2023; "al2023-ami-2023." leaves out minimal and ECS builds
-const DEFAULT_IMAGE_NAME = /^al2023-ami-2023\./;
+/**
+ * The AMI each tile starts on, where it is not the newest build: Amazon Linux 2023 (without the
+ * minimal and ECS builds), the latest RHEL and the SUSE server without SAP.
+ */
+const DEFAULT_IMAGE_NAMES: Partial<Record<QuickStartFamily, RegExp>> = {
+  'amazon-linux': /^al2023-ami-2023\./,
+  'red-hat': /^RHEL-10\./,
+  suse: /^suse-sles-\d/,
+};
 const DEFAULT_ARCHITECTURE = 'x86_64';
-const WINDOWS_USERNAME = 'Administrator';
-const LINUX_USERNAME = 'ec2-user';
+const DEFAULT_LINUX_USERNAME = 'ec2-user';
+/** The first user of an AMI, for the operating systems that do not use ec2-user. */
+const USERNAMES: Readonly<Record<string, string>> = {
+  Ubuntu: 'ubuntu',
+  Windows: 'Administrator',
+};
 
 export interface ImageChoice {
   product: AmiProduct;
@@ -47,8 +61,11 @@ function familyProducts(products: readonly AmiProduct[], family: QuickStartFamil
   return products.filter((product) => product.osLabel === osLabel);
 }
 
-function isDefaultImage(image: ImageSummary): boolean {
-  return DEFAULT_IMAGE_NAME.test(image.name ?? '') && image.architecture === DEFAULT_ARCHITECTURE;
+function isDefaultImage(image: ImageSummary, family: QuickStartFamily): boolean {
+  return (
+    image.architecture === DEFAULT_ARCHITECTURE &&
+    Boolean(DEFAULT_IMAGE_NAMES[family]?.test(image.name ?? ''))
+  );
 }
 
 /** The Quick Start list of a family, with the console's default AMI first. */
@@ -58,7 +75,7 @@ export function quickStartProducts(
 ): AmiProduct[] {
   const listed = familyProducts(products, family);
   const preferred = listed.find((product) =>
-    product.variants.some(({ image }) => isDefaultImage(image)),
+    product.variants.some(({ image }) => isDefaultImage(image, family)),
   );
   return preferred ? [preferred, ...listed.filter((product) => product !== preferred)] : listed;
 }
@@ -84,7 +101,7 @@ export function variantFor(product: AmiProduct, architecture: string | null): Am
 }
 
 export function usernameOf(product: AmiProduct): string {
-  return product.osCategory === 'windows' ? WINDOWS_USERNAME : LINUX_USERNAME;
+  return USERNAMES[product.osLabel] ?? DEFAULT_LINUX_USERNAME;
 }
 
 /** The AMI select's option, in the captured layout. */
