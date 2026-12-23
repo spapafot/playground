@@ -203,7 +203,7 @@ async function putTargets(
   }
 }
 
-async function removeTargets(
+export async function removeTargets(
   context: EventBridgeContext,
   eventBusName: string,
   ruleName: string,
@@ -347,6 +347,20 @@ export async function updateRule(
     }
     return arn;
   });
+}
+
+/** Adds a target to a rule and leaves its others as they are. Answers the target's ID. */
+export async function addRuleTarget(
+  context: EventBridgeContext,
+  eventBusName: string,
+  ruleName: string,
+  target: RuleTargetInput,
+): Promise<string> {
+  const { Arn: ruleArn = '' } = await describeRule(context, eventBusName, ruleName);
+  const currentIds = (await listTargets(context, eventBusName, ruleName)).map(({ Id = '' }) => Id);
+  const newTargets = assignTargetIds([target], currentIds);
+  await putTargets(context, eventBusName, ruleName, ruleArn, newTargets.map(toSdkTarget));
+  return newTargets[0]?.id ?? '';
 }
 
 export async function deleteRule(
