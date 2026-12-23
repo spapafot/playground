@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { createDashboardRoutes } from './dashboard/routes.js';
 import { createCustomerGatewaysRoutes } from './customer-gateways/routes.js';
+import { createClientVpnEndpointsRoutes } from './client-vpn/routes.js';
 import { createDhcpOptionSetsRoutes } from './dhcp-option-sets/routes.js';
 import { createEgressOnlyGatewaysRoutes } from './egress-only-gateways/routes.js';
 import { createEncryptionControlsRoutes } from './encryption-controls/routes.js';
@@ -50,6 +51,7 @@ const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: VpcAreaRo
   ['customer-gateways', createCustomerGatewaysRoutes],
   ['virtual-private-gateways', createVirtualPrivateGatewaysRoutes],
   ['vpn-connections', createVpnConnectionsRoutes],
+  ['client-vpn-endpoints', createClientVpnEndpointsRoutes],
   ['transit-gateways', createTransitGatewaysRoutes],
   ['transit-gateway-attachments', createTransitGatewayAttachmentsRoutes],
   ['transit-gateway-route-tables', createTransitGatewayRouteTablesRoutes],

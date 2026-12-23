@@ -20,6 +20,8 @@ import {
   DescribeNatGatewaysCommand,
   DescribeNetworkAclsCommand,
   DescribeNetworkInterfacesCommand,
+  DescribeClientVpnEndpointsCommand,
+  DescribeClientVpnTargetNetworksCommand,
   DescribeRouteServerEndpointsCommand,
   DescribeRouteTablesCommand,
   DescribeSecurityGroupsCommand,
@@ -905,6 +907,36 @@ describe('DELETE /api/vpc/vpcs/:vpcId', () => {
     expect(response).toMatchObject({
       status: 409,
       body: { error: { message: 'Delete the route server endpoints in this VPC first.' } },
+    });
+    expect(commandNames()).not.toContain('DeleteVpcCommand');
+  });
+
+  it('should refuse with 409 while a Client VPN target network is in the VPC', async () => {
+    // Arrange
+    ec2Mock.onAnyCommand().resolves({});
+    ec2Mock.on(DescribeVpcsCommand).resolves({ Vpcs: [vpc()] });
+    ec2Mock.on(DescribeClientVpnEndpointsCommand).resolves({
+      ClientVpnEndpoints: [
+        {
+          ClientVpnEndpointId: 'cvpn-endpoint-0aaa',
+          VpcId: VPC_ID,
+          Status: { Code: 'available' },
+        },
+      ],
+    });
+    ec2Mock.on(DescribeClientVpnTargetNetworksCommand).resolves({
+      ClientVpnTargetNetworks: [{ AssociationId: 'cvpn-assoc-0aaa', TargetNetworkId: 'subnet-0a' }],
+    });
+
+    // Act
+    const response = await callRoutes(routes(), `/${VPC_ID}`, 'DELETE');
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: {
+        error: { message: 'Disassociate the Client VPN target networks in this VPC first.' },
+      },
     });
     expect(commandNames()).not.toContain('DeleteVpcCommand');
   });

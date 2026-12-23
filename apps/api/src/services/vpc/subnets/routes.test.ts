@@ -2,6 +2,8 @@ import {
   AssociateRouteTableCommand,
   CreateSubnetCommand,
   DeleteSubnetCommand,
+  DescribeClientVpnEndpointsCommand,
+  DescribeClientVpnTargetNetworksCommand,
   DescribeRouteServerEndpointsCommand,
   DescribeAvailabilityZonesCommand,
   DescribeNetworkAclsCommand,
@@ -492,6 +494,7 @@ describe('PUT /api/vpc/subnets/:subnetId/route-table', () => {
 describe('DELETE /api/vpc/subnets/:subnetId', () => {
   beforeEach(() => {
     ec2Mock.on(DescribeRouteServerEndpointsCommand).resolves({});
+    ec2Mock.on(DescribeClientVpnEndpointsCommand).resolves({});
   });
 
   it('should delete a subnet and answer 204', async () => {
@@ -524,6 +527,35 @@ describe('DELETE /api/vpc/subnets/:subnetId', () => {
           code: 'DEFAULT_VPC_PROTECTED',
           message: 'Playground does not delete default subnets.',
         },
+      },
+    });
+    expect(ec2Mock.commandCalls(DeleteSubnetCommand)).toHaveLength(0);
+  });
+
+  it('should refuse a subnet with a Client VPN target network', async () => {
+    // Arrange
+    ec2Mock.on(DescribeSubnetsCommand).resolves({ Subnets: [SUBNET] });
+    ec2Mock.on(DescribeClientVpnEndpointsCommand).resolves({
+      ClientVpnEndpoints: [
+        {
+          ClientVpnEndpointId: 'cvpn-endpoint-0aaa',
+          VpcId: SUBNET.VpcId,
+          Status: { Code: 'available' },
+        },
+      ],
+    });
+    ec2Mock.on(DescribeClientVpnTargetNetworksCommand).resolves({
+      ClientVpnTargetNetworks: [{ AssociationId: 'cvpn-assoc-0aaa', TargetNetworkId: SUBNET_ID }],
+    });
+
+    // Act
+    const response = await callRoutes(routes(), `/${SUBNET_ID}`, 'DELETE');
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: {
+        error: { message: 'Disassociate the Client VPN target networks in this subnet first.' },
       },
     });
     expect(ec2Mock.commandCalls(DeleteSubnetCommand)).toHaveLength(0);

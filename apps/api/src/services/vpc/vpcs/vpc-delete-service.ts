@@ -5,6 +5,7 @@ import {
   type EC2Client,
 } from '@aws-sdk/client-ec2';
 import { DEFAULT_VPC_PROTECTED, VpcRequestError } from '../vpc-errors.js';
+import { assertNoClientVpnTargetNetworks } from '../client-vpn/endpoints-service.js';
 import { assertNoRouteServerEndpoints } from '../route-servers/route-server-endpoints-service.js';
 import { deleteEncryptionControls } from '../encryption-controls/encryption-controls-service.js';
 import { removeNetworkConnections } from './network-connection-removal.js';
@@ -45,6 +46,7 @@ async function assertDeletable(client: EC2Client, vpcId: string): Promise<void> 
     throw new VpcRequestError(DEPENDENCY_VIOLATION, INTERFACES_IN_VPC_MESSAGE);
   }
   await assertNoRouteServerEndpoints(client, 'VPC', vpcId);
+  await assertNoClientVpnTargetNetworks(client, 'VPC', { vpcId });
 }
 
 async function deleteSubnets(client: EC2Client, vpcId: string): Promise<void> {
