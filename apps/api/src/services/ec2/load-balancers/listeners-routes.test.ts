@@ -280,23 +280,31 @@ describe('listeners', () => {
     it.each([
       [
         'a truncated certificate',
+        'importedCertificate.certificateBody: Enter one PEM-encoded X.509 certificate',
         { ...importedCertificate, certificateBody: certificate.certificate.slice(0, 300) },
       ],
       [
         'a truncated certificate in the chain',
+        'importedCertificate.certificateChain: Enter only PEM-encoded X.509 certificates',
         {
           ...importedCertificate,
           certificateChain: `${certificate.certificate}${certificate.certificate.slice(0, 300)}`,
         },
       ],
       [
+        'a truncated private key',
+        'importedCertificate.privateKey: Enter one unencrypted PEM private key',
+        { ...importedCertificate, privateKey: certificate.privateKey.slice(0, 300) },
+      ],
+      [
         'the key of another certificate',
+        'importedCertificate.privateKey: The private key does not belong to the certificate.',
         {
           ...importedCertificate,
           privateKey: createTestDomainCertificate('other.example.com').privateKey,
         },
       ],
-    ])('should never send %s to the emulator', async (_label, broken) => {
+    ])('should never send %s to the emulator', async (_label, message, broken) => {
       // Act
       const response = await callRoutes(routes, LISTENERS, 'POST', {
         protocol: 'HTTPS',
@@ -307,6 +315,9 @@ describe('listeners', () => {
 
       // Assert
       expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({
+        error: { message: expect.stringContaining(message) },
+      });
       expect(acmMock.calls()).toHaveLength(0);
     });
   });

@@ -20,6 +20,11 @@ import { FormModal } from '../components/FormModal';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import {
+  isCertificateRefused,
+  refusedCertificateErrors,
+  withCertificateErrors,
+} from './certificate-draft';
+import {
   ClassicHealthCheckFields,
   DEFAULT_CLASSIC_HEALTH_CHECK,
   toClassicHealthCheckChanges,
@@ -93,7 +98,9 @@ function AddClassicListenerModal({
         notify({ type: 'success', content: 'Successfully added the listener.' });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to add the listener'),
+      onError: (error) => {
+        if (!isCertificateRefused(error)) reportError(error, 'Failed to add the listener');
+      },
     });
   }
 
@@ -108,7 +115,14 @@ function AddClassicListenerModal({
       <ClassicListenerFields
         idPrefix="classic-add"
         draft={draft}
-        errors={hasSubmitted ? errors : {}}
+        errors={
+          hasSubmitted
+            ? withCertificateErrors(
+                errors,
+                refusedCertificateErrors(add.error, add.variables, draft.certificate),
+              )
+            : {}
+        }
         onChange={setDraft}
       />
     </FormModal>

@@ -92,6 +92,33 @@ describe('IdentityProviderDetailPage', () => {
       );
     });
 
+    it('should show what the API found in the private key at its field', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [`GET ${providerUrl(SAML_ARN)}`]: { body: { identityProvider: createSamlDetail() } },
+        [`PATCH ${providerUrl(SAML_ARN, '/encryption')}`]: {
+          status: 400,
+          body: errorBody('VALIDATION_ERROR', `addPrivateKey: ${PEM_MESSAGES.privateKey}`),
+        },
+      });
+      renderApp(providerPage(SAML_ARN));
+      await user.click(await screen.findByRole('button', { name: 'Add private key' }));
+      const dialogElement = await screen.findByRole('dialog', { name: 'Add private key' });
+      const privateKey = '-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n';
+      await user.upload(
+        dialogElement.querySelector<HTMLInputElement>('input[type="file"]')!,
+        new File([privateKey], 'key.pem', { type: 'application/x-pem-file' }),
+      );
+
+      // Act
+      await user.click(within(dialogElement).getByRole('button', { name: 'Add private key' }));
+
+      // Assert
+      expect(await within(dialogElement).findByText(PEM_MESSAGES.privateKey)).toBeVisible();
+      expect(screen.queryByText('Failed to add the private key')).not.toBeInTheDocument();
+    });
+
     it('should keep Required disabled without a private key', async () => {
       const user = userEvent.setup();
       mockApi({ [providerUrl(SAML_ARN)]: { body: { identityProvider: createSamlDetail() } } });

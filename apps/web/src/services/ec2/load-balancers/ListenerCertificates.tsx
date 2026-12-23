@@ -11,6 +11,8 @@ import { FormModal } from '../components/FormModal';
 import {
   emptyCertificateDraft,
   toCertificateInput,
+  isCertificateRefused,
+  refusedCertificateErrors,
   validateCertificate,
 } from './certificate-draft';
 import { CertificateFields } from './CertificateFields';
@@ -56,7 +58,9 @@ function AddCertificateModal({
         notify({ type: 'success', content: 'Successfully added the certificate.' });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to add the certificate'),
+      onError: (error) => {
+        if (!isCertificateRefused(error)) reportError(error, 'Failed to add the certificate');
+      },
     });
   }
 
@@ -72,7 +76,11 @@ function AddCertificateModal({
         idPrefix="listener-certificate"
         description="The listener uses it for clients that ask for one of its domain names."
         draft={draft}
-        errors={hasSubmitted ? errors : {}}
+        errors={
+          hasSubmitted
+            ? { ...errors, ...refusedCertificateErrors(add.error, add.variables, draft) }
+            : {}
+        }
         onChange={setDraft}
       />
     </FormModal>

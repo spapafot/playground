@@ -15,7 +15,13 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateTags, type TagDraft } from '../../../utils/tags';
+import { focusInvalidField } from '../components/focus-invalid-field';
 import { ec2Paths } from '../ec2-paths';
+import {
+  isCertificateRefused,
+  refusedCertificateErrors,
+  withCertificateErrors,
+} from './certificate-draft';
 import { useSecurityGroupOptions } from '../shared/network-queries';
 import {
   ClassicHealthCheckFields,
@@ -142,8 +148,9 @@ export function CreateClassicLoadBalancerPage() {
     setListeners(listeners.map((entry) => (entry.key === key ? { key, draft } : entry)));
   }
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
     if (hasErrors) return;
     create.mutate(
@@ -170,7 +177,9 @@ export function CreateClassicLoadBalancerPage() {
           navigate(ec2Paths.loadBalancer(name, { classic: true }));
         },
         onError: (error) => {
-          if (!isNameTaken(error)) reportError(error, 'Failed to create load balancer');
+          if (isNameTaken(error)) return;
+          if (isCertificateRefused(error)) focusInvalidField(form);
+          else reportError(error, 'Failed to create load balancer');
         },
       },
     );
@@ -279,7 +288,19 @@ export function CreateClassicLoadBalancerPage() {
                       <ClassicListenerFields
                         idPrefix={`classic-${key}`}
                         draft={draft}
-                        errors={(hasSubmitted && errorsByListener[index]) || {}}
+                        errors={
+                          hasSubmitted
+                            ? withCertificateErrors(
+                                errorsByListener[index] ?? {},
+                                refusedCertificateErrors(
+                                  create.error,
+                                  create.variables?.listeners[index],
+                                  draft.certificate,
+                                  `listeners.${index}.`,
+                                ),
+                              )
+                            : {}
+                        }
                         onChange={(next) => updateListener(key, next)}
                       />
                     </Container>

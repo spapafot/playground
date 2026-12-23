@@ -1,3 +1,5 @@
+import { ApiError } from '../../../api/client';
+import { fieldErrorOf } from '../../../api/field-error';
 import { certificateChainError, certificateError, privateKeyError } from '../../../components/pem';
 import type { CertificateInput } from './load-balancer-types';
 
@@ -51,4 +53,40 @@ export function toCertificateInput(draft: CertificateDraft): CertificateInput {
       certificateChain: draft.certificateChain.trim() ? draft.certificateChain : undefined,
     },
   };
+}
+
+/** What the API found when it parsed the certificate, once the form has sent it. */
+const IMPORTED_CERTIFICATE_ISSUE = /(?:^|[ .])importedCertificate\.\w+: /;
+
+export function isCertificateRefused(error: unknown): boolean {
+  return error instanceof ApiError && IMPORTED_CERTIFICATE_ISSUE.test(error.message);
+}
+
+/**
+ * The messages of the API for the fields of an imported certificate, as long as the form still
+ * holds the certificate that it sent. The path leads to the listener in the request.
+ */
+export function refusedCertificateErrors(
+  error: ApiError | null,
+  sent: CertificateInput | undefined,
+  draft: CertificateDraft,
+  path = '',
+): CertificateErrors {
+  const current = toCertificateInput(draft).importedCertificate;
+  const isUnchanged = JSON.stringify(sent?.importedCertificate) === JSON.stringify(current);
+  if (!current || !isUnchanged || !isCertificateRefused(error)) return {};
+  const messageOf = (field: string) => fieldErrorOf(error, `${path}importedCertificate.${field}`);
+  return {
+    privateKey: messageOf('privateKey'),
+    certificateBody: messageOf('certificateBody'),
+    certificateChain: messageOf('certificateChain'),
+  };
+}
+
+/** The errors of a listener with those of its refused certificate. */
+export function withCertificateErrors<Errors extends { certificate?: CertificateErrors }>(
+  errors: Errors,
+  refused: CertificateErrors,
+): Errors {
+  return { ...errors, certificate: { ...errors.certificate, ...refused } };
 }

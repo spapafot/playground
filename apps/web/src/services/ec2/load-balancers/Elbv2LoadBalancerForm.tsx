@@ -13,7 +13,13 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateTags, type TagDraft } from '../../../utils/tags';
+import { focusInvalidField } from '../components/focus-invalid-field';
 import { ec2Paths } from '../ec2-paths';
+import {
+  isCertificateRefused,
+  refusedCertificateErrors,
+  withCertificateErrors,
+} from './certificate-draft';
 import { useSecurityGroupOptions, useSubnets } from '../shared/network-queries';
 import { useTargetGroups } from '../target-groups/target-groups-queries';
 import { isNameTaken, takenNameError } from './ElbNameField';
@@ -299,8 +305,9 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
     setNextKey(nextKey + 1);
   }
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
     if (hasErrors) return;
     create.mutate(
@@ -321,7 +328,9 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
           navigate(ec2Paths.loadBalancer(name));
         },
         onError: (error) => {
-          if (!isNameTaken(error)) reportError(error, 'Failed to create load balancer');
+          if (isNameTaken(error)) return;
+          if (isCertificateRefused(error)) focusInvalidField(form);
+          else reportError(error, 'Failed to create load balancer');
         },
       },
     );
@@ -439,7 +448,19 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
                     entry={entry}
                     index={index}
                     canRemove={listeners.length > 1}
-                    errors={hasSubmitted ? (listenerErrors[index] ?? {}) : {}}
+                    errors={
+                      hasSubmitted
+                        ? withCertificateErrors(
+                            listenerErrors[index] ?? {},
+                            refusedCertificateErrors(
+                              create.error,
+                              create.variables?.listeners[index],
+                              entry.draft.certificate,
+                              `listeners.${index}.`,
+                            ),
+                          )
+                        : {}
+                    }
                     onChange={(draft) => updateListener(entry.key, draft)}
                     onRemove={() =>
                       setListeners(listeners.filter((other) => other.key !== entry.key))

@@ -96,10 +96,18 @@ export const certificateArnSchema = z
   .startsWith('arn:', 'Expected a certificate ARN')
   .includes(':certificate/', { message: 'Expected an ACM certificate ARN' });
 
+/** The shared message speaks of a file, and this key is typed in. */
+const TYPED_PRIVATE_KEY_MESSAGE =
+  'Enter one unencrypted PEM private key, from -----BEGIN PRIVATE KEY----- to -----END PRIVATE KEY-----.';
+
 /** A certificate typed in the form. Every block is parsed and re-encoded, see shared/pem.ts. */
 export const importedCertificateSchema = z
   .object({
-    privateKey: reencodedPemField(toPrivateKeyPem, PEM_MESSAGES.privateKey, MAX_PRIVATE_KEY_LENGTH),
+    privateKey: reencodedPemField(
+      toPrivateKeyPem,
+      TYPED_PRIVATE_KEY_MESSAGE,
+      MAX_PRIVATE_KEY_LENGTH,
+    ),
     certificateBody: reencodedPemField(
       toCertificatePem,
       PEM_MESSAGES.certificate,

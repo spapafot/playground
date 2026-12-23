@@ -3,6 +3,7 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
+import { fieldErrorOf } from '../../../api/field-error';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ConfirmModal } from '../components/ConfirmModal';
 
@@ -60,7 +61,7 @@ export function UploadTextModal<Created>({
       },
       onError: (error) => {
         if (error.status === HTTP_BAD_REQUEST) {
-          setRejection({ text, message: error.message });
+          setRejection({ text, message: fieldErrorOf(error, 'body') ?? error.message });
           return;
         }
         reportError(error, failureMessage);

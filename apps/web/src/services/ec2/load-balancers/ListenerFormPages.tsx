@@ -4,10 +4,17 @@ import Header from '@cloudscape-design/components/header';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import type { ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { NotEditablePage } from '../components/NotEditablePage';
+import { focusInvalidField } from '../components/focus-invalid-field';
 import { ec2Paths } from '../ec2-paths';
+import {
+  isCertificateRefused,
+  refusedCertificateErrors,
+  withCertificateErrors,
+} from './certificate-draft';
 import {
   canEditActions,
   emptyListenerDraft,
@@ -23,6 +30,8 @@ import { DEFAULT_LISTENER_PORT } from './listener-protocols';
 import { listenerLabel } from './load-balancer-format';
 import type {
   Elbv2LoadBalancerType,
+  ListenerChanges,
+  ListenerInput,
   ListenerSummary,
   LoadBalancerSummary,
 } from './load-balancer-types';
@@ -59,24 +68,23 @@ function ListenerForm({
   );
   const [draft, setDraft] = useState(loaded);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const save = useLoadBalancingMutation(() =>
-    listener
-      ? loadBalancersApi.updateListener(
-          loadBalancer.name,
-          listener.listenerId,
-          toListenerChanges(draft, loaded),
-        )
-      : loadBalancersApi.addListener(loadBalancer.name, toListenerInput(draft)),
+  const add = useLoadBalancingMutation((input: ListenerInput) =>
+    loadBalancersApi.addListener(loadBalancer.name, input),
   );
+  const update = useLoadBalancingMutation((changes: ListenerChanges) =>
+    loadBalancersApi.updateListener(loadBalancer.name, listener?.listenerId ?? '', changes),
+  );
+  const save = listener ? update : add;
   const errors = validateListener(draft, usedPorts);
   const title = listener ? `Edit listener ${listenerLabel(listener)}` : 'Add listener';
   const backPath = ec2Paths.loadBalancer(loadBalancer.name, { listenerId: listener?.listenerId });
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
     if (hasMessages(errors)) return;
-    save.mutate(undefined, {
+    const callbacks = {
       onSuccess: () => {
         notify({
           type: 'success',
@@ -86,9 +94,16 @@ function ListenerForm({
         });
         navigate(backPath);
       },
-      onError: (error) =>
-        reportError(error, listener ? 'Failed to save the listener' : 'Failed to add the listener'),
-    });
+      onError: (error: ApiError) => {
+        if (isCertificateRefused(error)) {
+          focusInvalidField(form);
+          return;
+        }
+        reportError(error, listener ? 'Failed to save the listener' : 'Failed to add the listener');
+      },
+    };
+    if (listener) update.mutate(toListenerChanges(draft, loaded), callbacks);
+    else add.mutate(toListenerInput(draft), callbacks);
   }
 
   return (
@@ -116,7 +131,14 @@ function ListenerForm({
             type={type}
             vpcId={loadBalancer.vpcId}
             draft={draft}
-            errors={hasSubmitted ? errors : {}}
+            errors={
+              hasSubmitted
+                ? withCertificateErrors(
+                    errors,
+                    refusedCertificateErrors(save.error, save.variables, draft.certificate),
+                  )
+                : {}
+            }
             onChange={setDraft}
           />
         </Container>

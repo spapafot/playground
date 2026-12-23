@@ -9,6 +9,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { fieldErrorOf } from '../../../api/field-error';
 import { privateKeyError } from '../../../components/pem';
 import { EmptyState } from '../../../components/EmptyState';
 import { EMPTY_VALUE } from '../../../config';
@@ -164,13 +165,16 @@ function AddPrivateKeyModal({ provider, onDismiss }: ModalProps) {
   const formatError = privateKey?.trim()
     ? privateKeyError(privateKey)
     : 'Choose a private key file.';
-  const errorText = showError ? formatError : undefined;
+  // A new file starts another check
+  const refusal =
+    updateEncryption.variables?.addPrivateKey === privateKey
+      ? fieldErrorOf(updateEncryption.error, 'addPrivateKey')
+      : undefined;
+  const errorText = showError ? (formatError ?? refusal) : undefined;
 
   function save(): void {
-    if (formatError !== undefined || privateKey === null) {
-      setShowError(true);
-      return;
-    }
+    setShowError(true);
+    if (formatError !== undefined || privateKey === null) return;
     updateEncryption.mutate(
       { addPrivateKey: privateKey },
       {
@@ -178,7 +182,10 @@ function AddPrivateKeyModal({ provider, onDismiss }: ModalProps) {
           notify({ type: 'success', content: 'Private key added.' });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to add the private key'),
+        onError: (error) => {
+          if (fieldErrorOf(error, 'addPrivateKey')) return;
+          reportError(error, 'Failed to add the private key');
+        },
       },
     );
   }

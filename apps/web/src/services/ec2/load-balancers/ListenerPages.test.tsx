@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import { listenerPaths } from './listener-paths';
 import {
@@ -178,6 +178,41 @@ describe('Add listener', () => {
         },
       ]),
     );
+  });
+
+  it('should show what the API found in a certificate at its field until it changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockListenerApi({
+      [`POST ${LISTENERS_URL}`]: {
+        status: 400,
+        body: errorBody(
+          'VALIDATION_ERROR',
+          'importedCertificate.privateKey: The private key does not belong to the certificate.',
+        ),
+      },
+    });
+    renderApp(listenerPaths.addListener('web'));
+    await chooseHttps(user);
+    setValue('Port', '443');
+    await chooseTargetGroup(user, 'web-tg');
+    await user.click(screen.getByRole('button', { name: 'Import certificate' }));
+    setValue('Certificate private key', PEM('PRIVATE KEY'));
+    setValue('Certificate body', PEM('CERTIFICATE'));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add listener' }));
+
+    // Assert
+    const message = 'The private key does not belong to the certificate.';
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.getByLabelText('Certificate private key')).toHaveAccessibleDescription(
+      expect.stringContaining(message),
+    );
+    await waitFor(() => expect(screen.getByLabelText('Certificate private key')).toHaveFocus());
+    expect(screen.queryByText('Failed to add the listener')).not.toBeInTheDocument();
+    setValue('Certificate private key', PEM('RSA PRIVATE KEY'));
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
   });
 
   it('should show the not-found state for a missing load balancer', async () => {

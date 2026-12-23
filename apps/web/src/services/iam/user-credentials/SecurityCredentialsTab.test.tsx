@@ -270,6 +270,31 @@ describe('Security credentials tab', () => {
       );
     });
 
+    it('should show what the API found in the certificate without the name of the field', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockSecurityCredentials({
+        [`POST ${USER_API_PATH}/signing-certificates`]: {
+          status: 400,
+          body: errorBody('VALIDATION_ERROR', `body: ${PEM_MESSAGES.certificate}`),
+        },
+      });
+      renderApp(TAB_PATH);
+      await user.click((await screen.findAllByRole('button', { name: 'Upload' }))[0]!);
+      const dialog = within(
+        await screen.findByRole('dialog', { name: 'Upload X.509 certificate' }),
+      );
+      fireEvent.change(dialog.getByLabelText('Certificate body'), {
+        target: { value: CERTIFICATE_SHAPE },
+      });
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Upload certificate' }));
+
+      // Assert
+      expect(await dialog.findByText(PEM_MESSAGES.certificate)).toBeVisible();
+    });
+
     it('should deactivate the selected certificate', async () => {
       // Arrange
       const user = userEvent.setup();
