@@ -59,6 +59,8 @@ export function vpnConnection(overrides: Partial<VpnConnectionDetail> = {}): Vpn
     type: 'ipsec.1',
     category: 'VPN',
     insideIpVersion: 'ipv4',
+    outsideIpAddressType: 'PublicIpv4',
+    tunnelBandwidth: 'standard',
     localNetworkCidr: '0.0.0.0/0',
     remoteNetworkCidr: '0.0.0.0/0',
     enableAcceleration: false,

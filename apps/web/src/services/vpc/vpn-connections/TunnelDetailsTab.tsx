@@ -106,7 +106,7 @@ function TunnelOptions({ settings }: { settings: TunnelSettings }) {
         },
         { label: 'Startup action', value: labelOf(STARTUP_ACTIONS, settings.startupAction) },
         {
-          label: 'Tunnel endpoint lifecycle control',
+          label: 'Tunnel endpoint lifecycle',
           value: formatEnabled(settings.enableLifecycleControl),
         },
         ...TUNNEL_LOG_FIELDS.map(({ key, label }) => ({

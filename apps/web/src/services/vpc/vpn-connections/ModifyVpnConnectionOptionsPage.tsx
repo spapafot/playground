@@ -1,5 +1,6 @@
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
@@ -8,9 +9,10 @@ import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { vpnConnectionPaths } from '../vpc-paths';
 import { toNetworkCidrs } from './network-cidrs';
 import { NetworkCidrFields } from './NetworkCidrFields';
+import { TunnelBandwidthField } from './TunnelBandwidthField';
 import { OPTIONS_TITLE } from './vpn-connection-pages';
-import type { VpnConnectionDetail } from './vpn-connections-api';
-import { useUpdateVpnNetworkCidrs, useVpnConnection } from './vpn-connections-queries';
+import type { TunnelBandwidth, VpnConnectionDetail } from './vpn-connections-api';
+import { useUpdateVpnConnectionOptions, useVpnConnection } from './vpn-connections-queries';
 
 function OptionsForm({ connection }: { connection: VpnConnectionDetail }) {
   const { vpnConnectionId: connectionId, insideIpVersion } = connection;
@@ -18,13 +20,19 @@ function OptionsForm({ connection }: { connection: VpnConnectionDetail }) {
     localNetworkCidr: connection.localNetworkCidr ?? '',
     remoteNetworkCidr: connection.remoteNetworkCidr ?? '',
   });
+  const [savedBandwidth] = useState<TunnelBandwidth>(
+    connection.tunnelBandwidth === 'large' ? 'large' : 'standard',
+  );
+  const [bandwidth, setBandwidth] = useState(savedBandwidth);
   return (
     <EditResourceForm
       flashId={`vpc-vpn-options-${connectionId}`}
-      update={useUpdateVpnNetworkCidrs()}
+      update={useUpdateVpnConnectionOptions()}
       toInput={() => {
         const cidrs = toNetworkCidrs(draft, insideIpVersion);
-        return cidrs && { connectionId, ...cidrs };
+        if (!cidrs) return null;
+        const tunnelBandwidth = bandwidth === savedBandwidth ? undefined : bandwidth;
+        return { connectionId, ...cidrs, tunnelBandwidth };
       }}
       successText={`The options of VPN connection ${connectionId} were updated.`}
       failureHeader={`Failed to update the options of ${connectionId}`}
@@ -32,12 +40,17 @@ function OptionsForm({ connection }: { connection: VpnConnectionDetail }) {
     >
       {(showErrors) => (
         <Container header={<Header variant="h2">VPN connection {connectionId}</Header>}>
-          <NetworkCidrFields
-            draft={draft}
-            insideIpVersion={insideIpVersion}
-            showErrors={showErrors}
-            onChange={setDraft}
-          />
+          <SpaceBetween size="l">
+            <NetworkCidrFields
+              draft={draft}
+              insideIpVersion={insideIpVersion}
+              showErrors={showErrors}
+              onChange={setDraft}
+            />
+            {connection.transitGatewayId && (
+              <TunnelBandwidthField value={bandwidth} onChange={setBandwidth} />
+            )}
+          </SpaceBetween>
         </Container>
       )}
     </EditResourceForm>

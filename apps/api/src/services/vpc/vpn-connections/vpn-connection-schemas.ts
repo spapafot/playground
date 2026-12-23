@@ -9,6 +9,7 @@ import {
   transitGatewayIdSchema,
   virtualPrivateGatewayIdSchema,
 } from '../vpc-ids.js';
+import { OUTSIDE_IP_ADDRESS_TYPES, TUNNEL_BANDWIDTHS } from './vpn-connections-service.js';
 
 const MAX_STATIC_ROUTES = 50;
 const TUNNEL_COUNT = 2;
@@ -61,9 +62,14 @@ export const tunnelSettingsSchema = z.object({
   bgpLog: tunnelLogSchema.nullable().optional(),
 });
 
-export const networkCidrsSchema = z.object({
+const networkCidrsSchema = z.object({
   localNetworkCidr: networkCidrSchema,
   remoteNetworkCidr: networkCidrSchema,
+});
+
+const tunnelBandwidthSchema = z.enum(TUNNEL_BANDWIDTHS);
+export const connectionOptionsSchema = networkCidrsSchema.extend({
+  tunnelBandwidth: tunnelBandwidthSchema.optional(),
 });
 
 export const staticRoutesSchema = z.object({
@@ -85,6 +91,8 @@ export const createVpnConnectionSchema = networkCidrsSchema.partial().extend({
   staticRoutesOnly: z.boolean(),
   staticRoutes: z.array(ipv4CidrSchema).max(MAX_STATIC_ROUTES).default([]),
   insideIpVersion: z.enum(['ipv4', 'ipv6']).default('ipv4'),
+  outsideIpAddressType: z.enum(OUTSIDE_IP_ADDRESS_TYPES).default('PublicIpv4'),
+  tunnelBandwidth: tunnelBandwidthSchema.default('standard'),
   enableAcceleration: z.boolean().default(false),
   tunnels: z.array(tunnelSettingsSchema).max(TUNNEL_COUNT).default([]),
   tags: tagsSchema.default([]),

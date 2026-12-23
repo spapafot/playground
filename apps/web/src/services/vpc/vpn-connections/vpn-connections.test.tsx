@@ -184,7 +184,11 @@ describe('Create VPN connection', () => {
     await user.click(await screen.findByRole('option', { name: /cgw-0aaa/ }));
     await user.click(screen.getByRole('radio', { name: 'Static' }));
     expect(screen.queryByRole('button', { name: 'Add static route' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: 'IPv6' }));
+    for (const group of ['Tunnel inside IP version', 'Outside IP address type']) {
+      const choices = within(screen.getByRole('radiogroup', { name: group }));
+      await user.click(choices.getByRole('radio', { name: 'IPv6' }));
+    }
+    await user.click(screen.getByRole('radio', { name: 'Large' }));
     await user.click(screen.getByRole('checkbox', { name: /^Enable acceleration/ }));
     await user.click(screen.getByRole('button', { name: 'Create VPN connection' }));
 
@@ -196,6 +200,8 @@ describe('Create VPN connection', () => {
       staticRoutesOnly: true,
       staticRoutes: [],
       insideIpVersion: 'ipv6',
+      outsideIpAddressType: 'Ipv6',
+      tunnelBandwidth: 'large',
       enableAcceleration: true,
       localNetworkCidr: '::/0',
       remoteNetworkCidr: '::/0',
@@ -386,6 +392,34 @@ describe('changes of a VPN connection', () => {
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${CONNECTION_API}/options`)).toEqual([
       { localNetworkCidr: '0.0.0.0/0', remoteNetworkCidr: '10.0.0.0/8' },
+    ]);
+  });
+
+  it('should save another bandwidth for a connection to a transit gateway', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const connection = vpnConnection({
+      virtualPrivateGatewayId: null,
+      transitGatewayId: TRANSIT_GATEWAY_ID,
+    });
+    const fetchMock = mockApi({
+      [CONNECTION_API]: { body: { vpnConnection: connection } },
+      [`PUT ${CONNECTION_API}/options`]: { status: 204 },
+    });
+    renderApp(`${DETAILS_PATH}/modify-options`);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: 'Large' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText(`The options of VPN connection ${CONNECTION_ID} were updated.`);
+    expect(getRequestBodies(fetchMock, 'PUT', `${CONNECTION_API}/options`)).toEqual([
+      {
+        localNetworkCidr: '0.0.0.0/0',
+        remoteNetworkCidr: '0.0.0.0/0',
+        tunnelBandwidth: 'large',
+      },
     ]);
   });
 

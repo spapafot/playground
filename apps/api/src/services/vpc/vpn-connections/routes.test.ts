@@ -246,6 +246,59 @@ describe('POST /api/vpc/vpn-connections', () => {
     expect(ec2Mock.commandCalls(CreateVpnConnectionCommand)).toHaveLength(0);
   });
 
+  it('should send the outside address type and the bandwidth for a transit gateway', async () => {
+    // Arrange
+    ec2Mock.on(DescribeCustomerGatewaysCommand).resolves({
+      CustomerGateways: [
+        { CustomerGatewayId: CUSTOMER_GATEWAY_ID, IpAddress: '2001:db8::7', State: 'available' },
+      ],
+    });
+    ec2Mock.on(CreateVpnConnectionCommand).resolves({ VpnConnection: connection() });
+
+    // Act
+    const response = await call('/', 'POST', {
+      target: { transitGatewayId: 'tgw-0abc' },
+      customerGateway: { id: CUSTOMER_GATEWAY_ID },
+      staticRoutesOnly: false,
+      outsideIpAddressType: 'Ipv6',
+      tunnelBandwidth: 'large',
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(ec2Mock.commandCalls(CreateVpnConnectionCommand)[0]?.args[0].input).toMatchObject({
+      TransitGatewayId: 'tgw-0abc',
+      Options: { OutsideIpAddressType: 'Ipv6', TunnelBandwidth: 'large' },
+    });
+  });
+
+  it.each([
+    ['large bandwidth on a virtual private gateway', { tunnelBandwidth: 'large' }],
+    ['IPv6 outside for an IPv4 customer gateway', { outsideIpAddressType: 'Ipv6' }],
+    [
+      'IPv4 outside for a new IPv6 customer gateway',
+      {
+        target: { transitGatewayId: 'tgw-0abc' },
+        customerGateway: { ipAddress: '2001:db8::7', bgpAsn: 65010 },
+      },
+    ],
+    [
+      'an IPv6 customer gateway on a virtual private gateway',
+      {
+        customerGateway: { ipAddress: '2001:db8::7', bgpAsn: 65010 },
+        outsideIpAddressType: 'Ipv6',
+      },
+    ],
+  ])('should refuse %s and create nothing', async (_case, changes) => {
+    // Act
+    const response = await call('/', 'POST', { ...CREATE_INPUT, ...changes });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(ec2Mock.commandCalls(CreateVpnConnectionCommand)).toHaveLength(0);
+    expect(ec2Mock.commandCalls(CreateCustomerGatewayCommand)).toHaveLength(0);
+  });
+
   it('should delete a new customer gateway when the connection fails', async () => {
     // Arrange
     ec2Mock.on(DescribeCustomerGatewaysCommand).resolves({ CustomerGateways: [] });
@@ -444,6 +497,32 @@ describe('changes of a VPN connection', () => {
       LocalIpv4NetworkCidr: '192.168.0.0/16',
       RemoteIpv4NetworkCidr: '10.1.0.0/16',
     });
+  });
+
+  it('should change the bandwidth of a connection to a transit gateway only', async () => {
+    // Arrange
+    const options = {
+      localNetworkCidr: '0.0.0.0/0',
+      remoteNetworkCidr: '0.0.0.0/0',
+      tunnelBandwidth: 'large',
+    };
+    ec2Mock
+      .on(DescribeVpnConnectionsCommand)
+      .resolvesOnce({ VpnConnections: [connection()] })
+      .resolves({
+        VpnConnections: [connection({ VpnGatewayId: undefined, TransitGatewayId: 'tgw-0abc' })],
+      });
+    ec2Mock.on(ModifyVpnConnectionOptionsCommand).resolves({});
+
+    // Act
+    const refused = await call(`/${CONNECTION_ID}/options`, 'PUT', options);
+    const changed = await call(`/${CONNECTION_ID}/options`, 'PUT', options);
+
+    // Assert
+    expect([refused.status, changed.status]).toEqual([400, 204]);
+    const calls = ec2Mock.commandCalls(ModifyVpnConnectionOptionsCommand);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.args[0].input.TunnelBandwidth).toBe('large');
   });
 
   it('should change the options of one tunnel and answer 404 for an unknown one', async () => {

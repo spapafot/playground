@@ -171,6 +171,61 @@ describeLive('VPN (live)', () => {
     expect((await live.send('vpc/vpn-connections/vpn-0123abcd')).status).toBe(404);
   });
 
+  it('should connect an IPv6 device to a transit gateway and widen its tunnels', async () => {
+    const gateway = await live.send<{ transitGateway: { transitGatewayId: string } }>(
+      'vpc/transit-gateways',
+      'POST',
+      {
+        name: live.name(),
+        dnsSupport: true,
+        vpnEcmpSupport: true,
+        securityGroupReferencing: false,
+        defaultRouteTableAssociation: true,
+        defaultRouteTablePropagation: true,
+        cidrBlocks: [],
+      },
+    );
+    const { transitGatewayId } = gateway.body.transitGateway;
+    const gatewayPath = `vpc/transit-gateways/${transitGatewayId}`;
+    live.onCleanup(() => live.send(gatewayPath, 'DELETE'));
+    await expect
+      .poll(async () => (await live.send(gatewayPath)).body)
+      .toMatchObject({ transitGateway: { state: 'available' } });
+    const input = {
+      name: live.name(),
+      target: { transitGatewayId },
+      customerGateway: {
+        ipAddress: `2001:db8::${(Date.now() % 0xffff).toString(16)}`,
+        bgpAsn: 65021,
+      },
+      staticRoutesOnly: false,
+    };
+
+    const refused = await live.send('vpc/vpn-connections', 'POST', input);
+    const created = await live.send<ConnectionBody>('vpc/vpn-connections', 'POST', {
+      ...input,
+      outsideIpAddressType: 'Ipv6',
+    });
+    const { vpnConnectionId, customerGatewayId, ...connection } = created.body.vpnConnection;
+    const connectionPath = `vpc/vpn-connections/${vpnConnectionId}`;
+    live.onCleanup(() => live.send(`vpc/customer-gateways/${customerGatewayId}`, 'DELETE'));
+    live.onCleanup(() => live.send(connectionPath, 'DELETE'));
+    const changed = await live.send(`${connectionPath}/options`, 'PUT', {
+      localNetworkCidr: '0.0.0.0/0',
+      remoteNetworkCidr: '0.0.0.0/0',
+      tunnelBandwidth: 'large',
+    });
+
+    expect([refused.status, created.status, changed.status]).toEqual([400, 201, 204]);
+    expect(connection).toMatchObject({
+      outsideIpAddressType: 'Ipv6',
+      tunnelBandwidth: 'standard',
+    });
+    expect(connection.tunnels[0]?.outsideIpAddress).toContain(':');
+    const read = await live.send<ConnectionBody>(connectionPath);
+    expect(read.body.vpnConnection.tunnelBandwidth).toBe('large');
+  });
+
   it('should renew the certificate of a tunnel', async () => {
     const gateway = await live.send<GatewayBody>('vpc/virtual-private-gateways', 'POST', {
       name: live.name(),

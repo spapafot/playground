@@ -31,20 +31,22 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
 - **Create VPN connection:**
   - "Name - optional", "Target gateway type" ("Virtual private gateway", "Transit gateway"), the gateway of that type, "Customer gateway" ("Existing", "New"). "Existing" has "Customer gateway ID"; "New" has the fields of Create customer gateway. A new customer gateway is deleted again when the connection fails.
   - "Routing options": "Dynamic (requires BGP)", "Static". Static shows "Static IP prefixes", one CIDR block per row, with "Add static route" and "Remove". With a transit gateway it shows none, because the static routes are in the transit gateway route table.
-  - Only with a transit gateway: "Tunnel inside IP version" ("IPv4", "IPv6") and the checkbox "Enable acceleration".
+  - Only with a transit gateway: "Tunnel inside IP version" ("IPv4", "IPv6"), "Outside IP address type" ("Public IPv4" at first, "IPv6"), "Tunnel bandwidth" ("Standard" at first, up to 1.25 Gbps for each tunnel, and "Large", up to 5 Gbps) and the checkbox "Enable acceleration".
+  - The outside addresses and the address of the customer gateway are of the same family, and an IPv6 address needs a transit gateway. The API checks both before it creates anything.
+  - Left out: "Pre-shared key storage" (the emulator takes only "Standard", not "Secrets Manager"), the outside type "Private IPv4" (it needs Direct Connect), and the target gateway types "Site-to-Site VPN Concentrator" and "Not associated".
   - "Local IPv4 network CIDR - optional", "Remote IPv4 network CIDR - optional", both `0.0.0.0/0` when empty.
   - "Tunnel 1 options - optional" and "Tunnel 2 options - optional", closed until opened or until a field inside has an error. The fields are the ones of "Tunnel options" below, filled with the defaults of EC2.
   - One connection per pair of gateways: a second one is refused with the ID of the first.
-- **Tunnel options:** "Inside IPv4 CIDR for tunnel `<n>`" and "Pre-shared key for tunnel `<n>`" (AWS chooses an empty one), the lists "Phase 1 / Phase 2 encryption algorithms", "Phase 1 / Phase 2 integrity algorithms", "Phase 1 / Phase 2 DH group numbers" and "IKE versions", the numbers "Phase 1 lifetime (seconds)", "Phase 2 lifetime (seconds)", "Rekey margin time (seconds)", "Rekey fuzz (percentage)", "Replay window size (packets)" and "DPD timeout (seconds)", then "DPD timeout action", "Startup action" and "Tunnel endpoint lifecycle control" ("Enable").
+- **Tunnel options:** "Inside IPv4 CIDR for tunnel `<n>`" and "Pre-shared key for tunnel `<n>`" (AWS chooses an empty one), the lists "Phase 1 / Phase 2 encryption algorithms", "Phase 1 / Phase 2 integrity algorithms", "Phase 1 / Phase 2 DH group numbers" and "IKE versions", the numbers "Phase 1 lifetime (seconds)", "Phase 2 lifetime (seconds)", "Rekey margin time (seconds)", "Rekey fuzz (percentage)", "Replay window size (packets)" and "DPD timeout (seconds)", then "DPD timeout action", "Startup action" and "Tunnel endpoint lifecycle" ("Turn on").
   - "Tunnel activity log" and "Tunnel BGP log", each with "Enable". An enabled log asks for an "Amazon CloudWatch log group" and an "Output format" (json, text).
   - The inside block is a /30 of `169.254.0.0/16` without the seven blocks AWS keeps, and different for both tunnels. A connection with IPv6 inside its tunnels has a /126 of `fd00::/8`.
   - A pre-shared key has 8 to 64 letters, digits, periods and underscores and does not start with 0.
   - Each list needs a value. The phase 2 lifetime is less than the phase 1 lifetime, and the rekey margin is up to half of the phase 2 lifetime.
 - **Modify VPN tunnel options:** "VPN tunnel outside IP address" selects the tunnel, then its options show with the saved values. Only the changed ones are saved: EC2 keeps the others. An empty inside block or pre-shared key keeps the current one.
 - **Modify VPN tunnel certificate:** a dialog with the same tunnel picker and the button "Modify certificate". It gives the AWS side of the tunnel a new certificate, and is disabled while the tunnels use pre-shared keys.
-- **Modify VPN connection options:** both network CIDRs.
+- **Modify VPN connection options:** both network CIDRs, and "Tunnel bandwidth" for a connection to a transit gateway.
 - **Edit static routes:** the prefixes of the connection, saved together.
-- **Details:** VPN ID, State, Virtual private gateway, Transit gateway, Customer gateway, Customer gateway address, Routing, Type, Local IPv4 network CIDR, Remote IPv4 network CIDR, Tunnel inside IP version, Acceleration enabled, Category.
+- **Details:** VPN ID, State, Virtual private gateway, Transit gateway, Customer gateway, Customer gateway address, Routing, Type, Local IPv4 network CIDR, Remote IPv4 network CIDR, Tunnel inside IP version, Outside IP address type, Tunnel bandwidth, Acceleration enabled, Category.
   - "Tunnel details": the table "Tunnel state" with Tunnel number, Outside IP address, Inside CIDR, Status, Last status change, Certificate ARN, Details. Below it one closed section per tunnel, "Tunnel `<n>` options", with every option. The pre-shared key is hidden until "Show".
   - "Static routes" (static routing only): IP prefixes, Source, State, with "Edit static routes".
   - "Tags".
@@ -61,6 +63,7 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
 - Route propagation is stored, but no route of a connection reaches the route table.
 - A released attachment stays listed as "detached". Playground reads the current one only.
 - Deleted customer gateways, virtual private gateways and VPN connections stay listed. A deleted connection also keeps the inside CIDR blocks of its tunnels, so a new connection cannot take them.
+- The emulator gives a connection large bandwidth on a virtual private gateway too, and mixes the address families of the customer gateway and the tunnels. Playground refuses both, as AWS does.
 - The certificate actions work with the ARN of a certificate that does not exist in ACM.
 - A VPN connection on a transit gateway creates no transit gateway attachment, and the transit gateway can be deleted while the connection exists.
 - `ReplaceVpnTunnel`, `ModifyVpnConnection` (another target gateway) and the device sample configurations answer 501.

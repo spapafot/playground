@@ -48,8 +48,8 @@ export function useSaveStaticRoutes() {
   return useVpcMutation(vpnConnectionsApi.saveStaticRoutes, { vpc: [AREA] });
 }
 
-export function useUpdateVpnNetworkCidrs() {
-  return useVpcMutation(vpnConnectionsApi.updateNetworkCidrs, { vpc: [AREA] });
+export function useUpdateVpnConnectionOptions() {
+  return useVpcMutation(vpnConnectionsApi.updateOptions, { vpc: [AREA] });
 }
 
 export function useUpdateVpnTunnel() {

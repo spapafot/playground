@@ -190,13 +190,13 @@ export function TunnelFields({
           />
         </FormField>
       </ColumnLayout>
-      <FormField label="Tunnel endpoint lifecycle control">
+      <FormField label="Tunnel endpoint lifecycle">
         <Checkbox
           checked={draft.enableLifecycleControl}
           description="AWS announces the replacement of a tunnel endpoint, and you choose when it runs."
           onChange={({ detail }) => update({ enableLifecycleControl: detail.checked })}
         >
-          Enable
+          Turn on
         </Checkbox>
       </FormField>
       {TUNNEL_LOG_FIELDS.map(({ key, label, description }) => (

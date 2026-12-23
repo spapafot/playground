@@ -15,6 +15,8 @@ import {
 } from './tunnel-form';
 import type {
   InsideIpVersion,
+  OutsideIpAddressType,
+  TunnelBandwidth,
   VpnConnectionSettings,
   VpnNetworkCidrs,
   VpnTargetGateway,
@@ -33,8 +35,10 @@ export interface VpnConnectionDraft {
   staticRoutesOnly: boolean;
   staticPrefixes: readonly string[];
   networkCidrs: VpnNetworkCidrs;
-  /** Only for a transit gateway, like the acceleration. */
+  /** Only for a transit gateway, like the three below. */
   insideIpVersion: InsideIpVersion;
+  outsideIpAddressType: OutsideIpAddressType;
+  tunnelBandwidth: TunnelBandwidth;
   enableAcceleration: boolean;
   tunnels: readonly TunnelDraft[];
 }
@@ -50,6 +54,8 @@ export const EMPTY_VPN_CONNECTION: VpnConnectionDraft = {
   staticPrefixes: [],
   networkCidrs: EMPTY_NETWORK_CIDRS,
   insideIpVersion: 'ipv4',
+  outsideIpAddressType: 'PublicIpv4',
+  tunnelBandwidth: 'standard',
   enableAcceleration: false,
   tunnels: [DEFAULT_TUNNEL, DEFAULT_TUNNEL],
 };
@@ -80,6 +86,7 @@ export function hasStaticPrefixes(draft: VpnConnectionDraft): boolean {
 /** Null while a field is invalid. */
 export function toVpnConnectionSettings(draft: VpnConnectionDraft): VpnConnectionSettings | null {
   const { staticRoutesOnly, tunnels } = draft;
+  const hasTransitGateway = draft.targetType === 'transit-gateway';
   const target = toTarget(draft);
   const insideIpVersion = insideIpVersionOf(draft);
   const customerGateway = toCustomerGateway(draft);
@@ -95,7 +102,10 @@ export function toVpnConnectionSettings(draft: VpnConnectionDraft): VpnConnectio
     staticRoutes,
     ...networkCidrs,
     insideIpVersion,
-    enableAcceleration: draft.targetType === 'transit-gateway' && draft.enableAcceleration,
+    // The options of a transit gateway are kept but not sent for the other target
+    outsideIpAddressType: hasTransitGateway ? draft.outsideIpAddressType : 'PublicIpv4',
+    tunnelBandwidth: hasTransitGateway ? draft.tunnelBandwidth : 'standard',
+    enableAcceleration: hasTransitGateway && draft.enableAcceleration,
     tunnels: tunnels.map(toTunnelSettings),
   };
 }

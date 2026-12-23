@@ -22,6 +22,7 @@ import {
   type TunnelErrors,
   validateTunnels,
 } from './tunnel-form';
+import { TunnelBandwidthField } from './TunnelBandwidthField';
 import { TunnelFields } from './TunnelFields';
 import {
   EMPTY_VPN_CONNECTION,
@@ -31,7 +32,8 @@ import {
   toVpnConnectionSettings,
   type VpnConnectionDraft,
 } from './vpn-connection-form';
-import type { InsideIpVersion } from './vpn-connections-api';
+import { formatOutsideIpAddressType } from './vpn-connection-format';
+import type { InsideIpVersion, OutsideIpAddressType } from './vpn-connections-api';
 import { useCreateVpnConnection } from './vpn-connections-queries';
 
 const TARGET_CONTROL_ID = 'vpn-virtual-private-gateway';
@@ -107,6 +109,26 @@ function TransitGatewayOptions({ draft, onChange }: Omit<SectionProps, 'showErro
           onChange={({ detail }) => onChange({ insideIpVersion: detail.value as InsideIpVersion })}
         />
       </FormField>
+      <FormField label="Outside IP address type">
+        <RadioGroup
+          value={draft.outsideIpAddressType}
+          items={[
+            { value: 'PublicIpv4', label: formatOutsideIpAddressType('PublicIpv4') },
+            {
+              value: 'Ipv6',
+              label: formatOutsideIpAddressType('Ipv6'),
+              description: 'Needs a customer gateway with an IPv6 address.',
+            },
+          ]}
+          onChange={({ detail }) =>
+            onChange({ outsideIpAddressType: detail.value as OutsideIpAddressType })
+          }
+        />
+      </FormField>
+      <TunnelBandwidthField
+        value={draft.tunnelBandwidth}
+        onChange={(tunnelBandwidth) => onChange({ tunnelBandwidth })}
+      />
       <Checkbox
         checked={draft.enableAcceleration}
         description="Send the traffic over the AWS network from the edge location that is nearest to your device."

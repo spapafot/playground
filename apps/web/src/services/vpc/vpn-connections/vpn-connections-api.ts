@@ -5,13 +5,16 @@ import { createResourceApi } from '../resource-api';
 
 export type InsideIpVersion = 'ipv4' | 'ipv6';
 
-/** The options of one tunnel. EC2 picks every value that is left out at creation. */
+export type OutsideIpAddressType = 'PublicIpv4' | 'Ipv6';
+export type TunnelBandwidth = 'standard' | 'large';
+
 /** A log of a tunnel in CloudWatch Logs. */
 export interface TunnelLog {
   logGroupArn: string;
   outputFormat: string;
 }
 
+/** The options of one tunnel. EC2 picks every value that is left out at creation. */
 export interface TunnelSettings {
   insideCidr?: string;
   preSharedKey?: string;
@@ -72,6 +75,9 @@ export interface VpnConnectionSummary {
 export interface VpnConnectionDetail extends VpnConnectionSummary {
   category: string | null;
   insideIpVersion: InsideIpVersion;
+  /** Also "PrivateIpv4", for a connection that was made with another tool. */
+  outsideIpAddressType: string | null;
+  tunnelBandwidth: string | null;
   localNetworkCidr: string | null;
   remoteNetworkCidr: string | null;
   enableAcceleration: boolean;
@@ -93,6 +99,8 @@ export interface VpnConnectionSettings extends VpnNetworkCidrs {
   staticRoutesOnly: boolean;
   staticRoutes: string[];
   insideIpVersion: InsideIpVersion;
+  outsideIpAddressType: OutsideIpAddressType;
+  tunnelBandwidth: TunnelBandwidth;
   enableAcceleration: boolean;
   tunnels: TunnelSettings[];
 }
@@ -100,6 +108,12 @@ export interface VpnConnectionSettings extends VpnNetworkCidrs {
 export interface CreateVpnConnectionInput extends VpnConnectionSettings {
   name?: string;
   tags: Ec2Tag[];
+}
+
+export interface SaveConnectionOptionsInput extends VpnNetworkCidrs {
+  connectionId: string;
+  /** Only when it changed, and only for a transit gateway. */
+  tunnelBandwidth?: TunnelBandwidth;
 }
 
 export interface SaveStaticRoutesInput {
@@ -126,8 +140,8 @@ export const vpnConnectionsApi = {
       .configuration,
   saveStaticRoutes: ({ connectionId, ...body }: SaveStaticRoutesInput) =>
     request<void>(`${pathOf(connectionId)}/static-routes`, { method: 'PUT', body }),
-  updateNetworkCidrs: ({ connectionId, ...cidrs }: VpnNetworkCidrs & { connectionId: string }) =>
-    request<void>(`${pathOf(connectionId)}/options`, { method: 'PUT', body: cidrs }),
+  updateOptions: ({ connectionId, ...options }: SaveConnectionOptionsInput) =>
+    request<void>(`${pathOf(connectionId)}/options`, { method: 'PUT', body: options }),
   renewTunnelCertificate: (input: { connectionId: string; outsideIpAddress: string }) =>
     request<void>(
       `${pathOf(input.connectionId)}/tunnels/${encodeURIComponent(input.outsideIpAddress)}/certificate`,

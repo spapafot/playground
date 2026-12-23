@@ -22,7 +22,11 @@ import {
 } from '../vpc-paths';
 import { TunnelDetailsTab } from './TunnelDetailsTab';
 import { getNoStaticRoutesReason, useVpnConnectionActions } from './vpn-connection-actions';
-import { formatRouting } from './vpn-connection-format';
+import {
+  formatOutsideIpAddressType,
+  formatRouting,
+  formatTunnelBandwidth,
+} from './vpn-connection-format';
 import { STATIC_ROUTES_SEGMENT, STATIC_ROUTES_TITLE } from './vpn-connection-pages';
 import type { VpnConnectionDetail } from './vpn-connections-api';
 import { useVpnConnection } from './vpn-connections-queries';
@@ -104,6 +108,14 @@ function VpnConnectionDetails({ connection }: { connection: VpnConnectionDetail 
             value: formatValue(connection.remoteNetworkCidr),
           },
           { label: 'Tunnel inside IP version', value: family },
+          {
+            label: 'Outside IP address type',
+            value: formatOutsideIpAddressType(connection.outsideIpAddressType),
+          },
+          {
+            label: 'Tunnel bandwidth',
+            value: formatTunnelBandwidth(connection.tunnelBandwidth),
+          },
           { label: 'Acceleration enabled', value: formatYesNo(connection.enableAcceleration) },
           { label: 'Category', value: formatValue(connection.category) },
         ]}

@@ -21,7 +21,7 @@ import {
 } from '../customer-gateways/customer-gateways-service.js';
 import { applyAllOrNothing } from '../all-or-nothing.js';
 import { assertUnchanged } from '../stale-edits.js';
-import { notFoundError, VpcRequestError } from '../vpc-errors.js';
+import { invalidInputError, notFoundError, VpcRequestError } from '../vpc-errors.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
 import {
   type InsideIpVersion,
@@ -54,9 +54,17 @@ export interface VpnStaticRoute {
   state: string | null;
 }
 
+/** "PrivateIpv4" needs a Direct Connect attachment, which Playground does not make. */
+export const OUTSIDE_IP_ADDRESS_TYPES = ['PublicIpv4', 'Ipv6'] as const;
+export type OutsideIpAddressType = (typeof OUTSIDE_IP_ADDRESS_TYPES)[number];
+export const TUNNEL_BANDWIDTHS = ['standard', 'large'] as const;
+export type VpnTunnelBandwidth = (typeof TUNNEL_BANDWIDTHS)[number];
+
 export interface VpnConnectionDetail extends VpnConnectionSummary {
   category: string | null;
   insideIpVersion: InsideIpVersion;
+  outsideIpAddressType: string | null;
+  tunnelBandwidth: string | null;
   localNetworkCidr: string | null;
   remoteNetworkCidr: string | null;
   enableAcceleration: boolean;
@@ -80,6 +88,8 @@ export interface CreateVpnConnectionInput extends VpnNetworkCidrs {
   /** Static routing on a virtual private gateway only. */
   staticRoutes: string[];
   insideIpVersion: InsideIpVersion;
+  outsideIpAddressType: OutsideIpAddressType;
+  tunnelBandwidth: VpnTunnelBandwidth;
   enableAcceleration: boolean;
   tunnels: TunnelSettings[];
   tags: Ec2Tag[];
@@ -121,6 +131,8 @@ function toDetail(
     ...toSummary(connection, customerGateways),
     category: connection.Category ?? null,
     insideIpVersion: insideIpVersionOf(connection),
+    outsideIpAddressType: options?.OutsideIpAddressType ?? null,
+    tunnelBandwidth: options?.TunnelBandwidth ?? null,
     localNetworkCidr: options?.LocalIpv4NetworkCidr ?? options?.LocalIpv6NetworkCidr ?? null,
     remoteNetworkCidr: options?.RemoteIpv4NetworkCidr ?? options?.RemoteIpv6NetworkCidr ?? null,
     enableAcceleration: options?.EnableAcceleration ?? false,
@@ -220,6 +232,31 @@ async function assertNoConnectionBetween(
   }
 }
 
+function assertBandwidthFits(tunnelBandwidth: string | undefined, hasTransitGateway: boolean) {
+  if (tunnelBandwidth === 'large' && !hasTransitGateway) {
+    throw invalidInputError('Large tunnel bandwidth needs a transit gateway.');
+  }
+}
+
+/** The emulator connects a device to tunnel endpoints of the other address family. AWS refuses. */
+function assertAddressFamiliesFit(
+  customerGatewayAddress: string | null | undefined,
+  { target, outsideIpAddressType }: CreateVpnConnectionInput,
+): void {
+  // A gateway with a certificate can come without an address
+  if (!customerGatewayAddress) return;
+  const isIpv6 = customerGatewayAddress.includes(':');
+  if (isIpv6 && !('transitGatewayId' in target)) {
+    throw invalidInputError('A customer gateway with an IPv6 address needs a transit gateway.');
+  }
+  if (isIpv6 === (outsideIpAddressType === 'Ipv6')) return;
+  throw invalidInputError(
+    isIpv6
+      ? 'The customer gateway has an IPv6 address. Choose IPv6 as the outside IP address type.'
+      : 'The outside IP address type IPv6 needs a customer gateway with an IPv6 address.',
+  );
+}
+
 /** Best effort: the error of the step that failed matters more than one of the clean-up. */
 async function cleanUpQuietly(cleanUp: () => Promise<unknown>): Promise<void> {
   try {
@@ -246,6 +283,8 @@ async function startConnection(
         StaticRoutesOnly: input.staticRoutesOnly,
         EnableAcceleration: input.enableAcceleration || undefined,
         TunnelInsideIpVersion: input.insideIpVersion,
+        OutsideIpAddressType: input.outsideIpAddressType,
+        TunnelBandwidth: input.tunnelBandwidth,
         ...(isIpv6
           ? {
               LocalIpv6NetworkCidr: input.localNetworkCidr,
@@ -282,11 +321,15 @@ export async function createVpnConnection(
   input: CreateVpnConnectionInput,
 ): Promise<VpnConnectionDetail> {
   const { customerGateway, target } = input;
+  assertBandwidthFits(input.tunnelBandwidth, 'transitGatewayId' in target);
   if ('id' in customerGateway) {
+    const gateway = (await readCustomerGateways(client)).get(customerGateway.id);
+    assertAddressFamiliesFit(gateway?.ipAddress, input);
     await assertNoConnectionBetween(client, target, customerGateway.id);
     const connectionId = await startConnection(client, input, customerGateway.id);
     return getVpnConnection(client, connectionId);
   }
+  assertAddressFamiliesFit(customerGateway.ipAddress, input);
   const { customerGatewayId } = await createCustomerGateway(client, {
     ...customerGateway,
     tags: [],
@@ -344,18 +387,26 @@ export async function saveStaticRoutes(
   ]);
 }
 
-export async function updateNetworkCidrs(
+export interface VpnConnectionOptionsInput extends Required<VpnNetworkCidrs> {
+  /** Only for a connection to a transit gateway. */
+  tunnelBandwidth?: VpnTunnelBandwidth;
+}
+
+export async function updateConnectionOptions(
   client: EC2Client,
   connectionId: string,
-  { localNetworkCidr, remoteNetworkCidr }: Required<VpnNetworkCidrs>,
+  { localNetworkCidr, remoteNetworkCidr, tunnelBandwidth }: VpnConnectionOptionsInput,
 ): Promise<void> {
-  const isIpv6 = insideIpVersionOf(await describeVpnConnection(client, connectionId)) === 'ipv6';
+  const connection = await describeVpnConnection(client, connectionId);
+  assertBandwidthFits(tunnelBandwidth, Boolean(connection.TransitGatewayId));
+  const isIpv6 = insideIpVersionOf(connection) === 'ipv6';
   await client.send(
     new ModifyVpnConnectionOptionsCommand({
       VpnConnectionId: connectionId,
       ...(isIpv6
         ? { LocalIpv6NetworkCidr: localNetworkCidr, RemoteIpv6NetworkCidr: remoteNetworkCidr }
         : { LocalIpv4NetworkCidr: localNetworkCidr, RemoteIpv4NetworkCidr: remoteNetworkCidr }),
+      TunnelBandwidth: tunnelBandwidth,
     }),
   );
 }

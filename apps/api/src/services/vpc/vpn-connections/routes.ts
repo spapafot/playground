@@ -4,8 +4,8 @@ import { validate } from '../../../validation.js';
 import type { VpcContext } from '../vpc-context.js';
 import { ipv4AddressSchema, vpnConnectionIdSchema } from '../vpc-ids.js';
 import {
+  connectionOptionsSchema,
   createVpnConnectionSchema,
-  networkCidrsSchema,
   staticRoutesSchema,
   tunnelSettingsSchema,
 } from './vpn-connection-schemas.js';
@@ -17,7 +17,7 @@ import {
   listVpnConnections,
   renewTunnelCertificate,
   saveStaticRoutes,
-  updateNetworkCidrs,
+  updateConnectionOptions,
   updateTunnel,
 } from './vpn-connections-service.js';
 
@@ -69,9 +69,9 @@ export function createVpnConnectionsRoutes(context: VpcContext) {
     .put(
       '/:connectionId/options',
       validate('param', connectionParam),
-      validate('json', networkCidrsSchema),
+      validate('json', connectionOptionsSchema),
       async (request) => {
-        await updateNetworkCidrs(
+        await updateConnectionOptions(
           context.ec2(),
           request.req.valid('param').connectionId,
           request.req.valid('json'),
