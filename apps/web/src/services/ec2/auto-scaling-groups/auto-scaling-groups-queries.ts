@@ -7,12 +7,8 @@ import {
 } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import type { MetricSeries } from '../../../components/MetricChart';
-import {
-  metricTimeWindow,
-  type MetricTimeRangeId,
-  type MetricTimeWindow,
-} from '../../../components/metric-time-range';
+import { metricTimeWindow, type MetricTimeRangeId } from '../../../components/metric-time-range';
+import type { MetricsResult } from '../components/MetricsContainer';
 import { ec2QueryKeys, invalidateEc2Areas, type Ec2QueryArea } from '../ec2-query-keys';
 import { autoScalingGroupsApi } from './auto-scaling-groups-api';
 import type {
@@ -234,17 +230,12 @@ export function useNotificationTopics(): UseQueryResult<NotificationTopicOption[
   });
 }
 
-export interface GroupMetrics {
-  window: MetricTimeWindow;
-  metrics: MetricSeries[];
-}
-
 /** The window ends at the moment of each fetch. */
 export function useGroupMetrics(
   name: string,
   range: MetricTimeRangeId,
-): UseQueryResult<GroupMetrics, ApiError> {
-  return useQuery<GroupMetrics, ApiError>({
+): UseQueryResult<MetricsResult, ApiError> {
+  return useQuery<MetricsResult, ApiError>({
     queryKey: autoScalingGroupQueryKeys.metrics(name, range),
     queryFn: async () => {
       const window = metricTimeWindow(range);

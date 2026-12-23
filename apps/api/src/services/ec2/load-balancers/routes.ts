@@ -310,6 +310,18 @@ export function createLoadBalancersRoutes(clients: Ec2Context) {
         return context.body(null, 204);
       },
     )
+    .put(
+      '/classic/:name/subnets',
+      validate('param', nameParam),
+      validate('json', z.object({ subnetIds: subnetIdsSchema })),
+      async (context) => {
+        await classic.setSubnets(
+          context.req.valid('param').name,
+          context.req.valid('json').subnetIds,
+        );
+        return context.body(null, 204);
+      },
+    )
     .get('/classic/:name/tags', validate('param', nameParam), async (context) =>
       context.json({ tags: await classic.getTags(context.req.valid('param').name) }),
     );

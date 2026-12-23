@@ -1,8 +1,9 @@
 // Browser smoke test for the EC2 load balancing screens: target groups, Application and Classic
 // Load Balancers and trust stores. Needs the API, the web dev server and the emulator running.
 // It launches one instance with the SDK as a target, uploads a generated CA bundle to a new
-// bucket through the API, imports a generated certificate with an HTTPS listener, creates everything through the forms, deletes it through the UI and
-// cleans up what is left. Usage: node scripts/smoke/ec2-load-balancing.mjs [screenshot directory]
+// bucket through the API, creates a web ACL with the SDK, imports a generated certificate with an
+// HTTPS listener, creates everything else through the forms, deletes it through the UI and cleans
+// up what is left. Usage: node scripts/smoke/ec2-load-balancing.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
 import { Buffer } from 'node:buffer';
@@ -25,6 +26,7 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { createWebAcl, useLoadBalancerFeatures } from './lib/ec2-load-balancing-features.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
@@ -59,6 +61,7 @@ const targetGroupName = `lc-ec2-lb-tg-${suffix}`;
 const trustStoreName = `lc-ec2-lb-ts-${suffix}`;
 const certificateDomain = `lc-ec2-lb-${suffix}.example.com`;
 const bucketName = `lc-ec2-lb-ca-${suffix}`;
+const webAclName = `lc-ec2-lb-acl-${suffix}`;
 
 const problems = [];
 const transientProblems = [];
@@ -68,6 +71,8 @@ let screenshotIndex = 0;
 let instanceId = '';
 let rootVolumeId = '';
 let bucketCreated = false;
+let webAcl = null;
+let albUrl = null;
 
 function log(message) {
   console.log(`[ec2-load-balancing smoke] ${message}`);
@@ -434,10 +439,23 @@ async function addSecureListener(page) {
   await page.getByText('Return fixed response: 404').first().waitFor();
 
   const answer = await api('GET', `/ec2/load-balancers/elbv2/${albName}/url`);
-  const { url } = await answer.json();
-  if (url) await page.getByRole('link', { name: `Open ${url}` }).waitFor();
+  ({ url: albUrl } = await answer.json());
+  if (albUrl) await page.getByRole('link', { name: `Open ${albUrl}` }).waitFor();
   else log('The listener ports are not published here, so the DNS name is no link.');
   await screenshot(page, 'load-balancer-link');
+}
+
+async function useFeatures(page) {
+  webAcl = await createWebAcl(clientSettings, webAclName);
+  await useLoadBalancerFeatures({
+    page,
+    log,
+    flash: (text) => expectFlash(page, text),
+    screenshot: (label) => screenshot(page, label),
+    targetGroupName,
+    webAclName,
+    url: albUrl,
+  });
 }
 
 async function checkTargetHealth(page) {
@@ -567,6 +585,7 @@ async function cleanUp() {
   await api('DELETE', `/ec2/load-balancers/classic/${classicName}`).catch(() => {});
   await sleep(SETTLE_MS);
   await api('DELETE', `/ec2/target-groups/${targetGroupName}`).catch(() => {});
+  await webAcl?.remove().catch((error) => log(`Web ACL kept: ${error.message}`));
   await deleteImportedCertificate().catch((error) => log(`Certificate kept: ${error.message}`));
   if (bucketCreated) {
     await api('POST', `/s3/buckets/${bucketName}/empty`).catch(() => {});
@@ -607,11 +626,15 @@ async function run() {
     await createTargetGroup(page);
     await createApplicationLoadBalancer(page);
     await addSecureListener(page);
+    await useFeatures(page);
     await checkTargetHealth(page);
     await createClassicLoadBalancer(page);
     await showList(page);
     await createTrustStore(page);
     await deleteEverything(page);
+    // Fails while the web ACL still protects a load balancer
+    await webAcl.remove();
+    webAcl = null;
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

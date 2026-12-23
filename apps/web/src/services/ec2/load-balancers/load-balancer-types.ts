@@ -4,6 +4,7 @@ import type { Ec2Tag } from '../shared/ec2-shared-types';
 export type LoadBalancerType = 'application' | 'network' | 'gateway' | 'classic';
 export type Elbv2LoadBalancerType = Exclude<LoadBalancerType, 'classic'>;
 export type LoadBalancerScheme = 'internet-facing' | 'internal';
+export type LoadBalancerIpAddressType = 'ipv4' | 'dualstack' | 'dualstack-without-public-ipv4';
 
 export interface LoadBalancerZone {
   zoneName: string;
@@ -211,11 +212,40 @@ export interface CreateLoadBalancerInput {
   name: string;
   type: Elbv2LoadBalancerType;
   scheme?: LoadBalancerScheme;
-  ipAddressType: 'ipv4';
+  ipAddressType: LoadBalancerIpAddressType;
   subnetIds: string[];
   securityGroupIds: string[];
   listeners: ListenerInput[];
+  /** Application Load Balancers only. */
+  webAclArn?: string;
   tags: Ec2Tag[];
+}
+
+export interface WebAclSummary {
+  name: string;
+  arn: string;
+  description: string | null;
+}
+
+export interface ResourceMapTarget {
+  id: string;
+  port: number | null;
+  state: string | null;
+  description: string | null;
+}
+
+export interface ResourceMapTargetGroup {
+  arn: string;
+  name: string;
+  targetType: string | null;
+  protocol: string | null;
+  port: number | null;
+  targets: ResourceMapTarget[];
+}
+
+export interface LoadBalancerResourceMap {
+  listeners: Array<ListenerSummary & { rules: RuleSummary[] }>;
+  targetGroups: ResourceMapTargetGroup[];
 }
 
 export interface CreateClassicLoadBalancerInput {

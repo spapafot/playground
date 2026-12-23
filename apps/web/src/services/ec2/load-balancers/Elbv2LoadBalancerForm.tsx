@@ -14,7 +14,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateTags, type TagDraft } from '../../../utils/tags';
 import { ec2Paths } from '../ec2-paths';
-import { useSecurityGroupOptions } from '../shared/network-queries';
+import { useSecurityGroupOptions, useSubnets } from '../shared/network-queries';
 import { useTargetGroups } from '../target-groups/target-groups-queries';
 import { fromTagDrafts } from './ElbTags';
 import {
@@ -25,18 +25,19 @@ import {
   type ListenerDraft,
   type ListenerErrors,
 } from './listener-draft';
+import { canOmitPublicIpv4, IpAddressTypeField, ipAddressTypeLabel } from './IpAddressTypeField';
 import { ListenerFields } from './ListenerFields';
 import { targetGroupProtocolsFor } from './listener-protocols';
 import type {
   CreateLoadBalancerInput,
   Elbv2LoadBalancerType,
+  LoadBalancerIpAddressType,
   LoadBalancerScheme,
 } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
-import { useLoadBalancingMutation } from './load-balancers-queries';
+import { useLoadBalancingMutation, useWebAcls } from './load-balancers-queries';
 import {
   HowItWorks,
-  IpAddressTypeField,
   LoadBalancerNameField,
   LoadBalancerTagsSection,
   NetworkMappingSection,
@@ -46,11 +47,16 @@ import {
   tagLines,
   useDefaultSecurityGroup,
   validateElbName,
-  validateZones,
   zoneLines,
-  type ZoneSubnets,
 } from './LoadBalancerFormSections';
+import {
+  NO_FIREWALL,
+  ServiceIntegrationsSection,
+  validateFirewall,
+  type FirewallDraft,
+} from './ServiceIntegrationsSection';
 import { TargetGroupField } from './TargetGroupField';
+import { chosenSubnetIds, validateZones, withIpv6Only, type ZoneSubnets } from './ZoneSubnetsField';
 
 const MAX_LISTENERS = 50;
 
@@ -234,14 +240,18 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
   const targetGroups = useTargetGroups();
   const [name, setName] = useState('');
   const [scheme, setScheme] = useState<LoadBalancerScheme>('internet-facing');
+  const [ipAddressType, setIpAddressType] = useState<LoadBalancerIpAddressType>('ipv4');
   const [vpcId, setVpcId] = useState<string | null>(null);
+  const subnets = useSubnets(vpcId ?? undefined);
   const [zones, setZones] = useState<ZoneSubnets>({});
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const groups = useSecurityGroupOptions(vpcId ?? undefined);
+  const webAcls = useWebAcls(type === 'application');
   const [nextKey, setNextKey] = useState(1);
   const [listeners, setListeners] = useState<ListenerEntry[]>([
     { key: 0, draft: emptyListenerDraft(type) },
   ]);
+  const [firewall, setFirewall] = useState<FirewallDraft>(NO_FIREWALL);
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const create = useLoadBalancingMutation((input: CreateLoadBalancerInput) =>
@@ -259,12 +269,25 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
     config.securityGroups?.required && groupIds.length === 0
       ? 'Select at least one security group.'
       : undefined;
+  const firewallError = validateFirewall(firewall);
   const listenerErrors = validateEntries(listeners);
   const tagErrors = validateTags(tags);
   const hasErrors =
-    Boolean(nameError || zonesError || groupsError) ||
+    Boolean(nameError || zonesError || groupsError || firewallError) ||
     listenerErrors.some(hasMessages) ||
     tagErrors.some(Boolean);
+
+  function changeScheme(next: LoadBalancerScheme): void {
+    setScheme(next);
+    if (ipAddressType === 'dualstack-without-public-ipv4' && !canOmitPublicIpv4(type, next)) {
+      setIpAddressType('dualstack');
+    }
+  }
+
+  function changeIpAddressType(next: LoadBalancerIpAddressType): void {
+    setIpAddressType(next);
+    if (next !== 'ipv4') setZones(withIpv6Only(zones, subnets.data ?? []));
+  }
 
   function updateListener(key: number, draft: ListenerDraft): void {
     setListeners(listeners.map((entry) => (entry.key === key ? { key, draft } : entry)));
@@ -279,18 +302,16 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
     event.preventDefault();
     setHasSubmitted(true);
     if (hasErrors) return;
-    const subnetIds = Object.entries(zones)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([, subnetId]) => subnetId ?? '');
     create.mutate(
       {
         name,
         type,
         scheme: config.hasScheme ? scheme : undefined,
-        ipAddressType: 'ipv4',
-        subnetIds,
+        ipAddressType,
+        subnetIds: chosenSubnetIds(zones),
         securityGroupIds: config.securityGroups ? groupIds : [],
         listeners: listeners.map((entry) => toListenerInput(entry.draft)),
+        webAclArn: firewall.isOn ? (firewall.webAclArn ?? undefined) : undefined,
         tags: fromTagDrafts(tags),
       },
       {
@@ -313,6 +334,7 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
     if (draft.action.type === 'fixed-response') return 'Return fixed response';
     return targetGroupNames(draft) || 'Forward to target group';
   };
+  const webAclName = webAcls.data?.find((webAcl) => webAcl.arn === firewall.webAclArn)?.name;
   const groupLines = groupIds.map((groupId) => {
     const group = groups.data?.find((candidate) => candidate.groupId === groupId);
     return group ? `${group.groupName} ${groupId}` : groupId;
@@ -352,11 +374,17 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
               {config.hasScheme && (
                 <SchemeField
                   value={scheme}
-                  onChange={setScheme}
+                  onChange={changeScheme}
                   internalNote={config.internalNote}
                 />
               )}
-              <IpAddressTypeField description={config.ipAddressTypeDescription} />
+              <IpAddressTypeField
+                description={config.ipAddressTypeDescription}
+                type={type}
+                scheme={config.hasScheme ? scheme : null}
+                value={ipAddressType}
+                onChange={changeIpAddressType}
+              />
             </SpaceBetween>
           </Container>
           <NetworkMappingSection
@@ -373,6 +401,7 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
             zones={zones}
             onZonesChange={setZones}
             zonesError={hasSubmitted ? zonesError : undefined}
+            requiresIpv6={ipAddressType !== 'ipv4'}
           />
           {config.securityGroups && (
             <SecurityGroupsSection
@@ -478,6 +507,13 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
             </Container>
           )}
           <LoadBalancerTagsSection tags={tags} onChange={setTags} showErrors={hasSubmitted} />
+          {type === 'application' && (
+            <ServiceIntegrationsSection
+              firewall={firewall}
+              onChange={setFirewall}
+              errorText={hasSubmitted ? firewallError : undefined}
+            />
+          )}
           <SummarySection
             columns={[
               {
@@ -487,7 +523,7 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
                   ...(config.hasScheme
                     ? [`Scheme: ${scheme === 'internal' ? 'Internal' : 'Internet-facing'}`]
                     : []),
-                  'IP address type: IPv4',
+                  `IP address type: ${ipAddressTypeLabel(ipAddressType)}`,
                 ],
               },
               {
@@ -513,6 +549,14 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
                       `Target group: ${(listeners[0] && targetGroupNames(listeners[0].draft)) || '-'}`,
                     ],
                   },
+              ...(type === 'application'
+                ? [
+                    {
+                      title: 'Service integrations',
+                      lines: [`AWS WAF: ${firewall.isOn ? (webAclName ?? '-') : '-'}`],
+                    },
+                  ]
+                : []),
               { title: 'Tags', lines: tagLines(tags) },
             ]}
           />

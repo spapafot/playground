@@ -1,5 +1,8 @@
 import { request } from '../../../api/client';
+import type { MetricTimeWindow } from '../../../components/metric-time-range';
+import type { MetricSeries } from '../../../components/MetricChart';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
+import { metricsQueryString } from '../shared/metrics-query-string';
 import type {
   ClassicAttributes,
   ClassicHealthCheck,
@@ -14,10 +17,13 @@ import type {
   ListenerCertificate,
   ListenerInput,
   ListenerSummary,
+  LoadBalancerIpAddressType,
+  LoadBalancerResourceMap,
   LoadBalancerSummary,
   RuleInput,
   RuleSummary,
   SslPolicySummary,
+  WebAclSummary,
 } from './load-balancer-types';
 
 const LOAD_BALANCERS_PATH = '/ec2/load-balancers';
@@ -146,6 +152,33 @@ export const loadBalancersApi = {
       body: { securityGroupIds },
     }),
 
+  setSubnets: (name: string, subnetIds: string[]): Promise<void> =>
+    request<void>(elbv2Path(name, '/subnets'), { method: 'PUT', body: { subnetIds } }),
+
+  setIpAddressType: (name: string, ipAddressType: LoadBalancerIpAddressType): Promise<void> =>
+    request<void>(elbv2Path(name, '/ip-address-type'), { method: 'PUT', body: { ipAddressType } }),
+
+  listWebAcls: async (): Promise<WebAclSummary[]> =>
+    (await request<{ webAcls: WebAclSummary[] }>(`${LOAD_BALANCERS_PATH}/web-acls`)).webAcls,
+
+  getWebAcl: async (name: string): Promise<WebAclSummary | null> =>
+    (await request<{ webAcl: WebAclSummary | null }>(elbv2Path(name, '/web-acl'))).webAcl,
+
+  /** null takes the web ACL off. */
+  setWebAcl: (name: string, webAclArn: string | null): Promise<void> =>
+    request<void>(elbv2Path(name, '/web-acl'), { method: 'PUT', body: { webAclArn } }),
+
+  getMetrics: async (name: string, window: MetricTimeWindow): Promise<MetricSeries[]> =>
+    (
+      await request<{ metrics: MetricSeries[] }>(
+        elbv2Path(name, `/metrics?${metricsQueryString(window)}`),
+      )
+    ).metrics,
+
+  getResourceMap: async (name: string): Promise<LoadBalancerResourceMap> =>
+    (await request<{ resourceMap: LoadBalancerResourceMap }>(elbv2Path(name, '/resource-map')))
+      .resourceMap,
+
   getTags: async (name: string): Promise<Ec2Tag[]> =>
     (await request<{ tags: Ec2Tag[] }>(elbv2Path(name, '/tags'))).tags,
 
@@ -191,6 +224,9 @@ export const loadBalancersApi = {
       method: 'PUT',
       body: { securityGroupIds },
     }),
+
+  setClassicSubnets: (name: string, subnetIds: string[]): Promise<void> =>
+    request<void>(classicPath(name, '/subnets'), { method: 'PUT', body: { subnetIds } }),
 
   getClassicTags: async (name: string): Promise<Ec2Tag[]> =>
     (await request<{ tags: Ec2Tag[] }>(classicPath(name, '/tags'))).tags,

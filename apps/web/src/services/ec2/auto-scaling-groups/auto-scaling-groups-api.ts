@@ -1,6 +1,7 @@
 import { request } from '../../../api/client';
 import type { MetricSeries } from '../../../components/MetricChart';
 import type { MetricTimeWindow } from '../../../components/metric-time-range';
+import { metricsQueryString } from '../shared/metrics-query-string';
 import type {
   AutoScalingGroupSummary,
   AutoScalingGroupTag,
@@ -156,16 +157,12 @@ export const autoScalingGroupsApi = {
   setGroupMetrics: (name: string, enabled: boolean): Promise<void> =>
     request<void>(`${groupPath(name)}/group-metrics`, { method: 'PUT', body: { enabled } }),
 
-  getMetrics: async (name: string, window: MetricTimeWindow): Promise<MetricSeries[]> => {
-    const query = new URLSearchParams({
-      startTime: String(window.startTime.getTime()),
-      endTime: String(window.endTime.getTime()),
-      period: String(window.period),
-    });
-    return (
-      await request<{ metrics: MetricSeries[] }>(`${groupPath(name)}/metrics?${query.toString()}`)
-    ).metrics;
-  },
+  getMetrics: async (name: string, window: MetricTimeWindow): Promise<MetricSeries[]> =>
+    (
+      await request<{ metrics: MetricSeries[] }>(
+        `${groupPath(name)}/metrics?${metricsQueryString(window)}`,
+      )
+    ).metrics,
 
   listNotifications: async (name: string): Promise<GroupNotification[]> =>
     (await request<{ notifications: GroupNotification[] }>(`${groupPath(name)}/notifications`))

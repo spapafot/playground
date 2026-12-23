@@ -1,10 +1,12 @@
 import { DescribeInstancesCommand, DescribeSubnetsCommand, EC2Client } from '@aws-sdk/client-ec2';
 import {
+  AttachLoadBalancerToSubnetsCommand,
   ConfigureHealthCheckCommand,
   CreateLoadBalancerCommand as CreateClassicCommand,
   DeleteLoadBalancerCommand as DeleteClassicCommand,
   DescribeInstanceHealthCommand,
   DescribeLoadBalancersCommand as DescribeClassicCommand,
+  DetachLoadBalancerFromSubnetsCommand,
   ElasticLoadBalancingClient,
   ElasticLoadBalancingServiceException,
   ModifyLoadBalancerAttributesCommand as ModifyClassicAttributesCommand,
@@ -533,6 +535,39 @@ describe('load balancer routes', () => {
 
       // Assert
       expect(response.status).toBe(400);
+    });
+
+    it('should attach the new zones first and detach a subnet before its replacement', async () => {
+      // Arrange
+      const [kept, replaced, replacement, added] = ['a', 'b', 'c', 'd'].map(
+        (digit) => `subnet-0000000000000000${digit}`,
+      ) as [string, string, string, string];
+      classicMock.on(DescribeClassicCommand).resolves({
+        LoadBalancerDescriptions: [{ LoadBalancerName: 'old', Subnets: [kept, replaced] }],
+      });
+      ec2Mock.on(DescribeSubnetsCommand).resolves({
+        Subnets: [
+          { SubnetId: replaced, AvailabilityZone: 'us-east-1b' },
+          { SubnetId: replacement, AvailabilityZone: 'us-east-1b' },
+          { SubnetId: added, AvailabilityZone: 'us-east-1c' },
+        ],
+      });
+      classicMock.on(AttachLoadBalancerToSubnetsCommand).resolves({});
+      classicMock.on(DetachLoadBalancerFromSubnetsCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, '/classic/old/subnets', 'PUT', {
+        subnetIds: [kept, replacement, added],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      const changes = classicMock.calls().slice(1);
+      expect(changes.map((call) => call.args[0].input)).toEqual([
+        { LoadBalancerName: 'old', Subnets: [added] },
+        { LoadBalancerName: 'old', Subnets: [replaced] },
+        { LoadBalancerName: 'old', Subnets: [replacement] },
+      ]);
     });
 
     it('should list the instance health', async () => {

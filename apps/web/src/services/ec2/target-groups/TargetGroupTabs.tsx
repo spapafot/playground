@@ -15,7 +15,6 @@ import { LoadingState } from '../../../components/LoadingState';
 import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { VpcLink } from '../../vpc/components/network-links';
-import { lambdaPaths } from '../../lambda/lambda-paths';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { ElbTagsTab } from '../load-balancers/ElbTags';
@@ -27,6 +26,7 @@ import {
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 import { isSingleTargetType } from './SingleTargetField';
 import {
+  describeTarget,
   HEALTH_STATE_ORDER,
   healthStateLabel,
   protocolPort,
@@ -42,10 +42,10 @@ import {
   EditTargetGroupAttributesModal,
   RegisterTargetsModal,
 } from './TargetGroupModals';
+import { hasTargetGroupMetrics, TargetGroupMonitoringTab } from './TargetGroupMonitoringTab';
 
 const DETAIL_COLUMNS = 4;
 const COUNT_COLUMNS = 4;
-const FUNCTION_NAME_SEGMENT = 6;
 
 interface TargetGroupTabProps {
   targetGroup: TargetGroupSummary;
@@ -113,21 +113,9 @@ const TARGET_COLUMN_HEADERS: Readonly<Record<string, string>> = {
   alb: 'Application Load Balancer',
 };
 
-/** The page of a target in Playground; an IP address has none. */
 function TargetLink({ targetType, id }: { targetType: string | null; id: string }) {
-  if (targetType === 'instance') return <RouterLink href={ec2Paths.instance(id)}>{id}</RouterLink>;
-  if (targetType === 'alb') {
-    // loadbalancer/app/<name>/<id>
-    const name = id.split('/').at(-2) ?? id;
-    return <RouterLink href={ec2Paths.loadBalancer(name)}>{name}</RouterLink>;
-  }
-  if (targetType === 'lambda') {
-    // arn:aws:lambda:<region>:<account>:function:<name>[:<version or alias>]
-    const [name = id, qualifier] = id.split(':').slice(FUNCTION_NAME_SEGMENT);
-    const label = qualifier ? `${name}:${qualifier}` : name;
-    return <RouterLink href={lambdaPaths.function(name)}>{label}</RouterLink>;
-  }
-  return <>{id}</>;
+  const { label, href } = describeTarget(targetType, id);
+  return href ? <RouterLink href={href}>{label}</RouterLink> : <>{label}</>;
 }
 
 function TargetsTab({ targetGroup }: TargetGroupTabProps) {
@@ -381,6 +369,15 @@ export function TargetGroupTabs({
       label: 'Health checks',
       content: <HealthChecksTab targetGroup={targetGroup} />,
     },
+    ...(hasTargetGroupMetrics(targetGroup)
+      ? [
+          {
+            id: 'monitoring',
+            label: 'Monitoring',
+            content: <TargetGroupMonitoringTab targetGroup={targetGroup} />,
+          },
+        ]
+      : []),
     { id: 'attributes', label: 'Attributes', content: <AttributesTab targetGroup={targetGroup} /> },
     { id: 'tags', label: 'Tags', content: <TagsTab targetGroup={targetGroup} /> },
   ];

@@ -465,6 +465,21 @@ describeLive('EC2 load balancers against the emulator', () => {
     expect(tags).toEqual({ tags: [{ key: 'env', value: 'live' }] });
   });
 
+  it('should move a Classic Load Balancer to other subnets', async () => {
+    const path = `/load-balancers/classic/${classicName}`;
+    const zoneIds = async () => {
+      const { loadBalancer } = await getJson<{ loadBalancer: ClassicLoadBalancerDetail }>(path);
+      return loadBalancer.availabilityZones.map((zone) => zone.subnetId).sort();
+    };
+    const added = await send(`${path}/subnets`, 'PUT', { subnetIds });
+    const both = await zoneIds();
+    const moved = await send(`${path}/subnets`, 'PUT', { subnetIds: subnetIds.slice(1) });
+
+    expect([added.status, moved.status]).toEqual([204, 204]);
+    expect(both).toEqual([...subnetIds].sort());
+    expect(await zoneIds()).toEqual(subnetIds.slice(1));
+  });
+
   it('should delete the load balancers and answer 404 afterwards', async () => {
     const alb = await send(`/load-balancers/elbv2/${albName}`, 'DELETE');
     const classic = await send(`/load-balancers/classic/${classicName}`, 'DELETE');

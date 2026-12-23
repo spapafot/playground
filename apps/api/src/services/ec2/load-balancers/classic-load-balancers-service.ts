@@ -1,6 +1,7 @@
 import { DescribeSubnetsCommand, type EC2Client } from '@aws-sdk/client-ec2';
 import {
   ApplySecurityGroupsToLoadBalancerCommand,
+  AttachLoadBalancerToSubnetsCommand,
   ConfigureHealthCheckCommand,
   CreateLoadBalancerCommand,
   CreateLoadBalancerListenersCommand,
@@ -11,6 +12,7 @@ import {
   DescribeLoadBalancerAttributesCommand,
   DescribeLoadBalancersCommand,
   DescribeTagsCommand,
+  DetachLoadBalancerFromSubnetsCommand,
   type ElasticLoadBalancingClient,
   type HealthCheck,
   type InstanceState,
@@ -217,15 +219,11 @@ export function createClassicLoadBalancersService(
   const getClient: () => ElasticLoadBalancingClient = clients.elb;
   const getEc2Client: () => EC2Client = clients.ec2;
 
-  async function subnetZonesOf(
-    descriptions: readonly LoadBalancerDescription[],
-  ): Promise<Map<string, string>> {
-    const subnetIds = [
-      ...new Set(descriptions.flatMap((description) => description.Subnets ?? [])),
-    ];
-    if (subnetIds.length === 0) return new Map();
+  async function readSubnetZones(subnetIds: readonly string[]): Promise<Map<string, string>> {
+    const values = [...new Set(subnetIds)];
+    if (values.length === 0) return new Map();
     const response = await getEc2Client().send(
-      new DescribeSubnetsCommand({ Filters: [{ Name: 'subnet-id', Values: subnetIds }] }),
+      new DescribeSubnetsCommand({ Filters: [{ Name: 'subnet-id', Values: values }] }),
     );
     return new Map(
       (response.Subnets ?? []).map((subnet) => [
@@ -233,6 +231,12 @@ export function createClassicLoadBalancersService(
         subnet.AvailabilityZone ?? '',
       ]),
     );
+  }
+
+  function subnetZonesOf(
+    descriptions: readonly LoadBalancerDescription[],
+  ): Promise<Map<string, string>> {
+    return readSubnetZones(descriptions.flatMap((description) => description.Subnets ?? []));
   }
 
   async function describe(name: string): Promise<LoadBalancerDescription> {
@@ -396,6 +400,33 @@ export function createClassicLoadBalancersService(
     );
   }
 
+  /**
+   * Classic attaches and detaches subnets apart. It takes one subnet per zone and never zero
+   * subnets, so new zones come first and the subnet of a zone is detached before its replacement.
+   */
+  async function setSubnets(name: string, subnetIds: string[]): Promise<void> {
+    const current = (await describe(name)).Subnets ?? [];
+    const removed = current.filter((subnetId) => !subnetIds.includes(subnetId));
+    const added = subnetIds.filter((subnetId) => !current.includes(subnetId));
+    const zones = await readSubnetZones([...removed, ...added]);
+    const removedZones = new Set(removed.map((subnetId) => zones.get(subnetId)));
+    const isReplacement = (subnetId: string) => removedZones.has(zones.get(subnetId));
+
+    const attach = async (subnets: string[]) => {
+      if (subnets.length === 0) return;
+      await getClient().send(
+        new AttachLoadBalancerToSubnetsCommand({ LoadBalancerName: name, Subnets: subnets }),
+      );
+    };
+    await attach(added.filter((subnetId) => !isReplacement(subnetId)));
+    if (removed.length > 0) {
+      await getClient().send(
+        new DetachLoadBalancerFromSubnetsCommand({ LoadBalancerName: name, Subnets: removed }),
+      );
+    }
+    await attach(added.filter(isReplacement));
+  }
+
   async function getTags(name: string): Promise<Ec2Tag[]> {
     const response = await getClient().send(new DescribeTagsCommand({ LoadBalancerNames: [name] }));
     return toTags(response.TagDescriptions?.[0]?.Tags);
@@ -415,6 +446,7 @@ export function createClassicLoadBalancersService(
     getAttributes,
     setAttributes,
     setSecurityGroups,
+    setSubnets,
     getTags,
   };
 }

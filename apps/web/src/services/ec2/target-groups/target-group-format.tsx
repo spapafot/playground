@@ -2,10 +2,14 @@ import StatusIndicator, {
   type StatusIndicatorProps,
 } from '@cloudscape-design/components/status-indicator';
 
+import { lambdaPaths } from '../../lambda/lambda-paths';
 import { MISSING_VALUE } from '../ec2-format';
+import { ec2Paths } from '../ec2-paths';
 import type { AttributeDefinition } from '../load-balancers/load-balancer-format';
 import type { TargetGroupSummary } from './target-group-types';
 
+/** The name's place in an ARN split at its colons. */
+const FUNCTION_NAME_SEGMENT = 6;
 const MAX_DEREGISTRATION_DELAY_SECONDS = 3600;
 const MAX_SLOW_START_SECONDS = 900;
 
@@ -36,6 +40,28 @@ export function TargetHealthIndicator({ state }: { state: string | null }) {
   if (!state) return <>{MISSING_VALUE}</>;
   const known = HEALTH_STATES[state];
   return <StatusIndicator type={known?.type ?? 'info'}>{known?.label ?? state}</StatusIndicator>;
+}
+
+/** The name and the Playground page of a target; an IP address has no page. */
+export function describeTarget(
+  targetType: string | null,
+  id: string,
+): { label: string; href: string | null } {
+  if (targetType === 'instance') return { label: id, href: ec2Paths.instance(id) };
+  if (targetType === 'alb') {
+    // loadbalancer/app/<name>/<id>
+    const name = id.split('/').at(-2) ?? id;
+    return { label: name, href: ec2Paths.loadBalancer(name) };
+  }
+  if (targetType === 'lambda') {
+    // arn:aws:lambda:<region>:<account>:function:<name>[:<version or alias>]
+    const [name = id, qualifier] = id.split(':').slice(FUNCTION_NAME_SEGMENT);
+    return {
+      label: qualifier ? `${name}:${qualifier}` : name,
+      href: lambdaPaths.function(name),
+    };
+  }
+  return { label: id, href: null };
 }
 
 export function protocolPort(group: Pick<TargetGroupSummary, 'protocol' | 'port'>): string {

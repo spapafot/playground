@@ -49,10 +49,9 @@ import {
   tagLines,
   useDefaultSecurityGroup,
   validateElbName,
-  validateZones,
   zoneLines,
-  type ZoneSubnets,
 } from './LoadBalancerFormSections';
+import { validateZones, type ZoneSubnets } from './ZoneSubnetsField';
 
 const MAX_LISTENERS = 100;
 const DEFAULT_DRAINING_TIMEOUT = '300';

@@ -24,9 +24,12 @@ import {
   useLoadBalancerTags,
   useLoadBalancingMutation,
 } from './load-balancers-queries';
+import { IntegrationsTab } from './IntegrationsTab';
 import { LoadBalancerDetails } from './LoadBalancerDetails';
+import { LoadBalancerMonitoringTab } from './LoadBalancerMonitoringTab';
 import { EditLoadBalancerAttributesModal, EditSecurityGroupsModal } from './LoadBalancerModals';
 import { ListenersTab } from './ListenersTab';
+import { ResourceMapTab } from './ResourceMapTab';
 import { canEditSecurityGroups } from './use-load-balancer-actions';
 
 const ATTRIBUTE_COLUMNS = 2;
@@ -218,6 +221,30 @@ export function LoadBalancerTabs({
             content: <SecurityTab loadBalancer={loadBalancer} />,
           },
         ]),
+    {
+      id: 'resource-map',
+      label: 'Resource map',
+      content: <ResourceMapTab loadBalancer={loadBalancer} />,
+    },
+    // The emulator publishes no metrics for a Gateway Load Balancer
+    ...(loadBalancer.type === 'gateway'
+      ? []
+      : [
+          {
+            id: 'monitoring',
+            label: 'Monitoring',
+            content: <LoadBalancerMonitoringTab loadBalancer={loadBalancer} />,
+          },
+        ]),
+    ...(loadBalancer.type === 'application'
+      ? [
+          {
+            id: 'integrations',
+            label: 'Integrations',
+            content: <IntegrationsTab loadBalancer={loadBalancer} />,
+          },
+        ]
+      : []),
     {
       id: 'attributes',
       label: 'Attributes',
