@@ -42,7 +42,7 @@ export function isEndpointChanging(endpoint: EndpointSummary): boolean {
   return CHANGING_STATES.has(endpoint.state?.toLowerCase() ?? '');
 }
 
-/** Deleted Instance Connect endpoints stay listed for a while and take no more changes. */
+/** Deleted Instance Connect endpoints stay listed and take no more changes. */
 export function isEndpointGone(endpoint: EndpointSummary): boolean {
   return isGoneResource(endpoint);
 }

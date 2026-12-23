@@ -73,9 +73,16 @@ export function endpointTypeOf(draft: EndpointDraft): EndpointType | null {
   return (draft.service?.serviceType as EndpointType | null | undefined) ?? null;
 }
 
+/** Call it with valid JSON only. */
+function isJsonObject(text: string): boolean {
+  const value: unknown = JSON.parse(text);
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export function validatePolicy({ isCustom, text }: PolicyDraft): string | undefined {
   if (!isCustom) return undefined;
-  return text.trim() ? getJsonErrorText(text) : 'Enter a policy.';
+  if (!text.trim()) return 'Enter a policy.';
+  return getJsonErrorText(text) ?? (isJsonObject(text) ? undefined : 'Enter a JSON object.');
 }
 
 function validateAddresses(

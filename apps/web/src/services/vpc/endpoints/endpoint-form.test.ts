@@ -95,6 +95,10 @@ describe('validatePolicy', () => {
     expect(validatePolicy({ isCustom: true, text: ' ' })).toBe('Enter a policy.');
     expect(validatePolicy({ isCustom: true, text: '{}' })).toBeUndefined();
   });
+
+  it.each(['[]', '42', 'null', '"text"'])('should refuse the JSON value %s', (text) => {
+    expect(validatePolicy({ isCustom: true, text })).toBe('Enter a JSON object.');
+  });
 });
 
 describe('toCreateInput', () => {
