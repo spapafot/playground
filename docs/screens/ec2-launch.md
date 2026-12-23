@@ -105,7 +105,7 @@ Advanced network configuration (expandable, in edit mode and in the template for
 - An AMI that brings data volumes of its own shows (convention) "The AMI also creates <device> (<n> GiB)." The Summary counts them.
 - Advanced view (convention): `Volume 1 (AMI Root)` with `Size (GiB)`, `Volume type` (`gp3`, `gp2`, `io1`, `io2`, `standard`; st1 and sc1 cannot be root volumes), `IOPS`, `Throughput`, `Delete on termination` (Yes / No), `Encrypted` (Encrypted / Not encrypted) and, when encrypted, `KMS key` (empty is the default key). The size must be at least the AMI's root snapshot size.
 - The other volumes are `Volume <n> (Custom)`, with `Remove`, `Device name` and `Snapshot` (`Don't use a snapshot` or an own snapshot, which raises the size to its own) before the same fields, and all volume types. Errors (convention): "Enter a device name.", "Enter a device name such as /dev/sdf or xvdf.", "Another volume of this instance uses the device name." (/dev/sdf and /dev/xvdf are the same device). An error in a field that only the advanced view has opens that view.
-- Left out: the free tier alert, the backup information and `File systems`.
+- Left out: the free tier alert, the backup information and `File systems`. The console mounts a file system with a command in the user data. The emulator runs user data in a simulated guest that answers `mount: command not found`, also for an S3 file system with a mount target in the subnet of the instance, so nothing would be mounted.
 
 ### Advanced details (expandable, collapsed)
 
