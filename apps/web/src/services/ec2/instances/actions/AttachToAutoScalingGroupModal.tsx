@@ -9,7 +9,8 @@ import { ChoiceField, useChoice } from './ChoiceField';
 import { InstanceSettingModal } from './InstanceSettingModal';
 import { useSaveSetting } from './SettingModals';
 
-const GROUP_AREAS: readonly Ec2QueryArea[] = ['instances', 'auto-scaling-groups'];
+// A group registers its new instance with its target groups
+const GROUP_AREAS: readonly Ec2QueryArea[] = ['instances', 'auto-scaling-groups', 'target-groups'];
 
 /** Why Auto Scaling would refuse the instance, or undefined when the group can take it. */
 function refusalOf(group: AutoScalingGroupSummary, instance: InstanceSummary): string | undefined {

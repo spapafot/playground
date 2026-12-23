@@ -36,7 +36,7 @@ const SCOPE_OPTIONS: Array<{ value: ImageScope; label: string }> = [
 ];
 
 // The page belongs to the storage areas, which own its routes
-const RECYCLE_BIN_PATH = '/ec2/recycle-bin';
+const RECYCLE_BIN_PATH = '/ec2/recycle-bin?type=EC2_IMAGE';
 
 type Column = TableProps.ColumnDefinition<ImageSummary> & { id: string; header: string };
 
