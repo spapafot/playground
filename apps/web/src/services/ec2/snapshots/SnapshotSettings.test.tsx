@@ -233,6 +233,34 @@ describe('snapshot settings', () => {
       );
     });
 
+    it('should make a temporary restore permanent', async () => {
+      // Arrange: the tier reads standard while the restore lasts
+      const user = userEvent.setup();
+      const fetchMock = mockDetailApi({
+        storageTier: 'standard',
+        tiering: {
+          status: 'temporary-restore-completed',
+          statusDetail: null,
+          progress: 100,
+          startTime: '2026-01-01T00:00:00.000Z',
+          archivalCompleteTime: '2026-01-01T00:00:00.000Z',
+          restoreExpiryTime: '2026-01-03T00:00:00.000Z',
+        },
+      });
+      renderApp(ec2Paths.snapshot(SNAPSHOT_ID));
+      await chooseAction(user, 'Change restore period');
+      const dialog = within(await screen.findByRole('dialog', { name: 'Change restore period' }));
+
+      // Act
+      await user.click(dialog.getByRole('radio', { name: /Permanent/ }));
+      await user.click(dialog.getByRole('button', { name: 'Change restore period' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(getRequestBodies(fetchMock, 'POST', settingUrl('restore'))).toEqual([{}]),
+      );
+    });
+
     it('should not offer a volume or an AMI from an archived snapshot', async () => {
       // Arrange
       const user = userEvent.setup();

@@ -159,7 +159,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 - `Manage fast snapshot restore`: a checkbox per Availability Zone with its state. `Cancel` / `Save changes`, which sends only the zones that the user changed.
 - `Manage snapshot lock`: `Lock mode` radios `Governance mode` / `Compliance mode`; `Lock ends` radios `After a number of days` (`Lock duration (days)`, 1-36500) / `On a date` (`Expiration date`, UTC); for a new compliance lock `Cooling-off period (hours) - optional` (1-72) and a warning whose checkbox must be checked: "I understand that nobody can unlock or delete this snapshot from the end of the cooling-off period until the lock expires." A locked snapshot shows its lock and `Unlock snapshot`, unless a compliance lock is past its cooling-off period: "The cooling-off period is over, so the lock can only be made longer." Buttons `Cancel` / `Lock snapshot` (`Save lock settings`).
 - `Archive snapshot`: "Archiving turns <snapshot> into a full snapshot in the archive tier. You must restore it before you can create volumes from it."
-- `Restore snapshot from archive` / `Change restore period`: `Restore type` radios `Temporary` (`Restore period (days)`, 1-180) / `Permanent`.
+- `Restore snapshot from archive` / `Change restore period` (while a temporary restore lasts): `Restore type` radios `Temporary` (`Restore period (days)`, 1-180) / `Permanent`.
 
 ## AMIs (`/ec2/amis`, convention)
 
@@ -244,7 +244,7 @@ Probed on 2026-11-15 (findings shared with `ec2.md`).
 - **Snapshot lock:** governance and compliance locks work, and DeleteSnapshot is refused while a lock lasts (`SnapshotLocked`). A compliance lock without a cooling-off period, or after it, cannot be removed, shortened or changed to governance mode (`OperationNotPermitted`); only a longer duration is accepted. DescribeLockedSnapshots with the ID of an unlocked snapshot answers `SnapshotLockNotFound` (Playground shows "Not locked").
 - **ModifySnapshotAttribute** adds or removes permissions, but not both in one call (`InvalidParameterCombination`), so Playground removes first and adds in a second call. Adding an account twice and removing one that has no permission succeed.
 - **Fast snapshot restore:** `enabled` after about a second. A zone that was turned off stays listed as `disabled`.
-- **Archiving:** ModifySnapshotTier and RestoreSnapshotTier finish in under a second. DescribeSnapshots has no RestoreExpiryTime; DescribeSnapshotTierStatus has it.
+- **Archiving:** ModifySnapshotTier and RestoreSnapshotTier finish in under a second. During a temporary restore the tier reads `standard`, and RestoreExpiryTime tells it from a permanent one.
 - **RegisterImage** from a snapshot makes an `available` AMI, and the snapshot can't be deleted while the AMI exists. Whether instances start from it depends on what the snapshot holds.
 - **Attach:** works for running and stopped instances (attaching to attached in about 550 ms); another zone gives `InvalidVolume.ZoneMismatch`; any device text is accepted (Playground suggests `/dev/sd[f-p]`).
 - **Detach:** detaching the root volume of a running instance is accepted and leaves the instance with no block device mappings, so Playground disables it. Root volumes stay `in-use` on terminated instances; detaching and deleting them works.

@@ -121,6 +121,8 @@ export function SnapshotActions({ snapshots, owned, onDeleted }: SnapshotActions
   const isCompleted = single?.state === 'completed';
   const isArchived = single?.storageTier === ARCHIVE_TIER;
   const isMoving = single !== undefined && isTiering(single);
+  // The tier reads standard for as long as a temporary restore lasts
+  const isTemporarilyRestored = single?.tiering?.restoreExpiryTime != null;
   /** Everything but Copy and the create actions needs one completed snapshot of the account. */
   const ownAction = (id: string, text: string, disabled = !isCompleted) => ({
     id,
@@ -134,7 +136,7 @@ export function SnapshotActions({ snapshots, owned, onDeleted }: SnapshotActions
     ownAction(
       'create-volume',
       'Create volume from snapshot',
-      !isCompleted || (isArchived && !single?.tiering?.restoreExpiryTime),
+      !isCompleted || (isArchived && !isTemporarilyRestored),
     ),
     ownAction('create-image', 'Create image from snapshot', !isCompleted || isArchived),
     { id: 'copy', text: 'Copy snapshot', disabled: !isCompleted },
@@ -161,10 +163,8 @@ export function SnapshotActions({ snapshots, owned, onDeleted }: SnapshotActions
         ownAction('archive', 'Archive snapshot', !isCompleted || isArchived || isMoving),
         ownAction(
           'restore',
-          single?.tiering?.restoreExpiryTime
-            ? 'Change restore period'
-            : 'Restore snapshot from archive',
-          !isArchived || isMoving,
+          isTemporarilyRestored ? 'Change restore period' : 'Restore snapshot from archive',
+          !(isArchived || isTemporarilyRestored) || isMoving,
         ),
       ],
     },
