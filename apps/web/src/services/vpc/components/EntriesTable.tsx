@@ -4,7 +4,16 @@ import type { TableProps } from '@cloudscape-design/components/table';
 import { type ReactNode, useState } from 'react';
 
 import { type ResourceQuery, ResourceTable } from '../../../components/ResourceTable';
-import { type ResourceAction, ResourceActions } from '../components/ResourceActions';
+import { type ResourceAction, ResourceActions } from './ResourceActions';
+
+/** The button that adds an entry, in a dialog or on a page of its own. */
+interface EntryCreation {
+  label: string;
+  /** Why no entry can be added now. */
+  disabledReason?: string;
+  onClick?: () => void;
+  renderDialog?: (close: () => void) => ReactNode;
+}
 
 interface EntriesTableProps<Entry> {
   /** The plural name, for example "Associations". */
@@ -15,11 +24,10 @@ interface EntriesTableProps<Entry> {
   getTexts: (entry: Entry) => ReadonlyArray<string | null | undefined>;
   emptyDescription: string;
   actions: ReadonlyArray<ResourceAction<Entry>>;
-  createLabel: string;
-  renderCreateDialog: (close: () => void) => ReactNode;
+  creation: EntryCreation;
 }
 
-/** The entries of one tab of a transit gateway route table, created and changed in dialogs. */
+/** What belongs to one resource, on a tab of its details page, with an Actions menu. */
 export function EntriesTable<Entry>({
   title,
   query,
@@ -28,11 +36,19 @@ export function EntriesTable<Entry>({
   getTexts,
   emptyDescription,
   actions,
-  createLabel,
-  renderCreateDialog,
+  creation,
 }: EntriesTableProps<Entry>) {
   const [isCreating, setIsCreating] = useState(false);
-  const createButton = <Button onClick={() => setIsCreating(true)}>{createLabel}</Button>;
+  const { label, disabledReason, onClick, renderDialog } = creation;
+  const createButton = (
+    <Button
+      disabled={disabledReason !== undefined}
+      disabledReason={disabledReason}
+      onClick={onClick ?? (() => setIsCreating(true))}
+    >
+      {label}
+    </Button>
+  );
   const lowerCaseTitle = title.toLowerCase();
   return (
     <div>
@@ -61,7 +77,7 @@ export function EntriesTable<Entry>({
           </SpaceBetween>
         )}
       />
-      {isCreating && renderCreateDialog(() => setIsCreating(false))}
+      {isCreating && renderDialog?.(() => setIsCreating(false))}
     </div>
   );
 }

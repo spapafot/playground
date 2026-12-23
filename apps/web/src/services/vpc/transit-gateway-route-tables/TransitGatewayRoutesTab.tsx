@@ -9,9 +9,9 @@ import type { ResourceQuery } from '../../../components/ResourceTable';
 import { formatStateLabel, MISSING_VALUE } from '../../ec2/ec2-format';
 import { ActionDialog } from '../components/ActionDialog';
 import { COLUMN_WIDTHS } from '../components/column-widths';
+import { EntriesTable } from '../components/EntriesTable';
 import { RouteStatus } from '../route-tables/route-display';
 import { attachmentColumns } from './entry-columns';
-import { EntriesTable } from './EntriesTable';
 import { DESTINATION_ERROR, toDestination } from './route-destination';
 import {
   routeTablesApi,
@@ -176,8 +176,10 @@ export function TransitGatewayRoutesTab({ routeTable, query }: TransitGatewayRou
         ...route.attachments.flatMap(({ attachmentId, resourceId }) => [attachmentId, resourceId]),
       ]}
       emptyDescription="Create a static route, or a propagation for the routes of an attachment."
-      createLabel="Create static route"
-      renderCreateDialog={(close) => <CreateDialog routeTable={routeTable} onDismiss={close} />}
+      creation={{
+        label: 'Create static route',
+        renderDialog: (close) => <CreateDialog routeTable={routeTable} onDismiss={close} />,
+      }}
       actions={[
         {
           id: 'replace',

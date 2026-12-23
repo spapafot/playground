@@ -5,10 +5,10 @@ import { useState } from 'react';
 import type { ResourceQuery } from '../../../components/ResourceTable';
 import { ActionDialog } from '../components/ActionDialog';
 import { COLUMN_WIDTHS } from '../components/column-widths';
+import { EntriesTable } from '../components/EntriesTable';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
 import { AttachmentField } from './AttachmentField';
 import { attachmentColumns } from './entry-columns';
-import { EntriesTable } from './EntriesTable';
 import {
   type AttachmentListKind,
   routeTablesApi,
@@ -140,10 +140,12 @@ export function TableAttachmentsTab({ kind, routeTable, query }: TableAttachment
       getKey={(entry) => entry.attachmentId}
       getTexts={(entry) => [entry.attachmentId, entry.resourceId, entry.state]}
       emptyDescription={emptyDescription}
-      createLabel={`Create ${singular}`}
-      renderCreateDialog={(close) => (
-        <CreateDialog kind={kind} routeTable={routeTable} onDismiss={close} />
-      )}
+      creation={{
+        label: `Create ${singular}`,
+        renderDialog: (close) => (
+          <CreateDialog kind={kind} routeTable={routeTable} onDismiss={close} />
+        ),
+      }}
       actions={[
         {
           id: 'delete',

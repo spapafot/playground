@@ -7,6 +7,7 @@ import { useState } from 'react';
 import type { ResourceQuery } from '../../../components/ResourceTable';
 import { ActionDialog } from '../components/ActionDialog';
 import { COLUMN_WIDTHS } from '../components/column-widths';
+import { EntriesTable } from '../components/EntriesTable';
 import { LookupSelect } from '../components/LookupSelect';
 import { ResourceLink } from '../components/network-links';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
@@ -14,7 +15,6 @@ import { usePrefixLists } from '../prefix-lists/prefix-lists-queries';
 import { formatIdWithName } from '../vpc-format';
 import { prefixListPaths } from '../vpc-paths';
 import { attachmentColumns } from './entry-columns';
-import { EntriesTable } from './EntriesTable';
 import {
   type PrefixListReference,
   type PrefixListReferenceInput,
@@ -189,8 +189,10 @@ export function PrefixListReferencesTab({ routeTable, query }: PrefixListReferen
         reference.attachment?.resourceId,
       ]}
       emptyDescription="No managed prefix list is a destination of this route table."
-      createLabel="Create prefix list reference"
-      renderCreateDialog={(close) => <CreateDialog routeTable={routeTable} onDismiss={close} />}
+      creation={{
+        label: 'Create prefix list reference',
+        renderDialog: (close) => <CreateDialog routeTable={routeTable} onDismiss={close} />,
+      }}
       actions={[
         {
           id: 'modify',

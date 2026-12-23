@@ -1,15 +1,13 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { TableProps } from '@cloudscape-design/components/table';
 import { useNavigate } from 'react-router-dom';
 
-import { ResourceTable } from '../../../components/ResourceTable';
 import { formatListDate, formatValue } from '../../ec2/ec2-format';
 import { ActionDialog } from '../components/ActionDialog';
 import { COLUMN_WIDTHS } from '../components/column-widths';
+import { EntriesTable } from '../components/EntriesTable';
 import { ResourceLink } from '../components/network-links';
-import { type ResourceAction, ResourceActions } from '../components/ResourceActions';
+import type { ResourceAction } from '../components/ResourceActions';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
 import { formatIpAddressType } from '../endpoints/endpoint-format';
 import { endpointPaths, VPC_SEARCH_PARAMS } from '../vpc-paths';
@@ -130,42 +128,22 @@ function answerAction(
 export function EndpointConnectionsTab({ service }: { service: EndpointServiceSummary }) {
   const { serviceId, serviceName } = service;
   const navigate = useNavigate();
-  const createButton = (
-    <Button
-      onClick={() =>
-        navigate(
-          endpointPaths.create({ [VPC_SEARCH_PARAMS.serviceName]: serviceName ?? undefined }),
-        )
-      }
-    >
-      Create endpoint
-    </Button>
-  );
   return (
-    <ResourceTable
+    <EntriesTable
       title="Endpoint connections"
-      variant="container"
       query={useEndpointConnections(serviceId)}
-      columnDefinitions={COLUMNS}
+      columns={COLUMNS}
       getKey={(connection) => connection.endpointId}
-      getName={(connection) => connection.endpointId}
-      getSearchTexts={({ endpointId, ownerId, state }) =>
-        [endpointId, ownerId, state].filter((text) => text !== null)
-      }
-      emptyTitle="No endpoint connections"
+      getTexts={({ endpointId, ownerId, state }) => [endpointId, ownerId, state]}
       emptyDescription="No endpoint connects to this service."
-      emptyAction={createButton}
-      isSelectable
-      renderActions={(selected) => (
-        <SpaceBetween direction="horizontal" size="xs">
-          <ResourceActions
-            resource={selected}
-            actions={[answerAction(serviceId, 'accept'), answerAction(serviceId, 'reject')]}
-            ariaLabel="Actions for endpoint connections"
-          />
-          {createButton}
-        </SpaceBetween>
-      )}
+      creation={{
+        label: 'Create endpoint',
+        onClick: () =>
+          navigate(
+            endpointPaths.create({ [VPC_SEARCH_PARAMS.serviceName]: serviceName ?? undefined }),
+          ),
+      }}
+      actions={[answerAction(serviceId, 'accept'), answerAction(serviceId, 'reject')]}
     />
   );
 }
