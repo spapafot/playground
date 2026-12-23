@@ -282,6 +282,8 @@ describe('ECS load balancing', () => {
         loadBalancing: {
           loadBalancer: { kind: 'new', name: 'shop' },
           targetGroup: { kind: 'new', name: 'shop-tasks', vpcId: VPC_ID },
+          // Starts with the period of the service
+          healthCheckGracePeriodSeconds: 30,
         },
       });
     });

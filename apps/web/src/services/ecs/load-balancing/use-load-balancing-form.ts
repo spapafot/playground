@@ -37,6 +37,8 @@ interface LoadBalancingSource {
   vpcId: string | null;
   subnetIds: readonly string[];
   securityGroupIds: readonly string[];
+  /** What an update starts with; a new service starts with no grace period. */
+  gracePeriodSeconds?: number | null;
 }
 
 /** The state of one list behind a select, for its loading and error props. */
@@ -76,7 +78,10 @@ function usePortBlocked(groupIds: readonly string[], port: number | undefined): 
 
 /** The state of "Load balancing"; its lists load only once load balancing is turned on. */
 export function useLoadBalancingForm(source: LoadBalancingSource): LoadBalancingForm {
-  const [stored, setStored] = useState<LoadBalancingValues>(DEFAULT_LOAD_BALANCING);
+  const [stored, setStored] = useState<LoadBalancingValues>(() => ({
+    ...DEFAULT_LOAD_BALANCING,
+    gracePeriod: String(source.gracePeriodSeconds ?? DEFAULT_LOAD_BALANCING.gracePeriod),
+  }));
   const { enabled } = stored;
   const loadBalancerName =
     stored.loadBalancerMode === 'existing' ? (stored.loadBalancerName ?? '') : '';

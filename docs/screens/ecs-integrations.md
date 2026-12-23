@@ -22,7 +22,7 @@ What the cluster, service and task pages show or set up in other services: logs,
 - "Create new target group" (default): "Target group name", and for an Application Load Balancer "Health check path" ("/"). On an existing listener also "Path pattern" and "Evaluation order", the rule that sends traffic to the group. A Network Load Balancer listener has no rules, so there only "Use an existing target group" works.
 - "Use an existing target group": groups with target type IP in the VPC and with the listener's protocol. On an existing listener only the groups of that load balancer, otherwise those that no other load balancer uses.
 - When the service is refused, the load balancer, listener, rule and target group made for it are deleted again. Deleting a service keeps them, as they are ordinary EC2 resources.
-- Update service of a service without load balancing shows the same section. With it, "Current load balancing" offers "Keep" (default, with the grace period), "Use another target group" and "Turn off load balancing".
+- Update service of a service without load balancing shows the same section. With it, "Current load balancing" offers "Keep" (default, with the grace period), "Use another target group" (its grace period starts as the one of the service) and "Turn off load balancing".
 - Left out: HTTPS and TLS listeners, more than one target group, and blue/green deployments.
 
 ## Service auto scaling (Create service, Update service, service page)

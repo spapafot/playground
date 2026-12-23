@@ -97,6 +97,7 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
     subnetIds: network?.subnets ?? [],
     securityGroupIds: network?.securityGroups ?? [],
   });
+    gracePeriodSeconds: service.healthCheckGracePeriodSeconds,
   const clusterDetail = useCluster(cluster);
   const serviceConnect = useServiceConnectForm({
     containers: taskDefinition.data?.containerDefinitions ?? [],
