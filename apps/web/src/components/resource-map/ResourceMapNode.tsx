@@ -56,7 +56,13 @@ export function ResourceMapNode({
       data-testid={`resource-map-node-${node.id}`}
       onMouseEnter={() => onHover(node.id)}
       onMouseLeave={() => onHover(null)}
-      onFocus={() => onFocusChange(node.id)}
+      onFocus={({ target }) => {
+        onFocusChange(node.id);
+        // The browser leaves a node alone that the map shows in part. A press must not move it
+        if (target.matches(':focus-visible')) {
+          target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      }}
       onBlur={() => onFocusChange(null)}
     >
       <div

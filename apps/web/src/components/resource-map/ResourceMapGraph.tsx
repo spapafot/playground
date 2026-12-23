@@ -17,8 +17,10 @@ interface ResourceMapGraphProps {
   model: ResourceMapGraphModel;
   /** The detail line and the status of each node. */
   showDetails?: boolean;
-  /** Columns closer together, for a map that shares the page with a form or has long labels. */
+  /** Columns closer together, for a map that shares the page with a form. */
   isNarrow?: boolean;
+  /** The columns share the width and long labels wrap, for a map with many columns. */
+  fitsWidth?: boolean;
 }
 
 interface Line extends GraphEdge {
@@ -85,6 +87,7 @@ export function ResourceMapGraph({
   model,
   showDetails = true,
   isNarrow = false,
+  fitsWidth = false,
 }: ResourceMapGraphProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const elementsRef = useRef(new Map<string, HTMLDivElement>());
@@ -134,13 +137,14 @@ export function ResourceMapGraph({
   );
 
   return (
-    // The console keeps every node on one line and lets the map scroll sideways
+    // The console keeps every node of a VPC on one line and lets the map scroll sideways
     <div className="playground-map-graph-scroll">
       <div
         className="playground-map-graph"
         ref={containerRef}
         data-active={activeId !== null}
         data-narrow={isNarrow}
+        data-fits-width={fitsWidth}
       >
         <svg className="playground-map-graph-lines" aria-hidden="true">
           {lines.map((line) => (

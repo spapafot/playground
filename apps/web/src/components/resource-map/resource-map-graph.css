@@ -51,6 +51,21 @@
   column-gap: 36px;
 }
 
+/* No column takes more than its share, and all of them scroll once a share gets too small. */
+.playground-map-graph[data-fits-width='true'] {
+  min-width: min-content;
+}
+
+.playground-map-graph[data-fits-width='true'] .playground-map-graph-columns {
+  grid-auto-columns: minmax(172px, 1fr);
+  column-gap: 28px;
+}
+
+.playground-map-graph[data-fits-width='true'] .playground-map-graph-node-control button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .playground-map-graph-column {
   padding: 12px;
   border: 1px solid var(--playground-color-border);
@@ -92,6 +107,11 @@
   width: 100%;
   text-align: start;
   white-space: nowrap;
+}
+
+/* A focused node comes into view with its link and the edge of its column, not only its label. */
+.playground-map-graph-node-control :is(button, a):focus-visible {
+  scroll-margin: 16px 64px;
 }
 
 .playground-map-graph-node[data-status='error'] .playground-map-graph-node-control {

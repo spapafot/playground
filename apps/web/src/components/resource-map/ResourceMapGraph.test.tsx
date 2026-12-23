@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { GraphNode, ResourceMapGraphModel } from './resource-map-graph';
 import { ResourceMapGraph } from './ResourceMapGraph';
@@ -124,6 +124,21 @@ describe('ResourceMapGraph', () => {
       // Assert
       expect(screen.getByRole('button', { name: 'net-name' })).toHaveFocus();
       expect(highlightedNodes()).toEqual(['net', 'sub-a', 'sub-b', 'table']);
+    });
+
+    it('should bring a node into view on the way through the map with the keyboard', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+      renderMap();
+
+      // Act
+      await user.tab();
+
+      // Assert
+      const [button] = within(nodeElement('net')).getAllByRole('button');
+      expect(button).toHaveFocus();
+      expect(scrollIntoView.mock.contexts).toEqual([button]);
     });
 
     it('should keep a pressed node highlighted until it is pressed again', async () => {
