@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import { changesSchema } from '../changes-schema.js';
+import { normalizeIpv6Cidr } from '../vpc-cidrs.js';
 import type { VpcContext } from '../vpc-context.js';
 import { ipv4CidrSchema, ipv6CidrSchema, prefixListIdSchema, tagsSchema } from '../vpc-ids.js';
 import {
@@ -38,7 +39,10 @@ const prefixListNameSchema = z
 const maxEntriesSchema = z.int().min(1).max(MAX_ENTRIES);
 
 const entrySchema = z.object({
-  cidr: z.union([ipv4CidrSchema, ipv6CidrSchema], { error: 'Expected a CIDR block' }),
+  // One spelling: a second one of a saved block would look like a new entry
+  cidr: z.union([ipv4CidrSchema, ipv6CidrSchema.transform(normalizeIpv6Cidr)], {
+    error: 'Expected a CIDR block',
+  }),
   description: z.string().trim().max(MAX_DESCRIPTION_LENGTH).nullable(),
 });
 const entriesSchema = z

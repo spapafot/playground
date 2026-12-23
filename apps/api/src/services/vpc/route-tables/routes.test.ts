@@ -526,11 +526,36 @@ describe('PUT /api/vpc/route-tables/:routeTableId/routes', () => {
     expect(ec2Mock.commandCalls(DescribeRouteTablesCommand)).toHaveLength(0);
   });
 
-  it('should answer 400 for one network that is written in two ways', async () => {
+  it('should never delete a saved route that the save names in another spelling', async () => {
+    // Arrange
+    ec2Mock
+      .on(CreateRouteCommand, { DestinationCidrBlock: '10.4.0.0/16' })
+      .rejects(emulatorError('InvalidNetworkInterfaceID.NotFound', 'no such interface'));
+
+    // Act
     const response = await save({
       routes: [
-        { destination: '10.1.0.0/16', targetType: 'internet-gateway', targetId: 'igw-0a' },
-        { destination: '10.1.0.5/16', targetType: 'nat-gateway', targetId: 'nat-0a' },
+        ...EDITABLE_ROUTES.map((route) =>
+          route.destination === '::/0' ? { ...route, destination: '0:0::0/0' } : route,
+        ),
+        { destination: '10.4.0.0/16', targetType: 'network-interface', targetId: 'eni-0f' },
+      ],
+    });
+
+    // Assert
+    expect(response.status).toBe(404);
+    expect(ec2Mock.commandCalls(CreateRouteCommand)).toHaveLength(1);
+    expect(ec2Mock.commandCalls(DeleteRouteCommand)).toHaveLength(0);
+  });
+
+  it.each([
+    ['10.1.0.0/16', '10.1.0.5/16'],
+    ['2001:db8::/32', '2001:0DB8:0::/32'],
+  ])('should answer 400 for one network that is written as %s and %s', async (first, second) => {
+    const response = await save({
+      routes: [
+        { destination: first, targetType: 'internet-gateway', targetId: 'igw-0a' },
+        { destination: second, targetType: 'nat-gateway', targetId: 'nat-0a' },
       ],
     });
 

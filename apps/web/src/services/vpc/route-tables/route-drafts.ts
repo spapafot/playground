@@ -1,4 +1,5 @@
 import { isAligned, parseIpv4Cidr } from '../components/cidr';
+import { normalizeIpv6Cidr, parseIpv6Cidr } from '../components/ipv6-cidr';
 import type {
   EditableTargetType,
   RouteInput,
@@ -21,7 +22,6 @@ export const TARGET_TYPE_OPTIONS: ReadonlyArray<{ value: EditableTargetType; lab
 ];
 
 const PREFIX_LIST_ID = /^pl-[0-9a-f]+$/i;
-const IPV6_CIDR = /^[0-9a-f:]*:[0-9a-f:]*\/(\d|[1-9]\d|1[01]\d|12[0-8])$/i;
 
 export const DESTINATION_REQUIRED_ERROR = 'Enter a destination.';
 export const DESTINATION_INVALID_ERROR =
@@ -100,13 +100,14 @@ function isPrefixList(destination: string): boolean {
 export function isRouteDestination(text: string): boolean {
   const value = text.trim();
   if (isPrefixList(value)) return true;
-  if (value.includes(':')) return IPV6_CIDR.test(value);
+  if (value.includes(':')) return parseIpv6Cidr(value) !== null;
   const cidr = parseIpv4Cidr(value);
   return cidr !== null && isAligned(cidr);
 }
 
+/** One spelling for equal destinations: 2001:0db8::/32 is the route of 2001:db8::/32. */
 function destinationKey(destination: string): string {
-  return destination.trim().toLowerCase();
+  return normalizeIpv6Cidr(destination).toLowerCase();
 }
 
 /** What some targets ask of the destination; the emulator takes any block. */

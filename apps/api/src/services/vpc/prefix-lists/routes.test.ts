@@ -196,6 +196,23 @@ describe('changes of a prefix list', () => {
     expect(ec2Mock.commandCalls(ModifyManagedPrefixListCommand)).toHaveLength(0);
   });
 
+  it('should take another spelling of a saved IPv6 block for the saved entry', async () => {
+    // Arrange
+    mockStates('create-complete');
+    ec2Mock
+      .on(GetManagedPrefixListEntriesCommand)
+      .resolves({ Entries: [{ Cidr: '2001:db8::/32' }] });
+
+    // Act
+    const response = await call(`/${LIST_ID}`, 'PATCH', {
+      contents: { version: 3, entries: [{ cidr: '2001:0DB8:0::/32', description: null }] },
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(ec2Mock.commandCalls(ModifyManagedPrefixListCommand)).toHaveLength(0);
+  });
+
   it('should answer 409 when the list has a newer version than the page showed', async () => {
     // Arrange
     mockStates('modify-complete');

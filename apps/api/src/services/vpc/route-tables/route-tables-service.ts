@@ -22,7 +22,7 @@ import { applyAllOrNothing, type Change } from '../all-or-nothing.js';
 import { assertUnchanged } from '../stale-edits.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
 import { describeSubnets, listVpcNames } from '../subnets/subnets-service.js';
-import { alignIpv4Cidr } from '../vpc-cidrs.js';
+import { alignIpv4Cidr, normalizeIpv6Cidr } from '../vpc-cidrs.js';
 import { VpcRequestError } from '../vpc-errors.js';
 import { listRouteTables, mainRouteTable } from '../vpc-lookups.js';
 import { waitUntil } from '../vpcs/wait.js';
@@ -328,10 +328,14 @@ export function isPrefixListId(destination: string): boolean {
 
 const IPV4_BLOCK = /^[\d.]+\/\d+$/;
 
-/** IPv4 blocks compare by their network, IPv6 blocks and prefix lists in lower case. */
+/**
+ * Blocks compare by their network in one spelling: EC2 takes 2001:0db8::/32 for the route of
+ * 2001:db8::/32. Prefix lists compare in lower case.
+ */
 export function destinationKey(destination: string): string {
   const text = destination.trim().toLowerCase();
-  return IPV4_BLOCK.test(text) ? alignIpv4Cidr(text) : text;
+  if (IPV4_BLOCK.test(text)) return alignIpv4Cidr(text);
+  return text.includes(':') ? normalizeIpv6Cidr(text) : text;
 }
 
 /** A propagated route comes and goes with the propagation, whatever its target. */

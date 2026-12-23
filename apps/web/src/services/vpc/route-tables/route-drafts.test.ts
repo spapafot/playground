@@ -57,6 +57,8 @@ describe('route-drafts', () => {
       expect(isRouteDestination('2600:1f00::/56')).toBe(true);
       expect(isRouteDestination('10.0.0.1/16')).toBe(false);
       expect(isRouteDestination('everywhere')).toBe(false);
+      expect(isRouteDestination('2001:::/32')).toBe(false);
+      expect(isRouteDestination('2001:db8:12345::/48')).toBe(false);
     });
   });
 
@@ -85,10 +87,14 @@ describe('route-drafts', () => {
         editable('10.0.0.0/16'),
         editable('0.0.0.0/0'),
         editable('0.0.0.0/0'),
+        editable('2001:db8::/32'),
+        editable('2001:0DB8:0::/32'),
       ]);
 
       // Assert
       expect(errors.map((error) => error.destination)).toEqual([
+        undefined,
+        DESTINATION_DUPLICATE_ERROR,
         undefined,
         DESTINATION_DUPLICATE_ERROR,
         undefined,

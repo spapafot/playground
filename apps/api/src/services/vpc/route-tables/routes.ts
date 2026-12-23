@@ -7,6 +7,7 @@ import {
   instanceIdSchema,
   internetGatewayIdSchema,
   ipv4CidrSchema,
+  ipv6CidrSchema,
   natGatewayIdSchema,
   networkInterfaceIdSchema,
   peeringConnectionIdSchema,
@@ -43,9 +44,6 @@ const MAX_SUBNETS = 200;
 /** A VPC has one internet gateway and one virtual private gateway; detached ones can stay. */
 const MAX_EDGE_GATEWAYS = 50;
 
-// Loose on purpose: the emulator checks the address, this keeps out text that is not a block
-const IPV6_CIDR = /^[0-9a-fA-F:]*:[0-9a-fA-F:]*\/(\d|[1-9]\d|1[01]\d|12[0-8])$/;
-
 const routeTableParam = z.object({ routeTableId: routeTableIdSchema });
 const vpcQuery = z.object({ vpcId: vpcIdSchema.optional() });
 
@@ -70,7 +68,7 @@ const TARGET_ID_SCHEMAS = {
 function isRouteDestination(value: string): boolean {
   return (
     ipv4CidrSchema.safeParse(value).success ||
-    IPV6_CIDR.test(value) ||
+    ipv6CidrSchema.safeParse(value).success ||
     prefixListIdSchema.safeParse(value).success
   );
 }
