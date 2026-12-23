@@ -17,6 +17,8 @@ import { launchRoutes } from './launch/launch-routes';
 import { loadBalancersRoutes } from './load-balancers/load-balancers-routes';
 import { networkInterfacesRoutes } from './network-interfaces/network-interfaces-routes';
 import { placementGroupsRoutes } from './placement-groups/placement-groups-routes';
+import { reservedInstancesPaths } from './reserved-instances/reserved-instances-paths';
+import { reservedInstancesRoutes } from './reserved-instances/reserved-instances-routes';
 import { securityGroupsRoutes } from './security-groups/security-groups-routes';
 import { settingsRoutes } from './settings/settings-routes';
 import { snapshotsRoutes } from './snapshots/snapshots-routes';
@@ -28,8 +30,8 @@ import { volumesRoutes } from './volumes/volumes-routes';
 
 /**
  * The console's side navigation, keeping only what Playground builds: AWS Global View, Events,
- * Savings Plans, Reserved Instances, UltraServers, Capacity Manager and Lifecycle
- * Manager are left out (docs/screens/ec2.md).
+ * Savings Plans, UltraServers, Capacity Manager and Lifecycle Manager are left out
+ * (docs/screens/ec2.md).
  */
 const EC2_NAV_ITEMS: ServiceDefinition['navItems'] = [
   { type: 'link', text: 'Dashboard', href: ec2Paths.dashboard },
@@ -42,6 +44,7 @@ const EC2_NAV_ITEMS: ServiceDefinition['navItems'] = [
       { type: 'link', text: 'Instance Types', href: ec2Paths.instanceTypes },
       { type: 'link', text: 'Launch Templates', href: ec2Paths.launchTemplates },
       { type: 'link', text: 'Spot Requests', href: spotRequestPaths.list },
+      { type: 'link', text: 'Reserved Instances', href: reservedInstancesPaths.list },
       { type: 'link', text: 'Dedicated Hosts', href: dedicatedHostPaths.list },
       { type: 'link', text: 'Capacity Reservations', href: capacityReservationPaths.list },
     ],
@@ -116,6 +119,7 @@ export const ec2Service: ServiceDefinition = {
     ...instanceTypesRoutes,
     ...launchTemplatesRoutes,
     ...spotRequestsRoutes,
+    ...reservedInstancesRoutes,
     ...dedicatedHostsRoutes,
     ...capacityReservationsRoutes,
     ...imagesRoutes,

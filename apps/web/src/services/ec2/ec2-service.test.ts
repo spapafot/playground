@@ -51,6 +51,7 @@ describe('ec2Service', () => {
       'Instance Types',
       'Launch Templates',
       'Spot Requests',
+      'Reserved Instances',
       'Dedicated Hosts',
       'Capacity Reservations',
       'AMIs',

@@ -8,8 +8,12 @@ import { createTagsService } from './tags-service.js';
 const MAX_TAGS = 50;
 const MAX_KEY_LENGTH = 128;
 const MAX_VALUE_LENGTH = 256;
-/** EC2 resource IDs: a type prefix (i, vol, sg, eipalloc, ...) and a hexadecimal suffix. */
-const RESOURCE_ID_PATTERN = /^[a-z]+(?:-[a-z]+)*-[0-9a-f]+$/;
+/**
+ * EC2 resource IDs: a type prefix (i, vol, sg, eipalloc, ...) and a hexadecimal suffix. Reserved
+ * Instances have a UUID instead.
+ */
+const RESOURCE_ID_PATTERN =
+  /^(?:[a-z]+(?:-[a-z]+)*-[0-9a-f]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 
 const resourceParam = z.object({
   resourceId: z.string().regex(RESOURCE_ID_PATTERN, 'Expected an EC2 resource ID such as i-0abc'),

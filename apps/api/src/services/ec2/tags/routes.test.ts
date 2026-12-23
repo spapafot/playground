@@ -67,6 +67,17 @@ describe('EC2 tags routes', () => {
       ]);
     });
 
+    it('should accept the UUID of Reserved Instances', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({ Tags: [] });
+
+      // Act
+      const response = await callRoutes(routes, '/ec200000-0000-8000-8000-0000000000a1');
+
+      // Assert
+      expect(response).toEqual({ status: 200, body: { tags: [] } });
+    });
+
     it('should reject a value that is not an EC2 resource ID', async () => {
       // Act
       const response = await callRoutes(routes, '/not_an_id');

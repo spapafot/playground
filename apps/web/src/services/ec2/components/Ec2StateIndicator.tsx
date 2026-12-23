@@ -54,6 +54,11 @@ const INDICATOR_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
   'payment-failed': 'error',
   unsupported: 'error',
 
+  // Reserved Instances
+  queued: 'pending',
+  'queued-deleted': 'stopped',
+  retired: 'stopped',
+
   // Spot requests
   open: 'pending',
   submitted: 'in-progress',

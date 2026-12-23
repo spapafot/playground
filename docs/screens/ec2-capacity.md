@@ -1,11 +1,12 @@
 # EC2 capacity screen specs
 
-Capacity Reservations, Capacity Blocks and Dedicated Hosts. Shared chrome, routes and cross-area emulator facts are in `ec2.md`; `docs/service-coverage/ec2.md` records what is built. Labels are verbatim from the real console unless marked "(convention)".
+Capacity Reservations, Capacity Blocks, Dedicated Hosts and Reserved Instances. Shared chrome, routes and cross-area emulator facts are in `ec2.md`; `docs/service-coverage/ec2.md` records what is built. Labels are verbatim from the real console unless marked "(convention)".
 
 ## Captures used
 
 - Capacity Reservations: none. The section is **built without a capture**: the terms come from the EC2 User Guide and the API, the layout from the console's conventions.
 - Dedicated Hosts: the saved console pages of the empty list and of `Allocate Dedicated Host` (2026-11-14). The details page and the dialogs are **built without a capture**.
+- Reserved Instances: the saved console pages of the empty list and of the purchase dialog before a search (2026-11-14). The search results, the cart, the details panel and the other dialogs are **built without a capture**, with the labels that the EC2 User Guide names.
 
 ## Capacity Reservations (`/ec2/capacity-reservations`, convention)
 
@@ -115,3 +116,45 @@ Capacity Reservations, Capacity Blocks and Dedicated Hosts. Shared chrome, route
 - Auto-placement, host recovery and host maintenance are stored only: the emulator places no instance by itself and no host ever fails. An instance with the tenancy `host` and no host ID runs on no host, so the forms always ask for one.
 - RunInstances checks only that the host exists. It starts instances above the capacity, of another type, in another zone, in a placement group or as Spot Instances, which AWS refuses. The launch form checks all of these.
 - A stopped instance leaves the capacity and the instance list of its host. The host can be released then, and the instance still starts afterwards with the ID of the released host.
+
+## Reserved Instances (`/ec2/reserved-instances`)
+
+### List
+
+- Full-page table, header `Reserved Instances` with the counter `(n)` and Info. Actions in order: refresh icon, `Actions`, primary `Purchase Reserved Instances`. Property filter `Filter by attributes or search by keyword`.
+- Multi-select. Columns: `ID` · `Instance type` · `Scope` · `Availability Zone` · `Instance count` · `Start` · `Expires` · `Term` · `Payment option` · `Offering class` · `Hourly charges` · `Platform` · `State`. Playground adds `Name` in front, for the Name tag.
+- Sorted by start, the latest first, because retired and deleted purchases stay in the list.
+- Empty state: "You currently have no Reserved Instances in this region.", "To buy a Reserved Instance, click the Purchase Reserved Instances button.", button `Purchase Reserved Instances`.
+- Split panel: `0 Reserved Instances selected`, "Select a Reserved Instance above". With one selected, tabs `Details`, `My Listings` (Listing ID · Listing state · Created · Current upfront price · Total · Available · Sold · `Cancel listing`) and `Tags`.
+- `Actions`: `Modify Reserved Instances` · `Sell Reserved Instances` · `Exchange Reserved Instances` · `Renew Reserved Instances` · `Delete queued Reserved Instances` · `Manage tags`. A disabled one says what it needs.
+
+### Purchase Reserved Instances (dialog)
+
+- Checkbox `Only show offerings that reserve capacity`, which adds `Availability Zone` (`No preference` first); selects `Platform`, `Offering class` (`Any`), `Instance type`, `Term` (`Any`), `Payment option` (`Any`); button `Search`. `Tenancy` is left out, because the emulator sells the default one only.
+- `Instance type` offers only the types that have offerings, with the text "The emulator sells Reserved Instances for previous-generation types only."
+- Results (convention): Instance type · Availability Zone · Term · Effective rate · Upfront price · Hourly rate · Payment option · Offering class · Desired quantity · `Add to cart`.
+- Footer: "You currently have no items in your cart." or the number of items, `Cancel`, `View cart`.
+- Cart: Quantity, prices, `Order on` (`Now` when empty, otherwise a date after today and within three years, regional offerings only), `Remove`, `Total due now`, the warning "A purchase cannot be removed until the emulator is reset." and `Order all`. Each item is one order. Items whose order fails stay in the cart with the reason.
+
+### Other dialogs (convention)
+
+| Dialog                             | Fields and rules                                                                                                                                                                                                                              |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Modify Reserved Instances`        | A row for each target: Scope, Availability Zone, Count; `Add`, `Remove`. The counts add up to the current total. Several purchases can be changed together when the type, the terms and the end date are the same. `Submit modifications`     |
+| `Sell Reserved Instances`          | Standard class only. Number of instances to sell, upfront price per instance for the current month, and the prices of the following months, which fall by the same amount until one is typed (`Reset` undoes that). `List Reserved Instances` |
+| `Exchange Reserved Instances`      | Convertible class only. The search of the purchase dialog with `Find offering`, then `Review` with the value of both sides and `Payment due`, then `Exchange`. An exchange that EC2 refuses shows the reason and disables the button          |
+| `Renew Reserved Instances`         | Queues the same regional offering for the moment the term ends. `Order all`                                                                                                                                                                   |
+| `Delete queued Reserved Instances` | For queued purchases, one or several                                                                                                                                                                                                          |
+
+### Left out
+
+- The notice about Savings Plans, which the emulator does not have.
+- A change of the instance size (see below) and the history of modifications.
+
+### Emulator behaviour
+
+- **Offerings:** 42 previous-generation types (a1, c1, c3, cc1, cc2, cg1, cr1, g2, hi1, hs1, i2, m1, m2, m3, r3, t1), for Linux/UNIX and Windows with and without "(Amazon VPC)", one and three years, each payment option and class, regional and in each zone. No dedicated tenancy and no offerings of other sellers. The hourly price is in `UsagePrice`; `RecurringCharges` is empty.
+- **Purchase:** `payment-pending`, then `active` after one to two seconds. With a `PurchaseTime` in the future it is `queued`, also for zonal offerings and more than three years ahead, which EC2 refuses. A purchase that took effect cannot be removed. A deleted queued one stays listed as `queued-deleted`.
+- **Modify:** about a second later the old purchase is `retired` and new ones are `active` with the same start and end. Tags are not copied. The total count must stay the same even when the size changes, while EC2 keeps the total capacity, so Playground does not offer the size. `DescribeReservedInstancesModifications` is a stub (501).
+- **Sell:** one active listing for each purchase. The price in effect is the one for the months left, where a part month counts as one. A cancelled listing stays listed.
+- **Exchange:** at once. The new purchase has as many instances as the old one, and a target worth less is refused in the quote.

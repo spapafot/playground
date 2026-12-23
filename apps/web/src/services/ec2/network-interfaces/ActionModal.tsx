@@ -1,7 +1,7 @@
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
+import Modal, { type ModalProps } from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { ReactNode } from 'react';
 
@@ -15,6 +15,8 @@ interface ActionModalProps {
   dismissLabel?: string;
   loading: boolean;
   confirmDisabled?: boolean;
+  /** For content that needs more width than a form, such as a table. */
+  size?: ModalProps['size'];
   /** Why the last attempt failed, for dialogs that stay open for another one. */
   error?: ApiError | null;
   onConfirm: () => void;
@@ -32,6 +34,7 @@ export function ActionModal({
   dismissLabel = 'Cancel',
   loading,
   confirmDisabled = false,
+  size,
   error,
   onConfirm,
   onDismiss,
@@ -41,6 +44,7 @@ export function ActionModal({
     <Modal
       visible
       header={header}
+      size={size}
       closeAriaLabel="Close dialog"
       onDismiss={onDismiss}
       footer={

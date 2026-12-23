@@ -15,6 +15,7 @@ import { createLoadBalancersRoutes } from './load-balancers/routes.js';
 import { createNetworkInterfacesRoutes } from './network-interfaces/routes.js';
 import { createNetworkRoutes } from './network/routes.js';
 import { createPlacementGroupsRoutes } from './placement-groups/routes.js';
+import { createReservedInstancesRoutes } from './reserved-instances/routes.js';
 import { createSecurityGroupsRoutes } from './security-groups/routes.js';
 import { createSettingsRoutes } from './settings/routes.js';
 import { createSnapshotsRoutes } from './snapshots/routes.js';
@@ -32,6 +33,7 @@ const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: Ec2AreaRo
   ['instances', createInstancesRoutes],
   ['launch', createLaunchRoutes],
   ['spot-requests', createSpotRequestsRoutes],
+  ['reserved-instances', createReservedInstancesRoutes],
   ['dedicated-hosts', createDedicatedHostsRoutes],
   ['capacity-reservations', createCapacityReservationsRoutes],
   ['images', createImagesRoutes],
