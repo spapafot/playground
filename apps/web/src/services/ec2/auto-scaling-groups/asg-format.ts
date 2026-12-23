@@ -5,6 +5,7 @@ import { isGroupUpdating } from './auto-scaling-groups-queries';
 import type {
   AutoScalingGroupSummary,
   AutoScalingLaunchTemplateRef,
+  DeletionProtection,
   LaunchTemplateVersionSummary,
   ScalingPolicySummary,
   TargetTrackingMetricType,
@@ -20,6 +21,66 @@ export const METRIC_TYPE_LABELS: Readonly<Record<TargetTrackingMetricType, strin
   ASGAverageNetworkIn: 'Average network in (bytes)',
   ASGAverageNetworkOut: 'Average network out (bytes)',
   ALBRequestCountPerTarget: 'Application Load Balancer request count per target',
+};
+
+export const TERMINATION_POLICY_OPTIONS = [
+  { value: 'Default', label: 'Default' },
+  { value: 'AllocationStrategy', label: 'Allocation strategy' },
+  { value: 'OldestLaunchTemplate', label: 'Oldest launch template' },
+  { value: 'OldestLaunchConfiguration', label: 'Oldest launch configuration' },
+  { value: 'ClosestToNextInstanceHour', label: 'Closest to next instance hour' },
+  { value: 'NewestInstance', label: 'Newest instance' },
+  { value: 'OldestInstance', label: 'Oldest instance' },
+];
+
+export const SCALING_PROCESS_OPTIONS = [
+  { value: 'Launch', label: 'Launch', description: 'Adds instances to the group.' },
+  { value: 'Terminate', label: 'Terminate', description: 'Removes instances from the group.' },
+  { value: 'HealthCheck', label: 'Health check', description: 'Marks unhealthy instances.' },
+  {
+    value: 'ReplaceUnhealthy',
+    label: 'Replace unhealthy',
+    description: 'Terminates unhealthy instances and launches replacements.',
+  },
+  {
+    value: 'AZRebalance',
+    label: 'AZ rebalance',
+    description: 'Balances the instances across the Availability Zones.',
+  },
+  {
+    value: 'AlarmNotification',
+    label: 'Alarm notification',
+    description: 'Accepts CloudWatch alarms for the scaling policies.',
+  },
+  {
+    value: 'ScheduledActions',
+    label: 'Scheduled actions',
+    description: 'Runs the scheduled actions.',
+  },
+  {
+    value: 'AddToLoadBalancer',
+    label: 'Add to load balancer',
+    description: 'Registers new instances in the target groups.',
+  },
+  {
+    value: 'InstanceRefresh',
+    label: 'Instance refresh',
+    description: 'Replaces instances during an instance refresh.',
+  },
+];
+
+export const DELETION_PROTECTION_OPTIONS: Array<{ value: DeletionProtection; label: string }> = [
+  { value: 'none', label: 'None' },
+  { value: 'prevent-force-deletion', label: 'Prevent force deletion' },
+  { value: 'prevent-all-deletion', label: 'Prevent all deletion' },
+];
+
+/** The events of an activity notification, in the console's words. */
+export const NOTIFICATION_TYPE_LABELS: Readonly<Record<string, string>> = {
+  'autoscaling:EC2_INSTANCE_LAUNCH': 'Launch',
+  'autoscaling:EC2_INSTANCE_TERMINATE': 'Terminate',
+  'autoscaling:EC2_INSTANCE_LAUNCH_ERROR': 'Fail to launch',
+  'autoscaling:EC2_INSTANCE_TERMINATE_ERROR': 'Fail to terminate',
 };
 
 const POLICY_TYPE_LABELS: Readonly<Record<string, string>> = {
@@ -73,6 +134,20 @@ export function formatSeconds(seconds: number | null | undefined): string {
 
 export function formatList(values: readonly string[]): string {
   return values.length > 0 ? values.join(', ') : MISSING_VALUE;
+}
+
+/** The options' labels for stored values; a value without a label stays as it is. */
+export function labelsOf(
+  values: readonly string[],
+  options: ReadonlyArray<{ value: string; label: string }>,
+): string {
+  return formatList(
+    values.map((value) => options.find((option) => option.value === value)?.label ?? value),
+  );
+}
+
+export function notificationTypesLabel(types: readonly string[]): string {
+  return formatList(types.map((type) => NOTIFICATION_TYPE_LABELS[type] ?? type));
 }
 
 export function onOff(value: boolean): string {

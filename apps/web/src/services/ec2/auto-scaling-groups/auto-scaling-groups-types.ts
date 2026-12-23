@@ -25,6 +25,8 @@ export interface AutoScalingGroupTag {
   propagateAtLaunch: boolean;
 }
 
+export type DeletionProtection = 'none' | 'prevent-force-deletion' | 'prevent-all-deletion';
+
 export interface AutoScalingGroupSummary {
   name: string;
   arn: string | null;
@@ -48,6 +50,9 @@ export interface AutoScalingGroupSummary {
   maxInstanceLifetime: number | null;
   capacityRebalance: boolean;
   newInstancesProtectedFromScaleIn: boolean;
+  deletionProtection: DeletionProtection;
+  /** The group metrics CloudWatch collects; empty when they are off. */
+  enabledMetrics: string[];
   instances: AutoScalingGroupInstance[];
   tags: AutoScalingGroupTag[];
 }
@@ -71,6 +76,13 @@ export interface TargetTrackingSummary {
   customizedMetric: boolean;
 }
 
+/** Bounds are relative to the alarm threshold; an open end is null. */
+export interface StepAdjustmentSummary {
+  lowerBound: number | null;
+  upperBound: number | null;
+  adjustment: number;
+}
+
 export interface ScalingPolicySummary {
   policyName: string;
   policyArn: string | null;
@@ -80,6 +92,9 @@ export interface ScalingPolicySummary {
   targetTracking: TargetTrackingSummary | null;
   adjustmentType: string | null;
   scalingAdjustment: number | null;
+  minAdjustmentMagnitude: number | null;
+  metricAggregationType: string | null;
+  steps: StepAdjustmentSummary[];
   cooldown: number | null;
   alarmNames: string[];
 }
@@ -140,6 +155,177 @@ export interface TargetTrackingPolicyInput {
   targetGroupArn?: string;
 }
 
+export type AdjustmentType = 'ChangeInCapacity' | 'ExactCapacity' | 'PercentChangeInCapacity';
+export type MetricAggregationType = 'Average' | 'Minimum' | 'Maximum';
+
+interface AlarmPolicyInput {
+  policyName: string;
+  alarmName?: string;
+  adjustmentType: AdjustmentType;
+  minAdjustmentMagnitude?: number;
+}
+
+export interface SimplePolicyInput extends AlarmPolicyInput {
+  policyType: 'SimpleScaling';
+  scalingAdjustment: number;
+  cooldown?: number;
+}
+
+export interface StepPolicyInput extends AlarmPolicyInput {
+  policyType: 'StepScaling';
+  metricAggregationType: MetricAggregationType;
+  steps: Array<{ lowerBound?: number; upperBound?: number; adjustment: number }>;
+  instanceWarmup?: number;
+}
+
+export type ScalingPolicyInput = TargetTrackingPolicyInput | SimplePolicyInput | StepPolicyInput;
+
+/** Both are needed for a step scaling policy: they pick the step. */
+export interface ExecutePolicyInput {
+  metricValue?: number;
+  breachThreshold?: number;
+}
+
+/** An alarm that can run a simple or step scaling policy. */
+export interface ScalingAlarmOption {
+  alarmName: string;
+  state: string | null;
+  namespace: string | null;
+  metricName: string | null;
+  comparisonOperator: string | null;
+  threshold: number | null;
+}
+
+export interface ScheduledActionSummary {
+  name: string;
+  minSize: number | null;
+  maxSize: number | null;
+  desiredCapacity: number | null;
+  /** A cron expression; null for an action that runs once. */
+  recurrence: string | null;
+  timeZone: string | null;
+  startTime: string | null;
+  endTime: string | null;
+}
+
+export interface ScheduledActionInput {
+  name: string;
+  minSize?: number;
+  maxSize?: number;
+  desiredCapacity?: number;
+  recurrence?: string;
+  timeZone?: string;
+  startTime?: string;
+  endTime?: string;
+}
+
+/** Only the settings that are present change. */
+export interface GroupSettingsInput {
+  launchTemplate?: { launchTemplateId: string; version: string };
+  subnetIds?: string[];
+  targetGroupArns?: string[];
+  healthCheckType?: 'EC2' | 'ELB';
+  healthCheckGracePeriod?: number;
+  defaultCooldown?: number;
+  /** null turns the default warmup off. */
+  defaultInstanceWarmup?: number | null;
+  maxInstanceLifetime?: number | null;
+  terminationPolicies?: string[];
+  newInstancesProtectedFromScaleIn?: boolean;
+  capacityRebalance?: boolean;
+  deletionProtection?: DeletionProtection;
+}
+
+export interface GroupNotification {
+  topicArn: string;
+  /** autoscaling:EC2_INSTANCE_LAUNCH and the like. */
+  types: string[];
+}
+
+export interface NotificationTopicOption {
+  topicArn: string;
+  name: string;
+}
+
+export interface LeavingInstancesInput {
+  instanceIds: string[];
+  /** false: the group launches a replacement for each instance. */
+  decrementDesiredCapacity: boolean;
+}
+
+export interface InstanceRefreshSummary {
+  instanceRefreshId: string;
+  status: string | null;
+  statusReason: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  percentageComplete: number | null;
+  instancesToUpdate: number | null;
+  minHealthyPercentage: number | null;
+  maxHealthyPercentage: number | null;
+  instanceWarmup: number | null;
+  skipMatching: boolean;
+  autoRollback: boolean;
+  /** The version the refresh was started with; null for the one of the group. */
+  launchTemplateVersion: string | null;
+}
+
+export interface StartInstanceRefreshInput {
+  minHealthyPercentage: number;
+  maxHealthyPercentage: number;
+  instanceWarmup?: number;
+  skipMatching: boolean;
+  autoRollback: boolean;
+  launchTemplate?: { launchTemplateId: string; version: string };
+}
+
+export type LifecycleTransition =
+  'autoscaling:EC2_INSTANCE_LAUNCHING' | 'autoscaling:EC2_INSTANCE_TERMINATING';
+export type LifecycleResult = 'CONTINUE' | 'ABANDON';
+
+export interface LifecycleHookSummary {
+  name: string;
+  transition: string | null;
+  heartbeatTimeout: number | null;
+  defaultResult: string | null;
+  notificationMetadata: string | null;
+}
+
+export interface LifecycleHookInput {
+  name: string;
+  transition: LifecycleTransition;
+  heartbeatTimeout: number;
+  defaultResult: LifecycleResult;
+  notificationMetadata?: string;
+}
+
+export type WarmPoolState = 'Stopped' | 'Running' | 'Hibernated';
+
+export interface WarmPoolInstance {
+  instanceId: string;
+  lifecycleState: string | null;
+  availabilityZone: string | null;
+  instanceType: string | null;
+}
+
+export interface WarmPoolSummary {
+  minSize: number;
+  /** null: the maximum size of the group. */
+  maxPreparedCapacity: number | null;
+  poolState: string | null;
+  reuseOnScaleIn: boolean;
+  /** PendingDelete while the pool goes away. */
+  status: string | null;
+  instances: WarmPoolInstance[];
+}
+
+export interface WarmPoolInput {
+  minSize: number;
+  maxPreparedCapacity?: number;
+  poolState: WarmPoolState;
+  reuseOnScaleIn: boolean;
+}
+
 export interface GroupSizeInput {
   minSize: number;
   maxSize: number;
@@ -156,4 +342,5 @@ export interface CreateAutoScalingGroupInput extends GroupSizeInput {
   healthCheckGracePeriod: number;
   tags: AutoScalingGroupTag[];
   scalingPolicy?: TargetTrackingPolicyInput;
+  notifications?: GroupNotification[];
 }

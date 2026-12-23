@@ -33,7 +33,7 @@ Capture values that are account data (the Region, account and role names) are no
 ### Delete Auto Scaling group (convention)
 
 - Modal `Delete Auto Scaling group`: "Are you sure you want to delete the Auto Scaling group <name>?" and "Deleting the group terminates its <n> instance(s)." (when it has instances); field `To confirm deletion, type delete in the field.`; buttons `Cancel` / `Delete`.
-- Playground deletes with ForceDelete, so the group's instances are terminated with it, then deletes the instances' DeleteOnTermination root volumes, which the emulator leaves `in-use` on terminated instances.
+- Playground deletes with ForceDelete, so the group's instances are terminated with it, then deletes the instances' DeleteOnTermination root volumes, which older releases of the emulator leave `in-use` on terminated instances.
 - Flash `Successfully deleted Auto Scaling group <name>.`
 
 ### Edit group size (convention)
@@ -44,7 +44,7 @@ Capture values that are account data (the Region, account and role names) are no
 
 ## Create Auto Scaling group (`/ec2/auto-scaling-groups/create`)
 
-Cloudscape Wizard. The console's steps, verbatim: `Step 1 Choose launch template or configuration`, `Step 2 Choose instance launch options`, `Step 3 - optional Integrate with other services`, `Step 4 - optional Configure group size and scaling`, `Step 5 - optional Add notifications`, `Step 6 - optional Add tags`, `Step 7 Review`. Playground leaves out step 5 (see below), so its steps are 1 to 6. Buttons `Cancel`, `Previous`, `Next`, `Skip to review` (convention) and on the last step `Create Auto Scaling group` (convention). Breadcrumbs `EC2 > Auto Scaling groups > Create Auto Scaling group`.
+Cloudscape Wizard. The console's steps, verbatim: `Step 1 Choose launch template or configuration`, `Step 2 Choose instance launch options`, `Step 3 - optional Integrate with other services`, `Step 4 - optional Configure group size and scaling`, `Step 5 - optional Add notifications`, `Step 6 - optional Add tags`, `Step 7 Review`. Buttons `Cancel`, `Previous`, `Next`, `Skip to review` (convention) and on the last step `Create Auto Scaling group` (convention). Breadcrumbs `EC2 > Auto Scaling groups > Create Auto Scaling group`.
 
 ### Step 1: Choose launch template or configuration (captured)
 
@@ -74,7 +74,7 @@ Cloudscape Wizard. The console's steps, verbatim: `Step 1 Choose launch template
   - `EC2 health checks`: `Always enabled`.
   - `Additional health check types - optional`: checkbox `Turn on Elastic Load Balancing health checks` (badge `Recommended`), "Elastic Load Balancing monitors whether instances are available to handle requests. When it reports an unhealthy instance, EC2 Auto Scaling can replace it on its next periodic check." Checked sends HealthCheckType ELB, otherwise EC2. The VPC Lattice and EBS health checks are left out.
   - `Health check grace period`: "This time period delays the first health check until your instances finish initializing. It doesn't prevent an instance from terminating when placed into a non-running state."; number field with `seconds`, default 300. Error "Enter a whole number of 0 or more."
-- `Additional settings` (group metrics collection, default instance warmup) is left out: there are no Auto Scaling metrics.
+- `Additional settings` (group metrics collection, default instance warmup) is left out of the wizard: both are on the group's detail page.
 
 ### Step 4: Configure group size and scaling - optional (convention)
 
@@ -89,40 +89,50 @@ Cloudscape Wizard. The console's steps, verbatim: `Step 1 Choose launch template
     - `Target value`, default 50. Error "Enter a number greater than 0."
     - `Instance warmup` + Info, `seconds`, default 300. Error "Enter a whole number of 0 or more."
     - checkbox `Disable scale in to create only a scale-out policy`.
-- `Instance maintenance policy`, `Additional capacity settings` and `Additional settings` (scale-in protection, group metrics) are left out.
+- `Instance maintenance policy` and `Additional capacity settings` are left out. The `Additional settings` (scale-in protection, group metrics) are on the group's detail page.
 
-### Step 5: Add notifications - optional (left out)
+### Step 5: Add notifications - optional (convention)
 
-Not built: SNS notifications for Auto Scaling events are not in this wave's scope. The wizard goes from step 4 to `Add tags`.
+- Description "Send notifications to SNS topics whenever Amazon EC2 Auto Scaling launches or terminates the EC2 instances in your Auto Scaling group."
+- Button `Add notification`; each click adds a container `Notification <n>` with `Remove`:
+  - `SNS topic`: select of the existing topics, placeholder `Select an SNS topic`, refresh button (aria `Refresh SNS topics`), link `Create a topic` (opens Create topic of Amazon SNS). Errors "Choose an SNS topic.", "The group already has a notification for this topic."
+  - `Event types`: "Notify subscribers whenever instances", checkboxes `Launch`, `Terminate`, `Fail to launch`, `Fail to terminate`, all checked. Error "Choose at least one event type."
 
-### Step 6: Add tags - optional (convention; Playground step 5)
+### Step 6: Add tags - optional (convention)
 
 - Description "Add tags to help you search, filter, and track your Auto Scaling group across AWS. You can also choose to automatically add these tags to instances when they are launched."
 - Container `Tags (n)`: rows `Key`, `Value - optional` and checkbox `Tag new instances` (checked for a new row; sent as PropagateAtLaunch); buttons `Add tag` and `Remove`; "You can add up to <n> more tags." Errors from the shared tag validation ("Enter a tag key.", "Tag keys must be unique.").
 
-### Step 7: Review (convention; Playground step 6)
+### Step 7: Review (convention)
 
-- One container per Playground step, `Step 1: Choose launch template or configuration` to `Step 5: Add tags`, each with `Edit` (goes back to that step), listing the chosen values.
-- `Create Auto Scaling group`: CreateAutoScalingGroup with LaunchTemplate {Id, Version `$Default` / `$Latest` / n}, VPCZoneIdentifier, TargetGroupARNs, HealthCheckType, HealthCheckGracePeriod, Min/Max/DesiredCapacity and Tags; then PutScalingPolicy for a target tracking policy. Flash `Successfully created Auto Scaling group <name>.` and back to the list. A failure stays on the review step with a red flash.
+- One container per step, `Step 1: Choose launch template or configuration` to `Step 6: Add tags`, each with `Edit` (goes back to that step), listing the chosen values.
+- `Create Auto Scaling group`: CreateAutoScalingGroup with LaunchTemplate {Id, Version `$Default` / `$Latest` / n}, VPCZoneIdentifier, TargetGroupARNs, HealthCheckType, HealthCheckGracePeriod, Min/Max/DesiredCapacity and Tags; then PutScalingPolicy for a target tracking policy and PutNotificationConfiguration per topic. When one of these is refused, Playground deletes the new group again. Flash `Successfully created Auto Scaling group <name>.` and back to the list. A failure stays on the review step with a red flash.
 
 ## Auto Scaling group detail (`/ec2/auto-scaling-groups/:name`, convention)
 
 - Header h1 `<group name>` + Info, buttons refresh (aria "Refresh Auto Scaling group") and `Delete` (the Delete dialog above). Not found: `Auto Scaling group not found`, "The Auto Scaling group <name> does not exist.", `Go to Auto Scaling groups`.
-- Tabs `Details`, `Activity`, `Automatic scaling`, `Instance management`, `Tags`. Monitoring (no Auto Scaling or EC2 metrics), Instance refresh and Warm pools are left out.
+- Tabs `Details`, `Activity`, `Automatic scaling`, `Instance management`, `Monitoring`, `Tags`.
 - The page polls every second while the group is updating its capacity.
 
 ### Details
 
+Every container has an `Edit` button (aria `Edit <container in lower case>`) that opens a dialog with `Cancel` / `Update`. Flash `Successfully updated Auto Scaling group <name>.`
+
+- `Edit launch template`: the launch template and version fields of wizard step 1.
+- `Edit network`: `Availability Zones and subnets` of the group's VPC. `Edit load balancing`: `Existing load balancer target groups` of the same VPC. `Edit health checks`: the health check fields of wizard step 3.
+- `Edit advanced configurations`: `Termination policies` ("The policies apply in the order in which you choose them."; `Default`, `Allocation strategy`, `Oldest launch template`, `Oldest launch configuration`, `Closest to next instance hour`, `Newest instance`, `Oldest instance`), `Suspended processes` + Info ("A suspended process does not run until you remove it here."; the nine processes with what each does), `Maximum instance lifetime - optional` (days, 1 to 365, empty for none), `Default cooldown`, checkbox `Turn on the default instance warmup` with `Default instance warmup`, checkboxes `Turn on Capacity Rebalancing` and `Enable instance scale-in protection`, `Deletion protection` (`None`, `Prevent force deletion`, `Prevent all deletion`).
+
 - `Group details` with `Edit` (Edit group size): `Auto Scaling group name`, `Desired capacity`, `Minimum capacity`, `Maximum capacity`, `Status`, `Date created`, `Amazon Resource Name (ARN)` (copyable).
-- `Launch template`: `Launch template` (name link to the launch template, with its ID), `Version`, `Description`, `AMI ID`, `Instance type`, `Key pair name`, `Security group IDs`, `Request Spot Instances`, `Date created`. Edit is left out (changing the template is not in scope). A group without a template shows `-`.
+- `Launch template`: `Launch template` (name link to the launch template, with its ID), `Version`, `Description`, `AMI ID`, `Instance type`, `Key pair name`, `Security group IDs`, `Request Spot Instances`, `Date created`. A group without a template shows `-`.
 - `Network`: `Availability Zones`, `Subnet ID` (one per line).
 - `Load balancing`: `Load balancer target groups` (names, links to the target group), `Classic Load Balancers` (`-`).
 - `Health checks`: `Health check type` (`EC2`, `EC2, ELB`), `Health check grace period` (`300 seconds`).
-- `Advanced configurations`: `Default cooldown` (`300 seconds`), `Termination policies`, `Suspended processes`, `Maximum instance lifetime`, `Default instance warmup`, `Capacity rebalance` (`On` / `Off`), `Instance scale-in protection` (`On` / `Off`).
+- `Advanced configurations`: `Default cooldown` (`300 seconds`), `Termination policies`, `Suspended processes`, `Maximum instance lifetime`, `Default instance warmup`, `Capacity rebalance` (`On` / `Off`), `Instance scale-in protection` (`On` / `Off`), `Deletion protection`.
 
 ### Activity
 
-- Table `Activity history (n)`: `Status` (Successful, Failed, Cancelled, In progress, with status icons), `Description`, `Cause`, `Start time`, `End time` (DescribeScalingActivities, newest first). Empty: `No activities` / "There are no activities for this Auto Scaling group." `Activity notifications` is left out.
+- Table `Activity notifications (n)`: `Send to` (the topic's name, a link to the topic), `On instance action` (`Launch, Terminate`). `Actions` (`Edit`, `Delete`) and `Create notification`, with the fields of wizard step 5 in a dialog; an edit keeps the topic. Empty: `No notifications` / "This Auto Scaling group sends no notifications."
+- Table `Activity history (n)`: `Status` (Successful, Failed, Cancelled, In progress, with status icons), `Description`, `Cause`, `Start time`, `End time` (DescribeScalingActivities, newest first). Empty: `No activities` / "There are no activities for this Auto Scaling group."
 
 ### Automatic scaling
 
@@ -136,25 +146,29 @@ Not built: SNS notifications for Auto Scaling events are not in this wave's scop
 ### Instance management
 
 - Table `Instances (n)`: `Instance ID` (link to the instance), `Lifecycle`, `Instance state` (Playground: the EC2 state from DescribeInstances, with the EC2 state icons), `Instance type`, `Launch template/configuration`, `Availability Zone`, `Health status`, `Protected from` (`Scale-in` or `-`). Empty: `No instances` / "This Auto Scaling group has no instances."
-- An instance the group lists as InService but EC2 reports terminated gets the warning alert "Some instances were terminated outside this Auto Scaling group. The emulator still lists them as InService and does not replace them." (Playground).
 - DescribeAutoScalingInstances is a stub, so the instances come from DescribeAutoScalingGroups. Instance actions (detach, set scale-in protection, standby) and Lifecycle hooks are left out.
+
+### Monitoring
+
+- Container `Auto Scaling group metrics` with the time range buttons, a refresh button (aria `Refresh metrics`) and `Enable` or `Disable` (EnableMetricsCollection, DisableMetricsCollection). Description "Group metrics collection is on: CloudWatch gets the size of the group every minute." or "Group metrics collection is off."
+- Graphs of the AWS/AutoScaling metrics: `Minimum group size (count)`, `Maximum group size (count)`, `Desired capacity (count)`, `In service instances (count)`, `Pending instances (count)`, `Standby instances (count)`, `Terminating instances (count)`, `Total instances (count)`. Before the first data: `No group metrics` / "Enable group metrics collection to see graphs of the group's size."
+- The Amazon EC2 metrics of the group are left out; each instance has them on its own page.
 
 ### Tags
 
-- Table `Tags (n)`: `Key`, `Value`, `Tag new instances` (`Yes` / `No`), read-only (CreateOrUpdateTags and DeleteTags are stubs). The tags come from the group record (the same data as DescribeTags).
+- Table `Tags (n)`: `Key`, `Value`, `Tag new instances` (`Yes` / `No`), "A new tag reaches only the instances that the group launches from now on." `Edit` opens the dialog `Edit tags` with the tag fields of wizard step 6 (CreateOrUpdateTags, DeleteTags).
 
 ## Emulator behaviour
 
-Probed on 2026-11-15 (`ec2-probe/10-auto-scaling.mjs` and B7's follow-up):
-
 - **Timing:** a new group lists its instances as `Pending` at once and `InService` about 650 ms later. Scale-out is the same; scale-in marks instances `Terminating` in the same call and drops them about 850 ms later.
-- **Scale-in really terminates instances** (UpdateAutoScalingGroup and SetDesiredCapacity), and ForceDelete terminates every instance of the group, which is gone from DescribeAutoScalingGroups at once.
-- **Root volumes:** instances terminated by the group keep their DeleteOnTermination root volume `in-use`. Playground's delete and capacity endpoints wait for the instances to terminate and then detach and delete those volumes, as the instances area does for terminate.
-- **Instances terminated outside the group are not replaced:** the group keeps listing them as `InService` / `Healthy`. Playground cross-checks the EC2 state.
-- **Availability Zones:** the group launches t3.micro in a zone where RunInstances refuses the type (`Unsupported`): us-east-1c up to release 1.0.553, us-east-1f of six zones since 1.0.1111. The wizard does not filter subnets by instance type offerings.
+- **Scale-in really terminates instances** and deletes their root volumes. ForceDelete terminates every instance of the group, which is gone from DescribeAutoScalingGroups at once. Without ForceDelete, a group with instances answers `ResourceInUseFault`; Playground always sends ForceDelete.
+- **Instances terminated outside the group are replaced** within a few seconds: the group marks them `Unhealthy` and launches new ones.
+- **Availability Zones:** t3.micro launches in us-east-1a and us-east-1b. The wizard does not filter subnets by instance type offerings.
 - **Launched instances** get the propagated tags and `aws:autoscaling:groupName`, the template's settings and the subnet's VPC default security group when the template names none.
-- **Target tracking creates no real CloudWatch alarms:** PutScalingPolicy returns two alarm names (one with DisableScaleIn) but no such alarms exist, and there are no metrics, so the policies never scale. A second PutScalingPolicy with the same name replaces the policy. ALBRequestCountPerTarget needs a ResourceLabel.
 - **Target groups:** the group's instances are registered in its target groups; DescribeLoadBalancerTargetGroups reports `InService`.
+- **Default instance warmup and maximum instance lifetime** read back as -1 and 0 after they are turned off; Playground shows `-`.
+- **Notifications** reach the topic for real (a test message, launches, terminations). The emulator accepts a topic that does not exist, so Playground reads the topic first.
+- **Group metrics** have data within a few seconds after collection is turned on.
+- **Deletion protection** is enforced.
 - **Validation:** min greater than max, desired outside min-max, and no subnet are refused with `ValidationError`; an unknown launch template ID is accepted. A duplicate name answers `AlreadyExistsFault`, UpdateAutoScalingGroup of a missing group `ValidationError` "AutoScalingGroup name not found". DescribeAutoScalingGroups of a missing name returns an empty list, which Playground answers with 404.
-- **Delete** without ForceDelete while the group has instances answers `ResourceInUseFault`; Playground always sends ForceDelete.
-- **Stubs (501):** ExecutePolicy, DeletePolicy, DescribeAutoScalingInstances, DescribeTrafficSources, CreateOrUpdateTags, PutScheduledUpdateGroupAction, SuspendProcesses / ResumeProcesses, attach and detach operations. Working but not used: TerminateInstanceInAutoScalingGroup, DescribeLifecycleHooks (empty), DescribeWarmPool (none), DescribeInstanceRefreshes (empty), DescribeAccountLimits (500 groups).
+- **CreateLaunchConfiguration** is refused (`UnsupportedOperation`): groups take launch templates only. The instance maintenance policy is accepted and not read back.

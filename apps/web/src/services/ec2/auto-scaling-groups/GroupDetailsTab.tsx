@@ -12,18 +12,29 @@ import { SubnetLink } from '../../vpc/components/network-links';
 import { formatDetailDate, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import {
+  DELETION_PROTECTION_OPTIONS,
   formatList,
   formatSeconds,
   groupStatusLabel,
   healthCheckTypesLabel,
+  labelsOf,
   onOff,
   resolveVersion,
+  SCALING_PROCESS_OPTIONS,
   targetGroupNameFromArn,
+  TERMINATION_POLICY_OPTIONS,
   versionLabel,
 } from './asg-format';
 import { EditGroupSizeModal } from './AutoScalingGroupModals';
 import { useLaunchTemplateVersions } from './auto-scaling-groups-queries';
 import type { AutoScalingGroupSummary } from './auto-scaling-groups-types';
+import {
+  EditAdvancedConfigurationsModal,
+  EditHealthChecksModal,
+  EditLaunchTemplateModal,
+  EditLoadBalancingModal,
+  EditNetworkModal,
+} from './GroupSettingsModals';
 import { LaunchTemplateDetails } from './LaunchTemplateDetails';
 
 const DETAIL_COLUMNS = 3;
@@ -41,11 +52,39 @@ function Lines({ values }: { values: readonly ReactNode[] }) {
   );
 }
 
-function LaunchTemplateContainer({ group }: { group: AutoScalingGroupSummary }) {
+type EditableSection =
+  'size' | 'launch-template' | 'network' | 'load-balancing' | 'health-checks' | 'advanced';
+
+interface SectionHeaderProps {
+  title: string;
+  onEdit: () => void;
+}
+
+function SectionHeader({ title, onEdit }: SectionHeaderProps) {
+  return (
+    <Header
+      variant="h2"
+      actions={
+        <Button ariaLabel={`Edit ${title.toLowerCase()}`} onClick={onEdit}>
+          Edit
+        </Button>
+      }
+    >
+      {title}
+    </Header>
+  );
+}
+
+interface LaunchTemplateContainerProps {
+  group: AutoScalingGroupSummary;
+  onEdit: () => void;
+}
+
+function LaunchTemplateContainer({ group, onEdit }: LaunchTemplateContainerProps) {
   const reference = group.launchTemplate;
   const versions = useLaunchTemplateVersions(reference?.launchTemplateId ?? null);
   return (
-    <Container header={<Header variant="h2">Launch template</Header>}>
+    <Container header={<SectionHeader title="Launch template" onEdit={onEdit} />}>
       {reference?.launchTemplateId ? (
         <LaunchTemplateDetails
           launchTemplateId={reference.launchTemplateId}
@@ -62,104 +101,138 @@ function LaunchTemplateContainer({ group }: { group: AutoScalingGroupSummary }) 
 
 /** The Details tab: the group's settings in the console's containers. */
 export function GroupDetailsTab({ group }: { group: AutoScalingGroupSummary }) {
-  const [isEditing, setIsEditing] = useState(false);
+  const [editing, setEditing] = useState<EditableSection | null>(null);
+  const close = () => setEditing(null);
   return (
-    <SpaceBetween size="l">
-      <Container
-        header={
-          <Header variant="h2" actions={<Button onClick={() => setIsEditing(true)}>Edit</Button>}>
-            Group details
-          </Header>
-        }
-      >
-        <KeyValuePairs
-          columns={DETAIL_COLUMNS}
-          items={[
-            { label: 'Auto Scaling group name', value: group.name },
-            { label: 'Desired capacity', value: String(group.desiredCapacity) },
-            { label: 'Minimum capacity', value: String(group.minSize) },
-            { label: 'Maximum capacity', value: String(group.maxSize) },
-            { label: 'Status', value: groupStatusLabel(group) ?? MISSING_VALUE },
-            { label: 'Date created', value: formatDetailDate(group.createdTime) },
-            {
-              label: 'Amazon Resource Name (ARN)',
-              value: group.arn ? <CopyableValue label="ARN" value={group.arn} /> : MISSING_VALUE,
-            },
-          ]}
-        />
-      </Container>
-      <LaunchTemplateContainer group={group} />
-      <Container header={<Header variant="h2">Network</Header>}>
-        <KeyValuePairs
-          columns={TWO_COLUMNS}
-          items={[
-            { label: 'Availability Zones', value: formatList(group.availabilityZones) },
-            {
-              label: 'Subnet ID',
-              value: (
-                <Lines
-                  values={group.subnetIds.map((subnetId) => (
-                    <SubnetLink key={subnetId} subnetId={subnetId} />
-                  ))}
-                />
-              ),
-            },
-          ]}
-        />
-      </Container>
-      <Container header={<Header variant="h2">Load balancing</Header>}>
-        <KeyValuePairs
-          columns={TWO_COLUMNS}
-          items={[
-            {
-              label: 'Load balancer target groups',
-              value: (
-                <Lines
-                  values={group.targetGroupArns.map((arn) => (
-                    <RouterLink key={arn} href={ec2Paths.targetGroup(targetGroupNameFromArn(arn))}>
-                      {targetGroupNameFromArn(arn)}
-                    </RouterLink>
-                  ))}
-                />
-              ),
-            },
-            { label: 'Classic Load Balancers', value: formatList(group.loadBalancerNames) },
-          ]}
-        />
-      </Container>
-      <Container header={<Header variant="h2">Health checks</Header>}>
-        <KeyValuePairs
-          columns={TWO_COLUMNS}
-          items={[
-            { label: 'Health check type', value: healthCheckTypesLabel(group.healthCheckType) },
-            {
-              label: 'Health check grace period',
-              value: formatSeconds(group.healthCheckGracePeriod),
-            },
-          ]}
-        />
-      </Container>
-      <Container header={<Header variant="h2">Advanced configurations</Header>}>
-        <KeyValuePairs
-          columns={DETAIL_COLUMNS}
-          items={[
-            { label: 'Default cooldown', value: formatSeconds(group.defaultCooldown) },
-            { label: 'Termination policies', value: formatList(group.terminationPolicies) },
-            { label: 'Suspended processes', value: formatList(group.suspendedProcesses) },
-            {
-              label: 'Maximum instance lifetime',
-              value: formatSeconds(group.maxInstanceLifetime),
-            },
-            { label: 'Default instance warmup', value: formatSeconds(group.defaultInstanceWarmup) },
-            { label: 'Capacity rebalance', value: onOff(group.capacityRebalance) },
-            {
-              label: 'Instance scale-in protection',
-              value: onOff(group.newInstancesProtectedFromScaleIn),
-            },
-          ]}
-        />
-      </Container>
-      {isEditing && <EditGroupSizeModal group={group} onDismiss={() => setIsEditing(false)} />}
-    </SpaceBetween>
+    <>
+      <SpaceBetween size="l">
+        <Container
+          header={<SectionHeader title="Group details" onEdit={() => setEditing('size')} />}
+        >
+          <KeyValuePairs
+            columns={DETAIL_COLUMNS}
+            items={[
+              { label: 'Auto Scaling group name', value: group.name },
+              { label: 'Desired capacity', value: String(group.desiredCapacity) },
+              { label: 'Minimum capacity', value: String(group.minSize) },
+              { label: 'Maximum capacity', value: String(group.maxSize) },
+              { label: 'Status', value: groupStatusLabel(group) ?? MISSING_VALUE },
+              { label: 'Date created', value: formatDetailDate(group.createdTime) },
+              {
+                label: 'Amazon Resource Name (ARN)',
+                value: group.arn ? <CopyableValue label="ARN" value={group.arn} /> : MISSING_VALUE,
+              },
+            ]}
+          />
+        </Container>
+        <LaunchTemplateContainer group={group} onEdit={() => setEditing('launch-template')} />
+        <Container header={<SectionHeader title="Network" onEdit={() => setEditing('network')} />}>
+          <KeyValuePairs
+            columns={TWO_COLUMNS}
+            items={[
+              { label: 'Availability Zones', value: formatList(group.availabilityZones) },
+              {
+                label: 'Subnet ID',
+                value: (
+                  <Lines
+                    values={group.subnetIds.map((subnetId) => (
+                      <SubnetLink key={subnetId} subnetId={subnetId} />
+                    ))}
+                  />
+                ),
+              },
+            ]}
+          />
+        </Container>
+        <Container
+          header={
+            <SectionHeader title="Load balancing" onEdit={() => setEditing('load-balancing')} />
+          }
+        >
+          <KeyValuePairs
+            columns={TWO_COLUMNS}
+            items={[
+              {
+                label: 'Load balancer target groups',
+                value: (
+                  <Lines
+                    values={group.targetGroupArns.map((arn) => (
+                      <RouterLink
+                        key={arn}
+                        href={ec2Paths.targetGroup(targetGroupNameFromArn(arn))}
+                      >
+                        {targetGroupNameFromArn(arn)}
+                      </RouterLink>
+                    ))}
+                  />
+                ),
+              },
+              { label: 'Classic Load Balancers', value: formatList(group.loadBalancerNames) },
+            ]}
+          />
+        </Container>
+        <Container
+          header={
+            <SectionHeader title="Health checks" onEdit={() => setEditing('health-checks')} />
+          }
+        >
+          <KeyValuePairs
+            columns={TWO_COLUMNS}
+            items={[
+              { label: 'Health check type', value: healthCheckTypesLabel(group.healthCheckType) },
+              {
+                label: 'Health check grace period',
+                value: formatSeconds(group.healthCheckGracePeriod),
+              },
+            ]}
+          />
+        </Container>
+        <Container
+          header={
+            <SectionHeader title="Advanced configurations" onEdit={() => setEditing('advanced')} />
+          }
+        >
+          <KeyValuePairs
+            columns={DETAIL_COLUMNS}
+            items={[
+              { label: 'Default cooldown', value: formatSeconds(group.defaultCooldown) },
+              {
+                label: 'Termination policies',
+                value: labelsOf(group.terminationPolicies, TERMINATION_POLICY_OPTIONS),
+              },
+              {
+                label: 'Suspended processes',
+                value: labelsOf(group.suspendedProcesses, SCALING_PROCESS_OPTIONS),
+              },
+              {
+                label: 'Maximum instance lifetime',
+                value: formatSeconds(group.maxInstanceLifetime),
+              },
+              {
+                label: 'Default instance warmup',
+                value: formatSeconds(group.defaultInstanceWarmup),
+              },
+              { label: 'Capacity rebalance', value: onOff(group.capacityRebalance) },
+              {
+                label: 'Instance scale-in protection',
+                value: onOff(group.newInstancesProtectedFromScaleIn),
+              },
+              {
+                label: 'Deletion protection',
+                value: labelsOf([group.deletionProtection], DELETION_PROTECTION_OPTIONS),
+              },
+            ]}
+          />
+        </Container>
+      </SpaceBetween>
+      {editing === 'size' && <EditGroupSizeModal group={group} onDismiss={close} />}
+      {editing === 'launch-template' && <EditLaunchTemplateModal group={group} onDismiss={close} />}
+      {editing === 'network' && <EditNetworkModal group={group} onDismiss={close} />}
+      {editing === 'load-balancing' && <EditLoadBalancingModal group={group} onDismiss={close} />}
+      {editing === 'health-checks' && <EditHealthChecksModal group={group} onDismiss={close} />}
+      {editing === 'advanced' && (
+        <EditAdvancedConfigurationsModal group={group} onDismiss={close} />
+      )}
+    </>
   );
 }

@@ -23,12 +23,14 @@ import {
   validateTargetTracking,
   type TargetTrackingDraft,
 } from './asg-forms';
+import { autoScalingGroupsApi } from './auto-scaling-groups-api';
 import {
   useAutoScalingGroup,
-  useCreateScalingPolicy,
+  useGroupMutation,
   useScalingPolicies,
   useTargetGroupOptions,
 } from './auto-scaling-groups-queries';
+import type { ScalingPolicyInput } from './auto-scaling-groups-types';
 import { TargetTrackingFields } from './TargetTrackingFields';
 
 // Simple and step scaling need CloudWatch alarms, which the emulator does not create
@@ -42,7 +44,9 @@ export function CreateScalingPolicyPage() {
   const group = useAutoScalingGroup(autoScalingGroupName);
   const policies = useScalingPolicies(autoScalingGroupName);
   const targetGroups = useTargetGroupOptions();
-  const createPolicy = useCreateScalingPolicy(autoScalingGroupName);
+  const createPolicy = useGroupMutation((input: ScalingPolicyInput) =>
+    autoScalingGroupsApi.createPolicy(autoScalingGroupName, input),
+  );
   const [draft, setDraft] = useState<TargetTrackingDraft>(createTargetTrackingDraft);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const groupPath = ec2Paths.autoScalingGroup(autoScalingGroupName);

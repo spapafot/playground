@@ -20,12 +20,15 @@ export const TARGET_GROUP_ARN =
   'arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/web-tg/9a08756c34866993';
 export const LOAD_BALANCER_ARN =
   'arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer/app/web-alb/4052b9b020d88046';
+export const TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:ops';
 export const CREATED = '2026-11-15T09:26:23.389Z';
 
 export const GROUPS_PATH = '/api/ec2/auto-scaling-groups';
 export const groupApiPath = (name = GROUP_NAME) => `${GROUPS_PATH}/${encodeURIComponent(name)}`;
 export const LAUNCH_TEMPLATES_PATH = `${GROUPS_PATH}/options/launch-templates`;
 export const VERSIONS_PATH = `${LAUNCH_TEMPLATES_PATH}/${TEMPLATE_ID}/versions`;
+export const ALARMS_PATH = `${GROUPS_PATH}/options/alarms`;
+export const TOPICS_PATH = `${GROUPS_PATH}/options/topics`;
 export const TARGET_GROUPS_PATH = `${GROUPS_PATH}/options/target-groups`;
 
 export function groupInstance(
@@ -76,6 +79,8 @@ export function group(overrides: Partial<AutoScalingGroupSummary> = {}): AutoSca
     maxInstanceLifetime: null,
     capacityRebalance: false,
     newInstancesProtectedFromScaleIn: false,
+    deletionProtection: 'none',
+    enabledMetrics: [],
     instances: [groupInstance()],
     tags: [{ key: 'Name', value: 'web', propagateAtLaunch: true }],
     ...overrides,
@@ -146,6 +151,9 @@ export function policy(overrides: Partial<ScalingPolicySummary> = {}): ScalingPo
     },
     adjustmentType: null,
     scalingAdjustment: null,
+    minAdjustmentMagnitude: null,
+    metricAggregationType: null,
+    steps: [],
     cooldown: null,
     alarmNames: ['TargetTracking-high', 'TargetTracking-low'],
     ...overrides,

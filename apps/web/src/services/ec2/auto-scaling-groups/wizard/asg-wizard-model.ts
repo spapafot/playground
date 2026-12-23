@@ -15,6 +15,12 @@ import {
   type TargetTrackingErrors,
 } from '../asg-forms';
 import { DEFAULT_VERSION } from '../asg-format';
+import {
+  toNotification,
+  validateNotification,
+  type NotificationDraft,
+  type NotificationErrors,
+} from '../notification-draft';
 import type { CreateAutoScalingGroupInput } from '../auto-scaling-groups-types';
 
 const MAX_NAME_LENGTH = 255;
@@ -23,17 +29,14 @@ const MAX_TAG_VALUE_LENGTH = 256;
 const DEFAULT_GRACE_PERIOD_SECONDS = '300';
 const DEFAULT_CAPACITY = '1';
 
-/**
- * Playground's steps. The console's step 5 "Add notifications" is left out, so "Add tags" is
- * step 5 and "Review" step 6.
- */
 export const STEP_INDEX = {
   launchTemplate: 0,
   launchOptions: 1,
   integrations: 2,
   groupSize: 3,
-  tags: 4,
-  review: 5,
+  notifications: 4,
+  tags: 5,
+  review: 6,
 } as const;
 
 export const STEP_TITLES = [
@@ -41,6 +44,7 @@ export const STEP_TITLES = [
   'Choose instance launch options',
   'Integrate with other services',
   'Configure group size and scaling',
+  'Add notifications',
   'Add tags',
   'Review',
 ] as const;
@@ -52,6 +56,11 @@ export interface WizardTag {
   key: string;
   value: string;
   propagateAtLaunch: boolean;
+}
+
+/** A notification of the wizard; the key keeps its fields apart while others are removed. */
+export interface WizardNotification extends NotificationDraft {
+  key: number;
 }
 
 export interface AsgWizardValues extends GroupSizeDraft {
@@ -67,6 +76,7 @@ export interface AsgWizardValues extends GroupSizeDraft {
   healthCheckGracePeriod: string;
   scaling: ScalingChoice;
   policy: TargetTrackingDraft;
+  notifications: WizardNotification[];
   tags: WizardTag[];
 }
 
@@ -104,6 +114,7 @@ export function createInitialValues(): AsgWizardValues {
     maxSize: DEFAULT_CAPACITY,
     scaling: 'none',
     policy: createTargetTrackingDraft(),
+    notifications: [],
     tags: [],
   };
 }
@@ -160,6 +171,18 @@ export function validateGroupSizeStep(values: AsgWizardValues): GroupSizeStepErr
   return { size: validateGroupSize(values), policy };
 }
 
+/** One set of errors per notification. A topic can be in only one of them. */
+export function validateNotifications(
+  notifications: readonly WizardNotification[],
+): NotificationErrors[] {
+  return notifications.map((notification, index) =>
+    validateNotification(
+      notification,
+      notifications.slice(0, index).flatMap((earlier) => earlier.topicArn ?? []),
+    ),
+  );
+}
+
 export function validateWizardTags(tags: readonly WizardTag[]): TagErrors {
   // The wizard's own length message comes first; the shared rules add empty, repeated and aws: keys
   const sharedKeyErrors = validateTagKeys([...tags]);
@@ -194,6 +217,8 @@ export function isStepValid(
       const errors = validateGroupSizeStep(values);
       return !hasErrors(errors.size) && !hasErrors(errors.policy);
     }
+    case STEP_INDEX.notifications:
+      return !validateNotifications(values.notifications).some(hasErrors);
     case STEP_INDEX.tags: {
       const errors = validateWizardTags(values.tags);
       return [...errors.keys, ...errors.values].every((error) => error === null);
@@ -242,6 +267,8 @@ export function toCreateInput(values: AsgWizardValues): CreateAutoScalingGroupIn
     healthCheckType: values.elbHealthCheck ? 'ELB' : 'EC2',
     healthCheckGracePeriod: parseWholeNumber(values.healthCheckGracePeriod) ?? 0,
     ...toGroupSize(values),
+    notifications:
+      values.notifications.length > 0 ? values.notifications.map(toNotification) : undefined,
     tags: values.tags.map((tag) => ({ ...tag, key: tag.key.trim() })),
     scalingPolicy:
       values.scaling === 'target-tracking' ? toTargetTrackingInput(values.policy) : undefined,

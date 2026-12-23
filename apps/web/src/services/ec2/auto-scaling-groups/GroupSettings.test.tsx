@@ -1,0 +1,301 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { ec2Paths } from '../ec2-paths';
+import {
+  GROUP_NAME,
+  GROUPS_PATH,
+  LAUNCH_TEMPLATES_PATH,
+  SUBNET_A,
+  SUBNET_B,
+  TARGET_GROUP_ARN,
+  TARGET_GROUPS_PATH,
+  TEMPLATE_ID,
+  TOPIC_ARN,
+  TOPICS_PATH,
+  VERSIONS_PATH,
+  group,
+  groupApiPath,
+  launchTemplate,
+  subnet,
+  targetGroup,
+  templateVersion,
+} from './asg-test-data';
+
+const SETTINGS_PATH = `${groupApiPath()}/settings`;
+const PROCESSES_PATH = `${groupApiPath()}/suspended-processes`;
+const TAGS_PATH = `${groupApiPath()}/tags`;
+const NOTIFICATIONS_PATH = `${groupApiPath()}/notifications`;
+const GROUP_METRICS_PATH = `${groupApiPath()}/group-metrics`;
+const OTHER_TARGET_GROUP_ARN = `${TARGET_GROUP_ARN}-other`;
+const UPDATED = `Successfully updated Auto Scaling group ${GROUP_NAME}.`;
+
+function mockGroup(overrides: Parameters<typeof group>[0] = {}) {
+  return mockApi({
+    [groupApiPath()]: { body: { autoScalingGroup: group(overrides) } },
+    [GROUPS_PATH]: { body: { autoScalingGroups: [] } },
+    [LAUNCH_TEMPLATES_PATH]: { body: { launchTemplates: [launchTemplate()] } },
+    [VERSIONS_PATH]: {
+      body: {
+        versions: [templateVersion({ versionNumber: 2, defaultVersion: false }), templateVersion()],
+      },
+    },
+    [TARGET_GROUPS_PATH]: {
+      body: {
+        targetGroups: [
+          targetGroup(),
+          targetGroup({ targetGroupArn: OTHER_TARGET_GROUP_ARN, targetGroupName: 'other-tg' }),
+        ],
+      },
+    },
+    '/api/ec2/network/subnets': {
+      body: { subnets: [subnet(SUBNET_A, 'us-east-1a'), subnet(SUBNET_B, 'us-east-1b')] },
+    },
+    [`/api/ec2/network/subnets?vpcId=${subnet(SUBNET_A, 'us-east-1a').vpcId}`]: {
+      body: { subnets: [subnet(SUBNET_A, 'us-east-1a'), subnet(SUBNET_B, 'us-east-1b')] },
+    },
+    [`${groupApiPath()}/activities`]: { body: { activities: [] } },
+    [TOPICS_PATH]: { body: { topics: [{ topicArn: TOPIC_ARN, name: 'ops' }] } },
+    [NOTIFICATIONS_PATH]: {
+      body: {
+        notifications: [{ topicArn: TOPIC_ARN, types: ['autoscaling:EC2_INSTANCE_LAUNCH'] }],
+      },
+    },
+    [`PUT ${SETTINGS_PATH}`]: { status: 204 },
+    [`PUT ${PROCESSES_PATH}`]: { status: 204 },
+    [`PUT ${TAGS_PATH}`]: { status: 204 },
+    [`PUT ${NOTIFICATIONS_PATH}`]: { status: 204 },
+    [`PUT ${GROUP_METRICS_PATH}`]: { status: 204 },
+    [`DELETE ${NOTIFICATIONS_PATH}?topicArn=${encodeURIComponent(TOPIC_ARN)}`]: { status: 204 },
+  });
+}
+
+async function openDialog(user: ReturnType<typeof userEvent.setup>, buttonName: string) {
+  await user.click(await screen.findByRole('button', { name: buttonName }));
+  return within(screen.getByRole('dialog'));
+}
+
+describe('Auto Scaling group settings', () => {
+  it('should save another launch template version', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup();
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit launch template');
+
+    // Act
+    await user.click(await dialog.findByRole('button', { name: /^Version/ }));
+    await user.click(await screen.findByRole('option', { name: /^2/ }));
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText(UPDATED)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([
+      { launchTemplate: { launchTemplateId: TEMPLATE_ID, version: '2' } },
+    ]);
+  });
+
+  it('should attach another target group of the same VPC', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup();
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit load balancing');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: /Existing load balancer target groups/ }));
+    await user.click(await screen.findByRole('option', { name: /other-tg/ }));
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText(UPDATED)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([
+      { targetGroupArns: [TARGET_GROUP_ARN, OTHER_TARGET_GROUP_ARN] },
+    ]);
+  });
+
+  it('should not save a group without a subnet', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup({ subnetIds: [SUBNET_A] });
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit network');
+
+    // Act
+    await user.click(
+      await dialog.findByRole('button', { name: new RegExp(`Remove .*${SUBNET_A}`) }),
+    );
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(
+      dialog.getByText('Choose at least one Availability Zone and subnet.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toHaveLength(0);
+  });
+
+  it('should suspend a process and turn the lifetime and warmup settings off', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup({ maxInstanceLifetime: 604_800, defaultInstanceWarmup: 60 });
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit advanced configurations');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: /Choose processes to suspend/ }));
+    await user.click(await screen.findByRole('option', { name: /AZ rebalance/ }));
+    fireEvent.change(dialog.getByRole('spinbutton', { name: /Maximum instance lifetime/ }), {
+      target: { value: '' },
+    });
+    await user.click(dialog.getByRole('checkbox', { name: /default instance warmup/ }));
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText(UPDATED)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([
+      {
+        defaultCooldown: 300,
+        terminationPolicies: ['Default'],
+        maxInstanceLifetime: null,
+        defaultInstanceWarmup: null,
+        capacityRebalance: false,
+        newInstancesProtectedFromScaleIn: false,
+        deletionProtection: 'none',
+      },
+    ]);
+    expect(getRequestBodies(fetchMock, 'PUT', PROCESSES_PATH)).toEqual([
+      { processes: ['AZRebalance'] },
+    ]);
+  });
+
+  it('should refuse a lifetime above one year', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup();
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit advanced configurations');
+
+    // Act
+    fireEvent.change(dialog.getByRole('spinbutton', { name: /Maximum instance lifetime/ }), {
+      target: { value: '366' },
+    });
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(dialog.getByText(/Enter a whole number of days from 1 to 365/)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toHaveLength(0);
+  });
+
+  it('should save the edited tags', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup();
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    await user.click(await screen.findByRole('tab', { name: 'Tags' }));
+    const dialog = await openDialog(user, 'Edit');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Add tag' }));
+    fireEvent.change(dialog.getAllByPlaceholderText('Enter key')[1] as HTMLElement, {
+      target: { value: 'team' },
+    });
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText(/Successfully updated the tags/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', TAGS_PATH)).toEqual([
+      {
+        tags: [
+          { key: 'Name', value: 'web', propagateAtLaunch: true },
+          { key: 'team', value: '', propagateAtLaunch: true },
+        ],
+      },
+    ]);
+  });
+});
+
+describe('Auto Scaling activity notifications', () => {
+  it('should refuse a second notification for the same topic', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup();
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    await user.click(await screen.findByRole('tab', { name: 'Activity' }));
+    await screen.findByRole('link', { name: 'ops' });
+    const dialog = await openDialog(user, 'Create notification');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: /^SNS topic/ }));
+    await user.click(await screen.findByRole('option', { name: /ops/ }));
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
+
+    // Assert
+    expect(
+      dialog.getByText('The group already has a notification for this topic.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', NOTIFICATIONS_PATH)).toHaveLength(0);
+  });
+
+  it('should change the events of a notification', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup();
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    await user.click(await screen.findByRole('tab', { name: 'Activity' }));
+    await user.click(await screen.findByRole('radio', { name: 'Select ops' }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+    const dialog = within(screen.getByRole('dialog'));
+
+    // Act
+    await user.click(dialog.getByRole('checkbox', { name: /Terminate/ }));
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated the notification for ops.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', NOTIFICATIONS_PATH)).toEqual([
+      {
+        topicArn: TOPIC_ARN,
+        types: ['autoscaling:EC2_INSTANCE_LAUNCH', 'autoscaling:EC2_INSTANCE_TERMINATE'],
+      },
+    ]);
+  });
+
+  it('should delete a notification', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockGroup();
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    await user.click(await screen.findByRole('tab', { name: 'Activity' }));
+    await user.click(await screen.findByRole('radio', { name: 'Select ops' }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    const dialog = within(screen.getByRole('dialog'));
+
+    // Act
+    await user.type(dialog.getByRole('textbox'), 'delete');
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Notification ops was deleted.')).toBeVisible();
+  });
+});
+
+describe('Auto Scaling group metrics', () => {
+  it('should switch the group metrics on', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup();
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    await user.click(await screen.findByRole('tab', { name: 'Monitoring' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Enable' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully enabled group metrics collection.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', GROUP_METRICS_PATH)).toEqual([{ enabled: true }]);
+  });
+});

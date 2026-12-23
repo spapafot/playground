@@ -16,6 +16,7 @@ import {
   validateIntegrations,
   validateLaunchOptions,
   validateLaunchTemplate,
+  validateNotifications,
   validateWizardTags,
   type AsgWizardValues,
 } from './wizard/asg-wizard-model';
@@ -23,6 +24,7 @@ import { GroupSizeStep } from './wizard/GroupSizeStep';
 import { IntegrationsStep } from './wizard/IntegrationsStep';
 import { LaunchOptionsStep } from './wizard/LaunchOptionsStep';
 import { LaunchTemplateStep } from './wizard/LaunchTemplateStep';
+import { NotificationsStep } from './wizard/NotificationsStep';
 import { ReviewStep } from './wizard/ReviewStep';
 import { TagsStep } from './wizard/TagsStep';
 
@@ -157,6 +159,22 @@ export function CreateAutoScalingGroupPage() {
               : { size: {}, policy: {} }
           }
           onChange={change}
+        />
+      ),
+    },
+    {
+      title: STEP_TITLES[STEP_INDEX.notifications],
+      info: <InfoLink topic="Add notifications" />,
+      description:
+        'Send notifications to SNS topics whenever Amazon EC2 Auto Scaling launches or terminates the EC2 instances in your Auto Scaling group.',
+      isOptional: true,
+      content: (
+        <NotificationsStep
+          notifications={values.notifications}
+          errors={
+            showsErrors(STEP_INDEX.notifications) ? validateNotifications(values.notifications) : []
+          }
+          onChange={(notifications) => change({ notifications })}
         />
       ),
     },
