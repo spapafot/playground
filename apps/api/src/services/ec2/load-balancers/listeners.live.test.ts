@@ -16,6 +16,7 @@ import type {
 } from './listeners-service.js';
 
 const REQUEST_TIMEOUT_MS = 10_000;
+const CERTIFICATE_WAIT = { timeout: 10_000, interval: 250 };
 const app = liveApp();
 const config = loadConfig();
 const clients = new ClientFactory(config, new EmulatorConnection(config));
@@ -137,9 +138,11 @@ describeLive('EC2 listeners against the emulator', () => {
     await send(`/load-balancers/classic/${classicName}`, 'DELETE');
     for (const name of groupNames) await send(`/target-groups/${name}`, 'DELETE');
     for (const CertificateArn of await findCertificates()) {
-      await getAcm()
-        .send(new DeleteCertificateCommand({ CertificateArn }))
-        .catch(() => undefined);
+      // A certificate stays in use for a moment after its listener is gone
+      await vi.waitFor(
+        () => getAcm().send(new DeleteCertificateCommand({ CertificateArn })),
+        CERTIFICATE_WAIT,
+      );
     }
   });
 
