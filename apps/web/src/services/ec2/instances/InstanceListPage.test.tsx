@@ -213,6 +213,55 @@ describe('InstanceListPage', () => {
       ).toBeInTheDocument();
     });
 
+    it('should save the filter as a set and use, update and delete it', async () => {
+      // Arrange
+      window.localStorage.clear();
+      mockRunningAndStopped();
+      const user = userEvent.setup();
+      renderApp(`${ec2Paths.instances}?state=running`);
+      await screen.findByRole('link', { name: INSTANCE_ID });
+      const chooseAction = async (name: string) => {
+        await user.click(screen.getByRole('button', { name: 'Filter set actions' }));
+        await user.click(await screen.findByRole('menuitem', { name }));
+      };
+
+      // Act: save the filter
+      await chooseAction('Save as new filter set');
+      let dialog = await screen.findByRole('dialog', { name: 'Save filter set' });
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(within(dialog).getByText('Enter a name.')).toBeInTheDocument();
+      await user.type(within(dialog).getByRole('textbox', { name: 'Filter set name' }), 'Up');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('Successfully saved filter set Up')).toBeInTheDocument();
+
+      // Act: clear the filter, then choose the set
+      await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+      expect(await screen.findByRole('link', { name: STOPPED_ID })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Saved filter sets/ }));
+      await user.click(await screen.findByRole('option', { name: 'Up' }));
+
+      // Assert
+      expect(
+        await screen.findByRole('button', { name: 'Remove token Instance state = running' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: STOPPED_ID })).not.toBeInTheDocument();
+
+      // Act: update and delete it
+      await chooseAction('Update current filter set');
+      expect(await screen.findByText('Successfully updated filter set Up')).toBeInTheDocument();
+      await chooseAction('Delete current filter set');
+      dialog = await screen.findByRole('dialog', { name: 'Delete filter set' });
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert: the filter of the list stays
+      expect(await screen.findByText('Successfully deleted filter set Up')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Remove token Instance state = running' }),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Saved filter sets/ }));
+      expect(await screen.findByText('No filter sets')).toBeInTheDocument();
+    });
+
     it('should drop the filter when a link opens the list without one', async () => {
       // Arrange
       const user = userEvent.setup();

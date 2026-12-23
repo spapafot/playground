@@ -278,6 +278,37 @@ async function showList(page) {
   await row.getByText(renamedName).waitFor();
 }
 
+async function useFilterSets(page) {
+  log('Save, use and delete a filter set');
+  const chooseAction = async (name) => {
+    await page.getByRole('button', { name: 'Filter set actions' }).click();
+    await page.getByRole('menuitem', { name }).click();
+  };
+  const row = page.getByRole('row').filter({ hasText: instanceId });
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/instances?state=stopped`,
+    page.getByText('0 matches').first(),
+  );
+  await chooseAction('Save as new filter set');
+  const dialog = page.getByRole('dialog', { name: 'Save filter set' });
+  await dialog.getByRole('textbox', { name: 'Filter set name' }).fill('Stopped instances');
+  await screenshot(page, 'save-filter-set');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectFlash(page, 'Successfully saved filter set Stopped instances');
+
+  await openPage(page, `${BASE_URL}/ec2/instances`, row);
+  await page.getByRole('button', { name: /Saved filter sets/ }).click();
+  await page.getByRole('option', { name: 'Stopped instances' }).click();
+  await page.getByRole('button', { name: 'Remove token Instance state = stopped' }).waitFor();
+  await screenshot(page, 'saved-filter-set');
+  await chooseAction('Delete current filter set');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, 'Successfully deleted filter set Stopped instances');
+  await page.getByRole('button', { name: 'Clear filters' }).first().click();
+  await row.waitFor();
+}
+
 async function showDetails(page) {
   log('Instance details');
   await openPage(
@@ -446,6 +477,22 @@ async function showInstanceTypes(page) {
     .click();
   await page.getByText('On-Demand Ubuntu Pro pricing').first().waitFor();
   await screenshot(page, 'instance-type-split-panel');
+
+  log('Download the list, launch with the selected type');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Download list CSV' }).click();
+  const csv = readFileSync(await (await download).path(), 'utf8');
+  if (!csv.split('\r\n')[1]?.startsWith(`${INSTANCE_TYPE},`)) {
+    throw new Error(`The CSV file does not start with the filtered type: ${csv.slice(0, 200)}`);
+  }
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Launch instance' }).click();
+  await page.waitForURL(new RegExp(`/ec2/instances/launch\\?instanceType=${INSTANCE_TYPE}`));
+  await page
+    .getByRole('button', { name: /^Instance type/ })
+    .filter({ hasText: INSTANCE_TYPE })
+    .waitFor();
 }
 
 async function cleanUp() {
@@ -495,6 +542,7 @@ async function run() {
   try {
     await warmUp(page);
     await showList(page);
+    await useFilterSets(page);
     await showDetails(page);
     await troubleshoot(page);
     await createImage(page);

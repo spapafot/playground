@@ -1,5 +1,6 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 import CollectionPreferences from '@cloudscape-design/components/collection-preferences';
 import Header from '@cloudscape-design/components/header';
 import Pagination from '@cloudscape-design/components/pagination';
@@ -11,9 +12,13 @@ import { useMemo, useState } from 'react';
 import { EmptyState } from '../../../components/EmptyState';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { useFollowLink } from '../../../components/RouterLink';
 import { useSplitPanel } from '../../../shell/split-panel';
+import { downloadTextFile } from '../../../utils/download-text-file';
+import { toCsv } from '../../cloudwatch/logs/logs-export';
 import { useEc2Collection } from '../components/use-ec2-collection';
 import { formatElapsedTime } from '../ec2-format';
+import { ec2Paths } from '../ec2-paths';
 import { useInstanceTypes } from '../shared/instance-types-queries';
 import {
   DEFAULT_INSTANCE_TYPE_COLUMN_IDS,
@@ -34,6 +39,17 @@ const DEFAULT_CONTENT_DISPLAY = INSTANCE_TYPE_COLUMNS.map((column) => ({
   visible: DEFAULT_COLUMN_IDS.has(column.id),
 }));
 
+const CSV_FILE_NAME = 'instance-types.csv';
+
+/** Every column, shown or not, because the file is for further review. */
+function downloadCsv(rows: readonly InstanceTypeRow[]): void {
+  const csv = toCsv(
+    INSTANCE_TYPE_COLUMNS.map((column) => column.header),
+    rows.map((row) => INSTANCE_TYPE_COLUMNS.map((column) => String(column.cell(row)))),
+  );
+  downloadTextFile(CSV_FILE_NAME, csv, 'text/csv');
+}
+
 interface ListPreferences {
   pageSize: number;
   contentDisplay: ReadonlyArray<{ id: string; visible: boolean }>;
@@ -41,6 +57,7 @@ interface ListPreferences {
 
 export function InstanceTypeListPage() {
   const instanceTypes = useInstanceTypes();
+  const followLink = useFollowLink();
   const [preferences, setPreferences] = useState<ListPreferences>({
     pageSize: DEFAULT_PAGE_SIZE,
     contentDisplay: DEFAULT_CONTENT_DISPLAY,
@@ -140,6 +157,29 @@ export function InstanceTypeListPage() {
                   loading={instanceTypes.isFetching && !instanceTypes.isPending}
                   onClick={() => void instanceTypes.refetch()}
                 />
+                <ButtonDropdown
+                  items={[
+                    {
+                      id: 'download-csv',
+                      text: 'Download list CSV',
+                      disabled: collection.allPageItems.length === 0,
+                      disabledReason: 'No instance types match the filter.',
+                    },
+                    {
+                      id: 'launch',
+                      text: 'Launch instance',
+                      href: ec2Paths.launchInstance({ instanceType: selected?.instanceType }),
+                      disabled: !selected,
+                      disabledReason: 'Select one instance type.',
+                    },
+                  ]}
+                  onItemClick={({ detail }) => {
+                    if (detail.id === 'download-csv') downloadCsv(collection.allPageItems);
+                  }}
+                  onItemFollow={followLink}
+                >
+                  Actions
+                </ButtonDropdown>
               </SpaceBetween>
             }
           >

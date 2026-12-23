@@ -29,6 +29,8 @@ export interface LaunchInstanceOptions {
   fromInstanceId?: string;
   /** "Launch instance(s) onto host" preselects this Dedicated Host. */
   hostId?: string;
+  /** "Launch instance" of the Instance types list preselects this type. */
+  instanceType?: string;
 }
 
 export const LAUNCH_INSTANCE_SEARCH_PARAMS = {
@@ -37,6 +39,7 @@ export const LAUNCH_INSTANCE_SEARCH_PARAMS = {
   version: 'version',
   fromInstanceId: 'fromInstanceId',
   hostId: 'hostId',
+  instanceType: 'instanceType',
 } as const satisfies Record<keyof LaunchInstanceOptions, string>;
 
 export const CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS = {
@@ -75,6 +78,7 @@ export const ec2Paths = {
       [LAUNCH_INSTANCE_SEARCH_PARAMS.version]: options.version,
       [LAUNCH_INSTANCE_SEARCH_PARAMS.fromInstanceId]: options.fromInstanceId,
       [LAUNCH_INSTANCE_SEARCH_PARAMS.hostId]: options.hostId,
+      [LAUNCH_INSTANCE_SEARCH_PARAMS.instanceType]: options.instanceType,
     }),
   instancePattern: `${INSTANCES_PATH}/:instanceId`,
   instance: (instanceId: string) => child(INSTANCES_PATH, instanceId),

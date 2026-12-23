@@ -51,7 +51,7 @@ import { StorageSection } from './StorageSection';
 import { SummaryPanel } from './SummaryPanel';
 import { useLaunchForm } from './use-launch-form';
 import { useSourceTemplate } from './use-source-template';
-import { useTargetHost } from './use-target-host';
+import { usePresetInstanceType } from './use-preset-instance-type';
 
 import './launch.css';
 
@@ -107,7 +107,10 @@ export function LaunchInstancePage() {
   const templateParam = searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.launchTemplateId);
   const isFromTemplate = templateParam !== null;
   const targetHostId = searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.hostId);
-  const { isReady: isTargetReady, instanceType: targetType } = useTargetHost(targetHostId);
+  const { isReady: isTypeReady, instanceType: presetType } = usePresetInstanceType(
+    targetHostId,
+    searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.instanceType),
+  );
 
   const form = useLaunchForm(
     'launch',
@@ -180,11 +183,11 @@ export function LaunchInstancePage() {
   // The AMI of ?imageId=, or the console's default, once the AMIs are known
   useEffect(() => {
     if (isFromTemplate || fromInstanceId) return;
-    if (appliedDefaultImage.current || products.length === 0 || !isTargetReady) return;
+    if (appliedDefaultImage.current || products.length === 0 || !isTypeReady) return;
     appliedDefaultImage.current = true;
     const image = imageOf(imageIdParam) ?? defaultImageOf(products);
-    if (targetType) update({ instanceType: targetType.instanceType });
-    if (image) selectImage(imageForType(products, image, targetType));
+    if (presetType) update({ instanceType: presetType.instanceType });
+    if (image) selectImage(imageForType(products, image, presetType));
   }, [
     isFromTemplate,
     fromInstanceId,
@@ -192,8 +195,8 @@ export function LaunchInstancePage() {
     imageIdParam,
     imageOf,
     selectImage,
-    isTargetReady,
-    targetType,
+    isTypeReady,
+    presetType,
     update,
   ]);
 

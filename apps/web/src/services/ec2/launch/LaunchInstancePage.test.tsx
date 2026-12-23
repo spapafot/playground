@@ -429,6 +429,23 @@ describe('LaunchInstancePage', () => {
       });
     });
 
+    it('should start with the type of the Instance types list and an AMI for it', async () => {
+      // Arrange
+      mockApi(launchFormRoutes(hostRoutes));
+
+      // Act
+      renderApp(ec2Paths.launchInstance({ instanceType: 't4g.micro' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: /^Instance type/ })).toHaveTextContent(
+          't4g.micro',
+        ),
+      );
+      expect(await screen.findByText(AL2023_TITLE)).toBeInTheDocument();
+      expect(screen.getAllByText(armImage().imageId).length).toBeGreaterThan(0);
+    });
+
     it('should ask for a host and refuse one that does not take the type', async () => {
       // Arrange
       const user = userEvent.setup();
