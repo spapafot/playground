@@ -4,6 +4,7 @@ import {
   DescribeClustersCommand,
   DescribeServicesCommand,
   ECSClient,
+  type ServiceConnectService,
   UpdateClusterCommand,
   UpdateServiceCommand,
 } from '@aws-sdk/client-ecs';
@@ -64,6 +65,17 @@ const CONNECTED_SERVICE = {
   status: 'ACTIVE',
   deployments: [{ status: 'PRIMARY', serviceConnectConfiguration: SDK_SERVICE_CONNECT }],
 };
+function connectedService(...endpoints: ServiceConnectService[]) {
+  return {
+    ...CONNECTED_SERVICE,
+    deployments: [
+      {
+        status: 'PRIMARY',
+        serviceConnectConfiguration: { ...SDK_SERVICE_CONNECT, services: endpoints },
+      },
+    ],
+  };
+}
 const CLUSTER_BODY = { clusterName: 'prod', containerInsights: 'disabled' };
 
 function createServiceInput() {
@@ -103,7 +115,14 @@ describe('ECS Service Connect', () => {
       // Assert
       expect(response).toMatchObject({
         status: 201,
-        body: { service: { serviceConnect: SERVICE_CONNECT } },
+        body: {
+          service: {
+            serviceConnect: {
+              ...SERVICE_CONNECT,
+              endpoints: [{ ...SERVICE_CONNECT.endpoints[0], hasOtherSettings: false }],
+            },
+          },
+        },
       });
       expect(createServiceInput()?.serviceConnectConfiguration).toEqual(SDK_SERVICE_CONNECT);
       expect(cloudMapMock.commandCalls(CreateHttpNamespaceCommand)).toHaveLength(0);
@@ -245,6 +264,113 @@ describe('ECS Service Connect', () => {
         ],
       });
     });
+
+    it('should start a port that was removed and added again without the earlier settings', async () => {
+      // Arrange
+      const endpoint = { portName: 'http', clientAliases: [{ port: 80 }] };
+      ecsMock.on(DescribeServicesCommand).resolves({
+        services: [connectedService({ ...endpoint, ingressPortOverride: 15000 })],
+      });
+
+      // Act
+      await callRoute(services, SERVICE_PATH, 'PATCH', {
+        serviceConnect: {
+          namespace: 'shop',
+          endpoints: [{ portName: 'http', port: 80, isNew: true }],
+        },
+      });
+
+      // Assert
+      expect(updateServiceInput()?.serviceConnectConfiguration?.services).toEqual([endpoint]);
+    });
+
+    it('should read and keep an endpoint without a client alias', async () => {
+      // Arrange
+      const timeout = { idleTimeoutSeconds: 120 };
+      ecsMock
+        .on(DescribeServicesCommand)
+        .resolves({ services: [connectedService({ portName: 'http', timeout })] });
+
+      // Act
+      const read = await callRoute(services, SERVICE_PATH);
+      await callRoute(services, SERVICE_PATH, 'PATCH', {
+        serviceConnect: {
+          namespace: 'shop',
+          endpoints: [{ portName: 'http', discoveryName: 'web' }],
+        },
+      });
+
+      // Assert
+      expect(read.body).toMatchObject({
+        service: { serviceConnect: { endpoints: [{ dnsName: null, port: null }] } },
+      });
+      expect(updateServiceInput()?.serviceConnectConfiguration?.services).toEqual([
+        { portName: 'http', discoveryName: 'web', timeout },
+      ]);
+    });
+
+    it('should remove only the first alias when its port is emptied', async () => {
+      // Arrange
+      const otherAlias = { port: 9090, dnsName: 'old-web.shop' };
+      ecsMock.on(DescribeServicesCommand).resolves({
+        services: [
+          connectedService({ portName: 'http', clientAliases: [{ port: 80 }, otherAlias] }),
+        ],
+      });
+
+      // Act
+      await callRoute(services, SERVICE_PATH, 'PATCH', {
+        serviceConnect: { namespace: 'shop', endpoints: [{ portName: 'http' }] },
+      });
+
+      // Assert
+      expect(updateServiceInput()?.serviceConnectConfiguration?.services).toEqual([
+        { portName: 'http', clientAliases: [otherAlias] },
+      ]);
+    });
+
+    it('should refuse a DNS name without a port, which ECS would drop', async () => {
+      // Act
+      const response = await callRoute(services, SERVICE_PATH, 'PATCH', {
+        serviceConnect: {
+          namespace: 'shop',
+          endpoints: [{ portName: 'http', dnsName: 'web.shop' }],
+        },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ecsMock.commandCalls(UpdateServiceCommand)).toHaveLength(0);
+    });
+
+    it.each<[string, Partial<ServiceConnectService>, boolean]>([
+      ['only what the form shows', { clientAliases: [{ port: 80, dnsName: 'web' }] }, false],
+      ['a timeout', { timeout: { idleTimeoutSeconds: 120 } }, true],
+      ['TLS', { tls: { issuerCertificateAuthority: {} } }, true],
+      ['a port override', { ingressPortOverride: 15000 }, true],
+      ['a second alias', { clientAliases: [{ port: 80 }, { port: 81 }] }, true],
+      [
+        'test traffic rules',
+        { clientAliases: [{ port: 80, testTrafficRules: { header: { name: 'x-test' } } }] },
+        true,
+      ],
+    ])(
+      'should tell whether an endpoint has settings without a field: %s',
+      async (_case, settings, hasOtherSettings) => {
+        // Arrange
+        ecsMock
+          .on(DescribeServicesCommand)
+          .resolves({ services: [connectedService({ portName: 'http', ...settings })] });
+
+        // Act
+        const response = await callRoute(services, SERVICE_PATH);
+
+        // Assert
+        expect(response.body).toMatchObject({
+          service: { serviceConnect: { endpoints: [{ hasOtherSettings }] } },
+        });
+      },
+    );
 
     it.each([
       ['turn Service Connect off for null', null, { enabled: false }],

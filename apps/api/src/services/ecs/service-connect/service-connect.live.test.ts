@@ -147,15 +147,16 @@ describeLive('ECS Service Connect (live)', () => {
     SLOW_TEST_TIMEOUT_MS,
   );
 
+  async function readConfiguration(): Promise<ServiceConnectConfiguration | undefined> {
+    const { services } = await getEcs().send(
+      new DescribeServicesCommand({ cluster: fixture.clusterName, services: ['web'] }),
+    );
+    return services?.[0]?.deployments?.find(({ status }) => status === 'PRIMARY')
+      ?.serviceConnectConfiguration;
+  }
+
   it('should keep the settings that the form does not show', async () => {
     // Arrange
-    const readConfiguration = async (): Promise<ServiceConnectConfiguration | undefined> => {
-      const { services } = await getEcs().send(
-        new DescribeServicesCommand({ cluster: fixture.clusterName, services: ['web'] }),
-      );
-      return services?.[0]?.deployments?.find(({ status }) => status === 'PRIMARY')
-        ?.serviceConnectConfiguration;
-    };
     await getEcs().send(
       new UpdateServiceCommand({
         cluster: fixture.clusterName,
@@ -196,6 +197,30 @@ describeLive('ECS Service Connect (live)', () => {
         { ...before?.services?.[0], clientAliases: [{ port: 8080, dnsName: 'store.internal' }] },
       ],
     });
+  });
+
+  it('should start an endpoint without a client alias and without the earlier settings', async () => {
+    // Act: the user removes the port, adds it again and empties its port field
+    await sendOk(`${fixture.clusterPath}/services/web`, 'PATCH', {
+      serviceConnect: {
+        namespace,
+        endpoints: [{ portName: 'http', discoveryName: 'web', isNew: true }],
+      },
+    });
+
+    // Assert
+    expect((await readConfiguration())?.services).toEqual([
+      { portName: 'http', discoveryName: 'web' },
+    ]);
+    expect((await readService('web')).serviceConnect?.endpoints).toEqual([
+      {
+        portName: 'http',
+        discoveryName: 'web',
+        dnsName: null,
+        port: null,
+        hasOtherSettings: false,
+      },
+    ]);
   });
 
   it('should turn Service Connect off again', async () => {

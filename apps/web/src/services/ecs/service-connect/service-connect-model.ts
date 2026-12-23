@@ -9,7 +9,12 @@ export interface EndpointValues {
   portName: string | null;
   discoveryName: string;
   dnsName: string;
+  /** Empty for an endpoint without a client alias. */
   port: string;
+  /** The port that the service has this endpoint for; null for a row that was added. */
+  loadedPortName: string | null;
+  /** The loaded endpoint has settings without a field here. They belong to its port. */
+  hasOtherSettings: boolean;
 }
 
 export interface ServiceConnectValues {
@@ -39,10 +44,21 @@ export interface ServiceConnectSource {
 /** Mirror of the "serviceConnect" body of the service routes. */
 export interface ServiceConnectInput {
   namespace: string;
-  endpoints: { portName: string; discoveryName?: string; dnsName?: string; port: number }[];
+  endpoints: EndpointInput[];
 }
 
-export type EndpointErrors = Partial<Record<keyof EndpointValues, string>>;
+interface EndpointInput {
+  portName: string;
+  discoveryName?: string;
+  dnsName?: string;
+  port?: number;
+  /** An update then does not keep the settings of an earlier endpoint with the same port. */
+  isNew?: boolean;
+}
+
+export type EndpointErrors = Partial<
+  Record<'portName' | 'discoveryName' | 'dnsName' | 'port', string>
+>;
 export interface ServiceConnectErrors {
   namespace?: string;
   /** About the list as a whole. */
@@ -79,6 +95,8 @@ export function toEndpoint(port: NamedPort | undefined): EndpointValues {
     discoveryName: '',
     dnsName: '',
     port: port ? String(port.containerPort) : '',
+    loadedPortName: null,
+    hasOtherSettings: false,
   };
 }
 
@@ -106,6 +124,8 @@ export function fromServiceConnect(settings: ServiceConnectSettings | null): Sto
           discoveryName: endpoint.discoveryName ?? '',
           dnsName: endpoint.dnsName ?? '',
           port: endpoint.port === null ? '' : String(endpoint.port),
+          loadedPortName: endpoint.portName,
+          hasOtherSettings: endpoint.hasOtherSettings,
         }))
       : null,
   };
@@ -124,10 +144,19 @@ function clientAddress(endpoint: EndpointValues): string {
   return `${name ?? ''}:${endpoint.port.trim()}`;
 }
 
-function validatePort(port: string): string | undefined {
+function validatePort(
+  endpoint: EndpointValues,
+  earlier: readonly EndpointValues[],
+): string | undefined {
+  const port = endpoint.port.trim();
+  if (!port) return endpoint.dnsName ? 'Enter a port for the DNS name.' : undefined;
   const number = Number(port);
-  const isPort = WHOLE_NUMBER_PATTERN.test(port.trim()) && number >= 1 && number <= MAX_PORT;
-  return isPort ? undefined : `Enter a port from 1 to ${MAX_PORT}.`;
+  if (!WHOLE_NUMBER_PATTERN.test(port) || number < 1 || number > MAX_PORT) {
+    return `Enter a port from 1 to ${MAX_PORT}.`;
+  }
+  return earlier.some((other) => clientAddress(other) === clientAddress(endpoint))
+    ? 'Another row has this DNS name and port.'
+    : undefined;
 }
 
 function validateEndpoint(
@@ -149,11 +178,7 @@ function validateEndpoint(
     errors.dnsName =
       'Use up to 127 lowercase letters, numbers, underscores, hyphens and periods, not starting with a hyphen.';
   }
-  errors.port =
-    validatePort(endpoint.port) ??
-    (earlier.some((other) => clientAddress(other) === clientAddress(endpoint))
-      ? 'Another row has this DNS name and port.'
-      : undefined);
+  errors.port = validatePort(endpoint, earlier);
   return errors;
 }
 
@@ -194,7 +219,8 @@ export function toServiceConnectInput(
             portName: endpoint.portName ?? '',
             discoveryName: endpoint.discoveryName || undefined,
             dnsName: endpoint.dnsName || undefined,
-            port: Number(endpoint.port),
+            port: endpoint.port.trim() ? Number(endpoint.port) : undefined,
+            isNew: endpoint.portName !== endpoint.loadedPortName || undefined,
           })),
   };
 }

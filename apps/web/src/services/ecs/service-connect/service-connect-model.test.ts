@@ -18,7 +18,15 @@ const PORTS = [
 ];
 
 function endpoint(values: Partial<EndpointValues> = {}): EndpointValues {
-  return { portName: 'http', discoveryName: '', dnsName: '', port: '80', ...values };
+  return {
+    portName: 'http',
+    discoveryName: '',
+    dnsName: '',
+    port: '80',
+    loadedPortName: null,
+    hasOtherSettings: false,
+    ...values,
+  };
 }
 
 function server(endpoints: EndpointValues[], namespace = 'shop'): ServiceConnectValues {
@@ -73,7 +81,8 @@ describe('service-connect-model', () => {
       ['an upper case discovery name', endpoint({ discoveryName: 'Web' }), 'discoveryName'],
       ['a DNS name that starts with a hyphen', endpoint({ dnsName: '-web' }), 'dnsName'],
       ['a port above 65535', endpoint({ port: '65536' }), 'port'],
-      ['a port that is no number', endpoint({ port: '' }), 'port'],
+      ['a port that is no number', endpoint({ port: 'http' }), 'port'],
+      ['a DNS name without a port', endpoint({ dnsName: 'web', port: '' }), 'port'],
     ] as const)('should refuse %s', (_case, row, field) => {
       expect(validateServiceConnect(server([row]), PORTS).rows[0]?.[field]).toBeDefined();
     });
@@ -98,8 +107,14 @@ describe('service-connect-model', () => {
       expect(errors.rows[1]?.port).toBe('Another row has this DNS name and port.');
     });
 
+    it('should take endpoints without a client alias', () => {
+      const rows = [endpoint({ port: '' }), endpoint({ portName: 'admin', port: ' ' })];
+
+      expect(hasServiceConnectErrors(validateServiceConnect(server(rows), PORTS))).toBe(false);
+    });
+
     it('should not check the port mappings of a client-only service', () => {
-      const values = { ...server([endpoint({ port: '' })]), mode: 'client' as const };
+      const values = { ...server([endpoint({ port: '0' })]), mode: 'client' as const };
 
       expect(hasServiceConnectErrors(validateServiceConnect(values, []))).toBe(false);
     });
@@ -109,7 +124,22 @@ describe('service-connect-model', () => {
     // Arrange
     const settings = {
       namespace: 'shop',
-      endpoints: [{ portName: 'http', discoveryName: 'web', dnsName: null, port: 8080 }],
+      endpoints: [
+        {
+          portName: 'http',
+          discoveryName: 'web',
+          dnsName: null,
+          port: 8080,
+          hasOtherSettings: true,
+        },
+        {
+          portName: 'admin',
+          discoveryName: null,
+          dnsName: null,
+          port: null,
+          hasOtherSettings: false,
+        },
+      ],
     };
 
     // Act
@@ -121,7 +151,16 @@ describe('service-connect-model', () => {
     // Assert
     expect(toServiceConnectInput(values)).toEqual({
       namespace: 'shop',
-      endpoints: [{ portName: 'http', discoveryName: 'web', dnsName: undefined, port: 8080 }],
+      endpoints: [{ portName: 'http', discoveryName: 'web', port: 8080 }, { portName: 'admin' }],
     });
+  });
+
+  it.each([
+    ['another port alias than the loaded one', endpoint({ loadedPortName: 'admin' })],
+    ['a row that was added', endpoint()],
+  ])('should send %s as new', (_case, row) => {
+    expect(toServiceConnectInput(server([row]))?.endpoints).toEqual([
+      { portName: 'http', port: 80, isNew: true },
+    ]);
   });
 });

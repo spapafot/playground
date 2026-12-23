@@ -25,8 +25,18 @@ const CREATE_API_PATH = clusterApiUrl(CLUSTER, '/services');
 const SERVICE_API_PATH = clusterApiUrl(CLUSTER, `/services/${SERVICE}`);
 const SETTINGS: ServiceConnectSettings = {
   namespace: 'shop',
-  endpoints: [{ portName: 'http', discoveryName: 'web', dnsName: 'web.shop', port: 8080 }],
+  endpoints: [
+    {
+      portName: 'http',
+      discoveryName: 'web',
+      dnsName: 'web.shop',
+      port: 8080,
+      hasOtherSettings: false,
+    },
+  ],
 };
+const ENDPOINT = SETTINGS.endpoints[0]!;
+const OTHER_SETTINGS_TEXT = /^This endpoint has settings without a field here, such as timeouts/;
 
 function routes(serviceConnect: ServiceConnectSettings | null = null, extra: Routes = {}): Routes {
   const detail = serviceDetail(CLUSTER, SERVICE, { serviceConnect });
@@ -76,7 +86,7 @@ describe('Service Connect', () => {
         expect.objectContaining({
           serviceConnect: {
             namespace: 'shop',
-            endpoints: [{ portName: 'http', dnsName: 'web.internal', port: 80 }],
+            endpoints: [{ portName: 'http', dnsName: 'web.internal', port: 80, isNew: true }],
           },
         }),
       ]);
@@ -130,6 +140,72 @@ describe('Service Connect', () => {
       );
     });
 
+    it('should update a service whose endpoint has no client alias', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        routes({ ...SETTINGS, endpoints: [{ ...ENDPOINT, dnsName: null, port: null }] }),
+      );
+      await openUpdateForm();
+      const discoveryName = await screen.findByRole('textbox', { name: 'Discovery name 1' });
+
+      // Act
+      await user.type(discoveryName, '-2');
+      await user.click(screen.getByRole('button', { name: 'Update' }));
+
+      // Assert
+      expect(await screen.findByText(`Service ${SERVICE} has been updated.`)).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', SERVICE_API_PATH)).toEqual([
+        expect.objectContaining({
+          serviceConnect: {
+            namespace: 'shop',
+            endpoints: [{ portName: 'http', discoveryName: 'web-2' }],
+          },
+        }),
+      ]);
+    });
+
+    it('should send a port that was removed and added again as new', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        routes({ ...SETTINGS, endpoints: [{ ...ENDPOINT, hasOtherSettings: true }] }),
+      );
+      await openUpdateForm();
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Remove http' }));
+      await user.click(screen.getByRole('button', { name: 'Add port mapping' }));
+
+      // Assert
+      expect(screen.queryByText(OTHER_SETTINGS_TEXT)).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Update' }));
+      expect(await screen.findByText(`Service ${SERVICE} has been updated.`)).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', SERVICE_API_PATH)).toEqual([
+        expect.objectContaining({
+          serviceConnect: {
+            namespace: 'shop',
+            endpoints: [{ portName: 'http', port: 80, isNew: true }],
+          },
+        }),
+      ]);
+    });
+
+    it.each([
+      ['say what goes with another port alias', true, 1],
+      ['say nothing when the endpoint has only what the form shows', false, 0],
+    ])('should %s', async (_case, hasOtherSettings, count) => {
+      // Arrange
+      mockApi(routes({ ...SETTINGS, endpoints: [{ ...ENDPOINT, hasOtherSettings }] }));
+
+      // Act
+      await openUpdateForm();
+
+      // Assert
+      expect(await screen.findByRole('button', { name: /Port alias 1 http$/ })).toBeVisible();
+      expect(screen.queryAllByText(OTHER_SETTINGS_TEXT)).toHaveLength(count);
+    });
+
     it('should send null when Service Connect is turned off', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -158,8 +234,8 @@ describe('Service Connect', () => {
           {
             namespace: NAMESPACE_ARN,
             endpoints: [
-              { portName: 'http', discoveryName: 'web', dnsName: 'web.internal', port: 80 },
-              { portName: 'admin', discoveryName: null, dnsName: null, port: 81 },
+              { ...ENDPOINT, dnsName: 'web.internal', port: 80 },
+              { ...ENDPOINT, portName: 'admin', discoveryName: null, dnsName: null, port: 81 },
             ],
           },
           {

@@ -14,7 +14,10 @@ export interface ServiceConnectEndpoint {
   portName: string;
   discoveryName: string | null;
   dnsName: string | null;
+  /** null for an endpoint without a client alias. */
   port: number | null;
+  /** The endpoint has settings that the form has no field for. */
+  hasOtherSettings: boolean;
 }
 
 export interface ServiceConnectSettings {
@@ -28,6 +31,13 @@ export interface ServiceConnectSettings {
 export function currentServiceConnect(service: Service): ServiceConnectConfiguration | undefined {
   return service.deployments?.find(({ status }) => status === PRIMARY_DEPLOYMENT)
     ?.serviceConnectConfiguration;
+}
+
+function hasOtherSettings(endpoint: ServiceConnectService): boolean {
+  const { timeout, tls, ingressPortOverride } = endpoint;
+  const [alias, ...otherAliases] = endpoint.clientAliases ?? [];
+  const settings = [timeout, tls, ingressPortOverride, alias?.testTrafficRules];
+  return otherAliases.length > 0 || settings.some((setting) => setting !== undefined);
 }
 
 /** null means turned off. */
@@ -44,6 +54,7 @@ export function toServiceConnectSettings(service: Service): ServiceConnectSettin
         discoveryName: endpoint.discoveryName ?? null,
         dnsName: alias?.dnsName ?? null,
         port: alias?.port ?? null,
+        hasOtherSettings: hasOtherSettings(endpoint),
       };
     }),
   };
@@ -57,18 +68,21 @@ function mergeEndpoint(
   current: ServiceConnectService | undefined,
 ): ServiceConnectService {
   const [firstAlias, ...otherAliases] = current?.clientAliases ?? [];
+  const clientAliases =
+    port === undefined ? otherAliases : [{ ...firstAlias, port, dnsName }, ...otherAliases];
   return {
     ...current,
     portName,
     discoveryName,
-    clientAliases: [{ ...firstAlias, port, dnsName }, ...otherAliases],
+    clientAliases: clientAliases.length > 0 ? clientAliases : undefined,
   };
 }
 
 /**
  * Makes the namespace when it does not exist yet, and answers what ECS is told. UpdateService
  * replaces the whole configuration, so an update passes the current one. Endpoints are matched by
- * their port name, and one that was removed takes its settings with it.
+ * their port name, and one that was removed takes its settings with it, also when the same port was
+ * added again.
  */
 export async function prepareServiceConnect(
   context: EcsContext,
@@ -84,7 +98,9 @@ export async function prepareServiceConnect(
     services: input.endpoints.map((endpoint) =>
       mergeEndpoint(
         endpoint,
-        current?.services?.find(({ portName }) => portName === endpoint.portName),
+        endpoint.isNew
+          ? undefined
+          : current?.services?.find(({ portName }) => portName === endpoint.portName),
       ),
     ),
   };

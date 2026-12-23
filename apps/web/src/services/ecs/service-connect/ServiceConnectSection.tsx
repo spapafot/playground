@@ -34,6 +34,9 @@ const MODE_ITEMS: { value: ServiceConnectMode; label: string; description: strin
   },
 ];
 
+const OTHER_SETTINGS_TEXT =
+  'This endpoint has settings without a field here, such as timeouts, a port override or further aliases. They go when you choose another port alias.';
+
 function toPortOption({ name, containerPort }: NamedPort) {
   return { value: name, label: name, description: `Container port ${containerPort}` };
 }
@@ -76,6 +79,7 @@ function EndpointsEditor({ form, errors }: EndpointsEditorProps) {
         {
           label: 'Port alias',
           errorText: (_endpoint, index) => errors.rows[index]?.portName,
+          constraintText: ({ hasOtherSettings }) => hasOtherSettings && OTHER_SETTINGS_TEXT,
           control: (endpoint, index) => (
             <Select
               ariaLabel={`Port alias ${index + 1}`}
@@ -127,7 +131,11 @@ function EndpointsEditor({ form, errors }: EndpointsEditorProps) {
           },
         },
         {
-          label: 'Port',
+          label: (
+            <>
+              Port - <i>optional</i>
+            </>
+          ),
           errorText: (_endpoint, index) => errors.rows[index]?.port,
           control: (endpoint, index) => (
             <Input
@@ -172,7 +180,7 @@ function ServiceConnectFields({ form, errors }: EndpointsEditorProps) {
       {values.mode === 'server' && (
         <FormField
           label="Port mappings"
-          description="The other services call the DNS name and the port. They reach the container port of the port alias."
+          description="The other services call the DNS name and the port. They reach the container port of the port alias. An endpoint without a port has no client alias."
           errorText={errors.endpoints}
           stretch
         >

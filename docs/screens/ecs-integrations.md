@@ -52,9 +52,9 @@ What the cluster, service and task pages show or set up in other services: logs,
 - Container "Service Connect - optional" with "Info": "Let the services of a namespace call each other by name." Toggle "Use Service Connect", off at first.
 - "Service Connect configuration" radio: "Client side only" (default) / "Client and server".
 - "Namespace": the picker of Create cluster, with the cluster's default namespace filled in. Required: "Choose or enter a namespace." A name that does not exist yet is made as an HTTP namespace, and deleted again when the service is refused.
-- "Client and server" shows "Port mappings", an attribute editor with "Port alias" (select of the task definition's named ports), "Discovery name - optional", "DNS name - optional" and "Port", and "Add port mapping". The first named port is chosen at first, with its container port. The placeholders show what ECS uses for an empty field: the port alias, and `<discovery name>.<namespace>`. A task definition without a named port shows a warning.
-- Checks: every port alias belongs to the task definition and is used once; discovery names have up to 64 and DNS names up to 127 lowercase letters, numbers, underscores, hyphens (and periods in DNS names); two rows can't share a DNS name and port.
-- Update service shows the current settings and sends them only when they changed, because sending them starts a deployment. What has no field here (proxy logs, timeouts, TLS, the ingress port override and further client aliases) stays with the port alias it belongs to, and goes when its row is removed. Turning the toggle off turns Service Connect off.
+- "Client and server" shows "Port mappings", an attribute editor with "Port alias" (select of the task definition's named ports), "Discovery name - optional", "DNS name - optional" and "Port - optional", and "Add port mapping". The first named port is chosen at first, with its container port. An endpoint without a port has no client alias. The placeholders show what ECS uses for an empty field: the port alias, and `<discovery name>.<namespace>`. A task definition without a named port shows a warning.
+- Checks: every port alias belongs to the task definition and is used once; discovery names have up to 64 and DNS names up to 127 lowercase letters, numbers, underscores, hyphens (and periods in DNS names); a DNS name needs a port ("Enter a port for the DNS name."); two rows can't share a DNS name and port.
+- Update service shows the current settings and sends them only when they changed, because sending them starts a deployment. What has no field here (proxy logs, timeouts, TLS, the ingress port override and further client aliases) stays with the port alias it belongs to. It goes when its row is removed, also when the same port is added again, and when another port alias is chosen. Under "Port alias", an endpoint with such settings says: "This endpoint has settings without a field here, such as timeouts, a port override or further aliases. They go when you choose another port alias." Turning the toggle off turns Service Connect off.
 
 ## Service discovery (Create service, Update service)
 
@@ -154,7 +154,7 @@ What the cluster, service and task pages show or set up in other services: logs,
   - `CreateService` and `UpdateService` store `volumeConfigurations` on the deployment and check nothing. The tasks get no volume: the mount path is on their own ephemeral storage.
   - A task definition with two such volumes registers, but no task can run from it.
 - **Service Connect:**
-  - A client task reaches the DNS name and port of a server task in the same namespace.
+  - A client task reaches the DNS name and port of a server task in the same namespace. It reaches an endpoint without a client alias at `<discovery name>.<namespace>` and the container port. ECS drops an alias that has a DNS name and no port.
   - ECS checks nothing: a namespace that does not exist, no namespace at all and a port name the task definition lacks are all taken. Playground checks them.
   - `CreateCluster` stores the default namespace but does not make it in Cloud Map. Playground makes it first.
   - The configuration is on the deployment, `serviceConnectResources` stays empty, and Cloud Map lists no service for the endpoints.

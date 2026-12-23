@@ -139,7 +139,10 @@ export interface ServiceConnectEndpoint {
   portName: string;
   discoveryName: string | null;
   dnsName: string | null;
+  /** null for an endpoint without a client alias. */
   port: number | null;
+  /** The endpoint has settings that the form has no field for, such as timeouts. */
+  hasOtherSettings: boolean;
 }
 
 export interface ServiceConnectSettings {
