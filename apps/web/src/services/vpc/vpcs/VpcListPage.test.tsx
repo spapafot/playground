@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { vpcPaths } from '../vpc-paths';
 import {
   createOtherResources,
@@ -121,6 +121,49 @@ describe('VpcListPage', () => {
       'aria-disabled',
       'true',
     );
+  });
+
+  it('should disable Create default VPC while the Region has a default VPC', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({ [VPCS_API]: { body: { vpcs: [createVpcSummary(), defaultVpc] } } });
+    renderApp(vpcPaths.vpcs);
+    await screen.findByRole('link', { name: VPC_ID });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+    // Assert
+    const item = screen.getByRole('menuitem', { name: /Create default VPC/ });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveAccessibleDescription('This Region already has a default VPC.');
+  });
+
+  it('should create the default VPC when the Region has none', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let vpcs = [createVpcSummary()];
+    const fetchMock = mockApi({
+      [VPCS_API]: () => ({ body: { vpcs } }),
+      [`POST ${VPCS_API}/default`]: () => {
+        vpcs = [...vpcs, defaultVpc];
+        return { status: 201, body: { vpc: createVpcDetail(defaultVpc) } };
+      },
+    });
+    renderApp(vpcPaths.vpcs);
+    await screen.findByRole('link', { name: VPC_ID });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Create default VPC' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Create default VPC' }));
+    await user.click(dialog.getByRole('button', { name: 'Create default VPC' }));
+
+    // Assert
+    expect(await screen.findByText('The default VPC was created.')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: DEFAULT_VPC_ID })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${VPCS_API}/default`)).toHaveLength(1);
+    expect(screen.queryByRole('dialog', { name: 'Create default VPC' })).not.toBeInTheDocument();
   });
 
   it('should disable Delete VPC for the default VPC with the reason', async () => {

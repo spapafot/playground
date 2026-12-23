@@ -1,5 +1,6 @@
 import {
   AssociateDhcpOptionsCommand,
+  CreateDefaultVpcCommand,
   CreateVpcCommand,
   CreateVpcEncryptionControlCommand,
   DeleteEgressOnlyInternetGatewayCommand,
@@ -442,6 +443,41 @@ describe('POST /api/vpc/vpcs', () => {
     expect(response.status).toBe(400);
     expect((response.body as { error: { code: string } }).error.code).toBe('VALIDATION_ERROR');
     expect(ec2Mock.calls()).toHaveLength(0);
+  });
+});
+
+describe('POST /api/vpc/vpcs/default', () => {
+  it('should create the default VPC and answer its details', async () => {
+    // Arrange
+    ec2Mock
+      .on(CreateDefaultVpcCommand)
+      .resolves({ Vpc: vpc({ IsDefault: true, State: 'pending' }) });
+    ec2Mock.on(DescribeVpcsCommand).resolves({ Vpcs: [vpc({ IsDefault: true })] });
+    mockDetailLookups();
+
+    // Act
+    const response = await callRoutes(routes(), '/default', 'POST');
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(response.body).toMatchObject({
+      vpc: { vpcId: VPC_ID, isDefault: true, state: 'available' },
+    });
+    expect(mutationNames()).toEqual(['CreateDefaultVpcCommand']);
+  });
+
+  it('should pass on the refusal while the Region has a default VPC', async () => {
+    // Arrange
+    ec2Mock
+      .on(CreateDefaultVpcCommand)
+      .rejects(emulatorError('DefaultVpcAlreadyExists', 'A Default VPC already exists.'));
+
+    // Act
+    const response = await callRoutes(routes(), '/default', 'POST');
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ error: { code: 'DefaultVpcAlreadyExists' } });
   });
 });
 

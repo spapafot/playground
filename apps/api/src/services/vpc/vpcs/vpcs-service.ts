@@ -1,5 +1,6 @@
 import {
   AssociateDhcpOptionsCommand,
+  CreateDefaultVpcCommand,
   CreateVpcCommand,
   DeleteVpcCommand,
   DescribeVpcAttributeCommand,
@@ -264,6 +265,15 @@ export async function createVpc(client: EC2Client, input: CreateVpcInput): Promi
     }
   }
   return getVpc(client, vpcId);
+}
+
+/**
+ * A default VPC with a subnet in every Availability Zone. EC2 refuses it while the Region has
+ * a default VPC (DefaultVpcAlreadyExists).
+ */
+export async function createDefaultVpc(client: EC2Client): Promise<VpcDetail> {
+  const output = await client.send(new CreateDefaultVpcCommand({}));
+  return getVpc(client, output.Vpc?.VpcId ?? '');
 }
 
 async function removeVpcQuietly(client: EC2Client, vpcId: string): Promise<void> {

@@ -34,7 +34,7 @@ export function editableNameColumn<
     header: 'Name',
     cell: (resource) => formatValue(resource.name),
     sortingField: 'name',
-    minWidth: 160,
+    minWidth: 200,
     editConfig: {
       ariaLabel: 'Name',
       editIconAriaLabel: 'editable',

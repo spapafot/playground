@@ -73,6 +73,11 @@ export function useInternetGatewayOptions(): UseQueryResult<InternetGatewayOptio
   });
 }
 
+/** The default VPC comes with subnets, a route table, a gateway and a network ACL. */
+export function useCreateDefaultVpc(): UseMutationResult<VpcDetail, ApiError, void> {
+  return useVpcMutation(vpcsApi.createDefaultVpc, { vpc: VPC_QUERY_AREAS });
+}
+
 interface UpdateSettingsVariables {
   vpcId: string;
   settings: VpcSettingsInput;

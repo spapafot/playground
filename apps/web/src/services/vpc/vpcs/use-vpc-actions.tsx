@@ -4,18 +4,17 @@ import { useNavigate } from 'react-router-dom';
 
 import { VpcManageTagsModal } from '../components/VpcManageTagsModal';
 import { encryptionControlPaths, VPC_SEARCH_PARAMS, vpcPaths } from '../vpc-paths';
+import { CREATE_DEFAULT_VPC_TITLE, CreateDefaultVpcDialog } from './CreateDefaultVpcDialog';
 import { DeleteVpcModal } from './DeleteVpcModal';
 import { DEFAULT_VPC_DELETE_REASON } from './vpc-display';
 import type { VpcSummary } from './vpcs-types';
 
 /** The open dialog with its own VPC: the refreshed list drops a deleted row before the dialog ends. */
-interface OpenVpcModal {
-  kind: 'tags' | 'delete';
-  vpc: VpcSummary;
-}
+type OpenVpcModal = { kind: 'create-default' } | { kind: 'tags' | 'delete'; vpc: VpcSummary };
 
 const ACTION_IDS = {
   create: 'create',
+  createDefault: 'create-default',
   editSettings: 'edit-settings',
   editCidrs: 'edit-cidrs',
   createFlowLog: 'create-flow-log',
@@ -29,8 +28,11 @@ const ACTION_IDS = {
 interface VpcActionsOptions {
   /** The selected VPC (list) or the page's VPC (details); undefined disables the items. */
   vpc: VpcSummary | undefined;
-  /** The list shows "Create VPC" first; the details page leaves it out. */
-  includeCreate: boolean;
+  /**
+   * Whether the Region has a default VPC, undefined while the list loads. The list passes it
+   * for its "Create VPC" and "Create default VPC"; the details page leaves both out.
+   */
+  creation?: { hasDefaultVpc: boolean | undefined };
   onDeleted: () => void;
 }
 
@@ -43,16 +45,28 @@ interface VpcActions {
 
 /**
  * The VPC Actions menu, in the console's order with the items Playground builds: Create VPC,
- * Create flow log, Edit VPC settings, Edit CIDRs, Attach > Internet gateway, Create encryption
- * control, Manage tags, Delete VPC.
+ * Create default VPC, Create flow log, Edit VPC settings, Edit CIDRs, Attach > Internet gateway,
+ * Create encryption control, Manage tags, Delete VPC.
  */
-export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptions): VpcActions {
+export function useVpcActions({ vpc, creation, onDeleted }: VpcActionsOptions): VpcActions {
   const navigate = useNavigate();
   const [openModal, setOpenModal] = useState<OpenVpcModal | null>(null);
   const noVpc = vpc === undefined;
 
   const items: ButtonDropdownProps.ItemOrGroup[] = [
-    ...(includeCreate ? [{ id: ACTION_IDS.create, text: 'Create VPC' }] : []),
+    ...(creation
+      ? [
+          { id: ACTION_IDS.create, text: 'Create VPC' },
+          {
+            id: ACTION_IDS.createDefault,
+            text: CREATE_DEFAULT_VPC_TITLE,
+            disabled: creation.hasDefaultVpc !== false,
+            disabledReason: creation.hasDefaultVpc
+              ? 'This Region already has a default VPC.'
+              : undefined,
+          },
+        ]
+      : []),
     { id: ACTION_IDS.createFlowLog, text: 'Create flow log', disabled: noVpc },
     { id: ACTION_IDS.editSettings, text: 'Edit VPC settings', disabled: noVpc },
     { id: ACTION_IDS.editCidrs, text: 'Edit CIDRs', disabled: noVpc },
@@ -84,6 +98,10 @@ export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptio
       navigate(vpcPaths.createVpc());
       return;
     }
+    if (id === ACTION_IDS.createDefault) {
+      setOpenModal({ kind: 'create-default' });
+      return;
+    }
     if (!vpc) return;
     if (id === ACTION_IDS.createFlowLog) navigate(vpcPaths.createFlowLog([vpc.vpcId]));
     if (id === ACTION_IDS.editSettings) navigate(vpcPaths.editVpcSettings(vpc.vpcId));
@@ -100,6 +118,9 @@ export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptio
 
   const close = () => setOpenModal(null);
   let modal: ReactNode = null;
+  if (openModal?.kind === 'create-default') {
+    modal = <CreateDefaultVpcDialog onDismiss={close} />;
+  }
   if (openModal?.kind === 'tags') {
     modal = (
       <VpcManageTagsModal

@@ -8,7 +8,13 @@ import { addVpcCidrBlock, removeVpcCidrBlock } from './vpc-cidr-service.js';
 import { getVpcResourceMap } from './resource-map-service.js';
 import { deleteVpc } from './vpc-delete-service.js';
 import { otherTagsSchema, tenancySchema, vpcCidrSchema, vpcNameSchema } from './vpc-schemas.js';
-import { createVpc, getVpc, listVpcs, updateVpcSettings } from './vpcs-service.js';
+import {
+  createDefaultVpc,
+  createVpc,
+  getVpc,
+  listVpcs,
+  updateVpcSettings,
+} from './vpcs-service.js';
 
 const HTTP_NO_CONTENT = 204;
 
@@ -53,6 +59,9 @@ export function createVpcsRoutes(context: VpcContext) {
       const vpc = await createVpc(context.ec2(), request.req.valid('json'));
       return request.json({ vpc }, 201);
     })
+    .post('/default', async (request) =>
+      request.json({ vpc: await createDefaultVpc(context.ec2()) }, 201),
+    )
     .get('/:vpcId', validate('param', vpcParamSchema), async (request) =>
       request.json({ vpc: await getVpc(context.ec2(), request.req.valid('param').vpcId) }),
     )

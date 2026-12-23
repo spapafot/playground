@@ -175,7 +175,8 @@ const vpcIdsOf = (vpc: VpcSummary) => [vpc.vpcId];
 
 export function VpcListPage() {
   const navigate = useNavigate();
-  const { query: vpcs, notice } = useVpcFilteredQuery(useVpcList(), vpcIdsOf);
+  const allVpcs = useVpcList();
+  const { query: vpcs, notice } = useVpcFilteredQuery(allVpcs, vpcIdsOf);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const inlineEdit = useInlineNameEdit<VpcRow>('vpcs', (vpc) => vpc.vpcId);
   const rows = useMemo(() => vpcs.data?.map(toRow), [vpcs.data]);
@@ -197,7 +198,7 @@ export function VpcListPage() {
   const selected = rows?.find((row) => row.vpcId === selectedId);
   const actions = useVpcActions({
     vpc: selected,
-    includeCreate: true,
+    creation: { hasDefaultVpc: allVpcs.data?.some((vpc) => vpc.isDefault) },
     onDeleted: () => collection.actions.setSelectedItems([]),
   });
 

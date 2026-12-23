@@ -19,7 +19,6 @@ export function VpcDetailPage() {
   const vpc = useVpc(vpcId);
   const actions = useVpcActions({
     vpc: vpc.data,
-    includeCreate: false,
     onDeleted: () => navigate(vpcPaths.vpcs),
   });
 

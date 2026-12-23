@@ -20,6 +20,9 @@ export const vpcsApi = {
   listVpcs: async (): Promise<VpcSummary[]> =>
     (await request<{ vpcs: VpcSummary[] }>(VPCS_API_PATH)).vpcs,
 
+  createDefaultVpc: async (): Promise<VpcDetail> =>
+    (await request<{ vpc: VpcDetail }>(`${VPCS_API_PATH}/default`, { method: 'POST' })).vpc,
+
   getVpc: async (vpcId: string): Promise<VpcDetail> =>
     (await request<{ vpc: VpcDetail }>(vpcPath(vpcId))).vpc,
 
