@@ -14,7 +14,7 @@ import {
 import { METRIC_TYPE_LABELS } from './asg-format';
 import type { TargetGroupOption, TargetTrackingMetricType } from './auto-scaling-groups-types';
 
-const NO_TARGET_GROUP_REASON =
+export const NO_TARGET_GROUP_REASON =
   'Attach a target group that an Application Load Balancer uses to choose this metric.';
 
 interface SecondsInputProps {

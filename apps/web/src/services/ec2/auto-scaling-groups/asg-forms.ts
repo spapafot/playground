@@ -98,7 +98,7 @@ export function usedByApplicationLoadBalancer(targetGroup: TargetGroupOption): b
   );
 }
 
-function parsePositiveNumber(text: string): number | null {
+export function parsePositiveNumber(text: string): number | null {
   const value = Number(text.trim());
   return text.trim() !== '' && Number.isFinite(value) && value > 0 ? value : null;
 }

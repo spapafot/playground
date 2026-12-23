@@ -23,6 +23,7 @@ import type {
   NotificationTopicOption,
   ScalingActivitySummary,
   ScalingAlarmOption,
+  PolicyForecast,
   ScalingPolicySummary,
   ScheduledActionSummary,
   TargetGroupOption,
@@ -127,6 +128,19 @@ export function useScalingPolicies(name: string): UseQueryResult<ScalingPolicySu
   return useQuery<ScalingPolicySummary[], ApiError>({
     queryKey: autoScalingGroupQueryKeys.policies(name),
     queryFn: () => autoScalingGroupsApi.listPolicies(name),
+  });
+}
+
+/** The key sits below the policies, so a changed policy gets a new forecast. */
+export function usePolicyForecast(
+  name: string,
+  policyName: string,
+  enabled: boolean,
+): UseQueryResult<PolicyForecast, ApiError> {
+  return useQuery<PolicyForecast, ApiError>({
+    queryKey: [...autoScalingGroupQueryKeys.policies(name), policyName, 'forecast'],
+    queryFn: () => autoScalingGroupsApi.getForecast(name, policyName),
+    enabled,
   });
 }
 

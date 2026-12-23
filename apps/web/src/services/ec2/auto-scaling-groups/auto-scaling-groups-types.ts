@@ -1,3 +1,5 @@
+import type { MetricPoint } from '../../../components/MetricChart';
+
 /** Mirrors of the DTOs of /api/ec2/auto-scaling-groups. */
 
 export interface AutoScalingLaunchTemplateRef {
@@ -76,6 +78,28 @@ export interface TargetTrackingSummary {
   customizedMetric: boolean;
 }
 
+export interface PredictiveScalingSummary {
+  /** The predefined metric pair; null for other metrics, which Playground cannot create. */
+  metricType: string | null;
+  resourceLabel: string | null;
+  targetValue: number | null;
+  scalesFromForecast: boolean;
+  schedulingBufferSeconds: number | null;
+  /**
+   * How far, in percent of the forecast capacity, the maximum may rise above the forecast; null
+   * keeps the maximum of the group.
+   */
+  maxCapacityBuffer: number | null;
+}
+
+/** The hours without a value are left out. */
+export interface PolicyForecast {
+  startTime: string;
+  endTime: string;
+  load: MetricPoint[];
+  capacity: MetricPoint[];
+}
+
 /** Bounds are relative to the alarm threshold; an open end is null. */
 export interface StepAdjustmentSummary {
   lowerBound: number | null;
@@ -90,6 +114,7 @@ export interface ScalingPolicySummary {
   enabled: boolean;
   estimatedInstanceWarmup: number | null;
   targetTracking: TargetTrackingSummary | null;
+  predictive: PredictiveScalingSummary | null;
   adjustmentType: string | null;
   scalingAdjustment: number | null;
   minAdjustmentMagnitude: number | null;
@@ -178,7 +203,22 @@ export interface StepPolicyInput extends AlarmPolicyInput {
   instanceWarmup?: number;
 }
 
-export type ScalingPolicyInput = TargetTrackingPolicyInput | SimplePolicyInput | StepPolicyInput;
+export type PredictiveMetricType =
+  'ASGCPUUtilization' | 'ASGNetworkIn' | 'ASGNetworkOut' | 'ALBRequestCount';
+
+export interface PredictivePolicyInput {
+  policyType: 'PredictiveScaling';
+  policyName: string;
+  metricType: PredictiveMetricType;
+  targetValue: number;
+  scalesFromForecast: boolean;
+  schedulingBufferSeconds: number;
+  maxCapacityBuffer?: number;
+  targetGroupArn?: string;
+}
+
+export type ScalingPolicyInput =
+  TargetTrackingPolicyInput | SimplePolicyInput | StepPolicyInput | PredictivePolicyInput;
 
 /** Both are needed for a step scaling policy: they pick the step. */
 export interface ExecutePolicyInput {

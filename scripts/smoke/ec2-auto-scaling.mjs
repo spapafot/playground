@@ -1,6 +1,6 @@
 // Browser smoke test for the EC2 Auto Scaling groups screens: the list, the create wizard, the
-// detail page with its tabs, Edit group size (scale out and in), Create dynamic scaling policy,
-// the features in lib/ec2-auto-scaling-features.mjs and Delete. Needs the API, the web dev server
+// detail page with its tabs, Edit group size (scale out and in), Create dynamic scaling policy, a
+// predictive scaling policy, the features in lib/ec2-auto-scaling-features.mjs and Delete. Needs the API, the web dev server
 // and the emulator running. It creates its own launch template, target group, topic and alarm
 // with the SDK and removes everything it made at the end.
 // Usage: node scripts/smoke/ec2-auto-scaling.mjs [screenshot directory]
@@ -73,6 +73,7 @@ const groupName = `lc-ec2-asg-smoke-${suffix}`;
 const templateName = `lc-ec2-asg-smoke-${suffix}-lt`;
 const targetGroupName = `lc-ec2-asg-${suffix}`.slice(0, MAX_TARGET_GROUP_NAME);
 const policyName = 'lc network out';
+const predictivePolicyName = 'lc cpu ahead';
 const topicName = `lc-ec2-asg-smoke-${suffix}-topic`;
 const alarmName = `lc-ec2-asg-smoke-${suffix}-alarm`;
 const ALARM_THRESHOLD = 70;
@@ -247,6 +248,7 @@ async function warmUp(page) {
       '/ec2/auto-scaling-groups/create',
       '/ec2/auto-scaling-groups/lc-ec2-asg-missing',
       '/ec2/auto-scaling-groups/lc-ec2-asg-missing/scaling-policies/create',
+      '/ec2/auto-scaling-groups/lc-ec2-asg-missing/predictive-scaling-policies/create',
     ]) {
       await page.goto(`${BASE_URL}${warmUpPath}`);
       await page.waitForLoadState('networkidle').catch(() => {});
@@ -431,6 +433,38 @@ async function createPolicy(page) {
   await page.getByText('As required to maintain Average network out (bytes) at 1000000').waitFor();
 }
 
+async function usePredictivePolicy(page) {
+  log('Create, edit and delete a predictive scaling policy');
+  await page.getByRole('button', { name: 'Create predictive scaling policy' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Create predictive scaling policy' }).waitFor();
+  await page.getByRole('textbox', { name: 'Policy name' }).fill(predictivePolicyName);
+  await page.getByRole('checkbox', { name: /^Increase the maximum capacity/ }).check();
+  await screenshot(page, 'create-predictive-policy');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await flash(page, `Successfully created scaling policy ${predictivePolicyName}.`);
+
+  await openTab(page, 'Automatic scaling');
+  await page.getByRole('button', { name: 'Forecast for the next 48 hours' }).click();
+  await page.getByText('No forecast yet').waitFor();
+  await screenshot(page, 'predictive-policy');
+  const openAction = async (name) => {
+    await page.getByRole('button', { name: `Actions for ${predictivePolicyName}` }).click();
+    await page.getByRole('menuitem', { name }).click();
+  };
+  await openAction('Edit');
+  await page.getByRole('checkbox', { name: 'Scale based on forecast' }).check();
+  await page.getByRole('button', { name: 'Update' }).click();
+  await flash(page, `Successfully updated scaling policy ${predictivePolicyName}.`);
+
+  await openTab(page, 'Automatic scaling');
+  await openAction('Delete');
+  const dialog = page.getByRole('dialog', { name: 'Delete scaling policy' });
+  await dialog.getByPlaceholder('delete').fill('delete');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await flash(page, `Scaling policy ${predictivePolicyName} was deleted.`);
+  await page.getByText('No predictive scaling policies', { exact: true }).waitFor();
+}
+
 async function deleteGroup(page) {
   log('Delete the group');
   const group = await rememberGroupInstances();
@@ -538,6 +572,7 @@ async function run() {
     await showDetail(page);
     await scaleOutAndIn(page);
     await createPolicy(page);
+    await usePredictivePolicy(page);
     await useGroupFeatures({
       page,
       log,

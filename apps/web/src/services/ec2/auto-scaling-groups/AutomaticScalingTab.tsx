@@ -35,6 +35,7 @@ import type {
   ScalingPolicySummary,
 } from './auto-scaling-groups-types';
 import { ExecutePolicyModal } from './ExecutePolicyModal';
+import { PredictivePolicies } from './PredictivePolicies';
 import { ScheduledActions } from './ScheduledActions';
 import { useGroupChange } from './use-group-change';
 
@@ -232,7 +233,7 @@ function DynamicScalingPolicies({ group }: { group: AutoScalingGroupSummary }) {
       />
     );
   }
-  const items = policies.data ?? [];
+  const items = (policies.data ?? []).filter((policy) => policy.predictive === null);
   return (
     <>
       <Container
@@ -301,6 +302,7 @@ export function AutomaticScalingTab({ group }: { group: AutoScalingGroupSummary 
   return (
     <SpaceBetween size="l">
       <DynamicScalingPolicies group={group} />
+      <PredictivePolicies groupName={group.name} />
       <ScheduledActions group={group} />
     </SpaceBetween>
   );

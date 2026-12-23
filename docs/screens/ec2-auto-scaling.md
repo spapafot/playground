@@ -144,6 +144,9 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
   - Empty: `No dynamic scaling policies` / "This Auto Scaling group has no dynamic scaling policies."
 - `Actions` of a policy (aria `Actions for <policy>`): `Edit`, `Enable` or `Disable`, `Execute`, `Delete`. A target tracking policy and a disabled policy cannot be executed.
 - `Execute policy` dialog: a step scaling policy asks for `Metric value` and `Breach threshold` (the alarm's threshold), which pick the step. Flash `Successfully executed scaling policy <name>.`
+- `Predictive scaling policies (n)` with `Create predictive scaling policy`, "The emulator makes the forecasts, but it never scales the group from them." One container per policy with `Scale based on forecast` (`On`, `Off, forecast only`), `Metrics` (`Custom metrics` for a policy without a predefined metric pair), `Target utilization`, `Pre-launch instances`, `Maximum capacity` ("Keep to the maximum capacity of the group", "Up to 10 percent above the forecast capacity"). Empty: `No predictive scaling policies` / "This Auto Scaling group has no predictive scaling policies."
+  - `Actions` (aria `Actions for <policy>`): `Edit` (off for custom metrics), `Delete`.
+  - `Forecast for the next 48 hours` (expandable, loads when opened): the graphs `Load forecast` and `Capacity forecast`. Empty: `No forecast yet` / "A forecast needs 24 hours of metric data. The emulator loses its metrics when it restarts."
 - Table `Scheduled actions (n)`: `Name`, `Start time`, `End time`, `Recurrence` (cron expression or `Once`), `Time zone`, `Desired capacity`, `Min`, `Max`. `Actions` (`Edit`, `Delete`) and `Create scheduled action`. Empty: `No scheduled actions` / "This Auto Scaling group has no scheduled actions."
 - `Create scheduled action` / `Edit scheduled action` dialog: `Name` (fixed in an edit); `Desired capacity`, `Min`, `Max` ("Provide at least one value. The group keeps the values you leave empty."); `Recurrence` (`Once`, `Every 5 minutes`, `Every 30 minutes`, `Every hour`, `Every day`, `Every week`, `Cron` with `Cron expression`); `Time zone` (the browser's at first); `Start time` (required for `Once`, in the future); `End time - optional` (not for `Once`). Times are in the chosen time zone.
 
@@ -155,6 +158,15 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
   - Simple: the amount beside the action, `And then wait` (seconds).
   - Step: one row per step, "<amount> when <lower> <= <metric> < <upper>" with values of the metric. The first step starts at the alarm's threshold and each step starts where the one before it ends, so there are no gaps. `Add step` (up to 20), `Instance warmup`.
 - `Edit dynamic scaling policy` (`.../scaling-policies/:policyName/edit`): the same form with a fixed type and name, and `Update`. A policy with a customized metric cannot be edited.
+
+### Create predictive scaling policy (`/ec2/auto-scaling-groups/:name/predictive-scaling-policies/create`, convention)
+
+- h1 `Create predictive scaling policy`. Buttons `Cancel` / `Create`. Flash `Successfully created scaling policy <name>.` and back to the group.
+- `Policy details`: `Policy name`; toggle `Scale based on forecast` (off at first), "With this off, the policy only makes forecasts. The emulator saves this setting, but it never scales the group from a forecast."
+- `Metrics and target utilization`: `Metrics` (`CPU utilization`, `Network in (bytes)`, `Network out (bytes)`, `Application Load Balancer request count` with `Target group`), `Target utilization` (40 at first).
+- `Capacity`: `Pre-launch instances` (0-3600 seconds, 300 at first); checkbox `Increase the maximum capacity when the forecast is close to it or above it`, and with it `Buffer above the forecast capacity` (0-100 percent, 10 at first).
+- `Edit predictive scaling policy` (`.../predictive-scaling-policies/:policyName/edit`): the same form with a fixed name, and `Update`.
+- Left out: custom metrics, and separate load and scaling metrics.
 
 ### Instance management
 
@@ -193,6 +205,8 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 - **Default instance warmup and maximum instance lifetime** read back as -1 and 0 after they are turned off; Playground shows `-`.
 - **Notifications** reach the topic for real (a test message, launches, terminations). The emulator accepts a topic that does not exist, so Playground reads the topic first.
 - **Target tracking creates two CloudWatch alarms**, which go away with the policy. For step and simple scaling the alarm must exist: Playground adds the policy to the alarm's actions, and takes it out when the policy is deleted.
+- **Predictive scaling** forecasts for real: each hour gets the mean load of that hour of the day in the CloudWatch data. With less than 24 hours of data every value is `NaN`. The capacity is the load divided by the target value, inside the group's limits. `ForecastAndScale` is saved, but nothing scales the group. The AWS namespaces take no data from outside, so only a policy with custom metrics can have a forecast at once.
+- **Predictive policies are hardly checked:** a target value of 0, a request count without its target group and more than 3600 seconds of lead time are accepted, so Playground refuses them. One policy takes one metric specification.
 - **PutScalingPolicy** replaces a policy of the same name and enables it again, so Playground refuses a taken name and sends the state with each edit.
 - **Scheduled actions run for real.** An action that runs once leaves the list afterwards. A recurring one reports its next run as the start time. Two actions of a group cannot start at the same time (`AlreadyExistsFault`), and a start in the past is refused.
 - **Lifecycle hooks hold the instance for real** (`Pending:Wait`, `Terminating:Wait`) until the timeout ends or a program calls CompleteLifecycleAction. PutLifecycleHook keeps the metadata when it is left out and refuses an empty text, so metadata cannot be removed.

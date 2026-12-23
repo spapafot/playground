@@ -17,6 +17,7 @@ import type {
   LifecycleHookInput,
   LifecycleHookSummary,
   NotificationTopicOption,
+  PolicyForecast,
   ScalingActivitySummary,
   ScalingAlarmOption,
   ScalingPolicyInput,
@@ -119,6 +120,10 @@ export const autoScalingGroupsApi = {
 
   executePolicy: (name: string, policyName: string, input: ExecutePolicyInput): Promise<void> =>
     request<void>(`${policyPath(name, policyName)}/execute`, { method: 'POST', body: input }),
+
+  getForecast: async (name: string, policyName: string): Promise<PolicyForecast> =>
+    (await request<{ forecast: PolicyForecast }>(`${policyPath(name, policyName)}/forecast`))
+      .forecast,
 
   deletePolicy: (name: string, policyName: string): Promise<void> =>
     request<void>(policyPath(name, policyName), { method: 'DELETE' }),

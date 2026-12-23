@@ -10,6 +10,7 @@ import type {
   ScalingAlarmOption,
   ScalingPolicySummary,
   StepAdjustmentSummary,
+  PredictiveMetricType,
   TargetTrackingMetricType,
   TargetTrackingSummary,
 } from './auto-scaling-groups-types';
@@ -25,6 +26,14 @@ export const METRIC_TYPE_LABELS: Readonly<Record<TargetTrackingMetricType, strin
   ASGAverageNetworkIn: 'Average network in (bytes)',
   ASGAverageNetworkOut: 'Average network out (bytes)',
   ALBRequestCountPerTarget: 'Application Load Balancer request count per target',
+};
+
+/** The metric pairs of predictive scaling: a load metric and the target of one instance. */
+export const PREDICTIVE_METRIC_LABELS: Readonly<Record<PredictiveMetricType, string>> = {
+  ASGCPUUtilization: 'CPU utilization',
+  ASGNetworkIn: 'Network in (bytes)',
+  ASGNetworkOut: 'Network out (bytes)',
+  ALBRequestCount: 'Application Load Balancer request count',
 };
 
 export const TERMINATION_POLICY_OPTIONS = [

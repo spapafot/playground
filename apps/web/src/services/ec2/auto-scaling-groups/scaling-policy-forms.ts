@@ -323,7 +323,7 @@ export function toAlarmPolicyDraft(
 }
 
 /** A resource label ends with the tail of the target group ARN: targetgroup/<name>/<id>. */
-function targetGroupArnOf(
+export function targetGroupArnOf(
   resourceLabel: string | null,
   targetGroups: readonly TargetGroupOption[],
 ): string | null {

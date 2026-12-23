@@ -29,7 +29,10 @@ export interface PredictiveScalingSummary {
   scalesFromForecast: boolean;
   /** How long before the forecast hour the instances launch. */
   schedulingBufferSeconds: number | null;
-  /** How far, in percent, the forecast may go above the group's maximum; null keeps to it. */
+  /**
+   * How far, in percent of the forecast capacity, the maximum may rise above the forecast; null
+   * keeps the maximum of the group.
+   */
   maxCapacityBuffer: number | null;
 }
 

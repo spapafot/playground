@@ -29,7 +29,8 @@ interface GroupLoaderProps {
   children: (group: AutoScalingGroupSummary) => ReactNode;
 }
 
-function GroupLoader({ name, children }: GroupLoaderProps) {
+/** The group of a policy form, or why it cannot be shown. */
+export function GroupLoader({ name, children }: GroupLoaderProps) {
   const group = useAutoScalingGroup(name);
   if (group.isPending) return <LoadingState text="Loading Auto Scaling group" />;
   if (group.error) {

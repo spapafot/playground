@@ -154,6 +154,7 @@ export function policy(overrides: Partial<ScalingPolicySummary> = {}): ScalingPo
       disableScaleIn: false,
       customizedMetric: false,
     },
+    predictive: null,
     adjustmentType: null,
     scalingAdjustment: null,
     minAdjustmentMagnitude: null,
