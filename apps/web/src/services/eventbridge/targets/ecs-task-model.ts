@@ -7,7 +7,8 @@ const WHOLE_NUMBER_PATTERN = /^\d+$/;
 export interface EcsTask {
   taskDefinitionArn: string;
   taskCount: number;
-  launchType: 'FARGATE' | 'EC2';
+  /** Null when a capacity provider strategy, or the cluster's default one, places the tasks. */
+  launchType: 'FARGATE' | 'EC2' | 'EXTERNAL' | null;
   subnets: string[];
   securityGroups: string[];
   assignPublicIp: boolean;
@@ -28,6 +29,8 @@ export interface EcsTaskErrors {
   taskCount?: string;
   subnets?: string;
 }
+
+export const LAUNCH_TYPE_LABELS = { FARGATE: 'Fargate', EC2: 'EC2', EXTERNAL: 'External' } as const;
 
 export const EMPTY_ECS_TASK: EcsTaskDraft = {
   taskDefinitionArn: '',

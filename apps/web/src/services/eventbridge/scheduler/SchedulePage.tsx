@@ -18,6 +18,7 @@ import { RuleStatus } from '../components/RuleStatus';
 import { prettyPrintJson, TARGET_KIND_LABELS } from '../eventbridge-format';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { formatEventAge } from '../targets/delivery-settings';
+import { LAUNCH_TYPE_LABELS } from '../targets/ecs-task-model';
 import { useDeleteSchedule, useSchedule } from './scheduler-queries';
 import type { ScheduleDetail, ScheduleTarget } from './scheduler-types';
 import { useScheduleStateToggle } from './use-schedule-state-toggle';
@@ -71,7 +72,7 @@ function targetItems(target: ScheduleTarget): KeyValuePairsProps.Item[] {
     ['Detail type', target.event?.detailType],
     ['Source', target.event?.source],
     ['Task definition', target.ecsTask?.taskDefinitionArn],
-    ['Launch type', target.ecsTask?.launchType],
+    ['Launch type', target.ecsTask?.launchType && LAUNCH_TYPE_LABELS[target.ecsTask.launchType]],
   ];
   return [
     { label: 'Target type', value: TARGET_KIND_LABELS[target.kind] },

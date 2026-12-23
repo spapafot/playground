@@ -12,7 +12,8 @@ export const ecsTaskSchema = z.object({
     .max(MAX_ARN_LENGTH)
     .startsWith('arn:', 'Task definition ARNs start with "arn:"'),
   taskCount: z.int().min(1).max(MAX_TASK_COUNT),
-  launchType: z.enum(['FARGATE', 'EC2']),
+  /** Null when a capacity provider strategy, or the cluster's default one, places the tasks. */
+  launchType: z.enum(['FARGATE', 'EC2', 'EXTERNAL']).nullable(),
   subnets: z.array(z.string().min(1)).max(MAX_SUBNETS),
   securityGroups: z.array(z.string().min(1)).max(MAX_SECURITY_GROUPS),
   assignPublicIp: z.boolean(),
@@ -25,6 +26,11 @@ interface EcsParameters {
   TaskDefinitionArn: string | undefined;
   TaskCount?: number;
   LaunchType?: 'EC2' | 'EXTERNAL' | 'FARGATE';
+  CapacityProviderStrategy?: Array<{
+    capacityProvider: string | undefined;
+    weight?: number;
+    base?: number;
+  }>;
   NetworkConfiguration?: {
     awsvpcConfiguration?: {
       Subnets: string[] | undefined;
@@ -34,11 +40,14 @@ interface EcsParameters {
   };
 }
 
+/** A setting that was cleared is present as undefined, so that a merge clears it too. */
 export function toEcsParameters(task: EcsTask): EcsParameters {
   return {
     TaskDefinitionArn: task.taskDefinitionArn,
     TaskCount: task.taskCount,
-    LaunchType: task.launchType,
+    LaunchType: task.launchType ?? undefined,
+    // ECS takes a launch type or a strategy, not both
+    ...(task.launchType && { CapacityProviderStrategy: undefined }),
     NetworkConfiguration:
       task.subnets.length > 0
         ? {
@@ -58,7 +67,7 @@ export function toEcsTask(parameters: EcsParameters | undefined): EcsTask | null
   return {
     taskDefinitionArn: parameters.TaskDefinitionArn ?? '',
     taskCount: parameters.TaskCount ?? 1,
-    launchType: parameters.LaunchType === 'FARGATE' ? 'FARGATE' : 'EC2',
+    launchType: parameters.LaunchType ?? null,
     subnets: network?.Subnets ?? [],
     securityGroups: network?.SecurityGroups ?? [],
     assignPublicIp: network?.AssignPublicIp === 'ENABLED',

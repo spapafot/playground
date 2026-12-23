@@ -17,7 +17,7 @@ import { prettyPrintJson, resourceNameFromArn, TARGET_KIND_LABELS } from '../eve
 import type { RuleDetail, RuleTarget, TargetInput } from '../eventbridge-types';
 import { TARGET_INPUT_LABELS } from '../rule-wizard/target-input-labels';
 import { formatEventAge } from '../targets/delivery-settings';
-import type { EcsTask } from '../targets/ecs-task-model';
+import { LAUNCH_TYPE_LABELS, type EcsTask } from '../targets/ecs-task-model';
 
 const SETTING_COLUMNS = 3;
 
@@ -54,7 +54,10 @@ function ecsTaskItems(task: EcsTask | null): KeyValuePairsProps.Item[] {
   return [
     { label: 'Task definition', value: resourceNameFromArn(task.taskDefinitionArn) },
     { label: 'Count', value: task.taskCount },
-    { label: 'Launch type', value: task.launchType === 'FARGATE' ? 'Fargate' : 'EC2' },
+    {
+      label: 'Launch type',
+      value: task.launchType ? LAUNCH_TYPE_LABELS[task.launchType] : EMPTY_VALUE,
+    },
     { label: 'Subnets', value: task.subnets.join(', ') || EMPTY_VALUE },
     { label: 'Security groups', value: task.securityGroups.join(', ') || EMPTY_VALUE },
     { label: 'Auto-assign public IP', value: task.assignPublicIp ? 'Yes' : 'No' },

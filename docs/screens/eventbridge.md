@@ -202,7 +202,7 @@ Built without a capture of the pattern form; the editors and Test pattern follow
 - Fields of one kind only:
   - FIFO queue (name ends in `.fifo`): "Message group ID", input, required, 1 to 128 characters, same constraint text as SQS Send message.
   - Kinesis data stream: "Partition key path - optional".
-  - ECS task: "Task definition", "Count", "Launch type", "Subnets", "Security groups - optional", "Auto-assign public IP".
+  - ECS task: "Task definition", "Count", "Launch type" ("Fargate", "EC2", or "Not set" for a target whose capacity provider strategy, or that of its cluster, applies; "External" only when the target has it), "Subnets", "Security groups - optional", "Auto-assign public IP".
   - API Gateway and API destination: "Path parameters - optional" (comma-separated, one per `*` of the path; more values than `*` parts, or any value for a path without one, is an error), "Header parameters - optional" and "Query string parameters - optional" (name and value rows).
 - **Execution role.** Event buses, API destinations, Step Functions, Kinesis, Firehose, ECS, CodeBuild, CodePipeline, Glue and Systems Manager need one. The others have a checkbox "Use execution role", off by default. The role is "Create and use a new service role" (name prefilled with `Amazon_EventBridge_Invoke_<4 characters>`) or "Use an existing service role". The new role trusts `events.amazonaws.com` and allows only this target. It is created when the rule is saved, before the rule.
 - **Without a role** Playground does what the console does, because events for a target whose resource policy does not allow `events.amazonaws.com` are dropped. The text under the checkbox says which policy changes:
@@ -251,7 +251,7 @@ Built without a capture.
 
 - Title "Edit rule | Amazon EventBridge | <region>". Breadcrumbs: Amazon EventBridge > Rules > <rule name> > Edit rule.
 - The Create rule wizard, prefilled. Name and Event bus are disabled. Rule type can change (`PutRule` replaces the whole rule). Opens at step 1, or step 3 from the Targets tab (query `?step=3`). Step 5 is titled "Review and update". Last button: primary "Update rule".
-- Save: `DescribeRule` (so a deleted rule is not recreated), `PutRule` with every field (it replaces the whole rule: a left-out description is cleared and a left-out state becomes ENABLED), then `RemoveTargets` for removed IDs and `PutTargets` for new or changed targets, then `TagResource` / `UntagResource` for the tag changes.
+- Save: `DescribeRule` (so a deleted rule is not recreated), `PutRule` with every field (it replaces the whole rule: a left-out description is cleared and a left-out state becomes ENABLED), then `RemoveTargets` for removed IDs and `PutTargets` for new or changed targets, then `TagResource` / `UntagResource` for the tag changes. Target settings without a field stay. When a step fails, the rule, its targets and its tags return to what they were.
 - Success: back to the rule detail with a green flash "Rule <name> was updated successfully."
 
 ## Archives and replays

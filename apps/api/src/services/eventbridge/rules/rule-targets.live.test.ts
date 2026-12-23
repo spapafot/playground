@@ -1,4 +1,14 @@
+import {
+  EventBridgeClient,
+  ListTargetsByRuleCommand,
+  PutRuleCommand,
+  PutTargetsCommand,
+  type Target,
+} from '@aws-sdk/client-eventbridge';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { loadConfig } from '../../../config.js';
+import { ClientFactory } from '../../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import { createEventBridgeLiveHelpers } from '../eventbridge-live-helpers.js';
 import type { CreatedRule, RuleDetail } from './rule-service.js';
@@ -16,6 +26,14 @@ describeLive('Rule targets against the live emulator', () => {
   const deadLetterName = `${prefix}-dlq`;
   const logGroupName = `/aws/events/${prefix}`;
   const rulePath = `${RULES_PATH}/${prefix}`;
+  const taskRuleName = `${prefix}-task`;
+  const taskRulePath = `${RULES_PATH}/${taskRuleName}`;
+  const config = loadConfig();
+  // Sets and reads the ECS parameters that Playground has no field for
+  const getEventBridge = new ClientFactory(config, new EmulatorConnection(config)).provider(
+    'eventbridge-live-targets',
+    (baseConfig) => new EventBridgeClient(baseConfig),
+  );
   let queueArn = '';
   let deadLetterQueueArn = '';
   let roleArn = '';
@@ -56,6 +74,7 @@ describeLive('Rule targets against the live emulator', () => {
 
   afterAll(async () => {
     await live.send('DELETE', rulePath);
+    await live.send('DELETE', taskRulePath);
     await live.deleteQueue(queueName);
     await live.deleteQueue(deadLetterName);
     await live.deleteRole(prefix);
@@ -160,4 +179,52 @@ describeLive('Rule targets against the live emulator', () => {
     },
     DELIVERY_TIMEOUT_MS,
   );
+
+  it('should keep the ECS settings without a field, and the rule when a target is refused', async () => {
+    // Arrange
+    const [, , , region, accountId] = queueArn.split(':');
+    const clusterArn = `arn:aws:ecs:${region}:${accountId}:cluster/${prefix}`;
+    const target: Target = {
+      Id: 'Target1',
+      Arn: clusterArn,
+      RoleArn: roleArn,
+      EcsParameters: {
+        TaskDefinitionArn: `arn:aws:ecs:${region}:${accountId}:task-definition/${prefix}`,
+        TaskCount: 1,
+        CapacityProviderStrategy: [{ capacityProvider: 'FARGATE_SPOT', weight: 1, base: 0 }],
+        PlatformVersion: '1.4.0',
+        Group: 'reports',
+        EnableExecuteCommand: true,
+        PropagateTags: 'TASK_DEFINITION',
+      },
+    };
+    const readTargets = async (): Promise<Target[]> =>
+      (await getEventBridge().send(new ListTargetsByRuleCommand({ Rule: taskRuleName }))).Targets ??
+      [];
+    await getEventBridge().send(
+      new PutRuleCommand({ Name: taskRuleName, EventPattern: rule([]).eventPattern }),
+    );
+    await getEventBridge().send(new PutTargetsCommand({ Rule: taskRuleName, Targets: [target] }));
+    const { rule: saved } = await live.sendJson<{ rule: RuleDetail }>('GET', taskRulePath);
+    const task = saved.targets[0]?.ecsTask;
+
+    // Act
+    const update = (ecsTask: object, extraTargets: object[] = []) =>
+      live.send('PUT', taskRulePath, {
+        ...rule([{ id: 'Target1', arn: clusterArn, roleArn, ecsTask }, ...extraTargets]),
+        description: 'Changed',
+      });
+    // Fargate tasks need a network, so EventBridge refuses this one after the queue was granted
+    const refused = await update({ ...task, launchType: 'FARGATE' }, [{ arn: queueArn }]);
+    const afterRefusal = await live.sendJson<{ rule: RuleDetail }>('GET', taskRulePath);
+    const accepted = await update({ ...task, taskCount: 2 });
+
+    // Assert
+    expect(refused.status).toBe(400);
+    expect(afterRefusal.rule).toEqual(saved);
+    expect(accepted.status).toBe(200);
+    expect(await readTargets()).toMatchObject([
+      { ...target, EcsParameters: { ...target.EcsParameters, TaskCount: 2 } },
+    ]);
+  });
 });

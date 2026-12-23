@@ -1,6 +1,8 @@
 import type { Target } from '@aws-sdk/client-eventbridge';
 import { describe, expect, it } from 'vitest';
 import { ACCOUNT_ID, REGION } from '../eventbridge-test-context.js';
+import type { EcsTask } from '../targets/ecs-task.js';
+import { toRuleTarget } from './rule-target.js';
 import { assignTargetIds, diffTargets } from './target-changes.js';
 
 const QUEUE_ARN = `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:orders`;
@@ -57,6 +59,53 @@ describe('diffTargets', () => {
     );
 
     expect(changes.toPut).toEqual([]);
+  });
+
+  describe('of an ECS target with a capacity provider strategy', () => {
+    const clusterArn = `arn:aws:ecs:${REGION}:${ACCOUNT_ID}:cluster/orders`;
+    const current: Target = {
+      Id: 'Target1',
+      Arn: clusterArn,
+      EcsParameters: {
+        TaskDefinitionArn: `arn:aws:ecs:${REGION}:${ACCOUNT_ID}:task-definition/orders:1`,
+        TaskCount: 1,
+        CapacityProviderStrategy: [{ capacityProvider: 'FARGATE_SPOT', weight: 1 }],
+      },
+    };
+    const task = toRuleTarget(current).ecsTask as EcsTask;
+
+    it('should leave a missing launch type missing', () => {
+      const changed = { id: 'Target1', arn: clusterArn, ecsTask: { ...task, taskCount: 2 } };
+
+      const { toPut } = diffTargets([current], [changed]);
+
+      expect(toPut[0]?.EcsParameters).toEqual({ ...current.EcsParameters, TaskCount: 2 });
+    });
+
+    it('should drop the strategy when a launch type is chosen, as only one can be set', () => {
+      const ecsTask = { ...task, launchType: 'FARGATE' as const };
+
+      const { toPut } = diffTargets([current], [{ id: 'Target1', arn: clusterArn, ecsTask }]);
+
+      expect(toPut[0]?.EcsParameters?.LaunchType).toBe('FARGATE');
+      expect(toPut[0]?.EcsParameters?.CapacityProviderStrategy).toBeUndefined();
+    });
+
+    it('should keep the EXTERNAL launch type', () => {
+      const external: Target = {
+        ...current,
+        EcsParameters: {
+          TaskDefinitionArn: current.EcsParameters?.TaskDefinitionArn,
+          TaskCount: 1,
+          LaunchType: 'EXTERNAL',
+        },
+      };
+      const ecsTask = { ...(toRuleTarget(external).ecsTask as EcsTask), taskCount: 2 };
+
+      const { toPut } = diffTargets([external], [{ id: 'Target1', arn: clusterArn, ecsTask }]);
+
+      expect(toPut[0]?.EcsParameters).toEqual({ ...external.EcsParameters, TaskCount: 2 });
+    });
   });
 
   it('should keep settings without a field and clear the ones that were removed', () => {
