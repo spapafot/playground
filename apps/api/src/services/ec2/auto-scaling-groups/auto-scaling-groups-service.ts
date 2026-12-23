@@ -48,7 +48,6 @@ import {
 import { type TargetGroupOption, toTargetGroupOption } from './target-group-options.js';
 
 const SPOT_MARKET_TYPE = 'spot';
-const TERMINATING_STATE_PREFIX = 'Terminating';
 
 export interface AutoScalingLaunchTemplateRef {
   launchTemplateId: string | null;
@@ -291,10 +290,6 @@ export function toLaunchTemplateVersionSummary(
   };
 }
 
-function isLeaving(instance: AutoScalingInstance): boolean {
-  return (instance.LifecycleState ?? '').startsWith(TERMINATING_STATE_PREFIX);
-}
-
 export function createAutoScalingGroupsService(
   clients: Ec2Context,
   options: AutoScalingGroupsServiceOptions = {},
@@ -302,7 +297,6 @@ export function createAutoScalingGroupsService(
   const getAutoScaling: () => AutoScalingClient = clients.autoScaling;
   const getEc2: () => EC2Client = clients.ec2;
   const getElbv2: () => ElasticLoadBalancingV2Client = clients.elbv2;
-  // Terminating twice is harmless, and it already waits and removes the leftover root volumes
   const instances = createInstancesService(clients, options);
   const scalingPolicies = createScalingPoliciesService(clients);
   const settings = createGroupSettingsService(clients);
@@ -399,11 +393,13 @@ export function createAutoScalingGroupsService(
   }
 
   /**
-   * A scale-in terminates instances in the same call; once they are terminated, their root
-   * volumes, which the emulator leaves in-use, are deleted as well.
+   * Auto Scaling alone decides which instances a scale-in ends: a lifecycle hook can hold one, and
+   * a warm pool can take one back.
    */
   async function updateGroupSize(name: string, size: GroupSizeInput): Promise<void> {
-    const before = instanceIdsOf([await describeGroup(getAutoScaling(), name)]);
+    const group = await describeGroup(getAutoScaling(), name);
+    const isScaleIn = size.desiredCapacity < (group.DesiredCapacity ?? 0);
+    const volumes = await instances.listOwnedVolumes(isScaleIn ? instanceIdsOf([group]) : []);
     await getAutoScaling().send(
       new UpdateAutoScalingGroupCommand({
         AutoScalingGroupName: name,
@@ -412,23 +408,18 @@ export function createAutoScalingGroupsService(
         DesiredCapacity: size.desiredCapacity,
       }),
     );
-    if (size.desiredCapacity >= before.length) return;
-    const staying = new Set(
-      ((await describeGroup(getAutoScaling(), name)).Instances ?? [])
-        .filter((instance) => !isLeaving(instance))
-        .flatMap((instance) => (instance.InstanceId ? [instance.InstanceId] : [])),
-    );
-    const leaving = before.filter((instanceId) => !staying.has(instanceId));
-    if (leaving.length > 0) await instances.terminateInstances(leaving);
+    await instances.deleteVolumesOfEnded(volumes);
   }
 
-  /** ForceDelete terminates the group's instances; their root volumes are deleted after. */
+  /** ForceDelete terminates the instances of the group. */
   async function deleteAutoScalingGroup(name: string): Promise<void> {
-    const instanceIds = instanceIdsOf([await describeGroup(getAutoScaling(), name)]);
+    const volumes = await instances.listOwnedVolumes(
+      instanceIdsOf([await describeGroup(getAutoScaling(), name)]),
+    );
     await getAutoScaling().send(
       new DeleteAutoScalingGroupCommand({ AutoScalingGroupName: name, ForceDelete: true }),
     );
-    if (instanceIds.length > 0) await instances.terminateInstances(instanceIds);
+    await instances.deleteVolumesOfEnded(volumes);
   }
 
   async function listScalingActivities(name: string): Promise<ScalingActivitySummary[]> {

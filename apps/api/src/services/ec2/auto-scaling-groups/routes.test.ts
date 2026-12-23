@@ -2,6 +2,7 @@ import {
   AutoScalingClient,
   AutoScalingServiceException,
   type AutoScalingGroup,
+  type Instance as AutoScalingInstance,
   CreateAutoScalingGroupCommand,
   DeleteAutoScalingGroupCommand,
   DescribeAutoScalingGroupsCommand,
@@ -415,28 +416,25 @@ describe('EC2 Auto Scaling groups routes', () => {
   });
 
   describe('PATCH /:autoScalingGroupName', () => {
+    const scaleIn = { minSize: 0, maxSize: 2, desiredCapacity: 1 };
+
     it('should update the size and delete the root volumes of the scaled-in instance', async () => {
       // Arrange
+      const staying = {
+        ...ec2Instance(INSTANCE_ID, 'running'),
+        BlockDeviceMappings: [
+          { DeviceName: '/dev/xvda', Ebs: { VolumeId: 'vol-kept', DeleteOnTermination: true } },
+        ],
+      };
       autoScalingMock
         .on(DescribeAutoScalingGroupsCommand)
-        .resolvesOnce({ AutoScalingGroups: [group()] })
-        .resolves({
-          AutoScalingGroups: [
-            group({
-              DesiredCapacity: 1,
-              Instances: group().Instances?.map((instance) =>
-                instance.InstanceId === OTHER_INSTANCE_ID
-                  ? { ...instance, LifecycleState: 'Terminating' }
-                  : instance,
-              ),
-            }),
-          ],
-        });
+        .resolves({ AutoScalingGroups: [group()] });
       autoScalingMock.on(UpdateAutoScalingGroupCommand).resolves({});
       ec2Mock
         .on(DescribeInstancesCommand)
+        .resolvesOnce(reservationsOf(staying, ec2Instance(OTHER_INSTANCE_ID, 'running')))
+        .resolvesOnce(reservationsOf(staying, ec2Instance(OTHER_INSTANCE_ID, 'shutting-down')))
         .resolves(reservationsOf(ec2Instance(OTHER_INSTANCE_ID, 'terminated')));
-      ec2Mock.on(TerminateInstancesCommand).resolves({});
       ec2Mock
         .on(DescribeVolumesCommand)
         .resolvesOnce({ Volumes: [{ VolumeId: ROOT_VOLUME_ID, State: 'in-use' }] })
@@ -445,23 +443,64 @@ describe('EC2 Auto Scaling groups routes', () => {
       ec2Mock.on(DeleteVolumeCommand).resolves({});
 
       // Act
-      const response = await callRoutes(routes, `/${GROUP_NAME}`, 'PATCH', {
-        minSize: 0,
-        maxSize: 2,
-        desiredCapacity: 1,
-      });
+      const response = await callRoutes(routes, `/${GROUP_NAME}`, 'PATCH', scaleIn);
 
       // Assert
       expect(response.status).toBe(204);
       expect(autoScalingMock.commandCalls(UpdateAutoScalingGroupCommand)[0]?.args[0].input).toEqual(
         { AutoScalingGroupName: GROUP_NAME, MinSize: 0, MaxSize: 2, DesiredCapacity: 1 },
       );
-      expect(ec2Mock.commandCalls(TerminateInstancesCommand)[0]?.args[0].input).toEqual({
-        InstanceIds: [OTHER_INSTANCE_ID],
-      });
+      expect(ec2Mock.commandCalls(TerminateInstancesCommand)).toHaveLength(0);
       expect(ec2Mock.commandCalls(DeleteVolumeCommand).map((call) => call.args[0].input)).toEqual([
         { VolumeId: ROOT_VOLUME_ID },
       ]);
+    });
+
+    it.each([
+      ['a termination hook holds', 'Terminating:Wait', 'running'],
+      ['the warm pool takes back', undefined, 'stopped'],
+    ])('should leave alone an instance that %s', async (_reason, lifecycleState, ec2State) => {
+      // Arrange
+      const [staying, leaving] = group().Instances ?? [];
+      const held = lifecycleState && leaving && { ...leaving, LifecycleState: lifecycleState };
+      autoScalingMock
+        .on(DescribeAutoScalingGroupsCommand)
+        .resolvesOnce({ AutoScalingGroups: [group()] })
+        .resolves({
+          AutoScalingGroups: [
+            group({
+              DesiredCapacity: 1,
+              Instances: [staying, held].flatMap((instance) =>
+                instance ? [instance as AutoScalingInstance] : [],
+              ),
+            }),
+          ],
+        });
+      autoScalingMock.on(UpdateAutoScalingGroupCommand).resolves({});
+      ec2Mock
+        .on(DescribeInstancesCommand)
+        .resolvesOnce(
+          reservationsOf(
+            ec2Instance(INSTANCE_ID, 'running'),
+            ec2Instance(OTHER_INSTANCE_ID, 'running'),
+          ),
+        )
+        .resolves(
+          reservationsOf(
+            ec2Instance(INSTANCE_ID, 'running'),
+            ec2Instance(OTHER_INSTANCE_ID, ec2State),
+          ),
+        );
+      ec2Mock.on(TerminateInstancesCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}`, 'PATCH', scaleIn);
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(TerminateInstancesCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(DetachVolumeCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(DeleteVolumeCommand)).toHaveLength(0);
     });
 
     it('should touch no instance when the group grows', async () => {
@@ -493,9 +532,9 @@ describe('EC2 Auto Scaling groups routes', () => {
       autoScalingMock.on(DeleteAutoScalingGroupCommand).resolves({});
       ec2Mock
         .on(DescribeInstancesCommand)
+        .resolvesOnce(reservationsOf(ec2Instance(INSTANCE_ID, 'running')))
         .resolvesOnce(reservationsOf(ec2Instance(INSTANCE_ID, 'shutting-down')))
         .resolves(reservationsOf(ec2Instance(INSTANCE_ID, 'terminated')));
-      ec2Mock.on(TerminateInstancesCommand).resolves({});
       ec2Mock.on(DescribeVolumesCommand).resolves({
         Volumes: [{ VolumeId: ROOT_VOLUME_ID, State: 'available' }],
       });
@@ -509,6 +548,7 @@ describe('EC2 Auto Scaling groups routes', () => {
       expect(autoScalingMock.commandCalls(DeleteAutoScalingGroupCommand)[0]?.args[0].input).toEqual(
         { AutoScalingGroupName: GROUP_NAME, ForceDelete: true },
       );
+      expect(ec2Mock.commandCalls(TerminateInstancesCommand)).toHaveLength(0);
       expect(ec2Mock.commandCalls(DeleteVolumeCommand).map((call) => call.args[0].input)).toEqual([
         { VolumeId: ROOT_VOLUME_ID },
       ]);

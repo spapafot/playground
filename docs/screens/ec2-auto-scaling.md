@@ -40,7 +40,7 @@ Capture values that are account data (the Region, account and role names) are no
 
 - Modal `Edit group size` for the list's `Edit` and the detail page's Group details `Edit`. Fields `Desired capacity`, `Min desired capacity` ("Equal or less than desired capacity"), `Max desired capacity` ("Equal or greater than desired capacity"); buttons `Cancel` / `Update`.
 - Errors: "Enter a whole number of 0 or more.", "Min desired capacity must be equal or less than desired capacity.", "Max desired capacity must be equal or greater than desired capacity."
-- UpdateAutoScalingGroup with MinSize, MaxSize and DesiredCapacity. A scale-in terminates instances at once; Playground then deletes their leftover root volumes. Flash `Successfully updated Auto Scaling group <name>.`
+- UpdateAutoScalingGroup with MinSize, MaxSize and DesiredCapacity. Auto Scaling alone decides which instances a scale-in ends: Playground never terminates one itself, so an instance that a termination hook holds keeps running and one that goes back to the warm pool stays usable. It only deletes the root volumes that older releases of the emulator leave behind on the instances this scale-in ended. Flash `Successfully updated Auto Scaling group <name>.`
 
 ## Create Auto Scaling group (`/ec2/auto-scaling-groups/create`)
 
