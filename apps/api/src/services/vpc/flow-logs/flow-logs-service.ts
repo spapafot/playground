@@ -18,8 +18,9 @@ import { type FlowLogRole, resolveFlowLogRole } from './flow-log-role.js';
 export const TRAFFIC_TYPES = ['ACCEPT', 'REJECT', 'ALL'] as const satisfies TrafficType[];
 /** Seconds; EC2 takes no others. */
 export const AGGREGATION_INTERVALS = [60, 600] as const;
-export const FILE_FORMATS = ['plain-text', 'parquet'] as const;
 
+/** The emulator writes no files for a flow log in the other format, Parquet. */
+const FILE_FORMAT = 'plain-text';
 const HTTP_BAD_REQUEST = 400;
 const RESOURCE_TYPES: ReadonlyArray<readonly [idPrefix: string, type: FlowLogsResourceType]> = [
   ['vpc-', 'VPC'],
@@ -41,6 +42,7 @@ export interface FlowLogSummary {
   /** Seconds. */
   maxAggregationInterval: number | null;
   logFormat: string | null;
+  /** plain-text or parquet, for flow logs in S3. */
   fileFormat: string | null;
   status: string | null;
   /** SUCCESS or FAILED, null before the first delivery. */
@@ -56,7 +58,6 @@ export type FlowLogDestination =
       type: 's3';
       /** The bucket's ARN, with a folder when there is one. */
       bucketArn: string;
-      fileFormat: (typeof FILE_FORMATS)[number];
       hiveCompatiblePartitions: boolean;
       perHourPartition: boolean;
     };
@@ -124,7 +125,7 @@ function toDestinationInput(
     LogDestinationType: 's3',
     LogDestination: destination.bucketArn,
     DestinationOptions: {
-      FileFormat: destination.fileFormat,
+      FileFormat: FILE_FORMAT,
       HiveCompatiblePartitions: destination.hiveCompatiblePartitions,
       PerHourPartition: destination.perHourPartition,
     },

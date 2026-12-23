@@ -15,11 +15,13 @@ import {
   type ResourceAction,
   ResourceActions,
 } from '../components/ResourceActions';
+import { COLUMN_WIDTHS } from '../components/column-widths';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
 import { vpcPaths } from '../vpc-paths';
 import {
   bucketNameOf,
   formatDestinationType,
+  formatFileFormat,
   formatInterval,
   formatTrafficType,
   roleNameOf,
@@ -43,12 +45,14 @@ const COLUMNS: TableProps.ColumnDefinition<FlowLogSummary>[] = [
   {
     id: 'name',
     header: 'Name',
+    minWidth: 150,
     cell: (flowLog) => formatValue(flowLog.name),
     sortingField: 'name',
   },
   {
     id: 'flowLogId',
     header: 'Flow log ID',
+    minWidth: COLUMN_WIDTHS.id,
     cell: (flowLog) => flowLog.flowLogId,
     sortingField: 'flowLogId',
     isRowHeader: true,
@@ -56,24 +60,35 @@ const COLUMNS: TableProps.ColumnDefinition<FlowLogSummary>[] = [
   {
     id: 'trafficType',
     header: 'Filter',
+    minWidth: 100,
     cell: (flowLog) => formatTrafficType(flowLog.trafficType),
     sortingField: 'trafficType',
   },
   {
     id: 'destinationType',
     header: 'Destination type',
+    minWidth: 170,
     cell: (flowLog) => formatDestinationType(flowLog.destinationType),
     sortingField: 'destinationType',
   },
   {
     id: 'destination',
     header: 'Destination name',
+    minWidth: 240,
     cell: (flowLog) => <DestinationLink flowLog={flowLog} />,
     sortingField: 'destination',
   },
   {
+    id: 'fileFormat',
+    header: 'Log file format',
+    minWidth: 150,
+    cell: (flowLog) => formatFileFormat(flowLog.fileFormat),
+    sortingField: 'fileFormat',
+  },
+  {
     id: 'role',
     header: 'IAM role',
+    minWidth: 180,
     cell: ({ roleArn }) => {
       if (!roleArn) return MISSING_VALUE;
       const roleName = roleNameOf(roleArn);
@@ -83,18 +98,21 @@ const COLUMNS: TableProps.ColumnDefinition<FlowLogSummary>[] = [
   {
     id: 'maxAggregationInterval',
     header: 'Maximum aggregation interval',
+    minWidth: 260,
     cell: (flowLog) => formatInterval(flowLog.maxAggregationInterval),
     sortingField: 'maxAggregationInterval',
   },
   {
     id: 'status',
     header: 'Status',
+    minWidth: COLUMN_WIDTHS.state,
     cell: (flowLog) => <VpcStateIndicator state={flowLog.status} />,
     sortingField: 'status',
   },
   {
     id: 'createdAt',
     header: 'Creation time',
+    minWidth: COLUMN_WIDTHS.date,
     cell: (flowLog) => formatListDate(flowLog.createdAt),
     sortingField: 'createdAt',
   },

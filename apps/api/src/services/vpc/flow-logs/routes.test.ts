@@ -26,7 +26,6 @@ const ROLE_ARN = 'arn:aws:iam::000000000000:role/service-role/flow-logs';
 const S3_DESTINATION = {
   type: 's3',
   bucketArn: 'arn:aws:s3:::flow-logs/app/',
-  fileFormat: 'parquet',
   hiveCompatiblePartitions: true,
   perHourPartition: false,
 };
@@ -155,6 +154,19 @@ describe('POST /api/vpc/flow-logs', () => {
     expect(ec2Mock.commandCalls(CreateFlowLogsCommand)).toHaveLength(0);
   });
 
+  it('should refuse a file format: the emulator writes no Parquet files', async () => {
+    // Act
+    const { status } = await call(
+      '/',
+      'POST',
+      createInput({ destination: { ...S3_DESTINATION, fileFormat: 'parquet' } }),
+    );
+
+    // Assert
+    expect(status).toBe(400);
+    expect(ec2Mock.commandCalls(CreateFlowLogsCommand)).toHaveLength(0);
+  });
+
   it('should send the bucket and its options for an S3 destination without a role', async () => {
     // Act
     const { status } = await call(
@@ -176,7 +188,7 @@ describe('POST /api/vpc/flow-logs', () => {
       LogDestinationType: 's3',
       LogDestination: 'arn:aws:s3:::flow-logs/app/',
       DestinationOptions: {
-        FileFormat: 'parquet',
+        FileFormat: 'plain-text',
         HiveCompatiblePartitions: true,
         PerHourPartition: false,
       },

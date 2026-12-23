@@ -86,7 +86,6 @@ describeLive('Flow logs against the emulator', () => {
       createInput(vpcId, {
         type: 's3',
         bucketArn: 'arn:aws:s3:::lc-vpc-live-none',
-        fileFormat: 'plain-text',
         hiveCompatiblePartitions: false,
         perHourPartition: false,
       }),

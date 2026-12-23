@@ -7,7 +7,6 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useBuckets } from '../../../api/queries';
 import { ServiceRoleField } from '../../../components/ServiceRoleField';
 import type { FlowLogDestinationType, FlowLogDraft, FlowLogErrors } from './flow-log-form';
-import type { FlowLogFileFormat } from './flow-logs-api';
 import { useLogGroups } from './flow-logs-queries';
 
 const FLOW_LOGS_PRINCIPAL = 'vpc-flow-logs.amazonaws.com';
@@ -15,10 +14,6 @@ const FLOW_LOGS_PRINCIPAL = 'vpc-flow-logs.amazonaws.com';
 const DESTINATION_ITEMS: Array<{ value: FlowLogDestinationType; label: string }> = [
   { value: 'cloud-watch-logs', label: 'Send to CloudWatch Logs' },
   { value: 's3', label: 'Send to an Amazon S3 bucket' },
-];
-const FILE_FORMAT_ITEMS: Array<{ value: FlowLogFileFormat; label: string }> = [
-  { value: 'plain-text', label: 'Text (Default)' },
-  { value: 'parquet', label: 'Parquet' },
 ];
 
 interface FlowLogDestinationFieldsProps {
@@ -92,13 +87,6 @@ function S3Fields({
           empty="No buckets"
           enteredTextLabel={(text) => `Use: "${text}"`}
           onChange={({ detail }) => onChange({ bucketArn: detail.value })}
-        />
-      </FormField>
-      <FormField label="Log file format" description="The format of the log files.">
-        <RadioGroup
-          value={draft.fileFormat}
-          items={FILE_FORMAT_ITEMS}
-          onChange={({ detail }) => onChange({ fileFormat: detail.value as FlowLogFileFormat })}
         />
       </FormField>
       <Checkbox

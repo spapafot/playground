@@ -85,6 +85,31 @@ describe('Flow logs tab', () => {
     expect(within(row).getByText('Active')).toBeInTheDocument();
   });
 
+  it('should show the file format of a flow log that was made elsewhere', async () => {
+    // Arrange
+    const destination = { destinationType: 's3', destination: 'arn:aws:s3:::traffic' };
+    mockApi({
+      ...MOCKS,
+      [VPC_FLOW_LOGS_API]: {
+        body: {
+          flowLogs: [
+            flowLog({ ...destination, flowLogId: 'fl-0text', fileFormat: 'plain-text' }),
+            flowLog({ ...destination, flowLogId: 'fl-0parquet', fileFormat: 'parquet' }),
+          ],
+        },
+      },
+    });
+
+    // Act
+    renderApp(`/vpc/vpcs/${VPC_ID}?tab=flow-logs`);
+
+    // Assert
+    const parquetRow = (await screen.findByText('fl-0parquet')).closest('tr')!;
+    const textRow = screen.getByText('fl-0text').closest('tr')!;
+    expect(within(parquetRow).getByText('Parquet')).toBeInTheDocument();
+    expect(within(textRow).getByText('Text')).toBeInTheDocument();
+  });
+
   it('should keep the success message when the tab drops the deleted flow log', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -184,7 +209,7 @@ describe('Create flow log', () => {
     await user.click(await screen.findByRole('radio', { name: 'Send to an Amazon S3 bucket' }));
     await user.click(await screen.findByRole('combobox', { name: /^S3 bucket ARN/ }));
     await user.click(await screen.findByRole('option', { name: 'arn:aws:s3:::traffic' }));
-    await user.click(screen.getByRole('radio', { name: 'Parquet' }));
+    expect(screen.queryByRole('radio', { name: 'Parquet' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Create flow log' }));
 
     // Assert
@@ -192,7 +217,7 @@ describe('Create flow log', () => {
     expect(getRequestBodies(fetchMock, 'POST', FLOW_LOGS_API)).toMatchObject([
       {
         resourceIds: [SUBNET_ID, 'subnet-0two'],
-        destination: { type: 's3', bucketArn: 'arn:aws:s3:::traffic', fileFormat: 'parquet' },
+        destination: { type: 's3', bucketArn: 'arn:aws:s3:::traffic' },
       },
     ]);
   });

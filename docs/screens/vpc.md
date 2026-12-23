@@ -404,7 +404,7 @@ Fields in captured order:
 On the VPC details and Subnet details pages. It lists the flow logs made for exactly that resource: a VPC's tab does not repeat the ones of its subnets.
 
 - **Header:** "Flow logs (n)", search "Find flow logs", Refresh, "Actions" > "Manage tags", "Delete flow log", and the button "Create flow log". One row at a time.
-- **Columns:** Name | Flow log ID | Filter (Accept, Reject, All) | Destination type (CloudWatch Logs, S3) | Destination name (link to the log group or the bucket) | IAM role (link) | Maximum aggregation interval | Status | Creation time.
+- **Columns:** Name | Flow log ID | Filter (Accept, Reject, All) | Destination type (CloudWatch Logs, S3) | Destination name (link to the log group or the bucket) | Log file format (Text, Parquet, "-" for CloudWatch Logs) | IAM role (link) | Maximum aggregation interval | Status | Creation time.
 - **Empty:** "No flow logs", "No flow log records the traffic of this resource.", "Create flow log".
 - **Delete flow log:** the shared delete dialog, with "The records it has already written are kept."
 
@@ -419,7 +419,7 @@ From "Create flow log" in the Actions menu of a VPC or of one or more subnets, o
   - "Maximum aggregation interval": "10 minutes" (default), "1 minute".
   - "Destination": "Send to CloudWatch Logs" (default), "Send to an Amazon S3 bucket". The console's Amazon Data Firehose destinations are left out: the emulator writes no records to them.
   - CloudWatch Logs: "Destination log group" (choose one or enter a new name) and the shared service role field for `vpc-flow-logs.amazonaws.com`, which can create the role.
-  - S3: "S3 bucket ARN" with an optional folder, "Log file format" ("Text (Default)", "Parquet"), "Hive-compatible S3 prefix", "Partition logs by hour".
+  - S3: "S3 bucket ARN" with an optional folder, "Hive-compatible S3 prefix", "Partition logs by hour". The console's "Log file format" (Text, Parquet) is left out: the log files are text, because the emulator writes no file for a Parquet flow log. The API refuses a file format.
 - **Log record format:** "AWS default format" (default) or "Custom format" with "Log fields" (the records keep the order of the choice), and "Format preview".
 - **Tags - optional.** Button "Create flow log".
 - Several subnets get one flow log each. When one of them fails, none is kept, and a role made for them is deleted again. The name of a role that exists is refused before anything is made, so a failure never deletes an older role.
@@ -583,6 +583,6 @@ Probe resources were named `lc-vpc-probe-*` in `10.240.0.0/12` and deleted; no i
 - A flow log to CloudWatch Logs needs a role ARN, but the emulator does not check it: with a role that does not exist or does not trust `vpc-flow-logs.amazonaws.com` the flow log is ACTIVE and its delivery status SUCCESS. Playground looks the role up first and answers `InvalidRole` when it is missing.
 - The log group is created when it does not exist. Records arrive a few seconds after the interval's traffic, and an interface without traffic gets NODATA records.
 - An S3 destination gets gzip objects, and the emulator writes the bucket policy. A bucket that does not exist comes back in `Unsuccessful` of a 200 response, which Playground turns into an error.
-- A Firehose destination is accepted and shown as active, but no record arrives.
+- A Firehose destination is accepted and shown as active, but no record arrives. The same goes for an S3 destination with the Parquet file format: no file is written.
 - The aggregation interval is 60 or 600 seconds. An unknown field in the format is `InvalidParameter`.
 - The same resource, filter and destination again is `FlowLogAlreadyExists`.

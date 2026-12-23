@@ -76,7 +76,7 @@ describe('toCreateFlowLogInput', () => {
     });
 
     expect(toCreateFlowLogInput(custom, ['subnet-0a'], NAME_AND_TAGS)).toMatchObject({
-      destination: { type: 's3', bucketArn: 'arn:aws:s3:::logs', fileFormat: 'plain-text' },
+      destination: { type: 's3', bucketArn: 'arn:aws:s3:::logs' },
       logFormat: '${action} ${vpc-id}',
     });
   });

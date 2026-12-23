@@ -2,7 +2,6 @@ import { request } from '../../../api/client';
 import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
 
 export type FlowLogTrafficType = 'ACCEPT' | 'REJECT' | 'ALL';
-export type FlowLogFileFormat = 'plain-text' | 'parquet';
 /** Seconds. */
 export type FlowLogInterval = 60 | 600;
 
@@ -19,6 +18,7 @@ export interface FlowLogSummary {
   roleArn: string | null;
   maxAggregationInterval: number | null;
   logFormat: string | null;
+  /** plain-text or parquet, for flow logs in S3. */
   fileFormat: string | null;
   status: string | null;
   deliveryStatus: string | null;
@@ -36,7 +36,6 @@ export type FlowLogDestination =
   | {
       type: 's3';
       bucketArn: string;
-      fileFormat: FlowLogFileFormat;
       hiveCompatiblePartitions: boolean;
       perHourPartition: boolean;
     };
