@@ -207,10 +207,11 @@ export interface MaintenanceOptionsInput {
 
 export type PlacementTenancy = 'default' | 'dedicated' | 'host';
 
+/** Only what changed: EC2 keeps the tenancy or the placement group when it is left out. */
 export interface PlacementInput {
-  tenancy: PlacementTenancy;
+  tenancy?: PlacementTenancy;
   /** null takes the instance out of its placement group. */
-  placementGroupName: string | null;
+  placementGroupName?: string | null;
   partitionNumber?: number;
   hostId?: string;
   affinity?: 'default' | 'host';
@@ -223,10 +224,16 @@ export type CapacityReservationSettingInput =
 export type HostnameType = 'ip-name' | 'resource-name';
 
 export interface HostnameOptionsInput {
-  /** Left out when it stays the same: it changes only while the instance is stopped. */
-  hostnameType?: HostnameType;
+  /** Changes only while the instance is stopped. */
+  hostnameType: HostnameType;
   resourceNameDnsARecord: boolean;
   resourceNameDnsAaaaRecord: boolean;
+}
+
+export interface InstanceUserData {
+  /** Empty when the user data is binary. */
+  userData: string;
+  isBinary: boolean;
 }
 
 export type BandwidthWeighting = 'default' | 'vpc-1' | 'ebs-1';

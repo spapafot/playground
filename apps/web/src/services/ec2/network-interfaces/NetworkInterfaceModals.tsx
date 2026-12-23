@@ -199,9 +199,8 @@ export function ChangeAttributeModal({
 }
 
 export function ChangeSecurityGroupsModal({ networkInterface, onDismiss }: InterfaceModalProps) {
-  const [groupIds, setGroupIds] = useState(() =>
-    networkInterface.groups.map((group) => group.groupId),
-  );
+  const [loadedGroupIds] = useState(() => networkInterface.groups.map((group) => group.groupId));
+  const [groupIds, setGroupIds] = useState(loadedGroupIds);
   const id = networkInterface.networkInterfaceId;
   return (
     <ChangeAttributeModal
@@ -209,7 +208,7 @@ export function ChangeSecurityGroupsModal({ networkInterface, onDismiss }: Inter
       onDismiss={onDismiss}
       header="Change security groups"
       successText={`Successfully changed security groups of ${id}`}
-      change={groupIds.length > 0 ? { groupIds } : null}
+      change={groupIds.length > 0 ? { groupIds, loadedGroupIds } : null}
     >
       <FormField
         label="Associated security groups"

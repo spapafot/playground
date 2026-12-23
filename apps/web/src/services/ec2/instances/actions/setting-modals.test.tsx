@@ -230,7 +230,7 @@ describe('Instance setting modals', () => {
       ).toBeInTheDocument();
       expect(
         getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, 'placement')),
-      ).toEqual([{ tenancy: 'default', placementGroupName: 'parts', partitionNumber: 2 }]);
+      ).toEqual([{ placementGroupName: 'parts', partitionNumber: 2 }]);
     });
 
     it('should move a stopped instance onto a Dedicated Host that can hold it', async () => {
@@ -302,7 +302,7 @@ describe('Instance setting modals', () => {
       await screen.findByText(`Successfully modified the placement of ${INSTANCE_ID}`);
       expect(
         getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, 'placement')),
-      ).toEqual([{ tenancy: 'default', placementGroupName: null }]);
+      ).toEqual([{ placementGroupName: null }]);
     });
   });
 
@@ -356,6 +356,23 @@ describe('Instance setting modals', () => {
       ).toEqual([{ capacityReservationId: RESERVATION_ID }]);
     });
 
+    it('should name a setting it has no choice for, and wait for a choice', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderInstance({ ...stopped, capacityReservationPreference: 'capacity-reservations-only' });
+
+      // Act
+      const dialog = await openAction(user, 'Modify Capacity Reservation settings');
+
+      // Assert
+      expect(
+        dialog.getByText(
+          'The current setting is capacity-reservations-only. A choice here replaces it.',
+        ),
+      ).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+    });
+
     it('should keep the instance out of every reservation', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -372,6 +389,67 @@ describe('Instance setting modals', () => {
           getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, SETTING)),
         ).toEqual([{ preference: 'none' }]),
       );
+    });
+  });
+
+  describe('Modify instance metadata options', () => {
+    it('should send only the option that the user changed', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = renderInstance(
+        {
+          metadataOptions: {
+            state: 'applied',
+            httpEndpoint: 'enabled',
+            httpTokens: 'optional',
+            httpPutResponseHopLimit: 5,
+            httpProtocolIpv6: 'disabled',
+            instanceMetadataTags: 'disabled',
+          },
+        },
+        settingRoute('metadata-options'),
+      );
+      const dialog = await openAction(user, 'Modify instance metadata options');
+
+      // Act
+      await user.click(dialog.getByRole('radio', { name: 'Required' }));
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(`Successfully modified instance metadata options for ${INSTANCE_ID}`);
+      expect(
+        getRequestBodies(
+          fetchMock,
+          'PUT',
+          instancesApiUrls.setting(INSTANCE_ID, 'metadata-options'),
+        ),
+      ).toEqual([{ httpTokens: 'required' }]);
+    });
+  });
+
+  describe('Edit user data', () => {
+    it('should not offer binary user data for an edit, and warn that a save replaces it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const url = instancesApiUrls.setting(INSTANCE_ID, 'user-data');
+      const fetchMock = renderInstance(
+        { state: 'stopped', statusChecks: null },
+        {
+          ...settingRoute('user-data'),
+          [`GET ${url}`]: { body: { userData: '', isBinary: true } },
+        },
+      );
+      const dialog = await openAction(user, 'Edit user data');
+      expect(await dialog.findByText(/The current user data is not text/)).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+      // Act
+      await user.type(dialog.getByRole('textbox', { name: /New user data/ }), 'echo two');
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(`Successfully updated user data for ${INSTANCE_ID}`);
+      expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([{ userData: 'echo two' }]);
     });
   });
 
@@ -404,7 +482,7 @@ describe('Instance setting modals', () => {
           'PUT',
           instancesApiUrls.setting(INSTANCE_ID, 'hostname-options'),
         ),
-      ).toEqual([{ resourceNameDnsARecord: true, resourceNameDnsAaaaRecord: false }]);
+      ).toEqual([{ resourceNameDnsARecord: true }]);
     });
   });
 

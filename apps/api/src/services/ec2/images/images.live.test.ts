@@ -172,6 +172,29 @@ describeLive('EC2 image writes against the emulator', () => {
     expect(await getLaunchPermissions(imageId)).toEqual({ public: false, accountIds: [] });
   });
 
+  it('should keep an account that was shared elsewhere after the page loaded', async () => {
+    // Arrange
+    const loaded = await getLaunchPermissions(imageId);
+    await send(`/${imageId}/launch-permissions`, 'PUT', {
+      public: false,
+      accountIds: ['222233334444'],
+    });
+
+    // Act
+    const saved = await send(`/${imageId}/launch-permissions`, 'PUT', {
+      loaded: { ...loaded, accountIds: ['333344445555'] },
+      public: false,
+      accountIds: [SHARED_ACCOUNT],
+    });
+
+    // Assert
+    expect(saved.status).toBe(HTTP_NO_CONTENT);
+    expect((await getLaunchPermissions(imageId)).accountIds.sort()).toEqual(
+      [SHARED_ACCOUNT, '222233334444'].sort(),
+    );
+    await send(`/${imageId}/launch-permissions`, 'PUT', { public: false, accountIds: [] });
+  });
+
   it('should deprecate the image at a time, refuse one in the past and take it back', async () => {
     const tomorrow = new Date(Date.now() + ONE_DAY_MS);
     tomorrow.setUTCSeconds(0, 0);

@@ -5,6 +5,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import { useState } from 'react';
 
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { changedFields } from '../../shared/changed-fields';
 import { instancesApi } from '../instances-api';
 import { useUpdateInstance } from '../instances-queries';
 import type { InstanceDetail, InstanceSummary, MetadataOptionsInput } from '../instances-types';
@@ -45,9 +46,10 @@ function MetadataOptionsForm({
 }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [options, setOptions] = useState(() => initialOptions(instance));
+  const [loaded] = useState(() => initialOptions(instance));
+  const [options, setOptions] = useState(loaded);
   const [hopLimitText, setHopLimitText] = useState(String(options.httpPutResponseHopLimit));
-  const update = useUpdateInstance((input: MetadataOptionsInput) =>
+  const update = useUpdateInstance((input: Partial<MetadataOptionsInput>) =>
     instancesApi.setMetadataOptions(instance.instanceId, input),
   );
   const hopLimit = Number(hopLimitText);
@@ -61,19 +63,16 @@ function MetadataOptionsForm({
 
   function submit(): void {
     if (!hopLimitValid) return;
-    update.mutate(
-      { ...options, httpPutResponseHopLimit: hopLimit },
-      {
-        onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Successfully modified instance metadata options for ${instance.instanceId}`,
-          });
-          onDismiss();
-        },
-        onError: (error) => reportError(error, 'Failed to modify instance metadata options'),
+    update.mutate(changedFields(loaded, { ...options, httpPutResponseHopLimit: hopLimit }), {
+      onSuccess: () => {
+        notify({
+          type: 'success',
+          content: `Successfully modified instance metadata options for ${instance.instanceId}`,
+        });
+        onDismiss();
       },
-    );
+      onError: (error) => reportError(error, 'Failed to modify instance metadata options'),
+    });
   }
 
   return (

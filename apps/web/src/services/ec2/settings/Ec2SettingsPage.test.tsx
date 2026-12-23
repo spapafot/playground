@@ -128,15 +128,7 @@ describe('Ec2SettingsPage', () => {
     expect(await screen.findByText('Successfully updated IMDS defaults.')).toBeVisible();
     expect(
       getRequestBodies(fetchMock, 'PUT', '/api/ec2/settings/instance-metadata-defaults'),
-    ).toEqual([
-      {
-        httpEndpoint: 'enabled',
-        httpTokens: 'required',
-        httpTokensEnforced: null,
-        httpPutResponseHopLimit: null,
-        instanceMetadataTags: null,
-      },
-    ]);
+    ).toEqual([{ httpPutResponseHopLimit: null }]);
   });
 
   describe('when the URL names a tab', () => {
@@ -242,7 +234,11 @@ describe('Ec2SettingsPage', () => {
     // Assert
     expect(await screen.findByText('Successfully updated Allowed AMIs.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', '/api/ec2/settings/allowed-images')).toEqual([
-      { state: 'enabled', imageCriteria: [{ ImageProviders: ['none'] }] },
+      {
+        loaded: { state: 'audit-mode', imageCriteria: [{ ImageProviders: ['amazon'] }] },
+        state: 'enabled',
+        imageCriteria: [{ ImageProviders: ['none'] }],
+      },
     ]);
   });
 

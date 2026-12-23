@@ -35,8 +35,8 @@ const maintenanceOptionsSchema = z
   });
 const placementSchema = z
   .object({
-    tenancy: z.enum(PLACEMENT_TENANCIES),
-    placementGroupName: z.string().min(1).max(MAX_PLACEMENT_GROUP_NAME_LENGTH).nullable(),
+    tenancy: z.enum(PLACEMENT_TENANCIES).optional(),
+    placementGroupName: z.string().min(1).max(MAX_PLACEMENT_GROUP_NAME_LENGTH).nullish(),
     partitionNumber: z.number().int().min(1).max(MAX_PARTITION_NUMBER).optional(),
     hostId: z.string().regex(HOST_ID_PATTERN, 'Expected a Dedicated Host ID').optional(),
     affinity: z.enum(PLACEMENT_AFFINITIES).optional(),
@@ -57,8 +57,8 @@ const capacityReservationSchema = z.union([
 ]);
 const hostnameOptionsSchema = z.object({
   hostnameType: z.enum(HOSTNAME_TYPES).optional(),
-  resourceNameDnsARecord: z.boolean(),
-  resourceNameDnsAaaaRecord: z.boolean(),
+  resourceNameDnsARecord: z.boolean().optional(),
+  resourceNameDnsAaaaRecord: z.boolean().optional(),
 });
 const bandwidthSchema = z.object({ bandwidthWeighting: z.enum(BANDWIDTH_WEIGHTINGS) });
 /** The settings behind the instance Actions menu; mounted next to the instance routes. */

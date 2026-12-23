@@ -157,6 +157,21 @@ describe('EC2 settings routes', () => {
     });
   });
 
+  it('should leave out the metadata defaults that did not change', async () => {
+    // Arrange
+    ec2Mock.on(ModifyInstanceMetadataDefaultsCommand).resolves({ Return: true });
+
+    // Act
+    await callRoutes(routes, '/instance-metadata-defaults', 'PUT', {
+      httpPutResponseHopLimit: null,
+    });
+
+    // Assert
+    expect(ec2Mock.commandCalls(ModifyInstanceMetadataDefaultsCommand)[0]?.args[0].input).toEqual({
+      HttpPutResponseHopLimit: -1,
+    });
+  });
+
   describe('default credit specification', () => {
     it('should list the four burstable families', async () => {
       // Arrange
@@ -222,6 +237,7 @@ describe('EC2 settings routes', () => {
 
     it('should replace the criteria before it enables the setting', async () => {
       // Arrange
+      ec2Mock.on(GetAllowedImagesSettingsCommand).resolves({ State: 'disabled' });
       ec2Mock.on(ReplaceImageCriteriaInAllowedImagesSettingsCommand).resolves({});
       ec2Mock.on(EnableAllowedImagesSettingsCommand).resolves({});
       const imageCriteria = [
@@ -237,13 +253,68 @@ describe('EC2 settings routes', () => {
       // Assert
       expect(response.status).toBe(204);
       expect(ec2Mock.calls().map((call) => call.args[0].input)).toEqual([
+        {},
         { ImageCriteria: imageCriteria },
         { AllowedImagesSettingsState: 'enabled' },
       ]);
     });
 
+    it('should refuse a save when the settings changed after the page loaded', async () => {
+      // Arrange
+      ec2Mock.on(GetAllowedImagesSettingsCommand).resolves({
+        State: 'enabled',
+        ImageCriteria: [{ ImageProviders: ['amazon'] }, { ImageProviders: ['aws-marketplace'] }],
+      });
+
+      // Act
+      const response = await callRoutes(routes, '/allowed-images', 'PUT', {
+        loaded: { state: 'enabled', imageCriteria: [{ ImageProviders: ['amazon'] }] },
+        state: 'enabled',
+        imageCriteria: [{ ImageProviders: ['none'] }],
+      });
+
+      // Assert
+      expect(response).toEqual({
+        status: 409,
+        body: {
+          error: {
+            code: 'ChangedSinceOpened',
+            message:
+              'The Allowed AMIs settings changed since you opened this page. Nothing was saved. Open the page again to see the current state.',
+          },
+        },
+      });
+      expect(ec2Mock.commandCalls(ReplaceImageCriteriaInAllowedImagesSettingsCommand)).toEqual([]);
+    });
+
+    it('should put the criteria back when EC2 refuses the state', async () => {
+      // Arrange
+      const before = [{ ImageProviders: ['amazon'] }];
+      ec2Mock
+        .on(GetAllowedImagesSettingsCommand)
+        .resolves({ State: 'disabled', ImageCriteria: before });
+      ec2Mock.on(ReplaceImageCriteriaInAllowedImagesSettingsCommand).resolves({});
+      ec2Mock.on(EnableAllowedImagesSettingsCommand).rejects(new Error('refused'));
+
+      // Act
+      const response = await callRoutes(routes, '/allowed-images', 'PUT', {
+        loaded: { state: 'disabled', imageCriteria: before },
+        state: 'enabled',
+        imageCriteria: [{ ImageProviders: ['none'] }],
+      });
+
+      // Assert
+      expect(response.status).toBe(500);
+      expect(
+        ec2Mock
+          .commandCalls(ReplaceImageCriteriaInAllowedImagesSettingsCommand)
+          .map((call) => call.args[0].input.ImageCriteria),
+      ).toEqual([[{ ImageProviders: ['none'] }], before]);
+    });
+
     it('should disable the setting and keep the criteria', async () => {
       // Arrange
+      ec2Mock.on(GetAllowedImagesSettingsCommand).resolves({ State: 'enabled' });
       ec2Mock.on(ReplaceImageCriteriaInAllowedImagesSettingsCommand).resolves({});
       ec2Mock.on(DisableAllowedImagesSettingsCommand).resolves({});
 

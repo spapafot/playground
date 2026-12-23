@@ -19,6 +19,7 @@ import type {
   ImageScope,
   ImageSummary,
   LaunchPermissions,
+  LaunchPermissionsEdit,
 } from './images-types';
 
 export const imageQueryKeys = {
@@ -118,9 +119,9 @@ export function useSetDeprecationTime(
 /** Making an AMI public or private changes its Visibility in the lists, so they refresh too. */
 export function useSetLaunchPermissions(
   imageId: string,
-): UseMutationResult<void, ApiError, LaunchPermissions> {
+): UseMutationResult<void, ApiError, LaunchPermissionsEdit> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, LaunchPermissions>({
+  return useMutation<void, ApiError, LaunchPermissionsEdit>({
     mutationFn: (permissions) => imagesApi.setLaunchPermissions(imageId, permissions),
     onSuccess: () => invalidateEc2Areas(queryClient, ['images']),
   });

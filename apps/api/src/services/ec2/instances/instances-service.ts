@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import {
   type Address,
   AssociateIamInstanceProfileCommand,
@@ -40,8 +41,10 @@ import {
   type InstanceProfile,
   paginateListInstanceProfiles,
 } from '@aws-sdk/client-iam';
+import { changedSinceOpened } from '../changed-since-opened.js';
 import type { Ec2Context } from '../ec2-context.js';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
+import { applyListEdit } from '../list-edits.js';
 import { describeCpuCredits } from './instance-settings-service.js';
 
 const HTTP_BAD_REQUEST = 400;
@@ -266,12 +269,20 @@ export interface ConsoleOutput {
   timestamp: string | null;
 }
 
+/** EC2 keeps the options that are left out. */
 export interface MetadataOptionsInput {
-  httpEndpoint: 'enabled' | 'disabled';
-  httpTokens: 'optional' | 'required';
-  httpPutResponseHopLimit: number;
-  httpProtocolIpv6: 'enabled' | 'disabled';
-  instanceMetadataTags: 'enabled' | 'disabled';
+  httpEndpoint?: 'enabled' | 'disabled';
+  httpTokens?: 'optional' | 'required';
+  httpPutResponseHopLimit?: number;
+  httpProtocolIpv6?: 'enabled' | 'disabled';
+  instanceMetadataTags?: 'enabled' | 'disabled';
+}
+
+export interface InstanceUserData {
+  /** Empty when the user data is binary. */
+  userData: string;
+  /** For example a gzip archive: its bytes would not survive an edit as text. */
+  isBinary: boolean;
 }
 
 export interface InstancesServiceOptions {
@@ -762,11 +773,24 @@ export function createInstancesService(
     await getClient().send(new RebootInstancesCommand({ InstanceIds: instanceIds }));
   }
 
+  /** True while the volume is attached to an instance that is not terminated (Multi-Attach). */
+  async function isUsedElsewhere(volume: Volume): Promise<boolean> {
+    const instanceIds = (volume.Attachments ?? []).flatMap(
+      (attachment) => attachment.InstanceId ?? [],
+    );
+    if (instanceIds.length === 0) return false;
+    return (await describeInstancesById(instanceIds)).some(
+      (instance) => instance.State?.Name !== TERMINATED_STATE,
+    );
+  }
+
   /** Detaches and deletes the volumes the emulator left behind on terminated instances. */
   async function deleteLeftoverVolumes(volumeIds: readonly string[]): Promise<void> {
-    const attached = (await describeVolumes(volumeIds)).filter(
-      (volume) => volume.State === IN_USE_VOLUME_STATE,
-    );
+    const attached: Volume[] = [];
+    for (const volume of await describeVolumes(volumeIds)) {
+      if (volume.State !== IN_USE_VOLUME_STATE || (await isUsedElsewhere(volume))) continue;
+      attached.push(volume);
+    }
     for (const volume of attached) {
       await getClient().send(new DetachVolumeCommand({ VolumeId: volume.VolumeId }));
     }
@@ -810,9 +834,11 @@ export function createInstancesService(
     if (terminated) await deleteLeftoverVolumes(volumeIds);
   }
 
-  async function getUserData(instanceId: string): Promise<string> {
+  async function getUserData(instanceId: string): Promise<InstanceUserData> {
     const response = await describeAttribute(instanceId, 'userData');
-    return decodeBase64(response.UserData?.Value);
+    const encoded = response.UserData?.Value ?? '';
+    const isBinary = !isUtf8(Buffer.from(encoded, 'base64'));
+    return { userData: isBinary ? '' : decodeBase64(encoded), isBinary };
   }
 
   async function setUserData(instanceId: string, userData: string): Promise<void> {
@@ -861,7 +887,19 @@ export function createInstancesService(
     );
   }
 
-  async function setSecurityGroups(instanceId: string, groupIds: string[]): Promise<void> {
+  /** `loaded` are the groups that the page showed: groups added elsewhere since then stay. */
+  async function setSecurityGroups(
+    instanceId: string,
+    desired: string[],
+    loaded?: string[],
+  ): Promise<void> {
+    let groupIds = desired;
+    if (loaded) {
+      const { instance } = await findInstance(instanceId);
+      const current = (instance.SecurityGroups ?? []).flatMap((group) => group.GroupId ?? []);
+      groupIds = applyListEdit(current, loaded, desired);
+    }
+    if (groupIds.length === 0) throw changedSinceOpened(`The security groups of ${instanceId}`);
     await getClient().send(
       new ModifyInstanceAttributeCommand({ InstanceId: instanceId, Groups: groupIds }),
     );

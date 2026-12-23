@@ -405,6 +405,36 @@ describe('EC2 instances routes', () => {
       ]);
     });
 
+    it('should leave a Multi-Attach volume alone that another instance uses', async () => {
+      // Arrange
+      const other = 'i-0000000000000000b';
+      ec2Mock
+        .on(DescribeInstancesCommand)
+        .resolvesOnce(reservationsOf(instance()))
+        .resolvesOnce(reservationsOf(instance({ State: { Name: 'terminated' } })))
+        .resolves(reservationsOf(instance({ InstanceId: other, State: { Name: 'running' } })));
+      ec2Mock.on(TerminateInstancesCommand).resolves({});
+      ec2Mock.on(DescribeVolumesCommand).resolves({
+        Volumes: [
+          {
+            VolumeId: ROOT_VOLUME_ID,
+            State: 'in-use',
+            Attachments: [{ InstanceId: INSTANCE_ID }, { InstanceId: other }],
+          },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, '/terminate', 'POST', {
+        instanceIds: [INSTANCE_ID],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(DetachVolumeCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(DeleteVolumeCommand)).toHaveLength(0);
+    });
+
     it('should leave the volumes alone when the instance never reaches terminated', async () => {
       // Arrange
       const quickRoutes = createInstancesRoutes(createTestContext(), {
@@ -464,7 +494,10 @@ describe('EC2 instances routes', () => {
       });
 
       // Assert
-      expect(read).toEqual({ status: 200, body: { userData: '#!/bin/bash\necho hi\n' } });
+      expect(read).toEqual({
+        status: 200,
+        body: { userData: '#!/bin/bash\necho hi\n', isBinary: false },
+      });
       expect(write.status).toBe(204);
       const sent = ec2Mock.commandCalls(ModifyInstanceAttributeCommand)[0]?.args[0].input;
       expect(new TextDecoder().decode(sent?.UserData?.Value)).toBe('echo new');
@@ -493,6 +526,62 @@ describe('EC2 instances routes', () => {
         InstanceId: INSTANCE_ID,
         ...expected,
       });
+    });
+
+    it('should say that user data is binary instead of answering broken text', async () => {
+      // Arrange
+      ec2Mock.on(DescribeInstanceAttributeCommand).resolves({
+        UserData: { Value: Buffer.from([0x1f, 0x8b, 0x08, 0x00]).toString('base64') },
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}/user-data`);
+
+      // Assert
+      expect(response).toEqual({ status: 200, body: { userData: '', isBinary: true } });
+    });
+
+    it('should leave a security group alone that was added after the page loaded', async () => {
+      // Arrange
+      ec2Mock.on(DescribeInstancesCommand).resolves(
+        reservationsOf(
+          instance({
+            SecurityGroups: [{ GroupId: GROUP_ID }, { GroupId: 'sg-0000000000000000c' }],
+          }),
+        ),
+      );
+      ec2Mock.on(ModifyInstanceAttributeCommand).resolves({});
+
+      // Act
+      const added = await callRoutes(routes, `/${INSTANCE_ID}/security-groups`, 'PUT', {
+        loadedGroupIds: [GROUP_ID],
+        groupIds: ['sg-0000000000000000b'],
+      });
+
+      // Assert
+      expect(added.status).toBe(204);
+      expect(ec2Mock.commandCalls(ModifyInstanceAttributeCommand)[0]?.args[0].input.Groups).toEqual(
+        ['sg-0000000000000000c', 'sg-0000000000000000b'],
+      );
+    });
+
+    it('should answer 409 when the groups that are left were removed elsewhere', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeInstancesCommand)
+        .resolves(
+          reservationsOf(instance({ SecurityGroups: [{ GroupId: 'sg-0000000000000000b' }] })),
+        );
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}/security-groups`, 'PUT', {
+        loadedGroupIds: [GROUP_ID, 'sg-0000000000000000b'],
+        groupIds: [GROUP_ID],
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(ec2Mock.commandCalls(ModifyInstanceAttributeCommand)).toHaveLength(0);
     });
 
     it('should refuse a security group change without groups', async () => {
@@ -526,6 +615,22 @@ describe('EC2 instances routes', () => {
         HttpTokens: 'optional',
         HttpPutResponseHopLimit: 3,
         HttpProtocolIpv6: 'disabled',
+        InstanceMetadataTags: 'enabled',
+      });
+    });
+
+    it('should leave out the metadata options that did not change', async () => {
+      // Arrange
+      ec2Mock.on(ModifyInstanceMetadataOptionsCommand).resolves({});
+
+      // Act
+      await callRoutes(routes, `/${INSTANCE_ID}/metadata-options`, 'PUT', {
+        instanceMetadataTags: 'enabled',
+      });
+
+      // Assert
+      expect(ec2Mock.commandCalls(ModifyInstanceMetadataOptionsCommand)[0]?.args[0].input).toEqual({
+        InstanceId: INSTANCE_ID,
         InstanceMetadataTags: 'enabled',
       });
     });

@@ -75,6 +75,11 @@ export interface LaunchPermissions {
   accountIds: string[];
 }
 
+/** The new permissions and the ones the page showed: accounts added elsewhere since then stay. */
+export interface LaunchPermissionsEdit extends LaunchPermissions {
+  loaded: LaunchPermissions;
+}
+
 /** DeregisterImage's outcome for one snapshot it was asked to delete. */
 export interface DeletedSnapshotResult {
   snapshotId: string;

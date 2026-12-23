@@ -54,6 +54,7 @@ function EditAmiPermissionsForm({ image, permissions }: EditAmiPermissionsFormPr
   const [availability, setAvailability] = useState<Availability>(
     permissions.public ? 'public' : 'private',
   );
+  const [loaded] = useState(permissions);
   const [accounts, setAccounts] = useState<AccountDraft[]>(() =>
     permissions.accountIds.map((accountId) => ({ accountId })),
   );
@@ -72,6 +73,7 @@ function EditAmiPermissionsForm({ image, permissions }: EditAmiPermissionsFormPr
     if (errors.some((error) => error !== undefined)) return;
     savePermissions.mutate(
       {
+        loaded,
         public: availability === 'public',
         accountIds: accounts.map((account) => account.accountId.trim()),
       },

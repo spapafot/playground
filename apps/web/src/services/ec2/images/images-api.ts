@@ -6,6 +6,7 @@ import type {
   ImageScope,
   ImageSummary,
   LaunchPermissions,
+  LaunchPermissionsEdit,
 } from './images-types';
 
 const IMAGES_API_PATH = '/ec2/images';
@@ -58,6 +59,6 @@ export const imagesApi = {
       )
     ).launchPermissions,
 
-  setLaunchPermissions: (imageId: string, permissions: LaunchPermissions): Promise<void> =>
+  setLaunchPermissions: (imageId: string, permissions: LaunchPermissionsEdit): Promise<void> =>
     request<void>(imagePath(imageId, '/launch-permissions'), { method: 'PUT', body: permissions }),
 };

@@ -165,6 +165,25 @@ describe('instance settings routes', () => {
       });
     });
 
+    it('should leave the group out when only the tenancy changed, and the reverse', async () => {
+      // Arrange
+      ec2Mock.on(ModifyInstancePlacementCommand).resolves({ Return: true });
+
+      // Act
+      await put('placement', { tenancy: 'dedicated' });
+      await put('placement', { placementGroupName: 'parts', partitionNumber: 2 });
+      const unchanged = await put('placement', {});
+
+      // Assert
+      expect(unchanged.status).toBe(204);
+      expect(
+        ec2Mock.commandCalls(ModifyInstancePlacementCommand).map((call) => call.args[0].input),
+      ).toEqual([
+        { InstanceId: INSTANCE_ID, Tenancy: 'dedicated' },
+        { InstanceId: INSTANCE_ID, GroupName: 'parts', PartitionNumber: 2 },
+      ]);
+    });
+
     it('should refuse a Dedicated Host without the host tenancy', async () => {
       // Act
       const response = await put('placement', {

@@ -101,7 +101,8 @@ export interface IpAddressChange {
 export type NetworkInterfaceChange =
   | { description: string }
   | { sourceDestCheck: boolean }
-  | { groupIds: string[] }
+  /** loadedGroupIds are the groups the dialog opened with: groups added elsewhere stay. */
+  | { groupIds: string[]; loadedGroupIds: string[] }
   | { deleteOnTermination: boolean }
   | { idleTimeouts: Partial<Record<keyof IdleTimeouts, number>> }
   | { enaExpress: { enabled: boolean; udpEnabled: boolean } }

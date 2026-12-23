@@ -169,12 +169,12 @@ export function toLaunchPermissions(permissions: readonly LaunchPermission[]): L
   };
 }
 
-/** The Add and Remove lists that turn the current launch permissions into the desired ones. */
+/** The Add and Remove lists that turn the permissions before the edit into the desired ones. */
 export function diffLaunchPermissions(
-  current: LaunchPermissions,
+  before: LaunchPermissions,
   desired: LaunchPermissions,
 ): { add: LaunchPermission[]; remove: LaunchPermission[] } {
-  const currentAccounts = new Set(current.accountIds);
+  const currentAccounts = new Set(before.accountIds);
   const desiredAccounts = new Set(desired.accountIds);
   const add: LaunchPermission[] = [...desiredAccounts]
     .filter((accountId) => !currentAccounts.has(accountId))
@@ -182,8 +182,8 @@ export function diffLaunchPermissions(
   const remove: LaunchPermission[] = [...currentAccounts]
     .filter((accountId) => !desiredAccounts.has(accountId))
     .map((accountId) => ({ UserId: accountId }));
-  if (desired.public && !current.public) add.push({ Group: PUBLIC_GROUP });
-  if (!desired.public && current.public) remove.push({ Group: PUBLIC_GROUP });
+  if (desired.public && !before.public) add.push({ Group: PUBLIC_GROUP });
+  if (!desired.public && before.public) remove.push({ Group: PUBLIC_GROUP });
   return { add, remove };
 }
 
@@ -284,9 +284,17 @@ export function createImagesService(getClient: () => EC2Client) {
     return toLaunchPermissions(response.LaunchPermissions ?? []);
   }
 
-  /** Replaces the launch permissions with the given ones, sending only what changed. */
-  async function setLaunchPermissions(imageId: string, desired: LaunchPermissions): Promise<void> {
-    const { add, remove } = diffLaunchPermissions(await getLaunchPermissions(imageId), desired);
+  /**
+   * Makes the launch permissions the given ones, sending only what changed. `loaded` are the ones
+   * that the page showed: an account that was added elsewhere since then stays.
+   */
+  async function setLaunchPermissions(
+    imageId: string,
+    desired: LaunchPermissions,
+    loaded?: LaunchPermissions,
+  ): Promise<void> {
+    const before = loaded ?? (await getLaunchPermissions(imageId));
+    const { add, remove } = diffLaunchPermissions(before, desired);
     if (add.length === 0 && remove.length === 0) return;
     await getClient().send(
       new ModifyImageAttributeCommand({

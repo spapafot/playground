@@ -39,15 +39,19 @@ const securityGroupsSchema = z.object({
   groupIds: z
     .array(z.string().regex(SECURITY_GROUP_ID_PATTERN, 'Expected a security group ID'))
     .min(1, 'Choose at least one security group'),
+  /** The groups that the page showed. */
+  loadedGroupIds: z.array(z.string()).optional(),
 });
 const switchSchema = z.enum(['enabled', 'disabled']);
-const metadataOptionsSchema = z.object({
-  httpEndpoint: switchSchema,
-  httpTokens: z.enum(['optional', 'required']),
-  httpPutResponseHopLimit: z.number().int().min(MIN_HOP_LIMIT).max(MAX_HOP_LIMIT),
-  httpProtocolIpv6: switchSchema,
-  instanceMetadataTags: switchSchema,
-});
+const metadataOptionsSchema = z
+  .object({
+    httpEndpoint: switchSchema,
+    httpTokens: z.enum(['optional', 'required']),
+    httpPutResponseHopLimit: z.number().int().min(MIN_HOP_LIMIT).max(MAX_HOP_LIMIT),
+    httpProtocolIpv6: switchSchema,
+    instanceMetadataTags: switchSchema,
+  })
+  .partial();
 const iamInstanceProfileSchema = z.object({
   instanceProfileArn: z.string().startsWith('arn:', 'Expected an instance profile ARN').nullable(),
 });
@@ -88,7 +92,7 @@ export function createInstancesRoutes(clients: Ec2Context, options?: InstancesSe
       context.json({ instance: await service.getInstance(context.req.valid('param').instanceId) }),
     )
     .get('/:instanceId/user-data', validate('param', instanceParam), async (context) =>
-      context.json({ userData: await service.getUserData(context.req.valid('param').instanceId) }),
+      context.json(await service.getUserData(context.req.valid('param').instanceId)),
     )
     .put(
       '/:instanceId/user-data',
@@ -155,9 +159,11 @@ export function createInstancesRoutes(clients: Ec2Context, options?: InstancesSe
       validate('param', instanceParam),
       validate('json', securityGroupsSchema),
       async (context) => {
+        const { groupIds, loadedGroupIds } = context.req.valid('json');
         await service.setSecurityGroups(
           context.req.valid('param').instanceId,
-          context.req.valid('json').groupIds,
+          groupIds,
+          loadedGroupIds,
         );
         return context.body(null, 204);
       },

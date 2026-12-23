@@ -1,5 +1,6 @@
 import { request } from '../../../api/client';
 import type {
+  AllowedImagesEdit,
   AllowedImagesSettings,
   CpuCredits,
   CreditSpecificationSummary,
@@ -31,14 +32,14 @@ export const settingsApi = {
   setSnapshotBlockPublicAccess: (state: SnapshotBlockState) =>
     put('/snapshot-block-public-access', { state }),
 
-  setInstanceMetadataDefaults: (defaults: InstanceMetadataDefaults) =>
+  setInstanceMetadataDefaults: (defaults: Partial<InstanceMetadataDefaults>) =>
     put('/instance-metadata-defaults', defaults),
 
   getAllowedImages: async (): Promise<AllowedImagesSettings> =>
     (await request<{ allowedImages: AllowedImagesSettings }>(`${SETTINGS_API_PATH}/allowed-images`))
       .allowedImages,
 
-  setAllowedImages: (settings: AllowedImagesSettings) => put('/allowed-images', settings),
+  setAllowedImages: (edit: AllowedImagesEdit) => put('/allowed-images', edit),
 
   getManagedResourceVisibility: async (): Promise<ResourceVisibility> =>
     (

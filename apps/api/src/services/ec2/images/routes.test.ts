@@ -406,6 +406,24 @@ describe('EC2 images routes', () => {
       ).toEqual({ Add: [{ Group: 'all' }], Remove: undefined });
     });
 
+    it('should leave accounts alone that were added after the page loaded', async () => {
+      // Arrange
+      ec2Mock.on(ModifyImageAttributeCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        loaded: { public: false, accountIds: [SHARED_ACCOUNT] },
+        public: false,
+        accountIds: [OTHER_ACCOUNT],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        ec2Mock.commandCalls(ModifyImageAttributeCommand)[0]?.args[0].input.LaunchPermission,
+      ).toEqual({ Add: [{ UserId: OTHER_ACCOUNT }], Remove: [{ UserId: SHARED_ACCOUNT }] });
+    });
+
     it('should send nothing when the permissions are unchanged', async () => {
       // Arrange
       ec2Mock.on(DescribeImageAttributeCommand).resolves({

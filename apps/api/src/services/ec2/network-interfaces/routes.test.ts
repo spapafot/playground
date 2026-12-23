@@ -315,6 +315,31 @@ describe('EC2 network interfaces routes', () => {
       });
     });
 
+    it('should leave a security group alone that was added after the page loaded', async () => {
+      // Arrange
+      ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({
+        NetworkInterfaces: [
+          {
+            NetworkInterfaceId: NETWORK_INTERFACE_ID,
+            Groups: [{ GroupId: GROUP_ID }, { GroupId: 'sg-0c' }],
+          },
+        ],
+      });
+      ec2Mock.on(ModifyNetworkInterfaceAttributeCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${NETWORK_INTERFACE_ID}`, 'PATCH', {
+        loadedGroupIds: [GROUP_ID],
+        groupIds: [GROUP_ID, 'sg-0b'],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        ec2Mock.commandCalls(ModifyNetworkInterfaceAttributeCommand)[0]?.args[0].input.Groups,
+      ).toEqual([GROUP_ID, 'sg-0c', 'sg-0b']);
+    });
+
     it('should change the termination behavior of the current attachment', async () => {
       // Arrange
       ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({

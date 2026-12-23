@@ -23,13 +23,15 @@ const imageBlockSchema = z.object({ blocked: z.boolean() });
 const snapshotBlockSchema = z.object({ state: z.enum(SNAPSHOT_BLOCK_STATES) });
 
 // null is "No preference"
-const metadataDefaultsSchema = z.object({
-  httpEndpoint: z.enum(ENABLED_STATES).nullable(),
-  httpTokens: z.enum(HTTP_TOKENS_STATES).nullable(),
-  httpTokensEnforced: z.enum(ENABLED_STATES).nullable(),
-  httpPutResponseHopLimit: z.number().int().min(MIN_HOP_LIMIT).max(MAX_HOP_LIMIT).nullable(),
-  instanceMetadataTags: z.enum(ENABLED_STATES).nullable(),
-});
+const metadataDefaultsSchema = z
+  .object({
+    httpEndpoint: z.enum(ENABLED_STATES).nullable(),
+    httpTokens: z.enum(HTTP_TOKENS_STATES).nullable(),
+    httpTokensEnforced: z.enum(ENABLED_STATES).nullable(),
+    httpPutResponseHopLimit: z.number().int().min(MIN_HOP_LIMIT).max(MAX_HOP_LIMIT).nullable(),
+    instanceMetadataTags: z.enum(ENABLED_STATES).nullable(),
+  })
+  .partial();
 
 // The limits of ReplaceImageCriteriaInAllowedImagesSettings
 const MAX_IMAGE_CRITERIA = 10;
@@ -62,6 +64,13 @@ const imageCriterionSchema = z
     message: 'Each criterion needs at least one condition',
   });
 const allowedImagesSchema = z.object({
+  /** The settings that the page showed, as the API answered them. */
+  loaded: z
+    .object({
+      state: z.enum(ALLOWED_IMAGES_STATES),
+      imageCriteria: z.array(z.record(z.string(), z.unknown())),
+    })
+    .optional(),
   state: z.enum(ALLOWED_IMAGES_STATES),
   imageCriteria: z.array(imageCriterionSchema).max(MAX_IMAGE_CRITERIA),
 });
@@ -105,8 +114,8 @@ export function createSettingsRoutes(clients: Ec2Context) {
       context.json({ allowedImages: await service.getAllowedImages() }),
     )
     .put('/allowed-images', validate('json', allowedImagesSchema), async (context) => {
-      const { state, imageCriteria } = context.req.valid('json');
-      await service.setAllowedImages(state, imageCriteria);
+      const { loaded, ...settings } = context.req.valid('json');
+      await service.setAllowedImages(settings, loaded);
       return context.body(null, HTTP_NO_CONTENT);
     })
     .get('/managed-resource-visibility', async (context) =>

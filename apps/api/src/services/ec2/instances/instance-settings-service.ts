@@ -37,10 +37,12 @@ export interface MaintenanceOptionsInput {
   rebootMigration?: MaintenanceSetting;
 }
 
+/** EC2 keeps the tenancy or the placement group when it is left out. */
 export interface PlacementInput {
-  tenancy: (typeof PLACEMENT_TENANCIES)[number];
+  tenancy?: (typeof PLACEMENT_TENANCIES)[number];
   /** Null takes the instance out of its placement group. */
-  placementGroupName: string | null;
+  placementGroupName?: string | null;
+  /** Goes with its placement group: EC2 forgets it when the group is sent without it. */
   partitionNumber?: number;
   /** Only with the tenancy "host". */
   hostId?: string;
@@ -50,8 +52,8 @@ export interface PlacementInput {
 export interface HostnameOptionsInput {
   /** Changes only while the instance is stopped, so it is left out when it stays the same. */
   hostnameType?: (typeof HOSTNAME_TYPES)[number];
-  resourceNameDnsARecord: boolean;
-  resourceNameDnsAaaaRecord: boolean;
+  resourceNameDnsARecord?: boolean;
+  resourceNameDnsAaaaRecord?: boolean;
 }
 
 export type CapacityReservationInput =
@@ -128,12 +130,14 @@ export function createInstanceSettingsService(getClient: () => EC2Client) {
   }
 
   async function setPlacement(instanceId: string, placement: PlacementInput): Promise<void> {
+    // EC2 refuses a request without a change
+    if (Object.keys(placement).length === 0) return;
     await getClient().send(
       new ModifyInstancePlacementCommand({
         InstanceId: instanceId,
         Tenancy: placement.tenancy,
         // An empty name takes the instance out of its group
-        GroupName: placement.placementGroupName ?? '',
+        GroupName: placement.placementGroupName === null ? '' : placement.placementGroupName,
         PartitionNumber: placement.partitionNumber,
         HostId: placement.hostId,
         Affinity: placement.affinity,

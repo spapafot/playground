@@ -37,9 +37,10 @@ interface FormProps {
 
 function CapacityReservationSettingsForm({ instance, onDismiss }: FormProps) {
   const { instanceId, capacityReservationTargetId: currentTarget } = instance;
-  const [choice, setChoice] = useState(
-    currentTarget ? TARGET : (instance.capacityReservationPreference ?? 'open'),
-  );
+  // A setting that is not one of the choices leaves them all open, so nothing replaces it unseen
+  const currentChoice = currentTarget ? TARGET : (instance.capacityReservationPreference ?? '');
+  const [choice, setChoice] = useState(currentChoice);
+  const isKnownSetting = CHOICES.some((option) => option.value === currentChoice);
   const [targetId, setTargetId] = useState(currentTarget);
   const save = useSaveSetting(
     (setting: CapacityReservationSettingInput) =>
@@ -67,7 +68,14 @@ function CapacityReservationSettingsForm({ instance, onDismiss }: FormProps) {
       }}
       onDismiss={onDismiss}
     >
-      <FormField label="Capacity Reservation setting">
+      <FormField
+        label="Capacity Reservation setting"
+        description={
+          isKnownSetting
+            ? undefined
+            : `The current setting is ${currentChoice || 'a group of Capacity Reservations'}. A choice here replaces it.`
+        }
+      >
         <RadioGroup
           value={choice}
           items={CHOICES}

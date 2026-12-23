@@ -42,6 +42,7 @@ function ManageAllowedImagesModal({
   settings: AllowedImagesSettings;
   onDismiss: () => void;
 }) {
+  const [loaded] = useState(settings);
   const [state, setState] = useState(settings.state);
   const [criteriaText, setCriteriaText] = useState(formatImageCriteria(settings.imageCriteria));
   const criteria = parseImageCriteria(criteriaText);
@@ -50,7 +51,7 @@ function ManageAllowedImagesModal({
     <SettingsModal
       header="Manage Allowed AMIs"
       sectionName="Allowed AMIs"
-      value={{ state, imageCriteria: criteria.imageCriteria ?? [] }}
+      value={{ loaded, state, imageCriteria: criteria.imageCriteria ?? [] }}
       update={settingsApi.setAllowedImages}
       isSaveDisabled={criteria.error !== null}
       onDismiss={onDismiss}

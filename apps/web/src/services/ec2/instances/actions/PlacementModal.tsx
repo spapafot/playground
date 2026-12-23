@@ -52,15 +52,18 @@ function PlacementForm({
 }) {
   const placementGroups = usePlacementGroups();
   const tenancyOptions = instance.tenancy === HOST_TENANCY ? HOST_TENANCY_OPTIONS : TENANCY_OPTIONS;
-  const [tenancy, setTenancy] = useState<PlacementTenancy>(
-    tenancyOptions.find((option) => option.value === instance.tenancy)?.value ?? 'default',
-  );
-  const [hostId, setHostId] = useState(instance.hostId);
-  const [affinity, setAffinity] = useState<Affinity>(
-    instance.affinity === 'host' ? 'host' : 'default',
-  );
-  const [groupName, setGroupName] = useState(instance.placementGroupName ?? '');
-  const [partitionText, setPartitionText] = useState(String(instance.partitionNumber ?? ''));
+  const [loaded] = useState({
+    tenancy: tenancyOptions.find((option) => option.value === instance.tenancy)?.value ?? 'default',
+    hostId: instance.hostId,
+    affinity: (instance.affinity === 'host' ? 'host' : 'default') as Affinity,
+    groupName: instance.placementGroupName ?? '',
+    partitionText: String(instance.partitionNumber ?? ''),
+  });
+  const [tenancy, setTenancy] = useState<PlacementTenancy>(loaded.tenancy);
+  const [hostId, setHostId] = useState(loaded.hostId);
+  const [affinity, setAffinity] = useState(loaded.affinity);
+  const [groupName, setGroupName] = useState(loaded.groupName);
+  const [partitionText, setPartitionText] = useState(loaded.partitionText);
   const save = useSaveSetting(
     (placement: PlacementInput) => instancesApi.setPlacement(instance.instanceId, placement),
     {
@@ -101,12 +104,15 @@ function PlacementForm({
 
   function submit(): void {
     if (isIncomplete) return;
+    const isTenancyChanged =
+      tenancy !== loaded.tenancy ||
+      (usesHost && (hostId !== loaded.hostId || affinity !== loaded.affinity));
+    const isGroupChanged = groupName !== loaded.groupName || partitionText !== loaded.partitionText;
     save.submit({
-      tenancy,
-      ...(usesHost && hostId ? { hostId, affinity } : {}),
-      placementGroupName: groupName || null,
-      partitionNumber:
-        partitionCount !== null && partitionText !== '' ? partitionNumber : undefined,
+      ...(isTenancyChanged && { tenancy }),
+      ...(isTenancyChanged && usesHost && hostId && { hostId, affinity }),
+      ...(isGroupChanged && { placementGroupName: groupName || null }),
+      ...(isGroupChanged && partitionCount !== null && partitionText !== '' && { partitionNumber }),
     });
   }
 

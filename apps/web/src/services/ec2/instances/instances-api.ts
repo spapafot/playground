@@ -13,6 +13,7 @@ import type {
   InstanceSecurityGroupRule,
   InstanceStateAction,
   InstanceSummary,
+  InstanceUserData,
   MaintenanceOptionsInput,
   MetadataOptionsInput,
   PasswordData,
@@ -48,8 +49,8 @@ export const instancesApi = {
   changeState: (action: InstanceStateAction, instanceIds: readonly string[]): Promise<void> =>
     request<void>(`${INSTANCES_PATH}/${action}`, { method: 'POST', body: { instanceIds } }),
 
-  getUserData: async (instanceId: string): Promise<string> =>
-    (await request<{ userData: string }>(instancePath(instanceId, '/user-data'))).userData,
+  getUserData: (instanceId: string): Promise<InstanceUserData> =>
+    request<InstanceUserData>(instancePath(instanceId, '/user-data')),
 
   setUserData: (instanceId: string, userData: string): Promise<void> =>
     put(instanceId, '/user-data', { userData }),
@@ -66,10 +67,14 @@ export const instancesApi = {
   setSourceDestCheck: (instanceId: string, enabled: boolean): Promise<void> =>
     put(instanceId, '/source-dest-check', { enabled }),
 
-  setSecurityGroups: (instanceId: string, groupIds: readonly string[]): Promise<void> =>
-    put(instanceId, '/security-groups', { groupIds }),
+  /** `loadedGroupIds` are the groups the dialog opened with: groups added elsewhere stay. */
+  setSecurityGroups: (
+    instanceId: string,
+    groupIds: readonly string[],
+    loadedGroupIds: readonly string[],
+  ): Promise<void> => put(instanceId, '/security-groups', { groupIds, loadedGroupIds }),
 
-  setMetadataOptions: (instanceId: string, options: MetadataOptionsInput): Promise<void> =>
+  setMetadataOptions: (instanceId: string, options: Partial<MetadataOptionsInput>): Promise<void> =>
     put(instanceId, '/metadata-options', options),
 
   setDetailedMonitoring: (instanceId: string, enabled: boolean): Promise<void> =>
@@ -92,7 +97,7 @@ export const instancesApi = {
     setting: CapacityReservationSettingInput,
   ): Promise<void> => put(instanceId, '/capacity-reservation', setting),
 
-  setHostnameOptions: (instanceId: string, options: HostnameOptionsInput): Promise<void> =>
+  setHostnameOptions: (instanceId: string, options: Partial<HostnameOptionsInput>): Promise<void> =>
     put(instanceId, '/hostname-options', options),
 
   setBandwidthWeighting: (

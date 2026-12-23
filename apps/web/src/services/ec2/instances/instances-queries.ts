@@ -25,6 +25,7 @@ import type {
   InstanceSecurityGroupRule,
   InstanceStateAction,
   InstanceSummary,
+  InstanceUserData,
   PasswordData,
   VolumeMetrics,
 } from './instances-types';
@@ -87,8 +88,10 @@ export function useInstance(instanceId: string): UseQueryResult<InstanceDetail, 
   });
 }
 
-export function useInstanceUserData(instanceId: string): UseQueryResult<string, ApiError> {
-  return useQuery<string, ApiError>({
+export function useInstanceUserData(
+  instanceId: string,
+): UseQueryResult<InstanceUserData, ApiError> {
+  return useQuery<InstanceUserData, ApiError>({
     queryKey: instanceQueryKeys.userData(instanceId),
     queryFn: () => instancesApi.getUserData(instanceId),
   });

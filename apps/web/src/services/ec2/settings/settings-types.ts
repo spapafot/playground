@@ -30,6 +30,11 @@ export interface AllowedImagesSettings {
   imageCriteria: Record<string, unknown>[];
 }
 
+/** The new settings and the ones the dialog opened with; the API refuses the save if they changed. */
+export interface AllowedImagesEdit extends AllowedImagesSettings {
+  loaded: AllowedImagesSettings;
+}
+
 export interface ZoneSummary {
   zoneName: string;
   zoneId: string | null;

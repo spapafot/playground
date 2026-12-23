@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { instancesApi } from '../instances-api';
 import { useInstanceUserData, useUpdateInstance } from '../instances-queries';
-import type { InstanceSummary } from '../instances-types';
+import type { InstanceSummary, InstanceUserData } from '../instances-types';
 import { InstanceSettingModal } from './InstanceSettingModal';
 
 interface EditUserDataModalProps {
@@ -22,16 +22,18 @@ const MAX_USER_DATA_LENGTH = 16 * 1024;
 
 function UserDataForm({
   instance,
-  currentUserData,
+  current,
   onDismiss,
-}: EditUserDataModalProps & { currentUserData: string }) {
+}: EditUserDataModalProps & { current: InstanceUserData }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [userData, setUserData] = useState(currentUserData);
+  const [userData, setUserData] = useState(current.userData);
   const update = useUpdateInstance((text: string) =>
     instancesApi.setUserData(instance.instanceId, text),
   );
   const tooLong = userData.length > MAX_USER_DATA_LENGTH;
+  // An empty save would delete user data that the user cannot see here
+  const isMissing = current.isBinary && userData === '';
 
   function submit(): void {
     update.mutate(userData, {
@@ -51,13 +53,19 @@ function UserDataForm({
       header="Edit user data"
       instanceId={instance.instanceId}
       size="large"
-      submitDisabled={tooLong}
+      submitDisabled={tooLong || isMissing}
       loading={update.isPending}
       onSubmit={submit}
       onDismiss={onDismiss}
     >
+      {current.isBinary && (
+        <Alert type="warning">
+          The current user data is not text, for example a gzip archive, so it is not shown here.
+          Saving replaces it with the text you enter.
+        </Alert>
+      )}
       <FormField label="Current user data">
-        <Box variant="code">{currentUserData || '-'}</Box>
+        <Box variant="code">{current.userData || '-'}</Box>
       </FormField>
       <FormField
         label="New user data"
@@ -81,9 +89,7 @@ function UserDataForm({
 export function EditUserDataModal({ instance, onDismiss }: EditUserDataModalProps) {
   const current = useInstanceUserData(instance.instanceId);
   if (current.data !== undefined) {
-    return (
-      <UserDataForm instance={instance} currentUserData={current.data} onDismiss={onDismiss} />
-    );
+    return <UserDataForm instance={instance} current={current.data} onDismiss={onDismiss} />;
   }
   return (
     <InstanceSettingModal

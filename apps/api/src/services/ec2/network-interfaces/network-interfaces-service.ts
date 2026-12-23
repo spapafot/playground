@@ -19,7 +19,9 @@ import {
   paginateDescribeInstances,
   paginateDescribeNetworkInterfaces,
 } from '@aws-sdk/client-ec2';
+import { changedSinceOpened } from '../changed-since-opened.js';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
+import { applyListEdit } from '../list-edits.js';
 import { ec2Error, toTagSpecifications } from '../security-groups/network-security-helpers.js';
 
 /** EC2 answers 400 for missing resources and wrong states; the mapper keys on the names. */
@@ -127,7 +129,8 @@ export interface IdleTimeoutChange {
 export type NetworkInterfaceChange =
   | { description: string }
   | { sourceDestCheck: boolean }
-  | { groupIds: string[] }
+  /** With the groups that the page showed, groups added elsewhere since then stay. */
+  | { groupIds: string[]; loadedGroupIds?: string[] }
   | { deleteOnTermination: boolean }
   | { idleTimeouts: IdleTimeoutChange }
   | { enaExpress: { enabled: boolean; udpEnabled: boolean } }
@@ -385,6 +388,21 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     );
   }
 
+  async function mergedGroupIds(
+    networkInterfaceId: string,
+    desired: string[],
+    loaded: string[] | undefined,
+  ): Promise<string[]> {
+    if (!loaded) return desired;
+    const { groups } = await getNetworkInterface(networkInterfaceId);
+    const current = groups.map((group) => group.groupId);
+    const groupIds = applyListEdit(current, loaded, desired);
+    if (groupIds.length === 0) {
+      throw changedSinceOpened(`The security groups of ${networkInterfaceId}`);
+    }
+    return groupIds;
+  }
+
   async function modifyNetworkInterface(
     networkInterfaceId: string,
     change: NetworkInterfaceChange,
@@ -411,7 +429,10 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
         SourceDestCheck: { Value: change.sourceDestCheck },
       });
     } else if ('groupIds' in change) {
-      command = new ModifyNetworkInterfaceAttributeCommand({ ...target, Groups: change.groupIds });
+      command = new ModifyNetworkInterfaceAttributeCommand({
+        ...target,
+        Groups: await mergedGroupIds(networkInterfaceId, change.groupIds, change.loadedGroupIds),
+      });
     } else if ('idleTimeouts' in change) {
       command = new ModifyNetworkInterfaceAttributeCommand({
         ...target,

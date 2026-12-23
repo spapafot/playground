@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   DescribeAvailabilityZonesCommand,
   DisableAllowedImagesSettingsCommand,
@@ -27,6 +28,7 @@ import {
   type ImageCriterion,
   type ImageCriterionRequest,
 } from '@aws-sdk/client-ec2';
+import { changedSinceOpened } from '../changed-since-opened.js';
 
 export const SNAPSHOT_BLOCK_STATES = [
   'unblocked',
@@ -79,6 +81,27 @@ export interface DataProtectionSettings {
   /** unblocked, block-new-sharing or block-all-sharing. */
   snapshotBlockPublicAccessState: string | null;
   instanceMetadataDefaults: InstanceMetadataDefaults;
+}
+
+/** Null is "No preference", which EC2 has its own value for; undefined stays undefined. */
+function orNoPreference<Value, NoPreference>(
+  value: Value | null | undefined,
+  noPreference: NoPreference,
+): Value | NoPreference | undefined {
+  return value === null ? noPreference : value;
+}
+
+export interface AllowedImagesInput {
+  state: AllowedImagesState;
+  imageCriteria: ImageCriterionRequest[];
+}
+
+/** The SDK writes absent fields as undefined, which a request body does not have. */
+function isSameJson(first: unknown, second: unknown): boolean {
+  return isDeepStrictEqual(
+    JSON.parse(JSON.stringify(first)) as unknown,
+    JSON.parse(JSON.stringify(second)) as unknown,
+  );
 }
 
 export interface ZoneSummary {
@@ -166,14 +189,20 @@ export function createSettingsService(getClient: () => EC2Client) {
     await getClient().send(new EnableSnapshotBlockPublicAccessCommand({ State: state }));
   }
 
-  async function setInstanceMetadataDefaults(defaults: InstanceMetadataDefaults): Promise<void> {
+  /** EC2 keeps the defaults that are left out. */
+  async function setInstanceMetadataDefaults(
+    defaults: Partial<InstanceMetadataDefaults>,
+  ): Promise<void> {
     await getClient().send(
       new ModifyInstanceMetadataDefaultsCommand({
-        HttpEndpoint: defaults.httpEndpoint ?? NO_PREFERENCE,
-        HttpTokens: defaults.httpTokens ?? NO_PREFERENCE,
-        HttpTokensEnforced: defaults.httpTokensEnforced ?? NO_PREFERENCE,
-        HttpPutResponseHopLimit: defaults.httpPutResponseHopLimit ?? NO_HOP_LIMIT_PREFERENCE,
-        InstanceMetadataTags: defaults.instanceMetadataTags ?? NO_PREFERENCE,
+        HttpEndpoint: orNoPreference(defaults.httpEndpoint, NO_PREFERENCE),
+        HttpTokens: orNoPreference(defaults.httpTokens, NO_PREFERENCE),
+        HttpTokensEnforced: orNoPreference(defaults.httpTokensEnforced, NO_PREFERENCE),
+        HttpPutResponseHopLimit: orNoPreference(
+          defaults.httpPutResponseHopLimit,
+          NO_HOP_LIMIT_PREFERENCE,
+        ),
+        InstanceMetadataTags: orNoPreference(defaults.instanceMetadataTags, NO_PREFERENCE),
       }),
     );
   }
@@ -233,22 +262,44 @@ export function createSettingsService(getClient: () => EC2Client) {
     };
   }
 
-  /** The criteria go first: when EC2 refuses them, the state is still what it was. */
-  async function setAllowedImages(
-    state: AllowedImagesState,
-    imageCriteria: ImageCriterionRequest[],
-  ): Promise<void> {
-    const client = getClient();
-    await client.send(
+  async function replaceImageCriteria(imageCriteria: ImageCriterionRequest[]): Promise<void> {
+    await getClient().send(
       new ReplaceImageCriteriaInAllowedImagesSettingsCommand({ ImageCriteria: imageCriteria }),
     );
+  }
+
+  async function setAllowedImagesState(state: AllowedImagesState): Promise<void> {
     if (state === 'disabled') {
-      await client.send(new DisableAllowedImagesSettingsCommand({}));
+      await getClient().send(new DisableAllowedImagesSettingsCommand({}));
       return;
     }
-    await client.send(
+    await getClient().send(
       new EnableAllowedImagesSettingsCommand({ AllowedImagesSettingsState: state }),
     );
+  }
+
+  /**
+   * EC2 takes the criteria only as a whole, so the save is refused when the settings are no longer
+   * the `loaded` ones that the page showed. The criteria go first, and go back to what they were
+   * when EC2 then refuses the state.
+   */
+  async function setAllowedImages(
+    { state, imageCriteria }: AllowedImagesInput,
+    loaded?: AllowedImagesSettings,
+  ): Promise<void> {
+    const current = await getAllowedImages();
+    if (loaded && !isSameJson(loaded, current)) {
+      throw changedSinceOpened('The Allowed AMIs settings');
+    }
+    const areCriteriaNew = !isSameJson(imageCriteria, current.imageCriteria);
+    if (areCriteriaNew) await replaceImageCriteria(imageCriteria);
+    if (state === current.state) return;
+    try {
+      await setAllowedImagesState(state);
+    } catch (error) {
+      if (areCriteriaNew) await replaceImageCriteria(current.imageCriteria);
+      throw error;
+    }
   }
 
   async function getManagedResourceVisibility(): Promise<ResourceVisibility> {

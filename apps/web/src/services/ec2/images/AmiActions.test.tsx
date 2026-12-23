@@ -287,7 +287,13 @@ describe('EditAmiPermissionsPage', () => {
     ).toBeInTheDocument();
     expect(
       getRequestBodies(fetchMock, 'PUT', `/api/ec2/images/${OWN_IMAGE_ID}/launch-permissions`),
-    ).toEqual([{ public: true, accountIds: [SHARED_ACCOUNT, '444455556666'] }]);
+    ).toEqual([
+      {
+        loaded: { public: false, accountIds: [SHARED_ACCOUNT] },
+        public: true,
+        accountIds: [SHARED_ACCOUNT, '444455556666'],
+      },
+    ]);
   });
 
   it('should refuse an account ID that is not 12 digits', async () => {

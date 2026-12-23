@@ -292,7 +292,7 @@ describe('InstanceDetailPage', () => {
         body: { instance: createInstanceDetail({ state: 'stopped', statusChecks: null }) },
       },
       [`GET ${instancesApiUrls.setting(INSTANCE_ID, 'user-data')}`]: {
-        body: { userData: '#!/bin/bash\necho one' },
+        body: { userData: '#!/bin/bash\necho one', isBinary: false },
       },
       [`PUT ${instancesApiUrls.setting(INSTANCE_ID, 'user-data')}`]: { status: 204 },
     });

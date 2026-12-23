@@ -53,6 +53,8 @@ const deregisterQuery = z.object({
 });
 
 const launchPermissionsSchema = z.object({
+  /** The permissions that the page showed. */
+  loaded: z.object({ public: z.boolean(), accountIds: z.array(z.string()) }).optional(),
   public: z.boolean(),
   accountIds: z
     .array(z.string().regex(ACCOUNT_ID_PATTERN, 'Expected a 12-digit AWS account ID'))
@@ -134,9 +136,11 @@ export function createImagesRoutes(clients: Ec2Context) {
         validate('param', imageParam),
         validate('json', launchPermissionsSchema),
         async (context) => {
+          const { loaded, ...permissions } = context.req.valid('json');
           await service.setLaunchPermissions(
             context.req.valid('param').imageId,
-            context.req.valid('json'),
+            permissions,
+            loaded,
           );
           return context.body(null, HTTP_NO_CONTENT);
         },

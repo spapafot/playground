@@ -82,7 +82,12 @@ const enaQueueCountSchema = z
 const changeSchema = z.union([
   z.object({ description: z.string().max(MAX_DESCRIPTION_LENGTH) }).strict(),
   z.object({ sourceDestCheck: z.boolean() }).strict(),
-  z.object({ groupIds: groupIds.min(1, 'Select at least one security group') }).strict(),
+  z
+    .object({
+      groupIds: groupIds.min(1, 'Select at least one security group'),
+      loadedGroupIds: z.array(z.string()).optional(),
+    })
+    .strict(),
   z.object({ deleteOnTermination: z.boolean() }).strict(),
   z.object({ idleTimeouts: idleTimeoutsSchema }).strict(),
   z

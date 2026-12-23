@@ -4,6 +4,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { changedFields } from '../../shared/changed-fields';
 import { instancesApi } from '../instances-api';
 import type {
   BandwidthWeighting,
@@ -44,14 +45,17 @@ export const BANDWIDTH_OPTIONS: ReadonlyArray<{
 ];
 
 function HostnameOptionsForm({ instance, onDismiss }: FormProps) {
-  const currentType: HostnameType =
-    instance.hostnameType === 'resource-name' ? 'resource-name' : 'ip-name';
+  const [loaded] = useState<HostnameOptionsInput>({
+    hostnameType: instance.hostnameType === 'resource-name' ? 'resource-name' : 'ip-name',
+    resourceNameDnsARecord: instance.resourceNameDnsARecord === true,
+    resourceNameDnsAaaaRecord: instance.resourceNameDnsAaaaRecord === true,
+  });
   const isStopped = instance.state === 'stopped';
-  const [hostnameType, setHostnameType] = useState(currentType);
-  const [answersIpv4, setAnswersIpv4] = useState(instance.resourceNameDnsARecord === true);
-  const [answersIpv6, setAnswersIpv6] = useState(instance.resourceNameDnsAaaaRecord === true);
+  const [hostnameType, setHostnameType] = useState(loaded.hostnameType);
+  const [answersIpv4, setAnswersIpv4] = useState(loaded.resourceNameDnsARecord);
+  const [answersIpv6, setAnswersIpv6] = useState(loaded.resourceNameDnsAaaaRecord);
   const save = useSaveSetting(
-    (options: HostnameOptionsInput) =>
+    (options: Partial<HostnameOptionsInput>) =>
       instancesApi.setHostnameOptions(instance.instanceId, options),
     {
       success: `Successfully changed the resource based naming options of ${instance.instanceId}`,
@@ -65,11 +69,13 @@ function HostnameOptionsForm({ instance, onDismiss }: FormProps) {
       instanceId={instance.instanceId}
       loading={save.isPending}
       onSubmit={() =>
-        save.submit({
-          hostnameType: hostnameType === currentType ? undefined : hostnameType,
-          resourceNameDnsARecord: answersIpv4,
-          resourceNameDnsAaaaRecord: answersIpv6,
-        })
+        save.submit(
+          changedFields(loaded, {
+            hostnameType,
+            resourceNameDnsARecord: answersIpv4,
+            resourceNameDnsAaaaRecord: answersIpv6,
+          }),
+        )
       }
       onDismiss={onDismiss}
     >
